@@ -141,12 +141,15 @@ pub fn rebuild(
     });
     let mut glyphs = std::mem::replace(&mut prev.glyphs, std::mem::take(&mut list.glyphs));
     glyphs.clear();
-    // About as many glyphs as the last build drew, or for a first, as many as the texts have.
+    // About as many glyphs as the last build drew, or for a first, as many as the texts have: on a page that culls
+    // most of its texts, room the first build leaves unused and gives back after (see [`fit`]). Only the first's:
+    // later builds keep what they grew to, not given back and taken again as each draws a few more or fewer.
+    let first = index_now.builds == 1;
     let drawn = prev.glyphs.len().saturating_sub(index_now.dead);
-    glyphs.reserve(if drawn > 0 {
-        drawn
-    } else {
+    glyphs.reserve(if first {
         layout.texts.iter().map(|t| t.paragraph.glyphs.len()).sum()
+    } else {
+        drawn
     });
     index_now.dead = 0;
     index_now.moved = 0;
@@ -195,6 +198,7 @@ pub fn rebuild(
         index_now.boxes.resize(layout.boxes.len(), BoxCmds::default());
     }
     index_now.drawn_boxes.clear();
+    let last_nodes = index_now.node_texts.len();
     index_now.node_texts.clear();
     index_now.seamed.clear();
     std::mem::swap(&mut prev.windows, &mut index_now.windows);
@@ -214,10 +218,15 @@ pub fn rebuild(
         index_now.text_units.clear();
         index_now.text_units.resize(layout.texts.len(), NO_CMD);
     }
+    // Each text draws from at least one run and has at least one node: for a first build, one for each text, what
+    // it leaves unused given back after as its glyphs' is; for a later one, about as many as the last build drew.
+    let (runs, nodes) = match first {
+        true => (layout.texts.len(), layout.texts.len()),
+        false => (prev.text_runs.len(), last_nodes),
+    };
     index_now.text_runs.clear();
-    // Each text draws from at least one run and has at least one node.
-    index_now.text_runs.reserve(layout.texts.len());
-    index_now.node_texts.reserve(layout.texts.len());
+    index_now.text_runs.reserve(runs);
+    index_now.node_texts.reserve(nodes);
     let text_runs = std::mem::take(&mut index_now.work.text_runs);
     index_now.propagated = propagated;
     let svg_cache = std::mem::take(&mut index_now.svg);
@@ -280,6 +289,11 @@ pub fn rebuild(
     list.cmds = b.cmds;
     list.glyphs = b.glyphs;
     fit(&mut list.cmds);
+    if first {
+        fit(&mut list.glyphs);
+        fit(&mut index.text_runs);
+        fit(&mut index.node_texts);
+    }
     // A new list: every command's tie is new.
     list.animated.clear();
     attach_tracks(list, index, tree, styles, layout, viewport, media, &mut Vec::new());
