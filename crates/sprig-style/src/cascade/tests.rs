@@ -4,6 +4,7 @@ use crate::sheet::parse_sheet;
 use crate::values::{Color, ColorValue, Length, LengthAuto, Size};
 use sprig_dom::parse;
 
+mod all;
 mod important;
 mod logical;
 mod revert;

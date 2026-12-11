@@ -336,7 +336,8 @@
     "contain": "style is accepted without browser counter/quote scoping.",
     "transition": "Only the listed animatable families interpolate; see Animation coverage below.",
     "animation": "Only the listed animatable families interpolate; see Animation coverage below.",
-    "flex-line-count": "Follows the CSS Flexbox Level 2 editor draft; it is not a CSS3 baseline feature."
+    "flex-line-count": "Follows the CSS Flexbox Level 2 editor draft; it is not a CSS3 baseline feature.",
+    "all": "Resets supported longhands and Sprig additions, excluding direction and custom properties. revert-layer awaits cascade layers."
   },
   "additions": [
     {
@@ -372,8 +373,8 @@
   ],
   "differences": [
     {
-      "name": "Cascade layers and all",
-      "note": "Author, user and user-agent origins, important priority and origin rollback are implemented. Cascade layers, revert-layer and the all shorthand remain unsupported.",
+      "name": "Cascade layers",
+      "note": "Author, user and user-agent origins, important priority, origin rollback and all resets are implemented. Cascade layers and revert-layer remain unsupported.",
       "evidence": "crates/sprig-style/src/cascade/rollback.rs"
     },
     {

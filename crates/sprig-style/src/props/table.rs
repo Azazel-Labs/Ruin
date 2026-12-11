@@ -53,6 +53,7 @@ pub(crate) const LINE: &str = "auto | <integer> <custom-ident>? | <custom-ident>
 
 /// Every property Sprig knows, supported or planned.
 pub const PROPERTIES: &[PropSpec] = &[
+    p("all", "cascade", "initial | inherit | unset | revert"),
     // Box.
     p(
         "display",

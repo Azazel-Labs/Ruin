@@ -22,6 +22,7 @@ fn table_names_are_unique_and_lowercase() {
 #[test]
 fn every_supported_property_parses_something() {
     let samples: &[(&str, &str)] = &[
+        ("all", "initial"),
         ("inset", "0"),
         ("image-tint", "currentColor"),
         ("border-image", "url(f.png) 8 fill / 4px round"),

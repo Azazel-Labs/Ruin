@@ -31,9 +31,10 @@ test('every real property and pseudo-class appears, while gaps remain visible', 
   for (const name of report.spec.selectors.pseudo_classes) {
     assert(rows.some(r => r.kind === 'selector' && (r.name === name || r.name.split(' ').includes(name))), name);
   }
-  for (const name of ['writing-mode', 'all', 'scroll-snap-type']) {
+  for (const name of ['writing-mode', 'scroll-snap-type']) {
     assert(rows.some(r => r.kind === 'property' && r.name === name && r.status === 'missing'), name);
   }
+  assert(rows.some(r => r.kind === 'property' && r.name === 'all' && r.status === 'subset'));
   assert.match(html, /does not measure CSS feature coverage/);
   assert.match(html, /Known behavior differences and limits/);
 });

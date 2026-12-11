@@ -294,7 +294,7 @@ syntax. This is an initial source audit, not a claim that every CSS module has b
 | Animation | Finish G18's gradient/image interpolation path; rounded seam underlays now follow radius tracks. Exercise interruption, pause/resume, generated content and all engine-facing radius consumers. Backdrop-filter animation remains separate. |
 | Paint and layout | Finish 3D transforms with projection-aware hit testing and clipping; close the documented stacking/outline order, raised inline decoration and inline percentage-spacing differences with browser fixtures. |
 | Text and markup | `<pre>` now supplies a preformatted block and ignores its initial newline. Finish quotes/counters, grapheme-aware editing, decoration metrics and shadows, and select type-ahead; retain honest diagnostics for missing semantics. |
-| Cascade and queries | Origin rollback, `!important` and user-origin stylesheets are implemented locally. Remaining: cascade layers/`revert-layer`, the `all` shorthand, logical properties/writing modes, and conditional rules. Add invalidation and layout support before advertising parsed syntax. |
+| Cascade and queries | Origin rollback, `!important`, user-origin stylesheets and the `all` reset are implemented locally. Remaining: cascade layers/`revert-layer`, logical properties/writing modes, and conditional rules. Add invalidation and layout support before advertising parsed syntax. |
 | Widgets and debugging | Ship the host inspector first, then cascade/source attribution, event/focus inspection, and a renderer-neutral C snapshot/controller for engine hosts. Keep all debug UI behind removable features. |
 | Engine integration | Complete G21 texture hooks, the independent reference backend and C frame snapshots/jobs control; implement the bindless work above without changing the document's one-owner rule. |
 | Maintenance | Replace stringly typed hot-path updates with the existing typed-handle roadmap; clear stale status claims, keep diagnostics tied to the property table, and require patched frames to equal fresh ones. No compatibility shims solely to preserve an unused ABI. |
@@ -417,7 +417,13 @@ tracks. The host's `is_animating()` also accounts for pending subscribed animati
 These rules follow [CSS Cascade](https://www.w3.org/TR/css-cascade-5/#importance) and
 [CSS Animations](https://www.w3.org/TR/css-animations-1/#animations).
 
-Cascade layers, `revert-layer` and the `all` shorthand remain unsupported.
+The standard [`all` shorthand](https://www.w3.org/TR/css-cascade-5/#all-shorthand) accepts `initial`, `inherit`,
+`unset` and `revert`. It resets supported longhands, including Sprig additions, while preserving `direction`
+and custom properties (`unicode-bidi`, also excepted by CSS, is not implemented). Its longhand set is derived
+once from the property registry, deduplicating aliases and overlapping shorthands. Priority, origin rollback
+and later declarations apply per longhand. `all: initial` also removes user-agent defaults such as a div's
+block display; use `all: revert` to retain lower-origin defaults. Cascade layers and `revert-layer` remain
+unsupported.
 
 Math functions fold at parse to a plain length when they have one unit, and otherwise to an interned program. Units
 that aren't percentages resolve when the style is converted for layout. One with a percentage goes to sprig-flow as a

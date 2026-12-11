@@ -287,7 +287,8 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
 - **Values:** every CSS length unit (`px`, `%`, `em`, `rem`, `ex`, `ch`, `lh`, `rlh`, `vw`, `vh`, `vmin`, `vmax` and
   their small, large, dynamic and container forms, `cm`, `mm`, `in`, `pt`, `pc`, `Q`), `calc()`, `min()`, `max()`
   and `clamp()` of them, percentages included, and custom properties with `var(--name, fallback)`. Every supported
-  property accepts `inherit`, `initial`, `unset` and `revert` (origin rollback), including shorthands.
+  property accepts `inherit`, `initial`, `unset` and `revert` (origin rollback), including shorthands. The `all` shorthand resets supported properties while preserving direction
+  and custom properties.
   `!important` honors author, user and user-agent priority, including inline styles and custom properties.
   Hosts can supply user preferences with `Document::set_stylesheet_with_origin` or
   `sprig_document_set_stylesheet_origin`; important user rules override application styling.

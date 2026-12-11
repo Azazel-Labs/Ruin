@@ -124,3 +124,40 @@ fn keyframe_revert_follows_user_agent_control_state_without_author_color_leaking
         assert!(reference.diagnostics().is_empty(), "{:?}", reference.diagnostics());
     }
 }
+
+#[test]
+fn all_resets_widgets_and_generated_content_incrementally() {
+    let html = r#"<style>
+      body {margin:0;background:white;color:blue}
+      #c {width:150px;height:40px;padding:4px;background:red;color:white;direction:rtl;--label:'generated'}
+      #c::before {content:var(--label);background:green}
+      #c.reset {all:revert}
+      #c.reset::before {all:initial}
+      #control {display:block;padding:12px;border:0;background:red}
+      #control.reset {all:revert}
+      </style><div id='c'>text</div><button id='control'>button</button>"#;
+    let mut doc = Document::from_html("all.html", html);
+    let c = doc.element_by_id("c").unwrap();
+    let control = doc.element_by_id("control").unwrap();
+    let mut cpu = sprig_paint::cpu::Renderer::new();
+    for reset in [false, true, false, true] {
+        let damage = step(&mut doc, |d| {
+            d.set_class(c, "reset", reset);
+            d.set_class(control, "reset", reset);
+        });
+        let frame = doc.current().unwrap().clone();
+        let changed = match &damage {
+            Damage::Paint(ranges) => Some(ranges.as_slice()),
+            Damage::None => Some(&[][..]),
+            _ => None,
+        };
+        let live = cpu.render(&frame.display_list, doc.engine_mut(), changed).clone();
+        assert_eq!(live, doc.render(&frame, 1.0));
+        assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+        assert_eq!(
+            frame.styles.get(c).unwrap().direction,
+            sprig_style::computed::TextDirection::Rtl
+        );
+        assert_eq!(doc.tree.generated(c)[0].is_none(), reset);
+    }
+}

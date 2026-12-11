@@ -49,7 +49,39 @@ pub(super) fn freezes_lengths(name: &str) -> bool {
         || name.starts_with("border-") && (name.ends_with("-width") || name.ends_with("-radius"))
 }
 
+/// Expand the registry once, so new supported longhands participate automatically. Aliases and
+/// overlapping shorthands must not repeat a reset. CSS excludes direction, unicode-bidi and --*.
+fn all_longhands() -> &'static [&'static str] {
+    static NAMES: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+        let mut declarations = Vec::new();
+        for property in PROPERTIES
+            .iter()
+            .filter(|p| p.name != "all" && p.status == Status::Supported)
+        {
+            expand(property.name, CssWide::Initial, &mut declarations);
+        }
+        let mut names: Vec<_> = declarations
+            .into_iter()
+            .filter_map(|d| {
+                let Decl::Wide(name, _) = d else {
+                    unreachable!("wide expansion produces longhand resets")
+                };
+                let name = identity::canonical(name);
+                (!matches!(name, "direction" | "unicode-bidi") && !name.starts_with("--")).then_some(name)
+            })
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        names
+    });
+    &NAMES
+}
+
 pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) {
+    if name == "all" {
+        out.extend(all_longhands().iter().map(|&name| Decl::Wide(name, keyword)));
+        return;
+    }
     let names: &[&'static str] = match name {
         "inset" => &["top", "right", "bottom", "left"],
         "overflow" => &["overflow-x", "overflow-y"],

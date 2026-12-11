@@ -57,7 +57,7 @@ mod tests {
         for (name, status) in [
             ("width", "subset"),
             ("writing-mode", "missing"),
-            ("all", "missing"),
+            ("all", "subset"),
             ("list-style-type", "excluded"),
             ("table-layout", "excluded"),
             ("-webkit-align-items", "excluded"),
