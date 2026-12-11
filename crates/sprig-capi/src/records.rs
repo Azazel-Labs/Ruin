@@ -59,8 +59,12 @@
 //! - `sprig_clip(i)`, `sprig_stop(i)`, `sprig_xform(i)` and `sprig_cold(i)`: record `i` of [`SPRIG_BUFFER_CLIPS`],
 //!   [`SPRIG_BUFFER_STOPS`], [`SPRIG_BUFFER_XFORMS`] and [`SPRIG_BUFFER_COLDS`] ([`SprigClip`], [`SprigStop`],
 //!   [`SprigXform`], [`SprigCold`]; the transition records that follow the colds are read as colds);
-//! - `sprig_atlas(p)`: texel `p`'s red in the atlas; `sprig_image(p)`: texel `p` of the image atlas (a 1 by 1
-//!   texture before there's one);
+//! - `sprig_atlas(p)`: texel `p`'s red in the atlas; `sprig_image(p, source)`: texel `p` of the image atlas (a 1 by 1
+//!   texture before there's one). Uniform backends ignore `source`. A backend using
+//!   `sprig_core_pass_items_batched` writes its resolved selector to `Varyings.tail.z`
+//!   after `sprig_vertex`; IMAGE instances select their external source or the atlas,
+//!   and FIELD glyphs always select the image atlas. The fragment accessor uses that
+//!   selector with the backend's non-uniform texture indexing annotation;
 //! - `sprig_layer(p)` and `sprig_mask_layer(p)`: texel `p` of the item's layer and mask textures (above).
 //!
 //! Every texel is read whole, at an integer position inside its texture: no sampler, no filtering.
@@ -122,8 +126,10 @@ pub const SPRIG_BUFFER_COUNT: u32 = 9;
 pub const SPRIG_INSTANCE_STRIDE: u32 = 32;
 /// The bytes of one color in [`SPRIG_BUFFER_COLORS`].
 pub const SPRIG_COLOR_STRIDE: u32 = 4;
-/// The bytes of one [`SprigCold`] or [`SprigTrack`] in [`SPRIG_BUFFER_COLDS`].
+/// The bytes of one [`SprigCold`] in [`SPRIG_BUFFER_COLDS`].
 pub const SPRIG_COLD_STRIDE: u32 = 64;
+/// The bytes of one [`SprigTrack`], occupying two cold slots in [`SPRIG_BUFFER_COLDS`].
+pub const SPRIG_TRACK_STRIDE: u32 = 128;
 /// The bytes of one [`SprigClip`] in [`SPRIG_BUFFER_CLIPS`].
 pub const SPRIG_CLIP_STRIDE: u32 = 64;
 /// The bytes of one [`SprigStop`] in [`SPRIG_BUFFER_STOPS`].
@@ -262,6 +268,8 @@ pub const SPRIG_BLUR_DOWN: u32 = 1;
 /// four words (`param` and the f32 bits of `stops`, `tracks`, `flags`), then clamped (alpha to 0..1, color to
 /// 0..alpha).
 pub const SPRIG_LAYER_MATRIX: u32 = 1;
+/// A layer composite uses its texture's alpha tinted by its instance color, instead of its color matrix.
+pub const SPRIG_LAYER_TINT: u32 = 2;
 /// A masked composite's [`SprigCold::flags`]: the mask shows by its luminance, not its alpha.
 pub const SPRIG_MASKED_LUMINANCE: u32 = 1;
 /// A masked composite's [`SprigCold::flags`]: the mask is inverted.
@@ -278,8 +286,29 @@ pub const SPRIG_IMAGE_REPEAT_Y: u32 = 4;
 /// An image's flag in `aux1[2]`: another image meets its top side edge to edge, each pixel there wholly the one's
 /// its center is in. Its right, bottom and left sides' flags follow, each the one before shifted left by one.
 pub const SPRIG_IMAGE_JOIN_TOP: u32 = 8;
+/// An image's flag in `aux1[2]`: cut non-repeating tile edges that end inside its rounded shape.
+/// Tile size is the packed region size in `aux1[1]` divided by `aux0.zw`; shared outer edges are antialiased once.
+pub const SPRIG_IMAGE_CUT: u32 = 128;
+/// A sharp shadow's flag in `flags`: fills a child's seam against its parent's border.
+/// Its radius binding stores the parent's inner bound rectangle in `to` and the
+/// child's unconstrained corner radii in `extra_from`, both as f32 bits.
+pub const SPRIG_SHADOW_SEAM_UNDERLAY: u32 = 1;
 /// A transition record's flag in `head[0]`: it's a keyframe animation.
 pub const SPRIG_TRACK_ANIMATION: u32 = 1 << 16;
+/// A corner-radius track's flag in [`SprigTrack::head`]`[0]`.
+pub const SPRIG_TRACK_RADIUS: u32 = 1 << 17;
+/// A linked command binding: `head[1]` is its track, `head[2]` its next binding (0 ends), `from` the base box.
+/// For host/effect radius bindings, `to` is the local shape's rectangle and `head[3]` its radius scale as f32 bits.
+/// For seam underlays, see [`SPRIG_SHADOW_SEAM_UNDERLAY`].
+pub const SPRIG_TRACK_BINDING: u32 = 1 << 18;
+/// A shadow track: geometry in `from`/`to`, color and presence/inset flags in `extra_from`/`extra_to`.
+pub const SPRIG_TRACK_SHADOW: u32 = 1 << 19;
+/// A discrete segment: eased progress below 0.5 draws the start, otherwise the end.
+pub const SPRIG_TRACK_DISCRETE: u32 = 1 << 20;
+/// Filter-pass geometry: `from`/`to` hold sigma, x offset and y offset as f32 bits.
+pub const SPRIG_TRACK_FILTER: u32 = 1 << 21;
+/// A filter track also colors a shadow-only layer from packed colors in `extra_from[0]`/`extra_to[0]`.
+pub const SPRIG_TRACK_FILTER_TINT: u32 = 1 << 22;
 
 /// What every instance has, in [`SPRIG_BUFFER_INSTANCES`]: 32 bytes. Its color is in [`SPRIG_BUFFER_COLORS`], at
 /// the same index; the rest of it, unless it's a bare glyph, is cold record `more`.
@@ -341,8 +370,8 @@ pub struct SprigCold {
 }
 
 /// A running transition or keyframe animation, in [`SPRIG_BUFFER_COLDS`] from record [`SprigGlobals::tracks`]
-/// on: 64 bytes, the size of a cold record. Record 0 holds the time in `head[2]` (f32 bits, seconds from the
-/// core's base); `sprig_core_set_time` writes only that.
+/// on: 128 bytes, two cold records. Track `k` starts at byte `tracks * SPRIG_COLD_STRIDE + k * SPRIG_TRACK_STRIDE`.
+/// Record 0 holds the time in `head[2]` (f32 bits, seconds from the core's base); `sprig_core_set_time` writes only that.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SprigTrack {
@@ -358,6 +387,15 @@ pub struct SprigTrack {
     pub from: [u32; 4],
     /// Where it ends, as `from`.
     pub to: [u32; 4],
+    /// Additional start components. Shadows store packed color in `[0]` and flags in `[1]`: present (bit 0),
+    /// inset (bit 1); their `from` holds x offset, y offset, CSS blur radius and spread as f32 bits.
+    /// Radius tracks store the retained-corner mask in `[0]`: TL, TR, BR, BL in bits 0..3 (normally 15).
+    /// Apply this mask after reducing overlapping radii; sliced inline fragments omit their cut corners.
+    pub extra_from: [u32; 4],
+    /// Additional end components, as `extra_from`.
+    pub extra_to: [u32; 4],
+    /// Reserved, zero.
+    pub reserved: [u32; 8],
 }
 
 /// A clip or a fade, in [`SPRIG_BUFFER_CLIPS`]: 64 bytes. Record 0 clips nothing and fades nothing; its bounds are
@@ -462,7 +500,7 @@ pub struct SprigFxGlobals {
 
 const _: () = assert!(size_of::<SprigInstance>() == 32);
 const _: () = assert!(size_of::<SprigCold>() == 64);
-const _: () = assert!(size_of::<SprigTrack>() == 64);
+const _: () = assert!(size_of::<SprigTrack>() == 128);
 const _: () = assert!(size_of::<SprigClip>() == 64);
 const _: () = assert!(size_of::<SprigXform>() == 64);
 const _: () = assert!(size_of::<SprigStop>() == 8);
@@ -542,3 +580,16 @@ pub struct SprigPassItem {
 }
 
 const _: () = assert!(size_of::<SprigPassItem>() == 32);
+
+/// One external image's opaque texture key, indexed by its global paint instance.
+/// Other image instances sample the image atlas. The host resolves these keys to
+/// its own texture descriptors; Sprig never treats a key as a descriptor index.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SprigImageSource {
+    pub texture: u64,
+    pub instance: u32,
+    /// Zero.
+    pub reserved: u32,
+}
+const _: () = assert!(size_of::<SprigImageSource>() == 16);

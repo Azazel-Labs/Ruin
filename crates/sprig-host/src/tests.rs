@@ -24,27 +24,28 @@ const SCALE: f32 = 1.5;
 /// The page's thread and the ends of its channels the window's and the render thread's would hold.
 struct Pipeline {
     inbox: Sender<ToPage>,
-    frames: Receiver<Frame>,
+    frames: Receiver<Box<Frame>>,
     thread: JoinHandle<()>,
     mirror: Mirror,
 }
 
 impl Pipeline {
     fn start() -> Pipeline {
-        let mut page = Page::new(
-            PathBuf::from("no such directory/page.html"),
-            Options::default(),
-            Document::from_html("page.html", PAGE),
-        );
-        // The window opens: its size comes first, as `Gfx::opened` sends it.
-        page.input(Input::Resized {
-            size: SIZE,
-            scale: SCALE,
-            density: ScreenDensity::UNKNOWN,
-        });
         let (inbox, page_inbox) = mpsc::channel();
         let (send, frames) = mpsc::channel();
-        let thread = std::thread::spawn(move || page_thread(page, &page_inbox, &send));
+        let thread = std::thread::spawn(move || {
+            let mut page = Page::new(
+                PathBuf::from("no such directory/page.html"),
+                Options::default(),
+                Document::from_html("page.html", PAGE),
+            );
+            page.input(Input::Resized {
+                size: SIZE,
+                scale: SCALE,
+                density: ScreenDensity::UNKNOWN,
+            });
+            page_thread(page, &page_inbox, &send);
+        });
         Pipeline {
             inbox,
             frames,
@@ -65,8 +66,9 @@ impl Pipeline {
         }
         self.mirror.apply(&frame.delta);
         let full = frame.delta.is_full();
-        self.inbox.send(ToPage::Spare(frame.delta)).unwrap();
-        (full, frame.view)
+        let view = frame.view;
+        self.inbox.send(ToPage::Spare(frame)).unwrap();
+        (full, view)
     }
 
     /// The next frame that changes something (frames recorded before the input came in are empty), as
@@ -80,9 +82,10 @@ impl Pipeline {
             self.mirror.apply(&frame.delta);
             let full = frame.delta.is_full();
             let moved = full || !frame.delta.ranges().is_empty() || frame.view != view;
-            self.inbox.send(ToPage::Spare(frame.delta)).unwrap();
+            let view = frame.view;
+            self.inbox.send(ToPage::Spare(frame)).unwrap();
             if moved {
-                return (full, frame.view);
+                return (full, view);
             }
         }
         panic!("nothing changed");
@@ -94,7 +97,7 @@ impl Pipeline {
         let frame = self.frames.recv_timeout(Duration::from_secs(20)).expect("a frame");
         let empty = !frame.fresh && !frame.delta.is_full() && frame.delta.ranges().is_empty();
         self.mirror.apply(&frame.delta);
-        self.inbox.send(ToPage::Spare(frame.delta)).unwrap();
+        self.inbox.send(ToPage::Spare(frame)).unwrap();
         empty
     }
 
@@ -197,8 +200,8 @@ fn the_page_thread_waits_for_the_render_thread() {
     // The render thread takes both in, in order, and hands them back: the page sends what's still changed.
     pipe.mirror.apply(&first.delta);
     pipe.mirror.apply(&second.delta);
-    pipe.inbox.send(ToPage::Spare(first.delta)).unwrap();
-    pipe.inbox.send(ToPage::Spare(second.delta)).unwrap();
+    pipe.inbox.send(ToPage::Spare(first)).unwrap();
+    pipe.inbox.send(ToPage::Spare(second)).unwrap();
     pipe.inbox.send(ToPage::Close).unwrap();
     pipe.thread.join().unwrap();
 }

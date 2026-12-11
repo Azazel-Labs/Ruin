@@ -7,6 +7,10 @@ license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
 
+[features]
+default = ["inspector"]
+inspector = ["sprig-ui/inspector"]
+
 [dependencies]
 sprig-ui = { workspace = true, features = ["threads", "wgpu", "window", "system-clipboard", "im", "widgets"] }
 png.workspace = true

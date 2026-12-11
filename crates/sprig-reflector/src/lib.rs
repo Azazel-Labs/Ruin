@@ -35,6 +35,9 @@ use std::fmt::Write as _;
 use sprig_document::{Document, EditError, NodeId, Rect};
 use sprig_widgets::{Ui, Var, ui};
 
+mod panel;
+pub use panel::InspectorPanel;
+
 #[cfg(test)]
 mod tests;
 

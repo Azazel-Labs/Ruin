@@ -1,0 +1,221 @@
+#![allow(unsafe_code)]
+use sprig_capi::{document::*, ffi::*, inspector::*};
+
+#[test]
+fn inspector_is_an_explicit_build_and_document_capability() {
+    // SAFETY: this test owns the document and releases it once.
+    unsafe {
+        let doc = sprig_document_from_html(c"<body>Hello</body>".as_ptr(), SPRIG_NUL);
+        assert_eq!(sprig_inspector_available(), cfg!(feature = "inspector"));
+        assert!(sprig_document_inspector(doc).is_null());
+        assert_eq!(
+            sprig_document_enable_inspector(doc, true),
+            if cfg!(feature = "inspector") {
+                SPRIG_OK
+            } else {
+                SPRIG_ERROR_STATE
+            }
+        );
+        assert!(sprig_document_inspector(doc).is_null(), "enabling is lazy");
+        assert_eq!(sprig_document_enable_inspector(doc, false), SPRIG_OK);
+        sprig_document_free(doc);
+    }
+}
+
+#[cfg(feature = "inspector")]
+mod enabled {
+    use super::*;
+    use sprig_capi::{domain::*, events::*, input::*, markup::*, render::*, text::*, tree::*};
+    use std::ffi::CStr;
+
+    unsafe fn key(doc: *mut SprigDocument, name: &CStr, down: bool, repeat: bool, mods: u32) -> SprigResponse {
+        // SAFETY: callers own doc and name is a live NUL-terminated string.
+        unsafe { sprig_document_key(doc, name.as_ptr(), SPRIG_NUL, c"".as_ptr(), 0, down, repeat, mods) }
+    }
+
+    unsafe fn pick_rect(overlay: *mut SprigDocument) -> SprigRect {
+        // SAFETY: only reads a live borrowed overlay; returned strings are read before the next call.
+        unsafe {
+            let mut stack = vec![sprig_document_body(overlay)];
+            while let Some(n) = stack.pop() {
+                let tag = sprig_document_tag(overlay, n);
+                let is_button = std::slice::from_raw_parts(tag.ptr.cast::<u8>(), tag.len) == b"button";
+                if is_button {
+                    let text = sprig_document_text_content(overlay, n);
+                    if std::slice::from_raw_parts(text.ptr.cast::<u8>(), text.len) == b"Pick" {
+                        let mut rect = SprigRect::default();
+                        assert_eq!(sprig_document_element_rect(overlay, n, &mut rect), SPRIG_OK);
+                        return rect;
+                    }
+                }
+                let mut child = sprig_document_first_child(overlay, n);
+                while child != SPRIG_NO_NODE {
+                    stack.push(child);
+                    child = sprig_document_next_sibling(overlay, child);
+                }
+            }
+            panic!("the inspector has a Pick button");
+        }
+    }
+
+    #[test]
+    fn overlay_picking_updates_resize_and_reopen_use_the_normal_c_renderer() {
+        // SAFETY: handles are exclusive; overlay borrows end before owner input/update/free.
+        unsafe {
+            let doc = sprig_document_from_html(
+                c"<body style='margin:0'><button id='target' style='width:100px;height:32px'>Target</button></body>"
+                    .as_ptr(),
+                SPRIG_NUL,
+            );
+            let target = sprig_document_element(doc, c"target".as_ptr(), SPRIG_NUL);
+            sprig_document_update(doc, 800, 600, 1.0);
+            assert!(sprig_document_focus(doc, 2, target));
+            sprig_document_set_event_log(doc, true);
+            assert_eq!(sprig_document_enable_inspector(doc, true), SPRIG_OK);
+            let mods = SPRIG_MOD_CTRL | SPRIG_MOD_SHIFT;
+            assert!(key(doc, c"w", true, false, mods).taken);
+            assert!(key(doc, c"w", true, true, mods).taken);
+            assert!(key(doc, c"w", false, false, 0).taken);
+            assert_eq!(sprig_document_focused(doc, 2), target, "other users keep their focus");
+            sprig_document_update(doc, 800, 600, 1.0);
+            let overlay = sprig_document_inspector(doc);
+            assert!(!overlay.is_null());
+            assert_eq!(sprig_document_diagnostics(overlay).len, 0);
+            assert_eq!(sprig_document_first_child(doc, sprig_document_body(doc)), target);
+            assert_eq!(sprig_document_next_sibling(doc, target), SPRIG_NO_NODE);
+            let core = sprig_core_new(1024);
+            assert_eq!(sprig_core_update(core, overlay), SPRIG_OK);
+            assert!(sprig_core_instance_count(core) > 0);
+            let rect = pick_rect(overlay);
+            assert!(sprig_document_pointer_down(doc, rect.x + 4.0, rect.y + 4.0, SPRIG_BUTTON_PRIMARY).taken);
+            let result = sprig_document_pointer_up(doc, rect.x + 4.0, rect.y + 4.0, SPRIG_BUTTON_PRIMARY);
+            assert!(result.taken);
+            assert_eq!(result.node, SPRIG_NO_NODE, "overlay outcomes never name page nodes");
+            sprig_document_update(doc, 800, 600, 1.0);
+            assert!(sprig_document_pointer_down(doc, 10.0, 10.0, SPRIG_BUTTON_PRIMARY).taken);
+            assert!(sprig_document_pointer_up(doc, 10.0, 10.0, SPRIG_BUTTON_PRIMARY).taken);
+            assert_eq!(sprig_document_event_count(doc), 0, "picking never clicks the target");
+            sprig_document_update(doc, 800, 600, 1.0);
+            assert_eq!(sprig_document_inspected_node(doc), target);
+            sprig_document_remove(doc, target);
+            sprig_document_update(doc, 500, 400, 2.0);
+            assert_eq!(sprig_document_inspected_node(doc), SPRIG_NO_NODE);
+            let overlay = sprig_document_inspector(doc);
+            assert_eq!(sprig_core_update(core, overlay), SPRIG_OK);
+            let mut image = SprigImage {
+                width: 0,
+                height: 0,
+                pixels: std::ptr::null_mut(),
+                len: 0,
+            };
+            assert_eq!(sprig_document_render_cpu(overlay, &mut image), SPRIG_OK);
+            assert_eq!((image.width, image.height), (500, 400));
+            sprig_image_free(&mut image);
+            assert!(key(doc, c"Escape", true, false, 0).taken);
+            assert!(sprig_document_inspector(doc).is_null());
+            assert!(key(doc, c"Escape", true, true, 0).taken);
+            assert!(key(doc, c"Escape", false, false, 0).taken);
+            key(doc, c"w", true, false, mods);
+            key(doc, c"w", false, false, 0);
+            sprig_document_update(doc, 800, 600, 1.0);
+            assert_eq!(sprig_core_update(core, sprig_document_inspector(doc)), SPRIG_OK);
+            assert_eq!(sprig_document_inspected_node(doc), SPRIG_NO_NODE);
+            sprig_core_free(core);
+            sprig_document_free(doc);
+        }
+    }
+
+    #[test]
+    fn closing_during_a_panel_press_swallows_release_and_other_users_do_not_toggle() {
+        // SAFETY: this test exclusively owns doc; it never retains an overlay pointer.
+        unsafe {
+            let doc = sprig_document_from_html(
+                c"<body><button style='width:800px;height:500px'>Page</button></body>".as_ptr(),
+                SPRIG_NUL,
+            );
+            sprig_document_enable_inspector(doc, true);
+            let mods = SPRIG_MOD_CTRL | SPRIG_MOD_SHIFT;
+            sprig_document_set_input_user(doc, 2);
+            key(doc, c"w", true, false, mods);
+            assert!(sprig_document_inspector(doc).is_null());
+            sprig_document_set_input_user(doc, 1);
+            key(doc, c"w", true, false, mods);
+            key(doc, c"w", false, false, 0);
+            assert!(sprig_document_pointer_down(doc, 10.0, 20.0, SPRIG_BUTTON_PRIMARY).taken);
+            sprig_document_update(doc, 800, 600, 1.0);
+            assert!(
+                sprig_document_pointer_up(doc, 10.0, 20.0, SPRIG_BUTTON_PRIMARY).taken,
+                "a gesture begun before the overlay's first frame cannot leak to the page"
+            );
+            assert!(sprig_document_pointer_down(doc, 780.0, 200.0, SPRIG_BUTTON_PRIMARY).taken);
+            key(doc, c"Escape", true, false, 0);
+            key(doc, c"Escape", false, false, 0);
+            assert!(sprig_document_inspector(doc).is_null());
+            assert!(sprig_document_pointer_move(doc, 10.0, 20.0).taken);
+            let result = sprig_document_pointer_up(doc, 10.0, 20.0, SPRIG_BUTTON_PRIMARY);
+            assert!(result.taken && result.outcome == SPRIG_OUTCOME_IGNORED);
+            sprig_document_blur(doc);
+            key(doc, c"w", true, false, mods);
+            assert!(!sprig_document_inspector(doc).is_null());
+            sprig_document_enable_inspector(doc, false);
+            assert!(sprig_document_inspector(doc).is_null());
+            sprig_document_free(doc);
+        }
+    }
+
+    #[test]
+    fn inspector_keyboard_capture_keeps_system_text_commits_out_of_the_page() {
+        // SAFETY: all handles/strings are live; output strings are read before another call.
+        unsafe {
+            let doc = sprig_document_from_html(c"<body><input id='field' value='seed'></body>".as_ptr(), SPRIG_NUL);
+            sprig_document_update(doc, 800, 600, 1.0);
+            let field = sprig_document_element(doc, c"field".as_ptr(), SPRIG_NUL);
+            assert!(sprig_document_focus(doc, 1, field));
+            sprig_document_enable_inspector(doc, true);
+            key(doc, c"w", true, false, SPRIG_MOD_CTRL | SPRIG_MOD_SHIFT);
+            key(doc, c"w", false, false, 0);
+            assert_eq!(
+                sprig_document_focused(doc, 1),
+                field,
+                "inspection preserves the page's logical focus"
+            );
+            // Even if application code changes focus behind the open panel, pending
+            // OS text/composition callbacks must follow the inspector's keyboard owner.
+            assert!(sprig_document_focus(doc, 1, SPRIG_NO_NODE));
+            assert!(sprig_document_focus(doc, 1, field));
+            assert!(!sprig_document_text_input(doc, std::ptr::null_mut()));
+            assert!(sprig_document_text(doc, c"leak".as_ptr(), SPRIG_NUL).taken);
+            assert!(sprig_document_commit_text(doc, c"leak".as_ptr(), SPRIG_NUL, true).taken);
+            let value = sprig_document_value(doc, field);
+            assert_eq!(std::slice::from_raw_parts(value.ptr.cast::<u8>(), value.len), b"seed");
+            sprig_document_set_input_user(doc, 2);
+            assert!(sprig_document_focus(doc, 2, field));
+            sprig_document_commit_text(doc, c"user2".as_ptr(), SPRIG_NUL, false);
+            let value = sprig_document_value(doc, field);
+            assert_eq!(std::slice::from_raw_parts(value.ptr.cast::<u8>(), value.len), b"user2");
+            sprig_document_free(doc);
+        }
+    }
+
+    #[test]
+    fn opening_mid_gesture_does_not_turn_a_second_button_into_a_pick() {
+        // SAFETY: the test owns doc and does not retain borrowed overlay handles.
+        unsafe {
+            let doc = sprig_document_from_html(
+                c"<body style='margin:0'><button style='width:100px;height:40px'>Target</button></body>".as_ptr(),
+                SPRIG_NUL,
+            );
+            sprig_document_update(doc, 800, 600, 1.0);
+            sprig_document_enable_inspector(doc, true);
+            sprig_document_pointer_down(doc, 10.0, 10.0, SPRIG_BUTTON_SECONDARY);
+            key(doc, c"w", true, false, SPRIG_MOD_CTRL | SPRIG_MOD_SHIFT);
+            key(doc, c"w", false, false, 0);
+            sprig_document_update(doc, 800, 600, 1.0);
+            assert!(sprig_document_pointer_down(doc, 10.0, 10.0, SPRIG_BUTTON_PRIMARY).taken);
+            assert_eq!(sprig_document_inspected_node(doc), SPRIG_NO_NODE);
+            assert!(sprig_document_pointer_up(doc, 10.0, 10.0, SPRIG_BUTTON_SECONDARY).taken);
+            assert!(sprig_document_pointer_up(doc, 10.0, 10.0, SPRIG_BUTTON_PRIMARY).taken);
+            sprig_document_free(doc);
+        }
+    }
+}

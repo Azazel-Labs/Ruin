@@ -25,16 +25,19 @@ pub(crate) struct Closed;
 /// window closed.
 pub(crate) enum ToPage {
     Input(Input),
-    Spare(FrameDelta),
+    Spare(Box<Frame>),
     Close,
 }
 
 /// A frame for the render thread: the change to its mirror, where to draw it, and whether the page was read
 /// again (its glyphs are another text engine's).
+#[derive(Default)]
 pub(crate) struct Frame {
     pub(crate) delta: FrameDelta,
     pub(crate) view: View,
     pub(crate) fresh: bool,
+    #[cfg(feature = "inspector")]
+    pub(crate) inspector: crate::inspector::InspectorFrame,
 }
 
 /// Tells the window's thread when a pipeline thread ends, however it ends (a panic too), so it doesn't wait on
@@ -61,11 +64,23 @@ pub(crate) struct Piped {
 
 impl Piped {
     /// Starts the pipeline for a window that just opened.
-    fn start(&mut self, mut page: Page, gfx: Gfx) -> Result<(), String> {
+    fn start(&mut self, page: Page, gfx: Gfx) -> Result<(), String> {
         let (inbox, page_inbox) = mpsc::channel();
         let (frames, render_frames) = mpsc::channel();
-        page.window = Some(gfx.window.clone());
-        page.input(gfx.opened());
+        let window = gfx.window.clone();
+        let opened = gfx.opened();
+        // Only the document and startup data cross threads. Owner-local front ends, including the
+        // reflector's reactive widgets, are created after arriving on the document owner.
+        let Page {
+            path,
+            mut options,
+            doc,
+            watched,
+            make,
+            clipboard,
+            ..
+        } = page;
+        options.clipboard = Some(clipboard);
         self.window = Some(gfx.window.clone());
         let back = inbox.clone();
         let close = CloseOnDrop(self.proxy.clone());
@@ -82,6 +97,11 @@ impl Piped {
             .name("sprig page".into())
             .spawn(move || {
                 let _close = close;
+                let mut page = Page::new(path, options, doc);
+                page.watched = watched;
+                page.make = make;
+                page.window = Some(window);
+                page.input(opened);
                 page_thread(page, &page_inbox, &frames);
             })
             .map_err(|e| e.to_string())?;
@@ -135,8 +155,9 @@ impl ApplicationHandler<Closed> for Piped {
 /// The page's thread: takes in the window's input, watches the page's files, and records a frame delta for the
 /// render thread every frame, as fast as the render thread hands deltas back (the display's refresh, through its
 /// vsync). A frame where nothing changed records an empty delta: the render thread uploads nothing and presents.
-pub(crate) fn page_thread(mut page: Page, inbox: &Receiver<ToPage>, frames: &Sender<Frame>) {
-    let mut spares: Vec<FrameDelta> = (0..DELTAS).map(|_| FrameDelta::new()).collect();
+pub(crate) fn page_thread(mut page: Page, inbox: &Receiver<ToPage>, frames: &Sender<Box<Frame>>) {
+    // The same two boxes travel both ways: small channel messages, without per-frame allocation.
+    let mut spares: Vec<_> = (0..DELTAS).map(|_| Box::<Frame>::default()).collect();
     let mut next_poll = Instant::now();
     // The scale the render thread last drew at.
     let mut sent: Option<f32> = None;
@@ -171,17 +192,19 @@ pub(crate) fn page_thread(mut page: Page, inbox: &Receiver<ToPage>, frames: &Sen
             page.poll_files();
             next_poll = Instant::now() + POLL;
         }
-        let Some(mut delta) = spares.pop() else { continue };
+        let Some(mut frame) = spares.pop() else { continue };
         page.redraw = false;
         let mut damage = page.update(&mut app);
-        let view = page.view();
-        let fresh = std::mem::take(&mut page.reloaded);
+        frame.view = page.view();
+        frame.fresh = std::mem::take(&mut page.reloaded);
         if sent != Some(page.scale) {
             page.doc.give_back_damage(std::mem::replace(&mut damage, Damage::Full));
         }
-        page.doc.record_delta(&damage, page.scale, &mut delta);
+        page.doc.record_delta(&damage, page.scale, &mut frame.delta);
+        #[cfg(feature = "inspector")]
+        page.record_inspector(&damage, &mut frame.inspector);
         page.doc.give_back_damage(damage);
-        if frames.send(Frame { delta, view, fresh }).is_err() {
+        if frames.send(frame).is_err() {
             return;
         }
         sent = Some(page.scale);
@@ -192,7 +215,7 @@ pub(crate) fn page_thread(mut page: Page, inbox: &Receiver<ToPage>, frames: &Sen
 /// presents. When deltas queued up behind a slow present, it takes them all in and draws once. It hands deltas
 /// back only after presenting, so the page's thread records frames as fast as the display shows them and no
 /// faster.
-fn render_thread(mut gfx: Gfx, frames: &Receiver<Frame>, back: &Sender<ToPage>) {
+fn render_thread(mut gfx: Gfx, frames: &Receiver<Box<Frame>>, back: &Sender<ToPage>) {
     let mut mirror = Mirror::new();
     let mut done = Vec::with_capacity(DELTAS);
     while let Ok(mut frame) = frames.recv() {
@@ -214,8 +237,10 @@ fn render_thread(mut gfx: Gfx, frames: &Receiver<Frame>, back: &Sender<ToPage>) 
                     .patch(&gfx.device, &gfx.queue, list, delta.ranges(), glyphs);
             }
             gfx.renderer.set_time(delta.time());
+            #[cfg(feature = "inspector")]
+            gfx.prepare_inspector(&frame.inspector);
             let view = frame.view;
-            done.push(frame.delta);
+            done.push(frame);
             match frames.try_recv() {
                 Ok(next) => frame = next,
                 Err(_) => break view,

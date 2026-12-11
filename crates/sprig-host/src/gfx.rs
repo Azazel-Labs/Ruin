@@ -23,8 +23,10 @@ pub(crate) struct Gfx {
     pub(crate) queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
     /// The format Sprig draws in: the surface's, without sRGB encoding.
-    view_format: wgpu::TextureFormat,
+    pub(crate) view_format: wgpu::TextureFormat,
     pub(crate) renderer: Renderer,
+    #[cfg(feature = "inspector")]
+    pub(crate) inspector: Option<crate::inspector::InspectorGpu>,
     /// Frames a second for the title, when asked for.
     fps: Option<Fps>,
 }
@@ -147,6 +149,8 @@ impl Gfx {
             config,
             view_format,
             renderer,
+            #[cfg(feature = "inspector")]
+            inspector: None,
             fps,
         })
     }
@@ -189,6 +193,8 @@ impl Gfx {
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         self.renderer.render(&mut encoder, &target);
+        #[cfg(feature = "inspector")]
+        self.render_inspector(view.0, &mut encoder, &target);
         self.queue.submit([encoder.finish()]);
         self.window.pre_present_notify();
         self.queue.present(texture);

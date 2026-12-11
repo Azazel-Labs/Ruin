@@ -11,6 +11,11 @@ repository.workspace = true
 # libsprig_capi.a or sprig_capi.lib to link statically, a shared library to load, and the crate for Rust tests.
 crate-type = ["cdylib", "staticlib", "rlib"]
 
+[features]
+default = []
+# Development-only overlay and Ctrl+Shift+W routing; omit from shipping builds.
+inspector = ["sprig-ui/reflector"]
+
 [dependencies]
 # Threads on, as a Rust user of Sprig gets them: big batches of work split across rayon's pool.
 sprig-ui = { workspace = true, features = ["threads", "im"] }

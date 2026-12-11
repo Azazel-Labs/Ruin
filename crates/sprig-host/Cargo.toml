@@ -12,10 +12,13 @@ default = ["system-clipboard"]
 # Copy and paste through the system's clipboard, with arboard. Without it the window keeps a clipboard of its own,
 # unless you give it yours (`Options::clipboard`).
 system-clipboard = ["dep:arboard"]
+# Ctrl+Shift+W opens the widget reflector. Omit this feature in shipping applications.
+inspector = ["dep:sprig-reflector"]
 
 [dependencies]
 arboard = { workspace = true, optional = true }
 sprig-document.workspace = true
+sprig-reflector = { workspace = true, optional = true }
 sprig-fx.workspace = true
 sprig-screen.workspace = true
 sprig-wgpu.workspace = true

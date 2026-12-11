@@ -22,6 +22,10 @@
 //! page: the wheel past a scroll container's end, the arrow and page keys, a fling. Copy, cut and paste use the
 //! system's clipboard, so text moves between the page and other programs, or the one in [`Options::clipboard`]. With [`Options::on_screen_keyboard`], Enter or a click on a field opens
 //! Sprig's on-screen keyboard instead. Escape leaves a field, or else closes the window.
+//!
+//! With feature `inspector`, Ctrl+Shift+W opens the widget reflector over the page; Escape closes it first.
+//! Omit the feature to compile out the overlay, shortcut and its dependency. The inspected document and the
+//! inspector have separate trees, styles, focus and renderers, in either threading mode.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -176,6 +180,8 @@ fn run_page(page: Page) -> Result<(), String> {
             gfx: None,
             list: ScaledList::new(),
             error: None,
+            #[cfg(feature = "inspector")]
+            inspector_frame: inspector::InspectorFrame::default(),
         };
         let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
         event_loop.run_app(&mut app).map_err(|e| e.to_string())?;
@@ -261,6 +267,12 @@ struct Page {
     reloaded: bool,
     /// Makes the app that builds the page from Rust, until it's made on the page's thread.
     make: Option<MakeApp>,
+    #[cfg(feature = "inspector")]
+    inspector: Option<inspector::Inspector>,
+    #[cfg(feature = "inspector")]
+    inspector_shortcut: bool,
+    #[cfg(feature = "inspector")]
+    inspector_escape: bool,
 }
 
 impl Page {
@@ -295,6 +307,12 @@ impl Page {
             exit: false,
             reloaded: false,
             make: None,
+            #[cfg(feature = "inspector")]
+            inspector: None,
+            #[cfg(feature = "inspector")]
+            inspector_shortcut: false,
+            #[cfg(feature = "inspector")]
+            inspector_escape: false,
         }
     }
 
@@ -324,6 +342,10 @@ impl Page {
                     doc.set_clipboard(Some(Box::new(self.clipboard.clone())));
                     doc.set_screen_density(self.doc.screen_density());
                     self.doc = doc;
+                    #[cfg(feature = "inspector")]
+                    if let Some(inspector) = &mut self.inspector {
+                        inspector.reset_selection();
+                    }
                     self.printed = 0;
                     self.started = Instant::now();
                     self.reloaded = true;
@@ -431,6 +453,12 @@ impl Page {
     }
 
     fn input(&mut self, input: Input) {
+        #[cfg(feature = "inspector")]
+        if self.inspector_input(&input) {
+            self.redraw = true;
+            self.sync_window();
+            return;
+        }
         match input {
             Input::Resized { size, scale, density } => {
                 self.size = size;
@@ -683,18 +711,31 @@ impl Page {
     /// Tells the window what the page wants of it: the system's input method on (and where its caret is, for
     /// the candidates) while a field is being typed into, and the pointer's cursor.
     fn sync_window(&mut self) {
-        let typing = self.doc.text_input(User::FIRST).map(|t| {
+        let (doc, scroll) = (&self.doc, self.scroll);
+        #[cfg(feature = "inspector")]
+        let (doc, scroll) = self
+            .inspector
+            .as_ref()
+            .and_then(inspector::Inspector::keyboard_document)
+            .map_or((doc, scroll), |doc| (doc, 0.0));
+        let typing = doc.text_input(User::FIRST).map(|t| {
             let s = self.scale;
             let c = t.caret;
             let area = (
                 (c.x * s).round() as i32,
-                ((c.y - self.scroll) * s).round() as i32,
+                ((c.y - scroll) * s).round() as i32,
                 (c.w * s).ceil().max(1.0) as u32,
                 (c.h * s).ceil().max(1.0) as u32,
             );
             (t.kind != FieldKind::Password, area)
         });
         let cursor = self.doc.cursor(User::FIRST);
+        #[cfg(feature = "inspector")]
+        let cursor = self
+            .inspector
+            .as_ref()
+            .and_then(inspector::Inspector::cursor)
+            .unwrap_or(cursor);
         let Some(window) = &self.window else { return };
         if typing != self.asked_ime {
             let (was, now) = (self.asked_ime.map(|t| t.0), typing.map(|t| t.0));
@@ -739,6 +780,8 @@ struct App {
     /// The display list on the GPU, in device pixels, and the scale it was made at.
     list: ScaledList,
     error: Option<String>,
+    #[cfg(feature = "inspector")]
+    inspector_frame: inspector::InspectorFrame,
 }
 
 impl App {
@@ -766,6 +809,11 @@ impl App {
                     .splice(&g.device, &g.queue, list, edit, page.doc.engine_mut());
             }
             ListChange::Full(list) => g.renderer.prepare(&g.device, &g.queue, list, page.doc.engine_mut()),
+        }
+        #[cfg(feature = "inspector")]
+        {
+            page.record_inspector(&damage, &mut self.inspector_frame);
+            g.prepare_inspector(&self.inspector_frame);
         }
         page.doc.give_back_damage(damage);
     }
@@ -835,6 +883,8 @@ mod clipboard;
 mod density;
 mod gfx;
 mod input;
+#[cfg(feature = "inspector")]
+mod inspector;
 mod pipeline;
 
 #[cfg(test)]

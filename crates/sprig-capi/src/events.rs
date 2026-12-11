@@ -68,13 +68,19 @@ pub const SPRIG_ANIMATION_END: u32 = 2;
 pub const SPRIG_ANIMATION_CANCEL: u32 = 3;
 /// Something newer than this header knows.
 pub const SPRIG_ANIMATION_OTHER: u32 = 255;
+/// The element itself animates.
+pub const SPRIG_PSEUDO_NONE: u32 = 0;
+/// The element's `::before` animates.
+pub const SPRIG_PSEUDO_BEFORE: u32 = 1;
+/// The element's `::after` animates.
+pub const SPRIG_PSEUDO_AFTER: u32 = 2;
 
 /// Where a keyframe animation got to, as CSS's `animationstart`, `animationiteration`, `animationend` and
 /// `animationcancel`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct SprigAnimationEvent {
-    /// The element it animates.
+    /// The element it animates, or the originating element of an animated pseudo-element.
     pub node: SprigNode,
     /// What happened: [`SPRIG_ANIMATION_START`] and the rest.
     pub kind: u32,
@@ -84,10 +90,12 @@ pub struct SprigAnimationEvent {
     /// document.
     pub name: *const c_char,
     pub name_len: usize,
+    /// [`SPRIG_PSEUDO_NONE`], [`SPRIG_PSEUDO_BEFORE`] or [`SPRIG_PSEUDO_AFTER`].
+    pub pseudo: u32,
 }
 
 const _: () = assert!(size_of::<SprigEvent>() == 32);
-const _: () = assert!(size_of::<SprigAnimationEvent>() == 32);
+const _: () = assert!(size_of::<SprigAnimationEvent>() == 40);
 
 /// Turns the event log on or off. Turning it off drops what's logged.
 ///
@@ -248,6 +256,11 @@ pub unsafe extern "C" fn sprig_document_animation_event(
                 elapsed: e.elapsed,
                 name: name.ptr,
                 name_len: name.len,
+                pseudo: match e.pseudo {
+                    sprig::style::selector::PseudoElement::None => SPRIG_PSEUDO_NONE,
+                    sprig::style::selector::PseudoElement::Before => SPRIG_PSEUDO_BEFORE,
+                    sprig::style::selector::PseudoElement::After => SPRIG_PSEUDO_AFTER,
+                },
             };
             Ok(true)
         })

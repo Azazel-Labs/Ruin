@@ -428,7 +428,13 @@ fn the_contract_matches_the_shaders() {
     }
 
     assert_eq!(wgsl_size(&paint, "Cold"), size_of::<SprigCold>() as u32);
-    assert_eq!(wgsl_size(&paint, "Track"), size_of::<SprigTrack>() as u32);
+    // The shader reads the common track and its extra components as two cold slots.
+    assert_eq!(
+        wgsl_size(&paint, "Track"),
+        std::mem::offset_of!(SprigTrack, extra_from) as u32
+    );
+    assert_eq!(size_of::<SprigTrack>() as u32, SPRIG_TRACK_STRIDE);
+    assert_eq!(SPRIG_TRACK_STRIDE, 2 * SPRIG_COLD_STRIDE);
     assert_eq!(wgsl_size(&paint, "Clip"), size_of::<SprigClip>() as u32);
     assert_eq!(wgsl_size(&paint, "Xform"), size_of::<SprigXform>() as u32);
     assert_eq!(wgsl_size(&paint, "Stop"), size_of::<SprigStop>() as u32);

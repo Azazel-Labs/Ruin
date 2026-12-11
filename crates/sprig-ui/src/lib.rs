@@ -89,7 +89,7 @@ pub use sprig_components as components;
 /// (`effect: <name>`, see [`Document::register_effect`]).
 pub use sprig_fx as fx;
 /// The inspector: a page's outline, each element's box, attributes, computed style and problems, as data and as
-/// a panel built with the widgets.
+/// a panel built with the widgets. With `window,inspector`, Ctrl+Shift+W opens it in the window host.
 #[cfg(feature = "reflector")]
 pub use sprig_reflector as reflector;
 /// Retained widgets: a tree built once whose text, state and structure follow values in Rust, with events that

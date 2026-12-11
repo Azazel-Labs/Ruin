@@ -46,6 +46,8 @@ pub mod textures;
 
 pub mod input;
 
+pub mod inspector;
+
 pub mod drag;
 
 pub mod density;
@@ -82,6 +84,6 @@ pub mod render;
 
 pub mod shaders;
 
-/// The version of the C API: it changes whenever a function, a struct or a constant does in a way that breaks a
-/// program built against an older header. Compare it with [`sprig_abi_version`](ffi::sprig_abi_version).
-pub const SPRIG_ABI_VERSION: u32 = 4;
+/// The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader
+/// contract changes incompatibly. Compare it with [`sprig_abi_version`](ffi::sprig_abi_version).
+pub const SPRIG_ABI_VERSION: u32 = 5;

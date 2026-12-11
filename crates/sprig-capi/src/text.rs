@@ -139,6 +139,10 @@ pub unsafe extern "C" fn sprig_document_text_input(doc: *mut SprigDocument, out:
     // SAFETY: the caller promises `doc` is null or live, and `out` null or writable.
     unsafe {
         with(doc, false, |d| {
+            #[cfg(feature = "inspector")]
+            if d.user == sprig::User::FIRST && d.inspector.as_ref().is_some_and(|i| i.captures_keyboard()) {
+                return Ok(false); // The read-only inspector has no text-entry field.
+            }
             let Some(t) = d.doc.text_input(d.user) else {
                 return Ok(false);
             };
@@ -189,6 +193,13 @@ pub unsafe extern "C" fn sprig_document_commit_text(
     unsafe {
         with(doc, FAILED, |d| {
             let value = utf8(value, len, "value")?;
+            #[cfg(feature = "inspector")]
+            if d.user == sprig::User::FIRST && d.inspector.as_ref().is_some_and(|i| i.captures_keyboard()) {
+                return Ok(SprigResponse {
+                    taken: true,
+                    ..SprigResponse::default()
+                });
+            }
             let outcome = d.doc.commit_text(d.user, value, submit);
             Ok(d.response(Response::key(outcome)))
         })
@@ -207,6 +218,12 @@ pub unsafe extern "C" fn sprig_document_cursor(doc: *mut SprigDocument) -> Sprig
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
         with(doc, SprigStr::EMPTY, |d| {
+            #[cfg(feature = "inspector")]
+            if d.user == sprig::User::FIRST
+                && let Some(cursor) = d.inspector.as_ref().and_then(|i| i.cursor())
+            {
+                return Ok(keep(&mut d.out, cursor));
+            }
             let SprigDocument { doc, out, user, .. } = d;
             Ok(keep(out, doc.cursor(*user)))
         })

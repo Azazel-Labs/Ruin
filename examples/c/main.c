@@ -491,7 +491,7 @@ static float clamp01(float f) {
 
 static SprigTrack track(uint32_t k) {
     SprigTrack r;
-    fetch(SPRIG_BUFFER_COLDS, tracks + k, SPRIG_COLD_STRIDE, &r, sizeof r);
+    fetch(SPRIG_BUFFER_COLDS, tracks + k * (SPRIG_TRACK_STRIDE / SPRIG_COLD_STRIDE), SPRIG_COLD_STRIDE, &r, sizeof r);
     return r;
 }
 
@@ -505,7 +505,7 @@ static float ease(const SprigTrack *tr, float t0) {
     float t = clamp01(t0);
     if ((tr->head[0] & 0xff) == 1) {
         float n = (float)(tr->head[1] > 1 ? tr->head[1] : 1);
-        uint32_t position = tr->head[0] >> 8;
+        uint32_t position = (tr->head[0] >> 8) & 3;
         float step = floorf(t * n);
         if (position == 0 || position == 3) {
             step += 1.0f;

@@ -235,6 +235,7 @@ fn the_event_log_reads_what_input_did() {
             let mut e = std::mem::zeroed::<SprigAnimationEvent>();
             assert!(sprig_document_animation_event(doc, i, &mut e));
             assert_eq!(e.node, spin);
+            assert_eq!(e.pseudo, SPRIG_PSEUDO_NONE);
             let name = std::slice::from_raw_parts(e.name.cast::<u8>(), e.name_len);
             assert_eq!(name, b"spin");
             assert_eq!(*e.name.add(e.name_len), 0, "NUL-terminated");
@@ -337,6 +338,34 @@ fn fonts_typing_and_the_cursor() {
 }
 
 #[test]
+fn generated_animation_events_name_the_owner_and_pseudo_element() {
+    let html = r#"<style>
+        @keyframes pulse { to { opacity: 0.2 } }
+        #p::before, #p::after { content: "X"; animation: pulse 1s linear infinite }
+    </style><div id="p"></div>"#;
+    // SAFETY: the input and output buffers live through each call; the document is freed once below.
+    unsafe {
+        let doc = sprig_document_from_html(html.as_ptr().cast(), html.len());
+        assert!(!doc.is_null());
+        assert_eq!(sprig_document_set_event_log(doc, true), SPRIG_OK);
+        sprig_document_update(doc, 100, 80, 1.0);
+        let owner = sprig_document_element(doc, c"p".as_ptr(), SPRIG_NUL);
+        assert_eq!(sprig_document_animation_event_count(doc), 2);
+        let mut pseudos = Vec::new();
+        for i in 0..2 {
+            let mut event = std::mem::zeroed::<SprigAnimationEvent>();
+            assert!(sprig_document_animation_event(doc, i, &mut event));
+            assert_eq!(event.node, owner);
+            assert_eq!(event.kind, SPRIG_ANIMATION_START);
+            pseudos.push(event.pseudo);
+        }
+        pseudos.sort_unstable();
+        assert_eq!(pseudos, [SPRIG_PSEUDO_BEFORE, SPRIG_PSEUDO_AFTER]);
+        sprig_document_free(doc);
+    }
+}
+
+#[test]
 fn checkboxes_radio_buttons_and_sliders() {
     let doc = page(
         r#"<body style="margin: 0"><input id="c" type="checkbox" style="margin: 0; width: 20px; height: 20px">
@@ -419,6 +448,57 @@ fn multiple_selects_choose_any_number() {
         assert!(!sprig_document_set_option_selected(doc, a, false));
         assert_eq!(sprig_document_selected_option(doc, s), b);
         assert_eq!(sprig_document_is_open(doc, s), 0, "a list box never opens");
+        sprig_document_free(doc);
+    }
+}
+
+#[test]
+fn stylesheet_origins_honor_user_overrides_and_validate_before_mutating() {
+    let doc = page("<div id='c' style='width:90px !important;height:20px'></div>", 1.0);
+    // SAFETY: the document stays live; the strings are NUL-terminated and output is writable.
+    unsafe {
+        let node = sprig_document_element(doc, c"c".as_ptr(), SPRIG_NUL);
+        let mut rect = SprigRect::default();
+        let name = c"preferences";
+        let css = c"#c {width:40px !important}";
+        assert_eq!(
+            sprig_document_set_stylesheet_origin(
+                doc,
+                name.as_ptr(),
+                SPRIG_NUL,
+                css.as_ptr(),
+                SPRIG_NUL,
+                SPRIG_ORIGIN_USER
+            ),
+            SPRIG_OK
+        );
+        sprig_document_update(doc, 400, 240, 1.0);
+        assert_eq!(sprig_document_element_rect(doc, node, &mut rect), SPRIG_OK);
+        assert_eq!(rect.width, 40.0);
+        assert_eq!(
+            sprig_document_set_stylesheet_origin(
+                doc,
+                name.as_ptr(),
+                SPRIG_NUL,
+                c"#c {width:60px !important}".as_ptr(),
+                SPRIG_NUL,
+                99
+            ),
+            SPRIG_ERROR_RANGE
+        );
+        sprig_document_update(doc, 400, 240, 1.0);
+        assert_eq!(sprig_document_element_rect(doc, node, &mut rect), SPRIG_OK);
+        assert_eq!(rect.width, 40.0, "invalid origin did not replace the sheet");
+        assert_eq!(
+            sprig_document_set_stylesheet(doc, name.as_ptr(), SPRIG_NUL, css.as_ptr(), SPRIG_NUL),
+            SPRIG_OK
+        );
+        sprig_document_update(doc, 400, 240, 1.0);
+        assert_eq!(sprig_document_element_rect(doc, node, &mut rect), SPRIG_OK);
+        assert_eq!(
+            rect.width, 90.0,
+            "replacing with author origin respects inline importance"
+        );
         sprig_document_free(doc);
     }
 }

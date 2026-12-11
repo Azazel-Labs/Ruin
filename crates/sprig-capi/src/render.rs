@@ -4,7 +4,8 @@
 //! Arrays a core returns (writes, atlas writes, targets, a pass' items) stay valid until the next call that changes
 //! it ([`sprig_core_update`], [`sprig_core_clear_writes`], [`sprig_core_set_view`], [`sprig_core_set_time`],
 //! [`sprig_core_forget_glyphs`] and the budgets' setters) or the next call of the same function, and the bytes
-//! they point to as long.
+//! they point to as long. The ordinary and batched pass-item getters share scratch storage;
+//! calling either invalidates the array returned by either getter.
 
 use sprig::render::{PassItem, RenderCore};
 use sprig::{Damage, ListChange, ScaledList};
@@ -13,8 +14,8 @@ use crate::document::{SprigDocument, SprigNode, handle_of};
 use crate::ffi::{Fail, Handle, SPRIG_ERROR_STATE, SprigStatus, free, guard, handle, put, with, with_status};
 use crate::records::{
     SPRIG_GLOBALS_STRIDE, SPRIG_ITEM_BACKDROP, SPRIG_ITEM_EFFECT, SPRIG_ITEM_HOST, SPRIG_ITEM_IMAGE,
-    SPRIG_ITEM_INSTANCES, SPRIG_ITEM_LAYER, SPRIG_ITEM_MASKED, SPRIG_NO_PASS, SprigBuffer, SprigPassItem,
-    buffer_number, buffer_of,
+    SPRIG_ITEM_INSTANCES, SPRIG_ITEM_LAYER, SPRIG_ITEM_MASKED, SPRIG_NO_PASS, SprigBuffer, SprigImageSource,
+    SprigPassItem, buffer_number, buffer_of,
 };
 
 /// The render core: the draw data of a document's frames, kept up to date by [`sprig_core_update`]. It owns no GPU
@@ -37,6 +38,7 @@ pub struct SprigCore {
     image_writes: Vec<SprigAtlasWrite>,
     targets: Vec<SprigSize>,
     items: Vec<SprigPassItem>,
+    image_sources: Vec<SprigImageSource>,
     poisoned: bool,
 }
 
@@ -235,6 +237,7 @@ pub extern "C" fn sprig_core_new(max_texture: u32) -> *mut SprigCore {
             image_writes: Vec::new(),
             targets: Vec::new(),
             items: Vec::new(),
+            image_sources: Vec::new(),
             poisoned: false,
         };
         Ok(Box::into_raw(Box::new(core)))
@@ -566,6 +569,34 @@ pub unsafe extern "C" fn sprig_core_pass_items(
     pass: u32,
     count: *mut usize,
 ) -> *const SprigPassItem {
+    // SAFETY: this function and the helper have the same pointer contract.
+    unsafe { pass_items(core, pass, count, false) }
+}
+
+/// Optional texture-array drawing: adjacent image/instance runs with contiguous
+/// indices become one SPRIG_ITEM_INSTANCES run. No draw order or other boundary changes.
+/// The returned count can differ from SprigPass.item_count. Shares scratch storage
+/// with sprig_core_pass_items; calling either invalidates the other's returned array.
+///
+/// Use only when the backend supports and enables non-uniform sampled-image indexing
+/// and supplies a per-instance image selector to its shader. Resolve every key from
+/// sprig_core_image_sources, default other image instances to the atlas, and keep all
+/// sampled textures alive through GPU completion. The ordinary function remains the
+/// fallback for backends that bind one image texture per draw.
+///
+/// # Safety
+/// `core` is null or a live core; `count` is null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_core_pass_items_batched(
+    core: *mut SprigCore,
+    pass: u32,
+    count: *mut usize,
+) -> *const SprigPassItem {
+    // SAFETY: this function and the helper have the same pointer contract.
+    unsafe { pass_items(core, pass, count, true) }
+}
+
+unsafe fn pass_items(core: *mut SprigCore, pass: u32, count: *mut usize, batched: bool) -> *const SprigPassItem {
     // SAFETY: the caller promises `core` is null or live, and `count` null or writable.
     unsafe {
         put(count, 0);
@@ -573,7 +604,7 @@ pub unsafe extern "C" fn sprig_core_pass_items(
             let i = pass_index(c, pass)?;
             let SprigCore { core, items, .. } = c;
             items.clear();
-            items.extend(core.passes()[i].items.iter().map(|item| {
+            let convert = |item: &PassItem| {
                 let none = SprigPassItem {
                     pass: SPRIG_NO_PASS,
                     mask_pass: SPRIG_NO_PASS,
@@ -625,9 +656,50 @@ pub unsafe extern "C" fn sprig_core_pass_items(
                         ..none
                     },
                 }
-            }));
+            };
+            if batched {
+                items.extend(core.passes()[i].image_batches().map(|item| convert(&item)));
+            } else {
+                items.extend(core.passes()[i].items.iter().map(convert));
+            }
             put(count, items.len());
             Ok(items.as_ptr())
+        })
+    }
+}
+
+/// The current instance address space, including unused reserved slots. A per-instance
+/// texture-selector buffer needs this many entries, independently of retained buffer capacity.
+///
+/// # Safety
+/// `core` is null or a live core.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_core_instance_count(core: *mut SprigCore) -> u32 {
+    // SAFETY: the caller promises `core` is null or live.
+    unsafe { with(core, 0, |c| Ok(c.core.instance_count())) }
+}
+
+/// External image instances and opaque texture keys. Other images use the atlas.
+/// Refresh the backend's resolved table after core changes or texture-registration
+/// changes. Valid until a core mutation or the next call to this function.
+///
+/// # Safety
+/// `core` is null or a live core; `count` is null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_core_image_sources(core: *mut SprigCore, count: *mut usize) -> *const SprigImageSource {
+    // SAFETY: the caller promises `core` is null or live and `count` null or writable.
+    unsafe {
+        put(count, 0);
+        with(core, std::ptr::null(), |c| {
+            c.image_sources.clear();
+            c.image_sources
+                .extend(c.core.image_sources().map(|(instance, texture)| SprigImageSource {
+                    texture,
+                    instance,
+                    reserved: 0,
+                }));
+            put(count, c.image_sources.len());
+            Ok(c.image_sources.as_ptr())
         })
     }
 }

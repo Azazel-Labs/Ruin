@@ -35,6 +35,8 @@ pub struct SprigDocument {
     pub(crate) templates: Vec<Template>,
     /// The strings of the last dropped item handed out.
     pub(crate) item_out: [String; 4],
+    #[cfg(feature = "inspector")]
+    pub(crate) inspector: Option<Box<crate::inspector::State>>,
     poisoned: bool,
 }
 
@@ -49,7 +51,7 @@ impl Handle for SprigDocument {
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
 impl SprigDocument {
-    fn new(doc: Document) -> SprigDocument {
+    pub(crate) fn new(doc: Document) -> SprigDocument {
         SprigDocument {
             doc,
             id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
@@ -61,8 +63,37 @@ impl SprigDocument {
             out: String::new(),
             templates: Vec::new(),
             item_out: Default::default(),
+            #[cfg(feature = "inspector")]
+            inspector: None,
             poisoned: false,
         }
+    }
+
+    pub(crate) fn update_frame(&mut self, width: u32, height: u32, scale: f32) -> SprigDamage {
+        if let Some(old) = self.damage.take() {
+            self.doc.give_back_damage(old);
+        }
+        let (width, height) = (width.max(1), height.max(1));
+        let damage = self.doc.update(Viewport {
+            width: width as f32 / scale,
+            height: height as f32 / scale,
+            auto_height: false,
+        });
+        self.size = (width, height);
+        self.scale = scale;
+        self.seq += 1;
+        let kind = match &damage {
+            Damage::None => SPRIG_DAMAGE_NONE,
+            Damage::Paint(_) => SPRIG_DAMAGE_PAINT,
+            Damage::Splice(_) => SPRIG_DAMAGE_SPLICE,
+            Damage::Full => SPRIG_DAMAGE_FULL,
+        };
+        self.damage = Some(damage);
+        #[cfg(feature = "inspector")]
+        if let Some(inspector) = self.inspector.as_mut() {
+            inspector.update(&self.doc, self.size, scale, kind != SPRIG_DAMAGE_NONE);
+        }
+        kind
     }
 
     /// The live node handle `h` stands for.
@@ -79,6 +110,17 @@ impl SprigDocument {
 
     /// Sends `input` from the document's user, and says what it did.
     pub(crate) fn send(&mut self, input: Input<'_>) -> SprigResponse {
+        #[cfg(feature = "inspector")]
+        if self.user == User::FIRST
+            && let Some(inspector) = self.inspector.as_mut()
+            && inspector.input(&mut self.doc, input)
+        {
+            // Overlay nodes never escape as outcomes belonging to the inspected page.
+            return SprigResponse {
+                taken: true,
+                ..SprigResponse::default()
+            };
+        }
         let r = self.doc.input(self.user, input);
         self.response(r)
     }
@@ -298,12 +340,45 @@ pub unsafe extern "C" fn sprig_document_set_stylesheet(
     css: *const c_char,
     css_len: usize,
 ) -> SprigStatus {
+    // SAFETY: the caller promises the same document and string validity as the origin setter.
+    unsafe { sprig_document_set_stylesheet_origin(doc, name, name_len, css, css_len, SPRIG_ORIGIN_AUTHOR) }
+}
+
+/// Browser defaults; important declarations here outrank all other stylesheet origins.
+pub const SPRIG_ORIGIN_USER_AGENT: u32 = 0;
+/// Host/user preferences, including accessibility overrides. Important user rules beat author rules.
+pub const SPRIG_ORIGIN_USER: u32 = 1;
+/// Page and application styling, including inline styles.
+pub const SPRIG_ORIGIN_AUTHOR: u32 = 2;
+
+/// Adds or replaces a named style sheet with a `SPRIG_ORIGIN_*` origin. Normal priority is author,
+/// user, then user agent; important priority reverses that order. Invalid origins return
+/// `SPRIG_ERROR_RANGE` without changing the sheet. The strings are copied before returning.
+///
+/// # Safety
+///
+/// `doc` is null or a live document; `name` and `css` point to as many readable bytes as their lengths say.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_document_set_stylesheet_origin(
+    doc: *mut SprigDocument,
+    name: *const c_char,
+    name_len: usize,
+    css: *const c_char,
+    css_len: usize,
+    origin: u32,
+) -> SprigStatus {
     // SAFETY: the caller promises `doc` is null or live, and the strings readable.
     unsafe {
         with_status(doc, |d| {
+            let origin = match origin {
+                SPRIG_ORIGIN_USER_AGENT => sprig::style::Origin::UserAgent,
+                SPRIG_ORIGIN_USER => sprig::style::Origin::User,
+                SPRIG_ORIGIN_AUTHOR => sprig::style::Origin::Author,
+                _ => return Err(Fail::range("unknown stylesheet origin")),
+            };
             let name = utf8(name, name_len, "name")?;
             let css = utf8(css, css_len, "css")?;
-            d.doc.set_stylesheet(name, css);
+            d.doc.set_stylesheet_with_origin(name, css, origin);
             Ok(())
         })
     }
@@ -455,26 +530,7 @@ pub unsafe extern "C" fn sprig_document_update(
             if !(scale.is_finite() && scale > 0.0) {
                 return Err(Fail::range(format!("a scale of {scale} isn't above 0")));
             }
-            if let Some(old) = d.damage.take() {
-                d.doc.give_back_damage(old);
-            }
-            let (width, height) = (width.max(1), height.max(1));
-            let damage = d.doc.update(Viewport {
-                width: width as f32 / scale,
-                height: height as f32 / scale,
-                auto_height: false,
-            });
-            d.size = (width, height);
-            d.scale = scale;
-            d.seq += 1;
-            let kind = match &damage {
-                Damage::None => SPRIG_DAMAGE_NONE,
-                Damage::Paint(_) => SPRIG_DAMAGE_PAINT,
-                Damage::Splice(_) => SPRIG_DAMAGE_SPLICE,
-                Damage::Full => SPRIG_DAMAGE_FULL,
-            };
-            d.damage = Some(damage);
-            Ok(kind)
+            Ok(d.update_frame(width, height, scale))
         })
     }
 }

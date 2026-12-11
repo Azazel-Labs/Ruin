@@ -57,9 +57,9 @@
 extern "C" {
 #endif
 
-// The version of the C API: it changes whenever a function, a struct or a constant does in a way that breaks a
-// program built against an older header. Compare it with `sprig_abi_version`.
-#define SPRIG_ABI_VERSION 4u
+// The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader
+// contract changes incompatibly. Compare it with `sprig_abi_version`.
+#define SPRIG_ABI_VERSION 5u
 
 // ffi -----------------------------------------------------------------------------------------------------------------
 //
@@ -185,8 +185,12 @@ SprigStatus sprig_last_status(void);
 // - `sprig_clip(i)`, `sprig_stop(i)`, `sprig_xform(i)` and `sprig_cold(i)`: record `i` of `SPRIG_BUFFER_CLIPS`,
 //   `SPRIG_BUFFER_STOPS`, `SPRIG_BUFFER_XFORMS` and `SPRIG_BUFFER_COLDS` (`SprigClip`, `SprigStop`,
 //   `SprigXform`, `SprigCold`; the transition records that follow the colds are read as colds);
-// - `sprig_atlas(p)`: texel `p`'s red in the atlas; `sprig_image(p)`: texel `p` of the image atlas (a 1 by 1
-//   texture before there's one);
+// - `sprig_atlas(p)`: texel `p`'s red in the atlas; `sprig_image(p, source)`: texel `p` of the image atlas (a 1 by 1
+//   texture before there's one). Uniform backends ignore `source`. A backend using
+//   `sprig_core_pass_items_batched` writes its resolved selector to `Varyings.tail.z`
+//   after `sprig_vertex`; IMAGE instances select their external source or the atlas,
+//   and FIELD glyphs always select the image atlas. The fragment accessor uses that
+//   selector with the backend's non-uniform texture indexing annotation;
 // - `sprig_layer(p)` and `sprig_mask_layer(p)`: texel `p` of the item's layer and mask textures (above).
 //
 // Every texel is read whole, at an integer position inside its texture: no sampler, no filtering.
@@ -259,8 +263,11 @@ typedef uint32_t SprigBuffer;
 // The bytes of one color in `SPRIG_BUFFER_COLORS`.
 #define SPRIG_COLOR_STRIDE 4u
 
-// The bytes of one `SprigCold` or `SprigTrack` in `SPRIG_BUFFER_COLDS`.
+// The bytes of one `SprigCold` in `SPRIG_BUFFER_COLDS`.
 #define SPRIG_COLD_STRIDE 64u
+
+// The bytes of one `SprigTrack`, occupying two cold slots in `SPRIG_BUFFER_COLDS`.
+#define SPRIG_TRACK_STRIDE 128u
 
 // The bytes of one `SprigClip` in `SPRIG_BUFFER_CLIPS`.
 #define SPRIG_CLIP_STRIDE 64u
@@ -450,6 +457,9 @@ typedef uint32_t SprigBuffer;
 // 0..alpha).
 #define SPRIG_LAYER_MATRIX 1u
 
+// A layer composite uses its texture's alpha tinted by its instance color, instead of its color matrix.
+#define SPRIG_LAYER_TINT 2u
+
 // A masked composite's `SprigCold::flags`: the mask shows by its luminance, not its alpha.
 #define SPRIG_MASKED_LUMINANCE 1u
 
@@ -473,8 +483,37 @@ typedef uint32_t SprigBuffer;
 // its center is in. Its right, bottom and left sides' flags follow, each the one before shifted left by one.
 #define SPRIG_IMAGE_JOIN_TOP 8u
 
+// An image's flag in `aux1[2]`: cut non-repeating tile edges that end inside its rounded shape.
+// Tile size is the packed region size in `aux1[1]` divided by `aux0.zw`; shared outer edges are antialiased once.
+#define SPRIG_IMAGE_CUT 128u
+
+// A sharp shadow's flag in `flags`: fills a child's seam against its parent's border.
+// Its radius binding stores the parent's inner bound rectangle in `to` and the
+// child's unconstrained corner radii in `extra_from`, both as f32 bits.
+#define SPRIG_SHADOW_SEAM_UNDERLAY 1u
+
 // A transition record's flag in `head[0]`: it's a keyframe animation.
 #define SPRIG_TRACK_ANIMATION (1u << 16)
+
+// A corner-radius track's flag in `SprigTrack::head``[0]`.
+#define SPRIG_TRACK_RADIUS (1u << 17)
+
+// A linked command binding: `head[1]` is its track, `head[2]` its next binding (0 ends), `from` the base box.
+// For host/effect radius bindings, `to` is the local shape's rectangle and `head[3]` its radius scale as f32 bits.
+// For seam underlays, see `SPRIG_SHADOW_SEAM_UNDERLAY`.
+#define SPRIG_TRACK_BINDING (1u << 18)
+
+// A shadow track: geometry in `from`/`to`, color and presence/inset flags in `extra_from`/`extra_to`.
+#define SPRIG_TRACK_SHADOW (1u << 19)
+
+// A discrete segment: eased progress below 0.5 draws the start, otherwise the end.
+#define SPRIG_TRACK_DISCRETE (1u << 20)
+
+// Filter-pass geometry: `from`/`to` hold sigma, x offset and y offset as f32 bits.
+#define SPRIG_TRACK_FILTER (1u << 21)
+
+// A filter track also colors a shadow-only layer from packed colors in `extra_from[0]`/`extra_to[0]`.
+#define SPRIG_TRACK_FILTER_TINT (1u << 22)
 
 // What every instance has, in `SPRIG_BUFFER_INSTANCES`: 32 bytes. Its color is in `SPRIG_BUFFER_COLORS`, at
 // the same index; the rest of it, unless it's a bare glyph, is cold record `more`.
@@ -532,8 +571,8 @@ typedef struct SprigCold {
 } SprigCold;
 
 // A running transition or keyframe animation, in `SPRIG_BUFFER_COLDS` from record `SprigGlobals::tracks`
-// on: 64 bytes, the size of a cold record. Record 0 holds the time in `head[2]` (f32 bits, seconds from the
-// core's base); `sprig_core_set_time` writes only that.
+// on: 128 bytes, two cold records. Track `k` starts at byte `tracks * SPRIG_COLD_STRIDE + k * SPRIG_TRACK_STRIDE`.
+// Record 0 holds the time in `head[2]` (f32 bits, seconds from the core's base); `sprig_core_set_time` writes only that.
 typedef struct SprigTrack {
     // A transition's easing kind (0 a curve, 1 steps) with its step position `<< 8`, its step count, and its start
     // and duration (f32 bits, seconds). A keyframe animation's has `SPRIG_TRACK_ANIMATION` in `head[0]`, and
@@ -547,6 +586,15 @@ typedef struct SprigTrack {
     uint32_t from[4];
     // Where it ends, as `from`.
     uint32_t to[4];
+    // Additional start components. Shadows store packed color in `[0]` and flags in `[1]`: present (bit 0),
+    // inset (bit 1); their `from` holds x offset, y offset, CSS blur radius and spread as f32 bits.
+    // Radius tracks store the retained-corner mask in `[0]`: TL, TR, BR, BL in bits 0..3 (normally 15).
+    // Apply this mask after reducing overlapping radii; sliced inline fragments omit their cut corners.
+    uint32_t extra_from[4];
+    // Additional end components, as `extra_from`.
+    uint32_t extra_to[4];
+    // Reserved, zero.
+    uint32_t reserved[8];
 } SprigTrack;
 
 // A clip or a fade, in `SPRIG_BUFFER_CLIPS`: 64 bytes. Record 0 clips nothing and fades nothing; its bounds are
@@ -639,7 +687,7 @@ typedef struct SprigFxGlobals {
 
 SPRIG_STATIC_ASSERT(sizeof(SprigInstance) == 32, SprigInstance_is_32_bytes);
 SPRIG_STATIC_ASSERT(sizeof(SprigCold) == 64, SprigCold_is_64_bytes);
-SPRIG_STATIC_ASSERT(sizeof(SprigTrack) == 64, SprigTrack_is_64_bytes);
+SPRIG_STATIC_ASSERT(sizeof(SprigTrack) == 128, SprigTrack_is_128_bytes);
 SPRIG_STATIC_ASSERT(sizeof(SprigClip) == 64, SprigClip_is_64_bytes);
 SPRIG_STATIC_ASSERT(sizeof(SprigXform) == 64, SprigXform_is_64_bytes);
 SPRIG_STATIC_ASSERT(sizeof(SprigStop) == 8, SprigStop_is_8_bytes);
@@ -693,6 +741,18 @@ typedef struct SprigPassItem {
 } SprigPassItem;
 
 SPRIG_STATIC_ASSERT(sizeof(SprigPassItem) == 32, SprigPassItem_is_32_bytes);
+
+// One external image's opaque texture key, indexed by its global paint instance.
+// Other image instances sample the image atlas. The host resolves these keys to
+// its own texture descriptors; Sprig never treats a key as a descriptor index.
+typedef struct SprigImageSource {
+    uint64_t texture;
+    uint32_t instance;
+    // Zero.
+    uint32_t reserved;
+} SprigImageSource;
+
+SPRIG_STATIC_ASSERT(sizeof(SprigImageSource) == 16, SprigImageSource_is_16_bytes);
 
 // document ------------------------------------------------------------------------------------------------------------
 //
@@ -843,6 +903,29 @@ SprigStatus sprig_document_set_stylesheet(
     size_t name_len,
     const char *css,
     size_t css_len);
+
+// Browser defaults; important declarations here outrank all other stylesheet origins.
+#define SPRIG_ORIGIN_USER_AGENT 0u
+
+// Host/user preferences, including accessibility overrides. Important user rules beat author rules.
+#define SPRIG_ORIGIN_USER 1u
+
+// Page and application styling, including inline styles.
+#define SPRIG_ORIGIN_AUTHOR 2u
+
+// Adds or replaces a named style sheet with a `SPRIG_ORIGIN_*` origin. Normal priority is author,
+// user, then user agent; important priority reverses that order. Invalid origins return
+// `SPRIG_ERROR_RANGE` without changing the sheet. The strings are copied before returning.
+//
+// Safety:
+// `doc` is null or a live document; `name` and `css` point to as many readable bytes as their lengths say.
+SprigStatus sprig_document_set_stylesheet_origin(
+    SprigDocument *doc,
+    const char *name,
+    size_t name_len,
+    const char *css,
+    size_t css_len,
+    uint32_t origin);
 
 // Decodes an image file's `len` bytes (PNG, QOI, BMP, TGA, DDS or KTX2, told apart by their first bytes) and
 // shows it in every `img` whose `src` is `src`, replacing one given before under that name. Fails with
@@ -1206,6 +1289,45 @@ SprigResponse sprig_document_pad_button(SprigDocument *doc, uint32_t index, bool
 // Safety:
 // `doc` is null or a live document.
 SprigResponse sprig_document_pad_axis(SprigDocument *doc, uint32_t index, float value);
+
+// inspector -----------------------------------------------------------------------------------------------------------
+//
+// Optional development inspector. Build sprig-capi with feature `inspector`, opt a
+// document in, and render its borrowed overlay through a separate core/backend.
+// Shipping builds omit the feature: no reflector/widget inspector is linked.
+
+// Whether this library was built with the development-only `inspector` feature.
+bool sprig_inspector_available(void);
+
+// Enable Ctrl+Shift+W and Escape handling for user 1 on this document. Disabled by
+// default. No overlay is allocated until opened. Disabling drops it and cancels input.
+// Other users' input is unchanged. Without the Cargo feature, enabling returns
+// SPRIG_ERROR_STATE; disabling succeeds. These capability functions remain available
+// in shipping builds, but the inspector implementation and its widgets are absent.
+//
+// Safety:
+// `doc` is null or a live document, used exclusively for this call.
+SprigStatus sprig_document_enable_inspector(SprigDocument *doc, bool enabled);
+
+// The visible inspector's borrowed overlay document, or null. The owner's update
+// updates this overlay at the same size, scale and time, even when page damage is NONE.
+// Fetch after updating the owner, then feed it to a separate sprig_core_update and
+// draw that core over the page. Opening/reopening gives a new document identity, so
+// a retained core resets automatically. Retire backend resources normally on closing.
+//
+// Safety:
+// `doc` is null or live. The returned handle is owned by `doc`: never free it, change
+// it, update it, or send it input. It may only be used for read access, CPU rendering
+// or sprig_core_update. Its borrow ends before the next call that changes the owner
+// (including input/update/disable/free). Fetch it again each frame; do not retain it.
+SprigDocument *sprig_document_inspector(SprigDocument *doc);
+
+// The inspected page node selected in the visible inspector, or SPRIG_NO_NODE.
+// This is a node of the owner, never of the overlay.
+//
+// Safety:
+// `doc` is null or a live document.
+SprigNode sprig_document_inspected_node(SprigDocument *doc);
 
 // drag ----------------------------------------------------------------------------------------------------------------
 //
@@ -1671,10 +1793,19 @@ typedef struct SprigEvent {
 // Something newer than this header knows.
 #define SPRIG_ANIMATION_OTHER 255u
 
+// The element itself animates.
+#define SPRIG_PSEUDO_NONE 0u
+
+// The element's `::before` animates.
+#define SPRIG_PSEUDO_BEFORE 1u
+
+// The element's `::after` animates.
+#define SPRIG_PSEUDO_AFTER 2u
+
 // Where a keyframe animation got to, as CSS's `animationstart`, `animationiteration`, `animationend` and
 // `animationcancel`.
 typedef struct SprigAnimationEvent {
-    // The element it animates.
+    // The element it animates, or the originating element of an animated pseudo-element.
     SprigNode node;
     // What happened: `SPRIG_ANIMATION_START` and the rest.
     uint32_t kind;
@@ -1684,10 +1815,12 @@ typedef struct SprigAnimationEvent {
     // document.
     const char *name;
     size_t name_len;
+    // `SPRIG_PSEUDO_NONE`, `SPRIG_PSEUDO_BEFORE` or `SPRIG_PSEUDO_AFTER`.
+    uint32_t pseudo;
 } SprigAnimationEvent;
 
 SPRIG_STATIC_ASSERT(sizeof(SprigEvent) == 32, SprigEvent_is_32_bytes);
-SPRIG_STATIC_ASSERT(sizeof(SprigAnimationEvent) == 32, SprigAnimationEvent_is_32_bytes);
+SPRIG_STATIC_ASSERT(sizeof(SprigAnimationEvent) == 40, SprigAnimationEvent_is_40_bytes);
 
 // Turns the event log on or off. Turning it off drops what's logged.
 //
@@ -2737,7 +2870,8 @@ bool sprig_document_unregister_effect(SprigDocument *doc, const char *name, size
 // Arrays a core returns (writes, atlas writes, targets, a pass' items) stay valid until the next call that changes
 // it (`sprig_core_update`, `sprig_core_clear_writes`, `sprig_core_set_view`, `sprig_core_set_time`,
 // `sprig_core_forget_glyphs` and the budgets' setters) or the next call of the same function, and the bytes
-// they point to as long.
+// they point to as long. The ordinary and batched pass-item getters share scratch storage;
+// calling either invalidates the array returned by either getter.
 
 // The render core: the draw data of a document's frames, kept up to date by `sprig_core_update`. It owns no GPU
 // objects; the program's backend copies what it writes and draws its passes. Make one with `sprig_core_new`,
@@ -2994,6 +3128,36 @@ SprigStatus sprig_core_pass(SprigCore *core, uint32_t pass, SprigPass *out);
 // Safety:
 // `core` is null or a live core; `count` is null or writable.
 const SprigPassItem *sprig_core_pass_items(SprigCore *core, uint32_t pass, size_t *count);
+
+// Optional texture-array drawing: adjacent image/instance runs with contiguous
+// indices become one SPRIG_ITEM_INSTANCES run. No draw order or other boundary changes.
+// The returned count can differ from SprigPass.item_count. Shares scratch storage
+// with sprig_core_pass_items; calling either invalidates the other's returned array.
+//
+// Use only when the backend supports and enables non-uniform sampled-image indexing
+// and supplies a per-instance image selector to its shader. Resolve every key from
+// sprig_core_image_sources, default other image instances to the atlas, and keep all
+// sampled textures alive through GPU completion. The ordinary function remains the
+// fallback for backends that bind one image texture per draw.
+//
+// Safety:
+// `core` is null or a live core; `count` is null or writable.
+const SprigPassItem *sprig_core_pass_items_batched(SprigCore *core, uint32_t pass, size_t *count);
+
+// The current instance address space, including unused reserved slots. A per-instance
+// texture-selector buffer needs this many entries, independently of retained buffer capacity.
+//
+// Safety:
+// `core` is null or a live core.
+uint32_t sprig_core_instance_count(SprigCore *core);
+
+// External image instances and opaque texture keys. Other images use the atlas.
+// Refresh the backend's resolved table after core changes or texture-registration
+// changes. Valid until a core mutation or the next call to this function.
+//
+// Safety:
+// `core` is null or a live core; `count` is null or writable.
+const SprigImageSource *sprig_core_image_sources(SprigCore *core, size_t *count);
 
 // Writes where the host draws canvas `host` of pass `pass` (a `SPRIG_ITEM_HOST` item's `index`) to `out`.
 //
