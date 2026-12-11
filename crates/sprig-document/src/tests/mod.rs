@@ -23,6 +23,7 @@ mod line_height;
 mod logical;
 mod media;
 mod patching;
+mod preformatted;
 mod recolor;
 mod restyle;
 mod scrolling;

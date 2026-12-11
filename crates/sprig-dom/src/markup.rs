@@ -70,6 +70,10 @@ pub const ELEMENTS: &[ElementSpec] = &[
     el("ol", "Block container (no list markers yet)"),
     el("li", "Block container"),
     el("p", "Paragraph"),
+    el(
+        "pre",
+        "Preformatted block: preserves whitespace and line breaks, in monospace",
+    ),
     el("h1", "Heading"),
     el("h2", "Heading"),
     el("h3", "Heading"),
@@ -725,8 +729,25 @@ impl<'a> Parser<'a> {
         let start = self.pos;
         let raw = &self.text[start..end];
         self.pos = end;
-        let decoded = self.decode(raw, start);
+        let mut decoded = self.decode(raw, start);
         let parent = self.parent();
+        // HTML ignores one newline token immediately after <pre>, including a decoded &#10;.
+        // A comment or child tag in between ends that opportunity; later text edits keep their newline.
+        if self.tree.node(parent).span.end as usize == start
+            && self
+                .tree
+                .element(parent)
+                .is_some_and(|e| self.atoms.name(e.tag) == "pre")
+        {
+            let skip = if raw.starts_with("\r\n") {
+                2
+            } else {
+                usize::from(raw.starts_with('\r') || decoded.starts_with('\n'))
+            };
+            if skip != 0 {
+                decoded = decoded[skip..].into();
+            }
+        }
         // Merge with a preceding text node (a stray `<` splits runs).
         if let Some(last) = self.tree.node(parent).last_child()
             && let NodeKind::Text(t) = &mut self.tree.get_mut(last).unwrap().kind
@@ -1181,6 +1202,26 @@ mod tests {
 
     fn codes(m: &Markup) -> Vec<&'static str> {
         m.diagnostics.iter().map(|d| d.code).collect()
+    }
+
+    #[test]
+    fn pre_ignores_just_the_immediate_first_newline_and_keeps_markup() {
+        for newline in ["\n", "\r\n", "&#10;", "&#xA;"] {
+            let (m, atoms) = parse_str(&format!("<pre>{newline}\n  a <b>b</b> &lt;c&gt;</pre>"));
+            assert!(m.diagnostics.is_empty());
+            assert_eq!(shape(&m, &atoms), r#"(pre("\n  a " b("b") " <c>"))"#);
+        }
+        let (m, atoms) = parse_str("<pre>\r  a</pre>");
+        assert_eq!(shape(&m, &atoms), r#"(pre("  a"))"#);
+        for html in ["<pre><!--comment-->\n x</pre>", "<pre><b></b>\n x</pre>"] {
+            let (m, _) = parse_str(html);
+            let text = m
+                .tree
+                .descendants(m.tree.root())
+                .filter_map(|n| m.tree.node(n).text())
+                .collect::<String>();
+            assert_eq!(text, "\n x");
+        }
     }
 
     #[test]

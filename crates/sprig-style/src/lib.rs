@@ -34,11 +34,12 @@ head, title, meta, link, style, script, [hidden] { display: none }
 :dragging { position: relative; z-index: 2147483647 }
 html, body, div, section, header, footer, nav, main, aside, article, form,
 address, blockquote, figure, figcaption, dl, dt, dd,
-ul, ol, li, p, h1, h2, h3, h4, h5, h6, hr { display: block }
+ul, ol, li, p, pre, h1, h2, h3, h4, h5, h6, hr { display: block }
 body { margin: 8px }
 html, button, input, select, textarea { user-select: none }
-p, h1, h2, h3, h4, h5, h6, li, label { user-select: text }
-p, ul, ol { margin: 1em 0 }
+p, pre, h1, h2, h3, h4, h5, h6, li, label { user-select: text }
+p, pre, ul, ol { margin: 1em 0 }
+pre { white-space: pre }
 ul, ol { padding-left: 40px }
 h1 { font-size: 2em; margin: 0.67em 0; font-weight: bold }
 h2 { font-size: 1.5em; margin: 0.83em 0; font-weight: bold }
@@ -51,7 +52,7 @@ i, em { font-style: italic }
 small { font-size: smaller }
 sub { vertical-align: sub; font-size: smaller }
 sup { vertical-align: super; font-size: smaller }
-code, kbd, samp { font-family: monospace }
+code, kbd, samp, pre { font-family: monospace }
 var, cite, dfn, address { font-style: italic }
 mark { background-color: yellow; color: black }
 s, del { text-decoration: line-through }
