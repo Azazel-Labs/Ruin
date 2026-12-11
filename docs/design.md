@@ -1,44 +1,54 @@
 # Sprig design
 
-Sprig is a UI system that is fast first, written by agents as much as by people, and styled with the parts of HTML
-and CSS we can make run fast. It runs in native apps, inside game engines, and in the browser.
+Sprig is a retained UI core with markup, immediate-mode and retained-widget front ends, styled with an HTML/CSS
+subset. It runs in native apps, engine integrations and the browser. The public Rust entry point is `sprig-ui`;
+engines can use the C API and their own renderer.
+
+This document describes the local implementation as reviewed on **11 December 2026**: the 0.98.0 version line
+plus subsequent local work. It is not a release announcement or evidence that the published website has been
+updated. [Milestones](#milestones) separates implemented work from partial and planned work;
+[Status](#status) records limitations and browser differences. Release history belongs in
+[CHANGELOG.md](../CHANGELOG.md). The registries exposed by `sprig spec` and the
+[compatibility inventory](../conform/compatibility/README.md) are the detailed support lists.
 
 ## Goals
 
-- **Fast.** The bar is the fastest UI libraries there are, immediate-mode ones included: Sprig should beat Dear ImGui
-  on every benchmark we publish, in CPU time per frame. A frame where nothing changed costs nothing, and a running
-  animation costs the CPU nothing either. A change costs work in proportion to what it touched, not to the size of
-  the tree. Steady state allocates nothing per frame.
-- **Beautiful.** Exact analytic antialiasing on every edge, gradients without banding, true Gaussian shadows, crisp
-  text at every size, and motion that is smooth because it never waits on the CPU.
-- **Agent-authored.** Agents already write HTML and CSS well, so Sprig reads markup and style sheets that look like
-  them. Everything Sprig doesn't support is a diagnostic with a line and column, never silently ignored, so an agent
-  learns the subset by being told.
-- **Familiar, not compatible.** Where Sprig supports a CSS property, it means what CSS means. Sprig supports a
-  property only when it can be computed, laid out and painted without a slow path.
-- **Live.** Edit a file and the running UI updates in place, keeping scroll positions, input values and script
-  state.
-- **Scriptable.** Behavior lives in scripts that talk to the UI through a small message protocol, so the scripting
-  language can change without touching the core.
-- **Everywhere.** The core is headless Rust with no windowing or GPU dependency. Backends and hosts are separate
-  crates: wgpu for native and WebGPU, a C ABI for engines, a CPU reference renderer for tests.
+- **Low update cost.** Reuse unchanged style, layout, paint and render data; keep local edits local where the
+  incremental paths allow it. Zero steady-state allocations and competitive frame times are targets to verify,
+  not guarantees for every page. Input, scheduling, rendering and some animations still use CPU time.
+- **Consistent drawing.** Share coverage math and shapes between CPU and GPU renderers, with analytic edges,
+  cached glyph/path masks and distance fields where appropriate. Image parity tests allow rounding differences;
+  text, masks, filters and transforms have the limits documented below.
+- **Clear authoring.** Accept familiar markup and CSS, and diagnose unknown, invalid, planned and deliberately
+  unsupported input. Recognized syntax is not a promise of complete browser semantics.
+- **Standards where supported.** Implement the selected CSS semantics, record differences explicitly, and test
+  layout against browser fixtures. Performance constraints inform the subset; they do not excuse undocumented
+  behavior changes.
+- **Live editing.** Reload source while carrying matching controls' values, focus and scroll state to a new
+  document. Arbitrary application state remains the host's responsibility.
+- **Several front ends.** Rust callbacks, bindings, immediate mode, retained widgets and C hosts share the
+  document and rendering core. There is no embedded scripting language today.
+- **Separate hosts and backends.** The headless core has no windowing or GPU requirement. Optional crates provide
+  the window host, wgpu, C integration and CPU reference rendering.
 
 ## Non-goals
 
 - Web compatibility. No JavaScript DOM API, no quirks, no `display: table`, no arbitrary selectors. Sprig follows
-  the standards where it implements them, so pages lay out as a browser's do, but it isn't a browser.
+  the standards where it implements them, with browser fixtures checking layout and documented exceptions; it is not a browser.
 - An editor. Agents and text editors write the source; Sprig renders it and reports what it couldn't use.
 
 ## Pipeline
 
-<img alt="The viewer's default pipeline uses three threads; other hosts choose their owners. The window thread takes the system's events (pointer, keys, up to eight gamepads, touch and pen, IME, file drops) and sends them on as input. The page thread owns the Document and runs four stages: parse (sprig-dom) into a node arena, style (sprig-style) into computed styles, layout (sprig-layout, sprig-flow and Glyphux) into boxes, and paint (sprig-paint) into a display list of records kept per node; each stage runs only over nodes whose dirty bit is set, and sprig-jobs splits big batches of text across workers. The changes cross to the render thread as a FrameDelta. The renderer applies it to its Mirror, uploads only the ranges that changed, and draws from a GPU scene of instance records, atlases of MSDF glyphs, images and paths, and animation tracks driven by the clock. Nothing crosses back from the GPU to the CPU. The same display list paints on the CPU reference for deterministic PNGs that the GPU's output is compared against." src="pipeline.svg" width="100%">
+<img alt="The viewer separates window events, document updates and render submission. Parse, style, layout and paint retain their outputs, with incremental paths and rebuild fallbacks. Ordered FrameDeltas reach a renderer-owned Mirror; the CPU render core prepares records and uploads for the GPU. The same drawing can be rendered by the CPU reference." src="pipeline.svg" width="100%">
 
-Each stage keeps its output and a dirty bit per node. A change to a class marks style dirty on the nodes the change
-can match; a style change that alters geometry marks layout dirty up to the nearest layout boundary; anything that
-moves or repaints marks paint dirty. A frame runs only the stages with dirty nodes, only over those nodes.
+Stages retain their outputs and use invalidation to select work. A class edit can restyle affected subtrees;
+geometry changes invalidate layout; moved or restyled boxes can patch paint. Some structural edits, command
+changes and complex clipping/layer cases rebuild a larger part of the pipeline. Incremental is not a guarantee
+that every edit visits only the changed node.
 
-The CPU owns the document: tree, styles and layout, which change only when something happens. The GPU owns what
-gets drawn, which changes every frame while anything moves. Nothing crosses back from the GPU to the CPU.
+The CPU owns the document and retained render records. The GPU has uploaded copies, atlases and targets.
+Normal drawing needs no GPU readback; screenshots and parity tests do read pixels back. See
+[the GPU scene](#the-gpu-scene) for the actual division of work.
 
 ### Threads
 
@@ -191,7 +201,7 @@ buffer addresses do not remove image descriptors. See the Vulkan guidance on
 [buffer device addresses](https://docs.vulkan.org/guide/latest/buffer_device_address.html) and
 [descriptor indexing](https://docs.vulkan.org/samples/latest/samples/extensions/descriptor_indexing/README.html).
 
-**Immutable roots (implemented locally).** The adapter now reuses paint/effect roots whose complete buffer-address
+**Immutable roots (implemented).** The adapter now reuses paint/effect roots whose complete buffer-address
 and texture-slot tuple repeats within one `Draw` invocation. Its open-addressed table retains CPU storage but
 invalidates GPU addresses at each invocation. Uploaded roots stay immutable; Lumina's frame-slot fence controls
 their transient allocation lifetime. Counters distinguish requests, copies, reuse and payload bytes. Standalone
@@ -199,7 +209,7 @@ tests exercise key completeness, collisions, growth, reset and failed uploads; t
 cached and uncached rendering byte for byte. This reduces duplicate root uploads without changing draw order.
 The self-test reports sample-specific counters, not GPU timing or a general performance guarantee.
 
-**Mixed images (implemented locally).** `Pass::image_batches` and the C API's `sprig_core_pass_items_batched`
+**Mixed images (implemented).** `Pass::image_batches` and the C API's `sprig_core_pass_items_batched`
 merge adjacent image/instance runs only when their global instance indices are contiguous. The portable records
 and ordinary pass stream are unchanged. `sprig_core_image_sources` supplies opaque keys and instance indices;
 Lumina resolves them into a backend-owned array of heap slots, defaulting other entries to the image atlas.
@@ -278,7 +288,8 @@ CSS is maintained as modules at different levels; “CSS3” is not a single com
 semantics, diagnostics and tests per module. Prefer standard names when their semantics fit. Do not strip prefixes
 blindly: the [Compatibility Standard](https://compat.spec.whatwg.org/#text-fill-and-stroking) specifies the
 `-webkit-text-fill-color` and `-webkit-text-stroke*` names themselves. Text fill is implemented, including
-inheritance, currentColor, CSS-wide resets, transitions and keyframes. Text strokes remain planned in G20;
+inheritance, currentColor, CSS-wide resets, transitions and keyframes. Text strokes are implemented too,
+with animated color and computed-width inheritance; discrete width animation remains missing in G20;
 no unprefixed aliases are invented. Other unsupported prefixed properties do not advise using an unprefixed
 name which may not exist.
 
@@ -292,18 +303,10 @@ locally. A FocusDomain is not a target registry; cross-document routing still ne
 See [input](input.md#directional-focus-routes-draft-css-ui) for syntax and limits. Discrete animation of these
 properties and escaped ID selectors remain unsupported; the compatibility inventory records those gaps.
 
-The expanded work includes G18–G21 and these follow-ups, with correctness fixes to existing support before new
-syntax. This is an initial source audit, not a claim that every CSS module has been examined:
-
-| Area | Current gap and next work |
-|---|---|
-| Animation | Finish G18's gradient/image interpolation path; rounded seam underlays now follow radius tracks. Exercise interruption, pause/resume, generated content and all engine-facing radius consumers. Backdrop-filter animation remains separate. |
-| Paint and layout | Finish 3D transforms with projection-aware hit testing and clipping; close the documented stacking/outline order, raised inline decoration and inline percentage-spacing differences with browser fixtures. |
-| Text and markup | `<pre>` now supplies a preformatted block and ignores its initial newline. Finish quotes/counters, grapheme-aware editing, decoration metrics and shadows, and select type-ahead; retain honest diagnostics for missing semantics. |
-| Cascade and queries | Origin rollback, `!important`, user-origin stylesheets and the `all` reset are implemented locally. Remaining: cascade layers/`revert-layer`, logical properties/writing modes, and conditional rules. Add invalidation and layout support before advertising parsed syntax. |
-| Widgets and debugging | Ship the host inspector first, then cascade/source attribution, event/focus inspection, and a renderer-neutral C snapshot/controller for engine hosts. Keep all debug UI behind removable features. |
-| Engine integration | Complete G21 texture hooks, the independent reference backend and C frame snapshots/jobs control; implement the bindless work above without changing the document's one-owner rule. |
-| Maintenance | Replace stringly typed hot-path updates with the existing typed-handle roadmap; clear stale status claims, keep diagnostics tied to the property table, and require patched frames to equal fresh ones. No compatibility shims solely to preserve an unused ABI. |
+Remaining standards work is tracked once in [Milestones](#milestones): animation breadth, 3D transforms,
+text/navigation gaps, cascade layers, conditional rules and writing modes. Fixes to existing support take
+priority over advertising new syntax. This source review is not a complete semantic audit of every CSS module;
+[Status](#status) and the compatibility report keep known differences visible.
 
 ## Where each piece comes from
 
@@ -314,49 +317,46 @@ syntax. This is an initial source audit, not a claim that every CSS module has b
 | Threads | [rayon](https://github.com/rayon-rs/rayon) (dependency, feature `threads`) | The default `Jobs`: a batch's runs on rayon's global pool. Everything else about splitting work (how big a run is, which worker it gets, applying results in order) is Sprig's, so a host's own job system runs the same batches. |
 | Shaping and glyphs | Glyphux | HarfRust shaping, bidi and line breaking through `glyphux-gpu`; MSDF glyphs from its atlas on the GPU. Sprig adds what UI text needs on top: caret, selection, ellipsis, a shaping cache, atlas pinning, and a small-size path for crisp body text. Fonts are the built-in Inter and what the host adds; with system fonts on, also the installed fonts, found by a scan of the platform's font directories that reads only each file's name, OS/2 and fvar tables, once per process, and loaded when a page first names them. A paragraph with a glyph its fonts lack is laid again with the platform's fallback fonts. |
 | Analytic antialiasing | rtvr (shapers) | The trapezoid-CDF coverage math, the Jacobian clamp and the rounded-rect, border and dash evaluators move into a UI-specific paint layer with compact instances, y-down coordinates, retained per-node instance ranges and a clip stack that intersects. rtvr itself is too heavy (256-byte instances, full re-record each frame) to use as-is. |
-| CPU reference renderer | rtvr, Speedline (the method, no code) | A CPU rasterizer that paints the display list exactly; GPU output is image-compared against it, and agents get deterministic PNGs from it. |
+| CPU reference renderer | rtvr, Speedline (the method, no code) | A CPU rasterizer for the display list; GPU output is image-compared against it, and agents get deterministic PNGs from it. |
 | Animated vector content | Speedline (planned, M5; not a dependency yet) | A `<scene src="card.pvs">` element, parsed today but reported as planned: Speedline would run the scene's timelines, state graphs and bindings, and its prepared frames are drawn into the element's box. |
 
 ## The subset
 
-The tables below are the whole of v0. Anything else is reported. `sprig spec` prints what the current build
-supports, with each planned feature's milestone, and is the authority when it and these tables differ.
+The tables below summarize support; they are not an exhaustive CSS inventory. `sprig spec` prints the current
+property and element registries, accepted values and diagnostics. The compatibility report also lists missing
+standard features, Sprig additions and differences. Keep these sources together when support changes.
 
 ### Markup
 
-An HTML-shaped document: elements, attributes, text, comments. Tags are lowercase; every non-void element is
-closed; attributes are quoted. That's stricter than HTML on purpose: an agent's mistake is reported where it is,
-instead of being repaired into a different tree.
+The parser accepts HTML-shaped elements, attributes, text and comments. Prefer explicit closing tags and
+quoted attributes. It reports malformed input, but also performs limited recovery, including optional end tags;
+it is neither a strict XML parser nor the full browser HTML parser. The
+[element registry](../crates/sprig-dom/src/markup.rs) is the complete list.
 
-| Elements | Meaning |
+| Elements | Current behavior |
 |---|---|
-| `div`, `section`, `header`, `footer`, `nav`, `main`, `aside`, `article` | Block containers (the names are for people and selectors; they behave the same) |
-| `span`, `b`, `i`, `strong`, `em` | Inline text runs |
-| `p`, `h1`–`h6`, `label` | Text blocks |
-| `button` | A focusable, clickable container |
-| `canvas` | Where the host draws (see Drawing with the host); its children are fallback and aren't rendered |
-| `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `defs`, `linearGradient`, `radialGradient`, `stop`, `clipPath`, `symbol`, `use` | Vector drawing (see Vector drawing) |
-| `lottie` | A Lottie animation (`src`, `loop`), sized like an svg (see Lottie); its children are fallback and aren't rendered |
-| `img` | An image (`src`) |
-| `input` | One line of text entry, edited by each user apart (`value`, `placeholder`, `maxlength`, `type="password"`; see Status) |
-| `textarea` | Text entry over several lines, wrapped and scrolled, edited by each user apart; its text is its starting value (`placeholder`, `maxlength`; see Status) |
-| `scene` | A Speedline `.pvs` scene (M5) |
+| `html`, `head`, `body`, `title`, `meta`, `link`, `style` | Document structure, metadata and stylesheets |
+| `div`, `section`, `header`, `footer`, `nav`, `main`, `aside`, `article`, `form`, `address`, `blockquote`, `figure`, `figcaption`, `dl`, `dt`, `dd`, `ul`, `ol`, `li` | Block containers with user-agent defaults; list markers and browser form submission are not implemented |
+| `p`, `h1`–`h6`, `pre` | Text blocks; `pre` preserves whitespace and ignores its initial newline |
+| `span`, `a`, `b`, `strong`, `i`, `em`, `small`, `sub`, `sup`, `code`, `kbd`, `samp`, `var`, `cite`, `dfn`, `mark`, `s`, `del`, `u`, `ins`, `abbr`, `time`, `label` | Inline elements, with typography/control behavior where supplied by the user-agent sheet and input system |
+| `br`, `hr`, `button` | Line break, thematic rule, focusable button |
+| `input`, `textarea` | Text/password editing, checkbox, radio and range; multiline editing through `textarea`. Specialized browser validation/input types are not complete. |
+| `select`, `option`, `optgroup` | Drop-down and single/multiple list selection |
+| `img`, `canvas`, `lottie` | Images, host drawing and the implemented Lottie subset; canvas/Lottie children are fallback and not rendered |
+| `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `defs`, `linearGradient`, `radialGradient`, `stop`, `clipPath`, `mask`, `symbol`, `use`, `text`, `tspan` | SVG subset described under Vector drawing, Masks and SVG text |
+| `scene`, `script` | Recognized as planned, with diagnostics; no Speedline scene playback or embedded script execution |
 
-Attributes: `id`, `class`, `style` (declarations), `src`, `alt`, `value`, `placeholder`, `maxlength`, `type`, `disabled`, `hidden`, `tabindex`,
-`draggable`, `drag-type`, `drag-value`, `drag-image` and `dropzone` (drag and drop; see [input](input.md)),
-`data-*` (for scripts and selectors), `navkeys="app"` (the arrow keys, Home and End inside it are the app's
-widget's, logged as `Key` events, rather than moving the focus; see [input](input.md)), and `on<event>` naming a
-script handler. In an `svg`: `viewBox`,
-`preserveAspectRatio`, `width`, `height`, shape geometry (`d`, `x`, `y`, `rx`, `ry`, `cx`, `cy`, `r`, `x1`–`y2`,
-`points`), `transform`, `href` (a use's target), `clipPathUnits`, and the presentation attributes `opacity`,
-`fill`, `fill-rule`, `fill-opacity`, `stroke`, `stroke-width`, `stroke-linecap`, `stroke-linejoin`,
-`stroke-miterlimit`, `stroke-opacity`, `clip-path` and `clip-rule`. Those are CSS
-properties too (inherited), and an attribute is a declaration below every author rule, as in SVG.
+Attributes cover identity/classes, inline styles, media addresses, control values and selection, focus, drag/drop
+and SVG geometry/presentation. `data-*` supports selectors, bindings and host data. `navkeys="app"` gives a widget
+its own directional keys. See [input.md](input.md) for routing and [engines.md](engines.md) for host drawing and
+textures. An `on<event>` name does not install an embedded script runtime; the host implements behavior.
+SVG presentation attributes enter the author cascade below author stylesheet rules. Unknown or unsupported
+features should be reported; known implementation differences remain listed under [Status](#status).
 
 ### Selectors
 
 Type, `.class`, `#id`, `*`, `[attr]` and `[attr=value]`, compound selectors (`button.primary`), descendant (`a b`) and
-child (`a > b`) combinators, selector lists, and the pseudo-classes `:hover`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, their per-user forms `:hover-by(n)`, `:active-by(n)`, `:focus-by(n)`, `:focus-visible-by(n)` and `:focus-within-by(n)`, `:disabled`,
+child (`a > b`) combinators, selector lists, and the pseudo-classes `:hover`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, their per-user forms `:hover-by(n)`, `:active-by(n)`, `:focus-by(n)`, `:focus-visible-by(n)` and `:focus-within-by(n)`, `:disabled`, `:enabled`, `:checked`, `:open`, `:placeholder-shown`, `:root`,
 `:first-child`, `:last-child`, `:only-child`, `:nth-child(an+b)`, `:nth-last-child()`, `:nth-of-type()`,
 `:nth-last-of-type()`, `:first-of-type`, `:last-of-type` and `:only-of-type` (`odd`, `even`, `3`, `2n+1`, `-n+3`; the
 `of S` form is left out), and for drag and drop `:dragging`, `:drop` (`:drop(valid)`) and `:drop(active)`. No sibling combinators: they make one change dirty arbitrarily many nodes across the tree.
@@ -385,17 +385,18 @@ has only the accepted value subset shown by `sprig spec`.
 
 | Group | Properties |
 |---|---|
-| Box | `display` (`block`, `flow-root`, `flex`, `grid`, `none`), `position` (`static`, `relative`, `absolute`, `fixed`), `z-index`, `inset`, `top`/`right`/`bottom`/`left`, `width` and `height` (lengths, `auto`, `min-content`, `max-content`, `fit-content`, `stretch`), `min-*`, `max-*`, `aspect-ratio`, `box-sizing`, `overflow` (`visible`, `hidden`, `scroll`), `scrollbar-width` (`auto`, `thin`, `none`), `scrollbar-color`, `float` (`left`, `right`), `clear` (`left`, `right`, `both`), `contain` (`layout`, `paint`, `content`; `style` is accepted and has nothing to scope) |
+| Box | `display` (`block`, `flow-root`, `inline`, `inline-block`, `flex`, `inline-flex`, `grid`, `inline-grid`, `none`), `position` (`static`, `relative`, `absolute`, `fixed`), `z-index`, `inset`, `top`/`right`/`bottom`/`left`, `width` and `height` (lengths, `auto`, `min-content`, `max-content`, `fit-content`, `stretch`), `min-*`, `max-*`, `aspect-ratio`, `box-sizing`, `overflow` (`visible`, `hidden`, `scroll`, `auto`), `scrollbar-width` (`auto`, `thin`, `none`), `scrollbar-color`, `float` (`left`, `right`), `clear` (`left`, `right`, `both`), `contain` (`layout`, `paint`, `content`; `style` is accepted and has nothing to scope) |
 | Spacing | `margin`, `padding`, and their sides; `gap`, `row-gap`, `column-gap` |
 | Flex | `flex`, `flex-direction`, `flex-wrap` (with `balance`, which shares items out so the longest line is as short as it can be), `flex-line-count`, `flex-flow`, `flex-grow`, `flex-shrink`, `flex-basis` (with `content`), `justify-content`, `align-items`, `align-self` (`self-start` and `self-end` follow the item's own `direction`), `align-content`, each with `safe` or `unsafe` before a positional keyword |
 | Grid | `grid-template-columns`, `grid-template-rows` (with `[line names]`), `grid-template-areas`, `grid-template`, `grid-auto-columns`, `grid-auto-rows`, `grid-area`, `grid-column`, `grid-row` (by number, name or span), `grid-auto-flow` |
 | Paint | `background` / `background-image` (any number of layers) / `background-color`, `background-size` (lengths, `auto`, `cover`, `contain`), `background-position` (one or two values), `background-repeat` (`repeat`, `no-repeat`, `round`, `repeat-x`, `repeat-y`), `linear-gradient()`, `radial-gradient()`, `repeating-linear-gradient()`, `repeating-radial-gradient()`, `conic-gradient()` (`from`, `at`, stops at angles or percentages), `repeating-conic-gradient()`, `url()` images (loaded as an `img`'s `src` is; `image-rendering` applies), `border`, `border-width`/`-color`/`-style` (`solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`) per side, `border-radius` per corner, `box-shadow` (outer and inset), `outline`, `outline-width`/`-style`/`-color`/`-offset`, `opacity`, `isolation` (`auto`, `isolate`; see Opacity), `filter` (`blur()`, `brightness()`, `contrast()`, `drop-shadow()`, `grayscale()`, `hue-rotate()`, `invert()`, `opacity()`, `saturate()`, `sepia()`; see Filters), `color`, `clip-path` (`url()`, `inset()`, `circle()`, `ellipse()`, `polygon()`, `path()`) |
-| Text | `font` (style, weight, size, line height and family), `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `text-align` (with `-webkit-left`, `-webkit-right`, `-webkit-center`), `direction` (`ltr`, `rtl`, and the `dir` attribute; boxes and start/end alignment mirror, but there is no bidi reordering within a line), `letter-spacing`, `white-space` (`normal`, `nowrap`, `pre`, `pre-wrap`; `pre-line` and `break-spaces` currently alias `pre-wrap`), `overflow-wrap` (and `word-wrap`: `normal`, `break-word`, `anywhere`), `word-break` (`normal`, `break-all`, `break-word`; `keep-all` reads as `normal`), `text-overflow: ellipsis`, `text-transform` (`none`, `uppercase`, `lowercase`, `capitalize`), `text-decoration` (`-line`, `-color`, `-style`: `solid`, `double`, `dotted`, `dashed`, `wavy`), `text-shadow` |
-| Motion | `transform` (2D: `translate`, `scale`, `rotate`, `skew`, `matrix`, with their X and Y forms), `transform-origin`, `transition` (`-property`, `-duration`, `-delay`, `-timing-function`, `-behavior`) on `color`, `-webkit-text-fill-color`, `background-color`, `border-color`, `opacity`, `transform`, `box-shadow`, `border-radius`, `filter` and `text-shadow`; gradient stops remain planned (see Animation) |
+| Text | `font` (style, weight, size, line height and family), `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `text-align` (with `-webkit-left`, `-webkit-right`, `-webkit-center`), `direction` (`ltr`, `rtl`, and the `dir` attribute; boxes and start/end alignment mirror, but there is no bidi reordering within a line), `letter-spacing`, `white-space` (`normal`, `nowrap`, `pre`, `pre-wrap`; `pre-line` and `break-spaces` currently alias `pre-wrap`), `overflow-wrap` (and `word-wrap`: `normal`, `break-word`, `anywhere`), `word-break` (`normal`, `break-all`, `break-word`; `keep-all` reads as `normal`), `text-overflow: ellipsis`, `text-transform` (`none`, `uppercase`, `lowercase`, `capitalize`), `-webkit-text-fill-color`, `-webkit-text-stroke` (`-width`, `-color`), `vertical-align`, `text-decoration` (`-line`, `-color`, `-style`: `solid`, `double`, `dotted`, `dashed`, `wavy`), `text-shadow` |
+| Motion | `transform` (2D: `translate`, `scale`, `rotate`, `skew`, `matrix`, with their X and Y forms), `transform-origin`, `transition` (`-property`, `-duration`, `-delay`, `-timing-function`, `-behavior`) on `color`, `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color`, `opacity`, `transform`, `box-shadow`, `border-radius`, `filter` and `text-shadow`; gradient stops remain planned (see Animation) |
+| Art and effects | `border-image` nine-slice, `image-tint`, `image-rendering`, `mask-image`, `mask-type`, `backdrop-filter`, SVG fill/stroke properties, and the Sprig `effect` registry with typed inputs |
+| Generated content and navigation | `content` on `::before`/`::after` (strings and `attr()`), `nav-up`, `nav-right`, `nav-down`, `nav-left` (local directional focus routes) |
 | Misc | `cursor`, `pointer-events`, `touch-action` (`auto`, `none`, `pan-x`, `pan-y`, `pinch-zoom`, `manipulation`), `user-select` (`auto`, `none`, `text`), `visibility` |
 
-Values: every CSS length unit (`px`, `%`, `em`, `rem`, `ex`, `ch`, `cap`, `ic`, `lh`, `rlh`, `vw`, `vh`, `vmin`,
-`vmax` and their `s`/`l`/`d`/container forms, the absolute units), `fr` (grid), `auto`, numbers; `calc()`, `min()`,
+Values include lengths and percentages, `fr` (grid), `auto`, numbers; `calc()`, `min()`,
 `max()` and `clamp()`; colors as `#rgb`, `#rrggbb(aa)`, `rgb()`, `rgba()`, `hsl()` and named colors;
 `var(--name, fallback)` and custom properties for theme tokens. Every supported property also takes the CSS-wide
 keywords `inherit`, `initial`, `unset` and `revert`, alone as its value. Shorthands apply the keyword to each
@@ -403,7 +404,8 @@ longhand, in cascade order. `inherit` copies the parent's computed value (relati
 percentages remain percentages); `initial` restores the property's initial value; `unset` inherits inherited
 properties and initializes the others. On custom properties, `initial` removes the value, enabling a `var()`
 fallback; `inherit` and `unset` inherit it. `revert` discards the current origin for that property: author
-rules, inline styles and SVG presentation attributes roll back to user-agent rules, and user-agent rollback
+rules, inline styles and SVG presentation attributes roll back to user then user-agent rules; user rollback
+falls back to user-agent rules, and user-agent rollback
 falls back to inheritance or the initial value. Rollback happens after shorthand expansion and variable
 substitution, before computed values, so lower-origin em lengths use the element's final font size. The same
 rules apply to generated content and keyframes (animations belong to the author origin for rollback).
@@ -431,6 +433,12 @@ and later declarations apply per longhand. `all: initial` also removes user-agen
 block display; use `all: revert` to retain lower-origin defaults. Cascade layers and `revert-layer` remain
 unsupported.
 
+Length syntax needs a separate qualification: `ex`/`ch` are approximated as 0.5em, `cap` as 0.7em and `ic` as
+1em, with corresponding root-font forms. Small/large/dynamic viewport units share the one host viewport.
+Container units currently alias viewport units, and logical viewport axes map to width/height: accepting their
+names does not implement container queries, multiple viewport sizes or writing-mode-aware axes. See
+[the length parser](../crates/sprig-style/src/values.rs).
+
 Math functions fold at parse to a plain length when they have one unit, and otherwise to an interned program. Units
 that aren't percentages resolve when the style is converted for layout. One with a percentage goes to sprig-flow as a
 handle: a linear one (pixels plus a fraction of the basis, which is most) carries both numbers in the handle, so
@@ -438,14 +446,14 @@ resolving it is a multiply-add; any other names an entry in a per-element list t
 Viewport units are pixels in layout's styles, so a resize converts again the styles of the elements that have
 them, and nothing else.
 
-Not in v0: 3D transforms, `@media` (except a later
-`width` query). `display: table`
-isn't planned. The Milestones list where the rest land.
+Not implemented: 3D transforms and conditional rules such as `@media` and container queries. `display: table`
+is deliberately unsupported. The milestones below distinguish planned features from the implemented subset.
 
 ## Performance rules
 
-- **Unchanged frame: no work.** No style, layout, paint or upload runs when nothing is dirty; the host presents the
-  last frame or doesn't redraw at all.
+- **Reuse an unchanged frame.** Clean stages retain their results. A host can avoid requesting redraws when
+  nothing needs them; the default window pipeline still processes input, deltas and presentation. Animations,
+  custom effects and host content can require work even without style/layout damage.
 - **Computed style is a compact struct**, not a property map. Selector matching runs only on style-dirty nodes, with
   rules bucketed by their rightmost id, class and tag.
 - **Layout is incremental.** The sprig-flow tree lives between frames: an element whose style changes its geometry gets
@@ -469,36 +477,38 @@ isn't planned. The Milestones list where the rest land.
   minimums) is a text's widest word, not a paragraph wrapped there for a height nobody reads; sprig-flow's cache keys
   don't tell such questions from whole ones, so they're answered outside it. Block layout reads no available
   height, so a block's questions that differ only there share one cache entry.
-- **Memory is reused, not reallocated.** Shaping entries, leaf contents, layout results and computed styles that a
+- **Reuse memory within retained capacity.** Growth, first use and rebuilds can allocate. Shaping entries, leaf contents, layout results and computed styles that a
   pass replaces are kept and filled again by the next, once nothing else holds them. Layout's working lists come
   from per-thread pools. A display list's glyphs are all in one buffer, each glyph run a range of it: a patch
   rewrites a run in place when it has as many glyphs as before and adds it at the end otherwise, and the list is
   built again (without the glyphs no run holds) once those are more than its runs hold, and more than 16k.
-- **Paint is retained on the GPU.** Each node owns a range of instance records in the GPU scene; repainting a node
-  uploads its range and nothing else. Batching may reorder items that don't overlap, so boxes and text don't
-  alternate draw calls.
-- **Text that changes every frame skips layout** when its box can't change size (a fixed width, or tabular digits in
-  a box sized for them): it is reshaped from the shaping cache and its glyph records are replaced. Live numbers are
+- **Paint and render records are retained.** Supported patches upload changed ranges, and supported scroll
+  splices append new records while preserving draw order. Changes outside these paths rebuild; retention does
+  not mean every mutation is a small upload.
+- **Eligible plain text edits skip surrounding layout.** A single-style, single-line run that still fits its
+  retained layout can reshape and replace glyphs directly. Fixed box size alone is not sufficient: decorations,
+  strokes and other rich-text cases take the general paths. Live numbers are
   where immediate-mode UIs are strongest, so this path has its own benchmark.
 - **Measured in CI.** See Benchmarks.
 
 ## The GPU scene
 
-What Sprig draws lives on the GPU between frames, the way a GPU-driven renderer keeps a game scene resident. The
-CPU sends changes; the GPU does the per-frame work.
+Sprig keeps a retained scene on both CPU and GPU. The render core builds and patches it on the CPU; shaders
+sample its records and supported animation tracks when drawing. This is a retained instanced renderer, not a
+GPU compute layout/culling pipeline.
 
 **Core and backends.** Everything but the GPU calls is in `sprig-render`, which knows no GPU API: it builds and
 patches the records, packs the atlas (its coverage waits in memory, as rectangles), plans the passes and their
 textures, and lists every write as a byte range of its own copy of a buffer, with the room each buffer needs. A
-backend owns the buffers, the textures and one pipeline: it grows what the core says to, copies the writes, and
-replays the passes. `sprig-wgpu` is that backend on wgpu; an engine's renderer (a console's, Unreal's) is another,
-on the same records and the same WGSL shader, translated. A write names a range rather than carrying bytes, so the
-core copies nothing extra, and a backend may make several calls before it copies.
+backend owns GPU buffers, textures and paint/effect pipelines: it grows what the core says to, copies the writes, and
+replays the passes. `sprig-wgpu` implements this contract; Lumina uses its own bindings and translated shader
+math. Other engines must supply a backend. A write names a range in the core's retained CPU data; consume or
+copy it before a later mutation invalidates the borrowed data. See [engines.md](engines.md).
 
-**What's resident:** instance records (one per fill, border, shadow or glyph run, each compact and fixed-size),
+**What's resident:** instance records (one per fill, border, shadow or individual glyph, each compact and fixed-size),
 transforms (one per node that has or animates a transform, with its parent's index), clips, animation tracks,
-gradient stops, and the Glyphux glyph atlas. A record refers to its transform and clip by index, and any animatable
-field of a record can refer to a track instead of holding a value. A record is in three parts: 32 bytes every
+gradient stops, and glyph/image/path atlases owned by the render core. A record refers to its transform and
+clip by index, and supported animated fields can refer to tracks instead of holding fixed values. A record is in three parts: 32 bytes every
 instance has (its rectangle, kind, clip, transform and one more word), its color in a buffer of colors alone, and
 for anything but a plain glyph 64 bytes more in a storage buffer that the extra word indexes. A text glyph's extra
 word is its atlas corner, so it is 36 bytes, and a page of changing numbers uploads little more than a third of
@@ -510,41 +520,43 @@ Small outlines use cached coverage masks. Large or scaled outlines use a distanc
 the stroked geometry, including its expanded bounds, rather than widening the original field's finite
 range. Mask keys include width in pixels; field keys include width divided by font size, so equivalent
 scaled outlines reuse the field. CPU and GPU renderers share these shapes and retain the existing mask
-and MSDF sampling shader. This is renderer support; CSS `-webkit-text-stroke*` remains planned until
-cascade, inheritance, text-run paint and animation handling are connected.
+and MSDF sampling shader. CSS `-webkit-text-stroke*` uses this path for ordinary HTML text, generated text,
+controls and ellipses. SVG text continues to use its separate SVG `stroke` properties.
 
-**What the CPU does per frame:** write the time, the viewport and the scroll offsets into one small uniform block,
-upload the records of nodes whose paint is dirty, and submit the same few dispatches and draws. With no dirty nodes,
-that's a few dozen bytes and no allocation, however many animations are running and however large the page is.
-The CPU keeps no copy of the records, only the allocator that assigns each node its range.
+**Current division of work.** [RenderCore](../crates/sprig-render/src/render_core.rs) retains CPU copies of
+instances, colors, cold records, clips, transforms, stops, globals and tracks. It builds/patches records, culls
+eligible offscreen content, plans layers and passes, prepares atlas uploads, and evaluates/composes transforms
+and animation parameters that the shaders do not handle. The backend uploads requested ranges and submits draws.
 
-**What the GPU does per frame:**
+Shaders evaluate supported field tracks, apply transforms and clip/opacity chains, sample atlases and composite
+in paint order. A frame containing only eligible GPU tracks can update just the four-byte clock; this is not a
+bound on all animation or host work. Scrolling normally updates transforms and scrollbar records. Crossing a
+culling chunk can splice drawing commands or trigger a full fallback build.
 
-1. Evaluate tracks at the frame's time.
-2. Compose transforms down the tree (parents precede children in the buffer, so one pass per depth level, or one
-   pass with a shallow tree).
-3. Cull: records are grouped into clusters per subtree, each with a bounding box that covers its animation's whole
-   path. Clusters outside the viewport or their clip are skipped whole, then records within the visible ones.
-   Scrolling changes an offset in a transform, so a scroll is a uniform write and a re-cull.
-4. Draw the visible records with analytic coverage in painter's order.
+**Not implemented:** compute-based hierarchy composition/culling, subtree animation-cluster dispatch and 16×16
+tile binning/shading. These are possible experiments, not completed milestones or committed next steps. They
+would need measurements and correctness work; there is no guarantee they preserve the record format or beat the
+current renderer. Ordered translucent UI cannot use a nearest-surface visibility result in place of compositing.
 
-M1 does steps 1 and 4 in the vertex shader with instanced draws, and culls clusters on the CPU. Steps 2 and 3 move
-to compute with scrolling in M3, and when the benchmarks show overdraw or draw-call cost, the draw step becomes tile
-binning and shading: compute bins visible records into 16×16 tiles in paint order, and each tile walks its list once,
-blending in registers, with a fast path for tiles one opaque fill covers entirely. Opacity groups then become a
-per-tile stack instead of an offscreen layer. The record format doesn't change between these steps, so M1 defines it
-with transform, clip and track indices from the start.
+**Custom effects and AA.** Rust hosts register `Effect` implementations through `Document::register_effect`.
+C/C++ hosts use `sprig_document_register_effect`, with typed number, length and color parameters, reach/paint callbacks
+and an optional destruction callback. CSS selects the effect and supplies inputs; typed host overrides use
+`set_effect_input` / `sprig_document_set_effect_input`. Effects emit Sprig shapes through `Fx` / `sprig_fx_*`,
+so their drawing participates in CPU rendering and the backend's effect passes. A backend must implement those
+passes; skipping them is not a supported fallback. Callback concurrency, borrowing and lifetime requirements
+are documented in [the C effect API](../crates/sprig-capi/src/effects.rs).
 
-**What doesn't carry over from game scenes:** there's no level of detail for a UI, and no depth-tested visibility
-buffer, because UI drawing is ordered translucent compositing: tiles keep a painter's-order list instead of a
-nearest-surface winner.
+Effect primitives use Sprig's analytic antialiasing. Host drawing owns its own AA: the
+[Lumina sample](../examples/lumina/README.md) provides hard-edge and analytic triangle modes, with a 0.5–2 target
+pixel coverage width, for both its background triangle and canvas. That switch affects the host triangle;
+it does not disable or change the UI shader's coverage.
 
 **Drawing with the host.** A game or app draws its own content in a `canvas` element's box, between Sprig's
 drawing: UI, then a forward-rendered model, then more UI over it. The canvas paints a `Host` command at its content
 box, in paint order with everything else, and the GPU renderer's `render_with` stops there and hands the host the
 command encoder, the target, the content box (its viewport) and a scissor; the host records its own passes, with
 its own pipelines and depth buffer, and Sprig draws the rest of the page on top. A rectangular canvas is drawn
-straight into the pass it's in, so it costs one render pass break and no copy, and moving it costs no upload. A
+straight into the target it is in, with a render pass break but no intermediate canvas texture. A
 rounded canvas, or one in a rounded clip, gets a texture of its own, which Sprig composites with the canvas's
 corners and clips at full antialiasing, as it does an opacity layer; so does one inside an element's `opacity`,
 whose composite is faded, and in an isolated opacity layer the host draws into the layer's texture, so the layer's
@@ -552,11 +564,10 @@ opacity applies to it too. Every texture the host sees has the renderer's format
 The CPU reference asks the host for an image of each canvas's pixels and draws it the same way, so host content
 is image-compared too.
 
-**Opacity fades what's drawn; a layer is opt-in.** CSS's `opacity` always draws the element and what it holds into
-a layer and composites that at its opacity, which costs a pass and a texture each, and a browser's compositor hides
-that cost behind dedicated layers. Sprig doesn't: an element's `opacity` is a `PushOpacity`, which multiplies the
-alpha of everything drawn inside it (nested ones multiply), so a thousand fading tiles cost no more than a thousand
-tiles. The price is that what overlaps inside shows through itself: two children at full alpha, under an
+**Opacity fades what's drawn; a layer is opt-in.** CSS opacity has group-compositing semantics for an element
+and its contents; browsers may optimize how they implement that grouping. Sprig defaults to `PushOpacity`,
+which multiplies the alpha of each draw inside it (nested ones multiply), avoiding a target for each fade.
+Overlapping children show through one another: two children at full alpha, under an
 `opacity: 0.5`, draw their overlap darker than a browser would. An element whose contents must fade as one (a
 card whose parts overlap, a group being cross-faded) takes `isolation: isolate`, and then its `opacity` is a
 `PushLayer`, drawn as CSS draws it. A color's own alpha (`rgb(0 0 0 / 50%)`) is the third kind, and touches neither.
@@ -568,12 +579,12 @@ nothing inside it. The CPU reference multiplies the same alphas into its coverag
 **Layers share textures.** Isolated opacity layers, masks and what they mask draw into textures before they're composited,
 but not one each: the render core packs the layers at one depth (how many layers enclose them) into one texture, a
 rectangle each, and the backend draws all of them in one render pass, switching only the scissor and the uniforms
-between them. A page of a dozen masked animations costs two render passes, not two dozen, and the textures come
-from a pool that keeps them across frames. A layer with a canvas in it keeps a texture of its own, as the host
+between them. Compatible masks/layers at the same depth can therefore share passes, and a texture pool keeps
+the targets across frames. Nesting, host drawing and effect dependencies can require additional passes. A layer with a canvas in it keeps a texture of its own, as the host
 drawing there may assume. Their memory is capped: once a frame's layers and masks hold
 `RenderCore::set_layer_budget`'s texels (32 million to begin with, 128 MiB), an isolated layer opened after that is
-drawn as a plain fade instead, overlaps showing through, so a page of many isolated layers in motion, each covering
-its clip, costs at most that much and doesn't run the GPU out of memory.
+drawn as a plain fade instead, overlaps showing through. This bounds those layer allocations; it is not a limit on
+all renderer or host GPU memory.
 
 **Filters are passes the size of the element.** `filter` draws the element into a layer of its own, covering what
 it draws, grown by as far as the filter carries it and cut to what can show. The element isn't clipped or faded
@@ -622,13 +633,14 @@ differs, so the GPU's instance carries the matrix and a stop range where a color
 bevel joins; butt, round and square caps; dashes, restarting on each subpath, up to eight lengths) before the transform so a stretched stroke stretches as SVG's does, and
 the outline is filled with the same signed-area rasterizer as glyphs. The mask is cached by the path's content
 hash, the transform's linear part and a quarter-pixel offset, and the GPU renderer draws it from the glyph atlas
-as one instance, so a path costs what a glyph does and the CPU and GPU agree to the pixel. Moving a drawing
+as one instance. Mask generation has its own CPU cost; CPU/GPU image tests check the shared coverage within
+rounding tolerances. Moving a drawing
 reuses its masks; scaling or rotating it rasterizes new ones. `currentColor` is the shape's CSS `color`, so a
 hover rule recolors an icon with a paint-only patch, and so does one that sets `fill` or `stroke`. Each element's parsed attributes are kept, keyed by a hash
 of the attributes, so a repaint doesn't parse again. This is the base Lottie animation builds on.
 
 **Clip paths and reuse.** `clip-path` clips a box, or an svg element, to a shape. On a box, `inset()` and
-`circle()` are rounded-rectangle clips, exact and as cheap as `overflow: hidden`. `ellipse()`, `polygon()`,
+`circle()` use rounded-rectangle clip records, as does `overflow: hidden`. `ellipse()`, `polygon()`,
 `path()` and `url(#id)` are a `PushClipPath`: the union of a few paths, each with its fill rule, and a transform
 to the page. The CPU rasterizes them into one coverage mask, cached by content like a shape's, and multiplies it
 into everything inside; the GPU puts the same mask in the atlas, and a clip record that points at it, sampled the
@@ -650,8 +662,8 @@ a gradient `mask-image` masks a box by its alpha. A group's or a use's bounds ar
 `objectBoundingBox` masks, clip paths and basic shapes work on them too. A mask with an empty region still opens,
 showing nothing, so the commands keep their shape as it changes; on a box, a mask whose region or kind changed
 rebuilds, and a change to what it draws patches like any other command. On the GPU, the two halves are passes the
-size of the region, so a patch can move what's in them. The atlas that paths and glyphs share starts at 2048 texels
-on a side and doubles, up to the device's limit, when a page fills more than half of it.
+size of the region, so a patch can move what's in them. Glyph/path atlas growth is subject to configured budgets
+and device limits; cache eviction and repacking can require additional uploads. Retention is not unbounded.
 
 **Svg text.** Paint, not layout, sets svg text: a `text` element's characters, and its `tspan`s', with white space
 collapsed, are shaped by the page's text engine in segments, a new one at each `tspan` that sets `x`, `y`, `dx` or
@@ -690,7 +702,8 @@ they drew, so a tick that moves a shape inside a matte patches its instances lik
 **Transforms.** A box with a `transform` wraps its commands (shadows to children) in `PushTransform` and
 `PopTransform`. The matrix maps the box's coordinates to its parent's, about `transform-origin`, and renderers
 compose the ones that nest. Both renderers evaluate every item in its own coordinates: each device pixel's center
-is mapped back through the inverse, so gradients, dashes, shadows and corner radii are exact at any angle. Edge
+is mapped back through the inverse to evaluate gradients, dashes, shadows and corner radii. This is not a
+guarantee of exact pixel-area coverage under every transform. Edge
 coverage comes from the signed distance scaled by the transform's area scale (the square root of its
 determinant), and a transform that only moves keeps exact area coverage. Glyph and path masks are filtered
 bilinearly through the transform, as a browser's compositor does while it animates one. A clip records the
@@ -700,16 +713,17 @@ record and the ones nested in it, not the instances inside, unless a clip, layer
 worked out through it. Hit testing maps the pointer through each transform on the way down.
 
 **Hit testing stays on the CPU,** from the laid-out boxes and a spatial index. When the pointer is over something
-that's animating, the CPU evaluates that element's tracks at the event's time (see Animation). There's no GPU
-readback anywhere in the frame loop, because a readback stalls the frame or answers a frame late. Inside a line,
+that's animating, the CPU evaluates that element's tracks at the event's time (see Animation). Hit testing does not wait for GPU
+readback; capture and test paths can read pixels separately. Inside a line,
 the pointer is over the innermost inline element whose glyphs it's on, so a link in a paragraph takes the hover,
 the hand cursor and the click.
 
 ## Animation
 
-A running animation never goes back through style, layout or paint. Interpolating values on the CPU is cheap; what
-costs is pushing each changed value back through the pipeline and re-uploading it. So in Sprig an animation is data
-on the GPU, evaluated from the frame's time.
+Supported retained animation tracks avoid repeated style, layout and paint where their drawing can use those
+tracks. Some values are evaluated in shaders; transforms and some filter/effect parameters need CPU work.
+Transforms containing masks, clip paths or canvases can repaint at each tick, and Lottie evaluates and repaints
+on the document side. Starting or ending a track can also invalidate paint.
 
 **Tracks.** A transition or animation becomes one track per animated field: the field, the from and to values (or
 keyframes), the start time, duration, easing, iteration count, direction and fill mode. Starting a transition writes
@@ -719,7 +733,7 @@ the named easings are evaluated on the GPU by solving the curve with a fixed 20 
 evaluator, so the two agree to within rounding. A frame with only GPU-evaluated tracks writes the four-byte
 clock and draws.
 
-**What's built.** Transitions of `color`, `-webkit-text-fill-color`, `background-color`, `border-color` (the four sides together),
+**What's built.** Transitions of `color`, `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color` (the four sides together),
 `opacity`, `transform`, `box-shadow`, `border-radius`, `filter` and `text-shadow` (see Transforms and Filters).
 When a restyle changes one of those on an element whose `transition-property` covers it, the document
 starts a track from the value before (or from where a running track is) to the new one, and paint ties it to the
@@ -763,6 +777,16 @@ controls and ellipses use it too. Borders, decoration lines and text shadows kee
 SVG text continues to use SVG `fill`. Its transitions and keyframes use the existing GPU color tracks,
 including transparency, importance and inherited animation overrides. Foreground runs and ellipses carry
 exact command references, so equal-colored shadows cannot accidentally acquire a foreground animation.
+
+**Text strokes.** `-webkit-text-stroke` sets `-webkit-text-stroke-width` and `-webkit-text-stroke-color`;
+its omitted parts reset to zero and currentColor. Widths compute to nonnegative pixels before inheritance.
+The `thin`, `medium` and `thick` keywords use 1, 3 and 5 forty-eighths of the element's font size; percentages
+are invalid. Fill paints first, then the centered stroke, with miter joins and a miter limit of four.
+Text shadows use the fill silhouette, including when the fill is transparent. Stroke color inherits its
+own animation unless a descendant explicitly sets it, and currentColor follows that element's color.
+The stroke has its own command binding, so fills, outlines, shadows and ellipses do not acquire each
+other's animation. Color transitions and keyframes are implemented. The standard defines width animation
+as discrete; that remains unsupported and keyframe declarations for it are diagnosed.
 
 **Text shadows.** Each animated list entry retains a pass for its unblurred glyph masks, separable blur passes
 when needed, and a tinted composite. The shader interpolates blur, offset and premultiplied color; clock-only
@@ -821,7 +845,7 @@ color); a `currentColor` border or background doesn't follow a color transition;
 canvas (the root's or body's) changes at once; `linear()` easing with stops is a warning, and ignored. Instances can name up to
 65535 tracks; past that, what they draw takes its end value at once.
 
-**What can animate.** Currently `transform`, `opacity`, `color`, `-webkit-text-fill-color`, `background-color`, `border-color`, `box-shadow`,
+**What can animate.** Currently `transform`, `opacity`, `color`, `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color`, `box-shadow`,
 `text-shadow`, `filter` and `border-radius`. Gradient/image interpolation remains planned as described above.
 `transition` on any other property
 (`width`, `height`, `margin`, `padding`, `gap`, `font-size`, flex values), or one not built yet, is a warning
@@ -836,7 +860,8 @@ evaluated entirely by the shader. Other CPU evaluations include:
 
 - **Retargeting:** a transition interrupted halfway starts its new track from the value at that moment.
 - **Hit testing:** the boxes under the pointer are evaluated at the event's time.
-- **End events:** `transitionend` and `animationend` are timers, since a track's end time is known when it starts.
+- **Animation events:** the document reports start, iteration, end and cancel events when subscribed.
+  A DOM-style `transitionend` event API is not implemented.
 - **The CPU reference renderer:** `sprig render --time 0.3s` draws any moment of an animation, so an agent can
   check a transition frame by frame and GPU frames can be image-compared at fixed times.
 
@@ -846,44 +871,57 @@ the curve's control points.
 
 ## Benchmarks
 
-"Faster than everything" is a claim to check, not a slogan. A `bench/` workspace beside the crates builds the same
-UIs in Sprig, in Sprig's immediate mode, and in the libraries we compare against (Dear ImGui and egui first), so
-those never become Sprig dependencies. They run on CI runners, never on a developer machine, and report CPU time per frame, GPU time per
-frame, bytes uploaded and allocations:
+The separate [bench workspace](../bench/) compares Sprig markup and immediate mode with Dear ImGui and egui.
+[The CI workflow](../.github/workflows/bench.yml) runs scenes on Ubuntu with lavapipe and publishes CPU frame
+measurements, upload/allocation counters, a memory table and a JSON artifact. It does not currently collect GPU
+timestamp durations or enforce a historical timing-regression threshold. The startup budget is reported, not
+a timing-based CI failure gate. The [scene definitions](../bench/src/scenes.rs) are the current workload list.
 
-- **Idle:** a 10,000-node dashboard with nothing changing.
-- **Hover:** moving the pointer across a grid of buttons with hover styles.
-- **Animating:** 1,000 elements transitioning transform, opacity and color at once.
-- **Scrolling:** a 10,000-row list.
-- **Long list:** a 1,000,000-row list, with rows only for what's in view.
-- **Feed:** a 200-row list that gains a row at the top and loses one at the bottom every frame.
-- **Live numbers:** a table of 1,000 numbers that all change every frame (immediate mode's best case).
-- **Restyle:** swapping the theme's custom properties on the whole tree.
-- **Resize:** a window resize that relayouts everything.
-- **Startup:** from source files to the first frame on screen, held to a 33 ms budget (two frames at 60 Hz)
-  rather than raced.
-- **Spinners:** 100 animated loading spinners, a Lottie animation in Sprig and drawn by hand in the others.
-
-The results go in the README once the repository is public, losses included, and a regression beyond the runners' noise fails CI.
+Run timing and profiling on CI runners, never a developer machine. Local functional tests, image parity and
+allocation-only `--smoke` checks are allowed. General superiority to another UI library is not established by the
+architecture or a particular sample's draw/upload counters. GPU duration reporting and a statistically grounded
+regression policy remain work to do.
 
 ## Live update
 
-A host watches the source files. When one changes, Sprig parses it again and diffs the new tree against the live one,
-matching elements by `id`, then by tag and position among siblings. Matched nodes keep their state (scroll offset,
-focus, input value, script-side state); only the attributes, styles and text that differ are applied, so dirty bits
-cover exactly the change. A parse error leaves the live UI as it was and reports the error.
+The window host watches source files and opens a **new document** when they change. It configures that document,
+reports diagnostics and, if there are no errors, calls `Document::keep_state_from` before replacing the old one.
+An error leaves the last error-free page visible. The new page restyles and lays out in full; the render mirror
+and font/glyph state reset. This is not an incremental DOM diff.
+
+[State transfer](../crates/sprig-document/src/keep.rs) matches by ID or by position under the nearest ID. It carries
+scroll offsets, each user's focus and field selection, the focus domain, control values/checks/selections and
+compatible typed host effect inputs. New markup wins when it changes a control's declared starting state.
+Register effects on the new document before transferring their inputs. Arbitrary Rust objects, script state,
+widget contexts and animation clocks are not preserved by this operation. Hosts using the C API can invoke
+`sprig_document_keep_state_from`; they own file watching and application-state restoration.
 
 ## Scripting
 
-Scripts don't touch the tree directly. They receive events (`click`, `input`, `key`, custom) with the target's id and
-data, and answer with mutations: set text, set or toggle a class, set an attribute, set a custom property, add or
-remove elements from a template. The same protocol serves an embedded language, Rust callbacks, an engine's own
-scripting, and an agent driving the UI over a socket or MCP.
+There is no embedded JavaScript, TypeScript, Luau or WASM scripting runtime. `<script>` is recognized as planned
+and diagnosed. Behavior currently comes from Rust callbacks and document mutations, `sprig-bind`, immediate
+mode, retained widgets, or an engine using the C API. The host decides what activation and other events mean.
 
-The language is chosen after the prototype, by measurement; candidates are TypeScript/JavaScript (what agents write
-best), Luau (fast, sandboxed, built for game UI) and WASM modules. Decided after G8: no embedded language for now.
-Behavior is Rust (callbacks, `sprig-bind`, the immediate-mode and widget crates), the C API for engines, and the
-remote-control protocol for agents.
+Agent tooling currently consists of the CLI and the playground's local HTTP API. A general socket/MCP mutation
+protocol is not implemented. Adding one or an embedded language, with its state/lifetime contract, remains
+a separate design decision.
+
+## C API and front ends
+
+The generated [C header](../crates/sprig-capi/include/sprig.h) remains usable from **C99** and C++; C23 is not a
+requirement. Check `SPRIG_ABI_VERSION` against the linked library (currently 5). Breaking API changes are allowed
+when needed; a version check does not make differently versioned headers and libraries interchangeable.
+
+Both authoring paths exist: retained markup/tree APIs and the ImGui-style `SprigIm` callback builder. The latter
+mounts in a document element, shares CSS, input, focus and rendering with markup, and offers controls, containers
+and HTML islands through `sprig_ui_*`. Its borrowed `SprigUi` is valid only for the current synchronous callback;
+do not re-enter document/core functions from that callback. Free the context before its document.
+
+The C surface also exposes events, control state, fonts, IME, focus domains, custom effects and typed inputs,
+host textures, render records/passes and the optional inspector. It is not full parity with every Rust API or
+widget. In particular, C frame snapshots/deltas and custom job-pool control are still missing; see
+[C API threading](#c-api-threading). The control table below describes Rust front ends, not a promise that each
+entry has a C wrapper.
 
 ## Immediate mode
 
@@ -910,42 +948,43 @@ control is one component in `sprig-components` (markup, its named parts, and the
 that isn't markup (a drag field's scrubbing and parsing, a tree's arrow keys) is plain functions there too
 (`DragSpec`, `tree_key`), so immediate mode and the retained widgets build the same elements and act the same.
 
-The table compares them, control by control. "im" is `sprig-im`, "widgets" `sprig-widgets`; a dash is not built
-yet. The rows marked next are the roadmap, roughly in order.
+The table lists the Rust front ends, control by control. "im" is `sprig-im`, "widgets" is `sprig-widgets`; a dash
+means no dedicated wrapper is built. Core markup may already provide the underlying control (for example,
+`textarea`). The final column records remaining work, not a release schedule.
 
-| Control | Dear ImGui | Slate | Sprig im | Sprig widgets | Next |
-|---|---|---|---|---|---|
-| Drag field (min, max, step, format) | `DragFloat` | `SSpinBox` | `drag`, `drag_int` with `DragSpec`: Shift ×10, Alt ×0.1, click or Enter to type, Escape cancels | `drag`, `drag_int` | |
-| Vector fields, colored axes | `DragFloat3` | `SVectorInputBox` | `vec2`, `vec3`, `vec4` | `vec2`, `vec3`, `vec4` | |
-| Slider | `SliderFloat` | `SSlider` | `slider` | `slider` | |
-| Spin box (arrows) | `InputInt` | `SSpinBox` | — | — | next |
-| Checkbox, toggle, radio group | yes | `SCheckBox` styles | `checkbox`, `toggle`, `radio` | `checkbox`, `toggle`, `radio` | |
-| Combo, searchable | `Combo` (no search) | `SComboBox`, `SSearchableComboBox` | `combo` (search box past 9 items), `combo_enum`, `combo_with` | `combo`, `combo_enum`, `combo_with` | |
-| Color swatch and picker (HSV, alpha, hex) | `ColorEdit4`, `ColorPicker4` | `SColorPicker` | `color`, `color3`: a chip and its hex code, opening a square of saturation and value, hue and opacity strips, the channels as drag fields and the hex code to type | `color`, `color3` | eyedropper, saved colors |
-| Text input, placeholder, search box | `InputTextWithHint` | `SEditableTextBox`, `SSearchBox` | `input_text`, `search` | `field`, `search` | |
-| Multiline text | `InputTextMultiline` | `SMultiLineEditableTextBox` | — | — | im and widgets on the core's `textarea` |
-| Collapsing header | `CollapsingHeader` | `SExpandableArea` | `collapsing` | `collapse` | |
-| Tree view (selection, keys, lazy children) | `TreeNode` | `STreeView` | `tree_view`, `tree_item`: arrows, Home, End; children built only while open | `tree_view`, `tree_item` | multi-selection |
-| List box (single, multiple) | `Selectable`, `BeginMultiSelect` | `SListView` | `list_box`, `list_box_multi`: a click, Ctrl and Shift clicks, arrows, Home and End (Shift extends) | `list_box`, `list_box_multi` | virtual rows for long lists |
-| Table (resizable, sortable, virtual rows) | `BeginTable` | `SListView` + `SHeaderRow` | `table`: a heading's click sorts, its edge sizes its column, a press selects a row; only the rows in view built, and a cell holds any widgets | `table` with `TableVars`, on `VirtualList`: text cells, the rows shown in the order a compare function puts them | keys through rows; widgets' cells holding widgets |
-| Tabs | `BeginTabBar` | `SDockTab` | `tabs` | `tabs` | |
-| Splitters | (none; tables or child windows) | `SSplitter` | `split_h`, `split_v`, `pane` | `split_h`, `split_v`, `pane` | |
-| Docking | docking branch | tab manager | splits and tabs only | — | later: panels dragged between splits |
-| Menu bar, menus, submenus | `BeginMenuBar`, `BeginMenu` | `FMenuBarBuilder` | `menu_bar`, `menu`, `menu_item`, `menu_check` | `menu_bar`, `menu`, `menu_item`, `menu_check` | keyboard through menus |
-| Context menu | `BeginPopupContextItem` | `FMenuBuilder` | `context_menu` | `context_menu` | |
-| Toolbar, icon buttons | (buttons) | `FToolBarBuilder` | `toolbar`, `tool` with `icon` (inline SVG), `tool_separator` | `toolbar`, `tool` with `icon`, `tool_separator` | |
-| Status bar | (none) | status bar subsystem | `status_bar` | `status_bar` | |
-| Tooltip | `SetItemTooltip` | `SToolTip` | `tooltip` (after half a second of hover) | `tooltip` | the core's `title` |
-| Modal, popup | `BeginPopupModal` | modal `SWindow` | popups inside pickers and menus | — | next: modal |
-| Toasts | (none) | `SNotificationList` | — | — | next |
-| Progress bar | `ProgressBar` | `SProgressBar` | `progress` | `progress` | |
-| Breadcrumbs | (none) | `SBreadcrumbTrail` | — | — | next |
-| Property grid, inspector | (tables) | `IDetailsView` | `props`, `prop`, `prop_group`, `inspect` with the `Inspect` trait | `props`, `prop`, `prop_group` | widgets' `inspect`, reflection through `sprig-reflector` |
-| Log, console | (demo code) | `SOutputLog` | `log`: only the lines in view built, keeps to the end | `log`, the same | filter by level |
-| Asset browser grid | (demo code) | content browser | — | — | later |
-| Curve, gradient editor | (none) | `SCurveEditor` | — | — | later |
-| Keyboard focus and navigation | nav | navigation config | Tab, arrows, Enter; trees and pickers move their own focus | same | menus by keys |
-| Disabled, hover, active, focus states | `BeginDisabled` | yes | theme rules for each, `:focus-visible` rings | same | |
+| Control | Sprig im | Sprig widgets | Next |
+| --- | --- | --- | --- |
+| Drag field (min, max, step, format) | `drag`, `drag_int` with `DragSpec`: Shift ×10, Alt ×0.1, click or Enter to type, Escape cancels | `drag`, `drag_int` |  |
+| Vector fields, colored axes | `vec2`, `vec3`, `vec4` | `vec2`, `vec3`, `vec4` |  |
+| Slider | `slider` | `slider` |  |
+| Spin box (arrows) | — | — | next |
+| Checkbox, toggle, radio group | `checkbox`, `toggle`, `radio` | `checkbox`, `toggle`, `radio` |  |
+| Combo, searchable | `combo` (search box past 9 items), `combo_enum`, `combo_with` | `combo`, `combo_enum`, `combo_with` |  |
+| Color swatch and picker (HSV, alpha, hex) | `color`, `color3`: a chip and its hex code, opening a square of saturation and value, hue and opacity strips, the channels as drag fields and the hex code to type | `color`, `color3` | eyedropper, saved colors |
+| Text input, placeholder, search box | `input_text`, `search` | `field`, `search` |  |
+| Multiline text | — | — | im and widgets on the core's `textarea` |
+| Collapsing header | `collapsing` | `collapse` |  |
+| Tree view (selection, keys, lazy children) | `tree_view`, `tree_item`: arrows, Home, End; children built only while open | `tree_view`, `tree_item` | multi-selection |
+| List box (single, multiple) | `list_box`, `list_box_multi`: a click, Ctrl and Shift clicks, arrows, Home and End (Shift extends) | `list_box`, `list_box_multi` | virtual rows for long lists |
+| Table (resizable, sortable, virtual rows) | `table`: a heading's click sorts, its edge sizes its column, a press selects a row; only the rows in view built, and a cell holds any widgets | `table` with `TableVars`, on `VirtualList`: text cells, the rows shown in the order a compare function puts them | keys through rows; widgets' cells holding widgets |
+| Tabs | `tabs` | `tabs` |  |
+| Splitters | `split_h`, `split_v`, `pane` | `split_h`, `split_v`, `pane` |  |
+| Docking | splits and tabs only | — | later: panels dragged between splits |
+| Menu bar, menus, submenus | `menu_bar`, `menu`, `menu_item`, `menu_check` | `menu_bar`, `menu`, `menu_item`, `menu_check` | keyboard through menus |
+| Context menu | `context_menu` | `context_menu` |  |
+| Toolbar, icon buttons | `toolbar`, `tool` with `icon` (inline SVG), `tool_separator` | `toolbar`, `tool` with `icon`, `tool_separator` |  |
+| Status bar | `status_bar` | `status_bar` |  |
+| Tooltip | `tooltip` (after half a second of hover) | `tooltip` | the core's `title` |
+| Modal, popup | popups inside pickers and menus | — | next: modal |
+| Toasts | — | — | next |
+| Progress bar | `progress` | `progress` |  |
+| Breadcrumbs | — | — | next |
+| Property grid, inspector | `props`, `prop`, `prop_group`, `inspect` with the `Inspect` trait | `props`, `prop`, `prop_group` | widgets' `inspect`, reflection through `sprig-reflector` |
+| Log, console | `log`: only the lines in view built, keeps to the end | `log`, the same | filter by level |
+| Asset browser grid | — | — | later |
+| Curve, gradient editor | — | — | later |
+| Keyboard focus and navigation | Tab, arrows, Enter; trees and pickers move their own focus | same | menus by keys |
+| Disabled, hover, active, focus states | theme rules for each, `:focus-visible` rings | same |  |
 
 A flavor is the look of all of them at once: a style sheet of the theme's custom properties (`--sp-bg`,
 `--sp-accent`, `--sp-row`, `--sp-font-size` and the rest, set on `.sp-root`), applied after the theme, so
@@ -972,13 +1011,11 @@ same picker.
 ## Agent tooling
 
 - `sprig render page.html --size 800x600 -o page.png`: a deterministic PNG from the CPU reference renderer, and
-  with `--time` (M3), any moment of the page's transitions.
+  with `--time`, a chosen moment of the page's transitions.
 - `sprig check page.html`: diagnostics as text or JSON, each with a file, line, column, and what to use instead.
 - `sprig dump page.html`: the node tree with computed styles and laid-out boxes, for checking layout without pixels.
 - `sprig spec`: the supported subset as JSON, so an agent can look up a property before using it.
-- `sprig playground`: a local page with an editor beside Sprig's drawing, drawn every frame as any UI is (a
-  frame where nothing changed costs next to nothing), for people
-  trying the subset by hand (its completions and hovers come from `sprig spec`, so it offers only what Sprig
+- `sprig playground`: a local page with an editor beside Sprig's drawing, for trying the subset by hand (its completions and hovers come from `sprig spec`, so it offers only what Sprig
   supports), with the browser's drawing of the same markup beside it to compare. The same page
   is published on GitHub Pages, drawing with `sprig-web` (built for `wasm32-unknown-unknown` with wasm-bindgen:
   one page kept between frames, drawn by the GPU renderer with WebGPU, or on the CPU where the browser has
@@ -987,330 +1024,196 @@ same picker.
 
 ## Milestones
 
-| | Scope |
+These are implementation states, not promised releases or a fixed delivery order. The original M/G labels remain
+here because diagnostics and earlier plans refer to them. The old typed-core table reused M1–M6 for unrelated
+work; those entries now use descriptive names. Completing a row's base feature does not close the differences
+in [Status](#status).
+
+### Original milestone scope
+
+| ID | State | Implemented and remaining scope |
+|---|---|---|
+| M0 | Implemented | Headless parse/style/layout/paint, CPU renderer and `render`, `check`, `dump`, `spec` tools. |
+| M1 | Base implemented | Retained wgpu scene, incremental paths, window host, live reload and benchmark workspace. Some missing `background-*` properties still report this historical label; it is not a claim of complete paint support. |
+| M2 | Partial | Input, hit testing, multi-user focus/navigation and readable event logs work. Embedded scripting and a general remote mutation protocol are not implemented. |
+| M3 | Partial | CPU-culled scrolling, transitions, keyframes, animation events, text entry and IME work. Compute culling and a DOM-style transition-event API are not implemented. Remaining animation syntax may still report M3. |
+| M4 | Partial | C API, native window host, browser renderer and engine samples exist. Production mobile/console hosts and complete engine adapters remain; sharing an engine's GPU requires its backend integration. |
+| M5 | Planned | Speedline `<scene>` playback. The element is recognized but not executed. |
+| M6 | Partial | Floats, inline boxes/spacing, vertical alignment, generated text, filters and backdrop filters work within the limits below. 3D transforms remain G19. An optional vello path was proposed, but is not implemented or a current dependency. |
+
+### One core, equal front ends
+
+The document already has public `create_element`/`create_text`, edit/template APIs and non-consuming event reads.
+Markup is not the only way to construct it. Core nodes still use tag names, and components still describe markup
+and child-index paths; the typed-front-end work is incomplete.
+
+| Work | Current state / remaining work |
 |---|---|
-| **M0** | Headless pipeline: markup and CSS parsing with diagnostics, cascade, sprig-flow layout, display list (fills, gradients, borders, box shadows, clips, opacity layers), CPU reference renderer, text through Glyphux; `sprig render`, `check`, `dump`, `spec`. |
-| **M1** | The GPU scene in wgpu: resident instance records with transform, clip and track indices, per-node uploads, analytic AA and Glyphux MSDF text, image-compared against the CPU reference. Incremental style, layout and paint from the dirty bits. A winit host with live reload. The benchmark workspace with the idle, restyle, resize and cold-start scenes. |
-| **M2** | Input: hit testing, hover/active/focus, keyboard navigation, events; the script protocol and a first language. |
-| **M3** | Scrolling as GPU offsets with compute culling; transitions as GPU tracks, with the CPU evaluator, transition events and `sprig render --time`; `@keyframes` and `animation` on the same tracks; text entry (single-line fields, the on-screen keyboard and IME composition came early, see Status; `textarea` came in 0.80.0). |
-| **M4** | Hosts: C ABI, Godot and Unreal plugins sharing the engine's GPU device, wasm/WebGPU. Mobile hosts with their screen-density helpers: Android's measured `xdpi`/`ydpi` through JNI, iOS from a table of models, both as `ScreenDensity` (the desktop window measures it already). |
-| **M5** | `<scene>`: Speedline scenes as elements. |
-| **M6** | The rest of the CSS people reach for. `float` and `clear` came early (see Status); text wrapping around floats, its lines shortened beside them, came in 0.89.0 (G14). Inline boxes in lines (`inline-block`, `inline-flex`, `inline-grid`) came in 0.85.0 (G10); `vertical-align` came in 0.86.0 (G11), and inline padding, borders and margins that move text in 0.87.0 (G12). `perspective`, `perspective-origin`, `transform-style: preserve-3d` and `backface-visibility` as 4x4 matrices in the GPU's transform records, so a 3D card flip costs what a 2D move does. `filter` came in 0.73.0, as GPU passes the size of the element (blur as two separable passes, color filters as one matrix on the composite); `backdrop-filter` came in 0.74.0, a copy of the target under the element, filtered. `::before` and `::after` with `content` came in 0.88.0 (G13). Vector layers through vello: an svg or lottie element opts into being rendered by vello into a texture of its own, composited into the scene as an image instance, for drawings too large or too animated for the path atlas, with the page's own path renderer staying the default. |
+| Direct node creation (S1) | Implemented in Rust and exposed through C tree APIs. |
+| Paint offsets (S2) | `set_offset`, `set_translate` and `Translate` are implemented. These do not constitute a general typed CSS transform setter. |
+| Class handles (S3) | Planned public `ClassId` API; class mutation still uses names. |
+| Transparent composition (S4) | Implemented; drawing can preserve the engine frame, with an optional backdrop. |
+| Shared events (E1) | Implemented: readers use their own cursors instead of draining each other's events. |
+| Restyle-root set (P1) | Implemented. |
+| Element kinds | Planned typed primitive kinds rather than repeated tag-name classification. |
+| Style handles | Planned public typed inline declaration blocks. Internal computed-style interning is not this API. |
+| Typed geometry/effect updates | `set_effect_input` and its C equivalent are implemented. General typed plot-point updates remain. |
+| Typed components | Planned named-part specifications; current `Component::parts` stores child-index paths. Shared behavior already exists in `sprig-components`. |
+| C front ends | Markup/tree editing and immediate-mode building are implemented. Full Rust API/widget parity is not claimed. |
+| Compile-time CSS | `css!` validates at compile time but emits text parsed again at runtime. Compiled rule construction remains planned. |
+| Separate markup front end (L1) | Planned `sprig-markup` split, optional markup feature and front-end authoring guide. |
+| Host-content primitive (L2) | Host canvases and engine-backed images work. A general typed host-content kind with intrinsic sizing and local-coordinate input remains. |
+| General root model (L3) | Widgets can mount under an existing element, but default component construction still assumes/creates a body. Removing that assumption is separate work. |
 
-### First: one core, equal front ends
+New handles should be document-scoped and validate stale/foreign use. That is a requirement for the planned
+APIs, not a claim that `ClassId` or public style handles exist. Preserve `Document: Send`, exclusive ownership,
+owner-thread restrictions for `Rc` front ends, and renderer handoff through resolved records/deltas. Every new
+incremental path must match a fresh frame.
 
-Before more milestones: markup, immediate mode, retained widgets and any front end someone writes next (a
-TSX-like language, an engine's own) should be equals over one typed core, not guests of the HTML parser. Today
-the core is typed from computed style down (`Decl`, `ComputedStyle`, sprig-flow, the display list, sprig-render),
-but the tree tells elements apart by tag name, and the only public way to build is markup, so im and the widgets
-reach the core through text. The work below comes first, in this order, with every perf problem met along the way
-fixed as it's found.
+### Game UI milestones
 
-| | Work |
-|---|---|
-| **S1** | Done in 0.65.5. `Document::create_element` and `create_text`: building nodes without markup, from the creators the document already has inside. The widgets' text and block anchors, and im's, move onto them. |
-| **S2** | Done in 0.66.1, as `set_offset` and `Translate`. A paint-only `set_transform` that takes percentages, beside `set_translate`: sliders and progress bars stop writing `style="transform: ..."` text that's parsed again at each restyle. |
-| **S3** | Class handles (`ClassId`): classes switched on and off by id, the `class` attribute's text made only when something reads it. |
-| **S4** | Done in 0.72.0: the canvas color is the root pass's first instance, and `set_backdrop` is the option. See-through by default, in sprig-wgpu and the CPU renderer: where the page paints nothing (no `html` or `body` background), what's under it shows, with no clear to an opaque color and no white backing, so Sprig draws last, over an engine's frame, as it is. Clearing to a color first is an option a host turns on. |
-| **E1** | Done in 0.66.0. Events every front end can read: im and the widgets each drain the one event log today, so on one page the first takes the second's clicks. Each frame's events stay readable by all of them. |
-| **P1** | Done in 0.65.5. Restyle roots kept in a set, not found by a linear search (`restyle_from`), which is quadratic in the widgets changed in one frame. |
-| **M1** | An element kind (`Kind`) set when it's made: the forty-odd tag-name lookups in the core become kind checks and kind-indexed sets. The tag stays as the selector name; Sprig's own primitives become new kinds, not made-up tags. |
-| **M2** | Style handles: typed `Decl` blocks applied at inline precedence, so a style set from Rust is parsed once, or never. |
-| **M3** | Typed `set_points` (plots) and `set_effect_input` (effect parameters), instead of numbers formatted to text. |
-| **M4** | Components as typed specs with named parts, not child-index paths; im takes a component set as the widgets do. |
-| **M5** | Done in 0.70.0, with G2. The C API builds trees and reads events: create, move, remove, templates, the event log. |
-| **M6** | `css!` builds its rules as it compiles, rather than handing over text that's parsed again at run time. |
-| **L1** | The markup parser in a crate of its own (`sprig-markup`), `Document::from_html` behind a default `markup` feature, and a guide to writing a front end (`docs/frontends.md`) with a small one as its example. |
-| **L2** | Host content as a kind: a natural size, input in its own coordinates. Backend textures as images are available through the C API, wgpu and Lumina in 0.96.0; see G21. |
-| **L3** | A root element, rather than assuming `html` and `body`. |
+| ID | State | Current scope and remaining gap |
+|---|---|---|
+| G1 | Implemented with differences | Absolute/fixed positioning and z-index contexts; stacking/outline differences remain below. |
+| G2 | Implemented base C surface | Tree edits, templates, events, fonts, IME, field state and cursor; later additions include focus domains, immediate mode, effects and inspector. |
+| G3 | Implemented | Shared WGSL/HLSL paint math, portable records and engine binding contract. |
+| G4 | Implemented with limits | Filters and backdrop filters; backdrop-filter animation remains missing. |
+| G5 | Implemented | Nine-slice border images, sprite fragments and image tinting. |
+| G6 | Implemented with control gaps | Checkbox, radio, range, drop-down/list select and textarea. Type-ahead and richer list-selection interactions remain. |
+| G7 | Implemented subset | Markup bindings and translator hook; list expansion is one level and expressions are a small language, not JavaScript. |
+| G8 | Implemented with limits | State-carrying reload and MSDF glyphs at large/scaled sizes. Selecting MSDF from an animated scale's maximum remains. |
+| G9 | Implemented subset | Word breaking/wrapping, including textarea long words; `keep-all` still aliases `normal`. |
+| G10–G12 | Implemented with differences | Inline boxes, vertical alignment and inline edge spacing; raised decoration placement and percentage inline spacing remain incomplete. |
+| G13 | Implemented subset | Generated strings/`attr()` with transitions and keyframes. Quotes, counters and image content remain. |
+| G14 | Implemented subset | Text around block floats; inline floats and inline boxes beside floats remain incomplete. |
+| G15 | Implemented | Requested line heights, including below font metrics, with ink overflow/damage. |
+| G16 | Implemented | CSS-wide resets, real origin rollback, user-origin sheets, importance and `all`. Cascade layers/`revert-layer` remain outside support. |
+| G17 | Implemented subset | Nested `:not()`, `:is()` and `:where()` compound lists. Complex-selector arguments, `of S` and sibling combinators are not supported. |
+| G18 | Partial | Shadow, radius, filter and generated-content animations work. Gradient/image interpolation and backdrop-filter animation remain. Layout animation/FLIP is still a proposal. |
+| G19 | Planned | 3D transforms, perspective, preserve-3d and backface visibility, including projection-aware hit testing and clipping. No equal-cost-to-2D guarantee. |
+| G20 | Partial | Text fill, centered text strokes with independent color animation, and local directional focus routes work. Discrete stroke-width/nav animation, escaped route IDs and cross-document routing remain. |
+| G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina. A reference D3D12 backend, Godot/Unreal texture hooks, C frame snapshots and jobs control remain. |
 
-The README and this document then lead with the core and its front ends, CSS conventions styling all of them,
-rather than with HTML.
+Near-term work is to finish the partial standards/engine paths and the typed-core work above, while fixing
+existing correctness gaps. The inspector is implemented in the Rust host, C API and Lumina sample; remaining
+work includes the other engine samples and source/cascade/event inspection. Bindless follow-ups are in
+[Bindless Advantage](#bindless-advantage), and missing controls are in [Tool controls and flavors](#tool-controls-and-flavors).
 
-Handles stay safe across threads. A `Document` has one owner at a time: the game thread, a dedicated UI thread,
-or an exclusively scheduled task. When rendering separately, its frames reach the renderer as `FrameDelta`s, so:
-
-- Handles (`ClassId`, style handles, kinds) are plain `Copy` indices into tables the document owns: no `Rc`, no
-  `RefCell`, no global interner behind a lock on a hot path. A handle means something only to the document that
-  made it, and is checked where it's used (a stale or foreign one is refused, never undefined).
-- `Document` stays `Send`, asserted at compile time; front ends that keep `Rc` state (the retained widgets, for
-  example) live on the document's owner thread.
-- What the renderer sees doesn't change: handles resolve to computed styles and display-list commands before a
-  `FrameDelta` is recorded, so the render thread and foreign backends never see a style handle.
-- Incremental paths still match fresh frames, with a test for each new one.
-
-### Then: what game UI expects
-
-Compared with game UI libraries that take HTML and CSS too (RmlUi most of all), Sprig's renderer, text, animation
-and speed are ahead, and these are the holes. Each is its own release, in this order, with a perf pass after
-each.
-
-| | Work |
-|---|---|
-| **G1** | Done in 0.69.0. Positioning as CSS does it: an absolute box against its nearest positioned ancestor, `position: fixed` against the viewport, `z-index` with stacking contexts. |
-| **G2** | Done in 0.70.0. The C API catches up: build, walk and remove trees, templates, the event log and animation events, fonts from memory, IME composition, the field being typed into, the mouse cursor. Node handles are generational, so a removed node's handle names nothing. Engine textures sampled as images follow in 0.96.0 (G21); canvas slots remain available for direct host drawing. |
-| **G3** | Done in 0.72.1. A paint shader any engine can use: the WGSL as Slang/HLSL from the C API, kept equal to it by a test, a binding-agnostic core, and the contract fixes the Lumina port found ([engines.md](engines.md)). The shader and the contract's wording are done in 0.71.0: naga translates the math to HLSL, and an engine writes only its bindings. Key names, wheel lines, density from a native window and the canvas' target came in 0.71.1, see-through by default (S4) in 0.72.0, and a C example that draws canvases, flat and rounded, in 0.72.1. |
-| **G4** | `filter` and `backdrop-filter` as passes the size of the element (see M6). Done: `filter` in 0.73.0 (see Filters): a blur is two passes, color functions one matrix on the composite, and a drop shadow one pass more. `backdrop-filter` in 0.74.0, a copy of all that's in the target under the element, filtered. |
-| **G5** | Done in 0.75.0. Game art: `border-image` nine-slice (every repeat mode, `fill`, widths and outsets), sprite-sheet regions as images (`#xywh=` media fragments on any image address), image tinting (`image-tint`). An image command draws a region of its image, so a sprite is never copied out of its sheet. Since 0.92 a border image's pieces meet without seams: a side one piece shares with another gives each pixel there wholly to the piece its center is in, and only the frame's outer sides are antialiased. |
-| **G6** | Form controls: checkbox, radio, range, `select`, `textarea`. Checkbox, radio and range are done in 0.77.0: `input` types with anonymous boxes the UA sheet draws, `:checked`, groups by `name` and `form`, labels, keys, pointer and touch dragging, and the C API. `select` is done in 0.78.0: options and groups, a list fixed under it (made while it's open), `:open`, keys, and the C API. List boxes came in 0.90.0: a `multiple` select, or one with a `size` over 1, keeps a `sprig-list` of its options (made again when they change), `size` rows tall; Ctrl and Shift with clicks and arrows, Space, Ctrl+A, live reload of all it chose, and the C API. `textarea` is done in 0.80.0: wrapped lines in a scroll container, carets and selections over lines, Enter, Up and Down, and a starting value from its text. |
-| **G7** | Data binding in markup, and a localization hook for text. Done in 0.81.0: `sprig_bind::Model` names values, records, lists and a translator; `Model::bind` reads `{{expr}}` in text and `data-if`, `data-class-*`, `data-attr-*`, `data-value` and `data-checked` (both ways for a bare name), `data-t` and `data-for` (one level; copies made and taken away at the list's end), with a small expression language (arithmetic, comparisons, `?:`, `t()`, `fixed()`, `round()`). Errors are reported per node, and the rest binds. |
-| **G8** | MSDF text for big and scaled text, and live reload that keeps scroll, focus and what's been typed. Live reload is done in 0.82.0: `Document::keep_state_from` matches elements by `id`, or by their place under the nearest element with one, and carries scroll offsets, each user's focus, the selection, and controls' values and checks (unless the new markup changed them); `sprig view` and `sprig_document_keep_state_from` use it. MSDF text is done in 0.83.0, which completes G8: glyph runs at 48 device pixels and up (font size times the transform's scale, unblurred) draw from one multi-channel distance field per glyph (64 texels per em, a range of 8), kept in the image atlas; overlapping strokes are merged first, so crossings leave no specks. The CPU reference and the GPU sample it alike. Not yet: choosing by an animated scale's largest value. |
-| **G9** | Done in 0.84.0. Word breaking: `overflow-wrap` and `word-break`, inherited as in CSS, set on Glyphux's `ParagraphStyle::break_words` (Glyphux 0.8.0). By default a word too wide for its line overflows it, as CSS has it; `break-word` breaks it where it overflows, `break-all` breaks anywhere to fill each line, and with `anywhere`, `break-all` and `word-break: break-word` the min-content width is the widest cluster, not the widest word. A `textarea` breaks words, as browsers' do. |
-| **G10** | Done in 0.85.0. Inline boxes: `inline-block`, `inline-flex` and `inline-grid` sitting in a line of text, on its baseline. Glyphux 0.9.0 lays out a placeholder (`Span::inline_box`) that lines break around as they do a glyph, and that makes its line as tall as it reaches. In Sprig the boxes are children of their text's leaf: they're sized first (shrink to fit, unless they have a width), the text is laid out with a placeholder for each, and each box goes where its placeholder is. An inline-block sits on its last line of text's baseline, however deep the line is, an inline-flex or inline-grid on its first item's (that item's bottom edge if it has no text), and one with no text, or that clips, on its bottom margin edge. `vertical-align` followed in 0.86.0 (G11). |
-| **G11** | Done in 0.86.0. `vertical-align` on inline text and inline boxes: `sub`, `super`, lengths and percentages (of the element's line height) raise or lower it, adding up when nested; `middle` centers it on the parent's middle (its baseline plus half an x-height, taken as 0.5em); `text-top` and `text-bottom` line its top or bottom up with the parent font's; `top` and `bottom` put it at its line's top or bottom, the line growing to fit. Glyphux 0.10.0 lays this out (`Span::vertical_align`: a raise, or the line's top or bottom), and a raised piece makes its line as tall as it reaches. `sub` and `sup` elements are smaller and lowered or raised. A raised element's background, borders and decorations stay where they'd be unraised, on the line's baseline. |
-| **G12** | Done in 0.87.0. An inline element's margin, border and padding at its start and end take room in its line: the text after them moves, and lines break as if they were glyphs. Glyphux 0.11.0 lays them out (`Span::edges`: pixels before a span's first byte and after its last, swapped in right-to-left runs); Sprig adds up the edges of the elements each run starts and ends, cutting runs where an element starts or ends. Broken over lines, an element is sliced, as `box-decoration-break: slice` has it: its start edge, border and rounded corners only where it starts, its end's only where it ends. Percentages are of nothing, as the text is built before its width is known. |
-| **G13** | Done in 0.88.0. `::before` and `::after` (and the old one-colon `:before` and `:after`) end a selector and count as a type; `content` takes `normal`, `none`, strings and `attr()`. Their rules join the element's matched set, so its style holds their computed styles (`ComputedStyle::generated`), inherited from it, and a change to them is a change to it. The document makes each a node of its own, an element tagged `::before` or `::after` with the text in it: its parent is the element, but it's in none of the element's lists of children (`Tree::generated`), so the document's structure, selectors and the C API never see it, while layout reads `Tree::rendered` and lays it out like any child. One made or taken away is a splice; one restyled or retexted changes in place. A pointer over one is over its element. Generated content transitions and keyframes are implemented in the current G18 work; quotes and counters remain out. |
-| **G14** | Done in 0.89.0. Text wraps around floats. sprig-flow's `BlockContext::float_bands` gives the stretches of a box's content that floats narrow; a text leaf laid out in a block formatting context with floats in it takes them as Glyphux `Band`s, and Glyphux 0.12.0 breaks each line at the room the bands leave where it sits (found by the paragraph's strut), moves a line too narrow for its first word down past them, and aligns each line in its own room (`LaidLine::inset`). Anonymous text is block-level to block layout, so it joins its container's formatting context. A leaf beside floats is measured and laid out afresh, past its caches, as blocks beside floats already were. |
-
-### Next: the holes left
-
-G1 to G14 closed the gaps that game UI hits first. What's left, in this order, each its own release with a perf
-pass after it:
-
-| | Work |
-|---|---|
-| **G15** | Done in 0.95.0. Glyphux 0.13.0 uses the requested line height even below the font's ascent plus descent. Negative half-leading places the baseline as CSS specifies, including zero-height lines. Ink bounds and incremental damage follow glyphs beyond their line boxes; CPU and GPU regression tests cover the overflow. |
-| **G16** | Done in 0.97.0. Every supported property accepts `inherit`, `initial`, `unset`, and initially `revert` as `unset`; real origin rollback is implemented locally. Shorthands expand in cascade order, custom properties reset or inherit, and explicit inheritance preserves computed lengths through font changes and viewport resizes. Keywords work in inline styles, SVG presentation attributes, generated content and keyframes too. |
-| **G17** | Done in 0.98.0. `:not()`, `:is()` and `:where()` accept nested compound selector lists with CSS specificity, forgiving `:is()`/`:where()` lists and diagnostics for discarded branches. Indexing and incremental invalidation include nested tests. Sibling combinators stay out, on purpose (see Selectors). |
-| **G18** | Animation breadth: `box-shadow`, `border-radius`, `filter`, gradient stops and `text-shadow` transition and animate, as GPU tracks where the record holds them; `::before` and `::after` transition and animate as elements do. Layout properties stay out: FLIP is the plan for those. |
-| **G19** | 3D transforms (see M6): `perspective`, `perspective-origin`, `transform-style: preserve-3d` and `backface-visibility`, as 4x4 matrices in the transform records, so a card flip costs what a 2D move does. |
-| **G20** | Game text: `-webkit-text-stroke` outlines (cached stroked glyph masks for small text and fields of the stroked outline for large text), and directional focus routes. **Routes implemented:** `nav-up`, `nav-down`, `nav-left` and `nav-right` override geometric focus within one document; draft status and limits are documented above. Text fill (`-webkit-text-fill-color`) is also implemented and animatable; the renderer now supports centered glyph strokes, including scaled MSDF outlines, but the CSS stroke properties and their animation bindings remain to do. |
-| **G21** | Engine textures pulled forward in 0.96.0 (L2): image addresses name opaque host texture keys through the C API, with direct sampling by wgpu and Lumina, optional CPU references, sprite fragments, tint, backgrounds and nine-slice borders. Typed host effect inputs also bypass CSS string updates. The reference D3D12 backend and texture hooks in the Godot/Unreal adapters remain. |
-
-Smaller ones, taken alongside: edges that meet where no border hides what's under them (two boxes side by side
-on a turned card, a see-through fill against a border), where each shape's own coverage lets what's under them
-show through between (an opaque child against its parent's solid border has the border's color laid under its
-edges since 0.91); a background, border or shadow that appears (on `:hover`, most often) patched
-into the list as a splice, where today a command added outside a scroll container builds the whole list again;
-`q` with quotes; typing a name to jump to an option, and dragging to choose a run, in list boxes
-and drop-downs; quotes and counters in `content`; choosing MSDF text by an animated scale's largest value.
-Accessibility (a tree for screen readers) and mobile and console hosts (M4) come after G21.
-
-Scripting: no embedded language for now (see Scripting); Rust is the way to script a page.
+Other open work includes seam coverage for adjacent independently antialiased shapes, more general paint-list
+splices, quotes/counters and `<q>`, list/select type-ahead and drag selection, grapheme-aware editing, accessibility
+screen-reader integration, and mobile/console hosts. The [perf branch audit](perf-branch-audit.md) records which
+experiments were integrated, discarded or kept for revalidation; an old experiment is not a shipped feature.
 
 ## Status
 
-M0 works end to end: `sprig render examples/dashboard.html` draws the page through every stage. Where it differs
-from a browser today:
+The pipeline, front ends and features marked implemented above exist in the local tree. The latest local
+conformance run at this snapshot has 6,800 fixtures: 6,490 pass, 8 are within a pixel, 302 fail and none crash.
+Those fixture results do not measure the proportion of CSS implemented. The following are known limits and
+differences, not a claim of complete browser compatibility. The
+[compatibility audit](../conform/compatibility/audit.json) records these alongside the generated standard inventory.
 
-- **Paint order is CSS's, read out with layout.** Paint and hit testing walk one tree of boxes, built as layout
-  is read out: an out-of-flow box sits under its containing block (so a box between them doesn't clip or scroll
-  it), and a box with a `z-index` goes up to its stacking context, drawn there by `z-index` around the in-flow
-  boxes. Where it differs from a browser: a positioned box without a `z-index` is drawn over its in-flow siblings
-  but not lifted further, so it can't reach over the later siblings of a static box it's in; a box with a
-  `z-index` stops at a box that clips it, rather than drawing over that box's later siblings, clipped; and an
-  offset set from code (`set_offset`) moves a box without making it a stacking context.
-- **Paint is incremental while the page keeps its shape.** Changes restyle only the subtrees they can reach, and
-  layout updates its kept tree in place (a new `display`, or text appearing where there was only whitespace,
-  builds the tree again). Paint then compares the new layout with the old: when the same boxes and texts are
-  there and fewer than half of them moved, it repaints just the restyled and moved ones in place, and the GPU
-  rewrites just their instances (each glyph run has a quarter more instances than it drew, and once it has
-  changed, half as many again, so text can grow a little in place). A box with two or more children that doesn't clip, scroll, transform or mask is a group: it
-  draws its background, border and contents in its own coordinates, through a translation to the whole pixel at
-  its corner, so a group that moves (cards a resize reflows, rows pushed down) has only that translation
-  rewritten, and what's inside it doesn't count as moved. A box gaining a shadow or a layer, a clip that moved, or what's inside a layer moving past
-  the layer's texture rebuilds the list and uploads all of it. Children added to a scroll container or taken out
-  of it (a feed's new rows, old ones dropped) don't rebuild it either: paint cuts out the commands of the rows that
-  left the window, builds just the rows that came into it and splices them in where they go, and patches the rest
-  that moved, though the GPU still uploads the whole list for now. Plain text that changes in place (live numbers, a
-  clock) takes a lane of its own: when only text nodes changed, each plain, in one style, on one line and still
-  within the size its layout allowed for it, layout shapes the new text into its paragraph without touching the
-  boxes around it, and paint writes the new glyphs straight into its command. An absolutely positioned box whose width and height are each set, or
-  fixed by both insets, is a relayout boundary: a change inside it lays it out alone, with what it was last laid
-  out with, and the boxes holding it keep what they measured, unless it comes out a different size after all. Reloading a file restyles and lays out the whole page.
-- **Elements are added, moved and removed from Rust** with `insert_html`, `insert_clone`, `move_node` and
-  `remove`, each checking its nodes and returning an `EditError` it refuses for. Markup inserted this way reports
-  its parse errors like a page's, and a `<style>` in it is reported and left out (style sheets are the page's).
-  Removing an element lets go of the hover, press and focus inside it, its fields and keyboards, and its scroll
-  offsets; moving one keeps them, and turns its old ancestors' `:hover`, `:active` and `:focus-within` off and
-  its new ones' on. The next update takes edits in place: it styles only what was added or moved (and the
-  elements it went into, when a selector such as `:first-child` tests a child's place among its siblings), and
-  splices it into the kept layout tree, whose boxes are reused for everything else, so sprig-flow measures only
-  what changed and the boxes holding it. Removed boxes are left in the tree's arena until they're half of it, and
-  then the tree is built again. A parent with inline content (text, or inline elements in a block) that gains or
-  loses children builds the tree again, as do edits inside a replaced element. Paint draws the list again,
-  moving the glyph runs it already had.
-- **Hover, active and focus work in `sprig view`**, from M2's hit testing and keyboard navigation: the pointer sets
-  `:hover` on the element under it and its ancestors, and the left button `:active`. A document tells up to eight
-  users apart (players sharing a screen, each with a cursor and a controller): each has their own pointer, press
-  and focus, kept per element as a bit per user, so an element is `:hover` until every pointer over it has left,
-  two users can focus one element, and one user's keys never move another's focus. `:hover-by(n)` and the other
-  `-by(n)` forms style one user's state (a character portrait ringed in each hovering player's color). Buttons,
-  links with an `href`, text fields and anything with a `tabindex` can take a focus, unless disabled or not
-  rendered. Tab follows HTML's order (positive `tabindex`es first, then document order) and wraps; the arrow
-  keys move the focus to the nearest focusable element that way, counting distance across twice so what's in
-  line wins, as a gamepad's d-pad does; a click focuses the nearest focusable element under it. Moving the focus
-  scrolls each scroll container it's in as little as shows it. `:focus-visible` matches focus from the keyboard
-  (or a script after it), not the pointer, and the user-agent sheet rings focused buttons and links with it.
-  Enter activates the focused button or link, Space a button when it's let go (`:active` while it's down), and
-  the host is told which (`KeyOutcome::Activated`): until the script protocol, what activation does is the
-  host's. A focused element that stops being rendered keeps the focus until it moves.
-- **Transitions run from retained tracks** (see Animation): `color`, `-webkit-text-fill-color`, `background-color`, `border-color`,
-  `opacity`, `box-shadow` and `border-radius` on the GPU; `transform` as records the renderer rewrites; and
-  `filter` through retained passes with GPU geometry tracks and CPU-evaluated matrices, with every easing but
-  `linear()`. `examples/menu.html` fades its buttons'
-  colors in `sprig view`.
-- **Text entry came early from M3, one line at a time.** An `input` holds an anonymous `sprig-text` block with
-  its value (or placeholder, matching `:placeholder-shown`, or a dot per character for `type="password"`), set
-  through the plain-text lane. Each user who edits it gets a `sprig-caret` and a `sprig-selection` inside it
-  (with `data-user`, colored per user by the user-agent sheet), made the first time and then only shown,
-  hidden and moved: once a frame is laid out, the carets of fields being edited are placed from the glyph
-  positions by `set_translate`, and the text scrolls the same way to keep the caret in view, in a second pass
-  that has nothing to restyle or lay out, so live frames still equal fresh ones. Selections are byte ranges
-  kept per user; an edit by one shifts the others' as text editors that share a buffer do. A user's keyboard is
-  the host's (typing through `Document::insert_text`; Enter is `KeyOutcome::Submitted`) or Sprig's on-screen
-  keyboard (`KeyboardMode::OnScreen`): rows of `sprig-key` elements in a `sprig-keyboard` opened below the field
-  for that user alone, keeping their focus among its keys and other users out of it, so local players type at
-  once without the console's keyboard pausing all input. `sprig view --on-screen-keyboard` uses it. An input
-  method's composition is kept per field beside the value: shown spliced into the field's text, underlined by a
-  `sprig-preedit` element, with the composing user's caret at its cursor; it ends when it's committed, taken
-  back, or the user edits or moves their caret, and another user's edit before it moves it along. A `textarea`
-  is a field over several lines: its value wraps in its text box (`pre-wrap`) and the textarea is the scroll
-  container, scrolled to the caret only when a caret moves, so a wheel's scroll stays. Still to come: caret
-  steps by grapheme rather than character, breaking words too long for a line, and the input types beyond text
-  (which `TextInput::kind` already tells a system keyboard).
-- **All input goes through `Document::input`** (see [`input.md`](input.md)): pointers of every kind, with the
-  gestures a touch screen makes (taps, drags with a slop, flings with exponential decay, two-finger pans and
-  pinches, `touch-action` intersected up to the nearest scroll container as browsers do), keys named as
-  `KeyboardEvent` names them (shortcuts by the letter's place on non-Latin layouts, AltGr typing, word moves),
-  text and compositions, the clipboard through the host, and gamepads by the W3C standard mapping (a held
-  direction repeats after 0.4 s every 0.1 s, the left stick turns on at 0.5 and off at 0.3, the right stick
-  scrolls). Each answers with a `Response`: whether the page took it, the outcome, what scrolled past the page
-  and a pinch, so a game passes on what the UI didn't use. Flings and a held direction run from `set_time`.
-- **Text on the page is selectable where `user-select` says.** The user-agent sheet makes the page `none` and
-  its text blocks (`p`, headings, `li`, `label`) `text`, as an app wants. Each user's selection keeps its ends as
-  the element a text flows in, which of its texts, and a byte offset, so it survives layout. Paint draws each
-  selected run of a line as a fill under its glyphs, covering only glyphs whose element is selectable. A text
-  with highlights is always drawn again, never moved or recolored in place; a changed selection redraws only
-  the texts whose highlights changed.
-- **Inline elements are text runs.** `span`, `b`, `code` and the rest color and restyle their text and paint their
-  backgrounds and borders line by line, their padding, borders and margins making room before and after
-  their text (percentages of them resolve to nothing). `display:
-  inline` on anything else makes it block-level, as positioning or floating an inline element does. An
-  `inline-block`, `inline-flex` or `inline-grid` is a box in the line, on its baseline unless `vertical-align`
-  moves it. Raised text's background, borders and decorations stay on the line's baseline, not its own.
-- **`::before` and `::after` inherit from their element** and have their own transition/keyframe tracks in the
-  current G18 work. Their `content` is strings and `attr()` only (no quotes, counters or images).
-- **No `<body>`, no body margin.** A fragment without `<html>` and `<body>` is laid out as written, so the UA's
-  `body { margin: 8px }` doesn't apply to it.
-- **Glyphs are rasterized on the CPU**, by the reference renderer's rasterizer, with no hinting or gamma
-  adjustment, so small text is a little lighter than a browser's. The GPU renderer draws the same masks from an
-  atlas, so the two agree. Large text uses the MSDF path added in G8; selection by an animated scale's maximum is still missing.
-- **A paragraph's text starts on a whole device pixel.** Its glyphs keep their spacing to a quarter pixel from
-  there, but the paragraph's origin snaps to the nearest pixel, so text that moves (a resize, an animated
-  offset) moves by whole pixels and doesn't shimmer. When the page is painted again in full, a text whose
-  paragraph and alignment didn't change moves its glyph runs from the last display list instead of reading its
-  glyphs again, and the GPU moves their instances without looking up its glyphs again. SVG and Lottie text is placed to a quarter pixel from the page's
-  origin instead, so it animates smoothly.
-- **`text-transform` maps each character on its own**, as Unicode's case mappings have it, with no language
-  rules (Turkish dotted i, Dutch ij) and upper case where `capitalize` would use title case. A word for
-  `capitalize` starts after whitespace, and its first letter is the first one before any letter or digit.
-- **Decoration styles are drawn from the solid line's place and thickness:** `double` is two such lines a
-  thickness apart, centered where the solid one is; `dotted` is square dots one thickness wide and `dashed` is
-  dashes three thicknesses long, each a repeating gradient started on a whole pixel; `wavy` is a stroked path
-  one thickness wide, half waves two thicknesses long and high.
-- **`letter-spacing` goes after each cluster,** so a ligature or a letter with its marks takes it once, and
-  ligatures aren't turned off for it as CSS asks. It goes after a line's last character too, inside the line's
-  width (trailing spaces hang with theirs), as browsers draw it. A percentage is of the font size, as in CSS
-  Text 4. The `…` of `text-overflow: ellipsis` isn't spaced.
-- **Decoration lines are placed by the text's first decorated run:** its font's underline position
-  and thickness, at its size, for every run of the text (a browser uses the font of the element that declared
-  the line). A line-through sits a third of the ascent above the baseline, since the font's strikeout position
-  isn't read, and each line snaps to whole pixels. Svg text doesn't draw decoration lines; declaring one on an
-  svg element is a warning.
-- **An outline is drawn just after its element's descendants**, outside any clip of its own, rather than last
-  in its stacking context, so a later sibling can cover it. Its corners follow the border box's. An inline
-  element's outline rings each line fragment, over its text, rather than their union. `auto` is solid in the
-  current color, and `invert` is a warning.
-- **`text-overflow: ellipsis` cuts each line at the container's content edge**, keeping the glyphs that fit
-  with `…` after them, in the font, size and style of the glyph that crossed the edge (a browser uses the
-  container's), and only at the end of left-to-right lines. Inline backgrounds and borders still reach past the
-  cut to the clip. A string value is a warning.
-- **A background layer is drawn in its tile** in the shader, which brings each pixel into the first tile on an
-  axis that repeats and leaves it clear past the tile on one that doesn't, so a grid of any size is one item.
-  A gradient has no size of its own, so `auto`, `cover` and `contain` are the padding box's. A layer whose tile
-  is the padding box isn't tiled: its gradient reaches on into the border, where a browser repeats it.
-  `background-repeat: space` and positions from an edge (`right 10px bottom 5px`) are warnings: use `round`,
-  and `calc(100% - 10px)`.
-- **A repeating gradient finer than half a pixel is one color**, its stops' average, as CSS allows (stripes
-  that fine would only shimmer); a conic one's stops are never merged, though near its center they're as fine.
-- **A conic gradient is an angle per pixel** in the shader, clockwise from up, so a cooldown sweep or a pie of
-  any size is one item. Its stops' angles are kept as percentages of a turn, and its seam and hard stops are
-  sharp, not smoothed.
-- **3D border styles shade a third darker or lighter.** `inset` and `outset` darken one pair of sides and
-  lighten the other; `groove` and `ridge` draw two halves shaded opposite ways; `double` draws two lines a
-  third of the width each. Browsers each pick their own shades; Sprig leaves near-black sides undarkened and
-  near-white ones unlightened, and lightens black to a dark gray so a bevel still shows. The sides meet on the
-  diagonal as solid borders do.
-- **Dotted borders are round dots a border width across,** half a width in from the outer edge, one at each
-  end of a side and a whole number of steps of about two widths between, so the corners have dots and the
-  sides meet on the diagonal. Dots are placed along the straight side, so a rounded corner clips its dot.
-- **Text shadows shadow the glyphs only**, not decoration lines, and a text's shadows all go under all of its
-  text in one block of text, run by run, rather than under each element's text. Svg text doesn't draw them;
-  declaring one on an svg element is a warning.
-- **A canvas is a block, 300 by 150 pixels unless styled,** and has no `width` and `height` attributes: size it
-  with CSS. Like an `img`, `svg` or `lottie`, it joins its line of text only when styled `display: inline`; a
-  browser makes them inline by default.
-- **A canvas under a transform that turns or stretches it fills its box's bounds** there, unrotated; the host
-  draws into a rectangle. A transformed glyph is filtered from its upright mask, so large scales look soft.
-  Changing a transform with a clip, layer or canvas inside it uploads everything again.
-- **An svg is a block too,** not inline. A focal point outside a radial gradient's circle is pulled just
-  inside it, as SVG 1.1 does (SVG 2 draws a cone), and `fr` isn't read. A clip path's `clip-path` of its own,
-  and a use inside a `clipPath` that names anything but a shape, are ignored; a `clip-path` basic shape's
-  reference box is the border box on a box and the bounds on an svg shape (no `margin-box` or
-  `fill-box` keywords). A mask is one layer: no `mask-mode`, `mask-repeat`, `mask-position`, `mask-size`,
-  `mask-composite` or image files, and a gradient `mask-image` covers the border box. Svg text takes the first
-  of a list of `x`, `y`, `dx` or `dy` (not one per character) and leaves out `textPath`, `textLength`, `rotate`,
-  decorations and vertical writing; `middle` and `hanging` baselines are estimates (a quarter of
-  an em, and 80% of the ascent). Not yet: patterns, markers, and a clip larger than the atlas, which is cut off.
-- **Lottie leaves out** mask expansion and feathering, track matte modes past alpha and luma, effects, image and text layers, expressions, 3D (drawn flat), round corners, merge paths, repeaters, offset,
-  pucker, twist and zig-zag, and rounded star points; each is reported once per file. Every animation plays from
-  the document's clock at 0, without per-element play, pause or speed yet.
-- **Floats came early from M6,** in sprig-flow from taffy's float layout: `float: left | right` and `clear`
-  place floats, move cleared blocks below them, and fit blocks that are formatting contexts of their own
-  (`flow-root`, `overflow` other than `visible`, `contain: layout` or `paint`) beside them. A floated element is
-  block-level, and paints after the in-flow boxes beside it, in the box holding it. Text wraps around floats
-  since 0.89.0 (G14): each line beside one is set in the room it leaves, aligned there, and a line too narrow
-  for its first word moves down past it. Not yet: `inline-start` and `inline-end`, floats inside inline
-  elements, which are laid out with the inline's text and reported, and text around inline boxes beside a
-  float, which is set across the whole width.
-  While a page has floats, a block in another's formatting context is laid out afresh each time it's asked
-  rather than from its cache, which doesn't know the floats placed before it.
-- **Scroll containers came early from M3,** culled by chunks on the CPU. An `overflow: scroll` or `auto` box draws
-  its content through a transform of its own, so scrolling rewrites that one transform on the GPU and uploads
-  nothing else; `sprig view` scrolls the innermost one under the pointer with the wheel, and the page when none can
-  move. Of its children, only those whose drawing (with shadows and outlines; anywhere, when transformed) reaches
-  its window are drawn: from the start of the chunk the offset is in to a scrollport past its end, a chunk being
-  32 pixels, so crossing into one draws a row or two of a list, spread over the frames. Scrolling into another chunk changes the list only when some child
-  comes into the window or leaves it, so a virtual list never does: then the window slides along
-  (`sprig_paint::slide`), the commands of the children that left are cut from the list and only those that came are
-  drawn into it where they go, unless one that came holds a scroll container that clips, which builds the list
-  again. The update says so (`Damage::Splice`: what was cut, what was added, what changed in place) and the
-  renderer splices the same: the instances of what was cut come out of the draw order, what came is built after
-  everything else and drawn beside its neighbors, and only what was appended is uploaded, so crossing a chunk costs
-  as much as the children that moved, not the list. What splices leave behind is compacted by a full build once
-  it outgrows what's drawn (or 4096 instances); a child that came holding anything but draws and its own
-  transforms (a clip, a layer, a canvas) is built whole. A change that moves a child in or out draws it too; a change to a child that stays out isn't drawn (GPU
-  compute culling, M3's, is still to come).
-  Content that shrinks scrolls back with it at the next layout. `overflow: auto` always scrolls, and a clip, layer
-  or canvas inside a scroll container makes scrolling it upload everything again.
-- **Scrollbars overlay the content,** as on phones, rather than taking room from it as desktop browsers' classic
-  ones do: a box's layout never depends on whether it overflows, so content that grows past it doesn't lay it out
-  again. Each axis that scrolls and has somewhere to go draws a thumb, 8 px in a 12 px lane (`scrollbar-width:
-  thin` makes it 4 px in 8, `none` hides it), as long as the view is of the whole and at least 24 px; its
-  `scrollbar-color` gives the thumb and a track, drawn only when it shows. They are fills after the content,
-  inside the clip, so scrolling rewrites them with the one transform, and a range that changes rewrites them in
-  place. Every scroll container's range is kept for them (in place, from what changed), not just scrolled ones.
-  A mouse or pen drags a thumb and pages by 87.5% of the view on the lane. `scrollbar-gutter` and the
-  `::-webkit-scrollbar` pseudo-elements aren't supported. A visible axis beside one that scrolls scrolls too, as
-  CSS computes it.
-- **Long lists are virtual lists.** `VirtualList` keeps as many copies of a scroll container's one element child,
-  the row template, as fit in view, plus one, each placed by a host translate (`Document::set_translate`) inside
-  a block as tall as the whole list, which is their containing block. A row that scrolls out of one end moves to
-  the other and is bound to the item that came into view, so a scroll that crosses one row moves one row, which
-  restyles nothing, and sets its text, however long the list. Items inserted or removed move the rows that show
-  the items after them, and items inserted or removed above the view turn which row shows which item, so the rows
-  in view keep theirs: a feed's new item at the top moves every row down and binds one. Making the rows, and adding more when the view grows taller, adds nodes, taken in as structure edits
-  are. Rows are all the template's height (variable heights
-  aren't supported), and each row has that height set on it, so it's a relayout boundary: binding a row lays
-  out that row alone. Offsets are `f32`, so rows past about 16 million pixels down land to the nearest pixel or two.
+### Layout, paint order and incremental updates
+
+- **Stacking:** a positioned box without z-index is above its in-flow siblings but not lifted out of its static
+  ancestors. A z-index box stops at a clipping ancestor rather than joining the outer context with that clip.
+  `set_offset` does not create a stacking context. An outline paints after its descendants, not last in the
+  whole stacking context; inline outlines ring separate fragments.
+- **Fallbacks:** style/structure edits can rebuild layout or paint. Rich text, changed command topology, complex
+  clips/layers and content outside retained target bounds can miss patch paths. Ordinary scroll splices are
+  implemented on both document and GPU sides; supported splices upload appended/changed ranges rather than the full list.
+  Dead instance storage is periodically compacted by a full build.
+- **Floats:** left/right floats and clearing work, with text wrapping in narrowed line bands. Logical float sides,
+  floats inside inline elements and inline boxes beside floats remain incomplete. Layout beside floats bypasses
+  caches that do not encode the preceding floats.
+- **Inline spacing:** start/end margin, border and padding consume line space, but percentage inline edges have
+  no resolved basis. Raised text's backgrounds, borders and decorations remain on the original line baseline.
+  `display: inline` is not a general browser inline formatting implementation for arbitrary element kinds.
+- **Defaults:** fragments do not acquire a body or its margin. Images, SVG, Lottie and canvas default to block
+  display; use inline display to put replaced content in text. Canvas defaults to 300×150 and uses CSS sizing,
+  not HTML canvas width/height attributes.
+- **Scrolling:** content is culled in 32-pixel CPU chunks. Most scrolls update transforms and thumbs; changed
+  visibility can splice rows, while complex clips/layers/canvases can rebuild. Shrinking content clamps offsets
+  at layout. `overflow: auto` uses the scroll-container path.
+- **Scrollbars:** overlay content instead of reserving a classic scrollbar gutter. Standard/thin thumbs use
+  8/4-pixel widths in 12/8-pixel lanes, with a minimum 24-pixel length. `scrollbar-gutter` and browser-specific
+  scrollbar pseudo-elements are unsupported.
+- **Virtual lists:** rows use one template height. Variable heights are unsupported; f32 offsets lose subpixel
+  precision for content around 16 million pixels long. Virtualization bounds rendered rows, not all host data.
+
+### Text, controls and focus
+
+- **Text metrics:** small text uses unhinted coverage masks without browser gamma adjustment. Large text uses
+  MSDFs; animated scale maxima do not yet select that representation. Paragraph origins snap to whole pixels,
+  with glyph placement quantized more finely; SVG/Lottie drawing has separate placement behavior.
+- **Whitespace and direction:** `pre-line` and `break-spaces` alias `pre-wrap`; `word-break: keep-all` aliases
+  `normal`. Direction changes box/start-end alignment, but full CSS bidi and vertical writing are not implemented.
+  Font-relative and viewport/container unit approximations are documented in [Properties](#properties).
+- **Editing:** multiline wrapping, long-word breaking, selection, IME, password, checkbox/radio/range and select
+  controls exist. Caret steps still need grapheme semantics, and specialized browser validation/input types
+  are incomplete. Select type-ahead and drag-to-select a range remain work.
+- **Focus:** users have separate input/focus state. Directional route targets are revalidated when hidden or
+  disabled; explicit focus-affecting attribute edits also check focus. Do not infer full browser focus lifecycle
+  semantics for every style mutation. Shared domains arbitrate per-user ownership immediately; the losing
+  document clears its local focus styling/editing/keyboard at its next update or input. Domains do not route keys.
+- **Selection defaults:** the user-agent sheet favors application behavior: the page is non-selectable by default,
+  with designated text elements selectable. This differs from browser page-wide selection defaults.
+- **Case mapping:** `text-transform` uses per-character Unicode mappings without language-specific casing;
+  capitalize uses whitespace word boundaries and uppercase rather than full titlecase rules.
+- **Letter spacing:** applied after clusters, including a ligature as one cluster, without disabling ligatures.
+  It contributes after the final character; ellipsis itself is not spaced.
+- **Decorations:** placement/thickness comes from the first decorated run rather than the declaring element's
+  font; line-through uses an ascent estimate. Double/dotted/dashed/wavy styles derive from that line. SVG text
+  decorations are unsupported. Text shadows cover glyphs, not decoration lines, and paint beneath the text block.
+- **Ellipsis:** only left-to-right line ends; uses the crossing glyph's font/style rather than the container's.
+  Inline backgrounds can extend to the clip beyond the cut. Custom string ellipses are unsupported.
+- **Text strokes:** fill then centered stroke, with independent colors and inherited computed width. Width
+  animation is not implemented; it requires discrete behavior. SVG text uses separate SVG fill/stroke semantics.
+- **Generated content:** strings and `attr()` only. Quotes, counters and images are not implemented.
+
+### Rendering, vectors and animation
+
+- **Opacity:** default fades multiply each draw's alpha. Overlapping children therefore differ from CSS group
+  opacity; `isolation: isolate` requests grouped composition. Exhausting the layer budget falls back to plain
+  fades, which changes overlap behavior. The default budget is 32 million texels, not unlimited layer storage.
+- **Filters:** consecutive compatible color/blur steps are combined and clamped once per run; browsers clamp
+  between functions. Blur support is bounded to three sigmas and at most 512 pixels. Backdrop capture requires
+  a copyable target and only sees the content already drawn there. Backdrop-filter values do not animate yet.
+- **Backgrounds:** `repeat: space` and edge-offset position syntax are unsupported. An untiled gradient can extend
+  into borders instead of repeating there. Very fine repeating gradients can use their average color; conic seams
+  and hard stops remain sharp.
+- **Borders and seams:** bevel shades and dotted-border placement differ from browser choices. An opaque child's
+  border seam underlay and nine-slice shared-edge handling exist, but arbitrary adjacent shapes can still reveal
+  their independently antialiased edges. Outline `auto` is solid currentColor; `invert` is unsupported.
+- **Host drawing:** a transformed canvas receives a rectangular drawing region rather than an automatically
+  rotated host viewport. The host supplies its own AA/depth behavior. Clips, masks and canvases can force a
+  transform animation to repaint instead of taking the retained-transform path.
+- **SVG:** focal radial gradients follow the SVG 1.1-style clamped focus and ignore `fr`. Clip reference-box
+  keywords, nested clip-path clipping and non-shape uses inside clip paths are incomplete. Masks have one layer;
+  file-image masks, mask positioning/repetition/compositing and mask-mode are not implemented. Gradient masks
+  cover the border box. Path coverage masks are capped at 2048 pixels per dimension, so larger paths/clips can
+  be cut off even when the overall atlas can grow larger.
+- **SVG text:** uses only the first x/y/dx/dy list values. Text paths, textLength, per-character rotation,
+  decorations, text shadows and vertical writing are unsupported; some baseline positions are estimates.
+  Patterns and markers are not implemented.
+- **Lottie:** masks and alpha/luma mattes work, but mask expansion/feathering, effects, image/text layers,
+  expressions, 3D, round-corner/merge/repeater/offset/pucker/twist/zig-zag modifiers and rounded star points are
+  incomplete and diagnosed. All elements play from the document clock; no individual play/pause/speed API.
+- **Animation:** the supported property families and fallback paths are listed in [Animation](#animation).
+  Gradient/image interpolation, layout animation and discrete text-width/navigation animation remain missing.
+  Some shaded borders, currentColor backgrounds/borders and root canvas backgrounds change immediately.
+  `linear()` easing is unsupported. Instances can address at most 65,535 tracks; overflow takes the end value.
+
+### Host and tooling boundaries
+
+- **Reload** transfers selected state to a new document; it does not patch an existing DOM or preserve arbitrary
+  host/script objects. The host re-registers effects and restores any extra application state.
+- **Threading** is exclusive document ownership with optional worker jobs and separate render consumption.
+  The page owner can also be the game thread; it performs substantial document work when needed. C callers
+  still need their own copied render packets or synchronized core ownership for independent rendering.
+- **Inspector** is removable and implemented for the window host, C API and Lumina sample. It shows selected
+  tree/style/box information, not full cascade provenance, exact transformed picking outlines or GPU captures.
+- **Diagnostics** report many missing features, but recognized/aliased syntax and the limitations above still
+  need semantic audits. A clean diagnostic result is not proof of browser equivalence. Historical milestone
+  fallbacks in the property parser also need refinement into feature-specific statuses.
+- **Published reports** depend on the Pages workflow. Local inventory/report improvements do not update the live
+  site until published. Layout fixture pass percentages measure those fixtures, not completeness of CSS.
