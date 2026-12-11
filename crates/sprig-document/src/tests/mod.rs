@@ -97,3 +97,5 @@ const LAYOUT: &str = r#"<html><head><style>
     <div id="d"> </div>
     <button id="btn">Save</button>
 </body></html>"#;
+
+mod discrete;

@@ -377,7 +377,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "transition",
         "motion",
-        "none | [<property>? || <duration> || <easing> || <delay>]#",
+        "none | [<property>? || <duration> || <easing> || <delay> || [normal | allow-discrete]]#",
     ),
     p("transition-property", "motion", "none | [all | <property>]#"),
     p("transition-duration", "motion", "<time>#"),

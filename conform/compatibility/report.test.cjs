@@ -39,7 +39,8 @@ test('every real property and pseudo-class appears, while gaps remain visible', 
   for (const name of ['-webkit-text-stroke', '-webkit-text-stroke-width', '-webkit-text-stroke-color']) {
     assert(rows.some(r => r.name === name && r.status === 'subset'), name);
   }
-  assert(rows.find(r => r.name === '-webkit-text-stroke-width').note.includes('discrete animation'));
+  assert(rows.find(r => r.name === '-webkit-text-stroke-width').note.includes('Supports discrete animation'));
+  assert(rows.find(r => r.name === 'transition-behavior').note.includes('allow-discrete'));
   for (const name of ['nav-up', 'nav-right', 'nav-down', 'nav-left']) {
     assert(rows.some(r => r.kind === 'property' && r.name === name && r.status === 'subset' &&
       r.note.includes('working draft')), name);

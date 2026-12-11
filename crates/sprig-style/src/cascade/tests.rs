@@ -607,3 +607,5 @@ fn restyled_pseudo_elements_match_a_fresh_cascade() {
         Content::Parts([crate::computed::ContentPart::Text("\u{2713} done".into())].into())
     );
 }
+
+mod discrete;

@@ -22,8 +22,8 @@ impl Document {
             moved.then_some(n)
         });
         self.svgs_changed.extend(moved);
-        // Transitions run in the renderers, from the list's time: nothing is painted again for them, but for a
-        // transform with something inside that rewriting it alone can't move (paint doesn't tie it).
+        // Renderer tracks normally need no repaint, except transforms with untied content. Discrete text
+        // widths are sampled below because their glyph geometry changes at the switch.
         if let Some((frame, _)) = &mut self.current {
             frame.display_list.time = seconds;
             if seconds != before && self.media.tracks.iter().any(|t| t.property == Animatable::Transform) {
@@ -45,6 +45,15 @@ impl Document {
                     .filter(|(t, tied)| t.property == Animatable::Transform && !**tied);
                 self.translated.extend(pinned.map(|(t, _)| t.node));
             }
+        }
+        if seconds != before {
+            self.translated.extend(
+                self.media
+                    .tracks
+                    .iter()
+                    .filter(|t| t.property == Animatable::TextStrokeWidth && t.at(before) != t.at(seconds))
+                    .map(|t| t.node),
+            );
         }
         self.advance_input(seconds, seconds - before);
     }

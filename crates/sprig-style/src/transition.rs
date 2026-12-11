@@ -1,8 +1,8 @@
 //! Transitions: which properties animate when they change, for how long and along what curve, and the values
-//! they animate between. A running transition is data the renderer evaluates at the frame's time (see
-//! `docs/design.md`, Animation), so what's here is what the shader evaluates too: [`Easing::at`] and
-//! [`AnimatedValue::mix`] have twins in `paint.wgsl`. A transform's is worked out on the CPU, once a frame, by the
-//! renderer, which uploads the transform's record.
+//! they animate between. Tracks share timing between document, CPU renderer and shader evaluators (see
+//! `docs/design.md`, Animation). Shader-supported values have twins of [`Easing::at`] and [`AnimatedValue::mix`]
+//! in `paint.wgsl`. The render core evaluates transforms and some effect parameters; the document samples
+//! discrete text widths before paint and navigation routes during input.
 
 use std::sync::Arc;
 
@@ -15,7 +15,7 @@ pub mod filter;
 pub mod radius;
 pub mod shadow;
 
-/// A property Sprig animates without going back through style, layout or paint.
+/// A supported animated property. Discrete document properties are sampled before paint/input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Animatable {
     /// `color`, which the text of descendants that inherit it follows.
@@ -34,10 +34,15 @@ pub enum Animatable {
     /// The text foreground, independently of color and its other consumers.
     TextFillColor,
     TextStrokeColor,
+    TextStrokeWidth,
+    NavUp,
+    NavRight,
+    NavDown,
+    NavLeft,
 }
 
 impl Animatable {
-    pub const ALL: [Animatable; 11] = [
+    pub const ALL: [Animatable; 16] = [
         Animatable::Color,
         Animatable::BackgroundColor,
         Animatable::BorderColor,
@@ -49,13 +54,47 @@ impl Animatable {
         Animatable::Filter,
         Animatable::TextFillColor,
         Animatable::TextStrokeColor,
+        Animatable::TextStrokeWidth,
+        Animatable::NavUp,
+        Animatable::NavRight,
+        Animatable::NavDown,
+        Animatable::NavLeft,
     ];
+
+    pub const NAVIGATION: [Self; 4] = [Self::NavUp, Self::NavRight, Self::NavDown, Self::NavLeft];
+
+    /// These values switch at 50% of eased progress rather than interpolating.
+    pub fn discrete(self) -> bool {
+        self == Self::TextStrokeWidth || self.navigation_side().is_some()
+    }
+
+    pub fn navigation_side(self) -> Option<usize> {
+        Self::NAVIGATION.iter().position(|p| *p == self)
+    }
+
+    /// Pending shorthands can affect more than one animated longhand.
+    pub fn set_by(self, d: &crate::props::Decl) -> bool {
+        use crate::props::Decl;
+        if matches!(
+            d,
+            Decl::Pending {
+                name: "-webkit-text-stroke",
+                ..
+            } | Decl::Wide("-webkit-text-stroke", _)
+        ) {
+            matches!(self, Self::TextStrokeColor | Self::TextStrokeWidth)
+        } else {
+            Self::of_decl(d) == Some(self)
+        }
+    }
 
     /// The property a declaration sets, if Sprig animates it (a keyframe can set it).
     pub fn of_decl(d: &crate::props::Decl) -> Option<Animatable> {
         use crate::props::Decl;
         match d {
             Decl::Color(_) => Some(Animatable::Color),
+            Decl::TextStrokeWidth(_) => Some(Animatable::TextStrokeWidth),
+            Decl::Navigation(side, _) => Self::NAVIGATION.get(*side).copied(),
             Decl::TextStrokeColor(_) => Some(Animatable::TextStrokeColor),
             Decl::TextFillColor(_) => Some(Animatable::TextFillColor),
             Decl::BackgroundColor(_) => Some(Animatable::BackgroundColor),
@@ -77,6 +116,11 @@ impl Animatable {
             "color" => Animatable::Color,
             "-webkit-text-stroke" | "-webkit-text-stroke-color" => Animatable::TextStrokeColor,
             "-webkit-text-fill-color" => Animatable::TextFillColor,
+            "-webkit-text-stroke-width" => Animatable::TextStrokeWidth,
+            "nav-up" => Animatable::NavUp,
+            "nav-right" => Animatable::NavRight,
+            "nav-down" => Animatable::NavDown,
+            "nav-left" => Animatable::NavLeft,
             "background-color" => Animatable::BackgroundColor,
             "border-color"
             | "border-top-color"
@@ -102,6 +146,11 @@ impl Animatable {
             Animatable::Color => "color",
             Animatable::TextFillColor => "-webkit-text-fill-color",
             Animatable::TextStrokeColor => "-webkit-text-stroke-color",
+            Animatable::TextStrokeWidth => "-webkit-text-stroke-width",
+            Animatable::NavUp => "nav-up",
+            Animatable::NavRight => "nav-right",
+            Animatable::NavDown => "nav-down",
+            Animatable::NavLeft => "nav-left",
             Animatable::BackgroundColor => "background-color",
             Animatable::BorderColor => "border-color",
             Animatable::Opacity => "opacity",
@@ -120,12 +169,32 @@ pub enum TransitionProperty {
     /// `all`: every property Sprig animates.
     All,
     One(Animatable),
+    /// A shorthand occupies one list slot but matches each of its longhands.
+    Many(Arc<[Animatable]>),
     /// A custom property, `--name` (as written: custom property names are case-sensitive). Sprig animates those
     /// that are parameters of a registered effect, typed by it (`sprig_fx::effect::Param`); `all` covers them
     /// too.
     Custom(Arc<str>),
     /// A property Sprig doesn't animate: it changes at once. Its declaration is reported.
     Other(Arc<str>),
+}
+
+/// Whether transitions may start for discrete properties or incompatible value pairs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TransitionBehavior {
+    #[default]
+    Normal,
+    AllowDiscrete,
+}
+
+impl TransitionBehavior {
+    pub fn named(name: &str) -> Option<Self> {
+        match name {
+            "normal" => Some(Self::Normal),
+            "allow-discrete" => Some(Self::AllowDiscrete),
+            _ => None,
+        }
+    }
 }
 
 /// An easing function: how far along a transition is, from how far through its duration it is.
@@ -217,7 +286,7 @@ impl Easing {
 /// How many halvings [`Easing::at`] solves a curve with: past a millionth of the way through.
 pub const BISECTIONS: u32 = 20;
 
-/// `transition-property`, `-duration`, `-delay` and `-timing-function`: each a list, the others' repeated to
+/// `transition-property`, `-duration`, `-delay`, `-timing-function` and `-behavior`: each a list, the others' repeated to
 /// as long as the properties' (as CSS has it).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Transitions {
@@ -228,6 +297,7 @@ pub struct Transitions {
     /// Seconds; negative starts partway.
     pub delay: Arc<[f32]>,
     pub easing: Arc<[Easing]>,
+    pub behavior: Arc<[TransitionBehavior]>,
 }
 
 /// How one property transitions.
@@ -238,6 +308,7 @@ pub struct Timing {
     /// Seconds from the change to the start; negative starts partway.
     pub delay: f32,
     pub easing: Easing,
+    pub behavior: TransitionBehavior,
 }
 
 impl Transitions {
@@ -248,13 +319,36 @@ impl Transitions {
             duration: Arc::from([0.0]),
             delay: Arc::from([0.0]),
             easing: Arc::from([Easing::EASE]),
+            behavior: Arc::from([TransitionBehavior::Normal]),
         }
     }
 
     /// How `p` transitions, if it does: the last entry that names it (or `all`), when its duration and delay
     /// add up to more than nothing.
     pub fn of(&self, p: Animatable) -> Option<Timing> {
-        self.timing(|q| matches!(q, TransitionProperty::One(a) if *a == p))
+        self.timing(|q| match q {
+            TransitionProperty::One(a) => *a == p,
+            TransitionProperty::Many(a) => a.contains(&p),
+            _ => false,
+        })
+        .filter(|t| !p.discrete() || t.behavior == TransitionBehavior::AllowDiscrete)
+    }
+
+    /// Whether the property list still covers a running transition. Changing timing or behavior only
+    /// affects newly started transitions; it does not cancel one already running.
+    pub fn covers(&self, p: Animatable) -> bool {
+        self.property.iter().any(|q| match q {
+            TransitionProperty::All => true,
+            TransitionProperty::One(a) => *a == p,
+            TransitionProperty::Many(a) => a.contains(&p),
+            _ => false,
+        })
+    }
+
+    pub fn covers_custom(&self, name: &str) -> bool {
+        self.property
+            .iter()
+            .any(|q| matches!(q, TransitionProperty::All) || matches!(q, TransitionProperty::Custom(n) if **n == *name))
     }
 
     /// How custom property `name` (`--` and all) transitions, if it does: as [`Transitions::of`].
@@ -276,6 +370,7 @@ impl Transitions {
             duration: duration.max(0.0),
             delay,
             easing,
+            behavior: self.behavior.get(at(self.behavior.len())).copied().unwrap_or_default(),
         })
     }
 }
@@ -286,6 +381,10 @@ pub enum AnimatedValue {
     /// A color; a border's per side (top, right, bottom, left), anything else's in all four.
     Colors([Color; 4]),
     Opacity(f32),
+    /// A computed CSS length with discrete interpolation, sampled by document paint.
+    TextStrokeWidth(f32),
+    /// A directional route, sampled by document input; None is auto.
+    Navigation(Option<crate::navigation::NavigationTarget>),
     /// A transform, about the origin (a track's [`Track::pivot`] moves it to the element's `transform-origin`).
     Transform(TransformValue),
     /// Corner lengths in CSS pixels; overlap reduction follows interpolation.
@@ -304,6 +403,7 @@ impl AnimatedValue {
     /// The same value in device pixels. Dimensionless values and colors stay the same.
     pub fn scaled(&self, scale: f32) -> Self {
         match *self {
+            Self::TextStrokeWidth(v) => Self::TextStrokeWidth(v * scale),
             Self::Transform(t) => Self::Transform(t.scaled(scale)),
             Self::Radii(r) => Self::Radii(r.map(|v| v * scale)),
             Self::Shadows(ref shadows) => Self::Shadows(shadow::scaled(shadows, scale)),
@@ -318,6 +418,9 @@ impl AnimatedValue {
     /// don't mix: `to` is taken.
     pub fn mix(&self, to: &AnimatedValue, e: f32) -> AnimatedValue {
         match (self, to) {
+            (Self::TextStrokeWidth(_), Self::TextStrokeWidth(_)) | (Self::Navigation(_), Self::Navigation(_)) => {
+                if e < 0.5 { self.clone() } else { to.clone() }
+            }
             (AnimatedValue::Colors(a), AnimatedValue::Colors(b)) => {
                 AnimatedValue::Colors(std::array::from_fn(|k| mix_color(a[k], b[k], e)))
             }
@@ -366,8 +469,8 @@ pub fn mix_color(a: Color, b: Color, e: f32) -> Color {
     )
 }
 
-/// A running transition or keyframe animation of one property of one element: what the renderers evaluate at
-/// the frame's time, so it animates without style, layout or paint running again.
+/// A running transition or keyframe animation of one property of one element. Renderers evaluate continuous
+/// values without restyle or layout; discrete text widths repaint when their sampled geometry changes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Track {
     pub node: NodeId,
@@ -813,6 +916,8 @@ pub struct AnimatedValues {
     pub color: Color,
     pub text_fill_color: Color,
     pub text_stroke_color: Color,
+    pub text_stroke_width: f32,
+    pub navigation: crate::navigation::Navigation,
     pub background_color: Color,
     pub border_color: [Color; 4],
     pub opacity: f32,
@@ -833,6 +938,8 @@ impl AnimatedValues {
             color: style.color,
             text_fill_color: style.text_color(),
             text_stroke_color: style.text_stroke_color.resolve(style.color),
+            text_stroke_width: style.text_stroke_width,
+            navigation: style.navigation.clone(),
             background_color: style.background_color.resolve(style.color),
             border_color: style.border_color.map(|c| c.resolve(style.color)),
             opacity: style.opacity,
@@ -852,6 +959,14 @@ impl AnimatedValues {
             Animatable::Color => AnimatedValue::Colors([self.color; 4]),
             Animatable::TextFillColor => AnimatedValue::Colors([self.text_fill_color; 4]),
             Animatable::TextStrokeColor => AnimatedValue::Colors([self.text_stroke_color; 4]),
+            Animatable::TextStrokeWidth => AnimatedValue::TextStrokeWidth(self.text_stroke_width),
+            Animatable::NavUp | Animatable::NavRight | Animatable::NavDown | Animatable::NavLeft => {
+                AnimatedValue::Navigation(
+                    self.navigation
+                        .as_ref()
+                        .and_then(|v| v[p.navigation_side().unwrap()].clone()),
+                )
+            }
             Animatable::BackgroundColor => AnimatedValue::Colors([self.background_color; 4]),
             Animatable::BorderColor => AnimatedValue::Colors(self.border_color),
             Animatable::Opacity => AnimatedValue::Opacity(self.opacity),
@@ -1056,6 +1171,7 @@ mod tests {
             duration: Arc::from([1.0, 2.0]),
             delay: Arc::from([0.0]),
             easing: Arc::from([Easing::LINEAR]),
+            behavior: Arc::from([TransitionBehavior::Normal]),
         };
         assert_eq!(t.of(Animatable::Opacity).map(|t| t.duration), Some(1.0));
         assert_eq!(t.of(Animatable::Color).map(|t| t.duration), Some(1.0));

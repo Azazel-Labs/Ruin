@@ -93,6 +93,7 @@ impl Decl {
             Self::TransitionProperty(..) => "transition-property",
             Self::TransitionDuration(..) => "transition-duration",
             Self::TransitionDelay(..) => "transition-delay",
+            Self::TransitionBehavior(..) => "transition-behavior",
             Self::TransitionTimingFunction(..) => "transition-timing-function",
             Self::AnimationName(..) => "animation-name",
             Self::AnimationDuration(..) => "animation-duration",

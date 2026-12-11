@@ -458,7 +458,12 @@ pub(crate) fn patch_with(
         }
         // Selected text draws its highlights again with its glyphs.
         let lit = !b.highlights(t as usize).is_empty();
-        if lane && laid_out && !lit && lane_text(layout, index, list, t as usize, &mut origins, changed) {
+        if lane
+            && laid_out
+            && !lit
+            && !b.animated_stroke(&layout.texts[t as usize])
+            && lane_text(layout, index, list, t as usize, &mut origins, changed)
+        {
             continue;
         }
         // Text that only moved (a row pushed down, in a group whose whole-pixel corner moved by a fraction less
@@ -471,7 +476,7 @@ pub(crate) fn patch_with(
         }
         let range = index.text_cmds(t as usize)?;
         // Text only restyled is where it was: when its color is all that changed, its runs are recolored.
-        if !laid_out && !lit {
+        if !laid_out && !lit && !b.animated_stroke(&layout.texts[t as usize]) {
             let runs = index.run_ranges.get(t as usize).cloned().unwrap_or(STALE_RUNS);
             let recolored = if runs == STALE_RUNS {
                 b.recolor(t as usize, &list.cmds[range.clone()], range.start, recolors)

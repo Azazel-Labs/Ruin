@@ -671,13 +671,10 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         ),
         "transition-delay" => push(out, Decl::TransitionDelay(comma_list(i, time)?)),
         "transition-timing-function" => push(out, Decl::TransitionTimingFunction(comma_list_err(i, easing)?)),
-        "transition-behavior" => {
-            // Only properties that change in steps behave differently, and Sprig transitions none of those.
-            comma_list(i, |i| match i.ident().map(lowercase).as_deref() {
-                Some("normal" | "allow-discrete") => Some(()),
-                _ => None,
-            })?;
-        }
+        "transition-behavior" => push(
+            out,
+            Decl::TransitionBehavior(comma_list(i, |i| TransitionBehavior::named(&lowercase(i.ident()?)))?),
+        ),
         "transition" => {
             let t = transition_shorthand(i)?;
             out.extend([
@@ -685,6 +682,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 Decl::TransitionDuration(t.duration),
                 Decl::TransitionDelay(t.delay),
                 Decl::TransitionTimingFunction(t.easing),
+                Decl::TransitionBehavior(t.behavior),
             ]);
         }
         "animation-name" => push(out, Decl::AnimationName(comma_list(i, animation_name)?)),

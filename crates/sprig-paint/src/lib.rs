@@ -14,6 +14,7 @@ mod clip;
 pub mod cpu;
 mod decor;
 mod delta;
+mod discrete;
 mod draw;
 mod filter;
 mod filter_animation;

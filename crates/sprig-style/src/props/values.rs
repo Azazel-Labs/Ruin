@@ -61,6 +61,9 @@ pub(crate) fn transition_property(name: &str) -> Option<TransitionProperty> {
     }
     Some(match name.as_ref() {
         "all" => TransitionProperty::All,
+        "-webkit-text-stroke" => {
+            TransitionProperty::Many(Arc::from([Animatable::TextStrokeColor, Animatable::TextStrokeWidth]))
+        }
         n => match Animatable::from_name(n) {
             Some(a) => TransitionProperty::One(a),
             None => TransitionProperty::Other(Arc::from(n)),
@@ -265,7 +268,7 @@ pub(crate) fn animation_shorthand(i: &mut Input<'_, '_>) -> Result<Animations, O
 /// any order, the first time the duration.
 pub(crate) fn transition_shorthand(i: &mut Input<'_, '_>) -> Result<Transitions, Option<DeclError>> {
     let entries = comma_list_err(i, |i| {
-        let (mut property, mut times, mut ease, mut behavior) = (None, Vec::new(), None, false);
+        let (mut property, mut times, mut ease, mut behavior) = (None, Vec::new(), None, None);
         while !i.at_end() {
             if let Some(t) = time(i) {
                 if times.len() == 2 {
@@ -284,8 +287,10 @@ pub(crate) fn transition_shorthand(i: &mut Input<'_, '_>) -> Result<Transitions,
                 continue;
             }
             let name = i.ident().ok_or(None)?;
-            if !behavior && matches!(lowercase(name).as_ref(), "normal" | "allow-discrete") {
-                behavior = true;
+            if behavior.is_none()
+                && let Some(value) = TransitionBehavior::named(&lowercase(name))
+            {
+                behavior = Some(value);
                 continue;
             }
             if property.is_some() {
@@ -306,6 +311,7 @@ pub(crate) fn transition_shorthand(i: &mut Input<'_, '_>) -> Result<Transitions,
             duration,
             times.get(1).copied().unwrap_or(0.0),
             ease.unwrap_or(Easing::EASE),
+            behavior.unwrap_or_default(),
         ))
     })?;
     // `none` only on its own.
@@ -317,6 +323,7 @@ pub(crate) fn transition_shorthand(i: &mut Input<'_, '_>) -> Result<Transitions,
         duration: entries.iter().map(|e| e.1).collect(),
         delay: entries.iter().map(|e| e.2).collect(),
         easing: entries.iter().map(|e| e.3).collect(),
+        behavior: entries.iter().map(|e| e.4).collect(),
     })
 }
 

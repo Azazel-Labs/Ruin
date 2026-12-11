@@ -64,6 +64,7 @@ mod animate;
 mod clock;
 mod controls;
 mod density;
+mod discrete;
 mod domain;
 mod drag;
 mod dropdown;

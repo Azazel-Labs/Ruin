@@ -299,7 +299,10 @@ pub(super) fn apply(
         "effect" => copy!(effect),
         "transform" => resolved!(transform),
         "transform-origin" => resolved!(transform_origin),
-        "-webkit-text-stroke-width" => copy!(text_stroke_width),
+        "-webkit-text-stroke-width" => {
+            s.text_stroke_width = p.text_stroke_width;
+            s.text_stroke_width_set = !inherit;
+        }
         "-webkit-text-stroke-color" => {
             s.text_stroke_color = p.text_stroke_color;
             s.text_stroke_set = !inherit;
@@ -344,6 +347,7 @@ pub(super) fn apply(
                 "nav-down" => 2,
                 _ => 3,
             };
+            s.navigation_inherit = (s.navigation_inherit & !(1 << side)) | (u8::from(inherit) << side);
             let value = p.navigation.as_ref().and_then(|v| v[side].clone());
             crate::navigation::set(&mut s.navigation, side, value);
         }
@@ -374,8 +378,7 @@ pub(super) fn apply(
         "transition-duration" => motion!(transitions, duration, Transitions),
         "transition-delay" => motion!(transitions, delay, Transitions),
         "transition-timing-function" => motion!(transitions, easing, Transitions),
-        // Discrete transitions are accepted but not implemented, just as for ordinary values.
-        "transition-behavior" => {}
+        "transition-behavior" => motion!(transitions, behavior, Transitions),
         "animation-name" => motion!(animations, name, Animations),
         "animation-duration" => motion!(animations, duration, Animations),
         "animation-delay" => motion!(animations, delay, Animations),

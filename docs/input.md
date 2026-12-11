@@ -133,8 +133,10 @@ Text fields and controls consume their own keys first, and `navkeys="app"` keeps
 Routes work through Rust input, gamepad/d-pad navigation and the C keyboard APIs. Hosts must update the document
 after style/tree changes before routing against its new styles and geometry. Each user's focus is independent.
 
-CSS-wide resets, custom properties and `!important` apply normally. Escaped ID selectors and discrete animation
-of these properties are not implemented. Missing cross-document/frame integration is not supplied by focus
+CSS-wide resets, custom properties and `!important` apply normally. Keyframes and transitions with
+`transition-behavior: allow-discrete` switch routes at 50% of eased progress. Input samples the current document
+clock, including before its next paint update. Ordinary transitions change routes immediately. Escaped ID
+selectors are not implemented. Missing cross-document/frame integration is not supplied by focus
 domains; an engine that needs it must route between its documents explicitly.
 
 ## Text: your keyboard, the system's, or Sprig's

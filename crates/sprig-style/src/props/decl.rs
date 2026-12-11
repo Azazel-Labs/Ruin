@@ -119,6 +119,7 @@ pub enum Decl {
     TransitionDuration(Arc<[f32]>),
     TransitionDelay(Arc<[f32]>),
     TransitionTimingFunction(Arc<[Easing]>),
+    TransitionBehavior(Arc<[TransitionBehavior]>),
     AnimationName(Arc<[Option<Arc<str>>]>),
     AnimationDuration(Arc<[f32]>),
     AnimationTimingFunction(Arc<[Easing]>),

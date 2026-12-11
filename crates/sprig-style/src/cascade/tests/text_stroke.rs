@@ -61,10 +61,10 @@ fn text_stroke_parsing_rejects_duplicates_negative_lengths_and_percentages() {
 }
 
 #[test]
-fn missing_discrete_width_animation_is_diagnosed_with_current_supported_families() {
+fn unsupported_layout_animation_is_diagnosed_with_current_supported_families() {
     let d = doc(
         "<div></div>",
-        "@keyframes width {to {-webkit-text-stroke-width:3px}} div {transition:-webkit-text-stroke-width 1s}",
+        "@keyframes width {to {width:3px}} div {transition:width 1s}",
     );
     assert_eq!(d.diags.iter().filter(|d| d.code == "not-animated").count(), 2);
     for diag in &d.diags {

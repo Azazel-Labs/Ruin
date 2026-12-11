@@ -166,7 +166,9 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
 - **Transitions:** `transition` and its longhands (`-property`, `-duration`, `-delay`, `-timing-function` with
   the named easings, `cubic-bezier()` and `steps()`, `-behavior`) on `color` (text that inherits it follows),
   `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color`, `opacity`, `transform`, `box-shadow`, `border-radius`, `filter` and `text-shadow`.
-  GPU tracks draw from the clock: a frame where only time moved uploads four bytes, plus 64 for each transform
+  `-webkit-text-stroke-width` and `nav-up/right/down/left` also animate discretely; transitions require
+  `allow-discrete`. Width switches repaint text; routes are sampled during input. Incompatible shadow/filter
+  pairs also transition with `allow-discrete`. For eligible GPU tracks, a clock-only frame uploads four bytes, plus 64 for each transform
   that moved. Filters retain their passes; color matrices and combined blur functions also update their parameter
   records. The same properties animate with keyframes, including on `::before` and `::after`.
   Animated corners also update clipped images, border seam fills, host canvases and custom effects.
@@ -267,7 +269,8 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
 - **Text:** `-webkit-text-fill-color` sets and animates HTML text's foreground independently of `color`,
   without changing borders, decorations, shadows or SVG `fill`. `-webkit-text-stroke` and its `-width` and
   `-color` longhands add centered outlines, inherited by generated text, controls and ellipses. Stroke color
-  transitions and keyframes run on GPU tracks; discrete width animation remains unsupported. The `font` shorthand, `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `text-align`, `white-space`,
+  transitions and keyframes run on GPU tracks; widths switch discretely in keyframes and `allow-discrete`
+  transitions. The `font` shorthand, `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `text-align`, `white-space`,
   `overflow-wrap` and `word-break` (a word too wide for its line overflows it unless told to break), `letter-spacing` (in svg text too), `text-transform` (`uppercase`, `lowercase`, `capitalize`, in svg text too), `vertical-align` (`sub`, `super`, `middle`,
   `text-top`, `text-bottom`, `top`, `bottom`, lengths and percentages, on text and inline boxes alike; `sub` and
   `sup` elements use it). Line heights can be smaller than the font, with ink extending past the line box.
@@ -299,7 +302,7 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
 - **Directional focus:** draft CSS UI `nav-up`, `nav-right`, `nav-down` and `nav-left` route arrows/d-pad
   input to an element ID, including ordinary elements outside the Tab order. Self-routes hold focus; invalid
   targets fall back to geometric navigation. Routes stay within one document. See [input](docs/input.md#directional-focus-routes-draft-css-ui)
-  for control precedence, live reload and the remaining syntax/animation limits.
+  for control precedence, live reload, discrete animation and the remaining syntax limits.
 
 `sprig spec` lists all of it, with each planned feature's milestone.
 

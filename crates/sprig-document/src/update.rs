@@ -239,6 +239,14 @@ impl Document {
             );
             recolored.sort_unstable();
         }
+        discrete::repaint_widths(
+            &self.tree,
+            &frame.styles,
+            &self.media,
+            &frame.display_list.tracks,
+            translated,
+            nodes,
+        );
         nodes.append(translated);
         nodes.append(repainted);
         let mut patchable = true;

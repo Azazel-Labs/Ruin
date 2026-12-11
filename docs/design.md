@@ -289,7 +289,7 @@ semantics, diagnostics and tests per module. Prefer standard names when their se
 blindly: the [Compatibility Standard](https://compat.spec.whatwg.org/#text-fill-and-stroking) specifies the
 `-webkit-text-fill-color` and `-webkit-text-stroke*` names themselves. Text fill is implemented, including
 inheritance, currentColor, CSS-wide resets, transitions and keyframes. Text strokes are implemented too,
-with animated color and computed-width inheritance; discrete width animation remains missing in G20;
+with animated color, discrete width animation and computed-width inheritance;
 no unprefixed aliases are invented. Other unsupported prefixed properties do not advise using an unprefixed
 name which may not exist.
 
@@ -300,8 +300,8 @@ disabled or hidden targets fall back to geometric navigation. Focus remains per-
 and leaves a target when it is removed, disabled or hidden. Text editing, control keys and `navkeys="app"` keep
 precedence. Each document is its own root context: `current`, `root` and nonexistent named frames resolve
 locally. A FocusDomain is not a target registry; cross-document routing still needs a host contract.
-See [input](input.md#directional-focus-routes-draft-css-ui) for syntax and limits. Discrete animation of these
-properties and escaped ID selectors remain unsupported; the compatibility inventory records those gaps.
+See [input](input.md#directional-focus-routes-draft-css-ui) for syntax and limits. Routes support discrete
+animation; escaped ID selectors remain unsupported and are recorded in the compatibility inventory.
 
 Remaining standards work is tracked once in [Milestones](#milestones): animation breadth, 3D transforms,
 text/navigation gaps, cascade layers, conditional rules and writing modes. Fixes to existing support take
@@ -600,8 +600,9 @@ a channel past its range and back. The CPU reference draws the same steps with t
 outside the requested image that a filter brings into view.
 
 `filter` transitions and keyframes interpolate each function's arguments before combining them. Shorter lists
-pad with the matching identity functions; incompatible function orders do not transition and switch at the
-midpoint of a keyframe segment. Animated passes keep textures covering the animation's largest reach, including
+pad with the matching identity functions; incompatible function orders switch at the midpoint of a keyframe
+segment or a transition with `transition-behavior: allow-discrete`. With normal transition behavior they change
+immediately. Animated passes keep textures covering the animation's largest reach, including
 easing overshoot. A clock tick changes parameters without rebuilding the element's drawing or reallocating its
 targets. Single blur sigmas and drop-shadow geometry use GPU tracks; color matrices and runs combining several
 blur functions are evaluated by the render core into retained records. A blur-only animation with one blur per
@@ -741,13 +742,29 @@ commands that draw the value: the box's solid background fill, its border, its o
 and decoration lines of its text and of descendants that inherit the color. `DisplayList` carries the tracks, the
 ties and the time. The GPU keeps each track as a 128-byte record after the cold records (WebGPU guarantees four
 storage buffers to a shader, and those are taken), and an instance names its track in the high 16 bits of its
-kind, so even a bare glyph can follow one. `Document::set_time` moves the clock with no restyle or paint, the host
+kind, so even a bare glyph can follow one. For these properties, `Document::set_time` moves the clock with no restyle or paint, the host
 hands it to `Renderer::set_time`, and that writes the clock and any CPU-evaluated parameter changes. While a track runs, paint keeps drawing what it ties
 to, even at its transparent or fully opaque end: a box fading in from `opacity: 0` is painted and faded, and a
 background going to `transparent` is still a fill. A track ends when its time is up, when the property changes
 without a transition, when `transition-property` stops covering it, or when the element is no longer styled; the
 element then repaints once with its style's value. Reversing a running transition to where it started shortens it
 by how far it got (CSS's reversing shortening, from the eased progress), and a negative delay is shortened with it.
+
+**Discrete properties.** `-webkit-text-stroke-width` and `nav-up/right/down/left` support keyframes and
+transitions. They switch at 50% of eased progress, with the same delays, direction, iteration, fill and pause
+rules as other tracks. Following [CSS Transitions 2](https://drafts.csswg.org/css-transitions-2/#transition-behavior-property),
+transitions require `transition-behavior: allow-discrete`; the default `normal` changes these values immediately.
+The behavior list cycles against `transition-property`, and the `transition` shorthand resets it. The
+timing and behavior of an already running transition remain fixed; removing its property cancels it. The
+`-webkit-text-stroke` shorthand selects both width and color without shifting their timing-list position.
+Allow-discrete also enables transitions between incompatible shadow/filter lists. This does not make other,
+unsupported properties animatable.
+
+On clock ticks, the document repaints discrete widths only when the sampled value changes, including
+inheriting descendants and generated text. Explicit descendant widths form inheritance boundaries. No layout
+is needed; changing glyph coverage can require new atlas entries and drawing commands. Focus routes are sampled
+at the input clock, so an arrow pressed after the switch uses the new route even before the next paint update.
+These tracks share timing data with renderer tracks but do not bind to shader fields.
 
 **Corner radii.** Radius tracks resolve percentages for each box or inline fragment. Images and background
 tiles keep that box's rounded shape; a partial tile cuts only the edges inside it, so an edge shared with the
@@ -785,8 +802,8 @@ are invalid. Fill paints first, then the centered stroke, with miter joins and a
 Text shadows use the fill silhouette, including when the fill is transparent. Stroke color inherits its
 own animation unless a descendant explicitly sets it, and currentColor follows that element's color.
 The stroke has its own command binding, so fills, outlines, shadows and ellipses do not acquire each
-other's animation. Color transitions and keyframes are implemented. The standard defines width animation
-as discrete; that remains unsupported and keyframe declarations for it are diagnosed.
+other's animation. Color transitions and keyframes are implemented. Width animation is discrete, with
+keyframes and opt-in discrete transitions as described above.
 
 **Text shadows.** Each animated list entry retains a pass for its unblurred glyph masks, separable blur passes
 when needed, and a tinted composite. The shader interpolates blur, offset and premultiplied color; clock-only
@@ -1091,7 +1108,7 @@ incremental path must match a fresh frame.
 | G17 | Implemented subset | Nested `:not()`, `:is()` and `:where()` compound lists. Complex-selector arguments, `of S` and sibling combinators are not supported. |
 | G18 | Partial | Shadow, radius, filter and generated-content animations work. Gradient/image interpolation and backdrop-filter animation remain. Layout animation/FLIP is still a proposal. |
 | G19 | Planned | 3D transforms, perspective, preserve-3d and backface visibility, including projection-aware hit testing and clipping. No equal-cost-to-2D guarantee. |
-| G20 | Partial | Text fill, centered text strokes with independent color animation, and local directional focus routes work. Discrete stroke-width/nav animation, escaped route IDs and cross-document routing remain. |
+| G20 | Partial | Text fill, centered text strokes with independent color/discrete-width animation, and animated local directional focus routes work. Escaped route IDs and cross-document routing remain. |
 | G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina. A reference D3D12 backend, Godot/Unreal texture hooks, C frame snapshots and jobs control remain. |
 
 Near-term work is to finish the partial standards/engine paths and the typed-core work above, while fixing
@@ -1167,7 +1184,7 @@ differences, not a claim of complete browser compatibility. The
 - **Ellipsis:** only left-to-right line ends; uses the crossing glyph's font/style rather than the container's.
   Inline backgrounds can extend to the clip beyond the cut. Custom string ellipses are unsupported.
 - **Text strokes:** fill then centered stroke, with independent colors and inherited computed width. Width
-  animation is not implemented; it requires discrete behavior. SVG text uses separate SVG fill/stroke semantics.
+  animation switches discretely and repaints glyph coverage. SVG text uses separate SVG fill/stroke semantics.
 - **Generated content:** strings and `attr()` only. Quotes, counters and images are not implemented.
 
 ### Rendering, vectors and animation
@@ -1178,6 +1195,8 @@ differences, not a claim of complete browser compatibility. The
 - **Filters:** consecutive compatible color/blur steps are combined and clamped once per run; browsers clamp
   between functions. Blur support is bounded to three sigmas and at most 512 pixels. Backdrop capture requires
   a copyable target and only sees the content already drawn there. Backdrop-filter values do not animate yet.
+  GPU passes quantize to 8 bits while the CPU reference retains floats; nearly transparent filtered edges can
+  have large straight-RGB readback differences even when their composited colors agree within rounding.
 - **Backgrounds:** `repeat: space` and edge-offset position syntax are unsupported. An untiled gradient can extend
   into borders instead of repeating there. Very fine repeating gradients can use their average color; conic seams
   and hard stops remain sharp.
@@ -1199,7 +1218,7 @@ differences, not a claim of complete browser compatibility. The
   expressions, 3D, round-corner/merge/repeater/offset/pucker/twist/zig-zag modifiers and rounded star points are
   incomplete and diagnosed. All elements play from the document clock; no individual play/pause/speed API.
 - **Animation:** the supported property families and fallback paths are listed in [Animation](#animation).
-  Gradient/image interpolation, layout animation and discrete text-width/navigation animation remain missing.
+  Gradient/image interpolation, layout animation and backdrop-filter animation remain missing.
   Some shaded borders, currentColor backgrounds/borders and root canvas backgrounds change immediately.
   `linear()` easing is unsupported. Instances can address at most 65,535 tracks; overflow takes the end value.
 

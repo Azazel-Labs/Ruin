@@ -342,7 +342,7 @@ fn frames<V: Clone>(
         let set = frame
             .declarations
             .iter()
-            .filter(|d| !d.important && Animatable::of_decl(&d.decl) == Some(property));
+            .filter(|d| !d.important && property.set_by(&d.decl));
         let mut s = style.clone();
         let mut applied = false;
         for d in set {
@@ -423,7 +423,7 @@ pub fn properties(keyframes: &Keyframes) -> impl Iterator<Item = Animatable> + '
         keyframes
             .frames
             .iter()
-            .any(|f| f.declarations.iter().any(|d| Animatable::of_decl(&d.decl) == Some(*p)))
+            .any(|f| f.declarations.iter().any(|d| p.set_by(&d.decl)))
     })
 }
 

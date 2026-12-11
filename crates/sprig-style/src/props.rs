@@ -23,7 +23,7 @@ use sprig_dom::Status;
 use crate::animation::{Animations, Direction, Fill};
 use crate::computed::*;
 use crate::token::{Tok, Token, lowercase, unescape};
-use crate::transition::{Animatable, Easing, StepPosition, TransitionProperty, Transitions};
+use crate::transition::{Animatable, Easing, StepPosition, TransitionBehavior, TransitionProperty, Transitions};
 use crate::values::*;
 
 #[cfg(test)]

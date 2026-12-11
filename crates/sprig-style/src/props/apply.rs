@@ -132,6 +132,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::TransitionProperty(v) => transitions(s).property = v.clone(),
         Decl::TransitionDuration(v) => transitions(s).duration = v.clone(),
         Decl::TransitionDelay(v) => transitions(s).delay = v.clone(),
+        Decl::TransitionBehavior(v) => transitions(s).behavior = v.clone(),
         Decl::TransitionTimingFunction(v) => transitions(s).easing = v.clone(),
         Decl::AnimationName(v) => animations(s).name = v.clone(),
         Decl::AnimationDuration(v) => animations(s).duration = v.clone(),
@@ -144,6 +145,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::Transform(v) => s.transform = v.clone(),
         Decl::TransformOrigin(x, y) => s.transform_origin = (*x, *y),
         Decl::TextStrokeWidth(v) => {
+            s.text_stroke_width_set = true;
             s.text_stroke_width = v.resolve(0.0, &s.length_ctx(root, viewport)).max(0.0);
         }
         Decl::TextStrokeColor(v) => {
@@ -240,7 +242,10 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::BorderImageRepeat(v) => border_image(s).repeat = *v,
         Decl::Cursor(v) => s.cursor = v.clone(),
         Decl::PointerEvents(v) => s.pointer_events = *v,
-        Decl::Navigation(side, v) => crate::navigation::set(&mut s.navigation, *side, v.clone()),
+        Decl::Navigation(side, v) => {
+            s.navigation_inherit &= !(1 << side);
+            crate::navigation::set(&mut s.navigation, *side, v.clone());
+        }
         Decl::UserSelect(v) => {
             if let Some(v) = v {
                 s.user_select = *v;

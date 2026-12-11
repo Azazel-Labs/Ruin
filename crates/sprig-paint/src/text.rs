@@ -23,6 +23,7 @@ pub(crate) fn moved_text_in_place(
     };
     if key.paragraph == 0
         || text.content.has_boxes()
+        || b.animated_stroke(text)
         || index.keys.get(t) != Some(&key)
         || runs == STALE_RUNS
         || runs.end as usize > index.text_runs.len()
@@ -654,7 +655,8 @@ impl<'a> Builder<'a> {
     }
 
     fn stroke_last_glyphs(&mut self, node: NodeId, first_cmd: usize, style: &ComputedStyle) {
-        if style.text_stroke_width <= 0.0 {
+        let width = self.media.text_stroke_width(self.tree, self.styles, node);
+        if width <= 0.0 {
             return;
         }
         let Some(Cmd::Glyphs {
@@ -681,7 +683,7 @@ impl<'a> Builder<'a> {
             origin,
             color: style.text_stroke_color.resolve(style.color),
             blur: 0.0,
-            stroke: style.text_stroke_width,
+            stroke: width,
             mask: false,
             glyphs: GlyphRun {
                 start,
@@ -916,7 +918,7 @@ impl<'a> Builder<'a> {
     pub(crate) fn moved_text(&mut self, i: usize, t: &TextLayout) -> bool {
         let styles = self.styles;
         // A patch has no list before to move from; selected text draws more than its glyphs.
-        if self.prev.is_none() || !self.highlights(i).is_empty() {
+        if self.prev.is_none() || !self.highlights(i).is_empty() || self.animated_stroke(t) {
             return false;
         }
         let cut = self.cut_limit(t).is_some();
@@ -1008,13 +1010,22 @@ impl<'a> Builder<'a> {
         true
     }
 
+    pub(crate) fn animated_stroke(&self, text: &TextLayout) -> bool {
+        text.content.run_styles.iter().any(|r| {
+            self.media
+                .text_stroke_width_track(self.tree, self.styles, r.node)
+                .is_some()
+        })
+    }
+
     /// The style a text's glyph run of style `style` is drawn in, if it's drawn: visible, and not transparent.
     pub(crate) fn run_style(&self, t: &TextLayout, style: u32) -> Option<&'a ComputedStyle> {
         let run = t.content.run_styles.get(style as usize)?;
         self.styles.get(run.node).filter(|s| {
             drawn_in(s)
                 || (s.visibility == Visibility::Visible
-                    && self.media.text_fill_track(self.tree, self.styles, run.node).is_some())
+                    && (self.media.text_fill_track(self.tree, self.styles, run.node).is_some()
+                        || self.media.text_stroke_width(self.tree, self.styles, run.node) > 0.0))
         })
     }
 
@@ -1033,7 +1044,7 @@ impl<'a> Builder<'a> {
                 .run_styles
                 .iter()
                 .any(|r| self.styles.get(r.node).is_some_and(adorned));
-        if decorated {
+        if decorated || self.animated_stroke(t) {
             return false;
         }
         let mark = out.len();

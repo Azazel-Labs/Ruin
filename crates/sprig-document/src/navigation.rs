@@ -15,8 +15,8 @@ impl Document {
             Key::Left => 3,
             _ => return None,
         };
-        let style = self.current.as_ref()?.0.styles.get(from)?;
-        let target = style.navigation.as_ref()?[side].as_ref()?;
+        let styles = &self.current.as_ref()?.0.styles;
+        let target = self.media.navigation_at(&self.tree, styles, from, side)?;
         let node = self.element_by_id(&target.id)?;
         (self.navigation_eligible(node) && self.reachable(user, node)).then_some(node)
     }

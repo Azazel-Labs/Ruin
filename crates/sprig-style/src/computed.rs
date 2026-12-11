@@ -793,6 +793,8 @@ pub struct ComputedStyle {
     pub text_stroke_set: bool,
     /// Computed pixels, inherited without resolving against the child font again.
     pub text_stroke_width: f32,
+    /// An explicit width stops inheritance of a live parent width track.
+    pub text_stroke_width_set: bool,
     pub font_family: Arc<[Arc<str>]>,
     /// Pixels.
     pub font_size: f32,
@@ -834,6 +836,8 @@ pub struct ComputedStyle {
     pub pointer_events: PointerEvents,
     /// Directional focus targets, in up/right/down/left order; absent means auto.
     pub navigation: crate::navigation::Navigation,
+    /// Explicit inherit for the otherwise non-inherited directional routes, up/right/down/left.
+    pub navigation_inherit: u8,
     pub user_select: UserSelect,
     /// The element's own `touch-action` (not inherited).
     pub touch_action: TouchAction,
@@ -954,6 +958,7 @@ impl ComputedStyle {
             text_stroke_color: ColorValue::CurrentColor,
             text_stroke_set: false,
             text_stroke_width: 0.0,
+            text_stroke_width_set: false,
             font_family: Arc::from([Arc::from("sans-serif")]),
             font_size: 16.0,
             font_weight: 400,
@@ -981,6 +986,7 @@ impl ComputedStyle {
             cursor: Arc::from("auto"),
             pointer_events: PointerEvents::Auto,
             navigation: None,
+            navigation_inherit: 0,
             user_select: UserSelect::Text,
             touch_action: TouchAction::AUTO,
             scrollbar_width: ScrollbarWidth::Auto,

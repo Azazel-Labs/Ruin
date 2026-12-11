@@ -86,6 +86,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         text_stroke_color: _,
         text_stroke_set: _,
         text_stroke_width,
+        text_stroke_width_set,
         font_family,
         font_size,
         font_weight,
@@ -113,6 +114,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         cursor,
         pointer_events,
         navigation,
+        navigation_inherit,
         user_select,
         touch_action,
         scrollbar_width,
@@ -191,6 +193,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *animation_origin == b.animation_origin
         && *important == b.important
         && *text_stroke_width == b.text_stroke_width
+        && *text_stroke_width_set == b.text_stroke_width_set
         && *font_family == b.font_family
         && *font_size == b.font_size
         && *font_weight == b.font_weight
@@ -218,6 +221,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *cursor == b.cursor
         && *pointer_events == b.pointer_events
         && *navigation == b.navigation
+        && *navigation_inherit == b.navigation_inherit
         && *user_select == b.user_select
         && *touch_action == b.touch_action
         && *scrollbar_width == b.scrollbar_width

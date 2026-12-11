@@ -112,18 +112,23 @@ pub(crate) fn transition(
                     (a != b).then_some((AnimatedValue::Transform(a), AnimatedValue::Transform(b), back))
                 }
             };
-            // CSS transitions do not start for discrete pairs. An inset/outset mismatch anywhere in a
-            // shadow list makes the entire pair discrete; keyframe animations may still switch it at 50%.
-            let ends = ends.filter(|(a, b, _)| match (a, b) {
-                (AnimatedValue::Shadows(a), AnimatedValue::Shadows(b)) => {
-                    sprig_style::transition::shadow::compatible(a, b)
-                }
-                (AnimatedValue::Filters(a), AnimatedValue::Filters(b)) => {
-                    sprig_style::transition::filter::compatible(a, b)
-                }
-                _ => true,
-            });
+            // Incompatible shadow/filter pairs need allow-discrete, just like discrete properties.
+            // Their existing list evaluators switch the entire pair at halfway eased progress.
             let timing = style.transitions.as_ref().and_then(|t| t.of(p));
+            let allow_discrete =
+                timing.is_some_and(|t| t.behavior == sprig_style::transition::TransitionBehavior::AllowDiscrete);
+            let ends = ends.filter(|(a, b, _)| {
+                allow_discrete
+                    || match (a, b) {
+                        (AnimatedValue::Shadows(a), AnimatedValue::Shadows(b)) => {
+                            sprig_style::transition::shadow::compatible(a, b)
+                        }
+                        (AnimatedValue::Filters(a), AnimatedValue::Filters(b)) => {
+                            sprig_style::transition::filter::compatible(a, b)
+                        }
+                        _ => true,
+                    }
+            });
             let track = timing.zip(ends).map(|(tm, (start, to, back))| {
                 // Going back to where a running transition started takes as long as it took to get here (CSS's
                 // reversing shortening).
@@ -182,7 +187,7 @@ pub(crate) fn transition(
                                 _ => false,
                             },
                         };
-                        target && s.transitions.as_ref().is_some_and(|tr| tr.of(t.property).is_some())
+                        target && s.transitions.as_ref().is_none_or(|tr| tr.covers(t.property))
                     }));
         if !stays {
             repaint.push(t.node);
@@ -197,9 +202,7 @@ pub(crate) fn transition(
                 || styles.get(r.node).is_some_and(|s| {
                     let ctx = s.length_ctx(styles.root, viewport);
                     input_target(&effects, s, &r.property, &ctx) == Some(r.to)
-                        && s.transitions
-                            .as_ref()
-                            .is_some_and(|tr| tr.of_custom(&r.property).is_some())
+                        && s.transitions.as_ref().is_none_or(|tr| tr.covers_custom(&r.property))
                 }));
         if !stays {
             repaint.push(r.node);

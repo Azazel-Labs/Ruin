@@ -453,10 +453,12 @@ pub(crate) fn attach_tracks(
             .map(|&(_, t)| t as usize)
     };
     for (k, t) in media.tracks.iter().enumerate() {
-        if matches!(
-            t.property,
-            Animatable::Color | Animatable::TextFillColor | Animatable::TextStrokeColor | Animatable::TextShadow
-        ) {
+        if t.property.discrete()
+            || matches!(
+                t.property,
+                Animatable::Color | Animatable::TextFillColor | Animatable::TextStrokeColor | Animatable::TextShadow
+            )
+        {
             continue;
         }
         let Some(style) = styles.get(t.node) else { continue };

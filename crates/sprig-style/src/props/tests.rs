@@ -1061,6 +1061,7 @@ fn transitions() {
             Decl::TransitionDuration(Arc::from([0.2, 0.5, 0.1])),
             Decl::TransitionDelay(Arc::from([0.0, 1.0, 0.0])),
             Decl::TransitionTimingFunction(Arc::from([E::EASE_IN, E::EASE, E::EASE])),
+            Decl::TransitionBehavior(Arc::from([TransitionBehavior::Normal; 3])),
         ]
     );
     assert_eq!(
@@ -1089,6 +1090,7 @@ fn transitions() {
         duration: Arc::from([2.0, 1.0]),
         delay: Arc::from([0.0]),
         easing: Arc::from([E::LINEAR, E::EASE]),
+        behavior: Arc::from([TransitionBehavior::Normal]),
     };
     assert_eq!(list.of_custom("--Glow-Size").map(|t| t.duration), Some(2.0));
     assert_eq!(list.of_custom("--glow-size"), None);
