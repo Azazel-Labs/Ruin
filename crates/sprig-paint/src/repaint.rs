@@ -521,6 +521,7 @@ pub(crate) fn patch_with(
                 color,
                 skew,
                 blur,
+                stroke,
                 mask,
                 origin,
                 glyphs: run,
@@ -534,13 +535,14 @@ pub(crate) fn patch_with(
                         color: c,
                         skew: sk,
                         blur: bl,
+                        stroke: st,
                         mask: m,
                         origin: o,
                         glyphs,
                     } => {
-                        let now = (font, size, color, skew, blur, mask, origin);
-                        if (*f, *s, *c, *sk, *bl, *m, *o) != now || list.glyphs[glyphs.range()] != *new {
-                            (*f, *s, *c, *sk, *bl, *m, *o) = now;
+                        let now = (font, size, color, skew, blur, stroke, mask, origin);
+                        if (*f, *s, *c, *sk, *bl, *st, *m, *o) != now || list.glyphs[glyphs.range()] != *new {
+                            (*f, *s, *c, *sk, *bl, *st, *m, *o) = now;
                             if glyphs.len() == new.len() {
                                 list.glyphs[glyphs.range()].copy_from_slice(new);
                             } else {
@@ -557,6 +559,7 @@ pub(crate) fn patch_with(
                             color,
                             skew,
                             blur,
+                            stroke,
                             mask,
                             origin,
                             glyphs: append_run(&mut list.glyphs, new),

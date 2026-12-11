@@ -726,6 +726,7 @@ impl RenderCore {
                 color,
                 skew,
                 blur,
+                stroke,
                 mask,
                 origin,
                 glyphs,
@@ -735,7 +736,7 @@ impl RenderCore {
                 key = if stale {
                     STALE_KEY
                 } else {
-                    glyph_key(*font, *size, [*skew, *blur], *mask, list.run(*glyphs))
+                    glyph_key(*font, *size, [*skew, *blur, *stroke], *mask, list.run(*glyphs))
                 };
                 if !stale && key == rec.key && at == rec.at && closes.is_none() {
                     let color = pack(*color);

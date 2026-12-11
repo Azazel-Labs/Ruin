@@ -32,6 +32,7 @@ mod system;
 
 pub use field::{
     FIELD_EM, FIELD_FROM, FIELD_RANGE, GlyphField, draws_from_fields, field_coverage, glyph_field, median,
+    outline_field,
 };
 pub use glyphs::{GlyphFont, GlyphSource, Glyphs};
 pub use glyphux_gpu::paragraph::{BreakWords, INLINE_BOX, InlineBox, VerticalAlign};

@@ -52,7 +52,12 @@ impl GlyphField {
 /// The distance field of `font`'s glyph `glyph`, sheared by `skew` as [`glyph masks`](crate) are (x moves by
 /// `skew` times the height above the baseline).
 pub fn glyph_field(engine: &mut dyn GlyphSource, font: FontId, glyph: u32, skew: f32) -> GlyphField {
-    let outline = engine.outline(font, glyph);
+    outline_field(&engine.outline(font, glyph), skew)
+}
+
+/// A distance field of an outline in em units, with the same orientation and padding as [`glyph_field`].
+/// Hosts can use this for derived glyph outlines while retaining the normal field sampling contract.
+pub fn outline_field(outline: &[Vec<OutlineSegment>], skew: f32) -> GlyphField {
     let skew = f64::from(skew);
     let p = |q: [f32; 2]| {
         let (x, y) = (f64::from(q[0]), f64::from(q[1]));

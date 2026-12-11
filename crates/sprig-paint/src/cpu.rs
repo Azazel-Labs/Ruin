@@ -6,11 +6,13 @@
 //! accumulation rasterizer and cached per glyph, size and quarter-pixel offset.
 mod coverage;
 mod filter;
+mod glyph_stroke;
 mod masks;
 mod raster;
 mod viewport;
 
 pub use coverage::*;
+pub use glyph_stroke::*;
 pub use masks::*;
 pub use raster::*;
 

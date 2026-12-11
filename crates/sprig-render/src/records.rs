@@ -616,12 +616,19 @@ pub(crate) fn known_glyphs(
     (taken, wrote)
 }
 
-pub(crate) fn glyph_key(font: FontId, size: f32, [skew, blur]: [f32; 2], mask: bool, glyphs: &[GlyphPos]) -> u64 {
+pub(crate) fn glyph_key(
+    font: FontId,
+    size: f32,
+    [skew, blur, stroke]: [f32; 3],
+    mask: bool,
+    glyphs: &[GlyphPos],
+) -> u64 {
     let mut h = FastHasher::default();
     font.hash(&mut h);
     h.write_u32(size.to_bits());
     h.write_u32(skew.to_bits());
     h.write_u32(blur.to_bits());
+    h.write_u32(stroke.to_bits());
     h.write_usize(glyphs.len());
     // A glyph and where along the line it is make one word; where across, a second hash beside the first, so
     // the two run side by side rather than one after the other.

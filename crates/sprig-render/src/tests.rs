@@ -7,6 +7,7 @@ mod animation_buffers;
 mod filters;
 mod host_radii;
 mod recolor;
+mod text_stroke;
 
 /// A backend's buffers, in memory.
 #[derive(Default)]

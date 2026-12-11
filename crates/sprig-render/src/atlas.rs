@@ -44,14 +44,14 @@ pub(crate) struct FieldSlot {
     pub(crate) y: i32,
 }
 
-/// A glyph mask's font, glyph, size, subpixel offset, skew and blur.
-pub(crate) type GlyphKey = (FontId, u32, u32, u8, u32, u32);
+/// A glyph mask's font, glyph, size, subpixel offset, skew, blur and centered stroke width.
+pub(crate) type GlyphKey = (FontId, u32, u32, u8, u32, u32, u32);
 
 /// A glyph [`Atlas::recent`] holds, and its slot.
 pub(crate) type Recent = (GlyphKey, Option<AtlasSlot>);
 
-/// A run's font, size, skew and blur: what its glyphs share.
-pub(crate) type FaceKey = (FontId, u32, u32, u32);
+/// A run's font, size, skew, blur and centered stroke width: what its glyphs share.
+pub(crate) type FaceKey = (FontId, u32, u32, u32, u32);
 
 /// The glyph ids a page of a face's dense table holds, each at four subpixel offsets.
 pub(crate) const DENSE: usize = 128;
@@ -77,9 +77,12 @@ pub(crate) const RECENT_PATHS: usize = 4;
 
 /// Where a glyph goes in [`Atlas::recent`].
 pub(crate) fn recent_slot(key: &GlyphKey) -> usize {
-    let (_, glyph, size, sub, skew, blur) = *key;
-    let h =
-        (glyph.wrapping_mul(4) | u32::from(sub)) ^ size.rotate_right(13) ^ skew.rotate_right(7) ^ blur.rotate_right(19);
+    let (_, glyph, size, sub, skew, blur, stroke) = *key;
+    let h = (glyph.wrapping_mul(4) | u32::from(sub))
+        ^ size.rotate_right(13)
+        ^ skew.rotate_right(7)
+        ^ blur.rotate_right(19)
+        ^ stroke.rotate_right(23);
     h.wrapping_mul(0x9e37_79b9) as usize >> 24 & (RECENT - 1)
 }
 
@@ -590,9 +593,9 @@ pub(crate) struct Atlas {
     /// How many times masks were let go of: a slot found in one epoch is good until the next.
     pub(crate) epoch: u32,
     pub(crate) images: ImageAtlas,
-    /// Glyphs' distance fields, by font, glyph and skew: made once, they draw a glyph at any size, from the image
-    /// atlas, which copies one in again after letting it go.
-    pub(crate) fields: FastMap<(FontId, u32, u32), FieldImage>,
+    /// Glyphs' distance fields, by font, glyph, skew and stroke width/em: made once, they draw a glyph at any
+    /// size, from the image atlas, which copies one in again after letting it go.
+    pub(crate) fields: FastMap<(FontId, u32, u32, u32), FieldImage>,
 }
 
 impl Atlas {
@@ -741,8 +744,8 @@ impl Atlas {
     }
 
     /// The index in `dense` of a run's face, emptying a kept table for one new since the atlas was emptied.
-    pub(crate) fn face(&mut self, font: FontId, size: f32, [skew, blur]: [f32; 2]) -> usize {
-        let key = (font, size.to_bits(), skew.to_bits(), blur.to_bits());
+    pub(crate) fn face(&mut self, font: FontId, size: f32, [skew, blur, stroke]: [f32; 3]) -> usize {
+        let key = (font, size.to_bits(), skew.to_bits(), blur.to_bits(), stroke.to_bits());
         if let Some((last, at)) = self.last_face
             && last == key
         {
@@ -777,7 +780,7 @@ impl Atlas {
         font: FontId,
         glyph: u32,
         size: f32,
-        style: [f32; 2],
+        style: [f32; 3],
         sub: u8,
     ) -> Result<Option<AtlasSlot>, ()> {
         let (page, at) = (
@@ -809,10 +812,18 @@ impl Atlas {
         font: FontId,
         glyph: u32,
         size: f32,
-        [skew, blur]: [f32; 2],
+        [skew, blur, stroke]: [f32; 3],
         sub: u8,
     ) -> Result<Option<AtlasSlot>, ()> {
-        let key = (font, glyph, size.to_bits(), sub, skew.to_bits(), blur.to_bits());
+        let key = (
+            font,
+            glyph,
+            size.to_bits(),
+            sub,
+            skew.to_bits(),
+            blur.to_bits(),
+            stroke.to_bits(),
+        );
         let at = recent_slot(&key);
         if let Some((k, slot)) = self.recent[at]
             && k == key
@@ -822,7 +833,14 @@ impl Atlas {
         let slot = match self.slots.get(&key) {
             Some(slot) => *slot,
             None => {
-                let mask: GlyphMask = blur_mask(glyph_mask(engine, font, glyph, size, skew, sub), blur);
+                let mask: GlyphMask = blur_mask(
+                    if stroke > 0.0 {
+                        sprig_paint::cpu::glyph_stroke_mask(engine, font, glyph, size, skew, stroke, sub)
+                    } else {
+                        glyph_mask(engine, font, glyph, size, skew, sub)
+                    },
+                    blur,
+                );
                 let slot = self.upload(&mask, false)?;
                 self.slots.insert(key, slot);
                 slot
@@ -891,13 +909,20 @@ impl Atlas {
         engine: &mut dyn GlyphSource,
         font: FontId,
         glyph: u32,
-        skew: f32,
+        [skew, stroke_em]: [f32; 2],
     ) -> Result<Option<FieldSlot>, ()> {
-        let f = self.fields.entry((font, glyph, skew.to_bits())).or_insert_with(|| {
-            let f = sprig_text::glyph_field(engine, font, glyph, skew);
-            let image = Image::from_premultiplied_rgba8(f.w, f.h, f.rgba).ok().map(Arc::new);
-            FieldImage { image, x: f.x, y: f.y }
-        });
+        let f = self
+            .fields
+            .entry((font, glyph, skew.to_bits(), stroke_em.to_bits()))
+            .or_insert_with(|| {
+                let f = if stroke_em > 0.0 {
+                    sprig_paint::cpu::glyph_stroke_field(engine, font, glyph, skew, stroke_em)
+                } else {
+                    sprig_text::glyph_field(engine, font, glyph, skew)
+                };
+                let image = Image::from_premultiplied_rgba8(f.w, f.h, f.rgba).ok().map(Arc::new);
+                FieldImage { image, x: f.x, y: f.y }
+            });
         let Some(image) = &f.image else {
             return Ok(None);
         };

@@ -166,6 +166,7 @@ impl Build {
                 color,
                 skew,
                 blur,
+                stroke,
                 mask,
                 origin,
                 glyphs: run,
@@ -174,12 +175,19 @@ impl Build {
                 let color = pack(*color);
                 let scale = if self.xform == 0 { 1.0 } else { self.xf().scale };
                 if !mask && sprig_text::draws_from_fields(*size, scale, *blur) {
-                    self.field_run(atlas, engine, (*font, *size, *skew), *origin, glyphs, color);
+                    self.field_run(
+                        atlas,
+                        engine,
+                        (*font, *size, *skew, *stroke / *size),
+                        *origin,
+                        glyphs,
+                        color,
+                    );
                     return;
                 }
                 let start = self.hot.len();
                 if self.patch.is_none() {
-                    self.run_key = glyph_key(*font, *size, [*skew, *blur], *mask, glyphs);
+                    self.run_key = glyph_key(*font, *size, [*skew, *blur, *stroke], *mask, glyphs);
                     if self.moved_run(*origin, color) {
                         let drawn = (self.hot.len() - start) as u32;
                         self.push_spare(self.run_spare(drawn));
@@ -197,7 +205,7 @@ impl Build {
                 };
                 let mut at = direct.unwrap_or(0);
                 let mut bounds = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
-                let face = atlas.face(*font, *size, [*skew, *blur]);
+                let face = atlas.face(*font, *size, [*skew, *blur, *stroke]);
                 // As `snap_glyph_at`, with the origin rounded once.
                 let [rx, ry] = match &self.patch {
                     Some(p) => p.run_at,
@@ -228,7 +236,7 @@ impl Build {
                     let (sx, sy, sub) = snap_glyph(g.x, g.y);
                     let (ox, oy) = (sx + rx, sy + ry);
                     let known = atlas.known_glyph(face, g.glyph, sub).ok_or(());
-                    let style = [*skew, *blur];
+                    let style = [*skew, *blur, *stroke];
                     let slot = match known.or_else(|()| {
                         self.room(atlas, |a| a.face_glyph(face, engine, *font, g.glyph, *size, style, sub))
                     }) {
@@ -539,7 +547,7 @@ impl Build {
         &mut self,
         atlas: &mut Atlas,
         engine: &mut dyn GlyphSource,
-        (font, size, skew): (FontId, f32, f32),
+        (font, size, skew, stroke_em): (FontId, f32, f32, f32),
         origin: [f32; 2],
         glyphs: &[GlyphPos],
         color: u32,
@@ -547,9 +555,9 @@ impl Build {
         let k = size / sprig_text::FIELD_EM;
         let texels = sprig_text::FIELD_EM / size;
         for g in glyphs {
-            let mut got = atlas.field(engine, font, g.glyph, skew);
+            let mut got = atlas.field(engine, font, g.glyph, [skew, stroke_em]);
             while got.is_err() && atlas.images.evict() {
-                got = atlas.field(engine, font, g.glyph, skew);
+                got = atlas.field(engine, font, g.glyph, [skew, stroke_em]);
             }
             let slot = match got {
                 Ok(Some(s)) => s,

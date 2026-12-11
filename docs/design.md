@@ -504,6 +504,15 @@ for anything but a plain glyph 64 bytes more in a storage buffer that the extra 
 word is its atlas corner, so it is 36 bytes, and a page of changing numbers uploads little more than a third of
 what a single wide record would cost.
 
+**Glyph stroke coverage.** A `Cmd::Glyphs` with positive `stroke` draws a centered, miter-joined
+outline in its own color; zero draws the normal fill. A fill followed by a stroke uses two commands.
+Small outlines use cached coverage masks. Large or scaled outlines use a distance field generated from
+the stroked geometry, including its expanded bounds, rather than widening the original field's finite
+range. Mask keys include width in pixels; field keys include width divided by font size, so equivalent
+scaled outlines reuse the field. CPU and GPU renderers share these shapes and retain the existing mask
+and MSDF sampling shader. This is renderer support; CSS `-webkit-text-stroke*` remains planned until
+cascade, inheritance, text-run paint and animation handling are connected.
+
 **What the CPU does per frame:** write the time, the viewport and the scroll offsets into one small uniform block,
 upload the records of nodes whose paint is dirty, and submit the same few dispatches and draws. With no dirty nodes,
 that's a few dozen bytes and no allocation, however many animations are running and however large the page is.
@@ -1065,7 +1074,7 @@ pass after it:
 | **G17** | Done in 0.98.0. `:not()`, `:is()` and `:where()` accept nested compound selector lists with CSS specificity, forgiving `:is()`/`:where()` lists and diagnostics for discarded branches. Indexing and incremental invalidation include nested tests. Sibling combinators stay out, on purpose (see Selectors). |
 | **G18** | Animation breadth: `box-shadow`, `border-radius`, `filter`, gradient stops and `text-shadow` transition and animate, as GPU tracks where the record holds them; `::before` and `::after` transition and animate as elements do. Layout properties stay out: FLIP is the plan for those. |
 | **G19** | 3D transforms (see M6): `perspective`, `perspective-origin`, `transform-style: preserve-3d` and `backface-visibility`, as 4x4 matrices in the transform records, so a card flip costs what a 2D move does. |
-| **G20** | Game text: `-webkit-text-stroke` outlines (from the distance field where the text is MSDF, a widened coverage otherwise), and directional focus routes. **Routes implemented:** `nav-up`, `nav-down`, `nav-left` and `nav-right` override geometric focus within one document; draft status and limits are documented above. Text fill (`-webkit-text-fill-color`) is also implemented and animatable; text outlines remain to do. |
+| **G20** | Game text: `-webkit-text-stroke` outlines (cached stroked glyph masks for small text and fields of the stroked outline for large text), and directional focus routes. **Routes implemented:** `nav-up`, `nav-down`, `nav-left` and `nav-right` override geometric focus within one document; draft status and limits are documented above. Text fill (`-webkit-text-fill-color`) is also implemented and animatable; the renderer now supports centered glyph strokes, including scaled MSDF outlines, but the CSS stroke properties and their animation bindings remain to do. |
 | **G21** | Engine textures pulled forward in 0.96.0 (L2): image addresses name opaque host texture keys through the C API, with direct sampling by wgpu and Lumina, optional CPU references, sprite fragments, tint, backgrounds and nine-slice borders. Typed host effect inputs also bypass CSS string updates. The reference D3D12 backend and texture hooks in the Godot/Unreal adapters remain. |
 
 Smaller ones, taken alongside: edges that meet where no border hides what's under them (two boxes side by side

@@ -1061,6 +1061,7 @@ impl<'a> Builder<'a> {
             color,
             skew,
             blur,
+            stroke: 0.0,
             mask: false,
             origin,
             glyphs,

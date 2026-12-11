@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// Font, glyph, size, subpixel offset, skew, blur and centered stroke width.
+type GlyphMaskKey = (FontId, u32, u32, u8, u32, u32, u32);
+
 /// A transform as the rasterizers apply it: from local coordinates to device pixels and back, and how much it
 /// scales distances (the square root of its determinant's size; 0 when it flattens everything).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -92,10 +95,10 @@ pub(crate) struct Raster {
     pub(crate) clips: Vec<Clip>,
     /// The transforms open, outermost first; the page's identity is always at the bottom.
     pub(crate) xfs: Vec<Xf>,
-    pub(crate) glyphs: FastMap<(FontId, u32, u32, u8, u32, u32), GlyphMask>,
+    pub(crate) glyphs: FastMap<GlyphMaskKey, GlyphMask>,
     pub(crate) paths: FastMap<vector::MaskKey, GlyphMask>,
-    /// Glyphs' distance fields, by font, glyph and skew: big and scaled text is drawn from them.
-    pub(crate) fields: FastMap<(FontId, u32, u32), GlyphField>,
+    /// Glyphs' distance fields, by font, glyph, skew and stroke width/em: big and scaled text.
+    pub(crate) fields: FastMap<(FontId, u32, u32, u32), GlyphField>,
     /// The pixels drawing may change: all of them, but for drawing part of a page again.
     pub(crate) limit: Region,
     /// The pixels what's drawn reaches, inside the page and the clips, whatever the limit: set as it's drawn.
@@ -312,6 +315,7 @@ impl Raster {
                 color,
                 skew,
                 blur,
+                stroke,
                 mask,
                 origin,
                 glyphs: run,
@@ -320,7 +324,7 @@ impl Raster {
                 *font,
                 *size,
                 *color,
-                [*skew, *blur],
+                [*skew, *blur, *stroke],
                 *mask,
                 *origin,
                 &glyphs[run.range()],
@@ -803,23 +807,38 @@ impl Raster {
         font: FontId,
         size: f32,
         color: Color,
-        [skew, blur]: [f32; 2],
+        [skew, blur, stroke]: [f32; 3],
         mask: bool,
         origin: [f32; 2],
         glyphs: &[GlyphPos],
     ) {
         let c = premul(color);
         if !mask && draws_from_fields(size, self.xf().scale, blur) {
-            self.field_run(engine, font, size, c, skew, origin, glyphs);
+            self.field_run(engine, font, size, c, [skew, stroke / size], origin, glyphs);
             return;
         }
         for g in glyphs {
             let (ox, oy, sub) = snap_glyph_at(origin, g.x, g.y);
-            let key = (font, g.glyph, size.to_bits(), sub, skew.to_bits(), blur.to_bits());
+            let key = (
+                font,
+                g.glyph,
+                size.to_bits(),
+                sub,
+                skew.to_bits(),
+                blur.to_bits(),
+                stroke.to_bits(),
+            );
             // Out of the cache while drawing, so blending can borrow the raster.
             let mask = match self.glyphs.remove(&key) {
                 Some(m) => m,
-                None => blur_mask(glyph_mask(engine, font, g.glyph, size, skew, sub), blur),
+                None => blur_mask(
+                    if stroke > 0.0 {
+                        glyph_stroke_mask(engine, font, g.glyph, size, skew, stroke, sub)
+                    } else {
+                        glyph_mask(engine, font, g.glyph, size, skew, sub)
+                    },
+                    blur,
+                ),
             };
             self.mask(&mask, ox as i32 + mask.x, oy as i32 + mask.y, c, None);
             self.glyphs.insert(key, mask);
@@ -835,16 +854,22 @@ impl Raster {
         font: FontId,
         size: f32,
         c: [f32; 4],
-        skew: f32,
+        [skew, stroke_em]: [f32; 2],
         origin: [f32; 2],
         glyphs: &[GlyphPos],
     ) {
         let k = size / FIELD_EM;
         for g in glyphs {
-            let key = (font, g.glyph, skew.to_bits());
+            let key = (font, g.glyph, skew.to_bits(), stroke_em.to_bits());
             let field = match self.fields.remove(&key) {
                 Some(f) => f,
-                None => glyph_field(engine, font, g.glyph, skew),
+                None => {
+                    if stroke_em > 0.0 {
+                        glyph_stroke_field(engine, font, g.glyph, skew, stroke_em)
+                    } else {
+                        glyph_field(engine, font, g.glyph, skew)
+                    }
+                }
             };
             if field.w > 0 {
                 let at = field_corner(origin, g, &field, k);

@@ -441,6 +441,8 @@ pub enum Cmd {
         skew: f32,
         /// The standard deviation, in pixels, of a Gaussian blur over its glyphs (a text shadow's); 0 for sharp.
         blur: f32,
+        /// Centered outline width in pixels; zero fills the glyph instead.
+        stroke: f32,
         /// Rasterize a coverage mask even at sizes normally drawn from distance fields. Text shadows
         /// keep this representation across zero blur so an animation does not switch glyph shapes.
         mask: bool,
@@ -1047,6 +1049,7 @@ impl Cmd {
                 color,
                 skew,
                 blur,
+                stroke,
                 mask,
                 origin,
                 glyphs,
@@ -1056,6 +1059,7 @@ impl Cmd {
                 color: *color,
                 skew: *skew,
                 blur: blur * s,
+                stroke: stroke * s,
                 mask: *mask,
                 origin: origin.map(|v| v * s),
                 glyphs: *glyphs,
