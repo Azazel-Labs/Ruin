@@ -45,7 +45,7 @@ use std::cell::{Cell, RefCell};
 use std::fmt::{self, Display, Write as _};
 use std::rc::Rc;
 
-pub use model::{BindError, Bound, Model, Record, ToValue, Value};
+pub use model::{BindError, Bound, Model, Record, ToValue, Translation, TranslationArg, Value};
 /// The document bindings change: re-exported for [`bind!`].
 pub use sprig_document::Document;
 use sprig_document::{Event, EventKind, NodeId};

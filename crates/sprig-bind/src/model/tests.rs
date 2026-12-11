@@ -3,7 +3,7 @@ use std::rc::Rc;
 use sprig_document::{Button, Document, FocusFrom, Input, Pointer, User, Viewport};
 
 use super::expr::{self, Expr};
-use super::{Model, Record, Value};
+use super::{Model, Record, Translation, Value};
 use crate::Bindings;
 
 fn viewport() -> Viewport {
@@ -80,10 +80,12 @@ fn eval(src: &str) -> String {
         ("item", Some("name")) => Value::from("Ada"),
         _ => Value::from(""),
     };
-    let translate = |k: &str, args: &[Value]| {
-        let mut out = String::new();
-        expr::fill(if k == "points" { "{0} points" } else { k }, args, &mut out);
-        out
+    let translate = |request: Translation<'_>| {
+        if request.key == "points" {
+            format!("{} points", request.arg("count").unwrap())
+        } else {
+            request.fallback()
+        }
     };
     expr::eval(&e, &name, &translate).to_string()
 }
@@ -100,7 +102,7 @@ fn expressions_read_names_and_work_out_values() {
     assert_eq!(eval("-score % 7"), "-5");
     assert_eq!(eval("fixed(2 / 3, 2)"), "0.67");
     assert_eq!(eval("round(2.5)"), "3");
-    assert_eq!(eval("t('points', score)"), "250 points");
+    assert_eq!(eval("t('points', count: score)"), "250 points");
     assert_eq!(eval("\"a\" == 'a'"), "true");
     assert!(matches!(expr::parse("item.name"), Ok(Expr::Name(n, Some(f))) if n == "item" && f == "name"));
     for bad in ["1 +", "(1", "'open", "f(1)", "a ? b", "1 2", "fixed(1)"] {
@@ -293,22 +295,21 @@ fn controls_bind_both_ways() {
 
 #[test]
 fn text_is_translated_and_follows_the_locale() {
-    let mut doc = open("<h1 data-t=title>Title</h1><p>{{t('hello', name)}}</p><p data-t=missing></p>");
+    let mut doc = open("<h1 data-t=title>Title</h1><p>{{t('hello', name: name)}}</p><p data-t=missing></p>");
     let mut binds = Bindings::new();
     let name = binds.var("Ada".to_owned());
     let french = Rc::new(std::cell::Cell::new(false));
     let model = Model::new(&binds);
     model.value("name", &name);
     let lang = french.clone();
-    model.translate(move |key, out| {
-        let text = match (key, lang.get()) {
-            ("title", false) => "Settings",
-            ("title", true) => "Réglages",
-            ("hello", false) => "Hello, {0}!",
-            ("hello", true) => "Bonjour, {0} !",
-            _ => "",
-        };
-        out.push_str(text);
+    model.translate(move |request| {
+        Some(match (request.key, lang.get()) {
+            ("title", false) => "Settings".into(),
+            ("title", true) => "Réglages".into(),
+            ("hello", false) => format!("Hello, {}!", request.arg("name").unwrap()),
+            ("hello", true) => format!("Bonjour, {} !", request.arg("name").unwrap()),
+            _ => return None,
+        })
     });
     bind(&model, &mut binds, &mut doc);
     assert_fresh(&mut doc, "<h1>Settings</h1><p>Hello, Ada!</p><p>missing</p>");
@@ -365,3 +366,5 @@ fn a_select_takes_its_options_from_a_list() {
     doc.update(viewport());
     assert_eq!(doc.value(select), Some("blue"));
 }
+
+mod localization;

@@ -1,0 +1,182 @@
+use super::*;
+use std::cell::{Cell, RefCell};
+
+fn content(doc: &Document, id: &str) -> String {
+    doc.tree()
+        .descendants(doc.element_by_id(id).unwrap())
+        .filter_map(|n| doc.tree().node(n).text())
+        .collect()
+}
+
+#[test]
+fn requests_keep_types_attributes_empty_results_and_opaque_text() {
+    let mut doc = open(
+        r#"<p id="items">{{t('items', count: count, enabled: enabled, 'user-name': name)}}</p>
+        <input id="field" data-attr-placeholder="t_attr('input', 'placeholder', count: count)">
+        <p id="literal" data-t="literal"></p><p id="empty" data-t="empty">before</p>
+        <p id="missing" data-t="missing"></p><p id="missing_attr">{{t_attr('input','absent')}}</p>"#,
+    );
+    let mut binds = Bindings::new();
+    let count = binds.var(1u32);
+    let enabled = binds.var(true);
+    let name = binds.var("אבג".to_string());
+    let locale = Rc::new(Cell::new(false));
+    let calls = Rc::new(Cell::new(0));
+    let model = Model::new(&binds);
+    model
+        .value("count", &count)
+        .value("enabled", &enabled)
+        .value("name", &name);
+    let (lang, invoked) = (locale.clone(), calls.clone());
+    model.translate(move |r| {
+        invoked.set(invoked.get() + 1);
+        Some(match (r.key, r.attribute) {
+            ("items", None) => {
+                let Some(Value::Num(n)) = r.arg("count") else {
+                    panic!("numeric count")
+                };
+                assert_eq!(r.arg("enabled"), Some(&Value::Bool(true)));
+                assert!(matches!(r.arg("user-name"), Some(Value::Str(_))));
+                let label = match (lang.get(), *n == 1.0) {
+                    (false, true) => "item",
+                    (false, false) => "items",
+                    (true, true) => "élément",
+                    (true, false) => "éléments",
+                };
+                format!("{n} {label}: \u{2068}{}\u{2069}", r.arg("user-name").unwrap())
+            }
+            ("input", Some("placeholder")) => format!(
+                "{} {}",
+                if lang.get() { "Choisir" } else { "Choose" },
+                r.arg("count").unwrap()
+            ),
+            ("literal", None) => "{0} {{name}} <b>literal</b> & \u{2068}אבג\u{2069}".into(),
+            ("empty", None) => String::new(),
+            _ => return None,
+        })
+    });
+    bind(&model, &mut binds, &mut doc);
+    for (n, french) in [(1, false), (2, false), (2, true), (100, true)] {
+        count.set(n);
+        locale.set(french);
+        model.locale_changed();
+        binds.flush(&mut doc);
+        let label = if french {
+            "éléments"
+        } else if n == 1 {
+            "item"
+        } else {
+            "items"
+        };
+        assert_eq!(content(&doc, "items"), format!("{n} {label}: \u{2068}אבג\u{2069}"));
+        assert_eq!(
+            content(&doc, "literal"),
+            "{0} {{name}} <b>literal</b> & \u{2068}אבג\u{2069}"
+        );
+        assert_eq!(content(&doc, "empty"), "");
+        assert_eq!(content(&doc, "missing"), "missing");
+        assert_eq!(content(&doc, "missing_attr"), "input.absent");
+        let field = doc.tree().element(doc.element_by_id("field").unwrap()).unwrap();
+        assert_eq!(
+            field
+                .attr(doc.atoms().get("placeholder").unwrap())
+                .unwrap()
+                .value
+                .as_str(),
+            format!("{} {n}", if french { "Choisir" } else { "Choose" })
+        );
+        doc.update(viewport());
+        let live = doc.current().unwrap().display_list.clone();
+        assert_eq!(live, doc.frame(viewport()).display_list);
+        let before = calls.get();
+        assert_eq!(binds.flush(&mut doc), 0);
+        assert_eq!(calls.get(), before, "idle bindings must not format again");
+    }
+    name.set("a considerably longer translated user name".repeat(8));
+    binds.flush(&mut doc);
+    doc.update(viewport());
+    let live = doc.current().unwrap().display_list.clone();
+    assert_eq!(live, doc.frame(viewport()).display_list);
+}
+
+#[test]
+fn dynamic_keys_attributes_and_list_arguments_are_tracked() {
+    let mut doc = open(
+        r#"<p id="dynamic">{{t_attr(key, attribute, count: number + 1)}}</p>
+        <ul><li data-for="item in items">{{t('row', value: item)}}</li></ul>"#,
+    );
+    let mut binds = Bindings::new();
+    let (key, attr, number, items) = (
+        binds.var("first".to_owned()),
+        binds.var("label".to_owned()),
+        binds.var(2u32),
+        binds.var(vec![1u32, 2]),
+    );
+    let model = Model::new(&binds);
+    model
+        .value("key", &key)
+        .value("attribute", &attr)
+        .value("number", &number)
+        .list("items", &items);
+    model.translate(|r| Some(format!("{}={}", r.fallback(), r.args[0].value)));
+    bind(&model, &mut binds, &mut doc);
+    assert_fresh(&mut doc, "<p>first.label=3</p><ul><li>row=1</li><li>row=2</li></ul>");
+    key.set("second".into());
+    attr.set("title".into());
+    number.set(5);
+    items.set(vec![3, 4, 5]);
+    binds.flush(&mut doc);
+    assert_fresh(
+        &mut doc,
+        "<p>second.title=6</p><ul><li>row=3</li><li>row=4</li><li>row=5</li></ul>",
+    );
+}
+
+#[test]
+fn translation_argument_errors_are_reported_when_binding() {
+    for bad in [
+        "t()",
+        "t('x', count)",
+        "t('x', 1)",
+        "t('x', n: 1, n: 2)",
+        "t('x', '': 1)",
+        "t_attr('x')",
+        "t('x',)",
+    ] {
+        let mut doc = open(&format!("<p>{{{{{bad}}}}}</p>"));
+        let mut binds = Bindings::new();
+        let model = Model::new(&binds);
+        let root = doc.tree().root();
+        assert!(!model.bind(&mut binds, &mut doc, root).errors.is_empty(), "{bad}");
+    }
+    assert_eq!(eval("t('points', count: score > 1 ? 3 : 4)"), "3 points");
+    assert!(expr::parse("t('x', value: missing)").is_ok());
+    let e = expr::parse("t_attr(key, attr, value: missing)").unwrap();
+    let mut names = Vec::new();
+    expr::names(&e, &mut names);
+    assert_eq!(names, [("key", None), ("attr", None), ("missing", None)]);
+}
+
+#[test]
+fn replacing_translator_refreshes_only_translations_and_none_is_missing() {
+    let mut doc = open("<p id='a' data-t='hello'></p><p id='b'>{{value}}</p>");
+    let mut binds = Bindings::new();
+    let value = binds.var("untouched");
+    let model = Model::new(&binds);
+    model.value("value", &value);
+    bind(&model, &mut binds, &mut doc);
+    assert_eq!(content(&doc, "a"), "hello");
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let record = seen.clone();
+    model.translate(move |r| {
+        record.borrow_mut().push(r.key.to_string());
+        Some(String::new())
+    });
+    assert_eq!(binds.flush(&mut doc), 1);
+    assert_eq!(content(&doc, "a"), "");
+    assert_eq!(seen.borrow().as_slice(), ["hello"]);
+    model.translate(|_| None);
+    assert_eq!(binds.flush(&mut doc), 1);
+    assert_eq!(content(&doc, "a"), "hello");
+    assert_eq!(content(&doc, "b"), "untouched");
+}

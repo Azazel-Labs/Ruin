@@ -1,6 +1,8 @@
 //! Binding in markup: see [`Model`].
 
 mod expr;
+mod translation;
+pub use translation::{Translation, TranslationArg};
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -88,6 +90,15 @@ pub trait ToValue: 'static {
     {
         _ = value;
         None
+    }
+}
+
+impl ToValue for Value {
+    fn to_value(&self) -> Value {
+        self.clone()
+    }
+    fn from_value(value: &Value) -> Option<Self> {
+        Some(value.clone())
     }
 }
 
@@ -234,8 +245,10 @@ impl Record for bool {
 ///
 /// Expressions read names and their fields (`score`, `item.name`), numbers, strings in quotes, `true` and
 /// `false`; they have `!` and `-`, `*`, `/`, `%`, `+` (which joins text), `-`, comparisons, `&&`, `||`,
-/// `a ? b : c` and parentheses, and the functions `t(key, ...)` (a translation, with `{0}`, `{1}` filled from the
-/// rest), `fixed(x, digits)` and `round(x)`. A list's name alone is how many records it has.
+/// `a ? b : c` and parentheses, and the functions `t(key, name: value, ...)` (a translation),
+/// `t_attr(key, attribute, name: value, ...)` (a message attribute), `fixed(x, digits)` and `round(x)`.
+/// Translation arguments are named and typed; quoted names can include hyphens. Duplicate names and
+/// positional message arguments are errors. Formatted translations are opaque text. A list's name alone is how many records it has.
 ///
 /// Each binding is an ordinary [`Bindings`] binding: it runs when a value it read changes, and the document's
 /// setters skip what's unchanged, so a frame where nothing changed costs nothing. A list's copies are made and
@@ -255,7 +268,7 @@ struct Shared {
     locale: Var<u64>,
 }
 
-type Translate = dyn Fn(&str, &mut String);
+type Translate = dyn Fn(Translation<'_>) -> Option<String>;
 
 /// Reads a record's field (`None`: the record itself).
 type Field = dyn Fn(Option<&str>) -> Value;
@@ -378,10 +391,11 @@ impl Model {
         self.name(name, Source::List(Rc::new(var.clone())))
     }
 
-    /// Translates text with `translate`, which writes key's text into the string it's given (empty). When it
-    /// writes nothing, the key itself is shown. Markup's translations run again now, and whenever
-    /// [`Model::locale_changed`] says the translations changed.
-    pub fn translate(&self, translate: impl Fn(&str, &mut String) + 'static) -> &Model {
+    /// Formats message requests in the host. `Some(text)` is displayed unchanged, including an empty
+    /// string; `None` displays the request's key (or `key.attribute`). No brace interpolation, HTML parsing
+    /// or direction-mark removal follows the callback. The host owns resources, locale selection, fallback
+    /// between locales and formatting-error reporting. Installing a translator invalidates translations.
+    pub fn translate(&self, translate: impl Fn(Translation<'_>) -> Option<String> + 'static) -> &Model {
         *self.shared.translate.borrow_mut() = Some(Rc::new(translate));
         self.locale_changed();
         self
@@ -389,7 +403,7 @@ impl Model {
 
     /// Runs markup's translations again at the next flush: call it when the language changes.
     pub fn locale_changed(&self) {
-        self.shared.locale.update(|n| *n += 1);
+        self.shared.locale.update(|n| *n = n.wrapping_add(1));
     }
 
     /// Binds `root` and what's in it to the model's values, as their markup says.
@@ -817,7 +831,7 @@ struct Env<'a> {
 
 impl Env<'_> {
     fn eval(&self, e: &Expr) -> Value {
-        expr::eval(e, &|n, f| self.name(n, f), &|k, args| self.translate(k, args))
+        expr::eval(e, &|n, f| self.name(n, f), &|request| self.translate(request))
     }
 
     fn name(&self, name: &str, field: Option<&str>) -> Value {
@@ -838,22 +852,11 @@ impl Env<'_> {
         }
     }
 
-    fn translate(&self, key: &str, args: &[Value]) -> String {
+    fn translate(&self, request: Translation<'_>) -> String {
         self.shared.locale.with(|_| ());
-        let mut text = String::new();
+        // Release the RefCell borrow before invoking app code.
         let translate = self.shared.translate.borrow().clone();
-        if let Some(t) = translate {
-            t(key, &mut text);
-        }
-        if text.is_empty() {
-            text.push_str(key);
-        }
-        if args.is_empty() || !text.contains('{') {
-            return text;
-        }
-        let mut out = String::with_capacity(text.len());
-        expr::fill(&text, args, &mut out);
-        out
+        translate.and_then(|t| t(request)).unwrap_or_else(|| request.fallback())
     }
 }
 
@@ -898,7 +901,11 @@ fn apply(op: &Op, node: NodeId, doc: &mut Document, buf: &mut String, env: &Env<
             doc.set_checked(node, on);
         }
         Op::T(key) => {
-            let text = env.translate(key, &[]);
+            let text = env.translate(Translation {
+                key,
+                attribute: None,
+                args: &[],
+            });
             doc.set_text(node, &text);
         }
     }

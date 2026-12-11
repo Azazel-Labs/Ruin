@@ -1,11 +1,11 @@
 //! The expressions markup binds: names and their fields (`score`, `item.name`), numbers, strings in quotes,
 //! `true` and `false`; `!` and `-`; `*`, `/`, `%`, `+` (which joins strings), `-`; comparisons; `&&` and `||`;
-//! `a ? b : c`; parentheses; and the functions `t(key, ...)` (a translation), `fixed(x, digits)` and
+//! `a ? b : c`; parentheses; and the functions `t(key, name: value, ...)` and `t_attr(key, attribute, ...)` (translations), `fixed(x, digits)` and
 //! `round(x)`.
 
 use std::fmt;
 
-use super::Value;
+use super::{Translation, TranslationArg, Value};
 
 /// A parsed expression.
 #[derive(Clone, Debug, PartialEq)]
@@ -18,6 +18,11 @@ pub(crate) enum Expr {
     Bin(Op, Box<Expr>, Box<Expr>),
     If(Box<Expr>, Box<Expr>, Box<Expr>),
     Call(Func, Vec<Expr>),
+    Translate {
+        key: Box<Expr>,
+        attribute: Option<Box<Expr>>,
+        args: Vec<(String, Expr)>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,7 +44,6 @@ pub(crate) enum Op {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Func {
-    T,
     Fixed,
     Round,
 }
@@ -187,11 +191,13 @@ impl Parser<'_> {
             _ => {}
         }
         if self.eat("(") {
+            if name == "t" || name == "t_attr" {
+                return self.translation(name == "t_attr");
+            }
             let func = match name.as_str() {
-                "t" => Func::T,
                 "fixed" => Func::Fixed,
                 "round" => Func::Round,
-                _ => return Err(self.error(format!("no function `{name}`: there's t, fixed and round"))),
+                _ => return Err(self.error(format!("no function `{name}`: there's t, t_attr, fixed and round"))),
             };
             let mut args = Vec::new();
             if !self.eat(")") {
@@ -206,7 +212,6 @@ impl Parser<'_> {
                 }
             }
             let want = match func {
-                Func::T => 1..=usize::MAX,
                 Func::Fixed => 2..=2,
                 Func::Round => 1..=1,
             };
@@ -217,6 +222,41 @@ impl Parser<'_> {
         }
         let field = if self.eat(".") { Some(self.name()?) } else { None };
         Ok(Expr::Name(name, field))
+    }
+
+    fn translation(&mut self, has_attribute: bool) -> Result<Expr, ParseError> {
+        let key = Box::new(self.ternary()?);
+        let attribute = if has_attribute {
+            if !self.eat(",") {
+                return Err(self.error("`,` followed by a message attribute".into()));
+            }
+            Some(Box::new(self.ternary()?))
+        } else {
+            None
+        };
+        let mut args: Vec<(String, Expr)> = Vec::new();
+        while !self.eat(")") {
+            if !self.eat(",") {
+                return Err(self.error("`,` or `)` in translation arguments".into()));
+            }
+            self.space();
+            let label = if self.src[self.pos..].starts_with(['\'', '"']) {
+                match self.primary()? {
+                    Expr::Lit(Value::Str(s)) if !s.is_empty() => s.to_string(),
+                    _ => return Err(self.error("a nonempty argument name".into())),
+                }
+            } else {
+                self.name()?
+            };
+            if !self.eat(":") {
+                return Err(self.error("named translation arguments use `name: expression`".into()));
+            }
+            if args.iter().any(|(name, _)| name == &label) {
+                return Err(self.error(format!("duplicate translation argument `{label}`")));
+            }
+            args.push((label, self.ternary()?));
+        }
+        Ok(Expr::Translate { key, attribute, args })
     }
 
     fn name(&mut self) -> Result<String, ParseError> {
@@ -250,6 +290,13 @@ pub(crate) fn names<'a>(e: &'a Expr, out: &mut Vec<(&'a str, Option<&'a str>)>) 
             names(c, out);
         }
         Expr::Call(_, args) => args.iter().for_each(|a| names(a, out)),
+        Expr::Translate { key, attribute, args } => {
+            names(key, out);
+            if let Some(attribute) = attribute {
+                names(attribute, out);
+            }
+            args.iter().for_each(|(_, a)| names(a, out));
+        }
     }
 }
 
@@ -257,7 +304,7 @@ pub(crate) fn names<'a>(e: &'a Expr, out: &mut Vec<(&'a str, Option<&'a str>)>) 
 pub(crate) fn eval(
     e: &Expr,
     name: &dyn Fn(&str, Option<&str>) -> Value,
-    translate: &dyn Fn(&str, &[Value]) -> String,
+    translate: &dyn Fn(Translation<'_>) -> String,
 ) -> Value {
     let ev = |e: &Expr| eval(e, name, translate);
     match e {
@@ -309,10 +356,21 @@ pub(crate) fn eval(
                 ev(n)
             }
         }
-        Expr::Call(Func::T, args) => {
-            let key = ev(&args[0]).to_string();
-            let rest: Vec<Value> = args[1..].iter().map(ev).collect();
-            Value::Str(translate(&key, &rest).into())
+        Expr::Translate { key, attribute, args } => {
+            let key = ev(key).to_string();
+            let attribute = attribute.as_ref().map(|a| ev(a).to_string());
+            let args: Vec<_> = args
+                .iter()
+                .map(|(name, value)| TranslationArg { name, value: ev(value) })
+                .collect();
+            Value::Str(
+                translate(Translation {
+                    key: &key,
+                    attribute: attribute.as_deref(),
+                    args: &args,
+                })
+                .into(),
+            )
         }
         Expr::Call(Func::Fixed, args) => {
             let digits = ev(&args[1]).num().clamp(0.0, 20.0) as usize;
@@ -320,28 +378,4 @@ pub(crate) fn eval(
         }
         Expr::Call(Func::Round, args) => Value::Num(ev(&args[0]).num().round()),
     }
-}
-
-/// Fills `{0}`, `{1}` and on in `text` with `args`.
-pub(crate) fn fill(text: &str, args: &[Value], out: &mut String) {
-    let mut rest = text;
-    while let Some(open) = rest.find('{') {
-        out.push_str(&rest[..open]);
-        let after = &rest[open + 1..];
-        let close = after.find('}');
-        match close.and_then(|c| after[..c].parse::<usize>().ok().map(|i| (c, i))) {
-            Some((c, i)) => {
-                if let Some(a) = args.get(i) {
-                    use std::fmt::Write as _;
-                    _ = write!(out, "{a}");
-                }
-                rest = &after[c + 1..];
-            }
-            None => {
-                out.push('{');
-                rest = after;
-            }
-        }
-    }
-    out.push_str(rest);
 }
