@@ -8,7 +8,7 @@ use std::borrow::Cow;
 
 use crate::atom::{Atom, Atoms};
 use crate::diag::{Diagnostic, SourceId, Span, suggest};
-use crate::tree::{Attr, Element, NodeId, NodeKind, Tree};
+use crate::tree::{Attr, Element, Namespace, NodeId, NodeKind, Tree};
 use sprig_hash::SmallString;
 
 /// Whether Sprig does what a name means yet.
@@ -554,8 +554,15 @@ pub fn element_spec(name: &str) -> Option<&'static ElementSpec> {
 
 /// Parses a page into a tree under a [`NodeKind::Document`] root.
 pub fn parse(source: SourceId, text: &str, atoms: &mut Atoms) -> Markup {
+    parse_in(source, text, atoms, Namespace::Html)
+}
+
+/// Parses a fragment using the parent's child namespace. Element/attribute names retain Sprig's lowercase
+/// convention; this does not enable XML syntax or CSS namespace selectors.
+pub fn parse_in(source: SourceId, text: &str, atoms: &mut Atoms, context: Namespace) -> Markup {
     let mut p = Parser {
         src: source,
+        context,
         text,
         bytes: text.as_bytes(),
         pos: 0,
@@ -588,6 +595,7 @@ struct Open<'a> {
 }
 
 struct Parser<'a> {
+    context: Namespace,
     src: SourceId,
     text: &'a str,
     bytes: &'a [u8],
@@ -932,8 +940,14 @@ impl<'a> Parser<'a> {
         if name == "link" {
             self.link(&element, span);
         }
-        let node = self.tree.create(NodeKind::Element(element), span);
         let parent = self.parent();
+        let context = if self.stack.is_empty() {
+            self.context
+        } else {
+            Namespace::children_of(self.tree.element(parent), self.atoms)
+        };
+        element.namespace = context.element(&name);
+        let node = self.tree.create(NodeKind::Element(element), span);
         self.tree.append(parent, node);
 
         if VOID.contains(&&*name) || self_closing {
@@ -1372,5 +1386,41 @@ mod tests {
         let (m, _) = parse_str(r#"<div dir="ltr"><p dir="rtl">123!</p><p dir="auto">text</p></div>"#);
         assert_eq!(codes(&m), ["planned-attribute-value"]);
         assert!(m.diagnostics[0].message.contains("automatic paragraph direction"));
+    }
+
+    #[test]
+    fn svg_identity_and_html_integration_points_are_kept_on_elements() {
+        let (m, atoms) =
+            parse_str("<div><svg><g/><title><span>x</span></title><desc><b>y</b></desc></svg><span>z</span></div>");
+        let namespaces: Vec<_> = m
+            .tree
+            .descendants(m.tree.root())
+            .filter_map(|n| {
+                let e = m.tree.element(n)?;
+                Some((atoms.name(e.tag), e.namespace))
+            })
+            .collect();
+        use Namespace::{Html, Svg};
+        assert_eq!(
+            namespaces,
+            [
+                ("div", Html),
+                ("svg", Svg),
+                ("g", Svg),
+                ("title", Svg),
+                ("span", Html),
+                ("desc", Svg),
+                ("b", Html),
+                ("span", Html)
+            ]
+        );
+        let mut atoms = Atoms::default();
+        let fragment = parse_in(SourceId(0), "<g><circle/></g>", &mut atoms, Svg);
+        assert!(
+            fragment
+                .tree
+                .descendants(fragment.tree.root())
+                .all(|n| fragment.tree.element(n).is_none_or(|e| e.namespace == Svg))
+        );
     }
 }

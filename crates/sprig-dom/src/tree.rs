@@ -6,7 +6,7 @@
 
 use std::num::NonZeroU32;
 
-use crate::atom::Atom;
+use crate::atom::{Atom, Atoms};
 use crate::diag::Span;
 use sprig_hash::{FastMap, Few, Packed, SmallString};
 
@@ -164,9 +164,36 @@ pub struct Attr {
 /// element (as a widget library does) cost no allocation.
 pub type Classes = Packed<Atom, 6>;
 
+/// The namespaces supported by Sprig's HTML-shaped markup. Identity belongs to the element: moving or
+/// cloning it does not reinterpret it in its new parent's namespace. This is not XML namespace processing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Namespace {
+    #[default]
+    Html,
+    Svg,
+}
+
+impl Namespace {
+    /// Namespace used to parse children of this element, including SVG's HTML integration points.
+    pub fn children_of(parent: Option<&Element>, atoms: &Atoms) -> Self {
+        match parent {
+            Some(e) if e.namespace == Self::Svg && !matches!(atoms.name(e.tag), "foreignobject" | "desc" | "title") => {
+                Self::Svg
+            }
+            _ => Self::Html,
+        }
+    }
+
+    /// Namespace of a newly parsed element in this context. Names are already ASCII lowercase.
+    pub fn element(self, tag: &str) -> Self {
+        if tag == "svg" { Self::Svg } else { self }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Element {
     pub tag: Atom,
+    pub namespace: Namespace,
     pub id: Option<Atom>,
     pub classes: Classes,
     /// Every attribute, `id` and `class` included, in source order; one is kept in place.
@@ -177,6 +204,7 @@ impl Element {
     pub fn new(tag: Atom) -> Element {
         Element {
             tag,
+            namespace: Namespace::Html,
             id: None,
             classes: Packed::Empty,
             attrs: Few::Empty,

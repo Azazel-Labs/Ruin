@@ -105,7 +105,8 @@ impl Document {
         html: &str,
     ) -> Result<Vec<NodeId>, EditError> {
         self.check_place(parent, before)?;
-        let made = self.parse_fragment(html, "inserted html");
+        let context = sprig_dom::Namespace::children_of(self.tree.element(parent), &self.atoms);
+        let made = self.parse_fragment(html, "inserted html", context);
         for &copy in &made {
             match before {
                 Some(b) => self.tree.insert_before(b, copy),
@@ -133,7 +134,10 @@ impl Document {
         attrs: &[(&str, &str)],
     ) -> Result<NodeId, EditError> {
         self.check_place(parent, before)?;
+        let context = sprig_dom::Namespace::children_of(self.tree.element(parent), &self.atoms);
         let node = self.build_element(tag, attrs);
+        let e = self.tree.element_mut(node).expect("new element");
+        e.namespace = context.element(self.atoms.name(e.tag));
         self.place(parent, before, node);
         self.find_fields(node, false);
         self.added(parent, node, false);
@@ -184,7 +188,7 @@ impl Document {
     /// Refused with [`EditError::NotOneElement`] unless `html` makes exactly one element (whitespace around it
     /// is dropped).
     pub fn template(&mut self, html: &str) -> Result<Template, EditError> {
-        let made = self.parse_fragment(html, "template");
+        let made = self.parse_fragment(html, "template", sprig_dom::Namespace::Html);
         let mut element = None;
         let mut others = false;
         for &n in &made {
@@ -238,10 +242,10 @@ impl Document {
 
     /// Parses `html` into nodes of the tree that are in no parent yet, and returns its top-level ones in order.
     /// What's wrong in it is reported under `name`.
-    fn parse_fragment(&mut self, html: &str, name: &str) -> Vec<NodeId> {
+    fn parse_fragment(&mut self, html: &str, name: &str, context: sprig_dom::Namespace) -> Vec<NodeId> {
         // Parsed into a tree of its own, then copied in: its spans are in its own text, which is kept only when
         // there's something to report in it.
-        let markup = sprig_dom::markup::parse(self.page, html, &mut self.atoms);
+        let markup = sprig_dom::markup::parse_in(self.page, html, &mut self.atoms, context);
         let type_name = self.atoms.intern("type");
         let input = self.atoms.get("input");
         let mut found: Vec<Diagnostic> = markup.diagnostics;
