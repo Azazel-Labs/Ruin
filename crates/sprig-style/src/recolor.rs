@@ -77,6 +77,8 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         border_image,
         transitions,
         animations,
+        animation_origin,
+        important,
         color: _,
         color_set: _,
         font_family,
@@ -180,6 +182,8 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *border_image == b.border_image
         && *transitions == b.transitions
         && *animations == b.animations
+        && *animation_origin == b.animation_origin
+        && *important == b.important
         && *font_family == b.font_family
         && *font_size == b.font_size
         && *font_weight == b.font_weight

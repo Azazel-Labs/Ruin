@@ -202,7 +202,7 @@ pub enum Decl {
     },
 }
 
-/// A CSS-wide defaulting keyword. Sprig treats `revert` as `unset`.
+/// A CSS-wide defaulting keyword. The cascade resolves `revert` before computing values.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CssWide {
     Inherit,

@@ -16,6 +16,7 @@ pub(crate) struct Cascader<'a> {
     /// [`PRESENTATION`]); `presentation`, the presentation attributes in this document, with their property names;
     /// `matched`, the rules an element matches as (sheet, rule), in cascade order.
     pub(crate) scratch: Scratch,
+    animation_reverts: bool,
 }
 
 impl<'a> Cascader<'a> {
@@ -42,7 +43,14 @@ impl<'a> Cascader<'a> {
             scratch.vars.clear();
             scratch.customs.clear();
         }
+        let animation_reverts = sheets
+            .iter()
+            .flat_map(|s| &s.keyframes)
+            .flat_map(|k| &k.frames)
+            .flat_map(|f| f.declarations.iter())
+            .any(|d| matches!(d.decl, Decl::Wide(_, props::CssWide::Revert) | Decl::Pending { .. }));
         Cascader {
+            animation_reverts,
             tree,
             sheets,
             index,
@@ -470,24 +478,35 @@ impl<'a> Cascader<'a> {
                     sheet.rules[(r & RULE_BITS) as usize]
                         .declarations
                         .iter()
-                        .map(move |d| (sheet.source, d, true))
+                        .map(move |d| (sheet.source, d, true, sheet.origin))
                 })
         };
-        let decls = || decls_of(0).chain(inline_decls.iter().map(|d| (source, d, false)));
-        let mut style = ComputedStyle::inherit(parent_style);
-        // An svg element's presentation attributes come before every author rule, as if they were the first.
+        // SVG presentation attributes are author declarations with lower precedence than author rules.
+        // Keep their origin through rollback; applying them directly would make `revert` unable to remove them.
+        let mut presentation_decls = Vec::new();
         if let Some(element) = element.filter(|_| svg) {
             for a in &element.attrs {
                 if let Some(&(_, name)) = presentation.iter().find(|(n, _)| *n == a.name)
                     && let Ok(decls) = props::parse_presentation(name, &tokenize(&a.value))
                 {
-                    for d in &decls {
-                        props::apply(&mut style, d, parent_style, style_root, self.viewport);
-                    }
+                    presentation_decls.extend(decls.into_iter().map(|decl| Declaration {
+                        decl,
+                        span: a.value_span,
+                        important: false,
+                    }));
                 }
             }
         }
+        let decls = || {
+            decls_of(0)
+                .filter(|d| d.3 < Origin::Author)
+                .chain(presentation_decls.iter().map(|d| (source, d, false, Origin::Author)))
+                .chain(decls_of(0).filter(|d| d.3 == Origin::Author))
+                .chain(inline_decls.iter().map(|d| (source, d, false, Origin::Author)))
+        };
+        let mut style = ComputedStyle::inherit(parent_style);
         let mut work = Work {
+            animation_reverts: self.animation_reverts,
             vars,
             resolved,
             customs,
@@ -515,30 +534,6 @@ impl<'a> Cascader<'a> {
                 );
                 pseudo.finish_decorations();
                 pseudo.finish_overflow();
-                // Their styles are made with the element's, so nothing runs their transitions or animations yet.
-                if pseudo.transitions.is_some() || pseudo.animations.is_some() {
-                    let moving = decls_of(kind).rfind(|(_, d, _)| {
-                        matches!(
-                            d.decl,
-                            Decl::TransitionProperty(_) | Decl::TransitionDuration(_) | Decl::AnimationName(_)
-                        )
-                    });
-                    if let Some((src, d, _)) = moving {
-                        work.ctx.report(
-                            Diagnostic::warning(
-                                "unsupported-value",
-                                src,
-                                d.span,
-                                "`::before` and `::after` don't transition or animate yet",
-                            )
-                            .with_help(
-                                "transition or animate a real element, such as a `span` in place of the pseudo-element",
-                            ),
-                        );
-                    }
-                    pseudo.transitions = None;
-                    pseudo.animations = None;
-                }
                 (matches!(pseudo.content, Content::Parts(_)) && pseudo.display != Display::None).then_some(pseudo)
             };
             let before = generate(PseudoElement::Before as u32);
@@ -550,8 +545,8 @@ impl<'a> Cascader<'a> {
         // Svg text doesn't draw decoration lines: one an svg element declares is reported.
         let none = DecorationLines::default();
         if in_svg && style.text_decoration_line != none {
-            let declared = decls().rfind(|(_, d, _)| matches!(d.decl, Decl::TextDecorationLine(l) if l != none));
-            if let Some((src, d, _)) = declared {
+            let declared = decls().rfind(|(_, d, _, _)| matches!(d.decl, Decl::TextDecorationLine(l) if l != none));
+            if let Some((src, d, _, _)) = declared {
                 ctx.report(
                     Diagnostic::warning(
                         "unsupported-value",
@@ -565,8 +560,8 @@ impl<'a> Cascader<'a> {
         }
         // Nor shadows.
         if in_svg && !style.text_shadow.is_empty() {
-            let declared = decls().rfind(|(_, d, _)| matches!(&d.decl, Decl::TextShadow(s) if !s.is_empty()));
-            if let Some((src, d, _)) = declared {
+            let declared = decls().rfind(|(_, d, _, _)| matches!(&d.decl, Decl::TextShadow(s) if !s.is_empty()));
+            if let Some((src, d, _, _)) = declared {
                 ctx.report(
                     Diagnostic::warning("unsupported-value", src, d.span, "svg text doesn't draw text shadows")
                         .with_help("draw the shadow as a copy of the text, or shadow html text instead"),
@@ -575,8 +570,8 @@ impl<'a> Cascader<'a> {
         }
         // A float inside an inline element is laid out with the inline's text, not floated.
         if parent_style.display == Display::Inline && style.float != Float::None {
-            let declared = decls().rfind(|(_, d, _)| matches!(d.decl, Decl::Float(f) if f != Float::None));
-            if let Some((src, d, _)) = declared {
+            let declared = decls().rfind(|(_, d, _, _)| matches!(d.decl, Decl::Float(f) if f != Float::None));
+            if let Some((src, d, _, _)) = declared {
                 ctx.report(
                     Diagnostic::warning(
                         "unsupported-value",
@@ -636,16 +631,17 @@ pub(crate) type VarKey = (usize, usize, usize);
 pub(crate) struct Resolved {
     pub(crate) _value: Arc<str>,
     pub(crate) _custom: CustomProperties,
-    pub(crate) decls: Option<Vec<Decl>>,
+    pub(crate) decls: Vec<Decl>,
 }
 
 /// What cascading reuses from element to element.
 pub(crate) struct Work<'a, 'c> {
+    pub(crate) animation_reverts: bool,
     /// `var()` declarations resolved so far, by the declaration's and the custom properties' addresses:
     /// elements that inherit the same custom properties share the work of substituting and parsing.
     pub(crate) vars: &'a mut FastMap<VarKey, Resolved>,
     /// The element's declarations with `var()`s substituted, in cascade order.
-    pub(crate) resolved: &'a mut Vec<Decl>,
+    pub(crate) resolved: &'a mut Vec<rollback::ScopedDecl>,
     /// See [`Scratch`].
     pub(crate) customs: &'a mut FastSet<CustomProperties>,
     /// The element's custom properties, as they're cascaded.

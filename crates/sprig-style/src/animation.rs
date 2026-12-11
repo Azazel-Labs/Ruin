@@ -2,6 +2,9 @@
 //! running animation is a [`crate::transition::Track`] the renderers evaluate at the frame's time, so it plays
 //! without style, layout or paint running again.
 
+mod important;
+pub use important::Important;
+
 use std::sync::Arc;
 
 use crate::computed::ComputedStyle;
@@ -336,15 +339,12 @@ fn frames<V: Clone>(
     let own = value(style)?;
     let mut stops: Vec<(f32, V, Easing)> = Vec::new();
     for frame in &keyframes.frames {
-        let mut set = frame
+        let set = frame
             .declarations
             .iter()
-            .filter(|d| Animatable::of_decl(&d.decl) == Some(property))
-            .peekable();
-        if set.peek().is_none() {
-            continue;
-        }
+            .filter(|d| !d.important && Animatable::of_decl(&d.decl) == Some(property));
         let mut s = style.clone();
+        let mut applied = false;
         for d in set {
             match &d.decl {
                 Decl::Pending { name, value } => {
@@ -355,13 +355,22 @@ fn frames<V: Clone>(
                         continue;
                     };
                     for d in &decls {
-                        props::apply(&mut s, d, parent, root, viewport);
+                        if !style.important.blocks(d) {
+                            apply_frame_decl(&mut s, d, style, parent, root, viewport);
+                            applied = true;
+                        }
                     }
                 }
-                d => props::apply(&mut s, d, parent, root, viewport),
+                d if !style.important.blocks(d) => {
+                    apply_frame_decl(&mut s, d, style, parent, root, viewport);
+                    applied = true;
+                }
+                _ => {}
             }
         }
-        stops.push((frame.offset, value(&s)?, frame.easing.unwrap_or(easing)));
+        if applied {
+            stops.push((frame.offset, value(&s)?, frame.easing.unwrap_or(easing)));
+        }
     }
     if stops.is_empty() {
         return None;
@@ -384,6 +393,28 @@ fn frames<V: Clone>(
         stops.push(last);
     }
     Some(stops)
+}
+
+/// Keyframes share the author origin for rollback, so revert exposes the lower-origin
+/// declaration, not the underlying author value or an earlier declaration in this keyframe.
+fn apply_frame_decl(
+    s: &mut ComputedStyle,
+    d: &Decl,
+    base: &ComputedStyle,
+    parent: &ComputedStyle,
+    root: Root,
+    viewport: (f32, f32),
+) {
+    if let Decl::Wide(name, props::CssWide::Revert) = d {
+        props::apply(s, &Decl::Wide(name, props::CssWide::Unset), parent, root, viewport);
+        for lower in base.animation_origin.iter().flat_map(|list| list.iter()) {
+            if lower.longhand_name() == d.longhand_name() {
+                props::apply(s, lower, parent, root, viewport);
+            }
+        }
+    } else {
+        props::apply(s, d, parent, root, viewport);
+    }
 }
 
 /// The properties a `@keyframes` rule sets, each once.

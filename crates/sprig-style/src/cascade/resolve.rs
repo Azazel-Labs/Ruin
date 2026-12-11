@@ -1,10 +1,11 @@
 //! Cascading declarations into a computed style, and substituting var().
 
+use super::rollback::{ScopedDecl, prioritize, rollback};
 use super::*;
 
 /// Cascades the matched declarations (each with its source, and whether it lives in a style sheet: inline
 /// declarations don't outlive the element, so their `var()`s aren't kept) into `style`.
-pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool)>>(
+pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, Origin)>>(
     style: &mut ComputedStyle,
     parent: &ComputedStyle,
     matched: impl Fn() -> I,
@@ -14,11 +15,34 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
 ) {
     let ctx = &mut *work.ctx;
     // Custom properties first: everything after may refer to them.
-    if matched().any(|(_, d, _)| matches!(d.decl, Decl::Custom(..) | Decl::CustomWide(..))) {
+    if matched().any(|(_, d, _, _)| matches!(d.decl, Decl::Custom(..) | Decl::CustomWide(..))) {
         let custom = &mut *work.custom;
         custom.clear();
-        custom.extend(style.custom.iter().cloned());
-        for (_, d, _) in matched() {
+        // Inherited custom properties are computed on the parent. A child's --base must not
+        // change a parent's --size:var(--base), including when --size is reverted here.
+        for (name, value) in style.custom.iter() {
+            if value.as_bytes().windows(4).any(|s| s.eq_ignore_ascii_case(b"var(")) {
+                if let Some(value) = substitute(value, parent, 0) {
+                    custom.push((name.clone(), value.into()));
+                }
+            } else {
+                custom.push((name.clone(), value.clone()));
+            }
+        }
+        let declarations = &mut *work.resolved;
+        declarations.clear();
+        declarations.extend(
+            matched()
+                .filter(|(_, d, _, _)| matches!(d.decl, Decl::Custom(..) | Decl::CustomWide(..)))
+                .map(|(_, d, _, origin)| ScopedDecl {
+                    decl: d.decl.clone(),
+                    origin,
+                    important: d.important,
+                }),
+        );
+        prioritize(declarations);
+        rollback(declarations);
+        for d in declarations.iter() {
             match &d.decl {
                 Decl::Custom(name, value) => {
                     custom.retain(|(n, _)| n != name);
@@ -53,7 +77,7 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
     // Substitute `var()`s, keeping cascade order.
     let resolved = &mut *work.resolved;
     resolved.clear();
-    for (src, d, kept) in matched() {
+    for (src, d, kept, origin) in matched() {
         match &d.decl {
             Decl::Pending { name, value } => {
                 let key = (
@@ -62,11 +86,19 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
                     Arc::as_ptr(&style.custom).cast::<()>() as usize,
                 );
                 if kept && let Some(r) = work.vars.get(&key) {
-                    resolved.extend(r.decls.iter().flatten().cloned());
+                    resolved.extend(r.decls.iter().cloned().map(|decl| ScopedDecl {
+                        decl,
+                        origin,
+                        important: d.important,
+                    }));
                     continue;
                 }
                 let decls = resolve_var(name, value, style, src, d, ctx);
-                resolved.extend(decls.iter().flatten().cloned());
+                resolved.extend(decls.iter().cloned().map(|decl| ScopedDecl {
+                    decl,
+                    origin,
+                    important: d.important,
+                }));
                 if kept {
                     work.vars.insert(
                         key,
@@ -79,22 +111,53 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
                 }
             }
             Decl::Custom(..) | Decl::CustomWide(..) => {}
-            other => resolved.push(other.clone()),
+            other => resolved.push(ScopedDecl {
+                decl: other.clone(),
+                origin,
+                important: d.important,
+            }),
         }
     }
-    // Font size next: other lengths' `em` and `line-height` depend on it.
-    if resolved.iter().any(props::uses_viewport) {
+    prioritize(resolved);
+    // Important declarations outrank animations even when an important revert exposes a normal
+    // lower-origin value. Transitions still outrank importance and do not consult this mask.
+    style.important = crate::animation::Important::default();
+    for d in resolved.iter().filter(|d| d.important) {
+        style.important.mark(&d.decl);
+    }
+    // Keyframes belong to the author origin for revert. Keep only the declarations they
+    // can expose, and only when an animation name might survive the cascade.
+    let mut animation_origin = if work.animation_reverts
+        && resolved
+            .iter()
+            .any(|d| matches!(d.decl, Decl::AnimationName(_) | Decl::Wide("animation-name", _)))
+    {
+        resolved.iter().filter(|d| d.origin < Origin::Author).cloned().collect()
+    } else {
+        Vec::new()
+    };
+    rollback(&mut animation_origin);
+    rollback(resolved);
+    // Font size next: other lengths' em and line-height depend on the winning value.
+    if resolved
+        .iter()
+        .chain(&animation_origin)
+        .any(|d| props::uses_viewport(&d.decl))
+    {
         ctx.viewport_dependent = true;
     }
-    for d in resolved.iter().filter(|d| props::is_early(d)) {
-        props::apply(style, d, parent, root, viewport);
+    for d in resolved.iter().filter(|d| props::is_early(&d.decl)) {
+        props::apply(style, &d.decl, parent, root, viewport);
     }
-    for d in resolved.iter().filter(|d| !props::is_early(d)) {
-        props::apply(style, d, parent, root, viewport);
+    for d in resolved.iter().filter(|d| !props::is_early(&d.decl)) {
+        props::apply(style, &d.decl, parent, root, viewport);
     }
+    style.animation_origin = (style.animations.is_some() && !animation_origin.is_empty())
+        .then(|| animation_origin.into_iter().map(|d| d.decl).collect());
 }
 
-/// A declaration using `var()`, substituted and parsed; `None` (reported) if it can't be.
+/// A declaration using `var()`, substituted and parsed. Invalid computed values are reported
+/// and become `unset`; they must not reveal a losing declaration.
 pub(crate) fn resolve_var(
     name: &'static str,
     value: &str,
@@ -102,15 +165,15 @@ pub(crate) fn resolve_var(
     src: SourceId,
     d: &Declaration,
     ctx: &mut Ctx<'_>,
-) -> Option<Vec<Decl>> {
+) -> Vec<Decl> {
     match substitute(value, style, 0) {
         Some(text) => {
             let toks = tokenize(&text);
             match props::parse(name, &toks) {
-                Ok(decls) => Some(decls),
+                Ok(decls) => decls,
                 Err(e) => {
                     ctx.report(decl_error(name, &text, e, src, d.span, d.span));
-                    None
+                    props::parse(name, &tokenize("unset")).expect("a recognized property")
                 }
             }
         }
@@ -126,7 +189,7 @@ pub(crate) fn resolve_var(
                     "define it on this element or an ancestor (`:root { --name: value }`), or give var() a fallback",
                 ),
             );
-            None
+            props::parse(name, &tokenize("unset")).expect("a recognized property")
         }
     }
 }

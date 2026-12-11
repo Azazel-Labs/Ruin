@@ -13,6 +13,7 @@ use crate::token::{Tok, Token, lowercase, reuse_tokens, spare_tokens, tokenize, 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Origin {
     UserAgent,
+    User,
     Author,
 }
 
@@ -21,6 +22,8 @@ pub enum Origin {
 pub struct Declaration {
     pub decl: Decl,
     pub span: Span,
+    /// The declaration has the CSS !important annotation (not part of its value).
+    pub important: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -258,7 +261,20 @@ fn parse_keyframes(
         }
         let mut easing = None;
         let mut kept = Vec::with_capacity(decls.len());
+        let mut ignored = None;
         for d in decls {
+            if d.important {
+                if ignored != Some(d.span) {
+                    diags.push(Diagnostic::warning(
+                        "important-keyframe",
+                        source,
+                        d.span,
+                        "an !important declaration is invalid in a keyframe and is ignored",
+                    ));
+                    ignored = Some(d.span);
+                }
+                continue;
+            }
             match &d.decl {
                 Decl::AnimationTimingFunction(e) => easing = e.first().copied(),
                 decl if crate::transition::Animatable::of_decl(decl).is_some() => kept.push(d),
@@ -454,29 +470,23 @@ fn declaration(
     while value.first().is_some_and(|t| t.tok == Tok::Whitespace) {
         value = &value[1..];
     }
-    // `!important` is read and ignored, with a warning.
-    let n = value.len();
-    if n >= 2
-        && value[n - 2].tok == Tok::Delim('!')
-        && matches!(value[n - 1].tok, Tok::Ident(s) if s.eq_ignore_ascii_case("important"))
+    // Priority is the last two non-whitespace tokens; comments tokenize as whitespace.
+    let important = if matches!(value.last().map(|t| t.tok), Some(Tok::Ident(s)) if s.eq_ignore_ascii_case("important"))
     {
-        diags.push(
-            Diagnostic::warning(
-                "unsupported-important",
-                source,
-                at(Span {
-                    start: value[n - 2].span.start,
-                    end: value[n - 1].span.end,
-                }),
-                "`!important` isn't supported and is ignored",
-            )
-            .with_help("raise the selector's specificity instead"),
-        );
-        value = &value[..n - 2];
+        value[..value.len() - 1]
+            .iter()
+            .rposition(|t| t.tok != Tok::Whitespace)
+            .filter(|&i| value[i].tok == Tok::Delim('!'))
+    } else {
+        None
+    };
+    if let Some(at) = important {
+        value = &value[..at];
         while value.last().is_some_and(|t| t.tok == Tok::Whitespace) {
             value = &value[..value.len() - 1];
         }
     }
+    let important = important.is_some();
     let raw_value = match (value.first(), value.last()) {
         (Some(a), Some(b)) => &text[a.span.start as usize..b.span.end as usize],
         _ => "",
@@ -488,6 +498,7 @@ fn declaration(
                 None => Decl::Custom(Arc::from(raw_name), Arc::from(raw_value.trim())),
             },
             span: at(decl_span),
+            important,
         });
         return;
     }
@@ -541,6 +552,7 @@ fn declaration(
         Ok(()) => out.extend(decls.drain(..).map(|decl| Declaration {
             decl,
             span: at(decl_span),
+            important,
         })),
         Err(e) => {
             let value_span = Span {
@@ -642,7 +654,6 @@ mod tests {
                 "unknown-property",
                 "invalid-value",
                 "unsupported-property",
-                "unsupported-important",
                 "unsupported-selector"
             ]
         );

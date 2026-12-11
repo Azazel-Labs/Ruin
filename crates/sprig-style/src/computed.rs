@@ -774,6 +774,11 @@ pub struct ComputedStyle {
     pub transitions: Option<Arc<crate::transition::Transitions>>,
     /// `animation-*`; `None` while they're all initial (nothing plays).
     pub animations: Option<Arc<crate::animation::Animations>>,
+    /// Lower-origin declarations for animation keyframes that use `revert`. Kept only on animated styles;
+    /// computed lengths must still use this element's final font and viewport, so these remain declarations.
+    pub animation_origin: Option<Arc<[crate::props::Decl]>>,
+    /// Important longhands that animations cannot override. Not inherited; transitions still run.
+    pub important: crate::animation::Important,
     // Text (inherited).
     pub color: Color,
     /// Whether the element's own declarations set `color` to a color, rather than it being inherited: a
@@ -924,6 +929,8 @@ impl ComputedStyle {
             border_image: None,
             transitions: None,
             animations: None,
+            animation_origin: None,
+            important: crate::animation::Important::default(),
             color: Color::BLACK,
             color_set: false,
             font_family: Arc::from([Arc::from("sans-serif")]),

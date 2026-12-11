@@ -1,6 +1,7 @@
 //! The cascade: which declarations apply to each element, in which order, and the computed styles they make.
 mod cascader;
 mod resolve;
+mod rollback;
 
 use cascader::*;
 pub(crate) use resolve::*;
@@ -70,7 +71,8 @@ impl RuleIndex {
         for (si, sheet) in sheets.iter().enumerate() {
             let origin = match sheet.origin {
                 Origin::UserAgent => 0,
-                Origin::Author => 1,
+                Origin::User => 1,
+                Origin::Author => 2,
             };
             for (ri, rule) in sheet.rules.iter().enumerate() {
                 order += 1;
@@ -184,7 +186,7 @@ struct Scratch {
     /// The different sets of matched rules elements have had, each once, and the index of each.
     matched_sets: Vec<Box<[(u32, u32)]>>,
     matched_ids: FastMap<Box<[(u32, u32)]>, u32>,
-    resolved: Vec<Decl>,
+    resolved: Vec<rollback::ScopedDecl>,
     /// An element's inline declarations, and the lists parsing them reuses.
     inline: Vec<Declaration>,
     inline_scratch: InlineScratch,

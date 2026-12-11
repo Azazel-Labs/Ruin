@@ -21,6 +21,7 @@ mod filter_animation;
 mod flow;
 mod generated;
 mod geometry;
+mod important;
 mod line_height;
 mod logical;
 mod media;

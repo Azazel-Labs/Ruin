@@ -388,7 +388,7 @@ impl Document {
         for link in std::mem::take(&mut self.pending_links) {
             match read(&link.href) {
                 Ok((name, css)) => {
-                    self.put_stylesheet(&name, &css, Some(1 + link.after_blocks + loaded));
+                    self.put_stylesheet(&name, &css, Some(1 + link.after_blocks + loaded), Origin::Author);
                     loaded += 1;
                 }
                 Err(e) => self.parse_diagnostics.push(Diagnostic::error(
@@ -404,14 +404,21 @@ impl Document {
     /// Adds an author style sheet, or replaces the one already added under `name`: the way to live-update
     /// styles.
     pub fn set_stylesheet(&mut self, name: &str, css: &str) {
-        self.put_stylesheet(name, css, None);
+        self.set_stylesheet_with_origin(name, css, Origin::Author);
+    }
+
+    /// Adds or replaces a named sheet with an explicit cascade origin. Normal author rules beat
+    /// user rules, which beat user-agent rules; important declarations reverse that order.
+    /// Replacing a sheet may change its origin. Linked and markup sheets remain author-origin.
+    pub fn set_stylesheet_with_origin(&mut self, name: &str, css: &str, origin: Origin) {
+        self.put_stylesheet(name, css, None, origin);
     }
 
     /// As [`Document::set_stylesheet`], a new sheet going at `at` among the sheets (the end without one).
-    fn put_stylesheet(&mut self, name: &str, css: &str, at: Option<usize>) {
+    fn put_stylesheet(&mut self, name: &str, css: &str, at: Option<usize>, origin: Origin) {
         let source = self.sources.add(name, css);
         let mut diagnostics = Vec::new();
-        let sheet = parse_sheet(css, source, 0, Origin::Author, &mut self.atoms, &mut diagnostics);
+        let sheet = parse_sheet(css, source, 0, origin, &mut self.atoms, &mut diagnostics);
         let info = SheetInfo {
             name: name.into(),
             diagnostics,
@@ -430,7 +437,7 @@ impl Document {
         self.index = None;
     }
 
-    /// Whether an author style sheet was added under `name`, by [`Document::set_stylesheet`] or a `link`.
+    /// Whether a style sheet was added under `name`, through a stylesheet setter or a `link`.
     pub fn has_stylesheet(&self, name: &str) -> bool {
         self.sheet_info.iter().any(|s| s.name == name)
     }
