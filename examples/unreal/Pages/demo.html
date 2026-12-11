@@ -21,6 +21,7 @@
           border: 1px solid rgba(255, 255, 255, 0.3); background: rgba(0, 0, 0, 0.35); color: #fff; }
   input:focus { border-color: #ffd166; }
   #orbit { width: 100%; height: 32px; margin-bottom: 10px; effect: orbit; --orbit-color: #06d6a0; }
+  #engine { display:block; width:100%; height:64px; border-radius:12px; margin-bottom:10px; }
   .list { height: 120px; overflow-y: auto; border-radius: 8px; background: rgba(0, 0, 0, 0.3); }
   .item { padding: 6px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
   .item:hover { background: rgba(255, 209, 102, 0.2); }
@@ -40,6 +41,7 @@
     <div class="row"><button id="add">Press me</button><span class="count" id="count">0</span></div>
     <input id="name" placeholder="Type here">
     <div id="orbit"></div>
+    <canvas id="engine"></canvas>
     <div class="list">
       <div class="item">Gradients, borders and shadows</div>
       <div class="item">Text, shaped and rasterized by Sprig</div>

@@ -8,6 +8,6 @@ public class SprigUnrealGame : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine" });
-		PrivateDependencyModuleNames.AddRange(new string[] { "SprigUnreal", "Slate", "SlateCore", "RenderCore" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "SprigUnreal", "SprigRender", "Slate", "SlateCore", "RenderCore" });
 	}
 }

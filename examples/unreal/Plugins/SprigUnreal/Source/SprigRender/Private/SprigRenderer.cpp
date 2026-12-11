@@ -75,7 +75,7 @@ namespace
 	};
 
 	/** The passes of Data and the backdrops they name, or none when it doesn't parse (a frame cut short draws nothing rather than garbage). */
-	bool ReadPasses(const TArray<uint32>& Data, TArray<FSprigPass>& Passes, TArray<FSprigBackdrop>& Backdrops, TArray<FSprigEffect>& Effects)
+	bool ReadPasses(const TArray<uint32>& Data, TArray<FSprigPass>& Passes, TArray<FSprigBackdrop>& Backdrops, TArray<FSprigEffect>& Effects, TArray<FSprigCanvasPlace>& Canvases)
 	{
 		if (Data.Num() == 0)
 		{
@@ -136,6 +136,33 @@ namespace
 				return false;
 			}
 			Effects.Add({ D[0], D[1] - D[0], D[2], FIntRect(D[3], D[4], D[3] + D[5], D[4] + D[6]) });
+		}
+		if (At >= Data.Num() || Data[At] > uint32((Data.Num() - At - 1) / 18))
+		{
+			return false;
+		}
+		const uint32 CanvasCount = Data[At++];
+		for (uint32 C = 0; C < CanvasCount; ++C, At += 18)
+		{
+			const uint32* D = Data.GetData() + At;
+			float Values[10];
+			FMemory::Memcpy(Values, D + 4, sizeof(Values));
+			for (float Value : Values)
+			{
+				if (!FMath::IsFinite(Value)) { return false; }
+			}
+			if (D[2] > MAX_int32 || D[3] > MAX_int32 || uint64(D[14]) + D[16] > D[2] || uint64(D[15]) + D[17] > D[3])
+			{
+				return false;
+			}
+			FSprigCanvasPlace Place;
+			Place.Node = uint64(D[0]) | (uint64(D[1]) << 32);
+			Place.TargetSize = FIntPoint(D[2], D[3]);
+			Place.Origin = FVector2f(Values[0], Values[1]);
+			Place.Rect = FVector4f(Values[2], Values[3], Values[4], Values[5]);
+			Place.Radii = FVector4f(Values[6], Values[7], Values[8], Values[9]);
+			Place.Scissor = FIntRect(D[14], D[15], D[14] + D[16], D[15] + D[17]);
+			Canvases.Add(Place);
 		}
 		return At == Data.Num();
 	}
@@ -281,11 +308,13 @@ void FSprigRenderer::Render(FRDGBuilder& GraphBuilder, FSprigFrame&& InFrame, FR
 	TArray<FSprigPass> Passes;
 	TArray<FSprigBackdrop> Backdrops;
 	TArray<FSprigEffect> Effects;
-	if (!ReadPasses(Frame->Passes, Passes, Backdrops, Effects))
+	TArray<FSprigCanvasPlace> Canvases;
+	if (!ReadPasses(Frame->Passes, Passes, Backdrops, Effects, Canvases))
 	{
 		Passes.Reset();
 		Backdrops.Reset();
 		Effects.Reset();
+		Canvases.Reset();
 	}
 	TArray<FRDGTextureRef> Layers;
 	for (const FIntPoint& Size : Frame->Targets)
@@ -545,8 +574,22 @@ void FSprigRenderer::Render(FRDGBuilder& GraphBuilder, FSprigFrame&& InFrame, FR
 					}
 					continue;
 				}
-				// Host canvases still need the engine's draw callback.
-				++UnsupportedItems;
+				if (Item[0] == SprigItem::Host && Item[1] < (uint32)Canvases.Num())
+				{
+					if (!Frame->CanvasRenderer)
+					{
+						++UnsupportedItems;
+						continue;
+					}
+					// Initialize/load the target and finish preceding page draws before the callback adds passes.
+					Flush(Segment, Load);
+					Load = ERenderTargetLoadAction::ELoad;
+					if (!Frame->CanvasRenderer->Draw(GraphBuilder, Into, Canvases[Item[1]]))
+					{
+						++UnsupportedItems;
+					}
+					Segment = Begin(Into);
+				}
 			}
 		}
 		Flush(Segment, Load);

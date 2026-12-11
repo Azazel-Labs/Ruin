@@ -170,11 +170,14 @@ pub fn merge_writes(writes: &[(usize, u64, &[u8])]) -> Vec<(usize, u64, Vec<u8>)
 /// of the target to copy, `copy pass, x, y` where it goes, and the late passes, `first, end`.
 /// Finally the effect count and seven words each: instance first/end, globals byte offset, scissor x/y/width/height.
 /// An effect item indexes this table, or NO_PASS when no shapes are visible.
+/// Then canvas count and eighteen words each: node low/high, target width/height, float bits of origin(2),
+/// rect(4), radii(4), then scissor x/y/width/height. A host item indexes this table or NO_PASS when not visible.
 pub fn encode_passes(core: &RenderCore) -> Vec<u32> {
     let passes = core.passes();
     let mut out = vec![passes.len() as u32];
     let mut backdrops: Vec<[u32; 10]> = Vec::new();
     let mut effects: Vec<[u32; 7]> = Vec::new();
+    let mut canvases: Vec<[u32; 18]> = Vec::new();
     for (i, p) in passes.iter().enumerate() {
         let (offset, size) = if i == 0 {
             ([0, 0], core.pass_frame(0).1)
@@ -198,7 +201,20 @@ pub fn encode_passes(core: &RenderCore) -> Vec<u32> {
                 PassItem::Masked(pass, mask, first) => {
                     [ITEM_MASKED, pass as u32, mask.map_or(NO_PASS, |m| m as u32), first]
                 }
-                PassItem::Host(index) => [ITEM_HOST, index as u32, 0, 0],
+                PassItem::Host(index) => {
+                    let entry = core.host_place(i, index).map_or(NO_PASS, |place| {
+                        let bits = place.node.to_bits();
+                        let mut data = [0; 18];
+                        data[..4].copy_from_slice(&[bits as u32, (bits >> 32) as u32, place.target_size.0, place.target_size.1]);
+                        data[4..6].copy_from_slice(&[place.origin.0.to_bits(), place.origin.1.to_bits()]);
+                        data[6..10].copy_from_slice(&place.rect.map(f32::to_bits));
+                        data[10..14].copy_from_slice(&place.radii.map(f32::to_bits));
+                        data[14..18].copy_from_slice(&place.scissor);
+                        canvases.push(data);
+                        canvases.len() as u32 - 1
+                    });
+                    [ITEM_HOST, entry, 0, 0]
+                },
                 PassItem::Effect(index) => {
                     let entry = core.effect_place(i, index).map_or(NO_PASS, |place| {
                         let [x, y, w, h] = place.scissor;
@@ -234,6 +250,8 @@ pub fn encode_passes(core: &RenderCore) -> Vec<u32> {
     out.extend(backdrops.into_iter().flatten());
     out.push(effects.len() as u32);
     out.extend(effects.into_iter().flatten());
+    out.push(canvases.len() as u32);
+    out.extend(canvases.into_iter().flatten());
     out
 }
 
@@ -350,7 +368,8 @@ mod tests {
             .expect("a backdrop item");
         assert_eq!(encoded[at], 1, "one backdrop");
         let entry = &encoded[at + 1..at + 11];
-        assert_eq!(at + 12, encoded.len());
+        assert_eq!(at + 13, encoded.len());
+        assert_eq!(encoded[at + 12], 0, "no canvases");
         assert_eq!(encoded[at + 11], 0, "no effects");
         assert_eq!(item[1], 0);
         let copy = core.backdrop_copy(*pass, 0).expect("it copies");

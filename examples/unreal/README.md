@@ -69,6 +69,29 @@ The core regenerates animated shapes when the clock advances, even when the docu
 damage. It uploads changed effect records; there is no CPU pixel rasterization in the GPU path. Empty effects
 issue no draw, and buffers grow when callbacks emit more shapes.
 
+## Native canvas drawing
+
+Put a `<canvas id="engine">` in the page and give it a CSS size. On the game thread, resolve its full node ID
+with `View->FindElement(TEXT("engine"))`, then install an immutable `ISprigCanvasRenderer` snapshot using
+`View->SetCanvasRenderer(0, Renderer)`. Add `SprigRender` to the consuming module's dependencies. The demo's
+`MakeSprigDemoCanvasRenderer(Node)` is a small working example with a CPU reference pattern.
+
+`Draw(GraphBuilder, Target, Place)` runs on the render thread during graph construction, at that canvas's
+position in the page's drawing order. Add RDG passes loading `Target`, write premultiplied sRGB-encoded color,
+and restrict writes to `Place.Scissor`. The placement supplies the full document-scoped node ID, target size,
+page origin, content rectangle and corner radii. The host owns its shader, antialiasing, depth and resources;
+Sprig composes rounded coverage, transforms, clips, masks, filters and opacity around the result. A transformed
+canvas receives a rectangular drawing region; it does not automatically rotate the host's viewport.
+
+Do not read live UObjects or game/document state in the renderer. Snapshot that data before submission and
+copy any placement data captured by deferred graph lambdas. Each submitted frame retains its renderer through
+graph execution, so replacing or removing it cannot invalidate earlier frames. `ReleaseSlot` removes the
+slot's provider; page reload requires resolving IDs again. Return `false` for an unhandled canvas (logged as
+a warning), or `true` when handled, including deliberately drawing nothing.
+
+This draws engine content inside a Sprig page. The Slate widget still presents the page through a texture;
+direct drawing into Slate's surface is separate integration work. Engine texture registration is also pending.
+
 ## Development inspector
 
 In non-Shipping builds, focus the Sprig view (click a page control), then press **Ctrl+Shift+W** to toggle the
@@ -110,6 +133,9 @@ pages are:
   transforms, clips, opacity, filters and backdrop ordering; clock-only changes, typed inputs, empty/growing/
   shrinking draw ranges and a fresh-core rebuild (12 CPU/GPU comparisons, plus byte-for-byte retained/fresh checks);
 - the live demo page, as the view last drew it;
+- native canvases at 1x and 1.5x, with rounded corners, transforms, clipping, masks, opacity, filters and
+  backdrop ordering; movement and radius mutations match fresh cores (eight CPU/GPU comparisons). The native
+  harness also checks full node IDs and that replaced providers survive exactly their submitted frames;
 - in inspector-enabled builds, four overlay frames covering opening, picking, changing/resizing the page and
   reopening. The test also checks shortcut repeats/releases, gesture ownership, selection and resource retirement.
   Before these comparisons, the demo drives the generated C++/Rust input bridge and checks the live overlay target.
@@ -124,8 +150,4 @@ screenshot of the viewport, page and scene together, after 30 frames; without `-
 `cargo test` in `Plugins/SprigUnreal/Rust` runs the crate's own tests without Unreal: write merging, pass
 encoding, key names, the demo page and inspector input/resource ownership.
 
-## Not drawn yet
-
-- `<canvas>` host items (`PassItem::Host`): the engine's own drawing inside a page.
-
-Pages with host canvases still draw everything else, and the backend logs a warning.
+Unregistered or declined canvas items log a warning; the rest of the page continues drawing.

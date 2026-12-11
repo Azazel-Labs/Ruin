@@ -7,6 +7,7 @@ use std::fmt::Write as _;
 
 use sprig::{Damage, Document, Image, NodeId, User, Viewport};
 
+mod canvases;
 mod effects;
 
 use crate::ViewBase;
@@ -219,6 +220,7 @@ pub fn run(base: &impl ViewBase, live: Option<(&mut Document, &mut Surface, (u32
     slot += 1;
     outcomes.extend(changing(base, slot));
     base.release_slot(slot);
+    outcomes.extend(canvases::run(base));
     if let Some((doc, surface, size, scale)) = live {
         outcomes.push(live_frame(base, doc, surface, size, scale));
     }
@@ -290,8 +292,7 @@ fn compare(base: &impl ViewBase, slot: i32, name: &str, surface: &mut Surface, c
 
 /// The CPU's drawing of `doc`'s current frame at `scale`: straight-alpha RGBA.
 fn cpu_image(doc: &mut Document, scale: f32) -> Option<Image> {
-    let frame = doc.current()?.clone();
-    Some(doc.render(&frame, scale))
+    canvases::cpu_image(doc, scale)
 }
 
 fn failure(name: &str) -> Outcome {

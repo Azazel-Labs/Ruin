@@ -8,6 +8,7 @@
 #include "CoreMinimal.h"
 #include "RenderGraphDefinitions.h"
 #include "RenderGraphResources.h"
+#include "SprigCanvas.h"
 
 /** Sprig's buffers, in the contract's order (SPRIG_BUFFER_INSTANCES to SPRIG_BUFFER_EFFECT_GLOBALS). */
 namespace SprigBuffer
@@ -85,8 +86,12 @@ struct SPRIGRENDER_API FSprigFrame
 	 * `copy pass, x, y` where it goes, and the late passes `first, end` (RenderCore::backdrop_copy).
 	 * Finally effects: count, then seven words each, instance first/end, globals byte offset, scissor x/y/width/height.
 	 * Effect items index that table, or NoPass when no shapes are visible (RenderCore::effect_place).
+	 * Then canvases: count and eighteen words each: node low/high, target width/height, float bits for origin(2),
+	 * rect(4), radii(4), then scissor x/y/width/height. Host items index this table, or NoPass when not visible.
 	 */
 	TArray<uint32> Passes;
+	/** Snapshot for this frame, retained by the graph until all its draw commands have been recorded. */
+	TSharedPtr<const ISprigCanvasRenderer, ESPMode::ThreadSafe> CanvasRenderer;
 
 	void AddBufferWrite(uint32 Buffer, uint64 Offset, TConstArrayView<uint8> Data);
 	void AddTexelWrite(bool bImage, uint32 X, uint32 Y, uint32 Width, uint32 Height, TConstArrayView<uint8> Pixels);
@@ -107,7 +112,7 @@ public:
 	 */
 	void Render(FRDGBuilder& GraphBuilder, FSprigFrame&& Frame, FRDGTextureRef Target);
 
-	/** Items it skipped since it was made: host canvases (their engine draw callback is not implemented). */
+	/** Canvases not handled by a registered renderer, since this backend was made. */
 	uint32 Unsupported() const { return UnsupportedItems; }
 
 private:

@@ -37,6 +37,7 @@ private:
 	TObjectPtr<AActor> Cube;
 
 	bool bSelftest = false;
+	bool bCanvasPassed = true;
 #if SPRIG_INSPECTOR
 	bool bInspectorShortcutPassed = true;
 #endif

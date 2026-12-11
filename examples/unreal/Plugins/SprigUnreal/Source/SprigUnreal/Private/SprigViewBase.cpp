@@ -78,6 +78,19 @@ void USprigViewBase::SetPasses(TConstArrayView<uint32> Passes)
 	}
 }
 
+void USprigViewBase::SetCanvasRenderer(int32 Slot, TSharedPtr<const ISprigCanvasRenderer, ESPMode::ThreadSafe> Renderer)
+{
+	check(IsInGameThread());
+	if (Renderer)
+	{
+		CanvasRenderers.Add(Slot, MoveTemp(Renderer));
+	}
+	else
+	{
+		CanvasRenderers.Remove(Slot);
+	}
+}
+
 void USprigViewBase::SubmitFrame()
 {
 	if (!Pending)
@@ -96,6 +109,7 @@ void USprigViewBase::SubmitFrame()
 	{
 		Renderer = MakeShared<FSprigRenderer, ESPMode::ThreadSafe>();
 	}
+	Pending->CanvasRenderer = CanvasRenderers.FindRef(PendingSlot);
 	ENQUEUE_RENDER_COMMAND(SprigDraw)(
 		[Renderer = Renderer, Resource, Frame = MoveTemp(*Pending)](FRHICommandListImmediate& RHICmdList) mutable
 		{
@@ -113,7 +127,7 @@ void USprigViewBase::SubmitFrame()
 			GraphBuilder.Execute();
 			if (Before == 0 && Renderer->Unsupported() > 0)
 			{
-				UE_LOG(LogSprig, Warning, TEXT("Sprig: this page has host canvases, which the Unreal backend doesn't draw yet"));
+				UE_LOG(LogSprig, Warning, TEXT("Sprig: a host canvas has no renderer, or its renderer declined the draw"));
 			}
 		});
 	Pending.Reset();
@@ -149,6 +163,7 @@ TArray<uint8> USprigViewBase::ReadPixels(int32 Slot)
 
 void USprigViewBase::ReleaseSlot(int32 Slot)
 {
+	CanvasRenderers.Remove(Slot);
 	RenderTargets.Remove(Slot);
 	TSharedPtr<FSprigRenderer, ESPMode::ThreadSafe> Renderer;
 	if (Renderers.RemoveAndCopyValue(Slot, Renderer) && Renderer)
@@ -220,5 +235,6 @@ void USprigViewBase::BeginDestroy()
 		ReleaseSlot(Slot);
 	}
 	Pending.Reset();
+	CanvasRenderers.Reset();
 	Super::BeginDestroy();
 }

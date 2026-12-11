@@ -116,7 +116,16 @@ impl SprigView {
         }
     }
 
-    /// Every frame the view is on screen: brings the page up to date for the view's size and the clock, and draws
+    /// Resolves a markup ID in the current page; zero means missing. IDs must be resolved again after reload.
+    #[uoverride]
+    fn find_element(&self, id: &str) -> u64 {
+        self.page
+            .as_ref()
+            .and_then(|p| p.doc.element_by_id(id))
+            .map_or(0, |n| n.to_bits())
+    }
+
+    /// Every frame the view is on screen: brings the page up to date for the view's size and clock, and draws
     /// it. `width` and `height` are pixels; `scale` is pixels per CSS pixel (Slate's DPI scale).
     #[uoverride]
     fn tick_view(&mut self, width: i32, height: i32, scale: f32, time: f64) {

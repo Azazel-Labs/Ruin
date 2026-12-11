@@ -14,8 +14,8 @@ public class SprigUnreal : ModuleRules
 	public SprigUnreal(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
-		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "SlateCore" });
-		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "InputCore", "RenderCore", "RHI", "SprigRender" });
+		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "SlateCore", "SprigRender" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "InputCore", "RenderCore", "RHI" });
 
 		BuildRust(Target, Path.Combine(ModuleDirectory, "..", "..", "Rust"), "sprig_unreal", "unreal");
 	}

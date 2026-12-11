@@ -16,6 +16,7 @@
 #include "SprigViewBase.generated.h"
 
 class FSprigRenderer;
+class ISprigCanvasRenderer;
 class SSprigView;
 class SWidget;
 class UGameViewportClient;
@@ -33,6 +34,7 @@ public:
 	// Overridden in Rust (SprigView in ../../Rust/src/lib.rs, which documents each).
 
 	virtual bool OpenPage(const FString& Path) { return false; }
+	virtual uint64 FindElement(const FString& Id) { return 0; }
 	virtual void TickView(int32 Width, int32 Height, float Scale, double Time) {}
 	virtual bool PointerInput(int32 Phase, float X, float Y, int32 Button) { return false; }
 	virtual bool WheelInput(float Dx, float Dy) { return false; }
@@ -56,6 +58,11 @@ public:
 
 	// For the game.
 
+	/** Game thread only. Set an immutable per-slot renderer snapshot (null removes it). Submitted frames keep
+	 * their own reference through graph execution. Rebuild any node mappings after loading a new document.
+	 * Slot 0 is the shown page; inspector and selftest slots are independent. */
+	void SetCanvasRenderer(int32 Slot, TSharedPtr<const ISprigCanvasRenderer, ESPMode::ThreadSafe> Renderer);
+
 	/** The widget that shows the page (slot 0) and takes its input. */
 	TSharedRef<SWidget> TakeWidget();
 	/** Shows the page over the game, filling the viewport. */
@@ -73,6 +80,7 @@ private:
 
 	/** Each slot's backend, which keeps its buffers and atlases on the GPU. Used on the render thread. */
 	TMap<int32, TSharedPtr<FSprigRenderer, ESPMode::ThreadSafe>> Renderers;
+	TMap<int32, TSharedPtr<const ISprigCanvasRenderer, ESPMode::ThreadSafe>> CanvasRenderers;
 
 	/** The frame being filled, between BeginFrame and SubmitFrame, and its slot. */
 	TSharedPtr<FSprigFrame> Pending;

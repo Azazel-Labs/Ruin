@@ -1,4 +1,6 @@
 #include "SprigDemo.h"
+#include "SprigDemoCanvas.h"
+#include "SprigCanvasSelftest.h"
 
 #include "Engine/GameViewportClient.h"
 #include "Engine/StaticMesh.h"
@@ -51,6 +53,9 @@ void USprigDemo::OnWorldBeginPlay(UWorld& InWorld)
 	{
 		UE_LOG(LogSprigDemo, Error, TEXT("Sprig: couldn't open %s"), *Page);
 	}
+	const uint64 CanvasNode = View->FindElement(TEXT("engine"));
+	bCanvasPassed = CanvasNode > MAX_uint32 && View->FindElement(TEXT("missing-element")) == 0;
+	View->SetCanvasRenderer(0, MakeSprigDemoCanvasRenderer(CanvasNode));
 	if (UGameViewportClient* Viewport = InWorld.GetGameViewport())
 	{
 		View->AddToViewport(Viewport);
@@ -116,7 +121,15 @@ void USprigDemo::Tick(float DeltaTime)
 		FPlatformMisc::RequestExitWithStatus(false, 0);
 		return;
 	}
+	bCanvasPassed &= CheckSprigCanvasLifetime(View);
+	// Isolated test slots, with the same GPU pattern that the Rust CPU reference generates.
+	View->SetCanvasRenderer(180, MakeSprigDemoCanvasRenderer());
+	View->SetCanvasRenderer(181, MakeSprigDemoCanvasRenderer());
 	FString Report = View->RunSelftest();
+	if (!bCanvasPassed)
+	{
+		Report = TEXT("FAIL: native canvas node lookup/lifetime; ") + Report;
+	}
 #if SPRIG_INSPECTOR
 	if (!bInspectorShortcutPassed)
 	{
