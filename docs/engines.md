@@ -52,11 +52,18 @@ through a function it declares and leaves undefined:
 |---|---|
 | `sprig_globals()` | the pass's `SprigGlobals`, 32 bytes at `globals_offset` in `SPRIG_BUFFER_GLOBALS` |
 | `sprig_clip(i)`, `sprig_stop(i)`, `sprig_xform(i)`, `sprig_cold(i)` | record `i` of the clip, stop, transform and cold buffers |
-| `sprig_atlas(p)`, `sprig_image(p)` | texel `p` of the mask atlas (its red) and of the image atlas |
+| `sprig_atlas(p)`, `sprig_image(p, source)` | texel `p` of the mask atlas (its red) and of the selected image texture; uniform bindings ignore `source` |
 | `sprig_layer(p)`, `sprig_mask_layer(p)` | texel `p` of the item's layer and mask textures |
 
 The math is entered through `sprig_vertex(vertex, instance)` and `sprig_fragment(varyings)`. The bindings define
 the accessors in the engine's binding model, and add two entry points that build an `Instance` and call the math.
+For optional mixed-image batching, resolve `sprig_core_image_sources` into a backend-owned table indexed by
+global instance index, use `sprig_core_pass_items_batched`, and write the selected image slot to the reserved
+flat `Varyings.tail.z` after the vertex math. External IMAGE instances select their host texture; other IMAGE
+instances and FIELD glyphs select the atlas. Enable the device's non-uniform sampled-image feature and annotate
+descriptor accesses accordingly. Keep the ordinary getter and a uniform shader variant as the fallback.
+Both pass-item getters share scratch storage; copy an outer list before reading a nested backdrop's list.
+See [Bindless Advantage](design.md#bindless-advantage) and the Lumina example for costs and lifetime rules.
 The C API hands over both parts:
 
 - `sprig_shader_hlsl()` is the math as HLSL. naga translates it from the WGSL that the wgpu renderer runs, so the
@@ -218,6 +225,10 @@ The ABI version is 4 as of 0.97.0; 0.96.0 introduced this layout but mistakenly 
 
 ## Gaps the Lumina port found
 
+The [Bindless Advantage review](design.md#bindless-advantage) records which device-address and texture-heap
+advantages the Lumina adapter already uses, and the proposed work on draw-root reuse, mixed-texture batching,
+indirect packets and resource lifetimes. Those proposals are separate from measured shader performance.
+
 Each gap is what got in the way, and what Sprig does about it. The plan is G3 in [design.md](design.md).
 
 | Gap | What happened | Fix |
@@ -233,3 +244,36 @@ Each gap is what got in the way, and what Sprig does about it. The plan is G3 in
 | Keys and wheels | The host maps its key codes to UI Events names and guesses a wheel notch's pixels. | Done in 0.71.1. `sprig_key_name_glfw`, `sprig_key_name_sdl` and `sprig_key_name_win32`, and `sprig_document_wheel_lines` (`SPRIG_WHEEL_LINE`, 40 CSS px a line). |
 | GLFW inside the engine | Lumina links GLFW statically inside its runtime DLL. A host calling GLFW directly gets a second, uninitialized copy. | Nothing for Sprig to fix, but a reason the density helper takes a native window handle, not a GLFW one. |
 | Building | The engine needs a Rust toolchain to build `sprig_capi.dll`. | Fine for now. Prebuilt libraries could come later. |
+
+## Development inspector
+
+Build `sprig-capi` with `--features inspector` and call `sprig_document_enable_inspector(doc, true)`.
+`sprig_inspector_available()` reports the build capability. User 1's **Ctrl+Shift+W** opens/closes the panel;
+Escape closes it. Keep forwarding normal input to the owner document: the library routes panel input and
+consumes the full picking gesture, while other users keep their own focus. The inspector shows the element
+tree, attributes, computed properties, diagnostics and selection bounds. It does not edit the inspected tree.
+
+After each owner update, independently of its returned damage:
+
+```c
+sprig_document_update(doc, width, height, scale);
+SprigDocument *overlay = sprig_document_inspector(doc);
+if (overlay) {
+    sprig_core_update(inspector_core, overlay);
+    /* Upload inspector_core and draw it over the page with separate backend resources. */
+} else {
+    /* Retire any inspector backend resources using the engine's normal GPU lifetime rules. */
+}
+```
+
+The overlay is borrowed: never free, update, edit or send input to it. Read queries, CPU rendering and
+`sprig_core_update` are allowed. Fetch it again after each owner input/update; closing destroys it and reopening
+has a new document identity. The render core notices that identity, but the host must still manage its GPU
+resource lifetimes. The overlay has independent fonts, atlas, damage and input state. It is not part of the
+owner's display list or CPU image. Its bounds use the same viewport and pixel scale; an engine that applies an
+additional whole-page translation must account for that in its overlay placement and input mapping.
+
+For shipping, omit the `inspector` Cargo feature. The capability query returns false and enabling fails with
+`SPRIG_ERROR_STATE`; no reflector or inspector widgets are linked. Cargo features are additive, so check that
+another dependency does not enable `reflector`. Lumina additionally compiles out its sample adapter when built
+with environment variable `SPRIG_INSPECTOR=0`. See its [README](../examples/lumina/README.md).

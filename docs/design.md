@@ -31,7 +31,7 @@ and CSS we can make run fast. It runs in native apps, inside game engines, and i
 
 ## Pipeline
 
-<img alt="How a frame is made. Three threads. The window thread takes the system's events (pointer, keys, up to eight gamepads, touch and pen, IME, file drops) and sends them on as input. The page thread owns the Document and runs four stages: parse (sprig-dom) into a node arena, style (sprig-style) into computed styles, layout (sprig-layout, sprig-flow and Glyphux) into boxes, and paint (sprig-paint) into a display list of records kept per node; each stage runs only over nodes whose dirty bit is set, and sprig-jobs splits big batches of text across workers. The changes cross to the render thread as a FrameDelta. The renderer applies it to its Mirror, uploads only the ranges that changed, and draws from a GPU scene of instance records, atlases of MSDF glyphs, images and paths, and animation tracks driven by the clock. Nothing crosses back from the GPU to the CPU. The same display list paints on the CPU reference for deterministic PNGs that the GPU's output is compared against." src="pipeline.svg" width="100%">
+<img alt="The viewer's default pipeline uses three threads; other hosts choose their owners. The window thread takes the system's events (pointer, keys, up to eight gamepads, touch and pen, IME, file drops) and sends them on as input. The page thread owns the Document and runs four stages: parse (sprig-dom) into a node arena, style (sprig-style) into computed styles, layout (sprig-layout, sprig-flow and Glyphux) into boxes, and paint (sprig-paint) into a display list of records kept per node; each stage runs only over nodes whose dirty bit is set, and sprig-jobs splits big batches of text across workers. The changes cross to the render thread as a FrameDelta. The renderer applies it to its Mirror, uploads only the ranges that changed, and draws from a GPU scene of instance records, atlases of MSDF glyphs, images and paths, and animation tracks driven by the clock. Nothing crosses back from the GPU to the CPU. The same display list paints on the CPU reference for deterministic PNGs that the GPU's output is compared against." src="pipeline.svg" width="100%">
 
 Each stage keeps its output and a dirty bit per node. A change to a class marks style dirty on the nodes the change
 can match; a style change that alters geometry marks layout dirty up to the nearest layout boundary; anything that
@@ -42,10 +42,77 @@ gets drawn, which changes every frame while anything moves. Nothing crosses back
 
 ### Threads
 
-The two sides run on threads of their own, as engines run their render thread apart from the game's. A
-`Document` (parse, style, layout, paint) is `Send`: it lives on whichever thread the host gives it, so the thread
-that runs the game loop and reads input need not lay out anything. The renderer is `Send` too and needs nothing of
-the document's while it works:
+Sprig does not require a page thread. **The game thread is the thread your engine uses for game logic; the
+document owner can be that same thread or a different one.** "Page thread" names the document owner in Sprig's
+window host, not another thread that every embedding must start. The pipeline above shows that host's default.
+
+A `Document` owns parsing, input routing, styles, layout and paint. It is `Send`, so a host can move it between
+threads, but its updates and mutations need exclusive access. Moving ownership does not make concurrent calls
+on one document safe. The renderer can work from a separate copy without borrowing the live document.
+
+#### Choosing the owners
+
+These are host arrangements supported by the Rust APIs, not five built-in window modes. The window host offers
+the single-thread and window/page/render arrangements; an engine supplies its own scheduling for the others.
+The C API's handoff restrictions are [below](#c-api-threading). GPU execution is separate from these CPU threads
+in every diagram. Keep platform window/event-loop calls on the thread the platform requires.
+
+| Arrangement | Document owner | Render submission | What it means for the game |
+|---|---|---|---|
+| One application thread | Game/main thread | Same thread | UI changes and drawing preparation use the game's CPU budget. |
+| Game + render | Game thread | Render thread | Direct game/UI access; style and layout still run on the game thread. |
+| Game/render + UI | Dedicated UI thread | Game/main thread | Moves document work off the game thread without adding a render thread. |
+| Game + UI + render | Dedicated UI thread | Render thread | Both document work and render submission are separate from simulation. |
+| Scheduled document task | Whichever worker exclusively owns the document for that task | Host's chosen render thread | No permanent page thread; the scheduler orders document tasks and message delivery. |
+
+**One application thread.** Run input, game logic, UI construction, `Document::update`, render preparation and
+submission sequentially. The renderer can use the document's display list and text engine directly; no mirror
+or delta queue is needed. `sprig view --one-thread` / `Options::threads = false` combines the viewer's three
+roles this way. That setting does **not** disable the optional text worker pool.
+
+<img src="threading-single.svg" width="100%" alt="One CPU thread runs game logic, owns and updates the document, then prepares and submits rendering. The GPU executes separately. No cross-thread frame handoff is needed.">
+
+**Game + render.** The game owns the document and can build immediate-mode UI or change a markup page directly.
+It records deltas for the render thread. Rendering can overlap the next game update, but a large UI relayout
+still delays game logic on this arrangement.
+
+<img src="threading-game-render.svg" width="100%" alt="The game thread owns simulation and the document. Ordered FrameDeltas cross to a render thread that owns the Mirror and renderer. UI layout stays on the game thread.">
+
+**Game/render + UI.** The game sends input and a snapshot of the UI's game data to a dedicated UI thread. That
+thread owns the document and sends semantic actions back, such as a button's command or an edited value. The
+game/main thread also applies frame deltas and submits drawing. This separates layout from simulation while
+keeping render submission on the main thread.
+
+<img src="threading-ui.svg" width="100%" alt="A game/main thread runs simulation and render submission. A separate UI thread owns the document. Input and game data travel to UI; UI actions and ordered frame deltas return.">
+
+**Game + UI + render.** Give each role its own thread. Game/UI messages carry input, game data and UI actions;
+document/render messages carry ordered deltas. The host chooses queue bounds and whether to wait for a particular
+UI update or draw the last applied scene. Decoupling allows overlap, but queueing can add visible input latency.
+Sprig does not provide a game-state synchronization protocol.
+
+<img src="threading-game-ui-render.svg" width="100%" alt="Three CPU owners: game logic, a UI thread with the Document, and a render thread with the Mirror. Input and state go from game to UI, actions return to game, and ordered frame deltas go from UI to render.">
+
+Several documents can share one owner thread, or independent documents can have different owners. They do not
+need one OS thread per page. Keep each document's delta stream and mirror separate. A shared `FocusDomain`
+coordinates focus across documents, not their updates or game data. Front ends with `Rc` state, such as retained
+widgets, stay on their owner thread even though the underlying `Document` is `Send`. Immediate-mode building
+runs where its document is owned; any application state captured by the builder must be usable on that thread.
+
+#### What the page thread costs
+
+It is not inherently a light message relay. The document owner handles hit testing, focus, typing, scrolling,
+UI construction/binding, restyling, layout, text shaping and display-list paint as needed. "Paint" here builds
+drawing commands; the render side prepares GPU records, glyphs and uploads, and the GPU rasterizes them. Initial
+page loads, broad style changes and large text/layout changes can make document work substantial.
+
+Unchanged frames reuse retained work, and local edits use invalidation to limit what runs. Supported animation
+tracks can advance in the renderer from a clock without rerunning layout or paint; document time still matters
+for input and animation events. None of this gives a fixed time budget for the page thread. Putting the document
+on the game thread includes its work in that thread's frame time; a dedicated UI owner moves that work elsewhere.
+
+#### The document/render handoff
+
+The render side needs two things independently of the live document:
 
 - **Glyph outlines** come from a `GlyphSource`. The `TextEngine` is one; a `Glyphs` is another, holding the fonts'
   data (shared, not copied) and the outlines it has loaded. Fonts are only ever added to an engine, so a renderer's
@@ -53,31 +120,184 @@ the document's while it works:
 - **Frames** cross as a `FrameDelta`: after an update, the commands it changed (a patch's ranges, or the whole list
   when it was built again), their glyphs, the canvas, clock and transitions, and the fonts the engine gained, copied
   out. The renderer's thread applies it to its `Mirror`, its own copy of the list and glyphs, then patches or
-  prepares from that. Neither thread waits on the other while it works; recording and applying cost what changed,
-  and a pair of deltas sent back and forth keeps its buffers, so a steady stream of frames allocates nothing.
+  prepares from that. Document and render work can overlap; a bounded queue or recycled delta buffers can still
+  make a producer wait for the consumer. Reusing deltas preserves their buffers between frames.
 
-Deltas are applied in order, none skipped: a missing one would leave the copy wrong, so `Mirror::apply` checks the
-list's length and font count and panics on a gap rather than drawing something stale.
+Deltas are applied in order, starting with a full frame; do not drop intermediate patches to catch up. Apply
+queued deltas and then draw once. `Mirror::apply` checks list/glyph/font consistency, but these are not sequence
+numbers and cannot detect every skipped patch. Queue ordering and reliable delivery remain the host's job.
 
 `sprig view` runs this way by default, as a pipeline of three threads. The window's thread only takes the
 system's events and sends them on as input. The page's thread owns the document: it applies input (hit tests,
-focus, typing, scrolling), watches the page's files, updates and records a delta when something changed. It sends
-nothing when nothing did, unless the system asks for the window again. The render thread applies deltas, uploads
+focus, typing, scrolling), watches the page's files, updates and records a delta each frame, including an empty
+delta when nothing changed. The render thread applies deltas, uploads
 and presents. If deltas queue up behind a slow present, it takes them all in and draws once. It hands deltas back
 after presenting, so with two in flight the display's vsync paces the page and a fast page can't starve the present.
 A reload resets the render thread's mirror and the renderer's glyphs (`forget_glyphs`), because the new document's
 text engine numbers its fonts afresh.
 
-Within an update, a big batch of like work is split across threads too: thousands of texts changing at once are
-each checked and shaped on a worker. A document splits with a `Pool` of `Jobs` (`sprig-jobs`): rayon's global
-pool by default (feature `threads`), an engine's own job system through the one-method `Jobs` trait, or the
-calling thread alone (`Pool::serial`). A batch runs as a few runs of at least a set size, each with a worker of
-its own (a text worker is a shaper on the engine's shared fonts), so small changes never leave the thread, and
-the results are applied in order afterward: the frame is the same however many threads made it. A job system only
-has to run a batch and return when it's done, so the work borrows the document and Sprig needs no `unsafe`. What a
-worker can't do (text that needs the platform's fonts, or runs right to left) it leaves for the engine to do after.
-Waking a pool's threads costs about what laying out a thousand numbers does, so a run is 2048 texts: a table of a
-thousand stays on the calling thread, which lays them out on the engine as before.
+#### Scheduled documents and worker jobs
+
+A host can schedule the whole document update as a task instead of dedicating an OS thread to it. Transfer
+exclusive ownership to that task, finish it before scheduling another task for the same document, and send its
+delta to the renderer. Keep non-`Send` front-end state on a fixed owner thread; the document's `Send` guarantee
+does not extend to every object an application attaches to its UI.
+
+Separately, **any ownership arrangement can use a pool inside an update**. `Document::set_jobs` accepts a `Pool`
+of `Jobs` (`sprig-jobs`): rayon's global pool by default with feature `threads`, an engine's own job system via
+`Jobs::threads` and `Jobs::run`, or `Pool::serial()` to keep that document's work on its caller. Building Rust
+without `threads` changes the default pool to serial; it does not prohibit moving documents to other threads.
+
+<img src="threading-jobs.svg" width="100%" alt="Two independent scheduling choices: a document can move exclusively between successive host tasks, and each update may fork eligible text batches to a shared worker pool. All batch jobs join before update returns and results are applied in order.">
+
+The pool currently splits eligible large text batches, not the whole parse/style/layout/paint pipeline into
+independent stages. Each text worker shapes against shared fonts; unsupported worker cases fall back to the
+owning text engine. Runs have a minimum of 2048 texts, and fewer than two runs stay on the caller. Results are
+applied in order, so serial and parallel updates produce the same frame. `Jobs::run` must finish every task
+before returning: the update waits for those results. A custom scheduler must allow nested work to finish if a
+document task uses that same pool; use a serial inner pool if it cannot. Hosts can share a `Pool` across documents.
+
+#### C API threading
+
+The C API currently exposes neither `FrameDelta`/`Mirror` handles nor a custom `Jobs`/serial-pool setter. Its
+build enables the default text worker pool. Calling the C API from one application thread therefore does not
+mean Sprig will never use workers internally.
+
+`sprig_core_update(core, doc)` needs exclusive access to **both** handles during the call. A C host can keep
+document and core work on one owner, or synchronize access across threads. For independent render consumption,
+the host must copy the core's writes (including pointed-to bytes), pass data and other needed metadata into its
+own owned render packet, or transfer exclusive access to the core until consumption finishes. Arrays and data
+pointers returned by the core are borrowed and are invalidated as documented by later core calls. Merely
+queueing those pointers while another thread updates the core is not a frame handoff. The Rust delta diagrams
+do not imply that an equivalent C snapshot API already exists.
+
+The implementation and existing checks are in [the window pipeline](../crates/sprig-host/src/pipeline.rs),
+[the cross-thread document test](../crates/sprig-document/tests/threads.rs),
+[the jobs contract](../crates/sprig-jobs/src/lib.rs), and [the C render boundary](../crates/sprig-capi/src/render.rs).
+
+## Bindless Advantage
+
+Review of the in-tree Lumina backend and the local Lumina Vulkan RHI, December 2026. These are implementation
+findings and proposed improvements; no GPU speedup has been measured. The portable render core stays independent
+of Vulkan, Slang and descriptor-set layouts.
+
+**Already in place.** [SprigPaint.slang](../examples/lumina/Source/SprigPaint.slang) reads instances, colors,
+clips, cold records, gradient stops, transforms and pass globals through device addresses. An 80-byte root block
+holds eight addresses and four texture heap indices; Lumina passes its address through push constants. Effects
+have a separate 16-byte root. The engine supplies texture slots for opaque image keys without copying those images
+into Sprig's atlas. The shared coverage and animation math comes from the generated HLSL, so the Vulkan host does
+not maintain a second paint implementation. The shader accesses textures through the engine's descriptor heap;
+buffer addresses do not remove image descriptors. See the Vulkan guidance on
+[buffer device addresses](https://docs.vulkan.org/guide/latest/buffer_device_address.html) and
+[descriptor indexing](https://docs.vulkan.org/samples/latest/samples/extensions/descriptor_indexing/README.html).
+
+**Immutable roots (implemented locally).** The adapter now reuses paint/effect roots whose complete buffer-address
+and texture-slot tuple repeats within one `Draw` invocation. Its open-addressed table retains CPU storage but
+invalidates GPU addresses at each invocation. Uploaded roots stay immutable; Lumina's frame-slot fence controls
+their transient allocation lifetime. Counters distinguish requests, copies, reuse and payload bytes. Standalone
+tests exercise key completeness, collisions, growth, reset and failed uploads; the engine self-test compares
+cached and uncached rendering byte for byte. This reduces duplicate root uploads without changing draw order.
+The self-test reports sample-specific counters, not GPU timing or a general performance guarantee.
+
+**Mixed images (implemented locally).** `Pass::image_batches` and the C API's `sprig_core_pass_items_batched`
+merge adjacent image/instance runs only when their global instance indices are contiguous. The portable records
+and ordinary pass stream are unchanged. `sprig_core_image_sources` supplies opaque keys and instance indices;
+Lumina resolves them into a backend-owned array of heap slots, defaulting other entries to the image atlas.
+The vertex wrapper passes the selector in the reserved flat `tail.z` varying; the shared `sprig_image(p, source)`
+accessor samples it with `NonUniformResourceIndex`. Distance-field glyphs still select the atlas.
+
+Lumina enables this only when its RHI reports **enabled** sampled-image non-uniform indexing. The fallback
+shader omits that capability entirely and uses the original per-draw image slot. The sample includes the small
+RHI capability patch it requires. The selector allocation is immutable for one draw invocation and retires with
+the frame slot. It currently costs four bytes per global instance slot, rebuilt per invocation when external
+images exist; counters report that cost separately from roots. A future retained selector cache must invalidate
+on core changes and host slot replacement and preserve in-flight generations. No GPU speedup is claimed.
+
+Every host, effect, layer, mask and backdrop remains a batching boundary. Pass-item getters share scratch storage,
+so the sample owns its outer pass list before a backdrop reads another list. Tests cover source replacement,
+external-to-atlas conversion, fresh-core equivalence and item order. Shader checks compile both variants and
+inspect SPIR-V capabilities/decorations; the native self-test compares mixed engine/atlas images against both
+the unbatched renderer and the CPU reference. At both tested times (1.0 and 1.7 seconds), including host slot
+rebinding, the native sample reduced 37 draws to 31 with byte-identical batched/unbatched pixels. The selector
+upload was 2,540 bytes; cached roots copied 1,648 payload bytes versus 2,288 with reuse disabled. These counters
+include the expanded mixed-image fixture and are not directly comparable to the earlier single-image sample.
+
+**The remaining costs are visible in the adapter.** Without batching, external images resolve an opaque key
+through `TextureSources` and replace the draw's `Images` slot. Layer composites still draw one at a time. The shader fetches a cold record and follows clip and transform indices when the item needs them.
+These are offsets in directly addressed arrays, not descriptor lookups. Removing every index would enlarge
+records, complicate relocation and invalidate more bytes when a buffer grows; pointers alone do not establish
+that the resulting shader is faster.
+
+| Work | Expected advantage | Contract and validation |
+|---|---|---|
+| Immutable draw roots (implemented) | Repeated complete tuples share one transient copy; the CPU table retains storage | Invocation-scoped invalidation, immutable payloads and frame-slot retirement; functional counters and cached/uncached image checks. |
+| Per-instance image references (implemented) | Adjacent external and atlas images share a draw | Backend-owned selector array, contiguous instance ranges, unchanged ordering and non-image boundaries. Composite batching remains future work. |
+| Non-uniform image access (implemented) | Enables mixed-image draws on capable devices | Enabled feature check, separately compiled fallback, SPIR-V capability/decoration checks and mixed-image output comparisons. |
+| Ordered indirect draw packets | Reduces CPU submission work for compatible runs | Lumina has indirect drawing, but a batch also needs per-draw root selection (for example a draw-ID table). Do not assume its current single-root `CmdDraw` interface already does that. Never reorder transparent UI or move draws across host/backdrop/effect boundaries. |
+| Inspect accessor lowering and specialize only proven hot paths | May reduce loads, branches and register pressure in the shared paint shader | Compare SPIR-V and CI GPU captures first. Keep the common math and portable accessors; specialize bindings or a small number of item families instead of hand-porting the full shader. |
+| Retained upload and resource lifetime contract | Makes engine frame overlap safe without whole-scene uploads | Upload changed ranges, then establish transfer-to-read dependencies. Keep old allocations, texture slots and borrowed external images alive until all queued consumers finish. A valid CPU handle is not evidence that an old GPU address remains live. |
+
+Next are retained selector uploads and investigating compatible composite batching. Compare atlas-heavy text,
+many independent engine images, deep clips, animated
+radii and filter/backdrop scenes. CI should report draw count, root bytes, changed upload bytes, CPU submission
+time and GPU duration separately; fewer bindings is not evidence of cheaper fragments. Preserve the CPU/GPU
+image comparisons, FXC/DXC coverage and Vulkan validation. Batching must not weaken host callbacks, custom effects,
+AA controls, texture ownership or frame handoff. This work complements G21's remaining engine adapters.
+
+## Inspector and standards completion
+
+The development host's optional `inspector` feature exposes the existing reflector with **Ctrl+Shift+W**.
+The CLI enables it by default; `cargo build -p sprig-cli --no-default-features` omits it. Applications opt in with
+`sprig-ui` features `window,inspector`; omitting `inspector` removes the host overlay and its shortcut, and omitting
+`reflector` as well leaves out that library. Features are additive across a Cargo dependency graph, so a shipping
+workspace must not enable them through another dependency.
+
+The overlay owns a separate document and renderer. It shows the element tree, attributes, selected computed
+properties, diagnostics and a selected box; Pick consumes the selection gesture. Escape closes the inspector
+before it can close the app. Both one-thread and page/render hosts use ordered, recycled deltas for it. Closing
+releases its document and GPU renderer. No overlay document or GPU scene is constructed while it is closed. Inspection currently
+shows box bounds, not exact transformed outlines, cascade provenance, GPU captures or a remote debugger.
+The C API now has an optional `inspector` Cargo feature. Hosts opt a document in with
+`sprig_document_enable_inspector`; user 1's Ctrl+Shift+W, Escape, picking and panel input are then routed by the
+library. Other users retain their input and focus. The owner updates an independent overlay even when its own
+damage is `NONE`. `sprig_document_inspector` borrows that overlay for a separate core/backend; fetching it again
+per frame avoids retaining a handle across closing or reopening. Overlay outcomes never masquerade as nodes
+of the inspected document. The Rust and C adapters share `InspectorPanel` in `sprig-reflector`.
+
+Lumina now enables this in its development sample and renders the overlay with a separate instance of the same
+backend. It allocates nothing for the overlay while closed, retires its GPU resources on close, and its self-test
+opens, closes and reopens through the shortcut before checking the overlay against the CPU renderer. Set
+`SPRIG_INSPECTOR=0` when building the sample, and omit the C library's `inspector` feature, to exclude both the
+sample adapter and reflector widgets. Capability stubs remain in the C ABI. CI checks the shipping dependency
+graph as well as the enabled tests. Godot and Unreal still need their sample shortcut/render integration.
+
+### Standards policy and remaining audit
+
+CSS is maintained as modules at different levels; “CSS3” is not a single completion checklist. Use the
+[CSS snapshot](https://drafts.csswg.org/css-snapshot/) as the module inventory, then record supported syntax,
+semantics, diagnostics and tests per module. Prefer standard names when their semantics fit. Do not strip prefixes
+blindly: the [Compatibility Standard](https://compat.spec.whatwg.org/#text-fill-and-stroking) specifies the
+`-webkit-text-fill-color` and `-webkit-text-stroke*` names themselves. G20 will implement that documented family,
+not invent an unprefixed alias. Those names now report G20 as planned. Other unsupported prefixed properties no
+longer advise using an unprefixed name which may not exist.
+
+`nav-up/right/down/left` are in the [CSS UI 4 working draft](https://drafts.csswg.org/css-ui-4/#nav-dir), rather
+than an established browser-wide routing API. G20 must cover self-targets, missing IDs, disabled/hidden nodes,
+per-user focus and document boundaries. Cross-document targets need a host contract; a shared FocusDomain alone
+is not a registry of navigation targets. Draft status must stay visible in the documentation.
+
+The expanded work includes G18–G21 and these follow-ups, with correctness fixes to existing support before new
+syntax. This is an initial source audit, not a claim that every CSS module has been examined:
+
+| Area | Current gap and next work |
+|---|---|
+| Animation | Finish G18's gradient/image interpolation path; rounded seam underlays now follow radius tracks. Exercise interruption, pause/resume, generated content and all engine-facing radius consumers. Backdrop-filter animation remains separate. |
+| Paint and layout | Finish 3D transforms with projection-aware hit testing and clipping; close the documented stacking/outline order, raised inline decoration and inline percentage-spacing differences with browser fixtures. |
+| Text and markup | `<pre>` now supplies a preformatted block and ignores its initial newline. Finish quotes/counters, grapheme-aware editing, decoration metrics and shadows, and select type-ahead; retain honest diagnostics for missing semantics. |
+| Cascade and queries | Origin rollback, `!important` and user-origin stylesheets are implemented locally. Remaining: cascade layers/`revert-layer`, the `all` shorthand, logical properties/writing modes, and conditional rules. Add invalidation and layout support before advertising parsed syntax. |
+| Widgets and debugging | Ship the host inspector first, then cascade/source attribution, event/focus inspection, and a renderer-neutral C snapshot/controller for engine hosts. Keep all debug UI behind removable features. |
+| Engine integration | Complete G21 texture hooks, the independent reference backend and C frame snapshots/jobs control; implement the bindless work above without changing the document's one-owner rule. |
+| Maintenance | Replace stringly typed hot-path updates with the existing typed-handle roadmap; clear stale status claims, keep diagnostics tied to the property table, and require patched frames to equal fresh ones. No compatibility shims solely to preserve an unused ABI. |
 
 ## Where each piece comes from
 
@@ -146,6 +366,15 @@ combinators or pseudo-elements. These functions can appear in any compound, incl
 as ordinary selector tests. Positive alternatives retain the class/ID/type rule index; negation uses no such
 shortcut unless another part of the compound provides one.
 
+### Compatibility reporting
+
+The [online CSS inventory](https://azazel-labs.github.io/Sprig/conform/#compatibility) joins
+Sprig's property registry to a pinned W3C Webref inventory, so missing properties remain visible.
+It also lists selectors, at-rules, functions, descriptors and value grammars, with separate additions
+and behavior differences. See [the inventory maintenance guide](../conform/compatibility/README.md).
+Its layout fixture percentage is not a percentage of CSS implemented. A recognized property still
+has only the accepted value subset shown by `sprig spec`.
+
 ### Properties
 
 | Group | Properties |
@@ -155,8 +384,8 @@ shortcut unless another part of the compound provides one.
 | Flex | `flex`, `flex-direction`, `flex-wrap` (with `balance`, which shares items out so the longest line is as short as it can be), `flex-line-count`, `flex-flow`, `flex-grow`, `flex-shrink`, `flex-basis` (with `content`), `justify-content`, `align-items`, `align-self` (`self-start` and `self-end` follow the item's own `direction`), `align-content`, each with `safe` or `unsafe` before a positional keyword |
 | Grid | `grid-template-columns`, `grid-template-rows` (with `[line names]`), `grid-template-areas`, `grid-template`, `grid-auto-columns`, `grid-auto-rows`, `grid-area`, `grid-column`, `grid-row` (by number, name or span), `grid-auto-flow` |
 | Paint | `background` / `background-image` (any number of layers) / `background-color`, `background-size` (lengths, `auto`, `cover`, `contain`), `background-position` (one or two values), `background-repeat` (`repeat`, `no-repeat`, `round`, `repeat-x`, `repeat-y`), `linear-gradient()`, `radial-gradient()`, `repeating-linear-gradient()`, `repeating-radial-gradient()`, `conic-gradient()` (`from`, `at`, stops at angles or percentages), `repeating-conic-gradient()`, `url()` images (loaded as an `img`'s `src` is; `image-rendering` applies), `border`, `border-width`/`-color`/`-style` (`solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`) per side, `border-radius` per corner, `box-shadow` (outer and inset), `outline`, `outline-width`/`-style`/`-color`/`-offset`, `opacity`, `isolation` (`auto`, `isolate`; see Opacity), `filter` (`blur()`, `brightness()`, `contrast()`, `drop-shadow()`, `grayscale()`, `hue-rotate()`, `invert()`, `opacity()`, `saturate()`, `sepia()`; see Filters), `color`, `clip-path` (`url()`, `inset()`, `circle()`, `ellipse()`, `polygon()`, `path()`) |
-| Text | `font` (style, weight, size, line height and family), `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `text-align` (with `-webkit-left`, `-webkit-right`, `-webkit-center`), `direction` (`ltr`, `rtl`, and the `dir` attribute; boxes and start/end alignment mirror, but there is no bidi reordering within a line), `letter-spacing`, `white-space` (`normal`, `nowrap`, `pre`), `overflow-wrap` (and `word-wrap`: `normal`, `break-word`, `anywhere`), `word-break` (`normal`, `break-all`, `break-word`; `keep-all` reads as `normal`), `text-overflow: ellipsis`, `text-transform` (`none`, `uppercase`, `lowercase`, `capitalize`), `text-decoration` (`-line`, `-color`, `-style`: `solid`, `double`, `dotted`, `dashed`, `wavy`), `text-shadow` |
-| Motion | `transform` (2D: `translate`, `scale`, `rotate`, `skew`, `matrix`, with their X and Y forms), `transform-origin`, `transition` (`-property`, `-duration`, `-delay`, `-timing-function`, `-behavior`) on `color`, `background-color`, `border-color`, `opacity` and `transform`; later on the other properties that don't change layout: `box-shadow`, gradient stops, `border-radius` (see Animation) |
+| Text | `font` (style, weight, size, line height and family), `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `text-align` (with `-webkit-left`, `-webkit-right`, `-webkit-center`), `direction` (`ltr`, `rtl`, and the `dir` attribute; boxes and start/end alignment mirror, but there is no bidi reordering within a line), `letter-spacing`, `white-space` (`normal`, `nowrap`, `pre`, `pre-wrap`; `pre-line` and `break-spaces` currently alias `pre-wrap`), `overflow-wrap` (and `word-wrap`: `normal`, `break-word`, `anywhere`), `word-break` (`normal`, `break-all`, `break-word`; `keep-all` reads as `normal`), `text-overflow: ellipsis`, `text-transform` (`none`, `uppercase`, `lowercase`, `capitalize`), `text-decoration` (`-line`, `-color`, `-style`: `solid`, `double`, `dotted`, `dashed`, `wavy`), `text-shadow` |
+| Motion | `transform` (2D: `translate`, `scale`, `rotate`, `skew`, `matrix`, with their X and Y forms), `transform-origin`, `transition` (`-property`, `-duration`, `-delay`, `-timing-function`, `-behavior`) on `color`, `background-color`, `border-color`, `opacity`, `transform`, `box-shadow`, `border-radius`, `filter` and `text-shadow`; gradient stops remain planned (see Animation) |
 | Misc | `cursor`, `pointer-events`, `touch-action` (`auto`, `none`, `pan-x`, `pan-y`, `pinch-zoom`, `manipulation`), `user-select` (`auto`, `none`, `text`), `visibility` |
 
 Values: every CSS length unit (`px`, `%`, `em`, `rem`, `ex`, `ch`, `cap`, `ic`, `lh`, `rlh`, `vw`, `vh`, `vmin`,
@@ -167,8 +396,28 @@ keywords `inherit`, `initial`, `unset` and `revert`, alone as its value. Shortha
 longhand, in cascade order. `inherit` copies the parent's computed value (relative lengths become pixels,
 percentages remain percentages); `initial` restores the property's initial value; `unset` inherits inherited
 properties and initializes the others. On custom properties, `initial` removes the value, enabling a `var()`
-fallback, and the other keywords inherit it. Sprig treats `revert` as `unset`, rather than rolling back to its
-user-agent sheet as a browser would. `revert-layer` and the `all` shorthand aren't supported.
+fallback; `inherit` and `unset` inherit it. `revert` discards the current origin for that property: author
+rules, inline styles and SVG presentation attributes roll back to user-agent rules, and user-agent rollback
+falls back to inheritance or the initial value. Rollback happens after shorthand expansion and variable
+substitution, before computed values, so lower-origin em lengths use the element's final font size. The same
+rules apply to generated content and keyframes (animations belong to the author origin for rollback).
+Inherited custom-property references resolve on their parent, so changing a dependency on a child cannot
+change an inherited token's meaning. Sprig has author, user and user-agent origins. Normal declarations prefer author over user
+and user-agent rules; `!important` reverses that order. Inline styles win within the author origin at the same
+priority. Shorthands expand before priority is applied, so an important border side or corner does not protect
+the others. Custom-property importance selects its token value; it is neither inherited nor transferred into a
+property consuming `var()`. Invalid substituted values compute to `unset`, rather than exposing a losing rule.
+
+Hosts add preference/accessibility sheets through `Document::set_stylesheet_with_origin` or
+`sprig_document_set_stylesheet_origin` (`SPRIG_ORIGIN_USER`); the existing setters add author sheets. Replacing
+a named sheet can change its origin. Important declarations outrank keyframes, while transitions still run
+between important computed values. `!important` inside keyframes is invalid and reported. A named animation
+keeps its clock, pause state and events even when every property is overridden, without keeping dummy paint
+tracks. The host's `is_animating()` also accounts for pending subscribed animation events.
+These rules follow [CSS Cascade](https://www.w3.org/TR/css-cascade-5/#importance) and
+[CSS Animations](https://www.w3.org/TR/css-animations-1/#animations).
+
+Cascade layers, `revert-layer` and the `all` shorthand remain unsupported.
 
 Math functions fold at parse to a plain length when they have one unit, and otherwise to an interned program. Units
 that aren't percentages resolve when the style is converted for layout. One with a percentage goes to sprig-flow as a
@@ -178,7 +427,7 @@ Viewport units are pixels in layout's styles, so a resize converts again the sty
 them, and nothing else.
 
 Not in v0: 3D transforms, `@media` (except a later
-`width` query), `!important`. `display: table`
+`width` query). `display: table`
 isn't planned. The Milestones list where the rest land.
 
 ## Performance rules
@@ -308,15 +557,24 @@ its clip, costs at most that much and doesn't run the GPU out of memory.
 **Filters are passes the size of the element.** `filter` draws the element into a layer of its own, covering what
 it draws, grown by as far as the filter carries it and cut to what can show. The element isn't clipped or faded
 there by what clips it: the result is, when it's composited. Each function is a 4x4 matrix over premultiplied
-color, as CSS defines them, except `blur()` and `drop-shadow()`. Linear steps commute with a Gaussian blur, so a
+color, as CSS defines them, except `blur()` and `drop-shadow()`. Both functions take the Gaussian standard
+deviation as their blur length; `box-shadow` instead takes a blur radius, twice that value. Linear steps commute with a Gaussian blur, so a
 run of them between drop shadows folds into one blur (sigmas add as squares) and one matrix. The matrix rides on
 the composite that reads the run's last pass, so `filter: grayscale(1)` is one layer and one composite. A blur
 is two more passes, along x then y, each reading the one before (taps out to three sigmas, 512 pixels at most),
 and a drop shadow is a pass that composites the content blurred and moved, in its color, and the content over it.
 Values are clamped once per run, where browsers clamp after each function: a difference only where a run pushes
-a channel past its range and back. The CPU reference draws the same steps with the same taps. A filter's
-function list changing redraws its pass's commands; one turned on or off builds the list again. Its value
-doesn't transition yet (it changes at once).
+a channel past its range and back. The CPU reference draws the same steps with the same taps, including input
+outside the requested image that a filter brings into view.
+
+`filter` transitions and keyframes interpolate each function's arguments before combining them. Shorter lists
+pad with the matching identity functions; incompatible function orders do not transition and switch at the
+midpoint of a keyframe segment. Animated passes keep textures covering the animation's largest reach, including
+easing overshoot. A clock tick changes parameters without rebuilding the element's drawing or reallocating its
+targets. Single blur sigmas and drop-shadow geometry use GPU tracks; color matrices and runs combining several
+blur functions are evaluated by the render core into retained records. A blur-only animation with one blur per
+run uploads only the four-byte clock. Starting, replacing or stopping a filter track can rebuild the pass graph.
+`backdrop-filter` values do not animate yet.
 
 `backdrop-filter` runs the same steps over what's under the element, in the border box, under its background
 and cut to its rounded shape. What's under it is everything in its pass's target by then: the page, the host's
@@ -434,25 +692,57 @@ on the GPU, evaluated from the frame's time.
 
 **Tracks.** A transition or animation becomes one track per animated field: the field, the from and to values (or
 keyframes), the start time, duration, easing, iteration count, direction and fill mode. Starting a transition writes
-one track and points the record's field at it; the CPU doesn't touch it again until it ends. `cubic-bezier()` and
+one track and points the record's field at it. GPU-evaluated fields need no CPU changes until it ends; transforms
+and filter parameters that cannot be represented by a field track update retained records. `cubic-bezier()` and
 the named easings are evaluated on the GPU by solving the curve with a fixed 20 halvings, the same steps as the CPU
-evaluator, so the two agree to within rounding. Hosts draw every frame anyway; a frame with nothing but the clock
-moving writes those four bytes and draws.
+evaluator, so the two agree to within rounding. A frame with only GPU-evaluated tracks writes the four-byte
+clock and draws.
 
 **What's built.** Transitions of `color`, `background-color`, `border-color` (the four sides together),
-`opacity` and `transform` (see Transforms, below). When a restyle changes one of those on an element whose `transition-property` covers it, the document
+`opacity`, `transform`, `box-shadow`, `border-radius`, `filter` and `text-shadow` (see Transforms and Filters).
+When a restyle changes one of those on an element whose `transition-property` covers it, the document
 starts a track from the value before (or from where a running track is) to the new one, and paint ties it to the
 commands that draw the value: the box's solid background fill, its border, its opacity (its fade, or its isolated layer), and the glyph runs
 and decoration lines of its text and of descendants that inherit the color. `DisplayList` carries the tracks, the
-ties and the time. The GPU keeps each track as a 64-byte record after the cold records (WebGPU guarantees four
+ties and the time. The GPU keeps each track as a 128-byte record after the cold records (WebGPU guarantees four
 storage buffers to a shader, and those are taken), and an instance names its track in the high 16 bits of its
 kind, so even a bare glyph can follow one. `Document::set_time` moves the clock with no restyle or paint, the host
-hands it to `Renderer::set_time`, and that writes four bytes. While a track runs, paint keeps drawing what it ties
+hands it to `Renderer::set_time`, and that writes the clock and any CPU-evaluated parameter changes. While a track runs, paint keeps drawing what it ties
 to, even at its transparent or fully opaque end: a box fading in from `opacity: 0` is painted and faded, and a
 background going to `transparent` is still a fill. A track ends when its time is up, when the property changes
 without a transition, when `transition-property` stops covering it, or when the element is no longer styled; the
 element then repaints once with its style's value. Reversing a running transition to where it started shortens it
 by how far it got (CSS's reversing shortening, from the eased progress), and a negative delay is shortened with it.
+
+**Corner radii.** Radius tracks resolve percentages for each box or inline fragment. Images and background
+tiles keep that box's rounded shape; a partial tile cuts only the edges inside it, so an edge shared with the
+box is antialiased once. Nine-slice border images keep their own piece shapes, and SVG/Lottie drawing commands
+keep their own geometry and viewport clips. An element's CSS overflow clip still follows its radius track.
+Seam underlays keep the touching child's grown shape separate from the parent's border and padding corners.
+The CPU and shader constrain that shape to the animated parent at draw time; a clock tick uploads four bytes.
+Geometry edits refresh the binding, including changes to the child's size or radii, without restarting the
+parent's animation. Host canvases and custom effects also receive the current content/border corner radii.
+
+**Gradient/image animation (planned).** Moving stops alone is not a complete `background-image` interpolation
+model. The [CSS Images 4 interpolation draft](https://drafts.csswg.org/css-images-4/#interpolating-gradients)
+requires geometry and stop interpolation for compatible gradients, discrete switching for mixed length/percentage
+stops, and cross-fades for different gradient functions or incompatible stop counts. Repeating gradients match
+their repeated stop sequences. This is draft work, not a claim of browser interoperability.
+
+Keep image values and their geometry until interpolation, then resolve them against each layer's tile or inline
+fragment. Preserve keyword directions, radial size/center and unresolved lengths through retargeting and resize.
+Lower compatible pairs to retained geometry/stop records; implement image cross-fades with premultiplied weighted
+addition, not ordinary source-over blending. Verify omitted stops, hard stops, repeating patterns, multiple layers,
+transparency, interruption and paused keyframes against independently constructed frames. Until these paths are
+implemented, `background-image` remains outside the supported animation properties and requests are diagnosed.
+
+**Text shadows.** Each animated list entry retains a pass for its unblurred glyph masks, separable blur passes
+when needed, and a tinted composite. The shader interpolates blur, offset and premultiplied color; clock-only
+frames upload four bytes and keep the same glyphs and targets. Missing entries pad with transparent shadows.
+Descendants follow the nearest inherited shadow track unless they set their own `text-shadow`; `inherit` and
+`unset` continue following it. Ellipsis glyphs use the same tracks. Shadows keep coverage masks even at large
+sizes and zero blur, so starting or finishing a blur does not change glyph representation. Static shadows keep
+the pre-blurred glyph cache.
 
 **Transforms.** A `transform` transition's ends are lists of at most four functions (translate, scale, rotate,
 skew), with lengths resolved against the box drawn until then. Lists of the same functions in the same order (or
@@ -503,15 +793,18 @@ color); a `currentColor` border or background doesn't follow a color transition;
 canvas (the root's or body's) changes at once; `linear()` easing with stops is a warning, and ignored. Instances can name up to
 65535 tracks; past that, what they draw takes its end value at once.
 
-**What can animate.** Only properties that don't change layout: `transform`, `opacity`, colors (background, border,
-text, shadow), shadow offset and blur, gradient stops and `border-radius`. `transition` on any other property
+**What can animate.** Currently `transform`, `opacity`, `color`, `background-color`, `border-color`, `box-shadow`,
+`text-shadow`, `filter` and `border-radius`. Gradient/image interpolation remains planned as described above.
+`transition` on any other property
 (`width`, `height`, `margin`, `padding`, `gap`, `font-size`, flex values), or one not built yet, is a warning
 naming what does transition, and the property changes at once.
 A later layout-animation mode can cover most of those with FLIP: lay out once at the end state, then animate a
 transform from the old box to the new one on the GPU. Text doesn't reflow during such an animation.
 
-**The CPU evaluator.** Tracks are deterministic, so the CPU can compute any animated value at any time with the same
-function the shader runs, without asking the GPU. It runs only on demand, never per frame:
+**The CPU evaluator.** Tracks are deterministic, so the CPU can compute any animated value at any time without
+asking the GPU. A clock-only animation does not restyle, lay out or repaint the page. The renderer still samples
+transforms, filter matrices and host/effect inputs when those need CPU work; color and radius records can be
+evaluated entirely by the shader. Other CPU evaluations include:
 
 - **Retargeting:** a transition interrupted halfway starts its new track from the value at that moment.
 - **Hit testing:** the boxes under the pointer are evaluated at the event's time.
@@ -706,16 +999,16 @@ fixed as it's found.
 The README and this document then lead with the core and its front ends, CSS conventions styling all of them,
 rather than with HTML.
 
-Handles stay safe across threads. A `Document` runs on a thread of its own (the window's page thread) and its
-frames reach the renderer as `FrameDelta`s, so:
+Handles stay safe across threads. A `Document` has one owner at a time: the game thread, a dedicated UI thread,
+or an exclusively scheduled task. When rendering separately, its frames reach the renderer as `FrameDelta`s, so:
 
 - Handles (`ClassId`, style handles, kinds) are plain `Copy` indices into tables the document owns: no `Rc`, no
   `RefCell`, no global interner behind a lock on a hot path. A handle means something only to the document that
   made it, and is checked where it's used (a stale or foreign one is refused, never undefined).
-- `Document` stays `Send`, asserted at compile time; front ends that keep `Rc` state (im, the widgets) live on
-  the document's thread, as they do now.
+- `Document` stays `Send`, asserted at compile time; front ends that keep `Rc` state (the retained widgets, for
+  example) live on the document's owner thread.
 - What the renderer sees doesn't change: handles resolve to computed styles and display-list commands before a
-  `FrameDelta` is recorded, so the render thread and foreign backends never see a handle.
+  `FrameDelta` is recorded, so the render thread and foreign backends never see a style handle.
 - Incremental paths still match fresh frames, with a test for each new one.
 
 ### Then: what game UI expects
@@ -738,7 +1031,7 @@ each.
 | **G10** | Done in 0.85.0. Inline boxes: `inline-block`, `inline-flex` and `inline-grid` sitting in a line of text, on its baseline. Glyphux 0.9.0 lays out a placeholder (`Span::inline_box`) that lines break around as they do a glyph, and that makes its line as tall as it reaches. In Sprig the boxes are children of their text's leaf: they're sized first (shrink to fit, unless they have a width), the text is laid out with a placeholder for each, and each box goes where its placeholder is. An inline-block sits on its last line of text's baseline, however deep the line is, an inline-flex or inline-grid on its first item's (that item's bottom edge if it has no text), and one with no text, or that clips, on its bottom margin edge. `vertical-align` followed in 0.86.0 (G11). |
 | **G11** | Done in 0.86.0. `vertical-align` on inline text and inline boxes: `sub`, `super`, lengths and percentages (of the element's line height) raise or lower it, adding up when nested; `middle` centers it on the parent's middle (its baseline plus half an x-height, taken as 0.5em); `text-top` and `text-bottom` line its top or bottom up with the parent font's; `top` and `bottom` put it at its line's top or bottom, the line growing to fit. Glyphux 0.10.0 lays this out (`Span::vertical_align`: a raise, or the line's top or bottom), and a raised piece makes its line as tall as it reaches. `sub` and `sup` elements are smaller and lowered or raised. A raised element's background, borders and decorations stay where they'd be unraised, on the line's baseline. |
 | **G12** | Done in 0.87.0. An inline element's margin, border and padding at its start and end take room in its line: the text after them moves, and lines break as if they were glyphs. Glyphux 0.11.0 lays them out (`Span::edges`: pixels before a span's first byte and after its last, swapped in right-to-left runs); Sprig adds up the edges of the elements each run starts and ends, cutting runs where an element starts or ends. Broken over lines, an element is sliced, as `box-decoration-break: slice` has it: its start edge, border and rounded corners only where it starts, its end's only where it ends. Percentages are of nothing, as the text is built before its width is known. |
-| **G13** | Done in 0.88.0. `::before` and `::after` (and the old one-colon `:before` and `:after`) end a selector and count as a type; `content` takes `normal`, `none`, strings and `attr()`. Their rules join the element's matched set, so its style holds their computed styles (`ComputedStyle::generated`), inherited from it, and a change to them is a change to it. The document makes each a node of its own, an element tagged `::before` or `::after` with the text in it: its parent is the element, but it's in none of the element's lists of children (`Tree::generated`), so the document's structure, selectors and the C API never see it, while layout reads `Tree::rendered` and lays it out like any child. One made or taken away is a splice; one restyled or retexted changes in place. A pointer over one is over its element. They don't transition or animate yet (a warning says so); quotes and counters aren't in. |
+| **G13** | Done in 0.88.0. `::before` and `::after` (and the old one-colon `:before` and `:after`) end a selector and count as a type; `content` takes `normal`, `none`, strings and `attr()`. Their rules join the element's matched set, so its style holds their computed styles (`ComputedStyle::generated`), inherited from it, and a change to them is a change to it. The document makes each a node of its own, an element tagged `::before` or `::after` with the text in it: its parent is the element, but it's in none of the element's lists of children (`Tree::generated`), so the document's structure, selectors and the C API never see it, while layout reads `Tree::rendered` and lays it out like any child. One made or taken away is a splice; one restyled or retexted changes in place. A pointer over one is over its element. Generated content transitions and keyframes are implemented in the current G18 work; quotes and counters remain out. |
 | **G14** | Done in 0.89.0. Text wraps around floats. sprig-flow's `BlockContext::float_bands` gives the stretches of a box's content that floats narrow; a text leaf laid out in a block formatting context with floats in it takes them as Glyphux `Band`s, and Glyphux 0.12.0 breaks each line at the room the bands leave where it sits (found by the paragraph's strut), moves a line too narrow for its first word down past them, and aligns each line in its own room (`LaidLine::inset`). Anonymous text is block-level to block layout, so it joins its container's formatting context. A leaf beside floats is measured and laid out afresh, past its caches, as blocks beside floats already were. |
 
 ### Next: the holes left
@@ -749,7 +1042,7 @@ pass after it:
 | | Work |
 |---|---|
 | **G15** | Done in 0.95.0. Glyphux 0.13.0 uses the requested line height even below the font's ascent plus descent. Negative half-leading places the baseline as CSS specifies, including zero-height lines. Ink bounds and incremental damage follow glyphs beyond their line boxes; CPU and GPU regression tests cover the overflow. |
-| **G16** | Done in 0.97.0. Every supported property accepts `inherit`, `initial`, `unset`, and `revert` as `unset`. Shorthands expand in cascade order, custom properties reset or inherit, and explicit inheritance preserves computed lengths through font changes and viewport resizes. Keywords work in inline styles, SVG presentation attributes, generated content and keyframes too. |
+| **G16** | Done in 0.97.0. Every supported property accepts `inherit`, `initial`, `unset`, and initially `revert` as `unset`; real origin rollback is implemented locally. Shorthands expand in cascade order, custom properties reset or inherit, and explicit inheritance preserves computed lengths through font changes and viewport resizes. Keywords work in inline styles, SVG presentation attributes, generated content and keyframes too. |
 | **G17** | Done in 0.98.0. `:not()`, `:is()` and `:where()` accept nested compound selector lists with CSS specificity, forgiving `:is()`/`:where()` lists and diagnostics for discarded branches. Indexing and incremental invalidation include nested tests. Sibling combinators stay out, on purpose (see Selectors). |
 | **G18** | Animation breadth: `box-shadow`, `border-radius`, `filter`, gradient stops and `text-shadow` transition and animate, as GPU tracks where the record holds them; `::before` and `::after` transition and animate as elements do. Layout properties stay out: FLIP is the plan for those. |
 | **G19** | 3D transforms (see M6): `perspective`, `perspective-origin`, `transform-style: preserve-3d` and `backface-visibility`, as 4x4 matrices in the transform records, so a card flip costs what a 2D move does. |
@@ -759,10 +1052,9 @@ pass after it:
 Smaller ones, taken alongside: edges that meet where no border hides what's under them (two boxes side by side
 on a turned card, a see-through fill against a border), where each shape's own coverage lets what's under them
 show through between (an opaque child against its parent's solid border has the border's color laid under its
-edges since 0.91); a `filter` reaching past the target's edge, which the CPU reference
-reads as transparent and the GPU as what's drawn there; a background, border or shadow that appears (on `:hover`, most often) patched
+edges since 0.91); a background, border or shadow that appears (on `:hover`, most often) patched
 into the list as a splice, where today a command added outside a scroll container builds the whole list again;
-`pre`, and `q` with quotes; typing a name to jump to an option, and dragging to choose a run, in list boxes
+`q` with quotes; typing a name to jump to an option, and dragging to choose a run, in list boxes
 and drop-downs; quotes and counters in `content`; choosing MSDF text by an animated scale's largest value.
 Accessibility (a tree for screen readers) and mobile and console hosts (M4) come after G21.
 
@@ -825,8 +1117,9 @@ from a browser today:
   Enter activates the focused button or link, Space a button when it's let go (`:active` while it's down), and
   the host is told which (`KeyOutcome::Activated`): until the script protocol, what activation does is the
   host's. A focused element that stops being rendered keeps the focus until it moves.
-- **Transitions run from the clock alone** (see Animation): `color`, `background-color`, `border-color` and
-  `opacity` on the GPU, and `transform` as the transform records the renderer rewrites, with every easing but
+- **Transitions run from retained tracks** (see Animation): `color`, `background-color`, `border-color`,
+  `opacity`, `box-shadow` and `border-radius` on the GPU; `transform` as records the renderer rewrites; and
+  `filter` through retained passes with GPU geometry tracks and CPU-evaluated matrices, with every easing but
   `linear()`. `examples/menu.html` fades its buttons'
   colors in `sprig view`.
 - **Text entry came early from M3, one line at a time.** An `input` holds an anonymous `sprig-text` block with
@@ -868,14 +1161,13 @@ from a browser today:
   inline` on anything else makes it block-level, as positioning or floating an inline element does. An
   `inline-block`, `inline-flex` or `inline-grid` is a box in the line, on its baseline unless `vertical-align`
   moves it. Raised text's background, borders and decorations stay on the line's baseline, not its own.
-- **`::before` and `::after` are styled with their element**, so they don't transition or animate, and their
-  `content` is strings and `attr()` only (no quotes, counters or images).
-- **Absolute positioning is relative to the parent box**, not the nearest positioned ancestor (the layout's model).
+- **`::before` and `::after` inherit from their element** and have their own transition/keyframe tracks in the
+  current G18 work. Their `content` is strings and `attr()` only (no quotes, counters or images).
 - **No `<body>`, no body margin.** A fragment without `<html>` and `<body>` is laid out as written, so the UA's
   `body { margin: 8px }` doesn't apply to it.
 - **Glyphs are rasterized on the CPU**, by the reference renderer's rasterizer, with no hinting or gamma
   adjustment, so small text is a little lighter than a browser's. The GPU renderer draws the same masks from an
-  atlas, so the two agree; Glyphux MSDF glyphs, for large and transformed text, aren't in yet.
+  atlas, so the two agree. Large text uses the MSDF path added in G8; selection by an animated scale's maximum is still missing.
 - **A paragraph's text starts on a whole device pixel.** Its glyphs keep their spacing to a quarter pixel from
   there, but the paragraph's origin snaps to the nearest pixel, so text that moves (a resize, an animated
   offset) moves by whole pixels and doesn't shimmer. When the page is painted again in full, a text whose

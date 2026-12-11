@@ -56,6 +56,13 @@ sprig spec                                                             the suppo
 In VS Code, the Sprig folder's tasks (`.vscode/tasks.json`) run these samples in release builds: pick one with
 "Sprig: run a sample", capped at the display's refresh or uncapped.
 
+Press **Ctrl+Shift+W** in `sprig view` (markup or Rust samples) to open the widget inspector. Pick an element or
+select it in the tree to see its box, attributes, computed properties and diagnostics. Escape closes the panel.
+The CLI enables its `inspector` feature by default; build it with `--no-default-features` to omit the inspector.
+Embedded Rust window apps opt in with `sprig-ui` features `window,inspector`; shipping builds can leave it out.
+C hosts build `sprig-capi` with `--features inspector`, enable it per document, and draw its separate overlay
+through their usual render core. The Lumina development sample wires this up; see [engine integration](docs/engines.md#development-inspector).
+
 ## Playground
 
 `sprig playground` serves a page on `http://127.0.0.1:8642/` and opens it in your browser: markup on one side,
@@ -121,8 +128,8 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
 
 - **Markup:** an HTML-shaped document with lowercase tags, closed elements and quoted attributes. It's stricter than
   HTML so that a mistake is reported where it is. End tags HTML lets a page leave out (`li`, `option`, `p`, `dt`,
-  `dd`, `tr`, `td`, `th`) are read as HTML reads them, so `<li>a<li>b` is two items, with a warning. Block containers (`div`, `section`, `header`, `nav`, `main`, …),
-  text (`p`, `h1`–`h6`, `span`, `b`, `i`, `code`, `a`, `br`, …), lists, `button`, `input`, `canvas` (where your engine
+  `dd`, `tr`, `td`, `th`) are read as HTML reads them, so `<li>a<li>b` is two items, with a warning. Block containers (`div`, `section`, `header`, `nav`, `main`, â€¦),
+  text (`p`, `pre`, `h1`â€“`h6`, `span`, `b`, `i`, `code`, `a`, `br`, â€¦), lists, `button`, `input`, `canvas` (where your engine
   draws, see below), `<style>`, `<link rel="stylesheet">` and `style` attributes.
 - **Selectors:** type, class, id, universal and attribute selectors, compounds, descendant and child combinators,
   and `:hover`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, `:disabled`, `:enabled`, `:placeholder-shown`, `:first-child`,
@@ -158,9 +165,12 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   moves them this way.
 - **Transitions:** `transition` and its longhands (`-property`, `-duration`, `-delay`, `-timing-function` with
   the named easings, `cubic-bezier()` and `steps()`, `-behavior`) on `color` (text that inherits it follows),
-  `background-color`, `border-color`, `opacity` and `transform`. A transition that starts paints nothing more than
-  the change would have: the GPU draws every frame of it from the clock, and a frame where only time moved uploads
-  four bytes, plus 64 for each transform that moved. Transforms with the same functions in the same order mix
+  `background-color`, `border-color`, `opacity`, `transform`, `box-shadow`, `border-radius`, `filter` and `text-shadow`.
+  GPU tracks draw from the clock: a frame where only time moved uploads four bytes, plus 64 for each transform
+  that moved. Filters retain their passes; color matrices and combined blur functions also update their parameter
+  records. The same properties animate with keyframes, including on `::before` and `::after`.
+  Animated corners also update clipped images, border seam fills, host canvases and custom effects.
+  Transforms with the same functions in the same order mix
   function by function (a turn of 720deg turns twice); others mix as matrices, turning the short way. One turned
   back halfway returns from where it is, as quickly as it came (CSS's reversing rules). The other properties come
   later; naming one in `transition-property` is a warning.
@@ -231,11 +241,11 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
 - **Lottie:** `<lottie src="spinner.json" loop>` plays a Lottie (Bodymovin) animation, fitted into its box:
   shape layers (paths, rectangles, ellipses, stars, groups), fills, strokes with dashes, linear and radial
   gradients, trim paths, solids, precomps with time remapping, parenting, layer masks (every mode, inverted,
-  animated, with opacity), track mattes (alpha and luma, inverted or not), every transform property, Bézier
+  animated, with opacity), track mattes (alpha and luma, inverted or not), every transform property, BÃ©zier
   easing, holds and motion paths. It draws through the same vector paths as svg, between the page's own boxes
   and text, and each clock tick repaints just its commands. `sprig check` names what a file uses that
   isn't drawn.
-- **Images:** `<img src="logo.png">` draws a PNG, QOI, BMP, TGA, DDS or KTX2 file (block-compressed BC1–BC5
+- **Images:** `<img src="logo.png">` draws a PNG, QOI, BMP, TGA, DDS or KTX2 file (block-compressed BC1â€“BC5
   and BC7 included, decoded on load), sized by its `width` and `height` attributes, its CSS size or the image's own,
   keeping the image's shape when only one is given. `object-fit` (`fill`, `contain`, `cover`, `none`,
   `scale-down`), `object-position`, `border-radius` and `image-rendering: pixelated` work; an image drawn smaller
@@ -262,8 +272,9 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   their text, sliced where lines break), and `text-decoration`
   (`underline`, `overline`, `line-through`, in any color) with its `-line`, `-color` and `-style` (`solid`, `double`, `dotted`, `dashed`, `wavy`)
   longhands, reaching in-flow descendants as in CSS. `text-shadow`, any number, offset and blurred, each
-  blurred glyph cached like any other. `text-overflow: ellipsis` ends a line that runs out of a clipping
-  container in `…`.
+  static blurred glyph cached like any other. Animated shadows reuse unblurred glyph masks and retained blur
+  passes; blur, offset and color advance on GPU tracks with only a clock upload. `text-overflow: ellipsis` ends a line that runs out of a clipping
+  container in `â€¦`.
   Big text, and text scaled up by a transform, is drawn from each glyph's multi-channel distance field (from 48
   device pixels up): one field per glyph serves every size, so headings stay sharp at any zoom without a mask per
   size. Smaller text keeps hinted, cached coverage masks.
@@ -276,7 +287,10 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
 - **Values:** every CSS length unit (`px`, `%`, `em`, `rem`, `ex`, `ch`, `lh`, `rlh`, `vw`, `vh`, `vmin`, `vmax` and
   their small, large, dynamic and container forms, `cm`, `mm`, `in`, `pt`, `pc`, `Q`), `calc()`, `min()`, `max()`
   and `clamp()` of them, percentages included, and custom properties with `var(--name, fallback)`. Every supported
-  property accepts `inherit`, `initial`, `unset` and `revert` (an alias for `unset` in Sprig), including shorthands.
+  property accepts `inherit`, `initial`, `unset` and `revert` (origin rollback), including shorthands.
+  `!important` honors author, user and user-agent priority, including inline styles and custom properties.
+  Hosts can supply user preferences with `Document::set_stylesheet_with_origin` or
+  `sprig_document_set_stylesheet_origin`; important user rules override application styling.
 
 `sprig spec` lists all of it, with each planned feature's milestone.
 
@@ -612,8 +626,11 @@ A rectangular canvas is drawn straight into the target; a rounded one, or one in
 element's `opacity`, is drawn into a texture that Sprig composites with antialiased corners. See
 [`engine_canvas.rs`](crates/sprig-wgpu/examples/engine_canvas.rs).
 
-Any part can run on its own thread, as a pipeline: the `Document` (parsing, style, layout and paint) on one, the
-renderer on another, so the thread that runs your game loop does no layout at all. After each update the
+The host chooses which thread owns the `Document` (parsing, input, style, layout and paint). It can share the game
+thread, use a dedicated UI thread, or run as an exclusively scheduled task. Rendering can share its thread or
+run separately. A dedicated UI owner keeps layout off the game thread; keeping the document on the game thread
+includes layout in the game's frame budget. See the [threading models and SVG diagrams](docs/design.md#threads),
+including worker pools and the C API's current handoff restrictions. With a separate renderer, after each update the
 document's thread records a `FrameDelta`: the commands that changed and the fonts the text engine gained, copied out.
 The renderer's thread applies it to its `Mirror` (its own copy of the list and of the glyph outlines) and uploads
 what changed, while the document goes on to the next frame. Both sides cost what changed, not the page's size, and
@@ -639,7 +656,7 @@ spare.send(delta)?;
 `Document`, `DisplayList`, `Renderer` and the CPU renderer are all `Send`, and a renderer takes its glyph outlines
 from anything that is a `GlyphSource`: the document's `TextEngine` on one thread, a `Glyphs` of its own on another.
 `sprig::window` (behind `sprig view`) is this pipeline, working: the window's thread passes input to the page's
-thread, which sends a delta to the render thread whenever something changed or an animation plays. Deltas come back
+thread, which sends a delta each frame, empty when nothing changed. Deltas come back
 only after a present, so the page records frames as fast as the display shows them and no faster.
 
 An engine with a renderer of its own (a console's, Unreal's, a custom one on Vulkan or D3D12) draws Sprig with
@@ -753,8 +770,11 @@ cargo run -p sprig-conform --release -- --fails   # every case that doesn't matc
 ```
 
 It writes `target/conform/index.html`, a page to browse the results in: pass rates by group and variant, the
-warnings on the most failing cases, the CSS properties Sprig supports, and each case with Chrome's boxes drawn over
-Sprig's. CI runs it on every push, with the tables in the run's summary and the page as an artifact.
+warnings on the most failing cases, a searchable [CSS compatibility inventory](conform/compatibility/README.md),
+and each case with Chrome's boxes drawn over Sprig's. The inventory includes missing and excluded properties,
+accepted value subsets, selectors, at-rules, functions, descriptors and grammar definitions from a pinned W3C
+Webref snapshot, plus separate Sprig additions and behavior differences. The fixture pass rate measures layout
+boxes only, not overall CSS compatibility. CI runs it on every push, with the tables in the run's summary and the page as an artifact.
 [`conform/passing.txt`](conform/passing.txt) lists the cases that pass, and `cargo test` fails when one stops
 passing; `--bless` lists the ones that pass now.
 

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1060" width="1600" height="1060" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
-  <title>How Sprig makes a frame</title>
-  <desc>Three threads. The window thread takes the system's events and sends them on as input. The page thread owns the Document and runs parse, style, layout and paint, each only over nodes whose dirty bit is set, splitting big batches across sprig-jobs workers. Each update's changes cross to the render thread as a FrameDelta, which the renderer applies to its Mirror, uploads by changed range, and draws from a GPU scene of instance records, atlases and clock-driven tracks. Nothing crosses back from the GPU to the CPU.</desc>
+  <title>How Sprig's default viewer makes a frame</title>
+  <desc>The viewer's default host uses three threads; other hosts choose their owners. The window thread takes the system's events and sends them on as input. The page thread owns the Document and runs parse, style, layout and paint, each only over nodes whose dirty bit is set, splitting big batches across sprig-jobs workers. Each update's changes cross to the render thread as a FrameDelta, which the renderer applies to its Mirror, uploads by changed range, and draws from a GPU scene of instance records, atlases and clock-driven tracks. Nothing crosses back from the GPU to the CPU.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#17142a"/>
@@ -75,11 +75,11 @@
   <rect width="1600" height="1060" rx="24" fill="url(#glow2)"/>
 
   <!-- heading -->
-  <text x="64" y="80" font-size="38" font-weight="800" fill="#f5f6fa">How a frame is made</text>
-  <text x="64" y="114" font-size="18" fill="#9aa0ae">The CPU owns the document and works only when something changes. The GPU owns what gets drawn, every frame. Nothing crosses back.</text>
+  <text x="64" y="80" font-size="38" font-weight="800" fill="#f5f6fa">How the viewer makes a frame</text>
+  <text x="64" y="114" font-size="18" fill="#9aa0ae">Default host: window events → page → render. Other hosts choose their owners. GPU execution is separate.</text>
   <g transform="translate(1388,52)">
     <rect width="148" height="34" rx="17" fill="#7c5cff" fill-opacity="0.16" stroke="#7c5cff" stroke-opacity="0.5"/>
-    <text x="74" y="22.5" text-anchor="middle" font-size="15" font-weight="600" fill="#c4b5fd">Sprig pipeline</text>
+    <text x="74" y="22.5" text-anchor="middle" font-size="15" font-weight="600" fill="#c4b5fd">Default viewer</text>
   </g>
 
   <!-- ============ WINDOW THREAD ============ -->
@@ -293,7 +293,7 @@
       <text x="98" y="88">its own copy of the</text>
       <text x="98" y="106">list and glyphs</text>
       <text x="98" y="128">deltas applied in</text>
-      <text x="98" y="146">order; a gap panics</text>
+      <text x="98" y="146">order; skip none</text>
     </g>
   </g>
 

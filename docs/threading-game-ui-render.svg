@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="title desc" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="title">Game + UI + render</title>
+  <desc id="desc">The game thread sends input and game data to a UI thread and receives semantic UI actions. The UI thread owns the Document and sends ordered FrameDeltas to a render thread with a Mirror and renderer. Each role can proceed separately subject to host scheduling.</desc>
+  <defs>
+    <linearGradient id="background" x2="1" y2="1">
+      <stop stop-color="#1c1731"/>
+      <stop offset="1" stop-color="#10141c"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="context-stroke"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="720" rx="20" fill="url(#background)"/>
+  <text x="40" y="51" font-size="30" font-weight="650" fill="#f3f0ff" text-anchor="start">Game + UI + render</text>
+  <text x="40" y="86" font-size="18" font-weight="400" fill="#b5bdce" text-anchor="start">Three independent CPU owners. The host controls queues, pacing and synchronization.</text>
+  <rect x="40" y="122" width="1120" height="120" rx="16" fill="#151b26" stroke="#32374c"/>
+  <path d="M 57 144 V 220" stroke="#82bcff" stroke-width="4" stroke-linecap="round"/>
+  <text x="77" y="158" font-size="19" font-weight="650" fill="#82bcff" text-anchor="start">GAME THREAD</text>
+  <text x="77" y="186" font-size="16" font-weight="400" fill="#b5bdce" text-anchor="start">Simulation / game state</text>
+  <rect x="380" y="129" width="743" height="106" rx="12" fill="#1d2331" stroke="#384157"/>
+  <text x="398" y="158" font-size="21" font-weight="600" fill="#82bcff" text-anchor="start">Game + input</text>
+  <text x="398" y="186" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Publish the state the UI needs</text>
+  <text x="398" y="209" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Consume semantic actions from UI</text>
+  <rect x="40" y="350" width="1120" height="120" rx="16" fill="#151b26" stroke="#32374c"/>
+  <path d="M 57 372 V 448" stroke="#b39aff" stroke-width="4" stroke-linecap="round"/>
+  <text x="77" y="386" font-size="19" font-weight="650" fill="#b39aff" text-anchor="start">UI / PAGE THREAD</text>
+  <text x="77" y="414" font-size="16" font-weight="400" fill="#b5bdce" text-anchor="start">Owns the document</text>
+  <rect x="380" y="357" width="743" height="106" rx="12" fill="#1d2331" stroke="#384157"/>
+  <text x="398" y="386" font-size="21" font-weight="600" fill="#b39aff" text-anchor="start">Document + UI front end</text>
+  <text x="398" y="414" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Input → style → layout → paint</text>
+  <text x="398" y="437" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Record frame deltas; send game actions</text>
+  <path d="M 485 235 V 352" fill="none" stroke="#82bcff" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="465" y="301" font-size="17" font-weight="400" fill="#82bcff" text-anchor="end">Input / data</text>
+  <path d="M 1000 357 V 240" fill="none" stroke="#63dfaa" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="980" y="301" font-size="17" font-weight="400" fill="#63dfaa" text-anchor="end">UI actions</text>
+  <rect x="40" y="550" width="1120" height="90" rx="16" fill="#151b26" stroke="#32374c"/>
+  <path d="M 57 572 V 618" stroke="#63dfaa" stroke-width="4" stroke-linecap="round"/>
+  <text x="77" y="586" font-size="19" font-weight="650" fill="#63dfaa" text-anchor="start">RENDER THREAD</text>
+  <text x="77" y="614" font-size="16" font-weight="400" fill="#b5bdce" text-anchor="start">Owns its scene copy</text>
+  <rect x="380" y="563" width="743" height="64" rx="12" fill="#1d2331" stroke="#384157"/>
+  <text x="398" y="589" font-size="21" font-weight="600" fill="#63dfaa" text-anchor="start">Mirror + renderer</text>
+  <text x="398" y="613" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Apply every delta → prepare / patch → submit to GPU</text>
+  <path d="M 750 463 V 558" fill="none" stroke="#b39aff" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="730" y="513" font-size="17" font-weight="400" fill="#b39aff" text-anchor="end">Ordered FrameDeltas</text>
+  <text x="40" y="670" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">Document work and rendering can overlap simulation. Queueing can add input latency.</text>
+  <text x="40" y="695" font-size="17" font-weight="400" fill="#b5bdce" text-anchor="start">The viewer’s default instead uses window events → page → render; it has no game simulation.</text>
+</svg>
