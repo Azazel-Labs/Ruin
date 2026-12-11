@@ -11,4 +11,4 @@ struct FSprigEffect
 };
 
 void AddSprigEffectPass(FRDGBuilder& GraphBuilder, FRDGTextureRef Target, FRDGBufferRef Instances,
-	FRDGBufferRef Globals, const FSprigEffect& Draw);
+	FRDGBufferRef Globals, const FSprigEffect& Draw, const FVector4f& SurfaceTransform, const FVector2f& SurfaceOrigin);

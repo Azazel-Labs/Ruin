@@ -6,6 +6,8 @@ ByteAddressBuffer SprigEffects; // 80-byte sprig::fx::Instance records
 ByteAddressBuffer SprigEffectGlobals; // 32 bytes at each 256-byte slot
 uint SprigFirstEffect;
 uint SprigEffectGlobalsOffset;
+float4 SprigSurfaceTransform;
+float2 SprigSurfaceOrigin;
 
 Globals sprig_fx_globals()
 {
@@ -26,10 +28,13 @@ Vary MainVS(uint VertexId : SV_VertexID, uint InstanceId : SV_InstanceID)
 	I.pn = asfloat(SprigEffects.Load4(O + 32));
 	I.rg = asfloat(SprigEffects.Load4(O + 48));
 	I.dash = asfloat(SprigEffects.Load4(O + 64));
-	return sprig_fx_vertex(VertexId, I);
+	Vary V = sprig_fx_vertex(VertexId, I);
+	V.pos.xy = V.pos.xy * SprigSurfaceTransform.xy + SprigSurfaceTransform.zw * V.pos.w;
+	return V;
 }
 
 float4 MainPS(Vary V) : SV_Target0
 {
+	V.pos.xy -= SprigSurfaceOrigin;
 	return sprig_fx_fragment(V);
 }

@@ -99,6 +99,14 @@ struct SPRIGRENDER_API FSprigFrame
 	uint64 UploadBytes() const;
 };
 
+/** Placement in an existing, sRGB-encoded (non-sRGB-view) surface. Layers retain page-local coordinates. */
+struct FSprigSurface
+{
+	FIntPoint Origin = FIntPoint::ZeroValue;
+	TOptional<FIntRect> Clip;
+	bool bClear = true;
+};
+
 /**
  * Draws one RenderCore's frames. Its buffers and atlases persist between frames, so each frame copies only what
  * the core's writes say changed. Used on the render thread only.
@@ -108,14 +116,23 @@ class SPRIGRENDER_API FSprigRenderer
 public:
 	/**
 	 * Adds the passes that grow the buffers and atlases, copy Frame's writes and draw its passes into Target, which
-	 * is cleared to transparent first. The graph takes the frame: its passes may run after this returns.
+	 * is cleared only when Surface.bClear is true (the default). A load preserves the host surface.
+	 * Origin and Clip are target pixels. Clearing affects the whole target. The graph owns the frame.
 	 */
-	void Render(FRDGBuilder& GraphBuilder, FSprigFrame&& Frame, FRDGTextureRef Target);
+	void Render(FRDGBuilder& GraphBuilder, FSprigFrame&& Frame, FRDGTextureRef Target, const FSprigSurface& Surface = {});
+	/** Apply every delta in order even when Slate does not paint. No page-sized target is allocated or drawn. */
+	void Upload(FRDGBuilder& GraphBuilder, FSprigFrame&& Frame);
+	/** Replay the latest uploaded records in a host render graph. Upload must precede Draw in this graph or an already executed one. */
+	void Draw(FRDGBuilder& GraphBuilder, FRDGTextureRef Target, const FSprigSurface& Surface);
 
 	/** Canvases not handled by a registered renderer, since this backend was made. */
 	uint32 Unsupported() const { return UnsupportedItems; }
+	/** Render thread only; used by the native presentation selftest. */
+	bool HasSurfaceDraw() const { return bSurfaceDrawn; }
+	bool HasTextureDraw() const { return bTextureDrawn; }
 
 private:
+	TOptional<FSprigFrame> Current;
 	TRefCountPtr<FRDGPooledBuffer> Buffers[SprigBuffer::Count];
 	uint64 BufferSizes[SprigBuffer::Count] = {};
 	TRefCountPtr<IPooledRenderTarget> Atlas;
@@ -123,4 +140,6 @@ private:
 	/** The 1 by 1 transparent texture an item without a layer or mask binds. */
 	TRefCountPtr<IPooledRenderTarget> Empty;
 	uint32 UnsupportedItems = 0;
+	bool bSurfaceDrawn = false;
+	bool bTextureDrawn = false;
 };

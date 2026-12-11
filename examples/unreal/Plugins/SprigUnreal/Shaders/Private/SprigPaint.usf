@@ -23,6 +23,8 @@ Texture2D SprigLayer;             // the composited pass's texture (a 1 by 1 one
 Texture2D SprigMaskLayer;         // the mask pass's texture (likewise)
 uint SprigFirstInstance;
 uint SprigGlobalsOffset;
+float4 SprigSurfaceTransform; // clip-space scale.xy and translation.zw
+float2 SprigSurfaceOrigin;    // page origin in the host target
 
 Globals sprig_globals()
 {
@@ -94,11 +96,14 @@ Varyings MainVS(uint VertexId : SV_VertexID, uint InstanceId : SV_InstanceID)
 	Inst.rect = asfloat(SprigInstances.Load4(I * 32));
 	Inst.head = SprigInstances.Load4(I * 32 + 16);
 	Inst.color = SprigColors.Load(I * 4);
-	return sprig_vertex(VertexId, Inst);
+	Varyings V = sprig_vertex(VertexId, Inst);
+	V.position.xy = V.position.xy * SprigSurfaceTransform.xy + SprigSurfaceTransform.zw * V.position.w;
+	return V;
 }
 
 // Premultiplied, for blending One, InverseSourceAlpha into a target that isn't sRGB.
 float4 MainPS(Varyings V) : SV_Target0
 {
+	V.position.xy -= SprigSurfaceOrigin;
 	return sprig_fragment(V);
 }

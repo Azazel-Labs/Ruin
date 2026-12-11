@@ -23,6 +23,8 @@ BEGIN_SHADER_PARAMETER_STRUCT(FSprigPaintParameters, )
 	SHADER_PARAMETER_TEXTURE(Texture2D, SprigMaskLayer)
 	SHADER_PARAMETER(uint32, SprigFirstInstance)
 	SHADER_PARAMETER(uint32, SprigGlobalsOffset)
+	SHADER_PARAMETER(FVector4f, SprigSurfaceTransform)
+	SHADER_PARAMETER(FVector2f, SprigSurfaceOrigin)
 END_SHADER_PARAMETER_STRUCT()
 
 /** Sprig's math is naga's HLSL, which Sprig checks with dxc (HLSL 2018 and 2021), not fxc: compiled with dxc. */

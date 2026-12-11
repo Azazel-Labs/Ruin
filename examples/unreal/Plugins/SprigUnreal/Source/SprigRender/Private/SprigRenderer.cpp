@@ -204,7 +204,27 @@ BEGIN_SHADER_PARAMETER_STRUCT(FSprigDrawParameters, )
 	RENDER_TARGET_BINDING_SLOTS()
 END_SHADER_PARAMETER_STRUCT()
 
-void FSprigRenderer::Render(FRDGBuilder& GraphBuilder, FSprigFrame&& InFrame, FRDGTextureRef Target)
+void FSprigRenderer::Upload(FRDGBuilder& GraphBuilder, FSprigFrame&& Frame)
+{
+	// Keep only replay metadata. The graph owns upload bytes until its copy passes execute.
+	FSprigFrame Next;
+	Next.Size = Frame.Size;
+	for (uint32 B = 0; B < SprigBuffer::Count; ++B) { Next.Capacities[B] = Frame.Capacities[B]; }
+	Next.AtlasSize = Frame.AtlasSize;
+	Next.ImageAtlasSize = Frame.ImageAtlasSize;
+	Next.Targets = Frame.Targets;
+	Next.Passes = Frame.Passes;
+	Next.CanvasRenderer = Frame.CanvasRenderer;
+	Current = MoveTemp(Next);
+	Render(GraphBuilder, MoveTemp(Frame), nullptr);
+}
+
+void FSprigRenderer::Draw(FRDGBuilder& GraphBuilder, FRDGTextureRef Target, const FSprigSurface& Surface)
+{
+	if (Current.IsSet()) { Render(GraphBuilder, FSprigFrame(Current.GetValue()), Target, Surface); }
+}
+
+void FSprigRenderer::Render(FRDGBuilder& GraphBuilder, FSprigFrame&& InFrame, FRDGTextureRef Target, const FSprigSurface& Surface)
 {
 	RDG_EVENT_SCOPE(GraphBuilder, "Sprig");
 	// The graph owns the frame: its passes run when the graph executes, maybe after this returns.
@@ -304,6 +324,31 @@ void FSprigRenderer::Render(FRDGBuilder& GraphBuilder, FSprigFrame&& InFrame, FR
 			});
 	}
 
+	if (!Target) { return; }
+	bSurfaceDrawn |= !Surface.bClear;
+	bTextureDrawn |= Surface.bClear;
+	const FIntRect TargetBounds(FIntPoint::ZeroValue, Target->Desc.Extent);
+	FIntRect RootClip = Surface.Clip.Get(TargetBounds);
+	RootClip.Clip(TargetBounds);
+	FIntRect PageBounds(Surface.Origin, Surface.Origin + Frame->Size);
+	RootClip.Clip(PageBounds);
+	auto SurfaceOrigin = [&](FRDGTextureRef Into) -> FVector2f
+	{
+		return Into == Target ? FVector2f(Surface.Origin) : FVector2f::ZeroVector;
+	};
+	auto SurfaceTransform = [&](FRDGTextureRef Into) -> FVector4f
+	{
+		if (Into != Target) { return FVector4f(1, 1, 0, 0); }
+		const FVector2f Scale = FVector2f(Frame->Size) / FVector2f(Target->Desc.Extent);
+		const FVector2f At = FVector2f(Surface.Origin) / FVector2f(Target->Desc.Extent);
+		return FVector4f(Scale.X, Scale.Y, 2 * At.X + Scale.X - 1, 1 - 2 * At.Y - Scale.Y);
+	};
+	auto PlaceScissor = [&](FIntRect Rect, bool bRoot)
+	{
+		if (bRoot) { Rect += Surface.Origin; Rect.Clip(RootClip); }
+		return Rect;
+	};
+
 	// Step 3: a texture for each layer target, of its size, cleared to transparent when its pass begins.
 	TArray<FSprigPass> Passes;
 	TArray<FSprigBackdrop> Backdrops;
@@ -349,7 +394,7 @@ void FSprigRenderer::Render(FRDGBuilder& GraphBuilder, FSprigFrame&& InFrame, FR
 
 	// The frame's own target starts transparent: the page's canvas color, when it has one, is pass 0's first
 	// instance. A host that wants the page over its own drawing would load it instead.
-	AddClearRenderTargetPass(GraphBuilder, Target, FLinearColor::Transparent);
+	if (Surface.bClear) { AddClearRenderTargetPass(GraphBuilder, Target, FLinearColor::Transparent); }
 
 	const FGlobalShaderMap* ShaderMap = GetGlobalShaderMap(GMaxRHIFeatureLevel);
 	TShaderMapRef<FSprigPaintVS> VertexShader(ShaderMap);
@@ -427,11 +472,13 @@ void FSprigRenderer::Render(FRDGBuilder& GraphBuilder, FSprigFrame&& InFrame, FR
 		Parameters->RenderTargets[0] = FRenderTargetBinding(Segment.Into, Load);
 		const FIntPoint Size = Segment.Into->Desc.Extent;
 		TArray<FSprigDraw>* DrawList = Segment.Draws;
+		const FVector4f Transform = SurfaceTransform(Segment.Into);
+		const FVector2f Origin = SurfaceOrigin(Segment.Into);
 
 		GraphBuilder.AddPass(
 			RDG_EVENT_NAME("Sprig.Draw %s", Segment.Into->Name),
 			Parameters, ERDGPassFlags::Raster | ERDGPassFlags::NeverCull,
-			[Parameters, DrawList, VertexShader, PixelShader, Size](FRHICommandList& RHICmdList)
+			[Parameters, DrawList, VertexShader, PixelShader, Size, Transform, Origin](FRHICommandList& RHICmdList)
 			{
 				RHICmdList.SetViewport(0.0f, 0.0f, 0.0f, (float)Size.X, (float)Size.Y, 1.0f);
 				FGraphicsPipelineStateInitializer Pipeline;
@@ -453,11 +500,14 @@ void FSprigRenderer::Render(FRDGBuilder& GraphBuilder, FSprigFrame&& InFrame, FR
 				Shader.SprigStops = Parameters->Stops->GetRHI();
 				Shader.SprigXforms = Parameters->Xforms->GetRHI();
 				Shader.SprigGlobals = Parameters->Globals->GetRHI();
+				Shader.SprigSurfaceTransform = Transform;
+				Shader.SprigSurfaceOrigin = Origin;
 				Shader.SprigAtlas = Parameters->Atlas->GetRHI();
 				Shader.SprigImages = Parameters->Images->GetRHI();
 				FRHITexture* Empty = Parameters->Empty->GetRHI();
 				for (const FSprigDraw& Draw : *DrawList)
 				{
+					if (Draw.Scissor.IsEmpty()) { continue; }
 					RHICmdList.SetScissorRect(true, Draw.Scissor.Min.X, Draw.Scissor.Min.Y, Draw.Scissor.Max.X, Draw.Scissor.Max.Y);
 					Shader.SprigLayer = Draw.Layer ? Draw.Layer->GetRHI() : Empty;
 					Shader.SprigMaskLayer = Draw.Mask ? Draw.Mask->GetRHI() : Empty;
@@ -483,12 +533,14 @@ void FSprigRenderer::Render(FRDGBuilder& GraphBuilder, FSprigFrame&& InFrame, FR
 		{
 			const FIntPoint SourceSize = Source->Desc.Extent;
 			const FIntPoint IntoSize = Into->Desc.Extent;
-			const int64 X = B.bCopies ? B.Source.X : 0;
-			const int64 Y = B.bCopies ? B.Source.Y : 0;
-			const int64 Dx = B.bCopies ? B.Dest.X : 0;
-			const int64 Dy = B.bCopies ? B.Dest.Y : 0;
+			int64 X = (B.bCopies ? int64(B.Source.X) : 0) + (Source == Target ? Surface.Origin.X : 0);
+			int64 Y = (B.bCopies ? int64(B.Source.Y) : 0) + (Source == Target ? Surface.Origin.Y : 0);
+			int64 Dx = B.bCopies ? B.Dest.X : 0;
+			int64 Dy = B.bCopies ? B.Dest.Y : 0;
 			int64 W = B.bCopies ? B.Source.Z : 0;
 			int64 H = B.bCopies ? B.Source.W : 0;
+			if (X < 0) { Dx -= X; W += X; X = 0; }
+			if (Y < 0) { Dy -= Y; H += Y; Y = 0; }
 			W = FMath::Max<int64>(FMath::Min3<int64>(W, SourceSize.X - X, IntoSize.X - Dx), 0);
 			H = FMath::Max<int64>(FMath::Min3<int64>(H, SourceSize.Y - Y, IntoSize.Y - Dy), 0);
 			const FIntRect Rect = Passes[B.CopyPass].Rect;
@@ -503,7 +555,25 @@ void FSprigRenderer::Render(FRDGBuilder& GraphBuilder, FSprigFrame&& InFrame, FR
 				Copy.Size = FIntVector((int32)W, (int32)H, 1);
 				Copy.SourcePosition = FIntVector((int32)X, (int32)Y, 0);
 				Copy.DestPosition = FIntVector((int32)Dx, (int32)Dy, 0);
-				AddCopyTexturePass(GraphBuilder, Source, Into, Copy);
+				if (Source->Desc.Format == Into->Desc.Format)
+				{
+					AddCopyTexturePass(GraphBuilder, Source, Into, Copy);
+				}
+				else
+				{
+					// Backbuffers need not be RGBA8 or sampleable. Copy the region into a sampleable texture
+					// of the same format, then convert channels through Unreal's draw-copy shader.
+					FRDGTextureDesc Desc = FRDGTextureDesc::Create2D(FIntPoint(W, H), Source->Desc.Format,
+						FClearValueBinding::None, TexCreate_ShaderResource);
+					FRDGTextureRef Captured = GraphBuilder.CreateTexture(Desc, TEXT("Sprig.BackdropCapture"));
+					FRHICopyTextureInfo Capture = Copy;
+					Capture.DestPosition = FIntVector::ZeroValue;
+					AddCopyTexturePass(GraphBuilder, Source, Captured, Capture);
+					FRDGDrawTextureInfo Convert;
+					Convert.Size = FIntPoint(W, H);
+					Convert.DestPosition = FIntPoint(Dx, Dy);
+					AddDrawTexturePass(GraphBuilder, ShaderMap, Captured, Into, Convert);
+				}
 			}
 		}
 		for (uint32 L = B.FirstLate; L < B.EndLate && L < (uint32)Passes.Num(); ++L)
@@ -545,7 +615,7 @@ void FSprigRenderer::Render(FRDGBuilder& GraphBuilder, FSprigFrame&& InFrame, FR
 			{
 				continue;
 			}
-			const FIntRect Scissor = bRoot ? FIntRect(FIntPoint::ZeroValue, Into->Desc.Extent) : Pass.Rect;
+			const FIntRect Scissor = bRoot ? RootClip : Pass.Rect;
 			const uint32 GlobalsOffset = uint32(P) * 256;
 			for (uint32 I = 0; I < Pass.ItemCount; ++I)
 			{
@@ -569,7 +639,10 @@ void FSprigRenderer::Render(FRDGBuilder& GraphBuilder, FSprigFrame&& InFrame, FR
 						// Preserve painter order: effects can sit between ordinary draws and backdrop captures.
 						Flush(Segment, Load);
 						Load = ERenderTargetLoadAction::ELoad;
-						AddSprigEffectPass(GraphBuilder, Into, Buffer[SprigBuffer::Effects], Buffer[SprigBuffer::EffectGlobals], Effects[Item[1]]);
+						FSprigEffect Effect = Effects[Item[1]];
+						Effect.Scissor = PlaceScissor(Effect.Scissor, bRoot);
+						AddSprigEffectPass(GraphBuilder, Into, Buffer[SprigBuffer::Effects], Buffer[SprigBuffer::EffectGlobals], Effect,
+							SurfaceTransform(Into), SurfaceOrigin(Into));
 						Segment = Begin(Into);
 					}
 					continue;
@@ -584,7 +657,16 @@ void FSprigRenderer::Render(FRDGBuilder& GraphBuilder, FSprigFrame&& InFrame, FR
 					// Initialize/load the target and finish preceding page draws before the callback adds passes.
 					Flush(Segment, Load);
 					Load = ERenderTargetLoadAction::ELoad;
-					if (!Frame->CanvasRenderer->Draw(GraphBuilder, Into, Canvases[Item[1]]))
+					FSprigCanvasPlace Place = Canvases[Item[1]];
+					if (bRoot)
+					{
+						Place.TargetSize = Into->Desc.Extent;
+						Place.Origin -= FVector2f(Surface.Origin);
+						Place.Rect.X += Surface.Origin.X;
+						Place.Rect.Y += Surface.Origin.Y;
+						Place.Scissor = PlaceScissor(Place.Scissor, true);
+					}
+					if (!Place.Scissor.IsEmpty() && !Frame->CanvasRenderer->Draw(GraphBuilder, Into, Place))
 					{
 						++UnsupportedItems;
 					}

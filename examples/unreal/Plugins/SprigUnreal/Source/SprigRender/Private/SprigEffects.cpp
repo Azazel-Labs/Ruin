@@ -10,6 +10,8 @@ BEGIN_SHADER_PARAMETER_STRUCT(FSprigFxParameters, )
 	SHADER_PARAMETER_SRV(ByteAddressBuffer, SprigEffectGlobals)
 	SHADER_PARAMETER(uint32, SprigFirstEffect)
 	SHADER_PARAMETER(uint32, SprigEffectGlobalsOffset)
+	SHADER_PARAMETER(FVector4f, SprigSurfaceTransform)
+	SHADER_PARAMETER(FVector2f, SprigSurfaceOrigin)
 END_SHADER_PARAMETER_STRUCT()
 
 class FSprigFxVS : public FGlobalShader
@@ -54,7 +56,7 @@ BEGIN_SHADER_PARAMETER_STRUCT(FSprigFxDrawParameters, )
 END_SHADER_PARAMETER_STRUCT()
 
 void AddSprigEffectPass(FRDGBuilder& GraphBuilder, FRDGTextureRef Target, FRDGBufferRef Instances,
-	FRDGBufferRef Globals, const FSprigEffect& Draw)
+	FRDGBufferRef Globals, const FSprigEffect& Draw, const FVector4f& SurfaceTransform, const FVector2f& SurfaceOrigin)
 {
 	if (Draw.Count == 0 || Draw.Scissor.IsEmpty())
 	{
@@ -69,7 +71,7 @@ void AddSprigEffectPass(FRDGBuilder& GraphBuilder, FRDGTextureRef Target, FRDGBu
 	TShaderMapRef<FSprigFxVS> VertexShader(ShaderMap);
 	TShaderMapRef<FSprigFxPS> PixelShader(ShaderMap);
 	GraphBuilder.AddPass(RDG_EVENT_NAME("Sprig.Effect"), Parameters, ERDGPassFlags::Raster,
-		[Parameters, Size, Draw, VertexShader, PixelShader](FRHICommandList& RHICmdList)
+		[Parameters, Size, Draw, VertexShader, PixelShader, SurfaceTransform, SurfaceOrigin](FRHICommandList& RHICmdList)
 		{
 			RHICmdList.SetViewport(0, 0, 0, (float)Size.X, (float)Size.Y, 1);
 			RHICmdList.SetScissorRect(true, Draw.Scissor.Min.X, Draw.Scissor.Min.Y, Draw.Scissor.Max.X, Draw.Scissor.Max.Y);
@@ -88,6 +90,8 @@ void AddSprigEffectPass(FRDGBuilder& GraphBuilder, FRDGTextureRef Target, FRDGBu
 			Shader.SprigEffectGlobals = Parameters->Globals->GetRHI();
 			Shader.SprigFirstEffect = Draw.First;
 			Shader.SprigEffectGlobalsOffset = Draw.GlobalsOffset;
+			Shader.SprigSurfaceTransform = SurfaceTransform;
+			Shader.SprigSurfaceOrigin = SurfaceOrigin;
 			SetShaderParameters(RHICmdList, VertexShader, VertexShader.GetVertexShader(), Shader);
 			SetShaderParameters(RHICmdList, PixelShader, PixelShader.GetPixelShader(), Shader);
 			RHICmdList.DrawPrimitive(0, 2, Draw.Count);
