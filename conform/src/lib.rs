@@ -8,6 +8,8 @@
 //! viewport like headless Chrome's, and measures the same boxes the same way.
 #![warn(missing_docs)]
 
+mod compatibility;
+
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::panic::{self, AssertUnwindSafe};
@@ -513,7 +515,7 @@ pub fn results_json(cases: &[Case], results: &[CaseResult], spec: &str, version:
         }
         out.push('}');
     }
-    let _ = write!(out, "],\n\"spec\":{spec}}}");
+    let _ = write!(out, "],\n\"spec\":{spec},\"compatibility\":{}}}", compatibility::json());
     out
 }
 

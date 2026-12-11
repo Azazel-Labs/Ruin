@@ -172,7 +172,9 @@ fn main() -> ExitCode {
         let page = format!(
             "<!doctype html>\n<html lang=\"en\">\n<meta charset=\"utf-8\">\n\
              <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n{}",
-            REPORT.replace("/*RESULTS*/null", &json.replace("</", "<\\/"))
+            REPORT
+                .replace("/*COMPATIBILITY_JS*/", include_str!("../compatibility/view.js"))
+                .replace("/*RESULTS*/null", &json.replace("</", "<\\/"))
         );
         let written = std::fs::write(report.join("results.json"), &json)
             .and_then(|_| std::fs::write(report.join("index.html"), page));

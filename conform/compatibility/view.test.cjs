@@ -1,0 +1,75 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {compatibilityRows, filterCompatibility} = require('./view.js');
+const catalog = require('./catalog.json');
+const audit = require('./audit.json');
+const spec = {
+  properties: [{name: 'width', status: 'supported', values: '<length> | auto', group: 'box'},
+    {name: 'effect', status: 'supported', values: 'none | <custom-ident>#', group: 'paint'}],
+  selectors: {pseudo_classes: [':hover', ':nth-child()', ':is()'], simple: ['type', '*', '.class']},
+  custom_properties: '--name: value; var(--name)'
+};
+const data = {catalog, audit, properties: {width: {status: 'subset', note: 'Value subset.'}}};
+const rows = compatibilityRows(spec, data);
+const find = (kind, name) => rows.find(r => r.kind === kind && r.name === name);
+
+test('every upstream feature survives the merge, including missing and duplicate-context definitions', () => {
+  for (const feature of catalog.features) {
+    assert(rows.some(r => r.kind === feature.kind && r.name === feature.name && r.context === feature.context &&
+      JSON.stringify(r.definitions) === JSON.stringify(feature.definitions)), feature.name);
+  }
+  assert.equal(find('property', 'writing-mode').status, 'missing');
+  assert.equal(find('property', 'width').accepted, '<length> | auto');
+  const repeats = rows.filter(r => r.kind === 'function' && r.name === 'repeat()');
+  assert.equal(repeats.length, 2);
+  assert.deepEqual(repeats.map(r => r.status).sort(), ['missing', 'subset']);
+  assert.equal(find('descriptor', 'font-family').status, 'missing');
+});
+
+test('selectors, units, extensions and semantics have independent status', () => {
+  assert.equal(find('selector', ':hover').status, 'subset');
+  assert.equal(find('selector', ':has()').status, 'missing');
+  assert.match(find('selector', ':nth-child()').note, /no 'of S'/);
+  assert.equal(find('at-rule', '@media').status, 'planned');
+  assert.equal(find('unit', 'cqw').status, 'difference');
+  assert.equal(find('syntax', '!important').status, 'subset');
+  assert.equal(find('syntax', 'revert-layer').status, 'missing');
+  assert.equal(find('property', 'effect').status, 'extension');
+  assert.equal(find('grammar', 'length').status, 'reference');
+  assert.equal(rows.filter(r => r.name === 'flex-line-count').length, 1);
+  for (const group of audit.groups) for (const name of group.names) {
+    assert(rows.some(r => r.kind === group.kind && r.name === name && r.status === group.status &&
+      (!group.module || r.definitions.some(d => (d.href || '').includes(group.module)))), `unused audit: ${name}`);
+  }
+});
+
+test('filters search gaps, standardized values, modules and hidden entries without dropping matches', () => {
+  assert(filterCompatibility(rows, {query: 'sticky', kind: 'property'}).some(r => r.name === 'position'));
+  assert(filterCompatibility(rows, {query: 'css-grid', kind: 'function'}).some(r => r.name === 'repeat()'));
+  const gaps = filterCompatibility(rows, {status: 'gaps'});
+  assert(gaps.some(r => r.name === 'writing-mode'));
+  assert(!gaps.some(r => r.kind === 'property' && r.name === 'width'));
+  assert.equal(filterCompatibility(rows).length, rows.length);
+  assert.equal(filterCompatibility(rows, {query: 'no-such-css-feature-xyz'}).length, 0);
+});
+
+test('all categories render, including descriptor contexts stored as strings', (t) => {
+  const elements = new Map();
+  global.$ = id => {
+    if (!elements.has(id)) elements.set(id, {value: '', innerHTML: '', textContent: '',
+      insertAdjacentHTML(_where, html) { this.innerHTML += html; },
+      addEventListener(name, handler) { this[name] = handler; }});
+    return elements.get(id);
+  };
+  global.esc = value => String(value).replace(/[&<>"]/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;'})[c]);
+  t.after(() => {delete global.$; delete global.esc;});
+  require('./view.js').renderCompatibility(spec, data);
+  assert.equal(($('compat-body').innerHTML.match(/<tr>/g) || []).length, rows.length);
+  assert.match($('compat-body').innerHTML, /@font-face/);
+  assert.match($('compat-body').innerHTML, /&lt;length&gt;/);
+  $('compat-query').value = 'no-such-feature-xyz';
+  $('compat-query').input();
+  assert.match($('compat-body').innerHTML, /No matching entries/);
+  $('compat-reset').click();
+  assert.equal(($('compat-body').innerHTML.match(/<tr>/g) || []).length, rows.length);
+});

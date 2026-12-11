@@ -42,7 +42,22 @@ jobs:
       - run: cargo fmt --all --check
       - name: Keep Rust files under 1500 lines
         run: python3 scripts/long-files.py
+      - name: Check immutable Lumina draw roots without the engine
+        run: |
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic examples/lumina/tests/draw_roots.cpp -o "$RUNNER_TEMP/sprig-draw-roots"
+          "$RUNNER_TEMP/sprig-draw-roots"
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Build the viewer without its development inspector
+        run: cargo check -p sprig-cli --no-default-features --locked
+      - name: Check the optional C inspector and shipping dependency graph
+        run: |
+          cargo clippy -p sprig-capi --features inspector --all-targets --locked -- -D warnings
+          cargo test -p sprig-capi --features inspector --locked
+          cargo tree -p sprig-capi --no-default-features --edges normal --locked > "$RUNNER_TEMP/sprig-capi-shipping.txt"
+          if grep -E 'sprig-(reflector|widgets) v' "$RUNNER_TEMP/sprig-capi-shipping.txt"; then
+            echo 'Shipping C API unexpectedly includes inspector widgets'
+            exit 1
+          fi
       - run: cargo doc --workspace --no-deps --locked
         env:
           RUSTDOCFLAGS: -D warnings
@@ -59,6 +74,10 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - run: cargo run --release --locked -p sprig-conform -- --report "$RUNNER_TEMP/conform" --summary "$GITHUB_STEP_SUMMARY"
+      - name: Check compatibility inventory and report
+        run: |
+          node --test conform/compatibility/view.test.cjs
+          SPRIG_CONFORM_REPORT="$RUNNER_TEMP/conform" node --test conform/compatibility/report.test.cjs
       - uses: actions/upload-artifact@v7
         if: always()
         with:

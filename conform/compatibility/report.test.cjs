@@ -1,0 +1,39 @@
+// Run after generating target/conform, or set SPRIG_CONFORM_REPORT to another directory.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const {compatibilityRows} = require('./view.js');
+const directory = process.env.SPRIG_CONFORM_REPORT || path.join(__dirname, '../../target/conform');
+const report = JSON.parse(fs.readFileSync(path.join(directory, 'results.json'), 'utf8'));
+const html = fs.readFileSync(path.join(directory, 'index.html'), 'utf8');
+
+test('generated report embeds the entire inventory and current spec without external scripts', () => {
+  assert(!html.includes('/*COMPATIBILITY_JS*/'));
+  assert(!html.includes('/*RESULTS*/null'));
+  const start = html.indexOf('const EMBEDDED = ') + 'const EMBEDDED = '.length;
+  const end = html.indexOf(';\n', start);
+  const embedded = JSON.parse(html.slice(start, end));
+  assert.deepEqual(embedded, report);
+  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)];
+  assert(scripts.length);
+  for (const [,code] of scripts) new vm.Script(code);
+  assert.equal(report.compatibility.catalog.upstreamCounts.properties, 843);
+});
+
+test('every real property and pseudo-class appears, while gaps remain visible', () => {
+  const rows = compatibilityRows(report.spec, report.compatibility);
+  for (const prop of report.spec.properties) {
+    assert(rows.some(r => r.kind === 'property' && r.name === prop.name &&
+      r.accepted.includes(prop.values)), prop.name);
+  }
+  for (const name of report.spec.selectors.pseudo_classes) {
+    assert(rows.some(r => r.kind === 'selector' && (r.name === name || r.name.split(' ').includes(name))), name);
+  }
+  for (const name of ['writing-mode', 'all', 'scroll-snap-type']) {
+    assert(rows.some(r => r.kind === 'property' && r.name === name && r.status === 'missing'), name);
+  }
+  assert.match(html, /does not measure CSS feature coverage/);
+  assert.match(html, /Known behavior differences and limits/);
+});

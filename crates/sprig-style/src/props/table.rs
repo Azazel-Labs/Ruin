@@ -7,7 +7,7 @@ pub struct PropSpec {
     pub name: &'static str,
     pub group: &'static str,
     /// Property-specific values, in CSS value-definition style. Every supported property also accepts
-    /// `inherit`, `initial`, `unset` and `revert` (Sprig's alias for `unset`).
+    /// `inherit`, `initial`, `unset` and `revert` (origin rollback).
     pub syntax: &'static str,
     pub inherited: bool,
     pub status: Status,
@@ -54,7 +54,11 @@ pub(crate) const LINE: &str = "auto | <integer> <custom-ident>? | <custom-ident>
 /// Every property Sprig knows, supported or planned.
 pub const PROPERTIES: &[PropSpec] = &[
     // Box.
-    p("display", "box", "none | block | flow-root | flex | grid | inline"),
+    p(
+        "display",
+        "box",
+        "none | block | flow-root | flex | grid | inline | inline-block | inline-flex | inline-grid",
+    ),
     p("position", "box", "static | relative | absolute | fixed"),
     p("z-index", "box", "auto | <integer>"),
     p("inset", "box", "<length-auto>{1,4}"),
@@ -269,7 +273,11 @@ pub const PROPERTIES: &[PropSpec] = &[
         "start | end | left | right | center | -webkit-left | -webkit-right | -webkit-center",
     ),
     inh("direction", "text", "ltr | rtl"),
-    inh("white-space", "text", "normal | nowrap | pre | pre-wrap"),
+    inh(
+        "white-space",
+        "text",
+        "normal | nowrap | pre | pre-wrap | pre-line | break-spaces",
+    ),
     inh("overflow-wrap", "text", "normal | break-word | anywhere"),
     inh("word-wrap", "text", "normal | break-word | anywhere"),
     inh("word-break", "text", "normal | keep-all | break-all | break-word"),
@@ -401,6 +409,34 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("animation-fill-mode", "motion", "[none | forwards | backwards | both]#"),
     p("animation-play-state", "motion", "[running | paused]#"),
     // Planned.
+    later("-webkit-text-fill-color", "text", "<color>", "G20"),
+    later("-webkit-text-stroke", "text", "<line-width> || <color>", "G20"),
+    later("-webkit-text-stroke-width", "text", "<line-width>", "G20"),
+    later("-webkit-text-stroke-color", "text", "<color>", "G20"),
+    later(
+        "nav-up",
+        "interaction",
+        "auto | <id> [current | root | <target-name>]?",
+        "G20",
+    ),
+    later(
+        "nav-right",
+        "interaction",
+        "auto | <id> [current | root | <target-name>]?",
+        "G20",
+    ),
+    later(
+        "nav-down",
+        "interaction",
+        "auto | <id> [current | root | <target-name>]?",
+        "G20",
+    ),
+    later(
+        "nav-left",
+        "interaction",
+        "auto | <id> [current | root | <target-name>]?",
+        "G20",
+    ),
     later("perspective", "paint", "none | <length>", "M6"),
     later("perspective-origin", "paint", "<position>", "M6"),
     later("transform-style", "paint", "flat | preserve-3d", "M6"),
@@ -436,7 +472,7 @@ pub fn lookup(name: &str) -> Result<&'static PropSpec, DeclError> {
     }
     if name.starts_with('-') {
         return Err(DeclError::Unsupported {
-            reason: "vendor-prefixed properties aren't needed; use the unprefixed name",
+            reason: "this vendor-prefixed property is not supported; `sprig spec` lists supported and planned names",
         });
     }
     if name.starts_with("animation") || name.starts_with("transform-") {

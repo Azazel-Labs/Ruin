@@ -1,0 +1,420 @@
+{
+  "groups": [
+    {
+      "kind": "function",
+      "names": [
+        "calc()",
+        "min()",
+        "max()",
+        "clamp()"
+      ],
+      "status": "subset",
+      "note": "Length/number arithmetic only; no general CSS typed algebra. Nesting is limited to 32, evaluation stack to 16.",
+      "evidence": "crates/sprig-style/src/calc.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "rgb()",
+        "rgba()",
+        "hsl()",
+        "hsla()"
+      ],
+      "status": "subset",
+      "note": "Legacy and space-separated channels; no relative-color syntax or wide-gamut color spaces.",
+      "evidence": "crates/sprig-style/src/values/input.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "linear-gradient()",
+        "radial-gradient()",
+        "conic-gradient()",
+        "repeating-linear-gradient()",
+        "repeating-radial-gradient()",
+        "repeating-conic-gradient()"
+      ],
+      "status": "subset",
+      "note": "Gradient backgrounds; no color-space interpolation clause. Gradient-stop animation remains planned.",
+      "evidence": "crates/sprig-style/src/values/parse.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "blur()",
+        "brightness()",
+        "contrast()",
+        "drop-shadow()",
+        "grayscale()",
+        "hue-rotate()",
+        "invert()",
+        "opacity()",
+        "saturate()",
+        "sepia()"
+      ],
+      "status": "subset",
+      "note": "CSS filter functions. SVG filter URL programs are not implemented.",
+      "evidence": "crates/sprig-style/src/values/parse.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "translate()",
+        "translateX()",
+        "translateY()",
+        "scale()",
+        "scaleX()",
+        "scaleY()",
+        "rotate()",
+        "skew()",
+        "skewX()",
+        "skewY()",
+        "matrix()"
+      ],
+      "status": "subset",
+      "note": "2D transform lists only. Multi-argument functions use comma-separated arguments; scale accepts percentages. No 3D transforms.",
+      "evidence": "crates/sprig-style/src/values.rs",
+      "module": "css-transforms"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "fit-content()",
+        "minmax()",
+        "repeat()"
+      ],
+      "status": "subset",
+      "note": "Grid track sizing and repeats; no subgrid or masonry.",
+      "evidence": "crates/sprig-style/src/values/parse.rs",
+      "module": "css-grid"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "inset()",
+        "circle()",
+        "ellipse()",
+        "polygon()",
+        "path()"
+      ],
+      "status": "subset",
+      "note": "Basic clip-path shapes; see clip-path accepted syntax.",
+      "evidence": "crates/sprig-style/src/props/values.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "cubic-bezier()",
+        "steps()"
+      ],
+      "status": "subset",
+      "note": "Transition/keyframe easing; linear() with stops is not supported.",
+      "evidence": "crates/sprig-style/src/props/values.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "attr()"
+      ],
+      "status": "subset",
+      "note": "String attribute lookup in generated content only; no typed attr() values or fallback argument.",
+      "evidence": "crates/sprig-style/src/props/parse.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "url()"
+      ],
+      "status": "subset",
+      "note": "Host-loaded images and local SVG clip references in supported properties. Not arbitrary browser resource loading.",
+      "evidence": "crates/sprig-style/src/props/values.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "var()"
+      ],
+      "status": "subset",
+      "note": "Custom properties and fallback substitution; custom properties are unregistered, inherited tokens.",
+      "evidence": "crates/sprig-style/src/sheet.rs"
+    },
+    {
+      "kind": "at-rule",
+      "names": [
+        "@keyframes"
+      ],
+      "status": "subset",
+      "note": "Keyframes use Sprig's supported animatable properties. Gradient/image interpolation remains planned.",
+      "evidence": "crates/sprig-style/src/animation.rs"
+    },
+    {
+      "kind": "at-rule",
+      "names": [
+        "@media",
+        "@container"
+      ],
+      "status": "planned",
+      "note": "Width queries are planned; the entire rule is currently ignored with a diagnostic.",
+      "evidence": "crates/sprig-style/src/sheet.rs"
+    },
+    {
+      "kind": "at-rule",
+      "names": [
+        "@font-face"
+      ],
+      "status": "planned",
+      "note": "Planned. Register fonts through the host API for now.",
+      "evidence": "crates/sprig-style/src/sheet.rs"
+    },
+    {
+      "kind": "at-rule",
+      "names": [
+        "@import"
+      ],
+      "status": "excluded",
+      "note": "Load sheets with <link rel=\"stylesheet\" href=\"...\"> instead.",
+      "evidence": "crates/sprig-style/src/sheet.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":before",
+        ":after",
+        "::before",
+        "::after"
+      ],
+      "status": "subset",
+      "note": "Generated content before/after a node; string and attr() content only.",
+      "evidence": "crates/sprig-style/src/selector.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ">"
+      ],
+      "status": "subset",
+      "note": "Child combinator.",
+      "evidence": "crates/sprig-style/src/selector.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        "+",
+        "~",
+        "||"
+      ],
+      "status": "excluded",
+      "note": "Sibling and column combinators are not implemented. Sibling selectors can invalidate arbitrarily many nodes.",
+      "evidence": "crates/sprig-style/src/selector.rs"
+    },
+    {
+      "kind": "unit",
+      "names": [
+        "px",
+        "em",
+        "rem",
+        "in",
+        "cm",
+        "mm",
+        "q",
+        "pt",
+        "pc",
+        "%",
+        "fr",
+        "deg",
+        "grad",
+        "rad",
+        "turn",
+        "s",
+        "ms"
+      ],
+      "status": "subset",
+      "note": "Accepted where the property's grammar permits this dimension. fr is for grid tracks; s and ms for motion.",
+      "evidence": "crates/sprig-style/src/values.rs"
+    },
+    {
+      "kind": "unit",
+      "names": [
+        "ex",
+        "ch",
+        "rex",
+        "rch",
+        "cap",
+        "rcap",
+        "ic",
+        "ric"
+      ],
+      "status": "difference",
+      "note": "Font metric approximations: ex/ch = 0.5em, cap = 0.7em, ic = 1em; root variants use rem.",
+      "evidence": "crates/sprig-style/src/values.rs"
+    },
+    {
+      "kind": "unit",
+      "names": [
+        "vw",
+        "vh",
+        "vmin",
+        "vmax",
+        "vi",
+        "vb",
+        "svw",
+        "svh",
+        "svmin",
+        "svmax",
+        "svi",
+        "svb",
+        "lvw",
+        "lvh",
+        "lvmin",
+        "lvmax",
+        "lvi",
+        "lvb",
+        "dvw",
+        "dvh",
+        "dvmin",
+        "dvmax",
+        "dvi",
+        "dvb"
+      ],
+      "status": "difference",
+      "note": "Uses the host viewport. Small/large/dynamic variants share that viewport; inline/block map to width/height without writing-mode support.",
+      "evidence": "crates/sprig-style/src/values.rs"
+    },
+    {
+      "kind": "unit",
+      "names": [
+        "cqw",
+        "cqh",
+        "cqi",
+        "cqb",
+        "cqmin",
+        "cqmax"
+      ],
+      "status": "difference",
+      "note": "Uses viewport width/height/min/max, not a query container. Container-relative resolution is missing.",
+      "evidence": "crates/sprig-style/src/values.rs"
+    },
+    {
+      "kind": "unit",
+      "names": [
+        "lh",
+        "rlh"
+      ],
+      "status": "subset",
+      "note": "Computed line-height units, including root line height.",
+      "evidence": "crates/sprig-style/src/values.rs"
+    },
+    {
+      "kind": "unit",
+      "names": [
+        "Hz",
+        "kHz",
+        "dpi",
+        "dpcm",
+        "dppx",
+        "x",
+        "dB",
+        "st"
+      ],
+      "status": "missing",
+      "note": "No supported frequency, resolution, decibel or semitone value parser.",
+      "evidence": "crates/sprig-style/src/values.rs"
+    }
+  ],
+  "notes": {
+    "display": "No contents, table or list-item layout. Inline, inline-block, inline-flex and inline-grid are accepted.",
+    "position": "sticky is missing.",
+    "white-space": "pre-line and break-spaces currently alias pre-wrap instead of their distinct browser whitespace behavior.",
+    "word-break": "keep-all aliases normal.",
+    "direction": "See the writing-direction difference below; no complete browser bidi/writing-mode implementation.",
+    "transform": "2D only; 3D and perspective are planned.",
+    "grid-template-columns": "No subgrid or masonry.",
+    "grid-template-rows": "No subgrid or masonry.",
+    "background-image": "No image-set(), cross-fade(), element(), color-space interpolation clauses, or gradient-stop animation.",
+    "content": "Only strings and attr(name); no counters, quotes or content images.",
+    "flex-wrap": "balance follows the CSS Flexbox Level 2 editor draft; it is not a CSS3 baseline feature.",
+    "contain": "style is accepted without browser counter/quote scoping.",
+    "transition": "Only the listed animatable families interpolate; see Animation coverage below.",
+    "animation": "Only the listed animatable families interpolate; see Animation coverage below.",
+    "flex-line-count": "Follows the CSS Flexbox Level 2 editor draft; it is not a CSS3 baseline feature."
+  },
+  "additions": [
+    {
+      "kind": "property",
+      "name": "effect",
+      "note": "Composes registered host effects by custom identifier. The host supplies CPU/GPU implementations and parameter schemas.",
+      "evidence": "crates/sprig-document/src/clock.rs"
+    },
+    {
+      "kind": "property",
+      "name": "image-tint",
+      "note": "Multiplies sampled image color by a tint. Applies to supported image drawing, including host textures.",
+      "evidence": "crates/sprig-style/src/props/table.rs"
+    },
+    {
+      "kind": "selector",
+      "name": ":hover-by() :active-by() :focus-by() :focus-visible-by() :focus-within-by()",
+      "note": "Per-user interaction selectors; user IDs begin at 1.",
+      "evidence": "crates/sprig-style/src/selector.rs"
+    },
+    {
+      "kind": "selector",
+      "name": ":dragging :drop :drop()",
+      "note": "Host drag/drop states, including :drop(valid) and :drop(active).",
+      "evidence": "crates/sprig-style/src/selector.rs"
+    },
+    {
+      "kind": "value",
+      "name": "Typed custom effect inputs",
+      "note": "Custom properties are standard CSS; interpreting --<effect>-<input> as typed, animatable registered-effect parameters is a Sprig extension. The host may also set inputs directly.",
+      "evidence": "crates/sprig-document/src/tests/effect_inputs.rs"
+    }
+  ],
+  "differences": [
+    {
+      "name": "Cascade layers and all",
+      "note": "Author, user and user-agent origins, important priority and origin rollback are implemented. Cascade layers, revert-layer and the all shorthand remain unsupported.",
+      "evidence": "crates/sprig-style/src/cascade/rollback.rs"
+    },
+    {
+      "name": "Font and container units",
+      "note": "ex/ch/cap/ic use fixed font-size ratios. Container units resolve against the viewport; small, large and dynamic viewport variants use the same host viewport.",
+      "evidence": "crates/sprig-style/src/values.rs"
+    },
+    {
+      "name": "Writing direction",
+      "note": "direction mirrors boxes and start/end alignment. Sprig's documented text path does not provide full browser bidirectional line reordering or vertical writing modes.",
+      "evidence": "docs/design.md"
+    },
+    {
+      "name": "Word breaking",
+      "note": "word-break: keep-all currently behaves like normal.",
+      "evidence": "crates/sprig-style/src/props/parse.rs"
+    },
+    {
+      "name": "Selector arguments",
+      "note": "nth-* does not accept 'of S'. :is(), :where() and :not() take compound-selector lists only, with a nesting limit of 32; combinators and pseudo-elements inside are unsupported.",
+      "evidence": "crates/sprig-style/src/selector/logical.rs"
+    },
+    {
+      "name": "Control state",
+      "note": "The host supplies interaction state. :enabled means the disabled attribute is absent, including on non-form elements; it does not use the browser's form-control applicability rules.",
+      "evidence": "crates/sprig-style/src/selector.rs"
+    },
+    {
+      "name": "Animation coverage",
+      "note": "Transitions and keyframes animate a selected set of properties. Recognizing a property does not mean it can interpolate; gradient/image interpolation and CSS animation timelines are missing.",
+      "evidence": "crates/sprig-style/src/animation.rs"
+    },
+    {
+      "name": "Resource loading",
+      "note": "Images, fonts, sheets and URLs use the host's resource APIs. There is no browser networking, document navigation, or web origin model behind CSS URLs.",
+      "evidence": "docs/design.md"
+    },
+    {
+      "name": "Whitespace modes",
+      "note": "pre-line and break-spaces currently alias pre-wrap instead of their distinct browser whitespace behavior.",
+      "evidence": "crates/sprig-style/src/props/parse.rs"
+    }
+  ]
+}

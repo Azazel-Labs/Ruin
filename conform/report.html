@@ -1,9 +1,9 @@
-<title>Sprig Conformance</title>
+<title>Sprig CSS Compatibility and Layout Conformance</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
-/* Layout: a proof sheet. Summary up top, then groups, blockers and properties, then a case browser whose
+/* Layout: a proof sheet. Summary up top, then groups, blockers and compatibility, then a case browser whose
    detail overlays Chrome's boxes (cyan) on Sprig's (magenta), as a print proof overlays plates. */
 :root {
   --bg: #f4f6f8; --panel: #ffffff; --ink: #18202a; --muted: #5d6875; --line: #dde3ea;
@@ -56,12 +56,6 @@ tr.click { cursor: pointer; }
 tr.click:hover td { background: var(--chip); }
 .cell { display: inline-block; min-width: 3.4em; padding: 2px 6px; border-radius: 4px; text-align: right; font-variant-numeric: tabular-nums; font-size: 0.85rem; }
 
-.props { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
-.chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.chip { font-family: var(--mono); font-size: 0.75rem; padding: 1px 7px; border-radius: 999px; background: var(--chip); }
-.chip.planned { outline: 1px dashed var(--near); background: transparent; }
-.chip.out { text-decoration: line-through; color: var(--muted); background: transparent; outline: 1px solid var(--line); }
-
 .filters { display: flex; flex-wrap: wrap; gap: 8px; }
 .filters input, .filters select { font: inherit; font-size: 0.9rem; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
 .filters input { flex: 1 1 220px; min-width: 0; }
@@ -87,6 +81,31 @@ tr.click:hover td { background: var(--chip); }
 a { color: var(--cyan); }
 .empty { color: var(--muted); padding: 24px 8px; text-align: center; }
 @media (prefers-reduced-motion: no-preference) { .bar i { transition: width .3s; } }
+.compat-table { max-height: 680px; overflow: auto; padding: 0; }
+.compat-table th { position: sticky; top: 0; background: var(--panel); z-index: 1; }
+.compat-table td { vertical-align: top; overflow-wrap: anywhere; }
+.compat-table td:first-child { width: 22%; min-width: 135px; }
+.compat-table td:nth-child(2) { width: 16%; }
+.compat-table code, .compat-table pre { font-family: var(--mono); font-size: .8rem; }
+.compat-table pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.compat-table summary { cursor: pointer; color: var(--cyan); margin-block: 8px; }
+.compat-accepted { margin-top: 8px; }
+.compat-badge { font-size: .8rem; font-weight: 600; }
+.compat-badge.missing, .compat-badge.excluded { color: var(--fail); }
+.compat-badge.planned, .compat-badge.difference { color: var(--near); }
+.compat-badge.subset { color: var(--pass); }
+.compat-badge.extension { color: var(--cyan); }
+.compat-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+.compat-notes h3 { font-size: 1rem; margin: 0 0 8px; overflow-wrap: anywhere; }
+.compat-notes p + p { margin-top: 8px; }
+@media (max-width: 620px) {
+  .compat-table table, .compat-table tbody, .compat-table tr, .compat-table td { display: block; }
+  .compat-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .compat-table td:first-child, .compat-table td:nth-child(2) { width: auto; min-width: 0; border-bottom: 0; }
+  .compat-table td:nth-child(2) { padding-top: 0; padding-bottom: 0; }
+  .compat-table tr { border-bottom: 1px solid var(--line); }
+  .compat-table caption { display: block; padding: 8px; }
+}
 </style>
 
 <div class="wrap">
@@ -94,6 +113,8 @@ a { color: var(--cyan); }
     <div class="eyebrow">Sprig <span id="version"></span> · layout conformance</div>
     <h1>How closely Sprig lays out pages the way Chrome does</h1>
     <p class="muted" style="max-width:68ch">Every case is a test page from Taffy's fixture suite, laid out by Chrome and by Sprig, with every element's border box compared to the pixel. Each page runs four ways: border-box or content-box, left-to-right or right-to-left.</p>
+    <p><b>The percentage below measures only these layout fixtures.</b> It does not measure CSS feature coverage, text shaping, paint, animation, interaction or full browser compatibility.</p>
+    <nav><a href="#compatibility">CSS inventory</a> · <a href="#additions">Sprig additions</a> · <a href="#differences">Behavior differences</a> · <a href="#cases">Layout cases</a></nav>
     <div class="headline">
       <div class="big" id="pct">–</div>
       <div><div id="summary" class="num"></div><div class="legend" id="legend"></div></div>
@@ -112,14 +133,33 @@ a { color: var(--cyan); }
     <div class="panel scroll"><table id="blockers"></table></div>
   </section>
 
-  <section>
-    <h2>CSS properties</h2>
-    <p class="muted" id="propsummary"></p>
-    <div class="props" id="props"></div>
+  <section id="compatibility">
+    <h2>CSS compatibility inventory</h2>
+    <p class="muted" id="compat-source"></p>
+    <p><b>Implemented subset is not full CSS conformance.</b> Accepted syntax is shown alongside known gaps and the specification grammar. Grammar entries describe value productions, not implementation status. Drafts and legacy aliases remain visible; missing features are never dropped from this list.</p>
+    <p class="muted" id="compat-summary"></p>
+    <div class="filters">
+      <input id="compat-query" type="search" placeholder="Search names, values, modules or gaps" aria-label="Search CSS compatibility">
+      <select id="compat-kind" aria-label="Feature category"><option value="">All categories</option></select>
+      <select id="compat-status" aria-label="Compatibility status"><option value="">Every status</option><option value="gaps">Missing, planned, excluded or different</option></select>
+      <button class="more" id="compat-reset">Show everything</button>
+    </div>
+    <p id="compat-count" class="muted" role="status"></p>
+    <div class="panel scroll compat-table"><table><caption class="muted">CSS feature status and accepted syntax</caption><thead><tr><th>Feature</th><th>Status</th><th>Support, gaps and evidence</th></tr></thead><tbody id="compat-body"></tbody></table></div>
+  </section>
+  <section id="additions">
+    <h2>Sprig additions to CSS</h2>
+    <p class="muted">Host and UI conveniences outside the pinned CSS inventory. These are not counted as standards support.</p>
+    <div id="compat-additions" class="compat-notes"></div>
+  </section>
+  <section id="differences">
+    <h2>Known behavior differences and limits</h2>
+    <p class="muted">Accepted input can still behave differently from a browser. These are implementation findings, not an exhaustive browser-conformance certification; consult each property's accepted subset above.</p>
+    <div id="compat-differences" class="compat-notes"></div>
   </section>
 
-  <section>
-    <h2>Cases</h2>
+  <section id="cases">
+    <h2>Layout cases</h2>
     <div class="filters">
       <input id="q" type="search" placeholder="Search cases, e.g. align_items or grid/" aria-label="Search cases">
       <select id="fg" aria-label="Group"><option value="">All groups</option></select>
@@ -163,6 +203,8 @@ function heat(p) {
   return `<span class="cell" style="background:color-mix(in srgb, ${c} ${Math.round(18 + p * 0.3)}%, transparent)">${fmt(p)}</span>`;
 }
 
+/*COMPATIBILITY_JS*/
+
 function render(R) {
   const cases = R.cases;
   $("version").textContent = R.version;
@@ -199,16 +241,7 @@ function render(R) {
     tr.addEventListener("click", () => { diagFilter = +tr.dataset.d; $("fo").value = "!pass"; $("fg").value = ""; draw(); $("q").scrollIntoView({ block: "start" }); });
   }
 
-  const props = (R.spec && R.spec.properties) || [], out = (R.spec && R.spec.left_out) || [];
-  const supported = props.filter((p) => p.status === "supported").length;
-  const planned = props.length - supported;
-  $("propsummary").textContent = `${supported} properties supported, ${planned} planned, and ${out.length} left out on purpose (struck through, each with what to use instead).`;
-  const byGroup = {};
-  for (const p of props) (byGroup[p.group] ||= []).push(p);
-  $("props").innerHTML = Object.keys(byGroup).sort().map((g) => `<div class="panel"><div class="eyebrow" style="margin-bottom:8px">${esc(g)} · ${byGroup[g].length}</div><div class="chips">` +
-    byGroup[g].map((p) => `<span class="chip ${p.status === "supported" ? "" : "planned"}" title="${esc(p.values)}${p.status === "supported" ? "" : " (planned)"}">${esc(p.name)}</span>`).join("") + "</div></div>").join("") +
-    (out.length ? `<div class="panel"><div class="eyebrow" style="margin-bottom:8px">left out · ${out.length}</div><div class="chips">` +
-      out.map((p) => `<span class="chip out" title="${esc(p.instead)}">${esc(p.name)}</span>`).join("") + "</div></div>" : "");
+  renderCompatibility(R.spec, R.compatibility);
 
   for (const g of groups) $("fg").insertAdjacentHTML("beforeend", `<option>${esc(g)}</option>`);
   R.variants.forEach((v, i) => $("fv").insertAdjacentHTML("beforeend", `<option value="${i}">${esc(v.replaceAll("_", " "))}</option>`));

@@ -1,0 +1,121 @@
+/* Pure catalog merge is also exercised by node --test. No network or dependencies. */
+const COMPAT_LABELS = {
+  subset: "Implemented subset", missing: "Missing", planned: "Planned",
+  excluded: "Deliberately unsupported", difference: "Behavior differs",
+  extension: "Sprig addition", reference: "Grammar reference"
+};
+
+function compatibilityRows(spec, data) {
+  const props = new Map(spec.properties.map(p => [p.name, p]));
+  const pseudos = new Set(spec.selectors.pseudo_classes);
+  const groups = data.audit.groups;
+  const rows = data.catalog.features.map(feature => {
+    const row = { ...feature, status: "missing", note: "Not implemented.", accepted: "", evidence: "" };
+    const rule = groups.find(g => g.kind === row.kind && g.names.includes(row.name) &&
+      (!g.module || row.definitions.some(d => (d.href || "").includes(g.module))));
+    if (row.kind === "property") {
+      Object.assign(row, data.properties[row.name]);
+      const prop = props.get(row.name);
+      if (prop) {
+        row.accepted = prop.status === "supported" ? prop.values : `Planned syntax (not accepted): ${prop.values}`;
+        row.group = prop.group;
+      }
+      row.evidence = "crates/sprig-style/src/props/table.rs";
+      if (data.audit.notes[row.name]) row.note += " " + data.audit.notes[row.name];
+    } else if (row.kind === "selector" && pseudos.has(row.name)) {
+      row.status = "subset";
+      row.note = row.name.match(/^:(is|where|not)\(/)
+        ? "Compound-selector lists only, nesting up to 32; no combinators or pseudo-elements in arguments."
+        : row.name.startsWith(":nth-") ? "an+b, odd and even; no 'of S' selector argument."
+        : "Implemented for Sprig's element and host interaction model; see behavior differences.";
+      row.evidence = "crates/sprig-style/src/selector.rs";
+    } else if (row.kind === "grammar") {
+      row.status = "reference";
+      row.note = "Reference production, not a support claim. Read it with the accepted syntax of the property/function that uses it.";
+    } else if (row.kind === "descriptor") {
+      row.note = `${row.context} descriptors are not implemented; property support does not imply descriptor support.`;
+      row.evidence = "crates/sprig-style/src/sheet.rs";
+    }
+    if (rule) Object.assign(row, {status: rule.status, note: rule.note, evidence: rule.evidence});
+    return row;
+  });
+  // Webref lists pseudo-selectors and symbolic combinators, but not all basic
+  // selector spellings; include every simple selector from the implementation.
+  for (const name of [...spec.selectors.simple, "descendant (space)", "selector list (,)"]) {
+    rows.push({kind: "selector", name, status: "subset", accepted: name,
+      note: "Basic selector syntax; attribute flags and namespaces are not implemented.",
+      evidence: "crates/sprig-style/src/selector.rs", definitions: []});
+  }
+  for (const group of groups.filter(g => g.kind === "unit")) for (const name of group.names) {
+    rows.push({...group, name, definitions: [{href: "https://drafts.csswg.org/css-values-4/#units"}]});
+  }
+  // Nonstandard syntax is never quietly counted as standards support.
+  for (const addition of data.audit.additions) {
+    const prop = props.get(addition.name);
+    rows.push({...addition, status: "extension", accepted: prop?.values || "", definitions: []});
+  }
+  rows.push({kind: "property", name: "--* (custom properties)", status: "subset", accepted: spec.custom_properties,
+    note: "Unregistered inherited token values; @property registration is missing.",
+    evidence: "crates/sprig-style/src/sheet.rs", definitions: [{href: "https://drafts.csswg.org/css-variables-1/#defining-variables"}]});
+  rows.push({kind: "syntax", name: "!important", status: "subset", note: "Per-longhand priority, including custom properties and reversed author/user/user-agent origins; overrides keyframes but not transitions. Invalid inside keyframes.",
+    evidence: "crates/sprig-style/src/sheet.rs", definitions: []});
+  rows.push({kind: "syntax", name: "inherit / initial / unset / revert", status: "subset",
+    note: "CSS-wide keywords work on supported properties; revert rolls back the current origin, including author and user sheets.",
+    evidence: "crates/sprig-style/src/cascade/rollback.rs", definitions: []});
+  rows.push({kind: "syntax", name: "revert-layer", status: "missing", note: "Cascade layers and layer rollback are not implemented.",
+    evidence: "crates/sprig-style/src/props/decl.rs", definitions: []});
+  return rows.sort((a,b) => a.name.localeCompare(b.name) || a.kind.localeCompare(b.kind));
+}
+
+function filterCompatibility(rows, {query = "", kind = "", status = ""} = {}) {
+  const q = query.trim().toLowerCase();
+  return rows.filter(row => (!kind || row.kind === kind) && (!status || row.status === status ||
+    (status === "gaps" && ["missing", "planned", "excluded", "difference"].includes(row.status))) &&
+    (!q || JSON.stringify(row).toLowerCase().includes(q)));
+}
+
+function renderCompatibility(spec, data) {
+  const rows = compatibilityRows(spec, data);
+  const source = path => `https://github.com/azazel-labs/Sprig/blob/main/${path}`;
+  const link = (href, label) => /^https:\/\//.test(href || "") ? `<a href="${esc(href)}">${esc(label)}</a>` : esc(label);
+  const counts = Object.entries(COMPAT_LABELS).map(([key,label]) => `${rows.filter(r => r.status === key).length} ${label.toLowerCase()}`);
+  $("compat-summary").textContent = `${rows.length.toLocaleString()} entries: ` + counts.join(" · ");
+  $("compat-source").innerHTML = `${link("https://github.com/w3c/webref", data.catalog.source)} ${esc(data.catalog.version)}: ` +
+    `${data.catalog.upstreamCounts.properties} properties, ${data.catalog.upstreamCounts.selectors} selectors, ` +
+    `${data.catalog.upstreamCounts.atrules} at-rules, ${data.catalog.upstreamCounts.functions} functions, ` +
+    `${data.catalog.upstreamCounts.types} grammar definitions, plus every extracted descriptor. ` +
+    `Pinned data includes published specifications, editor drafts and legacy aliases; inclusion is not a claim of standard maturity. ` +
+    `CSS has modular levels, not a single exhaustive “CSS3” checklist. Each definition links to its specification. ` +
+    `${link("https://github.com/azazel-labs/Sprig/blob/main/conform/compatibility/README.md", "Scope, updates and license")}.`;
+  $("compat-status").insertAdjacentHTML("beforeend", Object.entries(COMPAT_LABELS).map(([value,label]) =>
+    `<option value="${value}">${label}</option>`).join(""));
+  $("compat-kind").insertAdjacentHTML("beforeend", [...new Set(rows.map(r => r.kind))].sort().map(k =>
+    `<option value="${k}"${k === "property" ? " selected" : ""}>${k}</option>`).join(""));
+  function draw() {
+    const shown = filterCompatibility(rows, {query: $("compat-query").value, kind: $("compat-kind").value, status: $("compat-status").value});
+    $("compat-count").textContent = `${shown.length} of ${rows.length} entries shown. All matching entries are listed.`;
+    $("compat-body").innerHTML = shown.length ? shown.map(row => {
+      const definitions = row.definitions.map(d => `<div>${link(d.href, (d.href || "Specification").split("/")[3] || "Specification")}` +
+        (d.for?.length ? ` · ${esc([].concat(d.for).join(", "))}` : "") +
+        (d.syntax || d.value ? `<pre>${esc(d.syntax || d.value)}</pre>` : "") + "</div>").join("");
+      return `<tr><td><code>${esc(row.name)}</code><div class="muted">${esc(row.kind)}${row.context ? " · " + esc(row.context) : ""}</div></td>` +
+        `<td><span class="compat-badge ${row.status}">${COMPAT_LABELS[row.status]}</span></td><td>` +
+        `<p>${esc(row.note || "")}</p>${row.accepted ? `<p class="compat-accepted"><b>${row.status === "planned" ? "Planned" : "Accepted"} syntax</b><br><code>${esc(row.accepted)}</code></p>` : ""}` +
+        `${row.aliasOf ? `<p>Legacy alias of <code>${esc(row.aliasOf)}</code>; support is assessed separately.</p>` : ""}` +
+        `<details><summary>Specification and implementation evidence</summary>${definitions || "No catalog definition for this spelling."}` +
+        `${row.evidence ? `<p>${link(source(row.evidence), row.evidence)}</p>` : ""}` +
+        `<p class="muted">Inventory/audit status, not a feature-specific browser test result. Layout evidence is reported separately below.</p></details></td></tr>`;
+    }).join("") : '<tr><td colspan="3" class="empty">No matching entries. Clear a filter to see more.</td></tr>';
+  }
+  for (const id of ["compat-query", "compat-kind", "compat-status"]) $(id).addEventListener("input", draw);
+  $("compat-reset").addEventListener("click", () => {
+    $("compat-query").value = ""; $("compat-kind").value = ""; $("compat-status").value = ""; draw();
+  });
+  for (const [id, entries] of [["compat-additions", data.audit.additions], ["compat-differences", data.audit.differences]]) {
+    $(id).innerHTML = entries.map(entry => `<article class="panel"><h3>${esc(entry.name)}</h3><p>${esc(entry.note)}</p>` +
+      `<p class="muted">${link(source(entry.evidence), "Implementation / documentation")}</p></article>`).join("");
+  }
+  draw();
+}
+
+if (typeof module !== "undefined") module.exports = {compatibilityRows, filterCompatibility, renderCompatibility};

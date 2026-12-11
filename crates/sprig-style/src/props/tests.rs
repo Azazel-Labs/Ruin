@@ -1032,6 +1032,21 @@ fn explains_what_it_refuses() {
         parse_str("-webkit-box-flex", "1"),
         Err(DeclError::Unsupported { .. })
     ));
+    for name in [
+        "-webkit-text-stroke",
+        "-webkit-text-stroke-width",
+        "-webkit-text-stroke-color",
+        "-webkit-text-fill-color",
+        "nav-up",
+        "nav-right",
+        "nav-down",
+        "nav-left",
+    ] {
+        assert!(
+            matches!(lookup(name), Err(DeclError::Planned { milestone: "G20" })),
+            "{name}"
+        );
+    }
 }
 
 #[test]
