@@ -282,9 +282,13 @@ sample adapter and reflector widgets. Capability stubs remain in the C ABI. CI c
 graph as well as the enabled tests. Godot also exposes Ctrl+Shift+W through its optional `inspector` feature,
 enabled by default in the sample. Its overlay uses a separate RenderingDevice surface or CPU texture, follows
 the view's zoom, and releases resources on close. Build that extension with `--no-default-features` to omit it.
-Godot and the C adapter share gesture ownership and shortcut handling in `sprig-reflector::InspectorInput`;
-the Godot runtime test checks both rendering paths and input conversion. Unreal still needs its sample
-shortcut/render integration.
+Godot, Unreal and the C adapter share gesture ownership and shortcut handling in
+`sprig-reflector::InspectorInput`; the Godot runtime test checks both rendering paths and input conversion.
+Unreal draws the overlay through a separate render-target slot above the page in Slate, at the view's DPI scale.
+Ctrl+Shift+W works while the view has keyboard focus; Escape closes it, and closing or loading a new page
+retires the overlay's resources. The Unreal self-test exercises the native input bridge, picking, resizing,
+closing/reopening and GPU/CPU comparisons. Its Shipping target excludes both the Rust feature and the native
+overlay code, using a separate Rust library directory so skipped Cargo builds cannot link the development copy.
 
 ### Standards policy and remaining audit
 
@@ -1114,11 +1118,11 @@ incremental path must match a fresh frame.
 | G18 | Partial | Shadow, radius, filter and generated-content animations work. Gradient/image interpolation and backdrop-filter animation remain. Layout animation/FLIP is still a proposal. |
 | G19 | Planned | 3D transforms, perspective, preserve-3d and backface visibility, including projection-aware hit testing and clipping. No equal-cost-to-2D guarantee. |
 | G20 | Partial | Text fill, centered text strokes with independent color/discrete-width animation, and animated local directional focus routes work. Escaped route IDs and cross-document routing remain. |
-| G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina. A reference D3D12 backend, Godot/Unreal texture hooks, C frame snapshots and jobs control remain. |
+| G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina. A reference D3D12 backend, Godot/Unreal texture hooks, Unreal effect/host drawing, C frame snapshots and jobs control remain. |
 
 Near-term work is to finish the partial standards/engine paths and the typed-core work above, while fixing
-existing correctness gaps. The inspector is implemented in the Rust host, C API, Godot and Lumina samples; remaining
-work includes the other engine samples and source/cascade/event inspection. Bindless follow-ups are in
+existing correctness gaps. The inspector is implemented in the Rust host, C API, Godot, Unreal and Lumina samples;
+remaining work includes source/cascade/event inspection. Bindless follow-ups are in
 [Bindless Advantage](#bindless-advantage), and missing controls are in [Tool controls and flavors](#tool-controls-and-flavors).
 
 Other open work includes seam coverage for adjacent independently antialiased shapes, more general paint-list
@@ -1234,8 +1238,10 @@ differences, not a claim of complete browser compatibility. The
 - **Threading** is exclusive document ownership with optional worker jobs and separate render consumption.
   The page owner can also be the game thread; it performs substantial document work when needed. C callers
   still need their own copied render packets or synchronized core ownership for independent rendering.
-- **Inspector** is removable and implemented for the window host, C API and Lumina sample. It shows selected
-  tree/style/box information, not full cascade provenance, exact transformed picking outlines or GPU captures.
+- **Inspector** is removable and implemented for the window host, C API, Godot, Unreal and Lumina samples. It shows
+  selected tree/style/box information, not full cascade provenance, exact transformed picking outlines or GPU captures.
+- **Unreal rendering** still warns and skips custom `PassItem::Effect` and canvas `PassItem::Host` drawing.
+  Built-in filters, masks, layers and backdrop passes work; custom effect and host pipelines remain G21 work.
 - **Diagnostics** report many missing features, but recognized/aliased syntax and the limitations above still
   need semantic audits. A clean diagnostic result is not proof of browser equivalence. Historical milestone
   fallbacks in the property parser also need refinement into feature-specific statuses.

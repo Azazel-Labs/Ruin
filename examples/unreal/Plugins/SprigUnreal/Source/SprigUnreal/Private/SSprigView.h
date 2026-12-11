@@ -44,6 +44,9 @@ private:
 
 	TWeakObjectPtr<USprigViewBase> Owner;
 	mutable FSlateBrush Brush;
+#if SPRIG_INSPECTOR
+	mutable FSlateBrush InspectorBrush;
+#endif
 	double Start = -1.0;
 	/** A UTF-16 high surrogate waiting for its low half. */
 	TCHAR HighSurrogate = 0;

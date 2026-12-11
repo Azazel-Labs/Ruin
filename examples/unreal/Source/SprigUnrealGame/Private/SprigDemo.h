@@ -37,6 +37,9 @@ private:
 	TObjectPtr<AActor> Cube;
 
 	bool bSelftest = false;
+#if SPRIG_INSPECTOR
+	bool bInspectorShortcutPassed = true;
+#endif
 	FString Shot;
 	int32 Frames = 0;
 	double Spin = 0.0;

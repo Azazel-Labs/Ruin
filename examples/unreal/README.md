@@ -49,6 +49,27 @@ To open the project in the editor, run `SprigUnreal.uproject`. To play it withou
 "C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe" %CD%\SprigUnreal.uproject -game -windowed -ResX=1280 -ResY=720
 ```
 
+## Development inspector
+
+In non-Shipping builds, focus the Sprig view (click a page control), then press **Ctrl+Shift+W** to toggle the
+inspector. **Escape** closes it. Select an element in its tree or use **Pick** to inspect a page element without
+activating it. The panel shows attributes, selected computed styles, diagnostics and box bounds; it is not a
+full cascade debugger or GPU capture tool.
+
+The overlay owns a separate document and render target (slot 1; the page uses slot 0), drawn above the page in
+Slate at the same DPI scale. Input consumed by the panel or a picking gesture stays out of the page and game.
+Closing releases its target through the existing render-thread retirement path. Loading a new page closes the
+inspector and clears its selection. No overlay document or GPU surface exists before it is opened.
+
+The plugin's `Build.cs` enables the Rust `inspector` feature and native `SPRIG_INSPECTOR=1` for non-Shipping
+configurations. Shipping passes `--no-default-features` and sets `SPRIG_INSPECTOR=0`, excluding the adapter,
+shortcut, reflector and inspector widgets. Standalone Cargo builds enable the feature by default; pass
+`--no-default-features` to omit it. Features are additive, so other dependencies must not re-enable the reflector.
+
+Unreal builds place Rust libraries in `Rust/target/unreal/inspector` or `Rust/target/unreal/shipping`, followed by
+the target triple and profile. `FERREAL_SKIP_CARGO=1` requires the correct flavor already built in that directory;
+it does not reuse a development library for Shipping.
+
 ## The selftest
 
 ```
@@ -65,7 +86,10 @@ pages are:
 - the backdrop page: `backdrop-filter` blurs, saturate, invert and drop-shadow, turned, faded and clipped;
 - a changing page, at 1.5x, edited frame after frame (hover, class changes, text, a backdrop's filter). Each
   change goes through the incremental path: what was uploaded is patched, not sent again;
-- the live demo page, as the view last drew it.
+- the live demo page, as the view last drew it;
+- in inspector-enabled builds, four overlay frames covering opening, picking, changing/resizing the page and
+  reopening. The test also checks shortcut repeats/releases, gesture ownership, selection and resource retirement.
+  Before these comparisons, the demo drives the generated C++/Rust input bridge and checks the live overlay target.
 
 Each frame is held to the bar Sprig's own GPU tests use: at most 0.1% of pixels may differ by more than 3 in any
 channel. The test logs one line with each frame's numbers, `SPRIG SELFTEST: PASS ...` or `SPRIG SELFTEST: FAIL ...`.
@@ -75,7 +99,7 @@ A frame that fails names where its pixels are off and their colors there. `-Spri
 screenshot of the viewport, page and scene together, after 30 frames; without `-SprigSelftest` the game then quits.
 
 `cargo test` in `Plugins/SprigUnreal/Rust` runs the crate's own tests without Unreal: write merging, pass
-encoding, key names and the demo page.
+encoding, key names, the demo page and inspector input/resource ownership.
 
 ## Not drawn yet
 

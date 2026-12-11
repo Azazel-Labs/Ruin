@@ -10,6 +10,10 @@ description = "Sprig in Unreal: USprigView, a UCLASS written in Rust with Ferrea
 # The Unreal module links the static library; the rlib is for `cargo test`.
 crate-type = ["staticlib", "rlib"]
 
+[features]
+default = ["inspector"]
+inspector = ["sprig-ui/reflector"]
+
 [dependencies]
 sprig-ui = { path = "../../../../../crates/sprig-ui" }
 # Ferreal, checked out beside Sprig (D:/azazel_labs/Ferreal next to D:/azazel_labs/Sprig).

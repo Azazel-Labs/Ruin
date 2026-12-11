@@ -1852,6 +1852,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "sprig-bind"
+version = "0.98.0"
+dependencies = [
+ "sprig-document",
+]
+
+[[package]]
+name = "sprig-components"
+version = "0.98.0"
+dependencies = [
+ "sprig-document",
+]
+
+[[package]]
 name = "sprig-document"
 version = "0.98.0"
 dependencies = [
@@ -1944,6 +1958,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sprig-reflector"
+version = "0.98.0"
+dependencies = [
+ "sprig-document",
+ "sprig-widgets",
+]
+
+[[package]]
 name = "sprig-render"
 version = "0.98.0"
 dependencies = [
@@ -1983,6 +2005,8 @@ dependencies = [
 name = "sprig-ui"
 version = "0.98.0"
 dependencies = [
+ "sprig-bind",
+ "sprig-components",
  "sprig-document",
  "sprig-dom",
  "sprig-fx",
@@ -1990,9 +2014,12 @@ dependencies = [
  "sprig-jobs",
  "sprig-layout",
  "sprig-paint",
+ "sprig-reflector",
  "sprig-render",
  "sprig-style",
  "sprig-text",
+ "sprig-widgets",
+ "sprig-widgets-macros",
 ]
 
 [[package]]
@@ -2014,6 +2041,27 @@ dependencies = [
  "sprig-render",
  "sprig-text",
  "wgpu",
+]
+
+[[package]]
+name = "sprig-widgets"
+version = "0.98.0"
+dependencies = [
+ "sprig-bind",
+ "sprig-components",
+ "sprig-document",
+ "sprig-widgets-macros",
+]
+
+[[package]]
+name = "sprig-widgets-macros"
+version = "0.98.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "sprig-dom",
+ "sprig-style",
+ "syn 2.0.119",
 ]
 
 [[package]]

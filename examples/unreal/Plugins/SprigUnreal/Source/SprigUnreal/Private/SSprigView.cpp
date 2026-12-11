@@ -11,6 +11,9 @@ void SSprigView::Construct(const FArguments& InArgs, USprigViewBase* InOwner)
 	Owner = InOwner;
 	Brush.DrawAs = ESlateBrushDrawType::Image;
 	Brush.Tiling = ESlateBrushTileType::NoTile;
+#if SPRIG_INSPECTOR
+	InspectorBrush = Brush;
+#endif
 	SetCanTick(true);
 }
 
@@ -47,6 +50,17 @@ int32 SSprigView::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeome
 	// The target holds premultiplied, sRGB-encoded color, as Sprig blends: drawn as it is.
 	FSlateDrawElement::MakeBox(OutDrawElements, LayerId, AllottedGeometry.ToPaintGeometry(), &Brush,
 		ESlateDrawEffect::PreMultipliedAlpha | ESlateDrawEffect::NoGamma, FLinearColor::White);
+#if SPRIG_INSPECTOR
+	if (UTextureRenderTarget2D* Overlay = View->GetTarget(1))
+	{
+		InspectorBrush.SetResourceObject(Overlay);
+		InspectorBrush.ImageSize = AllottedGeometry.GetLocalSize();
+		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 1, AllottedGeometry.ToPaintGeometry(), &InspectorBrush,
+			ESlateDrawEffect::PreMultipliedAlpha | ESlateDrawEffect::NoGamma, FLinearColor::White);
+		return LayerId + 2;
+	}
+	InspectorBrush.SetResourceObject(nullptr);
+#endif
 	return LayerId + 1;
 }
 
@@ -74,8 +88,8 @@ FReply SSprigView::Pointer(int32 Phase, const FGeometry& MyGeometry, const FPoin
 	{
 		return FReply::Handled().ReleaseMouseCapture();
 	}
-	// While a press the page took is held, the page has the pointer.
-	return (bTaken && Phase != 0) || bCaptured ? FReply::Handled() : FReply::Unhandled();
+	// Honor consumed hover events too (including the inspector), and retain a captured gesture.
+	return bTaken || bCaptured ? FReply::Handled() : FReply::Unhandled();
 }
 
 FReply SSprigView::OnMouseMove(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)

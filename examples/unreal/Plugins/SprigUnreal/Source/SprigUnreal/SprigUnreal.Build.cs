@@ -61,7 +61,10 @@ public class SprigUnreal : ModuleRules
 			throw new BuildException("Rust: no Rust target is set up for " + Target.Platform + " (see BuildRust in " + ModuleDirectory + ")");
 		}
 
-		string TargetDir = Path.Combine(CrateDir, "target", "unreal");
+		bool bInspector = Target.Configuration != UnrealTargetConfiguration.Shipping;
+		PublicDefinitions.Add("SPRIG_INSPECTOR=" + (bInspector ? "1" : "0"));
+		// Never link a development library into Shipping when cargo is deliberately skipped.
+		string TargetDir = Path.Combine(CrateDir, "target", "unreal", bInspector ? "inspector" : "shipping");
 		string Library = Path.Combine(TargetDir, Triple, Profile, FileName);
 
 		// The engine's reflection data, for the classes ferreal::engine! names: what Ferreal's
@@ -90,6 +93,7 @@ public class SprigUnreal : ModuleRules
 			string Arguments = string.Format(
 				"build --manifest-path \"{0}\" --lib --profile {1} --target {2} --target-dir \"{3}\"",
 				Path.Combine(CrateDir, "Cargo.toml"), Profile, Triple, TargetDir);
+			Arguments += " --no-default-features" + (bInspector ? " --features inspector" : "");
 			CargoResult Result = RunCargo(CrateDir, Arguments, Metadata);
 			bool bBuilt = Result == CargoResult.Built;
 			string Failed = ReportFailure(!bBuilt);

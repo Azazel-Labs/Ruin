@@ -78,6 +78,29 @@ void USprigDemo::Tick(float DeltaTime)
 		return;
 	}
 	++Frames;
+#if SPRIG_INSPECTOR
+	if (bSelftest)
+	{
+		// Exercise the generated C++ -> Rust input bridge and the real visible overlay slot.
+		if (Frames == 20 || Frames == 24)
+		{
+			bInspectorShortcutPassed &= View->KeyInput(TEXT("W"), TEXT(""), true, false, 3);
+			bInspectorShortcutPassed &= View->KeyInput(TEXT("W"), TEXT(""), true, true, 3);
+			bInspectorShortcutPassed &= View->KeyInput(TEXT("W"), TEXT(""), false, false, 0);
+		}
+		if (Frames == 21 || Frames == 25)
+		{
+			bInspectorShortcutPassed &= View->GetTarget(1) != nullptr;
+			bInspectorShortcutPassed &= !View->ReadPixels(1).IsEmpty();
+		}
+		if (Frames == 22)
+		{
+			bInspectorShortcutPassed &= View->KeyInput(TEXT("Escape"), TEXT(""), true, false, 0);
+			bInspectorShortcutPassed &= View->KeyInput(TEXT("Escape"), TEXT(""), false, false, 0);
+			bInspectorShortcutPassed &= View->GetTarget(1) == nullptr;
+		}
+	}
+#endif
 	if (Frames == ShotAfter && !Shot.IsEmpty())
 	{
 		// With the UI: the page is Slate content over the scene.
@@ -93,7 +116,13 @@ void USprigDemo::Tick(float DeltaTime)
 		FPlatformMisc::RequestExitWithStatus(false, 0);
 		return;
 	}
-	const FString Report = View->RunSelftest();
+	FString Report = View->RunSelftest();
+#if SPRIG_INSPECTOR
+	if (!bInspectorShortcutPassed)
+	{
+		Report = TEXT("FAIL: native inspector shortcut/target lifecycle; ") + Report;
+	}
+#endif
 	const bool bPassed = Report.StartsWith(TEXT("PASS"));
 	UE_LOG(LogSprigDemo, Display, TEXT("SPRIG SELFTEST: %s"), *Report);
 	// Also on stdout as one line, for a script reading the output without Unreal's log prefixes.

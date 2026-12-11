@@ -13,6 +13,8 @@ use ferreal::prelude::*;
 use sprig::{Button, Document, Input, KeyEvent, KeyOutcome, Modifiers, Pointer, Response, User, Viewport, WHEEL_LINE};
 
 pub mod frame;
+#[cfg(feature = "inspector")]
+mod inspector;
 pub mod keys;
 pub mod selftest;
 
@@ -72,6 +74,8 @@ pub struct SprigView {
 struct Page {
     doc: Document,
     surface: Surface,
+    #[cfg(feature = "inspector")]
+    inspector: inspector::Inspector,
     /// The view's size in pixels and its pixels per CSS pixel, from the last frame.
     size: (u32, u32),
     scale: f32,
@@ -87,9 +91,15 @@ impl SprigView {
     fn open_page(&mut self, path: &str) -> bool {
         match Document::open(path) {
             Ok(doc) => {
+                #[cfg(feature = "inspector")]
+                if self.page.as_ref().is_some_and(|p| p.inspector.visible()) {
+                    self.release_slot(inspector::SLOT);
+                }
                 self.page = Some(Box::new(Page {
                     doc,
                     surface: Surface::new(),
+                    #[cfg(feature = "inspector")]
+                    inspector: Default::default(),
                     size: (0, 0),
                     scale: 1.0,
                     clicks: 0,
@@ -110,7 +120,7 @@ impl SprigView {
     fn tick_view(&mut self, width: i32, height: i32, scale: f32, time: f64) {
         let Some(mut page) = self.page.take() else { return };
         let size = (width.max(1) as u32, height.max(1) as u32);
-        let scale = if scale > 0.0 { scale } else { 1.0 };
+        let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
         page.size = size;
         page.scale = scale;
         page.doc.set_time(time);
@@ -119,9 +129,13 @@ impl SprigView {
             height: size.1 as f32 / scale,
             auto_height: false,
         });
+        #[cfg(feature = "inspector")]
+        let changed = damage != sprig::Damage::None;
         page.surface.follow(&mut page.doc, damage, scale, size);
         page.surface.send(self, SHOWN, size);
-        self.set_cursor(cursor_shape(page.doc.cursor(User::FIRST)));
+        #[cfg(feature = "inspector")]
+        page.inspector.frame(self, &page.doc, size, scale, changed);
+        self.set_cursor(cursor_shape(page.cursor()));
         self.page = Some(page);
     }
 
@@ -145,25 +159,25 @@ impl SprigView {
             3 => Input::PointerLeave(pointer),
             _ => Input::PointerMove(pointer),
         };
-        let response = page.doc.input(User::FIRST, input);
+        let response = page.input(self, input);
         page.act(response);
         self.page = Some(page);
-        response.taken
+        response.is_none_or(|r| r.taken)
     }
 
     /// The wheel, in notches (lines): positive `dy` scrolls down.
     #[uoverride]
     fn wheel_input(&mut self, dx: f32, dy: f32) -> bool {
         let Some(mut page) = self.page.take() else { return false };
-        let response = page.doc.input(
-            User::FIRST,
+        let response = page.input(
+            self,
             Input::Wheel {
                 dx: dx * WHEEL_LINE,
                 dy: dy * WHEEL_LINE,
             },
         );
         self.page = Some(page);
-        response.taken || response.unscrolled != (dx * WHEEL_LINE, dy * WHEEL_LINE)
+        response.is_none_or(|r| r.taken || r.unscrolled != (dx * WHEEL_LINE, dy * WHEEL_LINE))
     }
 
     /// A key down or up: Unreal's name for it (`"A"`, `"Enter"`, `"Left"`), the character it types on the user's
@@ -181,10 +195,10 @@ impl SprigView {
         let event = event
             .with_mods(Modifiers::new(shift, mods & 2 != 0, mods & 4 != 0, mods & 8 != 0))
             .repeated(repeat);
-        let response = page.doc.input(User::FIRST, Input::Key(event));
+        let response = page.input(self, Input::Key(event));
         page.act(response);
         self.page = Some(page);
-        response.taken
+        response.is_none_or(|r| r.taken)
     }
 
     /// Text typed: what a key typed, after its key event.
@@ -192,18 +206,17 @@ impl SprigView {
     fn text_input(&mut self, text: &str) -> bool {
         let Some(mut page) = self.page.take() else { return false };
         let text: String = text.chars().filter(|c| !c.is_control()).collect();
-        let response = page.doc.input(User::FIRST, Input::Text(&text));
+        let response = page.input(self, Input::Text(&text));
         self.page = Some(page);
-        response.taken
+        response.is_none_or(|r| r.taken)
     }
 
     /// The view got or lost the keyboard's focus: losing it lets go of what was pressed.
     #[uoverride]
     fn focus_changed(&mut self, focused: bool) {
-        if let Some(page) = &mut self.page
-            && !focused
-        {
-            page.doc.input(User::FIRST, Input::Blur);
+        if !focused && let Some(mut page) = self.page.take() {
+            page.input(self, Input::Blur);
+            self.page = Some(page);
         }
     }
 
@@ -217,15 +230,41 @@ impl SprigView {
             page.as_deref_mut()
                 .map(|p| (&mut p.doc, &mut p.surface, p.size, p.scale)),
         );
+        #[cfg(feature = "inspector")]
+        let report = match inspector::selftest::run(self) {
+            Ok(detail) => format!("{report} {detail}"),
+            Err(why) => format!("FAIL inspector: {why}; {report}"),
+        };
         self.page = page;
         report
     }
 }
 
 impl Page {
+    /// None means the inspector consumed the event; it never exposes overlay nodes as page outcomes.
+    fn input(&mut self, _base: &impl ViewBase, input: Input<'_>) -> Option<Response> {
+        #[cfg(feature = "inspector")]
+        if self.inspector.input(_base, &mut self.doc, input) {
+            return None;
+        }
+        Some(self.doc.input(User::FIRST, input))
+    }
+
+    fn cursor(&self) -> &str {
+        #[cfg(feature = "inspector")]
+        if let Some(cursor) = self.inspector.cursor() {
+            return cursor;
+        }
+        self.doc.cursor(User::FIRST)
+    }
+
     /// What the demo page does with what the user did: its `#add` button counts presses into `#count`.
-    fn act(&mut self, response: Response) {
-        let KeyOutcome::Activated(node) = response.outcome else {
+    fn act(&mut self, response: Option<Response>) {
+        let Some(Response {
+            outcome: KeyOutcome::Activated(node),
+            ..
+        }) = response
+        else {
             return;
         };
         if self.doc.element_by_id("add") == Some(node) {

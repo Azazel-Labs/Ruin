@@ -63,7 +63,9 @@ Embedded Rust window apps opt in with `sprig-ui` features `window,inspector`; sh
 C hosts build `sprig-capi` with `--features inspector`, enable it per document, and draw its separate overlay
 through their usual render core. The Lumina development sample wires this up; see [engine integration](docs/engines.md#development-inspector).
 The [Godot sample](examples/godot/README.md#development-inspector) also supports the shortcut on GPU and CPU;
-build it with `--no-default-features` to exclude its inspector.
+build it with `--no-default-features` to exclude its inspector. The
+[Unreal sample](examples/unreal/README.md#development-inspector) includes it in non-Shipping builds and excludes
+it automatically from Shipping.
 
 ## Playground
 

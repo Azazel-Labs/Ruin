@@ -281,4 +281,9 @@ with environment variable `SPRIG_INSPECTOR=0`. See its [README](../examples/lumi
 The [Godot extension](../examples/godot/README.md#development-inspector) uses the same inspector panel and
 input router from Rust. Its `inspector` feature is on by default in the sample; `--no-default-features` removes
 the adapter, shortcut and reflector dependency. It renders the overlay into its own RenderingDevice or CPU
-texture, at the view's scale. Unreal's sample does not yet expose the shortcut or overlay.
+texture, at the view's scale.
+
+The [Unreal sample](../examples/unreal/README.md#development-inspector) uses that same panel and input router,
+with a separate render target drawn over the page in Slate. The shortcut works while the view has keyboard
+focus. Non-Shipping builds include it; Unreal Shipping builds omit the Cargo feature and native overlay code.
+The two flavors use separate Rust library directories, including when `FERREAL_SKIP_CARGO=1`.
