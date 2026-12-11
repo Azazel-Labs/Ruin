@@ -37,6 +37,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+pub use classes::{ClassError, ClassId};
 pub use density::{DensitySource, InputDistances, ScreenDensity, edid_size_mm};
 pub use domain::FocusDomain;
 pub use drag::{Drag, DragData, DragItem, DragKind, DragSource};
@@ -61,6 +62,7 @@ pub use sprig_text::{FaceInfo, GlyphSource, Glyphs, TextEngine};
 pub use virtual_list::{Row, VirtualList, VirtualListError};
 
 mod animate;
+mod classes;
 mod clock;
 mod controls;
 mod density;
@@ -113,6 +115,8 @@ struct SheetInfo {
 
 /// A page: markup, style sheets and fonts.
 pub struct Document {
+    /// Identity for document-scoped typed handles; moving the document preserves it.
+    handle_scope: u64,
     sources: Sources,
     atoms: Atoms,
     tree: Tree,

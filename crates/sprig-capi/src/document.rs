@@ -33,6 +33,8 @@ pub struct SprigDocument {
     pub(crate) out: String,
     /// The templates made, to find by their handles.
     pub(crate) templates: Vec<Template>,
+    /// Registered class handles, addressed by the C class value.
+    pub(crate) classes: Vec<sprig::ClassId>,
     /// The strings of the last dropped item handed out.
     pub(crate) item_out: [String; 4],
     #[cfg(feature = "inspector")]
@@ -62,6 +64,7 @@ impl SprigDocument {
             user: User::FIRST,
             out: String::new(),
             templates: Vec::new(),
+            classes: Vec::new(),
             item_out: Default::default(),
             #[cfg(feature = "inspector")]
             inspector: None,
@@ -616,6 +619,9 @@ pub unsafe extern "C" fn sprig_document_set_text(
 }
 
 /// Adds class `name` to an element, or takes it away when `on` is false.
+/// The name must be one nonempty token without ASCII whitespace (`SPRIG_ERROR_FORMAT` otherwise).
+/// Removed nodes return `SPRIG_ERROR_RANGE`; non-elements return `SPRIG_ERROR_STATE`.
+/// For repeated edits, register a class with `sprig_document_class` and use `sprig_document_set_class_id`.
 ///
 /// # Safety
 ///
@@ -633,7 +639,8 @@ pub unsafe extern "C" fn sprig_document_set_class(
         with_status(doc, |d| {
             let name = utf8(name, len, "class")?;
             let n = d.node(node)?;
-            d.doc.set_class(n, name, on);
+            let class = d.doc.class(name).map_err(crate::classes::failure)?;
+            d.doc.set_class_id(n, class, on).map_err(crate::classes::failure)?;
             Ok(())
         })
     }

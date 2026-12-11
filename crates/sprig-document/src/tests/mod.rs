@@ -17,6 +17,7 @@ mod animation;
 mod animation_breadth;
 mod attribute_case;
 mod bidi;
+mod classes;
 mod decor;
 mod effect_inputs;
 mod filter_animation;

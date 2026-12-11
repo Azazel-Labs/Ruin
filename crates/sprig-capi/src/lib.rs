@@ -54,6 +54,8 @@ pub mod density;
 
 pub mod tree;
 
+pub mod classes;
+
 pub mod controls;
 
 pub mod domain;

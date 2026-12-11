@@ -371,6 +371,10 @@ if let Some(n) = doc.scroller_at(x, y, (0.0, wheel_dy)) { doc.scroll_by(n, (0.0,
 let damage = doc.update(viewport); // Damage::Paint: the scroll container's one transform
 ```
 
+For repeated class changes, `doc.class("selected")` registers a document-scoped `ClassId`;
+`set_class_id` and `has_class_id` use it directly. The C API exposes the same operations through `SprigClass`.
+See [registered classes](docs/classes.md) for lifetime rules and examples.
+
 Elements are added, moved and removed between updates too. Each edit checks its nodes and says why it was
 refused (`EditError`); a removed element lets go of the hover, press and focus it held:
 

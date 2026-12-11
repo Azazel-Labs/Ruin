@@ -50,43 +50,12 @@ impl Document {
             .find(|&n| self.tree.element(n).is_some_and(|e| e.id == Some(id)))
     }
 
-    /// Adds or removes a class. Returns whether the element's classes changed.
+    /// Adds or removes one class token. Returns whether the element's classes changed.
+    /// Empty names or names containing ASCII whitespace are rejected without changing the element.
+    /// For repeated mutations, register a [`crate::ClassId`] with [`Document::class`] once.
     pub fn set_class(&mut self, node: NodeId, class: &str, on: bool) -> bool {
-        let class = self.atoms.intern(class);
-        let Some(e) = self.tree.element_mut(node) else {
-            return false;
-        };
-        if e.has_class(class) == on {
-            return false;
-        }
-        if on {
-            e.classes.push(class);
-        } else {
-            e.classes.retain(|&c| c != class);
-        }
-        // The attribute spelled again from the classes, in place.
-        let name = self.atoms.intern("class");
-        let at = match e.attrs.iter().position(|a| a.name == name) {
-            Some(i) => i,
-            None => {
-                e.attrs.push(Attr {
-                    name,
-                    value: "".into(),
-                    value_span: Span::default(),
-                });
-                e.attrs.len() - 1
-            }
-        };
-        let value = &mut e.attrs[at].value;
-        value.clear();
-        for (k, &c) in e.classes.iter().enumerate() {
-            if k > 0 {
-                value.push(' ');
-            }
-            value.push_str(self.atoms.name(c));
-        }
-        self.restyle_from(node, &[Feature::Class(class)]);
-        true
+        let Ok(class) = self.class(class) else { return false };
+        self.set_class_id(node, class, on).unwrap_or(false)
     }
 
     /// Turns an element's own interaction state on or off (`:hover`, `:active`, `:focus` and the rest), apart

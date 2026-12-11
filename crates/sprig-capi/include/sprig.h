@@ -1006,6 +1006,9 @@ SprigNode sprig_document_element(SprigDocument *doc, const char *id, size_t len)
 SprigStatus sprig_document_set_text(SprigDocument *doc, SprigNode node, const char *text, size_t len);
 
 // Adds class `name` to an element, or takes it away when `on` is false.
+// The name must be one nonempty token without ASCII whitespace (`SPRIG_ERROR_FORMAT` otherwise).
+// Removed nodes return `SPRIG_ERROR_RANGE`; non-elements return `SPRIG_ERROR_STATE`.
+// For repeated edits, register a class with `sprig_document_class` and use `sprig_document_set_class_id`.
 //
 // Safety:
 // `doc` is null or a live document; `name` points to `len` readable bytes.
@@ -1609,6 +1612,50 @@ SprigNode sprig_document_next_sibling(SprigDocument *doc, SprigNode node);
 // Safety:
 // `doc` is null or a live document.
 SprigStr sprig_document_tag(SprigDocument *doc, SprigNode node);
+
+// classes -------------------------------------------------------------------------------------------------------------
+//
+// Document-scoped class handles: register a name once, then query and toggle it without string lookup.
+
+// A copyable class token belonging to one document. All zeroes means no class. Do not edit its fields.
+// It remains valid until that document is freed; it does not keep the document alive. It cannot be used
+// with a different document, even if that document contains the same class name.
+typedef struct SprigClass {
+    uint64_t document;
+    uint64_t value;
+} SprigClass;
+
+SPRIG_STATIC_ASSERT(sizeof(SprigClass) == 16, SprigClass_is_16_bytes);
+
+// Registers one case-sensitive class token. Repeated registration returns the same value. Names must be
+// nonempty and contain no ASCII whitespace. Returns all zeroes on error; `sprig_last_error` explains it.
+// Registration does not change the page or cause redraws. No separate free is needed for class values.
+//
+// Safety:
+// `doc` is null or live; `name` points to `len` readable bytes (or is NUL-terminated for `SPRIG_NUL`).
+SprigClass sprig_document_class(SprigDocument *doc, const char *name, size_t len);
+
+// Sets one registered class on an element. An unchanged class succeeds without invalidating the frame.
+// A foreign/unregistered class or removed node returns `SPRIG_ERROR_RANGE`; a non-element returns
+// `SPRIG_ERROR_STATE`. Failed calls do not change the page.
+//
+// Safety:
+// `doc` is null or live.
+SprigStatus sprig_document_set_class_id(SprigDocument *doc, SprigNode node, SprigClass class_id, bool on);
+
+// Reads whether an element has a registered class. On success, writes the result to `out_present` if it
+// is non-null. On failure, leaves the output unchanged. Rejects foreign class handles and removed/non-element
+// nodes. The returned status distinguishes an absent class from invalid input.
+//
+// Safety:
+// `doc` is null or live; `out_present` is null or points to a writable bool.
+SprigStatus sprig_document_has_class_id(SprigDocument *doc, SprigNode node, SprigClass class_id, bool *out_present);
+
+// The registered name. Empty on error; valid until the next call on the document.
+//
+// Safety:
+// `doc` is null or live.
+SprigStr sprig_document_class_name(SprigDocument *doc, SprigClass class_id);
 
 // controls ------------------------------------------------------------------------------------------------------------
 //

@@ -1090,7 +1090,7 @@ and child-index paths; the typed-front-end work is incomplete.
 |---|---|
 | Direct node creation (S1) | Implemented in Rust and exposed through C tree APIs. |
 | Paint offsets (S2) | `set_offset`, `set_translate` and `Translate` are implemented. These do not constitute a general typed CSS transform setter. |
-| Class handles (S3) | Planned public `ClassId` API; class mutation still uses names. |
+| Class handles (S3) | Implemented: document-scoped `ClassId`, registration/query/mutation in Rust and `SprigClass` in C. Invalid names, foreign handles and removed/non-element targets are rejected. |
 | Transparent composition (S4) | Implemented; drawing can preserve the engine frame, with an optional backdrop. |
 | Shared events (E1) | Implemented: readers use their own cursors instead of draining each other's events. |
 | Restyle-root set (P1) | Implemented. |
@@ -1104,8 +1104,9 @@ and child-index paths; the typed-front-end work is incomplete.
 | Host-content primitive (L2) | Host canvases and engine-backed images work. A general typed host-content kind with intrinsic sizing and local-coordinate input remains. |
 | General root model (L3) | Widgets can mount under an existing element, but default component construction still assumes/creates a body. Removing that assumption is separate work. |
 
-New handles should be document-scoped and validate stale/foreign use. That is a requirement for the planned
-APIs, not a claim that `ClassId` or public style handles exist. Preserve `Document: Send`, exclusive ownership,
+Class handles are document-scoped and reject foreign use; register them again for a replacement page after
+live reload. See [registered classes](classes.md). Planned style handles must follow the same lifetime rules.
+Preserve `Document: Send`, exclusive ownership,
 owner-thread restrictions for `Rc` front ends, and renderer handoff through resolved records/deltas. Every new
 incremental path must match a fresh frame.
 
