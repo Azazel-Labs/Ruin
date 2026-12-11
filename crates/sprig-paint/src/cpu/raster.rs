@@ -234,9 +234,11 @@ impl Raster {
             for x in region.x0..region.x1 {
                 let p = px[row + x];
                 let a = p[3].clamp(0.0, 1.0);
-                let un = |c: f32| if a > 0.0 { (c / a).clamp(0.0, 1.0) } else { 0.0 };
+                let alpha = to8(a);
+                // Match GPU readback: a pixel quantized to zero alpha has canonical zero RGB.
+                let un = |c: f32| if alpha > 0 { (c / a).clamp(0.0, 1.0) } else { 0.0 };
                 let i = (y * image.width as usize + x) * 4;
-                image.pixels[i..i + 4].copy_from_slice(&[to8(un(p[0])), to8(un(p[1])), to8(un(p[2])), to8(a)]);
+                image.pixels[i..i + 4].copy_from_slice(&[to8(un(p[0])), to8(un(p[1])), to8(un(p[2])), alpha]);
             }
         }
     }

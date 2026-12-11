@@ -152,3 +152,16 @@ fn edge_coverage_is_the_area_inside_a_straight_edge() {
         }
     }
 }
+
+#[test]
+fn image_export_clears_rgb_when_alpha_rounds_to_zero() {
+    let mut engine = sprig_text::TextEngine::new();
+    for (alpha, expected) in [(0.25 / 255.0, [0, 0, 0, 0]), (0.75 / 255.0, [255, 0, 0, 1])] {
+        let list = DisplayList {
+            size: (1.0, 1.0),
+            canvas: Color::rgba(1.0, 0.0, 0.0, alpha),
+            ..DisplayList::default()
+        };
+        assert_eq!(render(&list, &mut engine).pixel(0, 0), expected);
+    }
+}
