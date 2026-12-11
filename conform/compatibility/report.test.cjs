@@ -48,3 +48,12 @@ test('every real property and pseudo-class appears, while gaps remain visible', 
   assert.match(html, /does not measure CSS feature coverage/);
   assert.match(html, /Known behavior differences and limits/);
 });
+
+
+test('generated selector inventory includes both attribute case flags', () => {
+  const rows = compatibilityRows(report.spec, report.compatibility);
+  for (const name of ['[attr=value i]', '[attr=value s]']) {
+    assert(report.spec.selectors.simple.includes(name));
+    assert(rows.some(r => r.kind === 'selector' && r.name === name && r.note.includes('SVG defaults stay sensitive')));
+  }
+});

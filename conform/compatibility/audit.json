@@ -393,7 +393,7 @@
     },
     {
       "name": "Writing direction",
-      "note": "direction mirrors boxes and start/end alignment. Sprig's documented text path does not provide full browser bidirectional line reordering or vertical writing modes.",
+      "note": "direction sets the containing block's paragraph base for Unicode bidi reordering, mirrors boxes and resolves start/end alignment. Physical left/right text alignment stays physical. unicode-bidi, dir=auto, inline bidi markup, direction-aware ellipsis/editing and vertical writing remain incomplete.",
       "evidence": "docs/design.md"
     },
     {

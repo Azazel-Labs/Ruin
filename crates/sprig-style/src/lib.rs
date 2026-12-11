@@ -215,7 +215,7 @@ pub fn spec_json() -> String {
     }
     out += ",\n    {\"name\":\"data-*\",\"meaning\":\"Your own data, for scripts and attribute selectors\"}";
     out += ",\n    {\"name\":\"on*\",\"meaning\":\"Names a script handler for an event (M2)\"}";
-    out += "\n  ],\n  \"selectors\": {\n    \"simple\": [\"type\", \"*\", \".class\", \"#id\", \"[attr]\", \"[attr=value]\", \"[attr~=value]\", \"[attr|=value]\", \"[attr^=value]\", \"[attr$=value]\", \"[attr*=value]\"],\n    \"combinators\": [\"descendant (space)\", \"child (>)\"],\n    \"pseudo_classes\": [";
+    out += "\n  ],\n  \"selectors\": {\n    \"simple\": [\"type\", \"*\", \".class\", \"#id\", \"[attr]\", \"[attr=value]\", \"[attr~=value]\", \"[attr|=value]\", \"[attr^=value]\", \"[attr$=value]\", \"[attr*=value]\", \"[attr=value i]\", \"[attr=value s]\"],\n    \"combinators\": [\"descendant (space)\", \"child (>)\"],\n    \"pseudo_classes\": [";
     for (i, p) in selector::pseudo_classes().enumerate() {
         if i > 0 {
             out += ", ";
@@ -277,6 +277,8 @@ mod tests {
     #[test]
     fn spec_lists_everything() {
         let j = spec_json();
+        assert!(j.contains("[attr=value i]"));
+        assert!(j.contains("[attr=value s]"));
         assert!(j.contains("\"name\":\"grid-template-columns\""));
         assert!(j.contains("\"status\":\"planned M"));
         assert!(j.contains("\":hover\""));

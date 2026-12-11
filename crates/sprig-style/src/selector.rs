@@ -9,6 +9,9 @@ use sprig_dom::{Atom, Atoms, ElementState, NodeId, NodeKind, Span, Tree, USERS};
 
 use crate::token::{Tok, Token, lowercase};
 
+mod attribute;
+use attribute::attribute;
+pub use attribute::{AttrCase, AttrOp, AttrSel};
 mod logical;
 pub use logical::Logical;
 pub(crate) use logical::SubjectKey;
@@ -17,25 +20,6 @@ pub(crate) use logical::SubjectKey;
 pub enum Combinator {
     Descendant,
     Child,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum AttrOp {
-    Exists,
-    Equals(String),
-    /// `~=`: one of the space-separated words.
-    Includes(String),
-    /// `|=`: equal, or followed by `-`.
-    DashMatch(String),
-    Prefix(String),
-    Suffix(String),
-    Substring(String),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AttrSel {
-    pub name: Atom,
-    pub op: AttrOp,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -615,45 +599,6 @@ fn trim_ws<'t, 'a>(mut toks: &'t [Token<'a>]) -> &'t [Token<'a>] {
     toks
 }
 
-fn attribute(toks: &[Token<'_>], span: Span, atoms: &mut Atoms) -> Result<AttrSel, SelectorError> {
-    let toks: Vec<_> = toks.iter().filter(|t| t.tok != Tok::Whitespace).collect();
-    let bad = || {
-        err(
-            span,
-            "attribute selectors are `[name]` or `[name=\"value\"]` (also ~= |= ^= $= *=)",
-            None,
-        )
-    };
-    let name = match toks.first().map(|t| t.tok) {
-        Some(Tok::Ident(n)) => atoms.intern(&lowercase(n)),
-        _ => return Err(bad()),
-    };
-    if toks.len() == 1 {
-        return Ok(AttrSel {
-            name,
-            op: AttrOp::Exists,
-        });
-    }
-    let (op, rest) = match (toks.get(1).map(|t| t.tok), toks.get(2).map(|t| t.tok)) {
-        (Some(Tok::Delim('=')), _) => ('=', 2),
-        (Some(Tok::Delim(c @ ('~' | '|' | '^' | '$' | '*'))), Some(Tok::Delim('='))) => (c, 3),
-        _ => return Err(bad()),
-    };
-    let value = match toks.get(rest).map(|t| t.tok) {
-        Some(Tok::Str(s) | Tok::Ident(s)) if toks.len() == rest + 1 => s.to_string(),
-        _ => return Err(bad()),
-    };
-    let op = match op {
-        '=' => AttrOp::Equals(value),
-        '~' => AttrOp::Includes(value),
-        '|' => AttrOp::DashMatch(value),
-        '^' => AttrOp::Prefix(value),
-        '$' => AttrOp::Suffix(value),
-        _ => AttrOp::Substring(value),
-    };
-    Ok(AttrSel { name, op })
-}
-
 /// Atoms matching needs, interned once per document.
 #[derive(Debug)]
 pub struct MatchAtoms {
@@ -672,6 +617,8 @@ impl MatchAtoms {
     }
 }
 
+type ElementType = (Atom, sprig_dom::Namespace);
+
 /// What `:nth-*` matching found: the cascade styles siblings one after another, so each one's position is the
 /// one before's plus one, and counting from the end is the parent's count less that. Without it, striping n rows
 /// would walk n²/2 siblings.
@@ -680,7 +627,7 @@ struct NthCache {
     /// The last few elements' positions from the first: (element, counting its type only, position).
     recent: Vec<(NodeId, bool, i32)>,
     /// The elements in a parent: (parent, the type counted or `None` for all, how many).
-    counts: Vec<(NodeId, Option<Atom>, i32)>,
+    counts: Vec<(NodeId, Option<ElementType>, i32)>,
 }
 
 /// How many [`NthCache::recent`] keeps: enough for a few selectors' kinds at once.
@@ -720,10 +667,10 @@ fn parent_element(tree: &Tree, node: NodeId) -> Option<NodeId> {
 }
 
 /// Where element `node` is among its element siblings, from 1: from the last when `last`, and among those with
-/// its tag only when `of_type`. Walks the siblings on that side.
+/// its tag and namespace only when `of_type`. Walks the siblings on that side.
 fn position(tree: &Tree, node: NodeId, last: bool, of_type: bool, ma: &MatchAtoms) -> i32 {
-    let tag = tree.element(node).map(|e| e.tag);
-    let counts = |e: &sprig_dom::Element| !of_type || Some(e.tag) == tag;
+    let tag = tree.element(node).map(|e| (e.tag, e.namespace));
+    let counts = |e: &sprig_dom::Element| !of_type || Some((e.tag, e.namespace)) == tag;
     let mut cache = ma.nth.borrow_mut();
     // From the first: back to the start, or to a sibling whose position is known.
     let mut from_start = 1;
@@ -798,17 +745,7 @@ fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms) ->
     }
     for a in &c.attrs {
         let Some(attr) = e.attr(a.name) else { return false };
-        let v = attr.value.as_str();
-        let ok = match &a.op {
-            AttrOp::Exists => true,
-            AttrOp::Equals(s) => v == s,
-            AttrOp::Includes(s) => v.split_ascii_whitespace().any(|w| w == s),
-            AttrOp::DashMatch(s) => v == s || v.strip_prefix(s.as_str()).is_some_and(|r| r.starts_with('-')),
-            AttrOp::Prefix(s) => !s.is_empty() && v.starts_with(s.as_str()),
-            AttrOp::Suffix(s) => !s.is_empty() && v.ends_with(s.as_str()),
-            AttrOp::Substring(s) => !s.is_empty() && v.contains(s.as_str()),
-        };
-        if !ok {
+        if !a.matches(&attr.value, e.namespace) {
             return false;
         }
     }

@@ -6,7 +6,7 @@ const audit = require('./audit.json');
 const spec = {
   properties: [{name: 'width', status: 'supported', values: '<length> | auto', group: 'box'},
     {name: 'effect', status: 'supported', values: 'none | <custom-ident>#', group: 'paint'}],
-  selectors: {pseudo_classes: [':hover', ':nth-child()', ':is()'], simple: ['type', '*', '.class']},
+  selectors: {pseudo_classes: [':hover', ':nth-child()', ':is()'], simple: ['type', '*', '.class', '[attr=value i]', '[attr=value s]']},
   custom_properties: '--name: value; var(--name)'
 };
 const data = {catalog, audit, properties: {width: {status: 'subset', note: 'Value subset.'}}};
@@ -72,4 +72,15 @@ test('all categories render, including descriptor contexts stored as strings', (
   assert.match($('compat-body').innerHTML, /No matching entries/);
   $('compat-reset').click();
   assert.equal(($('compat-body').innerHTML.match(/<tr>/g) || []).length, rows.length);
+});
+
+
+test('attribute case flags and HTML defaults have current compatibility entries', () => {
+  for (const name of ['[attr=value i]', '[attr=value s]']) {
+    const row = find('selector', name);
+    assert.equal(row.status, 'subset');
+    assert.match(row.note, /HTML default value casing/);
+    assert.match(row.note, /SVG defaults stay sensitive/);
+    assert(!row.note.includes('flags and namespaces are not implemented'));
+  }
 });

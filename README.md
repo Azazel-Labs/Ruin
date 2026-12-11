@@ -141,6 +141,8 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   `:first-of-type`, `:last-of-type`, `:only-of-type`, `:root`; and for one of up to eight users (players at one screen), `:hover-by(n)`,
   `:active-by(n)`, `:focus-by(n)`, `:focus-visible-by(n)` and `:focus-within-by(n)`. `:not()`, `:is()` and
   `:where()` take lists of compound selectors, including nested functions; `:where()` adds no specificity.
+  All six attribute value operators accept ASCII-insensitive `i` and exact `s` flags. Unflagged values follow
+  HTML defaults (including `dir`, `lang` and `type`); SVG defaults are case-sensitive.
   `::before` and `::after`
   generate boxes from `content` (strings and `attr()`), laid out and styled like a first and last child.
 - **Layout:** `display: block | flow-root | flex | grid | inline-block | inline-flex | inline-grid | none` (inline boxes sit on their line's baseline), sizes (with `fit-content` and `stretch`) and limits, `box-sizing`, margins, padding, gaps, every

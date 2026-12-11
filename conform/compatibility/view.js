@@ -43,7 +43,9 @@ function compatibilityRows(spec, data) {
   // selector spellings; include every simple selector from the implementation.
   for (const name of [...spec.selectors.simple, "descendant (space)", "selector list (,)"]) {
     rows.push({kind: "selector", name, status: "subset", accepted: name,
-      note: "Basic selector syntax; attribute flags and namespaces are not implemented.",
+      note: name.startsWith("[")
+        ? "All six value operators support ASCII-insensitive i and exact s flags. HTML default value casing is respected; SVG defaults stay sensitive. Namespace selector syntax is not implemented."
+        : "Basic selector syntax; namespace selector syntax is not implemented.",
       evidence: "crates/sprig-style/src/selector.rs", definitions: []});
   }
   for (const group of groups.filter(g => g.kind === "unit")) for (const name of group.names) {

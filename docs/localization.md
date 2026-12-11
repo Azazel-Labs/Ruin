@@ -41,6 +41,7 @@ These behaviors follow the [FluentBundle API](https://docs.rs/fluent-bundle/late
 Fluent is an app dependency today, not a dependency of Sprig's core.
 
 CSS `direction` and inherited `dir="ltr"` / `dir="rtl"` now set the containing block's paragraph base.
+HTML `dir` values are ASCII-insensitive, so `dir="RTL"` works too; attribute text is preserved.
 Mixed-direction strings retain their Unicode bidi behavior, while `text-align: left/right` stays physical and
 `start/end` follows the block direction. Direction changes invalidate shaping and layout through the normal
 style-update path. Inline `direction` alone does not open an embedding; CSS `unicode-bidi` is still missing.

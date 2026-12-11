@@ -372,6 +372,15 @@ child (`a > b`) combinators, selector lists, and the pseudo-classes `:hover`, `:
 The structural pseudo-classes cost less: a child coming, going or moving restyles its parent's subtree, and only
 while some rule uses one.
 
+Attribute tests support `=`, `~=`, `|=`, `^=`, `$=` and `*=`. The [Selectors case flags](https://www.w3.org/TR/selectors-4/#attribute-case)
+`i` and `s` force ASCII-insensitive and exact value matching, respectively. Without a flag,
+[HTML's attribute list](https://html.spec.whatwg.org/multipage/semantics-other.html#case-sensitivity-of-selectors)
+sets insensitive defaults on HTML elements, including `dir`, `lang` and `type`; SVG defaults remain sensitive.
+Stored values keep their original text. Element HTML/SVG identity survives moves and clones, and participates
+in `*-of-type` counting. Fragment insertion and element creation use their parent's context. This is still an
+HTML-shaped parser: element/attribute names are lowercased; XML namespaces, namespace selector syntax,
+MathML and complete browser foreign-content parsing are not implemented.
+
 `:not()`, `:is()` and `:where()` accept lists of compound selectors, with nesting up to 32 levels. `:not()`
 and `:is()` take the specificity of their most specific argument, whether it matched or not; `:where()` adds
 none. `:is()` and `:where()` discard invalid arguments while keeping valid ones, with a diagnostic for each
