@@ -3,8 +3,14 @@
 Sprig drawn by a C++ engine's own renderer: [Lumina](https://github.com/MrDrElliot/LuminaEngine) (Vulkan, Slang,
 a bindless "no graphics API" RHI). No wgpu: the host takes Sprig's draw data through the C API (`sprig.h`),
 uploads it with `RHI::Malloc` and draws it with Sprig's own paint math (`sprig_shader_hlsl`, HLSL that Slang
-compiles) and `SprigPaint.slang`, which binds it in Lumina's model. Every draw gets one root block of device
-addresses and heap slots, and there are no vertex buffers or descriptor sets.
+compiles) and `SprigPaint.slang`, which binds it in Lumina's model. Each draw points to an immutable root block
+of device addresses and heap slots, with no vertex buffers or per-draw descriptor sets.
+
+Press **Ctrl+Shift+W** for the widget inspector; Escape closes it. Pick selects a page element without clicking
+it. The inspector's tree, computed properties, attributes, diagnostics and highlight are a separate C document,
+drawn through a separate instance of the same backend. Closing releases its CPU and GPU scene; borrowed overlay
+handles are fetched each frame. The self-test opens, closes and reopens it and compares its GPU output against
+the CPU, writing `inspector-gpu.ppm` and `inspector-cpu.ppm`.
 
 What it shows:
 
@@ -19,6 +25,7 @@ What it shows:
   transition width from 0.5 to 2 target pixels. This applies to the host's background triangle and its canvas.
 - An engine render target sampled by a rounded markup image through a 64-bit texture key, with no atlas copy
   or readback during normal rendering. The same scene updates on the GPU every frame.
+- Optional mixed-image batching: adjacent engine and atlas images share an instanced draw on capable devices.
 - Direct typed effect inputs: the AA width control also sets the custom effect's radius without editing CSS.
 
 `Source/Scene.slang` draws the host's triangle. The AA mode draws a padded quad, computes signed distances
@@ -41,16 +48,47 @@ external texture draw. `FSprigBackend::TextureSources` maps keys to borrowed bin
 the texture alive and finishes rendering it before Sprig samples it. Rebuild against the new 32-byte
 `SprigPassItem` ABI when updating this example.
 
+`DrawRoots.h` reuses a paint or effect root when its complete address/texture tuple repeats within one
+`FSprigBackend::Draw` invocation. It preserves every draw, scissor, pipeline switch and pass boundary. The CPU
+hash table retains its allocation between invocations, but invalidates every stored GPU address: transient
+memory belongs to Lumina's current frame slot and is recycled only after its completion fence. Root blocks
+are never rewritten after upload. Buffer growth, different pass globals and changes to any texture slot
+produce different keys.
+
+The self-test also renders with reuse disabled, requires byte-identical output, and prints root requests,
+copies, reuse count and copied payload bytes (excluding allocator alignment). These are functional counters,
+not timing measurements. `tests/draw_roots.cpp` tests complete keys, collisions, table growth, invalidation,
+upload failures and bypass mode without Lumina or a GPU; CI compiles it as C++17.
+
+`sprig_core_pass_items_batched` merges only adjacent, contiguous image/instance ranges. The adapter resolves
+opaque keys into an immutable per-instance heap-slot buffer and uses Slang's `NonUniformResourceIndex`.
+Host callbacks, effects, layer/mask composites and backdrops remain boundaries. The 80-byte paint root includes
+the selector buffer address; the portable GPU records are unchanged. The selector table currently uploads four
+bytes per global instance slot per `Draw` invocation with external images; self-test reports these bytes
+separately, so draw reduction is not mistaken for an upload or measured GPU-time reduction.
+
+`-selftest` also requires byte-identical batched/unbatched pixels with two distinct engine images interleaved
+with an atlas image, host slot rebinding on the second frame, and fewer draws when batching is enabled. `-selftest -uniform-images` compiles and runs the
+fallback shader without requiring non-uniform indexing. The normal capability check reads the feature actually
+enabled on the Vulkan device. Borrowed slots/textures and selector allocations must live until GPU completion.
+
 ## Building
 
-1. In Sprig, build the C library: `cargo build --release -p sprig-capi`.
-2. Copy this folder to `Engine/Applications/SprigDemo` in a Lumina checkout that `Setup.bat` has set up.
-3. Set `SPRIG_ROOT` to the Sprig checkout. Without it, the build looks for Sprig beside the engine's folder.
-4. Run `LuminaBuild.bat Build SprigDemo -Configuration=Development`, then
+1. In Sprig, build the C library: `cargo build --release -p sprig-capi --features inspector`.
+2. Apply `nonuniform-capability.patch` at the Lumina root (`git apply path/to/nonuniform-capability.patch`)
+   if its `FDeviceCaps` does not yet expose `bNonUniformSampledImages`. This reports the feature Lumina enables.
+3. Copy this folder to `Engine/Applications/SprigDemo` in a Lumina checkout that `Setup.bat` has set up.
+4. Set `SPRIG_ROOT` to the Sprig checkout. Without it, the build looks for Sprig beside the engine's folder.
+5. Run `LuminaBuild.bat Build SprigDemo -Configuration=Development`, then
    `Binaries\Windows64\SprigDemo-Editor-Development.exe [-selftest]`.
 
-For iteration with `cargo build -p sprig-capi`, set `SPRIG_PROFILE=debug` before building the demo. The default
+For iteration with `cargo build -p sprig-capi --features inspector`, set `SPRIG_PROFILE=debug` before building the demo. The default
 is `release`. `Scene.slang`, `SprigPaint.slang` and `SprigFx.slang` are copied beside the executable by the build rules.
+
+For a shipping configuration, build the C library without `--features inspector` (its default) and set
+`SPRIG_INSPECTOR=0` before building SprigDemo. This compiles out the sample's inspector adapter and excludes the
+reflector/widgets from the C library. Its capability query remains available and returns false. Keep separate
+build artifacts if development and shipping variants are needed at once.
 
 ## What integrating took
 

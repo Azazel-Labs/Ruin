@@ -1,8 +1,9 @@
 // Sprig's paint shader for Lumina: the bindings. The math is Sprig's own, from the C API: SprigDemo.cpp compiles
 // sprig_shader_hlsl() (sprig_paint.hlsl, naga's translation of paint.wgsl) followed by this file. The math reads
 // records through the sprig_* functions it declares; this file defines them in Lumina's binding model, which has
-// no vertex buffers or bind groups. Every draw gets one block of root data (FSprigArgs) through the push constant,
-// which holds device addresses of Sprig's buffers and bindless heap slots of its textures.
+// no vertex buffers or per-draw bind groups. Draws refer to immutable root data (FSprigArgs) through the push
+// constant: device addresses of Sprig's buffers and bindless heap slots of its textures. Repeated complete
+// tuples can share one block within a backend Draw invocation.
 //
 // The bindings are Lumina's ABI, written out rather than imported (`import RHI;` needs the engine's virtual file
 // system mounted, which a bare host like this one doesn't have): the push constant is FRootConstants, the sampled
@@ -25,11 +26,12 @@ struct FSprigArgs
 {
     uint64_t Instances;   // SPRIG_BUFFER_INSTANCES: SprigInstance, 32 bytes each
     uint64_t Colors;      // SPRIG_BUFFER_COLORS: uint each
-    uint64_t Colds;       // SPRIG_BUFFER_COLDS: Cold or Track, 64 bytes each
+    uint64_t Colds;       // SPRIG_BUFFER_COLDS: 64-byte Cold slots; a Track occupies two slots
     uint64_t Clips;       // SPRIG_BUFFER_CLIPS: Clip, 64 bytes each
     uint64_t Stops;       // SPRIG_BUFFER_STOPS: Stop, 8 bytes each
     uint64_t Xforms;      // SPRIG_BUFFER_XFORMS: Xform, 64 bytes each
     uint64_t Globals;     // this pass's Globals: SPRIG_BUFFER_GLOBALS plus the pass's globals_offset
+    uint64_t ImageSources; // optional uint heap slot per global instance index; zero uses Images
     uint     Atlas;       // heap slots: the R8 mask atlas, the RGBA8 image atlas,
     uint     Images;
     uint     Layer;       // and the composite's layer and mask textures (a 1 by 1 texture when unused)
@@ -51,7 +53,14 @@ Stop sprig_stop(uint i) { return ((Stop*)Args().Stops)[i]; }
 Xform sprig_xform(uint i) { return ((Xform*)Args().Xforms)[i]; }
 Cold sprig_cold(uint i) { return ((Cold*)Args().Colds)[i]; }
 float sprig_atlas(int2 p) { return TextureHeap[Args().Atlas].Load(int3(p, 0)).r; }
-float4 sprig_image(int2 p) { return TextureHeap[Args().Images].Load(int3(p, 0)); }
+float4 sprig_image(int2 p, uint source)
+{
+#ifdef SPRIG_BINDLESS_IMAGES
+    return TextureHeap[NonUniformResourceIndex(source)].Load(int3(p, 0));
+#else
+    return TextureHeap[Args().Images].Load(int3(p, 0));
+#endif
+}
 float4 sprig_layer(int2 p) { return TextureHeap[Args().Layer].Load(int3(p, 0)); }
 float4 sprig_mask_layer(int2 p) { return TextureHeap[Args().MaskLayer].Load(int3(p, 0)); }
 
@@ -64,6 +73,13 @@ Varyings vs(uint vi : SV_VulkanVertexID, uint ii : SV_VulkanInstanceID)
     inst.head = Record.Head;
     inst.color = ((uint*)Args().Colors)[ii];
     Varyings v = sprig_vertex(vi, inst);
+#ifdef SPRIG_BINDLESS_IMAGES
+    // tail.z is reserved by the portable math. Flat interpolation carries the
+    // selected texture to each fragment, including mixed-image instanced draws.
+    v.tail.z = Args().Images; // distance-field glyphs also sample the image atlas
+    if ((inst.head.x & 0xffffu) == IMAGE && Args().ImageSources != 0)
+        v.tail.z = ((uint*)Args().ImageSources)[ii];
+#endif
     // Sprig's clip space has +y up; Vulkan's has +y down.
     v.position.y = -v.position.y;
     return v;

@@ -14,6 +14,9 @@ public class SprigDemo : LuminaModuleRules
         BinaryType = ModuleBinaryType.ConsoleApplication;
         HostType = ModuleHostType.Developer;
         bEnableReflection = false;
+        // Omit the sample adapter as well as the Rust inspector implementation for shipping.
+        bool Inspector = Environment.GetEnvironmentVariable("SPRIG_INSPECTOR") != "0";
+        PrivateDefinitions.Add("SPRIG_DEVELOPMENT_INSPECTOR=" + (Inspector ? "1" : "0"));
 
         PrivateIncludePaths.Add("Source");
 

@@ -29,6 +29,9 @@
 #include <sprig.h>
 #include "SceneReference.h"
 #include "CustomEffect.h"
+#include "DrawRoots.h"
+#include "DemoPage.h"
+#include <memory>
 
 #include <chrono>
 #include <cmath>
@@ -55,25 +58,8 @@ using RHI::GPUPtr;
 
 namespace
 {
-    // One draw's root block, as SprigPaint.slang's FSprigArgs reads it.
-    struct FSprigArgs
-    {
-        GPUPtr Instances = 0;
-        GPUPtr Colors    = 0;
-        GPUPtr Colds     = 0;
-        GPUPtr Clips     = 0;
-        GPUPtr Stops     = 0;
-        GPUPtr Xforms    = 0;
-        GPUPtr Globals   = 0;
-        uint32 Atlas     = 0;
-        uint32 Images    = 0;
-        uint32 Layer     = 0;
-        uint32 MaskLayer = 0;
-    };
-    static_assert(sizeof(FSprigArgs) == 72, "FSprigArgs matches the shader");
-
-    struct FSprigFxArgs { GPUPtr Instances; GPUPtr Globals; };
-    static_assert(sizeof(FSprigFxArgs) == 16, "FSprigFxArgs matches SprigFx.slang");
+    using FSprigArgs = SprigLumina::PaintArgs;
+    using FSprigFxArgs = SprigLumina::EffectArgs;
 
     // Lumina's own content: a backdrop quad (Mode 0) and a spinning triangle (Mode 1).
     struct FSceneArgs
@@ -89,110 +75,7 @@ namespace
     };
     static_assert(sizeof(FSceneArgs) == 32, "FSceneArgs matches Scene.slang");
 
-    constexpr const char* kPage = R"HTML(<!doctype html>
-<html>
-<head>
-<style>
-html, body { background: transparent; margin: 0; }
-body { font-family: sans-serif; color: #e8ecf4; padding: 28px; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
-.panel {
-  width: 440px; flex-shrink: 0; padding: 20px; border-radius: 16px;
-  background: rgba(18, 22, 34, 0.86);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6);
-}
-h1 { margin: 0 0 2px 0; font-size: 26px; }
-.sub { color: #9aa4b8; font-size: 14px; margin-bottom: 12px; }
-#view { display: block; width: 400px; height: 190px; border-radius: 14px; border: 2px solid #4f7cff; }
-.row { display: flex; align-items: center; margin-top: 12px; }
-.row > * { margin-right: 10px; }
-button {
-  padding: 8px 16px; border-radius: 8px; border: none; color: white; font-size: 14px;
-  background-color: #3d63f0; transition: background-color 0.25s;
-}
-button:hover { background-color: #6b8cff; }
-input {
-  flex-grow: 1; padding: 7px 9px; border-radius: 8px; font-size: 14px;
-  border: 1px solid #39425a; background-color: #0e121c; color: #e8ecf4;
-}
-.spinner {
-  width: 30px; height: 30px; border-radius: 50%;
-  background: conic-gradient(#4f7cff, #ff5fa2, #ffd166, #4f7cff);
-  animation: spin 1.4s linear infinite;
-}
-@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-.chip { padding: 4px 10px; border-radius: 999px; font-size: 12px; }
-.a { background: linear-gradient(90deg, #ff5fa2, #ffd166); color: #1a1020; }
-.b { background: radial-gradient(circle, #6be3c7, #2a8f7a); color: #08201a; }
-.c { border: 2px dashed #ffd166; }
-.fade { opacity: 0.55; isolation: isolate; }
-.d { background: #ffd166; color: #1a1020; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.8)); }
-.e { background: linear-gradient(90deg, #ff5fa2, #6be3c7); color: #1a1020; filter: blur(1px) hue-rotate(120deg); }
-.chips { position: relative; }
-.glass {
-  position: absolute; right: 0; top: -6px; width: 96px; height: 34px; border-radius: 12px;
-  background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.35);
-  backdrop-filter: blur(3px) saturate(1.6);
-}
-.list {
-  height: 84px; overflow: auto; margin-top: 12px; border-radius: 10px; background-color: #0b0f17;
-  mask-image: linear-gradient(to bottom, black 65%, transparent);
-}
-.list div { padding: 4px 10px; font-size: 13px; border-bottom: 1px solid #1c2232; }
-#sidebar { width: 300px; flex-shrink: 0; }
-#tools { width: 300px; }
-.effects { margin-top: 24px; padding: 12px; background: #141c30; }
-.fx { width: 230px; height: 80px; effect: orbit; --orbit-color: #72dfef; --orbit-radius: 7px; }
-.fxclip { width: 260px; height: 76px; overflow: hidden; border-radius: 14px; margin-top: 10px; filter: blur(0.5px); }
-.fxlayer { opacity: 0.65; margin-left: -18px; --orbit-color: #ffcc66; }
-#go { effect: lightning; --lightning-reach: 3px; --lightning-glow: 3px; --lightning-arcs: 2; --lightning-strikes: 0; }
-#status { margin-top: 10px; font-size: 13px; color: #6be3c7; }
-</style>
-</head>
-<body>
-<div class="panel">
-  <h1>Sprig in Lumina</h1>
-  <div class="sub">HTML and CSS by Sprig, pixels by Lumina's renderer. The triangle is Lumina's, drawn inside the page.</div>
-  <canvas id="view"></canvas>
-  <div class="row">
-    <button id="go">Press me</button>
-    <input id="name" value="Type here">
-    <div class="spinner"></div>
-  </div>
-  <div class="row chips">
-    <span class="chip a">linear</span>
-    <span class="chip b">radial</span>
-    <span class="chip c">dashed</span>
-    <span class="chip a fade">layer</span>
-    <span class="chip d">shadow</span>
-    <span class="chip e">filter</span>
-    <div class="glass"></div>
-  </div>
-  <div class="list">
-    <div>Scroll this list with the wheel</div>
-    <div>Its bottom fades: a mask layer</div>
-    <div>Clipped to rounded corners</div>
-    <div>Every row is Sprig instances</div>
-    <div>Drawn with one Slang pipeline</div>
-    <div>Through Lumina's bindless heap</div>
-    <div>And device addresses</div>
-  </div>
-  <div id="status">Not pressed yet</div>
-</div>
-<div id="sidebar">
-  <div id="tools"></div>
-  <div class="effects">
-    <div>Custom C++ effect</div>
-    <div id="host-effect" class="fx"></div>
-    <div class="fxclip"><div class="fx fxlayer"></div></div>
-    <div>Clipping + filtered opacity layer</div>
-    <div>Engine render target as an image</div>
-    <img src="engine://preview" style="width:192px;height:144px;border-radius:14px;opacity:0.85">
-  </div>
-</div>
-</body>
-</html>
-)HTML";
+
 
     void Check(bool bOk, const char* What)
     {
@@ -449,6 +332,21 @@ input {
         uint32 RootEffects = 0;
         uint32 LayerEffects = 0;
         uint32 TextureDraws = 0;
+        bool BatchImages = false; // enabled only with the matching shader/device feature
+        uint64 ImageSourceBytes = 0;
+        bool ReuseRoots = true; // false only for the independent self-test rendering
+        SprigLumina::RootStats RootStats() const
+        {
+            auto A = PaintRoots.Stats();
+            const auto& B = EffectRoots.Stats();
+            A.Requests += B.Requests;
+            A.Copies += B.Copies;
+            A.Reuses += B.Reuses;
+            A.PayloadBytes += B.PayloadBytes;
+            A.TableGrowths += B.TableGrowths;
+            A.Failures += B.Failures;
+            return A;
+        }
         // Borrowed bindless slots. The engine owns and synchronizes the textures.
         std::unordered_map<uint64, uint32> TextureSources;
 
@@ -645,6 +543,10 @@ input {
         void Draw(RHI::FCmdListH CL, SprigCore* Core, SprigDocument* Doc, RHI::FTextureH Root, EFormat RootFormat,
                   uint32 RootWidth, uint32 RootHeight, bool bOverlay, FHostDraw Host, void* User)
         {
+            // Never carry transient addresses into another invocation/frame slot.
+            // Within this draw, the complete key catches any buffer/texture replacement.
+            PaintRoots.Begin(ReuseRoots);
+            EffectRoots.Begin(ReuseRoots);
             if (!sprig_core_is_prepared(Core))
             {
                 return;
@@ -652,6 +554,27 @@ input {
             const uint32 PassCount = sprig_core_pass_count(Core);
             RootEffects = LayerEffects = 0;
             TextureDraws = 0;
+            ImageSourceBytes = 0;
+            GPUPtr ImageSources = 0;
+            size_t SourceCount = 0;
+            const auto* Sources = sprig_core_image_sources(Core, &SourceCount);
+            if (BatchImages && SourceCount)
+            {
+                ImageSourceBytes = uint64(sprig_core_instance_count(Core)) * sizeof(uint32);
+                const auto Allocation = RHI::AllocTransient(ImageSourceBytes, 16);
+                Check(Allocation.Cpu && Allocation.Gpu, "allocate image selectors");
+                auto* Slots = static_cast<uint32*>(Allocation.Cpu);
+                std::fill_n(Slots, sprig_core_instance_count(Core), Images.Slot);
+                for (size_t I = 0; I < SourceCount; ++I)
+                {
+                    const auto Source = TextureSources.find(Sources[I].texture);
+                    Check(Source != TextureSources.end(), "resolve engine texture key");
+                    Slots[Sources[I].instance] = Source->second;
+                }
+                ImageSources = Allocation.Gpu;
+                TextureDraws = uint32(SourceCount); // image instances, potentially sharing draws
+            }
+            const auto PassItems = BatchImages ? sprig_core_pass_items_batched : sprig_core_pass_items;
 
             for (size_t T = Targets.size() + 1; T-- > 0;)
             {
@@ -699,11 +622,12 @@ input {
                     A.Stops = Buffers[SPRIG_BUFFER_STOPS].Gpu;
                     A.Xforms = Buffers[SPRIG_BUFFER_XFORMS].Gpu;
                     A.Globals = Globals;
+                    A.ImageSources = ImageSources;
                     A.Atlas = Atlas.Slot;
                     A.Images = Image == UINT32_MAX ? Images.Slot : Image;
                     A.Layer = Layer;
                     A.MaskLayer = MaskLayer;
-                    return RHI::CopyTransient(A);
+                    return PaintRoots.Get(A, [](const FSprigArgs& RootArgs) { return RHI::CopyTransient(RootArgs); });
                 };
                 auto PassTexture = [&](uint32 Pass, uint32& Slot) -> bool
                 {
@@ -739,7 +663,7 @@ input {
                     const GPUPtr Was = Globals;
                     Globals = Buffers[SPRIG_BUFFER_GLOBALS].Gpu + Late.globals_offset;
                     size_t LateCount = 0;
-                    const SprigPassItem* LateItems = sprig_core_pass_items(Core, Q, &LateCount);
+                    const SprigPassItem* LateItems = PassItems(Core, Q, &LateCount);
                     for (size_t I = 0; I < LateCount; ++I)
                     {
                         const SprigPassItem& Item = LateItems[I];
@@ -786,10 +710,13 @@ input {
                     Open();
 
                     size_t ItemCount = 0;
-                    const SprigPassItem* Items = sprig_core_pass_items(Core, P, &ItemCount);
+                    const SprigPassItem* View = PassItems(Core, P, &ItemCount);
+                    // Backdrop replay calls the same scratch-array getter. Own the outer
+                    // list so nested reads cannot invalidate the remaining items.
+                    const std::vector<SprigPassItem> Items(View, View + ItemCount);
                     for (size_t I = 0; I < ItemCount; ++I)
                     {
-                        // By value: a backdrop's passes read their items, which reuses the list.
+                        // Keep the item independent of nested backdrop replay.
                         const SprigPassItem Item = Items[I];
                         switch (Item.kind)
                         {
@@ -901,7 +828,8 @@ input {
                                 RHI::CmdSetScissor(CL, RHI::FRect{ (int)X, (int)(X + W), (int)Y, (int)(Y + H) });
                                 const FSprigFxArgs A { Buffers[SPRIG_BUFFER_EFFECTS].Gpu,
                                     Buffers[SPRIG_BUFFER_EFFECT_GLOBALS].Gpu + Place.globals_offset };
-                                RHI::CmdDraw(CL, RHI::CopyTransient(A), SPRIG_FX_VERTICES_PER_INSTANCE, Place.end - Place.first, 0, Place.first);
+                                const auto Address = EffectRoots.Get(A, [](const FSprigFxArgs& RootArgs) { return RHI::CopyTransient(RootArgs); });
+                                RHI::CmdDraw(CL, Address, SPRIG_FX_VERTICES_PER_INSTANCE, Place.end - Place.first, 0, Place.first);
                                 // Following text/instances must recover the paint topology, bindings and scissor.
                                 RHI::CmdSetPipeline(CL, Pipeline);
                                 RHI::CmdSetScissor(CL, Scissor);
@@ -922,6 +850,8 @@ input {
 
     private:
         static constexpr uint64 kTransientLimit = 4u << 20;
+        SprigLumina::DrawRoots<FSprigArgs> PaintRoots;
+        SprigLumina::DrawRoots<FSprigFxArgs> EffectRoots;
 
         RHI::FGPUAllocation   Buffers[SPRIG_BUFFER_COUNT] = {};
         FTexture              Atlas;
@@ -929,6 +859,44 @@ input {
         FTexture              Empty;
         std::vector<FTexture> Targets;
     };
+
+#if SPRIG_DEVELOPMENT_INSPECTOR
+    // The overlay uses exactly the same C draw contract, with independent GPU resources.
+    // Its borrowed document is fetched only while recording; never retain it across input.
+    class FInspectorOverlay
+    {
+        std::unique_ptr<FSprigBackend> Backend;
+        SprigCore* Core = nullptr;
+    public:
+        void Close()
+        {
+            if (Backend) Backend->Shutdown();
+            Backend.reset();
+            sprig_core_free(Core);
+            Core = nullptr;
+        }
+        void Update(RHI::FCmdListH CL, SprigDocument* Owner, const std::string& PaintSource, const std::string& FxSource)
+        {
+            SprigDocument* Overlay = sprig_document_inspector(Owner);
+            if (!Overlay) { Close(); return; }
+            if (!Backend)
+            {
+                Backend = std::make_unique<FSprigBackend>();
+                Check(Backend->Paint.Compile(PaintSource, "vs", "fs", "InspectorPaint", true), "compile inspector paint");
+                Check(Backend->Effects.Compile(FxSource, "vs", "fs", "InspectorFx", true, RHI::ETopology::TriangleList), "compile inspector effects");
+                Core = sprig_core_new(2048);
+                Check(Core != nullptr, "create inspector render core");
+            }
+            CheckStatus(sprig_core_update(Core, Overlay), "prepare inspector");
+            Backend->Upload(CL, Core);
+        }
+        void Draw(RHI::FCmdListH CL, SprigDocument* Owner, RHI::FTextureH Target, EFormat Format, uint32 Width, uint32 Height)
+        {
+            if (Backend)
+                Backend->Draw(CL, Core, sprig_document_inspector(Owner), Target, Format, Width, Height, true, nullptr, nullptr);
+        }
+    };
+#endif
 
     // What a frame's canvas drawing needs.
     struct FHostContext
@@ -1014,7 +982,7 @@ input {
     }
 
     // The GPU frame (premultiplied) against Sprig's CPU renderer (straight alpha), as Sprig's own C example checks.
-    bool CompareWithCpu(SprigDocument* Doc, const uint8* Ours, uint32 Width, uint32 Height)
+    bool CompareWithCpu(SprigDocument* Doc, const uint8* Ours, uint32 Width, uint32 Height, const char* CpuFile = "sprig-cpu.ppm")
     {
         SprigImage Reference {};
         CheckStatus(sprig_document_render_cpu_over(Doc, 0xff000000u, &Reference), "render on the CPU over black");
@@ -1043,7 +1011,7 @@ input {
             Worst = std::max(Worst, Pixel);
             Off += Pixel > 2 ? 1u : 0u;
         }
-        WritePpm("sprig-cpu.ppm", Premultiplied.data(), Width, Height);
+        WritePpm(CpuFile, Premultiplied.data(), Width, Height);
         sprig_image_free(&Reference);
         const bool bSame = Worst <= 24 && Off <= Width * Height / 500;
         std::printf("GPU against CPU: max difference %u, %u of %u pixels past 2: %s\n", Worst, Off, Width * Height,
@@ -1132,7 +1100,7 @@ input {
         }
     };
 
-    int Run(FWindow& Window, RHI::FSwapchainTarget& Target, bool bSelfTest, bool bAutoClose)
+    int Run(FWindow& Window, RHI::FSwapchainTarget& Target, bool bSelfTest, bool bAutoClose, bool bUniformImages)
     {
         if (sprig_abi_version() != SPRIG_ABI_VERSION)
         {
@@ -1147,7 +1115,8 @@ input {
         // Sprig's paint math, then Lumina's bindings for it.
         const SprigStr PaintMath = sprig_shader_hlsl();
         const std::string PaintBindings = ReadText(ExeDirectory() + "/SprigPaint.slang");
-        const std::string PaintSource = std::string(PaintMath.ptr, PaintMath.len) + "\n" + PaintBindings;
+        Sprig.BatchImages = !bUniformImages && RHI::GetDeviceCaps().bNonUniformSampledImages;
+        const std::string PaintSource = (Sprig.BatchImages ? std::string("#define SPRIG_BINDLESS_IMAGES 1\n") : std::string()) + std::string(PaintMath.ptr, PaintMath.len) + "\n" + PaintBindings;
         if (PaintBindings.empty())
         {
             std::fprintf(stderr, "FAILED: SprigPaint.slang isn't beside the executable\n");
@@ -1165,8 +1134,14 @@ input {
             return 1;
         }
 
-        SprigDocument* Doc = sprig_document_from_html(kPage, SPRIG_NUL);
+        SprigDocument* Doc = sprig_document_from_html(SprigDemo::Page, SPRIG_NUL);
         Check(Doc != nullptr, "make the document");
+#if SPRIG_DEVELOPMENT_INSPECTOR
+        Check(sprig_inspector_available(), "build sprig-capi with --features inspector (or set SPRIG_INSPECTOR=0 for shipping)");
+        CheckStatus(sprig_document_enable_inspector(Doc, true), "enable Ctrl+Shift+W inspector");
+        FInspectorOverlay Inspector;
+        FReadback InspectorReadback;
+#endif
         CheckStatus(CustomEffect::Register(Doc), "register the C++ orbit effect");
         CheckStatus(sprig_document_register_lightning(Doc, "lightning", SPRIG_NUL), "register lightning");
         constexpr uint64 PreviewKey = 0x100000001ull;
@@ -1175,6 +1150,14 @@ input {
         Sprig.TextureSources[PreviewKey] = Preview.Slot;
         CheckStatus(sprig_document_set_image_texture(Doc, {"engine://preview", SPRIG_NUL}, 128, 96, PreviewKey, nullptr, 0),
             "register engine texture source");
+        constexpr uint64 AlternateKey = 0x200000001ull;
+        FTexture Alternate = MakeTexture(128, 96, EFormat::RGBA8_UNORM,
+            RHI::EImageUsageFlags::Sampled | RHI::EImageUsageFlags::ColorAttachment, "Alternate engine preview");
+        Sprig.TextureSources[AlternateKey] = Alternate.Slot;
+        CheckStatus(sprig_document_set_image_texture(Doc, {"engine://alternate", SPRIG_NUL}, 128, 96, AlternateKey, nullptr, 0),
+            "register alternate engine texture");
+        const uint8 Tile[] = {255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 0, 255};
+        CheckStatus(sprig_document_set_image_rgba(Doc, "atlas://tile", SPRIG_NUL, 2, 2, Tile), "register atlas image");
         const SprigNode HostEffect = sprig_document_element(Doc, "host-effect", SPRIG_NUL);
         SprigCore* Core = sprig_core_new(8192);
         Check(Core != nullptr, "make the core");
@@ -1197,17 +1180,23 @@ input {
 
         FHostContext Host { &Scene, 0.0f };
         FReadback Compare;
+        FReadback Uncached;
+        FReadback Unbatched;
         FReadback Shot;
         FReadback Triangles[3];
         int Result = 0;
         bool bDone = false;
         const auto Start = std::chrono::steady_clock::now();
 
+        bool WasFocused = Windowing::IsNativeWindowFocused(Window.GetWindow());
         for (uint32 Frame = 0, FrameSlot = 0; !Window.ShouldClose() && !bDone;
              ++Frame, FrameSlot = (FrameSlot + 1) % RHI::kFramesInFlight)
         {
             RHI::BeginFrame(FrameSlot);
             Window.ProcessMessages();
+            const bool Focused = Windowing::IsNativeWindowFocused(Window.GetWindow());
+            if (WasFocused && !Focused) sprig_document_blur(Doc);
+            WasFocused = Focused;
             Target.Resize(Window.GetExtent());
 
             const RHI::FTextureH SwapImage = Target.Acquire();
@@ -1228,10 +1217,29 @@ input {
             // The live demo never reads its GPU target back. Self-test supplies an independent CPU reference.
             if (bSelfTest)
             {
-                const auto Reference = SceneReference::Render(128, 96, Host.Time, Scene.Antialias ? Scene.AAWidth : 0.0f);
+                // Rebind the same opaque keys to different live heap slots on the second
+                // test frame; selector/root caches must not retain the old resolution.
+                const bool Swap = Frame >= 4;
+                Sprig.TextureSources[PreviewKey] = Swap ? Alternate.Slot : Preview.Slot;
+                Sprig.TextureSources[AlternateKey] = Swap ? Preview.Slot : Alternate.Slot;
+                const auto Reference = SceneReference::Render(128, 96, Host.Time + (Swap ? 1.0f : 0.0f), Scene.Antialias ? Scene.AAWidth : 0.0f);
                 CheckStatus(sprig_document_set_image_texture(Doc, {"engine://preview", SPRIG_NUL}, 128, 96, PreviewKey,
                     Reference.data(), Reference.size()), "set engine texture CPU reference");
+                const auto Other = SceneReference::Render(128, 96, Host.Time + (Swap ? 0.0f : 1.0f), Scene.Antialias ? Scene.AAWidth : 0.0f);
+                CheckStatus(sprig_document_set_image_texture(Doc, {"engine://alternate", SPRIG_NUL}, 128, 96, AlternateKey,
+                    Other.data(), Other.size()), "set alternate CPU reference");
             }
+#if SPRIG_DEVELOPMENT_INSPECTOR
+            if (bSelfTest && (Frame == 1 || Frame == 2 || Frame == 3))
+            {
+                const bool Close = Frame == 2;
+                const char* Key = Close ? "Escape" : "w";
+                const uint32 Mods = Close ? 0 : SPRIG_MOD_CTRL | SPRIG_MOD_SHIFT;
+                Check(sprig_document_key(Doc, Key, SPRIG_NUL, "", 0, true, false, Mods).taken, "inspector shortcut down");
+                Check(sprig_document_key(Doc, Key, SPRIG_NUL, "", 0, false, false, 0).taken, "inspector shortcut up");
+                Check((sprig_document_inspector(Doc) == nullptr) == Close, "inspector open/close state");
+            }
+#endif
             const SprigDamage Damage = sprig_document_update(Doc, Extent.x, Extent.y, Scale);
             Check(Damage != SPRIG_DAMAGE_ERROR, "update the document");
             CheckStatus(sprig_core_update(Core, Doc), "update the core");
@@ -1239,9 +1247,15 @@ input {
             const RHI::FCmdListH CL = RHI::OpenCommandList();
             RHI::CmdSetTextureHeap(CL, RHI::GetGlobalHeap());
             const uint64 Uploaded = Sprig.Upload(CL, Core);
+#if SPRIG_DEVELOPMENT_INSPECTOR
+            Inspector.Update(CL, Doc, PaintSource, FxSource);
+#endif
             BeginPass(CL, Preview.Texture, 128, 96, RHI::ELoadOp::Clear, nullptr);
             const RHI::FRect PreviewRect {0, 128, 0, 96};
             Scene.Draw(CL, EFormat::RGBA8_UNORM, Host.Time, PreviewRect, PreviewRect, true);
+            RHI::CmdEndRenderPass(CL);
+            BeginPass(CL, Alternate.Texture, 128, 96, RHI::ELoadOp::Clear, nullptr);
+            Scene.Draw(CL, EFormat::RGBA8_UNORM, Host.Time + 1.0f, PreviewRect, PreviewRect, true);
             RHI::CmdEndRenderPass(CL);
             RHI::Barriers::RasterToRaster(CL);
             if (Frame == 0)
@@ -1251,12 +1265,18 @@ input {
             }
 
             const bool bTestFrame = bSelfTest && (Frame == 3 || Frame == 4);
+            SprigLumina::RootStats CachedRoots, UncachedRoots, UnbatchedRoots;
+            uint64 SelectorBytes = 0;
             if (bTestFrame)
             {
                 // Sprig alone, as the contract draws it, for the comparison; then the whole frame, for a look.
                 Compare.Free();
+                Uncached.Free();
+                Unbatched.Free();
                 Shot.Free();
                 Compare.Make(Extent.x, Extent.y, "Sprig compare");
+                Uncached.Make(Extent.x, Extent.y, "Sprig uncached roots");
+                Unbatched.Make(Extent.x, Extent.y, "Sprig unbatched images");
                 Shot.Make(Extent.x, Extent.y, "Sprig shot");
                 // Straight-alpha RGBA8 cannot keep additive RGB brighter than alpha. Compare on opaque
                 // black, composed before both renderers draw, so the reference retains all emitted light.
@@ -1267,6 +1287,41 @@ input {
                 Sprig.Draw(CL, Core, Doc, Compare.Texture.Texture, EFormat::RGBA8_UNORM, Extent.x, Extent.y, true,
                            nullptr, nullptr);
                 Compare.Copy(CL);
+                CachedRoots = Sprig.RootStats();
+                SelectorBytes = Sprig.ImageSourceBytes;
+
+                // Same passes and draw order, but copy every root independently.
+                // Read back both after submission: reusing a mutable root would corrupt
+                // earlier draws, while a missing key field would select the wrong texture/pass.
+                BeginPass(CL, Uncached.Texture.Texture, Extent.x, Extent.y, RHI::ELoadOp::Clear, Black);
+                RHI::CmdEndRenderPass(CL);
+                RHI::Barriers::RasterToRaster(CL);
+                Sprig.ReuseRoots = false;
+                Sprig.Draw(CL, Core, Doc, Uncached.Texture.Texture, EFormat::RGBA8_UNORM, Extent.x, Extent.y, true,
+                           nullptr, nullptr);
+                Sprig.ReuseRoots = true;
+                UncachedRoots = Sprig.RootStats();
+                Uncached.Copy(CL);
+
+                BeginPass(CL, Unbatched.Texture.Texture, Extent.x, Extent.y, RHI::ELoadOp::Clear, Black);
+                RHI::CmdEndRenderPass(CL);
+                RHI::Barriers::RasterToRaster(CL);
+                const bool WasBatching = Sprig.BatchImages;
+                Sprig.BatchImages = false;
+                Sprig.Draw(CL, Core, Doc, Unbatched.Texture.Texture, EFormat::RGBA8_UNORM, Extent.x, Extent.y, true,
+                           nullptr, nullptr);
+                Sprig.BatchImages = WasBatching;
+                UnbatchedRoots = Sprig.RootStats();
+                Unbatched.Copy(CL);
+#if SPRIG_DEVELOPMENT_INSPECTOR
+                InspectorReadback.Free();
+                InspectorReadback.Make(Extent.x, Extent.y, "Inspector parity");
+                BeginPass(CL, InspectorReadback.Texture.Texture, Extent.x, Extent.y, RHI::ELoadOp::Clear, Black);
+                RHI::CmdEndRenderPass(CL);
+                RHI::Barriers::RasterToRaster(CL);
+                Inspector.Draw(CL, Doc, InspectorReadback.Texture.Texture, EFormat::RGBA8_UNORM, Extent.x, Extent.y);
+                InspectorReadback.Copy(CL);
+#endif
 
                 BeginPass(CL, Shot.Texture.Texture, Extent.x, Extent.y, RHI::ELoadOp::Clear, Black);
                 const RHI::FRect Whole { 0, (int)Extent.x, 0, (int)Extent.y };
@@ -1308,6 +1363,9 @@ input {
             RHI::Barriers::RasterToRaster(CL);
             Sprig.Draw(CL, Core, Doc, SwapImage, Format, Extent.x, Extent.y, true, DrawCanvas, &Host);
 
+#if SPRIG_DEVELOPMENT_INSPECTOR
+            Inspector.Draw(CL, Doc, SwapImage, Format, Extent.x, Extent.y);
+#endif
             Target.Present(CL);
 
             if (bTestFrame)
@@ -1318,6 +1376,19 @@ input {
                 WritePpm("sprig-shot.ppm", reinterpret_cast<const uint8*>(Shot.Memory.Cpu), Shot.Width, Shot.Height);
                 std::printf("Self-test at %.2f seconds\n", Time);
                 if (!CompareWithCpu(Doc, Gpu, Compare.Width, Compare.Height)) Result = 1;
+                const bool SameRoots = std::memcmp(Gpu, Uncached.Memory.Cpu, size_t(Compare.Width) * Compare.Height * 4) == 0;
+                std::printf("Draw roots: %llu requests, %llu copies, %llu reuses, %llu payload bytes (%llu uncached), %llu table growths; identical: %s\n",
+                    (unsigned long long)CachedRoots.Requests, (unsigned long long)CachedRoots.Copies,
+                    (unsigned long long)CachedRoots.Reuses, (unsigned long long)CachedRoots.PayloadBytes,
+                    (unsigned long long)UncachedRoots.PayloadBytes, (unsigned long long)CachedRoots.TableGrowths, SameRoots ? "yes" : "no");
+                if (!SameRoots || CachedRoots.Failures || UncachedRoots.Failures || !CachedRoots.Reuses ||
+                    CachedRoots.Requests != UncachedRoots.Requests || UncachedRoots.Copies != UncachedRoots.Requests ||
+                    CachedRoots.PayloadBytes >= UncachedRoots.PayloadBytes || CachedRoots.TableGrowths) Result = 1;
+                const bool SameImages = std::memcmp(Gpu, Unbatched.Memory.Cpu, size_t(Compare.Width) * Compare.Height * 4) == 0;
+                std::printf("Image batching: %s, %llu vs %llu draws, %llu selector bytes; identical: %s\n",
+                    Sprig.BatchImages ? "enabled" : "unsupported", (unsigned long long)CachedRoots.Requests,
+                    (unsigned long long)UnbatchedRoots.Requests, (unsigned long long)SelectorBytes, SameImages ? "yes" : "no");
+                if (!SameImages || (Sprig.BatchImages && CachedRoots.Requests >= UnbatchedRoots.Requests)) Result = 1;
                 const float Widths[3] = { 0.0f, 0.5f, 2.0f };
                 for (int i = 0; i < 3; ++i)
                 {
@@ -1328,8 +1399,16 @@ input {
                 }
                 std::printf("Effect draws: %u root, %u layered\n", Sprig.RootEffects, Sprig.LayerEffects);
                 if (!Sprig.RootEffects || !Sprig.LayerEffects) Result = 1;
-                std::printf("Engine texture draws: %u\n", Sprig.TextureDraws);
+                std::printf("Engine image instances: %u\n", Sprig.TextureDraws);
                 if (!Sprig.TextureDraws) Result = 1;
+#if SPRIG_DEVELOPMENT_INSPECTOR
+                SprigDocument* Overlay = sprig_document_inspector(Doc);
+                Check(Overlay != nullptr, "inspector reopened for parity");
+                std::printf("Inspector overlay: ");
+                const auto* InspectorPixels = reinterpret_cast<const uint8*>(InspectorReadback.Memory.Cpu);
+                if (!CompareWithCpu(Overlay, InspectorPixels, Extent.x, Extent.y, "inspector-cpu.ppm")) Result = 1;
+                WritePpm("inspector-gpu.ppm", InspectorPixels, Extent.x, Extent.y);
+#endif
                 bDone = Frame == 4;
             }
             if (bAutoClose && Seconds > 6.0)
@@ -1339,10 +1418,17 @@ input {
         }
 
         RHI::WaitDeviceIdle();
+#if SPRIG_DEVELOPMENT_INSPECTOR
+        Inspector.Close();
+        InspectorReadback.Free();
+#endif
         Compare.Free();
+        Uncached.Free();
+        Unbatched.Free();
         Shot.Free();
         for (auto& Triangle : Triangles) Triangle.Free();
         FreeTexture(Preview);
+        FreeTexture(Alternate);
         Sprig.Shutdown();
         Scene.Pipelines.Shutdown();
         sprig_core_free(Core);
@@ -1372,7 +1458,7 @@ int main(int ArgC, char** ArgV)
     RHI::FSwapchainTarget Target;
     Target.Initialize(RHI::CreateSurface(Window.GetWindow()), Window.GetExtent());
 
-    const int Result = Run(Window, Target, ParsedCommandLine.Has("selftest"), ParsedCommandLine.Has("autoclose"));
+    const int Result = Run(Window, Target, ParsedCommandLine.Has("selftest"), ParsedCommandLine.Has("autoclose"), ParsedCommandLine.Has("uniform-images"));
 
     RHI::WaitDeviceIdle();
     Target.Shutdown();
