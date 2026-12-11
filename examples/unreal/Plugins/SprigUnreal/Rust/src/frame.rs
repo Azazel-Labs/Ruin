@@ -168,10 +168,13 @@ pub fn merge_writes(writes: &[(usize, u64, &[u8])]) -> Vec<(usize, u64, Vec<u8>)
 /// late 2), target, offset x, offset y, width, height, item count` and four numbers per item, `kind, a, b, c`.
 /// Then the backdrops the items name: their count, and ten numbers each, `copies (0 or 1), x, y, width, height`
 /// of the target to copy, `copy pass, x, y` where it goes, and the late passes, `first, end`.
+/// Finally the effect count and seven words each: instance first/end, globals byte offset, scissor x/y/width/height.
+/// An effect item indexes this table, or NO_PASS when no shapes are visible.
 pub fn encode_passes(core: &RenderCore) -> Vec<u32> {
     let passes = core.passes();
     let mut out = vec![passes.len() as u32];
     let mut backdrops: Vec<[u32; 10]> = Vec::new();
+    let mut effects: Vec<[u32; 7]> = Vec::new();
     for (i, p) in passes.iter().enumerate() {
         let (offset, size) = if i == 0 {
             ([0, 0], core.pass_frame(0).1)
@@ -196,7 +199,14 @@ pub fn encode_passes(core: &RenderCore) -> Vec<u32> {
                     [ITEM_MASKED, pass as u32, mask.map_or(NO_PASS, |m| m as u32), first]
                 }
                 PassItem::Host(index) => [ITEM_HOST, index as u32, 0, 0],
-                PassItem::Effect(index) => [ITEM_EFFECT, index as u32, 0, 0],
+                PassItem::Effect(index) => {
+                    let entry = core.effect_place(i, index).map_or(NO_PASS, |place| {
+                        let [x, y, w, h] = place.scissor;
+                        effects.push([place.instances.start, place.instances.end, place.globals as u32, x, y, w, h]);
+                        effects.len() as u32 - 1
+                    });
+                    [ITEM_EFFECT, entry, 0, 0]
+                },
                 PassItem::Backdrop(index) => {
                     let late = core.backdrop_passes(index);
                     let copy_pass = late.start.checked_sub(1).map_or(NO_PASS, |c| c as u32);
@@ -222,6 +232,8 @@ pub fn encode_passes(core: &RenderCore) -> Vec<u32> {
     }
     out.push(backdrops.len() as u32);
     out.extend(backdrops.into_iter().flatten());
+    out.push(effects.len() as u32);
+    out.extend(effects.into_iter().flatten());
     out
 }
 
@@ -338,7 +350,8 @@ mod tests {
             .expect("a backdrop item");
         assert_eq!(encoded[at], 1, "one backdrop");
         let entry = &encoded[at + 1..at + 11];
-        assert_eq!(at + 11, encoded.len());
+        assert_eq!(at + 12, encoded.len());
+        assert_eq!(encoded[at + 11], 0, "no effects");
         assert_eq!(item[1], 0);
         let copy = core.backdrop_copy(*pass, 0).expect("it copies");
         assert_eq!(entry[0], 1);

@@ -11,9 +11,10 @@ The project lives outside Sprig's cargo workspace, as `bench/` does: its crate h
 - `Plugins/SprigUnreal`: the plugin, in two modules.
   - `Source/SprigRender` is plain C++ and loads at `PostConfigInit`, before the engine compiles its global
     shaders. It holds two things:
-    - Sprig's paint shader as a global shader. `Shaders/Private/SprigPaint.usf` binds the shader's records as
-      byte-address buffers. `SprigPaintMath.ush` is the math itself: `crates/sprig-capi/shaders/sprig_paint.hlsl`,
-      copied at build time by `SprigRender.Build.cs`, so it can't drift from the WGSL the wgpu renderer runs.
+    - Sprig's paint and effect shaders as global shaders. `Shaders/Private/SprigPaint.usf` and `SprigFx.usf`
+      bind the shared records as byte-address buffers. `SprigPaintMath.ush` and `SprigFxMath.ush` come from
+      `crates/sprig-capi/shaders`, copied at build time by `SprigRender.Build.cs`; both are generated from the
+      WGSL the wgpu renderer runs. CI compiles both Unreal wrappers against that generated math.
     - `FSprigRenderer`, a render-graph backend for `sprig::render::RenderCore`. It follows the contract in
       `crates/sprig-capi/src/records.rs`. Buffers and atlases stay on the GPU between frames, and each frame copies
       only the byte ranges and atlas rectangles that the core's writes name. Layers, masks and filters each draw
@@ -29,6 +30,7 @@ The project lives outside Sprig's cargo workspace, as `bench/` does: its crate h
       also hands each frame to the C++. Overlapping writes are merged first, because the render graph may reorder
       copies into the same buffer.
     - `src/keys.rs` maps `FKey` names to UI Events names.
+    - `src/effects.rs` registers the sample's custom orbit effect and its typed inputs.
     - `src/selftest.rs` holds the selftest.
 - `Source/SprigUnrealGame`: the demo. `USprigDemo` is a world subsystem. It spins a cube and puts `Pages/demo.html`
   over the viewport.
@@ -48,6 +50,24 @@ To open the project in the editor, run `SprigUnreal.uproject`. To play it withou
 ```
 "C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe" %CD%\SprigUnreal.uproject -game -windowed -ResX=1280 -ResY=720
 ```
+
+## Custom effects
+
+Implement `sprig::fx::effect::Effect` in Rust and register it with `Document::register_effect` for each page
+opened. The sample's `Rust/src/effects.rs` is the registration point called by `USprigView::open_page`; its
+`Orbit` draws animated discs. CSS selects it with `effect: orbit` and supplies `--orbit-color`, `--orbit-radius`
+and `--orbit-count`. The callback declares those input types and its maximum drawing reach. Hosts can change
+inputs with `Document::set_effect_input` without rewriting CSS.
+
+Callbacks run on the document/render-core owner and emit Sprig's antialiased shape records. The render thread
+reads copied records, never callback pointers. Unreal draws six vertices per shape with the shared effect
+shader, using the core's instance range, globals offset and scissor. It preserves painter order with page draws
+and backdrop captures; transformed, clipped, masked and filtered effects use the core's layer passes. This is
+Sprig shape drawing, not an arbitrary Unreal material or user shader API. Effects remain enabled in Shipping.
+
+The core regenerates animated shapes when the clock advances, even when the document has no style/layout
+damage. It uploads changed effect records; there is no CPU pixel rasterization in the GPU path. Empty effects
+issue no draw, and buffers grow when callbacks emit more shapes.
 
 ## Development inspector
 
@@ -86,6 +106,9 @@ pages are:
 - the backdrop page: `backdrop-filter` blurs, saturate, invert and drop-shadow, turned, faded and clipped;
 - a changing page, at 1.5x, edited frame after frame (hover, class changes, text, a backdrop's filter). Each
   change goes through the incremental path: what was uploaded is patched, not sent again;
+- custom effects at 1x and 1.5x, including lines, dashes, additive glow, discs, arcs, pies and rounded rectangles;
+  transforms, clips, opacity, filters and backdrop ordering; clock-only changes, typed inputs, empty/growing/
+  shrinking draw ranges and a fresh-core rebuild (12 CPU/GPU comparisons, plus byte-for-byte retained/fresh checks);
 - the live demo page, as the view last drew it;
 - in inspector-enabled builds, four overlay frames covering opening, picking, changing/resizing the page and
   reopening. The test also checks shortcut repeats/releases, gesture ownership, selection and resource retirement.
@@ -104,6 +127,5 @@ encoding, key names, the demo page and inspector input/resource ownership.
 ## Not drawn yet
 
 - `<canvas>` host items (`PassItem::Host`): the engine's own drawing inside a page.
-- Registered `sprig-fx` effects (`PassItem::Effect`), which need the effect pipeline.
 
-Pages that use either still draw everything else, and the backend logs a warning.
+Pages with host canvases still draw everything else, and the backend logs a warning.

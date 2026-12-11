@@ -7,6 +7,8 @@ use std::fmt::Write as _;
 
 use sprig::{Damage, Document, Image, NodeId, User, Viewport};
 
+mod effects;
+
 use crate::ViewBase;
 use crate::frame::Surface;
 
@@ -213,6 +215,8 @@ pub fn run(base: &impl ViewBase, live: Option<(&mut Document, &mut Surface, (u32
             slot += 1;
         }
     }
+    outcomes.extend(effects::run(base, slot));
+    slot += 1;
     outcomes.extend(changing(base, slot));
     base.release_slot(slot);
     if let Some((doc, surface, size, scale)) = live {

@@ -554,6 +554,10 @@ and an optional destruction callback. CSS selects the effect and supplies inputs
 so their drawing participates in CPU rendering and the backend's effect passes. A backend must implement those
 passes; skipping them is not a supported fallback. Callback concurrency, borrowing and lifetime requirements
 are documented in [the C effect API](../crates/sprig-capi/src/effects.rs).
+Unreal now implements the effect pipeline too: Rust callbacks emit shape records on the owner thread and its
+render graph draws those copied records with the generated shared shader. The sample registers a custom orbit
+effect with typed color, radius and count inputs. [Its README](../examples/unreal/README.md#custom-effects)
+describes registration and native parity coverage; this does not add arbitrary Unreal material callbacks.
 
 Effect primitives use Sprig's analytic antialiasing. Host drawing owns its own AA: the
 [Lumina sample](../examples/lumina/README.md) provides hard-edge and analytic triangle modes, with a 0.5–2 target
@@ -1118,7 +1122,7 @@ incremental path must match a fresh frame.
 | G18 | Partial | Shadow, radius, filter and generated-content animations work. Gradient/image interpolation and backdrop-filter animation remain. Layout animation/FLIP is still a proposal. |
 | G19 | Planned | 3D transforms, perspective, preserve-3d and backface visibility, including projection-aware hit testing and clipping. No equal-cost-to-2D guarantee. |
 | G20 | Partial | Text fill, centered text strokes with independent color/discrete-width animation, and animated local directional focus routes work. Escaped route IDs and cross-document routing remain. |
-| G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina. A reference D3D12 backend, Godot/Unreal texture hooks, Unreal effect/host drawing, C frame snapshots and jobs control remain. |
+| G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina; Unreal draws registered effects. A reference D3D12 backend, Godot/Unreal texture hooks, Unreal host drawing, C frame snapshots and jobs control remain. |
 
 Near-term work is to finish the partial standards/engine paths and the typed-core work above, while fixing
 existing correctness gaps. The inspector is implemented in the Rust host, C API, Godot, Unreal and Lumina samples;
@@ -1240,8 +1244,10 @@ differences, not a claim of complete browser compatibility. The
   still need their own copied render packets or synchronized core ownership for independent rendering.
 - **Inspector** is removable and implemented for the window host, C API, Godot, Unreal and Lumina samples. It shows
   selected tree/style/box information, not full cascade provenance, exact transformed picking outlines or GPU captures.
-- **Unreal rendering** still warns and skips custom `PassItem::Effect` and canvas `PassItem::Host` drawing.
-  Built-in filters, masks, layers and backdrop passes work; custom effect and host pipelines remain G21 work.
+- **Unreal rendering** draws registered effects through the shared effect shader, including typed inputs and
+  clock-driven geometry. Native GPU/CPU tests cover transformed/clipped/filtered effects, backdrop ordering,
+  empty/growing ranges and fresh cores at two scales. Canvas `PassItem::Host` drawing still warns and skips;
+  the engine draw callback remains G21 work. Engine texture registration is also still missing.
 - **Diagnostics** report many missing features, but recognized/aliased syntax and the limitations above still
   need semantic audits. A clean diagnostic result is not proof of browser equivalence. Historical milestone
   fallbacks in the property parser also need refinement into feature-specific statuses.

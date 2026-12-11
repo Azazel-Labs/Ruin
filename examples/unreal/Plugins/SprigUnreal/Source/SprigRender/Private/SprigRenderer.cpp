@@ -8,6 +8,7 @@
 #include "RHIStaticStates.h"
 
 #include "SprigShaders.h"
+#include "SprigEffects.h"
 
 void FSprigFrame::AddBufferWrite(uint32 Buffer, uint64 Offset, TConstArrayView<uint8> Data)
 {
@@ -74,7 +75,7 @@ namespace
 	};
 
 	/** The passes of Data and the backdrops they name, or none when it doesn't parse (a frame cut short draws nothing rather than garbage). */
-	bool ReadPasses(const TArray<uint32>& Data, TArray<FSprigPass>& Passes, TArray<FSprigBackdrop>& Backdrops)
+	bool ReadPasses(const TArray<uint32>& Data, TArray<FSprigPass>& Passes, TArray<FSprigBackdrop>& Backdrops, TArray<FSprigEffect>& Effects)
 	{
 		if (Data.Num() == 0)
 		{
@@ -97,7 +98,7 @@ namespace
 			Pass.Rect = FIntRect(X, Y, X + (int32)Data[At + 4], Y + (int32)Data[At + 5]);
 			Pass.ItemCount = Data[At + 6];
 			At += 7;
-			if (At + int32(Pass.ItemCount) * 4 > Data.Num())
+			if (Pass.ItemCount > uint32((Data.Num() - At) / 4))
 			{
 				return false;
 			}
@@ -105,7 +106,7 @@ namespace
 			At += Pass.ItemCount * 4;
 			Passes.Add(Pass);
 		}
-		if (At >= Data.Num() || At + 1 + int32(Data[At]) * 10 > Data.Num())
+		if (At >= Data.Num() || Data[At] > uint32((Data.Num() - At - 1) / 10))
 		{
 			return false;
 		}
@@ -122,7 +123,21 @@ namespace
 			Backdrop.EndLate = E[9];
 			Backdrops.Add(Backdrop);
 		}
-		return true;
+		if (At >= Data.Num() || Data[At] > uint32((Data.Num() - At - 1) / 7))
+		{
+			return false;
+		}
+		const uint32 EffectCount = Data[At++];
+		for (uint32 E = 0; E < EffectCount; ++E, At += 7)
+		{
+			const uint32* D = Data.GetData() + At;
+			if (D[1] < D[0] || uint64(D[3]) + D[5] > MAX_int32 || uint64(D[4]) + D[6] > MAX_int32)
+			{
+				return false;
+			}
+			Effects.Add({ D[0], D[1] - D[0], D[2], FIntRect(D[3], D[4], D[3] + D[5], D[4] + D[6]) });
+		}
+		return At == Data.Num();
 	}
 
 	/** One paint draw: instances First to First + Count, with a pass's globals and scissor and an item's textures. */
@@ -265,10 +280,12 @@ void FSprigRenderer::Render(FRDGBuilder& GraphBuilder, FSprigFrame&& InFrame, FR
 	// Step 3: a texture for each layer target, of its size, cleared to transparent when its pass begins.
 	TArray<FSprigPass> Passes;
 	TArray<FSprigBackdrop> Backdrops;
-	if (!ReadPasses(Frame->Passes, Passes, Backdrops))
+	TArray<FSprigEffect> Effects;
+	if (!ReadPasses(Frame->Passes, Passes, Backdrops, Effects))
 	{
 		Passes.Reset();
 		Backdrops.Reset();
+		Effects.Reset();
 	}
 	TArray<FRDGTextureRef> Layers;
 	for (const FIntPoint& Size : Frame->Targets)
@@ -516,7 +533,19 @@ void FSprigRenderer::Render(FRDGBuilder& GraphBuilder, FSprigFrame&& InFrame, FR
 					Segment = Begin(Into);
 					continue;
 				}
-				// Host canvases and registered effects: their pipelines aren't ported.
+				if (Item[0] == SprigItem::Effect)
+				{
+					if (Item[1] < (uint32)Effects.Num())
+					{
+						// Preserve painter order: effects can sit between ordinary draws and backdrop captures.
+						Flush(Segment, Load);
+						Load = ERenderTargetLoadAction::ELoad;
+						AddSprigEffectPass(GraphBuilder, Into, Buffer[SprigBuffer::Effects], Buffer[SprigBuffer::EffectGlobals], Effects[Item[1]]);
+						Segment = Begin(Into);
+					}
+					continue;
+				}
+				// Host canvases still need the engine's draw callback.
 				++UnsupportedItems;
 			}
 		}

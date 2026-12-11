@@ -16,3 +16,5 @@ Plugins/SprigUnreal/Source/SprigUnreal/Private/Ferreal/
 Plugins/SprigUnreal/Source/SprigUnrealExporter/obj/
 Plugins/SprigUnreal/Binaries/
 Plugins/SprigUnreal/Intermediate/
+
+Plugins/SprigUnreal/Shaders/Private/SprigFxMath.ush

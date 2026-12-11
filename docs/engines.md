@@ -198,6 +198,12 @@ uniform offset, sets its scissor, then draws six vertices per instance as a tria
 paint pipeline and pass scissor afterwards. The self-test requires root and layered effect draws and compares
 their pixels with the CPU renderer. CSS filters use the paint pipeline; they are separate from registered effects.
 
+[Unreal's Rust adapter](../examples/unreal/README.md#custom-effects) also draws registered effects through the
+shared generated shader. Its sample registers an `Effect` implementation for each page, with typed CSS/host
+inputs. Draw records and placements are copied into the render-thread frame; the render graph keeps effects in
+painter order with paint, layer composition and backdrop capture. Host canvas callbacks and engine image
+registration are still separate unfinished paths.
+
 ### Engine textures as images
 
 `sprig_document_set_image_texture` associates an image address with a nonzero 64-bit host key and dimensions.

@@ -83,6 +83,8 @@ struct SPRIGRENDER_API FSprigFrame
 	 * layer: pass, instance; masked: pass, mask pass or NoPass, instance; host, effect and backdrop: index). Then
 	 * the backdrops: their count, and ten numbers each, `copies, x, y, width, height` of the target to copy,
 	 * `copy pass, x, y` where it goes, and the late passes `first, end` (RenderCore::backdrop_copy).
+	 * Finally effects: count, then seven words each, instance first/end, globals byte offset, scissor x/y/width/height.
+	 * Effect items index that table, or NoPass when no shapes are visible (RenderCore::effect_place).
 	 */
 	TArray<uint32> Passes;
 
@@ -105,7 +107,7 @@ public:
 	 */
 	void Render(FRDGBuilder& GraphBuilder, FSprigFrame&& Frame, FRDGTextureRef Target);
 
-	/** Items it skipped since it was made: host canvases and registered effects (their pipelines aren't ported). */
+	/** Items it skipped since it was made: host canvases (their engine draw callback is not implemented). */
 	uint32 Unsupported() const { return UnsupportedItems; }
 
 private:

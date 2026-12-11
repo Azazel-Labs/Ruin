@@ -12,6 +12,7 @@
 use ferreal::prelude::*;
 use sprig::{Button, Document, Input, KeyEvent, KeyOutcome, Modifiers, Pointer, Response, User, Viewport, WHEEL_LINE};
 
+pub mod effects;
 pub mod frame;
 #[cfg(feature = "inspector")]
 mod inspector;
@@ -90,7 +91,8 @@ impl SprigView {
     #[uoverride]
     fn open_page(&mut self, path: &str) -> bool {
         match Document::open(path) {
-            Ok(doc) => {
+            Ok(mut doc) => {
+                crate::effects::register(&mut doc);
                 #[cfg(feature = "inspector")]
                 if self.page.as_ref().is_some_and(|p| p.inspector.visible()) {
                     self.release_slot(inspector::SLOT);
@@ -296,25 +298,21 @@ pub fn cursor_shape(css: &str) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use sprig::dom::Severity;
     use sprig::{Document, Viewport};
 
-    /// The demo page the example opens parses with no errors and draws something.
+    /// The demo page the example opens parses with no diagnostics and draws something.
     #[test]
-    fn the_demo_page_has_no_errors() {
+    fn the_demo_page_has_no_diagnostics() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../Pages/demo.html");
         let mut doc = Document::open(path).expect("Pages/demo.html opens");
+        crate::effects::register(&mut doc);
         doc.update(Viewport {
             width: 1280.0,
             height: 720.0,
             auto_height: false,
         });
-        let errors: Vec<_> = doc
-            .diagnostics()
-            .into_iter()
-            .filter(|d| d.severity == Severity::Error)
-            .collect();
-        assert!(errors.is_empty(), "{}", doc.render_diagnostics(&errors));
+        let diagnostics = doc.diagnostics();
+        assert!(diagnostics.is_empty(), "{}", doc.render_diagnostics(&diagnostics));
         let frame = doc.current().expect("a frame");
         assert!(!frame.display_list.cmds.is_empty() && !frame.display_list.glyphs.is_empty());
     }

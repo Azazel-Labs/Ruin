@@ -113,7 +113,7 @@ void USprigViewBase::SubmitFrame()
 			GraphBuilder.Execute();
 			if (Before == 0 && Renderer->Unsupported() > 0)
 			{
-				UE_LOG(LogSprig, Warning, TEXT("Sprig: this page has canvases or registered effects, which the Unreal backend doesn't draw yet"));
+				UE_LOG(LogSprig, Warning, TEXT("Sprig: this page has host canvases, which the Unreal backend doesn't draw yet"));
 			}
 		});
 	Pending.Reset();
