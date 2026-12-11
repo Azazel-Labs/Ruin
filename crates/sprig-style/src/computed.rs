@@ -784,6 +784,10 @@ pub struct ComputedStyle {
     /// Whether the element's own declarations set `color` to a color, rather than it being inherited: a
     /// transition of an ancestor's color reaches the text of descendants that inherit it, as in CSS.
     pub color_set: bool,
+    /// Inherited text fill; currentColor resolves against this element's color.
+    pub text_fill_color: ColorValue,
+    /// An explicit fill declaration stops inherited fill animation (except inherit/unset/revert).
+    pub text_fill_set: bool,
     pub font_family: Arc<[Arc<str>]>,
     /// Pixels.
     pub font_size: f32,
@@ -849,6 +853,11 @@ impl Default for ComputedStyle {
 }
 
 impl ComputedStyle {
+    /// The foreground color of HTML text, independently of decorations and currentColor consumers.
+    pub fn text_color(&self) -> Color {
+        self.text_fill_color.resolve(self.color)
+    }
+
     /// Every property at its initial value.
     pub fn initial() -> ComputedStyle {
         // Made once: its lists and names are shared, so every element's style starts without allocating.
@@ -935,6 +944,8 @@ impl ComputedStyle {
             important: crate::animation::Important::default(),
             color: Color::BLACK,
             color_set: false,
+            text_fill_color: ColorValue::CurrentColor,
+            text_fill_set: false,
             font_family: Arc::from([Arc::from("sans-serif")]),
             font_size: 16.0,
             font_weight: 400,
@@ -977,6 +988,7 @@ impl ComputedStyle {
     pub fn inherit(parent: &ComputedStyle) -> ComputedStyle {
         ComputedStyle {
             color: parent.color,
+            text_fill_color: parent.text_fill_color,
             font_family: parent.font_family.clone(),
             font_size: parent.font_size,
             font_weight: parent.font_weight,

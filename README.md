@@ -165,7 +165,7 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   moves them this way.
 - **Transitions:** `transition` and its longhands (`-property`, `-duration`, `-delay`, `-timing-function` with
   the named easings, `cubic-bezier()` and `steps()`, `-behavior`) on `color` (text that inherits it follows),
-  `background-color`, `border-color`, `opacity`, `transform`, `box-shadow`, `border-radius`, `filter` and `text-shadow`.
+  `-webkit-text-fill-color`, `background-color`, `border-color`, `opacity`, `transform`, `box-shadow`, `border-radius`, `filter` and `text-shadow`.
   GPU tracks draw from the clock: a frame where only time moved uploads four bytes, plus 64 for each transform
   that moved. Filters retain their passes; color matrices and combined blur functions also update their parameter
   records. The same properties animate with keyframes, including on `::before` and `::after`.
@@ -264,7 +264,8 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   targets updated each frame, with optional CPU reference pixels. See [the engine contract](docs/engines.md#engine-textures-as-images).
   An `img`, `svg`, `canvas` or `lottie` is a block unless styled `display: inline` (or `inline-block`), when it
   sits in its line of text like an inline block, its bottom edge on the baseline.
-- **Text:** the `font` shorthand, `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `text-align`, `white-space`,
+- **Text:** `-webkit-text-fill-color` sets and animates HTML text's foreground independently of `color`,
+  without changing borders, decorations, shadows or SVG `fill`. The `font` shorthand, `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `text-align`, `white-space`,
   `overflow-wrap` and `word-break` (a word too wide for its line overflows it unless told to break), `letter-spacing` (in svg text too), `text-transform` (`uppercase`, `lowercase`, `capitalize`, in svg text too), `vertical-align` (`sub`, `super`, `middle`,
   `text-top`, `text-bottom`, `top`, `bottom`, lengths and percentages, on text and inline boxes alike; `sub` and
   `sup` elements use it). Line heights can be smaller than the font, with ink extending past the line box.

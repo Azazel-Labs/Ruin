@@ -9,6 +9,7 @@ mod important;
 mod logical;
 mod navigation;
 mod revert;
+mod text_fill;
 mod wide;
 
 struct Doc {

@@ -142,6 +142,10 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::AnimationPlayState(v) => animations(s).paused = v.clone(),
         Decl::Transform(v) => s.transform = v.clone(),
         Decl::TransformOrigin(x, y) => s.transform_origin = (*x, *y),
+        Decl::TextFillColor(v) => {
+            s.text_fill_color = *v;
+            s.text_fill_set = true;
+        }
         Decl::Color(v) => {
             s.color = v.resolve(parent.color);
             s.color_set = matches!(v, ColorValue::Color(_));

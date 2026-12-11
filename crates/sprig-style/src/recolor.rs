@@ -81,6 +81,8 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         important,
         color: _,
         color_set: _,
+        text_fill_color: _,
+        text_fill_set: _,
         font_family,
         font_size,
         font_weight,

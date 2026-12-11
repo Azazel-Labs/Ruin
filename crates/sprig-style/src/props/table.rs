@@ -425,8 +425,8 @@ pub const PROPERTIES: &[PropSpec] = &[
         "interaction",
         "auto | <id> [current | root | <target-name>]?",
     ),
+    inh("-webkit-text-fill-color", "text", "<color>"),
     // Planned.
-    later("-webkit-text-fill-color", "text", "<color>", "G20"),
     later("-webkit-text-stroke", "text", "<line-width> || <color>", "G20"),
     later("-webkit-text-stroke-width", "text", "<line-width>", "G20"),
     later("-webkit-text-stroke-color", "text", "<color>", "G20"),

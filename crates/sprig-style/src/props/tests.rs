@@ -23,6 +23,7 @@ fn table_names_are_unique_and_lowercase() {
 fn every_supported_property_parses_something() {
     let samples: &[(&str, &str)] = &[
         ("all", "initial"),
+        ("-webkit-text-fill-color", "red"),
         ("nav-left", "#target"),
         ("nav-down", "#target"),
         ("nav-right", "#target"),
@@ -1041,7 +1042,6 @@ fn explains_what_it_refuses() {
         "-webkit-text-stroke",
         "-webkit-text-stroke-width",
         "-webkit-text-stroke-color",
-        "-webkit-text-fill-color",
     ] {
         assert!(
             matches!(lookup(name), Err(DeclError::Planned { milestone: "G20" })),

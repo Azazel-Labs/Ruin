@@ -360,9 +360,14 @@ pub(crate) enum TextRun {
         rect: Rect,
         mask: u8,
     },
-    /// A glyph run, in the style of `node` (the text's run style `style`), and whether it was drawn (then it's
-    /// the text's next `Glyphs`).
-    Glyphs { node: NodeId, drawn: bool, style: u32 },
+    /// A foreground glyph run and its exact command offset, relative to the text's first command.
+    /// Keeps shadows, ellipses and equal colors from making animation bindings ambiguous.
+    Glyphs {
+        node: NodeId,
+        drawn: bool,
+        style: u32,
+        command: u32,
+    },
     /// Lines of the text end in an ellipsis, so it's drawn again rather than recolored or moved.
     Cut,
 }

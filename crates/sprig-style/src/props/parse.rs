@@ -630,6 +630,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             push(out, Decl::Effect(v));
         }
         "color" => push(out, Decl::Color(i.color().ok_or(None)?)),
+        "-webkit-text-fill-color" => push(out, Decl::TextFillColor(i.color().ok_or(None)?)),
         "transition-property" => {
             let v = if i.eat_ident("none") {
                 Arc::from([])

@@ -2,7 +2,7 @@
 use crate::props::Decl;
 use crate::transition::Animatable;
 
-/// The animatable longhands protected by important declarations. Nine bytes today,
+/// The animatable longhands protected by important declarations. One byte per property family,
 /// with no allocation or inherited priority; adding an animatable grows the array.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Important([u8; Animatable::ALL.len()]);

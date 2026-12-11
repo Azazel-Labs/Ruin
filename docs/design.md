@@ -277,9 +277,10 @@ CSS is maintained as modules at different levels; “CSS3” is not a single com
 [CSS snapshot](https://drafts.csswg.org/css-snapshot/) as the module inventory, then record supported syntax,
 semantics, diagnostics and tests per module. Prefer standard names when their semantics fit. Do not strip prefixes
 blindly: the [Compatibility Standard](https://compat.spec.whatwg.org/#text-fill-and-stroking) specifies the
-`-webkit-text-fill-color` and `-webkit-text-stroke*` names themselves. G20 will implement that documented family,
-not invent an unprefixed alias. Those names now report G20 as planned. Other unsupported prefixed properties no
-longer advise using an unprefixed name which may not exist.
+`-webkit-text-fill-color` and `-webkit-text-stroke*` names themselves. Text fill is implemented, including
+inheritance, currentColor, CSS-wide resets, transitions and keyframes. Text strokes remain planned in G20;
+no unprefixed aliases are invented. Other unsupported prefixed properties do not advise using an unprefixed
+name which may not exist.
 
 `nav-up/right/down/left` are in the [CSS UI 4 working draft](https://drafts.csswg.org/css-ui-4/#nav-dir), rather
 than an established browser-wide routing API. They now route arrows/d-pad input to the first matching ID in
@@ -390,7 +391,7 @@ has only the accepted value subset shown by `sprig spec`.
 | Grid | `grid-template-columns`, `grid-template-rows` (with `[line names]`), `grid-template-areas`, `grid-template`, `grid-auto-columns`, `grid-auto-rows`, `grid-area`, `grid-column`, `grid-row` (by number, name or span), `grid-auto-flow` |
 | Paint | `background` / `background-image` (any number of layers) / `background-color`, `background-size` (lengths, `auto`, `cover`, `contain`), `background-position` (one or two values), `background-repeat` (`repeat`, `no-repeat`, `round`, `repeat-x`, `repeat-y`), `linear-gradient()`, `radial-gradient()`, `repeating-linear-gradient()`, `repeating-radial-gradient()`, `conic-gradient()` (`from`, `at`, stops at angles or percentages), `repeating-conic-gradient()`, `url()` images (loaded as an `img`'s `src` is; `image-rendering` applies), `border`, `border-width`/`-color`/`-style` (`solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`) per side, `border-radius` per corner, `box-shadow` (outer and inset), `outline`, `outline-width`/`-style`/`-color`/`-offset`, `opacity`, `isolation` (`auto`, `isolate`; see Opacity), `filter` (`blur()`, `brightness()`, `contrast()`, `drop-shadow()`, `grayscale()`, `hue-rotate()`, `invert()`, `opacity()`, `saturate()`, `sepia()`; see Filters), `color`, `clip-path` (`url()`, `inset()`, `circle()`, `ellipse()`, `polygon()`, `path()`) |
 | Text | `font` (style, weight, size, line height and family), `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `text-align` (with `-webkit-left`, `-webkit-right`, `-webkit-center`), `direction` (`ltr`, `rtl`, and the `dir` attribute; boxes and start/end alignment mirror, but there is no bidi reordering within a line), `letter-spacing`, `white-space` (`normal`, `nowrap`, `pre`, `pre-wrap`; `pre-line` and `break-spaces` currently alias `pre-wrap`), `overflow-wrap` (and `word-wrap`: `normal`, `break-word`, `anywhere`), `word-break` (`normal`, `break-all`, `break-word`; `keep-all` reads as `normal`), `text-overflow: ellipsis`, `text-transform` (`none`, `uppercase`, `lowercase`, `capitalize`), `text-decoration` (`-line`, `-color`, `-style`: `solid`, `double`, `dotted`, `dashed`, `wavy`), `text-shadow` |
-| Motion | `transform` (2D: `translate`, `scale`, `rotate`, `skew`, `matrix`, with their X and Y forms), `transform-origin`, `transition` (`-property`, `-duration`, `-delay`, `-timing-function`, `-behavior`) on `color`, `background-color`, `border-color`, `opacity`, `transform`, `box-shadow`, `border-radius`, `filter` and `text-shadow`; gradient stops remain planned (see Animation) |
+| Motion | `transform` (2D: `translate`, `scale`, `rotate`, `skew`, `matrix`, with their X and Y forms), `transform-origin`, `transition` (`-property`, `-duration`, `-delay`, `-timing-function`, `-behavior`) on `color`, `-webkit-text-fill-color`, `background-color`, `border-color`, `opacity`, `transform`, `box-shadow`, `border-radius`, `filter` and `text-shadow`; gradient stops remain planned (see Animation) |
 | Misc | `cursor`, `pointer-events`, `touch-action` (`auto`, `none`, `pan-x`, `pan-y`, `pinch-zoom`, `manipulation`), `user-select` (`auto`, `none`, `text`), `visibility` |
 
 Values: every CSS length unit (`px`, `%`, `em`, `rem`, `ex`, `ch`, `cap`, `ic`, `lh`, `rlh`, `vw`, `vh`, `vmin`,
@@ -709,7 +710,7 @@ the named easings are evaluated on the GPU by solving the curve with a fixed 20 
 evaluator, so the two agree to within rounding. A frame with only GPU-evaluated tracks writes the four-byte
 clock and draws.
 
-**What's built.** Transitions of `color`, `background-color`, `border-color` (the four sides together),
+**What's built.** Transitions of `color`, `-webkit-text-fill-color`, `background-color`, `border-color` (the four sides together),
 `opacity`, `transform`, `box-shadow`, `border-radius`, `filter` and `text-shadow` (see Transforms and Filters).
 When a restyle changes one of those on an element whose `transition-property` covers it, the document
 starts a track from the value before (or from where a running track is) to the new one, and paint ties it to the
@@ -746,6 +747,13 @@ Lower compatible pairs to retained geometry/stop records; implement image cross-
 addition, not ordinary source-over blending. Verify omitted stops, hard stops, repeating patterns, multiple layers,
 transparency, interruption and paused keyframes against independently constructed frames. Until these paths are
 implemented, `background-image` remains outside the supported animation properties and requests are diagnosed.
+
+**Text fill.** `-webkit-text-fill-color` sets HTML text's foreground independently of `color`. It is inherited,
+with `currentColor` (the initial value) resolved against each element's own color. Generated content,
+controls and ellipses use it too. Borders, decoration lines and text shadows keep their own color semantics;
+SVG text continues to use SVG `fill`. Its transitions and keyframes use the existing GPU color tracks,
+including transparency, importance and inherited animation overrides. Foreground runs and ellipses carry
+exact command references, so equal-colored shadows cannot accidentally acquire a foreground animation.
 
 **Text shadows.** Each animated list entry retains a pass for its unblurred glyph masks, separable blur passes
 when needed, and a tinted composite. The shader interpolates blur, offset and premultiplied color; clock-only
@@ -804,7 +812,7 @@ color); a `currentColor` border or background doesn't follow a color transition;
 canvas (the root's or body's) changes at once; `linear()` easing with stops is a warning, and ignored. Instances can name up to
 65535 tracks; past that, what they draw takes its end value at once.
 
-**What can animate.** Currently `transform`, `opacity`, `color`, `background-color`, `border-color`, `box-shadow`,
+**What can animate.** Currently `transform`, `opacity`, `color`, `-webkit-text-fill-color`, `background-color`, `border-color`, `box-shadow`,
 `text-shadow`, `filter` and `border-radius`. Gradient/image interpolation remains planned as described above.
 `transition` on any other property
 (`width`, `height`, `margin`, `padding`, `gap`, `font-size`, flex values), or one not built yet, is a warning
@@ -1057,7 +1065,7 @@ pass after it:
 | **G17** | Done in 0.98.0. `:not()`, `:is()` and `:where()` accept nested compound selector lists with CSS specificity, forgiving `:is()`/`:where()` lists and diagnostics for discarded branches. Indexing and incremental invalidation include nested tests. Sibling combinators stay out, on purpose (see Selectors). |
 | **G18** | Animation breadth: `box-shadow`, `border-radius`, `filter`, gradient stops and `text-shadow` transition and animate, as GPU tracks where the record holds them; `::before` and `::after` transition and animate as elements do. Layout properties stay out: FLIP is the plan for those. |
 | **G19** | 3D transforms (see M6): `perspective`, `perspective-origin`, `transform-style: preserve-3d` and `backface-visibility`, as 4x4 matrices in the transform records, so a card flip costs what a 2D move does. |
-| **G20** | Game text: `-webkit-text-stroke` outlines (from the distance field where the text is MSDF, a widened coverage otherwise), and directional focus routes. **Routes implemented:** `nav-up`, `nav-down`, `nav-left` and `nav-right` override geometric focus within one document; draft status and limits are documented above. Text outlines remain to do. |
+| **G20** | Game text: `-webkit-text-stroke` outlines (from the distance field where the text is MSDF, a widened coverage otherwise), and directional focus routes. **Routes implemented:** `nav-up`, `nav-down`, `nav-left` and `nav-right` override geometric focus within one document; draft status and limits are documented above. Text fill (`-webkit-text-fill-color`) is also implemented and animatable; text outlines remain to do. |
 | **G21** | Engine textures pulled forward in 0.96.0 (L2): image addresses name opaque host texture keys through the C API, with direct sampling by wgpu and Lumina, optional CPU references, sprite fragments, tint, backgrounds and nine-slice borders. Typed host effect inputs also bypass CSS string updates. The reference D3D12 backend and texture hooks in the Godot/Unreal adapters remain. |
 
 Smaller ones, taken alongside: edges that meet where no border hides what's under them (two boxes side by side
@@ -1128,7 +1136,7 @@ from a browser today:
   Enter activates the focused button or link, Space a button when it's let go (`:active` while it's down), and
   the host is told which (`KeyOutcome::Activated`): until the script protocol, what activation does is the
   host's. A focused element that stops being rendered keeps the focus until it moves.
-- **Transitions run from retained tracks** (see Animation): `color`, `background-color`, `border-color`,
+- **Transitions run from retained tracks** (see Animation): `color`, `-webkit-text-fill-color`, `background-color`, `border-color`,
   `opacity`, `box-shadow` and `border-radius` on the GPU; `transform` as records the renderer rewrites; and
   `filter` through retained passes with GPU geometry tracks and CPU-evaluated matrices, with every easing but
   `linear()`. `examples/menu.html` fades its buttons'

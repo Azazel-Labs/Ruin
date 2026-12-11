@@ -31,10 +31,12 @@ pub enum Animatable {
     BoxShadow,
     TextShadow,
     Filter,
+    /// The text foreground, independently of color and its other consumers.
+    TextFillColor,
 }
 
 impl Animatable {
-    pub const ALL: [Animatable; 9] = [
+    pub const ALL: [Animatable; 10] = [
         Animatable::Color,
         Animatable::BackgroundColor,
         Animatable::BorderColor,
@@ -44,6 +46,7 @@ impl Animatable {
         Animatable::BoxShadow,
         Animatable::TextShadow,
         Animatable::Filter,
+        Animatable::TextFillColor,
     ];
 
     /// The property a declaration sets, if Sprig animates it (a keyframe can set it).
@@ -51,6 +54,7 @@ impl Animatable {
         use crate::props::Decl;
         match d {
             Decl::Color(_) => Some(Animatable::Color),
+            Decl::TextFillColor(_) => Some(Animatable::TextFillColor),
             Decl::BackgroundColor(_) => Some(Animatable::BackgroundColor),
             Decl::BorderColor(..) => Some(Animatable::BorderColor),
             Decl::Opacity(_) => Some(Animatable::Opacity),
@@ -68,6 +72,7 @@ impl Animatable {
     pub fn from_name(name: &str) -> Option<Animatable> {
         Some(match name {
             "color" => Animatable::Color,
+            "-webkit-text-fill-color" => Animatable::TextFillColor,
             "background-color" => Animatable::BackgroundColor,
             "border-color"
             | "border-top-color"
@@ -91,6 +96,7 @@ impl Animatable {
     pub fn name(self) -> &'static str {
         match self {
             Animatable::Color => "color",
+            Animatable::TextFillColor => "-webkit-text-fill-color",
             Animatable::BackgroundColor => "background-color",
             Animatable::BorderColor => "border-color",
             Animatable::Opacity => "opacity",
@@ -800,6 +806,7 @@ pub fn decompose(m: &[f32; 6]) -> [Prim; 4] {
 #[derive(Clone, Debug, PartialEq)]
 pub struct AnimatedValues {
     pub color: Color,
+    pub text_fill_color: Color,
     pub background_color: Color,
     pub border_color: [Color; 4],
     pub opacity: f32,
@@ -818,6 +825,7 @@ impl AnimatedValues {
     pub fn of(style: &ComputedStyle) -> AnimatedValues {
         AnimatedValues {
             color: style.color,
+            text_fill_color: style.text_color(),
             background_color: style.background_color.resolve(style.color),
             border_color: style.border_color.map(|c| c.resolve(style.color)),
             opacity: style.opacity,
@@ -835,6 +843,7 @@ impl AnimatedValues {
     pub fn get(&self, p: Animatable) -> Option<AnimatedValue> {
         Some(match p {
             Animatable::Color => AnimatedValue::Colors([self.color; 4]),
+            Animatable::TextFillColor => AnimatedValue::Colors([self.text_fill_color; 4]),
             Animatable::BackgroundColor => AnimatedValue::Colors([self.background_color; 4]),
             Animatable::BorderColor => AnimatedValue::Colors(self.border_color),
             Animatable::Opacity => AnimatedValue::Opacity(self.opacity),

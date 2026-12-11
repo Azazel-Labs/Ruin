@@ -497,12 +497,12 @@ pub(crate) fn patch_with(
         let runs = index.run_ranges.get(t as usize).cloned().unwrap_or(STALE_RUNS);
         if runs != STALE_RUNS && runs.len() == b.text_runs.len() {
             index.text_runs[runs.start as usize..runs.end as usize].copy_from_slice(&b.text_runs);
-        } else if b
-            .text_runs
-            .iter()
-            .any(|r| matches!(r, TextRun::Fragment { .. } | TextRun::TextShadow { .. }))
-        {
-            // Fragment metadata is needed to bind inline animations. Rebuild when its storage changes,
+        } else if b.text_runs.iter().any(|r| match r {
+            TextRun::Fragment { .. } | TextRun::TextShadow { .. } => true,
+            TextRun::Glyphs { node, .. } => b.media.text_fill_track(b.tree, styles, *node).is_some(),
+            _ => false,
+        }) {
+            // Command metadata is needed to bind inline and foreground animations. Rebuild when its storage changes,
             // rather than discarding it or accumulating unreachable runs on repeated restyles.
             return None;
         } else if let Some(r) = index.run_ranges.get_mut(t as usize) {

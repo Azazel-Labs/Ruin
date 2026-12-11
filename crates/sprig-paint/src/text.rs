@@ -72,7 +72,11 @@ pub(crate) fn moved_text_in_place(
         };
         let run = &text.content.run_styles[style as usize];
         let Some(s) = styles.get(run.node) else { continue };
-        let now = (s.color, if run.synthetic_italic { ITALIC_SKEW } else { 0.0 }, local);
+        let now = (
+            s.text_color(),
+            if run.synthetic_italic { ITALIC_SKEW } else { 0.0 },
+            local,
+        );
         if let Cmd::Glyphs {
             color, skew, origin, ..
         } = &mut list.cmds[at]
@@ -231,7 +235,7 @@ pub(crate) fn recolor_runs(
                     return false;
                 }
                 if let Some(style) = style {
-                    out.push((at, style.color));
+                    out.push((at, style.text_color()));
                     at += 1;
                 }
             }
@@ -323,7 +327,7 @@ pub(crate) fn adorned(style: &ComputedStyle) -> bool {
 
 /// Whether text in this style is drawn: visible, and not transparent.
 pub(crate) fn drawn_in(style: &ComputedStyle) -> bool {
-    style.visibility == Visibility::Visible && !style.color.is_transparent()
+    style.visibility == Visibility::Visible && !style.text_color().is_transparent()
 }
 
 /// The font metrics (as fractions of the font size) and edges an inline element's line fragments are measured
@@ -568,6 +572,7 @@ impl<'a> Builder<'a> {
                     node: run.node,
                     drawn: style.is_some(),
                     style: first.style,
+                    command: (self.cmds.len() - first_cmd) as u32,
                 });
             }
             if let Some(style) = style {
@@ -576,7 +581,7 @@ impl<'a> Builder<'a> {
                 } else {
                     0.0
                 };
-                let (font, size, color) = (first.font, first.size, style.color);
+                let (font, size, color) = (first.font, first.size, style.text_color());
                 if p.lines.len() <= 1 && cuts.is_empty() {
                     // One line with nothing cut (most text): every glyph, moved by its alignment.
                     let positions = p.glyphs[i..j].iter().map(|g| GlyphPos {
@@ -610,7 +615,13 @@ impl<'a> Builder<'a> {
                 let Some(&sprig_text::Glyph { font, size, .. }) = c.ellipsis.glyphs.first() else {
                     continue;
                 };
-                self.push_glyphs(font, size, style.color, [skew, 0.0], [ox, oy], c.glyphs());
+                self.text_runs.push(TextRun::Glyphs {
+                    node: t.content.run_styles[c.style as usize].node,
+                    drawn: true,
+                    style: c.style,
+                    command: (self.cmds.len() - first_cmd) as u32,
+                });
+                self.push_glyphs(font, size, style.text_color(), [skew, 0.0], [ox, oy], c.glyphs());
             }
         }
         self.cuts = cuts;
@@ -924,6 +935,7 @@ impl<'a> Builder<'a> {
                 node: run.node,
                 drawn,
                 style,
+                command: (self.cmds.len() - first) as u32,
             });
             let Some(s) = styles.get(run.node).filter(|_| drawn) else {
                 continue;
@@ -938,7 +950,7 @@ impl<'a> Builder<'a> {
                 ..
             } = &mut cmd
             {
-                *color = s.color;
+                *color = s.text_color();
                 *skew = if run.synthetic_italic { ITALIC_SKEW } else { 0.0 };
                 *origin = [local.0, local.1];
                 *glyphs = append_run(&mut self.glyphs, &prev.glyphs[glyphs.range()]);
@@ -957,7 +969,7 @@ impl<'a> Builder<'a> {
         self.styles.get(run.node).filter(|s| {
             drawn_in(s)
                 || (s.visibility == Visibility::Visible
-                    && self.media.color_track(self.tree, self.styles, run.node).is_some())
+                    && self.media.text_fill_track(self.tree, self.styles, run.node).is_some())
         })
     }
 
@@ -1002,7 +1014,7 @@ impl<'a> Builder<'a> {
                         ..
                     },
                 )) if (*font, *size, *s, glyphs.len()) == (first.font, first.size, skew, end - g) => {
-                    out.push((start + k, style.color));
+                    out.push((start + k, style.text_color()));
                 }
                 _ => {
                     out.truncate(mark);

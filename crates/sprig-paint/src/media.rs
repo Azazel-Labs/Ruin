@@ -293,6 +293,29 @@ impl Media {
         self.track(node, Animatable::Transform).is_some()
     }
 
+    /// Fill inherits its own animation until explicitly set. An unanimated currentColor fill
+    /// follows this element's color, including a descendant's color override.
+    pub(crate) fn text_fill_track(&self, tree: &Tree, styles: &Styles, node: NodeId) -> Option<usize> {
+        if self.tracks.iter().any(|t| t.property == Animatable::TextFillColor) {
+            let mut at = node;
+            loop {
+                if let Some(k) = self.track(at, Animatable::TextFillColor) {
+                    return Some(k);
+                }
+                if styles.get(at).is_none_or(|s| s.text_fill_set) {
+                    break;
+                }
+                let Some(parent) = tree.node(at).parent() else { break };
+                at = parent;
+            }
+        }
+        if styles.get(node)?.text_fill_color == sprig_style::values::ColorValue::CurrentColor {
+            self.color_track(tree, styles, node)
+        } else {
+            None
+        }
+    }
+
     /// The transition of `color` the text styled by `node` follows: `node`'s own, or that of the nearest
     /// element it inherits its color from (through elements that don't set theirs).
     pub(crate) fn color_track(&self, tree: &Tree, styles: &Styles, mut node: NodeId) -> Option<usize> {
@@ -413,7 +436,10 @@ pub(crate) fn attach_tracks(
             .map(|&(_, t)| t as usize)
     };
     for (k, t) in media.tracks.iter().enumerate() {
-        if matches!(t.property, Animatable::Color | Animatable::TextShadow) {
+        if matches!(
+            t.property,
+            Animatable::Color | Animatable::TextFillColor | Animatable::TextShadow
+        ) {
             continue;
         }
         let Some(style) = styles.get(t.node) else { continue };
@@ -575,47 +601,41 @@ pub(crate) fn attach_tracks(
             }
         }
     }
-    if media.tracks.iter().any(|t| t.property == Animatable::Color) {
+    if media
+        .tracks
+        .iter()
+        .any(|t| matches!(t.property, Animatable::Color | Animatable::TextFillColor))
+    {
         for &(node, text) in &index.node_texts {
-            let Some(k) = media.color_track(tree, styles, node) else {
-                continue;
-            };
             let (Some(range), Some(style)) = (index.text_cmds(text as usize), styles.get(node)) else {
                 continue;
             };
-            // The text's glyph runs are its drawn runs, in order, unless a shadow added runs of its own; then
-            // they're told by color, as are the lines through the text.
-            let runs = index
-                .run_ranges
-                .get(text as usize)
-                .filter(|r| **r != STALE_RUNS)
-                .map(|r| &index.text_runs[r.start as usize..r.end as usize]);
-            let glyph_cmds = || {
-                range.clone().filter(|&c| matches!(cmds[c], Cmd::Glyphs { .. }) &&
-                !runs.is_some_and(|runs| runs.iter().any(|r| matches!(r, TextRun::TextShadow {command,..} if range.start + *command as usize + 1 == c))))
-            };
-            let drawn = |run: &&TextRun| matches!(run, TextRun::Glyphs { drawn: true, .. });
-            match runs.filter(|runs| runs.iter().filter(drawn).count() == glyph_cmds().count()) {
-                Some(runs) => {
-                    for (c, run) in glyph_cmds().zip(runs.iter().filter(drawn)) {
-                        if matches!(run, TextRun::Glyphs { node: n, .. } if *n == node) {
-                            tie(&mut now, c, k);
-                        }
-                    }
-                }
-                None => {
-                    for c in glyph_cmds() {
-                        if matches!(cmds[c], Cmd::Glyphs { color, blur, .. } if color == style.color && blur == 0.0) {
+            if let Some(k) = media.text_fill_track(tree, styles, node)
+                && let Some(runs) = index.run_ranges.get(text as usize).filter(|r| **r != STALE_RUNS)
+            {
+                for run in &index.text_runs[runs.start as usize..runs.end as usize] {
+                    if let TextRun::Glyphs {
+                        node: n,
+                        drawn: true,
+                        command,
+                        ..
+                    } = run
+                        && *n == node
+                    {
+                        let c = range.start + *command as usize;
+                        if c < range.end && matches!(cmds[c], Cmd::Glyphs { .. }) {
                             tie(&mut now, c, k);
                         }
                     }
                 }
             }
-            for c in range.clone() {
-                if matches!(&cmds[c], Cmd::Fill { paint: Paint::Solid(color), .. } if *color == style.color)
-                    && style.decorations != Default::default()
-                {
-                    tie(&mut now, c, k);
+            if let Some(k) = media.color_track(tree, styles, node) {
+                for c in range.clone() {
+                    if matches!(&cmds[c], Cmd::Fill { paint: Paint::Solid(color), .. } if *color == style.color)
+                        && style.decorations != Default::default()
+                    {
+                        tie(&mut now, c, k);
+                    }
                 }
             }
         }

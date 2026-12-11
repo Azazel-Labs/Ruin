@@ -298,6 +298,10 @@ pub(super) fn apply(
         "effect" => copy!(effect),
         "transform" => resolved!(transform),
         "transform-origin" => resolved!(transform_origin),
+        "-webkit-text-fill-color" => {
+            s.text_fill_color = p.text_fill_color;
+            s.text_fill_set = !inherit;
+        }
         "color" => {
             s.color = p.color;
             s.color_set = !inherit;
