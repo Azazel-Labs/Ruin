@@ -234,7 +234,7 @@ impl Built {
             kids.clear();
             for child in tree.rendered(p) {
                 if let NodeKind::Text(t) = &tree.node(child).kind {
-                    if !collapses || !t.bytes().all(|c| c.is_ascii_whitespace()) {
+                    if !collapses || !t.bytes().all(|c| matches!(c, b' ' | b'\t' | b'\n' | b'\r')) {
                         ok = false;
                         break 'parents;
                     }
@@ -320,6 +320,7 @@ impl Built {
                     let Some(style) = styles.get(n) else { return false };
                     let flex_text = !self.plain_flex && flex_place(style).is_some();
                     if info.display != Some(style.display)
+                        || info.white_space != Some(style.white_space)
                         || info.floated != (style.float != Float::None)
                         || info.flex_text != flex_text
                     {

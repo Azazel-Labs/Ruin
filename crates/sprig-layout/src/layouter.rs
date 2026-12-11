@@ -9,6 +9,8 @@ pub(crate) struct NodeInfo {
     pub(crate) flow: Option<sprig_flow::NodeId>,
     /// The display it was laid out with: elements with boxes, and inline content.
     pub(crate) display: Option<Display>,
+    /// Whitespace mode can create or remove previously omitted text leaves, changing tree topology.
+    pub(crate) white_space: Option<WhiteSpace>,
     /// Whether it was floated when laid out (a float is block-level whatever its display).
     pub(crate) floated: bool,
     /// The text leaf holding it, for inline content.

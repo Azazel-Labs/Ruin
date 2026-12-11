@@ -324,7 +324,7 @@
   "notes": {
     "display": "No contents, table or list-item layout. Inline, inline-block, inline-flex and inline-grid are accepted.",
     "position": "sticky is missing.",
-    "white-space": "pre-line and break-spaces currently alias pre-wrap instead of their distinct browser whitespace behavior.",
+    "white-space": "pre-line collapses spaces/tabs and preserves newlines across inline runs. break-spaces still aliases pre-wrap. Tabs expand to eight spaces; conditional hanging and full preserved-space intrinsic sizing are not implemented.",
     "word-break": "keep-all aliases normal.",
     "direction": "See the writing-direction difference below; no complete browser bidi/writing-mode implementation.",
     "transform": "2D only; 3D and perspective are planned.",
@@ -423,7 +423,7 @@
     },
     {
       "name": "Whitespace modes",
-      "note": "pre-line and break-spaces currently alias pre-wrap instead of their distinct browser whitespace behavior.",
+      "note": "pre-line collapses spaces/tabs and preserves newlines across inline runs. break-spaces still aliases pre-wrap. Tabs expand to eight spaces; conditional hanging and full preserved-space intrinsic sizing are not implemented.",
       "evidence": "crates/sprig-style/src/props/parse.rs"
     }
   ]

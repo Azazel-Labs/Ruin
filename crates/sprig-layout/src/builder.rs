@@ -288,6 +288,7 @@ impl Builder<'_> {
             if let Some(info) = self.built.info.get_mut(node.index()) {
                 info.flow = Some(n);
                 info.display = Some(style.display);
+                info.white_space = Some(style.white_space);
                 info.floated = style.float != Float::None;
                 info.leaves = first_leaf..self.built.leaves.len() as u32;
                 info.flex_text = place.is_some();
@@ -319,6 +320,7 @@ impl Builder<'_> {
         if let Some(info) = self.built.info.get_mut(node.index()) {
             info.flow = Some(n);
             info.display = Some(style.display);
+            info.white_space = Some(style.white_space);
             info.floated = style.float != Float::None;
             info.leaves = first_leaf..self.built.leaves.len() as u32;
             info.flex_text = place.is_some();
@@ -451,7 +453,7 @@ impl Builder<'_> {
         let mut content = self.spare_content();
         let c = Arc::get_mut(&mut content).expect("not shared");
         b.finish_into(&mut c.runs);
-        let blank = b.text.trim_matches(' ').is_empty();
+        let blank = b.text.is_empty();
         c.text.clear();
         c.text.push_str(&b.text);
         c.run_styles.clear();
@@ -471,7 +473,10 @@ impl Builder<'_> {
         let font_line_height = self.engine.metrics(choice.font).2;
         Some(LeafContent {
             content,
-            wrap: matches!(style.white_space, WhiteSpace::Normal | WhiteSpace::PreWrap),
+            wrap: matches!(
+                style.white_space,
+                WhiteSpace::Normal | WhiteSpace::PreWrap | WhiteSpace::PreLine
+            ),
             words: Words::of(style),
             // Lines are set left to right: a right-to-left line starts at the right.
             align: match (style.text_align, style.direction) {
@@ -572,6 +577,7 @@ impl Builder<'_> {
         let Some(style) = self.styles.get(node) else { return };
         if let Some(info) = self.built.info.get_mut(node.index()) {
             info.display = Some(style.display);
+            info.white_space = Some(style.white_space);
             info.floated = style.float != Float::None;
         }
         // What's in an inline box is its own, not the text's, as is a replaced element's.
@@ -747,6 +753,8 @@ pub(crate) struct InlineBuilder {
     pub(crate) objects: Vec<NodeId>,
     /// Whether a letter or digit came since the last whitespace, for `text-transform: capitalize`.
     pub(crate) in_word: bool,
+    /// Only a collapsible trailing space can be removed. Preserved spaces in adjacent inlines stay.
+    collapsible_tail: bool,
     /// Where the inline elements it's in put its text up and down (`vertical-align`), added up.
     pub(crate) align: RunAlign,
     /// The inline elements' edges ([`TextRun::edges`]): at which byte, whether it's an end edge, and how wide.
@@ -773,22 +781,33 @@ impl InlineBuilder {
     pub(crate) fn text(&mut self, t: &str, ws: WhiteSpace, case: TextTransform, style: (RunStyle, f32)) {
         self.begin(style);
         match ws {
-            WhiteSpace::Normal | WhiteSpace::NoWrap => {
+            WhiteSpace::Normal | WhiteSpace::NoWrap | WhiteSpace::PreLine => {
                 for c in t.chars() {
-                    if c.is_ascii_whitespace() {
+                    if c == '\n' && ws == WhiteSpace::PreLine {
+                        self.line_break(style);
+                    } else if matches!(c, ' ' | '\t' | '\n' | '\r') {
                         self.in_word = false;
-                        if !self.text.is_empty() && !self.text.ends_with([' ', '\n']) {
+                        if !self.text.is_empty() && !self.text.ends_with('\n') && !self.collapsible_tail {
                             self.text.push(' ');
+                            self.collapsible_tail = true;
                         }
                     } else {
                         case.push(c, &mut self.in_word, &mut self.text);
+                        self.collapsible_tail = false;
                     }
                 }
             }
             WhiteSpace::Pre | WhiteSpace::PreWrap => {
                 for c in t.chars() {
+                    // Raw HTML newlines are normalized by the parser. A CR introduced by an entity or
+                    // document edit is a space in CSS, not a newline and not discarded.
+                    let c = if c == '\r' { ' ' } else { c };
                     match c {
-                        '\r' => {}
+                        '\n' => {
+                            self.trim_collapsible_tail();
+                            self.in_word = false;
+                            self.text.push('\n');
+                        }
                         '\t' => {
                             self.in_word = false;
                             self.text.push_str("        ");
@@ -799,6 +818,7 @@ impl InlineBuilder {
                         }
                         c => case.push(c, &mut self.in_word, &mut self.text),
                     }
+                    self.collapsible_tail = false;
                 }
             }
         }
@@ -811,28 +831,38 @@ impl InlineBuilder {
         self.objects.push(node);
         self.boxes.push(self.text.len());
         self.text.push(OBJECT);
+        self.collapsible_tail = false;
         self.in_word = false;
     }
 
     pub(crate) fn line_break(&mut self, style: (RunStyle, f32)) {
-        if self.text.ends_with(' ') {
-            self.text.pop();
-            // What was marked after the space is where it was.
-            let len = self.text.len();
-            for s in &mut self.starts {
-                s.0 = s.0.min(len);
-            }
-            for e in &mut self.edges {
-                e.0 = e.0.min(len);
-            }
-        }
+        self.trim_collapsible_tail();
         self.begin(style);
         self.text.push('\n');
         self.in_word = false;
     }
 
+    fn trim_collapsible_tail(&mut self) {
+        if !std::mem::take(&mut self.collapsible_tail) {
+            return;
+        }
+        debug_assert!(self.text.ends_with(' '));
+        self.text.pop();
+        let len = self.text.len();
+        for start in &mut self.starts {
+            start.0 = start.0.min(len);
+        }
+        for edge in &mut self.edges {
+            edge.0 = edge.0.min(len);
+        }
+        for span in &mut self.spans {
+            span.range = span.range.start.min(len)..span.range.end.min(len);
+        }
+    }
+
     pub(crate) fn clear(&mut self) {
         self.in_word = false;
+        self.collapsible_tail = false;
         self.align = RunAlign::default();
         self.text.clear();
         self.starts.clear();
@@ -854,11 +884,9 @@ impl InlineBuilder {
         }
     }
 
-    /// Ends the text (trailing spaces collapse away) and writes its runs into `runs`.
+    /// Ends the text (only collapsible trailing spaces are removed) and writes its runs into `runs`.
     pub(crate) fn finish_into(&mut self, runs: &mut Few<TextRun>) {
-        while self.text.ends_with(' ') {
-            self.text.pop();
-        }
+        self.trim_collapsible_tail();
         let len = self.text.len();
         runs.clear();
         let mut boxes = self.boxes.iter().copied().peekable();
