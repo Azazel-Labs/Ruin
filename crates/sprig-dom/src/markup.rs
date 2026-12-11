@@ -750,15 +750,9 @@ impl<'a> Parser<'a> {
                 .tree
                 .element(parent)
                 .is_some_and(|e| self.atoms.name(e.tag) == "pre")
+            && decoded.starts_with('\n')
         {
-            let skip = if raw.starts_with("\r\n") {
-                2
-            } else {
-                usize::from(raw.starts_with('\r') || decoded.starts_with('\n'))
-            };
-            if skip != 0 {
-                decoded = decoded[skip..].into();
-            }
+            decoded = decoded[1..].into();
         }
         // Merge with a preceding text node (a stray `<` splits runs).
         if let Some(last) = self.tree.node(parent).last_child()
@@ -772,14 +766,14 @@ impl<'a> Parser<'a> {
     }
 
     fn decode(&mut self, raw: &str, base: usize) -> SmallString {
-        if !raw.contains('&') {
+        if !raw.contains(['&', '\r']) {
             return raw.into();
         }
         let mut out = String::with_capacity(raw.len());
         let mut rest = raw;
         let mut off = base;
         while let Some(i) = rest.find('&') {
-            out.push_str(&rest[..i]);
+            append_normalized(&mut out, &rest[..i]);
             off += i;
             rest = &rest[i..];
             let end = rest[1..]
@@ -810,7 +804,7 @@ impl<'a> Parser<'a> {
                 }
             }
         }
-        out.push_str(rest);
+        append_normalized(&mut out, rest);
         out.into()
     }
 
@@ -1151,6 +1145,25 @@ impl<'a> Parser<'a> {
     }
 }
 
+/// HTML source CRLF/CR become LF before entity decoding; an escaped CR stays a CR.
+fn append_normalized(out: &mut String, raw: &str) {
+    if !raw.contains('\r') {
+        out.push_str(raw);
+        return;
+    }
+    let mut chars = raw.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\r' {
+            out.push('\n');
+            if chars.peek() == Some(&'\n') {
+                chars.next();
+            }
+        } else {
+            out.push(c);
+        }
+    }
+}
+
 /// Appends what the character reference `&name;` stands for to `out`, or returns false when HTML has no such
 /// reference. A number HTML can't use as a character (zero, a surrogate, past the last code point) stands for
 /// U+FFFD, and one in 0x80 to 0x9F for the Windows-1252 character there, as browsers read them.
@@ -1424,3 +1437,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "markup/whitespace_tests.rs"]
+mod whitespace_tests;
