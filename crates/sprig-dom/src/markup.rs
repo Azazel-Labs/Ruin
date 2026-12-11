@@ -363,6 +363,10 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "Name of a control or meta element; radio buttons with one name in one form are a group",
     ),
     ("lang", "Language of the content"),
+    (
+        "dir",
+        "Base direction: `ltr` or `rtl`; automatic direction and inline isolation remain incomplete",
+    ),
     ("charset", "Encoding of a meta element (always UTF-8)"),
     ("content", "Value of a meta element"),
     ("xmlns", "XML namespace of an svg; ignored"),
@@ -1070,6 +1074,14 @@ impl<'a> Parser<'a> {
                 .help = Some("the first one counts".into());
             return true;
         }
+        if &*name == "dir" && value.eq_ignore_ascii_case("auto") {
+            self.warn(
+                "planned-attribute-value",
+                value_span,
+                "automatic paragraph direction (`dir=\"auto\"`) is not implemented",
+            )
+            .help = Some("set `dir=\"ltr\"` or `dir=\"rtl\"` explicitly".into());
+        }
         match &*name {
             "id" => element.id = Some(self.atoms.intern(value.trim())),
             "class" => element.classes = value.split_ascii_whitespace().map(|c| self.atoms.intern(c)).collect(),
@@ -1353,5 +1365,12 @@ mod tests {
         // Names are matched exactly, case and all.
         let (m, _) = parse_str("<p>&zerowidthspace; &#; &#x;</p>");
         assert_eq!(codes(&m), ["bad-character-reference"; 3]);
+    }
+
+    #[test]
+    fn recognizes_explicit_direction_and_reports_automatic_direction() {
+        let (m, _) = parse_str(r#"<div dir="ltr"><p dir="rtl">123!</p><p dir="auto">text</p></div>"#);
+        assert_eq!(codes(&m), ["planned-attribute-value"]);
+        assert!(m.diagnostics[0].message.contains("automatic paragraph direction"));
     }
 }
