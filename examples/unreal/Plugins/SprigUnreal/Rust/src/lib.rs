@@ -49,6 +49,8 @@ pub trait ViewBase {
     fn submit_frame(&self);
     /// The slot's render target as the GPU drew it: RGBA, premultiplied, rows top to bottom. Waits for the GPU.
     fn read_pixels(&self, slot: i32) -> Vec<u8>;
+    /// Native surface placement, host clipping and load-preservation regression checks.
+    fn check_surface(&self, slot: i32) -> bool;
     /// Lets go of a slot's render target and GPU buffers.
     fn release_slot(&self, slot: i32);
     /// The cursor to show over the view: see [`cursor_shape`].

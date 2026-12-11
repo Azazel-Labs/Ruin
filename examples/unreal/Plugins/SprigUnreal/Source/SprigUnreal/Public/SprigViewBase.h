@@ -53,22 +53,34 @@ public:
 	void SubmitFrame();
 	/** The slot's render target, RGBA (premultiplied, as drawn), rows top to bottom. Waits for the GPU. */
 	TArray<uint8> ReadPixels(int32 Slot);
+	/** Native selftest: replay this slot at an offset with host clipping into RGBA/BGRA surfaces. */
+	bool CheckSurface(int32 Slot);
+	/** Native selftest: the real Slate callback ran, directly or with the requested fallback. Waits for render commands. */
+	bool CheckDirectPresentation(bool bTextureFallback = false);
 	void ReleaseSlot(int32 Slot);
 	void SetCursor(int32 Shape);
 
 	// For the game.
 
 	/** Game thread only. Set an immutable per-slot renderer snapshot (null removes it). Submitted frames keep
-	 * their own reference through graph execution. Rebuild any node mappings after loading a new document.
+	 * their own reference through graph execution and latest-frame replays. Rebuild mappings after loading a new document.
 	 * Slot 0 is the shown page; inspector and selftest slots are independent. */
 	void SetCanvasRenderer(int32 Slot, TSharedPtr<const ISprigCanvasRenderer, ESPMode::ThreadSafe> Renderer);
+	/** Choose before the first frame. Direct mode uploads slots 0/1, then draws in Slate's graph on demand.
+	 * Texture presentation remains available for world-space materials and captures. */
+	void SetDirectSlate(bool bEnabled);
+	bool IsDirectSlate() const { return bDirectSlate; }
+	TSharedPtr<FSprigRenderer, ESPMode::ThreadSafe> GetRenderer(int32 Slot) const { return Renderers.FindRef(Slot); }
+	FIntPoint GetFrameSize(int32 Slot) const { return FrameSizes.FindRef(Slot); }
+	/** Lazily allocate a presentation/capture texture. Direct mode normally has none. Game thread only. */
+	UTextureRenderTarget2D* PrepareTexture(int32 Slot);
 
 	/** The widget that shows the page (slot 0) and takes its input. */
 	TSharedRef<SWidget> TakeWidget();
 	/** Shows the page over the game, filling the viewport. */
 	void AddToViewport(UGameViewportClient* Viewport, int32 ZOrder = 10);
 	void RemoveFromViewport();
-	/** The render target a slot draws into (slot 0 is the page shown), if it has drawn. */
+	/** The slot's presentation/capture target, if allocated. Ordinary direct Slate drawing needs none. */
 	UTextureRenderTarget2D* GetTarget(int32 Slot = 0) const;
 	EMouseCursor::Type GetCursor() const { return Cursor; }
 
@@ -81,6 +93,8 @@ private:
 	/** Each slot's backend, which keeps its buffers and atlases on the GPU. Used on the render thread. */
 	TMap<int32, TSharedPtr<FSprigRenderer, ESPMode::ThreadSafe>> Renderers;
 	TMap<int32, TSharedPtr<const ISprigCanvasRenderer, ESPMode::ThreadSafe>> CanvasRenderers;
+	TMap<int32, FIntPoint> FrameSizes;
+	bool bDirectSlate = false;
 
 	/** The frame being filled, between BeginFrame and SubmitFrame, and its slot. */
 	TSharedPtr<FSprigFrame> Pending;

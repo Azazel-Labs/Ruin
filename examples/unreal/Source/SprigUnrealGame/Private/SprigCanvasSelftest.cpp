@@ -38,8 +38,11 @@ bool CheckSprigCanvasLifetime(USprigView* View)
 		// Only the view and the submitted frame retain this callback; the local reference is transferred.
 		View->SetCanvasRenderer(0, MakeShared<FTrackedCanvas, ESPMode::ThreadSafe>(Counts, I, Node));
 		View->TickView(1280, 720, 1.0f, 2.0 + I * .1);
+		if (View->IsDirectSlate()) { View->ReadPixels(0); }
 	}
 	View->SetCanvasRenderer(0, MakeSprigDemoCanvasRenderer(Node));
+	// A renderer retains the latest frame for Slate replays. Replace that frame before testing retirement.
+	View->TickView(1280, 720, 1.0f, 2.2);
 	const bool bDrawn = !View->ReadPixels(0).IsEmpty(); // drains both submitted frames
 	return bDrawn && Counts->Draws[0] == 1 && Counts->Draws[1] == 1 && Counts->Destroyed == 2;
 }

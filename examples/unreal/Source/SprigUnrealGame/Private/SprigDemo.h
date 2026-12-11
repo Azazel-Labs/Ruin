@@ -2,7 +2,8 @@
 // The page takes the pointer and keys where it has something; the game gets them everywhere else.
 //
 // -SprigSelftest on the command line runs the selftest once the page has drawn a few frames, logs its line
-// ("SPRIG SELFTEST: PASS ..." or "... FAIL ...") and quits with exit code 0 when it passed, 1 when it didn't.
+// ("SPRIG SELFTEST: PASS ..." or "... FAIL ...") and requests exit with the result. Check the report: the editor
+// executable can return zero even when the requested exit status is a failure.
 // -SprigShot=<file.png> saves a screenshot of the viewport, the page over the scene, first (and quits after it
 // when there's no selftest).
 
@@ -38,6 +39,7 @@ private:
 
 	bool bSelftest = false;
 	bool bCanvasPassed = true;
+	bool bDirectPassed = true;
 #if SPRIG_INSPECTOR
 	bool bInspectorShortcutPassed = true;
 #endif

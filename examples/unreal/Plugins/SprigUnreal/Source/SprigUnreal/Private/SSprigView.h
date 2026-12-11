@@ -1,5 +1,5 @@
 // The Slate widget that shows a USprigViewBase's page and hands it Slate's input. It ticks the view with its size in
-// pixels, draws slot 0's render target over its whole area, and passes on what the page didn't take, so the game
+// pixels, draws into Slate's surface (or presents its texture), and passes on what the page didn't take, so the game
 // under it gets the pointer and keys wherever the page has nothing.
 
 #pragma once

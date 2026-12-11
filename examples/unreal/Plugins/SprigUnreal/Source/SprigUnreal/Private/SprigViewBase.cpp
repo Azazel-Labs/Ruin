@@ -23,6 +23,42 @@ void USprigViewBase::BeginFrame(int32 Slot, int32 Width, int32 Height, TConstArr
 {
 	Width = FMath::Max(Width, 1);
 	Height = FMath::Max(Height, 1);
+	FrameSizes.Add(Slot, FIntPoint(Width, Height));
+	if (!bDirectSlate || Slot > 1) { PrepareTexture(Slot); }
+
+	Pending = MakeShared<FSprigFrame>();
+	PendingSlot = Slot;
+	Pending->Size = FIntPoint(Width, Height);
+	for (int32 B = 0; B < FMath::Min<int32>(Capacities.Num(), SprigBuffer::Count); ++B)
+	{
+		Pending->Capacities[B] = Capacities[B];
+	}
+	Pending->AtlasSize = (uint32)FMath::Max(AtlasSize, 1);
+	Pending->ImageAtlasSize = (uint32)FMath::Max(ImageAtlasSize, 1);
+	for (int32 I = 0; I + 1 < LayerTargets.Num(); I += 2)
+	{
+		Pending->Targets.Add(FIntPoint((int32)LayerTargets[I], (int32)LayerTargets[I + 1]));
+	}
+}
+
+void USprigViewBase::SetDirectSlate(bool bEnabled)
+{
+	check(IsInGameThread());
+	if (!Renderers.IsEmpty())
+	{
+		UE_LOG(LogSprig, Warning, TEXT("Choose Sprig presentation before submitting frames"));
+		return;
+	}
+	bDirectSlate = bEnabled;
+	if (Widget) { Widget->ForceVolatile(bEnabled); }
+}
+
+UTextureRenderTarget2D* USprigViewBase::PrepareTexture(int32 Slot)
+{
+	check(IsInGameThread());
+	const FIntPoint Size = FrameSizes.FindRef(Slot);
+	if (Size.X <= 0 || Size.Y <= 0) { return nullptr; }
+	const int32 Width = Size.X, Height = Size.Y;
 	TObjectPtr<UTextureRenderTarget2D>& Target = RenderTargets.FindOrAdd(Slot);
 	if (!Target)
 	{
@@ -39,19 +75,7 @@ void USprigViewBase::BeginFrame(int32 Slot, int32 Width, int32 Height, TConstArr
 		Target->ResizeTarget(Width, Height);
 	}
 
-	Pending = MakeShared<FSprigFrame>();
-	PendingSlot = Slot;
-	Pending->Size = FIntPoint(Width, Height);
-	for (int32 B = 0; B < FMath::Min<int32>(Capacities.Num(), SprigBuffer::Count); ++B)
-	{
-		Pending->Capacities[B] = Capacities[B];
-	}
-	Pending->AtlasSize = (uint32)FMath::Max(AtlasSize, 1);
-	Pending->ImageAtlasSize = (uint32)FMath::Max(ImageAtlasSize, 1);
-	for (int32 I = 0; I + 1 < LayerTargets.Num(); I += 2)
-	{
-		Pending->Targets.Add(FIntPoint((int32)LayerTargets[I], (int32)LayerTargets[I + 1]));
-	}
+	return Target;
 }
 
 void USprigViewBase::WriteBuffer(int32 Buffer, uint32 Offset, TConstArrayView<uint8> Data)
@@ -97,13 +121,9 @@ void USprigViewBase::SubmitFrame()
 	{
 		return;
 	}
-	UTextureRenderTarget2D* Target = RenderTargets.FindRef(PendingSlot);
+	const bool bDirect = bDirectSlate && PendingSlot <= 1;
+	UTextureRenderTarget2D* Target = bDirect ? nullptr : RenderTargets.FindRef(PendingSlot);
 	FTextureRenderTargetResource* Resource = Target ? Target->GameThread_GetRenderTargetResource() : nullptr;
-	if (!Resource)
-	{
-		Pending.Reset();
-		return;
-	}
 	TSharedPtr<FSprigRenderer, ESPMode::ThreadSafe>& Renderer = Renderers.FindOrAdd(PendingSlot);
 	if (!Renderer)
 	{
@@ -113,17 +133,15 @@ void USprigViewBase::SubmitFrame()
 	ENQUEUE_RENDER_COMMAND(SprigDraw)(
 		[Renderer = Renderer, Resource, Frame = MoveTemp(*Pending)](FRHICommandListImmediate& RHICmdList) mutable
 		{
-			FRHITexture* Texture = Resource->GetRenderTargetTexture();
-			if (!Texture)
-			{
-				return;
-			}
 			FRDGBuilder GraphBuilder(RHICmdList);
-			FRDGTextureRef Into = RegisterExternalTexture(GraphBuilder, Texture, TEXT("Sprig.Target"));
 			const uint32 Before = Renderer->Unsupported();
-			Renderer->Render(GraphBuilder, MoveTemp(Frame), Into);
-			// Slate samples it next.
-			GraphBuilder.SetTextureAccessFinal(Into, ERHIAccess::SRVMask);
+			Renderer->Upload(GraphBuilder, MoveTemp(Frame));
+			if (Resource)
+			{
+				FRDGTextureRef Into = RegisterExternalTexture(GraphBuilder, Resource->GetRenderTargetTexture(), TEXT("Sprig.Target"));
+				Renderer->Draw(GraphBuilder, Into, {});
+				GraphBuilder.SetTextureAccessFinal(Into, ERHIAccess::SRVMask);
+			}
 			GraphBuilder.Execute();
 			if (Before == 0 && Renderer->Unsupported() > 0)
 			{
@@ -136,7 +154,23 @@ void USprigViewBase::SubmitFrame()
 TArray<uint8> USprigViewBase::ReadPixels(int32 Slot)
 {
 	TArray<uint8> Pixels;
-	UTextureRenderTarget2D* Target = RenderTargets.FindRef(Slot);
+	UTextureRenderTarget2D* Target = PrepareTexture(Slot);
+	if (bDirectSlate && Slot <= 1 && Target)
+	{
+		const auto Renderer = Renderers.FindRef(Slot);
+		auto* Capture = Target->GameThread_GetRenderTargetResource();
+		if (Renderer)
+		{
+			ENQUEUE_RENDER_COMMAND(SprigCapture)([Renderer, Capture](FRHICommandListImmediate& Cmd)
+			{
+				FRDGBuilder Graph(Cmd);
+				auto* Into = RegisterExternalTexture(Graph, Capture->GetRenderTargetTexture(), TEXT("Sprig.Capture"));
+				Renderer->Draw(Graph, Into, {});
+				Graph.SetTextureAccessFinal(Into, ERHIAccess::SRVMask);
+				Graph.Execute();
+			});
+		}
+	}
 	FTextureRenderTargetResource* Resource = Target ? Target->GameThread_GetRenderTargetResource() : nullptr;
 	if (!Resource)
 	{
@@ -145,8 +179,9 @@ TArray<uint8> USprigViewBase::ReadPixels(int32 Slot)
 	TArray<FColor> Colors;
 	FReadSurfaceDataFlags Flags(RCM_UNorm, CubeFace_MAX);
 	Flags.SetLinearToGamma(false);
-	// Flushes the render thread, so every frame submitted before is drawn.
-	if (!Resource->ReadPixels(Colors, Flags))
+	// Supply the requested size: the resource's size can still describe the previous texture until the
+	// queued resize executes. ReadPixels drains that queue, but chooses its default rectangle beforehand.
+	if (!Resource->ReadPixels(Colors, Flags, FIntRect(0, 0, Target->SizeX, Target->SizeY)))
 	{
 		return Pixels;
 	}
@@ -164,6 +199,7 @@ TArray<uint8> USprigViewBase::ReadPixels(int32 Slot)
 void USprigViewBase::ReleaseSlot(int32 Slot)
 {
 	CanvasRenderers.Remove(Slot);
+	FrameSizes.Remove(Slot);
 	RenderTargets.Remove(Slot);
 	TSharedPtr<FSprigRenderer, ESPMode::ThreadSafe> Renderer;
 	if (Renderers.RemoveAndCopyValue(Slot, Renderer) && Renderer)

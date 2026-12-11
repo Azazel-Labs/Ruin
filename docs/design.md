@@ -1122,7 +1122,7 @@ incremental path must match a fresh frame.
 | G18 | Partial | Shadow, radius, filter and generated-content animations work. Gradient/image interpolation and backdrop-filter animation remain. Layout animation/FLIP is still a proposal. |
 | G19 | Planned | 3D transforms, perspective, preserve-3d and backface visibility, including projection-aware hit testing and clipping. No equal-cost-to-2D guarantee. |
 | G20 | Partial | Text fill, centered text strokes with independent color/discrete-width animation, and animated local directional focus routes work. Escaped route IDs and cross-document routing remain. |
-| G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina; Unreal draws registered effects and native RDG canvases. A reference D3D12 backend, Godot/Unreal texture hooks, direct Slate surface rendering, C frame snapshots and jobs control remain. |
+| G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina; Unreal draws registered effects and native RDG canvases. A reference D3D12 backend, Godot/Unreal texture hooks, C frame snapshots and jobs control remain. |
 
 Near-term work is to finish the partial standards/engine paths and the typed-core work above, while fixing
 existing correctness gaps. The inspector is implemented in the Rust host, C API, Godot, Unreal and Lumina samples;
@@ -1274,8 +1274,10 @@ differences, not a claim of complete browser compatibility. The
   clock-driven geometry. Native GPU/CPU tests cover transformed/clipped/filtered effects, backdrop ordering,
   empty/growing ranges and fresh cores at two scales. Canvas `PassItem::Host` invokes an immutable native
   render-thread snapshot that adds RDG passes; parity tests cover composition and provider lifetime. Missing
-  providers warn. The Slate widget still presents through a texture; direct surface rendering and engine
-  texture registration remain separate work.
+  providers warn. Direct Slate presentation loads the existing SDR surface through its RDG custom-draw callback;
+  transformed/stencil-clipped Slate widgets and HDR windows fall back to texture presentation. Engine texture
+  registration remains separate work. Native tests cover offset/clipped RGBA8/BGRA8 surfaces and preserved host
+  pixels; HDR output is not a tested native Sprig pipeline.
 - **Diagnostics** report many missing features, but recognized/aliased syntax and the limitations above still
   need semantic audits. A clean diagnostic result is not proof of browser equivalence. Historical milestone
   fallbacks in the property parser also need refinement into feature-specific statuses.

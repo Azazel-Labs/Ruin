@@ -21,6 +21,9 @@ impl ViewBase for Host {
     fn read_pixels(&self, _: i32) -> Vec<u8> {
         Vec::new()
     }
+    fn check_surface(&self, _: i32) -> bool {
+        true
+    }
     fn release_slot(&self, slot: i32) {
         self.slots.borrow_mut().retain(|v| *v != slot);
     }

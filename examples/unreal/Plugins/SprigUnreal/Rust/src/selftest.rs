@@ -275,6 +275,9 @@ fn compare(base: &impl ViewBase, slot: i32, name: &str, surface: &mut Surface, c
     surface.send(base, slot, size);
     let upload = surface.last_upload;
     let gpu = base.read_pixels(slot);
+    if !base.check_surface(slot) {
+        return failure(&format!("{name} (native surface placement)"));
+    }
     let (worst, off) = difference(&cpu.pixels, &gpu);
     Outcome {
         name: name.to_string(),

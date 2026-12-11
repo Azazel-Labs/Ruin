@@ -5,6 +5,8 @@
 #include "Rendering/DrawElements.h"
 
 #include "SprigViewBase.h"
+#include "SprigSlateDraw.h"
+#include "Widgets/SWindow.h"
 
 void SSprigView::Construct(const FArguments& InArgs, USprigViewBase* InOwner)
 {
@@ -15,6 +17,7 @@ void SSprigView::Construct(const FArguments& InArgs, USprigViewBase* InOwner)
 	InspectorBrush = Brush;
 #endif
 	SetCanTick(true);
+	ForceVolatile(InOwner->IsDirectSlate());
 }
 
 void SSprigView::Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime)
@@ -34,34 +37,64 @@ void SSprigView::Tick(const FGeometry& AllottedGeometry, const double InCurrentT
 	const int32 Width = FMath::Max(1, FMath::RoundToInt(Local.X * Scale));
 	const int32 Height = FMath::Max(1, FMath::RoundToInt(Local.Y * Scale));
 	View->TickView(Width, Height, Scale, InCurrentTime - Start);
+	Invalidate(EInvalidateWidgetReason::Paint);
 }
 
 int32 SSprigView::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,
 	FSlateWindowElementList& OutDrawElements, int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const
 {
 	USprigViewBase* View = Owner.Get();
-	UTextureRenderTarget2D* Target = View ? View->GetTarget(0) : nullptr;
-	if (!Target)
+	if (!View) { return LayerId; }
+	const FVector2f Size(AllottedGeometry.GetLocalSize());
+	const FVector2f Origin(AllottedGeometry.LocalToAbsolute(FVector2f::ZeroVector));
+	const FVector2f Right(AllottedGeometry.LocalToAbsolute(FVector2f(Size.X, 0)));
+	const FVector2f Down(AllottedGeometry.LocalToAbsolute(FVector2f(0, Size.Y)));
+	const FIntPoint Pixels = View->GetFrameSize(0);
+	const auto ClipState = OutDrawElements.GetClippingState();
+	const SWindow* Window = OutDrawElements.GetRenderWindow();
+	// Slate owns transformed/stencil clipping and HDR conversion in texture mode. Keep that path for those
+	// cases; ordinary translated, DPI-scaled widgets can draw directly with a rectangular scissor.
+	const bool bFallback = (Window && Window->GetIsHDR())
+		|| (ClipState.IsSet() && ClipState->GetClippingMethod() != EClippingMethod::Scissor)
+		|| !FMath::IsNearlyEqual(Right.Y, Origin.Y, .01f) || !FMath::IsNearlyEqual(Down.X, Origin.X, .01f)
+		|| !FMath::IsNearlyEqual(Right.X - Origin.X, (float)Pixels.X, .51f)
+		|| !FMath::IsNearlyEqual(Down.Y - Origin.Y, (float)Pixels.Y, .51f);
+	FSlateRect Clip = MyCullingRect;
+	if (ClipState.IsSet() && ClipState->ScissorRect.IsSet())
 	{
-		return LayerId;
+		Clip = Clip.IntersectionWith(ClipState->ScissorRect->GetBoundingBox());
 	}
-	Brush.SetResourceObject(Target);
-	Brush.ImageSize = AllottedGeometry.GetLocalSize();
-	// The target holds premultiplied, sRGB-encoded color, as Sprig blends: drawn as it is.
-	FSlateDrawElement::MakeBox(OutDrawElements, LayerId, AllottedGeometry.ToPaintGeometry(), &Brush,
-		ESlateDrawEffect::PreMultipliedAlpha | ESlateDrawEffect::NoGamma, FLinearColor::White);
+	auto PaintSlot = [&](int32 Slot, FSlateBrush& SlotBrush)
+	{
+		if (View->IsDirectSlate())
+		{
+			const auto Renderer = View->GetRenderer(Slot);
+			if (!Renderer) { SlotBrush.SetResourceObject(nullptr); return; }
+			if (!bFallback)
+			{
+				SlotBrush.SetResourceObject(nullptr);
+				FSlateDrawElement::MakeCustom(OutDrawElements, LayerId++, MakeSprigSlateDraw(Renderer, Origin, Clip));
+				return;
+			}
+			UTextureRenderTarget2D* Texture = View->PrepareTexture(Slot);
+			if (!Texture) { return; }
+			FSlateDrawElement::MakeCustom(OutDrawElements, LayerId++, MakeSprigSlateDraw(Renderer, Origin, Clip,
+				Texture));
+		}
+		if (UTextureRenderTarget2D* Target = View->GetTarget(Slot))
+		{
+			SlotBrush.SetResourceObject(Target);
+			SlotBrush.ImageSize = Size;
+			FSlateDrawElement::MakeBox(OutDrawElements, LayerId++, AllottedGeometry.ToPaintGeometry(), &SlotBrush,
+				ESlateDrawEffect::PreMultipliedAlpha | ESlateDrawEffect::NoGamma, FLinearColor::White);
+		}
+		else { SlotBrush.SetResourceObject(nullptr); }
+	};
+	PaintSlot(0, Brush);
 #if SPRIG_INSPECTOR
-	if (UTextureRenderTarget2D* Overlay = View->GetTarget(1))
-	{
-		InspectorBrush.SetResourceObject(Overlay);
-		InspectorBrush.ImageSize = AllottedGeometry.GetLocalSize();
-		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 1, AllottedGeometry.ToPaintGeometry(), &InspectorBrush,
-			ESlateDrawEffect::PreMultipliedAlpha | ESlateDrawEffect::NoGamma, FLinearColor::White);
-		return LayerId + 2;
-	}
-	InspectorBrush.SetResourceObject(nullptr);
+	PaintSlot(1, InspectorBrush);
 #endif
-	return LayerId + 1;
+	return LayerId;
 }
 
 FReply SSprigView::Pointer(int32 Phase, const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)

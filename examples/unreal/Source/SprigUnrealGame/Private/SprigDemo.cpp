@@ -12,6 +12,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
+#include "Widgets/SWidget.h"
 
 #include "Ferreal/SprigView.h"
 
@@ -48,6 +49,8 @@ void USprigDemo::OnWorldBeginPlay(UWorld& InWorld)
 	}
 
 	View = NewObject<USprigView>(this);
+	View->SetDirectSlate((!bSelftest || FParse::Param(FCommandLine::Get(), TEXT("SprigDirect")))
+		&& !FParse::Param(FCommandLine::Get(), TEXT("SprigTexture")));
 	const FString Page = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Pages/demo.html"));
 	if (!View->OpenPage(Page))
 	{
@@ -58,6 +61,10 @@ void USprigDemo::OnWorldBeginPlay(UWorld& InWorld)
 	View->SetCanvasRenderer(0, MakeSprigDemoCanvasRenderer(CanvasNode));
 	if (UGameViewportClient* Viewport = InWorld.GetGameViewport())
 	{
+		if (FParse::Param(FCommandLine::Get(), TEXT("SprigSlateScale")))
+		{
+			View->TakeWidget()->SetRenderTransform(FSlateRenderTransform(FScale2D(.9f)));
+		}
 		View->AddToViewport(Viewport);
 	}
 	if (APlayerController* Player = InWorld.GetFirstPlayerController())
@@ -83,6 +90,10 @@ void USprigDemo::Tick(float DeltaTime)
 		return;
 	}
 	++Frames;
+	if (bSelftest && Frames == 19 && View->IsDirectSlate())
+	{
+		bDirectPassed = View->CheckDirectPresentation(FParse::Param(FCommandLine::Get(), TEXT("SprigSlateScale")));
+	}
 #if SPRIG_INSPECTOR
 	if (bSelftest)
 	{
@@ -95,7 +106,7 @@ void USprigDemo::Tick(float DeltaTime)
 		}
 		if (Frames == 21 || Frames == 25)
 		{
-			bInspectorShortcutPassed &= View->GetTarget(1) != nullptr;
+			bInspectorShortcutPassed &= View->GetRenderer(1).IsValid();
 			bInspectorShortcutPassed &= !View->ReadPixels(1).IsEmpty();
 		}
 		if (Frames == 22)
@@ -126,6 +137,10 @@ void USprigDemo::Tick(float DeltaTime)
 	View->SetCanvasRenderer(180, MakeSprigDemoCanvasRenderer());
 	View->SetCanvasRenderer(181, MakeSprigDemoCanvasRenderer());
 	FString Report = View->RunSelftest();
+	if (!bDirectPassed)
+	{
+		Report = TEXT("FAIL: direct Slate callback or unexpected presentation texture; ") + Report;
+	}
 	if (!bCanvasPassed)
 	{
 		Report = TEXT("FAIL: native canvas node lookup/lifetime; ") + Report;
