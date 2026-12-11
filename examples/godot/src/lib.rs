@@ -6,6 +6,8 @@ use godot::prelude::*;
 
 mod gpu;
 mod input;
+#[cfg(feature = "inspector")]
+mod inspector;
 mod page;
 mod selftest;
 mod shader;

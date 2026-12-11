@@ -13,6 +13,10 @@ publish = false
 # A GDExtension: Godot loads it as a shared library.
 crate-type = ["cdylib"]
 
+[features]
+default = ["inspector"]
+inspector = ["sprig/reflector"]
+
 [dependencies]
 # Sprig as one library, as a user takes it: the document, the CPU renderer and the render core, no GPU API.
 sprig = { package = "sprig-ui", path = "../../crates/sprig-ui" }

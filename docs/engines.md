@@ -277,3 +277,8 @@ For shipping, omit the `inspector` Cargo feature. The capability query returns f
 `SPRIG_ERROR_STATE`; no reflector or inspector widgets are linked. Cargo features are additive, so check that
 another dependency does not enable `reflector`. Lumina additionally compiles out its sample adapter when built
 with environment variable `SPRIG_INSPECTOR=0`. See its [README](../examples/lumina/README.md).
+
+The [Godot extension](../examples/godot/README.md#development-inspector) uses the same inspector panel and
+input router from Rust. Its `inspector` feature is on by default in the sample; `--no-default-features` removes
+the adapter, shortcut and reflector dependency. It renders the overlay into its own RenderingDevice or CPU
+texture, at the view's scale. Unreal's sample does not yet expose the shortcut or overlay.

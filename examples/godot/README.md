@@ -44,6 +44,31 @@ From GDScript: `reload()`, `set_element_text(id, text)` and `set_element_class(i
 The node takes the mouse, the wheel and keys while it has focus. It shows the page's CSS cursor, uses Godot's
 clipboard and gets the screen density from `DisplayServer.screen_get_dpi`.
 
+## Development inspector
+
+With the view focused, **Ctrl+Shift+W** opens the widget inspector; the same shortcut or Escape closes it.
+Pick selects an element without activating it. The panel has its own document, texture and renderer, so it
+does not change the inspected tree. It works with both RenderingDevice and the CPU fallback, follows the
+view's size and zoom, and releases its textures and rendering resources when closed. Reloading a page closes
+the inspector and clears its selection. Pointer gestures keep their original owner across the panel edge.
+
+The sample enables the `inspector` Cargo feature by default. Exclude the overlay, shortcut, reflector and
+inspector widgets from a shipping extension with:
+
+```sh
+cargo build --release --no-default-features
+```
+
+Features are additive: another dependency enabling `sprig/reflector` or `sprig/widgets` still includes those
+libraries. The feature-disabled sample itself requires neither.
+
+The dedicated runtime test uses Godot key/mouse events and checks CPU/GPU overlay images, picking, resizing
+and close/reopen behavior:
+
+```sh
+godot --path project res://inspector-selftest.tscn
+```
+
 ## The self-test
 
 ```sh
@@ -76,6 +101,7 @@ layer), an image, inline SVG, a dashed border and styled text.
 | [paint_godot.wgsl](src/paint_godot.wgsl), [fx_godot.wgsl](src/fx_godot.wgsl) | Bindings for Sprig's shader math in Godot's model |
 | [scene_godot.wgsl](src/scene_godot.wgsl) | Copies the `scene` into the page's texture |
 | [input.rs](src/input.rs) | Godot input events, key names and cursors in Sprig's terms |
+| [inspector.rs](src/inspector.rs) | Optional inspector surface; uses the C API's shared input router |
 | [selftest.rs](src/selftest.rs) | `SprigSelftest` |
 
 `RenderingDevice` has no dynamic uniform offsets and no base instance, so the bindings read every record from

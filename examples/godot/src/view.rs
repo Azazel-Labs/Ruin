@@ -6,7 +6,7 @@ use godot::classes::control::{FocusMode, MouseFilter};
 use godot::classes::notify::ControlNotification;
 use godot::classes::{CanvasItemMaterial, Control, IControl, InputEvent, RenderingServer, SubViewport};
 use godot::prelude::*;
-use sprig::{Input, KeyOutcome, NodeId, Pointer, User};
+use sprig::{Input, KeyOutcome, NodeId, Pointer};
 
 use crate::input;
 use crate::page::Page;
@@ -70,7 +70,7 @@ impl IControl for SprigView {
             gpu.scene = scene;
         }
         page.frame(size, scale, time);
-        let cursor = input::cursor_shape(page.doc.cursor(User::FIRST));
+        let cursor = input::cursor_shape(page.cursor());
         let mut base = self.base_mut();
         base.set_default_cursor_shape(cursor);
         base.queue_redraw();
@@ -88,6 +88,10 @@ impl IControl for SprigView {
             self.base_mut().draw_texture_rect(&scene, rect, false);
         }
         self.base_mut().draw_texture_rect(&texture, rect, false);
+        #[cfg(feature = "inspector")]
+        if let Some(texture) = self.open.as_ref().and_then(|p| p.inspector.texture()) {
+            self.base_mut().draw_texture_rect(&texture, rect, false);
+        }
     }
 
     fn gui_input(&mut self, event: Gd<InputEvent>) {
@@ -97,7 +101,7 @@ impl IControl for SprigView {
             let p = m.get_position();
             self.mouse = (p.x / scale, p.y / scale);
         }
-        let responses = input::forward(&mut page.doc, &event, scale);
+        let responses = input::forward(page, &event, scale);
         let pressed = event
             .clone()
             .try_cast::<godot::classes::InputEventMouseButton>()
@@ -126,11 +130,11 @@ impl IControl for SprigView {
         let Some(page) = self.open.as_mut() else { return };
         match what {
             ControlNotification::FOCUS_EXIT => {
-                page.doc.input(User::FIRST, Input::Blur);
+                page.input(Input::Blur);
             }
             ControlNotification::MOUSE_EXIT => {
                 let (x, y) = self.mouse;
-                page.doc.input(User::FIRST, Input::PointerLeave(Pointer::mouse(x, y)));
+                page.input(Input::PointerLeave(Pointer::mouse(x, y)));
             }
             _ => {}
         }
@@ -152,13 +156,9 @@ impl SprigView {
         }
         match Page::open(&self.page.to_string(), self.gpu) {
             Ok(page) => {
-                // The GPU texture is premultiplied, as Sprig draws; the CPU image has straight alpha.
+                // Both GPU targets and CPU uploads use premultiplied alpha.
                 let mut material = CanvasItemMaterial::new_gd();
-                material.set_blend_mode(if page.on_gpu() {
-                    BlendMode::PREMULT_ALPHA
-                } else {
-                    BlendMode::MIX
-                });
+                material.set_blend_mode(BlendMode::PREMULT_ALPHA);
                 let mut base = self.base_mut();
                 base.set_material(&material);
                 base.set_texture_filter(TextureFilter::NEAREST);

@@ -58,6 +58,11 @@ jobs:
             echo 'Shipping C API unexpectedly includes inspector widgets'
             exit 1
           fi
+          cargo tree --manifest-path examples/godot/Cargo.toml --no-default-features --edges normal --locked > "$RUNNER_TEMP/sprig-godot-shipping.txt"
+          if grep -E 'sprig-(reflector|widgets) v' "$RUNNER_TEMP/sprig-godot-shipping.txt"; then
+            echo 'Shipping Godot extension unexpectedly includes inspector widgets'
+            exit 1
+          fi
       - run: cargo doc --workspace --no-deps --locked
         env:
           RUSTDOCFLAGS: -D warnings

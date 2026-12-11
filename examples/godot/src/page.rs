@@ -25,6 +25,8 @@ enum Renderer {
 
 pub struct Page {
     pub doc: Document,
+    #[cfg(feature = "inspector")]
+    pub inspector: crate::inspector::Inspector,
     renderer: Renderer,
     /// The size drawn last, in device pixels, and the device pixels per CSS pixel.
     size: (u32, u32),
@@ -38,6 +40,10 @@ impl Page {
     /// to draw on the GPU when `gpu` is on and the device has a RenderingDevice, else on the CPU.
     pub fn open(path: &str, gpu: bool) -> Result<Page, String> {
         let doc = open_document(path)?;
+        Ok(Self::from_document(doc, gpu))
+    }
+
+    pub fn from_document(doc: Document, gpu: bool) -> Page {
         let renderer = match gpu.then(Gpu::new) {
             Some(Ok(gpu)) => Renderer::Gpu {
                 synced: Box::new(Synced::new(gpu.max_texture())),
@@ -55,16 +61,44 @@ impl Page {
                 stale: true,
             },
         };
-        Ok(Page {
+        Page {
+            #[cfg(feature = "inspector")]
+            inspector: Default::default(),
             doc,
             renderer,
             size: (0, 0),
             scale: 1.0,
             damage: "none",
-        })
+        }
     }
 
-    /// Whether it draws on the GPU (its texture is premultiplied) rather than the CPU (straight alpha).
+    pub fn input(&mut self, input: sprig::Input<'_>) -> crate::input::InputResult {
+        #[cfg(feature = "inspector")]
+        {
+            let gpu = self.on_gpu();
+            if self.inspector.input(&mut self.doc, input, gpu) {
+                return crate::input::InputResult {
+                    taken: true,
+                    outcome: sprig::KeyOutcome::Ignored,
+                };
+            }
+        }
+        let r = self.doc.input(sprig::User::FIRST, input);
+        crate::input::InputResult {
+            taken: r.taken,
+            outcome: r.outcome,
+        }
+    }
+
+    pub fn cursor(&self) -> &str {
+        #[cfg(feature = "inspector")]
+        if let Some(cursor) = self.inspector.cursor() {
+            return cursor;
+        }
+        self.doc.cursor(sprig::User::FIRST)
+    }
+
+    /// Whether it draws on the GPU rather than the CPU. Both uploaded textures are premultiplied.
     pub fn on_gpu(&self) -> bool {
         matches!(self.renderer, Renderer::Gpu { .. })
     }
@@ -81,6 +115,7 @@ impl Page {
     /// device pixels per CSS pixel, and draws it.
     pub fn frame(&mut self, size: (u32, u32), scale: f32, time: f64) {
         let size = (size.0.max(1), size.1.max(1));
+        let animation_tick = self.doc.time() != time && self.doc.is_animating();
         self.doc.set_time(time);
         let damage = self.doc.update(Viewport {
             width: size.0 as f32 / scale,
@@ -94,10 +129,10 @@ impl Page {
             }
             Renderer::Cpu { texture, stale } => {
                 let resized = self.size != size || self.scale != scale;
-                if *stale || resized || damage != Damage::None {
+                if *stale || resized || damage != Damage::None || animation_tick {
                     *stale = false;
                     if let Some(image) = cpu_image(&mut self.doc, scale) {
-                        draw_image(texture, &image);
+                        draw_image(texture, image);
                     }
                 }
             }
@@ -108,6 +143,9 @@ impl Page {
             Damage::Splice(_) => "splice",
             Damage::Full => "full",
         };
+        #[cfg(feature = "inspector")]
+        self.inspector
+            .frame(&self.doc, size, scale, time, damage != Damage::None);
         self.doc.give_back_damage(damage);
         self.size = size;
         self.scale = scale;
@@ -133,7 +171,12 @@ fn cpu_image(doc: &mut Document, scale: f32) -> Option<sprig::Image> {
 }
 
 /// Puts a CPU image into `texture`, making it the first time or when the size changed.
-fn draw_image(texture: &mut Option<Gd<ImageTexture>>, image: &sprig::Image) {
+fn draw_image(texture: &mut Option<Gd<ImageTexture>>, mut image: sprig::Image) {
+    for pixel in image.pixels.as_chunks_mut::<4>().0 {
+        for c in 0..3 {
+            pixel[c] = ((u32::from(pixel[c]) * u32::from(pixel[3]) + 127) / 255) as u8;
+        }
+    }
     let data = PackedByteArray::from(&image.pixels[..]);
     let (w, h) = (image.width as i32, image.height as i32);
     let Some(img) = Image::create_from_data(w, h, false, Format::RGBA8, &data) else {

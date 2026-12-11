@@ -279,7 +279,12 @@ backend. It allocates nothing for the overlay while closed, retires its GPU reso
 opens, closes and reopens through the shortcut before checking the overlay against the CPU renderer. Set
 `SPRIG_INSPECTOR=0` when building the sample, and omit the C library's `inspector` feature, to exclude both the
 sample adapter and reflector widgets. Capability stubs remain in the C ABI. CI checks the shipping dependency
-graph as well as the enabled tests. Godot and Unreal still need their sample shortcut/render integration.
+graph as well as the enabled tests. Godot also exposes Ctrl+Shift+W through its optional `inspector` feature,
+enabled by default in the sample. Its overlay uses a separate RenderingDevice surface or CPU texture, follows
+the view's zoom, and releases resources on close. Build that extension with `--no-default-features` to omit it.
+Godot and the C adapter share gesture ownership and shortcut handling in `sprig-reflector::InspectorInput`;
+the Godot runtime test checks both rendering paths and input conversion. Unreal still needs its sample
+shortcut/render integration.
 
 ### Standards policy and remaining audit
 
@@ -1112,7 +1117,7 @@ incremental path must match a fresh frame.
 | G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina. A reference D3D12 backend, Godot/Unreal texture hooks, C frame snapshots and jobs control remain. |
 
 Near-term work is to finish the partial standards/engine paths and the typed-core work above, while fixing
-existing correctness gaps. The inspector is implemented in the Rust host, C API and Lumina sample; remaining
+existing correctness gaps. The inspector is implemented in the Rust host, C API, Godot and Lumina samples; remaining
 work includes the other engine samples and source/cascade/event inspection. Bindless follow-ups are in
 [Bindless Advantage](#bindless-advantage), and missing controls are in [Tool controls and flavors](#tool-controls-and-flavors).
 

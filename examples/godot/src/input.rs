@@ -6,16 +6,20 @@ use godot::classes::{DisplayServer, InputEvent, InputEventKey, InputEventMouseBu
 use godot::global::{Key, MouseButton};
 use godot::obj::EngineEnum;
 use godot::prelude::*;
-use sprig::{Button, Document, Input, KeyEvent, Modifiers, Pointer, Response, User, WHEEL_LINE};
+use sprig::{Button, Input, KeyEvent, Modifiers, Pointer, WHEEL_LINE};
+
+pub struct InputResult {
+    pub taken: bool,
+    pub outcome: sprig::KeyOutcome,
+}
 
 /// Sends `event` to `doc`, with positions in the view's pixels turned into CSS pixels by `scale`: the responses
 /// of what it sent (none for an event Sprig has no use for).
-pub fn forward(doc: &mut Document, event: &Gd<InputEvent>, scale: f32) -> Vec<Response> {
+pub fn forward(doc: &mut crate::page::Page, event: &Gd<InputEvent>, scale: f32) -> Vec<InputResult> {
     let css = |p: Vector2| (p.x / scale, p.y / scale);
-    let user = User::FIRST;
     if let Ok(m) = event.clone().try_cast::<InputEventMouseMotion>() {
         let (x, y) = css(m.get_position());
-        return vec![doc.input(user, Input::PointerMove(Pointer::mouse(x, y)))];
+        return vec![doc.input(Input::PointerMove(Pointer::mouse(x, y)))];
     }
     if let Ok(b) = event.clone().try_cast::<InputEventMouseButton>() {
         let (x, y) = css(b.get_position());
@@ -40,8 +44,8 @@ pub fn forward(doc: &mut Document, event: &Gd<InputEvent>, scale: f32) -> Vec<Re
             } else {
                 (dx, dy)
             };
-            let moved = doc.input(user, Input::PointerMove(Pointer::mouse(x, y)));
-            return vec![moved, doc.input(user, Input::Wheel { dx, dy })];
+            let moved = doc.input(Input::PointerMove(Pointer::mouse(x, y)));
+            return vec![moved, doc.input(Input::Wheel { dx, dy })];
         }
         let button = match index {
             MouseButton::LEFT => Button::Primary,
@@ -57,7 +61,7 @@ pub fn forward(doc: &mut Document, event: &Gd<InputEvent>, scale: f32) -> Vec<Re
         } else {
             Input::PointerUp { pointer, button }
         };
-        return vec![doc.input(user, input)];
+        return vec![doc.input(input)];
     }
     if let Ok(k) = event.clone().try_cast::<InputEventKey>() {
         let mods = Modifiers::new(
@@ -74,11 +78,11 @@ pub fn forward(doc: &mut Document, event: &Gd<InputEvent>, scale: f32) -> Vec<Re
         } else {
             KeyEvent::up(&key, code)
         };
-        let mut out = vec![doc.input(user, Input::Key(event.with_mods(mods).repeated(k.is_echo())))];
+        let mut out = vec![doc.input(Input::Key(event.with_mods(mods).repeated(k.is_echo())))];
         // The text a key types follows it, unless Ctrl or Command made it a shortcut.
         if let Some(c) = typed.filter(|_| k.is_pressed() && !mods.ctrl && !mods.meta) {
             let mut buf = [0u8; 4];
-            out.push(doc.input(user, Input::Text(c.encode_utf8(&mut buf))));
+            out.push(doc.input(Input::Text(c.encode_utf8(&mut buf))));
         }
         return out;
     }
