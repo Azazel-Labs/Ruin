@@ -354,7 +354,7 @@ pub(crate) fn patch_with(
             _ => return None,
         }
         // A filter that came or went is a pass more or less: a rebuild. One that changed is rewritten.
-        match (bc.filter(), b.box_filter(style)) {
+        match (bc.filter(), b.box_filter(node, style)) {
             (None, None) => {}
             (Some(at), Some(f)) => {
                 if list.cmds.get(at) != Some(&f) {
@@ -381,11 +381,12 @@ pub(crate) fn patch_with(
         }
         let inner = b.local(&layout.boxes[i]);
         let at = b.cmds.len();
-        if b.box_decor(&inner, style) {
+        let (seamed, radius_len) = b.box_decor(&inner, style);
+        if seamed {
             index.seamed.push(node);
         }
         let bc = &index.boxes[i];
-        if b.cmds.len() - at != bc.decor.len() {
+        if b.cmds.len() - at != bc.decor.len() || radius_len != bc.radius_len as usize {
             return None;
         }
         edits.push(Edit::new(bc.decor.range(), at));
@@ -492,10 +493,18 @@ pub(crate) fn patch_with(
         if let Some(k) = index.keys.get_mut(t as usize) {
             *k = NO_KEY;
         }
-        // What it draws from now, in place, unless it has more or fewer runs than it had.
+        // What it draws from now. Fragment bindings must stay available even when the runs change.
         let runs = index.run_ranges.get(t as usize).cloned().unwrap_or(STALE_RUNS);
         if runs != STALE_RUNS && runs.len() == b.text_runs.len() {
             index.text_runs[runs.start as usize..runs.end as usize].copy_from_slice(&b.text_runs);
+        } else if b
+            .text_runs
+            .iter()
+            .any(|r| matches!(r, TextRun::Fragment { .. } | TextRun::TextShadow { .. }))
+        {
+            // Fragment metadata is needed to bind inline animations. Rebuild when its storage changes,
+            // rather than discarding it or accumulating unreachable runs on repeated restyles.
+            return None;
         } else if let Some(r) = index.run_ranges.get_mut(t as usize) {
             *r = STALE_RUNS;
         }
@@ -512,6 +521,7 @@ pub(crate) fn patch_with(
                 color,
                 skew,
                 blur,
+                mask,
                 origin,
                 glyphs: run,
             } = b.cmds[from + k]
@@ -524,12 +534,13 @@ pub(crate) fn patch_with(
                         color: c,
                         skew: sk,
                         blur: bl,
+                        mask: m,
                         origin: o,
                         glyphs,
                     } => {
-                        let now = (font, size, color, skew, blur, origin);
-                        if (*f, *s, *c, *sk, *bl, *o) != now || list.glyphs[glyphs.range()] != *new {
-                            (*f, *s, *c, *sk, *bl, *o) = now;
+                        let now = (font, size, color, skew, blur, mask, origin);
+                        if (*f, *s, *c, *sk, *bl, *m, *o) != now || list.glyphs[glyphs.range()] != *new {
+                            (*f, *s, *c, *sk, *bl, *m, *o) = now;
                             if glyphs.len() == new.len() {
                                 list.glyphs[glyphs.range()].copy_from_slice(new);
                             } else {
@@ -546,6 +557,7 @@ pub(crate) fn patch_with(
                             color,
                             skew,
                             blur,
+                            mask,
                             origin,
                             glyphs: append_run(&mut list.glyphs, new),
                         };

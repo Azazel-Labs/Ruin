@@ -49,6 +49,111 @@ const VIEWPORT: Viewport = Viewport {
 };
 
 #[test]
+fn nested_filters_can_bring_offscreen_content_into_the_viewport() {
+    let Some(mut gpu) = gpu() else { return };
+    let html = r#"<style>
+        body { margin:0; background:white }
+        #outer { position:absolute; left:-40px; top:10px; width:10px; height:20px;
+            filter:drop-shadow(20px 0px 0px black) }
+        #inner { width:10px; height:20px; background:black;
+            filter:drop-shadow(25px 0px 0px black); animation:shadow 1s linear infinite alternate }
+        @keyframes shadow { from {filter:drop-shadow(25px 0px 0px black)} to {filter:drop-shadow(35px 0px 1px black)} }
+        #small { position:absolute; left:-4px; top:45px; width:4px; height:30px; background:black;
+            transform:scale(0.3); transform-origin:0 0; filter:blur(4px) }
+    </style><div id="outer"><div id="inner"></div></div><div id="small"></div>"#;
+    let vp = Viewport {
+        width: 60.0,
+        height: 60.0,
+        auto_height: false,
+    };
+    let mut doc = Document::from_html("offscreen-filter.html", html);
+    for time in [0.0, 0.5, 1.0] {
+        doc.set_time(time);
+        for scale in [1.0, 1.5] {
+            compare(&format!("offscreen-filter-{time}"), &mut doc, &mut gpu, vp, scale);
+        }
+    }
+}
+
+#[test]
+fn animated_filters_retain_passes_and_match_the_cpu() {
+    let Some(mut gpu) = gpu() else { return };
+    let html = r##"<html><head><style>
+        body { margin:0; background:white }
+        .box { width:44px; height:24px; margin:15px; background:#e64; border-radius:6px }
+        #p { transition:filter 1s linear }
+        #p.on { filter:blur(2px) hue-rotate(180deg) brightness(0.6) drop-shadow(6px -4px 3px #0088) }
+        #key { animation:filters 2s linear infinite alternate }
+        @keyframes filters {
+            from { filter:drop-shadow(-5px 2px 2px #0008) blur(1px) }
+            50% { filter:drop-shadow(5px -2px 0px #f008) blur(3px) drop-shadow(2px 1px 1px #00f8) }
+            to { filter:hue-rotate(120deg) brightness(0.5) }
+        }
+        #outer { width:75px; height:60px; overflow:hidden; border-radius:8px; opacity:0.7; filter:blur(1px) }
+        #inner { animation:blur 1s linear infinite alternate; transform:rotate(8deg); background:#39e }
+        @keyframes blur { from { filter:none } to { filter:blur(4px) saturate(0.3) } }
+        #pair { position:absolute; left:88px; top:20px; width:22px; height:30px; background:#4a5;
+            animation:pair 1s linear infinite alternate }
+        @keyframes pair { from { filter:blur(0px) blur(4px) } to { filter:blur(4px) blur(0px) } }
+        #edge { position:absolute; left:-55px; top:155px; width:20px; height:15px; background:#222;
+            animation:edge 1s cubic-bezier(0.2, 2, 0.8, 2) infinite alternate }
+        @keyframes edge { from {filter:drop-shadow(0px 0px 0px #222)} to {filter:drop-shadow(40px 0px 3px #222)} }
+    </style></head><body><div id="p" class="box"></div><div id="key" class="box"></div>
+        <div id="outer"><div id="inner" class="box"></div></div><div id="pair"></div><div id="edge"></div></body></html>"##;
+    let vp = Viewport {
+        width: 140.0,
+        height: 180.0,
+        auto_height: false,
+    };
+    let mut doc = Document::from_html("filter-animation.html", html);
+    doc.update(vp);
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let p = doc.element_by_id("p").unwrap();
+    let scale = 1.5;
+    let list = doc.current().unwrap().display_list.scaled(scale);
+    gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+    let mut clock_frames = 0;
+    for (time, change) in [
+        (0.0, Some(true)),
+        (0.25, None),
+        (0.5, None),
+        (0.75, None),
+        (0.8, Some(false)),
+        (0.9, None),
+        (1.25, None),
+        (1.75, None),
+        (2.25, None),
+    ] {
+        doc.set_time(time);
+        if let Some(on) = change {
+            doc.set_class(p, "on", on);
+        }
+        let damage = doc.update(vp);
+        let frame = doc.current().unwrap().clone();
+        let list = frame.display_list.scaled(scale);
+        match damage {
+            Damage::None => {
+                gpu.renderer.set_time(time);
+                clock_frames += 1;
+            }
+            Damage::Paint(ranges) => {
+                gpu.renderer
+                    .patch(&gpu.device, &gpu.queue, &list, &ranges, doc.engine_mut());
+            }
+            _ => gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut()),
+        }
+        let image = gpu.renderer.capture(&gpu.device, &gpu.queue, (210, 270));
+        check(
+            &format!("filter-animation-{time}"),
+            &doc.render(&frame, scale),
+            &image,
+            scale,
+        );
+    }
+    assert!(clock_frames >= 5);
+}
+
+#[test]
 fn filters_match_the_cpu_reference() {
     let Some(mut gpu) = gpu() else { return };
     let mut doc = Document::from_html("filters.html", FILTERS);

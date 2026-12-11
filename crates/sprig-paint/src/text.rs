@@ -46,7 +46,7 @@ pub(crate) fn moved_text_in_place(
     let mut drawn = 0;
     for r in runs {
         match *r {
-            TextRun::Cut => return false,
+            TextRun::Cut | TextRun::Fragment { .. } | TextRun::TextShadow { .. } => return false,
             TextRun::Span(_) => {}
             TextRun::Glyphs { drawn: was, style, .. } => {
                 let now = text
@@ -214,7 +214,7 @@ pub(crate) fn recolor_runs(
     let mut at = cmds.start;
     for &run in runs {
         match run {
-            TextRun::Cut => {
+            TextRun::Cut | TextRun::Fragment { .. } | TextRun::TextShadow { .. } => {
                 out.truncate(mark);
                 return false;
             }
@@ -468,6 +468,7 @@ impl<'a> Builder<'a> {
     }
 
     pub(crate) fn text_cmds(&mut self, i: usize, t: &TextLayout) {
+        let first_cmd = self.cmds.len();
         let (ox, oy) = self.text_at(t);
         let p = &t.paragraph;
 
@@ -480,14 +481,31 @@ impl<'a> Builder<'a> {
             let Some(style) = self.styles.get(span.node) else {
                 continue;
             };
-            if !span_decorated(style) {
+            if style.visibility != Visibility::Visible || (!span_decorated(style) && !self.media.animates(span.node)) {
                 continue;
             }
             let ctx = self.ctx(style);
             let edges = self.span_edges(p, span, style, &ctx);
             for line in &p.lines {
                 if let Some((shape, border)) = span_fragment(t, (ox, oy), line, span, style, &ctx, &edges) {
-                    self.decorate(span.node, style, &ctx, shape, shape.inset(border), border);
+                    let start = (self.cmds.len() - first_cmd) as u32;
+                    let radius_end = self.decorate(span.node, style, &ctx, shape, shape.inset(border), border);
+                    let starts = line.range.contains(&span.range.start);
+                    let ends = span.range.end > 0 && line.range.contains(&(span.range.end - 1));
+                    let (left, right) = if style.direction == sprig_style::computed::TextDirection::Rtl {
+                        (ends, starts)
+                    } else {
+                        (starts, ends)
+                    };
+                    if self.media.track(span.node, Animatable::BorderRadius).is_some() {
+                        self.text_runs.push(TextRun::Fragment {
+                            node: span.node,
+                            start,
+                            end: (radius_end - first_cmd) as u32,
+                            rect: shape.rect,
+                            mask: (u8::from(left) * 9) | (u8::from(right) * 6),
+                        });
+                    }
                 }
             }
         }
@@ -523,7 +541,7 @@ impl<'a> Builder<'a> {
         let mut line = 0;
         let mut shift = p.lines.first().map_or(0.0, |l| t.shift(l));
         self.cut_lines(t);
-        self.text_shadows(t);
+        self.text_shadows(t, first_cmd);
         let cuts = std::mem::take(&mut self.cuts);
         if !cuts.is_empty() {
             self.text_runs.push(TextRun::Cut);
@@ -616,85 +634,6 @@ impl<'a> Builder<'a> {
                 }
             }
         }
-    }
-
-    /// The shadows of text `t`, under all of it: each glyph run's shadows, the last first since the first is on
-    /// top, drawn even where the text's color is transparent.
-    pub(crate) fn text_shadows(&mut self, t: &TextLayout) {
-        let p = &t.paragraph;
-        let (ox, oy) = self.text_at(t);
-        let styles = self.styles;
-        let style_of = |s: u32| {
-            let run = t.content.run_styles.get(s as usize)?;
-            styles
-                .get(run.node)
-                .filter(|st| st.visibility == Visibility::Visible && !st.text_shadow.is_empty())
-        };
-        if !t
-            .content
-            .run_styles
-            .iter()
-            .enumerate()
-            .any(|(s, _)| style_of(s as u32).is_some())
-        {
-            return;
-        }
-        let cuts = std::mem::take(&mut self.cuts);
-        let mut line = 0;
-        let mut shift = p.lines.first().map_or(0.0, |l| t.shift(l));
-        for (i, j) in glyph_runs(p) {
-            let first = p.glyphs[i];
-            let Some(style) = style_of(first.style) else {
-                continue;
-            };
-            let skew = if t.content.run_styles[first.style as usize].synthetic_italic {
-                ITALIC_SKEW
-            } else {
-                0.0
-            };
-            let ctx = self.ctx(style);
-            let from = (line, shift);
-            for s in style.text_shadow.iter().rev() {
-                let color = s.color.resolve(style.color);
-                if color.is_transparent() {
-                    continue;
-                }
-                (line, shift) = from;
-                let positions = p.glyphs[i..j].iter().enumerate().filter_map(|(k, g)| {
-                    while line + 1 < p.lines.len() && i + k >= p.lines[line].glyphs.end {
-                        line += 1;
-                        shift = t.shift(&p.lines[line]);
-                    }
-                    (!Cut::hides(&cuts, line, i + k)).then_some(GlyphPos {
-                        glyph: g.glyph,
-                        x: g.x + shift,
-                        y: g.y,
-                    })
-                });
-                let origin = [ox + px(s.x, &ctx), oy + px(s.y, &ctx)];
-                let blur = px(s.blur, &ctx).max(0.0) / 2.0;
-                self.push_glyphs(first.font, first.size, color, [skew, blur], origin, positions);
-            }
-        }
-        for c in &cuts {
-            let Some(style) = style_of(c.style) else {
-                continue;
-            };
-            let ctx = self.ctx(style);
-            let skew = self.skew(t, c.style);
-            let Some(&sprig_text::Glyph { font, size, .. }) = c.ellipsis.glyphs.first() else {
-                continue;
-            };
-            for s in style.text_shadow.iter().rev() {
-                let color = s.color.resolve(style.color);
-                if !color.is_transparent() {
-                    let origin = [ox + px(s.x, &ctx), oy + px(s.y, &ctx)];
-                    let blur = px(s.blur, &ctx).max(0.0) / 2.0;
-                    self.push_glyphs(font, size, color, [skew, blur], origin, c.glyphs());
-                }
-            }
-        }
-        self.cuts = cuts;
     }
 
     /// The shear of text `t`'s glyph runs in run style `style`: synthetic italics lean.
@@ -957,7 +896,7 @@ impl<'a> Builder<'a> {
                 .any(|r| styles.get(r.node).is_some_and(adorned))
             && !cut
             && old.iter().all(|r| match *r {
-                TextRun::Cut => false,
+                TextRun::Cut | TextRun::Fragment { .. } | TextRun::TextShadow { .. } => false,
                 TextRun::Span(_) => true,
                 TextRun::Glyphs { drawn: was, style, .. } => {
                     let now = t
@@ -1110,6 +1049,7 @@ impl<'a> Builder<'a> {
             color,
             skew,
             blur,
+            mask: false,
             origin,
             glyphs,
         });

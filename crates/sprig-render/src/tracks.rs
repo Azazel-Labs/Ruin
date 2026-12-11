@@ -2,11 +2,31 @@
 
 use super::*;
 
+fn has_bindings(list: &DisplayList) -> bool {
+    list.animated.windows(2).any(|w| w[0].0 == w[1].0)
+        || list.tracks.iter().any(|t| matches!(t.to, AnimatedValue::Radii(_)))
+}
+
+pub(crate) fn track_bytes(list: &DisplayList) -> usize {
+    if list.tracks.is_empty() {
+        return 0;
+    }
+    let stops: usize = list
+        .tracks
+        .iter()
+        .filter_map(|t| t.animation.as_ref())
+        .map(|a| a.stops.len())
+        .sum();
+    let bindings = if has_bindings(list) { list.animated.len() } else { 0 };
+    (1 + list.tracks.len() + bindings + stops) * size_of::<TrackRecord>()
+}
+
 impl RenderCore {
     /// Makes the records of `list`'s transitions, counting from its time, and returns their size in bytes: none
     /// without transitions, which nothing then reads.
     pub(crate) fn make_track_records(&mut self, list: &DisplayList) -> usize {
         self.cpu_tracks.clone_from(&list.tracks);
+        self.track_bindings.clone_from(&list.animated);
         self.track_base = list.time;
         self.track_time = list.time;
         self.track_records.clear();
@@ -15,12 +35,29 @@ impl RenderCore {
         }
         let base = list.time;
         self.track_records.push(TrackRecord::default());
-        // An animation's stops follow every track's record.
-        let first = 1 + list.tracks.len() as u32;
+        // Commands with several tracks use linked bindings; the common one-track case stays direct.
+        let bindings = has_bindings(list);
+        let first_binding = 1 + list.tracks.len() as u32;
+        let first = first_binding + if bindings { list.animated.len() as u32 } else { 0 };
         let mut stops = std::mem::take(&mut self.track_stops);
         stops.clear();
         self.track_records
             .extend(list.tracks.iter().map(|t| TrackRecord::of(t, base, first, &mut stops)));
+        if bindings {
+            self.track_records
+                .extend(list.animated.iter().enumerate().map(|(i, &(c, t))| {
+                    let next = if list.animated.get(i + 1).is_some_and(|a| a.0 == c) {
+                        first_binding + i as u32 + 1
+                    } else {
+                        0
+                    };
+                    TrackRecord {
+                        head: [TRACK_BINDING, t + 1, next, 0],
+                        from: list.tracks[t as usize].pivot.map(f32::to_bits),
+                        ..TrackRecord::default()
+                    }
+                }));
+        }
         self.track_records.extend_from_slice(&stops);
         self.track_stops = stops;
         size_of_val(self.track_records.as_slice())
@@ -46,7 +83,9 @@ impl RenderCore {
         self.effects_time = seconds;
         let had = self.fx.len();
         self.fx.clear();
-        for h in &mut self.hosts {
+        for k in 0..self.hosts.len() {
+            let radii = self.host_radii(&self.hosts[k]);
+            let h = &mut self.hosts[k];
             let Some(e) = &mut h.effect else {
                 continue;
             };
@@ -55,7 +94,7 @@ impl RenderCore {
             let s = if e.scale > 0.0 { e.scale } else { 1.0 };
             let mut r = h.shape.rect;
             (r.x, r.y, r.w, r.h) = (r.x / s, r.y / s, r.w / s, r.h / s);
-            let shape = RRect::new(r, h.shape.radii.map(|v| v / s));
+            let shape = RRect::new(r, radii.map(|v| v / s));
             e.call.paint(&mut self.fx, shape, seconds);
             let alpha = self
                 .records
@@ -129,6 +168,7 @@ impl RenderCore {
             return;
         }
         self.track_time = seconds;
+        self.animate_filters(seconds);
         if !self.motions.is_empty() {
             self.move_transforms(seconds);
         }

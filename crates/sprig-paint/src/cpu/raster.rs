@@ -220,14 +220,19 @@ impl Raster {
 
     /// Writes the drawing's pixels in `region` into `image`, which is the page's size, straight.
     pub(crate) fn store(&self, image: &mut Image, region: Region) {
+        self.store_offset(image, region, 0);
+    }
+
+    /// Stores a viewport from a capture padded on each side for filter input.
+    pub(crate) fn store_offset(&self, image: &mut Image, region: Region, margin: usize) {
         let px = &self.layers[0].px;
         for y in region.y0..region.y1 {
-            let row = y * self.w;
+            let row = (y + margin) * self.w + margin;
             for x in region.x0..region.x1 {
                 let p = px[row + x];
                 let a = p[3].clamp(0.0, 1.0);
                 let un = |c: f32| if a > 0.0 { (c / a).clamp(0.0, 1.0) } else { 0.0 };
-                let i = (row + x) * 4;
+                let i = (y * image.width as usize + x) * 4;
                 image.pixels[i..i + 4].copy_from_slice(&[to8(un(p[0])), to8(un(p[1])), to8(un(p[2])), to8(a)]);
             }
         }
@@ -280,6 +285,7 @@ impl Raster {
             }
         }
         match cmd {
+            Cmd::AnimatedShadow(shadow) => self.cmd(&shadow.draw(shadow.value), glyphs, engine),
             Cmd::Fill { shape, paint } => self.fill(shape, paint),
             Cmd::Border {
                 outer,
@@ -287,6 +293,7 @@ impl Raster {
                 colors,
                 dash,
             } => self.border(outer, *widths, colors.map(Rgba8::color), *dash),
+            Cmd::SeamUnderlay(seam) => self.shadow(&seam.shape(), seam.color, 0.0, &seam.hole),
             Cmd::Shadow {
                 shape,
                 color,
@@ -305,6 +312,7 @@ impl Raster {
                 color,
                 skew,
                 blur,
+                mask,
                 origin,
                 glyphs: run,
             } => self.glyph_run(
@@ -313,6 +321,7 @@ impl Raster {
                 *size,
                 *color,
                 [*skew, *blur],
+                *mask,
                 *origin,
                 &glyphs[run.range()],
             ),
@@ -661,16 +670,21 @@ impl Raster {
             return;
         }
         let r = shape.rect;
-        let Some(reg) = self.region([r.x, r.y, r.right(), r.bottom()]) else {
+        let bounds = tile.bounds(r);
+        let Some(reg) = self.region([bounds.x, bounds.y, bounds.right(), bounds.bottom()]) else {
             return;
         };
         let xf = self.xf();
         let s = image_sampling(image, region, tile, xf.scale, smooth);
         let rgba = image.rgba(s.level);
         let tint = tint_factors(tint);
+        let cut = tile.cut(r).map(|r| RRect::new(r, [0.0; 4]));
         for y in reg.y0..reg.y1 {
             for x in reg.x0..reg.x1 {
-                let cov = joined_coverage(shape, joins, &xf, x, y);
+                let mut cov = joined_coverage(shape, joins, &xf, x, y);
+                if let Some(cut) = &cut {
+                    cov *= coverage(cut, &xf, x, y);
+                }
                 if cov <= 0.0 {
                     continue;
                 }
@@ -790,11 +804,12 @@ impl Raster {
         size: f32,
         color: Color,
         [skew, blur]: [f32; 2],
+        mask: bool,
         origin: [f32; 2],
         glyphs: &[GlyphPos],
     ) {
         let c = premul(color);
-        if draws_from_fields(size, self.xf().scale, blur) {
+        if !mask && draws_from_fields(size, self.xf().scale, blur) {
             self.field_run(engine, font, size, c, skew, origin, glyphs);
             return;
         }

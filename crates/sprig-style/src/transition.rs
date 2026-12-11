@@ -9,7 +9,11 @@ use std::sync::Arc;
 use sprig_dom::NodeId;
 
 use crate::computed::ComputedStyle;
-use crate::values::{Color, LengthCtx, TransformFn};
+use crate::values::{Color, Length, LengthCtx, TransformFn};
+
+pub mod filter;
+pub mod radius;
+pub mod shadow;
 
 /// A property Sprig animates without going back through style, layout or paint.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -22,15 +26,24 @@ pub enum Animatable {
     Opacity,
     /// `transform`, its functions mixed one by one where the two lists match, as matrices where they don't.
     Transform,
+    /// The four circular corner radii, before overlap reduction.
+    BorderRadius,
+    BoxShadow,
+    TextShadow,
+    Filter,
 }
 
 impl Animatable {
-    pub const ALL: [Animatable; 5] = [
+    pub const ALL: [Animatable; 9] = [
         Animatable::Color,
         Animatable::BackgroundColor,
         Animatable::BorderColor,
         Animatable::Opacity,
         Animatable::Transform,
+        Animatable::BorderRadius,
+        Animatable::BoxShadow,
+        Animatable::TextShadow,
+        Animatable::Filter,
     ];
 
     /// The property a declaration sets, if Sprig animates it (a keyframe can set it).
@@ -42,6 +55,10 @@ impl Animatable {
             Decl::BorderColor(..) => Some(Animatable::BorderColor),
             Decl::Opacity(_) => Some(Animatable::Opacity),
             Decl::Transform(_) => Some(Animatable::Transform),
+            Decl::BorderRadius(..) => Some(Animatable::BorderRadius),
+            Decl::BoxShadow(_) => Some(Animatable::BoxShadow),
+            Decl::TextShadow(_) => Some(Animatable::TextShadow),
+            Decl::Filter(_) => Some(Animatable::Filter),
             Decl::Pending { name, .. } | Decl::Wide(name, _) => Animatable::from_name(name),
             _ => None,
         }
@@ -59,6 +76,14 @@ impl Animatable {
             | "border-left-color" => Animatable::BorderColor,
             "opacity" => Animatable::Opacity,
             "transform" => Animatable::Transform,
+            "box-shadow" => Animatable::BoxShadow,
+            "text-shadow" => Animatable::TextShadow,
+            "filter" => Animatable::Filter,
+            "border-radius"
+            | "border-top-left-radius"
+            | "border-top-right-radius"
+            | "border-bottom-right-radius"
+            | "border-bottom-left-radius" => Animatable::BorderRadius,
             _ => return None,
         })
     }
@@ -70,6 +95,10 @@ impl Animatable {
             Animatable::BorderColor => "border-color",
             Animatable::Opacity => "opacity",
             Animatable::Transform => "transform",
+            Animatable::BorderRadius => "border-radius",
+            Animatable::BoxShadow => "box-shadow",
+            Animatable::TextShadow => "text-shadow",
+            Animatable::Filter => "filter",
         }
     }
 }
@@ -241,20 +270,42 @@ impl Transitions {
 }
 
 /// An animatable property's value, as a transition animates it.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum AnimatedValue {
     /// A color; a border's per side (top, right, bottom, left), anything else's in all four.
     Colors([Color; 4]),
     Opacity(f32),
     /// A transform, about the origin (a track's [`Track::pivot`] moves it to the element's `transform-origin`).
     Transform(TransformValue),
+    /// Corner lengths in CSS pixels; overlap reduction follows interpolation.
+    Radii([f32; 4]),
+    /// Box-relative corner expressions; paint lowers these for each fragment before rendering.
+    RadiusLengths(Arc<radius::RadiusValue>),
+    Filters(Arc<[filter::FilterValue]>),
+    FilterData(filter::FilterData),
+    /// A shadow list, with lengths resolved and currentColor frozen at the style change.
+    Shadows(Arc<[shadow::ShadowValue]>),
+    /// A shadow list entry lowered for one draw, retaining absence and segment interpolation mode.
+    ShadowItem(shadow::Item),
 }
 
 impl AnimatedValue {
+    /// The same value in device pixels. Dimensionless values and colors stay the same.
+    pub fn scaled(&self, scale: f32) -> Self {
+        match *self {
+            Self::Transform(t) => Self::Transform(t.scaled(scale)),
+            Self::Radii(r) => Self::Radii(r.map(|v| v * scale)),
+            Self::Shadows(ref shadows) => Self::Shadows(shadow::scaled(shadows, scale)),
+            Self::ShadowItem(item) => Self::ShadowItem(item.scaled(scale)),
+            Self::Filters(ref values) => Self::Filters(filter::scaled(values, scale)),
+            Self::FilterData(v) => Self::FilterData(v.scaled(scale)),
+            _ => self.clone(),
+        }
+    }
     /// The value `e` of the way from `self` to `to` (`e` may pass 0 or 1, as an overshooting curve does). Colors
     /// mix premultiplied, as CSS mixes them, and as paint.wgsl's `track_color` does. Values of different kinds
     /// don't mix: `to` is taken.
-    pub fn mix(self, to: AnimatedValue, e: f32) -> AnimatedValue {
+    pub fn mix(&self, to: &AnimatedValue, e: f32) -> AnimatedValue {
         match (self, to) {
             (AnimatedValue::Colors(a), AnimatedValue::Colors(b)) => {
                 AnimatedValue::Colors(std::array::from_fn(|k| mix_color(a[k], b[k], e)))
@@ -262,8 +313,26 @@ impl AnimatedValue {
             (AnimatedValue::Opacity(a), AnimatedValue::Opacity(b)) => {
                 AnimatedValue::Opacity((a + (b - a) * e).clamp(0.0, 1.0))
             }
-            (AnimatedValue::Transform(a), AnimatedValue::Transform(b)) => AnimatedValue::Transform(a.mix(b, e)),
-            _ => to,
+            (AnimatedValue::Transform(a), AnimatedValue::Transform(b)) => AnimatedValue::Transform(a.mix(*b, e)),
+            (AnimatedValue::Radii(a), AnimatedValue::Radii(b)) => {
+                AnimatedValue::Radii(std::array::from_fn(|k| (a[k] + (b[k] - a[k]) * e).max(0.0)))
+            }
+            (AnimatedValue::RadiusLengths(a), AnimatedValue::RadiusLengths(b)) => {
+                AnimatedValue::RadiusLengths(radius::RadiusValue::mix(a, b, e))
+            }
+            (AnimatedValue::Radii(a), AnimatedValue::RadiusLengths(b)) => {
+                let a = Arc::new(radius::RadiusValue::Pixels(*a));
+                AnimatedValue::RadiusLengths(radius::RadiusValue::mix(&a, b, e))
+            }
+            (AnimatedValue::RadiusLengths(a), AnimatedValue::Radii(b)) => {
+                let b = Arc::new(radius::RadiusValue::Pixels(*b));
+                AnimatedValue::RadiusLengths(radius::RadiusValue::mix(a, &b, e))
+            }
+            (AnimatedValue::Shadows(a), AnimatedValue::Shadows(b)) => AnimatedValue::Shadows(shadow::mix(a, b, e)),
+            (AnimatedValue::ShadowItem(a), AnimatedValue::ShadowItem(b)) => AnimatedValue::ShadowItem(a.mix(*b, e)),
+            (AnimatedValue::Filters(a), AnimatedValue::Filters(b)) => AnimatedValue::Filters(filter::mix(a, b, e)),
+            (AnimatedValue::FilterData(a), AnimatedValue::FilterData(b)) => AnimatedValue::FilterData(a.mix(*b, e)),
+            _ => to.clone(),
         }
     }
 }
@@ -303,6 +372,8 @@ pub struct Track {
     /// lands on `(x, y)` (they differ by a translate the host added before the transform). It's in the
     /// coordinates its command is drawn in, so paint sets it in a display list's copy; zeros elsewhere.
     pub pivot: [f32; 4],
+    /// Corner bits retained after overlap reduction: TL, TR, BR, BL. Normally all four (15).
+    pub radii_mask: u8,
     /// Device pixels per CSS pixel its keyframes' moves are drawn at: 1 until [`Track::scaled`] (`from` and `to`
     /// are scaled themselves; the keyframes are shared, and scaled as they're read).
     pub scale: f32,
@@ -330,13 +401,10 @@ impl Track {
     pub fn at(&self, time: f64) -> AnimatedValue {
         match &self.animation {
             Some(a) => match a.progress(a.held.map_or(time - self.start, f64::from), self.duration) {
-                Some(p) => match a.value_at(p) {
-                    AnimatedValue::Transform(t) if self.scale != 1.0 => AnimatedValue::Transform(t.scaled(self.scale)),
-                    v => v,
-                },
-                None => self.to,
+                Some(p) => a.value_at(p).scaled(self.scale),
+                None => self.to.clone(),
             },
-            None => self.from.mix(self.to, self.progress(time)),
+            None => self.from.mix(&self.to, self.progress(time)),
         }
     }
 
@@ -367,13 +435,9 @@ impl Track {
     /// The same track at `s` device pixels per CSS pixel: a transform's moves and pivot scaled (what a scaled
     /// display list draws).
     pub fn scaled(&self, s: f32) -> Track {
-        let value = |v: AnimatedValue| match v {
-            AnimatedValue::Transform(t) => AnimatedValue::Transform(t.scaled(s)),
-            v => v,
-        };
         Track {
-            from: value(self.from),
-            to: value(self.to),
+            from: self.from.scaled(s),
+            to: self.to.scaled(s),
             pivot: self.pivot.map(|v| v * s),
             scale: self.scale * s,
             ..self.clone()
@@ -741,6 +805,10 @@ pub struct AnimatedValues {
     pub opacity: f32,
     /// As written: its lengths are resolved against the element's box ([`Ops::of`]).
     pub transform: Arc<[TransformFn]>,
+    pub border_radius: [Length; 4],
+    pub box_shadow: Arc<[crate::values::Shadow]>,
+    pub text_shadow: Arc<[crate::values::Shadow]>,
+    pub filter: Arc<[crate::values::FilterFn]>,
     /// The custom properties, as written: those that are a registered effect's parameters transition too.
     pub custom: Arc<[(Arc<str>, Arc<str>)]>,
 }
@@ -754,6 +822,10 @@ impl AnimatedValues {
             border_color: style.border_color.map(|c| c.resolve(style.color)),
             opacity: style.opacity,
             transform: style.transform.clone(),
+            border_radius: style.border_radius,
+            box_shadow: style.box_shadow.clone(),
+            text_shadow: style.text_shadow.clone(),
+            filter: style.filter.clone(),
             custom: style.custom.clone(),
         }
     }
@@ -766,8 +838,44 @@ impl AnimatedValues {
             Animatable::BackgroundColor => AnimatedValue::Colors([self.background_color; 4]),
             Animatable::BorderColor => AnimatedValue::Colors(self.border_color),
             Animatable::Opacity => AnimatedValue::Opacity(self.opacity),
-            Animatable::Transform => return None,
+            Animatable::Transform
+            | Animatable::BorderRadius
+            | Animatable::BoxShadow
+            | Animatable::TextShadow
+            | Animatable::Filter => {
+                return None;
+            }
         })
+    }
+
+    /// A property's computed value. Corner percentages remain unresolved until paint knows each fragment;
+    /// other lengths resolve here. Transforms are paired separately against `size`.
+    pub fn resolved(&self, p: Animatable, _size: (f32, f32), ctx: &LengthCtx) -> Option<AnimatedValue> {
+        if p == Animatable::BorderRadius {
+            if !self.border_radius.iter().any(|l| l.has_percent()) {
+                return Some(AnimatedValue::Radii(
+                    self.border_radius.map(|v| v.resolve(0.0, ctx).max(0.0)),
+                ));
+            }
+            Some(AnimatedValue::RadiusLengths(Arc::new(radius::RadiusValue::Lengths {
+                lengths: self.border_radius,
+                context: *ctx,
+            })))
+        } else if p == Animatable::Filter {
+            Some(AnimatedValue::Filters(filter::resolve(&self.filter, self.color, ctx)))
+        } else if matches!(p, Animatable::BoxShadow | Animatable::TextShadow) {
+            Some(AnimatedValue::Shadows(shadow::resolve(
+                if p == Animatable::TextShadow {
+                    &self.text_shadow
+                } else {
+                    &self.box_shadow
+                },
+                self.color,
+                ctx,
+            )))
+        } else {
+            self.get(p)
+        }
     }
 }
 
@@ -825,7 +933,7 @@ mod tests {
         assert_eq!((half.r, half.g, half.a), (1.0, 0.0, 0.5));
         let mid = mix_color(red, Color::rgba(0.0, 0.0, 1.0, 1.0), 0.25);
         assert_eq!((mid.r, mid.b, mid.a), (0.75, 0.25, 1.0));
-        let a = AnimatedValue::Opacity(0.2).mix(AnimatedValue::Opacity(1.0), 0.5);
+        let a = AnimatedValue::Opacity(0.2).mix(&AnimatedValue::Opacity(1.0), 0.5);
         assert_eq!(a, AnimatedValue::Opacity(0.6));
     }
 

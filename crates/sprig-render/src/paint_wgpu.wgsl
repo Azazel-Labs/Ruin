@@ -40,7 +40,7 @@ fn sprig_atlas(p: vec2<i32>) -> f32 {
     return textureLoad(atlas, p, 0).r;
 }
 
-fn sprig_image(p: vec2<i32>) -> vec4<f32> {
+fn sprig_image(p: vec2<i32>, source: u32) -> vec4<f32> {
     return textureLoad(images, p, 0);
 }
 

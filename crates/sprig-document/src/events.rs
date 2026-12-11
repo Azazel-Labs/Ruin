@@ -74,8 +74,10 @@ pub enum EventKind {
 /// `animationiteration`, `animationend` and `animationcancel`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AnimationEvent {
-    /// The element it animates.
+    /// The element it animates, or the originating element of an animated pseudo-element.
     pub node: NodeId,
+    /// `::before` or `::after`, or `None` when the element itself animates.
+    pub pseudo: sprig_style::selector::PseudoElement,
     /// Its `@keyframes` rule's name.
     pub name: Arc<str>,
     pub kind: AnimationEventKind,
@@ -151,7 +153,7 @@ impl Document {
         if !on {
             self.events.events.clear();
         }
-        self.animating.report(on, &self.media);
+        self.animating.report(on, &self.media, &self.tree);
     }
 
     /// What input did to the page's elements since the last [`Document::update`], oldest first: this frame's

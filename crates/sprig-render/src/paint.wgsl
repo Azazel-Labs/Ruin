@@ -44,6 +44,7 @@ const FIELD_RANGE: f32 = 8.0;
 // A layer composite's flag: its color goes through the matrix in the cold record tail.y names (lib.rs
 // `LAYER_MATRIX`).
 const LAYER_MATRIX: u32 = 1u;
+const LAYER_TINT: u32 = 2u;
 // An image's flags (lib.rs `IMAGE_NEAREST`, `IMAGE_REPEAT_X`, `IMAGE_REPEAT_Y`).
 const IMAGE_NEAREST: u32 = 1u;
 const IMAGE_REPEAT_X: u32 = 2u;
@@ -53,6 +54,7 @@ const IMAGE_JOIN_TOP: u32 = 8u;
 const IMAGE_JOIN_RIGHT: u32 = 16u;
 const IMAGE_JOIN_BOTTOM: u32 = 32u;
 const IMAGE_JOIN_LEFT: u32 = 64u;
+const IMAGE_CUT: u32 = 128u;
 // How far past a joined side its rectangle is taken to reach (cpu.rs `JOIN_PAST`).
 const JOIN_PAST: f32 = 1024.0;
 const TAU: f32 = 6.2831855;
@@ -83,6 +85,7 @@ struct Clip {
 
 // A clip record's mark of one that fades instead of clipping (lib.rs `FADES`).
 const FADES: u32 = 1u;
+const RADIUS_CLIP: u32 = 2u;
 
 // A transform (cpu.rs `Xf`): x' = m.x x + m.z y + t.x, y' = m.y x + m.w y + t.y; `im` and `it` undo it. t.z is how
 // much it scales distances, t.w is 0 when it only moves things (coverage is then exact) and 1 otherwise. Record 0
@@ -191,7 +194,7 @@ fn local(x: u32, c: vec2<f32>) -> vec2<f32> {
 
 // Transition record k.
 fn track(k: u32) -> Track {
-    let c = sprig_cold(sprig_globals().tracks + k);
+    let c = sprig_cold(sprig_globals().tracks + 2u * k);
     return Track(bitcast<vec4<u32>>(c.radii), c.aux0, c.aux1, c.tail);
 }
 
@@ -206,7 +209,7 @@ fn ease(tr: Track, t0: f32) -> f32 {
     let t = clamp(t0, 0.0, 1.0);
     if (tr.head.x & 0xffu) == 1u {
         let n = f32(max(tr.head.y, 1u));
-        let position = tr.head.x >> 8u;
+        let position = (tr.head.x >> 8u) & 3u;
         var step = floor(t * n);
         if position == 0u || position == 3u {
             step += 1.0;
@@ -253,6 +256,13 @@ fn progress(tr: Track) -> f32 {
 
 // A keyframe animation's flag in a track's head.x (lib.rs `ANIMATION`).
 const ANIMATION: u32 = 0x10000u;
+const RADIUS_TRACK: u32 = 0x20000u;
+const SEAM_UNDERLAY: u32 = 1u;
+const TRACK_BINDING: u32 = 0x40000u;
+const SHADOW_TRACK: u32 = 0x80000u;
+const FILTER_TRACK: u32 = 0x200000u;
+const FILTER_TINT: u32 = 0x400000u;
+const DISCRETE_TRACK: u32 = 0x100000u;
 
 // What track tr draws now: from a to b, e of the way (a transition's ends, or the two stops of a keyframe
 // animation it's between).
@@ -260,6 +270,17 @@ struct Mix {
     a: vec4<u32>,
     b: vec4<u32>,
     e: f32,
+    extra_a: vec4<u32>,
+    extra_b: vec4<u32>,
+}
+
+fn track_extra(k: u32) -> Cold {
+    return sprig_cold(sprig_globals().tracks + 2u * k + 1u);
+}
+
+fn segment_ease(flags: u32, e: f32) -> f32 {
+    if (flags & DISCRETE_TRACK) != 0u { return select(0.0, 1.0, e >= 0.5); }
+    return e;
 }
 
 // Iteration n's progress f of the way through it, in direction d (animation.rs `Animation::directed`).
@@ -303,12 +324,21 @@ fn animation_progress(tr: Track) -> f32 {
 // What track k draws now (transition.rs `Track::at`).
 fn track_mix(k: u32) -> Mix {
     let tr = track(k);
+    var xa = vec4(0u);
+    var xb = vec4(0u);
+    let shadow = (tr.head.x & (SHADOW_TRACK | FILTER_TINT)) != 0u;
     if (tr.head.x & ANIMATION) == 0u {
-        return Mix(tr.a, tr.b, progress(tr));
+        if shadow {
+            let extra = track_extra(k);
+            xa = bitcast<vec4<u32>>(extra.radii);
+            xb = bitcast<vec4<u32>>(extra.aux0);
+        }
+        return Mix(tr.a, tr.b, segment_ease(tr.head.x, progress(tr)), xa, xb);
     }
     let p = animation_progress(tr);
     if p < 0.0 {
-        return Mix(tr.b, tr.b, 0.0);
+        if shadow { xb = bitcast<vec4<u32>>(track_extra(k).aux0); }
+        return Mix(tr.b, tr.b, 0.0, xb, xb);
     }
     // The stops around p (animation.rs `Animation::value_at`): the last at or before it, short of the end.
     let first = bitcast<u32>(tr.ease.z);
@@ -326,7 +356,11 @@ fn track_mix(k: u32) -> Mix {
     if span > 0.0 {
         t = (p - bitcast<f32>(a.head.z)) / span;
     }
-    return Mix(a.a, b.a, ease(a, t));
+    if shadow {
+        xa = bitcast<vec4<u32>>(track_extra(first + at).radii);
+        xb = bitcast<vec4<u32>>(track_extra(first + min(at + 1u, n - 1u)).radii);
+    }
+    return Mix(a.a, b.a, segment_ease(a.head.x, ease(a, t)), xa, xb);
 }
 
 // a to b, e of the way, premultiplied, each channel kept within 0 to 1 (transition.rs `mix_color`).
@@ -337,6 +371,38 @@ fn mix_color(a: u32, b: u32, e: f32) -> u32 {
         return 0u;
     }
     return pack4x8unorm(vec4(min(m.rgb / m.a, vec3(1.0)), m.a));
+}
+
+// The CSS overlap factor for one pair of corners. Zero sums need no reduction.
+fn radius_ratio(sum: f32, side: f32) -> f32 {
+    if sum > side && sum > 0.0 { return side / sum; }
+    return 1.0;
+}
+
+// A square corner stays square when an outset expands a rounded box (paint RRect::outset).
+// Arithmetic keeps this common source valid in HLSL 2018, HLSL 2021 and Slang too.
+fn outset_radii(r: vec4<f32>, spread: f32) -> vec4<f32> {
+    return max(r + spread, vec4(0.0)) * sign(max(r, vec4(0.0)));
+}
+
+// Radius interpolation happens before reducing overlapping corners (paint `used_radii`). The binding's
+// base rectangle is the border box; backgrounds and clips may use an inset of it.
+fn track_radii(k: u32, base: vec4<f32>, rect: vec4<f32>) -> vec4<f32> {
+    let tr = track_mix(k);
+    let a = bitcast<vec4<f32>>(tr.a);
+    let r = max(a + (bitcast<vec4<f32>>(tr.b) - a) * tr.e, vec4(0.0));
+    let sums = vec4(r.x + r.y, r.y + r.z, r.z + r.w, r.w + r.x);
+    let sides = base.zwzw;
+    let ratios = vec4(radius_ratio(sums.x, sides.x), radius_ratio(sums.y, sides.y),
+        radius_ratio(sums.z, sides.z), radius_ratio(sums.w, sides.w));
+    let f = min(min(ratios.x, ratios.y), min(ratios.z, ratios.w));
+    let inset = vec4(rect.y - base.y, base.x + base.z - rect.x - rect.z,
+        base.y + base.w - rect.y - rect.w, rect.x - base.x);
+    let reduced = max(r * f - vec4(max(inset.w, inset.x), max(inset.y, inset.x),
+        max(inset.y, inset.z), max(inset.w, inset.z)), vec4(0.0));
+    let mask = bitcast<vec4<u32>>(track_extra(k).radii).x;
+    let kept = vec4<f32>((vec4(mask) >> vec4(0u, 1u, 2u, 3u)) & vec4(1u));
+    return reduced * sign(r) * kept;
 }
 
 // Item `inst`'s corner `vi` (0 to 3, a triangle strip): where it is in clip space, +y up as in wgpu, Direct3D and
@@ -353,41 +419,91 @@ fn sprig_vertex(vi: u32, inst: Instance) -> Varyings {
     } else {
         rest = sprig_cold(more);
     }
-    var b = vec4(inst.rect.xy, inst.rect.xy + inst.rect.zw);
-    if kind == SHADOW {
-        let pad = 3.0 * bitcast<f32>(rest.tail.x) + 1.0;
-        b += vec4(-pad, -pad, pad, pad);
-    }
-    b = device_bounds(inst.head.z, b);
-    // The pixels the item may touch: its bounds inside its clips, out to whole pixels (cpu.rs `region`).
-    let cb = sprig_clip(inst.head.y).bounds;
-    b = vec4(max(b.xy, cb.xy), min(b.zw, cb.zw));
-    b = vec4(floor(b.xy), ceil(b.zw));
-    b = vec4(b.xy, max(b.zw, b.xy));
-    // One faded out entirely covers nothing.
-    let alpha = fade_of(inst.head.y);
-    if alpha <= 0.0 {
-        b = vec4(b.xy, b.xy);
-    }
-    let corner = vec2(f32(vi & 1u), f32(vi >> 1u));
-    let p = mix(b.xy, b.zw, corner);
-    let g = sprig_globals();
-    let ndc = (p - g.origin) / g.size * 2.0 - 1.0;
     var out: Varyings;
-    out.position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
     out.rect = inst.rect;
     out.radii = rest.radii;
     out.aux0 = rest.aux0;
     out.aux1 = rest.aux1;
     out.head = vec4(inst.color, kind, inst.head.yz);
     out.tail = rest.tail;
-    out.alpha = alpha;
     // A transition sets what it changes, from the time (paint `animated`): a layer's opacity, a border's
     // colors, or the color of anything else.
-    if follows != 0u {
-        let tr = track_mix(follows);
+    var following = follows;
+    loop {
+        if following == 0u { break; }
+        let binding_index = following;
+        let binding = track(binding_index);
+        var k = following;
+        var base = inst.rect;
+        following = 0u;
+        if (binding.head.x & TRACK_BINDING) != 0u {
+            k = binding.head.y;
+            following = binding.head.z;
+            base = bitcast<vec4<f32>>(binding.a);
+        }
+        let tr = track_mix(k);
         let e = tr.e;
-        if kind == LAYER {
+        if (track(k).head.x & RADIUS_TRACK) != 0u {
+            if kind == HOST {
+                out.radii = track_radii(k, base, bitcast<vec4<f32>>(binding.b)) * bitcast<f32>(binding.head.w);
+            } else if kind == SHADOW && (rest.tail.w & SEAM_UNDERLAY) != 0u {
+                // Seam underlay: constrain the grown child's corners to its animated parent.
+                let bound = bitcast<vec4<f32>>(binding.b);
+                let radii = track_radii(k, base, bound);
+                let lo = max(inst.rect.xy - bound.xy, vec2(0.0));
+                let hi = max(bound.xy + bound.zw - inst.rect.xy - inst.rect.zw, vec2(0.0));
+                let dx = vec4(lo.x, hi.x, hi.x, lo.x);
+                let dy = vec4(lo.y, lo.y, hi.y, hi.y);
+                let own = track_extra(binding_index).radii;
+                out.radii = max(max(own, radii - dx - dy - sqrt(2.0 * dx * dy)), vec4(0.0));
+                out.aux1 = bitcast<vec4<u32>>(track_radii(k, base, rest.aux0));
+            } else if kind == SHADOW {
+                let radii = track_radii(k, base, base);
+                let spread = (inst.rect.z - base.z) * 0.5;
+                out.radii = outset_radii(radii, spread);
+                out.aux1 = bitcast<vec4<u32>>(track_radii(k, base, rest.aux0));
+            } else {
+                out.radii = track_radii(k, base, inst.rect);
+                if kind == INSET {
+                    let spread = (rest.aux0.z - inst.rect.z) * 0.5;
+                    out.aux1 = bitcast<vec4<u32>>(outset_radii(out.radii, spread));
+                }
+            }
+        } else if (track(k).head.x & SHADOW_TRACK) != 0u {
+            let a = bitcast<vec4<f32>>(tr.a);
+            let s = a + (bitcast<vec4<f32>>(tr.b) - a) * e;
+            let present_a = (tr.extra_a.y & 1u) != 0u;
+            let present_b = (tr.extra_b.y & 1u) != 0u;
+            let use_b = !present_a || (present_b && e >= 0.5);
+            let flags = select(tr.extra_a.y, tr.extra_b.y, use_b);
+            let inset = (flags & 2u) != 0u;
+            let visible_shadow = (present_a || present_b) && (inset == (kind == INSET));
+            out.head.x = select(0u, mix_color(tr.extra_a.x, tr.extra_b.x, e), visible_shadow);
+            out.tail.x = bitcast<u32>(max(s.z, 0.0) * 0.5);
+            let spread = select(s.w, -s.w, kind == INSET);
+            let r = vec4(out.rect.xy + s.xy - vec2(spread), max(out.rect.zw + vec2(2.0 * spread), vec2(0.0)));
+            let radii = outset_radii(out.radii, spread);
+            if kind == INSET {
+                out.aux0 = r;
+                out.aux1 = bitcast<vec4<u32>>(radii);
+            } else {
+                out.rect = r;
+                out.radii = radii;
+            }
+        } else if (track(k).head.x & FILTER_TRACK) != 0u {
+            let a = bitcast<vec4<f32>>(tr.a);
+            let value = a + (bitcast<vec4<f32>>(tr.b) - a) * e;
+            if kind == BLUR {
+                out.tail.x = bitcast<u32>(max(value.x, 0.0));
+            } else if kind == LAYER {
+                // Rust's round is away from zero on a tie; WGSL round may choose ties-to-even.
+                out.rect = vec4(out.rect.xy + sign(value.yz) * floor(abs(value.yz) + vec2(0.5)), out.rect.zw);
+                if (track(k).head.x & FILTER_TINT) != 0u {
+                    out.head.x = mix_color(tr.extra_a.x, tr.extra_b.x, e);
+                    out.tail.w |= LAYER_TINT;
+                }
+            }
+        } else if kind == LAYER {
             let a = bitcast<f32>(tr.a.x);
             out.tail.x = bitcast<u32>(clamp(a + (bitcast<f32>(tr.b.x) - a) * e, 0.0, 1.0));
         } else if kind == BORDER {
@@ -402,6 +518,25 @@ fn sprig_vertex(vi: u32, inst: Instance) -> Varyings {
             out.head.x = mix_color(tr.a.x, tr.b.x, e);
         }
     }
+    // Geometry tracks must be evaluated before generating the quad, including a shadow's blur reach.
+    var b = vec4(out.rect.xy, out.rect.xy + out.rect.zw);
+    if kind == SHADOW {
+        let pad = 3.0 * bitcast<f32>(out.tail.x) + 1.0;
+        b += vec4(-pad, -pad, pad, pad);
+    }
+    b = device_bounds(inst.head.z, b);
+    let cb = sprig_clip(inst.head.y).bounds;
+    b = vec4(max(b.xy, cb.xy), min(b.zw, cb.zw));
+    b = vec4(floor(b.xy), ceil(b.zw));
+    b = vec4(b.xy, max(b.zw, b.xy));
+    let alpha = fade_of(inst.head.y);
+    if alpha <= 0.0 { b = vec4(b.xy, b.xy); }
+    let corner = vec2(f32(vi & 1u), f32(vi >> 1u));
+    let p = mix(b.xy, b.zw, corner);
+    let g = sprig_globals();
+    let ndc = (p - g.origin) / g.size * 2.0 - 1.0;
+    out.position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
+    out.alpha = alpha;
     return out;
 }
 
@@ -505,6 +640,31 @@ fn joined_coverage(rect: vec4<f32>, radii: vec4<f32>, flags: u32, x: u32, p: vec
     return keep.x * keep.y * keep.z * keep.w * coverage_x(grown, radii, x, p);
 }
 
+fn clip_radii(k: Clip) -> vec4<f32> {
+    if (k.flags & RADIUS_CLIP) != 0u {
+        let binding = track(k.flags >> 16u);
+        return track_radii(binding.head.y, bitcast<vec4<f32>>(binding.a), k.rect);
+    }
+    return k.radii;
+}
+
+// A square canvas fills its integer scissor directly. A retained canvas pass at an animation's square
+// endpoint must do the same; rounded/transformed clips or a fade still require geometric coverage.
+fn host_masked(radii: vec4<f32>, alpha: f32, clip: u32) -> bool {
+    if alpha < 1.0 || max(max(radii.x, radii.y), max(radii.z, radii.w)) > 0.0 { return true; }
+    var i = clip;
+    while i != 0u {
+        let k = sprig_clip(i);
+        if (k.flags & FADES) == 0u {
+            if k.radii.w < 0.0 || (k.xform != 0u && xform(k.xform).t.w != 0.0) { return true; }
+            let r = clip_radii(k);
+            if max(max(r.x, r.y), max(r.z, r.w)) > 0.0 { return true; }
+        }
+        i = k.parent;
+    }
+    return false;
+}
+
 fn clip_coverage(clip: u32, p: vec2<f32>) -> f32 {
     var c = 1.0;
     var i = clip;
@@ -515,7 +675,7 @@ fn clip_coverage(clip: u32, p: vec2<f32>) -> f32 {
         } else if k.radii.w < 0.0 {
             c *= clip_mask(k, p);
         } else {
-            c *= coverage_x(k.rect, k.radii, k.xform, p);
+            c *= coverage_x(k.rect, clip_radii(k), k.xform, p);
         }
         i = k.parent;
     }
@@ -599,12 +759,12 @@ fn mask_texel(base: vec2<f32>, size: vec2<f32>, i: vec2<f32>) -> f32 {
 
 // Texel i of the image level whose atlas corner is base and whose size is size: clamped to its edge texels, or
 // wrapped around on an axis that repeats (cpu.rs `image_color`).
-fn image_texel(base: vec2<i32>, size: vec2<i32>, flags: u32, i: vec2<i32>) -> vec4<f32> {
+fn image_texel(base: vec2<i32>, size: vec2<i32>, flags: u32, i: vec2<i32>, source: u32) -> vec4<f32> {
     let wrapped = vec2(((i.x % size.x) + size.x) % size.x, ((i.y % size.y) + size.y) % size.y);
     let clamped = clamp(i, vec2(0), size - 1);
     let x = select(clamped.x, wrapped.x, (flags & IMAGE_REPEAT_X) != 0u);
     let y = select(clamped.y, wrapped.y, (flags & IMAGE_REPEAT_Y) != 0u);
-    return sprig_image(base + vec2(x, y));
+    return sprig_image(base + vec2(x, y), source);
 }
 
 // Premultiplied color c through a filter's matrix, its rows in m's radii, aux0, aux1 and tail (f32 bits), clamped
@@ -624,14 +784,14 @@ fn image_color(v: Varyings, c: vec2<f32>) -> vec4<f32> {
     let flags = v.aux1.z;
     let u = (c - v.aux0.xy) * v.aux0.zw;
     if (flags & IMAGE_NEAREST) != 0u {
-        return image_texel(base, size, flags, vec2<i32>(floor(u)));
+        return image_texel(base, size, flags, vec2<i32>(floor(u)), v.tail.z);
     }
     let q = u - 0.5;
     let i = floor(q);
     let f = q - i;
     let k = vec2<i32>(i);
-    let top = mix(image_texel(base, size, flags, k), image_texel(base, size, flags, k + vec2(1, 0)), f.x);
-    let bottom = mix(image_texel(base, size, flags, k + vec2(0, 1)), image_texel(base, size, flags, k + vec2(1, 1)), f.x);
+    let top = mix(image_texel(base, size, flags, k, v.tail.z), image_texel(base, size, flags, k + vec2(1, 0), v.tail.z), f.x);
+    let bottom = mix(image_texel(base, size, flags, k + vec2(0, 1), v.tail.z), image_texel(base, size, flags, k + vec2(1, 1), v.tail.z), f.x);
     return mix(top, bottom, f.y);
 }
 
@@ -932,8 +1092,8 @@ fn shade(v: Varyings) -> vec4<f32> {
             let i = floor(q);
             let f = q - i;
             let k = vec2<i32>(i);
-            let top = mix(image_texel(base, size, 0u, k), image_texel(base, size, 0u, k + vec2(1, 0)), f.x);
-            let bottom = mix(image_texel(base, size, 0u, k + vec2(0, 1)), image_texel(base, size, 0u, k + vec2(1, 1)), f.x);
+            let top = mix(image_texel(base, size, 0u, k, v.tail.z), image_texel(base, size, 0u, k + vec2(1, 0), v.tail.z), f.x);
+            let bottom = mix(image_texel(base, size, 0u, k + vec2(0, 1), v.tail.z), image_texel(base, size, 0u, k + vec2(1, 1), v.tail.z), f.x);
             let s = mix(top, bottom, f.y);
             let d = max(min(s.r, s.g), min(max(s.r, s.g), s.b)) - 0.5;
             let scale = select(1.0, xform(x).t.z, x != 0u);
@@ -946,7 +1106,9 @@ fn shade(v: Varyings) -> vec4<f32> {
             let texel = vec2<i32>(p - v.rect.xy + v.radii.xy);
             cov = param;
             src = sprig_layer(texel);
-            if (v.tail.w & LAYER_MATRIX) != 0u {
+            if (v.tail.w & LAYER_TINT) != 0u {
+                src = premul(color) * src.a;
+            } else if (v.tail.w & LAYER_MATRIX) != 0u {
                 src = color_matrix(sprig_cold(v.tail.y), src);
             }
         }
@@ -961,7 +1123,7 @@ fn shade(v: Varyings) -> vec4<f32> {
             var total = 0.0;
             for (var i = -reach; i <= reach; i++) {
                 let x = f32(i);
-                let w = exp(-(x * x) / (2.0 * sigma * sigma));
+                let w = exp(-(x * x) / max(2.0 * sigma * sigma, 0.000000000001));
                 total += w;
                 let q = p + step * x - v.aux0.xy;
                 if q.x >= 0.0 && q.y >= 0.0 && q.x < v.aux0.z && q.y < v.aux0.w {
@@ -996,6 +1158,14 @@ fn shade(v: Varyings) -> vec4<f32> {
         case IMAGE: {
             // Times its tint, sRGB with straight alpha in aux1.w's bytes, red lowest (cpu.rs `tint_factors`).
             cov = joined_coverage(v.rect, v.radii, v.aux1.z, x, p, lc);
+            // A non-repeating tile ends inside its rounded area. Shared edges are
+            // covered only by the area, as for gradients, avoiding double antialiasing.
+            if (v.aux1.z & IMAGE_CUT) != 0u {
+                let size = vec2(f32(v.aux1.y & 0xffffu), f32(v.aux1.y >> 16u)) / v.aux0.zw;
+                let flags = TILED | select(0u, TILE_X, (v.aux1.z & IMAGE_REPEAT_X) != 0u)
+                    | select(0u, TILE_Y, (v.aux1.z & IMAGE_REPEAT_Y) != 0u);
+                cov *= tile_cut(vec4(flags, bitcast<u32>(v.aux0.x), bitcast<u32>(v.aux0.y), bitcast<u32>(size.x)), size.y, v.rect, x, p);
+            }
             let t = vec4<f32>(vec4(v.aux1.w & 0xffu, (v.aux1.w >> 8u) & 0xffu, (v.aux1.w >> 16u) & 0xffu, v.aux1.w >> 24u)) / 255.0;
             src = image_color(v, lc) * vec4(t.rgb * t.a, t.a);
         }
@@ -1004,6 +1174,7 @@ fn shade(v: Varyings) -> vec4<f32> {
             let texel = vec2<i32>(p - v.aux0.xy);
             cov = coverage(v.rect, v.radii, p);
             src = sprig_layer(texel);
+            if !host_masked(v.radii, v.alpha, v.head.z) { return src; }
         }
         default: {}
     }

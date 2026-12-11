@@ -103,6 +103,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::BorderRadius(i, v) => s.border_radius[*i] = *v,
         Decl::BoxShadow(v) => s.box_shadow = v.clone(),
         Decl::TextShadow(v) => {
+            s.text_shadow_set = true;
             // Lengths in pixels here, so text that inherits the shadow keeps its size.
             let ctx = s.length_ctx(root, viewport);
             let px = |l: Length| Length::Px(l.resolve(s.font_size, &ctx));

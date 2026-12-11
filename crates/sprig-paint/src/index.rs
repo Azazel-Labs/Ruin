@@ -350,6 +350,16 @@ pub(crate) struct PatchWork {
 pub(crate) enum TextRun {
     /// An inline element over some of its text, which draws a background or border behind it when decorated.
     Span(NodeId),
+    /// Animated text-shadow pass, relative to the text's first command, and its CSS list entry.
+    TextShadow { node: NodeId, command: u32, slot: usize },
+    /// Decoration commands for one inline fragment, relative to the text's first command.
+    Fragment {
+        node: NodeId,
+        start: u32,
+        end: u32,
+        rect: Rect,
+        mask: u8,
+    },
     /// A glyph run, in the style of `node` (the text's run style `style`), and whether it was drawn (then it's
     /// the text's next `Glyphs`).
     Glyphs { node: NodeId, drawn: bool, style: u32 },
@@ -467,6 +477,8 @@ pub(crate) const STALE_RUNS: Range<u32> = u32::MAX..u32::MAX;
 pub(crate) struct BoxCmds {
     /// Its shadows, background and border.
     pub(crate) decor: Span,
+    /// Leading decor commands following the CSS corner radii, before border images and seam underlays.
+    pub(crate) radius_len: u32,
     /// Where an svg's or a lottie's drawing, inside its clip, ends (see [`BoxCmds::content`]).
     pub(crate) content_end: u32,
     /// How many commands its mask takes, from the clip to its region through `MaskContent`.
@@ -486,7 +498,7 @@ pub(crate) struct BoxCmds {
 /// A box without one of the commands [`BoxCmds`] keeps the place of.
 pub(crate) const NO_CMD: u32 = u32::MAX;
 
-const _: () = assert!(size_of::<BoxCmds>() == 36);
+const _: () = assert!(size_of::<BoxCmds>() == 40);
 
 impl BoxCmds {
     /// Whether the box was painted at all (it isn't at `opacity: 0`).
@@ -528,6 +540,7 @@ impl BoxCmds {
         let decor = Span::new(decor);
         BoxCmds {
             decor,
+            radius_len: 0,
             content_end: decor.end,
             mask_len: cmd_index(mask_len),
             bars: NO_CMD,
@@ -683,6 +696,7 @@ impl Default for BoxCmds {
     fn default() -> Self {
         BoxCmds {
             decor: Span::default(),
+            radius_len: 0,
             content_end: 0,
             mask_len: 0,
             bars: NO_CMD,

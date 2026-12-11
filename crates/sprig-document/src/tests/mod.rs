@@ -14,8 +14,10 @@ impl OnWhite for Document {
 }
 
 mod animation;
+mod animation_breadth;
 mod decor;
 mod effect_inputs;
+mod filter_animation;
 mod flow;
 mod generated;
 mod geometry;
@@ -24,9 +26,11 @@ mod logical;
 mod media;
 mod patching;
 mod preformatted;
+mod radius_content;
 mod recolor;
 mod restyle;
 mod scrolling;
+mod text_shadow_animation;
 mod wide;
 
 fn viewport() -> Viewport {

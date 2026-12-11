@@ -21,6 +21,8 @@ pub enum FilterStep {
     Matrix([f32; 16]),
     /// What came so far drawn over a shadow of it: its alpha, blurred by `sigma`, in `color`, moved by `offset`.
     Shadow { offset: [f32; 2], sigma: f32, color: Color },
+    /// A shadow without the source over it, used by retained text-shadow passes.
+    ShadowOnly { offset: [f32; 2], sigma: f32, color: Color },
 }
 
 impl FilterStep {
@@ -31,6 +33,11 @@ impl FilterStep {
             FilterStep::Matrix(m) => FilterStep::Matrix(m),
             FilterStep::Shadow { offset, sigma, color } => FilterStep::Shadow {
                 offset: [offset[0] * s, offset[1] * s],
+                sigma: sigma * s,
+                color,
+            },
+            FilterStep::ShadowOnly { offset, sigma, color } => FilterStep::ShadowOnly {
+                offset: offset.map(|v| v * s),
                 sigma: sigma * s,
                 color,
             },
@@ -60,12 +67,18 @@ pub fn blur_weight(i: i32, sigma: f32) -> f32 {
 
 /// How far the steps can move what they draw, in pixels: what's this far outside an area may show in it.
 pub fn filter_reach(steps: &[FilterStep]) -> f32 {
+    scaled_filter_reach(steps, 1.0)
+}
+
+/// Filter reach after applying a transform's scale. Kernel rounding and the blur cap apply in device
+/// pixels, after scaling the sigma; scaling an already capped reach can discard visible input.
+pub fn scaled_filter_reach(steps: &[FilterStep], scale: f32) -> f32 {
     steps
         .iter()
-        .map(|s| match *s {
+        .map(|s| match s.scaled(scale) {
             FilterStep::Blur(sigma) => blur_reach(sigma) as f32,
             FilterStep::Matrix(_) => 0.0,
-            FilterStep::Shadow { offset, sigma, .. } => {
+            FilterStep::Shadow { offset, sigma, .. } | FilterStep::ShadowOnly { offset, sigma, .. } => {
                 offset[0].abs().max(offset[1].abs()).ceil() + blur_reach(sigma) as f32
             }
         })
@@ -130,7 +143,7 @@ fn scale(k: f32) -> [[f32; 3]; 3] {
 
 /// A color function's matrix (Filter Effects 1, in sRGB, as browsers apply them), or `None` for a blur or a
 /// drop shadow.
-fn matrix(f: &FilterFn) -> Option<[f32; 16]> {
+pub(crate) fn matrix(f: &FilterFn) -> Option<[f32; 16]> {
     Some(match *f {
         FilterFn::Brightness(k) => premultiplied(scale(k), 0.0, 1.0),
         FilterFn::Contrast(k) => premultiplied(scale(k), 0.5 - 0.5 * k, 1.0),
@@ -221,7 +234,8 @@ pub fn filter_steps(fns: &[FilterFn], ctx: &LengthCtx, current: Color) -> Arc<[F
                 flush(&mut out, &mut variance, &mut m);
                 out.push(FilterStep::Shadow {
                     offset: [px(s.x, ctx), px(s.y, ctx)],
-                    sigma: px(s.blur, ctx).max(0.0) / 2.0,
+                    // Filter Effects 1: drop-shadow's third length is sigma, not box-shadow's blur radius.
+                    sigma: px(s.blur, ctx).max(0.0),
                     color: s.color.resolve(current),
                 });
             }

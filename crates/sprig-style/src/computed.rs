@@ -793,6 +793,8 @@ pub struct ComputedStyle {
     pub text_transform: TextTransform,
     /// Shadows under the text, the first on top, their lengths in pixels (inherited as computed).
     pub text_shadow: Arc<[Shadow]>,
+    /// Whether this element sets its own shadow rather than inheriting a live ancestor track.
+    pub text_shadow_set: bool,
     /// `letter-spacing` in pixels, added after each character; `normal` is 0.
     pub letter_spacing: f32,
     /// Where an inline element sits up and down in its line (not inherited).
@@ -936,6 +938,7 @@ impl ComputedStyle {
             word_break: WordBreak::Normal,
             text_transform: TextTransform::None,
             text_shadow: Arc::from([]),
+            text_shadow_set: false,
             letter_spacing: 0.0,
             vertical_align: VerticalAlign::Baseline,
             text_decoration_line: DecorationLines::default(),

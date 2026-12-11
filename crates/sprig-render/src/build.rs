@@ -48,6 +48,8 @@ pub(crate) struct Build {
     /// Whether the command being built is a transform a transition moves (see [`XfInfo::moving`]), and whether
     /// one was built yet (until then, nothing is inside one).
     pub(crate) moving: bool,
+    /// The current canvas has animated corner radii and must retain a masked pass even at radius zero.
+    pub(crate) rounding: bool,
     pub(crate) any_moving: bool,
     /// The texels the layers may have, those the layers and masks closed so far have, and whether each open
     /// `PushLayer` was built as a fade for want of them (see [`RenderCore::set_layer_budget`]).
@@ -56,6 +58,7 @@ pub(crate) struct Build {
     pub(crate) faded: Vec<bool>,
     /// The filters open, innermost last.
     pub(crate) filters: Vec<FilterOpen>,
+    pub(crate) animated_filters: Vec<AnimatedFilter>,
     /// The backdrops drawn, for [`PassItem::Backdrop`].
     pub(crate) backdrops: Vec<BackdropPasses>,
 }
@@ -308,11 +311,13 @@ impl Build {
             run_key: 0,
             run_whole: NOT_WHOLE,
             moving: false,
+            rounding: false,
             any_moving: false,
             layer_budget,
             layer_texels: 0,
             faded,
             filters: Vec::new(),
+            animated_filters: Vec::new(),
             backdrops: Vec::new(),
         };
         if b.prev.epoch != Some(atlas.epoch) {
@@ -364,15 +369,17 @@ impl Build {
             // A transform a transition moves is drawn through its value now (`set_time` moves it from there).
             let motion = motion_of(list, i);
             b.moving = motion.is_some();
+            b.rounding = matches!(cmd, Cmd::Host { .. }) && radius_of(list, i).is_some();
             b.any_moving |= b.moving;
-            match motion {
-                Some(k) => b.cmd(
+            match (motion, filter_of(list, i)) {
+                (_, Some(k)) => b.push_animated_filter(k, &list.tracks[k], list.time),
+                (Some(k), _) => b.cmd(
                     &sprig_paint::animated(cmd, &list.tracks[k], list.time),
                     &list.glyphs,
                     atlas,
                     engine,
                 ),
-                None => b.cmd(cmd, &list.glyphs, atlas, engine),
+                (None, _) => b.cmd(cmd, &list.glyphs, atlas, engine),
             }
             b.moving = false;
             let track = track_of(list, owner);
@@ -384,6 +391,9 @@ impl Build {
             if let (Cmd::PushOpacity { .. }, true) = (cmd, track != 0) {
                 let c = &mut b.clips[b.clip as usize];
                 c.flags = FADES | track << 16;
+            }
+            if matches!(cmd, Cmd::PushClip(_)) && track != 0 {
+                b.clips[b.clip as usize].flags = RADIUS_CLIP | track << 16;
             }
             // A `PopLayer`'s composite belongs to its `PushLayer` (see `pop_layer`); a `PushOpacity`'s record is
             // its clip record.
@@ -691,7 +701,8 @@ impl Build {
         } else {
             [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY]
         };
-        let whole = bounds[0] >= c[0] && bounds[1] >= c[1] && bounds[2] <= c[2] && bounds[3] <= c[3];
+        let whole =
+            !is_empty(bounds) && bounds[0] >= c[0] && bounds[1] >= c[1] && bounds[2] <= c[2] && bounds[3] <= c[3];
         if let Some(p) = &mut self.patch {
             let inside =
                 |[x0, y0, x1, y1]: [f32; 4]| bounds[0] >= x0 && bounds[1] >= y0 && bounds[2] <= x1 && bounds[3] <= y1;
@@ -775,7 +786,11 @@ impl Build {
         while i != 0 {
             let c = &self.clips[i];
             let clips = c.flags & FADES == 0;
-            if clips && (c.radii.iter().any(|&r| r > 0.0) || !moves_only_at(&self.xf_info, c.xform as usize)) {
+            if clips
+                && (c.flags & RADIUS_CLIP != 0
+                    || c.radii.iter().any(|&r| r > 0.0)
+                    || !moves_only_at(&self.xf_info, c.xform as usize))
+            {
                 return true;
             }
             i = self.clips[i].parent as usize;

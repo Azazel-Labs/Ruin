@@ -8,6 +8,7 @@ mod coverage;
 mod filter;
 mod masks;
 mod raster;
+mod viewport;
 
 pub use coverage::*;
 pub use masks::*;
@@ -84,20 +85,26 @@ pub fn render_with(
         time: list.time,
         ..Raster::default()
     };
-    r.start(w, h, list.canvas, Region::all(w, h));
+    let margin = viewport::filter_margin(list);
+    viewport::start_capture(&mut r, w, h, list.canvas, margin);
     // A command a transition changes is drawn as it is at the list's time.
     let mut tied = list.animated.iter().peekable();
     for (i, cmd) in list.cmds.iter().enumerate() {
-        let now;
+        let mut now;
         let cmd = match tied.next_if(|&&(c, _)| c as usize == i) {
             Some(&(_, k)) => {
                 now = crate::animated(cmd, &list.tracks[k as usize], list.time);
+                while let Some(&(_, k)) = tied.next_if(|&&(c, _)| c as usize == i) {
+                    now = crate::animated(&now, &list.tracks[k as usize], list.time);
+                }
                 &now
             }
             None => cmd,
         };
         match cmd {
-            Cmd::Host { node, shape } => r.host(*node, shape, host),
+            Cmd::Host { node, shape } => r.host(*node, shape, &mut |slot| {
+                viewport::host_capture(slot, margin, (w, h), host)
+            }),
             _ => r.cmd(cmd, &list.glyphs, engine),
         }
     }
@@ -107,7 +114,7 @@ pub fn render_with(
         height: h as u32,
         pixels: vec![0; w * h * 4],
     };
-    r.store(&mut image, Region::all(w, h));
+    r.store_offset(&mut image, Region::all(w, h), margin);
     image
 }
 
@@ -142,6 +149,7 @@ pub struct Renderer {
     /// What the last list was drawn on (its canvas over the backdrop), and at what time.
     canvas: Option<Color>,
     time: f64,
+    filter_animation: bool,
     /// The pixels each of the last list's commands drew in, whatever the limit (none for what draws nothing, or
     /// only opens or closes).
     bounds: Vec<Option<Region>>,
@@ -181,7 +189,18 @@ impl Renderer {
     ) -> &Image {
         let (w, h) = list_size(list);
         let base = over(list.canvas, self.backdrop.unwrap_or(Color::TRANSPARENT));
-        let same = (self.image.width, self.image.height) == (w as u32, h as u32)
+        let margin = viewport::filter_margin(list);
+        let filter_animation = list
+            .tracks
+            .iter()
+            .any(|t| t.property == sprig_style::transition::Animatable::Filter);
+        // A shrinking animated filter must clear its old extent too. The software reference redraws its
+        // retained layers whole; GPU backends keep fixed envelopes and only rewrite filter parameters.
+        let same = margin == 0
+            && (self.raster.w, self.raster.h) == (w, h)
+            && !filter_animation
+            && !self.filter_animation
+            && (self.image.width, self.image.height) == (w as u32, h as u32)
             && self.canvas == Some(base)
             && self.bounds.len() == list.cmds.len();
         let r = &mut self.raster;
@@ -199,7 +218,7 @@ impl Renderer {
             None => {
                 self.bounds.clear();
                 self.bounds.resize(list.cmds.len(), None);
-                r.start(w, h, base, Region::all(w, h));
+                viewport::start_capture(r, w, h, base, margin);
                 for_each_drawn(list, |i, cmd| {
                     if draws(cmd) {
                         r.touched.set(None);
@@ -214,7 +233,7 @@ impl Renderer {
                 self.image.height = h as u32;
                 self.image.pixels.clear();
                 self.image.pixels.resize(w * h * 4, 0);
-                r.store(&mut self.image, Region::all(w, h));
+                r.store_offset(&mut self.image, Region::all(w, h), margin);
             }
             Some(ranges) => {
                 self.changed.clear();
@@ -253,7 +272,7 @@ impl Renderer {
                         }
                         Cmd::PopClip | Cmd::PopTransform => r.cmd(cmd, &list.glyphs, engine),
                         Cmd::PushFilter(steps) => {
-                            let by = crate::filter_reach(steps) * r.xf().scale;
+                            let by = crate::scaled_filter_reach(steps, r.xf().scale);
                             filters.push(by);
                             spread += by;
                             reach = reach.max(spread);
@@ -264,7 +283,7 @@ impl Renderer {
                     }
                     let grow = |b: Option<Region>| b.map(|b| if spread > 0.0 { b.grown(spread, w, h) } else { b });
                     if let Cmd::Backdrop { steps, .. } = cmd {
-                        let by = crate::filter_reach(steps) * r.xf().scale;
+                        let by = crate::scaled_filter_reach(steps, r.xf().scale);
                         (backdrops, total) = (true, total + spread + by);
                         if !changed
                             && let (Some(d), Some(b)) = (dirty, self.bounds[i])
@@ -309,6 +328,7 @@ impl Renderer {
         }
         self.canvas = Some(base);
         self.time = list.time;
+        self.filter_animation = filter_animation;
         &self.image
     }
 }
@@ -318,7 +338,13 @@ fn for_each_drawn(list: &DisplayList, mut f: impl FnMut(usize, &Cmd)) {
     let mut tied = list.animated.iter().peekable();
     for (i, cmd) in list.cmds.iter().enumerate() {
         match tied.next_if(|&&(c, _)| c as usize == i) {
-            Some(&(_, k)) => f(i, &crate::animated(cmd, &list.tracks[k as usize], list.time)),
+            Some(&(_, k)) => {
+                let mut now = crate::animated(cmd, &list.tracks[k as usize], list.time);
+                while let Some(&(_, k)) = tied.next_if(|&&(c, _)| c as usize == i) {
+                    now = crate::animated(&now, &list.tracks[k as usize], list.time);
+                }
+                f(i, &now);
+            }
             None => f(i, cmd),
         }
     }

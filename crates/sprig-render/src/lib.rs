@@ -55,6 +55,9 @@ mod buffers;
 mod build;
 mod cmd;
 mod filter;
+mod filter_animation;
+mod host_animation;
+mod image_batches;
 mod passes;
 mod patch;
 mod records;
@@ -65,6 +68,9 @@ pub use atlas::*;
 pub use buffers::*;
 use build::*;
 use filter::*;
+use filter_animation::*;
+use host_animation::*;
+pub use image_batches::ImageBatches;
 pub use passes::*;
 use records::*;
 pub use render_core::*;
@@ -107,6 +113,8 @@ const LINEAR: u32 = 1;
 const RADIAL: u32 = 2;
 const BORDER: u32 = 3;
 const SHADOW: u32 = 4;
+/// A sharp shadow whose radius binding constrains a child's seam fill to its parent.
+const SEAM_UNDERLAY: u32 = 1;
 const INSET: u32 = 5;
 const GLYPH: u32 = 6;
 const LAYER: u32 = 7;
@@ -146,6 +154,8 @@ const IMAGE_REPEAT_X: u32 = 2;
 const IMAGE_REPEAT_Y: u32 = 4;
 /// An image's sides another meets edge to edge, after that, from top to left (`IMAGE_JOIN_TOP` in `paint.wgsl`).
 const IMAGE_JOIN_TOP: u32 = 8;
+/// A non-repeating tile ends inside its rounded shape.
+const IMAGE_CUT: u32 = 128;
 /// Side of the glyph atlas texture to start with; it doubles when a page's masks don't fit, up to its budget's side
 /// (see [`RenderCore::set_atlas_budget`]).
 const ATLAS_SIZE: u32 = 2048;

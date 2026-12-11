@@ -72,6 +72,7 @@ pub struct RenderCore {
     /// The transforms transitions move ([`XfInfo::moving`]), in order, and their transitions; and those
     /// [`RenderCore::set_time`] last moved.
     pub(crate) motions: Vec<(u32, u32)>,
+    pub(crate) animated_filters: Vec<AnimatedFilter>,
     pub(crate) moved: Vec<u32>,
     /// The root target's size and the page pixel at its top-left corner, when set with
     /// [`RenderCore::set_view`]; otherwise the target is the page's size, at the origin.
@@ -80,6 +81,7 @@ pub struct RenderCore {
     /// `track_at`), the time they're drawn at, and the time their records count from (an f32 from there keeps its
     /// precision however long the page has been open).
     pub(crate) cpu_tracks: Vec<Track>,
+    pub(crate) track_bindings: Vec<(u32, u32)>,
     pub(crate) track_at: u32,
     pub(crate) track_records: Vec<TrackRecord>,
     /// Scratch for an animation's stop records, kept for its allocation.
@@ -160,10 +162,12 @@ impl RenderCore {
             patch_colds: Vec::new(),
             patch_visit: Vec::new(),
             motions: Vec::new(),
+            animated_filters: Vec::new(),
             moved: Vec::new(),
             patch_clips: Vec::new(),
             view: None,
             cpu_tracks: Vec::new(),
+            track_bindings: Vec::new(),
             track_at: 0,
             track_records: Vec::new(),
             track_stops: Vec::new(),
@@ -244,7 +248,7 @@ impl RenderCore {
                 Src::Globals => (Buffer::Globals, r.start, &self.cpu_globals[r]),
                 Src::Tracks => (
                     Buffer::Colds,
-                    (self.track_at as usize + r.start) * size_of::<Cold>(),
+                    self.track_at as usize * size_of::<Cold>() + r.start * size_of::<TrackRecord>(),
                     bytemuck::cast_slice(&self.track_records[r]),
                 ),
                 // `head[2]` of the first transition record.
@@ -368,7 +372,7 @@ impl RenderCore {
             target_size: size,
             origin,
             rect: [r.x - origin.0, r.y - origin.1, r.w, r.h],
-            radii: slot.shape.radii,
+            radii: self.host_radii(slot),
             scissor: [sx0, sy0, sx1 - sx0, sy1 - sy0],
         })
     }
@@ -461,7 +465,7 @@ impl RenderCore {
         self.atlas.may_evict = false;
         self.atlas.images.may_evict = false;
         let Build {
-            hot,
+            mut hot,
             colors,
             colds,
             clips,
@@ -479,9 +483,11 @@ impl RenderCore {
             item_pool,
             faded,
             backdrops,
+            animated_filters,
             ..
         } = built;
         self.backdrops = backdrops;
+        self.animated_filters = animated_filters;
         (self.back_hot, self.back_records) = (prev.hot, prev.records);
         self.build_scratch = Scratch {
             colds_written,
@@ -494,7 +500,10 @@ impl RenderCore {
 
         // The transitions' records follow the cold records.
         self.track_at = colds.len() as u32;
-        let track_bytes = self.make_track_records(list);
+        self.make_track_records(list);
+        bind_shape_radii(list, &records, &xf_info, &mut self.track_records);
+        self.filter_track_records(list, &mut hot);
+        let track_bytes = size_of_val(self.track_records.as_slice());
         // The layers' textures, and where each layer is in its own: its composite reads it there.
         let mut passes = passes;
         let mut colds = colds;

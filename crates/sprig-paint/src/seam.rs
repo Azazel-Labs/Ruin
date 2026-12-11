@@ -10,6 +10,42 @@
 use super::*;
 use sprig_style::computed::Position;
 
+/// An opaque border's fill under a touching child's antialiased edge. The child's
+/// grown shape stays independent of the parent's animated corner radii.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SeamUnderlay {
+    /// The child's grown shape, before constraining its corners to `bound`.
+    pub child: RRect,
+    /// The parent's border box inset by one CSS pixel.
+    pub bound: RRect,
+    /// The parent's padding box inset by one CSS pixel; nothing is drawn inside it.
+    pub hole: RRect,
+    pub color: Color,
+}
+
+impl SeamUnderlay {
+    /// Constrain the child's corners to the parent. Geometry stays in the same local
+    /// units, including the one-pixel seam band, when the display list is scaled.
+    pub fn shape(&self) -> RRect {
+        let c = self.child.rect;
+        let b = self.bound.rect;
+        let inward = [
+            (c.x - b.x, c.y - b.y),
+            (b.right() - c.right(), c.y - b.y),
+            (b.right() - c.right(), b.bottom() - c.bottom()),
+            (c.x - b.x, b.bottom() - c.bottom()),
+        ];
+        let radii = std::array::from_fn(|k| {
+            // A corner r at (dx, dy) lies inside R when R-r <= dx+dy+sqrt(2dxdy).
+            let (dx, dy) = (inward[k].0.max(0.0), inward[k].1.max(0.0));
+            self.child.radii[k]
+                .max(self.bound.radii[k] - (dx + dy + (2.0 * dx * dy).sqrt()))
+                .max(0.0)
+        });
+        RRect::new(c, radii)
+    }
+}
+
 impl Builder<'_> {
     /// Under box `b`'s border, the border's color under the edges of the children that touch it (see the module).
     /// Returns whether its border is one that does this, children or not: a patch of one of its children patches
@@ -42,15 +78,15 @@ impl Builder<'_> {
             }
             let ctx = self.ctx(cs);
             let rect = self.local(child).rect;
-            let Some(under) = underlay(RRect::new(rect, radii(cs, rect, &ctx)), pad, bound, clips) else {
+            let Some(child) = grown_child(RRect::new(rect, radii(cs, rect, &ctx)), pad, clips) else {
                 continue;
             };
-            self.cmds.push(Cmd::Shadow {
-                shape: under,
+            self.cmds.push(Cmd::SeamUnderlay(SeamUnderlay {
+                child,
+                bound,
+                hole,
                 color: colors[0],
-                sigma: 0.0,
-                clip_out: hole,
-            });
+            }));
         }
         true
     }
@@ -96,9 +132,9 @@ impl Builder<'_> {
 
 /// The underlay under child `child` (its border box) of a box whose padding box is `pad`, if the child touches
 /// the padding edge: the child, a pixel bigger on the sides it touches (and, when the box clips its overflow,
-/// those it passes), held a pixel out from the padding box and its corners rounded enough to stay inside `bound`
-/// (the border box a pixel in, so it never shows outside the border).
-fn underlay(child: RRect, pad: RRect, bound: RRect, clips: bool) -> Option<RRect> {
+/// those it passes), held a pixel out from the padding box. `SeamUnderlay::shape`
+/// subsequently constrains its corners to the parent's current border shape.
+fn grown_child(child: RRect, pad: RRect, clips: bool) -> Option<RRect> {
     const ON: f32 = 1e-3;
     let c = child.rect;
     let p = pad.rect;
@@ -116,28 +152,16 @@ fn underlay(child: RRect, pad: RRect, bound: RRect, clips: bool) -> Option<RRect
     if x1 <= x0 || y1 <= y0 {
         return None;
     }
-    let b = bound.rect;
-    // Corners top-left, top-right, bottom-right, bottom-left: the sides each is between, and how far it is in
-    // from the bound's corner across and down.
+    // Corners top-left, top-right, bottom-right, bottom-left: the sides each is between.
     let sides = [(3, 0), (1, 0), (1, 2), (3, 2)];
-    let inward = [
-        (x0 - b.x, y0 - b.y),
-        (b.right() - x1, y0 - b.y),
-        (b.right() - x1, b.bottom() - y1),
-        (x0 - b.x, b.bottom() - y1),
-    ];
     let radii = std::array::from_fn(|k| {
         let (a, s) = sides[k];
         let own = child.radii[k];
-        let own = if own > 0.0 && (touch[a] || touch[s]) {
+        if own > 0.0 && (touch[a] || touch[s]) {
             own + 1.0
         } else {
             own
-        };
-        // A corner at (dx, dy) in from the bound's, rounded by r, is inside the bound's corner, rounded by R,
-        // when R - r <= dx + dy + sqrt(2 dx dy).
-        let (dx, dy) = (inward[k].0.max(0.0), inward[k].1.max(0.0));
-        own.max(bound.radii[k] - (dx + dy + (2.0 * dx * dy).sqrt())).max(0.0)
+        }
     });
     Some(RRect::new(Rect::new(x0, y0, x1 - x0, y1 - y0), radii))
 }
@@ -145,6 +169,18 @@ fn underlay(child: RRect, pad: RRect, bound: RRect, clips: bool) -> Option<RRect
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn underlay(child: RRect, pad: RRect, bound: RRect, clips: bool) -> Option<RRect> {
+        Some(
+            SeamUnderlay {
+                child: grown_child(child, pad, clips)?,
+                bound,
+                hole: pad.outset(-1.0),
+                color: Color::BLACK,
+            }
+            .shape(),
+        )
+    }
 
     /// A track 3px thick around a padding box rounded by 7: the border box is rounded by 10, a pixel in by 9.
     fn track() -> (RRect, RRect) {

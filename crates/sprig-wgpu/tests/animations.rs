@@ -10,6 +10,304 @@ use sprig_document::{Damage, Document, Viewport};
 mod common;
 use common::*;
 
+#[test]
+fn radius_tracks_keep_partial_images_and_border_images_in_their_own_shapes() {
+    let Some(mut gpu) = gpu() else { return };
+    let image = std::sync::Arc::new(
+        sprig_document::sprig_image::Image::from_rgba8(4, 4, [220, 40, 10, 255].repeat(16)).unwrap(),
+    );
+    let html = r#"<html><head><style>
+        body {margin:8px;background:white}
+        .box {display:block;width:80px;height:60px;padding:3px;border:2px solid blue;
+            animation:round 1s linear infinite alternate}
+        img {object-fit:contain;object-position:0% 0%}
+        #bg {background-image:url(tile.png);background-size:35px 45px;background-repeat:no-repeat}
+        #nine {border-image:url(tile.png) 1 fill / 6px}
+        @keyframes round {from {border-radius:0} to {border-radius:30px}}
+        </style></head><body><img class='box' id='image' src='tile.png'>
+        <div class='box' id='bg'></div><div class='box' id='nine'></div></body></html>"#;
+    let vp = Viewport {
+        width: 120.0,
+        height: 240.0,
+        auto_height: false,
+    };
+    for scale in [1.0, 1.5] {
+        let mut doc = Document::from_html("radius-images.html", html);
+        doc.set_image("tile.png", image.clone());
+        doc.update(vp);
+        assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+        let list = doc.current().unwrap().display_list.scaled(scale);
+        gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+        for time in [0.0, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0] {
+            doc.set_time(time);
+            assert_eq!(doc.update(vp), Damage::None);
+            let frame = doc.current().unwrap().clone();
+            gpu.renderer.set_time(time);
+            assert!(gpu.renderer.uploaded() <= 4);
+            let drawn = gpu.renderer.capture(
+                &gpu.device,
+                &gpu.queue,
+                ((120.0 * scale) as u32, (240.0 * scale) as u32),
+            );
+            check(
+                &format!("radius-images-{scale}-{time}"),
+                &doc.render(&frame, scale),
+                &drawn,
+                scale,
+            );
+        }
+    }
+}
+
+#[test]
+fn inline_radius_tracks_keep_fragment_corners_and_advance_from_the_clock() {
+    let Some(mut gpu) = gpu() else { return };
+    let html = r#"<html><head><style>
+        body { margin:12px; width:110px; background:white; font-size:16px }
+        #p { background:#fa8; border:2px solid #438; padding:2px 4px;
+            box-shadow:2px 1px 3px 1px #555; animation:round 1s linear both }
+        #nested { background:#28d; border-radius:2px; border:1px solid #333 }
+        @keyframes round { from { border-radius:0 } to { border-radius:min(35%, 18px) } }
+    </style></head><body><span id="p">Several <span id="nested">nested words</span> wrap onto multiple lines</span></body></html>"#;
+    let vp = Viewport {
+        width: 160.0,
+        height: 180.0,
+        auto_height: false,
+    };
+    let mut doc = Document::from_html("inline-radius.html", html);
+    doc.update(vp);
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let scale = 1.5;
+    let list = doc.current().unwrap().display_list.scaled(scale);
+    gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+    for (time, width) in [(0.25, None), (0.5, None), (0.75, Some(85)), (1.0, None)] {
+        doc.set_time(time);
+        if let Some(width) = width {
+            doc.set_attr(doc.body().unwrap(), "style", Some(&format!("width:{width}px")));
+        }
+        let damage = doc.update(vp);
+        let frame = doc.current().unwrap().clone();
+        let list = frame.display_list.scaled(scale);
+        match damage {
+            Damage::None => {
+                gpu.renderer.set_time(time);
+                assert_eq!(gpu.renderer.uploaded(), 4);
+            }
+            Damage::Paint(ranges) => {
+                gpu.renderer
+                    .patch(&gpu.device, &gpu.queue, &list, &ranges, doc.engine_mut());
+            }
+            _ => gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut()),
+        }
+        let image = gpu.renderer.capture(&gpu.device, &gpu.queue, (240, 270));
+        check(
+            &format!("inline-radius-{time}"),
+            &doc.render(&frame, scale),
+            &image,
+            scale,
+        );
+    }
+}
+
+#[test]
+fn shadow_tracks_change_geometry_lists_and_inset_modes() {
+    let Some(mut gpu) = gpu() else { return };
+    let html = r#"<html><head><style>
+        body { margin:0; background:white }
+        .box { width:60px; height:30px; margin:24px; background:#ddd; border:3px solid #555;
+            border-radius:24px; transition:box-shadow 1s linear, border-radius 1s linear }
+        .on { border-radius:0; box-shadow:12px -8px 12px 4px #4448, inset -8px 4px 8px 2px #00fc }
+        #key { animation:shadows 2s linear infinite alternate; opacity:0.8; isolation:isolate }
+        @keyframes shadows {
+            0% { box-shadow: 4px 2px 4px red, 8px 3px 6px green; border-radius:24px }
+            50% { box-shadow: -8px 5px 8px blue, inset 3px 2px 6px purple; border-radius:0 }
+            100% { box-shadow:none; border-radius:24px }
+        }
+        #edge { position:absolute; left:-90px; top:140px;
+            animation:enter 2s cubic-bezier(0.2, 2, 0.8, 2) infinite alternate }
+        @keyframes enter { from { box-shadow:0px 0px 1px black }
+            to { box-shadow:70px 0px 8px 4px black } }
+        #inline { animation:glow 2s linear infinite alternate }
+        @keyframes glow { from { box-shadow:none } to { box-shadow:4px 2px 6px 2px red } }
+    </style></head><body><div class="box" id="p"></div><div class="box" id="key"></div>
+        <div class="box" id="edge"></div><span id="inline">Wrapping animated inline shadows</span></body></html>"#;
+    let mut doc = Document::from_html("shadow-tracks.html", html);
+    let vp = Viewport {
+        width: 140.0,
+        height: 200.0,
+        auto_height: false,
+    };
+    doc.update(vp);
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let p = doc.element_by_id("p").unwrap();
+    let scale = 1.5;
+    let list = doc.current().unwrap().display_list.scaled(scale);
+    gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+    let mut clocks = 0;
+    for (time, turn) in [
+        (0.0, Some(true)),
+        (0.25, None),
+        (0.5, None),
+        (0.75, None),
+        (0.8, Some(false)),
+        (0.9, None),
+        (1.25, None),
+        (1.75, None),
+        (2.25, None),
+    ] {
+        doc.set_time(time);
+        if let Some(on) = turn {
+            doc.set_class(p, "on", on);
+        }
+        let damage = doc.update(vp);
+        let frame = doc.current().unwrap().clone();
+        let list = frame.display_list.scaled(scale);
+        match damage {
+            Damage::None => {
+                gpu.renderer.set_time(time);
+                assert_eq!(gpu.renderer.uploaded(), 4, "only the clock is uploaded at {time}");
+                clocks += 1;
+            }
+            Damage::Paint(ranges) => {
+                gpu.renderer
+                    .patch(&gpu.device, &gpu.queue, &list, &ranges, doc.engine_mut());
+            }
+            _ => gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut()),
+        }
+        let image = gpu.renderer.capture(&gpu.device, &gpu.queue, (210, 300));
+        check(&format!("shadow-{time}"), &doc.render(&frame, scale), &image, scale);
+    }
+    assert!(clocks >= 5, "shadow geometry advances from the clock alone");
+}
+
+#[test]
+fn corner_radius_tracks_combine_with_colors_and_clips() {
+    let Some(mut gpu) = gpu() else { return };
+    let html = r#"<html><head><style>
+        body { margin: 0; background: white }
+        .box { width: 70px; height: 35px; margin: 5px; background: red; border: 4px solid blue;
+            box-shadow: 2px 3px 4px 2px #555, inset -2px 1px 3px 2px #777;
+            outline: 2px solid #333; outline-offset: 1px;
+            border-radius: 60px; transition: border-radius 1s linear, background-color 1s linear, border-color 1s linear }
+        .box.on { border-radius: 0 20px 0 10px; background: blue; border-color: red }
+        #clip { overflow: hidden }
+        #clip > div { width: 90px; height: 60px; background: green }
+        #key { width: 75px; height: 30px; margin: 5px; background: purple;
+            animation: round 2s steps(4, jump-both) infinite alternate }
+        @keyframes round { from { border-radius: 0; background-color: purple }
+            to { border-radius: 60%; background-color: orange } }
+    </style></head><body><div id="p" class="box"></div><div id="clip" class="box"><div></div></div>
+        <div id="key"></div></body></html>"#;
+    let mut doc = Document::from_html("radius.html", html);
+    let viewport = Viewport {
+        width: 120.0,
+        height: 160.0,
+        auto_height: false,
+    };
+    doc.update(viewport);
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let p = doc.element_by_id("p").unwrap();
+    let clip = doc.element_by_id("clip").unwrap();
+    let mut clocks = 0;
+    let scale = 1.5;
+    let mut list = doc.current().unwrap().display_list.scaled(scale);
+    gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+    for (time, turn) in [
+        (0.0, Some(true)),
+        (0.25, None),
+        (0.5, None),
+        (0.7, Some(false)),
+        (0.9, None),
+        (1.5, None),
+    ] {
+        doc.set_time(time);
+        if let Some(on) = turn {
+            doc.set_class(p, "on", on);
+            doc.set_class(clip, "on", on);
+        }
+        match doc.update(viewport) {
+            Damage::None => {
+                gpu.renderer.set_time(time);
+                clocks += 1;
+            }
+            Damage::Paint(ranges) => {
+                list.patch_scaled(&doc.current().unwrap().display_list, &ranges, scale);
+                gpu.renderer
+                    .patch(&gpu.device, &gpu.queue, &list, &ranges, doc.engine_mut());
+            }
+            _ => {
+                list = doc.current().unwrap().display_list.scaled(scale);
+                gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+            }
+        }
+        let image = gpu.renderer.capture(&gpu.device, &gpu.queue, (180, 240));
+        let frame = doc.current().unwrap().clone();
+        check(&format!("radius-{time}"), &doc.render(&frame, scale), &image, scale);
+    }
+    assert!(clocks >= 3);
+}
+
+#[test]
+fn generated_element_animation_matches_the_cpu_reference() {
+    let Some(mut gpu) = gpu() else { return };
+    let mut doc = Document::from_html(
+        "generated-animation.html",
+        r#"<html><head><style>
+        body { margin: 0; background: white }
+        #p::before { content: ""; display: block; width: 30px; height: 20px;
+            background: red; transition: background-color 1s linear }
+        #p.on::before { background: blue }
+        #p::after { content: "X"; display: block; width: 30px; height: 20px;
+            background: green; animation: slide 2s linear infinite alternate }
+        @keyframes slide { from { transform: translateX(0px); opacity: 0.3 }
+            to { transform: translateX(30px); opacity: 1 } }
+        #p.gone::after { content: none }
+    </style></head><body><div id="p"></div></body></html>"#,
+    );
+    let viewport = Viewport {
+        width: 96.0,
+        height: 64.0,
+        auto_height: false,
+    };
+    doc.update(viewport);
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let p = doc.element_by_id("p").unwrap();
+    let mut clocks = 0;
+    let mut previous = None;
+    for (time, action) in [(0.0, 0), (0.1, 1), (0.4, 0), (0.7, 0), (0.8, 2), (1.4, 3)] {
+        doc.set_time(time);
+        match action {
+            1 => {
+                doc.set_class(p, "on", true);
+            }
+            2 => {
+                doc.set_class(p, "gone", true);
+            }
+            3 => {
+                doc.set_class(p, "gone", false);
+            }
+            _ => {}
+        }
+        let damage = doc.update(viewport);
+        let frame = doc.current().unwrap().clone();
+        let list = frame.display_list.scaled(1.5);
+        if previous.is_some() && damage == Damage::None {
+            gpu.renderer.set_time(time);
+            clocks += 1;
+        } else if let Damage::Paint(ranges) = damage {
+            gpu.renderer
+                .patch(&gpu.device, &gpu.queue, &list, &ranges, doc.engine_mut());
+        } else {
+            gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+        }
+        let image = gpu.renderer.capture(&gpu.device, &gpu.queue, (144, 96));
+        check(&format!("generated-{time}"), &doc.render(&frame, 1.5), &image, 1.5);
+        assert!(previous.as_ref() != Some(&image.pixels));
+        previous = Some(image.pixels);
+    }
+    assert!(clocks >= 2, "generated animations advance from the clock alone");
+}
+
 /// Transitions the GPU draws from the time alone (a clock that moved uploads four bytes) match the CPU's at
 /// each point along them: colors, a border's sides, text inheriting a color, and a fading layer, on curves and in
 /// steps, before a delay is up, turned back halfway, and at their ends.

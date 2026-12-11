@@ -49,6 +49,69 @@ fn check_order(core: &RenderCore) {
 }
 
 #[test]
+fn a_blur_animation_keeps_targets_and_uploads_only_the_clock() {
+    let html = page("none")
+        .replace("filter: none", "animation:blur 1s linear infinite alternate")
+        .replace(
+            "</style>",
+            "@keyframes blur { from {filter:none} to {filter:blur(6px)} }</style>",
+        );
+    let mut doc = Document::from_html("animated-blur.html", &html);
+    doc.update(VIEW);
+    let list = doc.current().unwrap().display_list.scaled(1.5);
+    let mut core = core_for(&mut doc, &list);
+    let targets = core.targets.clone();
+    let mut replay = Replay::default();
+    replay.apply(&mut core, "animated blur initial");
+    for time in [0.25, 0.5, 0.75, 1.25] {
+        core.set_time(time);
+        assert_eq!(core.uploaded(), 4, "blur geometry stays on the GPU");
+        assert_eq!(core.targets, targets);
+        replay.apply(&mut core, "animated blur clock");
+    }
+    assert!(core.cpu_hot.iter().any(|h| h.kind & KIND == BLUR && h.kind >> 16 != 0));
+    check_order(&core);
+    // Changing only a child color must preserve the generated pass tracks through a patch.
+    doc.set_time(1.25);
+    doc.set_hovered(User::FIRST, Some(doc.element_by_id("a").unwrap()));
+    let Damage::Paint(ranges) = doc.update(VIEW) else {
+        panic!("child recolor should patch")
+    };
+    let list = doc.current().unwrap().display_list.scaled(1.5);
+    assert!(core.patch(&list, &ranges, doc.engine_mut()));
+    replay.apply(&mut core, "child color inside animated blur");
+    core.set_time(1.5);
+    assert_eq!(core.uploaded(), 4);
+    replay.apply(&mut core, "clock after child patch");
+}
+
+#[test]
+fn text_shadow_animation_changes_only_the_clock_and_reuses_its_glyphs() {
+    let mut doc = Document::from_html(
+        "text-shadow.html",
+        r#"<style>
+        body {margin:20px;font-size:22px}
+        #p {animation:shadow 2s linear infinite alternate}
+        @keyframes shadow {from {text-shadow:none} to {text-shadow:8px -4px 6px #0088,-3px 2px 2px #f008}}
+    </style><div id="p">Shadow <b>text</b></div>"#,
+    );
+    doc.update(VIEW);
+    let list = doc.current().unwrap().display_list.scaled(1.5);
+    let mut core = core_for(&mut doc, &list);
+    assert!(!core.animated_filters.is_empty());
+    let targets = core.targets.clone();
+    let mut replay = Replay::default();
+    replay.apply(&mut core, "shadow initial");
+    for time in [0.25, 0.5, 1.5, 2.25] {
+        core.set_time(time);
+        assert_eq!(core.uploaded(), 4, "shadow blur, offset and color stay on the GPU");
+        assert_eq!(core.targets, targets);
+        replay.apply(&mut core, "shadow clock");
+    }
+    check_order(&core);
+}
+
+#[test]
 fn a_blur_is_two_passes_the_size_of_what_it_blurs() {
     let mut doc = Document::from_html("blur.html", &page("blur(4px)"));
     doc.update(VIEW);
@@ -97,6 +160,12 @@ fn a_drop_shadow_reads_its_content_twice() {
     let core = core_for(&mut doc, &list);
     let c = composites(&core);
     let content = c.iter().find(|x| x.2 == BLUR).unwrap().1;
+    for blur in c.iter().filter(|x| x.2 == BLUR) {
+        assert_eq!(
+            blur.3.param, 2.0,
+            "drop-shadow's third length is the Gaussian standard deviation"
+        );
+    }
     // Blurred x then y, then the shadow and the content composited over it, then the result into the page.
     assert_eq!(c.iter().filter(|x| x.1 == content).count(), 2, "{c:?}");
     let last = c[0];

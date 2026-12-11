@@ -8,17 +8,20 @@ use sprig_dom::{NodeId, Tree};
 use sprig_layout::LayoutResult;
 use sprig_paint::Media;
 use sprig_style::animation::{self, Animation};
+
+mod timeline;
+use sprig_style::selector::PseudoElement;
 use sprig_style::transition::{Animatable, AnimatedValue, AnimatedValues, Ops, Track};
 use sprig_style::{ComputedStyle, StyleSheet, Styles};
+use timeline::Timeline;
 
 use crate::{AnimationEvent, AnimationEventKind};
 
 /// What keeps animations going between updates.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Animating {
-    /// Animations that played to their end without holding it, so a restyle doesn't start them again: each
-    /// element, property and animation name, while the element's style still names it.
-    done: Vec<(NodeId, Animatable, Arc<str>)>,
+    /// Named animations keep their clocks even when importance hides every paint track.
+    timelines: Vec<Timeline>,
     /// Elements whose animations start again from now at the next update (a caret that moved).
     pub restart: Vec<NodeId>,
     /// Whether to report where animations get to, in `events` (while the event log is on).
@@ -32,12 +35,31 @@ pub(crate) struct Animating {
 #[derive(Clone, Debug)]
 struct Reported {
     node: NodeId,
+    target: (NodeId, PseudoElement),
     name: Arc<str>,
     phase: Phase,
     /// Seconds of it played as of the last sync, for a cancel.
     elapsed: f64,
     /// Whether this sync found its track.
     found: bool,
+}
+
+fn event_target(tree: &Tree, node: NodeId) -> (NodeId, PseudoElement) {
+    tree.get(node)
+        .and_then(|n| n.parent())
+        .and_then(|parent| {
+            tree.generated(parent).iter().position(|n| *n == Some(node)).map(|i| {
+                (
+                    parent,
+                    if i == 0 {
+                        PseudoElement::Before
+                    } else {
+                        PseudoElement::After
+                    },
+                )
+            })
+        })
+        .unwrap_or((node, PseudoElement::None))
 }
 
 /// Where an animation is in its run.
@@ -48,27 +70,6 @@ enum Phase {
     /// In its iteration counted from 0.
     Playing(u64),
     Ended,
-}
-
-/// Where the animation `t` plays is at `time`, and how many seconds of it have played (0 in its delay, its length
-/// once it's over).
-fn phase(t: &Track, a: &Animation, time: f64) -> (Phase, f64) {
-    let elapsed = a.held.map_or(time - t.start, f64::from);
-    // An iteration of no time makes a run of no time, however many iterations.
-    let length = if t.duration > 0.0 { a.length(t.duration) } else { 0.0 };
-    if elapsed < 0.0 {
-        (Phase::Waiting, 0.0)
-    } else if elapsed >= length {
-        (Phase::Ended, length)
-    } else {
-        (Phase::Playing((elapsed / f64::from(t.duration)) as u64), elapsed)
-    }
-}
-
-/// Whether an animation is the user agent's own (the caret's blink), which reports nothing: its keyframes are
-/// named `sprig-`.
-fn user_agents(a: &Animation) -> bool {
-    a.name.starts_with("sprig-")
 }
 
 /// What the tracks are worked out from.
@@ -93,31 +94,58 @@ impl Ctx<'_> {
 impl Animating {
     /// Whether there's anything to do with no element restyled.
     pub fn idle(&self, media: &Media) -> bool {
-        self.restart.is_empty() && !media.tracks.iter().any(|t| t.animation.is_some())
+        self.restart.is_empty()
+            && !media.tracks.iter().any(|t| t.animation.is_some())
+            && !(self.reporting && self.reported.iter().any(|r| r.phase != Phase::Ended))
+    }
+
+    /// Event subscribers still need clock ticks when importance hides all paint tracks.
+    pub fn needs_clock(&self) -> bool {
+        self.reporting
+            && self.timelines.iter().any(|t| {
+                t.held.is_none()
+                    && self
+                        .find(t.node, &t.name)
+                        .is_ok_and(|i| self.reported[i].phase != Phase::Ended)
+            })
     }
 
     /// Forgets elements no longer in the page.
-    pub fn retain(&mut self, live: impl Fn(&NodeId) -> bool) {
-        self.done.retain(|(n, ..)| live(n));
+    pub fn retain(&mut self, media: &Media, live: impl Fn(&NodeId) -> bool) {
         self.restart.retain(&live);
+        for r in &self.reported {
+            if !live(&r.node) && live(&r.target.0) && r.phase != Phase::Ended {
+                let elapsed = self
+                    .timelines
+                    .iter()
+                    .find(|t| t.node == r.node && t.name == r.name)
+                    .map_or(r.elapsed, |t| t.phase(media.time).1);
+                self.events.push(AnimationEvent {
+                    node: r.target.0,
+                    pseudo: r.target.1,
+                    name: r.name.clone(),
+                    kind: AnimationEventKind::Cancel,
+                    elapsed: elapsed as f32,
+                });
+            }
+        }
         self.reported.retain(|r| live(&r.node));
+        self.timelines.retain(|t| live(&t.node));
     }
 
     /// Starts or stops reporting where animations get to, for the event log. Those playing in `media` as it
     /// starts are taken as they are, reporting nothing of where they got to before.
-    pub fn report(&mut self, on: bool, media: &Media) {
+    pub fn report(&mut self, on: bool, media: &Media, tree: &Tree) {
         if on && !self.reporting {
-            for t in &media.tracks {
-                let Some(a) = t.animation.as_ref().filter(|a| !user_agents(a)) else {
-                    continue;
-                };
-                if let Err(at) = self.find(t.node, &a.name) {
-                    let (phase, elapsed) = phase(t, a, media.time);
+            for t in self.timelines.iter().filter(|t| !t.user_agent()) {
+                if let Err(at) = self.find(t.node, &t.name) {
+                    let (phase, elapsed) = t.phase(media.time);
                     self.reported.insert(
                         at,
                         Reported {
                             node: t.node,
-                            name: a.name.clone(),
+                            target: event_target(tree, t.node),
+                            name: t.name.clone(),
                             phase,
                             elapsed,
                             found: true,
@@ -155,20 +183,15 @@ impl Animating {
                     repaint.push(node);
                 }
             }
-            self.done.retain(|(n, ..)| *n != node);
+            for t in self.timelines.iter_mut().filter(|t| t.node == node) {
+                t.restart(time);
+            }
         }
-        // Over: the style's value is drawn from now on, and the animation isn't started again while it's named.
-        let done = &mut self.done;
-        let mut over_now = Vec::new();
+        // Expired paint data can go; the named timeline remains until the style removes it.
         media.tracks.retain(|t| {
-            let Some(a) = &t.animation else { return true };
-            let over = a.held.is_none() && time >= t.end();
+            let over = t.animation.is_some() && time >= t.end();
             if over {
-                done.push((t.node, t.property, a.name.clone()));
                 repaint.push(t.node);
-                if self.reporting && !user_agents(a) {
-                    over_now.push((t.node, a.name.clone(), phase(t, a, time).1));
-                }
             }
             !over
         });
@@ -176,7 +199,7 @@ impl Animating {
             self.sync_node(media, cx, node, repaint);
         }
         if self.reporting {
-            self.report_events(media, time, &over_now);
+            self.report_events(time, cx.tree);
         }
         repaint.len() > before
     }
@@ -217,12 +240,12 @@ impl Animating {
         Err(i)
     }
 
-    /// Reports where each animation got to since the last sync: the animations of `media`'s tracks, and those that
-    /// played to their end at `time` and were let go of, `over`, with their lengths.
-    fn report_events(&mut self, media: &Media, time: f64, over: &[(NodeId, Arc<str>, f64)]) {
+    /// Events follow named timelines, independent of whether any property currently paints.
+    fn report_events(&mut self, time: f64, tree: &Tree) {
         let push = |events: &mut Vec<AnimationEvent>, r: &Reported, kind, elapsed: f64| {
             events.push(AnimationEvent {
-                node: r.node,
+                node: r.target.0,
+                pseudo: r.target.1,
                 name: r.name.clone(),
                 kind,
                 elapsed: elapsed as f32,
@@ -231,38 +254,27 @@ impl Animating {
         for r in &mut self.reported {
             r.found = false;
         }
-        // The tracks are in order of element, as the reports are: those of elements before this track's are
-        // passed once, not searched for each track (a page of thousands of animations has as many reports).
         let mut lo = 0;
-        // Each animation once, however many properties it animates: its tracks are together, by element.
-        for (k, t) in media.tracks.iter().enumerate() {
-            let Some(a) = t.animation.as_ref().filter(|a| !user_agents(a)) else {
-                continue;
-            };
-            let earlier = &media.tracks[..k];
-            let same = |u: &Track| u.node == t.node && u.animation.as_ref().is_some_and(|b| b.name == a.name);
-            if earlier.iter().rev().take_while(|u| u.node == t.node).any(same) {
-                continue;
-            }
-            let (now, elapsed) = phase(t, a, time);
+        for t in self.timelines.iter().filter(|t| !t.user_agent()) {
+            let (now, elapsed) = t.phase(time);
             while self.reported.get(lo).is_some_and(|r| r.node < t.node) {
                 lo += 1;
             }
-            let found = self.find_from(lo, t.node, &a.name);
-            debug_assert_eq!(found, self.find(t.node, &a.name), "the reports are in order");
+            let found = self.find_from(lo, t.node, &t.name);
             let at = match found {
                 Ok(i) => i,
                 Err(at) => {
                     // New this sync: started already if its delay was none, or negative.
                     let r = Reported {
                         node: t.node,
-                        name: a.name.clone(),
+                        target: event_target(tree, t.node),
+                        name: t.name.clone(),
                         phase: now,
                         elapsed,
                         found: true,
                     };
                     if now != Phase::Waiting {
-                        let start = f64::from(-a.delay).clamp(0.0, elapsed);
+                        let start = f64::from(-t.timing.delay).clamp(0.0, elapsed);
                         push(&mut self.events, &r, AnimationEventKind::Start, start);
                     }
                     if now == Phase::Ended {
@@ -291,34 +303,11 @@ impl Animating {
                         &mut self.events,
                         r,
                         AnimationEventKind::Iteration,
-                        n as f64 * f64::from(t.duration),
+                        n as f64 * f64::from(t.timing.duration),
                     );
                 }
                 (Phase::Playing(_), _) => push(&mut self.events, r, AnimationEventKind::End, elapsed),
                 (Phase::Ended, _) => {}
-            }
-        }
-        // Played to their end and let go of this sync: each once, however many properties it animated.
-        for (k, (node, name, length)) in over.iter().enumerate() {
-            if over[..k].iter().any(|(n, m, _)| n == node && m == name) {
-                continue;
-            }
-            let r = match self.find(*node, name) {
-                Ok(i) if self.reported[i].found => continue,
-                Ok(i) => self.reported.remove(i),
-                Err(_) => Reported {
-                    node: *node,
-                    name: name.clone(),
-                    phase: Phase::Waiting,
-                    elapsed: 0.0,
-                    found: false,
-                },
-            };
-            if r.phase == Phase::Waiting {
-                push(&mut self.events, &r, AnimationEventKind::Start, 0.0);
-            }
-            if r.phase != Phase::Ended {
-                push(&mut self.events, &r, AnimationEventKind::End, *length);
             }
         }
         // Gone before their end.
@@ -333,16 +322,38 @@ impl Animating {
 
     fn sync_node(&mut self, media: &mut Media, cx: &Ctx<'_>, node: NodeId, repaint: &mut Vec<NodeId>) {
         let time = media.time;
-        let style = cx.styles.get(node);
+        // Styles use slot indices; a removed generated box's slot may already belong to a new one.
+        let style = cx.tree.get(node).and_then(|_| cx.styles.get(node));
         let named = style.and_then(|s| s.animations.as_ref());
         let first = media.tracks.partition_point(|t| t.node < node);
         let has_tracks = media.tracks[first..]
             .iter()
             .take_while(|t| t.node == node)
             .any(|t| t.animation.is_some());
-        if named.is_none() && !has_tracks && !self.done.iter().any(|(n, ..)| *n == node) {
+        let lo = self.timelines.partition_point(|t| t.node < node);
+        let hi = lo + self.timelines[lo..].partition_point(|t| t.node == node);
+        if named.is_none() && !has_tracks && lo == hi {
             return;
         }
+        // A removal at this update reports its current elapsed time even without an earlier clock-only update.
+        let first_report = self.reported.partition_point(|r| r.node < node);
+        for report in self.reported[first_report..].iter_mut().take_while(|r| r.node == node) {
+            if let Some(t) = self.timelines[lo..hi].iter().find(|t| t.name == report.name) {
+                report.elapsed = t.phase(time).1;
+            }
+        }
+        let mut timelines = Vec::new();
+        if let Some(named) = named {
+            for (name, timing) in named.each() {
+                if animation::find(cx.sheets, name).is_none() {
+                    continue;
+                }
+                let old = self.timelines[lo..hi].iter().find(|t| t.name == *name);
+                timelines.push(Timeline::updated(old, node, name.clone(), timing, time));
+            }
+        }
+        let count = timelines.len();
+        self.timelines.splice(lo..hi, timelines);
         // What the style asks for: each property's track from the last animation that animates it.
         let mut wanted: Vec<Track> = Vec::new();
         if let (Some(style), Some(named)) = (style, named) {
@@ -361,11 +372,18 @@ impl Animating {
                 let Some(keyframes) = animation::find(cx.sheets, name) else {
                     continue;
                 };
+                let timeline = self.timelines[lo..lo + count]
+                    .iter()
+                    .find(|t| t.name == *name)
+                    .expect("a named animation has a timeline");
+                if !timing.fill.forwards() && timeline.phase(time).0 == Phase::Ended {
+                    continue;
+                }
                 for p in animation::properties(keyframes) {
-                    let value = own.get(p).unwrap_or_else(|| {
-                        let ctx = style.length_ctx(cx.styles.root, cx.viewport);
-                        AnimatedValue::Transform(Ops::of(&own.transform, size, &ctx).value())
-                    });
+                    let ctx = style.length_ctx(cx.styles.root, cx.viewport);
+                    let value = own
+                        .resolved(p, size, &ctx)
+                        .unwrap_or_else(|| AnimatedValue::Transform(Ops::of(&own.transform, size, &ctx).value()));
                     let root = cx.styles.root;
                     let Some((stops, relative)) =
                         animation::stops(keyframes, p, timing.easing, style, parent, root, cx.viewport, size)
@@ -375,12 +393,13 @@ impl Animating {
                     let track = Track {
                         node,
                         property: p,
-                        from: value,
+                        from: value.clone(),
                         to: value,
-                        start: time + f64::from(timing.delay),
+                        start: timeline.start,
                         duration: timing.duration,
                         easing: timing.easing,
                         pivot: [0.0; 4],
+                        radii_mask: 15,
                         scale: 1.0,
                         animation: Some(Arc::new(Animation {
                             name: name.clone(),
@@ -389,7 +408,7 @@ impl Animating {
                             iterations: timing.iterations,
                             direction: timing.direction,
                             fill: timing.fill,
-                            held: timing.paused.then_some(-timing.delay),
+                            held: timeline.held,
                             size: relative.then_some(size),
                         })),
                     };
@@ -400,36 +419,12 @@ impl Animating {
                 }
             }
         }
-        let name_of = |t: &Track| t.animation.as_ref().map(|a| a.name.clone());
-        self.done.retain(|(n, p, name)| {
-            *n != node
-                || wanted
-                    .iter()
-                    .any(|t| t.property == *p && name_of(t).as_ref() == Some(name))
-        });
         for p in Animatable::ALL {
             let k = media.track(node, p);
             let running = k.filter(|&k| media.tracks[k].animation.is_some());
             match (running, wanted.iter().position(|t| t.property == p)) {
                 (Some(k), Some(w)) => {
-                    let old = &media.tracks[k];
-                    let mut new = wanted.swap_remove(w);
-                    if name_of(old) == name_of(&new) {
-                        // The same animation goes on from where it is, whatever else changed.
-                        new.start = old.start;
-                        let (was, now) = (
-                            old.animation.as_ref().unwrap().held,
-                            new.animation.as_ref().unwrap().held,
-                        );
-                        let a = Arc::make_mut(new.animation.as_mut().unwrap());
-                        match (was, now.is_some()) {
-                            // Paused: held where it is.
-                            (None, true) => a.held = Some((time - old.start) as f32),
-                            // Played again: from where it was held.
-                            (Some(e), false) => new.start = time - f64::from(e),
-                            (held, _) => a.held = held,
-                        }
-                    }
+                    let new = wanted.swap_remove(w);
                     if media.tracks[k] != new {
                         media.tracks[k] = new;
                         repaint.push(node);
@@ -441,10 +436,6 @@ impl Animating {
                 }
                 (None, Some(w)) => {
                     let new = wanted.swap_remove(w);
-                    let name = name_of(&new).expect("an animation's track");
-                    if self.done.iter().any(|(n, q, d)| *n == node && *q == p && *d == name) {
-                        continue;
-                    }
                     // Over a transition of the property, if one runs.
                     match k {
                         Some(k) => media.tracks[k] = new,

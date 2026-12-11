@@ -98,7 +98,8 @@ pub(crate) struct Cold {
 /// curve, 1 steps) with its step position in the next byte, the step count, and the start and duration (f32
 /// bits, seconds from [`RenderCore::track_base`]); `ease` the curve; `from` and `to` its ends, four packed colors
 /// (a border's sides, or one color in the first) or an opacity's f32 bits. Record 0 holds the time, in `head[2]`.
-/// They follow the cold records, in their buffer, so they're the same size (WebGPU guarantees only four storage
+/// They follow the cold records in their buffer. A track occupies two cold-record slots: the first holds the
+/// common payload, the second extra components for values such as shadows (WebGPU guarantees only four storage
 /// buffers to a shader).
 ///
 /// A keyframe animation's has [`ANIMATION`] in `head[0]`; its `head[1]` holds its stop count, its direction
@@ -113,18 +114,56 @@ pub(crate) struct TrackRecord {
     pub(crate) ease: [f32; 4],
     pub(crate) from: [u32; 4],
     pub(crate) to: [u32; 4],
+    pub(crate) extra_from: [u32; 4],
+    pub(crate) extra_to: [u32; 4],
+    pub(crate) reserved: [u32; 8],
 }
 
 /// A keyframe animation's flag in [`TrackRecord::head`]`[0]`.
 pub(crate) const ANIMATION: u32 = 1 << 16;
+pub(crate) const RADIUS_TRACK: u32 = 1 << 17;
+pub(crate) const TRACK_BINDING: u32 = 1 << 18;
+pub(crate) const SHADOW_TRACK: u32 = 1 << 19;
+pub(crate) const DISCRETE_TRACK: u32 = 1 << 20;
+pub(crate) const FILTER_TRACK: u32 = 1 << 21;
+pub(crate) const FILTER_TINT: u32 = 1 << 22;
 
 /// A value as a record holds it (see [`TrackRecord`]).
-pub(crate) fn track_value(v: AnimatedValue) -> [u32; 4] {
+pub(crate) fn track_value(v: &AnimatedValue) -> [u32; 4] {
     match v {
         AnimatedValue::Colors(c) => c.map(pack),
         AnimatedValue::Opacity(o) => [o.to_bits(), 0, 0, 0],
+        AnimatedValue::Radii(r) => r.map(f32::to_bits),
+        AnimatedValue::FilterData(v) => [v.values[0].to_bits(), v.values[1].to_bits(), v.values[2].to_bits(), 0],
         // A transform's is evaluated here, not in the shader (see `RenderCore::set_time`).
         AnimatedValue::Transform(_) => [0; 4],
+        // Lists are lowered to their individual drawing records before they are bound to commands.
+        AnimatedValue::Shadows(_) | AnimatedValue::RadiusLengths(_) | AnimatedValue::Filters(_) => [0; 4],
+        AnimatedValue::ShadowItem(s) => [s.value.x, s.value.y, s.value.blur, s.value.spread].map(f32::to_bits),
+    }
+}
+
+fn track_extra(v: &AnimatedValue) -> [u32; 4] {
+    match v {
+        AnimatedValue::FilterData(v) => [v.color.map_or(0, pack), 0, 0, 0],
+        AnimatedValue::ShadowItem(s) => [
+            pack(s.value.color),
+            u32::from(s.present) | u32::from(s.value.inset) << 1,
+            0,
+            0,
+        ],
+        _ => [0; 4],
+    }
+}
+
+fn value_flags(v: &AnimatedValue) -> u32 {
+    match v {
+        AnimatedValue::Radii(_) => RADIUS_TRACK,
+        AnimatedValue::FilterData(v) => {
+            FILTER_TRACK | if v.discrete { DISCRETE_TRACK } else { 0 } | if v.color.is_some() { FILTER_TINT } else { 0 }
+        }
+        AnimatedValue::ShadowItem(s) => SHADOW_TRACK | if s.discrete { DISCRETE_TRACK } else { 0 },
+        _ => 0,
     }
 }
 
@@ -148,24 +187,38 @@ impl TrackRecord {
     /// Track `t`'s record, its time counted from `base`; an animation's stops are pushed to `stops`, whose
     /// first record is `first`.
     pub(crate) fn of(t: &Track, base: f64, first: u32, stops: &mut Vec<TrackRecord>) -> TrackRecord {
+        let extra = |v: &AnimatedValue| {
+            if matches!(v, AnimatedValue::Radii(_)) {
+                [u32::from(t.radii_mask), 0, 0, 0]
+            } else {
+                track_extra(v)
+            }
+        };
         let (kind, steps, ease) = track_easing(t.easing);
+        let kind = kind | value_flags(&t.from);
         let start = ((t.start - base) as f32).to_bits();
         let Some(a) = &t.animation else {
             return TrackRecord {
                 head: [kind, steps, start, t.duration.to_bits()],
                 ease,
-                from: track_value(t.from),
-                to: track_value(t.to),
+                from: track_value(&t.from),
+                to: track_value(&t.to),
+                extra_from: extra(&t.from),
+                extra_to: track_extra(&t.to),
+                ..TrackRecord::default()
             };
         };
         let at = first + stops.len() as u32;
         stops.extend(a.stops.iter().map(|s| {
             let (kind, steps, ease) = track_easing(s.easing);
+            let value = s.value.scaled(t.scale);
             TrackRecord {
-                head: [kind, steps, s.offset.to_bits(), 0],
+                head: [kind | value_flags(&value), steps, s.offset.to_bits(), 0],
                 ease,
-                from: track_value(s.value),
+                from: track_value(&value),
                 to: [0; 4],
+                extra_from: track_extra(&value),
+                ..TrackRecord::default()
             }
         }));
         let flags = a.stops.len() as u32
@@ -173,7 +226,12 @@ impl TrackRecord {
             | (a.fill as u32) << 10
             | u32::from(a.held.is_some()) << 12;
         TrackRecord {
-            head: [ANIMATION, flags, start, t.duration.to_bits()],
+            head: [
+                ANIMATION | (kind & (RADIUS_TRACK | SHADOW_TRACK | FILTER_TRACK | FILTER_TINT)),
+                flags,
+                start,
+                t.duration.to_bits(),
+            ],
             // Forever as -1: WGSL leaves infinities to the implementation.
             ease: [
                 if a.iterations.is_finite() { a.iterations } else { -1.0 },
@@ -181,8 +239,11 @@ impl TrackRecord {
                 f32::from_bits(at),
                 0.0,
             ],
-            from: track_value(t.from),
-            to: track_value(t.to),
+            from: track_value(&t.from),
+            to: track_value(&t.to),
+            extra_from: extra(&t.from),
+            extra_to: track_extra(&t.to),
+            ..TrackRecord::default()
         }
     }
 }
@@ -193,10 +254,18 @@ pub(crate) fn track_of(list: &DisplayList, cmd: usize) -> u32 {
     if list.animated.is_empty() {
         return 0;
     }
-    match list.animated.binary_search_by_key(&(cmd as u32), |a| a.0) {
-        Ok(k) if list.animated[k].1 < KIND => list.animated[k].1 + 1,
-        _ => 0,
-    }
+    let k = list.animated.partition_point(|a| a.0 < cmd as u32);
+    let Some(&(c, t)) = list.animated.get(k).filter(|a| a.0 == cmd as u32) else {
+        return 0;
+    };
+    let record = if list.animated.get(k + 1).is_some_and(|a| a.0 == c)
+        || matches!(list.tracks[t as usize].to, AnimatedValue::Radii(_))
+    {
+        list.tracks.len() + 1 + k
+    } else {
+        t as usize + 1
+    };
+    if record <= KIND as usize { record as u32 } else { 0 }
 }
 
 /// The transition that moves transform command `cmd` of `list` (a `PushTransform`), if one does: the renderer
@@ -225,7 +294,7 @@ pub(crate) fn tag(hot: &mut [Hot], track: u32) -> bool {
     changed
 }
 
-const _: () = assert!(size_of::<TrackRecord>() == size_of::<Cold>());
+const _: () = assert!(size_of::<TrackRecord>() == 2 * size_of::<Cold>());
 
 pub(crate) const HOT_WORDS: usize = size_of::<Hot>() / 4;
 pub(crate) const COLD_WORDS: usize = size_of::<Cold>() / 4;
@@ -258,6 +327,7 @@ pub(crate) struct ClipRecord {
 
 /// [`ClipRecord::flags`]' mark of a record that fades what's drawn in it instead of clipping it.
 pub(crate) const FADES: u32 = 1;
+pub(crate) const RADIUS_CLIP: u32 = 2;
 
 impl ClipRecord {
     /// A record that multiplies the alpha of what's drawn in it by `opacity` (or that transition, which isn't 0),
@@ -546,7 +616,7 @@ pub(crate) fn known_glyphs(
     (taken, wrote)
 }
 
-pub(crate) fn glyph_key(font: FontId, size: f32, [skew, blur]: [f32; 2], glyphs: &[GlyphPos]) -> u64 {
+pub(crate) fn glyph_key(font: FontId, size: f32, [skew, blur]: [f32; 2], mask: bool, glyphs: &[GlyphPos]) -> u64 {
     let mut h = FastHasher::default();
     font.hash(&mut h);
     h.write_u32(size.to_bits());
@@ -561,6 +631,7 @@ pub(crate) fn glyph_key(font: FontId, size: f32, [skew, blur]: [f32; 2], glyphs:
         across.write_u32(g.y.to_bits());
     }
     h.write_u64(across.finish());
+    h.write_u8(u8::from(mask));
     h.finish().min(STALE_KEY - 1)
 }
 

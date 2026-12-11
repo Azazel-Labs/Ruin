@@ -6,7 +6,9 @@
 use std::sync::Arc;
 
 use super::*;
-use crate::filter::{FilterStep, apply_matrix, blur_reach, blur_weight, filter_reach, mul_matrix, shadow_matrix};
+use crate::filter::{
+    FilterStep, apply_matrix, blur_reach, blur_weight, mul_matrix, scaled_filter_reach, shadow_matrix,
+};
 
 /// What a filter's layer set aside while it's open: the clips and fade around it, which its result composites
 /// through (what's inside is clipped only to as far as the steps reach past them).
@@ -23,7 +25,7 @@ pub(crate) struct FilterLayer {
 impl Raster {
     pub(crate) fn push_filter(&mut self, steps: &Arc<[FilterStep]>) {
         let scale = self.xf().scale;
-        let reach = filter_reach(steps) * scale;
+        let reach = scaled_filter_reach(steps, scale);
         let clips = std::mem::take(&mut self.clips);
         if let Some(outer) = clips.last() {
             let b = outer.bounds;
@@ -84,7 +86,7 @@ impl Raster {
         };
         let scale = self.xf().scale;
         let (w, h, l) = (self.w, self.h, self.limit);
-        let read = out.grown(filter_reach(steps) * scale, w, h);
+        let read = out.grown(scaled_filter_reach(steps, scale), w, h);
         let read = Region {
             x0: read.x0.max(l.x0),
             y0: read.y0.max(l.y0),
@@ -140,7 +142,8 @@ impl Raster {
                     cur = self.blurred(cur, sigma * scale, area);
                 }
                 FilterStep::Matrix(n) => m = Some(m.map_or(n, |m| mul_matrix(&n, &m))),
-                FilterStep::Shadow { offset, sigma, color } => {
+                FilterStep::Shadow { offset, sigma, color } | FilterStep::ShadowOnly { offset, sigma, color } => {
+                    let only = matches!(step, FilterStep::ShadowOnly { .. });
                     let source = self.new_layer();
                     let mut source = copy_region(source, &cur, w, area);
                     let reach = blur_reach(sigma * scale) as f32;
@@ -163,7 +166,9 @@ impl Raster {
                             }
                             let c = cur[y * w + x];
                             let c = m.map_or(c, |m| apply_matrix(&m, c));
-                            blend(&mut d, c, 1.0);
+                            if !only {
+                                blend(&mut d, c, 1.0);
+                            }
                             out[y * w + x] = d;
                         }
                     }

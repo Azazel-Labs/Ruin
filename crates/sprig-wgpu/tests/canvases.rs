@@ -9,6 +9,112 @@ use sprig_wgpu::wgpu;
 mod common;
 use common::*;
 
+#[test]
+fn registered_effects_paint_with_the_live_animated_corners() {
+    use sprig_fx::effect::{Effect, Frame, Inputs, Param};
+    struct Rounded;
+    impl Effect for Rounded {
+        fn params(&self) -> Vec<Param> {
+            Vec::new()
+        }
+        fn reach(&self, _: &Inputs<'_>) -> f32 {
+            0.0
+        }
+        fn paint(&self, fx: &mut sprig_fx::Fx, frame: &Frame<'_>) {
+            let r = frame.shape.rect;
+            fx.rect(
+                [r.x, r.y],
+                [r.w, r.h],
+                frame.shape.radii[0],
+                &sprig_fx::Fill::new(sprig_paint::Rgba8(0xffff_ffff).color()),
+            );
+        }
+    }
+    let Some(mut gpu) = gpu() else { return };
+    let mut doc = Document::from_html(
+        "effect-radius.html",
+        r#"<html><head><style>
+        body {margin:15px;background:#212c40}
+        .round {width:70px;height:50px;margin:10px;effect:rounded;animation:round 1s linear infinite alternate}
+        #transformed {transform:scale(1.2,0.8) rotate(15deg)}
+        #faded {opacity:0.7;filter:blur(1px)}
+        @keyframes round {from {border-radius:0} to {border-radius:30px}}
+        </style></head><body><div class='round'></div><div class='round' id='transformed'></div>
+        <div class='round' id='faded'></div></body></html>"#,
+    );
+    doc.register_effect("rounded", Rounded);
+    let vp = Viewport {
+        width: 160.0,
+        height: 240.0,
+        auto_height: false,
+    };
+    for scale in [1.0, 1.5] {
+        doc.set_time(0.0);
+        doc.update(vp);
+        let list = doc.current().unwrap().display_list.scaled(scale);
+        gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+        for time in [0.0, 0.5, 1.0, 1.5, 2.0] {
+            doc.set_time(time);
+            assert_eq!(doc.update(vp), Damage::None);
+            gpu.renderer.set_time(time);
+            let f = doc.current().unwrap().clone();
+            let cpu = doc.render(&f, scale);
+            let drawn = gpu.renderer.capture(
+                &gpu.device,
+                &gpu.queue,
+                ((vp.width * scale) as u32, (vp.height * scale) as u32),
+            );
+            check(&format!("effect-radius-{time}"), &cpu, &drawn, scale);
+        }
+    }
+}
+
+#[test]
+fn animated_canvas_radii_match_the_cpu_through_transforms_and_square_endpoints() {
+    let Some(mut gpu) = gpu() else { return };
+    let html = r#"<html><head><style>
+        body {margin:7px;background:white}
+        canvas {display:block;width:64px;height:45px;padding:3px;border:2px solid blue;
+            animation:round 1s linear infinite alternate}
+        #scaled {transform:scale(1.2, 0.8);transform-origin:0 0}
+        #turned {transform:rotate(20deg);transform-origin:50% 50%}
+        .clip {width:70px;height:48px;overflow:hidden;animation:round 1s linear infinite alternate}
+        @keyframes round {from {border-radius:0} to {border-radius:45%}}
+        </style></head><body><canvas id='plain'></canvas><canvas id='scaled'></canvas>
+        <canvas id='turned'></canvas><div class='clip'><canvas></canvas></div></body></html>"#;
+    let vp = Viewport {
+        width: 140.0,
+        height: 260.0,
+        auto_height: false,
+    };
+    for scale in [1.0, 1.5] {
+        let mut doc = Document::from_html("canvas-radius.html", html);
+        doc.update(vp);
+        assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+        let list = doc.current().unwrap().display_list.scaled(scale);
+        gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+        for time in [0.0, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0] {
+            doc.set_time(time);
+            assert_eq!(doc.update(vp), Damage::None);
+            gpu.renderer.set_time(time);
+            assert!(gpu.renderer.uploaded() <= 4);
+            let mut canvases = 0;
+            let drawn = gpu_with_host(
+                &mut gpu,
+                ((vp.width * scale) as u32, (vp.height * scale) as u32),
+                &mut canvases,
+            );
+            assert_eq!(canvases, 4);
+            check(
+                &format!("canvas-radius-{scale}-{time}"),
+                &cpu_with_host(&mut doc, scale),
+                &drawn,
+                scale,
+            );
+        }
+    }
+}
+
 const CANVASES: &str = r#"<html><head><style>
 body { margin: 0; padding: 10px; background: #f4f1ea; font-family: inter; font-size: 14px }
 .panel { padding: 2px }

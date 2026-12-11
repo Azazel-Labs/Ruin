@@ -55,6 +55,7 @@ impl RenderCore {
         if !self.prepared
             || list.size != self.page
             || self.cpu_tracks != list.tracks
+            || self.track_bindings != list.animated
             || list.cmds.len() + count(cut) != self.records.len() + count(added)
             || cut.last().is_some_and(|r| r.end > self.records.len())
             || added.last().is_some_and(|r| r.end > list.cmds.len())
@@ -195,11 +196,13 @@ impl RenderCore {
             run_key: 0,
             run_whole: NOT_WHOLE,
             moving: false,
+            rounding: false,
             any_moving: false,
             layer_budget: self.layer_budget,
             layer_texels: 0,
             faded: Vec::new(),
             filters: Vec::new(),
+            animated_filters: Vec::new(),
             backdrops: Vec::new(),
         };
         work.records.clear();
@@ -415,9 +418,22 @@ impl RenderCore {
         self.atlas.stable_paths = false;
         // Other transitions are written over the old, after the cold records: more than the buffer has room for
         // are uploaded with them.
-        let retrack = self.cpu_tracks != list.tracks;
-        let room = self.capacity(Buffer::Colds) / size_of::<Cold>() as u64;
-        if retrack && u64::from(self.track_at) + 1 + list.tracks.len() as u64 > room {
+        let retrack = self.cpu_tracks != list.tracks || self.track_bindings != list.animated;
+        if retrack && self.host_radius_topology_changed(list) {
+            return false;
+        }
+        if retrack
+            && self
+                .cpu_tracks
+                .iter()
+                .chain(&list.tracks)
+                .any(|t| matches!(t.to, AnimatedValue::Filters(_)))
+        {
+            // Changed filter tracks can change pass topology or the maximum retained bounds.
+            return false;
+        }
+        let needed = self.track_at as usize * size_of::<Cold>() + tracks::track_bytes(list);
+        if needed as u64 > self.capacity(Buffer::Colds) {
             return false;
         }
         let mut colds_written = std::mem::take(&mut self.patch_colds);
@@ -449,11 +465,13 @@ impl RenderCore {
             run_key: 0,
             run_whole: NOT_WHOLE,
             moving: false,
+            rounding: false,
             any_moving: false,
             layer_budget: self.layer_budget,
             layer_texels: 0,
             faded: Vec::new(),
             filters: Vec::new(),
+            animated_filters: Vec::new(),
             backdrops: Vec::new(),
         };
         let mut writes = std::mem::take(&mut self.patch_writes);
@@ -708,6 +726,7 @@ impl RenderCore {
                 color,
                 skew,
                 blur,
+                mask,
                 origin,
                 glyphs,
             } = cmd
@@ -716,7 +735,7 @@ impl RenderCore {
                 key = if stale {
                     STALE_KEY
                 } else {
-                    glyph_key(*font, *size, [*skew, *blur], list.run(*glyphs))
+                    glyph_key(*font, *size, [*skew, *blur], *mask, list.run(*glyphs))
                 };
                 if !stale && key == rec.key && at == rec.at && closes.is_none() {
                     let color = pack(*color);
@@ -903,11 +922,14 @@ impl RenderCore {
         }
         self.find_motions(list);
         if retrack {
-            let bytes = self.make_track_records(list);
-            self.write(Src::Tracks, 0..self.track_records.len());
-            self.uploaded += bytes as u64;
+            self.make_track_records(list);
         } else {
             self.advance(list.time);
+        }
+        let shapes_changed = bind_shape_radii(list, &self.records, &self.xf_info, &mut self.track_records);
+        if retrack || shapes_changed {
+            self.write(Src::Tracks, 0..self.track_records.len());
+            self.uploaded += size_of_val(self.track_records.as_slice()) as u64;
         }
         if list.canvas != self.canvas {
             self.canvas = list.canvas;

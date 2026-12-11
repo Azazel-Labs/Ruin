@@ -198,6 +198,21 @@ pub struct Playing {
 }
 
 impl Media {
+    /// The nearest text-shadow track inherited by this run, stopping at an explicit shadow declaration.
+    pub(crate) fn text_shadow_track(&self, tree: &Tree, styles: &Styles, mut node: NodeId) -> Option<usize> {
+        if !self.tracks.iter().any(|t| t.property == Animatable::TextShadow) {
+            return None;
+        }
+        loop {
+            if let Some(k) = self.track(node, Animatable::TextShadow) {
+                return Some(k);
+            }
+            if styles.get(node)?.text_shadow_set {
+                return None;
+            }
+            node = tree.node(node).parent()?;
+        }
+    }
     /// A host override for one parameter, if present.
     pub fn effect_input(&self, node: NodeId, effect: &str, param: &str) -> Option<sprig_fx::effect::Value> {
         self.effect_inputs
@@ -300,7 +315,15 @@ impl Media {
 pub fn animated(cmd: &Cmd, track: &Track, time: f64) -> Cmd {
     use sprig_style::transition::AnimatedValue as V;
     let mut c = cmd.clone();
+    let radius = |r, rect| radius_at(r, track.pivot, rect, track.radii_mask);
     match (&mut c, track.at(time)) {
+        (Cmd::PushFilter(steps), V::Filters(values)) => *steps = computed_filter_steps(&values),
+        (Cmd::AnimatedShadow(shadow), V::ShadowItem(value)) => return shadow.draw(value),
+        (Cmd::AnimatedShadow(shadow), V::Radii(r)) => {
+            let shadow = Arc::make_mut(shadow);
+            shadow.base.radii = radius(r, shadow.base.rect);
+            shadow.clip_out.radii = radius(r, shadow.clip_out.rect);
+        }
         (
             Cmd::Fill {
                 paint: Paint::Solid(color),
@@ -312,9 +335,49 @@ pub fn animated(cmd: &Cmd, track: &Track, time: f64) -> Cmd {
         (Cmd::Border { colors, .. }, V::Colors(v)) => *colors = Rgba8::pack4(v),
         (Cmd::PushLayer { opacity } | Cmd::PushOpacity { opacity }, V::Opacity(o)) => *opacity = o,
         (Cmd::PushTransform(m), V::Transform(v)) => *m = track.pivoted(&v.matrix()),
+        (
+            Cmd::Fill { shape, .. }
+            | Cmd::Image { shape, .. }
+            | Cmd::Host { shape, .. }
+            | Cmd::Effect { shape, .. }
+            | Cmd::PushClip(shape)
+            | Cmd::Border { outer: shape, .. },
+            V::Radii(r),
+        ) => {
+            shape.radii = radius(r, shape.rect);
+        }
+        (Cmd::Shadow { shape, clip_out, .. }, V::Radii(r)) => {
+            let [x, y, w, h] = track.pivot;
+            let rect = Rect::new(x, y, w, h);
+            let base = RRect::new(rect, radius(r, rect));
+            shape.radii = base.outset((shape.rect.w - w) * 0.5).radii;
+            clip_out.radii = radius(r, clip_out.rect);
+        }
+        (Cmd::InsetShadow { shape, hole, .. }, V::Radii(r)) => {
+            shape.radii = radius(r, shape.rect);
+            hole.radii = shape.outset((hole.rect.w - shape.rect.w) * 0.5).radii;
+        }
+        (Cmd::SeamUnderlay(seam), V::Radii(r)) => {
+            seam.bound.radii = radius(r, seam.bound.rect);
+            seam.hole.radii = radius(r, seam.hole.rect);
+        }
         _ => {}
     }
     c
+}
+
+/// Corners of an inset or outset of the animated border box. Square corners remain square on an outset.
+fn radius_at(r: [f32; 4], [x, y, w, h]: [f32; 4], rect: Rect, mask: u8) -> [f32; 4] {
+    let r = used_radii(r, (w, h));
+    let s = [rect.y - y, x + w - rect.right(), y + h - rect.bottom(), rect.x - x];
+    let inset = [s[3].max(s[0]), s[1].max(s[0]), s[1].max(s[2]), s[3].max(s[2])];
+    std::array::from_fn(|i| {
+        if r[i] > 0.0 && mask & (1 << i) != 0 {
+            (r[i] - inset[i]).max(0.0)
+        } else {
+            0.0
+        }
+    })
 }
 
 /// Ties the running transitions of `media` to the commands they change ([`DisplayList::animated`]), after a
@@ -335,6 +398,8 @@ pub(crate) fn attach_tracks(
         list.tracks.clear();
         return;
     }
+    let old_track_count = list.tracks.len();
+    let old_tracks = list.tracks.clone();
     list.tracks.clone_from(&media.tracks);
     let mut now: Vec<(u32, u32)> = Vec::with_capacity(list.animated.len());
     let mut pinned = Vec::new();
@@ -348,7 +413,7 @@ pub(crate) fn attach_tracks(
             .map(|&(_, t)| t as usize)
     };
     for (k, t) in media.tracks.iter().enumerate() {
-        if t.property == Animatable::Color {
+        if matches!(t.property, Animatable::Color | Animatable::TextShadow) {
             continue;
         }
         let Some(style) = styles.get(t.node) else { continue };
@@ -359,6 +424,12 @@ pub(crate) fn attach_tracks(
         if t.property == Animatable::Opacity {
             if let Some(l) = bc.and_then(|bc| bc.layer()) {
                 tie(&mut now, l, k);
+            }
+            continue;
+        }
+        if t.property == Animatable::Filter {
+            if let Some(c) = bc.and_then(|bc| bc.filter()) {
+                tie(&mut now, c, k);
             }
             continue;
         }
@@ -382,14 +453,112 @@ pub(crate) fn attach_tracks(
             }
             continue;
         }
+        if t.property == Animatable::BorderRadius {
+            if let Some(i) = layout.box_index(t.node) {
+                let o = PaintIndex::origin(layout, index.boxes[i].space);
+                let r = layout.boxes[i].rect;
+                list.tracks[k] = sprig_style::transition::radius::for_box(t, [r.x - o.0, r.y - o.1, r.w, r.h], 15);
+                if let Some(c) = bc.and_then(|b| b.clip()) {
+                    tie(&mut now, c, k);
+                }
+                if let Some(bc) = bc {
+                    let first = (bc.decor.start + bc.radius_len) as usize;
+                    for (offset, cmd) in cmds[first..bc.decor.end as usize].iter().enumerate() {
+                        if matches!(cmd, Cmd::SeamUnderlay(_)) {
+                            tie(&mut now, first + offset, k);
+                        }
+                    }
+                    // A canvas slot follows the content edge and comes after seam underlays.
+                    if let Some(c) = (bc.decor.end as usize).checked_sub(1)
+                        && matches!(cmds[c], Cmd::Host { .. })
+                    {
+                        tie(&mut now, c, k);
+                    }
+                }
+            } else {
+                for text in texts_of(t.node) {
+                    let Some(range) = index.text_cmds(text) else { continue };
+                    let Some(runs) = index.run_ranges.get(text).filter(|r| **r != STALE_RUNS) else {
+                        continue;
+                    };
+                    for run in &index.text_runs[runs.start as usize..runs.end as usize] {
+                        let &TextRun::Fragment {
+                            node,
+                            start,
+                            end,
+                            rect,
+                            mask,
+                        } = run
+                        else {
+                            continue;
+                        };
+                        if node != t.node || start == end {
+                            continue;
+                        }
+                        let at = list.tracks.len();
+                        list.tracks.push(sprig_style::transition::radius::for_box(
+                            t,
+                            [rect.x, rect.y, rect.w, rect.h],
+                            mask,
+                        ));
+                        let first = range.start + start as usize;
+                        for c in first..range.start + end as usize {
+                            if radius_command(cmds, c) {
+                                tie(&mut now, c, at);
+                            }
+                        }
+                    }
+                }
+                continue;
+            }
+        }
         // A box's background and border are with its shadows; an inline element's, with its text.
         let ranges = bc
-            .map(|bc| bc.decor.range())
+            .map(|bc| {
+                if t.property == Animatable::BorderRadius {
+                    bc.decor.start as usize..(bc.decor.start + bc.radius_len) as usize
+                } else {
+                    bc.decor.range()
+                }
+            })
             .into_iter()
-            .chain(texts_of(t.node).filter_map(|i| index.text_cmds(i)));
+            .chain(
+                bc.filter(|_| t.property == Animatable::BorderRadius)
+                    .into_iter()
+                    .map(|bc| bc.outline.range()),
+            )
+            .chain(
+                // SVG and Lottie content has its own geometry and viewport clips. Only an
+                // img's content follows the CSS content edge, as image_content constructs it.
+                bc.filter(|_| t.property == Animatable::BorderRadius && media.images.contains_key(&t.node))
+                    .into_iter()
+                    .map(|bc| bc.content().range()),
+            )
+            .chain(
+                texts_of(t.node)
+                    .filter(|_| t.property != Animatable::BorderRadius)
+                    .filter_map(|i| index.text_cmds(i)),
+            );
+        // One lowered track per shadow slot, shared by its inline fragments and inset/outset draws.
+        // Visit the animated node's ranges only; other animations must not scan the entire display list.
+        let mut shadow_tracks = Vec::new();
         for r in ranges {
             for c in r {
                 match (&cmds[c], t.property) {
+                    (Cmd::AnimatedShadow(shadow), Animatable::BoxShadow) if shadow.node == t.node => {
+                        let at = shadow_tracks
+                            .iter()
+                            .find_map(|&(slot, at)| (slot == shadow.index).then_some(at))
+                            .unwrap_or_else(|| {
+                                let at = list.tracks.len();
+                                list.tracks
+                                    .push(sprig_style::transition::shadow::item_track(t, shadow.index));
+                                shadow_tracks.push((shadow.index, at));
+                                at
+                            });
+                        tie(&mut now, c, at);
+                    }
+                    (_, Animatable::BorderRadius) if radius_command(cmds, c) => tie(&mut now, c, k),
                     (
                         Cmd::Fill {
                             paint: Paint::Solid(color),
@@ -414,7 +583,6 @@ pub(crate) fn attach_tracks(
             let (Some(range), Some(style)) = (index.text_cmds(text as usize), styles.get(node)) else {
                 continue;
             };
-            let glyph_cmds = || range.clone().filter(|&c| matches!(cmds[c], Cmd::Glyphs { .. }));
             // The text's glyph runs are its drawn runs, in order, unless a shadow added runs of its own; then
             // they're told by color, as are the lines through the text.
             let runs = index
@@ -422,6 +590,10 @@ pub(crate) fn attach_tracks(
                 .get(text as usize)
                 .filter(|r| **r != STALE_RUNS)
                 .map(|r| &index.text_runs[r.start as usize..r.end as usize]);
+            let glyph_cmds = || {
+                range.clone().filter(|&c| matches!(cmds[c], Cmd::Glyphs { .. }) &&
+                !runs.is_some_and(|runs| runs.iter().any(|r| matches!(r, TextRun::TextShadow {command,..} if range.start + *command as usize + 1 == c))))
+            };
             let drawn = |run: &&TextRun| matches!(run, TextRun::Glyphs { drawn: true, .. });
             match runs.filter(|runs| runs.iter().filter(drawn).count() == glyph_cmds().count()) {
                 Some(runs) => {
@@ -454,20 +626,28 @@ pub(crate) fn attach_tracks(
             changed.push(at);
         }
     }
+    text_shadow::attach(list, index, tree, styles, media, &mut now);
+    // A pause, resume or timing change can leave every command and binding identical. The renderer
+    // still needs the new track (including lowered tracks), so report its bound commands as changed.
+    changed.extend(
+        now.iter()
+            .filter_map(|&(c, k)| (old_tracks.get(k as usize) != list.tracks.get(k as usize)).then_some(c as usize)),
+    );
     now.sort_unstable();
-    now.dedup_by_key(|e| e.0);
+    now.dedup();
+    if old_track_count != list.tracks.len() {
+        // Linked binding records follow the tracks, so their addresses change with the track count.
+        changed.extend(now.iter().map(|&(c, _)| c as usize));
+    }
     // The commands whose tie changed, from the two lists in order.
     let (old, mut i, mut j) = (&list.animated, 0, 0);
     while i < old.len() || j < now.len() {
         match (old.get(i), now.get(j)) {
-            (Some(a), Some(b)) if a.0 == b.0 => {
-                if a.1 != b.1 {
-                    changed.push(a.0 as usize);
-                }
+            (Some(a), Some(b)) if a == b => {
                 i += 1;
                 j += 1;
             }
-            (Some(a), b) if b.is_none_or(|b| a.0 < b.0) => {
+            (Some(a), b) if b.is_none_or(|b| a < b) => {
                 changed.push(a.0 as usize);
                 i += 1;
             }
@@ -479,4 +659,18 @@ pub(crate) fn attach_tracks(
         }
     }
     list.animated = now;
+}
+
+fn radius_command(cmds: &[Cmd], c: usize) -> bool {
+    matches!(
+        &cmds[c],
+        Cmd::Fill { .. }
+            | Cmd::Border { .. }
+            | Cmd::Image { .. }
+            | Cmd::PushClip(_)
+            | Cmd::Shadow { .. }
+            | Cmd::InsetShadow { .. }
+            | Cmd::AnimatedShadow(_)
+            | Cmd::Effect { .. }
+    )
 }

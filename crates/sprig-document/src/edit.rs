@@ -394,8 +394,8 @@ impl Document {
         self.media.scroll.retain(|n, _| live(n));
         self.media.translate.retain(|n, _| live(n));
         self.media.effect_inputs.retain(|n, _| live(n));
+        self.animating.retain(&self.media, live);
         self.media.tracks.retain(|t| live(&t.node));
-        self.animating.retain(live);
         self.restyle.retain(|r| live(&r.node));
         self.restyle_at.clear();
         let at = self.restyle.iter().enumerate().map(|(i, r)| (r.node, i as u32));

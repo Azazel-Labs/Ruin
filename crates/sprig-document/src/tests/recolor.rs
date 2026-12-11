@@ -10,7 +10,7 @@ fn recolored_only(doc: &Document, damage: &Damage) -> bool {
         && ranges.iter().flat_map(|r| r.clone()).all(|c| {
             matches!(
                 cmds[c],
-                Cmd::Fill { .. } | Cmd::Border { .. } | Cmd::Shadow { .. } | Cmd::Glyphs { .. }
+                Cmd::Fill { .. } | Cmd::Border { .. } | Cmd::Shadow { .. } | Cmd::SeamUnderlay(_) | Cmd::Glyphs { .. }
             )
         })
 }

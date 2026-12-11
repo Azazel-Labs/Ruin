@@ -289,12 +289,14 @@ fn animation_events_report_where_animations_got_to() {
     assert_eq!(out.len(), 2, "{out:?}");
     assert!(out.contains(&AnimationEvent {
         node: d,
+        pseudo: sprig_style::selector::PseudoElement::None,
         name: "pulse".into(),
         kind: Cancel,
         elapsed: 2.25
     }));
     assert!(out.contains(&AnimationEvent {
         node: d,
+        pseudo: sprig_style::selector::PseudoElement::None,
         name: "fade".into(),
         kind: Start,
         elapsed: 0.0

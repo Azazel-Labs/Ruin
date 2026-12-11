@@ -63,6 +63,7 @@ impl Document {
             .playing
             .values()
             .any(|p| p.looping || time < p.animation.duration())
+            || self.animating.needs_clock()
             || !self.media.tracks.is_empty()
             || !self.media.ramps.is_empty()
             || self.input.moving()

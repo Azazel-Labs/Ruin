@@ -18,6 +18,39 @@ const CTX: LengthCtx = LengthCtx {
 };
 
 #[test]
+fn a_partial_image_antialiases_a_shared_edge_only_once() {
+    let mut engine = TextEngine::new();
+    for offset in [0.0, 0.25, 0.5, 0.75] {
+        let shape = Rect::new(3.0 + offset, 3.0 + offset, 12.0, 12.0);
+        let tile = Tile {
+            origin: [shape.x, shape.y],
+            size: [7.0, 9.0],
+            repeat: [false; 2],
+        };
+        let mut list = DisplayList {
+            size: (20.0, 20.0),
+            cmds: vec![Cmd::Image {
+                image: image(1, 1),
+                region: [0, 0, 1, 1],
+                tint: [255; 4],
+                tile,
+                shape: RRect::new(shape, [0.0; 4]),
+                smooth: true,
+                joins: [false; 4],
+            }],
+            ..DisplayList::default()
+        };
+        let actual = cpu::render(&list, &mut engine);
+        list.cmds = vec![Cmd::Fill {
+            shape: RRect::new(tile.bounds(shape), [0.0; 4]),
+            paint: Paint::Solid(Color::WHITE),
+        }];
+        let expected = cpu::render(&list, &mut engine);
+        assert!(actual == expected, "fractional offset {offset}");
+    }
+}
+
+#[test]
 fn fragments_name_regions_of_an_image() {
     let sheet = image(64, 32);
     let region = |src: &str| Sprite::of(sheet.clone(), src).map(|s| s.region);

@@ -65,7 +65,7 @@ impl<'a> Builder<'a> {
         let mask = masked.then_some(mask_at..self.cmds.len());
         // A filter runs over what the box and what it holds draw, inside its clip path and mask.
         let filter_at = self.cmds.len();
-        let filter = self.box_filter(style);
+        let filter = self.box_filter(b.node, style);
         let filtered = filter.is_some();
         self.cmds.extend(filter);
         // A group draws itself and what it holds in its own coordinates.
@@ -83,7 +83,7 @@ impl<'a> Builder<'a> {
             b
         };
         let start = self.cmds.len();
-        let seamed = self.box_decor(b, style);
+        let (seamed, radius_len) = self.box_decor(b, style);
         let end = self.cmds.len();
         if let Some(index) = &mut self.index {
             if seamed {
@@ -98,7 +98,8 @@ impl<'a> Builder<'a> {
                 | flag(masked, BoxCmds::MASK)
                 | flag(filtered, BoxCmds::FILTER)
                 | flag(group, BoxCmds::GROUP);
-            let bc = BoxCmds::painted(flags, mask.as_ref().map_or(0, |m| m.len()), start..end, space);
+            let mut bc = BoxCmds::painted(flags, mask.as_ref().map_or(0, |m| m.len()), start..end, space);
+            bc.radius_len = cmd_index(radius_len);
             // Its places before its decor are found back from it.
             debug_assert_eq!(
                 (
@@ -298,41 +299,19 @@ impl<'a> Builder<'a> {
         };
         let smooth = style.image_rendering == ImageRendering::Auto;
         let (image, region, tint) = (sprite.image.clone(), sprite.region, border_image::tint(style));
-        let covers = dest.x <= c.x && dest.y <= c.y && dest.right() >= c.right() && dest.bottom() >= c.bottom();
-        if covers {
-            self.cmds.push(Cmd::Image {
-                image,
-                region,
-                tint,
-                tile,
-                shape: content,
-                smooth,
-                joins: [false; 4],
-            });
+        let bounds = tile.bounds(c);
+        if bounds.w <= 0.0 || bounds.h <= 0.0 {
             return;
-        }
-        let (x0, y0) = (dest.x.max(c.x), dest.y.max(c.y));
-        let (x1, y1) = (dest.right().min(c.right()), dest.bottom().min(c.bottom()));
-        if !(x1 > x0 && y1 > y0) {
-            return;
-        }
-        let shape = RRect::new(Rect::new(x0, y0, x1 - x0, y1 - y0), [0.0; 4]);
-        let rounded = !content.is_rect();
-        if rounded {
-            self.cmds.push(Cmd::PushClip(content));
         }
         self.cmds.push(Cmd::Image {
             image,
             region,
             tint,
             tile,
-            shape,
+            shape: content,
             smooth,
             joins: [false; 4],
         });
-        if rounded {
-            self.cmds.push(Cmd::PopClip);
-        }
     }
 
     /// A `lottie` element's animation, at the media's time, fitted into its content box and centered. It plays
@@ -435,13 +414,16 @@ impl<'a> Builder<'a> {
     }
 
     /// A box's shadows, background and border, if it's visible, and a canvas's host slot. Returns whether its
-    /// border lays its color under the edges of children that touch it ([`Builder::seam_underlays`]).
-    pub(crate) fn box_decor(&mut self, b: &BoxLayout, style: &ComputedStyle) -> bool {
+    /// border lays its color under the edges of children that touch it ([`Builder::seam_underlays`]), and how
+    /// many leading commands follow the box's corner radii (excluding border images and seam underlays).
+    pub(crate) fn box_decor(&mut self, b: &BoxLayout, style: &ComputedStyle) -> (bool, usize) {
         let mut seamed = false;
+        let start = self.cmds.len();
+        let mut radius_end = start;
         if style.visibility == Visibility::Visible {
             // Most boxes (a paragraph, a row) draw none of it: told apart before their shape is worked out.
             if self.bare(b, style) {
-                return false;
+                return (false, 0);
             }
             let ctx = self.ctx(style);
             let shape = RRect::new(b.rect, radii(style, b.rect, &ctx));
@@ -449,7 +431,7 @@ impl<'a> Builder<'a> {
                 // What's under the border box, filtered, cut to its rounded shape, under all it draws.
                 self.cmds.extend([Cmd::PushClip(shape), backdrop, Cmd::PopClip]);
             }
-            self.decorate(b.node, style, &ctx, shape, shape.inset(b.border), b.border);
+            radius_end = self.decorate(b.node, style, &ctx, shape, shape.inset(b.border), b.border);
             seamed = self.seam_underlays(b, style, shape);
             if self.canvas_tag.is_some() && self.tree.element(b.node).map(|e| e.tag) == self.canvas_tag {
                 // The host draws in the content box, rounded as the padding edge's corners continue inward.
@@ -462,7 +444,7 @@ impl<'a> Builder<'a> {
                 }
             }
         }
-        seamed
+        (seamed, radius_end - start)
     }
 
     /// Whether a visible box draws no decor at all: [`plain`], with no transition that may draw it, and not a
@@ -503,12 +485,13 @@ impl<'a> Builder<'a> {
     }
 
     /// A box's `PushFilter`, when its filter changes anything.
-    pub(crate) fn box_filter(&self, style: &ComputedStyle) -> Option<Cmd> {
-        if style.filter.is_empty() {
+    pub(crate) fn box_filter(&self, node: NodeId, style: &ComputedStyle) -> Option<Cmd> {
+        let animated = self.media.track(node, Animatable::Filter).is_some();
+        if style.filter.is_empty() && !animated {
             return None;
         }
         let steps = filter_steps(&style.filter, &self.ctx(style), style.color);
-        (!steps.is_empty()).then_some(Cmd::PushFilter(steps))
+        (animated || !steps.is_empty()).then_some(Cmd::PushFilter(steps))
     }
 
     /// A box's `Backdrop` over `rect`, when its `backdrop-filter` changes anything.
@@ -589,6 +572,13 @@ impl<'a> Builder<'a> {
         match item {
             Item::Text(t) => {
                 let t = &self.layout.texts[t];
+                if t.content
+                    .run_styles
+                    .iter()
+                    .any(|r| self.media.text_shadow_track(self.tree, self.styles, r.node).is_some())
+                {
+                    return None;
+                }
                 let p = &t.paragraph;
                 let w = t.rect.w.max(t.align_width).max(p.content_width);
                 let rect = Rect {
@@ -966,6 +956,7 @@ impl<'a> Builder<'a> {
     }
 
     /// Shadows, background and border of one box (or one line fragment of an inline element).
+    /// Returns where commands following its corner radii end; border images keep their own corners.
     pub(crate) fn decorate(
         &mut self,
         node: NodeId,
@@ -974,11 +965,20 @@ impl<'a> Builder<'a> {
         shape: RRect,
         padding_shape: RRect,
         border: [f32; 4],
-    ) {
+    ) -> usize {
         let current = style.color;
         let (clip_out, fill) = self.edge_shapes(node, style, shape, border);
+        let shadow_track = self.media.track(node, Animatable::BoxShadow);
+        if let Some(k) = shadow_track {
+            shadow::animated_shadows(&mut self.cmds, &self.media.tracks[k], shape, clip_out, false);
+        }
         // The first shadow is on top, so they paint last to first.
-        for s in style.box_shadow.iter().rev().filter(|s| !s.inset) {
+        for s in style
+            .box_shadow
+            .iter()
+            .rev()
+            .filter(|s| !s.inset && shadow_track.is_none())
+        {
             let color = s.color.resolve(current);
             if color.is_transparent() {
                 continue;
@@ -1039,53 +1039,38 @@ impl<'a> Builder<'a> {
                         let (image, region) = (sprite.image, sprite.region);
                         let tint = border_image::tint(style);
                         let smooth = style.image_rendering == ImageRendering::Auto;
-                        // Drawn once on an axis it doesn't repeat on: only where the tile is.
-                        let b = shape.rect;
-                        let (x0, x1) = match repeat[0] {
-                            true => (b.x, b.right()),
-                            false => (rect.x.max(b.x), rect.right().min(b.right())),
-                        };
-                        let (y0, y1) = match repeat[1] {
-                            true => (b.y, b.bottom()),
-                            false => (rect.y.max(b.y), rect.bottom().min(b.bottom())),
-                        };
-                        if !(x1 > x0 && y1 > y0) {
+                        let bounds = tile.bounds(shape.rect);
+                        if bounds.w <= 0.0 || bounds.h <= 0.0 {
                             continue;
-                        }
-                        let inside = Rect::new(x0, y0, x1 - x0, y1 - y0);
-                        if inside == b {
-                            self.cmds.push(Cmd::Image {
-                                image,
-                                region,
-                                tint,
-                                tile,
-                                shape,
-                                smooth,
-                                joins: [false; 4],
-                            });
-                            continue;
-                        }
-                        let rounded = !shape.is_rect();
-                        if rounded {
-                            self.cmds.push(Cmd::PushClip(shape));
                         }
                         self.cmds.push(Cmd::Image {
                             image,
                             region,
                             tint,
                             tile,
-                            shape: RRect::new(inside, [0.0; 4]),
+                            shape,
                             smooth,
                             joins: [false; 4],
                         });
-                        if rounded {
-                            self.cmds.push(Cmd::PopClip);
-                        }
                     }
                 }
             }
         }
-        for s in style.box_shadow.iter().rev().filter(|s| s.inset) {
+        if let Some(k) = shadow_track {
+            shadow::animated_shadows(
+                &mut self.cmds,
+                &self.media.tracks[k],
+                padding_shape,
+                padding_shape,
+                true,
+            );
+        }
+        for s in style
+            .box_shadow
+            .iter()
+            .rev()
+            .filter(|s| s.inset && shadow_track.is_none())
+        {
             let color = s.color.resolve(current);
             if color.is_transparent() {
                 continue;
@@ -1099,13 +1084,15 @@ impl<'a> Builder<'a> {
                 sigma: px(s.blur, ctx).max(0.0) / 2.0,
             });
         }
+        let radius_end = self.cmds.len();
         if self.border_image(style, ctx, shape.rect, border) {
-            return;
+            return radius_end;
         }
         if border.iter().any(|&w| w > 0.0) {
             let (colors, always) = self.border_colors(node, style);
             self.border(shape, border, colors, style.border_style, always);
         }
+        self.cmds.len()
     }
 }
 

@@ -3,7 +3,9 @@
 use super::*;
 use sprig_document::{Damage, Document, User, Viewport};
 
+mod animation_buffers;
 mod filters;
+mod host_radii;
 mod recolor;
 
 /// A backend's buffers, in memory.

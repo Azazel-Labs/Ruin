@@ -6,7 +6,7 @@
 //! `backdrop-filter` ([`Cmd::Backdrop`]) runs the steps over a copy of what its pass's target holds under it.
 
 use super::*;
-use sprig_paint::{FilterStep, blur_reach, filter_reach, mul_matrix, shadow_matrix};
+use sprig_paint::{FilterStep, blur_reach, mul_matrix, scaled_filter_reach, shadow_matrix};
 
 /// A filter open while building: its steps, how much the transform it opened in scales distances, and the clip
 /// it opened in (what its result composites through).
@@ -14,10 +14,11 @@ pub(crate) struct FilterOpen {
     pub(crate) steps: Arc<[FilterStep]>,
     pub(crate) scale: f32,
     pub(crate) clip: u32,
+    pub(crate) animation: Option<FilterAnimationOpen>,
 }
 
 /// Whole page pixels grown by `by` each way.
-fn grow(b: [i32; 4], by: i32) -> [i32; 4] {
+pub(crate) fn grow(b: [i32; 4], by: i32) -> [i32; 4] {
     [
         b[0].saturating_sub(by),
         b[1].saturating_sub(by),
@@ -28,23 +29,20 @@ fn grow(b: [i32; 4], by: i32) -> [i32; 4] {
 
 /// How far `steps` reach, in whole pixels, their lengths times `scale`: the sum of each one's.
 fn steps_reach(steps: &[FilterStep], scale: f32) -> i32 {
-    steps
-        .iter()
-        .map(|step| (filter_reach(std::slice::from_ref(step)) * scale).ceil() as i32)
-        .sum()
+    scaled_filter_reach(steps, scale).ceil() as i32
 }
 
-fn rect_of(b: [i32; 4]) -> [f32; 4] {
+pub(crate) fn rect_of(b: [i32; 4]) -> [f32; 4] {
     [b[0] as f32, b[1] as f32, (b[2] - b[0]) as f32, (b[3] - b[1]) as f32]
 }
 
-fn empty_px(b: [i32; 4]) -> bool {
+pub(crate) fn empty_px(b: [i32; 4]) -> bool {
     b[2] <= b[0] || b[3] <= b[1]
 }
 
 /// A matrix as the cold record a [`LAYER_MATRIX`] composite names: its rows in `radii`, `aux0`, `aux1` and the
 /// four words after (f32 bits where they're words).
-fn matrix_cold(m: &[f32; 16]) -> Cold {
+pub(crate) fn matrix_cold(m: &[f32; 16]) -> Cold {
     Cold {
         radii: [m[0], m[1], m[2], m[3]],
         aux0: [m[4], m[5], m[6], m[7]],
@@ -64,7 +62,7 @@ impl Build {
         self.pin_motions();
         self.bounds_through_transforms();
         let scale = self.xf().scale;
-        let reach = filter_reach(steps) * scale;
+        let reach = scaled_filter_reach(steps, scale);
         let parent = self.passes[self.open.last().expect("the root pass is open").0].bounds;
         let c = intersect(self.clip_bounds(), parent.map(|v| v as f32));
         let e = [c[0] - reach, c[1] - reach, c[2] + reach, c[3] + reach];
@@ -82,7 +80,14 @@ impl Build {
         let index = self.passes.len();
         let items = self.item_pool.pop().unwrap_or_default();
         self.passes.push(Pass {
-            bounds: parent,
+            // While building, nested filters may contribute anywhere in the input envelope. Closing
+            // this filter tightens the pass to its actual content; the parent only clips the result.
+            bounds: [
+                e[0].floor() as i32,
+                e[1].floor() as i32,
+                e[2].ceil() as i32,
+                e[3].ceil() as i32,
+            ],
             items,
             composited: false,
             target: 0,
@@ -94,6 +99,7 @@ impl Build {
             steps: steps.clone(),
             scale,
             clip: outer,
+            animation: None,
         });
     }
 
@@ -107,6 +113,10 @@ impl Build {
         }
         // Where the result can show.
         let Some(view) = self.clip_pass_bounds() else { return };
+        if let Some(animation) = f.animation {
+            self.pop_animated_filter(index, drawn, view, f.scale, animation);
+            return;
+        }
         let content = [
             drawn[0].floor() as i32,
             drawn[1].floor() as i32,
@@ -181,7 +191,7 @@ impl Build {
         // How far each step and those after it reach.
         let reaches: Vec<i32> = steps
             .iter()
-            .map(|step| (filter_reach(std::slice::from_ref(step)) * s).ceil() as i32)
+            .map(|step| steps_reach(std::slice::from_ref(step), s))
             .collect();
         let after = |k: usize| reaches[k..].iter().sum::<i32>();
         let (mut cur, mut cur_b) = (src, src_b);
@@ -192,7 +202,8 @@ impl Build {
                     (cur, cur_b) = self.blur(cur, cur_b, sigma * s, grow(view, after(k)), grow(view, after(k + 1)))?;
                 }
                 FilterStep::Matrix(n) => m = Some(m.map_or(n, |m| mul_matrix(&n, &m))),
-                FilterStep::Shadow { offset, sigma, color } => {
+                FilterStep::Shadow { offset, sigma, color } | FilterStep::ShadowOnly { offset, sigma, color } => {
+                    let only = matches!(step, FilterStep::ShadowOnly { .. });
                     let limit = grow(view, after(k));
                     let (src, src_b) = self.blur(cur, cur_b, sigma * s, limit, limit)?;
                     // Moved by whole pixels, so it reads its pass texel for texel (as cpu.rs does).
@@ -222,7 +233,9 @@ impl Build {
                     self.clip = 0;
                     let shadow = mul_matrix(&shadow_matrix(color), &m.unwrap_or(sprig_paint::IDENTITY_MATRIX));
                     self.layer_composite(src, shifted, Some(shadow));
-                    self.layer_composite(cur, rect_of(cur_b), m);
+                    if !only {
+                        self.layer_composite(cur, rect_of(cur_b), m);
+                    }
                     self.clip = saved;
                     self.open.pop();
                     (cur, cur_b, m) = (d, d_b, None);
@@ -259,7 +272,7 @@ impl Build {
     }
 
     /// A pass over `bounds` holding one [`BLUR`] of pass `src` (over `src_b`) along x, or y when `down`.
-    fn blur_pass(&mut self, src: usize, src_b: [i32; 4], bounds: [i32; 4], sigma: f32, down: bool) -> usize {
+    pub(crate) fn blur_pass(&mut self, src: usize, src_b: [i32; 4], bounds: [i32; 4], sigma: f32, down: bool) -> usize {
         let pass = self.open_pass(Some(bounds));
         self.passes[pass].composited = true;
         self.layer_texels += texels(bounds);

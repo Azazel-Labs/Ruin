@@ -107,13 +107,13 @@ pub(crate) fn radii(style: &ComputedStyle, rect: Rect, ctx: &LengthCtx) -> [f32;
         return [0.0; 4];
     }
     let r = map4(style.border_radius, |l| l.resolve(rect.w, ctx).max(0.0));
+    used_radii(r, (rect.w, rect.h))
+}
+
+/// Reduce all corner radii together when adjacent corners overlap, after animation interpolation.
+pub(crate) fn used_radii(r: [f32; 4], (w, h): (f32, f32)) -> [f32; 4] {
     let mut f: f32 = 1.0;
-    for (sum, side) in [
-        (r[0] + r[1], rect.w),
-        (r[1] + r[2], rect.h),
-        (r[2] + r[3], rect.w),
-        (r[3] + r[0], rect.h),
-    ] {
+    for (sum, side) in [(r[0] + r[1], w), (r[1] + r[2], h), (r[2] + r[3], w), (r[3] + r[0], h)] {
         if sum > side && sum > 0.0 {
             f = f.min(side / sum);
         }

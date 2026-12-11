@@ -147,6 +147,11 @@ impl Document {
             );
         }
         let spliced = !self.splices.is_empty();
+        if !self.splices.removed.is_empty() {
+            self.animating.retain(&self.media, |n| self.tree.get(*n).is_some());
+            self.media.tracks.retain(|t| self.tree.get(t.node).is_some());
+            self.media.ramps.retain(|r| self.tree.get(r.node).is_some());
+        }
         // Keyframe animations start, change or stop with the styles, and end with the clock; so do transitions.
         // The boxes whose drawing that changes (painted or not, in a layer or not) are painted again.
         let animated = (!changes.is_empty() || !self.animating.idle(&self.media))
@@ -159,7 +164,10 @@ impl Document {
                     viewport: (viewport.width, viewport.height),
                     layout: &frame.layout,
                 },
-                changes.iter().map(|c| c.node),
+                changes
+                    .iter()
+                    .map(|c| c.node)
+                    .chain(self.splices.removed.iter().copied()),
                 translated,
             );
         let mut from = std::mem::take(&mut frame.styles.transition_from);
@@ -544,6 +552,11 @@ impl Document {
         let mut styles = styles;
         let owners: Vec<NodeId> = self.tree.generated_owners().collect();
         generated::sync(&mut self.tree, &mut self.atoms, &mut styles, &owners, None);
+        if live {
+            self.animating.retain(&self.media, |n| self.tree.get(*n).is_some());
+            self.media.tracks.retain(|t| self.tree.get(t.node).is_some());
+            self.media.ramps.retain(|r| self.tree.get(r.node).is_some());
+        }
         styles
             .natural_sizes
             .extend(self.media.images.iter().map(|(&n, image)| (n, natural_size(image))));
@@ -562,6 +575,10 @@ impl Document {
             let tree = &self.tree;
             let mut nodes: Vec<NodeId> = tree
                 .descendants(tree.root())
+                .chain(
+                    tree.generated_owners()
+                        .flat_map(|n| tree.generated(n).into_iter().flatten()),
+                )
                 .filter(|&n| styles.get(n).is_some())
                 .collect();
             nodes.extend(

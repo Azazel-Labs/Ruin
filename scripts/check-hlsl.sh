@@ -1,7 +1,8 @@
 #!/bin/bash
 # Compiles sprig-capi's HLSL shaders (the math sprig-capi-gen writes, with the reference bindings) as each
 # compiler here takes them, warnings as errors: dxc as HLSL 2021 and 2018 to DXIL, and, where it can, to SPIR-V
-# for Vulkan; and slangc, when it's installed. DXC names the dxc to use (CI: the Windows SDK's).
+# for Vulkan; and slangc, when it's installed, with reference and Lumina GPU-pointer bindings.
+# DXC names the dxc to use (CI: the Windows SDK's).
 set -u
 cd "$(dirname "$0")/../crates/sprig-capi/shaders" || exit 1
 dxc=${DXC:-dxc}
@@ -20,6 +21,10 @@ spirv=0
 "$dxc" -nologo -spirv -T ps_6_0 -E main "$work/probe.hlsl" -Fo "$work/probe.spv" >/dev/null 2>&1 && spirv=1
 for shader in paint fx; do
     printf '#include "sprig_%s.hlsl"\n#include "sprig_%s_bindings.hlsl"\n' "$shader" "$shader" >"$work/$shader.hlsl"
+    if command -v slangc >/dev/null; then
+        case "$shader" in paint) lumina=SprigPaint ;; fx) lumina=SprigFx ;; esac
+        cat "sprig_$shader.hlsl" "../../../examples/lumina/Source/$lumina.slang" >"$work/lumina-$shader.slang"
+    fi
     for stage in "vs vs_6_0 vertex" "fs ps_6_0 fragment"; do
         set -- $stage
         for version in 2021 2018; do
@@ -30,6 +35,25 @@ for shader in paint fx; do
         fi
         if command -v slangc >/dev/null; then
             run slangc "$work/$shader.hlsl" -I . -DSPRIG_CLIP_Y_DOWN -target spirv -entry "$1" -stage "$3" -o "$work/slang.spv"
+            run slangc "$work/lumina-$shader.slang" -DSPRIG_CLIP_Y_DOWN -target spirv -entry "$1" -stage "$3" -o "$work/lumina.spv"
+            if [ "$shader" = paint ]; then
+                if command -v spirv-dis >/dev/null; then
+                    spirv-dis "$work/lumina.spv" >"$work/uniform.spvasm"
+                    if grep -q 'OpCapability ShaderNonUniform' "$work/uniform.spvasm"; then
+                        echo 'FAILED: fallback shader requires non-uniform indexing'
+                        failed=1
+                    fi
+                fi
+                run slangc "$work/lumina-$shader.slang" -DSPRIG_BINDLESS_IMAGES -target spirv -entry "$1" -stage "$3" -o "$work/batched.spv"
+                if [ "$3" = fragment ] && command -v spirv-dis >/dev/null; then
+                    spirv-dis "$work/batched.spv" >"$work/batched.spvasm"
+                    if ! grep -q 'OpCapability SampledImageArrayNonUniformIndexing' "$work/batched.spvasm" ||
+                       ! grep -q 'OpDecorate .* NonUniform' "$work/batched.spvasm"; then
+                        echo 'FAILED: mixed-image shader lacks non-uniform capability/decoration'
+                        failed=1
+                    fi
+                fi
+            fi
         fi
     done
 done

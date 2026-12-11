@@ -255,7 +255,10 @@ pub(super) fn apply(
         "outline-color" => resolved!(outline_color),
         "outline-offset" => resolved!(outline_offset),
         "box-shadow" => resolved!(box_shadow),
-        "text-shadow" => resolved!(text_shadow),
+        "text-shadow" => {
+            resolved!(text_shadow);
+            s.text_shadow_set = !inherit;
+        }
         "opacity" => copy!(opacity),
         "isolation" => copy!(isolation),
         "filter" => resolved!(filter),

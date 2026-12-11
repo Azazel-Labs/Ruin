@@ -6,6 +6,22 @@ impl Build {
     /// Draws `cmd`, of a list whose glyphs are `all_glyphs`.
     pub(crate) fn cmd(&mut self, cmd: &Cmd, all_glyphs: &[GlyphPos], atlas: &mut Atlas, engine: &mut dyn GlyphSource) {
         match cmd {
+            Cmd::AnimatedShadow(shadow) => {
+                let shape = shadow.base;
+                let hole = if shadow.inset { shape } else { shadow.clip_out };
+                self.push(
+                    Instance {
+                        kind: if shadow.inset { INSET } else { SHADOW },
+                        rect: rect4(&shape),
+                        radii: shape.radii,
+                        aux0: rect4(&hole),
+                        aux1: hole.radii.map(f32::to_bits),
+                        color: pack(shadow.value.value.color),
+                        ..Instance::default()
+                    },
+                    shadow.bounds,
+                );
+            }
             Cmd::Fill { shape, paint } => {
                 let r = shape.rect;
                 let mut inst = Instance {
@@ -84,6 +100,23 @@ impl Build {
                     [r.x, r.y, r.right(), r.bottom()],
                 );
             }
+            Cmd::SeamUnderlay(seam) => {
+                let shape = seam.shape();
+                let r = shape.rect;
+                self.push(
+                    Instance {
+                        kind: SHADOW,
+                        rect: rect4(&shape),
+                        radii: shape.radii,
+                        aux0: rect4(&seam.hole),
+                        aux1: seam.hole.radii.map(f32::to_bits),
+                        color: pack(seam.color),
+                        flags: SEAM_UNDERLAY,
+                        ..Instance::default()
+                    },
+                    [r.x - 1.0, r.y - 1.0, r.right() + 1.0, r.bottom() + 1.0],
+                );
+            }
             Cmd::Shadow {
                 shape,
                 color,
@@ -133,19 +166,20 @@ impl Build {
                 color,
                 skew,
                 blur,
+                mask,
                 origin,
                 glyphs: run,
             } => {
                 let glyphs = &all_glyphs[run.range()];
                 let color = pack(*color);
                 let scale = if self.xform == 0 { 1.0 } else { self.xf().scale };
-                if sprig_text::draws_from_fields(*size, scale, *blur) {
+                if !mask && sprig_text::draws_from_fields(*size, scale, *blur) {
                     self.field_run(atlas, engine, (*font, *size, *skew), *origin, glyphs, color);
                     return;
                 }
                 let start = self.hot.len();
                 if self.patch.is_none() {
-                    self.run_key = glyph_key(*font, *size, [*skew, *blur], glyphs);
+                    self.run_key = glyph_key(*font, *size, [*skew, *blur], *mask, glyphs);
                     if self.moved_run(*origin, color) {
                         let drawn = (self.hot.len() - start) as u32;
                         self.push_spare(self.run_spare(drawn));
@@ -445,6 +479,10 @@ impl Build {
         if !(tile.size[0] > 0.0 && tile.size[1] > 0.0) {
             return;
         }
+        let r = tile.bounds(shape.rect);
+        if !(r.w > 0.0 && r.h > 0.0) {
+            return;
+        }
         let mut s = image_sampling(image, region, tile, self.xf().scale, smooth);
         let limit = atlas.images.limit;
         let too_big = |level: u32| {
@@ -473,10 +511,10 @@ impl Build {
         let uv = uv + (s.offset.0 | s.offset.1 << 16);
         let texels = s.texels;
         let flags = [0, IMAGE_NEAREST][usize::from(s.nearest)]
+            | [0, IMAGE_CUT][usize::from(tile.cut(shape.rect).is_some())]
             | [0, IMAGE_REPEAT_X][usize::from(tile.repeat[0])]
             | [0, IMAGE_REPEAT_Y][usize::from(tile.repeat[1])]
             | (0..4).filter(|&k| joins[k]).fold(0, |f, k| f | IMAGE_JOIN_TOP << k);
-        let r = shape.rect;
         let instance = self.hot.len() as u32;
         self.push(
             Instance {
@@ -558,7 +596,8 @@ impl Build {
         let parent = self.open.last().expect("the root pass is open").0;
         let bounds = host_bounds(shape, self.clip_bounds(), self.passes[parent].bounds);
         // One inside a fade has a texture of its own too, as its composite is faded.
-        let masked = !shape.is_rect() || self.clip_rounded() || self.clips[self.clip as usize].alpha != 0;
+        let masked =
+            self.rounding || !shape.is_rect() || self.clip_rounded() || self.clips[self.clip as usize].alpha != 0;
         // One drawn straight into its pass moves with the transforms around it when a patch changes them (see
         // `try_patch`); one out of view, or with a texture of its own, is where they are now.
         if masked || bounds.is_none() {

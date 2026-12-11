@@ -85,13 +85,15 @@ pub(crate) fn transition(
             let old = running.map(|k| &media.tracks[k]);
             // The ends, from where it is (a running transition's value now, or the value before), and whether a
             // running one is going back to where it started.
-            let ends = match (was.get(p), now.get(p)) {
+            let ctx = style.length_ctx(styles.root, viewport);
+            let ends = match (was.resolved(p, size(node), &ctx), now.resolved(p, size(node), &ctx)) {
                 (Some(a), Some(b)) => {
                     if a == b {
                         continue;
                     }
                     let start = old.map_or(a, |t| t.at(time));
-                    (start != b).then(|| (start, b, old.is_some_and(|t| t.from == b)))
+                    let back = old.is_some_and(|t| t.from == b);
+                    (start != b).then_some((start, b, back))
                 }
                 _ => {
                     if was.transform == now.transform {
@@ -110,6 +112,17 @@ pub(crate) fn transition(
                     (a != b).then_some((AnimatedValue::Transform(a), AnimatedValue::Transform(b), back))
                 }
             };
+            // CSS transitions do not start for discrete pairs. An inset/outset mismatch anywhere in a
+            // shadow list makes the entire pair discrete; keyframe animations may still switch it at 50%.
+            let ends = ends.filter(|(a, b, _)| match (a, b) {
+                (AnimatedValue::Shadows(a), AnimatedValue::Shadows(b)) => {
+                    sprig_style::transition::shadow::compatible(a, b)
+                }
+                (AnimatedValue::Filters(a), AnimatedValue::Filters(b)) => {
+                    sprig_style::transition::filter::compatible(a, b)
+                }
+                _ => true,
+            });
             let timing = style.transitions.as_ref().and_then(|t| t.of(p));
             let track = timing.zip(ends).map(|(tm, (start, to, back))| {
                 // Going back to where a running transition started takes as long as it took to get here (CSS's
@@ -128,6 +141,7 @@ pub(crate) fn transition(
                     duration: tm.duration * factor,
                     easing: tm.easing,
                     pivot: [0.0; 4],
+                    radii_mask: 15,
                     scale: 1.0,
                     animation: None,
                 }
@@ -154,7 +168,11 @@ pub(crate) fn transition(
             || time < t.end()
                 && (!restyled
                     || styles.get(t.node).is_some_and(|s| {
-                        let target = match AnimatedValues::of(s).get(t.property) {
+                        let target = match AnimatedValues::of(s).resolved(
+                            t.property,
+                            size(t.node),
+                            &s.length_ctx(styles.root, viewport),
+                        ) {
                             Some(v) => v == t.to,
                             None => match t.to {
                                 AnimatedValue::Transform(to) => {

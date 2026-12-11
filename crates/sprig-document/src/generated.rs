@@ -52,30 +52,49 @@ pub(crate) fn sync(
             });
             let have = tree.generated(owner)[which];
             let text = want.map(|s| content_text(tree, atoms, owner, &s.content));
-            // One whose text appears or goes away is made again; otherwise it's restyled and retexted in place.
+            // Keep the generated element's identity when its text changes, so its animation keeps playing.
             if let (Some(n), Some(text)) = (have, &text) {
                 let first = tree.node(n).first_child();
-                if first.is_some() == !text.is_empty() {
-                    let style = want.expect("a style with the text");
-                    let (differs, layout, recolor) = styles.set_own(n, style);
-                    if let Some(c) = changed.as_mut().filter(|_| differs) {
-                        c.changes.push(StyleChange {
-                            node: n,
-                            layout,
-                            recolor,
-                        });
-                    }
-                    if let Some(t) = first
-                        && let Some(NodeKind::Text(old)) = tree.get_mut(t).map(|t| &mut t.kind)
-                        && old.as_str() != text.as_str()
-                    {
-                        *old = text.as_str().into();
-                        if let Some(c) = changed.as_mut() {
-                            c.texts.push(t);
-                        }
-                    }
-                    continue;
+                let style = want.expect("a style with the text");
+                if changed.is_some()
+                    && let Some(old) = styles.get(n)
+                    && old != style
+                    && (old.transitions.is_some() || style.transitions.is_some())
+                {
+                    let from = AnimatedValues::of(old);
+                    styles.transition_from.push((n, from));
                 }
+                let (differs, layout, recolor) = styles.set_own(n, style);
+                if let Some(c) = changed.as_mut().filter(|_| differs) {
+                    c.changes.push(StyleChange {
+                        node: n,
+                        layout,
+                        recolor,
+                    });
+                }
+                if let Some(t) = first.filter(|_| text.is_empty()) {
+                    styles.forget(t);
+                    tree.remove(t);
+                    if let Some(c) = changed.as_mut() {
+                        c.splices.removed.push(t);
+                        c.splices.parent(n);
+                    }
+                } else if first.is_none() && !text.is_empty() {
+                    let t = tree.create(NodeKind::Text(text.as_str().into()), Span::default());
+                    tree.append(n, t);
+                    if let Some(c) = changed.as_mut() {
+                        c.splices.parent(n);
+                    }
+                } else if let Some(t) = first
+                    && let Some(NodeKind::Text(old)) = tree.get_mut(t).map(|t| &mut t.kind)
+                    && old.as_str() != text.as_str()
+                {
+                    *old = text.as_str().into();
+                    if let Some(c) = changed.as_mut() {
+                        c.texts.push(t);
+                    }
+                }
+                continue;
             }
             if let Some(n) = have {
                 for d in tree.descendants(n) {
@@ -99,6 +118,11 @@ pub(crate) fn sync(
                 styles.set_own(e, style);
                 if let Some(c) = changed.as_mut() {
                     c.splices.parent(owner);
+                    c.changes.push(StyleChange {
+                        node: e,
+                        layout: true,
+                        recolor: false,
+                    });
                 }
             }
         }

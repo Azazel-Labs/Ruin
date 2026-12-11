@@ -166,7 +166,7 @@ pub struct Keyframe {
 }
 
 /// One keyframe of one property, its value worked out for an element: what a renderer mixes between.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Stop {
     /// 0 to 1.
     pub offset: f32,
@@ -244,16 +244,22 @@ impl Animation {
 
     /// Its value `p` of the way through its keyframes: between the two stops around `p`, by the first's easing.
     pub fn value_at(&self, p: f32) -> AnimatedValue {
+        let (a, b, e) = self.segment(p);
+        a.mix(b, e)
+    }
+
+    /// The values surrounding progress `p`, and the eased position between them.
+    pub fn segment(&self, p: f32) -> (&AnimatedValue, &AnimatedValue, f32) {
         let stops = &self.stops;
         let k = stops
             .iter()
             .rposition(|s| s.offset <= p)
             .unwrap_or(0)
             .min(stops.len().saturating_sub(2));
-        let (a, b) = (stops[k], stops[(k + 1).min(stops.len() - 1)]);
+        let (a, b) = (&stops[k], &stops[(k + 1).min(stops.len() - 1)]);
         let span = b.offset - a.offset;
         let t = if span > 0.0 { (p - a.offset) / span } else { 1.0 };
-        a.value.mix(b.value, a.easing.at(t))
+        (&a.value, &b.value, a.easing.at(t))
     }
 
     /// When it ends, `duration` seconds an iteration: infinity for one that doesn't.
@@ -280,15 +286,17 @@ pub fn stops(
     size: (f32, f32),
 ) -> Option<(Arc<[Stop]>, bool)> {
     if property != Animatable::Transform {
+        let mut relative = false;
         let stops = frames(keyframes, property, easing, style, parent, root, viewport, |s| {
-            AnimatedValues::of(s).get(property)
+            relative |= property == Animatable::BorderRadius && s.border_radius.iter().any(|l| l.has_percent());
+            AnimatedValues::of(s).resolved(property, size, &s.length_ctx(root, viewport))
         })?;
         return Some((
             stops
                 .into_iter()
                 .map(|(offset, value, easing)| Stop { offset, value, easing })
                 .collect(),
-            false,
+            relative,
         ));
     }
     // A transform's are lined up with each other once they're all known, so each mixes with the next.
@@ -315,7 +323,7 @@ pub fn stops(
 
 /// [`stops`]' work, with each style's value of the property from `value`: each stop's offset, value and easing.
 #[allow(clippy::too_many_arguments)]
-fn frames<V: Copy>(
+fn frames<V: Clone>(
     keyframes: &Keyframes,
     property: Animatable,
     easing: Easing,
@@ -364,14 +372,14 @@ fn frames<V: Copy>(
     stops.dedup_by(|later, earlier| later.0 == earlier.0);
     stops.reverse();
     if stops[0].0 > 0.0 {
-        stops.insert(0, (0.0, own, easing));
+        stops.insert(0, (0.0, own.clone(), easing));
     }
     if stops[stops.len() - 1].0 < 1.0 {
         stops.push((1.0, own, easing));
     }
     // Past what the GPU holds, the ones in between go.
     if stops.len() > MAX_STOPS {
-        let last = stops[stops.len() - 1];
+        let last = stops[stops.len() - 1].clone();
         stops.truncate(MAX_STOPS - 1);
         stops.push(last);
     }

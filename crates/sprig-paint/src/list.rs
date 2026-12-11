@@ -245,6 +245,19 @@ pub struct Tile {
 }
 
 impl Tile {
+    /// The part of `shape` reached by the tile on axes that do not repeat.
+    pub fn bounds(&self, shape: Rect) -> Rect {
+        let mut lo = [shape.x, shape.y];
+        let mut hi = [shape.right(), shape.bottom()];
+        for k in 0..2 {
+            if !self.repeat[k] {
+                lo[k] = lo[k].max(self.origin[k]);
+                hi[k] = hi[k].min(self.origin[k] + self.size[k]);
+            }
+        }
+        Rect::new(lo[0], lo[1], (hi[0] - lo[0]).max(0.0), (hi[1] - lo[1]).max(0.0))
+    }
+
     /// Point `p` brought into the first tile on each axis that repeats (paint.wgsl `tiled`). Where the paint
     /// ends, past the tile on an axis that doesn't, is [`Tile::cut`]'s.
     pub fn place(&self, p: [f32; 2]) -> [f32; 2] {
@@ -416,6 +429,10 @@ pub enum Cmd {
         color: Color,
         sigma: f32,
     },
+    /// A persistent slot of a box-shadow animation, including its maximum drawing bounds.
+    AnimatedShadow(Arc<AnimatedShadow>),
+    /// Fills a seam between a parent's opaque border and a touching child.
+    SeamUnderlay(SeamUnderlay),
     Glyphs {
         font: FontId,
         size: f32,
@@ -424,6 +441,9 @@ pub enum Cmd {
         skew: f32,
         /// The standard deviation, in pixels, of a Gaussian blur over its glyphs (a text shadow's); 0 for sharp.
         blur: f32,
+        /// Rasterize a coverage mask even at sizes normally drawn from distance fields. Text shadows
+        /// keep this representation across zero blur so an animation does not switch glyph shapes.
+        mask: bool,
         /// Where its glyphs are placed from, in page pixels, snapped to the nearest pixel when drawn (see
         /// [`cpu::snap_glyph_at`]): the same run anywhere draws the same pixels, moved.
         origin: [f32; 2],
@@ -539,6 +559,7 @@ pub struct DisplayList {
     /// The commands the transitions change, in order, each with its track (in `tracks`): a background's fill
     /// or a border (its color), a layer (its opacity), a glyph run or a text decoration's fill (its color). A
     /// renderer draws such a command with the track's value at `time` in place of the color or opacity it has.
+    /// Multiple entries for a command apply together, ordered by command and then track index.
     pub animated: Vec<(u32, u32)>,
 }
 
@@ -829,6 +850,8 @@ impl Cmd {
                 | Cmd::Border { .. }
                 | Cmd::Shadow { .. }
                 | Cmd::InsetShadow { .. }
+                | Cmd::AnimatedShadow(_)
+                | Cmd::SeamUnderlay(_)
                 | Cmd::Glyphs { .. }
                 | Cmd::Path { .. }
                 | Cmd::Image { .. }
@@ -887,6 +910,8 @@ impl Cmd {
             Cmd::Border { outer, .. } => *outer = rr(*outer),
             Cmd::Shadow { shape, clip_out, .. } => (*shape, *clip_out) = (rr(*shape), rr(*clip_out)),
             Cmd::InsetShadow { shape, hole, .. } => (*shape, *hole) = (rr(*shape), rr(*hole)),
+            Cmd::AnimatedShadow(s) => *s = Arc::new(s.translated(by[0], by[1])),
+            Cmd::SeamUnderlay(s) => (s.child, s.bound, s.hole) = (rr(s.child), rr(s.bound), rr(s.hole)),
             Cmd::Glyphs { origin, .. } => *origin = p(*origin),
             Cmd::PushClip(q) => *q = rr(*q),
             Cmd::PushClipPath(c) => c.transform = xf(&c.transform),
@@ -919,6 +944,7 @@ impl Cmd {
         let rr = |q: RRect| RRect::new(r(q.rect), q.radii.map(|v| v * s));
         let p = |v: [f32; 2]| [v[0] * s, v[1] * s];
         match self {
+            Cmd::AnimatedShadow(shadow) => Cmd::AnimatedShadow(Arc::new(shadow.scaled(s))),
             Cmd::Fill { shape, paint } => Cmd::Fill {
                 shape: rr(*shape),
                 paint: match paint {
@@ -987,6 +1013,12 @@ impl Cmd {
                 colors: *colors,
                 dash: *dash,
             },
+            Cmd::SeamUnderlay(seam) => Cmd::SeamUnderlay(SeamUnderlay {
+                child: rr(seam.child),
+                bound: rr(seam.bound),
+                hole: rr(seam.hole),
+                ..*seam
+            }),
             Cmd::Shadow {
                 shape,
                 color,
@@ -1015,6 +1047,7 @@ impl Cmd {
                 color,
                 skew,
                 blur,
+                mask,
                 origin,
                 glyphs,
             } => Cmd::Glyphs {
@@ -1023,6 +1056,7 @@ impl Cmd {
                 color: *color,
                 skew: *skew,
                 blur: blur * s,
+                mask: *mask,
                 origin: origin.map(|v| v * s),
                 glyphs: *glyphs,
             },
