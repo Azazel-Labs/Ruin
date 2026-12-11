@@ -431,3 +431,41 @@ fn a_scaled_list_follows_the_frames() {
     doc.set_hovered(User::FIRST, None);
     assert_eq!(step(&mut doc, 2.0), "patch");
 }
+
+#[test]
+fn svg_structure_edits_repaint_old_and_new_roots_and_reference_readers() {
+    let mut doc = Document::from_html(
+        "svg-edits.html",
+        r##"<body style="margin:0">
+        <svg id="a" width="40" height="40"><g id="source"><rect width="20" height="20" fill="red"/></g></svg>
+        <svg id="b" width="40" height="40"></svg>
+        <svg width="40" height="40"><use href="#source"/></svg></body>"##,
+    );
+    let a = doc.element_by_id("a").unwrap();
+    let b = doc.element_by_id("b").unwrap();
+    let source = doc.element_by_id("source").unwrap();
+    step(&mut doc, |_| {});
+    let mut circle = None;
+    step(&mut doc, |d| {
+        circle = Some(
+            d.insert_html(source, None, "<circle cx='25' cy='25' r='10' fill='blue'/>")
+                .unwrap()[0],
+        );
+    });
+    let circle = circle.unwrap();
+    step(&mut doc, |d| {
+        d.move_node(circle, b, None).unwrap();
+    });
+    step(&mut doc, |d| {
+        d.remove(circle).unwrap();
+    });
+    step(&mut doc, |d| {
+        d.move_node(source, b, None).unwrap();
+    });
+    step(&mut doc, |d| {
+        d.move_node(source, a, None).unwrap();
+    });
+    step(&mut doc, |d| {
+        d.remove(source).unwrap();
+    });
+}

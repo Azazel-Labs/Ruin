@@ -339,6 +339,8 @@ impl Document {
         self.chain_above(node, false);
         if let Some(old) = self.tree.node(node).parent() {
             self.splices.parent(old);
+            self.svgs_changed
+                .extend(crate::svg::svg_root(&self.tree, &self.atoms, old));
         }
         match before {
             Some(b) => self.tree.insert_before(b, node),
@@ -365,6 +367,8 @@ impl Document {
         // What's removed is let go of by the next update; its styles now, as its ids' slots may take new nodes.
         if let Some(parent) = self.tree.node(node).parent() {
             self.splices.parent(parent);
+            self.svgs_changed
+                .extend(crate::svg::svg_root(&self.tree, &self.atoms, parent));
         }
         let (svg, lottie) = (self.atoms.svg(), self.atoms.get("lottie"));
         let (mut svgs, mut lotties) = (false, false);
@@ -417,6 +421,8 @@ impl Document {
     /// Records that `node` was added to `parent`, or `moved` there, for the next update to take in.
     pub(crate) fn added(&mut self, parent: NodeId, node: NodeId, moved: bool) {
         self.splices.parent(parent);
+        self.svgs_changed
+            .extend(crate::svg::svg_root(&self.tree, &self.atoms, parent));
         if moved {
             self.splices.moved.push(node);
             // Under an element that isn't rendered it's unstyled, as it would be from the start.
