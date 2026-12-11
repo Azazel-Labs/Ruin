@@ -57,6 +57,18 @@ for shader in paint fx; do
         fi
     done
 done
+# Compile the actual Unreal binding wrapper against the current generated math, without requiring the engine.
+# Its Platform include establishes engine conventions but supplies none of this wrapper's HLSL identifiers.
+cat sprig_paint.hlsl >"$work/unreal.hlsl"
+sed '/^#include "\/Engine\/Public\/Platform.ush"$/d; /^#include "\/Plugin\/SprigUnreal\/Private\/SprigPaintMath.ush"$/d' \
+    ../../../examples/unreal/Plugins/SprigUnreal/Shaders/Private/SprigPaint.usf >>"$work/unreal.hlsl"
+for stage in "MainVS vs_6_0" "MainPS ps_6_0"; do
+    set -- $stage
+    for version in 2021 2018; do
+        run "$dxc" -nologo -WX -HV "$version" -T "$2" -E "$1" "$work/unreal.hlsl" -Fo "$work/unreal.dxil"
+    done
+done
+
 echo "dxc: DXIL$([ "$spirv" = 1 ] && echo ' and SPIR-V'); slangc: $(command -v slangc >/dev/null && echo yes || echo 'not installed')"
 [ "$failed" = 0 ] && echo "HLSL-OK"
 exit "$failed"

@@ -81,7 +81,8 @@ Cold sprig_cold(uint i)
 }
 
 float sprig_atlas(int2 p) { return SprigAtlas.Load(int3(p, 0)).r; }
-float4 sprig_image(int2 p) { return SprigImages.Load(int3(p, 0)); }
+// This backend binds one image texture per draw; the shared source selector is unused.
+float4 sprig_image(int2 p, uint source) { return SprigImages.Load(int3(p, 0)); }
 float4 sprig_layer(int2 p) { return SprigLayer.Load(int3(p, 0)); }
 float4 sprig_mask_layer(int2 p) { return SprigMaskLayer.Load(int3(p, 0)); }
 
