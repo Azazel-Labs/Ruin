@@ -293,6 +293,11 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   Hosts can supply user preferences with `Document::set_stylesheet_with_origin` or
   `sprig_document_set_stylesheet_origin`; important user rules override application styling.
 
+- **Directional focus:** draft CSS UI `nav-up`, `nav-right`, `nav-down` and `nav-left` route arrows/d-pad
+  input to an element ID, including ordinary elements outside the Tab order. Self-routes hold focus; invalid
+  targets fall back to geometric navigation. Routes stay within one document. See [input](docs/input.md#directional-focus-routes-draft-css-ui)
+  for control precedence, live reload and the remaining syntax/animation limits.
+
 `sprig spec` lists all of it, with each planned feature's milestone.
 
 ## From Rust

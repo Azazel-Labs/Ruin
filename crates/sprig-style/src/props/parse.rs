@@ -58,6 +58,15 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         return Ok(());
     }
     match name {
+        "nav-up" | "nav-right" | "nav-down" | "nav-left" => {
+            let side = match name {
+                "nav-up" => 0,
+                "nav-right" => 1,
+                "nav-down" => 2,
+                _ => 3,
+            };
+            push(out, Decl::Navigation(side, crate::navigation::parse(i).ok_or(None)?));
+        }
         "display" => {
             let d = match i.ident().map(lowercase).as_deref() {
                 Some("none") => Display::None,

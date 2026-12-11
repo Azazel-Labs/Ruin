@@ -167,6 +167,7 @@ pub enum Decl {
     BorderImageRepeat([crate::border_image::ImageRepeat; 2]),
     Cursor(Arc<str>),
     PointerEvents(PointerEvents),
+    Navigation(usize, Option<crate::navigation::NavigationTarget>),
     /// `None` for `auto`: the parent's.
     UserSelect(Option<UserSelect>),
     TouchAction(TouchAction),

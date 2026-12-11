@@ -282,9 +282,14 @@ not invent an unprefixed alias. Those names now report G20 as planned. Other uns
 longer advise using an unprefixed name which may not exist.
 
 `nav-up/right/down/left` are in the [CSS UI 4 working draft](https://drafts.csswg.org/css-ui-4/#nav-dir), rather
-than an established browser-wide routing API. G20 must cover self-targets, missing IDs, disabled/hidden nodes,
-per-user focus and document boundaries. Cross-document targets need a host contract; a shared FocusDomain alone
-is not a registry of navigation targets. Draft status must stay visible in the documentation.
+than an established browser-wide routing API. They now route arrows/d-pad input to the first matching ID in
+tree order, including ordinary elements without `tabindex`. Self-targets hold focus without scrolling; missing,
+disabled or hidden targets fall back to geometric navigation. Focus remains per-user, survives live reload,
+and leaves a target when it is removed, disabled or hidden. Text editing, control keys and `navkeys="app"` keep
+precedence. Each document is its own root context: `current`, `root` and nonexistent named frames resolve
+locally. A FocusDomain is not a target registry; cross-document routing still needs a host contract.
+See [input](input.md#directional-focus-routes-draft-css-ui) for syntax and limits. Discrete animation of these
+properties and escaped ID selectors remain unsupported; the compatibility inventory records those gaps.
 
 The expanded work includes G18–G21 and these follow-ups, with correctness fixes to existing support before new
 syntax. This is an initial source audit, not a claim that every CSS module has been examined:
@@ -1052,7 +1057,7 @@ pass after it:
 | **G17** | Done in 0.98.0. `:not()`, `:is()` and `:where()` accept nested compound selector lists with CSS specificity, forgiving `:is()`/`:where()` lists and diagnostics for discarded branches. Indexing and incremental invalidation include nested tests. Sibling combinators stay out, on purpose (see Selectors). |
 | **G18** | Animation breadth: `box-shadow`, `border-radius`, `filter`, gradient stops and `text-shadow` transition and animate, as GPU tracks where the record holds them; `::before` and `::after` transition and animate as elements do. Layout properties stay out: FLIP is the plan for those. |
 | **G19** | 3D transforms (see M6): `perspective`, `perspective-origin`, `transform-style: preserve-3d` and `backface-visibility`, as 4x4 matrices in the transform records, so a card flip costs what a 2D move does. |
-| **G20** | Game text: `-webkit-text-stroke` outlines (from the distance field where the text is MSDF, a widened coverage otherwise), and `nav-up`, `nav-down`, `nav-left` and `nav-right` to fix a d-pad route where distance-based focus picks wrongly. |
+| **G20** | Game text: `-webkit-text-stroke` outlines (from the distance field where the text is MSDF, a widened coverage otherwise), and directional focus routes. **Routes implemented:** `nav-up`, `nav-down`, `nav-left` and `nav-right` override geometric focus within one document; draft status and limits are documented above. Text outlines remain to do. |
 | **G21** | Engine textures pulled forward in 0.96.0 (L2): image addresses name opaque host texture keys through the C API, with direct sampling by wgpu and Lumina, optional CPU references, sprite fragments, tint, backgrounds and nine-slice borders. Typed host effect inputs also bypass CSS string updates. The reference D3D12 backend and texture hooks in the Godot/Unreal adapters remain. |
 
 Smaller ones, taken alongside: edges that meet where no border hides what's under them (two boxes side by side

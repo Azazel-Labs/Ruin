@@ -337,7 +337,11 @@
     "transition": "Only the listed animatable families interpolate; see Animation coverage below.",
     "animation": "Only the listed animatable families interpolate; see Animation coverage below.",
     "flex-line-count": "Follows the CSS Flexbox Level 2 editor draft; it is not a CSS3 baseline feature.",
-    "all": "Resets supported longhands and Sprig additions, excluding direction and custom properties. revert-layer awaits cascade layers."
+    "all": "Resets supported longhands and Sprig additions, excluding direction and custom properties. revert-layer awaits cascade layers.",
+    "nav-up": "CSS UI 4 working draft, not a browser-wide baseline. Routes are local to a document; no child-frame hierarchy. Self/missing/disabled/hidden targets and temporary focus on ordinary elements are handled. No escaped ID selectors or discrete animation.",
+    "nav-right": "CSS UI 4 working draft, not a browser-wide baseline. Routes are local to a document; no child-frame hierarchy. Self/missing/disabled/hidden targets and temporary focus on ordinary elements are handled. No escaped ID selectors or discrete animation.",
+    "nav-down": "CSS UI 4 working draft, not a browser-wide baseline. Routes are local to a document; no child-frame hierarchy. Self/missing/disabled/hidden targets and temporary focus on ordinary elements are handled. No escaped ID selectors or discrete animation.",
+    "nav-left": "CSS UI 4 working draft, not a browser-wide baseline. Routes are local to a document; no child-frame hierarchy. Self/missing/disabled/hidden targets and temporary focus on ordinary elements are handled. No escaped ID selectors or discrete animation."
   },
   "additions": [
     {

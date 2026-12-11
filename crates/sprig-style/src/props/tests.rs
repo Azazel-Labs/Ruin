@@ -23,6 +23,10 @@ fn table_names_are_unique_and_lowercase() {
 fn every_supported_property_parses_something() {
     let samples: &[(&str, &str)] = &[
         ("all", "initial"),
+        ("nav-left", "#target"),
+        ("nav-down", "#target"),
+        ("nav-right", "#target"),
+        ("nav-up", "#target"),
         ("inset", "0"),
         ("image-tint", "currentColor"),
         ("border-image", "url(f.png) 8 fill / 4px round"),
@@ -1038,10 +1042,6 @@ fn explains_what_it_refuses() {
         "-webkit-text-stroke-width",
         "-webkit-text-stroke-color",
         "-webkit-text-fill-color",
-        "nav-up",
-        "nav-right",
-        "nav-down",
-        "nav-left",
     ] {
         assert!(
             matches!(lookup(name), Err(DeclError::Planned { milestone: "G20" })),

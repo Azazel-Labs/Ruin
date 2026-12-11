@@ -106,6 +106,37 @@ libraries already have both; the bundled window maps winit's. Then send what the
 If your engine has its own key names, `Input::Nav { key, down, shift }` takes Sprig's (`Key::Tab`,
 `Key::WordLeft`, `Key::Copy`, …) directly.
 
+## Directional focus routes (draft CSS UI)
+
+The [CSS UI 4 working draft](https://www.w3.org/TR/css-ui-4/#nav-dir) defines `nav-up`, `nav-right`,
+`nav-down` and `nav-left`. These are draft features, not a browser-wide compatibility baseline. For example:
+
+```css
+#inventory { nav-right: #equipment; nav-left: #inventory }
+#equipment { nav-left: #inventory; nav-down: #description }
+```
+
+Each property defaults to `auto` (geometric navigation), is not inherited, and accepts an ID followed by
+optional `current`, `root` or a quoted frame name. IDs are case-sensitive; the first match in tree order wins.
+Sprig documents have no child-frame hierarchy: each is its own root, and nonexistent named frames fall back to
+`current`, as the draft specifies. Routes never search another document, even one sharing a `FocusDomain`.
+
+A self-route holds focus and consumes that direction without scrolling. A missing, disabled, hidden or
+unreachable target falls back to geometric navigation. Hidden ancestors and fallback children of replaced
+content are excluded. A negative `tabindex` can be an explicit target. An ordinary enabled element can also
+receive focus through a route without acquiring a `tabindex`: it matches `:focus` for that user until blur,
+but is not added to automatic navigation or the Tab order. `Document::is_focusable` still describes ordinary
+pointer/script eligibility. The route may change afterward without revoking that focus; removing, disabling
+or hiding the target does revoke it. Live reload preserves this focus on a matching enabled element.
+
+Text fields and controls consume their own keys first, and `navkeys="app"` keeps its application routing.
+Routes work through Rust input, gamepad/d-pad navigation and the C keyboard APIs. Hosts must update the document
+after style/tree changes before routing against its new styles and geometry. Each user's focus is independent.
+
+CSS-wide resets, custom properties and `!important` apply normally. Escaped ID selectors and discrete animation
+of these properties are not implemented. Missing cross-document/frame integration is not supplied by focus
+domains; an engine that needs it must route between its documents explicitly.
+
 ## Text: your keyboard, the system's, or Sprig's
 
 A field being typed into on your keyboard reports itself through `doc.text_input(user)`: the field, its box on

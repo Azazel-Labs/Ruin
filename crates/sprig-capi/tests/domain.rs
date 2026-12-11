@@ -61,3 +61,47 @@ fn panels_share_the_focus_and_a_game_keeps_its_own() {
         }
     }
 }
+
+#[test]
+fn css_directional_routes_work_through_host_keyboard_events() {
+    use sprig_capi::input::sprig_document_key;
+    let html = "<style>#a {nav-right:#target} #target {nav-left:#a}</style>\
+                <button id='a'>A</button><div id='target'>Ordinary element</div>";
+    // SAFETY: all strings are readable for the supplied lengths. The document remains live
+    // until freed once at the end; no borrowed result is retained across a mutation.
+    unsafe {
+        let doc = sprig_document_from_html(html.as_ptr().cast(), html.len());
+        assert!(!doc.is_null());
+        sprig_document_update(doc, 300, 200, 1.0);
+        let a = id(doc, "a");
+        let target = id(doc, "target");
+        assert!(!sprig_document_focus(doc, 1, target));
+        assert!(sprig_document_focus(doc, 1, a));
+        for (key, expected) in [("ArrowRight", target), ("ArrowLeft", a)] {
+            sprig_document_key(
+                doc,
+                key.as_ptr().cast(),
+                key.len(),
+                key.as_ptr().cast(),
+                key.len(),
+                true,
+                false,
+                0,
+            );
+            sprig_document_update(doc, 300, 200, 1.0);
+            assert_eq!(sprig_document_focused(doc, 1), expected);
+            sprig_document_key(
+                doc,
+                key.as_ptr().cast(),
+                key.len(),
+                key.as_ptr().cast(),
+                key.len(),
+                false,
+                false,
+                0,
+            );
+        }
+        assert_eq!(sprig_document_focused(doc, 2), SPRIG_NO_NODE);
+        sprig_document_free(doc);
+    }
+}

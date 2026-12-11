@@ -35,6 +35,10 @@ test('every real property and pseudo-class appears, while gaps remain visible', 
     assert(rows.some(r => r.kind === 'property' && r.name === name && r.status === 'missing'), name);
   }
   assert(rows.some(r => r.kind === 'property' && r.name === 'all' && r.status === 'subset'));
+  for (const name of ['nav-up', 'nav-right', 'nav-down', 'nav-left']) {
+    assert(rows.some(r => r.kind === 'property' && r.name === name && r.status === 'subset' &&
+      r.note.includes('working draft')), name);
+  }
   assert.match(html, /does not measure CSS feature coverage/);
   assert.match(html, /Known behavior differences and limits/);
 });

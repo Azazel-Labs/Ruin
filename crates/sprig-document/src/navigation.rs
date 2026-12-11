@@ -1,0 +1,50 @@
+//! Explicit CSS directional routes, resolved against the live tree on input.
+
+use sprig_dom::{NodeId, USERS};
+
+use crate::{Document, FocusFrom, Key, User};
+
+impl Document {
+    /// Each document is its own root context, without child frames. Named contexts that do not
+    /// exist fall back to current, as CSS UI specifies. Focus domains do not form a frame tree.
+    pub(crate) fn navigation_target(&self, user: User, from: NodeId, key: Key) -> Option<NodeId> {
+        let side = match key {
+            Key::Up => 0,
+            Key::Right => 1,
+            Key::Down => 2,
+            Key::Left => 3,
+            _ => return None,
+        };
+        let style = self.current.as_ref()?.0.styles.get(from)?;
+        let target = style.navigation.as_ref()?[side].as_ref()?;
+        let node = self.element_by_id(&target.id)?;
+        (self.navigation_eligible(node) && self.reachable(user, node)).then_some(node)
+    }
+
+    /// An explicit route can focus an ordinary element, but never a disabled or unrendered one.
+    pub(crate) fn navigation_eligible(&self, node: NodeId) -> bool {
+        self.tree.element(node).is_some() && self.attr(node, "disabled").is_none() && self.focus_shown(node)
+    }
+
+    pub(crate) fn navigation_focus(&self, user: User) -> bool {
+        self.users[user.index()].navigation_focus
+    }
+
+    pub(crate) fn set_navigation_focus(&mut self, user: User, node: NodeId) {
+        self.move_focus(user, Some(node), FocusFrom::Keyboard);
+        self.users[user.index()].navigation_focus = true;
+    }
+
+    /// Style changes can hide a target (including an ancestor). Retire the temporary focus
+    /// permission when that happens; changing or removing the source route does not revoke it.
+    pub(crate) fn sync_navigation_focus(&mut self) -> bool {
+        let mut changed = false;
+        for number in 1..=USERS {
+            let user = User::new(number).expect("a user");
+            if self.navigation_focus(user) && self.focused(user).is_some_and(|node| !self.navigation_eligible(node)) {
+                changed |= self.move_focus(user, None, FocusFrom::Script);
+            }
+        }
+        changed
+    }
+}

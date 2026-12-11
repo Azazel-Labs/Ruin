@@ -59,7 +59,14 @@ impl Document {
         for number in 1..=USERS {
             let user = User::new(number).expect("a user");
             let Some(f) = old.focused(user) else { continue };
-            let Some(to) = find(f).filter(|&n| self.takes_focus(n)) else {
+            let directional = old.navigation_focus(user);
+            let Some(to) = find(f).filter(|&n| {
+                if directional {
+                    self.navigation_eligible(n)
+                } else {
+                    self.takes_focus(n)
+                }
+            }) else {
                 continue;
             };
             let bit = 1 << (number - 1);
@@ -72,6 +79,9 @@ impl Document {
                 Some(to),
                 if shown { FocusFrom::Keyboard } else { FocusFrom::Pointer },
             );
+            if directional {
+                self.users[user.index()].navigation_focus = true;
+            }
             self.set_pointer_focus(user, old.pointer_focus(user));
             if let Some(s) = old.selection(user)
                 && self.editing(user) == Some(to)

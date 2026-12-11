@@ -228,6 +228,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::BorderImageRepeat(v) => border_image(s).repeat = *v,
         Decl::Cursor(v) => s.cursor = v.clone(),
         Decl::PointerEvents(v) => s.pointer_events = *v,
+        Decl::Navigation(side, v) => crate::navigation::set(&mut s.navigation, *side, v.clone()),
         Decl::UserSelect(v) => {
             if let Some(v) = v {
                 s.user_select = *v;

@@ -107,6 +107,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         visibility,
         cursor,
         pointer_events,
+        navigation,
         user_select,
         touch_action,
         scrollbar_width,
@@ -210,6 +211,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *visibility == b.visibility
         && *cursor == b.cursor
         && *pointer_events == b.pointer_events
+        && *navigation == b.navigation
         && *user_select == b.user_select
         && *touch_action == b.touch_action
         && *scrollbar_width == b.scrollbar_width

@@ -25,6 +25,7 @@ mod important;
 mod line_height;
 mod logical;
 mod media;
+mod navigation;
 mod patching;
 mod preformatted;
 mod radius_content;

@@ -823,6 +823,8 @@ pub struct ComputedStyle {
     pub visibility: Visibility,
     pub cursor: Arc<str>,
     pub pointer_events: PointerEvents,
+    /// Directional focus targets, in up/right/down/left order; absent means auto.
+    pub navigation: crate::navigation::Navigation,
     pub user_select: UserSelect,
     /// The element's own `touch-action` (not inherited).
     pub touch_action: TouchAction,
@@ -959,6 +961,7 @@ impl ComputedStyle {
             visibility: Visibility::Visible,
             cursor: Arc::from("auto"),
             pointer_events: PointerEvents::Auto,
+            navigation: None,
             user_select: UserSelect::Text,
             touch_action: TouchAction::AUTO,
             scrollbar_width: ScrollbarWidth::Auto,

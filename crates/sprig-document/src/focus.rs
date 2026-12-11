@@ -56,7 +56,7 @@ pub enum Key {
     Enter,
     /// Presses the focused button; it's activated when Space is let go.
     Space,
-    /// The arrow keys (or a d-pad) move the focus to the nearest focusable element that way. In a text field,
+    /// The arrow keys (or a d-pad) follow a CSS `nav-*` route, or choose the nearest focusable element that way. In a text field,
     /// Left and Right move the caret instead (with Shift, the selection's end).
     Up,
     Down,
@@ -101,7 +101,8 @@ pub enum KeyOutcome {
     /// The user's focus moved to this element, and its scroll containers scrolled to show it. A host that
     /// scrolls the page itself shows [`Document::element_rect`] too.
     Focused(NodeId),
-    /// Taken, with nothing more to do yet: Space pressing a button, Ctrl+A selecting the page's text.
+    /// Taken, with nothing more to do: Space pressing a button, Ctrl+A selecting page text,
+    /// an application-owned key, or a directional self-route holding focus.
     Pressed,
     /// This button or link was activated, as a click would: what that does is the host's to do.
     Activated(NodeId),
@@ -138,6 +139,8 @@ pub(crate) struct UserInput {
     pressed: Option<NodeId>,
     /// The user's focused element.
     focused: Option<NodeId>,
+    /// Focus granted by a nav-* route, including an element outside the Tab order.
+    pub(crate) navigation_focus: bool,
     /// Whether the user's last focus from the keyboard or the pointer was from the pointer, so a script's focus
     /// isn't shown (`:focus-visible`).
     pointer_focus: bool,
@@ -284,6 +287,10 @@ impl Document {
 
     /// Whether an element is rendered and visible in the live frame (when there is one), so it can take the
     /// focus.
+    pub(crate) fn focus_shown(&self, node: NodeId) -> bool {
+        self.shown(node, &self.tags())
+    }
+
     fn shown(&self, node: NodeId, t: &Tags) -> bool {
         let Some((frame, _)) = self.current.as_ref() else {
             return true;
@@ -292,10 +299,10 @@ impl Document {
             .styles
             .get(node)
             .is_some_and(|s| s.visibility == Visibility::Visible && s.display != Display::None)
-            && !self
-                .tree
-                .ancestors(node)
-                .any(|a| self.tree.element(a).is_some_and(|e| t.replaced.contains(&Some(e.tag))))
+            && !self.tree.ancestors(node).any(|a| {
+                self.tree.element(a).is_some_and(|e| t.replaced.contains(&Some(e.tag)))
+                    || frame.styles.get(a).is_some_and(|s| s.display == Display::None)
+            })
     }
 
     /// Whether element `node` can take the focus: a button, a link with an `href`, a text field or anything with
@@ -376,6 +383,9 @@ impl Document {
             self.set_user_state(n, user, ElementState::FOCUS_VISIBLE, visible);
         }
         self.users[user.index()].focused = node;
+        if old != node {
+            self.users[user.index()].navigation_focus = false;
+        }
         self.claim_focus(user, node.is_some());
         self.focus_moved(user, node);
         true
@@ -451,7 +461,15 @@ impl Document {
     pub(crate) fn check_focus(&mut self, node: NodeId) {
         for i in 1..=USERS {
             let user = User(i);
-            if self.focused(user) == Some(node) && !self.is_focusable(node) {
+            if self.focused(user) != Some(node) {
+                continue;
+            }
+            let valid = if self.navigation_focus(user) {
+                self.navigation_eligible(node)
+            } else {
+                self.is_focusable(node)
+            };
+            if !valid {
                 self.focus(user, None, FocusFrom::Script);
             }
         }
@@ -501,12 +519,20 @@ impl Document {
         Some(n)
     }
 
-    /// Moves `user`'s focus from their focused element to the nearest one in the Tab order that lies `toward`
-    /// it, as the arrow keys or a gamepad's d-pad do: the nearest in that direction, counting distance across it
-    /// twice so what's in line comes first. Returns the focused element, or `None` when nothing is focused or
-    /// nothing lies that way. The focus is shown, and the element scrolled into view.
+    /// Follows the focused element's CSS `nav-*` route, or chooses the nearest element in the Tab order
+    /// that lies `toward` it, counting distance across that direction twice so what's in line comes first.
+    /// Returns the focused element, or `None` when nothing is focused or nothing lies that way. The focus
+    /// is shown and the target scrolled into view; a self-route leaves both focus and scroll unchanged.
     pub fn focus_toward(&mut self, user: User, toward: Key) -> Option<NodeId> {
         let from = self.focused(user)?;
+        if let Some(target) = self.navigation_target(user, from, toward) {
+            // A self-route consumes the direction without refocusing or scrolling.
+            if target != from {
+                self.set_navigation_focus(user, target);
+                self.scroll_into_view(target);
+            }
+            return Some(target);
+        }
         let at = self.element_rect(from)?;
         let t = self.tags();
         let center = |r: &Rect| (r.x + 0.5 * r.w, r.y + 0.5 * r.h);
@@ -683,6 +709,7 @@ impl Document {
                 .focus_next(user, shift)
                 .map_or(KeyOutcome::Ignored, KeyOutcome::Focused),
             Key::Up | Key::Down | Key::Left | Key::Right => match self.focus_toward(user, key) {
+                Some(n) if focused == Some(n) => KeyOutcome::Pressed,
                 Some(n) => KeyOutcome::Focused(n),
                 None => self.scroll_key(user, key, shift),
             },

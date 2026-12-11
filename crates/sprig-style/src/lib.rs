@@ -9,6 +9,7 @@ pub mod border_image;
 mod calc;
 pub mod cascade;
 pub mod computed;
+pub mod navigation;
 pub mod props;
 mod recolor;
 pub mod selector;

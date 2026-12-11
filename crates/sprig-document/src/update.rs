@@ -23,6 +23,9 @@ impl Document {
         self.sync_selects();
         self.sync_areas();
         let mut damage = self.update_pass(viewport);
+        if self.sync_navigation_focus() {
+            damage = field::join(damage, self.update_pass(viewport));
+        }
         // Carets and on-screen keyboards go where the text and fields were laid out, and an open select's list
         // under it: translates, painted by a second pass with nothing to restyle or lay out but a selection's
         // width.

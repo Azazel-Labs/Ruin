@@ -327,6 +327,16 @@ pub(super) fn apply(
         "image-tint" => resolved!(image_tint),
         "cursor" => copy!(cursor),
         "pointer-events" => copy!(pointer_events),
+        "nav-up" | "nav-right" | "nav-down" | "nav-left" => {
+            let side = match name {
+                "nav-up" => 0,
+                "nav-right" => 1,
+                "nav-down" => 2,
+                _ => 3,
+            };
+            let value = p.navigation.as_ref().and_then(|v| v[side].clone());
+            crate::navigation::set(&mut s.navigation, side, value);
+        }
         "user-select" => copy!(user_select),
         "touch-action" => copy!(touch_action),
         "scrollbar-width" => copy!(scrollbar_width),

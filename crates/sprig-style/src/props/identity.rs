@@ -136,6 +136,7 @@ impl Decl {
             Self::BorderImageRepeat(..) => "border-image-repeat",
             Self::Cursor(..) => "cursor",
             Self::PointerEvents(..) => "pointer-events",
+            Self::Navigation(side, _) => ["nav-up", "nav-right", "nav-down", "nav-left"][*side],
             Self::UserSelect(..) => "user-select",
             Self::TouchAction(..) => "touch-action",
             Self::ScrollbarWidth(..) => "scrollbar-width",

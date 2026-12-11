@@ -79,6 +79,7 @@ mod geometry;
 mod hit;
 mod input;
 mod keep;
+mod navigation;
 mod open;
 mod scaled;
 mod select;
