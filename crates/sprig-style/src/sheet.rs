@@ -288,7 +288,7 @@ fn parse_keyframes(
                             d.span,
                             format!("`{name}` doesn't animate in Sprig; a keyframe can't set it"),
                         )
-                        .with_help(ANIMATED),
+                        .with_help(animated_help()),
                     );
                 }
             }
@@ -309,7 +309,10 @@ fn parse_keyframes(
 }
 
 /// What Sprig animates, for a diagnostic's help.
-pub(crate) const ANIMATED: &str = "Sprig animates color, background-color, border-color, opacity and transform";
+fn animated_help() -> String {
+    let names: Vec<_> = crate::transition::Animatable::ALL.iter().map(|p| p.name()).collect();
+    format!("Sprig animates {}", names.join(", "))
+}
 
 /// Parses a `style` attribute's declarations; `base` is the offset of the value in the page.
 pub fn parse_inline(text: &str, source: SourceId, base: u32, diags: &mut Vec<Diagnostic>) -> Vec<Declaration> {
@@ -542,7 +545,7 @@ fn declaration(
                             at(value_span),
                             format!("`{n}` doesn't transition in Sprig; it changes at once"),
                         )
-                        .with_help(ANIMATED),
+                        .with_help(animated_help()),
                     );
                 }
             }

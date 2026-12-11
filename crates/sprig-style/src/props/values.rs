@@ -895,3 +895,21 @@ pub(crate) fn decoration_style_opt(i: &mut Input<'_, '_>) -> Option<DecorationSt
     i.next();
     Some(style)
 }
+
+/// Text stroke keywords use 1, 3 and 5 forty-eighths of the element's em (as browsers do).
+/// Relative widths compute before inheritance; percentages are not allowed, including in math.
+pub(crate) fn text_stroke_width(i: &mut Input<'_, '_>) -> Option<Length> {
+    for (name, width) in [("thin", 1.0), ("medium", 3.0), ("thick", 5.0)] {
+        if i.eat_ident(name) {
+            return Some(Length::Em(width / 48.0));
+        }
+    }
+    let save = i.pos;
+    let value = non_negative(i).filter(|l| !l.has_percent());
+    // Even percentages that cancel still have a forbidden dimension in this grammar.
+    let value = value.filter(|_| !i.toks[save..i.pos].iter().any(|t| matches!(t.tok, Tok::Percentage(_))));
+    if value.is_none() {
+        i.pos = save;
+    }
+    value
+}

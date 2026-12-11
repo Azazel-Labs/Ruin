@@ -293,23 +293,40 @@ impl Media {
         self.track(node, Animatable::Transform).is_some()
     }
 
-    /// Fill inherits its own animation until explicitly set. An unanimated currentColor fill
-    /// follows this element's color, including a descendant's color override.
+    /// Fill inherits its own animation until explicitly set; currentColor follows this element's color.
     pub(crate) fn text_fill_track(&self, tree: &Tree, styles: &Styles, node: NodeId) -> Option<usize> {
-        if self.tracks.iter().any(|t| t.property == Animatable::TextFillColor) {
+        self.text_paint_track(tree, styles, node, Animatable::TextFillColor)
+    }
+
+    pub(crate) fn text_stroke_track(&self, tree: &Tree, styles: &Styles, node: NodeId) -> Option<usize> {
+        self.text_paint_track(tree, styles, node, Animatable::TextStrokeColor)
+    }
+
+    fn text_paint_track(&self, tree: &Tree, styles: &Styles, node: NodeId, property: Animatable) -> Option<usize> {
+        let stroke = property == Animatable::TextStrokeColor;
+        if self.tracks.iter().any(|t| t.property == property) {
             let mut at = node;
             loop {
-                if let Some(k) = self.track(at, Animatable::TextFillColor) {
+                if let Some(k) = self.track(at, property) {
                     return Some(k);
                 }
-                if styles.get(at).is_none_or(|s| s.text_fill_set) {
+                if styles
+                    .get(at)
+                    .is_none_or(|s| if stroke { s.text_stroke_set } else { s.text_fill_set })
+                {
                     break;
                 }
                 let Some(parent) = tree.node(at).parent() else { break };
                 at = parent;
             }
         }
-        if styles.get(node)?.text_fill_color == sprig_style::values::ColorValue::CurrentColor {
+        let style = styles.get(node)?;
+        let color = if stroke {
+            style.text_stroke_color
+        } else {
+            style.text_fill_color
+        };
+        if color == sprig_style::values::ColorValue::CurrentColor {
             self.color_track(tree, styles, node)
         } else {
             None
@@ -438,7 +455,7 @@ pub(crate) fn attach_tracks(
     for (k, t) in media.tracks.iter().enumerate() {
         if matches!(
             t.property,
-            Animatable::Color | Animatable::TextFillColor | Animatable::TextShadow
+            Animatable::Color | Animatable::TextFillColor | Animatable::TextStrokeColor | Animatable::TextShadow
         ) {
             continue;
         }
@@ -601,26 +618,32 @@ pub(crate) fn attach_tracks(
             }
         }
     }
-    if media
-        .tracks
-        .iter()
-        .any(|t| matches!(t.property, Animatable::Color | Animatable::TextFillColor))
-    {
+    if media.tracks.iter().any(|t| {
+        matches!(
+            t.property,
+            Animatable::Color | Animatable::TextFillColor | Animatable::TextStrokeColor
+        )
+    }) {
         for &(node, text) in &index.node_texts {
             let (Some(range), Some(style)) = (index.text_cmds(text as usize), styles.get(node)) else {
                 continue;
             };
-            if let Some(k) = media.text_fill_track(tree, styles, node)
-                && let Some(runs) = index.run_ranges.get(text as usize).filter(|r| **r != STALE_RUNS)
-            {
+            if let Some(runs) = index.run_ranges.get(text as usize).filter(|r| **r != STALE_RUNS) {
+                let fill = media.text_fill_track(tree, styles, node);
+                let stroke = media.text_stroke_track(tree, styles, node);
                 for run in &index.text_runs[runs.start as usize..runs.end as usize] {
-                    if let TextRun::Glyphs {
-                        node: n,
-                        drawn: true,
-                        command,
-                        ..
-                    } = run
-                        && *n == node
+                    let (n, command, track) = match run {
+                        TextRun::Glyphs {
+                            node,
+                            drawn: true,
+                            command,
+                            ..
+                        } => (node, command, fill),
+                        TextRun::TextStroke { node, command } => (node, command, stroke),
+                        _ => continue,
+                    };
+                    if *n == node
+                        && let Some(k) = track
                     {
                         let c = range.start + *command as usize;
                         if c < range.end && matches!(cmds[c], Cmd::Glyphs { .. }) {

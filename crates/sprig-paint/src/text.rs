@@ -46,7 +46,9 @@ pub(crate) fn moved_text_in_place(
     let mut drawn = 0;
     for r in runs {
         match *r {
-            TextRun::Cut | TextRun::Fragment { .. } | TextRun::TextShadow { .. } => return false,
+            TextRun::Cut | TextRun::Fragment { .. } | TextRun::TextShadow { .. } | TextRun::TextStroke { .. } => {
+                return false;
+            }
             TextRun::Span(_) => {}
             TextRun::Glyphs { drawn: was, style, .. } => {
                 let now = text
@@ -218,7 +220,7 @@ pub(crate) fn recolor_runs(
     let mut at = cmds.start;
     for &run in runs {
         match run {
-            TextRun::Cut | TextRun::Fragment { .. } | TextRun::TextShadow { .. } => {
+            TextRun::Cut | TextRun::Fragment { .. } | TextRun::TextShadow { .. } | TextRun::TextStroke { .. } => {
                 out.truncate(mark);
                 return false;
             }
@@ -322,12 +324,12 @@ pub(crate) fn decorated(style: &ComputedStyle) -> bool {
 /// Whether text in this style draws more than its glyphs: decoration lines or shadows (which only drawing it
 /// again makes).
 pub(crate) fn adorned(style: &ComputedStyle) -> bool {
-    decorated(style) || !style.text_shadow.is_empty()
+    decorated(style) || !style.text_shadow.is_empty() || style.text_stroke_width > 0.0
 }
 
 /// Whether text in this style is drawn: visible, and not transparent.
 pub(crate) fn drawn_in(style: &ComputedStyle) -> bool {
-    style.visibility == Visibility::Visible && !style.text_color().is_transparent()
+    style.visibility == Visibility::Visible && (!style.text_color().is_transparent() || style.text_stroke_width > 0.0)
 }
 
 /// The font metrics (as fractions of the font size) and edges an inline element's line fragments are measured
@@ -605,6 +607,9 @@ impl<'a> Builder<'a> {
                     self.push_glyphs(font, size, color, [skew, 0.0], [ox, oy], positions);
                 }
             }
+            if let (Some(style), Some(run)) = (style, run) {
+                self.stroke_last_glyphs(run.node, first_cmd, style);
+            }
             if let Some((d, by)) = decorations.zip(placed_by) {
                 self.decoration(t, i..j, by, [None, None, d.line_through], &cuts);
             }
@@ -622,6 +627,7 @@ impl<'a> Builder<'a> {
                     command: (self.cmds.len() - first_cmd) as u32,
                 });
                 self.push_glyphs(font, size, style.text_color(), [skew, 0.0], [ox, oy], c.glyphs());
+                self.stroke_last_glyphs(t.content.run_styles[c.style as usize].node, first_cmd, style);
             }
         }
         self.cuts = cuts;
@@ -645,6 +651,43 @@ impl<'a> Builder<'a> {
                 }
             }
         }
+    }
+
+    fn stroke_last_glyphs(&mut self, node: NodeId, first_cmd: usize, style: &ComputedStyle) {
+        if style.text_stroke_width <= 0.0 {
+            return;
+        }
+        let Some(Cmd::Glyphs {
+            font,
+            size,
+            skew,
+            origin,
+            glyphs,
+            ..
+        }) = self.cmds.last().cloned()
+        else {
+            return;
+        };
+        let start = self.glyphs.len() as u32;
+        self.glyphs.extend_from_within(glyphs.range());
+        self.text_runs.push(TextRun::TextStroke {
+            node,
+            command: (self.cmds.len() - first_cmd) as u32,
+        });
+        self.cmds.push(Cmd::Glyphs {
+            font,
+            size,
+            skew,
+            origin,
+            color: style.text_stroke_color.resolve(style.color),
+            blur: 0.0,
+            stroke: style.text_stroke_width,
+            mask: false,
+            glyphs: GlyphRun {
+                start,
+                end: self.glyphs.len() as u32,
+            },
+        });
     }
 
     /// The shear of text `t`'s glyph runs in run style `style`: synthetic italics lean.
@@ -907,7 +950,9 @@ impl<'a> Builder<'a> {
                 .any(|r| styles.get(r.node).is_some_and(adorned))
             && !cut
             && old.iter().all(|r| match *r {
-                TextRun::Cut | TextRun::Fragment { .. } | TextRun::TextShadow { .. } => false,
+                TextRun::Cut | TextRun::Fragment { .. } | TextRun::TextShadow { .. } | TextRun::TextStroke { .. } => {
+                    false
+                }
                 TextRun::Span(_) => true,
                 TextRun::Glyphs { drawn: was, style, .. } => {
                     let now = t

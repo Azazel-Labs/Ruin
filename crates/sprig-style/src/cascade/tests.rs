@@ -10,6 +10,7 @@ mod logical;
 mod navigation;
 mod revert;
 mod text_fill;
+mod text_stroke;
 mod wide;
 
 struct Doc {

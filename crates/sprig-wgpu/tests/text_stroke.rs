@@ -48,3 +48,35 @@ fn glyph_strokes_match_cpu_at_small_large_and_scaled_sizes() {
     }
     assert!(patches >= 4, "the test must exercise incremental glyph changes");
 }
+
+#[test]
+fn css_stroke_color_tracks_match_cpu_for_masks_fields_shadows_and_ellipses() {
+    let Some(mut gpu) = gpu() else { return };
+    let mut doc = Document::from_html(
+        "CSS stroke",
+        r#"<style>
+      body {margin:12px;background:white;font-size:20px}
+      #p {-webkit-text-fill-color:transparent;-webkit-text-stroke:2px black;transition:-webkit-text-stroke 1s linear}
+      #p.on {-webkit-text-stroke-color:red} #large {font-size:52px}
+      #shadow {text-shadow:0 24px blue} #own {-webkit-text-stroke-color:green}
+      #cut {width:70px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+      </style><body><div id='p'><span id='shadow'>Small</span><span id='own'>Own</span>
+      <div id='large'>Ag</div><div id='cut'>Truncated words</div></div></body>"#,
+    );
+    let vp = Viewport {
+        width: 240.0,
+        height: 200.0,
+        auto_height: false,
+    };
+    doc.update(vp);
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    doc.set_class(doc.element_by_id("p").unwrap(), "on", true);
+    doc.update(vp);
+    for t in [0.0, 0.5, 1.0] {
+        doc.set_time(t);
+        doc.update(vp);
+        for scale in [1.0, 2.0] {
+            compare(&format!("css-text-stroke-{t}"), &mut doc, &mut gpu, vp, scale);
+        }
+    }
+}

@@ -788,6 +788,11 @@ pub struct ComputedStyle {
     pub text_fill_color: ColorValue,
     /// An explicit fill declaration stops inherited fill animation (except inherit/unset/revert).
     pub text_fill_set: bool,
+    /// Inherited text outline color, independent of the fill.
+    pub text_stroke_color: ColorValue,
+    pub text_stroke_set: bool,
+    /// Computed pixels, inherited without resolving against the child font again.
+    pub text_stroke_width: f32,
     pub font_family: Arc<[Arc<str>]>,
     /// Pixels.
     pub font_size: f32,
@@ -946,6 +951,9 @@ impl ComputedStyle {
             color_set: false,
             text_fill_color: ColorValue::CurrentColor,
             text_fill_set: false,
+            text_stroke_color: ColorValue::CurrentColor,
+            text_stroke_set: false,
+            text_stroke_width: 0.0,
             font_family: Arc::from([Arc::from("sans-serif")]),
             font_size: 16.0,
             font_weight: 400,
@@ -989,6 +997,8 @@ impl ComputedStyle {
         ComputedStyle {
             color: parent.color,
             text_fill_color: parent.text_fill_color,
+            text_stroke_color: parent.text_stroke_color,
+            text_stroke_width: parent.text_stroke_width,
             font_family: parent.font_family.clone(),
             font_size: parent.font_size,
             font_weight: parent.font_weight,

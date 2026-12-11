@@ -83,6 +83,7 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
         return;
     }
     let names: &[&'static str] = match name {
+        "-webkit-text-stroke" => &["-webkit-text-stroke-width", "-webkit-text-stroke-color"],
         "inset" => &["top", "right", "bottom", "left"],
         "overflow" => &["overflow-x", "overflow-y"],
         "margin" => &["margin-top", "margin-right", "margin-bottom", "margin-left"],
@@ -298,6 +299,11 @@ pub(super) fn apply(
         "effect" => copy!(effect),
         "transform" => resolved!(transform),
         "transform-origin" => resolved!(transform_origin),
+        "-webkit-text-stroke-width" => copy!(text_stroke_width),
+        "-webkit-text-stroke-color" => {
+            s.text_stroke_color = p.text_stroke_color;
+            s.text_stroke_set = !inherit;
+        }
         "-webkit-text-fill-color" => {
             s.text_fill_color = p.text_fill_color;
             s.text_fill_set = !inherit;

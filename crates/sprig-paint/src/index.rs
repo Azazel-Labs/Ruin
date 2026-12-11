@@ -352,6 +352,8 @@ pub(crate) enum TextRun {
     Span(NodeId),
     /// Animated text-shadow pass, relative to the text's first command, and its CSS list entry.
     TextShadow { node: NodeId, command: u32, slot: usize },
+    /// Centered foreground outline, relative to the text's first command.
+    TextStroke { node: NodeId, command: u32 },
     /// Decoration commands for one inline fragment, relative to the text's first command.
     Fragment {
         node: NodeId,

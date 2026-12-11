@@ -630,6 +630,29 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             push(out, Decl::Effect(v));
         }
         "color" => push(out, Decl::Color(i.color().ok_or(None)?)),
+        "-webkit-text-stroke-color" => push(out, Decl::TextStrokeColor(i.color().ok_or(None)?)),
+        "-webkit-text-stroke-width" => push(out, Decl::TextStrokeWidth(text_stroke_width(i).ok_or(None)?)),
+        "-webkit-text-stroke" => {
+            let (mut width, mut color) = (None, None);
+            while !i.at_end() {
+                if width.is_none()
+                    && let Some(w) = text_stroke_width(i)
+                {
+                    width = Some(w);
+                } else if color.is_none()
+                    && let Some(c) = i.color()
+                {
+                    color = Some(c);
+                } else {
+                    return Err(None);
+                }
+            }
+            if width.is_none() && color.is_none() {
+                return Err(None);
+            }
+            push(out, Decl::TextStrokeWidth(width.unwrap_or(Length::ZERO)));
+            push(out, Decl::TextStrokeColor(color.unwrap_or(ColorValue::CurrentColor)));
+        }
         "-webkit-text-fill-color" => push(out, Decl::TextFillColor(i.color().ok_or(None)?)),
         "transition-property" => {
             let v = if i.eat_ident("none") {

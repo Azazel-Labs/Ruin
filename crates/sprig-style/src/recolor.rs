@@ -83,6 +83,9 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         color_set: _,
         text_fill_color: _,
         text_fill_set: _,
+        text_stroke_color: _,
+        text_stroke_set: _,
+        text_stroke_width,
         font_family,
         font_size,
         font_weight,
@@ -187,6 +190,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *animations == b.animations
         && *animation_origin == b.animation_origin
         && *important == b.important
+        && *text_stroke_width == b.text_stroke_width
         && *font_family == b.font_family
         && *font_size == b.font_size
         && *font_weight == b.font_weight

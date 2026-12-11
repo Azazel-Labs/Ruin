@@ -34,6 +34,7 @@ mod restyle;
 mod scrolling;
 mod text_fill;
 mod text_shadow_animation;
+mod text_stroke;
 mod wide;
 
 fn viewport() -> Viewport {

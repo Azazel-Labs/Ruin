@@ -36,7 +36,10 @@ test('every real property and pseudo-class appears, while gaps remain visible', 
   }
   assert(rows.some(r => r.kind === 'property' && r.name === 'all' && r.status === 'subset'));
   assert(rows.some(r => r.name === '-webkit-text-fill-color' && r.status === 'subset'));
-  assert(rows.some(r => r.name === '-webkit-text-stroke-width' && r.status === 'planned'));
+  for (const name of ['-webkit-text-stroke', '-webkit-text-stroke-width', '-webkit-text-stroke-color']) {
+    assert(rows.some(r => r.name === name && r.status === 'subset'), name);
+  }
+  assert(rows.find(r => r.name === '-webkit-text-stroke-width').note.includes('discrete animation'));
   for (const name of ['nav-up', 'nav-right', 'nav-down', 'nav-left']) {
     assert(rows.some(r => r.kind === 'property' && r.name === name && r.status === 'subset' &&
       r.note.includes('working draft')), name);

@@ -106,6 +106,8 @@ impl Decl {
             Self::TransformOrigin(..) => "transform-origin",
             Self::Color(..) => "color",
             Self::TextFillColor(..) => "-webkit-text-fill-color",
+            Self::TextStrokeColor(..) => "-webkit-text-stroke-color",
+            Self::TextStrokeWidth(..) => "-webkit-text-stroke-width",
             Self::FontFamily(..) => "font-family",
             Self::FontSize(..) => "font-size",
             Self::FontWeight(..) => "font-weight",

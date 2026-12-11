@@ -131,6 +131,8 @@ pub enum Decl {
     TransformOrigin(Length, Length),
     Color(ColorValue),
     TextFillColor(ColorValue),
+    TextStrokeColor(ColorValue),
+    TextStrokeWidth(Length),
     FontFamily(Arc<[Arc<str>]>),
     FontSize(FontSizeValue),
     FontWeight(FontWeightValue),

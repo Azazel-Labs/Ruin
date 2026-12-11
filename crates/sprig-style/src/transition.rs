@@ -33,10 +33,11 @@ pub enum Animatable {
     Filter,
     /// The text foreground, independently of color and its other consumers.
     TextFillColor,
+    TextStrokeColor,
 }
 
 impl Animatable {
-    pub const ALL: [Animatable; 10] = [
+    pub const ALL: [Animatable; 11] = [
         Animatable::Color,
         Animatable::BackgroundColor,
         Animatable::BorderColor,
@@ -47,6 +48,7 @@ impl Animatable {
         Animatable::TextShadow,
         Animatable::Filter,
         Animatable::TextFillColor,
+        Animatable::TextStrokeColor,
     ];
 
     /// The property a declaration sets, if Sprig animates it (a keyframe can set it).
@@ -54,6 +56,7 @@ impl Animatable {
         use crate::props::Decl;
         match d {
             Decl::Color(_) => Some(Animatable::Color),
+            Decl::TextStrokeColor(_) => Some(Animatable::TextStrokeColor),
             Decl::TextFillColor(_) => Some(Animatable::TextFillColor),
             Decl::BackgroundColor(_) => Some(Animatable::BackgroundColor),
             Decl::BorderColor(..) => Some(Animatable::BorderColor),
@@ -72,6 +75,7 @@ impl Animatable {
     pub fn from_name(name: &str) -> Option<Animatable> {
         Some(match name {
             "color" => Animatable::Color,
+            "-webkit-text-stroke" | "-webkit-text-stroke-color" => Animatable::TextStrokeColor,
             "-webkit-text-fill-color" => Animatable::TextFillColor,
             "background-color" => Animatable::BackgroundColor,
             "border-color"
@@ -97,6 +101,7 @@ impl Animatable {
         match self {
             Animatable::Color => "color",
             Animatable::TextFillColor => "-webkit-text-fill-color",
+            Animatable::TextStrokeColor => "-webkit-text-stroke-color",
             Animatable::BackgroundColor => "background-color",
             Animatable::BorderColor => "border-color",
             Animatable::Opacity => "opacity",
@@ -807,6 +812,7 @@ pub fn decompose(m: &[f32; 6]) -> [Prim; 4] {
 pub struct AnimatedValues {
     pub color: Color,
     pub text_fill_color: Color,
+    pub text_stroke_color: Color,
     pub background_color: Color,
     pub border_color: [Color; 4],
     pub opacity: f32,
@@ -826,6 +832,7 @@ impl AnimatedValues {
         AnimatedValues {
             color: style.color,
             text_fill_color: style.text_color(),
+            text_stroke_color: style.text_stroke_color.resolve(style.color),
             background_color: style.background_color.resolve(style.color),
             border_color: style.border_color.map(|c| c.resolve(style.color)),
             opacity: style.opacity,
@@ -844,6 +851,7 @@ impl AnimatedValues {
         Some(match p {
             Animatable::Color => AnimatedValue::Colors([self.color; 4]),
             Animatable::TextFillColor => AnimatedValue::Colors([self.text_fill_color; 4]),
+            Animatable::TextStrokeColor => AnimatedValue::Colors([self.text_stroke_color; 4]),
             Animatable::BackgroundColor => AnimatedValue::Colors([self.background_color; 4]),
             Animatable::BorderColor => AnimatedValue::Colors(self.border_color),
             Animatable::Opacity => AnimatedValue::Opacity(self.opacity),

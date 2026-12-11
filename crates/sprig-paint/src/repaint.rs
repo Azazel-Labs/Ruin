@@ -498,7 +498,7 @@ pub(crate) fn patch_with(
         if runs != STALE_RUNS && runs.len() == b.text_runs.len() {
             index.text_runs[runs.start as usize..runs.end as usize].copy_from_slice(&b.text_runs);
         } else if b.text_runs.iter().any(|r| match r {
-            TextRun::Fragment { .. } | TextRun::TextShadow { .. } => true,
+            TextRun::Fragment { .. } | TextRun::TextShadow { .. } | TextRun::TextStroke { .. } => true,
             TextRun::Glyphs { node, .. } => b.media.text_fill_track(b.tree, styles, *node).is_some(),
             _ => false,
         }) {

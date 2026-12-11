@@ -16,6 +16,7 @@ pub fn uses_viewport(d: &Decl) -> bool {
         Decl::Wide(name, CssWide::Inherit | CssWide::Unset | CssWide::Revert) => wide::freezes_lengths(name),
         Decl::FontSize(FontSizeValue::Length(l))
         | Decl::LineHeight(LineHeightValue::Length(l))
+        | Decl::TextStrokeWidth(l)
         | Decl::LetterSpacing(l)
         | Decl::VerticalAlignLength(l) => l.uses_viewport(),
         Decl::TextShadow(v) => v.iter().any(|s| [s.x, s.y, s.blur].iter().any(|l| l.uses_viewport())),
@@ -142,6 +143,13 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::AnimationPlayState(v) => animations(s).paused = v.clone(),
         Decl::Transform(v) => s.transform = v.clone(),
         Decl::TransformOrigin(x, y) => s.transform_origin = (*x, *y),
+        Decl::TextStrokeWidth(v) => {
+            s.text_stroke_width = v.resolve(0.0, &s.length_ctx(root, viewport)).max(0.0);
+        }
+        Decl::TextStrokeColor(v) => {
+            s.text_stroke_color = *v;
+            s.text_stroke_set = true;
+        }
         Decl::TextFillColor(v) => {
             s.text_fill_color = *v;
             s.text_fill_set = true;

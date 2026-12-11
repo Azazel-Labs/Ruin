@@ -24,6 +24,9 @@ fn every_supported_property_parses_something() {
     let samples: &[(&str, &str)] = &[
         ("all", "initial"),
         ("-webkit-text-fill-color", "red"),
+        ("-webkit-text-stroke", "thin red"),
+        ("-webkit-text-stroke-width", "1px"),
+        ("-webkit-text-stroke-color", "blue"),
         ("nav-left", "#target"),
         ("nav-down", "#target"),
         ("nav-right", "#target"),
@@ -1038,15 +1041,12 @@ fn explains_what_it_refuses() {
         parse_str("-webkit-box-flex", "1"),
         Err(DeclError::Unsupported { .. })
     ));
-    for name in [
-        "-webkit-text-stroke",
-        "-webkit-text-stroke-width",
-        "-webkit-text-stroke-color",
+    for (name, value) in [
+        ("-webkit-text-stroke", "thin red"),
+        ("-webkit-text-stroke-width", "1px"),
+        ("-webkit-text-stroke-color", "blue"),
     ] {
-        assert!(
-            matches!(lookup(name), Err(DeclError::Planned { milestone: "G20" })),
-            "{name}"
-        );
+        assert!(parse_str(name, value).is_ok(), "{name}");
     }
 }
 

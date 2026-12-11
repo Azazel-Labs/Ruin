@@ -426,10 +426,10 @@ pub const PROPERTIES: &[PropSpec] = &[
         "auto | <id> [current | root | <target-name>]?",
     ),
     inh("-webkit-text-fill-color", "text", "<color>"),
+    inh("-webkit-text-stroke", "text", "<line-width> || <color>"),
+    inh("-webkit-text-stroke-width", "text", "<line-width>"),
+    inh("-webkit-text-stroke-color", "text", "<color>"),
     // Planned.
-    later("-webkit-text-stroke", "text", "<line-width> || <color>", "G20"),
-    later("-webkit-text-stroke-width", "text", "<line-width>", "G20"),
-    later("-webkit-text-stroke-color", "text", "<color>", "G20"),
     later("perspective", "paint", "none | <length>", "M6"),
     later("perspective-origin", "paint", "<position>", "M6"),
     later("transform-style", "paint", "flat | preserve-3d", "M6"),
