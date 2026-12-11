@@ -399,7 +399,7 @@ has only the accepted value subset shown by `sprig spec`.
 | Flex | `flex`, `flex-direction`, `flex-wrap` (with `balance`, which shares items out so the longest line is as short as it can be), `flex-line-count`, `flex-flow`, `flex-grow`, `flex-shrink`, `flex-basis` (with `content`), `justify-content`, `align-items`, `align-self` (`self-start` and `self-end` follow the item's own `direction`), `align-content`, each with `safe` or `unsafe` before a positional keyword |
 | Grid | `grid-template-columns`, `grid-template-rows` (with `[line names]`), `grid-template-areas`, `grid-template`, `grid-auto-columns`, `grid-auto-rows`, `grid-area`, `grid-column`, `grid-row` (by number, name or span), `grid-auto-flow` |
 | Paint | `background` / `background-image` (any number of layers) / `background-color`, `background-size` (lengths, `auto`, `cover`, `contain`), `background-position` (one or two values), `background-repeat` (`repeat`, `no-repeat`, `round`, `repeat-x`, `repeat-y`), `linear-gradient()`, `radial-gradient()`, `repeating-linear-gradient()`, `repeating-radial-gradient()`, `conic-gradient()` (`from`, `at`, stops at angles or percentages), `repeating-conic-gradient()`, `url()` images (loaded as an `img`'s `src` is; `image-rendering` applies), `border`, `border-width`/`-color`/`-style` (`solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`) per side, `border-radius` per corner, `box-shadow` (outer and inset), `outline`, `outline-width`/`-style`/`-color`/`-offset`, `opacity`, `isolation` (`auto`, `isolate`; see Opacity), `filter` (`blur()`, `brightness()`, `contrast()`, `drop-shadow()`, `grayscale()`, `hue-rotate()`, `invert()`, `opacity()`, `saturate()`, `sepia()`; see Filters), `color`, `clip-path` (`url()`, `inset()`, `circle()`, `ellipse()`, `polygon()`, `path()`) |
-| Text | `font` (style, weight, size, line height and family), `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `text-align` (with `-webkit-left`, `-webkit-right`, `-webkit-center`), `direction` (`ltr`, `rtl`, and the `dir` attribute; boxes and start/end alignment mirror, but there is no bidi reordering within a line), `letter-spacing`, `white-space` (`normal`, `nowrap`, `pre`, `pre-wrap`; `pre-line` and `break-spaces` currently alias `pre-wrap`), `overflow-wrap` (and `word-wrap`: `normal`, `break-word`, `anywhere`), `word-break` (`normal`, `break-all`, `break-word`; `keep-all` reads as `normal`), `text-overflow: ellipsis`, `text-transform` (`none`, `uppercase`, `lowercase`, `capitalize`), `-webkit-text-fill-color`, `-webkit-text-stroke` (`-width`, `-color`), `vertical-align`, `text-decoration` (`-line`, `-color`, `-style`: `solid`, `double`, `dotted`, `dashed`, `wavy`), `text-shadow` |
+| Text | `font` (style, weight, size, line height and family), `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `text-align` (with `-webkit-left`, `-webkit-right`, `-webkit-center`), `direction` (`ltr`, `rtl`, and the `dir` attribute; boxes and start/end alignment mirror; Glyphux reorders text, but CSS direction does not yet set its paragraph base), `letter-spacing`, `white-space` (`normal`, `nowrap`, `pre`, `pre-wrap`; `pre-line` and `break-spaces` currently alias `pre-wrap`), `overflow-wrap` (and `word-wrap`: `normal`, `break-word`, `anywhere`), `word-break` (`normal`, `break-all`, `break-word`; `keep-all` reads as `normal`), `text-overflow: ellipsis`, `text-transform` (`none`, `uppercase`, `lowercase`, `capitalize`), `-webkit-text-fill-color`, `-webkit-text-stroke` (`-width`, `-color`), `vertical-align`, `text-decoration` (`-line`, `-color`, `-style`: `solid`, `double`, `dotted`, `dashed`, `wavy`), `text-shadow` |
 | Motion | `transform` (2D: `translate`, `scale`, `rotate`, `skew`, `matrix`, with their X and Y forms), `transform-origin`, `transition` (`-property`, `-duration`, `-delay`, `-timing-function`, `-behavior`) on `color`, `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color`, `opacity`, `transform`, `box-shadow`, `border-radius`, `filter` and `text-shadow`; gradient stops remain planned (see Animation) |
 | Art and effects | `border-image` nine-slice, `image-tint`, `image-rendering`, `mask-image`, `mask-type`, `backdrop-filter`, SVG fill/stroke properties, and the Sprig `effect` registry with typed inputs |
 | Generated content and navigation | `content` on `::before`/`::after` (strings and `attr()`), `nav-up`, `nav-right`, `nav-down`, `nav-left` (local directional focus routes) |
@@ -1122,7 +1122,7 @@ incremental path must match a fresh frame.
 | G18 | Partial | Shadow, radius, filter and generated-content animations work. Gradient/image interpolation and backdrop-filter animation remain. Layout animation/FLIP is still a proposal. |
 | G19 | Planned | 3D transforms, perspective, preserve-3d and backface visibility, including projection-aware hit testing and clipping. No equal-cost-to-2D guarantee. |
 | G20 | Partial | Text fill, centered text strokes with independent color/discrete-width animation, and animated local directional focus routes work. Escaped route IDs and cross-document routing remain. |
-| G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina; Unreal draws registered effects. A reference D3D12 backend, Godot/Unreal texture hooks, Unreal host drawing, C frame snapshots and jobs control remain. |
+| G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina; Unreal draws registered effects and native RDG canvases. A reference D3D12 backend, Godot/Unreal texture hooks, direct Slate surface rendering, C frame snapshots and jobs control remain. |
 
 Near-term work is to finish the partial standards/engine paths and the typed-core work above, while fixing
 existing correctness gaps. The inspector is implemented in the Rust host, C API, Godot, Unreal and Lumina samples;
@@ -1133,6 +1133,32 @@ Other open work includes seam coverage for adjacent independently antialiased sh
 splices, quotes/counters and `<q>`, list/select type-ahead and drag selection, grapheme-aware editing, accessibility
 screen-reader integration, and mobile/console hosts. The [perf branch audit](perf-branch-audit.md) records which
 experiments were integrated, discarded or kept for revalidation; an old experiment is not a shipped feature.
+
+### Localization
+
+Translation lookup exists; complete localization is still partial. `Model::translate` supplies text for
+`data-t="key"` and `t(key, ...)`, and `Model::locale_changed()` invalidates those bindings at the next flush.
+The callback currently receives only the key. `t` fills positional `{0}` placeholders afterward; it does not
+pass typed arguments to the translator. Empty callback output means a missing key, so intentional empty
+translations are not distinguishable from lookup failure.
+
+An app can use Fluent now by formatting messages in its host code and binding the resulting strings, or by
+calling document text/attribute setters (also available through C). This preserves Fluent's output as text;
+it must not be parsed as markup or passed through another placeholder formatter. Key-only messages can use
+the existing translator hook. Resource loading, locale negotiation, message fallback and formatting errors
+belong to the app or an optional adapter. Fluent need not become a core dependency. See
+[localization](localization.md) for the current integration and remaining work.
+
+The next binding API needs typed named arguments, message attributes, an explicit missing-message result,
+and opaque formatted output. Locale changes must refresh text and attributes and trigger normal layout
+invalidation. Shared coverage should include plural selection, missing messages, intentional empty strings,
+literal braces, language switching, long translations and mixed-direction placeholders.
+
+Glyphux already supplies Unicode bidi analysis and visual reordering, including isolation characters in text.
+Sprig currently lets it infer paragraph direction (`base_rtl: None`); CSS `direction`/`dir` changes box and
+start/end alignment but does not set that paragraph base. CSS `unicode-bidi`, locale-aware casing and
+grapheme-aware editing remain separate gaps. Translation lookup alone does not close these rendering and
+input requirements.
 
 ## Status
 
@@ -1176,7 +1202,7 @@ differences, not a claim of complete browser compatibility. The
   MSDFs; animated scale maxima do not yet select that representation. Paragraph origins snap to whole pixels,
   with glyph placement quantized more finely; SVG/Lottie drawing has separate placement behavior.
 - **Whitespace and direction:** `pre-line` and `break-spaces` alias `pre-wrap`; `word-break: keep-all` aliases
-  `normal`. Direction changes box/start-end alignment, but full CSS bidi and vertical writing are not implemented.
+  `normal`. Direction changes box/start-end alignment; Glyphux supplies Unicode bidi reordering with inferred paragraph direction. CSS paragraph-base direction, `unicode-bidi` and vertical writing remain incomplete.
   Font-relative and viewport/container unit approximations are documented in [Properties](#properties).
 - **Editing:** multiline wrapping, long-word breaking, selection, IME, password, checkbox/radio/range and select
   controls exist. Caret steps still need grapheme semantics, and specialized browser validation/input types
@@ -1246,8 +1272,10 @@ differences, not a claim of complete browser compatibility. The
   selected tree/style/box information, not full cascade provenance, exact transformed picking outlines or GPU captures.
 - **Unreal rendering** draws registered effects through the shared effect shader, including typed inputs and
   clock-driven geometry. Native GPU/CPU tests cover transformed/clipped/filtered effects, backdrop ordering,
-  empty/growing ranges and fresh cores at two scales. Canvas `PassItem::Host` drawing still warns and skips;
-  the engine draw callback remains G21 work. Engine texture registration is also still missing.
+  empty/growing ranges and fresh cores at two scales. Canvas `PassItem::Host` invokes an immutable native
+  render-thread snapshot that adds RDG passes; parity tests cover composition and provider lifetime. Missing
+  providers warn. The Slate widget still presents through a texture; direct surface rendering and engine
+  texture registration remain separate work.
 - **Diagnostics** report many missing features, but recognized/aliased syntax and the limitations above still
   need semantic audits. A clean diagnostic result is not proof of browser equivalence. Historical milestone
   fallbacks in the property parser also need refinement into feature-specific statuses.

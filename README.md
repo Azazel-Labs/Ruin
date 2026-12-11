@@ -525,6 +525,9 @@ let bound = model.bind(&mut binds, &mut doc, doc.tree().root()); // bound.errors
 model.locale_changed(); // when the language changes: translated text runs again
 ```
 
+For Fluent, parameterized messages and the remaining internationalization gaps, see
+[localization](docs/localization.md).
+
 Retained widgets (feature `widgets`) build the tree once and keep it in step with values: text, state and
 structure follow `Var`s through data binding, events bubble up the tree until a handler handles them, and the
 `ui!` macro writes it as markup-like Rust, with mistakes (an unknown widget, the wrong arguments, children for an
