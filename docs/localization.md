@@ -40,15 +40,20 @@ not implement fallback lookup across message bundles.
 These behaviors follow the [FluentBundle API](https://docs.rs/fluent-bundle/latest/fluent_bundle/bundle/struct.FluentBundle.html).
 Fluent is an app dependency today, not a dependency of Sprig's core.
 
+CSS `direction` and inherited `dir="ltr"` / `dir="rtl"` now set the containing block's paragraph base.
+Mixed-direction strings retain their Unicode bidi behavior, while `text-align: left/right` stays physical and
+`start/end` follows the block direction. Direction changes invalidate shaping and layout through the normal
+style-update path. Inline `direction` alone does not open an embedding; CSS `unicode-bidi` is still missing.
+
 ## Remaining work
 
 - A translator receiving typed named arguments and an optional message attribute, returning an explicit
   missing-message result separately from an empty translation. Its formatted output must remain untouched.
 - Reactive text and attribute bindings using that contract, with locale changes invalidating both. An optional
   Fluent adapter/example can then supply resource lookup, errors and the app's chosen fallback policy.
-- Complete direction semantics: Glyphux already performs Unicode bidi reordering and handles isolation
-  characters, but Sprig currently infers paragraph base direction instead of passing CSS `direction` through.
-  CSS `unicode-bidi` is not implemented. `dir` currently affects box/start-end alignment.
+- Complete direction semantics: CSS `unicode-bidi`, HTML `dir="auto"` and inline bidi markup, and
+  direction-aware ellipsis and editing. Glyphux already performs Unicode bidi reordering and handles
+  isolation characters in formatted strings.
 - Grapheme-aware caret movement/deletion, locale-aware case conversion, and end-to-end coverage for Arabic,
   Hebrew, combining characters, emoji, mixed-direction placeholders and long translations. Font coverage
   remains necessary; the app can supply fonts, or opt into the existing system-font fallback.

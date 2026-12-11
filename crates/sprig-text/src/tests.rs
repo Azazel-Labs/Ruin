@@ -19,8 +19,9 @@ fn unwrapped() -> ParagraphParams {
         width: None,
         wrap: false,
         break_words: BreakWords::Overflowing,
-        align: TextAlign::Start,
+        align: TextAlign::Left,
         line_height: None,
+        base_rtl: None,
     }
 }
 
@@ -40,8 +41,9 @@ fn lays_out_and_wraps() {
         width: Some(one.content_width * 0.6),
         wrap: true,
         break_words: BreakWords::Overflowing,
-        align: TextAlign::Start,
+        align: TextAlign::Left,
         line_height: Some(20.0),
+        base_rtl: None,
     };
     let two = e.layout(text, &runs, &narrow);
     assert!(two.lines.len() >= 2);
@@ -50,7 +52,7 @@ fn lays_out_and_wraps() {
         "{}",
         two.height
     );
-    let min = e.min_content_width(text, &runs, None);
+    let min = e.min_content_width(text, &runs, None, None);
     assert!(min < one.content_width && min > 20.0);
 }
 
@@ -74,6 +76,7 @@ fn explicit_line_heights_allow_negative_leading() {
                     width,
                     wrap: width.is_some(),
                     line_height: Some(height),
+                    base_rtl: None,
                     ..unwrapped()
                 };
                 let p = e.layout(text, &runs, &params);
@@ -143,14 +146,15 @@ fn min_content_is_the_narrowest_without_breaking_words() {
     let mut e = TextEngine::new();
     for text in texts {
         let runs = run(&mut e, text, 14.0);
-        let min = e.min_content_width(text, &runs, Some(18.0));
+        let min = e.min_content_width(text, &runs, Some(18.0), None);
         let at = |e: &mut TextEngine, width: f32| {
             let params = ParagraphParams {
                 width: Some(width),
                 wrap: true,
                 break_words: BreakWords::Overflowing,
-                align: TextAlign::Start,
+                align: TextAlign::Left,
                 line_height: Some(18.0),
+                base_rtl: None,
             };
             e.layout(text, &runs, &params)
         };
@@ -179,7 +183,7 @@ fn cached_layouts_match_fresh_ones() {
         "Wrapping is a thing that happens to long text",
     ];
     let widths = [None, Some(30.0), Some(60.0), Some(118.5), Some(400.0)];
-    let aligns = [TextAlign::Start, TextAlign::Center, TextAlign::End];
+    let aligns = [TextAlign::Left, TextAlign::Center, TextAlign::Right];
     let mut cached = TextEngine::new();
     for text in texts {
         for &width in &widths {
@@ -191,6 +195,7 @@ fn cached_layouts_match_fresh_ones() {
                         break_words: BreakWords::Overflowing,
                         align,
                         line_height: Some(18.0),
+                        base_rtl: None,
                     };
                     let runs = run(&mut cached, text, 14.0);
                     let fresh = TextEngine::new().layout_uncached(text, &runs, &params).0;
@@ -199,8 +204,8 @@ fn cached_layouts_match_fresh_ones() {
             }
         }
         let runs = run(&mut cached, text, 14.0);
-        let want = TextEngine::new().min_content_width(text, &runs, Some(18.0));
-        assert_eq!(cached.min_content_width(text, &runs, Some(18.0)), want);
+        let want = TextEngine::new().min_content_width(text, &runs, Some(18.0), None);
+        assert_eq!(cached.min_content_width(text, &runs, Some(18.0), None), want);
     }
     assert_eq!(cached.shaped.len(), texts.len());
     cached.trim();
@@ -224,8 +229,9 @@ fn forgotten_wrapped_layouts_are_laid_out_into_again() {
         width: Some(20.0),
         wrap: true,
         break_words: BreakWords::Overflowing,
-        align: TextAlign::Start,
+        align: TextAlign::Left,
         line_height: None,
+        base_rtl: None,
     };
     // Entries with no wrapped layout, forgotten first, are the first filled again.
     for text in ["Plain", "Plainer"] {
@@ -234,13 +240,13 @@ fn forgotten_wrapped_layouts_are_laid_out_into_again() {
     }
     for text in ["Plain", "Plainer"] {
         let runs = run(&mut e, text, 13.0);
-        e.forget(text, &runs, None);
+        e.forget(text, &runs, None, None);
     }
     let runs = run(&mut e, "Two words", 13.0);
     let (p, _) = e.layout_unaligned("Two words", &runs, &wrapped);
     assert!(p.lines.len() > 1);
     let at = Arc::as_ptr(&p);
-    e.forget("Two words", &runs, None);
+    e.forget("Two words", &runs, None, None);
     drop(p);
     let runs = run(&mut e, "Other words", 13.0);
     let (q, _) = e.layout_unaligned("Other words", &runs, &wrapped);
@@ -260,7 +266,7 @@ fn refilled_entries_match_fresh_ones() {
             let text = format!("{}.{:02}", pass * 37 + k * 1000, (pass * 13 + k) % 100);
             let runs = run(&mut e, &text, 13.0);
             let (p, align) = e.layout_unaligned(&text, &runs, &unwrapped());
-            assert_eq!(align, TextAlign::Start);
+            assert_eq!(align, TextAlign::Left);
             assert_eq!(
                 *p,
                 TextEngine::new().layout_uncached(&text, &runs, &unwrapped()).0,
@@ -422,4 +428,82 @@ fn glyphs_outline_what_the_engine_does() {
     .unwrap();
     assert_eq!(got, want);
     assert_ne!(want[0], want[1], "the weights differ");
+}
+
+#[test]
+fn paragraph_direction_controls_neutrals_without_reversing_numbers() {
+    let mut e = TextEngine::new();
+    let text = "123!";
+    let runs = run(&mut e, text, 16.0);
+    for base_rtl in [Some(false), Some(true), None, Some(false), Some(true)] {
+        for align in [TextAlign::Left, TextAlign::Right, TextAlign::Center] {
+            let params = ParagraphParams {
+                width: Some(180.0),
+                base_rtl,
+                align,
+                ..unwrapped()
+            };
+            let p = e.layout(text, &runs, &params);
+            let mut visual: Vec<_> = p.glyphs.iter().collect();
+            visual.sort_by(|a, b| a.x.total_cmp(&b.x));
+            let clusters: Vec<_> = visual.iter().map(|g| g.cluster).collect();
+            assert_eq!(
+                clusters,
+                if base_rtl == Some(true) {
+                    vec![3, 0, 1, 2]
+                } else {
+                    vec![0, 1, 2, 3]
+                }
+            );
+            let line = &p.lines[0];
+            let expected = match align {
+                TextAlign::Left => 0.0,
+                TextAlign::Right => 180.0 - line.width,
+                TextAlign::Center => (180.0 - line.width) / 2.0,
+            };
+            assert!((line.x - expected).abs() < 0.001, "{params:?}");
+            assert_eq!(p, TextEngine::new().layout_uncached(text, &runs, &params).0);
+        }
+    }
+    assert_eq!(e.shaped.len(), 3, "direction is part of the shaping cache identity");
+    e.forget(text, &runs, None, Some(true));
+    assert_eq!(e.shaped.len(), 2, "forget only the requested direction");
+}
+
+#[test]
+fn directional_wrapping_and_workers_match_the_owning_engine() {
+    let mut e = TextEngine::new();
+    for text in ["123!", "abc 123! def 456?", "אבג 123! xyz", "abc\nאבג 123!"] {
+        let runs = run(&mut e, text, 16.0);
+        for base_rtl in [None, Some(false), Some(true)] {
+            for width in [None, Some(35.0), Some(180.0)] {
+                for align in [TextAlign::Left, TextAlign::Right, TextAlign::Center] {
+                    let params = ParagraphParams {
+                        width,
+                        wrap: true,
+                        base_rtl,
+                        align,
+                        ..unwrapped()
+                    };
+                    let p = e.layout(text, &runs, &params);
+                    assert_eq!(
+                        p,
+                        TextEngine::new().layout_uncached(text, &runs, &params).0,
+                        "{text:?} {params:?}"
+                    );
+                    let (w, h) = e.measure(text, &runs, &params);
+                    assert_eq!((w, h), (p.content_width, p.height));
+                }
+            }
+            let mut direct = Paragraph::default();
+            let accepted = e.unwrapped_into(text, &runs, None, base_rtl, &mut direct);
+            let (fonts, workers) = e.workers(1);
+            let mut worker = Paragraph::default();
+            let worker_accepted = fonts.unwrapped_into(&mut workers[0], text, &runs[0], None, base_rtl, &mut worker);
+            assert_eq!(accepted, worker_accepted);
+            if accepted {
+                assert_eq!(direct, worker);
+            }
+        }
+    }
 }

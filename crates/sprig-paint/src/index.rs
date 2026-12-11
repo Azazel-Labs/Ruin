@@ -420,7 +420,7 @@ pub(crate) struct TextKey {
 /// The key of no text.
 pub(crate) const NO_KEY: TextKey = TextKey {
     paragraph: 0,
-    align: TextAlign::Start,
+    align: TextAlign::Left,
     width: 0,
 };
 
@@ -430,7 +430,7 @@ impl TextKey {
     #[inline]
     pub(crate) fn same(a: &TextLayout, b: &TextLayout) -> bool {
         let width = |t: &TextLayout| {
-            if t.align == TextAlign::Start {
+            if t.align == TextAlign::Left {
                 0
             } else {
                 t.align_width.to_bits()
@@ -443,7 +443,7 @@ impl TextKey {
         TextKey {
             paragraph: t.paragraph.id,
             align: t.align,
-            width: if t.align == TextAlign::Start {
+            width: if t.align == TextAlign::Left {
                 0
             } else {
                 t.align_width.to_bits()

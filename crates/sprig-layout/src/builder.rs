@@ -403,6 +403,7 @@ impl Builder<'_> {
             words: c.words,
             align: c.align,
             line_height: c.line_height,
+            base_rtl: c.base_rtl,
             min_content: None,
             unwrapped: None,
             fresh: false,
@@ -476,13 +477,14 @@ impl Builder<'_> {
             align: match (style.text_align, style.direction) {
                 (TextAlign::Left | TextAlign::LegacyLeft, _)
                 | (TextAlign::Start, TextDirection::Ltr)
-                | (TextAlign::End, TextDirection::Rtl) => sprig_text::TextAlign::Start,
+                | (TextAlign::End, TextDirection::Rtl) => sprig_text::TextAlign::Left,
                 (TextAlign::Right | TextAlign::LegacyRight, _)
                 | (TextAlign::End, TextDirection::Ltr)
-                | (TextAlign::Start, TextDirection::Rtl) => sprig_text::TextAlign::End,
+                | (TextAlign::Start, TextDirection::Rtl) => sprig_text::TextAlign::Right,
                 (TextAlign::Center | TextAlign::LegacyCenter, _) => sprig_text::TextAlign::Center,
             },
             line_height: style.line_height_px(font_line_height),
+            base_rtl: style.direction == TextDirection::Rtl,
         })
     }
 
@@ -530,7 +532,8 @@ impl Builder<'_> {
         {
             return None;
         }
-        let (wrap, words, align, line_height) = (leaf.wrap, leaf.words, leaf.align, leaf.line_height);
+        let (wrap, words, align, line_height, base_rtl) =
+            (leaf.wrap, leaf.words, leaf.align, leaf.line_height, leaf.base_rtl);
         let mut content = self.spare_content();
         let c = Arc::get_mut(&mut content).expect("not shared");
         c.text.clear();
@@ -553,6 +556,7 @@ impl Builder<'_> {
             words,
             align,
             line_height,
+            base_rtl,
         })
     }
 

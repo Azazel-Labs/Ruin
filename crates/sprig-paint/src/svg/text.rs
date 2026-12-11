@@ -179,8 +179,9 @@ impl Builder<'_> {
             width: None,
             wrap: false,
             break_words: sprig_text::BreakWords::Overflowing,
-            align: TextAlign::Start,
+            align: TextAlign::Left,
             line_height: None,
+            base_rtl: None,
         };
         let styles = self.styles;
         let mut pen = [0.0f32; 2];

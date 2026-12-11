@@ -79,7 +79,7 @@ fn leaves_answer_as_the_engine_does() {
     assert!(built.leaves.len() >= 6);
     for leaf in &mut built.leaves {
         let (text, runs) = (leaf.content.text.clone(), leaf.content.runs.clone());
-        let start = sprig_text::TextAlign::Start;
+        let start = sprig_text::TextAlign::Left;
         let (max, _) = engine.measure(&text, &runs, &leaf.params(None, start));
         for limit in [
             None,
@@ -101,7 +101,7 @@ fn leaves_answer_as_the_engine_does() {
             }
         }
         leaf.min_content = None;
-        let min = engine.min_content_width(&text, &runs, Some(leaf.line_height));
+        let min = engine.min_content_width(&text, &runs, Some(leaf.line_height), Some(leaf.base_rtl));
         assert_eq!(leaf.min_content(&mut engine), min, "{text:?} min-content");
     }
 }

@@ -2,6 +2,7 @@ use super::*;
 use sprig_dom::{Diagnostic, SourceId, parse};
 use sprig_style::{CascadeInput, Origin, RuleIndex, USER_AGENT_CSS, compute, parse_sheet};
 
+mod bidi;
 mod boxes;
 mod fast;
 mod inline_boxes;

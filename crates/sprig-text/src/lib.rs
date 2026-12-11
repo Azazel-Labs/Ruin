@@ -128,16 +128,19 @@ pub struct TextRun {
     pub edges: [f32; 2],
 }
 
+/// Physical alignment; the layout caller resolves CSS start/end using the containing block.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextAlign {
-    Start,
-    End,
+    Left,
+    Right,
     Center,
 }
 
 /// How a paragraph is set.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ParagraphParams {
+    /// Paragraph base direction: explicit for CSS; None infers it from each paragraph (plaintext).
+    pub base_rtl: Option<bool>,
     /// Width to wrap and align in; `None` for the widest line's.
     pub width: Option<f32>,
     pub wrap: bool,
@@ -184,8 +187,8 @@ impl Line {
         // The same sums the line breaker makes, so the glyphs land on the same pixels.
         let [left, right] = self.inset;
         let x = match align {
-            TextAlign::Start => return 0.0,
-            TextAlign::End => width - right - self.width,
+            TextAlign::Left => return 0.0,
+            TextAlign::Right => width - right - self.width,
             TextAlign::Center => left + 0.5 * (width - left - right - self.width),
         };
         x - self.x
@@ -383,12 +386,13 @@ impl SharedFonts<'_> {
         text: &str,
         run: &TextRun,
         line_height: Option<f32>,
+        base_rtl: Option<bool>,
         out: &mut Paragraph,
     ) -> bool {
         if run.range != (0..text.len()) || run.vertical_align != VerticalAlign::default() || run.edges != [0.0; 2] {
             return false;
         }
-        if ascii_line(self.fonts, &mut worker.shaper, text, run, line_height, out) {
+        if base_rtl != Some(true) && ascii_line(self.fonts, &mut worker.shaper, text, run, line_height, out) {
             return true;
         }
         // The general way, as the engine's, which also measures the pairs of characters the shortcut lacked.
@@ -416,7 +420,7 @@ impl SharedFonts<'_> {
             break_words: BreakWords::Overflowing,
             align: Align::Start,
             line_spacing: line_spacing(font, run.size, line_height),
-            base_rtl: None,
+            base_rtl,
         };
         let has = |f: &ShapingFont, c| f.has_glyph(c);
         paragraph::layout_into(&mut worker.shaper, text, &spans, &[list], &style, has, &mut worker.laid);
@@ -578,12 +582,13 @@ struct Shaped {
     runs: Few<TextRun>,
     /// Its line height as [`line_bits`] has it.
     line_height: u32,
-    /// Laid out unwrapped and start-aligned. `None` if it has right-to-left lines, whose glyphs move with the
-    /// box's width even when start-aligned: those are always laid out afresh.
+    base_rtl: Option<bool>,
+    /// Laid out unwrapped and left-aligned. The reusable layout cache currently accepts only left-to-right
+    /// paragraphs; right-to-left paragraphs use the general layout path.
     unwrapped: Option<Arc<Paragraph>>,
     /// Its min-content width once worked out, NaN before.
     min_content: f32,
-    /// Start-aligned layouts at widths it wraps at (as bits), the most recent last.
+    /// Left-aligned layouts at widths it wraps at (as bits), the most recent last.
     wrapped: Option<Box<Wrapped>>,
     /// Laid out since the last [`TextEngine::trim`].
     used: bool,
@@ -595,6 +600,7 @@ impl Default for Shaped {
             text: SmallString::new(),
             runs: Few::default(),
             line_height: NO_LINE_HEIGHT,
+            base_rtl: None,
             unwrapped: None,
             min_content: f32::NAN,
             wrapped: None,
@@ -604,8 +610,8 @@ impl Default for Shaped {
 }
 
 impl Shaped {
-    fn is(&self, text: &str, runs: &[TextRun], line_height: u32) -> bool {
-        self.line_height == line_height && self.text == *text && *self.runs == *runs
+    fn is(&self, text: &str, runs: &[TextRun], line_height: u32, base_rtl: Option<bool>) -> bool {
+        self.base_rtl == base_rtl && self.line_height == line_height && self.text == *text && *self.runs == *runs
     }
 
     /// Its wrapped layouts.
@@ -619,7 +625,7 @@ impl Shaped {
     }
 }
 
-/// A paragraph's start-aligned layouts at widths it wraps at (as bits), the most recent last.
+/// A paragraph's left-aligned layouts at widths it wraps at (as bits), the most recent last.
 type Wrapped = Vec<(u64, Arc<Paragraph>)>;
 
 /// [`Shaped::line_height`] for no line height.
@@ -637,10 +643,11 @@ fn line_bits(line_height: Option<f32>) -> u32 {
 
 const _: () = assert!(size_of::<usize>() != 8 || size_of::<Shaped>() == 120);
 
-fn shaped_key(text: &str, runs: &[TextRun], line_height: u32) -> u64 {
+fn shaped_key(text: &str, runs: &[TextRun], line_height: u32, base_rtl: Option<bool>) -> u64 {
     let mut h = FastHasher::default();
     text.hash(&mut h);
     line_height.hash(&mut h);
+    base_rtl.hash(&mut h);
     for r in runs {
         r.range.hash(&mut h);
         r.font.hash(&mut h);

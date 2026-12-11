@@ -146,7 +146,7 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
 - **Layout:** `display: block | flow-root | flex | grid | inline-block | inline-flex | inline-grid | none` (inline boxes sit on their line's baseline), sizes (with `fit-content` and `stretch`) and limits, `box-sizing`, margins, padding, gaps, every
   flex and alignment property (with `safe` and `unsafe`, and `flex-wrap: balance` with `flex-line-count`), grid templates with `repeat()`, `minmax()` and `fr`, named lines and areas (`grid-template-areas`, `grid-template`,
   `grid-area`), implicit track sizes, line placement and spans, `direction: ltr | rtl` (and the `dir` attribute: rows,
-  grid columns and start/end alignment mirror; glyphs within a line are still set left to right),
+  grid columns and start/end alignment mirror; the containing block sets the paragraph's base direction for Unicode bidi reordering),
   `position: static | relative | absolute | fixed` (an absolute box against its nearest positioned ancestor, a fixed
   one against the viewport, unless a transform holds it) with `z-index` and stacking contexts, `overflow`, `float: left | right` and `clear` (blocks and formatting contexts
   go around floats, and text wraps around them), `contain: layout | paint | content`. A change inside an absolutely positioned box with a set width and

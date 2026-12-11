@@ -9,14 +9,14 @@ impl TextEngine {
         Arc::unwrap_or_clone(self.layout_shared(text, runs, params))
     }
 
-    /// [`TextEngine::layout`], shared with the cache: start-aligned text that fits its width unbroken costs
+    /// [`TextEngine::layout`], shared with the cache: left-aligned text that fits its width unbroken costs
     /// nothing to lay out again.
     pub fn layout_shared(&mut self, text: &str, runs: &[TextRun], params: &ParagraphParams) -> Arc<Paragraph> {
         if runs.is_empty() {
             return Arc::default();
         }
         match self.cached(text, runs, params) {
-            Some(p) if params.align == TextAlign::Start => p.clone(),
+            Some(p) if params.align == TextAlign::Left => p.clone(),
             Some(p) => Arc::new(realign(p, params.width, params.align)),
             None => Arc::new(self.layout_uncached(text, runs, params).0),
         }
@@ -24,7 +24,7 @@ impl TextEngine {
 
     /// [`TextEngine::layout_shared`] without aligning the lines, which costs a copy of the paragraph: returns
     /// the paragraph and the alignment still to apply to its lines, in `params.width` (or the widest line's),
-    /// with [`Line::shift`]. Start-aligned text, and text with right-to-left lines, comes back aligned.
+    /// with [`Line::shift`]. Left-aligned text, and text with right-to-left lines, comes back aligned.
     pub fn layout_unaligned(
         &mut self,
         text: &str,
@@ -32,11 +32,11 @@ impl TextEngine {
         params: &ParagraphParams,
     ) -> (Arc<Paragraph>, TextAlign) {
         if runs.is_empty() {
-            return (Arc::default(), TextAlign::Start);
+            return (Arc::default(), TextAlign::Left);
         }
         match self.cached(text, runs, params) {
             Some(p) => (p.clone(), params.align),
-            None => (Arc::new(self.layout_uncached(text, runs, params).0), TextAlign::Start),
+            None => (Arc::new(self.layout_uncached(text, runs, params).0), TextAlign::Left),
         }
     }
 
@@ -98,10 +98,10 @@ impl TextEngine {
         }
     }
 
-    /// The paragraph's start-aligned layout at the width `params` asks for, from the cache, made if need be;
+    /// The paragraph's left-aligned layout at the width `params` asks for, from the cache, made if need be;
     /// `None` for paragraphs with right-to-left lines.
     pub(crate) fn cached(&mut self, text: &str, runs: &[TextRun], params: &ParagraphParams) -> Option<&Arc<Paragraph>> {
-        let key = self.shaped_entry(text, runs, params.line_height);
+        let key = self.shaped_entry(text, runs, params.line_height, params.base_rtl);
         let entry = self.at(key);
         let content_width = entry.unwrapped.as_ref()?.content_width;
         let width = match params.width {
@@ -116,8 +116,9 @@ impl TextEngine {
                 width: Some(width),
                 wrap: true,
                 break_words: params.break_words,
-                align: TextAlign::Start,
+                align: TextAlign::Left,
                 line_height: params.line_height,
+                base_rtl: params.base_rtl,
             };
             // The oldest layout makes way, its buffers filled again when nothing else holds it.
             let wrapped = self.entry(key).wrapped_mut();
@@ -137,15 +138,15 @@ impl TextEngine {
 
     /// Drops a paragraph from the cache: it's laid out no more. (The next [`TextEngine::trim`] would, but a host
     /// that lays out only what changed may not call it.)
-    pub fn forget(&mut self, text: &str, runs: &[TextRun], line_height: Option<f32>) {
+    pub fn forget(&mut self, text: &str, runs: &[TextRun], line_height: Option<f32>, base_rtl: Option<bool>) {
         let bits = line_bits(line_height);
-        let key = shaped_key(text, runs, bits);
-        if self.find(key).is_some_and(|s| s.is(text, runs, bits)) {
+        let key = shaped_key(text, runs, bits, base_rtl);
+        if self.find(key).is_some_and(|s| s.is(text, runs, bits, base_rtl)) {
             self.remove(key);
         }
     }
 
-    /// The paragraph laid out unwrapped and start-aligned, from the cache, made if need be, with its key there
+    /// The paragraph laid out unwrapped and left-aligned, from the cache, made if need be, with its key there
     /// (for [`TextEngine::forget_unwrapped`]); `None` with no runs, or with right-to-left lines. Wherever it
     /// [`fits_unbroken`], it's what every layout of the paragraph is, and its content width the min-content
     /// width of text without spaces: a caller that keeps it needn't ask again.
@@ -154,11 +155,12 @@ impl TextEngine {
         text: &str,
         runs: &[TextRun],
         line_height: Option<f32>,
+        base_rtl: Option<bool>,
     ) -> Option<(u64, Arc<Paragraph>)> {
         if runs.is_empty() {
             return None;
         }
-        let key = self.shaped_entry(text, runs, line_height);
+        let key = self.shaped_entry(text, runs, line_height, base_rtl);
         self.at(key).unwrapped.clone().map(|p| (key, p))
     }
 
@@ -170,6 +172,7 @@ impl TextEngine {
         text: &str,
         runs: &[TextRun],
         line_height: Option<f32>,
+        base_rtl: Option<bool>,
         reuse: Option<Arc<Paragraph>>,
     ) -> Option<Arc<Paragraph>> {
         if runs.is_empty() {
@@ -178,7 +181,13 @@ impl TextEngine {
         let mut p = reuse
             .filter(|p| Arc::strong_count(p) == 1 && Arc::weak_count(p) == 0)
             .unwrap_or_default();
-        let laid = self.unwrapped_into(text, runs, line_height, Arc::get_mut(&mut p).expect("not shared"));
+        let laid = self.unwrapped_into(
+            text,
+            runs,
+            line_height,
+            base_rtl,
+            Arc::get_mut(&mut p).expect("not shared"),
+        );
         laid.then_some(p)
     }
 
@@ -189,6 +198,7 @@ impl TextEngine {
         text: &str,
         runs: &[TextRun],
         line_height: Option<f32>,
+        base_rtl: Option<bool>,
         out: &mut Paragraph,
     ) -> bool {
         if runs.is_empty() {
@@ -198,8 +208,9 @@ impl TextEngine {
             width: None,
             wrap: false,
             break_words: BreakWords::Overflowing,
-            align: TextAlign::Start,
+            align: TextAlign::Left,
             line_height,
+            base_rtl,
         };
         !self.layout_uncached_into(text, runs, &params, out)
     }
@@ -270,11 +281,17 @@ impl TextEngine {
     }
 
     /// The key of the cache entry for a paragraph, with its unwrapped layout, made if it's new.
-    pub(crate) fn shaped_entry(&mut self, text: &str, runs: &[TextRun], line_height: Option<f32>) -> u64 {
+    pub(crate) fn shaped_entry(
+        &mut self,
+        text: &str,
+        runs: &[TextRun],
+        line_height: Option<f32>,
+        base_rtl: Option<bool>,
+    ) -> u64 {
         let bits = line_bits(line_height);
-        let key = shaped_key(text, runs, bits);
+        let key = shaped_key(text, runs, bits, base_rtl);
         if let Some(&i) = self.shaped.get(&key)
-            && self.entries[i as usize].is(text, runs, bits)
+            && self.entries[i as usize].is(text, runs, bits, base_rtl)
         {
             self.entries[i as usize].used = true;
             return key;
@@ -283,8 +300,9 @@ impl TextEngine {
             width: None,
             wrap: false,
             break_words: BreakWords::Overflowing,
-            align: TextAlign::Start,
+            align: TextAlign::Left,
             line_height,
+            base_rtl,
         };
         // The oldest spare entry, unless a layout still holds its paragraph: then it goes to the back, and the
         // spares grow until the oldest are let go by the time they come round.
@@ -315,6 +333,7 @@ impl TextEngine {
         s.runs.clear();
         s.runs.extend_from_slice(runs);
         s.line_height = bits;
+        s.base_rtl = base_rtl;
         s.unwrapped = (!rtl).then_some(p);
         s.min_content = f32::NAN;
         s.used = true;
@@ -389,6 +408,7 @@ impl TextEngine {
         // alignment puts it.
         if let [run] = runs
             && params.width.is_none()
+            && params.base_rtl != Some(true)
             && run.range == (0..text.len())
             && run.vertical_align == VerticalAlign::default()
             && run.edges == [0.0; 2]
@@ -423,13 +443,9 @@ impl TextEngine {
             width: params.width,
             wrap: params.wrap,
             break_words: params.break_words,
-            align: match params.align {
-                TextAlign::Start => Align::Start,
-                TextAlign::End => Align::End,
-                TextAlign::Center => Align::Center,
-            },
+            align: Align::Start,
             line_spacing,
-            base_rtl: None,
+            base_rtl: params.base_rtl,
         };
         // The lists, on the stack for the usual few fonts.
         let fonts = &self.fonts;
@@ -510,6 +526,24 @@ impl TextEngine {
             }
         };
         let rtl = fill_paragraph(&self.laid, pick, out);
+        // Glyphux aligns relative to each bidi paragraph. Sprig layout has already resolved CSS alignment
+        // to a physical side; apply it once, independently of the paragraph's embedding level.
+        let width = params.width.unwrap_or(out.content_width);
+        for line in &mut out.lines {
+            let [left, right] = line.inset;
+            let x = match params.align {
+                TextAlign::Left => left,
+                TextAlign::Right => width - right - line.width,
+                TextAlign::Center => left + 0.5 * (width - left - right - line.width),
+            };
+            let shift = x - line.x;
+            if shift != 0.0 {
+                for glyph in &mut out.glyphs[line.glyphs.clone()] {
+                    glyph.x += shift;
+                }
+                line.x = x;
+            }
+        }
         (self.ids, self.spans) = (ids, spans);
         rtl
     }
@@ -528,11 +562,17 @@ impl TextEngine {
     }
 
     /// The narrowest the text can be set without breaking inside a word: its widest word.
-    pub fn min_content_width(&mut self, text: &str, runs: &[TextRun], line_height: Option<f32>) -> f32 {
+    pub fn min_content_width(
+        &mut self,
+        text: &str,
+        runs: &[TextRun],
+        line_height: Option<f32>,
+        base_rtl: Option<bool>,
+    ) -> f32 {
         if runs.is_empty() {
             return 0.0;
         }
-        let key = self.shaped_entry(text, runs, line_height);
+        let key = self.shaped_entry(text, runs, line_height, base_rtl);
         let entry = self.entry(key);
         if !entry.min_content.is_nan() {
             return entry.min_content;
@@ -565,8 +605,9 @@ impl TextEngine {
             width: None,
             wrap: false,
             break_words: BreakWords::Overflowing,
-            align: TextAlign::Start,
+            align: TextAlign::Left,
             line_height,
+            base_rtl,
         };
         let mut p = std::mem::take(&mut self.scratch);
         self.layout_uncached_into(&words, runs, &params, &mut p);
@@ -601,12 +642,12 @@ impl GlyphSource for TextEngine {
     }
 }
 
-/// A start-aligned left-to-right paragraph, laid out unwrapped or at `width`, set in a box `width` wide (the
+/// A left-aligned left-to-right paragraph, laid out unwrapped or at `width`, set in a box `width` wide (the
 /// widest line's if `None`) and aligned: what laying it out there would give.
 pub(crate) fn realign(p: &Paragraph, width: Option<f32>, align: TextAlign) -> Paragraph {
     let width = width.unwrap_or(p.content_width);
     let mut out = p.clone();
-    if align != TextAlign::Start {
+    if align != TextAlign::Left {
         out.id = paragraph_id();
         for line in &mut out.lines {
             let shift = line.shift(width, align);

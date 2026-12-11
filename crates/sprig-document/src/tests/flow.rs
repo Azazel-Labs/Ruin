@@ -513,7 +513,12 @@ fn right_to_left_mirrors_rows_and_lines() {
             .rect
             .x
     };
-    let align = |doc: &Document| doc.current().unwrap().layout.texts[0].align;
+    let aligned_right = |doc: &Document| {
+        let t = &doc.current().unwrap().layout.texts[0];
+        let line = &t.paragraph.lines[0];
+        let x = line.x + t.shift(line);
+        (x - (t.align_width - line.width)).abs() < 0.01
+    };
     let f = doc.element_by_id("f").unwrap();
     // A flex row's lone text goes where its one item would: at the row's start.
     let flex_text_x = |doc: &Document| {
@@ -521,7 +526,7 @@ fn right_to_left_mirrors_rows_and_lines() {
         texts.iter().find(|t| t.owner == f).unwrap().rect.x
     };
     assert_eq!((x(&doc, "a"), x(&doc, "b")), (0.0, 50.0));
-    assert_eq!(align(&doc), sprig_text::TextAlign::Start);
+    assert!(!aligned_right(&doc));
     assert_eq!(flex_text_x(&doc), 0.0);
     step(&mut doc, |d| assert!(d.set_attr(f, "dir", Some("rtl"))));
     assert!(flex_text_x(&doc) > 150.0, "{}", flex_text_x(&doc));
@@ -532,11 +537,11 @@ fn right_to_left_mirrors_rows_and_lines() {
     assert_eq!((x(&doc, "a"), x(&doc, "b")), (160.0, 110.0));
     let t = doc.element_by_id("t").unwrap();
     step(&mut doc, |d| assert!(d.set_attr(t, "dir", Some("rtl"))));
-    assert_eq!(align(&doc), sprig_text::TextAlign::End);
+    assert!(aligned_right(&doc));
     step(&mut doc, |d| assert!(d.set_attr(row, "dir", None)));
     assert_eq!((x(&doc, "a"), x(&doc, "b")), (0.0, 50.0));
     step(&mut doc, |d| assert!(d.set_attr(t, "dir", Some("ltr"))));
-    assert_eq!(align(&doc), sprig_text::TextAlign::Start);
+    assert!(!aligned_right(&doc));
 }
 
 /// A safe alignment puts an item that overflows its container at the start; an unsafe one, or neither, keeps

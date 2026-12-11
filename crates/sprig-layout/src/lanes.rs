@@ -40,8 +40,8 @@ impl Built {
         if threads <= 1 {
             // Too few to split: the engine lays each out itself, with nothing to share.
             for (t, &n) in texts_in.iter_mut().zip(changed) {
-                let at = self.lane_text(tree, styles, last, n, t, planned, |text, run, lh, p| {
-                    Some(engine.unwrapped_into(text, std::slice::from_ref(run), lh, p))
+                let at = self.lane_text(tree, styles, last, n, t, planned, |text, run, lh, rtl, p| {
+                    Some(engine.unwrapped_into(text, std::slice::from_ref(run), lh, Some(rtl), p))
                 });
                 t.at = at;
                 if !matches!(at, Laned::At(..)) {
@@ -94,7 +94,9 @@ impl Built {
                     changed[start + k],
                     t,
                     planned,
-                    |text, run, lh, p| (!declined && fonts.unwrapped_into(w, text, run, lh, p)).then_some(true),
+                    |text, run, lh, rtl, p| {
+                        (!declined && fonts.unwrapped_into(w, text, run, lh, Some(rtl), p)).then_some(true)
+                    },
                 );
                 t.at = at;
                 if at == Laned::No {
@@ -113,8 +115,8 @@ impl Built {
                     lane.retried += 1;
                 }
                 // Where it goes is known by now (a worker found it before leaving the text to the engine).
-                let at = self.lane_text(tree, styles, last, n, t, true, |text, run, lh, p| {
-                    Some(engine.unwrapped_into(text, std::slice::from_ref(run), lh, p))
+                let at = self.lane_text(tree, styles, last, n, t, true, |text, run, lh, rtl, p| {
+                    Some(engine.unwrapped_into(text, std::slice::from_ref(run), lh, Some(rtl), p))
                 });
                 t.at = at;
                 if !matches!(at, Laned::At(..)) {
@@ -214,7 +216,7 @@ impl Built {
         n: NodeId,
         t: &mut LaneText,
         planned: bool,
-        shape: impl FnOnce(&str, &TextRun, Option<f32>, &mut Paragraph) -> Option<bool>,
+        shape: impl FnOnce(&str, &TextRun, Option<f32>, bool, &mut Paragraph) -> Option<bool>,
     ) -> Laned {
         let NodeKind::Text(s) = &tree.node(n).kind else {
             return Laned::No;
@@ -235,7 +237,7 @@ impl Built {
             range: 0..s.len(),
             ..place.run.clone()
         };
-        match shape(s, &run, Some(place.line_height), p) {
+        match shape(s, &run, Some(place.line_height), place.base_rtl, p) {
             Some(true) => {}
             Some(false) => return Laned::No,
             None => return Laned::Engine,
@@ -280,6 +282,7 @@ impl Built {
             index,
             run: old.runs[0].clone(),
             line_height: leaf.line_height,
+            base_rtl: leaf.base_rtl,
             wrap: leaf.wrap,
             envelope: self.boxes.envelope(leaf.node)?,
             width: rect.w,

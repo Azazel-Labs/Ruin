@@ -116,6 +116,7 @@ pub(crate) struct LanePlace {
     /// Its one run, to give its new characters.
     pub(crate) run: TextRun,
     pub(crate) line_height: f32,
+    pub(crate) base_rtl: bool,
     pub(crate) wrap: bool,
     /// What it lays out within, and the width it was laid out in and its height.
     pub(crate) envelope: boxes::Envelope,

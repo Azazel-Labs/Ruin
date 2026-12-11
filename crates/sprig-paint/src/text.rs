@@ -759,8 +759,9 @@ impl<'a> Builder<'a> {
                 width: None,
                 wrap: false,
                 break_words: sprig_text::BreakWords::Overflowing,
-                align: TextAlign::Start,
+                align: TextAlign::Left,
                 line_height: None,
+                base_rtl: Some(false),
             };
             let ellipsis = self.engine.layout_shared(ELLIPSIS, &run, &params);
             let width = ellipsis.lines.first().map_or(0.0, |l| l.width);
