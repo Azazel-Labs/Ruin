@@ -18,7 +18,7 @@ inspector = ["sprig-ui/reflector"]
 
 [dependencies]
 # Threads on, as a Rust user of Sprig gets them: big batches of work split across rayon's pool.
-sprig-ui = { workspace = true, features = ["threads", "im"] }
+sprig-ui = { workspace = true, features = ["threads", "im", "bind"] }
 # The density of the screen a native window is on.
 sprig-screen.workspace = true
 

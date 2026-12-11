@@ -514,7 +514,7 @@ Markup can say what it binds itself: a `Model` names values, lists and a transla
 <li data-for="task, i in tasks" data-class-done="task.done">{{i + 1}}. {{task.title}}</li>
 <input data-value=name>                       <!-- both ways -->
 <h1 data-t=title>Settings</h1>                <!-- translated -->
-<p>{{t('greeting', name)}}</p>                <!-- "Hello, {0}!" filled in -->
+<p>{{t('greeting', name: name)}}</p>                <!-- host formats named arguments -->
 ```
 
 ```rust
@@ -522,12 +522,14 @@ use sprig::bind::{Bindings, Model};
 
 let model = Model::new(&binds);
 model.value("name", &name).value("score", &score).list("tasks", &tasks);
-model.translate(|key, out| out.push_str(strings.get(key).unwrap_or(&"")));
+model.translate(move |request| format_message(request)); // host returns Some(text), or None for a missing message
 let bound = model.bind(&mut binds, &mut doc, doc.tree().root()); // bound.errors: what didn't parse or isn't named
 model.locale_changed(); // when the language changes: translated text runs again
 ```
 
-For Fluent, parameterized messages and the remaining internationalization gaps, see
+Translations receive typed named arguments and optional message attributes (`t_attr`). Empty results remain empty,
+and formatted text is never interpolated again. C hosts use `SprigModel` and `SprigTranslate` for the same reactive
+markup. For Fluent integration and the remaining internationalization gaps, see
 [localization](docs/localization.md).
 
 Retained widgets (feature `widgets`) build the tree once and keep it in step with values: text, state and

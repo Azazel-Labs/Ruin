@@ -32,6 +32,7 @@ pub const SPRIG_NUL: usize = usize::MAX;
 
 /// A UTF-8 view: `len` bytes from `ptr`. As an input, it borrows the host's bytes for the call; `SPRIG_NUL`
 /// reads up to a NUL terminator. Returned views belong to Sprig and include a NUL byte after `len` bytes.
+/// Callback input views can be length-delimited without a terminator, as documented by that callback.
 /// Each returning function says how long they stay valid. An empty view may have a null `ptr`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]

@@ -87,6 +87,7 @@ viewport.
 |---|---|
 | Markup | HTML/CSS loading, named style sheets, diagnostics, live-reload state transfer, images and fonts |
 | Tree and values | Create, insert, clone, template, move and remove nodes; traverse; read attributes/text; edit live field values |
+| Reactive markup | `SprigModel`: scalar values, text/attribute/class/field bindings, two-way events, typed named translation arguments and locale invalidation |
 | Interaction | Pointer, wheel, key, gamepad, IME, focus domains, control state, event and animation logs, hit tests and scrolling |
 | Immediate mode | `SprigIm` and scoped `SprigUi` callbacks: text, buttons, checkboxes, radio/toggle, sliders, text/search fields, numeric/vector/color fields, lists, tables, logs, menus, trees, layouts and markup islands |
 | Rendering | Incremental core uploads and passes, CPU images, shaders and host canvases, including rounded-layer compositing |
@@ -94,7 +95,7 @@ viewport.
 
 Both front ends share one document, CSS, input and renderer. No Dear ImGui dependency is needed. Rust's typed
 `Inspect` helpers, declarative widget macros and data-binding closures are not C abstractions; C hosts use
-explicit widgets, node edits and event handling. Custom effects can be authored in either language.
+explicit widgets, scalar markup models, node edits and event handling. Custom effects can be authored in either language.
 
 ### Immediate mode from C
 
@@ -133,6 +134,17 @@ removing its root; a context is deliberately tied to the original document.
 compiled and run in C99 and C23 modes with gcc and clang in CI (older compilers spell C23 `c2x`), and
 syntax-checked as C++11. The public header remains usable by all three. The
 [Lumina demo](../examples/lumina/README.md) uses the same API to control host triangle AA alongside markup.
+
+### Reactive markup and localization from C
+
+`sprig_model_new(doc)` creates a model on the page thread. Register boolean, f64 or UTF-8 values with
+`sprig_model_set`, optionally install `sprig_model_set_translator`, then bind a subtree once using
+`sprig_model_bind`. Set values or call `sprig_model_locale_changed`, flush, then update the document.
+For two-way fields, enable the event log and call `sprig_model_take_events` after input and before flush/update.
+The callback receives typed named arguments and writes opaque UTF-8 output; missing and empty messages differ.
+See [localization](localization.md) and [the C example](../examples/c/localization.c). Models stay on their owning
+thread and reject a different document. Recreate/rebind for replacement markup or a reloaded document.
+C record/list registration is not exposed. Direct node setters remain available without a model.
 
 ### Retained markup from C
 

@@ -1145,23 +1145,23 @@ experiments were integrated, discarded or kept for revalidation; an old experime
 
 ### Localization
 
-Translation lookup exists; complete localization is still partial. `Model::translate` supplies text for
-`data-t="key"` and `t(key, ...)`, and `Model::locale_changed()` invalidates those bindings at the next flush.
-The callback currently receives only the key. `t` fills positional `{0}` placeholders afterward; it does not
-pass typed arguments to the translator. Empty callback output means a missing key, so intentional empty
-translations are not distinguishable from lookup failure.
+Typed translation requests are implemented in Rust bindings and the C API. `Model::translate` receives a key,
+optional message attribute and unique named boolean/number/string arguments. `Some(text)` is displayed unchanged,
+including empty strings and Unicode isolation marks; `None` displays `key` or `key.attribute`. The old positional
+brace formatter has been removed. Markup uses `t(key, count: expr)`, `t_attr(key, attribute, count: expr)` or
+key-only `data-t`. Arguments, dynamic keys/attributes and locale changes reactively refresh text and attributes.
+`Model::locale_changed()` invalidates translation dependents at the next flush; normal document invalidation
+handles layout. C hosts have the same scalar model and a synchronous output-writer callback; the document itself
+remains independent of the page-thread binding model. C record/list registration is not exposed yet.
 
-An app can use Fluent now by formatting messages in its host code and binding the resulting strings, or by
-calling document text/attribute setters (also available through C). This preserves Fluent's output as text;
-it must not be parsed as markup or passed through another placeholder formatter. Key-only messages can use
-the existing translator hook. Resource loading, locale negotiation, message fallback and formatting errors
-belong to the app or an optional adapter. Fluent need not become a core dependency. See
-[localization](localization.md) for the current integration and remaining work.
-
-The next binding API needs typed named arguments, message attributes, an explicit missing-message result,
-and opaque formatted output. Locale changes must refresh text and attributes and trigger normal layout
-invalidation. Shared coverage should include plural selection, missing messages, intentional empty strings,
-literal braces, language switching, long translations and mixed-direction placeholders.
+The app owns translation resources, locale negotiation, fallback between bundles and formatting-error reporting.
+Fluent can supply the formatter without becoming a Sprig dependency. Its output is not parsed as markup or
+passed through another placeholder formatter. Direct document text/attribute setters remain available for apps
+that format elsewhere. See [localization](localization.md) for Rust/Fluent wiring and the executable C example.
+Tests cover numeric plural selection in a host formatter, typed arguments, attributes, missing/empty results,
+literal braces, locale switching, long text, isolation marks and incremental/fresh-frame equality. An end-to-end
+Fluent resource test and resource-reload adapter remain optional integration work; the tests do not certify
+Fluent's own formatting behavior.
 
 Glyphux already supplies Unicode bidi analysis and visual reordering, including isolation characters in text.
 Sprig passes the containing block's CSS `direction` (including inherited `dir="ltr|rtl"`) as the paragraph base.

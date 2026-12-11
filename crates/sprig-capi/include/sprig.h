@@ -100,6 +100,7 @@ typedef uint32_t SprigStatus;
 
 // A UTF-8 view: `len` bytes from `ptr`. As an input, it borrows the host's bytes for the call; `SPRIG_NUL`
 // reads up to a NUL terminator. Returned views belong to Sprig and include a NUL byte after `len` bytes.
+// Callback input views can be length-delimited without a terminator, as documented by that callback.
 // Each returning function says how long they stay valid. An empty view may have a null `ptr`.
 typedef struct SprigStr {
     const char *ptr;
@@ -2644,6 +2645,126 @@ SprigStatus sprig_document_scroll_offset(SprigDocument *doc, SprigNode node, flo
 // Safety:
 // `doc` is null or a live document exclusively used during this call.
 SprigNode sprig_document_hit_test(SprigDocument *doc, float x, float y);
+
+// model ---------------------------------------------------------------------------------------------------------------
+//
+// Reactive markup values and translations. A model belongs to one document and the thread that creates it.
+// Register values and a translator, bind once, then set values/notify locale changes and flush before updating
+// the document. Free the model when finished. Its last document edits remain. Callbacks are synchronous;
+// do not reenter the model/document, throw exceptions or longjmp through Sprig. Models cannot cross threads.
+
+// Boolean, number or string, selected by `kind`. Only the selected field is read. Input strings are copied;
+// returned strings last until the next call on the model. All numbers use f64, as markup expressions do.
+typedef struct SprigModelValue {
+    uint32_t kind;
+    bool boolean;
+    double number;
+    SprigStr text;
+} SprigModelValue;
+
+#define SPRIG_VALUE_BOOL 0u
+
+#define SPRIG_VALUE_NUMBER 1u
+
+#define SPRIG_VALUE_STRING 2u
+
+// A page-thread model. It owns scalar values, reactive bindings and its translator, not its document.
+// Bind once; use a new model for a new/reloaded document or new markup. Scalars support text, attribute,
+// class, visibility and field bindings. Rust record/list registration is not exposed through this handle.
+typedef struct SprigModel SprigModel;
+
+// Creates a model for a document. No markup is changed until bind. Null on failure.
+// Safety:
+// `doc` is null or live and exclusively used. Keep all model calls on this thread.
+SprigModel *sprig_model_new(SprigDocument *doc);
+
+// Frees the model, bindings and translator. Null does nothing. The document remains alive.
+// Safety:
+// `model` is null or live, on its owning thread, outside any call/callback; never use it again.
+void sprig_model_free(SprigModel *model);
+
+// Registers or updates a scalar. Register names before binding; updates rerun only their dependents.
+// Names follow markup identifier syntax. Strings are copied. Fields write strings/bools back to these values.
+// Safety:
+// `model` is null or live and exclusively used on its owning thread. Input strings are readable for their lengths.
+SprigStatus sprig_model_set(SprigModel *model, SprigStr name, SprigModelValue value);
+
+// Reads a scalar. Missing names return an error. A string view lasts until the next model call.
+// Safety:
+// `model` is null or live and exclusive on its owning thread; name is readable; `out` is writable or null.
+SprigStatus sprig_model_get(SprigModel *model, SprigStr name, SprigModelValue *out);
+
+// Binds a subtree once (root 0: whole document). Valid bindings take effect even if other markup has errors.
+// FORMAT means binding diagnostics: read sprig_model_problems; partial bindings remain usable. Other callback
+// errors also leave partial edits. A second bind returns STATE; create a new model for new markup.
+// Safety:
+// Both handles are null or live and exclusive, on the model's owning thread. Translator callbacks obey their contract.
+SprigStatus sprig_model_bind(SprigModel *model, SprigDocument *doc, SprigNode root);
+
+// Applies queued value/locale changes. Call before document update. No work runs when dependencies are unchanged.
+// Safety:
+// Both handles are null or live and exclusive, on the model's owning thread. Translator callbacks obey their contract.
+SprigStatus sprig_model_flush(SprigModel *model, SprigDocument *doc);
+
+// Feeds the current document event log to two-way field bindings. Enable the document event log, call after
+// input and before flush/update (update clears events). Host event processing can read the same log.
+// Safety:
+// Both handles are null or live and exclusive, on the model's owning thread.
+SprigStatus sprig_model_take_events(SprigModel *model, SprigDocument *doc);
+
+// Invalidates translations after the host changes locale/resources. Flush before updating the document.
+// Safety:
+// `model` is null or live and exclusive on its owning thread, outside callbacks.
+SprigStatus sprig_model_locale_changed(SprigModel *model);
+
+// Binding diagnostics from the initial bind, valid until the next model call.
+// Safety:
+// `model` is null or live and exclusive on its owning thread, outside callbacks.
+SprigStr sprig_model_problems(SprigModel *model);
+
+// translation ---------------------------------------------------------------------------------------------------------
+//
+// Host-owned message formatting for reactive markup. Strings passed into the callback are length-delimited
+// UTF-8 views, not necessarily NUL terminated, borrowed only until it returns. Numeric arguments remain f64.
+// Do not reenter the model or document from the callback. Write only through the supplied output handle;
+// temporary host strings are copied by sprig_translation_write before that call returns.
+
+typedef struct SprigTranslationArg {
+    SprigStr name;
+    SprigModelValue value;
+} SprigTranslationArg;
+
+// Borrowed request. A null attribute pointer means the message value; otherwise format that attribute.
+// `args` has `arg_count` entries with unique names, in markup order; none of its views may be retained.
+typedef struct SprigTranslation {
+    SprigStr key;
+    SprigStr attribute;
+    const SprigTranslationArg *args;
+    size_t arg_count;
+} SprigTranslation;
+
+// Borrowed formatter output, valid only during its callback. Never retain or free it.
+typedef struct SprigTranslationOutput SprigTranslationOutput;
+
+// True means found, including an intentionally empty result; false means missing and discards any output.
+// Missing messages display `key` or `key.attribute`. Format errors and locale fallback are the host's policy.
+// No HTML parsing, brace interpolation or direction-mark stripping follows this callback. Do not throw or longjmp.
+typedef bool (*SprigTranslate)(const SprigTranslation *request, SprigTranslationOutput *output, void *data);
+
+// Installs a translator; null removes it. Flush applies the new translator to existing translations.
+// `data` stays host-owned and must remain valid until replaced or the model is freed.
+// Safety:
+// `model` is null or live and exclusive on its owning thread. The callback and data obey the documented
+// lifetimes and borrowing contract for every later bind/flush call, until replacement/free.
+SprigStatus sprig_model_set_translator(SprigModel *model, SprigTranslate translate, void *data);
+
+// Appends UTF-8 to the current translation, copying immediately. Multiple writes concatenate; no writes
+// plus a true callback result is an empty translation. Invalid UTF-8 written to this output makes bind/flush return its error,
+// even if the callback ignores the status or returns false. Partial document edits can remain after an error.
+// Safety:
+// `output` is null or the active callback's output, exclusively used on that thread. `text` is readable for
+// `len` bytes (or SPRIG_NUL); only this function may use the output handle during the callback.
+SprigStatus sprig_translation_write(SprigTranslationOutput *output, const char *text, size_t len);
 
 // effect_shapes -------------------------------------------------------------------------------------------------------
 //

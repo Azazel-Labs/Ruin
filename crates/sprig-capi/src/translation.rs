@@ -1,0 +1,152 @@
+//! Host-owned message formatting for reactive markup. Strings passed into the callback are length-delimited
+//! UTF-8 views, not necessarily NUL terminated, borrowed only until it returns. Numeric arguments remain f64.
+//! Do not reenter the model or document from the callback. Write only through the supplied output handle;
+//! temporary host strings are copied by sprig_translation_write before that call returns.
+
+use crate::ffi::{Fail, Handle, SPRIG_ERROR_PANIC, SprigStatus, SprigStr, utf8, with_status};
+use crate::model::{SprigModel, SprigModelValue};
+use sprig::bind::Value;
+use std::ffi::{c_char, c_void};
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct SprigTranslationArg {
+    pub name: SprigStr,
+    pub value: SprigModelValue,
+}
+
+/// Borrowed request. A null attribute pointer means the message value; otherwise format that attribute.
+/// `args` has `arg_count` entries with unique names, in markup order; none of its views may be retained.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct SprigTranslation {
+    pub key: SprigStr,
+    pub attribute: SprigStr,
+    pub args: *const SprigTranslationArg,
+    pub arg_count: usize,
+}
+
+/// Borrowed formatter output, valid only during its callback. Never retain or free it.
+pub struct SprigTranslationOutput {
+    text: String,
+    error: Option<Fail>,
+    poisoned: bool,
+}
+
+impl Handle for SprigTranslationOutput {
+    const NAME: &'static str = "translation output";
+    fn poisoned(&mut self) -> &mut bool {
+        &mut self.poisoned
+    }
+}
+
+/// True means found, including an intentionally empty result; false means missing and discards any output.
+/// Missing messages display `key` or `key.attribute`. Format errors and locale fallback are the host's policy.
+/// No HTML parsing, brace interpolation or direction-mark stripping follows this callback. Do not throw or longjmp.
+pub type SprigTranslate = Option<
+    unsafe extern "C" fn(
+        request: *const SprigTranslation,
+        output: *mut SprigTranslationOutput,
+        data: *mut c_void,
+    ) -> bool,
+>;
+
+/// Installs a translator; null removes it. Flush applies the new translator to existing translations.
+/// `data` stays host-owned and must remain valid until replaced or the model is freed.
+/// # Safety
+/// `model` is null or live and exclusive on its owning thread. The callback and data obey the documented
+/// lifetimes and borrowing contract for every later bind/flush call, until replacement/free.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_model_set_translator(
+    model: *mut SprigModel,
+    translate: SprigTranslate,
+    data: *mut c_void,
+) -> SprigStatus {
+    // SAFETY: the caller provides a live exclusive model and a callback valid until replacement/free.
+    unsafe {
+        with_status(model, |m| {
+            let error = m.translation_error.clone();
+            m.model.translate(move |r| {
+                let translate = translate?;
+                if error.borrow().is_some() {
+                    return None;
+                }
+                let args: Vec<_> = r
+                    .args
+                    .iter()
+                    .map(|a| SprigTranslationArg {
+                        name: view(a.name),
+                        value: SprigModelValue::from_value(
+                            &a.value,
+                            match &a.value {
+                                Value::Str(s) => view(s),
+                                _ => SprigStr::EMPTY,
+                            },
+                        ),
+                    })
+                    .collect();
+                let request = SprigTranslation {
+                    key: view(r.key),
+                    attribute: r.attribute.map_or(SprigStr::EMPTY, view),
+                    args: args.as_ptr(),
+                    arg_count: args.len(),
+                };
+                let mut output = SprigTranslationOutput {
+                    text: String::new(),
+                    error: None,
+                    poisoned: false,
+                };
+                // The callback's views/output live on this stack and are valid for exactly this synchronous call.
+                let found = translate(&request, &mut output, data);
+                if output.poisoned {
+                    output.error = Some(Fail::new(SPRIG_ERROR_PANIC, "translation output panicked"));
+                }
+                if let Some(failure) = output.error {
+                    *error.borrow_mut() = Some(failure);
+                    return None;
+                }
+                found.then_some(output.text)
+            });
+            Ok(())
+        })
+    }
+}
+
+/// Appends UTF-8 to the current translation, copying immediately. Multiple writes concatenate; no writes
+/// plus a true callback result is an empty translation. Invalid UTF-8 written to this output makes bind/flush return its error,
+/// even if the callback ignores the status or returns false. Partial document edits can remain after an error.
+/// # Safety
+/// `output` is null or the active callback's output, exclusively used on that thread. `text` is readable for
+/// `len` bytes (or SPRIG_NUL); only this function may use the output handle during the callback.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_translation_write(
+    output: *mut SprigTranslationOutput,
+    text: *const c_char,
+    len: usize,
+) -> SprigStatus {
+    // SAFETY: the caller provides the active output handle and readable input bytes.
+    unsafe {
+        with_status(output, |o| {
+            if let Some(e) = &o.error {
+                return Err(Fail::new(e.status, e.message.clone()));
+            }
+            match utf8(text, len, "translation") {
+                Ok(text) => {
+                    o.text.push_str(text);
+                    Ok(())
+                }
+                Err(e) => {
+                    o.error = Some(Fail::new(e.status, e.message.clone()));
+                    Err(e)
+                }
+            }
+        })
+    }
+}
+
+fn view(text: &str) -> SprigStr {
+    SprigStr {
+        ptr: text.as_ptr().cast(),
+        len: text.len(),
+    }
+}

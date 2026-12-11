@@ -1,62 +1,136 @@
 # Localization and Fluent
 
-Sprig can display Fluent-formatted strings today. It does not load Fluent resources or choose a locale for
-the app. The existing markup translator is sufficient for key-only messages; parameterized Fluent messages
-are best formatted by the host and passed to Sprig as ordinary text until the binding API grows typed arguments.
+Sprig's markup bindings can call an app-owned translator with typed named arguments and an optional message
+attribute. This works in Rust and C. Sprig displays the returned text unchanged; the app owns Fluent resources,
+locale selection, message fallback and formatting-error reporting. Fluent is not a core dependency.
 
-## What works now
+## Reactive messages
 
-`Model::translate` takes a callback receiving a key and an empty output string. `data-t="settings-title"`
-shows that key's translation. Call `Model::locale_changed()` after replacing the active translations, then
-flush the bindings. Only bindings depending on the locale are invalidated; document setters take care of
-text/layout changes. Empty output falls back to the key, so this hook cannot represent an intentionally empty
-translation.
+```html
+<h1 data-t="settings-title"></h1>
+<p>{{t('items', count: item_count)}}</p>
+<input data-attr-placeholder="t_attr('search', 'placeholder', name: user_name)">
+```
 
-For a message with Fluent arguments, format it in your app, put the resulting string in a bound `Var<String>`,
-and use `{{message}}` in markup. Refresh that value when its arguments or locale change. The app can bind
-translated attributes through `data-attr-NAME="message"` too. Direct Rust document setters and the C functions
-`sprig_document_set_text` and `sprig_document_set_attr` provide the same route without Rust bindings.
+`Model::translate` receives a `Translation` with `key`, `attribute: Option<&str>` and `args`, a slice of
+`TranslationArg { name, value }`. `Value` distinguishes booleans, f64 numbers and strings. `request.arg("count")`
+looks up a name without conversion. Argument names are unique; quoted names support hyphens. Expressions can
+supply the key, attribute and values. Duplicate names and positional arguments are binding errors.
 
-For example, the app can format this resource with a numeric `count`, then bind the complete result:
+The callback returns `Some(String)` for a message, including an intentionally empty string. `None` means
+missing and displays `key`, or `key.attribute` for an attribute request. Return the app's own fallback text
+instead if that is the desired policy. The formatted result is never parsed as markup, re-interpolated or
+stripped of directionality marks. Literal `{0}`, `{{name}}`, `<b>` and isolation characters stay literal text.
+
+```rust
+use sprig::bind::{Bindings, Model, Value};
+
+let mut bindings = Bindings::new();
+let count = bindings.var(1u32);
+let model = Model::new(&bindings);
+model.value("item_count", &count);
+model.translate(|request| {
+    if request.key != "items" || request.attribute.is_some() { return None; }
+    let Value::Num(n) = request.arg("count")? else { return None; };
+    Some(format!("{n} {}", if *n == 1.0 { "item" } else { "items" }))
+});
+let root = doc.tree().root();
+let bound = model.bind(&mut bindings, &mut doc, root);
+assert!(bound.errors.is_empty());
+count.set(2);
+bindings.flush(&mut doc); // before doc.update(...)
+```
+
+This formatter only illustrates the callback. A localization library supplies real language-specific plural
+rules. After changing the active resources or locale, call `model.locale_changed()` and flush. Text and
+attribute translations rerun; bindings without translation dependencies do not. Installing a replacement
+translator also invalidates translations. Values used by arguments trigger their dependent messages when changed.
+
+**API change:** the previous key/output-buffer callback and positional `t(key, value)` substitution are removed.
+Use `t(key, name: value)` and do all message formatting in the callback. Do not run a second formatter over
+Fluent output to emulate the old behavior.
+
+## Connecting Fluent
+
+For this resource, pass `count` as a number:
 
 ```ftl
 items = { $count ->
     [one] One item
    *[other] { $count } items
 }
+search = Search
+    .placeholder = Search for { $name }
 ```
 
-Use Fluent's `get_message`, select its value or attribute, and call `format_pattern` with `FluentArgs`.
-Keep numbers numeric so Fluent can select plurals and format them correctly. Report the errors it returns.
-Treat the resulting string as opaque display text: do not parse it as HTML, strip its directionality marks,
-or interpolate it again. Sprig's current `t(key, ...)` performs positional brace substitution after its
-key-only callback and is therefore not a general Fluent argument adapter.
+With `bundle` an app-owned `Rc<RefCell<FluentBundle<FluentResource>>>`, the adapter can be:
 
-Keep a bundle on the thread owning the model/document, or format elsewhere and send owned strings to that
-owner. No translation lookup needs to run in the GPU renderer. The app owns resource loading, locale selection
-and message fallback. A `FluentBundle` stores one locale's messages; its formatter locale fallback list does
-not implement fallback lookup across message bundles.
+```rust
+model.translate(move |request| {
+    let bundle = bundle.borrow();
+    let message = bundle.get_message(request.key)?;
+    let pattern = match request.attribute {
+        Some(name) => message.get_attribute(name)?.value(),
+        None => message.value()?,
+    };
+    let mut args = fluent_bundle::FluentArgs::new();
+    for arg in request.args {
+        match &arg.value {
+            Value::Num(n) => args.set(arg.name, *n),
+            Value::Str(s) => args.set(arg.name, s.as_ref()),
+            // This adapter's convention: Boolean selectors use the strings true/false.
+            Value::Bool(b) => args.set(arg.name, if *b { "true" } else { "false" }),
+        }
+    }
+    let mut errors = Vec::new();
+    let text = bundle.format_pattern(pattern, Some(&args), &mut errors);
+    for error in errors { eprintln!("translation {}: {error}", request.key); }
+    Some(text.into_owned())
+});
+```
 
-These behaviors follow the [FluentBundle API](https://docs.rs/fluent-bundle/latest/fluent_bundle/bundle/struct.FluentBundle.html).
-Fluent is an app dependency today, not a dependency of Sprig's core.
+The [FluentBundle API](https://docs.rs/fluent-bundle/latest/fluent_bundle/bundle/struct.FluentBundle.html)
+provides message/attribute lookup and formatting; [FluentArgs](https://docs.rs/fluent-bundle/latest/fluent_bundle/struct.FluentArgs.html)
+preserves numeric arguments for plural selection. Keep the output opaque. A bundle holds messages for one
+locale; its formatter locale list is not message fallback across bundles. Implement the app's fallback policy
+around lookup and report formatting errors. The example adapter is illustrative; Sprig's tests use host
+formatters and do not exercise the Fluent crate or certify its plural rules.
 
-CSS `direction` and inherited `dir="ltr"` / `dir="rtl"` now set the containing block's paragraph base.
-HTML `dir` values are ASCII-insensitive, so `dir="RTL"` works too; attribute text is preserved.
-Mixed-direction strings retain their Unicode bidi behavior, while `text-align: left/right` stays physical and
-`start/end` follows the block direction. Direction changes invalidate shaping and layout through the normal
-style-update path. Inline `direction` alone does not open an embedding; CSS `unicode-bidi` is still missing.
+Keep the bundle with the model on the page thread, or format elsewhere and send owned strings to that owner.
+The GPU renderer never needs to look up translations. A preformatted `Var<String>` or direct document
+text/attribute setter remains useful when the host owns all binding logic.
 
-## Remaining work
+## C hosts
 
-- A translator receiving typed named arguments and an optional message attribute, returning an explicit
-  missing-message result separately from an empty translation. Its formatted output must remain untouched.
-- Reactive text and attribute bindings using that contract, with locale changes invalidating both. An optional
-  Fluent adapter/example can then supply resource lookup, errors and the app's chosen fallback policy.
-- Complete direction semantics: CSS `unicode-bidi`, HTML `dir="auto"` and inline bidi markup, and
-  direction-aware ellipsis and editing. Glyphux already performs Unicode bidi reordering and handles
-  isolation characters in formatted strings.
-- Grapheme-aware caret movement/deletion, locale-aware case conversion, and end-to-end coverage for Arabic,
-  Hebrew, combining characters, emoji, mixed-direction placeholders and long translations. Font coverage
-  remains necessary; the app can supply fonts, or opt into the existing system-font fallback.
+[`examples/c/localization.c`](../examples/c/localization.c) is an executable C99 example with locale changes,
+numeric arguments, message attributes, empty/missing messages, literal braces and two-way field editing.
+Register scalar values with `sprig_model_set`, install `sprig_model_set_translator`, then call
+`sprig_model_bind` once. Bind reports invalid expressions and unknown names through `sprig_model_problems`;
+valid bindings still run. `sprig_model_flush` applies later value changes. `sprig_model_locale_changed`
+invalidates translations. Flush before updating the document.
 
-These are separate from translating labels. A key lookup hook is not a claim of complete internationalization.
+The translator receives a borrowed `SprigTranslation` and an output handle. Call `sprig_translation_write`
+with temporary UTF-8 strings: each write copies immediately. Return true for found (even without writing),
+false for missing. Invalid UTF-8 makes bind/flush return an error even if the callback ignores the write's
+status. Callback input views are length-delimited and need not be NUL terminated. Never retain the request,
+its views, or the output handle; never reenter the model or document from the callback. The host owns callback
+data until it replaces the translator or frees the model. Models stay on the thread that created them.
+
+For two-way fields, enable the document event log, call `sprig_model_take_events` after input, then flush and
+update. Text fields write strings and checkboxes write booleans. C models currently register scalars, not Rust
+records/lists. Recreate the model and bind fresh markup on document reload; binding consumes interpolation
+syntax, so rebinding already-bound text is not a reload strategy. Direct `sprig_document_set_text` and
+`sprig_document_set_attr` work without a model.
+
+## Text direction and remaining work
+
+CSS `direction` and inherited `dir="ltr"` / `dir="rtl"` set the containing block's paragraph base. HTML `dir`
+values are ASCII-insensitive. Mixed-direction strings retain Unicode bidi behavior, while `text-align:
+left/right` stays physical and `start/end` follows the block direction. Direction changes invalidate shaping
+and layout. Inline `direction` alone does not open an embedding; CSS `unicode-bidi` is still missing.
+
+Remaining work includes `unicode-bidi`, `dir="auto"`, inline bidi markup, direction-aware ellipsis/editing,
+grapheme-aware caret movement/deletion and locale-aware casing. Font coverage still matters; the app can
+supply fonts or opt into system-font fallback. An optional Fluent adapter with resource reload and end-to-end
+Fluent tests could build on the callback; no Fluent resource loader is included today. Translating labels does
+not by itself provide complete internationalization.

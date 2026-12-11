@@ -155,12 +155,17 @@ jobs:
               "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/effects.c -Icrates/sprig-capi/include \
                 target/release/libsprig_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/sprig-fx-$cc"
               "$RUNNER_TEMP/sprig-fx-$cc"
+              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/localization.c -Icrates/sprig-capi/include \
+                target/release/libsprig_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/sprig-i18n-$cc"
+              "$RUNNER_TEMP/sprig-i18n-$cc"
             done
           done
           g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
             examples/c/immediate.c -Icrates/sprig-capi/include
           g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
             examples/c/effects.c -Icrates/sprig-capi/include
+          g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
+            examples/c/localization.c -Icrates/sprig-capi/include
       - uses: actions/upload-artifact@v7
         if: always()
         with:
