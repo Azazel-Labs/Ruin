@@ -448,12 +448,27 @@ fn outset_radii(r: vec4<f32>, spread: f32) -> vec4<f32> {
     return max(r + spread, vec4(0.0)) * sign(max(r, vec4(0.0)));
 }
 
-// Radius interpolation happens before reducing overlapping corners (paint `used_radii`). The binding's
-// base rectangle is the border box; backgrounds and clips may use an inset of it.
-fn track_radii(k: u32, base: vec4<f32>, rect: vec4<f32>) -> vec4<f32> {
+fn sampled_radii(k: u32) -> vec4<f32> {
     let tr = track_mix(k);
     let a = bitcast<vec4<f32>>(tr.a);
-    let r = max(a + (bitcast<vec4<f32>>(tr.b) - a) * tr.e, vec4(0.0));
+    return max(a + (bitcast<vec4<f32>>(tr.b) - a) * tr.e, vec4(0.0));
+}
+
+// Radius interpolation happens before reducing overlapping corners (paint `used_radii`). The binding's
+// base rectangle is the border box; backgrounds and clips may use an inset of it.
+fn bound_radii(binding_index: u32) -> vec4<f32> {
+    let binding = track(binding_index);
+    let k = binding.head.y;
+    var r = sampled_radii(k);
+    let corners = track_extra(binding_index).aux1;
+    if corners.x != 0u { r.x = sampled_radii(corners.x).x; }
+    if corners.y != 0u { r.y = sampled_radii(corners.y).y; }
+    if corners.z != 0u { r.z = sampled_radii(corners.z).z; }
+    if corners.w != 0u { r.w = sampled_radii(corners.w).w; }
+    return r;
+}
+
+fn track_radii(k: u32, r: vec4<f32>, base: vec4<f32>, rect: vec4<f32>) -> vec4<f32> {
     let sums = vec4(r.x + r.y, r.y + r.z, r.z + r.w, r.w + r.x);
     let sides = base.zwzw;
     let ratios = vec4(radius_ratio(sums.x, sides.x), radius_ratio(sums.y, sides.y),
@@ -509,96 +524,99 @@ fn sprig_vertex(vi: u32, inst: Instance) -> Varyings {
             following = binding.head.z;
             base = bitcast<vec4<f32>>(binding.a);
         }
-        let tr = track_mix(k);
-        let e = tr.e;
         if (track(k).head.x & RADIUS_TRACK) != 0u {
+            let radii_now = bound_radii(binding_index);
             if kind == HOST {
-                out.radii = track_radii(k, base, bitcast<vec4<f32>>(binding.b)) * bitcast<f32>(binding.head.w);
+                out.radii = track_radii(k, radii_now, base, bitcast<vec4<f32>>(binding.b)) * bitcast<f32>(binding.head.w);
             } else if kind == SHADOW && (rest.tail.w & SEAM_UNDERLAY) != 0u {
                 // Seam underlay: constrain the grown child's corners to its animated parent.
                 let bound = bitcast<vec4<f32>>(binding.b);
-                let radii = track_radii(k, base, bound);
+                let radii = track_radii(k, radii_now, base, bound);
                 let lo = max(inst.rect.xy - bound.xy, vec2(0.0));
                 let hi = max(bound.xy + bound.zw - inst.rect.xy - inst.rect.zw, vec2(0.0));
                 let dx = vec4(lo.x, hi.x, hi.x, lo.x);
                 let dy = vec4(lo.y, lo.y, hi.y, hi.y);
                 let own = track_extra(binding_index).radii;
                 out.radii = max(max(own, radii - dx - dy - sqrt(2.0 * dx * dy)), vec4(0.0));
-                out.aux1 = bitcast<vec4<u32>>(track_radii(k, base, rest.aux0));
+                out.aux1 = bitcast<vec4<u32>>(track_radii(k, radii_now, base, rest.aux0));
             } else if kind == SHADOW {
-                let radii = track_radii(k, base, base);
+                let radii = track_radii(k, radii_now, base, base);
                 let spread = (inst.rect.z - base.z) * 0.5;
                 out.radii = outset_radii(radii, spread);
-                out.aux1 = bitcast<vec4<u32>>(track_radii(k, base, rest.aux0));
+                out.aux1 = bitcast<vec4<u32>>(track_radii(k, radii_now, base, rest.aux0));
             } else {
-                out.radii = track_radii(k, base, inst.rect);
+                out.radii = track_radii(k, radii_now, base, inst.rect);
                 if kind == INSET {
                     let spread = (rest.aux0.z - inst.rect.z) * 0.5;
                     out.aux1 = bitcast<vec4<u32>>(outset_radii(out.radii, spread));
                 }
             }
-        } else if (track(k).head.x & SHADOW_TRACK) != 0u {
-            let a = bitcast<vec4<f32>>(tr.a);
-            let s = a + (bitcast<vec4<f32>>(tr.b) - a) * e;
-            let present_a = (tr.extra_a.y & 1u) != 0u;
-            let present_b = (tr.extra_b.y & 1u) != 0u;
-            let use_b = !present_a || (present_b && e >= 0.5);
-            let flags = select(tr.extra_a.y, tr.extra_b.y, use_b);
-            let inset = (flags & 2u) != 0u;
-            let visible_shadow = (present_a || present_b) && (inset == (kind == INSET));
-            out.head.x = select(0u, mix_color(tr.extra_a.x, tr.extra_b.x, e), visible_shadow);
-            out.tail.x = bitcast<u32>(max(s.z, 0.0) * 0.5);
-            let spread = select(s.w, -s.w, kind == INSET);
-            let r = vec4(out.rect.xy + s.xy - vec2(spread), max(out.rect.zw + vec2(2.0 * spread), vec2(0.0)));
-            let radii = outset_radii(out.radii, spread);
-            if kind == INSET {
-                out.aux0 = r;
-                out.aux1 = bitcast<vec4<u32>>(radii);
-            } else {
-                out.rect = r;
-                out.radii = radii;
-            }
-        } else if (track(k).head.x & FILTER_TRACK) != 0u {
-            let a = bitcast<vec4<f32>>(tr.a);
-            let value = a + (bitcast<vec4<f32>>(tr.b) - a) * e;
-            if kind == BLUR {
-                out.tail.x = bitcast<u32>(max(value.x, 0.0));
-            } else if kind == LAYER {
-                // Rust's round is away from zero on a tie; WGSL round may choose ties-to-even.
-                out.rect = vec4(out.rect.xy + sign(value.yz) * floor(abs(value.yz) + vec2(0.5)), out.rect.zw);
-                if (track(k).head.x & FILTER_TINT) != 0u {
-                    out.head.x = mix_color(tr.extra_a.x, tr.extra_b.x, e);
-                    out.tail.w |= LAYER_TINT;
-                }
-            }
-        } else if kind == LAYER {
-            let a = bitcast<f32>(tr.a.x);
-            out.tail.x = bitcast<u32>(clamp(a + (bitcast<f32>(tr.b.x) - a) * e, 0.0, 1.0));
-        } else if kind == BORDER {
-            if (track(k).head.x & BORDER_COLOR_TRACK) != 0u {
-                // Expand the static one-color border only once. Each track then replaces
-                // its own side, preserving static sides and earlier independent tracks.
-                if (out.tail.w & ONE_COLOR) != 0u { out.aux1 = vec4(out.head.x); }
-                let side = (track(k).head.x >> BORDER_SIDE_SHIFT) & 3u;
-                let color = mix_color(tr.a.x, tr.b.x, e);
-                // Constant component writes also compile on FXC's shader model 5 path.
-                switch side {
-                    case 0u: { out.aux1.x = color; }
-                    case 1u: { out.aux1.y = color; }
-                    case 2u: { out.aux1.z = color; }
-                    default: { out.aux1.w = color; }
-                }
-            } else {
-                out.aux1 = vec4(
-                    mix_color(tr.a.x, tr.b.x, e),
-                    mix_color(tr.a.y, tr.b.y, e),
-                    mix_color(tr.a.z, tr.b.z, e),
-                    mix_color(tr.a.w, tr.b.w, e),
-                );
-            }
-            out.tail.w &= ~ONE_COLOR;
         } else {
-            out.head.x = mix_color(tr.a.x, tr.b.x, e);
+            let tr = track_mix(k);
+            let e = tr.e;
+            if (track(k).head.x & SHADOW_TRACK) != 0u {
+                let a = bitcast<vec4<f32>>(tr.a);
+                let s = a + (bitcast<vec4<f32>>(tr.b) - a) * e;
+                let present_a = (tr.extra_a.y & 1u) != 0u;
+                let present_b = (tr.extra_b.y & 1u) != 0u;
+                let use_b = !present_a || (present_b && e >= 0.5);
+                let flags = select(tr.extra_a.y, tr.extra_b.y, use_b);
+                let inset = (flags & 2u) != 0u;
+                let visible_shadow = (present_a || present_b) && (inset == (kind == INSET));
+                out.head.x = select(0u, mix_color(tr.extra_a.x, tr.extra_b.x, e), visible_shadow);
+                out.tail.x = bitcast<u32>(max(s.z, 0.0) * 0.5);
+                let spread = select(s.w, -s.w, kind == INSET);
+                let r = vec4(out.rect.xy + s.xy - vec2(spread), max(out.rect.zw + vec2(2.0 * spread), vec2(0.0)));
+                let radii = outset_radii(out.radii, spread);
+                if kind == INSET {
+                    out.aux0 = r;
+                    out.aux1 = bitcast<vec4<u32>>(radii);
+                } else {
+                    out.rect = r;
+                    out.radii = radii;
+                }
+            } else if (track(k).head.x & FILTER_TRACK) != 0u {
+                let a = bitcast<vec4<f32>>(tr.a);
+                let value = a + (bitcast<vec4<f32>>(tr.b) - a) * e;
+                if kind == BLUR {
+                    out.tail.x = bitcast<u32>(max(value.x, 0.0));
+                } else if kind == LAYER {
+                    // Rust's round is away from zero on a tie; WGSL round may choose ties-to-even.
+                    out.rect = vec4(out.rect.xy + sign(value.yz) * floor(abs(value.yz) + vec2(0.5)), out.rect.zw);
+                    if (track(k).head.x & FILTER_TINT) != 0u {
+                        out.head.x = mix_color(tr.extra_a.x, tr.extra_b.x, e);
+                        out.tail.w |= LAYER_TINT;
+                    }
+                }
+            } else if kind == LAYER {
+                let a = bitcast<f32>(tr.a.x);
+                out.tail.x = bitcast<u32>(clamp(a + (bitcast<f32>(tr.b.x) - a) * e, 0.0, 1.0));
+            } else if kind == BORDER {
+                if (track(k).head.x & BORDER_COLOR_TRACK) != 0u {
+                    // Expand the static one-color border only once. Each track then replaces
+                    // its own side, preserving static sides and earlier independent tracks.
+                    if (out.tail.w & ONE_COLOR) != 0u { out.aux1 = vec4(out.head.x); }
+                    let side = (track(k).head.x >> BORDER_SIDE_SHIFT) & 3u;
+                    let color = mix_color(tr.a.x, tr.b.x, e);
+                    // Constant component writes also compile on FXC's shader model 5 path.
+                    switch side {
+                        case 0u: { out.aux1.x = color; }
+                        case 1u: { out.aux1.y = color; }
+                        case 2u: { out.aux1.z = color; }
+                        default: { out.aux1.w = color; }
+                    }
+                } else {
+                    out.aux1 = vec4(
+                        mix_color(tr.a.x, tr.b.x, e),
+                        mix_color(tr.a.y, tr.b.y, e),
+                        mix_color(tr.a.z, tr.b.z, e),
+                        mix_color(tr.a.w, tr.b.w, e),
+                    );
+                }
+                out.tail.w &= ~ONE_COLOR;
+            } else {
+                out.head.x = mix_color(tr.a.x, tr.b.x, e);
+            }
         }
     }
     // Geometry tracks must be evaluated before generating the quad, including a shadow's blur reach.
@@ -734,7 +752,7 @@ fn fill_coverage(rect: vec4<f32>, radii: vec4<f32>, flags: u32, x: u32, p: vec2<
 fn clip_radii(k: Clip) -> vec4<f32> {
     if (k.flags & RADIUS_CLIP) != 0u {
         let binding = track(k.flags >> 16u);
-        return track_radii(binding.head.y, bitcast<vec4<f32>>(binding.a), k.rect);
+        return track_radii(binding.head.y, bound_radii(k.flags >> 16u), bitcast<vec4<f32>>(binding.a), k.rect);
     }
     return k.radii;
 }

@@ -60,7 +60,7 @@ pub(crate) fn bind_shape_radii(
 impl RenderCore {
     /// The same live corners supplied to the host callback, effect painter and GPU canvas composite.
     pub(crate) fn host_radii(&self, slot: &HostSlot) -> [f32; 4] {
-        let Some((i, k)) = radius_binding(&self.track_bindings, &self.cpu_tracks, slot.cmd) else {
+        let Some((i, _)) = radius_binding(&self.track_bindings, &self.cpu_tracks, slot.cmd) else {
             return slot.shape.radii;
         };
         let binding = &self.track_records[1 + self.cpu_tracks.len() + i];
@@ -71,7 +71,14 @@ impl RenderCore {
             node: slot.node,
             shape: RRect::new(rect, [0.0; 4]),
         };
-        let Cmd::Host { shape, .. } = sprig_paint::animated(&cmd, &self.cpu_tracks[k], self.track_time) else {
+        let first = self.track_bindings.partition_point(|&(c, _)| (c as usize) < slot.cmd);
+        let count = self.track_bindings[first..].partition_point(|&(c, _)| c as usize == slot.cmd);
+        let Cmd::Host { shape, .. } = sprig_paint::animated_tracks(
+            &cmd,
+            &self.cpu_tracks,
+            &self.track_bindings[first..first + count],
+            self.track_time,
+        ) else {
             unreachable!()
         };
         shape.radii.map(|r| r * f32::from_bits(binding.head[3]))

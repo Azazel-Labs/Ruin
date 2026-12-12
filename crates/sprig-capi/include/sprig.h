@@ -59,7 +59,7 @@ extern "C" {
 
 // The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader
 // contract changes incompatibly. Compare it with `sprig_abi_version`.
-#define SPRIG_ABI_VERSION 9u
+#define SPRIG_ABI_VERSION 10u
 
 // ffi -----------------------------------------------------------------------------------------------------------------
 //
@@ -625,7 +625,9 @@ typedef struct SprigTrack {
     uint32_t extra_from[4];
     // Additional end components, as `extra_from`.
     uint32_t extra_to[4];
-    // Reserved, zero.
+    // Radius command bindings use [0..4] for additional TL/TR/BR/BL track-record indices;
+    // zero retains that corner from the primary track. Sample all corners before overlap reduction.
+    // Other records and [4..8] are reserved, zero. Follow linked bindings, not consecutive slots.
     uint32_t reserved[8];
 } SprigTrack;
 

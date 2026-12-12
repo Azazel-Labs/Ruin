@@ -57,19 +57,44 @@ impl RenderCore {
         self.track_records
             .extend(list.tracks.iter().map(|t| TrackRecord::of(t, base, first, &mut stops)));
         if bindings {
+            let begin = self.track_records.len();
             self.track_records
-                .extend(list.animated.iter().enumerate().map(|(i, &(c, t))| {
-                    let next = if list.animated.get(i + 1).is_some_and(|a| a.0 == c) {
-                        first_binding + i as u32 + 1
-                    } else {
-                        0
-                    };
-                    TrackRecord {
+                .resize(begin + list.animated.len(), TrackRecord::default());
+            let mut at = 0;
+            while at < list.animated.len() {
+                let c = list.animated[at].0;
+                let end = at + list.animated[at..].partition_point(|a| a.0 == c);
+                let radius =
+                    (at..end).find(|&i| matches!(list.tracks[list.animated[i].1 as usize].to, AnimatedValue::Radii(_)));
+                let mut corners = [0; 4];
+                if radius.is_some() {
+                    for &(_, k) in &list.animated[at..end] {
+                        if let Some(corner) = list.tracks[k as usize].property.radius_corner() {
+                            corners[corner] = k + 1;
+                        }
+                    }
+                }
+                let mut next = 0;
+                for i in (at..end).rev() {
+                    let t = list.animated[i].1;
+                    // One geometry binding samples all corners. Other corner entries have
+                    // reserved slots but are absent from the linked command chain.
+                    if Some(i) != radius && matches!(list.tracks[t as usize].to, AnimatedValue::Radii(_)) {
+                        continue;
+                    }
+                    let mut binding = TrackRecord {
                         head: [TRACK_BINDING, t + 1, next, 0],
                         from: list.tracks[t as usize].pivot.map(f32::to_bits),
                         ..TrackRecord::default()
+                    };
+                    if Some(i) == radius {
+                        binding.reserved[..4].copy_from_slice(&corners.map(|k| if k == t + 1 { 0 } else { k }));
                     }
-                }));
+                    self.track_records[begin + i] = binding;
+                    next = first_binding + i as u32;
+                }
+                at = end;
+            }
         }
         self.track_records.extend_from_slice(&stops);
         self.track_stops = stops;

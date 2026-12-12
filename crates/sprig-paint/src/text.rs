@@ -504,7 +504,10 @@ impl<'a> Builder<'a> {
                     } else {
                         (starts, ends)
                     };
-                    if self.media.track(span.node, Animatable::BorderRadius).is_some() {
+                    if Animatable::RADII
+                        .iter()
+                        .any(|&p| self.media.track(span.node, p).is_some())
+                    {
                         self.text_runs.push(TextRun::Fragment {
                             node: span.node,
                             start,

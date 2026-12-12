@@ -36,9 +36,10 @@ fn registered_effects_paint_with_the_live_animated_corners() {
         r#"<html><head><style>
         body {margin:15px;background:#212c40}
         .round {width:70px;height:50px;margin:10px;effect:rounded;animation:round 1s linear infinite alternate}
-        #transformed {transform:scale(1.2,0.8) rotate(15deg)}
+        #transformed {transform:scale(1.2,0.8) rotate(15deg);animation:round 1s linear infinite alternate,corner 2s linear infinite alternate}
         #faded {opacity:0.7;filter:blur(1px)}
         @keyframes round {from {border-radius:0} to {border-radius:30px}}
+        @keyframes corner {from {border-top-left-radius:0} to {border-top-left-radius:80px}}
         </style></head><body><div class='round'></div><div class='round' id='transformed'></div>
         <div class='round' id='faded'></div></body></html>"#,
     );
@@ -76,10 +77,12 @@ fn animated_canvas_radii_match_the_cpu_through_transforms_and_square_endpoints()
         body {margin:7px;background:white}
         canvas {display:block;width:64px;height:45px;padding:3px;border:2px solid blue;
             animation:round 1s linear infinite alternate}
+        #plain {animation:round 1s linear infinite alternate,corner 2s linear infinite alternate}
         #scaled {transform:scale(1.2, 0.8);transform-origin:0 0}
         #turned {transform:rotate(20deg);transform-origin:50% 50%}
         .clip {width:70px;height:48px;overflow:hidden;animation:round 1s linear infinite alternate}
         @keyframes round {from {border-radius:0} to {border-radius:45%}}
+        @keyframes corner {from {border-top-left-radius:0} to {border-top-left-radius:80px}}
         </style></head><body><canvas id='plain'></canvas><canvas id='scaled'></canvas>
         <canvas id='turned'></canvas><div class='clip'><canvas></canvas></div></body></html>"#;
     let vp = Viewport {

@@ -8,6 +8,7 @@
 //! What a page draws from outside its markup (the Lottie animations of its `lottie` elements, and the clock they
 //! play by) comes in as [`Media`].
 
+mod animation;
 mod border_image;
 mod builder;
 mod clip;
@@ -58,6 +59,7 @@ use sprig_style::values::{
 };
 use sprig_text::{FontId, Line, Paragraph, ParagraphParams, TextAlign, TextEngine};
 
+pub use animation::{animated, animated_tracks};
 pub use builder::*;
 pub use decor::*;
 pub use filter::*;

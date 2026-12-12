@@ -30,8 +30,11 @@ pub enum Animatable {
     Opacity,
     /// `transform`, its functions mixed one by one where the two lists match, as matrices where they don't.
     Transform,
-    /// The four circular corner radii, before overlap reduction.
-    BorderRadius,
+    /// Circular corner longhands, before joint overlap reduction.
+    BorderTopLeftRadius,
+    BorderTopRightRadius,
+    BorderBottomRightRadius,
+    BorderBottomLeftRadius,
     BoxShadow,
     TextShadow,
     Filter,
@@ -47,7 +50,7 @@ pub enum Animatable {
 }
 
 impl Animatable {
-    pub const ALL: [Animatable; 20] = [
+    pub const ALL: [Animatable; 23] = [
         Animatable::Color,
         Animatable::BackgroundColor,
         Animatable::BorderTopColor,
@@ -56,7 +59,10 @@ impl Animatable {
         Animatable::BorderLeftColor,
         Animatable::Opacity,
         Animatable::Transform,
-        Animatable::BorderRadius,
+        Animatable::BorderTopLeftRadius,
+        Animatable::BorderTopRightRadius,
+        Animatable::BorderBottomRightRadius,
+        Animatable::BorderBottomLeftRadius,
         Animatable::BoxShadow,
         Animatable::TextShadow,
         Animatable::Filter,
@@ -106,9 +112,21 @@ impl Animatable {
         Self::BORDER_COLORS.iter().position(|p| *p == self)
     }
 
+    pub const RADII: [Self; 4] = [
+        Self::BorderTopLeftRadius,
+        Self::BorderTopRightRadius,
+        Self::BorderBottomRightRadius,
+        Self::BorderBottomLeftRadius,
+    ];
+
+    pub fn radius_corner(self) -> Option<usize> {
+        Self::RADII.iter().position(|p| *p == self)
+    }
+
     /// Supported animated longhands affected by a shorthand, in one timing-list slot.
     pub fn shorthand(name: &str) -> &'static [Self] {
         match name {
+            "border-radius" => &Self::RADII,
             "border" | "border-color" => &Self::BORDER_COLORS,
             "border-top" => &[Self::BorderTopColor],
             "border-right" => &[Self::BorderRightColor],
@@ -143,7 +161,7 @@ impl Animatable {
             Decl::BorderColor(side, _) => Self::BORDER_COLORS.get(*side).copied(),
             Decl::Opacity(_) => Some(Animatable::Opacity),
             Decl::Transform(_) => Some(Animatable::Transform),
-            Decl::BorderRadius(..) => Some(Animatable::BorderRadius),
+            Decl::BorderRadius(corner, _) => Self::RADII.get(*corner).copied(),
             Decl::BoxShadow(_) => Some(Animatable::BoxShadow),
             Decl::TextShadow(_) => Some(Animatable::TextShadow),
             Decl::Filter(_) => Some(Animatable::Filter),
@@ -175,11 +193,10 @@ impl Animatable {
             "text-shadow" => Animatable::TextShadow,
             "filter" => Animatable::Filter,
             "backdrop-filter" => Animatable::BackdropFilter,
-            "border-radius"
-            | "border-top-left-radius"
-            | "border-top-right-radius"
-            | "border-bottom-right-radius"
-            | "border-bottom-left-radius" => Animatable::BorderRadius,
+            "border-top-left-radius" => Animatable::BorderTopLeftRadius,
+            "border-top-right-radius" => Animatable::BorderTopRightRadius,
+            "border-bottom-right-radius" => Animatable::BorderBottomRightRadius,
+            "border-bottom-left-radius" => Animatable::BorderBottomLeftRadius,
             _ => return None,
         })
     }
@@ -201,7 +218,10 @@ impl Animatable {
             Animatable::BorderLeftColor => "border-left-color",
             Animatable::Opacity => "opacity",
             Animatable::Transform => "transform",
-            Animatable::BorderRadius => "border-radius",
+            Animatable::BorderTopLeftRadius => "border-top-left-radius",
+            Animatable::BorderTopRightRadius => "border-top-right-radius",
+            Animatable::BorderBottomRightRadius => "border-bottom-right-radius",
+            Animatable::BorderBottomLeftRadius => "border-bottom-left-radius",
             Animatable::BoxShadow => "box-shadow",
             Animatable::TextShadow => "text-shadow",
             Animatable::Filter => "filter",
@@ -459,6 +479,8 @@ pub enum AnimatedValue {
     /// A transform, about the origin (a track's [`Track::pivot`] moves it to the element's `transform-origin`).
     Transform(TransformValue),
     /// Corner lengths in CSS pixels; overlap reduction follows interpolation.
+    /// A styled longhand repeats its value; paint fills the other corners with static baselines
+    /// before the command binding combines all independently animated corners.
     Radii([f32; 4]),
     /// Box-relative corner expressions; paint lowers these for each fragment before rendering.
     RadiusLengths(Arc<radius::RadiusValue>),
@@ -1046,7 +1068,10 @@ impl AnimatedValues {
             | Animatable::BorderLeftColor => AnimatedValue::Colors([self.border_color[p.border_side().unwrap()]; 4]),
             Animatable::Opacity => AnimatedValue::Opacity(self.opacity),
             Animatable::Transform
-            | Animatable::BorderRadius
+            | Animatable::BorderTopLeftRadius
+            | Animatable::BorderTopRightRadius
+            | Animatable::BorderBottomRightRadius
+            | Animatable::BorderBottomLeftRadius
             | Animatable::BoxShadow
             | Animatable::TextShadow
             | Animatable::Filter
@@ -1059,14 +1084,13 @@ impl AnimatedValues {
     /// A property's computed value. Corner percentages remain unresolved until paint knows each fragment;
     /// other lengths resolve here. Transforms are paired separately against `size`.
     pub fn resolved(&self, p: Animatable, _size: (f32, f32), ctx: &LengthCtx) -> Option<AnimatedValue> {
-        if p == Animatable::BorderRadius {
-            if !self.border_radius.iter().any(|l| l.has_percent()) {
-                return Some(AnimatedValue::Radii(
-                    self.border_radius.map(|v| v.resolve(0.0, ctx).max(0.0)),
-                ));
+        if let Some(corner) = p.radius_corner() {
+            let length = self.border_radius[corner];
+            if !length.has_percent() {
+                return Some(AnimatedValue::Radii([length.resolve(0.0, ctx).max(0.0); 4]));
             }
             Some(AnimatedValue::RadiusLengths(Arc::new(radius::RadiusValue::Lengths {
-                lengths: self.border_radius,
+                lengths: [length; 4],
                 context: *ctx,
             })))
         } else if p.is_filter() {

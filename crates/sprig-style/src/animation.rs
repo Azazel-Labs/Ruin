@@ -333,7 +333,9 @@ pub fn stops(
     if property != Animatable::Transform {
         let mut relative = false;
         let stops = frames(keyframes, property, easing, style, parent, root, viewport, |s| {
-            relative |= property == Animatable::BorderRadius && s.border_radius.iter().any(|l| l.has_percent());
+            relative |= property
+                .radius_corner()
+                .is_some_and(|c| s.border_radius[c].has_percent());
             AnimatedValues::of(s).resolved(property, size, &s.length_ctx(root, viewport))
         })?;
         return Some((

@@ -3,11 +3,11 @@ use crate::props::Decl;
 use crate::transition::Animatable;
 
 /// The animatable longhands protected by important declarations. One bit per property,
-/// plus four corner bits while radius tracks remain grouped. No allocation or inherited priority.
+/// with no allocation or inherited priority.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Important(u32);
 
-const _: () = assert!(Animatable::ALL.len() + 4 <= u32::BITS as usize);
+const _: () = assert!(Animatable::ALL.len() <= u32::BITS as usize);
 
 impl Important {
     /// Marks the declaration's longhand as important after shorthand/var expansion.
@@ -24,18 +24,5 @@ impl Important {
 }
 
 fn target(decl: &Decl) -> Option<u32> {
-    let property = Animatable::of_decl(decl)?;
-    let mask = match property {
-        Animatable::BorderRadius => {
-            (match decl.longhand_name() {
-                "border-top-left-radius" => 1,
-                "border-top-right-radius" => 2,
-                "border-bottom-right-radius" => 4,
-                "border-bottom-left-radius" => 8,
-                _ => 15,
-            }) << Animatable::ALL.len()
-        }
-        _ => 1 << property as u32,
-    };
-    Some(mask)
+    Animatable::of_decl(decl).map(|property| 1 << property as u32)
 }

@@ -91,18 +91,17 @@ pub fn render_with(
     let margin = viewport::filter_margin(list);
     viewport::start_capture(&mut r, w, h, list.canvas, margin);
     // A command a transition changes is drawn as it is at the list's time.
-    let mut tied = list.animated.iter().peekable();
+    let mut tied = list.animated.as_slice();
     for (i, cmd) in list.cmds.iter().enumerate() {
-        let mut now;
-        let cmd = match tied.next_if(|&&(c, _)| c as usize == i) {
-            Some(&(_, k)) => {
-                now = crate::animated(cmd, &list.tracks[k as usize], list.time);
-                while let Some(&(_, k)) = tied.next_if(|&&(c, _)| c as usize == i) {
-                    now = crate::animated(&now, &list.tracks[k as usize], list.time);
-                }
-                &now
-            }
-            None => cmd,
+        let now;
+        let cmd = if tied.first().is_some_and(|&(c, _)| c as usize == i) {
+            let count = tied.partition_point(|&(c, _)| c as usize == i);
+            let (bindings, rest) = tied.split_at(count);
+            tied = rest;
+            now = crate::animated_tracks(cmd, &list.tracks, bindings, list.time);
+            &now
+        } else {
+            cmd
         };
         match cmd {
             Cmd::Host { node, shape } => r.host(*node, shape, &mut |slot| {
@@ -364,17 +363,15 @@ impl Renderer {
 
 /// Calls `f` with each of `list`'s commands, as it's drawn at the list's time.
 fn for_each_drawn(list: &DisplayList, mut f: impl FnMut(usize, &Cmd)) {
-    let mut tied = list.animated.iter().peekable();
+    let mut tied = list.animated.as_slice();
     for (i, cmd) in list.cmds.iter().enumerate() {
-        match tied.next_if(|&&(c, _)| c as usize == i) {
-            Some(&(_, k)) => {
-                let mut now = crate::animated(cmd, &list.tracks[k as usize], list.time);
-                while let Some(&(_, k)) = tied.next_if(|&&(c, _)| c as usize == i) {
-                    now = crate::animated(&now, &list.tracks[k as usize], list.time);
-                }
-                f(i, &now);
-            }
-            None => f(i, cmd),
+        if tied.first().is_some_and(|&(c, _)| c as usize == i) {
+            let count = tied.partition_point(|&(c, _)| c as usize == i);
+            let (bindings, rest) = tied.split_at(count);
+            tied = rest;
+            f(i, &crate::animated_tracks(cmd, &list.tracks, bindings, list.time));
+        } else {
+            f(i, cmd);
         }
     }
 }

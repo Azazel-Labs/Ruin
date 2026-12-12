@@ -504,6 +504,7 @@ pub struct DisplayList {
     /// or a border (its color), a layer (its opacity), a glyph run or a text decoration's fill (its color). A
     /// renderer draws such a command with the track's value at `time` in place of the color or opacity it has.
     /// Multiple entries for a command apply together, ordered by command and then track index.
+    /// Use [`crate::animated_tracks`] to combine independent corners before reducing their overlap.
     pub animated: Vec<(u32, u32)>,
 }
 

@@ -126,6 +126,10 @@ pub(crate) struct Cold {
 /// held at while paused, and its first stop's record (u32 bits); an iteration count of -1 is forever. `from` and `to` are both the element's own
 /// value. Its stops follow all the tracks' records, one to a record: the easing to the next in `head[0]` and
 /// `head[1]` as a transition's, the offset's f32 bits in `head[2]`, the curve in `ease`, and the value in `from`.
+///
+/// A radius command binding uses `reserved[0..4]` for additional TL/TR/BR/BL track indices (zero uses the
+/// primary track). All samples combine before overlap reduction. Additional corner slots are unreachable
+/// through the binding chain; consumers must follow `head[2]`, not increment the record index.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct TrackRecord {

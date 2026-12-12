@@ -127,26 +127,26 @@ fn important_keyframes_are_invalid_and_literal_bangs_are_content() {
 fn important_corner_does_not_disable_other_radius_keyframes() {
     let d = doc(
         "<div id='c'></div>",
-        "#c {border-top-right-radius:3px !important;animation:a 1s} @keyframes a {from {border-radius:10px} to {border-radius:20px}}",
+        "#c {border-top-right-radius:3px !important;--corner:10px;animation:a 1s} @keyframes a {from {border-radius:var(--corner)} to {border-radius:20px}}",
     );
     assert!(d.diags.is_empty(), "{:?}", d.diags);
-    let (stops, _) = crate::animation::stops(
-        crate::animation::find(&d.sheets, "a", (800.0, 600.0)).unwrap(),
-        Animatable::BorderRadius,
-        Easing::LINEAR,
-        d.by_id("c"),
-        &ComputedStyle::default(),
-        Root::default(),
-        (800.0, 600.0),
-        (100.0, 100.0),
-    )
-    .unwrap();
-    for (stop, radius) in stops.iter().zip([10.0, 20.0]) {
-        let value = match &stop.value {
-            AnimatedValue::RadiusLengths(value) => value.resolve(100.0),
-            AnimatedValue::Radii(value) => *value,
-            other => panic!("corner radii: {other:?}"),
-        };
-        assert_eq!(value, [radius, 3.0, radius, radius]);
+    for (corner, property) in Animatable::RADII.into_iter().enumerate() {
+        let stops = crate::animation::stops(
+            crate::animation::find(&d.sheets, "a", (800.0, 600.0)).unwrap(),
+            property,
+            Easing::LINEAR,
+            d.by_id("c"),
+            &ComputedStyle::default(),
+            Root::default(),
+            (800.0, 600.0),
+            (100.0, 100.0),
+        );
+        if corner == 1 {
+            assert!(stops.is_none(), "important corner has no animation track");
+        } else {
+            for (stop, radius) in stops.unwrap().0.iter().zip([10.0, 20.0]) {
+                assert_eq!(stop.value, AnimatedValue::Radii([radius; 4]));
+            }
+        }
     }
 }

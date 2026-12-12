@@ -48,10 +48,23 @@ impl RadiusValue {
 }
 
 /// A GPU-ready track for one border box. Sliced inline corners are masked after overlap reduction.
-pub fn for_box(track: &Track, rect: [f32; 4], mask: u8) -> Track {
-    let lower = |v: &AnimatedValue| match v {
-        AnimatedValue::RadiusLengths(r) => AnimatedValue::Radii(r.resolve(rect[2])),
-        _ => v.clone(),
+/// `baseline` contains the current, unreduced radii for the other corners, in this box's CSS pixels.
+pub fn for_box(track: &Track, rect: [f32; 4], mask: u8, baseline: [f32; 4]) -> Track {
+    let lower = |v: &AnimatedValue| {
+        let values = match v {
+            AnimatedValue::RadiusLengths(r) => r.resolve(rect[2]),
+            AnimatedValue::Radii(r) => *r,
+            _ => return v.clone(),
+        };
+        // Other corners retain their current computed value. All animated corner
+        // samples are combined by the command binding before overlap reduction.
+        let mut radii = baseline;
+        if let Some(corner) = track.property.radius_corner() {
+            radii[corner] = values[corner];
+        } else {
+            radii = values;
+        }
+        AnimatedValue::Radii(radii)
     };
     let mut out = track.clone();
     out.pivot = rect;

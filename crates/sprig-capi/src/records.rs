@@ -420,7 +420,9 @@ pub struct SprigTrack {
     pub extra_from: [u32; 4],
     /// Additional end components, as `extra_from`.
     pub extra_to: [u32; 4],
-    /// Reserved, zero.
+    /// Radius command bindings use [0..4] for additional TL/TR/BR/BL track-record indices;
+    /// zero retains that corner from the primary track. Sample all corners before overlap reduction.
+    /// Other records and [4..8] are reserved, zero. Follow linked bindings, not consecutive slots.
     pub reserved: [u32; 8],
 }
 
