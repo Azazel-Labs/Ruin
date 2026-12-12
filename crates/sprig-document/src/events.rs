@@ -15,7 +15,7 @@ use sprig_dom::NodeId;
 use crate::{Document, KeyOutcome, Response, User};
 
 /// Something one user's input did to an element: see [`Document::events`].
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Event {
     /// Whose input it was.
     pub user: User,
@@ -26,7 +26,7 @@ pub struct Event {
 }
 
 /// What an [`Event`] was.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum EventKind {
     /// A button or link was activated, by a click, a key or a gamepad: [`KeyOutcome::Activated`].
@@ -65,6 +65,10 @@ pub enum EventKind {
     /// `navkeys="app"`, the arrow keys, Home and End do nothing else. [`Document::modifiers`] has the modifier
     /// keys held.
     Key { key: crate::Key, shift: bool },
+    /// Committed text for a focused custom control inside `navkeys="app"`. Native fields and
+    /// selects take text first; composition preedit is not logged here. The owned text can outlive
+    /// the frame. `time` is the document clock at input, for buffered type-ahead timeouts.
+    Text { text: Arc<str>, time: f64 },
     /// The user's secondary button (the right mouse button, a pen's barrel button) went down on the element, at
     /// this point on the page: where a context menu opens.
     ContextMenu { x: f32, y: f32 },
@@ -274,7 +278,7 @@ mod tests {
     }
 
     fn kinds(events: &[Event]) -> Vec<(NodeId, EventKind)> {
-        events.iter().map(|e| (e.node, e.kind)).collect()
+        events.iter().map(|e| (e.node, e.kind.clone())).collect()
     }
 
     #[test]
@@ -440,5 +444,61 @@ mod tests {
         doc.set_event_log(false);
         doc.set_event_log(true);
         assert!(drain(&mut doc).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod text_tests {
+    use crate::{Document, EventCursor, EventKind, FocusFrom, Input, KeyOutcome, User, Viewport};
+    #[test]
+    fn custom_text_is_owned_per_user_and_native_controls_keep_precedence() {
+        let mut doc = Document::from_html(
+            "text.html",
+            "<div navkeys=app><button id=b>B</button><input id=f><select id=s><option>Alpha</option><option>Beta</option></select><button navkeys=auto id=n>N</button></div>",
+        );
+        let vp = Viewport {
+            width: 500.0,
+            height: 300.0,
+            auto_height: false,
+        };
+        doc.update(vp);
+        let b = doc.element_by_id("b").unwrap();
+        let user = User::new(2).unwrap();
+        doc.focus(user, Some(b), FocusFrom::Keyboard);
+        assert_eq!(doc.input(user, Input::Text("off")).outcome, KeyOutcome::Pressed);
+        assert!(doc.events().is_empty());
+        doc.set_event_log(true);
+        doc.set_time(0.25);
+        assert_eq!(doc.input(user, Input::Text("Éc")).outcome, KeyOutcome::Pressed);
+        assert!(doc.text_input(user).is_none());
+        let mut a = EventCursor::default();
+        let mut b_cursor = EventCursor::default();
+        let retained = a.read(&doc).to_vec();
+        assert_eq!(retained, b_cursor.read(&doc));
+        assert!(a.read(&doc).is_empty());
+        assert_eq!(retained[0].user, user);
+        assert_eq!(retained[0].node, b);
+        assert!(matches!(&retained[0].kind, EventKind::Text { text, time } if &**text == "Éc" && *time == 0.25));
+        doc.update(vp);
+        for name in ["f", "s", "n"] {
+            doc.focus(user, doc.element_by_id(name), FocusFrom::Keyboard);
+            doc.input(user, Input::Text("Beta"));
+            assert!(!doc.events().iter().any(|e| matches!(e.kind, EventKind::Text { .. })));
+            doc.update(vp);
+        }
+        doc.focus(user, Some(b), FocusFrom::Keyboard);
+        for text in ["", "\n", "a\tb"] {
+            assert_eq!(doc.input(user, Input::Text(text)).outcome, KeyOutcome::Ignored);
+        }
+        doc.input(
+            user,
+            Input::Compose {
+                text: "preedit",
+                cursor: Some((7, 7)),
+            },
+        );
+        assert!(doc.events().is_empty());
+        drop(doc);
+        assert!(matches!(&retained[0].kind, EventKind::Text { text, .. } if &**text == "Éc"));
     }
 }

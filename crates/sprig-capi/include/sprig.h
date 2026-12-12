@@ -1972,6 +1972,84 @@ bool sprig_document_focus(SprigDocument *doc, uint32_t user, SprigNode node);
 // The element's drag ended: `dropped` says whether on a target that took it.
 #define SPRIG_EVENT_DRAG_END 11u
 
+// A navigation key went down on the focused element.
+#define SPRIG_EVENT_KEY 12u
+
+// The user requested a context menu at `x`, `y`.
+#define SPRIG_EVENT_CONTEXT_MENU 13u
+
+// Committed text for a focused control inside `navkeys="app"`, after native controls.
+#define SPRIG_EVENT_TEXT 14u
+
+// Navigation operation `Tab` for `SPRIG_EVENT_KEY`.
+#define SPRIG_NAV_TAB 0u
+
+// A navigation operation newer than this header.
+#define SPRIG_NAV_OTHER 255u
+
+// Navigation operation `Enter` for `SPRIG_EVENT_KEY`.
+#define SPRIG_NAV_ENTER 1u
+
+// Navigation operation `Space` for `SPRIG_EVENT_KEY`.
+#define SPRIG_NAV_SPACE 2u
+
+// Navigation operation `Up` for `SPRIG_EVENT_KEY`.
+#define SPRIG_NAV_UP 3u
+
+// Navigation operation `Down` for `SPRIG_EVENT_KEY`.
+#define SPRIG_NAV_DOWN 4u
+
+// Navigation operation `Left` for `SPRIG_EVENT_KEY`.
+#define SPRIG_NAV_LEFT 5u
+
+// Navigation operation `Right` for `SPRIG_EVENT_KEY`.
+#define SPRIG_NAV_RIGHT 6u
+
+// Navigation operation `Backspace` for `SPRIG_EVENT_KEY`.
+#define SPRIG_NAV_BACKSPACE 7u
+
+// Navigation operation `Delete` for `SPRIG_EVENT_KEY`.
+#define SPRIG_NAV_DELETE 8u
+
+// Navigation operation `Home` for `SPRIG_EVENT_KEY`.
+#define SPRIG_NAV_HOME 9u
+
+// Navigation operation `End` for `SPRIG_EVENT_KEY`.
+#define SPRIG_NAV_END 10u
+
+// Navigation operation `Escape` for `SPRIG_EVENT_KEY`.
+#define SPRIG_NAV_ESCAPE 11u
+
+// Navigation operation `SelectAll` for `SPRIG_EVENT_KEY`.
+#define SPRIG_NAV_SELECT_ALL 12u
+
+// Navigation operation `PageUp` for `SPRIG_EVENT_KEY`.
+#define SPRIG_NAV_PAGE_UP 13u
+
+// Navigation operation `PageDown` for `SPRIG_EVENT_KEY`.
+#define SPRIG_NAV_PAGE_DOWN 14u
+
+// Navigation operation `WordLeft` for `SPRIG_EVENT_KEY`.
+#define SPRIG_NAV_WORD_LEFT 15u
+
+// Navigation operation `WordRight` for `SPRIG_EVENT_KEY`.
+#define SPRIG_NAV_WORD_RIGHT 16u
+
+// Navigation operation `BackspaceWord` for `SPRIG_EVENT_KEY`.
+#define SPRIG_NAV_BACKSPACE_WORD 17u
+
+// Navigation operation `DeleteWord` for `SPRIG_EVENT_KEY`.
+#define SPRIG_NAV_DELETE_WORD 18u
+
+// Navigation operation `Copy` for `SPRIG_EVENT_KEY`.
+#define SPRIG_NAV_COPY 19u
+
+// Navigation operation `Cut` for `SPRIG_EVENT_KEY`.
+#define SPRIG_NAV_CUT 20u
+
+// Navigation operation `Paste` for `SPRIG_EVENT_KEY`.
+#define SPRIG_NAV_PASTE 21u
+
 // Something newer than this header knows.
 #define SPRIG_EVENT_OTHER 255u
 
@@ -1989,6 +2067,16 @@ typedef struct SprigEvent {
     float y;
     // For `SPRIG_EVENT_DRAG_END`, 1 when it was dropped on a target that took it.
     uint32_t dropped;
+    // For `SPRIG_EVENT_KEY`, a `SPRIG_NAV_*` operation; zero otherwise.
+    uint32_t key;
+    // For `SPRIG_EVENT_KEY`, whether Shift was held.
+    uint32_t shift;
+    // For `SPRIG_EVENT_TEXT`, UTF-8 bytes owned by the document, not NUL-terminated.
+    // Valid until the next document update, disabling its log, or freeing it. Copy to retain it.
+    const char *text;
+    size_t text_len;
+    // Document clock at text input, in seconds, for type-ahead timeouts.
+    double time;
 } SprigEvent;
 
 // A keyframe animation started (its delay over).
@@ -2032,7 +2120,7 @@ typedef struct SprigAnimationEvent {
     uint32_t pseudo;
 } SprigAnimationEvent;
 
-SPRIG_STATIC_ASSERT(sizeof(SprigEvent) == 32, SprigEvent_is_32_bytes);
+SPRIG_STATIC_ASSERT(sizeof(SprigEvent) == 64, SprigEvent_is_64_bytes);
 SPRIG_STATIC_ASSERT(sizeof(SprigAnimationEvent) == 40, SprigAnimationEvent_is_40_bytes);
 
 // Turns the event log on or off. Turning it off drops what's logged.

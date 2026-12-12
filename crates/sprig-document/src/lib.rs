@@ -63,6 +63,7 @@ pub use sprig_style::media::{
 };
 pub use sprig_style::{ComputedStyle, Styles, spec_json};
 pub use sprig_text::{FaceInfo, GlyphSource, Glyphs, TextEngine};
+pub use typeahead::TypeAhead;
 pub use virtual_list::{Row, VirtualList, VirtualListError};
 
 mod animate;
@@ -95,6 +96,7 @@ mod stylesheet;
 mod svg;
 mod transition;
 mod tree;
+mod typeahead;
 mod update;
 mod virtual_list;
 

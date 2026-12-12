@@ -114,6 +114,16 @@ libraries already have both; the bundled window maps winit's. Then send what the
 - Every navigation key that goes down is logged too, as `EventKind::Key { key, shift }` on the focused element,
   for a widget that moves through its own items. Inside an element with `navkeys="app"` (a tree view, a list
   box), the arrows, Home and End do nothing else: the focus stays, and the widget moves it.
+- Committed text inside `navkeys="app"` is logged as `EventKind::Text { text, time }` for the focused
+  custom control, after native fields and selects have taken their input. The text is an owned `Arc<str>`;
+  cloned events remain valid after update or document destruction. `Event` and `EventKind` are `Clone`,
+  no longer `Copy`. The timestamp is the document clock at input, even if several inputs are read later.
+  Empty text, control characters and composition preedit do not produce custom text events. This does not
+  enable an on-screen keyboard. [Menu controllers](menus.md) use it for type-ahead.
+  C readers receive `SPRIG_EVENT_TEXT`, `SPRIG_EVENT_KEY` and `SPRIG_EVENT_CONTEXT_MENU` through
+  `sprig_document_event`; key operations use `SPRIG_NAV_*`. `SprigEvent.text` is a length-delimited UTF-8
+  view, without a NUL terminator, valid until document update, log disable or destruction. Copy it to retain
+  it. Recompile C hosts against the updated header: `SprigEvent` now has key/shift/text/time fields.
 - The secondary button (a right click, a pen's barrel button) logs `EventKind::ContextMenu { x, y }` on the
   element under it, where a context menu opens. `Document::modifiers(user)` says which modifier keys the user
   holds, for a click that adds to a selection.

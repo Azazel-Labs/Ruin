@@ -260,3 +260,30 @@ fn pending_menu_focus_does_not_override_a_new_pointer_press() {
     settle(&mut doc, &mut cx, &mut app);
     assert_eq!(doc.focused(User::FIRST), Some(before));
 }
+
+#[test]
+fn text_and_enter_in_one_frame_activate_the_matching_menu_item() {
+    let (mut doc, mut cx) = mounted();
+    let mut app = App::default();
+    settle(&mut doc, &mut cx, &mut app);
+    let file = node(&cx, &doc, "File");
+    doc.focus(User::FIRST, Some(file), FocusFrom::Keyboard);
+    send(&mut doc, &mut cx, &mut app, User::FIRST, Key::Down, false);
+    doc.input(User::FIRST, Input::Text("c"));
+    doc.input(User::FIRST, Input::Text("h"));
+    doc.input(
+        User::FIRST,
+        Input::Nav {
+            key: Key::Enter,
+            down: true,
+            shift: false,
+        },
+    );
+    settle(&mut doc, &mut cx, &mut app);
+    assert!(app.check);
+    assert_eq!(app.clicks, 0);
+    assert_eq!(doc.focused(User::FIRST), Some(file));
+    doc.input(User::FIRST, Input::Text("e"));
+    settle(&mut doc, &mut cx, &mut app);
+    assert_eq!(doc.focused(User::FIRST), Some(node(&cx, &doc, "Edit")));
+}

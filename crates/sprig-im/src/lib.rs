@@ -296,6 +296,7 @@ pub struct Context {
     presses: Vec<NodeId>,
     /// The navigation keys that went down this frame, in order.
     keys: Vec<KeyPress>,
+    menu_events: Vec<(Event, Option<u32>)>,
     menu_nav: sprig_components::menu::Navigation,
     menu_hover: bool,
     /// Escape went down this frame: open popups close.
@@ -403,6 +404,7 @@ impl Context {
             pending_at: None,
             presses: Vec::new(),
             keys: Vec::new(),
+            menu_events: Vec::new(),
             menu_nav: sprig_components::menu::Navigation::default(),
             menu_hover: true,
             escape: false,
@@ -473,6 +475,7 @@ impl Context {
         self.animations.clear();
         self.presses.clear();
         self.keys.clear();
+        self.menu_events.clear();
         self.escape = false;
         // Each event is read once, however many frames run before the next update.
         if self.cursor.new_frame(doc) {
@@ -506,6 +509,15 @@ impl Context {
                 }
                 at = doc.tree().get(n).and_then(|n| n.parent());
             };
+            if matches!(
+                e.kind,
+                EventKind::Key { .. }
+                    | EventKind::Text { .. }
+                    | EventKind::Press { .. }
+                    | EventKind::ContextMenu { .. }
+            ) {
+                self.menu_events.push((e.clone(), found.map(|(s, _)| s)));
+            }
             if let EventKind::Key { key, shift } = e.kind {
                 self.keys.push(KeyPress {
                     slot: found.map(|(s, _)| s),

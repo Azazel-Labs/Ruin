@@ -693,7 +693,7 @@ impl Document {
             Input::Gesture(g) => self.gesture(user, g),
             Input::Key(k) => self.key_event(user, k),
             Input::Nav { key, down, shift } => self.nav(user, key, down, shift),
-            Input::Text(text) => match self.select_text(user, text).unwrap_or_else(|| self.paste(user, text)) {
+            Input::Text(text) => match self.committed_text(user, text) {
                 KeyOutcome::Ignored => Response::IGNORED,
                 out => Response::taken(out),
             },
@@ -862,6 +862,36 @@ impl Document {
             KeyOutcome::Ignored => self.key_down(user, Key::Copy, false),
             out => out,
         }
+    }
+
+    fn committed_text(&mut self, user: User, text: &str) -> KeyOutcome {
+        if let Some(out) = self.select_text(user, text) {
+            return out;
+        }
+        // Native controls retain ownership even when they decline empty/control-only text.
+        if self.editing(user).is_some() {
+            return self.paste(user, text);
+        }
+        if self.select_takes_text(user) || text.is_empty() || text.chars().any(char::is_control) {
+            return KeyOutcome::Ignored;
+        }
+        let Some(node) = self.focused(user).filter(|&n| self.app_keys(n)) else {
+            return KeyOutcome::Ignored;
+        };
+        if self.is_text_field(node) {
+            return KeyOutcome::Ignored;
+        }
+        if self.events.on {
+            self.events.events.push(crate::Event {
+                user,
+                node,
+                kind: crate::EventKind::Text {
+                    text: text.into(),
+                    time: self.time(),
+                },
+            });
+        }
+        KeyOutcome::Pressed
     }
 
     /// Types `text` into the field `user` is editing, over their selection, as a paste: for a paste that came

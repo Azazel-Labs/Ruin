@@ -77,9 +77,35 @@ fn menus_accept_host_keys_and_deliver_check_activation_once() {
         assert!(sprig_document_focus(doc, 1, head));
         key(im, doc, &mut state, c"ArrowDown");
         assert_eq!(sprig_document_focused(doc, 1), state.first);
-        key(im, doc, &mut state, c"ArrowDown");
-        assert_eq!(sprig_document_focused(doc, 1), state.checked);
-        key(im, doc, &mut state, c"Enter");
+        // A committed prefix and Enter can arrive before the immediate frame.
+        sprig_document_text(doc, c"ch".as_ptr(), SPRIG_NUL);
+        use sprig_capi::events::*;
+        let mut event = SprigEvent::default();
+        assert!(sprig_document_event(
+            doc,
+            sprig_document_event_count(doc) - 1,
+            &mut event
+        ));
+        assert_eq!(event.kind, SPRIG_EVENT_TEXT);
+        assert_eq!(event.node, state.first);
+        assert_eq!(
+            std::slice::from_raw_parts(event.text.cast::<u8>(), event.text_len),
+            b"ch"
+        );
+        sprig_document_key(
+            doc,
+            c"Enter".as_ptr(),
+            SPRIG_NUL,
+            c"Enter".as_ptr(),
+            SPRIG_NUL,
+            true,
+            false,
+            0,
+        );
+        let count = sprig_document_event_count(doc);
+        assert!(sprig_document_event(doc, count - 2, &mut event));
+        assert_eq!((event.kind, event.key), (SPRIG_EVENT_KEY, SPRIG_NAV_ENTER));
+        step(im, doc, &mut state);
         assert!(state.on);
         assert_eq!(sprig_document_focused(doc, 1), head);
         key(im, doc, &mut state, c"ArrowUp");

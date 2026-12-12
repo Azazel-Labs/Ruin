@@ -35,6 +35,7 @@ pub struct Command {
 pub struct Navigation {
     pending: Vec<(User, Focus)>,
     pointers: Option<Vec<Option<(u32, u32)>>>,
+    searches: Vec<(User, sprig_document::TypeAhead, NodeId)>,
 }
 
 impl Navigation {
@@ -58,11 +59,76 @@ impl Navigation {
                 doc.scroll_into_view(n);
             }
         }
+        self.searches.retain(|(u, _, node)| doc.focused(*u) == Some(*node));
     }
 
     /// New pointer or focus input supersedes this user's previously queued navigation.
     pub fn cancel(&mut self, user: User) {
+        self.reset_search(user);
         self.pending.retain(|(u, _)| *u != user);
+    }
+
+    /// Navigation, pointer presses and external focus changes end a user's prefix.
+    pub fn reset_search(&mut self, user: User) {
+        self.searches.retain(|(u, _, _)| *u != user);
+    }
+
+    /// Interpret committed text in the focused menu or menubar, using its current labels.
+    pub fn text(&mut self, doc: &Document, user: User, node: NodeId, text: &str, time: f64) -> Option<Command> {
+        let head = has_class(doc, node, "sp-menu-head");
+        if !head && !has_class(doc, node, "sp-mitem") {
+            return None;
+        }
+        let menu = head.then(|| parent(doc, node)).flatten();
+        let list = parent(doc, menu.unwrap_or(node))?;
+        let bar = has_class(doc, list, "sp-menubar");
+        if !bar && !has_class(doc, list, "sp-popup") {
+            return None;
+        }
+        let items: Vec<_> = doc.tree().children(list).filter_map(|n| item(doc, n)).collect();
+        let labels: Vec<String> = items
+            .iter()
+            .map(|&n| {
+                let label = doc.tree().children(n).find(|&c| has_class(doc, c, "sp-label"));
+                let mut text = String::new();
+                if let Some(label) = label {
+                    for child in doc.tree().descendants(label) {
+                        if let Some(t) = doc.tree().get(child).and_then(|n| n.text()) {
+                            text.push_str(t);
+                        }
+                    }
+                }
+                text.trim_start().chars().flat_map(char::to_lowercase).collect()
+            })
+            .collect();
+        let at = self
+            .searches
+            .iter()
+            .position(|(u, _, _)| *u == user)
+            .unwrap_or_else(|| {
+                self.searches.push((user, sprig_document::TypeAhead::default(), node));
+                self.searches.len() - 1
+            });
+        if self.searches[at].2 != node {
+            self.searches[at].1 = sprig_document::TypeAhead::default();
+        }
+        self.searches[at].2 = node;
+        if !self.searches[at].1.accepts(list, time, text) {
+            return None;
+        }
+        self.keyboard(doc);
+        let current = items.iter().position(|&n| n == node);
+        let to = items[self.searches[at].1.find(list, time, text, &labels, current)?];
+        self.searches[at].2 = to;
+        Some(Command {
+            close: menu.filter(|_| to != node),
+            open: if bar && to != node && menu.is_some_and(|m| has_class(doc, m, "open")) {
+                parent(doc, to)
+            } else {
+                None
+            },
+            focus: Focus::Node(to),
+        })
     }
 
     /// Queue focus for this user without replacing another user's pending operation.
@@ -314,3 +380,6 @@ pub fn tab_stop(doc: &mut Document, menu: NodeId) {
     };
     doc.set_attr(head, "tabindex", Some(if first { "0" } else { "-1" }));
 }
+
+#[cfg(test)]
+mod tests;

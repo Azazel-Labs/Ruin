@@ -37,6 +37,58 @@ pub const SPRIG_EVENT_DRAG_LEAVE: u32 = 9;
 pub const SPRIG_EVENT_DROP: u32 = 10;
 /// The element's drag ended: `dropped` says whether on a target that took it.
 pub const SPRIG_EVENT_DRAG_END: u32 = 11;
+/// A navigation key went down on the focused element.
+pub const SPRIG_EVENT_KEY: u32 = 12;
+/// The user requested a context menu at `x`, `y`.
+pub const SPRIG_EVENT_CONTEXT_MENU: u32 = 13;
+/// Committed text for a focused control inside `navkeys="app"`, after native controls.
+pub const SPRIG_EVENT_TEXT: u32 = 14;
+/// Navigation operation `Tab` for [`SPRIG_EVENT_KEY`].
+pub const SPRIG_NAV_TAB: u32 = 0;
+/// A navigation operation newer than this header.
+pub const SPRIG_NAV_OTHER: u32 = 255;
+/// Navigation operation `Enter` for [`SPRIG_EVENT_KEY`].
+pub const SPRIG_NAV_ENTER: u32 = 1;
+/// Navigation operation `Space` for [`SPRIG_EVENT_KEY`].
+pub const SPRIG_NAV_SPACE: u32 = 2;
+/// Navigation operation `Up` for [`SPRIG_EVENT_KEY`].
+pub const SPRIG_NAV_UP: u32 = 3;
+/// Navigation operation `Down` for [`SPRIG_EVENT_KEY`].
+pub const SPRIG_NAV_DOWN: u32 = 4;
+/// Navigation operation `Left` for [`SPRIG_EVENT_KEY`].
+pub const SPRIG_NAV_LEFT: u32 = 5;
+/// Navigation operation `Right` for [`SPRIG_EVENT_KEY`].
+pub const SPRIG_NAV_RIGHT: u32 = 6;
+/// Navigation operation `Backspace` for [`SPRIG_EVENT_KEY`].
+pub const SPRIG_NAV_BACKSPACE: u32 = 7;
+/// Navigation operation `Delete` for [`SPRIG_EVENT_KEY`].
+pub const SPRIG_NAV_DELETE: u32 = 8;
+/// Navigation operation `Home` for [`SPRIG_EVENT_KEY`].
+pub const SPRIG_NAV_HOME: u32 = 9;
+/// Navigation operation `End` for [`SPRIG_EVENT_KEY`].
+pub const SPRIG_NAV_END: u32 = 10;
+/// Navigation operation `Escape` for [`SPRIG_EVENT_KEY`].
+pub const SPRIG_NAV_ESCAPE: u32 = 11;
+/// Navigation operation `SelectAll` for [`SPRIG_EVENT_KEY`].
+pub const SPRIG_NAV_SELECT_ALL: u32 = 12;
+/// Navigation operation `PageUp` for [`SPRIG_EVENT_KEY`].
+pub const SPRIG_NAV_PAGE_UP: u32 = 13;
+/// Navigation operation `PageDown` for [`SPRIG_EVENT_KEY`].
+pub const SPRIG_NAV_PAGE_DOWN: u32 = 14;
+/// Navigation operation `WordLeft` for [`SPRIG_EVENT_KEY`].
+pub const SPRIG_NAV_WORD_LEFT: u32 = 15;
+/// Navigation operation `WordRight` for [`SPRIG_EVENT_KEY`].
+pub const SPRIG_NAV_WORD_RIGHT: u32 = 16;
+/// Navigation operation `BackspaceWord` for [`SPRIG_EVENT_KEY`].
+pub const SPRIG_NAV_BACKSPACE_WORD: u32 = 17;
+/// Navigation operation `DeleteWord` for [`SPRIG_EVENT_KEY`].
+pub const SPRIG_NAV_DELETE_WORD: u32 = 18;
+/// Navigation operation `Copy` for [`SPRIG_EVENT_KEY`].
+pub const SPRIG_NAV_COPY: u32 = 19;
+/// Navigation operation `Cut` for [`SPRIG_EVENT_KEY`].
+pub const SPRIG_NAV_CUT: u32 = 20;
+/// Navigation operation `Paste` for [`SPRIG_EVENT_KEY`].
+pub const SPRIG_NAV_PASTE: u32 = 21;
 /// Something newer than this header knows.
 pub const SPRIG_EVENT_OTHER: u32 = 255;
 
@@ -56,6 +108,16 @@ pub struct SprigEvent {
     pub y: f32,
     /// For [`SPRIG_EVENT_DRAG_END`], 1 when it was dropped on a target that took it.
     pub dropped: u32,
+    /// For [`SPRIG_EVENT_KEY`], a `SPRIG_NAV_*` operation; zero otherwise.
+    pub key: u32,
+    /// For [`SPRIG_EVENT_KEY`], whether Shift was held.
+    pub shift: u32,
+    /// For [`SPRIG_EVENT_TEXT`], UTF-8 bytes owned by the document, not NUL-terminated.
+    /// Valid until the next document update, disabling its log, or freeing it. Copy to retain it.
+    pub text: *const c_char,
+    pub text_len: usize,
+    /// Document clock at text input, in seconds, for type-ahead timeouts.
+    pub time: f64,
 }
 
 /// A keyframe animation started (its delay over).
@@ -94,7 +156,7 @@ pub struct SprigAnimationEvent {
     pub pseudo: u32,
 }
 
-const _: () = assert!(size_of::<SprigEvent>() == 32);
+const _: () = assert!(size_of::<SprigEvent>() == 64);
 const _: () = assert!(size_of::<SprigAnimationEvent>() == 40);
 
 /// Turns the event log on or off. Turning it off drops what's logged.
@@ -145,7 +207,7 @@ pub unsafe extern "C" fn sprig_document_event(doc: *mut SprigDocument, index: us
                 user: e.user.number().into(),
                 ..SprigEvent::default()
             };
-            ev.kind = match e.kind {
+            ev.kind = match &e.kind {
                 EventKind::Activated => SPRIG_EVENT_ACTIVATED,
                 EventKind::Edited => SPRIG_EVENT_EDITED,
                 EventKind::Submitted => SPRIG_EVENT_SUBMITTED,
@@ -167,8 +229,47 @@ pub unsafe extern "C" fn sprig_document_event(doc: *mut SprigDocument, index: us
                     SPRIG_EVENT_DROP
                 }
                 EventKind::DragEnd { dropped } => {
-                    ev.dropped = dropped.into();
+                    ev.dropped = (*dropped).into();
                     SPRIG_EVENT_DRAG_END
+                }
+                EventKind::Key { key, shift } => {
+                    ev.key = match key {
+                        sprig::Key::Tab => SPRIG_NAV_TAB,
+                        sprig::Key::Enter => SPRIG_NAV_ENTER,
+                        sprig::Key::Space => SPRIG_NAV_SPACE,
+                        sprig::Key::Up => SPRIG_NAV_UP,
+                        sprig::Key::Down => SPRIG_NAV_DOWN,
+                        sprig::Key::Left => SPRIG_NAV_LEFT,
+                        sprig::Key::Right => SPRIG_NAV_RIGHT,
+                        sprig::Key::Backspace => SPRIG_NAV_BACKSPACE,
+                        sprig::Key::Delete => SPRIG_NAV_DELETE,
+                        sprig::Key::Home => SPRIG_NAV_HOME,
+                        sprig::Key::End => SPRIG_NAV_END,
+                        sprig::Key::Escape => SPRIG_NAV_ESCAPE,
+                        sprig::Key::SelectAll => SPRIG_NAV_SELECT_ALL,
+                        sprig::Key::PageUp => SPRIG_NAV_PAGE_UP,
+                        sprig::Key::PageDown => SPRIG_NAV_PAGE_DOWN,
+                        sprig::Key::WordLeft => SPRIG_NAV_WORD_LEFT,
+                        sprig::Key::WordRight => SPRIG_NAV_WORD_RIGHT,
+                        sprig::Key::BackspaceWord => SPRIG_NAV_BACKSPACE_WORD,
+                        sprig::Key::DeleteWord => SPRIG_NAV_DELETE_WORD,
+                        sprig::Key::Copy => SPRIG_NAV_COPY,
+                        sprig::Key::Cut => SPRIG_NAV_CUT,
+                        sprig::Key::Paste => SPRIG_NAV_PASTE,
+                        _ => SPRIG_NAV_OTHER,
+                    };
+                    ev.shift = (*shift).into();
+                    SPRIG_EVENT_KEY
+                }
+                EventKind::ContextMenu { x, y } => {
+                    (ev.x, ev.y) = (x * s, y * s);
+                    SPRIG_EVENT_CONTEXT_MENU
+                }
+                EventKind::Text { text, time } => {
+                    ev.text = text.as_ptr().cast();
+                    ev.text_len = text.len();
+                    ev.time = *time;
+                    SPRIG_EVENT_TEXT
                 }
                 _ => SPRIG_EVENT_OTHER,
             };

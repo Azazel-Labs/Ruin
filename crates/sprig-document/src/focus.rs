@@ -749,7 +749,7 @@ impl Document {
     }
 
     /// Whether `node` is in an element with `navkeys="app"`, which keeps the arrow keys, Home and End for the app.
-    fn app_keys(&self, node: NodeId) -> bool {
+    pub(crate) fn app_keys(&self, node: NodeId) -> bool {
         let Some(name) = self.atoms.get("navkeys") else {
             return false;
         };

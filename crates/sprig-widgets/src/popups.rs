@@ -52,6 +52,7 @@ impl Popups {
         for e in events {
             match e.kind {
                 EventKind::Press { .. } | EventKind::ContextMenu { .. } => {
+                    self.navigation.cancel(e.user);
                     self.navigation.pointer();
                     for p in &self.list {
                         if p.open.peek() && !contains(doc, p.area, e.node) {
@@ -59,16 +60,29 @@ impl Popups {
                         }
                     }
                 }
-                EventKind::Key { key, shift } => {
+                EventKind::Key { .. } | EventKind::Text { .. } => {
                     let node = self.navigation.target(doc, e.user, e.node);
-                    if let Some(mut command) = menu::key(doc, node, key, shift) {
+                    let key = if let EventKind::Key { key, .. } = e.kind {
+                        Some(key)
+                    } else {
+                        None
+                    };
+                    let command = match &e.kind {
+                        EventKind::Key { key, shift } => {
+                            self.navigation.reset_search(e.user);
+                            menu::key(doc, node, *key, *shift)
+                        }
+                        EventKind::Text { text, time } => self.navigation.text(doc, e.user, node, text, *time),
+                        _ => None,
+                    };
+                    if let Some(mut command) = command {
                         // Only handle menus registered with this UI.
                         let belongs = self.list.iter().any(|p| p.menu && contains(doc, p.area, e.node));
                         if !belongs {
                             continue;
                         }
                         self.navigation.keyboard(doc);
-                        if key == Key::Enter {
+                        if key == Some(Key::Enter) {
                             activated.push((e.user, e.node, None));
                         }
                         if let Some(close) = command.close {
@@ -101,9 +115,9 @@ impl Popups {
                             doc.set_class(open, "open", true);
                         }
                         self.navigation.defer(e.user, command.focus);
-                    } else if key == Key::Enter && node != e.node && menu::has_class(doc, node, "sp-mitem") {
+                    } else if key == Some(Key::Enter) && node != e.node && menu::has_class(doc, node, "sp-mitem") {
                         activated.push((e.user, e.node, Some(node)));
-                    } else if key == Key::Escape {
+                    } else if key == Some(Key::Escape) {
                         for p in &self.list {
                             if !p.menu && p.open.peek() {
                                 p.open.set(false);

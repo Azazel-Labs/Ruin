@@ -707,7 +707,7 @@ mod tests {
     }
 
     fn kinds(doc: &Document) -> Vec<(NodeId, EventKind)> {
-        doc.events().iter().map(|e| (e.node, e.kind)).collect()
+        doc.events().iter().map(|e| (e.node, e.kind.clone())).collect()
     }
 
     #[test]

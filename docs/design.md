@@ -406,7 +406,7 @@ it is neither a strict XML parser nor the full browser HTML parser. The
 
 Attributes cover identity/classes, inline styles, media addresses, control values and selection, focus, drag/drop
 and SVG geometry/presentation. `data-*` supports selectors, bindings and host data. `navkeys="app"` gives a widget
-its own directional keys. See [input.md](input.md) for routing and [engines.md](engines.md) for host drawing and
+its own directional keys and committed text after native controls. See [input.md](input.md) for routing and [engines.md](engines.md) for host drawing and
 textures. An `on<event>` name does not install an embedded script runtime; the host implements behavior.
 SVG presentation attributes enter the author cascade below author stylesheet rules. Unknown or unsupported
 features should be reported; known implementation differences remain listed under [Status](#status).
@@ -1267,7 +1267,7 @@ means no dedicated wrapper is built. Core markup may already provide the underly
 | Tabs | `tabs` | `tabs` |  |
 | Splitters | `split_h`, `split_v`, `pane` | `split_h`, `split_v`, `pane` |  |
 | Docking | splits and tabs only | — | later: panels dragged between splits |
-| Menu bar, menus, submenus | `menu_bar`, `menu`, `menu_item`, `menu_check`; arrows, Home/End, Enter, nested Escape, Tab exit | same shared navigation | printable-character type-ahead |
+| Menu bar, menus, submenus | `menu_bar`, `menu`, `menu_item`, `menu_check`; arrows, Home/End, Enter, nested Escape, Tab exit, per-user label type-ahead | same shared navigation |  |
 | Context menu | `context_menu`, keyboard navigation once opened | same | keyboard invocation (ContextMenu key / Shift+F10) |
 | Toolbar, icon buttons | `toolbar`, `tool` with `icon` (inline SVG), `tool_separator` | `toolbar`, `tool` with `icon`, `tool_separator` |  |
 | Status bar | `status_bar` | `status_bar` |  |
@@ -1398,7 +1398,7 @@ remaining work includes source/cascade/event inspection. Bindless follow-ups are
 [Bindless Advantage](#bindless-advantage), and missing controls are in [Tool controls and flavors](#tool-controls-and-flavors).
 
 Other open work includes seam coverage for adjacent independently antialiased shapes, more general paint-list
-splices, quotes/counters and `<q>`, list drag selection and menu type-ahead, grapheme-aware editing, accessibility
+splices, quotes/counters and `<q>`, list drag selection and keyboard context-menu invocation, grapheme-aware editing, accessibility
 screen-reader integration, and mobile/console hosts. The [perf branch audit](perf-branch-audit.md) records which
 experiments were integrated, discarded or kept for revalidation; an old experiment is not a shipped feature.
 
@@ -1486,7 +1486,7 @@ differences, not a claim of complete browser compatibility. The
   Font-relative and viewport/container unit approximations are documented in [Properties](#properties).
 - **Editing:** multiline wrapping, long-word breaking, selection, IME, password, checkbox/radio/range and select
   controls exist. Caret steps still need grapheme semantics, and specialized browser validation/input types
-  are incomplete. Select/list type-ahead searches Unicode-lowercased labels with a one-second timeout; locale-specific
+  are incomplete. Select/list and menu type-ahead search Unicode-lowercased labels with a one-second timeout; locale-specific
   collation, full case folding and Unicode normalization are not implemented. Drag-to-select a range remains work.
 - **Focus:** users have separate input/focus state. Directional route targets are revalidated when hidden or
   disabled; explicit focus-affecting attribute edits also check focus. Do not infer full browser focus lifecycle

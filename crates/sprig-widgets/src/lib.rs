@@ -351,7 +351,7 @@ impl Ui {
                     .position(|&(user, node, _)| user == e.user && node == e.node)
             {
                 if let Some(node) = activated.remove(i).2 {
-                    self.dispatch(doc, &Event { node, ..*e });
+                    self.dispatch(doc, &Event { node, ..e.clone() });
                 }
                 continue;
             }

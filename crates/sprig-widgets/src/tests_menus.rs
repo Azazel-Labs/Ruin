@@ -264,3 +264,43 @@ fn pending_menu_focus_does_not_override_a_new_pointer_press() {
     settle(&mut doc, &mut ui);
     assert_eq!(doc.focused(User::FIRST), Some(m.before));
 }
+
+#[test]
+fn text_and_enter_in_one_frame_activate_the_matching_menu_item() {
+    let (mut doc, mut ui, m) = setup();
+    doc.focus(User::FIRST, Some(m.file), FocusFrom::Keyboard);
+    send(&mut doc, &mut ui, User::FIRST, Key::Down, false);
+    doc.input(User::FIRST, Input::Text("c"));
+    doc.input(User::FIRST, Input::Text("h"));
+    doc.input(
+        User::FIRST,
+        Input::Nav {
+            key: Key::Enter,
+            down: true,
+            shift: false,
+        },
+    );
+    settle(&mut doc, &mut ui);
+    assert!(m.check.get());
+    assert_eq!(m.clicks.get(), 0);
+    assert_eq!(doc.focused(User::FIRST), Some(m.file));
+    doc.input(User::FIRST, Input::Text("e"));
+    settle(&mut doc, &mut ui);
+    assert_eq!(doc.focused(User::FIRST), Some(m.edit));
+}
+
+#[test]
+fn buffered_text_uses_input_timestamps_and_keeps_users_separate() {
+    let (mut doc, mut ui, m) = setup();
+    doc.focus(User::FIRST, Some(m.file), FocusFrom::Keyboard);
+    send(&mut doc, &mut ui, User::FIRST, Key::Down, false);
+    let two = User::new(2).unwrap();
+    doc.focus(two, Some(m.first), FocusFrom::Keyboard);
+    doc.input(User::FIRST, Input::Text("c"));
+    doc.input(two, Input::Text("l"));
+    doc.set_time(2.0);
+    doc.input(User::FIRST, Input::Text("r"));
+    settle(&mut doc, &mut ui);
+    assert_eq!(doc.focused(User::FIRST), Some(m.recent));
+    assert_eq!(doc.focused(two), Some(m.last));
+}

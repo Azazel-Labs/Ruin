@@ -1,7 +1,7 @@
 //! Menus: a menu bar, its menus and submenus, their items, and context menus.
 
 use sprig_components::menu::{self, Focus};
-use sprig_document::{Document, FocusFrom, Key, NodeId};
+use sprig_document::{Document, EventKind, FocusFrom, Key, NodeId};
 
 use crate::{Context, Kind, Response, Ui, mix, shown_part};
 
@@ -240,12 +240,15 @@ impl Context {
     }
 
     pub(crate) fn menu_keys(&mut self, doc: &mut Document) {
-        if !self.presses.is_empty() {
-            self.menu_nav.pointer();
-        }
-        for k in 0..self.keys.len() {
-            let key = self.keys[k];
-            let Some(s) = key.slot else { continue };
+        for k in 0..self.menu_events.len() {
+            let (event, slot) = self.menu_events[k].clone();
+            let user = event.user;
+            if matches!(event.kind, EventKind::Press { .. } | EventKind::ContextMenu { .. }) {
+                self.menu_nav.cancel(user);
+                self.menu_nav.pointer();
+                continue;
+            }
+            let Some(s) = slot else { continue };
             let slot = &self.slots[s as usize];
             let node = if slot.kind == Kind::Menu {
                 slot.handle.unwrap_or(slot.node)
@@ -253,9 +256,18 @@ impl Context {
                 slot.node
             };
             let original = node;
-            let node = self.menu_nav.target(doc, key.user, original);
-            let Some(mut command) = menu::key(doc, node, key.key, key.shift) else {
-                if key.key == Key::Enter
+            let node = self.menu_nav.target(doc, user, original);
+            let enter = matches!(event.kind, EventKind::Key { key: Key::Enter, .. });
+            let command = match event.kind {
+                EventKind::Key { key, shift } => {
+                    self.menu_nav.reset_search(user);
+                    menu::key(doc, node, key, shift)
+                }
+                EventKind::Text { ref text, time } => self.menu_nav.text(doc, user, node, text, time),
+                _ => None,
+            };
+            let Some(mut command) = command else {
+                if enter
                     && node != original
                     && menu::has_class(doc, node, "sp-mitem")
                     && let Some(&(to, _)) = self.by_node.get(&node)
@@ -268,7 +280,7 @@ impl Context {
                 continue;
             };
             self.menu_nav.keyboard(doc);
-            if key.key == Key::Enter {
+            if enter {
                 self.slots[s as usize].input.clicks = 0;
             }
             if let Some(close) = command.close {
@@ -291,7 +303,7 @@ impl Context {
             if let Some(open) = command.open {
                 self.set_menu_open(doc, open, true);
             }
-            self.menu_nav.defer(key.user, command.focus);
+            self.menu_nav.defer(user, command.focus);
         }
         self.menu_hover = self.menu_nav.allow_hover(doc);
     }
