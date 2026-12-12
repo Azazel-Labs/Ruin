@@ -159,14 +159,14 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "background",
         "paint",
-        "[<gradient> || <position> [/ <size>]? || <repeat>]#, the last with a <color> or only one | none",
+        "[<gradient> || <bg-position> [/ <size>]? || <repeat>]#, the last with a <color> or only one | none",
     ),
     p("background-color", "paint", "<color>"),
     p("background-image", "paint", "[<gradient> | url()]# | none"),
     p(
         "background-position",
         "paint",
-        "[[left | center | right | <length>] [top | center | bottom | <length>]?]#",
+        "<bg-position># (one to four values; edge offsets supported)",
     ),
     p(
         "background-size",

@@ -162,6 +162,17 @@ impl Calc {
     }
 }
 
+/// Normalize a far-edge position to `100% - offset`, retaining relative units and nonlinear math.
+/// Evaluate the offset first so this adds no stack depth to an already deep calculation.
+pub(crate) fn from_end(offset: Length) -> Option<Length> {
+    let mut ops = match offset {
+        Length::Calc(c) => c.program().ops.to_vec(),
+        value => vec![Op::Len(value)],
+    };
+    ops.extend([Op::Num(-1.0), Op::Mul, Op::Len(Length::Percent(100.0)), Op::Add]);
+    simplify(ops)
+}
+
 const CHUNK: usize = 256;
 const CHUNKS: usize = 256;
 

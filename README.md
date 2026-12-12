@@ -256,9 +256,12 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
 - **Images:** `<img src="logo.png">` draws a PNG, QOI, BMP, TGA, DDS or KTX2 file (block-compressed BC1â€“BC5
   and BC7 included, decoded on load), sized by its `width` and `height` attributes, its CSS size or the image's own,
   keeping the image's shape when only one is given. `object-fit` (`fill`, `contain`, `cover`, `none`,
-  `scale-down`), `object-position`, `border-radius` and `image-rendering: pixelated` work; an image drawn smaller
+  `scale-down`), `object-position` (including `right 10px bottom 5px` edge offsets), `border-radius` and
+  `image-rendering: pixelated` work; an image drawn smaller
   draws from a smaller mip level. `background-image: url(tile.png)` draws one as a background layer, with
-  `background-size` (`auto` is the image's size), `-position` and `-repeat`. `Document::open` loads what a page
+  `background-size` (`auto` is the image's size), `-position` (one to four values) and `-repeat`. The same
+  standard positions place radial/conic gradient centers and circle/ellipse clip centers. See
+  [the positions example](examples/positions.html). `Document::open` loads what a page
   names beside it, and a host gives its own with
   `Document::load_image(src, bytes)` or `set_image(src, image)`. The GPU keeps images in an atlas of their own,
   held to a budget (`RenderCore::set_image_atlas_budget`, 64 MiB to begin with), made only once a page draws one.

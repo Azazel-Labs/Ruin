@@ -35,7 +35,7 @@
         "repeating-conic-gradient()"
       ],
       "status": "subset",
-      "note": "Gradient backgrounds; no color-space interpolation clause. Gradient-stop animation remains planned.",
+      "note": "Gradient backgrounds, with standard physical one/two/four-value radial/conic centers and edge offsets. No color-space interpolation clause. Gradient-stop animation remains planned.",
       "evidence": "crates/sprig-style/src/values/parse.rs"
     },
     {
@@ -568,7 +568,9 @@
     "-webkit-text-fill-color": "Compatibility Standard name, not an invented alias. Inherited HTML text fill, currentColor, CSS-wide resets, transitions and keyframes; SVG text uses SVG fill.",
     "-webkit-text-stroke": "Compatibility Standard shorthand with resetting width/color, inheritance, currentColor and CSS-wide keywords. Centered HTML glyph outlines; color interpolates and width animates discretely. SVG text uses SVG stroke.",
     "-webkit-text-stroke-width": "Nonnegative lengths and thin/medium/thick; computed pixels inherit unchanged. Percentages are invalid. Supports discrete animation in keyframes and allow-discrete transitions.",
-    "-webkit-text-stroke-color": "Inherited HTML outline color; currentColor, CSS-wide resets, transitions and keyframes. Independent of fill and shadows; SVG text uses SVG stroke."
+    "-webkit-text-stroke-color": "Inherited HTML outline color; currentColor, CSS-wide resets, transitions and keyframes. Independent of fill and shadows; SVG text uses SVG stroke.",
+    "background-position": "Physical one/two-value positions and three/four-value edge offsets, including relative units and calc/min/max/clamp. Logical position keywords are not supported.",
+    "object-position": "Standard physical one/two/four-value positions with edge offsets. Three-value positions belong only to background-position; logical keywords are not supported."
   },
   "additions": [
     {

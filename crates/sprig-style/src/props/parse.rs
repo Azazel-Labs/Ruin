@@ -433,7 +433,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                         return Err(None);
                     }
                     if at.is_none()
-                        && let Some(p) = position(&mut part)
+                        && let Some(p) = background_position(&mut part)
                     {
                         at = Some(p);
                         if part.eat(Tok::Delim('/')) {
@@ -478,10 +478,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 let mut part = i.until_comma();
                 match name {
                     "background-position" => {
-                        positions.push(position(&mut part).ok_or(None)?);
-                        if edge_offsets(&mut part) {
-                            return Err(Some(DeclError::UnsupportedValue { reason: EDGE_OFFSETS }));
-                        }
+                        positions.push(background_position(&mut part).ok_or(None)?);
                     }
                     "background-size" => sizes.push(bg_size(&mut part).ok_or(None)?),
                     _ => repeats.push(bg_repeat(&mut part)?.ok_or(None)?),
@@ -1153,9 +1150,6 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         ),
         "object-position" => {
             let at = position(i).ok_or(None)?;
-            if edge_offsets(i) {
-                return Err(Some(DeclError::UnsupportedValue { reason: EDGE_OFFSETS }));
-            }
             push(out, Decl::ObjectPosition(at));
         }
         "image-rendering" => push(

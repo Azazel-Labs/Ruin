@@ -1,4 +1,5 @@
 //! Parsing colors, gradients, shadows, tracks and grid templates.
+use crate::position::position;
 
 use super::*;
 
@@ -167,7 +168,12 @@ pub fn gradient(name: &str, args: &mut Input<'_, '_>) -> Option<Gradient> {
                             "closest-corner" => size = RadialSize::ClosestCorner,
                             "farthest-side" => size = RadialSize::FarthestSide,
                             "farthest-corner" => size = RadialSize::FarthestCorner,
-                            "at" => center = position(&mut head)?,
+                            "at" => {
+                                center = position(&mut head)?;
+                                if !head.at_end() {
+                                    return None;
+                                }
+                            }
                             _ => {
                                 // Not a shape: it was a color stop.
                                 any = false;
@@ -245,38 +251,6 @@ pub fn gradient(name: &str, args: &mut Input<'_, '_>) -> Option<Gradient> {
         }
     }
     (stops.len() >= 2).then_some(Gradient { kind, stops, repeating })
-}
-
-/// A `<position>`: one or two of a length, `left`/`center`/`right`, `top`/`center`/`bottom`.
-fn position(input: &mut Input<'_, '_>) -> Option<(Length, Length)> {
-    let mut x = None;
-    let mut y = None;
-    for _ in 0..2 {
-        if let Some(l) = input.length() {
-            if x.is_none() {
-                x = Some(l);
-            } else {
-                y = Some(l);
-            }
-            continue;
-        }
-        match input.ident().map(lowercase) {
-            Some(s) if s == "left" => x = Some(Length::Percent(0.0)),
-            Some(s) if s == "right" => x = Some(Length::Percent(100.0)),
-            Some(s) if s == "top" => y = Some(Length::Percent(0.0)),
-            Some(s) if s == "bottom" => y = Some(Length::Percent(100.0)),
-            Some(s) if s == "center" => {
-                if x.is_none() {
-                    x = Some(Length::Percent(50.0));
-                } else {
-                    y = Some(Length::Percent(50.0));
-                }
-            }
-            Some(_) => return None,
-            None => break,
-        }
-    }
-    Some((x.unwrap_or(Length::Percent(50.0)), y.unwrap_or(Length::Percent(50.0))))
 }
 
 /// A `box-shadow` list.

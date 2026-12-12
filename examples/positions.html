@@ -1,0 +1,24 @@
+<!doctype html>
+<html><head><title>CSS edge positions</title><style>
+body {margin:20px;background:#eef0f4;font:14px sans-serif;color:#223}
+h1 {font-size:24px;margin:0 0 16px}
+.grid {display:grid;grid-template-columns:repeat(3,180px);gap:16px}
+.tile {width:180px;height:120px;border:1px solid #556;background-color:white}
+.tile:hover {border-color:#e64}
+.bg:hover {background-position:left 12px top 10px}
+.pic:hover {object-position:left 12px top 10px}
+.bg {background:linear-gradient(90deg,#e64 50%,#36c 50%) right 12px bottom 10px / 48px 36px no-repeat white}
+.three {background:linear-gradient(90deg,#e64 50%,#36c 50%) center bottom 10px / 48px 36px no-repeat white}
+.pic {object-fit:contain;object-position:right 12px bottom 10px}
+.rad {background:radial-gradient(circle at right 36px bottom 28px,#e64 12px,#36c 12px)}
+.conic {background:conic-gradient(at left 36px top 28px,#e64 25%,#36c 0)}
+.clip {background:#36c;clip-path:ellipse(60px 40px at right 70px bottom 50px)}
+p {margin:6px 0}
+</style></head><body><h1>Positions from an edge</h1><p>Hover the tiles to move the background or image.</p><div class="grid">
+<div><div class="tile bg"></div><p>Right and bottom offsets</p></div>
+<div><div class="tile three"></div><p>Three-value background</p></div>
+<div><img class="tile pic" src="hero-button.png"><p>Replaced image position</p></div>
+<div><div class="tile rad"></div><p>Radial gradient center</p></div>
+<div><div class="tile conic"></div><p>Conic gradient center</p></div>
+<div><div class="tile clip"></div><p>Basic-shape center</p></div>
+</div></body></html>

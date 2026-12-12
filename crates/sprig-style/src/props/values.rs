@@ -490,70 +490,7 @@ pub(crate) fn at_position(i: &mut Input<'_, '_>) -> Option<(Length, Length)> {
     position(i)
 }
 
-/// A `<position>` of one or two values, if one is next (nothing is consumed when it isn't): each a length or a
-/// keyword, which says which axis it's on; lengths and `center` fill x first, then y, and a side left out is
-/// centered.
-pub(crate) fn position(i: &mut Input<'_, '_>) -> Option<(Length, Length)> {
-    let mut t = i.clone();
-    let mut x = None;
-    let mut y = None;
-    let mut either = Vec::new();
-    for _ in 0..2 {
-        if let Some(l) = t.length() {
-            either.push(l);
-            continue;
-        }
-        let Some(Tok::Ident(k)) = t.peek() else { break };
-        let v = match lowercase(k).as_str() {
-            "left" => (Some(0.0), None),
-            "right" => (Some(100.0), None),
-            "top" => (None, Some(0.0)),
-            "bottom" => (None, Some(100.0)),
-            "center" => (None, None),
-            _ => break,
-        };
-        t.next();
-        let taken = match v {
-            (Some(p), _) => x.replace(Length::Percent(p)).is_some(),
-            (_, Some(p)) => y.replace(Length::Percent(p)).is_some(),
-            _ => {
-                either.push(Length::Percent(50.0));
-                false
-            }
-        };
-        if taken {
-            return None;
-        }
-    }
-    if x.is_none() && y.is_none() && either.is_empty() {
-        return None;
-    }
-    for l in either {
-        if x.is_none() {
-            x = Some(l);
-        } else if y.is_none() {
-            y = Some(l);
-        } else {
-            return None;
-        }
-    }
-    *i = t;
-    let center = Length::Percent(50.0);
-    Some((x.unwrap_or(center), y.unwrap_or(center)))
-}
-
-/// Why a three or four value position is refused.
-pub(crate) const EDGE_OFFSETS: &str = "positions from an edge (`right 10px bottom 5px`) aren't supported; use \
-                            `calc(100% - 10px) calc(100% - 5px)`";
-
-/// Whether a position's third value is next: a length or a position keyword.
-pub(crate) fn edge_offsets(i: &mut Input<'_, '_>) -> bool {
-    let mut t = i.clone();
-    t.length().is_some()
-        || ["left", "right", "top", "bottom", "center"]
-            .iter()
-            .any(|k| t.eat_ident(k))
-}
+pub(crate) use crate::position::{background_position, position};
 
 /// One background layer's `background-size`, if one is next.
 pub(crate) fn bg_size(i: &mut Input<'_, '_>) -> Option<BgSize> {

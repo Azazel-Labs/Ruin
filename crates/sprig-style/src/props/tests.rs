@@ -965,8 +965,6 @@ fn background_layers_take_positions_sizes_and_repeats() {
         );
     }
     for (name, v) in [
-        ("background-position", "right 10px bottom 5px"),
-        ("background-position", "left 10px top"),
         ("background-repeat", "space"),
         ("background", "linear-gradient(red, blue) space"),
     ] {
