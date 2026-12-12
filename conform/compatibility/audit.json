@@ -1,18 +1,52 @@
 {
   "groups": [
     {
+      "kind": "selector",
+      "names": [
+        "::marker"
+      ],
+      "status": "subset",
+      "note": "Local native-list work under validation: text and URL/gradient image markers, inside/outside placement, text styling and nested ::before::marker / ::after::marker. Supported text paint transitions/keyframes preserve timing and important priority; events identify the authored owner and exact pseudo-element. Layout/font/content animation remains incomplete.",
+      "evidence": "docs/lists.md"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        "::before::marker",
+        "::after::marker"
+      ],
+      "status": "subset",
+      "note": "Markers on generated before/after list items. Shares counter/quote traversal, images, text paint animation and authored-origin hit testing. Chrome nested counter values differ from the draft; see the captured oracle. Local integration under validation.",
+      "evidence": "docs/lists.md",
+      "definitions": [
+        {
+          "href": "https://drafts.csswg.org/css-pseudo-4/#marker-pseudo"
+        }
+      ]
+    },
+    {
       "kind": "function",
-      "names": ["counter()", "counters()"],
+      "names": [
+        "counter()",
+        "counters()"
+      ],
       "status": "subset",
       "note": "Scoped generated text with decimal, decimal-leading-zero, lower/upper-alpha (latin aliases), lower-greek, lower/upper-roman, disc, circle, square and none. Other predefined styles, symbols(), custom @counter-style and image symbols are not implemented.",
       "evidence": "docs/counters.md"
     },
     {
       "kind": "function",
-      "names": ["reversed()"],
-      "definitions": [{"href": "https://drafts.csswg.org/css-lists-3/#typedef-reversed-counter-name", "syntax": "reversed(<counter-name>)"}],
+      "names": [
+        "reversed()"
+      ],
+      "definitions": [
+        {
+          "href": "https://drafts.csswg.org/css-lists-3/#typedef-reversed-counter-name",
+          "syntax": "reversed(<counter-name>)"
+        }
+      ],
       "status": "subset",
-      "note": "counter-reset creates reversed counters with explicit or automatically counted starts. This is the CSS Lists draft syntax; Chrome 158 does not accept it. Implicit HTML list counters are not implemented.",
+      "note": "counter-reset creates reversed counters with explicit or automatically counted starts. This is the CSS Lists draft syntax; Chrome 158 does not accept it. Native HTML list counters and numbering hints are implemented in local work under validation; see docs/lists.md.",
       "evidence": "docs/counters.md"
     },
     {
@@ -599,10 +633,14 @@
     }
   ],
   "notes": {
+    "list-style": "Resets type, position and image longhands; none disambiguation and CSS-wide keywords. Native list integration is local work under validation; see docs/lists.md.",
+    "list-style-type": "Built-in numeric, alphabetic, Roman and bullet styles plus literal strings. No symbols(), custom @counter-style or remaining predefined systems.",
+    "list-style-position": "Inside inline markers; detached outside markers aligned to the first principal baseline. Inline list-items use inside placement. Tall outside markers do not enlarge the principal line.",
+    "list-style-image": "URL images and supported gradients, fallback to list-style-type when missing. Natural image sizes and sprite regions; draft 1em default size for gradients plus U+0020 separator. Inherited lengths and live resources update. No image-set(), cross-fade() or other unsupported image functions.",
     "border-image-source": "URL images, including sprite regions and engine textures, and procedural linear/radial/conic gradients (including repeating forms). Gradients resolve against the border-image area, retain fractional slices, and use border widths for width:auto; no intermediate raster image. Gradient parameter mapping preserves nonuniform scaling. Shared-edge coverage, image tint and live changes use the CPU/GPU renderer. Chrome can round fractional source slices and uses resolved slice sizes for gradient width:auto instead of the standard border-width fallback; see design.md. Spaced-gradient color filtering approximates nonlinear ramps and hard stops.",
     "border-image-repeat": "stretch, repeat, round and space on each axis. Space uses whole copies and equal gaps before, between and after tiles; a region too small for one tile is empty. At most nine image commands, without a repeat-count cap. Each edge scales from its own border-image width. Fractional-gap filtering uses area coverage and can differ from browser image sampling.",
     "background-repeat": "repeat, no-repeat, round, space and repeat-x/y, per axis and per layer. Space preserves whole copies with equal gaps; fewer than two copies uses background-position. Shared CPU/GPU tiling stays one draw per layer; affine gap filtering uses projected pixel footprints.",
-    "display": "No contents, table or list-item layout. Inline, inline-block, inline-flex and inline-grid are accepted.",
+    "display": "Block and inline list-item / flow-root combinations are implemented locally under validation. No contents or table layout. Inline, inline-block, inline-flex and inline-grid are accepted.",
     "position": "sticky is missing.",
     "white-space": "pre-line collapses spaces/tabs and preserves newlines across inline runs. pre preserves trailing-space widths; break-spaces wraps after preserved spaces and uses those widths for intrinsic sizing. Tabs still expand to eight spaces; tab stops, conditional pre-wrap hanging and full mixed-inline/bidi whitespace handling remain incomplete.",
     "word-break": "keep-all aliases normal.",
@@ -667,6 +705,16 @@
     }
   ],
   "differences": [
+    {
+      "name": "Native list image markers (under validation)",
+      "note": "Uses CSS Lists draft 1em default image size and U+0020 separator. Chrome 158 uses smaller gradients and a fixed image gap. Sprig aligns outside images to the existing first baseline without growing principal line height; the draft leaves that height interaction undefined. Supported text paint animations apply to markers. Nested generated list-item markers work; layout/font/content animation remains incomplete.",
+      "evidence": "crates/sprig-document/src/tests/data/list-images-browser.md"
+    },
+    {
+      "name": "Generated list-item counters (under validation)",
+      "note": "Nested generated list items increment the shared list-item counter in tree order, following CSS Lists. Chrome 158 implicit pseudo increments and nested marker counter() values differ. Geometry comparisons remain independent of this explicitly recorded text difference.",
+      "evidence": "crates/sprig-document/src/tests/data/nested-lists-browser.md"
+    },
     {
       "name": "Cascade layers",
       "note": "Layers and revert-layer are implemented. Layer identifiers support CSS escapes; active @supports and @media groups participate. Conditional layer order updates on resize. Container groups, imports and shadow-tree encapsulation remain unsupported; rejected groups are diagnosed and do not establish layer order.",

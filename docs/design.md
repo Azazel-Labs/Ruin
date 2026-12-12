@@ -501,7 +501,7 @@ it is neither a strict XML parser nor the full browser HTML parser. The
 | Elements | Current behavior |
 |---|---|
 | `html`, `head`, `body`, `title`, `meta`, `link`, `style` | Document structure, metadata and stylesheets |
-| `div`, `section`, `header`, `footer`, `nav`, `main`, `aside`, `article`, `form`, `address`, `blockquote`, `figure`, `figcaption`, `dl`, `dt`, `dd`, `ul`, `ol`, `li` | Block containers with user-agent defaults; list markers and browser form submission are not implemented |
+| `div`, `section`, `header`, `footer`, `nav`, `main`, `aside`, `article`, `form`, `address`, `blockquote`, `figure`, `figcaption`, `dl`, `dt`, `dd`, `ul`, `ol`, `li` | Block containers with user-agent defaults; native list markers are under validation below; browser form submission is not implemented |
 | `p`, `h1`–`h6`, `pre` | Text blocks; `pre` preserves whitespace and ignores its initial newline |
 | `q` | Inline quotation, with language-aware generated marks and optional `cite` metadata |
 | `span`, `a`, `b`, `strong`, `i`, `em`, `small`, `sub`, `sup`, `code`, `kbd`, `samp`, `var`, `cite`, `dfn`, `mark`, `s`, `del`, `u`, `ins`, `abbr`, `time`, `label` | Inline elements, with typography/control behavior where supplied by the user-agent sheet and input system |
@@ -1534,6 +1534,20 @@ Other open work includes seam coverage for adjacent independently antialiased sh
 splices, list markers and custom counter styles, list drag selection, grapheme-aware editing, accessibility
 screen-reader integration, and mobile/console hosts. The [perf branch audit](perf-branch-audit.md) records which
 experiments were integrated, discarded or kept for revalidation; an old experiment is not a shipped feature.
+
+### Native list work under validation
+
+The current development checkout adds native list-item counters and marker boxes, including inside/outside
+placement, HTML numbering hints, the list-style shorthand and URL/gradient image markers. Captured text-marker geometry, including mixed-font inside markers,
+now passes using per-run line heights and containing-block struts. It is not yet ready to merge: the Glyphux
+dependency is local and unpublished; preserved whitespace handling is integrated in the list worktree. Mixed-size text and inline objects beside floats now match seven
+captured browser cases, using complete candidate-line metrics and shared float exclusions for placement. Nested
+generated list-item markers now share counter/quote traversal, images, hit testing and Rust/C animation events.
+Chrome 158 differs on generated list-item counter values; the captured oracle records that separately from matching geometry. Supported text paint transitions/keyframes now apply to markers,
+with marker event targets, important priority and explicit inheritance boundaries. Image markers use the draft's 1em default and U+0020 separator, which differ from Chrome 158. Tall outside images do not enlarge the
+principal line; the draft leaves that interaction undefined. See
+[the list implementation status](lists.md). The previously released limitations below still describe the
+published implementation until this work passes its gates.
 
 ### Counters
 

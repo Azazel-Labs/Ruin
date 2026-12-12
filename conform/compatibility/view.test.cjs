@@ -113,3 +113,13 @@ test('sibling combinators are supported independently of column combinators', ()
   assert.equal(find('selector', '~').status, 'subset');
   assert.equal(find('selector', '||').status, 'excluded');
 });
+
+
+test('nested marker selectors have sourced entries and explicit counter differences', () => {
+  for (const name of ['::before::marker', '::after::marker']) {
+    const row = find('selector', name);
+    assert.equal(row.status, 'subset');
+    assert.match(row.definitions[0].href, /css-pseudo-4/);
+  }
+  assert(audit.differences.some(d => d.name.startsWith('Generated list-item counters')));
+});

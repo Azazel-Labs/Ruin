@@ -151,6 +151,10 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   from pinned CLDR data. See [quotation marks](docs/quotes.md).
   `counter-reset`, `counter-increment`, `counter-set`, `counter()` and `counters()` support scoped numbering,
   including reversed starts and built-in decimal/alphabetic/Roman styles. See [counters](docs/counters.md).
+- **Native lists (local work under validation):** list-item display types, HTML numbering hints, scoped
+  counters, `::marker`, inside/outside placement, `list-style` and its type/position/image longhands.
+  URL images fall back to text until loaded; gradients use the CSS Lists draft's one-em default size.
+  Marker text paint transitions/keyframes and nested `::before::marker` / `::after::marker` work. See [status and browser differences](docs/lists.md).
 - **Layout:** `display: block | flow-root | flex | grid | inline-block | inline-flex | inline-grid | none` (inline boxes sit on their line's baseline), sizes (with `fit-content` and `stretch`) and limits, `box-sizing`, margins, padding, gaps, every
   flex and alignment property (with `safe` and `unsafe`, and `flex-wrap: balance` with `flex-line-count`), grid templates with `repeat()`, `minmax()` and `fr`, named lines and areas (`grid-template-areas`, `grid-template`,
   `grid-area`), implicit track sizes, line placement and spans, `direction: ltr | rtl` (and the `dir` attribute: rows,
