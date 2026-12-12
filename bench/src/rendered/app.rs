@@ -1,0 +1,462 @@
+use std::fmt::Write as _;
+
+use egui::{Color32, FontId, Pos2, Rect, vec2};
+use sprig::{Damage, Document, Input, NodeId, Pointer, User, Viewport, VirtualList};
+use sprig_wgpu::wgpu;
+
+use super::gpu::{Device, Target};
+
+const COUNT: usize = 128;
+const COLS: usize = 8;
+const ROWS: usize = 10_000;
+const HEIGHT: f32 = 720.0;
+const BG: Color32 = Color32::from_rgb(244, 245, 247);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Scene {
+    Idle,
+    Redraw,
+    Hover,
+    Numbers,
+    Scroll,
+    Resize,
+}
+
+impl Scene {
+    pub const ALL: [Self; 6] = [
+        Self::Idle,
+        Self::Redraw,
+        Self::Hover,
+        Self::Numbers,
+        Self::Scroll,
+        Self::Resize,
+    ];
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::Redraw => "redraw",
+            Self::Hover => "hover",
+            Self::Numbers => "numbers",
+            Self::Scroll => "scroll",
+            Self::Resize => "resize",
+        }
+    }
+    fn width(self, frame: usize) -> f32 {
+        if self == Self::Resize && frame.is_multiple_of(2) {
+            960.0
+        } else {
+            1280.0
+        }
+    }
+}
+
+fn labels() -> Vec<String> {
+    (0..COUNT).map(|i| format!("Item {i:03}")).collect()
+}
+fn numbers(labels: &mut [String], frame: usize) {
+    for (i, text) in labels.iter_mut().enumerate() {
+        text.clear();
+        write!(text, "{:06}", (i * 7919 + frame * 104729) % 1_000_000).unwrap();
+    }
+}
+fn viewport(width: f32) -> Viewport {
+    Viewport {
+        width,
+        height: HEIGHT,
+        auto_height: false,
+    }
+}
+fn pixels(width: f32, scale: f32) -> [u32; 2] {
+    [(width * scale) as u32, (HEIGHT * scale) as u32]
+}
+
+pub(super) struct SprigApp {
+    scene: Scene,
+    scale: f32,
+    width: f32,
+    doc: Document,
+    buttons: Vec<NodeId>,
+    labels: Vec<String>,
+    list: Option<VirtualList>,
+    scroller: NodeId,
+    damage: Damage,
+    cpu: sprig::paint::cpu::Renderer,
+    gpu: Option<(sprig_wgpu::Renderer, Target)>,
+}
+
+impl SprigApp {
+    pub fn new(scene: Scene, scale: f32, device: Option<&Device>) -> Self {
+        let mut html = String::from(
+            r#"<style>
+body{margin:0;padding:16px;min-height:100vh;box-sizing:border-box;background:#f4f5f7;color:#1c2030;font-family:Inter;font-size:14px}
+#grid{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
+button{width:100%;height:30px;box-sizing:border-box;min-width:0;padding:0;text-align:center;background:#fff;border:1px solid #dde0e8;border-radius:4px;transition:none;font:inherit}
+button:hover{background:#dce6fa}
+#list{height:660px;overflow-y:scroll}
+.row{height:30px;line-height:30px}
+</style><body>"#,
+        );
+        let labels = labels();
+        if scene == Scene::Scroll {
+            html.push_str("<div id=\"list\"><div class=\"row\"><span>Row</span></div></div>");
+        } else {
+            html.push_str("<div id=\"grid\">");
+            for (i, text) in labels.iter().enumerate() {
+                write!(html, "<button id=\"b{i}\">{text}</button>").unwrap();
+            }
+            html.push_str("</div>");
+        }
+        html.push_str("</body>");
+        let mut doc = Document::from_html("rendered-bench.html", &html);
+        doc.update(viewport(1280.0));
+        assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+        let buttons = (0..COUNT).filter_map(|i| doc.element_by_id(&format!("b{i}"))).collect();
+        let scroller = doc.element_by_id("list").unwrap_or(doc.tree().root());
+        let list = (scene == Scene::Scroll).then(|| VirtualList::new(&mut doc, scroller, ROWS).expect("virtual rows"));
+        let gpu = device.map(|d| {
+            let mut renderer = sprig_wgpu::Renderer::new(&d.device, wgpu::TextureFormat::Rgba8Unorm);
+            renderer.set_backdrop(Some(wgpu::Color::WHITE));
+            (renderer, Target::new(d))
+        });
+        Self {
+            scene,
+            scale,
+            width: 1280.0,
+            doc,
+            buttons,
+            labels,
+            list,
+            scroller,
+            damage: Damage::Full,
+            cpu: sprig::paint::cpu::Renderer::new(),
+            gpu,
+        }
+    }
+
+    pub fn update(&mut self, frame: usize) -> bool {
+        if self.scene == Scene::Idle && frame > 0 {
+            return false;
+        }
+        self.width = self.scene.width(frame);
+        if self.scene == Scene::Numbers {
+            numbers(&mut self.labels, frame);
+            for (&button, text) in self.buttons.iter().zip(&self.labels) {
+                self.doc.set_text(button, text);
+            }
+        }
+        if self.scene == Scene::Hover {
+            let id = self.buttons[frame % COUNT];
+            let rect = self.doc.element_rect(id).expect("button geometry");
+            self.doc.input(
+                User::FIRST,
+                Input::PointerMove(Pointer::mouse(rect.x + rect.w * 0.5, rect.y + rect.h * 0.5)),
+            );
+        }
+        if let Some(list) = &mut self.list {
+            self.doc.scroll_to(self.scroller, (0.0, (frame * 17 % 200_000) as f32));
+            let mut text = String::new();
+            list.sync(&mut self.doc, &mut |doc: &mut Document, row: &sprig::Row, k| {
+                text.clear();
+                write!(text, "Row {k:05}").unwrap();
+                doc.set_text(row.texts[0], &text);
+            });
+        }
+        self.damage = self.doc.update(viewport(self.width));
+        // The first renderer frame must prepare even when document setup already consumed its full damage.
+        if frame == 0 {
+            self.damage = Damage::Full;
+        }
+        true
+    }
+
+    pub fn draw(&mut self) {
+        let (frame, engine) = self.doc.current_with_engine().unwrap();
+        let scaled = (self.scale != 1.0).then(|| frame.display_list.scaled(self.scale));
+        let list = scaled.as_ref().unwrap_or(&frame.display_list);
+        if let Some((renderer, target)) = &mut self.gpu {
+            match &self.damage {
+                Damage::None => renderer.set_time(list.time),
+                Damage::Paint(ranges) => {
+                    renderer.patch(&target.gpu.device, &target.gpu.queue, list, ranges, engine);
+                }
+                Damage::Splice(edit) => {
+                    renderer.splice(&target.gpu.device, &target.gpu.queue, list, edit, engine);
+                }
+                Damage::Full => renderer.prepare(&target.gpu.device, &target.gpu.queue, list, engine),
+            }
+            let view = target.view(pixels(self.width, self.scale));
+            let mut encoder = target.gpu.device.create_command_encoder(&Default::default());
+            renderer.render(&mut encoder, &view);
+            target.gpu.finish(encoder);
+        } else {
+            let changed = match &self.damage {
+                Damage::None => Some(&[][..]),
+                Damage::Paint(ranges) => Some(ranges.as_slice()),
+                _ => None,
+            };
+            std::hint::black_box(self.cpu.render(list, engine, changed));
+        }
+        match std::mem::replace(&mut self.damage, Damage::None) {
+            Damage::Paint(ranges) => self.doc.give_back(ranges),
+            Damage::Splice(edit) => self.doc.give_back_splice(edit),
+            _ => {}
+        }
+    }
+
+    pub fn capture(&self) -> sprig::Image {
+        self.gpu
+            .as_ref()
+            .map_or_else(|| self.cpu.image().clone(), |(_, target)| target.capture())
+    }
+
+    pub fn verify_layout(&self) {
+        if self.scene != Scene::Scroll {
+            assert_eq!(self.buttons.len(), COUNT);
+            let cell = (self.width - 32.0 - 6.0 * (COLS - 1) as f32) / COLS as f32;
+            for &button in &self.buttons {
+                let r = self.doc.element_rect(button).expect("button box");
+                assert!(
+                    (r.w - cell).abs() < 0.1 && (r.h - 30.0).abs() < 0.1,
+                    "button workload size: {r:?}"
+                );
+                assert!(r.x >= 0.0 && r.y >= 0.0 && r.x + r.w <= self.width + 0.1 && r.y + r.h <= HEIGHT);
+            }
+        }
+    }
+
+    pub fn verify(&mut self) {
+        self.verify_layout();
+        let frame = self.doc.frame(viewport(self.width));
+        assert_eq!(
+            frame.display_list,
+            self.doc.current().unwrap().display_list,
+            "incremental document differs from fresh"
+        );
+        let expected = self.doc.render(&frame, self.scale);
+        let actual = self.capture();
+        assert_eq!((expected.width, expected.height), (actual.width, actual.height));
+        if self.gpu.is_none() {
+            assert_eq!(expected.pixels, actual.pixels, "retained CPU pixels differ from fresh");
+        } else {
+            let bad = expected
+                .pixels
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(actual.pixels.as_chunks::<4>().0)
+                .filter(|(a, b)| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > 3))
+                .count();
+            assert!(
+                bad as f64 / f64::from(actual.width * actual.height) <= 0.001,
+                "GPU parity: {bad} pixels differ"
+            );
+        }
+    }
+}
+
+pub(super) struct EguiApp {
+    scene: Scene,
+    scale: f32,
+    width: f32,
+    ctx: egui::Context,
+    labels: Vec<String>,
+    centers: Vec<Pos2>,
+    visible_rows: usize,
+    renderer: egui_wgpu::Renderer,
+    target: Target,
+    meshes: Vec<egui::ClippedPrimitive>,
+    textures: egui::TexturesDelta,
+}
+
+impl EguiApp {
+    pub fn new(scene: Scene, scale: f32, device: &Device) -> Self {
+        let ctx = egui::Context::default();
+        let mut fonts = egui::FontDefinitions::empty();
+        fonts.font_data.insert(
+            "Inter".into(),
+            egui::FontData::from_static(include_bytes!("../../../crates/sprig-text/fonts/InterVariable.ttf")).into(),
+        );
+        fonts
+            .families
+            .insert(egui::FontFamily::Proportional, vec!["Inter".into()]);
+        ctx.set_fonts(fonts);
+        ctx.set_pixels_per_point(scale);
+        ctx.set_theme(egui::Theme::Light);
+        ctx.style_mut_of(egui::Theme::Light, |s| {
+            s.override_font_id = Some(FontId::proportional(14.0));
+            s.animation_time = 0.0;
+            s.spacing.item_spacing = vec2(6.0, 6.0);
+            s.spacing.button_padding = vec2(0.0, 0.0);
+            s.visuals = egui::Visuals::light();
+            s.visuals.override_text_color = Some(Color32::from_rgb(28, 32, 48));
+            s.visuals.widgets.inactive.weak_bg_fill = Color32::WHITE;
+            s.visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, Color32::from_rgb(221, 224, 232));
+            s.visuals.widgets.hovered.weak_bg_fill = Color32::from_rgb(220, 230, 250);
+        });
+        let renderer = egui_wgpu::Renderer::new(
+            &device.device,
+            wgpu::TextureFormat::Rgba8Unorm,
+            egui_wgpu::RendererOptions::default(),
+        );
+        Self {
+            scene,
+            scale,
+            width: 1280.0,
+            ctx,
+            labels: labels(),
+            centers: vec![Pos2::ZERO; COUNT],
+            visible_rows: 0,
+            renderer,
+            target: Target::new(device),
+            meshes: Vec::new(),
+            textures: Default::default(),
+        }
+    }
+
+    pub fn update(&mut self, frame: usize) -> bool {
+        if self.scene == Scene::Idle && frame > 0 && !self.ctx.has_requested_repaint() {
+            return false;
+        }
+        self.width = self.scene.width(frame);
+        if self.scene == Scene::Numbers {
+            numbers(&mut self.labels, frame);
+        }
+        let events = if self.scene == Scene::Hover && frame > 0 {
+            vec![egui::Event::PointerMoved(self.centers[frame % COUNT])]
+        } else {
+            Vec::new()
+        };
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(self.width, HEIGHT))),
+            time: Some(frame as f64 / 60.0),
+            events,
+            ..Default::default()
+        };
+        self.visible_rows = 0;
+        let out = self.ctx.run_ui(input, |ui| {
+            ui.add_space(16.0);
+            ui.horizontal(|ui| {
+                ui.add_space(16.0);
+                if self.scene == Scene::Scroll {
+                    ui.allocate_ui_with_layout(
+                        vec2(self.width - 32.0, 660.0),
+                        egui::Layout::top_down(egui::Align::Min),
+                        |ui| {
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            egui::ScrollArea::vertical()
+                                .max_height(660.0)
+                                .max_width(self.width - 32.0)
+                                .auto_shrink([false, false])
+                                .vertical_scroll_offset((frame * 17 % 200_000) as f32)
+                                .show_rows(ui, 30.0, ROWS, |ui, rows| {
+                                    for k in rows {
+                                        let response = ui
+                                            .allocate_ui_with_layout(
+                                                vec2(self.width - 32.0, 30.0),
+                                                egui::Layout::left_to_right(egui::Align::Center),
+                                                |ui| ui.label(format!("Row {k:05}")),
+                                            )
+                                            .response;
+                                        self.visible_rows += usize::from(ui.clip_rect().intersects(response.rect));
+                                    }
+                                });
+                        },
+                    );
+                } else {
+                    let cell = (self.width - 32.0 - 6.0 * (COLS - 1) as f32) / COLS as f32;
+                    // Responsive columns use this frame's available width. Grid caches its previous
+                    // column widths and can otherwise leave buttons offscreen on alternating resizes.
+                    ui.allocate_ui_with_layout(
+                        vec2(self.width - 32.0, 570.0),
+                        egui::Layout::top_down(egui::Align::Min),
+                        |ui| {
+                            ui.columns(COLS, |columns| {
+                                for (col, ui) in columns.iter_mut().enumerate() {
+                                    for row in 0..COUNT / COLS {
+                                        let i = row * COLS + col;
+                                        let response = ui.add_sized(
+                                            vec2(cell, 30.0),
+                                            egui::Button::new(&self.labels[i]).corner_radius(4),
+                                        );
+                                        self.centers[i] = response.rect.center();
+                                    }
+                                }
+                            })
+                        },
+                    );
+                }
+            });
+        });
+        self.meshes = self.ctx.tessellate(out.shapes, out.pixels_per_point);
+        self.textures = out.textures_delta;
+        true
+    }
+
+    pub fn draw(&mut self) {
+        let view = self.target.view(pixels(self.width, self.scale));
+        let gpu = &self.target.gpu;
+        for (id, deltas) in &self.textures.set {
+            for delta in deltas {
+                self.renderer.update_texture(&gpu.device, &gpu.queue, *id, delta);
+            }
+        }
+        let screen = egui_wgpu::ScreenDescriptor {
+            size_in_pixels: pixels(self.width, self.scale),
+            pixels_per_point: self.scale,
+        };
+        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        let callbacks = self
+            .renderer
+            .update_buffers(&gpu.device, &gpu.queue, &mut encoder, &self.meshes, &screen);
+        assert!(callbacks.is_empty(), "no custom callbacks in common UI workload");
+        {
+            let mut pass = encoder
+                .begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("egui benchmark"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &view,
+                        resolve_target: None,
+                        depth_slice: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color {
+                                r: f64::from(BG.r()) / 255.0,
+                                g: f64::from(BG.g()) / 255.0,
+                                b: f64::from(BG.b()) / 255.0,
+                                a: 1.0,
+                            }),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    ..Default::default()
+                })
+                .forget_lifetime();
+            self.renderer.render(&mut pass, &self.meshes, &screen);
+        }
+        gpu.finish(encoder);
+        for id in &self.textures.free {
+            self.renderer.free_texture(id);
+        }
+        self.textures.clear();
+    }
+
+    pub fn capture(&self) -> sprig::Image {
+        self.target.capture()
+    }
+
+    pub fn verify(&self) {
+        if self.scene == Scene::Scroll {
+            assert!(
+                (21..=24).contains(&self.visible_rows),
+                "expected a full list viewport, got {} visible rows",
+                self.visible_rows
+            );
+        } else {
+            assert!(
+                self.centers
+                    .iter()
+                    .all(|p| p.x > 0.0 && p.x < self.width && p.y > 0.0 && p.y < HEIGHT),
+                "all 128 buttons must be visible"
+            );
+        }
+    }
+}

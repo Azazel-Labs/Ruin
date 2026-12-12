@@ -14,6 +14,7 @@
 mod egui_scenes;
 mod im_scenes;
 mod imgui_scenes;
+mod rendered;
 mod scenes;
 mod sprig_scenes;
 mod upload;
@@ -32,6 +33,8 @@ static ALLOCATIONS: AtomicU64 = AtomicU64::new(0);
 /// Whether to keep `LIVE` and `PEAK`: off for timings, which they'd slow (most of all for the libraries that
 /// allocate the most).
 static TRACK: AtomicBool = AtomicBool::new(false);
+/// Smoke and memory runs never sample the clock, even though they use the same frame loop.
+static TIMING: AtomicBool = AtomicBool::new(false);
 static LIVE: AtomicI64 = AtomicI64::new(0);
 static PEAK: AtomicI64 = AtomicI64::new(0);
 
@@ -132,9 +135,9 @@ pub fn measure_with(frames: Frames, mut frame: impl FnMut(usize) -> u64, mut aft
     let mut allocations = 0;
     for i in 0..frames.timed {
         let before = ALLOCATIONS.load(Ordering::Relaxed);
-        let start = Instant::now();
+        let start = TIMING.load(Ordering::Relaxed).then(Instant::now);
         bytes += frame(frames.warmup + i);
-        times.push(start.elapsed().as_secs_f64() * 1e6);
+        times.push(start.map_or(0.0, |start| start.elapsed().as_secs_f64() * 1e6));
         allocations += ALLOCATIONS.load(Ordering::Relaxed) - before;
         after();
     }
@@ -168,6 +171,11 @@ fn main() {
     let repeat: usize = value("--repeat").and_then(|r| r.parse().ok()).unwrap_or(1).max(1);
     let memory = args.iter().any(|a| a == "--memory");
     TRACK.store(memory, Ordering::Relaxed);
+    TIMING.store(!smoke && !memory, Ordering::Relaxed);
+    if args.iter().any(|a| a == "--software" || a == "--rendered") {
+        rendered::run(&args);
+        return;
+    }
     // Dear ImGui allocates through this program's allocator too, so what it holds is counted.
     imgui_scenes::route_allocations();
 

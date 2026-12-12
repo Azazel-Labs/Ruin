@@ -42,7 +42,63 @@ machine's numbers say more about the machine than the code, so locally run it on
 
 ```sh
 cargo run -- --smoke                 # a few frames of each scene: allocations and bytes, no timings
-cargo run --release -- --scene hover # one scene
+cargo run -- --smoke --scene hover   # functional check of one scene
 ```
 
-GPU time per frame, and the animating scene from the design, come with the milestones that build them.
+GPU timestamp durations are not currently measured; completed-frame latency is measured separately below.
+
+## Completed rendering and the software fallback
+
+Egui runs UI construction, layout and tessellation on the CPU, then passes meshes to a renderer. Its official
+wgpu backend normally uses a GPU; it is not a native CPU widget rasterizer. See the
+[egui architecture](https://github.com/emilk/egui/blob/main/ARCHITECTURE.md) and
+[egui-wgpu 0.37](https://docs.rs/egui-wgpu/0.37.0/egui_wgpu/).
+The original suite above measures preparation/uploads, not finished pixels. Its forced idle frames measure
+the cost of being called, not either library's normal event-driven idle consumption.
+
+The separate completed-frame suite runs actual renderers:
+
+- `sprig-cpu`: Sprig's retained native software renderer; no wgpu instance or graphics device is created when
+  this is the only selected backend. Ordinary UI must remain usable without a GPU or working GPU API.
+  The standalone window host still requires a wgpu adapter; native CPU presentation is separate unfinished
+  work. This benchmark validates offscreen pixel generation, not that missing window-host fallback.
+- `sprig-gpu`: Sprig's actual wgpu renderer on the selected hardware device, enabled by `--rendered`.
+- `egui-wgpu`: the official renderer, on the same hardware device for `--rendered`, or a required CPU adapter
+  for `--software` (WARP/lavapipe). A software-adapter result is not a measurement of a native egui CPU painter.
+
+The scene is 1280x720 logical pixels (resize alternates 960/1280 wide), using the same Inter font at 14 points.
+It draws 128 native buttons in an eight-column grid, or a virtualized 10,000-row list in a 660-pixel viewport.
+Scenes cover settled event-driven idle, forced redraw, pointer hover, all button labels changing, scrolling and
+resize. The libraries retain their own layout, text rasterization, AA and control implementations; this is a
+shared-task comparison, not pixel-identical rendering between libraries. BMP captures make those differences
+reviewable. Neither screenshot similarity nor these workloads proves parity for every desktop application.
+Editing/IME, selection, menus, trees, images, charts and startup-to-first-pixel need additional scenarios.
+
+Each sample includes UI update and rendering through completion. Report update, rendering, complete-frame
+median/p99, allocations and completed-frame count. Rendering includes preparation, uploads, submission and
+waiting for completion; it is **not** isolated GPU execution time. Targets are retained between frames except
+when their size changes. Readback, verification and image writing occur outside the measured interval. Window
+presentation, compositor copies and v-sync are excluded for every backend. Threaded software drivers may use
+more cores than native Sprig; record the adapter and measure total process CPU separately before drawing power
+or CPU-budget conclusions. Native allocations inside drivers are not counted by the Rust allocator.
+
+Local functional checks never sample a clock:
+
+```sh
+cargo run -- --software --library sprig-cpu --smoke --out rendered-cpu
+cargo run -- --software --smoke --out rendered-software
+cargo run -- --rendered --smoke --out rendered-hardware
+```
+
+`--software --library sprig-cpu` works without any graphics adapter. Other software runs fail if the selected
+adapter is not a CPU device, rather than silently timing hardware. `--rendered` requires actual hardware.
+`--scale 1`, `1.5` or `2`, `--scene idle|redraw|hover|numbers|scroll|resize`, and `--library` select the case.
+The native CPU images are checked byte-for-byte against fresh renders; Sprig GPU images use the existing
+three-channel rounding/0.1% edge allowance. Every scene must produce nonblank opaque pixels.
+
+CI runs `cargo run --release --locked -- --software` on Linux and Windows at 1x and 2x, saving adapter metadata,
+revision, timing tables/JSON and captures. Hardware measurements use `--rendered` on a GPU-equipped CI runner;
+the current hosted-runner job does not supply that hardware. Use `--frames` to set measured frames (default
+120, after 30 warmup frames). Local `--smoke` runs only four warmup and four checked frames with no timing
+output. Do not mix the old preparation-only numbers, native CPU results, software GPU-driver results and
+hardware completed-frame results into one speed ratio.
