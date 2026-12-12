@@ -28,16 +28,17 @@ pub struct InspectorPanel {
 
 impl InspectorPanel {
     /// Make a transparent overlay document and mount its inspector widgets.
-    pub fn create() -> (Document, Self) {
+    pub fn create(page: &mut Document) -> (Document, Self) {
         let mut doc = Document::from_html("sprig-inspector.html", HTML);
         let root = doc.element_by_id("reflector").unwrap();
-        let panel = Self {
+        let mut panel = Self {
             reflector: Reflector::mount(&mut doc, root).expect("the inspector root exists"),
             panel: doc.element_by_id("inspector").unwrap(),
             highlight: doc.element_by_id("highlight").unwrap(),
             highlight_rect: None,
             dirty: true,
         };
+        panel.reflector.observe_events(page);
         (doc, panel)
     }
 
@@ -55,6 +56,12 @@ impl InspectorPanel {
     pub fn select(&mut self, node: Option<NodeId>) {
         self.reflector.select(node);
         self.dirty = true;
+    }
+
+    /// Replace the observed page, discarding old event IDs as well as selection.
+    pub fn observe(&mut self, page: &mut Document) {
+        self.select(None);
+        self.reflector.observe_events(page);
     }
 
     /// Pick in page coordinates. The host consumes the whole selection gesture.
@@ -84,6 +91,8 @@ impl InspectorPanel {
             self.reflector.inspect(page);
             self.reflector.update(overlay);
             self.dirty = false;
+        } else if self.reflector.refresh_events(page) {
+            self.reflector.update(overlay);
         }
         let rect = self.reflector.highlight(page).map(|mut r| {
             r.y -= scroll;

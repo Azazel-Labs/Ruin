@@ -30,7 +30,7 @@ impl Inspector {
                 self.overlay = if self.overlay.is_some() {
                     None
                 } else {
-                    let (mut doc, panel) = InspectorPanel::create();
+                    let (mut doc, panel) = InspectorPanel::create(page);
                     doc.set_clipboard(Some(Box::new(crate::input::GodotClipboard)));
                     Some(Box::new(Overlay {
                         page: Page::from_document(doc, gpu),

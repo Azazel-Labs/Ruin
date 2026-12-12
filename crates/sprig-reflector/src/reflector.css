@@ -13,3 +13,8 @@
 .rf-line .sp-text { margin: 0; padding: 0; }
 .rf-details, .rf-problems { display: flex; flex-direction: column; gap: 2px; }
 .rf-props { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; color: var(--sp-muted); }
+
+.rf-events { display:flex; flex-direction:column; gap:4px; }
+.rf-event-list { display:flex; flex-direction:column; max-height:240px; overflow-y:auto; }
+.rf-event { flex-shrink:0; text-align:left; white-space:pre-wrap; overflow-wrap:anywhere; font-size:11px; }
+.rf-event.on { background:var(--sp-accent); color:white; }

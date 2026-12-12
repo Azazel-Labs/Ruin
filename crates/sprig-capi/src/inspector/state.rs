@@ -37,7 +37,7 @@ impl State {
                 self.overlay = if self.overlay.is_some() {
                     None
                 } else {
-                    let (doc, panel) = InspectorPanel::create();
+                    let (doc, panel) = InspectorPanel::create(page);
                     Some(Overlay {
                         doc: Box::new(SprigDocument::new(doc)),
                         panel,

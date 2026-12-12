@@ -59,7 +59,8 @@ In VS Code, the Sprig folder's tasks (`.vscode/tasks.json`) run these samples in
 Press **Ctrl+Shift+W** in `sprig view` (markup or Rust samples) to open the widget inspector. Pick an element or
 select it in the tree to see its box, attributes, computed properties, original markup location and diagnostics.
 Markup locations survive template insertion and cloning; runtime-created widgets are identified explicitly.
-Escape closes the panel.
+Event history retains the last 128 input outcomes and animation notifications across updates, with Pause, Clear,
+a selected-element filter and clickable targets. It leaves application event logging unchanged. Escape closes the panel.
 The CLI enables its `inspector` feature by default; build it with `--no-default-features` to omit the inspector.
 Embedded Rust window apps opt in with `sprig-ui` features `window,inspector`; shipping builds can leave it out.
 C hosts build `sprig-capi` with `--features inspector`, enable it per document, and draw its separate overlay
@@ -628,10 +629,11 @@ doc.set_stylesheet("app.css", sprig::css! {
 
 The inspector (feature `reflector`) reads a page: `outline` its elements, `details` one element's original markup
 location, box, attributes and computed style, `problems` its diagnostics. `Reflector` shows them in a panel built with the
-widgets, in a document of its own, so inspecting changes nothing of the page:
+widgets in a separate document; they never enter the inspected page's tree:
 
 ```rust
 let mut reflector = sprig::reflector::Reflector::mount(&mut panel, panel_root)?;
+reflector.observe_events(&mut page);    // optional bounded history, independent of the application log
 reflector.update(&mut panel);           // the panel's input
 reflector.inspect(&page);               // after the page's update: its outline, the picked element, its problems
 if reflector.picking() && clicked { reflector.pick(&page, x, y); } // Pick, then point at the page

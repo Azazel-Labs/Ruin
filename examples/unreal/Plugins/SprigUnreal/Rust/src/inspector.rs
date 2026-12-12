@@ -51,7 +51,7 @@ impl Inspector {
                     base.release_slot(self.slot);
                     None
                 } else {
-                    let (doc, panel) = InspectorPanel::create();
+                    let (doc, panel) = InspectorPanel::create(page);
                     Some(Overlay {
                         doc,
                         panel,

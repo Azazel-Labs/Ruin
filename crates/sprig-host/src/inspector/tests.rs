@@ -255,6 +255,10 @@ fn pointer_presses_keep_their_owner_when_crossing_the_panel() {
 fn inspector_gpu_deltas_match_fresh_frames_and_keep_the_page_visible() {
     use sprig_wgpu::{Renderer, headless_device, wgpu};
     let Some((device, queue)) = headless_device() else {
+        assert!(
+            std::env::var_os("SPRIG_REQUIRE_GPU").is_none(),
+            "inspector GPU validation requires an adapter"
+        );
         return;
     };
     let mut page = page();
@@ -267,10 +271,11 @@ fn inspector_gpu_deltas_match_fresh_frames_and_keep_the_page_visible() {
     for step in 0..3 {
         if step == 1 {
             page.doc.set_attr(target, "style", Some("width:180px;background:#df5"));
+            click(&mut page, 10.0, 10.0);
         }
         if step == 2 {
             page.scroll = 12.0;
-            page.inspector.as_mut().unwrap().reset_selection();
+            page.inspector.as_mut().unwrap().reset_selection(&mut page.doc);
         }
         frame(&mut page, &mut packet, &mut mirror);
         InspectorGpu::prepare(&mut slot, &packet, &device, &queue, wgpu::TextureFormat::Rgba8Unorm);

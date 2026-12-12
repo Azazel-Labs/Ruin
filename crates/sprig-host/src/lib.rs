@@ -360,7 +360,7 @@ impl Page {
                     self.doc = doc;
                     #[cfg(feature = "inspector")]
                     if let Some(inspector) = &mut self.inspector {
-                        inspector.reset_selection();
+                        inspector.reset_selection(&mut self.doc);
                     }
                     self.printed = 0;
                     self.started = Instant::now();

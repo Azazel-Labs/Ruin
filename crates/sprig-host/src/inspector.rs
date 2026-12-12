@@ -47,8 +47,8 @@ impl Inspector {
         (self.over || self.mouse_owner == Some(Owner::Panel)).then(|| self.doc.cursor(User::FIRST))
     }
 
-    fn new() -> Self {
-        let (doc, panel) = InspectorPanel::create();
+    fn new(page: &mut Document) -> Self {
+        let (doc, panel) = InspectorPanel::create(page);
         Self {
             doc,
             panel,
@@ -62,9 +62,9 @@ impl Inspector {
         }
     }
 
-    pub(crate) fn reset_selection(&mut self) {
+    pub(crate) fn reset_selection(&mut self, page: &mut Document) {
         // A reloaded document can reuse node indices; they do not name the same elements.
-        self.panel.select(None);
+        self.panel.observe(page);
     }
 
     fn contains(&self, x: f32, y: f32) -> bool {

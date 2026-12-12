@@ -2,9 +2,9 @@
 //! wrong with the page, as data and as a panel built with Sprig's own widgets.
 //!
 //! The functions read a page: [`outline`] its elements, [`details`] one element, [`problems`] its diagnostics.
-//! [`Reflector`] shows them in a panel, in a document of its own, so inspecting changes nothing of the page: its
-//! outline of the page's elements, picked from a list or by pointing at the page, the picked one's details, and
-//! the page's problems.
+//! [`Reflector`] shows them in a separate document: its widgets never enter the inspected page's tree. It shows
+//! the outline, the picked element's details and the page's problems. Optional event observation keeps an
+//! independent bounded history without consuming the application's event log.
 //!
 //! ```
 //! use sprig_document::{Document, Viewport};
@@ -40,6 +40,8 @@ pub use input::{InspectorInput, InspectorOverlay, InspectorRoute};
 
 mod panel;
 pub use panel::InspectorPanel;
+
+mod trace;
 
 mod source;
 pub use source::{SourceLocation, source_location};
@@ -205,6 +207,7 @@ pub struct Reflector {
     lines: Var<Vec<Line>>,
     shown: Var<Details>,
     found: Var<Vec<String>>,
+    trace: trace::TraceView,
 }
 
 impl Reflector {
@@ -270,6 +273,7 @@ impl Reflector {
                 pre.rf-props { text("{}", found.with(|f| f.join("\n"))) }
             }
         }
+        let trace = trace::TraceView::mount(&mut ui, panel, root, selected.clone());
         Ok(Reflector {
             ui,
             selected,
@@ -277,6 +281,7 @@ impl Reflector {
             lines,
             shown,
             found,
+            trace,
         })
     }
 
@@ -289,6 +294,7 @@ impl Reflector {
     /// that changed the page, or after [`Reflector::update`] when the panel picked another element; the panel
     /// changes only where what it shows did.
     pub fn inspect(&mut self, page: &Document) {
+        self.trace.reset_if_foreign(page);
         self.lines.set(outline(page));
         let picked = self.selected.peek().filter(|&n| page.tree().element(n).is_some());
         if picked != self.selected.peek() {
@@ -296,6 +302,19 @@ impl Reflector {
         }
         self.shown.set(picked.map(|n| details(page, n)).unwrap_or_default());
         self.found.set(problems(page));
+        self.trace.sync(page, true);
+    }
+
+    /// Start a bounded event history and clear selection. Reattach after replacing the inspected document.
+    /// This does not enable or drain the application's event log; dropping the reflector stops capture.
+    pub fn observe_events(&mut self, page: &mut Document) {
+        self.trace.observe(page);
+    }
+
+    /// Refresh event history and its controls even when the page has no rendering damage.
+    /// Call `update(panel)` afterwards when this returns true.
+    pub fn refresh_events(&mut self, page: &Document) -> bool {
+        self.trace.sync(page, false)
     }
 
     /// Picks element `node` of the page (`None`: none).

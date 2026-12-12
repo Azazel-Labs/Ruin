@@ -218,4 +218,38 @@ mod enabled {
             sprig_document_free(doc);
         }
     }
+    #[test]
+    fn event_history_survives_updates_without_enabling_the_application_log() {
+        // SAFETY: the test owns doc; overlay text is copied before the next owner update.
+        unsafe {
+            let doc = sprig_document_from_html(
+                c"<body><button id=target navkeys=app>Target</button></body>".as_ptr(),
+                SPRIG_NUL,
+            );
+            sprig_document_update(doc, 800, 600, 1.0);
+            sprig_document_enable_inspector(doc, true);
+            key(doc, c"w", true, false, SPRIG_MOD_CTRL | SPRIG_MOD_SHIFT);
+            key(doc, c"w", false, false, 0);
+            sprig_document_update(doc, 800, 600, 1.0);
+            let target = sprig_document_element(doc, c"target".as_ptr(), SPRIG_NUL);
+            sprig_document_set_input_user(doc, 2);
+            sprig_document_focus(doc, 2, target);
+            key(doc, c"ArrowDown", true, false, 0);
+            assert_eq!(sprig_document_event_count(doc), 0);
+            for _ in 0..2 {
+                sprig_document_update(doc, 800, 600, 1.0);
+                let overlay = sprig_document_inspector(doc);
+                let content = sprig_document_text_content(overlay, sprig_document_body(overlay));
+                let text = String::from_utf8_lossy(std::slice::from_raw_parts(content.ptr.cast::<u8>(), content.len));
+                assert_eq!(text.matches("user 2 Key").count(), 1, "{text}");
+                assert!(text.contains("button#target"));
+                assert_eq!(sprig_document_event_count(doc), 0);
+            }
+            sprig_document_set_event_log(doc, true);
+            sprig_document_enable_inspector(doc, false);
+            key(doc, c"ArrowDown", true, false, 0);
+            assert!(sprig_document_event_count(doc) > 0);
+            sprig_document_free(doc);
+        }
+    }
 }

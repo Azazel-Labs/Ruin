@@ -194,7 +194,7 @@ impl Page {
         self.inspector = if self.inspector.is_some() {
             None
         } else {
-            Some(Inspector::new())
+            Some(Inspector::new(&mut self.doc))
         };
         self.sync_window();
     }

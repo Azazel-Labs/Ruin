@@ -428,6 +428,19 @@ sources are retained for the document lifetime, like stylesheet sources; reuse t
 Escape closes the inspector before it can close the app. Both one-thread and page/render hosts use ordered, recycled deltas for it. Closing
 releases its document and GPU renderer. No overlay document or GPU scene is constructed while it is closed. Inspection currently
 shows box bounds, not exact transformed outlines, cascade provenance, GPU captures or a remote debugger.
+Event inspection now uses independent bounded observers in `sprig-document`'s optional `event-trace` feature,
+enabled by `sprig-reflector` and also exposed as `sprig-ui/event-trace` for hosts with their own debugger.
+The panel retains 128 input outcomes and CSS animation notifications, with frame,
+document-clock time, user and the target's selector at capture time. Text, animation names and selector labels
+are limited to 256 characters each; shortened entries and discarded older records are identified. Pause freezes
+capture without replay on resume, Clear affects only this observer, and the selected-element filter limits the
+view. Clicking a live event target selects it; removed targets keep their old label without selecting reused IDs.
+Input history survives updates even when page damage is `NONE`. Capture neither enables nor drains the
+application log; closing drops the observer and reload starts a new history. Multiple observers are independent,
+and snapshots can be read on another thread without moving page ownership. Shipping graphs without the
+reflector omit the tracing feature and its state. This records input outcomes and animation notifications, not
+raw platform input, script mutations, handler call stacks or event bubbling. Those remain debugger extensions.
+
 The C API now has an optional `inspector` Cargo feature. Hosts opt a document in with
 `sprig_document_enable_inspector`; user 1's Ctrl+Shift+W, Escape, picking and panel input are then routed by the
 library. Other users retain their input and focus. The owner updates an independent overlay even when its own
@@ -1532,7 +1545,7 @@ incremental path must match a fresh frame.
 
 Near-term work is to finish the partial standards/engine paths and the typed-core work above, while fixing
 existing correctness gaps. The inspector is implemented in the Rust host, C API, Godot, Unreal and Lumina samples;
-remaining work includes cascade/event inspection, Rust widget call sites and richer diagnostic navigation.
+remaining work includes cascade inspection, handler/dispatch tracing, Rust widget call sites and richer diagnostic navigation.
 Bindless follow-ups are in [Bindless Advantage](#bindless-advantage), and missing controls are in [Tool controls and flavors](#tool-controls-and-flavors).
 
 Other open work includes seam coverage for adjacent independently antialiased shapes, more general paint-list

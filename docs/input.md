@@ -265,6 +265,33 @@ both do this; from C it's `sprig_document_drag` with `SprigDragItem`s. winit 0.3
 drag is, so the window takes it to be where the pointer was last seen and tells the drop at the first move after
 it (within a tenth of a second).
 
+## Development event history
+
+The optional `event-trace` feature on `sprig-ui` enables `Document::trace_events()` without pulling in widgets
+or a window. The `reflector` feature enables it automatically. Keep the returned `EventTrace` alive to observe input outcomes and CSS animation
+notifications independently of the application log. It does not call `set_event_log`, consume `events()` or
+change another reader's `EventCursor`. Its input history survives `update`; animation events are captured during
+live updates. Each observer and the application log keep independent animation cursors. Capture begins when attached, without replaying earlier input or animation starts.
+
+Each observer retains 128 records, evicting the oldest and counting discarded records. Selector snapshots,
+custom-control committed text and animation names are limited to 256 characters and marked when shortened;
+the application's own event payloads are unaffected. Native text fields report `Edited`, not their contents.
+Records include the document clock, frame number, user (for input), raw target and nearest element. Removed
+nodes keep their capture-time selector; generational IDs must still be checked before using a target.
+
+`trace.snapshot_since(None)` reads the initial history; pass its revision on later calls to avoid copying an
+unchanged history. `trace.set_paused(true)` freezes recording, and resume does not replay missed events.
+`trace.clear()` affects only that observer. Dropping it stops capture; the document's normal event-log setting
+is unchanged. The handle and snapshots may cross threads while the document remains owned by its page thread.
+After replacing a document, attach a new observer; `trace.is_for(&document)` detects a different owner.
+
+The Ctrl+Shift+W panel attaches and drops this automatically in Rust and engine samples. A manually mounted
+`Reflector` calls `observe_events(&mut page)` once, `inspect(&page)` for page/selection changes, and
+`refresh_events(&page)` even on frames without damage; apply resulting panel bindings with `update(&mut panel)`.
+Shipping builds that omit the reflector and do not explicitly enable `event-trace` compile out the observer
+state and capture code. Script-only mutations, raw platform messages and handler dispatch stacks are not
+part of this history.
+
 ## Screen density: inches on the glass
 
 A pixel isn't a length: a phone's CSS pixel can be half a monitor's. So how far a press moves before it drags, how
