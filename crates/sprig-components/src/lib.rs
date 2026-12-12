@@ -32,6 +32,7 @@ mod controls;
 mod flavor;
 pub mod icons;
 mod lists;
+pub mod menu;
 mod place;
 
 pub use behavior::{

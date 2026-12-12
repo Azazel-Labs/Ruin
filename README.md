@@ -491,6 +491,8 @@ tables on `VirtualList`. Multiline text uses `ui.input_text_multiline("Notes", &
 or `ui.textarea(doc, parent, "Notes", &notes)` with a retained `Var<String>` (also `textarea("Notes", notes)` in
 `ui!`). C has `sprig_ui_input_text_multiline`; markup uses `<textarea>`. These share the core's editing,
 selection and IME behavior, with Enter inserting a line break. Size them with `.sp-textarea` CSS.
+Menus in both Rust front ends and the C immediate API support arrows, Home/End, Enter, nested Escape and
+Tab exit, including context menus. [Menu input](docs/menus.md) describes the controls and remaining gaps.
 `components::set_flavor` restyles every control at once: `Editor` (dark and dense),
 `EditorLight`, `App` (light and roomy), `AppDark`, `Hud` (for game overlays) and `Base`. `sprig view editor.rs` opens
 an editor built this way, and `sprig view gallery.rs` shows every control.

@@ -1,0 +1,266 @@
+use super::*;
+use crate::tests_tools::{mounted, viewport};
+use sprig_components::menu::has_class;
+use sprig_document::{Input, Key, Pointer};
+
+struct Menus {
+    before: NodeId,
+    after: NodeId,
+    file: NodeId,
+    edit: NodeId,
+    first: NodeId,
+    checked: NodeId,
+    recent: NodeId,
+    one: NodeId,
+    two: NodeId,
+    last: NodeId,
+    copy: NodeId,
+    context: NodeId,
+    action: NodeId,
+    clicks: Var<usize>,
+    check: Var<bool>,
+}
+fn setup() -> (Document, Ui, Menus) {
+    let (mut doc, mut ui) = mounted();
+    let root = ui.root();
+    let before = ui.button(&mut doc, root, "Before", |_| {});
+    let bar = ui.menu_bar(&mut doc, root);
+    let file_popup = ui.menu(&mut doc, bar, "File");
+    let file_menu = doc.tree().get(file_popup).unwrap().parent().unwrap();
+    let file = sprig_components::menu::header(&doc, file_menu).unwrap();
+    let clicks = ui.var(0usize);
+    let c = clicks.clone();
+    let first = ui.menu_item(&mut doc, file_popup, "New", "", move |_| c.update(|n| *n += 1));
+    let check = ui.var(false);
+    let checked = ui.menu_check(&mut doc, file_popup, "Checked", "", &check);
+    ui.separator(&mut doc, file_popup);
+    let recent_popup = ui.menu(&mut doc, file_popup, "Recent");
+    let recent_menu = doc.tree().get(recent_popup).unwrap().parent().unwrap();
+    let recent = sprig_components::menu::header(&doc, recent_menu).unwrap();
+    let one = ui.menu_item(&mut doc, recent_popup, "One", "", |_| {});
+    let two = ui.menu_item(&mut doc, recent_popup, "Two", "", |_| {});
+    let last = ui.menu_item(&mut doc, file_popup, "Last", "", |_| {});
+    let edit_popup = ui.menu(&mut doc, bar, "Edit");
+    let edit_menu = doc.tree().get(edit_popup).unwrap().parent().unwrap();
+    let edit = sprig_components::menu::header(&doc, edit_menu).unwrap();
+    let copy = ui.menu_item(&mut doc, edit_popup, "Copy", "", |_| {});
+    let after = ui.button(&mut doc, root, "After", |_| {});
+    let context = ui.context_menu(&mut doc, root, after);
+    let action = ui.menu_item(&mut doc, context, "Context action", "", |_| {});
+    settle(&mut doc, &mut ui);
+    (
+        doc,
+        ui,
+        Menus {
+            before,
+            after,
+            file,
+            edit,
+            first,
+            checked,
+            recent,
+            one,
+            two,
+            last,
+            copy,
+            context,
+            action,
+            clicks,
+            check,
+        },
+    )
+}
+fn settle(doc: &mut Document, ui: &mut Ui) {
+    for _ in 0..3 {
+        ui.update(doc);
+        doc.update(viewport());
+        let live = doc.current().unwrap().display_list.clone();
+        assert_eq!(live, doc.frame(viewport()).display_list);
+    }
+}
+fn send(doc: &mut Document, ui: &mut Ui, user: User, key: Key, shift: bool) {
+    doc.input(user, Input::Nav { key, down: true, shift });
+    doc.input(
+        user,
+        Input::Nav {
+            key,
+            down: false,
+            shift,
+        },
+    );
+    settle(doc, ui);
+}
+#[test]
+fn menu_keys_navigate_nested_menus_and_leave_the_bar() {
+    let (mut doc, mut ui, m) = setup();
+    doc.focus(User::FIRST, Some(m.file), FocusFrom::Keyboard);
+    send(&mut doc, &mut ui, User::FIRST, Key::Down, false);
+    assert_eq!(doc.focused(User::FIRST), Some(m.first));
+    send(&mut doc, &mut ui, User::FIRST, Key::Down, false);
+    assert_eq!(doc.focused(User::FIRST), Some(m.checked));
+    send(&mut doc, &mut ui, User::FIRST, Key::Down, false);
+    assert_eq!(doc.focused(User::FIRST), Some(m.recent));
+    send(&mut doc, &mut ui, User::FIRST, Key::Right, false);
+    assert_eq!(doc.focused(User::FIRST), Some(m.one));
+    send(&mut doc, &mut ui, User::FIRST, Key::End, false);
+    assert_eq!(doc.focused(User::FIRST), Some(m.two));
+    send(&mut doc, &mut ui, User::FIRST, Key::Escape, false);
+    assert_eq!(doc.focused(User::FIRST), Some(m.recent));
+    assert!(has_class(
+        &doc,
+        doc.tree().get(m.file).unwrap().parent().unwrap(),
+        "open"
+    ));
+    send(&mut doc, &mut ui, User::FIRST, Key::Home, false);
+    send(&mut doc, &mut ui, User::FIRST, Key::Enter, false);
+    assert_eq!(m.clicks.peek(), 1);
+    assert_eq!(doc.focused(User::FIRST), Some(m.file));
+    send(&mut doc, &mut ui, User::FIRST, Key::Up, false);
+    assert_eq!(doc.focused(User::FIRST), Some(m.last));
+    send(&mut doc, &mut ui, User::FIRST, Key::Tab, false);
+    assert_eq!(doc.focused(User::FIRST), Some(m.after));
+    doc.focus(User::FIRST, Some(m.file), FocusFrom::Keyboard);
+    send(&mut doc, &mut ui, User::FIRST, Key::Enter, false);
+    send(&mut doc, &mut ui, User::FIRST, Key::Tab, true);
+    assert_eq!(doc.focused(User::FIRST), Some(m.before));
+}
+#[test]
+fn menu_keys_ignore_stationary_hover_and_keep_users_separate() {
+    let (mut doc, mut ui, m) = setup();
+    let r = doc.drawn_rect(m.file).unwrap();
+    doc.input(User::FIRST, Input::PointerMove(Pointer::mouse(r.x + 3.0, r.y + 3.0)));
+    doc.focus(User::FIRST, Some(m.before), FocusFrom::Keyboard);
+    let two = User::new(2).unwrap();
+    doc.focus(two, Some(m.file), FocusFrom::Keyboard);
+    send(&mut doc, &mut ui, two, Key::Enter, false);
+    send(&mut doc, &mut ui, two, Key::Right, false);
+    assert_eq!(doc.focused(two), Some(m.copy));
+    assert_eq!(doc.focused(User::FIRST), Some(m.before));
+    send(&mut doc, &mut ui, two, Key::Escape, false);
+    assert_eq!(doc.focused(two), Some(m.edit));
+    assert!(!has_class(
+        &doc,
+        doc.tree().get(m.edit).unwrap().parent().unwrap(),
+        "open"
+    ));
+}
+#[test]
+fn menu_keys_skip_disabled_hidden_and_separator_rows() {
+    let (mut doc, mut ui, m) = setup();
+    doc.focus(User::FIRST, Some(m.file), FocusFrom::Keyboard);
+    send(&mut doc, &mut ui, User::FIRST, Key::Enter, false);
+    doc.set_attr(m.checked, "disabled", Some(""));
+    doc.set_attr(m.recent, "style", Some("display: none"));
+    settle(&mut doc, &mut ui);
+    send(&mut doc, &mut ui, User::FIRST, Key::Down, false);
+    assert_eq!(doc.focused(User::FIRST), Some(m.last));
+    send(&mut doc, &mut ui, User::FIRST, Key::Down, false);
+    assert_eq!(doc.focused(User::FIRST), Some(m.first));
+}
+#[test]
+fn context_menu_keys_restore_the_invoking_element() {
+    let (mut doc, mut ui, m) = setup();
+    let r = doc.drawn_rect(m.after).unwrap();
+    let p = Pointer::mouse(r.x + 4.0, r.y + 4.0);
+    doc.input(
+        User::FIRST,
+        Input::PointerDown {
+            pointer: p,
+            button: sprig_document::Button::Secondary,
+        },
+    );
+    settle(&mut doc, &mut ui);
+    assert_eq!(doc.focused(User::FIRST), Some(m.action));
+    send(&mut doc, &mut ui, User::FIRST, Key::Escape, false);
+    assert_eq!(doc.focused(User::FIRST), Some(m.after));
+    assert!(!has_class(&doc, m.context, "open"));
+}
+
+#[test]
+fn batched_menu_arrows_advance_each_time() {
+    let (mut doc, mut ui, m) = setup();
+    doc.focus(User::FIRST, Some(m.file), FocusFrom::Keyboard);
+    send(&mut doc, &mut ui, User::FIRST, Key::Enter, false);
+    for _ in 0..2 {
+        doc.input(
+            User::FIRST,
+            Input::Nav {
+                key: Key::Down,
+                down: true,
+                shift: false,
+            },
+        );
+    }
+    settle(&mut doc, &mut ui);
+    assert_eq!(doc.focused(User::FIRST), Some(m.recent));
+}
+
+#[test]
+fn menubar_tab_entry_recovers_when_its_first_header_is_disabled() {
+    let (mut doc, mut ui, m) = setup();
+    doc.set_attr(m.file, "disabled", Some(""));
+    settle(&mut doc, &mut ui);
+    doc.focus(User::FIRST, Some(m.before), FocusFrom::Keyboard);
+    send(&mut doc, &mut ui, User::FIRST, Key::Tab, false);
+    assert_eq!(doc.focused(User::FIRST), Some(m.edit));
+    doc.set_attr(m.file, "disabled", None);
+    settle(&mut doc, &mut ui);
+    doc.focus(User::FIRST, Some(m.before), FocusFrom::Keyboard);
+    send(&mut doc, &mut ui, User::FIRST, Key::Tab, false);
+    assert_eq!(doc.focused(User::FIRST), Some(m.file));
+}
+
+#[test]
+fn batched_menu_navigation_activates_the_destination() {
+    let (mut doc, mut ui, m) = setup();
+    doc.focus(User::FIRST, Some(m.file), FocusFrom::Keyboard);
+    send(&mut doc, &mut ui, User::FIRST, Key::Enter, false);
+    for key in [Key::Down, Key::Enter] {
+        doc.input(
+            User::FIRST,
+            Input::Nav {
+                key,
+                down: true,
+                shift: false,
+            },
+        );
+    }
+    settle(&mut doc, &mut ui);
+    assert!(m.check.peek());
+    assert_eq!(m.clicks.peek(), 0);
+    assert_eq!(doc.focused(User::FIRST), Some(m.file));
+}
+
+#[test]
+fn pending_menu_focus_does_not_override_a_new_pointer_press() {
+    let (mut doc, mut ui, m) = setup();
+    doc.focus(User::FIRST, Some(m.file), FocusFrom::Keyboard);
+    doc.input(
+        User::FIRST,
+        Input::Nav {
+            key: Key::Enter,
+            down: true,
+            shift: false,
+        },
+    );
+    ui.update(&mut doc);
+    doc.update(viewport());
+    let r = doc.drawn_rect(m.before).unwrap();
+    let p = Pointer::mouse(r.x + 4.0, r.y + 4.0);
+    doc.input(
+        User::FIRST,
+        Input::PointerDown {
+            pointer: p,
+            button: sprig_document::Button::Primary,
+        },
+    );
+    doc.input(
+        User::FIRST,
+        Input::PointerUp {
+            pointer: p,
+            button: sprig_document::Button::Primary,
+        },
+    );
+    settle(&mut doc, &mut ui);
+    assert_eq!(doc.focused(User::FIRST), Some(m.before));
+}

@@ -180,6 +180,8 @@ mod tests;
 #[cfg(test)]
 mod tests_lists;
 #[cfg(test)]
+mod tests_menus;
+#[cfg(test)]
 mod tests_places;
 #[cfg(test)]
 mod tests_tools;
@@ -239,9 +241,14 @@ pub(crate) struct Shared {
     focus: Cell<Option<(User, NodeId, FocusFrom, bool)>>,
     /// An item or a choice was clicked: every open popup closes, and the focus goes back where it came from.
     closing: Cell<Option<User>>,
+    menu_focus: RefCell<Vec<(User, sprig_components::menu::Focus)>>,
 }
 
 impl Shared {
+    pub(crate) fn menu_focus(&self, user: User, focus: sprig_components::menu::Focus) {
+        self.menu_focus.borrow_mut().push((user, focus));
+    }
+
     /// Focuses `node` at the start of the next update, and selects its text when `select`.
     pub(crate) fn focus_next(&self, user: User, node: NodeId, from: FocusFrom, select: bool) {
         self.focus.set(Some((user, node, from, select)));
@@ -326,14 +333,36 @@ impl Ui {
         // Each event is read once, however many times this runs before the next update.
         self.events.extend_from_slice(self.cursor.read(doc));
         let events = std::mem::take(&mut self.events);
-        self.binds.take_events(doc, &events);
-        self.popups.before(doc, &events);
         for e in &events {
+            if matches!(
+                e.kind,
+                EventKind::Press { .. } | EventKind::ContextMenu { .. } | EventKind::Focused
+            ) {
+                self.popups.navigation.cancel(e.user);
+            }
+        }
+        self.popups.navigation.begin(doc);
+        self.binds.take_events(doc, &events);
+        let mut activated = self.popups.before(doc, &events);
+        for e in &events {
+            if e.kind == EventKind::Activated
+                && let Some(i) = activated
+                    .iter()
+                    .position(|&(user, node, _)| user == e.user && node == e.node)
+            {
+                if let Some(node) = activated.remove(i).2 {
+                    self.dispatch(doc, &Event { node, ..*e });
+                }
+                continue;
+            }
             self.dispatch(doc, e);
         }
         self.events = events;
         self.events.clear();
         self.popups.after(doc, &self.shared);
+        for (user, focus) in self.shared.menu_focus.borrow_mut().drain(..) {
+            self.popups.navigation.defer(user, focus);
+        }
         // Ticks see what the events wrote, and what they write is shown this update too.
         let ran = self.flush(doc);
         if self.ticks.is_empty() {

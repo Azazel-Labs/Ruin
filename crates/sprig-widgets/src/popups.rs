@@ -2,7 +2,8 @@
 //! Escape or a choice, as immediate mode's are.
 
 use sprig_bind::Var;
-use sprig_document::{Document, ElementState, Event, EventKind, FocusFrom, Key, NodeId};
+use sprig_components::menu::{self, Focus, Navigation};
+use sprig_document::{Document, ElementState, Event, EventKind, FocusFrom, Key, NodeId, User};
 
 use crate::{Shared, Ui};
 
@@ -19,6 +20,7 @@ pub(crate) enum Hover {
 
 /// A popup the UI closes for the page: what opens it is its widget's.
 pub(crate) struct Popup {
+    pub(crate) menu: bool,
     pub(crate) scope: u32,
     /// What a press inside keeps it open: the header and the popup.
     pub(crate) area: NodeId,
@@ -38,35 +40,81 @@ pub(crate) struct Popup {
 
 #[derive(Default)]
 pub(crate) struct Popups {
+    pub(crate) navigation: Navigation,
     pub(crate) list: Vec<Popup>,
 }
 
 impl Popups {
-    /// Closes the open popups that a press went down outside of, and all of them on Escape: before the handlers
-    /// see the events, so a press on a header opens its popup after the others closed.
-    pub(crate) fn before(&mut self, doc: &Document, events: &[Event]) {
-        if !self.list.iter().any(|p| p.open.peek()) {
-            return;
-        }
+    /// Handle menu navigation and outside presses before the normal activation handlers.
+    /// Return keyboard activations already handled here, so headers do not toggle a second time.
+    pub(crate) fn before(&mut self, doc: &mut Document, events: &[Event]) -> Vec<(User, NodeId, Option<NodeId>)> {
+        let mut activated = Vec::new();
         for e in events {
             match e.kind {
                 EventKind::Press { .. } | EventKind::ContextMenu { .. } => {
+                    self.navigation.pointer();
                     for p in &self.list {
                         if p.open.peek() && !contains(doc, p.area, e.node) {
                             p.open.set(false);
                         }
                     }
                 }
-                EventKind::Key { key: Key::Escape, .. } => {
-                    for p in &self.list {
-                        if p.open.peek() {
-                            p.open.set(false);
+                EventKind::Key { key, shift } => {
+                    let node = self.navigation.target(doc, e.user, e.node);
+                    if let Some(mut command) = menu::key(doc, node, key, shift) {
+                        // Only handle menus registered with this UI.
+                        let belongs = self.list.iter().any(|p| p.menu && contains(doc, p.area, e.node));
+                        if !belongs {
+                            continue;
+                        }
+                        self.navigation.keyboard(doc);
+                        if key == Key::Enter {
+                            activated.push((e.user, e.node, None));
+                        }
+                        if let Some(close) = command.close {
+                            if let Some(p) = self.list.iter().find(|p| p.area == close && p.head.is_none()) {
+                                match &mut command.focus {
+                                    Focus::Restore(to) => *to = p.back,
+                                    Focus::Exit { from, .. } => *from = p.back,
+                                    _ => {}
+                                }
+                            }
+                            for p in &self.list {
+                                if contains(doc, close, p.area) {
+                                    p.open.set(false);
+                                    doc.set_class(p.area, "open", false);
+                                }
+                            }
+                        }
+                        if let Some(open) = command.open
+                            && let Some(p) = self.list.iter().find(|p| p.area == open)
+                        {
+                            if p.group.is_some() {
+                                for q in &self.list {
+                                    if q.area != open && q.group == p.group {
+                                        q.open.set(false);
+                                        doc.set_class(q.area, "open", false);
+                                    }
+                                }
+                            }
+                            p.open.set(true);
+                            doc.set_class(open, "open", true);
+                        }
+                        self.navigation.defer(e.user, command.focus);
+                    } else if key == Key::Enter && node != e.node && menu::has_class(doc, node, "sp-mitem") {
+                        activated.push((e.user, e.node, Some(node)));
+                    } else if key == Key::Escape {
+                        for p in &self.list {
+                            if !p.menu && p.open.peek() {
+                                p.open.set(false);
+                            }
                         }
                     }
                 }
                 _ => {}
             }
         }
+        activated
     }
 
     /// After the handlers: closes every popup when a choice was made, opens a menu the pointer rests on, keeps
@@ -94,11 +142,15 @@ impl Popups {
                 shared.focus_next(user, b, FocusFrom::Keyboard, false);
             }
         }
+        let menu_hover = self.navigation.allow_hover(doc);
         let hovered =
             |doc: &Document, n: NodeId| doc.tree().get(n).is_some_and(|n| n.state.contains(ElementState::HOVER));
         for i in 0..self.list.len() {
             let p = &self.list[i];
             let Some(head) = p.head else { continue };
+            if p.menu && !menu_hover {
+                continue;
+            }
             let open = p.open.peek();
             match p.hover {
                 Hover::Off => {}
@@ -150,6 +202,9 @@ impl Popups {
             }
         }
         for p in &mut self.list {
+            if p.menu && p.head.is_some() {
+                menu::tab_stop(doc, p.area);
+            }
             p.was = p.open.peek();
             if p.was {
                 (p.place)(doc);

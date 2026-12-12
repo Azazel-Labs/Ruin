@@ -25,11 +25,30 @@ impl Ui {
         set_label(doc, &made, label);
         let head = made.handle.expect("a menu has a header");
         let popup = made.body.expect("a menu has a popup");
+        c::menu::tab_stop(doc, made.node);
         let open = self.var(false);
         let o = open.clone();
         self.bind_class(doc, made.node, "open", move || o.get());
         let o = open.clone();
-        self.on_click(head, move |_| o.update(|open| *open = !*open));
+        let shared = self.shared.clone();
+        self.on(head, move |_, e| {
+            if e.kind != EventKind::Activated || e.node != head {
+                return Reply::Unhandled;
+            }
+            let now = !o.peek();
+            o.set(now);
+            if now {
+                shared.menu_focus(
+                    e.user,
+                    c::menu::Focus::Edge {
+                        popup,
+                        last: false,
+                        fallback: Some(head),
+                    },
+                );
+            }
+            Reply::Handled
+        });
         let hover = if in_bar {
             Hover::Switch
         } else if submenu {
@@ -38,6 +57,7 @@ impl Ui {
             Hover::Off
         };
         self.popup(Popup {
+            menu: true,
             scope: 0,
             area: made.node,
             open,
@@ -112,20 +132,31 @@ impl Ui {
     pub fn context_menu(&mut self, doc: &mut Document, parent: NodeId, on: NodeId) -> NodeId {
         let made = self.component(doc, parent, &c::POPUP);
         let popup = made.node;
+        doc.set_attr(popup, "navkeys", Some("app"));
         let open = self.var(false);
         let o = open.clone();
         self.bind_class(doc, popup, "open", move || o.get());
         let at = std::rc::Rc::new(std::cell::Cell::new((0.0f32, 0.0f32)));
         let (o, a) = (open.clone(), at.clone());
+        let shared = self.shared.clone();
         self.on(on, move |_, e| match e.kind {
             EventKind::ContextMenu { x, y } => {
                 a.set((x, y));
                 o.set(true);
+                shared.menu_focus(
+                    e.user,
+                    c::menu::Focus::Edge {
+                        popup,
+                        last: false,
+                        fallback: Some(on),
+                    },
+                );
                 Reply::Handled
             }
             _ => Reply::Unhandled,
         });
         self.popup(Popup {
+            menu: true,
             scope: 0,
             area: popup,
             open,
@@ -140,13 +171,4 @@ impl Ui {
     }
 }
 
-/// Whether element `node` has class `class`.
-pub(crate) fn has_class(doc: &Document, node: NodeId, class: &str) -> bool {
-    let Some(name) = doc.atoms().get("class") else {
-        return false;
-    };
-    doc.tree()
-        .element(node)
-        .and_then(|e| e.attr(name))
-        .is_some_and(|a| a.value.split_ascii_whitespace().any(|c| c == class))
-}
+pub(crate) use sprig_components::menu::has_class;

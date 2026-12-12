@@ -73,6 +73,8 @@ mod tests;
 #[cfg(test)]
 mod tests_lists;
 #[cfg(test)]
+mod tests_menus;
+#[cfg(test)]
 mod tests_tools;
 mod tree;
 
@@ -167,6 +169,8 @@ struct Stored {
     grab: Option<((f32, f32), (f32, f32))>,
     /// The id of what in it is open or chosen: a menu bar's open menu.
     pick: u64,
+    /// The element that opened a context menu.
+    back: Option<NodeId>,
     /// A drag field's value when its drag went down, whether the drag has moved past [`DRAG_THRESHOLD`], and
     /// whether (and since which frame) it's being typed in.
     ///
@@ -292,6 +296,8 @@ pub struct Context {
     presses: Vec<NodeId>,
     /// The navigation keys that went down this frame, in order.
     keys: Vec<KeyPress>,
+    menu_nav: sprig_components::menu::Navigation,
+    menu_hover: bool,
     /// Escape went down this frame: open popups close.
     escape: bool,
     /// The user whose input came last: the one a widget moves the focus of.
@@ -397,6 +403,8 @@ impl Context {
             pending_at: None,
             presses: Vec::new(),
             keys: Vec::new(),
+            menu_nav: sprig_components::menu::Navigation::default(),
+            menu_hover: true,
             escape: false,
             user: User::FIRST,
             focus_next: None,
@@ -418,6 +426,8 @@ impl Context {
         self.frame += 1;
         self.problems.clear();
         self.take_input(doc);
+        self.menu_nav.begin(doc);
+        self.menu_keys(doc);
         if let Some((user, node, from, select)) = self.focus_next.take()
             && doc.focus(user, Some(node), from)
             && select
@@ -470,6 +480,12 @@ impl Context {
         }
         self.events.extend_from_slice(self.cursor.read(doc));
         for e in self.events.drain(..) {
+            if matches!(
+                e.kind,
+                EventKind::Press { .. } | EventKind::ContextMenu { .. } | EventKind::Focused
+            ) {
+                self.menu_nav.cancel(e.user);
+            }
             match e.kind {
                 EventKind::Press { .. } | EventKind::ContextMenu { .. } => {
                     self.presses.push(e.node);

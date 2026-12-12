@@ -1,8 +1,9 @@
 //! Menus: a menu bar, its menus and submenus, their items, and context menus.
 
-use sprig_document::{FocusFrom, NodeId};
+use sprig_components::menu::{self, Focus};
+use sprig_document::{Document, FocusFrom, Key, NodeId};
 
-use crate::{Kind, Response, Ui, mix, shown_part};
+use crate::{Context, Kind, Response, Ui, mix, shown_part};
 
 /// Mixed into a widget's id to make the id of its context menu.
 const CONTEXT: u64 = 0xc0_7e_c7;
@@ -14,7 +15,7 @@ impl Ui<'_> {
     pub fn menu_bar<R>(&mut self, build: impl FnOnce(&mut Self) -> R) -> R {
         let s = self.widget(Kind::MenuBar, None);
         let (id, node) = (self.slot(s).id, self.slot(s).node);
-        let close = self.cx.escape || self.pressed_outside(node);
+        let close = self.pressed_outside(node);
         let st = self.cx.state.entry(id).or_default();
         if close {
             st.pick = 0;
@@ -57,20 +58,31 @@ impl Ui<'_> {
         let in_bar = owner.is_some_and(|(_, bar)| bar);
         let submenu = owner.is_some_and(|(_, bar)| !bar);
         let key = owner.map_or(id, |(o, _)| o);
-        let hovered = self.hovered(head);
-        let alone_closes = owner.is_none() && (self.cx.escape || self.pressed_outside(node));
+        let hovered = self.cx.menu_hover && self.hovered(head);
+        let alone_closes = owner.is_none() && self.pressed_outside(node);
         let st = self.cx.state.entry(key).or_default();
         let mut pick = st.pick;
         if clicks % 2 == 1 {
             pick = if pick == id { 0 } else { id };
         } else if hovered && ((in_bar && pick != 0) || submenu) {
             pick = id;
-        } else if alone_closes || (submenu && self.cx.escape) {
+        } else if alone_closes {
             pick = 0;
         }
         st.pick = pick;
         let open = pick == id;
         self.doc.set_class(node, "open", open);
+        menu::tab_stop(self.doc, node);
+        if open && clicks > 0 {
+            self.cx.menu_nav.defer(
+                self.cx.user,
+                Focus::Edge {
+                    popup,
+                    last: false,
+                    fallback: Some(head),
+                },
+            );
+        }
         if open && let Some(r) = self.doc.drawn_rect(head) {
             if submenu {
                 self.place_popup(popup, (r.x + r.w, r.y - 5.0), 0.0);
@@ -87,6 +99,10 @@ impl Ui<'_> {
             let st = self.cx.state.entry(key).or_default();
             if st.pick == id {
                 st.pick = 0;
+                self.doc.set_class(node, "open", false);
+                if !submenu {
+                    self.cx.menu_nav.defer(self.cx.user, Focus::Node(head));
+                }
             }
             if self.cx.popups == 0 {
                 self.cx.closing = false;
@@ -126,7 +142,8 @@ impl Ui<'_> {
             self.doc.set_text(v, shortcut);
         }
         // The pointer over an item of a menu closes a submenu open beside it.
-        if self.hovered(node)
+        if self.cx.menu_hover
+            && self.hovered(node)
             && let Some(&(owner, false)) = self.cx.menu_owners.last()
             && let Some(st) = self.cx.state.get_mut(&owner)
         {
@@ -147,7 +164,10 @@ impl Ui<'_> {
         self.cx.pending_id = Some(mix(tid, CONTEXT));
         let s = self.widget(Kind::Popup, None);
         let (id, popup) = (self.slot(s).id, self.slot(s).node);
-        let close = self.cx.escape || self.pressed_outside(popup);
+        self.doc.set_attr(popup, "navkeys", Some("app"));
+        // A context popup's invoking element is not necessarily its DOM ancestor.
+        self.cx.state.entry(id).or_default().back = Some(on);
+        let close = self.pressed_outside(popup);
         let st = self.cx.state.entry(id).or_default();
         if close {
             st.open = false;
@@ -155,6 +175,14 @@ impl Ui<'_> {
         if let Some(at) = asked {
             st.open = true;
             st.pos = at;
+            self.cx.menu_nav.defer(
+                self.cx.user,
+                Focus::Edge {
+                    popup,
+                    last: false,
+                    fallback: Some(on),
+                },
+            );
         }
         let (open, at) = (st.open, st.pos);
         self.doc.set_class(popup, "open", open);
@@ -168,11 +196,103 @@ impl Ui<'_> {
         self.cx.menu_owners.pop();
         if open && self.cx.closing {
             self.cx.state.entry(id).or_default().open = false;
+            self.doc.set_class(popup, "open", false);
             self.focus_next(on, FocusFrom::Script, false);
             if self.cx.popups == 0 {
                 self.cx.closing = false;
             }
         }
         r
+    }
+}
+
+impl Context {
+    fn menu_owner(&self, s: u32) -> u64 {
+        let mut p = self.slots[s as usize].parent;
+        while p != crate::ROOT {
+            let slot = &self.slots[p as usize];
+            if matches!(slot.kind, Kind::MenuBar | Kind::Menu | Kind::Popup) {
+                return slot.id;
+            }
+            p = slot.parent;
+        }
+        self.slots[s as usize].id
+    }
+
+    fn set_menu_open(&mut self, doc: &mut Document, node: NodeId, open: bool) {
+        let Some(&(s, _)) = self.by_node.get(&node) else { return };
+        let slot = &self.slots[s as usize];
+        let id = slot.id;
+        if slot.kind == Kind::Popup {
+            self.state.entry(id).or_default().open = open;
+        } else if slot.kind == Kind::Menu {
+            let owner = self.menu_owner(s);
+            let state = self.state.entry(owner).or_default();
+            if open {
+                state.pick = id;
+            } else if state.pick == id {
+                state.pick = 0;
+            }
+        } else {
+            return;
+        }
+        doc.set_class(node, "open", open);
+    }
+
+    pub(crate) fn menu_keys(&mut self, doc: &mut Document) {
+        if !self.presses.is_empty() {
+            self.menu_nav.pointer();
+        }
+        for k in 0..self.keys.len() {
+            let key = self.keys[k];
+            let Some(s) = key.slot else { continue };
+            let slot = &self.slots[s as usize];
+            let node = if slot.kind == Kind::Menu {
+                slot.handle.unwrap_or(slot.node)
+            } else {
+                slot.node
+            };
+            let original = node;
+            let node = self.menu_nav.target(doc, key.user, original);
+            let Some(mut command) = menu::key(doc, node, key.key, key.shift) else {
+                if key.key == Key::Enter
+                    && node != original
+                    && menu::has_class(doc, node, "sp-mitem")
+                    && let Some(&(to, _)) = self.by_node.get(&node)
+                    && self.slots[s as usize].input.clicks > 0
+                {
+                    self.slots[s as usize].input.clicks -= 1;
+                    self.slots[to as usize].input.clicks += 1;
+                    self.touched.push(to);
+                }
+                continue;
+            };
+            self.menu_nav.keyboard(doc);
+            if key.key == Key::Enter {
+                self.slots[s as usize].input.clicks = 0;
+            }
+            if let Some(close) = command.close {
+                if let Some(&(c, _)) = self.by_node.get(&close)
+                    && self.slots[c as usize].kind == Kind::Popup
+                {
+                    let back = self.state.get(&self.slots[c as usize].id).and_then(|s| s.back);
+                    match &mut command.focus {
+                        Focus::Restore(to) => *to = back,
+                        Focus::Exit { from, .. } => *from = back,
+                        _ => {}
+                    }
+                }
+                let children: Vec<_> = doc.tree().descendants(close).collect();
+                for child in children {
+                    self.set_menu_open(doc, child, false);
+                }
+                self.set_menu_open(doc, close, false);
+            }
+            if let Some(open) = command.open {
+                self.set_menu_open(doc, open, true);
+            }
+            self.menu_nav.defer(key.user, command.focus);
+        }
+        self.menu_hover = self.menu_nav.allow_hover(doc);
     }
 }

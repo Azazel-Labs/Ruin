@@ -98,7 +98,7 @@ pub const POPUP: Component = Component {
 /// A menu bar: its menus side by side.
 pub const MENU_BAR: Component = Component {
     name: "menu bar",
-    markup: r#"<nav class="sp-menubar"></nav>"#,
+    markup: r#"<nav class="sp-menubar" navkeys="app"></nav>"#,
     parts: Parts {
         body: Some(SELF),
         ..NONE
@@ -110,7 +110,7 @@ pub const MENU_BAR: Component = Component {
 pub const MENU: Component = Component {
     name: "menu",
     markup: concat!(
-        r#"<div class="sp-menu"><button class="sp-menu-head"><span class="sp-label">_</span><span class="sp-more"></span>"#,
+        r#"<div class="sp-menu" navkeys="app"><button class="sp-menu-head"><span class="sp-label">_</span><span class="sp-more"></span>"#,
         r#"</button><div class="sp-popup"></div></div>"#
     ),
     parts: Parts {
@@ -125,7 +125,7 @@ pub const MENU: Component = Component {
 pub const MENU_ITEM: Component = Component {
     name: "menu item",
     markup: concat!(
-        r#"<button class="sp-mitem"><span class="sp-mark"></span><span class="sp-label">_</span>"#,
+        r#"<button class="sp-mitem" tabindex="-1"><span class="sp-mark"></span><span class="sp-label">_</span>"#,
         r#"<span class="sp-keys">_</span></button>"#
     ),
     parts: Parts {

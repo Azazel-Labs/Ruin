@@ -1009,8 +1009,8 @@ means no dedicated wrapper is built. Core markup may already provide the underly
 | Tabs | `tabs` | `tabs` |  |
 | Splitters | `split_h`, `split_v`, `pane` | `split_h`, `split_v`, `pane` |  |
 | Docking | splits and tabs only | — | later: panels dragged between splits |
-| Menu bar, menus, submenus | `menu_bar`, `menu`, `menu_item`, `menu_check` | `menu_bar`, `menu`, `menu_item`, `menu_check` | keyboard through menus |
-| Context menu | `context_menu` | `context_menu` |  |
+| Menu bar, menus, submenus | `menu_bar`, `menu`, `menu_item`, `menu_check`; arrows, Home/End, Enter, nested Escape, Tab exit | same shared navigation | printable-character type-ahead |
+| Context menu | `context_menu`, keyboard navigation once opened | same | keyboard invocation (ContextMenu key / Shift+F10) |
 | Toolbar, icon buttons | `toolbar`, `tool` with `icon` (inline SVG), `tool_separator` | `toolbar`, `tool` with `icon`, `tool_separator` |  |
 | Status bar | `status_bar` | `status_bar` |  |
 | Tooltip | `tooltip` (after half a second of hover) | `tooltip` | the core's `title` |
@@ -1022,7 +1022,7 @@ means no dedicated wrapper is built. Core markup may already provide the underly
 | Log, console | `log`: only the lines in view built, keeps to the end | `log`, the same | filter by level |
 | Asset browser grid | — | — | later |
 | Curve, gradient editor | — | — | later |
-| Keyboard focus and navigation | Tab, arrows, Enter; trees and pickers move their own focus | same | menus by keys |
+| Keyboard focus and navigation | Tab, arrows, Enter; trees, pickers and menus move their own focus | same | see [menu behavior and differences](menus.md) |
 | Disabled, hover, active, focus states | theme rules for each, `:focus-visible` rings | same |  |
 
 A flavor is the look of all of them at once: a style sheet of the theme's custom properties (`--sp-bg`,

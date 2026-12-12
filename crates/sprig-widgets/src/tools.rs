@@ -388,6 +388,7 @@ impl Ui {
         self.on_click(handle, move |_| o.update(|open| *open = !*open));
         let width = Cell::new(f32::NAN);
         self.popup(Popup {
+            menu: false,
             scope: 0,
             area: made.node,
             open: open.clone(),
