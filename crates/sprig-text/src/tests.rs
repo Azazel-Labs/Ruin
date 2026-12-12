@@ -11,6 +11,7 @@ fn run(e: &mut TextEngine, text: &str, size: f32) -> Vec<TextRun> {
         inline_box: None,
         vertical_align: VerticalAlign::default(),
         edges: [0.0; 2],
+        spaces: Default::default(),
     }]
 }
 
@@ -345,6 +346,7 @@ fn finds_installed_families_only_when_asked() {
         inline_box: None,
         vertical_align: VerticalAlign::default(),
         edges: [0.0; 2],
+        spaces: Default::default(),
     }];
     let p = e.layout(text, &runs, &unwrapped());
     assert!(p.glyphs.iter().all(|g| g.font == upright.font && g.glyph != 0));
@@ -503,6 +505,79 @@ fn directional_wrapping_and_workers_match_the_owning_engine() {
             assert_eq!(accepted, worker_accepted);
             if accepted {
                 assert_eq!(direct, worker);
+            }
+        }
+    }
+}
+
+#[test]
+fn preserved_space_policies_have_distinct_cached_widths_and_min_content() {
+    let mut e = TextEngine::new();
+    let text = "a   b  ";
+    let mut runs = run(&mut e, text, 16.0);
+    let normal = e.layout(text, &runs, &unwrapped());
+    for spaces in [SpaceHandling::Preserve, SpaceHandling::BreakSpaces, SpaceHandling::Hang] {
+        runs[0].spaces = spaces;
+        for rtl in [Some(false), Some(true)] {
+            let params = ParagraphParams {
+                base_rtl: rtl,
+                ..unwrapped()
+            };
+            let p = e.layout(text, &runs, &params);
+            let fresh = TextEngine::new().layout_uncached(text, &runs, &params).0;
+            assert_eq!(p, fresh);
+            if spaces != SpaceHandling::Hang {
+                assert!(p.content_width > normal.content_width);
+                let advance: f32 = p.glyphs.iter().map(|g| g.advance).sum();
+                assert!((p.content_width - advance).abs() < 0.001);
+            }
+            let min = e.min_content_width(text, &runs, None, rtl);
+            assert_eq!(min, TextEngine::new().min_content_width(text, &runs, None, rtl));
+            if spaces == SpaceHandling::BreakSpaces {
+                let first: f32 = p.glyphs.iter().filter(|g| g.cluster < 2).map(|g| g.advance).sum();
+                let last: f32 = p
+                    .glyphs
+                    .iter()
+                    .filter(|g| (4..6).contains(&g.cluster))
+                    .map(|g| g.advance)
+                    .sum();
+                let expected = first.max(last);
+                assert!((min - expected).abs() < 0.001, "{rtl:?}: {min} != {expected}");
+            }
+        }
+    }
+}
+
+#[test]
+fn preserved_space_wrapping_and_workers_match_fresh_layout() {
+    let mut e = TextEngine::new();
+    for text in ["123  ", "a     b   ", "    ", "a  \nb   "] {
+        let mut runs = run(&mut e, text, 16.0);
+        for spaces in [SpaceHandling::Preserve, SpaceHandling::BreakSpaces] {
+            runs[0].spaces = spaces;
+            for rtl in [Some(false), Some(true)] {
+                for width in [None, Some(10.0), Some(25.0), Some(100.0)] {
+                    let params = ParagraphParams {
+                        width,
+                        wrap: true,
+                        base_rtl: rtl,
+                        break_words: BreakWords::Never,
+                        ..unwrapped()
+                    };
+                    assert_eq!(
+                        e.layout(text, &runs, &params),
+                        TextEngine::new().layout_uncached(text, &runs, &params).0
+                    );
+                }
+                let mut direct = Paragraph::default();
+                let accepted = e.unwrapped_into(text, &runs, None, rtl, &mut direct);
+                let (fonts, workers) = e.workers(1);
+                let mut worker = Paragraph::default();
+                let worker_accepted = fonts.unwrapped_into(&mut workers[0], text, &runs[0], None, rtl, &mut worker);
+                assert_eq!(accepted, worker_accepted);
+                if accepted {
+                    assert_eq!(direct, worker);
+                }
             }
         }
     }

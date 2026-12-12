@@ -455,7 +455,12 @@ impl Leaf {
             return w;
         }
         // Its widest word, as its unwrapped paragraph has it: one word is as wide as the whole text.
-        if self.fitting(engine, None).is_some()
+        if self
+            .content
+            .runs
+            .iter()
+            .all(|r| r.spaces == sprig_text::SpaceHandling::Hang)
+            && self.fitting(engine, None).is_some()
             && let Some(Some((_, p))) = &self.unwrapped
         {
             let text = &self.content.text;

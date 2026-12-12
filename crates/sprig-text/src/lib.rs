@@ -35,7 +35,7 @@ pub use field::{
     outline_field,
 };
 pub use glyphs::{GlyphFont, GlyphSource, Glyphs};
-pub use glyphux_gpu::paragraph::{BreakWords, INLINE_BOX, InlineBox, VerticalAlign};
+pub use glyphux_gpu::paragraph::{BreakWords, INLINE_BOX, InlineBox, SpaceHandling, VerticalAlign};
 
 /// Inter 4.1, the built-in font: variable weight 100 to 900, optical size pinned at text size, subset to Latin,
 /// Greek, punctuation, currency, arrows, math, box drawing, shapes and symbols. SIL Open Font License
@@ -126,6 +126,8 @@ pub struct TextRun {
     /// of the inline elements it starts and ends (CSS's inline-start and inline-end edges). Lines break as if they
     /// were glyphs.
     pub edges: [f32; 2],
+    /// Whether preserved spaces hang, retain their width or wrap individually.
+    pub spaces: SpaceHandling,
 }
 
 /// Physical alignment; the layout caller resolves CSS start/end using the containing block.
@@ -269,6 +271,10 @@ fn ascii_line(
     line_height: Option<f32>,
     out: &mut Paragraph,
 ) -> bool {
+    // The standalone Glyphux shortcut hangs trailing spaces. Other policies use paragraph layout.
+    if run.spaces != SpaceHandling::Hang && text.ends_with(' ') {
+        return false;
+    }
     // The built-in font is made the first time the general way lays out with it.
     let Some(font) = fonts.get(run.font.0 as usize) else {
         return false;
@@ -411,6 +417,7 @@ impl SharedFonts<'_> {
             inline_box: None,
             vertical_align: run.vertical_align,
             edges: run.edges,
+            spaces: run.spaces,
         }];
         let pair = [font, builtin];
         let list = &pair[..if run.font == self.fallback { 1 } else { 2 }];
@@ -641,7 +648,8 @@ fn line_bits(line_height: Option<f32>) -> u32 {
     }
 }
 
-const _: () = assert!(size_of::<usize>() != 8 || size_of::<Shaped>() == 120);
+// The inline run includes its whitespace policy; keep cache-record growth explicit.
+const _: () = assert!(size_of::<usize>() != 8 || size_of::<Shaped>() == 128);
 
 fn shaped_key(text: &str, runs: &[TextRun], line_height: u32, base_rtl: Option<bool>) -> u64 {
     let mut h = FastHasher::default();
@@ -658,6 +666,7 @@ fn shaped_key(text: &str, runs: &[TextRun], line_height: u32, base_rtl: Option<b
             [b.width, b.ascent, b.descent].map(f32::to_bits).hash(&mut h);
         }
         r.edges.map(f32::to_bits).hash(&mut h);
+        r.spaces.hash(&mut h);
         match r.vertical_align {
             VerticalAlign::Raise(by) => by.to_bits().hash(&mut h),
             VerticalAlign::Top => 1u8.hash(&mut h),

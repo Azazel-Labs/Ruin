@@ -186,6 +186,7 @@ pub struct RunStyle {
     pub node: NodeId,
     pub font: FontId,
     pub synthetic_italic: bool,
+    pub spaces: sprig_text::SpaceHandling,
     pub letter_spacing: f32,
     /// Where the run sits up and down in its line: its elements' `vertical-align`, added up.
     pub align: RunAlign,

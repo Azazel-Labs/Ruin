@@ -604,7 +604,7 @@
     "background-repeat": "repeat, no-repeat, round, space and repeat-x/y, per axis and per layer. Space preserves whole copies with equal gaps; fewer than two copies uses background-position. Shared CPU/GPU tiling stays one draw per layer; affine gap filtering uses projected pixel footprints.",
     "display": "No contents, table or list-item layout. Inline, inline-block, inline-flex and inline-grid are accepted.",
     "position": "sticky is missing.",
-    "white-space": "pre-line collapses spaces/tabs and preserves newlines across inline runs. break-spaces still aliases pre-wrap. Tabs expand to eight spaces; conditional hanging and full preserved-space intrinsic sizing are not implemented.",
+    "white-space": "pre-line collapses spaces/tabs and preserves newlines across inline runs. pre preserves trailing-space widths; break-spaces wraps after preserved spaces and uses those widths for intrinsic sizing. Tabs still expand to eight spaces; tab stops, conditional pre-wrap hanging and full mixed-inline/bidi whitespace handling remain incomplete.",
     "word-break": "keep-all aliases normal.",
     "direction": "See the writing-direction difference below; no complete browser bidi/writing-mode implementation.",
     "transform": "2D only; 3D and perspective are planned.",
@@ -714,7 +714,7 @@
     },
     {
       "name": "Whitespace modes",
-      "note": "pre-line collapses spaces/tabs and preserves newlines across inline runs. break-spaces still aliases pre-wrap. Tabs expand to eight spaces; conditional hanging and full preserved-space intrinsic sizing are not implemented.",
+      "note": "pre-line collapses spaces/tabs and preserves newlines across inline runs. pre preserves trailing-space widths; break-spaces wraps after preserved spaces and uses those widths for intrinsic sizing. Tabs still expand to eight spaces; tab stops, conditional pre-wrap hanging and full mixed-inline/bidi whitespace handling remain incomplete.",
       "evidence": "crates/sprig-style/src/props/parse.rs"
     },
     {

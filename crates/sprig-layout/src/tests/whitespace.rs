@@ -24,7 +24,7 @@ fn pre_line_collapses_spaces_but_keeps_segment_breaks_across_inline_runs() {
 
 #[test]
 fn preserved_trailing_spaces_and_blank_runs_survive_collection() {
-    for css in ["pre", "pre-wrap"] {
+    for css in ["pre", "pre-wrap", "break-spaces"] {
         let p = page(
             "<div>a  <span>  </span><br> b  </div><div>   </div>",
             &format!("div {{ white-space:{css} }}"),
@@ -76,48 +76,79 @@ fn a_preserved_newline_trims_only_collapsible_spaces_in_preceding_inlines() {
 }
 
 #[test]
-fn pre_line_layout_with_worker_jobs_matches_serial_layout_after_text_edits() {
-    let html: String = (0..700)
-        .map(|i| format!("<div> {i} \t first \n second </div>"))
-        .collect();
-    let vp = fixed(700.0, 3000.0);
-    let (mut tree, atoms, styles) = styled(&html, "div{white-space:pre-line;width:60px}", vp);
-    let mut parallel = Layouter::default();
-    parallel.set_jobs(Pool::new(sprig_jobs::Scoped(4)));
-    let mut engine = TextEngine::new();
-    let mut last = parallel.layout(&tree, &atoms, &styles, &mut engine, vp, None);
-    let nodes: Vec<_> = tree
-        .descendants(tree.root())
-        .filter(|&n| tree.node(n).text().is_some())
-        .collect();
-    let (mut moved, mut texts) = (Vec::new(), Vec::new());
-    for value in [" plain \t words \n more ", "  \n \n ", "plain text", "new\rtext"] {
-        for &n in &nodes {
-            let NodeKind::Text(text) = &mut tree.get_mut(n).unwrap().kind else {
-                unreachable!()
-            };
-            text.set(value);
+fn whitespace_layout_with_worker_jobs_matches_serial_layout_after_text_edits() {
+    for css in ["pre-line", "pre", "break-spaces"] {
+        let html: String = (0..700)
+            .map(|i| format!("<div> {i} \t first \n second </div>"))
+            .collect();
+        let vp = fixed(700.0, 3000.0);
+        let (mut tree, atoms, styles) = styled(&html, &format!("div{{white-space:{css};width:60px}}"), vp);
+        let mut parallel = Layouter::default();
+        parallel.set_jobs(Pool::new(sprig_jobs::Scoped(4)));
+        let mut engine = TextEngine::new();
+        let mut last = parallel.layout(&tree, &atoms, &styles, &mut engine, vp, None);
+        let nodes: Vec<_> = tree
+            .descendants(tree.root())
+            .filter(|&n| tree.node(n).text().is_some())
+            .collect();
+        let (mut moved, mut texts) = (Vec::new(), Vec::new());
+        for value in [" plain \t words \n more ", "  \n \n ", "plain text", "new\rtext"] {
+            for &n in &nodes {
+                let NodeKind::Text(text) = &mut tree.get_mut(n).unwrap().kind else {
+                    unreachable!()
+                };
+                text.set(value);
+            }
+            if let Some(new) = parallel.update(
+                &tree,
+                &atoms,
+                &styles,
+                &mut engine,
+                vp,
+                &nodes,
+                &mut last,
+                &mut moved,
+                &mut texts,
+            ) {
+                parallel.recycle(std::mem::replace(&mut last, new));
+            }
+            let fresh = layout(&tree, &atoms, &styles, &mut TextEngine::new(), vp);
+            assert_same_layout(&last, &fresh, value);
+            for (a, b) in last.texts.iter().zip(&fresh.texts) {
+                assert_eq!(a.content.text, b.content.text);
+                assert_eq!(a.paragraph.glyphs, b.paragraph.glyphs);
+            }
+            moved.clear();
+            texts.clear();
         }
-        if let Some(new) = parallel.update(
-            &tree,
-            &atoms,
-            &styles,
-            &mut engine,
-            vp,
-            &nodes,
-            &mut last,
-            &mut moved,
-            &mut texts,
-        ) {
-            parallel.recycle(std::mem::replace(&mut last, new));
+    }
+}
+
+#[test]
+fn break_spaces_counts_blank_lines_and_min_content_spaces() {
+    for direction in ["ltr", "rtl"] {
+        let p = page(
+            "<div>        </div>",
+            &format!("div{{white-space:break-spaces;width:10px;direction:{direction}}}"),
+            fixed(400.0, 300.0),
+        );
+        let paragraph = &p.result.texts[0].paragraph;
+        assert!(paragraph.lines.len() > 1);
+        for line in &paragraph.lines {
+            let advance: f32 = paragraph.glyphs[line.glyphs.clone()].iter().map(|g| g.advance).sum();
+            assert!(line.width > 0.0);
+            assert!((line.width - advance).abs() < 0.001);
         }
-        let fresh = layout(&tree, &atoms, &styles, &mut TextEngine::new(), vp);
-        assert_same_layout(&last, &fresh, value);
-        for (a, b) in last.texts.iter().zip(&fresh.texts) {
-            assert_eq!(a.content.text, b.content.text);
-            assert_eq!(a.paragraph.glyphs, b.paragraph.glyphs);
-        }
-        moved.clear();
-        texts.clear();
+        let p = page(
+            "<div>a   b</div>",
+            &format!("div{{white-space:break-spaces;width:min-content;direction:{direction}}}"),
+            fixed(400.0, 300.0),
+        );
+        let paragraph = &p.result.texts[0].paragraph;
+        assert_eq!(
+            paragraph.lines[0].range,
+            0..2,
+            "the first space participates in min-content width"
+        );
     }
 }

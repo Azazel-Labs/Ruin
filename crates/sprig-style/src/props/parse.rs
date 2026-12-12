@@ -1172,7 +1172,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             out,
             Decl::WhiteSpace(kw!("normal" => WhiteSpace::Normal, "nowrap" => WhiteSpace::NoWrap,
             "pre" => WhiteSpace::Pre, "pre-wrap" => WhiteSpace::PreWrap, "pre-line" => WhiteSpace::PreLine,
-            "break-spaces" => WhiteSpace::PreWrap)),
+            "break-spaces" => WhiteSpace::BreakSpaces)),
         ),
         "overflow-wrap" | "word-wrap" => push(
             out,

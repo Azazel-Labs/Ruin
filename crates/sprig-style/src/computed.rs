@@ -374,6 +374,7 @@ pub enum WhiteSpace {
     Pre,
     PreWrap,
     PreLine,
+    BreakSpaces,
 }
 
 /// Where a word too wide for its line may break (CSS `overflow-wrap`): only between words (`Normal`), anywhere in it

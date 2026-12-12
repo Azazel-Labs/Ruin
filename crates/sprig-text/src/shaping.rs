@@ -434,6 +434,7 @@ impl TextEngine {
                 inline_box: r.inline_box.as_deref().copied(),
                 vertical_align: r.vertical_align,
                 edges: r.edges,
+                spaces: r.spaces,
             });
         }
         let fallback = self.instance(self.builtin, 400);
@@ -576,6 +577,25 @@ impl TextEngine {
         let entry = self.entry(key);
         if !entry.min_content.is_nan() {
             return entry.min_content;
+        }
+        // Preserved spaces count toward intrinsic width. Ask the same line breaker at zero width,
+        // without emergency word breaks: every legal segment overflows intact. This also handles
+        // mixed spans and RTL without replacing characters or losing preserved space advances.
+        if runs.iter().any(|r| r.spaces != SpaceHandling::Hang) {
+            let params = ParagraphParams {
+                width: Some(0.0),
+                wrap: true,
+                break_words: BreakWords::Never,
+                align: TextAlign::Left,
+                line_height,
+                base_rtl,
+            };
+            let mut p = std::mem::take(&mut self.scratch);
+            self.layout_uncached_into(text, runs, &params, &mut p);
+            let width = p.content_width;
+            self.scratch = p;
+            self.entry(key).min_content = width;
+            return width;
         }
         // One word: it's as wide as the whole text, already laid out.
         if !text.contains(WORD_BREAKS)

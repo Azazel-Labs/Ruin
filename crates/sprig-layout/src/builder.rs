@@ -475,7 +475,7 @@ impl Builder<'_> {
             content,
             wrap: matches!(
                 style.white_space,
-                WhiteSpace::Normal | WhiteSpace::PreWrap | WhiteSpace::PreLine
+                WhiteSpace::Normal | WhiteSpace::PreWrap | WhiteSpace::PreLine | WhiteSpace::BreakSpaces
             ),
             words: Words::of(style),
             // Lines are set left to right: a right-to-left line starts at the right.
@@ -658,6 +658,11 @@ impl Builder<'_> {
             node,
             font: choice.font,
             synthetic_italic: choice.synthetic_italic,
+            spaces: match style.white_space {
+                WhiteSpace::Pre => sprig_text::SpaceHandling::Preserve,
+                WhiteSpace::BreakSpaces => sprig_text::SpaceHandling::BreakSpaces,
+                _ => sprig_text::SpaceHandling::Hang,
+            },
             letter_spacing: style.letter_spacing,
             align: RunAlign::default(),
         };
@@ -797,7 +802,7 @@ impl InlineBuilder {
                     }
                 }
             }
-            WhiteSpace::Pre | WhiteSpace::PreWrap => {
+            WhiteSpace::Pre | WhiteSpace::PreWrap | WhiteSpace::BreakSpaces => {
                 for c in t.chars() {
                     // Raw HTML newlines are normalized by the parser. A CR introduced by an entity or
                     // document edit is a space in CSS, not a newline and not discarded.
@@ -910,6 +915,7 @@ impl InlineBuilder {
                     edges: if edges.is_empty() { [0.0; 2] } else { edged(&range) },
                     range,
                     font: s.font,
+                    spaces: s.spaces,
                     size,
                     style,
                     letter_spacing: s.letter_spacing,

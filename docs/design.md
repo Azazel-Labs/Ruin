@@ -13,6 +13,9 @@ updated. [Milestones](#milestones) separates implemented work from partial and p
 
 ## Goals
 
+- **One fast rendering core.** Compose markup, immediate widgets, Lottie, procedural shapes and engine 3D
+  content without a second UI stack. Capability growth must preserve the common path's cost; optional HDR and
+  emissive bloom must be pay-for-use. See [Unified content and rendering direction](#unified-content-and-rendering-direction).
 - **Low update cost.** Reuse unchanged style, layout, paint and render data; keep local edits local where the
   incremental paths allow it. Zero steady-state allocations and competitive frame times are targets to verify,
   not guarantees for every page. Input, scheduling, rendering and some animations still use CPU time.
@@ -30,12 +33,116 @@ updated. [Milestones](#milestones) separates implemented work from partial and p
   document and rendering core. There is no embedded scripting language today.
 - **Separate hosts and backends.** The headless core has no windowing or GPU requirement. Optional crates provide
   the window host, wgpu, C integration and CPU reference rendering.
+- **Usable without a GPU.** Native software rendering is a supported application path, not just a correctness
+  reference. Ordinary controls, text/editing, scrolling and other desktop UI tasks must remain practical without
+  a hardware GPU or functioning GPU API. Compare completed work with egui/ImGui-class workloads, and validate
+  desktop scenarios expected of WPF/wxWidgets; preparation-only wins do not establish fallback performance.
 
 ## Non-goals
 
 - Web compatibility. No JavaScript DOM API, no quirks, no `display: table`, no arbitrary selectors. Sprig follows
   the standards where it implements them, with browser fixtures checking layout and documented exceptions; it is not a browser.
 - An editor. Agents and text editors write the source; Sprig renders it and reports what it couldn't use.
+
+## Unified content and rendering direction
+
+**Product goal, agreed December 2026.** Sprig should provide the UI system an application or game needs:
+HTML/CSS authoring, immediate mode, retained widgets, Lottie animation, procedural vector shapes and embedded
+engine content such as a 3D minimap. They must compose together without requiring a second UI framework.
+This is a direction and acceptance contract, not a claim that all these capabilities are complete today.
+
+**Performance is a design constraint, not a later optimization.** Expand capability around a fast core;
+do not make ordinary UI pay for every supported feature. Make deliberate scope cuts where needed, and isolate
+expensive capabilities behind explicit opt-in paths. An enabled feature may require real work; neither a 3D
+scene nor bloom is promised to cost the same as a flat rectangle. If a feature cannot meet its intended budget
+without burdening the common path, narrow or defer it instead of silently reducing correctness or quality.
+
+### One core, specialized work
+
+All front ends should share node identity, styling, layout, input/focus, inspection and retained invalidation.
+Visual content converges on the same ordered rendering system: shared resource ownership, clipping, transforms,
+layers, effects and composition. One pipeline means one coordinated rendering architecture, not one universal
+shader, one draw call, or a ban on intermediate targets. Use specialized draws/passes where the content requires
+them; retain unchanged geometry and upload only changes.
+
+Lottie and shapers-style procedural geometry should emit native Sprig drawing/effect records, using the same
+AA and composition rules as other UI. Complete useful Lottie gaps against representative authored assets and
+reference output, with explicit unsupported-feature diagnostics. Do not create a separate renderer per format.
+Host-rendered 3D retains the engine's camera, materials, lighting and depth ownership; Sprig owns its placement
+and composition in the UI. Direct drawing into the current target is preferred where the target, clipping and
+ordering permit it. Depth attachments, rounded clipping, isolation and effects may require extra passes or
+surfaces. Avoid an obligatory render-to-texture/blit for every embedded view, without removing necessary
+composition boundaries. A 3D minimap does not depend on completing CSS 3D transforms.
+
+**Speedline is optional research, not the foundation.** Sprig currently uses none of its code, including its
+reader/parser. Its runtime code has not been established as production-ready by this integration. Evaluate
+individual algorithms or components on correctness, representative workloads and fit; no commitment to its
+renderer, scene runtime, dependency or `.pvs` format follows from its existence. The earlier M5 proposal for
+Speedline scene playback is superseded by this shared-content goal. The currently recognized `scene` element
+remains unimplemented; changing that diagnostic/API is separate implementation work. Reuse from Speedline,
+shapers or other projects must reduce maintenance and satisfy Sprig's contracts, not introduce a parallel stack.
+
+### Optional HDR and emissive bloom
+
+The existing default is premultiplied sRGB rendering, with 8-bit color/target assumptions in several paths.
+Keep SDR a first-class fast path. **Linear HDR composition, HDR presentation and an emissive light buffer are
+planned, not implemented by this document.** Merely selecting a floating-point output texture is insufficient.
+
+- Define an explicit working/output color contract: primaries, transfer functions, reference white, exposure,
+  alpha and texture metadata. Ordinary CSS colors remain authored as sRGB. The HDR path converts inputs at
+  defined boundaries and preserves linear radiance above `1.0` through its intermediate passes; alpha and
+  coverage remain bounded. Audit packed colors, atlases, gradients, filters, masks, effects, host callbacks,
+  readback and C/backend records. Preserve CSS filter color-space semantics through explicit conversions
+  rather than silently reinterpreting all filters as linear operations.
+- Add optional floating-point targets and records where needed; `RGBA16F` is a candidate, not a final ABI
+  commitment. Do not widen every SDR instance or allocate HDR attachments for ordinary pages. Backends must
+  negotiate format/blending/output capabilities and report unsupported requests.
+- Give eligible UI, vectors, Lottie and host content an explicit emissive contribution, independently
+  controllable from ordinary color/opacity. Accumulate it in a floating-point light buffer that preserves
+  values above `1.0`; generate bloom from that emission and combine in linear space before output conversion.
+  Specify alpha/coverage weighting, occlusion, masks, group opacity, effect ordering and bloom extent before
+  implementation, so hidden or clipped content cannot leak light unintentionally. This is an emission/bloom
+  buffer, not a promise that Sprig will light the engine's 3D scene.
+- Let the engine own exposure, bloom and tone mapping when Sprig contributes to its HDR composition. Provide
+  an explicit choice of host-owned or Sprig-owned bloom; never apply it twice. Standalone Sprig needs its own
+  output conversion/tone mapping. Support HDR working content with tone-mapped SDR output as well as negotiated
+  HDR display output; these are separate capabilities.
+- Expose the same capabilities through Rust, C and engine backends, independent of authoring front end.
+  Select public syntax/APIs only after the color/composition contract is settled. Sprig-specific emission
+  controls must be documented as additions, not presented as standard CSS or standard Lottie behavior.
+
+### Pay only for enabled capabilities
+
+Disabled features must introduce no extra render passes, transient targets, steady-state allocations, uploads
+or per-item work into an otherwise identical scene. Avoid enlarging the common records or adding universal
+shader branches just to carry optional state. Put feature-specific payloads in separate records/resources and
+select specialized pipelines when required. Build-time features should remove optional subsystems and their
+dependencies for shipping; runtime opt-in must also leave inactive scenes on the baseline path. These are
+acceptance requirements to verify, not assertions that the current implementation already meets every one.
+
+Keep work and memory bounded when enabled: reuse targets and geometry, make effect reach/resolution and
+resource budgets explicit, and report unsupported or exhausted configurations. Any quality reduction must be
+an explicit host policy, not a silent fallback. Do not impose arbitrary feature-count limits as a substitute
+for fixing ownership, invalidation or batching. Preserve transparent order and host/effect boundaries even
+when bindless access can reduce submission overhead; see [Bindless Advantage](#bindless-advantage).
+
+### Delivery and evidence
+
+This sequence refines the roadmap; it does not close existing standards, controls or inspector gaps.
+
+| Step | Deliverable | Acceptance evidence |
+|---|---|---|
+| 1. Baseline and contracts | Document common record/pass costs, optional feature boundaries, color/alpha ownership and backend capabilities before changing formats. | Existing SDR scenes with features compiled out and compiled in but disabled have equivalent work counters and output; CI checks CPU/GPU cost and binary-size impact. |
+| 2. Mixed content | Close prioritized Lottie/vector gaps and complete shared host-content sizing/input/lifetime contracts. Add a real 3D minimap sample alongside markup, immediate widgets and animated vectors. | Representative authored assets, transformed/clipped/filtered composition, input mapping and retained-versus-fresh output; unchanged content stays retained. |
+| 3. HDR composition | Add opt-in linear floating-point resources, color conversions and host integration across the core and public APIs. | Float readbacks preserve values above one, alpha/coverage and filter behavior have numeric reference tests, SDR output remains correct, and capability failures are explicit. |
+| 4. Emission and bloom | Add optional emission accumulation, bounded bloom passes and host/standalone output ownership. | Test occlusion, clipping, opacity, exposure, bloom extent and host handoff; verify no double tone mapping/bloom and zero emission resources/passes when disabled. |
+| 5. Integrated acceptance | Exercise the combined scene on the portable backend and Lumina, including inspector use and shipping builds without it. | Fresh/incremental parity, resource lifetime/validation checks, offscreen HDR and actual HDR presentation tests, and representative CI CPU/GPU measurements with all optional features off and on. |
+
+Performance evidence must separate CPU update/submission, GPU duration, allocations, draw/pass counts, upload
+bytes and transient/retained GPU memory. Set workload-specific regression budgets from measured baselines;
+fewer bindings alone is not proof of a faster frame. Timing/profiling belongs on CI, not developer machines.
+For HDR, an 8-bit screenshot cannot establish preservation of radiance: test floating-point intermediates and
+final display conversion separately. Disabled-path regressions fail the feature's acceptance gate.
 
 ## Pipeline
 
@@ -376,7 +483,7 @@ priority over advertising new syntax. This source review is not a complete seman
 | Shaping and glyphs | Glyphux | HarfRust shaping, bidi and line breaking through `glyphux-gpu`; MSDF glyphs from its atlas on the GPU. Sprig adds what UI text needs on top: caret, selection, ellipsis, a shaping cache, atlas pinning, and a small-size path for crisp body text. Fonts are the built-in Inter and what the host adds; with system fonts on, also the installed fonts, found by a scan of the platform's font directories that reads only each file's name, OS/2 and fvar tables, once per process, and loaded when a page first names them. A paragraph with a glyph its fonts lack is laid again with the platform's fallback fonts. |
 | Analytic antialiasing | rtvr (shapers) | The trapezoid-CDF coverage math, the Jacobian clamp and the rounded-rect, border and dash evaluators move into a UI-specific paint layer with compact instances, y-down coordinates, retained per-node instance ranges and a clip stack that intersects. rtvr itself is too heavy (256-byte instances, full re-record each frame) to use as-is. |
 | CPU reference renderer | rtvr, Speedline (the method, no code) | A CPU rasterizer for the display list; GPU output is image-compared against it, and agents get deterministic PNGs from it. |
-| Animated vector content | Speedline (planned, M5; not a dependency yet) | A `<scene src="card.pvs">` element, parsed today but reported as planned: Speedline would run the scene's timelines, state graphs and bindings, and its prepared frames are drawn into the element's box. |
+| Animated vector content | Sprig's Lottie implementation and vector/effect primitives; external code evaluated individually | Lottie emits native drawing commands. The earlier Speedline integration proposal is superseded by [Unified content and rendering direction](#unified-content-and-rendering-direction); Speedline is not a dependency, and `scene` remains unimplemented. |
 
 ## The subset
 
@@ -504,7 +611,7 @@ has only the accepted value subset shown by `sprig spec`.
 | Flex | `flex`, `flex-direction`, `flex-wrap` (with `balance`, which shares items out so the longest line is as short as it can be), `flex-line-count`, `flex-flow`, `flex-grow`, `flex-shrink`, `flex-basis` (with `content`), `justify-content`, `align-items`, `align-self` (`self-start` and `self-end` follow the item's own `direction`), `align-content`, each with `safe` or `unsafe` before a positional keyword |
 | Grid | `grid-template-columns`, `grid-template-rows` (with `[line names]`), `grid-template-areas`, `grid-template`, `grid-auto-columns`, `grid-auto-rows`, `grid-area`, `grid-column`, `grid-row` (by number, name or span), `grid-auto-flow` |
 | Paint | `background` / `background-image` (any number of layers) / `background-color`, `background-size` (lengths, `auto`, `cover`, `contain`), `background-position` (one to four values, including edge offsets), `background-repeat` (`repeat`, `no-repeat`, `round`, `space`, `repeat-x`, `repeat-y`), `linear-gradient()`, `radial-gradient()`, `repeating-linear-gradient()`, `repeating-radial-gradient()`, `conic-gradient()` (`from`, `at`, stops at angles or percentages), `repeating-conic-gradient()`, `url()` images (loaded as an `img`'s `src` is; `image-rendering` applies), `border`, `border-width`/`-color`/`-style` (`solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`) per side, `border-radius` per corner, `box-shadow` (outer and inset), `outline`, `outline-width`/`-style`/`-color`/`-offset`, `opacity`, `isolation` (`auto`, `isolate`; see Opacity), `filter` (`blur()`, `brightness()`, `contrast()`, `drop-shadow()`, `grayscale()`, `hue-rotate()`, `invert()`, `opacity()`, `saturate()`, `sepia()`; see Filters), `color`, `clip-path` (`url()`, `inset()`, `circle()`, `ellipse()`, `polygon()`, `path()`) |
-| Text | `font` (style, weight, size, line height and family), `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `text-align` (with `-webkit-left`, `-webkit-right`, `-webkit-center`), `direction` (`ltr`, `rtl`, and the `dir` attribute; sets the containing block's paragraph base as well as box order and start/end alignment), `letter-spacing`, `white-space` (`normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line`; `break-spaces` still aliases `pre-wrap`), `overflow-wrap` (and `word-wrap`: `normal`, `break-word`, `anywhere`), `word-break` (`normal`, `break-all`, `break-word`; `keep-all` reads as `normal`), `text-overflow: ellipsis`, `text-transform` (`none`, `uppercase`, `lowercase`, `capitalize`), `-webkit-text-fill-color`, `-webkit-text-stroke` (`-width`, `-color`), `vertical-align`, `text-decoration` (`-line`, `-color`, `-style`: `solid`, `double`, `dotted`, `dashed`, `wavy`), `text-shadow` |
+| Text | `font` (style, weight, size, line height and family), `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `text-align` (with `-webkit-left`, `-webkit-right`, `-webkit-center`), `direction` (`ltr`, `rtl`, and the `dir` attribute; sets the containing block's paragraph base as well as box order and start/end alignment), `letter-spacing`, `white-space` (`normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line`, `break-spaces`), `overflow-wrap` (and `word-wrap`: `normal`, `break-word`, `anywhere`), `word-break` (`normal`, `break-all`, `break-word`; `keep-all` reads as `normal`), `text-overflow: ellipsis`, `text-transform` (`none`, `uppercase`, `lowercase`, `capitalize`), `-webkit-text-fill-color`, `-webkit-text-stroke` (`-width`, `-color`), `vertical-align`, `text-decoration` (`-line`, `-color`, `-style`: `solid`, `double`, `dotted`, `dashed`, `wavy`), `text-shadow` |
 | Motion | `transform` (2D: `translate`, `scale`, `rotate`, `skew`, `matrix`, with their X and Y forms), `transform-origin`, `transition` (`-property`, `-duration`, `-delay`, `-timing-function`, `-behavior`) on `color`, `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color`, `opacity`, `transform`, `box-shadow`, `border-radius`, `filter` and `text-shadow`; gradient stops remain planned (see Animation) |
 | Art and effects | `border-image` nine-slice, `image-tint`, `image-rendering`, `mask-image`, `mask-type`, `backdrop-filter`, SVG fill/stroke properties, and the Sprig `effect` registry with typed inputs |
 | Generated content and navigation | `content` on `::before`/`::after` (strings, `attr()`, the four quotation tokens, `counter()` and `counters()`), `counter-reset`, `counter-increment`, `counter-set`, inherited `quotes` (`auto`, `none`, string pairs), `nav-up`, `nav-right`, `nav-down`, `nav-left` (local directional focus routes) |
@@ -1169,11 +1276,29 @@ the curve's control points.
 
 ## Benchmarks
 
+**Software fallback completion gate.** The native CPU renderer must become a practical window-host path as
+well as an offscreen renderer. Add explicit software selection and fallback on adapter/device failure, with
+native pixel presentation that does not require wgpu initialization. Keep input, focus, editing/IME, clipboard,
+scrolling and the optional inspector on the same document path. Retain raster caches and damage across frames;
+settled event-driven windows should sleep. Test resize, DPI changes, occlusion/repaint, adapter failure and
+shipping builds without GPU dependencies. Measure pixel generation and presentation/copy cost separately.
+Host GPU-only content needs a declared CPU provider or an explicit unsupported-content diagnostic, not a blank
+success. This is unfinished host work; the benchmark's native CPU mode proves only offscreen drawing.
+
 The separate [bench workspace](../bench/) compares Sprig markup and immediate mode with Dear ImGui and egui.
 [The CI workflow](../.github/workflows/bench.yml) runs scenes on Ubuntu with lavapipe and publishes CPU frame
 measurements, upload/allocation counters, a memory table and a JSON artifact. It does not currently collect GPU
 timestamp durations or enforce a historical timing-regression threshold. The startup budget is reported, not
 a timing-based CI failure gate. The [scene definitions](../bench/src/scenes.rs) are the current workload list.
+
+The completed-render comparison in the development worktree adds native Sprig CPU rendering and actual
+Sprig/egui GPU rendering, with software-adapter and hardware runs labeled separately. Its initial workload set
+is settled idle, forced redraw, hover, changing labels, virtualized scrolling and resize, at fixed viewports
+and matched font/scale. See [the benchmark contract](../bench/README.md#completed-rendering-and-the-software-fallback)
+for measurement boundaries, image validation and the unimplemented editing/IME, selection, menus, trees,
+images, charts and startup scenarios. This harness does not yet establish a software performance result or
+equivalence to WPF/wxWidgets. A native CPU-only run must not initialize a GPU device; GPU-driver emulation is a
+separate comparison, not a prerequisite for Sprig's fallback. Presentation cost also needs host-level testing.
 
 Run timing and profiling on CI runners, never a developer machine. Local functional tests, image parity and
 allocation-only `--smoke` checks are allowed. General superiority to another UI library is not established by the
@@ -1336,8 +1461,15 @@ in [Status](#status).
 | M2 | Partial | Input, hit testing, multi-user focus/navigation and readable event logs work. Embedded scripting and a general remote mutation protocol are not implemented. |
 | M3 | Partial | CPU-culled scrolling, transitions, keyframes, animation events, text entry and IME work. Compute culling and a DOM-style transition-event API are not implemented. Remaining animation syntax may still report M3. |
 | M4 | Partial | C API, native window host, browser renderer and engine samples exist. Production mobile/console hosts and complete engine adapters remain; sharing an engine's GPU requires its backend integration. |
-| M5 | Planned | Speedline `<scene>` playback. The element is recognized but not executed. |
+| M5 | Superseded proposal | The original Speedline `<scene>` integration is no longer the target. Follow [Unified content and rendering direction](#unified-content-and-rendering-direction) and its delivery gates; useful animated/vector content belongs in the shared core. The element is still recognized but not executed. |
 | M6 | Partial | Floats, inline boxes/spacing, vertical alignment, generated text, filters and backdrop filters work within the limits below. 3D transforms remain G19. An optional vello path was proposed, but is not implemented or a current dependency. |
+
+### Unified content, HDR and emission roadmap
+
+The [delivery sequence](#delivery-and-evidence) defines the new cross-cutting work: mixed native content,
+optional HDR composition, an emissive light buffer and bloom, with disabled-path performance gates. Existing
+Lottie/vector/host drawing is a starting point, not completion of that plan. HDR and emission remain planned.
+This work joins G21's engine integration and the front-end work below; Speedline adoption is not a prerequisite.
 
 ### One core, equal front ends
 
@@ -1504,10 +1636,13 @@ differences, not a claim of complete browser compatibility. The
 - **Whitespace and direction:** `pre-line` collapses spaces/tabs and preserves newlines, across inline runs.
   HTML source CR/CRLF normalizes to LF before entity decoding; a CR from `&#13;` or a text edit acts as a space.
   Preserved trailing spaces survive inline collection, including whitespace-only `pre` runs. Changing
-  `white-space` rebuilds leaf topology when formerly collapsed text becomes visible. `break-spaces` still
-  aliases `pre-wrap`; tab stops, conditional hanging and full preserved-space intrinsic sizing require work
-  in the paragraph layer. Tabs currently expand to eight spaces, and Glyphux still hangs trailing whitespace
-  regardless of mode. `word-break: keep-all` aliases `normal`. CSS direction sets the paragraph base and box/start-end alignment; Glyphux supplies Unicode bidi reordering.
+  `white-space` rebuilds leaf topology when formerly collapsed text becomes visible. `pre` now includes
+  preserved trailing spaces in line widths. `break-spaces` preserves their widths and adds breaks after each
+  space or other space separator; min-content sizing uses those same opportunities, including for RTL text.
+  Glyphux's per-span policy is carried through text caches and worker layout. Tabs still expand to eight
+  spaces, so tab stops and breaks around actual tab characters remain incomplete. `pre-wrap` still hangs
+  trailing whitespace unconditionally; forced-break conditional hanging remains work. Mixed inline wrapping
+  suppression and full bidi whitespace trimming also need work. `word-break: keep-all` aliases `normal`. CSS direction sets the paragraph base and box/start-end alignment; Glyphux supplies Unicode bidi reordering.
   `unicode-bidi`, `dir="auto"`, direction-aware ellipsis/editing and vertical writing remain incomplete.
   Font-relative and viewport/container unit approximations are documented in [Properties](#properties).
 - **Editing:** multiline wrapping, long-word breaking, selection, IME, password, checkbox/radio/range and select
@@ -1535,6 +1670,10 @@ differences, not a claim of complete browser compatibility. The
 
 ### Rendering, vectors and animation
 
+- **HDR and emission:** the default renderer follows premultiplied sRGB conventions and contains 8-bit
+  assumptions. End-to-end linear HDR composition, explicit emission above one, bloom and HDR display output
+  are planned in [Optional HDR and emissive bloom](#optional-hdr-and-emissive-bloom); accepting a target format
+  or an engine HDR window does not establish support. The SDR fast path must not pay for disabled features.
 - **Opacity:** default fades multiply each draw's alpha. Overlapping children therefore differ from CSS group
   opacity; `isolation: isolate` requests grouped composition. Exhausting the layer budget falls back to plain
   fades, which changes overlap behavior. The default budget is 32 million texels, not unlimited layer storage.
@@ -1583,6 +1722,11 @@ differences, not a claim of complete browser compatibility. The
 
 ### Host and tooling boundaries
 
+- **Native software presentation:** `sprig-paint::cpu::Renderer` can draw without a graphics device, but the
+  standalone `sprig-host` window path currently opens a wgpu surface/adapter/device and fails if that fails.
+  A software graphics driver can sometimes satisfy that request; native CPU window presentation is not wired
+  in. The [software fallback completion gate](#benchmarks) remains open. CPU offscreen benchmark results must
+  not be reported as proof that the standalone viewer works without a graphics API.
 - **Reload** transfers selected state to a new document; it does not patch an existing DOM or preserve arbitrary
   host/script objects. The host re-registers effects and restores any extra application state.
 - **Threading** is exclusive document ownership with optional worker jobs and separate render consumption.

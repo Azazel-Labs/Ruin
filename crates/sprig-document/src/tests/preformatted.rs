@@ -44,11 +44,11 @@ fn preformatted_blocks_match_explicit_css_and_preserve_programmatic_newlines() {
 fn whitespace_changes_and_edits_match_fresh_frames() {
     let mut doc = Document::from_html(
         "whitespace.html",
-        "<style>body{margin:0} #p{width:50px} #p.preline{white-space:pre-line} #p.pre{white-space:pre} #p.prewrap{white-space:pre-wrap}</style><div id='p'>  one \t two \n  three  </div>",
+        "<style>body{margin:0} #p{width:50px} #p.preline{white-space:pre-line} #p.pre{white-space:pre} #p.prewrap{white-space:pre-wrap} #p.breakspaces{white-space:break-spaces}</style><div id='p'>  one \t two \n  three  </div>",
     );
     let p = doc.element_by_id("p").unwrap();
     let text = doc.tree().children(p).next().unwrap();
-    for class in ["preline", "pre", "prewrap", "", "preline"] {
+    for class in ["preline", "pre", "prewrap", "breakspaces", "", "preline"] {
         step(&mut doc, |d| {
             d.set_attr(p, "class", Some(class));
         });
