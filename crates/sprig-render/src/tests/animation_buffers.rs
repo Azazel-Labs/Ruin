@@ -1,6 +1,51 @@
 use super::*;
 
 #[test]
+fn linear_point_growth_and_shrink_replay_like_fresh_records() {
+    use sprig_style::transition::{Easing, LinearEasing};
+    let mut doc = Document::from_html(
+        "linear-growth",
+        "<style>div{width:30px;height:20px;background:red;animation:a 1s linear both}@keyframes a{to{background-color:blue}}</style><div></div>",
+    );
+    doc.update(Viewport {
+        width: 80.0,
+        height: 60.0,
+        auto_height: false,
+    });
+    let mut list = doc.current().unwrap().display_list.clone();
+    let mut core = RenderCore::new(8192);
+    let mut replay = Replay::default();
+    core.prepare(&list, doc.engine_mut());
+    replay.apply(&mut core, "initial");
+    let initial_capacity = core.capacity(Buffer::Colds);
+    for count in [1025, 33, 1] {
+        let points: Vec<_> = (0..count)
+            .map(|i| (i as f32 % 3.0, Some(i as f32 / count as f32)))
+            .collect();
+        let ease = Easing::Linear(LinearEasing::new(&points).unwrap());
+        for track in &mut list.tracks {
+            let animation = Arc::make_mut(track.animation.as_mut().unwrap());
+            for stop in Arc::make_mut(&mut animation.stops) {
+                stop.easing = ease.clone();
+            }
+        }
+        core.patch(&list, &[], doc.engine_mut());
+        replay.apply(&mut core, "changed point count");
+        assert_eq!(tracks::track_bytes(&list), size_of_val(core.track_records.as_slice()));
+        let mut fresh = RenderCore::new(8192);
+        fresh.prepare(&list, doc.engine_mut());
+        assert_eq!(
+            bytemuck::cast_slice::<_, u8>(&core.track_records),
+            bytemuck::cast_slice::<_, u8>(&fresh.track_records)
+        );
+        core.set_time(0.37);
+        assert_eq!(core.uploaded(), 4);
+        replay.apply(&mut core, "clock");
+    }
+    assert!(core.capacity(Buffer::Colds) > initial_capacity);
+}
+
+#[test]
 fn more_keyframes_grow_the_track_buffer_before_uploading() {
     let mut doc = Document::from_html(
         "tracks.html",

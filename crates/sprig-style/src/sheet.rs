@@ -464,7 +464,7 @@ fn parse_keyframes(
                 continue;
             }
             match &d.decl {
-                Decl::AnimationTimingFunction(e) => easing = e.first().copied(),
+                Decl::AnimationTimingFunction(e) => easing = e.first().cloned(),
                 decl if crate::transition::Animatable::of_decl(decl).is_some() => kept.push(d),
                 _ => {
                     let written = &text[(d.span.start - base) as usize..(d.span.end - base) as usize];
@@ -486,7 +486,7 @@ fn parse_keyframes(
             frames.push(Keyframe {
                 offset,
                 declarations: declarations.clone(),
-                easing,
+                easing: easing.clone(),
             });
         }
     }

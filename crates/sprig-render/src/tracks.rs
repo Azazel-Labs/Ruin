@@ -18,7 +18,20 @@ pub(crate) fn track_bytes(list: &DisplayList) -> usize {
         .map(|a| a.stops.len())
         .sum();
     let bindings = if has_bindings(list) { list.animated.len() } else { 0 };
-    (1 + list.tracks.len() + bindings + stops) * size_of::<TrackRecord>()
+    let points: usize = list
+        .tracks
+        .iter()
+        .map(|t| {
+            let count = |e: &Easing| match e {
+                Easing::Linear(c) => c.points().len().div_ceil(16),
+                _ => 0,
+            };
+            t.animation
+                .as_ref()
+                .map_or_else(|| count(&t.easing), |a| a.stops.iter().map(|s| count(&s.easing)).sum())
+        })
+        .sum();
+    (1 + list.tracks.len() + bindings + stops + points) * size_of::<TrackRecord>()
 }
 
 impl RenderCore {

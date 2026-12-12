@@ -110,12 +110,14 @@ pub(crate) struct Cold {
 }
 
 /// A running transition, as the shader evaluates it (`Track` in `paint.wgsl`): `head` is the easing's kind (0 a
-/// curve, 1 steps) with its step position in the next byte, the step count, and the start and duration (f32
+/// curve, 1 steps, 2 linear points) with its step position in the next byte, the step count, and the start and duration (f32
 /// bits, seconds from [`RenderCore::track_base`]); `ease` the curve; `from` and `to` its ends, four packed colors
 /// (a border's sides, or one color in the first) or an opacity's f32 bits. Record 0 holds the time, in `head[2]`.
 /// They follow the cold records in their buffer. A track occupies two cold-record slots: the first holds the
 /// common payload, the second extra components for values such as shadows (WebGPU guarantees only four storage
-/// buffers to a shader).
+/// buffers to a shader). For linear easing, head[1] counts points and ease[0] holds their first
+/// track-record index as u32 bits. Point records pack sixteen [input, output] f32 pairs each,
+/// zero-padded, and are addressed only through those references.
 ///
 /// A keyframe animation's has [`ANIMATION`] in `head[0]`; its `head[1]` holds its stop count, its direction
 /// (`<< 8`), fill (`<< 10`) and whether it's paused (`1 << 12`), and `ease` its iteration count, the seconds it's
@@ -183,9 +185,21 @@ fn value_flags(v: &AnimatedValue) -> u32 {
 }
 
 /// An easing as a record holds it: its kind and step position, its step count, and its curve.
-pub(crate) fn track_easing(e: Easing) -> (u32, u32, [f32; 4]) {
+pub(crate) fn track_easing(e: &Easing, first: u32, extra: &mut Vec<TrackRecord>) -> (u32, u32, [f32; 4]) {
     match e {
-        Easing::CubicBezier(p) => (0, 0, p),
+        Easing::CubicBezier(p) => (0, 0, *p),
+        Easing::Linear(curve) => {
+            let start = extra.len();
+            let points = curve.points();
+            extra.resize(start + points.len().div_ceil(16), TrackRecord::default());
+            let floats: &mut [f32] = bytemuck::cast_slice_mut(&mut extra[start..]);
+            floats[..points.len() * 2].copy_from_slice(bytemuck::cast_slice(points));
+            (
+                2,
+                points.len() as u32,
+                [f32::from_bits(first + start as u32), 0.0, 0.0, 0.0],
+            )
+        }
         Easing::Steps(n, position) => {
             let position = match position {
                 StepPosition::Start => 0,
@@ -193,7 +207,7 @@ pub(crate) fn track_easing(e: Easing) -> (u32, u32, [f32; 4]) {
                 StepPosition::None => 2,
                 StepPosition::Both => 3,
             };
-            (1 | position << 8, n, [0.0; 4])
+            (1 | position << 8, *n, [0.0; 4])
         }
     }
 }
@@ -209,12 +223,12 @@ impl TrackRecord {
                 track_extra(v)
             }
         };
-        let (kind, steps, ease) = track_easing(t.easing);
-        let kind = kind | value_flags(&t.from);
+        let kind = value_flags(&t.from);
         let start = ((t.start - base) as f32).to_bits();
         let Some(a) = &t.animation else {
+            let (easing, steps, ease) = track_easing(&t.easing, first, stops);
             return TrackRecord {
-                head: [kind, steps, start, t.duration.to_bits()],
+                head: [kind | easing, steps, start, t.duration.to_bits()],
                 ease,
                 from: track_value(&t.from),
                 to: track_value(&t.to),
@@ -224,18 +238,20 @@ impl TrackRecord {
             };
         };
         let at = first + stops.len() as u32;
-        stops.extend(a.stops.iter().map(|s| {
-            let (kind, steps, ease) = track_easing(s.easing);
+        let stop_start = stops.len();
+        stops.resize(stop_start + a.stops.len(), TrackRecord::default());
+        for (i, s) in a.stops.iter().enumerate() {
+            let (kind, steps, ease) = track_easing(&s.easing, first, stops);
             let value = s.value.scaled(t.scale);
-            TrackRecord {
+            stops[stop_start + i] = TrackRecord {
                 head: [kind | value_flags(&value), steps, s.offset.to_bits(), 0],
                 ease,
                 from: track_value(&value),
                 to: [0; 4],
                 extra_from: track_extra(&value),
                 ..TrackRecord::default()
-            }
-        }));
+            };
+        }
         let flags = a.stops.len() as u32
             | (a.direction as u32) << 8
             | (a.fill as u32) << 10

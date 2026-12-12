@@ -588,12 +588,16 @@ typedef struct SprigCold {
 // on: 128 bytes, two cold records. Track `k` starts at byte `tracks * SPRIG_COLD_STRIDE + k * SPRIG_TRACK_STRIDE`.
 // Record 0 holds the time in `head[2]` (f32 bits, seconds from the core's base); `sprig_core_set_time` writes only that.
 typedef struct SprigTrack {
-    // A transition's easing kind (0 a curve, 1 steps) with its step position `<< 8`, its step count, and its start
+    // A transition's easing kind (0 a curve, 1 steps, 2 linear points) with its step position `<< 8`,
+    // its step/point count, and its start
     // and duration (f32 bits, seconds). A keyframe animation's has `SPRIG_TRACK_ANIMATION` in `head[0]`, and
     // in `head[1]` its stop count, direction `<< 8`, fill `<< 10` and whether it's paused (`1 << 12`).
     uint32_t head[4];
     // A transition's cubic Bézier curve: x1, y1, x2, y2. A keyframe animation's iteration count (-1 forever), the
     // seconds it's held at while paused, and its first stop's record (u32 bits).
+    // For linear easing, `ease[0]` contains the first point record index as u32 bits. Each such 128-byte
+    // record packs sixteen consecutive [input, output] f32 pairs, zero-padded at the end. These data
+    // records occupy track-buffer slots but are not track headers; only follow explicit indices.
     float ease[4];
     // Where it starts: four colors (a border's sides; one color in `from[0]`) or an opacity's f32 bits in
     // `from[0]`. A keyframe stop's value.

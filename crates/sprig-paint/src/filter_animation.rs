@@ -1,7 +1,7 @@
 //! Fixed-order filter segments for retained animated passes. Color functions interpolate before folding.
 
 use super::*;
-use sprig_style::transition::{AnimatedValue, Easing, filter::FilterValue};
+use sprig_style::transition::{AnimatedValue, filter::FilterValue};
 use sprig_style::values::FilterFn;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -138,11 +138,10 @@ pub fn filter_envelope(track: &Track) -> Vec<FilterSegment> {
     }
     let mut overshoot = 0.0f32;
     for easing in
-        std::iter::once(track.easing).chain(track.animation.iter().flat_map(|a| a.stops.iter().map(|s| s.easing)))
+        std::iter::once(&track.easing).chain(track.animation.iter().flat_map(|a| a.stops.iter().map(|s| &s.easing)))
     {
-        if let Easing::CubicBezier([_, a, _, b]) = easing {
-            overshoot = overshoot.max(-a).max(-b).max(a - 1.0).max(b - 1.0);
-        }
+        let [lo, hi] = easing.bounds();
+        overshoot = overshoot.max(-lo).max(hi - 1.0);
     }
     let factor = 1.0 + 2.0 * overshoot;
     for segment in &mut out {

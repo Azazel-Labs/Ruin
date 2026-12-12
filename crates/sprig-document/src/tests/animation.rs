@@ -1,5 +1,37 @@
 use super::*;
 
+#[test]
+fn linear_transition_uses_its_curve_only_during_the_active_interval() {
+    let mut doc = Document::from_html(
+        "linear-transition",
+        "<style>body{margin:0;background:white}div{width:30px;height:20px;background:#28c;opacity:0;transition:opacity 1s linear(.4,.4) .5s}.on{opacity:1}</style><div id='a'></div>",
+    );
+    let vp = Viewport {
+        width: 40.0,
+        height: 30.0,
+        auto_height: false,
+    };
+    doc.update(vp);
+    let node = doc.element_by_id("a").unwrap();
+    doc.set_attr(node, "class", Some("on"));
+    doc.update(vp);
+    for (time, opacity) in [(0.25, 0.0), (0.5, 0.4), (1.25, 0.4), (1.5, 1.0), (2.0, 1.0)] {
+        doc.set_time(time);
+        doc.update(vp);
+        let frame = doc.current().unwrap().clone();
+        let actual = doc.render_on_white(&frame, 1.0);
+        let mut fresh = Document::from_html(
+            "still",
+            &format!(
+                "<style>body{{margin:0;background:white}}div{{width:30px;height:20px;background:#28c;opacity:{opacity}}}</style><div></div>"
+            ),
+        );
+        let frame = fresh.frame(vp);
+        assert_eq!(actual, fresh.render_on_white(&frame, 1.0), "time {time}");
+    }
+    assert!(!doc.is_animating());
+}
+
 /// A keyframe animation's moves are drawn at the scale the page is, as a still transform's are.
 #[test]
 fn keyframe_moves_scale_with_the_page() {

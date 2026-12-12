@@ -260,9 +260,16 @@ impl Animating {
                         .resolved(p, size, &ctx)
                         .unwrap_or_else(|| AnimatedValue::Transform(Ops::of(&own.transform, size, &ctx).value()));
                     let root = cx.styles.root;
-                    let Some((stops, relative)) =
-                        animation::stops(keyframes, p, timing.easing, style, parent, root, cx.viewport, size)
-                    else {
+                    let Some((stops, relative)) = animation::stops(
+                        keyframes,
+                        p,
+                        timing.easing.clone(),
+                        style,
+                        parent,
+                        root,
+                        cx.viewport,
+                        size,
+                    ) else {
                         continue;
                     };
                     let track = Track {
@@ -272,7 +279,7 @@ impl Animating {
                         to: value,
                         start: timeline.start,
                         duration: timing.duration,
-                        easing: timing.easing,
+                        easing: timing.easing.clone(),
                         pivot: [0.0; 4],
                         radii_mask: 15,
                         scale: 1.0,

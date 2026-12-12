@@ -216,13 +216,18 @@ impl TransitionBehavior {
     }
 }
 
+mod linear;
+pub use linear::LinearEasing;
+
 /// An easing function: how far along a transition is, from how far through its duration it is.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Easing {
     /// `cubic-bezier(x1, y1, x2, y2)`; `linear` and the named curves are ones too.
     CubicBezier([f32; 4]),
     /// `steps(count, position)`.
     Steps(u32, StepPosition),
+    /// `linear()` with canonical input/output points.
+    Linear(LinearEasing),
 }
 
 /// Where `steps()` jumps.
@@ -245,6 +250,15 @@ impl Easing {
     pub const EASE_OUT: Easing = Easing::CubicBezier([0.0, 0.0, 0.58, 1.0]);
     pub const EASE_IN_OUT: Easing = Easing::CubicBezier([0.42, 0.0, 0.58, 1.0]);
 
+    /// Conservative output range for input progress in [0, 1].
+    pub fn bounds(&self) -> [f32; 2] {
+        match self {
+            Self::CubicBezier([_, a, _, b]) => [a.min(*b).min(0.0), a.max(*b).max(1.0)],
+            Self::Steps(..) => [0.0, 1.0],
+            Self::Linear(curve) => curve.bounds(),
+        }
+    }
+
     /// The named easing `name` (lowercase), if it's one.
     pub fn named(name: &str) -> Option<Easing> {
         Some(match name {
@@ -263,6 +277,12 @@ impl Easing {
     /// `ease` in paint.wgsl: a curve is solved for `t` by bisection, a fixed number of halvings, so the two
     /// agree to within rounding.
     pub fn at(&self, t: f32) -> f32 {
+        self.at_with_before(t, false)
+    }
+
+    /// As `at`, selecting the pre-jump value at discontinuities when filling before a forward
+    /// animation or after a reverse animation.
+    pub fn at_with_before(&self, t: f32, before: bool) -> f32 {
         let t = if t.is_nan() { 0.0 } else { t.clamp(0.0, 1.0) };
         match *self {
             Easing::CubicBezier([x1, y1, x2, y2]) => {
@@ -285,6 +305,7 @@ impl Easing {
                 }
                 bezier(y1, y2, 0.5 * (lo + hi))
             }
+            Easing::Linear(ref curve) => curve.at(t, before),
             Easing::Steps(count, position) => {
                 let n = count.max(1) as f32;
                 let mut step = (t * n).floor();
@@ -296,7 +317,10 @@ impl Easing {
                     StepPosition::None => (n - 1.0).max(1.0),
                     StepPosition::Both => n + 1.0,
                 };
-                step.min(jumps) / jumps
+                if before && (t * n).fract() == 0.0 {
+                    step -= 1.0;
+                }
+                step.clamp(0.0, jumps) / jumps
             }
         }
     }
@@ -320,7 +344,7 @@ pub struct Transitions {
 }
 
 /// How one property transitions.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Timing {
     /// Seconds.
     pub duration: f32,
@@ -384,7 +408,7 @@ impl Transitions {
         let at = |n: usize| i % n.max(1);
         let duration = self.duration.get(at(self.duration.len())).copied().unwrap_or(0.0);
         let delay = self.delay.get(at(self.delay.len())).copied().unwrap_or(0.0);
-        let easing = self.easing.get(at(self.easing.len())).copied().unwrap_or(Easing::EASE);
+        let easing = self.easing.get(at(self.easing.len())).cloned().unwrap_or(Easing::EASE);
         (duration.max(0.0) + delay > 0.0).then_some(Timing {
             duration: duration.max(0.0),
             delay,
@@ -522,19 +546,18 @@ impl Track {
         if time < self.start {
             return 0.0;
         }
-        let t = if self.duration > 0.0 {
-            ((time - self.start) / f64::from(self.duration)) as f32
-        } else {
-            1.0
-        };
+        if self.duration <= 0.0 || time >= self.start + f64::from(self.duration) {
+            return 1.0;
+        }
+        let t = ((time - self.start) / f64::from(self.duration)) as f32;
         self.easing.at(t)
     }
 
     /// Its value at `time`.
     pub fn at(&self, time: f64) -> AnimatedValue {
         match &self.animation {
-            Some(a) => match a.progress(a.held.map_or(time - self.start, f64::from), self.duration) {
-                Some(p) => a.value_at(p).scaled(self.scale),
+            Some(a) => match a.segment_at(a.held.map_or(time - self.start, f64::from), self.duration) {
+                Some((from, to, e)) => from.mix(to, e).scaled(self.scale),
                 None => self.to.clone(),
             },
             None => self.from.mix(&self.to, self.progress(time)),

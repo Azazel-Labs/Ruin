@@ -104,18 +104,16 @@ pub fn lists(track: &super::Track) -> impl Iterator<Item = &[ShadowValue]> {
         })
 }
 
-/// Conservative reach around the unshadowed box, including cubic-bezier overshoot. A curve's y coordinate
-/// stays inside its control points' convex hull. Using the largest endpoint magnitude also covers padding
+/// Conservative reach around the unshadowed box, including cubic-bezier and linear() overshoot.
+/// Easing bounds include control points and linear extrapolation. The largest endpoint magnitude covers padding
 /// and discrete segments; this runs when recording a changed scene, never on the frame clock.
 pub fn reach(track: &super::Track) -> f32 {
     let mut overshoot = 1.0f32;
     for easing in
-        std::iter::once(track.easing).chain(track.animation.iter().flat_map(|a| a.stops.iter().map(|s| s.easing)))
+        std::iter::once(&track.easing).chain(track.animation.iter().flat_map(|a| a.stops.iter().map(|s| &s.easing)))
     {
-        if let super::Easing::CubicBezier([_, a, _, b]) = easing {
-            for e in [a.min(b).min(0.0), a.max(b).max(1.0)] {
-                overshoot = overshoot.max((1.0 - e).abs() + e.abs());
-            }
+        for e in easing.bounds() {
+            overshoot = overshoot.max((1.0 - e).abs() + e.abs());
         }
     }
     let mut magnitude = [0.0f32; 3];

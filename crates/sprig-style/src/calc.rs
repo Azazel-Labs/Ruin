@@ -218,6 +218,25 @@ pub(crate) fn parse(i: &mut Input<'_, '_>) -> Option<Value> {
     }
 }
 
+/// A context-free number or percentage expression, preserving the percentage type even at zero.
+/// Reject length units before simplification: cancelling pixels do not make a percentage valid.
+pub(crate) fn number_or_percentage(i: &mut Input<'_, '_>) -> Option<(bool, f32)> {
+    let Some(Tok::Function(name)) = i.next() else {
+        return None;
+    };
+    let mut parser = Parser::default();
+    let kind = parser.function(name, i.args()?)?;
+    if parser.most > DEPTH
+        || parser
+            .ops
+            .iter()
+            .any(|op| matches!(op, Op::Len(l) if !matches!(l, Length::Percent(_))))
+    {
+        return None;
+    }
+    Some((kind == Ty::Length, finite(run(&parser.ops, |l| unit(l).1))))
+}
+
 fn run(ops: &[Op], leaf: impl Fn(Length) -> f32) -> f32 {
     let p = Program {
         ops: ops.into(),

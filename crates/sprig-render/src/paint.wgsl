@@ -125,7 +125,7 @@ struct Cold {
     tail: vec4<u32>,
 }
 
-// A running transition (lib.rs `TrackRecord`): head is the easing's kind (0 a curve, 1 steps) | its step
+// A running transition (lib.rs `TrackRecord`): head is the easing's kind (0 a curve, 1 steps, 2 linear points) | its step
 // position << 8, the step count, and the start and duration (f32 bits, seconds from the renderer's base); ease
 // the curve's x1, y1, x2, y2; a and b its ends, four colors (a border's sides; one color in x) or an
 // opacity (f32 bits, in x). Record 0 holds the time, in head.z. They follow the cold records, in their buffer.
@@ -202,6 +202,45 @@ fn track(k: u32) -> Track {
     return Track(bitcast<vec4<u32>>(c.radii), c.aux0, c.aux1, c.tail);
 }
 
+// Sixteen [input, output] pairs per TrackRecord, eight per cold slot. Only linear() uses this data.
+fn linear_point(first: u32, i: u32) -> vec2<f32> {
+    let cold = sprig_cold(sprig_globals().tracks + 2u * first + i / 8u);
+    let lane = (i % 8u) / 2u;
+    var values = cold.radii;
+    if lane == 1u { values = cold.aux0; }
+    else if lane == 2u { values = bitcast<vec4<f32>>(cold.aux1); }
+    else if lane == 3u { values = bitcast<vec4<f32>>(cold.tail); }
+    if (i & 1u) == 0u { return values.xy; }
+    return values.zw;
+}
+
+fn linear_ease(tr: Track, input: f32, before: bool) -> f32 {
+    let first = bitcast<u32>(tr.ease.x);
+    let n = tr.head.y;
+    let p0 = linear_point(first, 0u);
+    if n == 1u || (before && input == p0.x) { return p0.y; }
+    var lo = 0u;
+    var hi = n;
+    // Upper bound: last authored point wins at duplicate inputs.
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2u;
+        if linear_point(first, mid).x <= input { lo = mid + 1u; }
+        else { hi = mid; }
+    }
+    if lo > 0u {
+        let last = linear_point(first, lo - 1u);
+        if last.x == input { return last.y; }
+    }
+    let right = clamp(lo, 1u, n - 1u);
+    let a = linear_point(first, right - 1u);
+    let b = linear_point(first, right);
+    if a.x == b.x {
+        if lo == 0u { return a.y; }
+        return b.y;
+    }
+    return a.y + (b.y - a.y) * ((input - a.x) / (b.x - a.x));
+}
+
 fn bezier(a: f32, b: f32, s: f32) -> f32 {
     let r = 1.0 - s;
     return 3.0 * r * r * s * a + 3.0 * r * s * s * b + s * s * s;
@@ -209,8 +248,9 @@ fn bezier(a: f32, b: f32, s: f32) -> f32 {
 
 // How far along transition tr is at t of the way through (transition.rs `Easing::at`): a curve solved by the
 // same number of halvings, so the two agree to within rounding.
-fn ease(tr: Track, t0: f32) -> f32 {
+fn ease(tr: Track, t0: f32, before: bool) -> f32 {
     let t = clamp(t0, 0.0, 1.0);
+    if (tr.head.x & 0xffu) == 2u { return linear_ease(tr, t, before); }
     if (tr.head.x & 0xffu) == 1u {
         let n = f32(max(tr.head.y, 1u));
         let position = (tr.head.x >> 8u) & 3u;
@@ -224,7 +264,8 @@ fn ease(tr: Track, t0: f32) -> f32 {
         } else if position == 3u {
             jumps = n + 1.0;
         }
-        return min(step, jumps) / jumps;
+        if before && fract(t * n) == 0.0 { step -= 1.0; }
+        return clamp(step, 0.0, jumps) / jumps;
     }
     let p = tr.ease;
     if (p.x == p.y && p.z == p.w) || t == 0.0 || t == 1.0 {
@@ -251,11 +292,9 @@ fn progress(tr: Track) -> f32 {
     if time < start {
         return 0.0;
     }
-    var t = 1.0;
-    if duration > 0.0 {
-        t = (time - start) / duration;
-    }
-    return ease(tr, t);
+    if duration <= 0.0 || time >= start + duration { return 1.0; }
+    let t = (time - start) / duration;
+    return ease(tr, t, false);
 }
 
 // A keyframe animation's flag in a track's head.x (lib.rs `ANIMATION`).
@@ -325,6 +364,22 @@ fn animation_progress(tr: Track) -> f32 {
     return directed(d, floor(it), fract(it));
 }
 
+// Which side of an easing discontinuity to use while filling outside the active interval.
+fn animation_before(tr: Track) -> bool {
+    let d = (tr.head.y >> 8u) & 3u;
+    var elapsed = bitcast<f32>(track(0u).head.z) - bitcast<f32>(tr.head.z);
+    if (tr.head.y & 0x1000u) != 0u { elapsed = tr.ease.y; }
+    if elapsed < 0.0 { return directed(d, 0.0, 0.0) == 0.0; }
+    let duration = bitcast<f32>(tr.head.w);
+    let iterations = tr.ease.x;
+    if duration <= 0.0 || (iterations >= 0.0 && elapsed >= duration * iterations) {
+        var last = 0.0;
+        if iterations >= 0.0 { last = max(ceil(iterations) - 1.0, 0.0); }
+        return directed(d, last, 0.0) == 1.0;
+    }
+    return false;
+}
+
 // What track k draws now (transition.rs `Track::at`).
 fn track_mix(k: u32) -> Mix {
     let tr = track(k);
@@ -364,7 +419,9 @@ fn track_mix(k: u32) -> Mix {
         xa = bitcast<vec4<u32>>(track_extra(first + at).radii);
         xb = bitcast<vec4<u32>>(track_extra(first + min(at + 1u, n - 1u)).radii);
     }
-    return Mix(a.a, b.a, segment_ease(a.head.x, ease(a, t)), xa, xb);
+    var before = false;
+    if (a.head.x & 0xffu) != 0u { before = animation_before(tr); }
+    return Mix(a.a, b.a, segment_ease(a.head.x, ease(a, t, before)), xa, xb);
 }
 
 // a to b, e of the way, premultiplied, each channel kept within 0 to 1 (transition.rs `mix_color`).

@@ -868,7 +868,7 @@ impl<'a> Builder<'a> {
             }
             self.media
                 .ramp(node, e.property(i))
-                .map(|k| (i, self.media.ramps[k].ramp))
+                .map(|k| (i, self.media.ramps[k].ramp.clone()))
         });
         Some(call.ramped(ramps))
     }

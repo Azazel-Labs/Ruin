@@ -23,9 +23,9 @@ impl Timeline {
             timing,
         };
         if let Some(old) = old {
-            let delay_change = f64::from(timing.delay - old.timing.delay);
+            let delay_change = f64::from(new.timing.delay - old.timing.delay);
             new.start = old.start + delay_change;
-            new.held = match (old.held, timing.paused) {
+            new.held = match (old.held, new.timing.paused) {
                 (None, true) => Some((time - new.start) as f32),
                 (Some(elapsed), true) => Some(elapsed - delay_change as f32),
                 (Some(elapsed), false) => {

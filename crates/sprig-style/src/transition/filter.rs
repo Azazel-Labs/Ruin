@@ -199,11 +199,8 @@ pub fn compatible(a: &[FilterValue], b: &[FilterValue]) -> bool {
 pub fn sample(track: &super::Track, time: f64, out: &mut Vec<FilterValue>) {
     let (a, b, e, scale) = match &track.animation {
         Some(animation) => {
-            match animation.progress(animation.held.map_or(time - track.start, f64::from), track.duration) {
-                Some(p) => {
-                    let (a, b, e) = animation.segment(p);
-                    (a, b, e, track.scale)
-                }
+            match animation.segment_at(animation.held.map_or(time - track.start, f64::from), track.duration) {
+                Some((a, b, e)) => (a, b, e, track.scale),
                 None => (&track.to, &track.to, 0.0, 1.0),
             }
         }

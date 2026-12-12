@@ -97,7 +97,7 @@ pub struct Animations {
 }
 
 /// How one animation plays.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Timing {
     /// Seconds, one iteration.
     pub duration: f32,
@@ -131,8 +131,12 @@ impl Animations {
     pub fn each(&self) -> impl Iterator<Item = (&Arc<str>, Timing)> + '_ {
         self.name.iter().enumerate().filter_map(|(i, name)| {
             let name = name.as_ref()?;
-            fn at<T: Copy>(list: &[T], i: usize, or: T) -> T {
-                if list.is_empty() { or } else { list[i % list.len()] }
+            fn at<T: Clone>(list: &[T], i: usize, or: T) -> T {
+                if list.is_empty() {
+                    or
+                } else {
+                    list[i % list.len()].clone()
+                }
             }
             Some((
                 name,
@@ -257,6 +261,28 @@ impl Animation {
 
     /// The values surrounding progress `p`, and the eased position between them.
     pub fn segment(&self, p: f32) -> (&AnimatedValue, &AnimatedValue, f32) {
+        self.segment_before(p, false)
+    }
+
+    /// Samples the clock, fill and direction as well as the easing's discontinuity side.
+    pub fn segment_at(&self, elapsed: f64, duration: f32) -> Option<(&AnimatedValue, &AnimatedValue, f32)> {
+        let p = self.progress(elapsed, duration)?;
+        let before = if elapsed < 0.0 {
+            self.directed(0, 0.0) == 0.0
+        } else if duration <= 0.0 || elapsed >= self.length(duration) {
+            let last = if self.iterations.is_finite() {
+                (self.iterations.ceil() - 1.0).max(0.0) as u64
+            } else {
+                0
+            };
+            self.directed(last, 0.0) == 1.0
+        } else {
+            false
+        };
+        Some(self.segment_before(p, before))
+    }
+
+    fn segment_before(&self, p: f32, before: bool) -> (&AnimatedValue, &AnimatedValue, f32) {
         let stops = &self.stops;
         let k = stops
             .iter()
@@ -266,7 +292,7 @@ impl Animation {
         let (a, b) = (&stops[k], &stops[(k + 1).min(stops.len() - 1)]);
         let span = b.offset - a.offset;
         let t = if span > 0.0 { (p - a.offset) / span } else { 1.0 };
-        (&a.value, &b.value, a.easing.at(t))
+        (&a.value, &b.value, a.easing.at_with_before(t, before))
     }
 
     /// When it ends, `duration` seconds an iteration: infinity for one that doesn't.
@@ -319,10 +345,10 @@ pub fn stops(
     let stops = lists
         .iter()
         .zip(values)
-        .map(|(&(offset, _, easing), v)| Stop {
+        .map(|(&(offset, _, ref easing), v)| Stop {
             offset,
             value: AnimatedValue::Transform(v),
-            easing,
+            easing: easing.clone(),
         })
         .collect();
     Some((stops, relative))
@@ -373,7 +399,11 @@ fn frames<V: Clone>(
             }
         }
         if applied {
-            stops.push((frame.offset, value(&s)?, frame.easing.unwrap_or(easing)));
+            stops.push((
+                frame.offset,
+                value(&s)?,
+                frame.easing.as_ref().unwrap_or(&easing).clone(),
+            ));
         }
     }
     if stops.is_empty() {
@@ -385,7 +415,7 @@ fn frames<V: Clone>(
     stops.dedup_by(|later, earlier| later.0 == earlier.0);
     stops.reverse();
     if stops[0].0 > 0.0 {
-        stops.insert(0, (0.0, own.clone(), easing));
+        stops.insert(0, (0.0, own.clone(), easing.clone()));
     }
     if stops[stops.len() - 1].0 < 1.0 {
         stops.push((1.0, own, easing));

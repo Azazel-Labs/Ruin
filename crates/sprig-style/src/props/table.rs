@@ -410,7 +410,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "transition-timing-function",
         "motion",
-        "[linear | ease | ease-in | ease-out | ease-in-out | step-start | step-end | cubic-bezier() | steps()]#",
+        "[linear | ease | ease-in | ease-out | ease-in-out | step-start | step-end | cubic-bezier() | steps() | linear()]#",
     ),
     p("transition-behavior", "motion", "[normal | allow-discrete]#"),
     p(
@@ -423,7 +423,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "animation-timing-function",
         "motion",
-        "[linear | ease | ease-in | ease-out | ease-in-out | step-start | step-end | cubic-bezier() | steps()]#",
+        "[linear | ease | ease-in | ease-out | ease-in-out | step-start | step-end | cubic-bezier() | steps() | linear()]#",
     ),
     p("animation-delay", "motion", "<time>#"),
     p("animation-iteration-count", "motion", "[infinite | <number>]#"),

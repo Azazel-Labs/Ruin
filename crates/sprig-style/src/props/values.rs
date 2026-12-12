@@ -119,11 +119,7 @@ pub(crate) fn easing(i: &mut Input<'_, '_>) -> Result<Easing, Option<DeclError>>
                     }
                     Easing::Steps(n as u32, position)
                 }
-                "linear" => {
-                    return Err(Some(DeclError::UnsupportedValue {
-                        reason: "linear() with stops isn't supported yet; use cubic-bezier() or steps()",
-                    }));
-                }
+                "linear" => linear_easing(&mut a).ok_or(None)?,
                 _ => return Err(None),
             };
             if !a.at_end() {
@@ -133,6 +129,48 @@ pub(crate) fn easing(i: &mut Input<'_, '_>) -> Result<Easing, Option<DeclError>>
         }
         _ => Err(None),
     }
+}
+
+/// Parse the unordered number/percentage groups before canonicalizing once at style construction.
+fn linear_easing(input: &mut Input<'_, '_>) -> Option<Easing> {
+    if input.ends_in_comma() {
+        return None;
+    }
+    let mut stops = Vec::new();
+    while !input.at_end() {
+        let mut group = input.until_comma();
+        let mut output = None;
+        let mut positions = [None; 2];
+        let mut count = 0;
+        let mut percentages_ended = false;
+        while !group.at_end() {
+            let (percentage, value) = if group.at_math() {
+                crate::calc::number_or_percentage(&mut group)?
+            } else {
+                match group.next()? {
+                    Tok::Number(v) => (false, v),
+                    Tok::Percentage(v) => (true, v),
+                    _ => return None,
+                }
+            };
+            if !percentage && output.is_none() {
+                output = Some(value);
+                percentages_ended = count > 0;
+            } else if percentage && count < 2 && !percentages_ended {
+                positions[count] = Some(value / 100.0);
+                count += 1;
+            } else {
+                return None;
+            }
+        }
+        let output = output?;
+        if count == 0 {
+            stops.push((output, None));
+        } else {
+            stops.extend(positions[..count].iter().map(|&x| (output, x)));
+        }
+    }
+    crate::transition::LinearEasing::new(&stops).map(Easing::Linear)
 }
 
 /// Whether `s` is a CSS-wide keyword, which isn't a name.
@@ -256,7 +294,7 @@ pub(crate) fn animation_shorthand(i: &mut Input<'_, '_>) -> Result<Animations, O
     Ok(Animations {
         name: entries.iter().map(|e| e.0.clone()).collect(),
         duration: entries.iter().map(|e| e.1).collect(),
-        easing: entries.iter().map(|e| e.2).collect(),
+        easing: entries.iter().map(|e| e.2.clone()).collect(),
         delay: entries.iter().map(|e| e.3).collect(),
         iterations: entries.iter().map(|e| e.4).collect(),
         direction: entries.iter().map(|e| e.5).collect(),
@@ -323,7 +361,7 @@ pub(crate) fn transition_shorthand(i: &mut Input<'_, '_>) -> Result<Transitions,
         property: entries.iter().filter_map(|e| e.0.clone()).collect(),
         duration: entries.iter().map(|e| e.1).collect(),
         delay: entries.iter().map(|e| e.2).collect(),
-        easing: entries.iter().map(|e| e.3).collect(),
+        easing: entries.iter().map(|e| e.3.clone()).collect(),
         behavior: entries.iter().map(|e| e.4).collect(),
     })
 }

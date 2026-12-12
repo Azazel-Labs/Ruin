@@ -115,8 +115,9 @@ pub(crate) fn transition(
             // Incompatible shadow/filter pairs need allow-discrete, just like discrete properties.
             // Their existing list evaluators switch the entire pair at halfway eased progress.
             let timing = style.transitions.as_ref().and_then(|t| t.of(p));
-            let allow_discrete =
-                timing.is_some_and(|t| t.behavior == sprig_style::transition::TransitionBehavior::AllowDiscrete);
+            let allow_discrete = timing
+                .as_ref()
+                .is_some_and(|t| t.behavior == sprig_style::transition::TransitionBehavior::AllowDiscrete);
             let ends = ends.filter(|(a, b, _)| {
                 allow_discrete
                     || match (a, b) {

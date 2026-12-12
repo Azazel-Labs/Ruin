@@ -1152,10 +1152,7 @@ fn transitions() {
             "{name}: {bad}"
         );
     }
-    assert!(matches!(
-        parse_str("transition-timing-function", "linear(0, 0.5 50%, 1)"),
-        Err(DeclError::UnsupportedValue { .. })
-    ));
+    assert!(parse_str("transition-timing-function", "linear(0, 0.5 50%, 1)").is_ok());
 }
 
 #[test]

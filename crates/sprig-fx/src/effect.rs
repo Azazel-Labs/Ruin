@@ -112,7 +112,7 @@ impl Value {
 }
 
 /// An input on its way from one value to the one its custom property has now: a transition of it.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Ramp {
     /// Where it starts from.
     pub from: Value,
@@ -139,6 +139,12 @@ impl Ramp {
 
     /// Its value at `time`, on the way to `to`.
     pub fn at(&self, to: Value, time: f64) -> Value {
+        if time < self.start {
+            return self.from;
+        }
+        if time >= self.end() {
+            return to;
+        }
         self.from.mix(to, self.easing.at(self.progress(time)))
     }
 }
@@ -662,6 +668,20 @@ mod tests {
             ..ramp(Value::Number(0.0), 1.0)
         };
         assert_eq!((now.progress(0.5), now.progress(1.0)), (0.0, 1.0));
+    }
+
+    #[test]
+    fn linear_input_ramps_keep_their_unanimated_values_outside_the_active_interval() {
+        let curve = sprig_style::transition::LinearEasing::new(&[(0.4, None), (0.4, None)]).unwrap();
+        let ramp = Ramp {
+            from: Value::Number(0.0),
+            start: 1.0,
+            duration: 1.0,
+            easing: Easing::Linear(curve),
+        };
+        for (time, value) in [(0.0, 0.0), (1.0, 0.4), (1.5, 0.4), (2.0, 1.0)] {
+            assert_eq!(ramp.at(Value::Number(1.0), time), Value::Number(value));
+        }
     }
 
     #[test]
