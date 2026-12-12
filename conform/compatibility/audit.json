@@ -813,8 +813,13 @@
     },
     {
       "name": "Select and menu type-ahead",
-      "note": "Committed text searches labels with Unicode lowercase matching and a one-second host-clock timeout. Repeated letters cycle; open pickers highlight until committed. Rust immediate, retained and C immediate menus search their label slots, skip disabled/hidden items, and preserve queued text/key order. Menu Space still activates. Context Menu and Shift+F10 invoke context menus at the focused control; keyboard requests restore the invoker, while native OS editing menus are not supplied. Multiple lists replace the selection like unmodified arrows. No full Unicode case folding, locale-specific collation, accent folding or Unicode normalization; drag-to-select ranges remains missing.",
+      "note": "Committed text searches labels with Unicode lowercase matching and a one-second host-clock timeout. Repeated letters cycle; open pickers highlight until committed. Rust immediate, retained and C immediate menus search their label slots, skip disabled/hidden items, and preserve queued text/key order. Menu Space still activates. Context Menu and Shift+F10 invoke context menus at the focused control; keyboard requests restore the invoker, while native OS editing menus are not supplied. Multiple lists replace the selection like unmodified arrows. No full Unicode case folding, locale-specific collation, accent folding or Unicode normalization.",
       "evidence": "crates/sprig-document/src/dropdown/typeahead.rs"
+    },
+    {
+      "name": "List-box range selection",
+      "note": "Mouse/pen range drags use per-user anchors, captured Shift/Ctrl/Command modifiers and edge autoscroll on the host clock. Disabled options/groups and hidden rows are skipped. Clicks commit on release; a drag starts beyond the configured threshold and does not click again on release. Cancellation keeps the last selection. Shared selected values follow input order. These are Sprig gestures and Edited events, not identical native-browser gesture/event timing. Touch keeps tap selection and scrolling.",
+      "evidence": "docs/input.md#selecting-list-box-ranges"
     },
     {
       "name": "Control state",

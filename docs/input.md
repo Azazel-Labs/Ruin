@@ -122,6 +122,29 @@ Pass the system's touchpad gestures, if it has them, as `Input::Gesture` (a pan,
 point), and the wheel as `Input::Wheel` in CSS pixels, positive down. The pointer's cursor is `doc.cursor(user)`,
 a CSS cursor name (`default`, `pointer`, `text`, `grab`, …) to show.
 
+## Selecting list-box ranges
+
+In a `<select multiple>` or `<select size="...">`, mouse and pen drags select visible option rows.
+A multiple list selects the range from the pressed option; Shift uses that user's previous anchor.
+Ctrl or Command adds a range when the pressed option was unselected, or removes it when selected.
+Shrinking the range restores the starting selection outside it. Modifiers are captured at pointer down;
+Ctrl/Command takes precedence over Shift. Single lists choose only the current enabled option.
+Disabled options/groups and hidden rows are skipped. Users have separate anchors and pointer captures;
+the control's selected values remain shared, so concurrent edits are applied in input order.
+
+A press without a drag keeps Sprig's existing click-on-release behavior. Movement beyond the configured
+drag distance starts selection; release does not also click or toggle. Escape, pointer cancellation and
+window blur stop the gesture, retaining its last selection. Removing its anchor, disabling/hiding the
+control or changing its selection mode cancels it; rebuilding labels preserves valid option identities.
+Touch retains tap selection and drag scrolling rather than selecting ranges.
+
+Dragging above/below the list autoscrolls its viewport, including through disabled rows. Supply the host
+clock with `set_time` while `is_animating()` is true, then update as usual. Scrolling sleeps at its limit,
+when the pointer returns inside, and on release/cancellation. Each selection change emits `Edited`, including
+clock-driven changes; C hosts use the existing pointer, time and selected-option APIs. This is Sprig's desktop
+interaction policy within HTML's [select model](https://html.spec.whatwg.org/multipage/form-elements.html#the-select-element),
+not a claim that every platform's native select uses the same gestures or event timing.
+
 ## Keys, on any layout
 
 Send keys named as the web names them: `key` is what the key means on the user's layout ("a", "ф", "@",

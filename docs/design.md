@@ -1609,7 +1609,7 @@ incremental path must match a fresh frame.
 | G3 | Implemented | Shared WGSL/HLSL paint math, portable records and engine binding contract. |
 | G4 | Implemented with limits | Filters and backdrop filters, including retained transitions/keyframes. Filter color clamping and backdrop-root differences remain below. |
 | G5 | Implemented | Nine-slice URL and procedural gradient border images, sprite fragments and image tinting. |
-| G6 | Implemented with control gaps | Checkbox, radio, range, drop-down/list select and textarea. Per-user label type-ahead works; drag-to-select ranges remains. |
+| G6 | Implemented with control gaps | Checkbox, radio, range, drop-down/list select and textarea. Per-user label type-ahead and mouse/pen list range selection with edge autoscroll work. Native validation/input types and touch range-selection gestures remain. |
 | G7 | Implemented subset | Markup bindings and translator hook; list expansion is one level and expressions are a small language, not JavaScript. |
 | G8 | Implemented with limits | State-carrying reload and MSDF glyphs at large/scaled sizes. Selecting MSDF from an animated scale's maximum remains. |
 | G9 | Implemented subset | Word breaking/wrapping, including textarea long words; `keep-all` still aliases `normal`. |
@@ -1630,7 +1630,7 @@ remaining work includes animation/transition provenance, handler/dispatch tracin
 Bindless follow-ups are in [Bindless Advantage](#bindless-advantage), and missing controls are in [Tool controls and flavors](#tool-controls-and-flavors).
 
 Other open work includes seam coverage for adjacent independently antialiased shapes, more general paint-list
-splices, counter-style padding and image symbols, list drag selection, grapheme-aware editing, accessibility
+splices, counter-style padding and image symbols, grapheme-aware editing, accessibility
 screen-reader integration, and mobile/console hosts. The [perf branch audit](perf-branch-audit.md) records which
 experiments were integrated, discarded or kept for revalidation; an old experiment is not a shipped feature.
 
@@ -1783,7 +1783,10 @@ differences, not a claim of complete browser compatibility. The
 - **Editing:** multiline wrapping, long-word breaking, selection, IME, password, checkbox/radio/range and select
   controls exist. Caret steps still need grapheme semantics, and specialized browser validation/input types
   are incomplete. Select/list and menu type-ahead search Unicode-lowercased labels with a one-second timeout; locale-specific
-  collation, full case folding and Unicode normalization are not implemented. Drag-to-select a range remains work.
+  collation, full case folding and Unicode normalization are not implemented. Mouse/pen list range drags support
+  per-user anchors, modifier snapshots, live option edits, cancellation and clock-driven edge autoscroll.
+  Selection changes use the shared Rust/C Edited event stream. Touch retains tap selection and scrolling.
+  [List selection](input.md#selecting-list-box-ranges) records Sprig's gesture and event-timing policy.
 - **Focus:** users have separate input/focus state. Directional route targets are revalidated when hidden or
   disabled; explicit focus-affecting attribute edits also check focus. Do not infer full browser focus lifecycle
   semantics for every style mutation. Shared domains arbitrate per-user ownership immediately; the losing

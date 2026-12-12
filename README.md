@@ -248,7 +248,8 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   `size` rows of them (4 by default) in a `sprig-list` that scrolls. A click chooses one; in a `multiple` one,
   Ctrl and Shift clicks add, let go and choose a run, Shift and Ctrl with the arrow keys do the same, Space adds
   or lets go and Ctrl+A chooses all. `selected_options`, `option_selected` and `set_option_selected` read and
-  set them, from C too.
+  set them, from C too. Mouse/pen range drags support Shift, Ctrl/Command and edge autoscroll, with per-user
+  anchors and cancellation. [List selection](docs/input.md#selecting-list-box-ranges) describes the input policy.
 - **Input:** `Document::input(user, Input)` takes every host's input and answers with what it did and what it
   left (taken or not, what was activated or edited, what scrolled past the page, a pinch). Mouse, touch (taps, drags that
   scroll and fling, two-finger pans and pinches, `touch-action`), pens (pressure, tilt, twist, the eraser), the
