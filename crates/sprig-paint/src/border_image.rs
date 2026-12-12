@@ -4,11 +4,6 @@
 use super::*;
 use sprig_style::border_image::{BorderImage, ImageRepeat, ImageWidth, Outset, Slice};
 
-/// The most tiles a `space` side is drawn with, one command each; past it, the side repeats instead.
-const MAX_SPACED: f32 = 64.0;
-/// How near a tile's side is to its piece's to be taken as on it.
-const ON: f32 = 1e-3;
-
 /// One piece of a border image: the part of its image (x, y, width, height in the sprite's pixels), where it's
 /// drawn, and the sides of that (top, right, bottom, left) another piece meets edge to edge.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -88,32 +83,40 @@ pub(crate) fn pieces(
     // the middle row down as the left side does (or the right).
     let across = scale(wt, ct).or(scale(wb, cb));
     let down = scale(wl, cl).or(scale(wr, cr));
-    // Corners and the side columns and rows stretch; the middle ones follow `repeat`, their tiles scaled.
-    let xs: [Axis; 3] = std::array::from_fn(|col| {
-        let ((dx, dw), sw) = (dst_x[col], src_x[col].1);
-        match col {
-            1 => Axis::new(bi.repeat[0], dx, dw, across.map_or(sw, |s| sw * s)),
-            _ => Axis::stretch(dx, dw),
-        }
-    });
-    let ys: [Axis; 3] = std::array::from_fn(|row| {
-        let ((dy, dh), sh) = (dst_y[row], src_y[row].1);
-        match row {
-            1 => Axis::new(bi.repeat[1], dy, dh, down.map_or(sh, |s| sh * s)),
-            _ => Axis::stretch(dy, dh),
-        }
+    // Every side scales by its own width. Only the center borrows the top/left scale (or
+    // bottom/right fallback); unequal borders must not reuse that scale on opposite edges.
+    let axes: [[(Axis, Axis); 3]; 3] = std::array::from_fn(|row| {
+        std::array::from_fn(|col| {
+            let ((dx, dw), (dy, dh)) = (dst_x[col], dst_y[row]);
+            let x = if col == 1 {
+                let factor = match row {
+                    0 => scale(wt, ct),
+                    2 => scale(wb, cb),
+                    _ => across,
+                };
+                let sw = src_x[col].1;
+                Axis::new(bi.repeat[0], dx, dw, factor.map_or(sw, |s| sw * s))
+            } else {
+                Axis::stretch(dx, dw)
+            };
+            let y = if row == 1 {
+                let factor = match col {
+                    0 => scale(wl, cl),
+                    2 => scale(wr, cr),
+                    _ => down,
+                };
+                let sh = src_y[row].1;
+                Axis::new(bi.repeat[1], dy, dh, factor.map_or(sh, |s| sh * s))
+            } else {
+                Axis::stretch(dy, dh)
+            };
+            (x, y)
+        })
     });
     let drawn = |row: usize, col: usize| {
         let (sw, sh, dw, dh) = (src_x[col].1, src_y[row].1, dst_x[col].1, dst_y[row].1);
-        !(row == 1 && col == 1 && !bi.fill) && sw > 0.0 && sh > 0.0 && dw > 0.0 && dh > 0.0
-    };
-    // Whether a piece's tiles reach its start and its end, along an axis: not when `space` leaves gaps there.
-    let reach = |a: &Axis, (d, len): (f32, f32)| {
-        let end = a.start + (a.count.max(1) - 1) as f32 * a.step + a.len;
-        (
-            a.repeat || (a.start - d).abs() < ON,
-            a.repeat || (end - (d + len)).abs() < ON,
-        )
+        let (x, y) = axes[row][col];
+        !(row == 1 && col == 1 && !bi.fill) && sw > 0.0 && sh > 0.0 && dw > 0.0 && dh > 0.0 && x.draw && y.draw
     };
     for (row, &(sy, sh)) in src_y.iter().enumerate() {
         for (col, &(sx, sw)) in src_x.iter().enumerate() {
@@ -121,54 +124,39 @@ pub(crate) fn pieces(
                 continue;
             }
             let ((dx, dw), (dy, dh)) = (dst_x[col], dst_y[row]);
-            let part = [sx as u32, sy as u32, sw as u32, sh as u32];
-            let (x, y) = (xs[col], ys[row]);
-            // The sides a neighbor's tiles meet: where this piece's tile is at its edge, and the neighbor's
-            // reach back to it.
-            let meets = [
-                row > 0 && drawn(row - 1, col) && reach(&ys[row - 1], dst_y[row - 1]).1,
-                col < 2 && drawn(row, col + 1) && reach(&xs[col + 1], dst_x[col + 1]).0,
-                row < 2 && drawn(row + 1, col) && reach(&ys[row + 1], dst_y[row + 1]).0,
-                col > 0 && drawn(row, col - 1) && reach(&xs[col - 1], dst_x[col - 1]).1,
+            let (x, y) = axes[row][col];
+            // Only edges reached on both sides share coverage. A spaced region leaves a gap
+            // before and after its tiles; an empty region is never a joining neighbor.
+            let joins = [
+                y.reaches() && row > 0 && drawn(row - 1, col) && axes[row - 1][col].1.reaches(),
+                x.reaches() && col < 2 && drawn(row, col + 1) && axes[row][col + 1].0.reaches(),
+                y.reaches() && row < 2 && drawn(row + 1, col) && axes[row + 1][col].1.reaches(),
+                x.reaches() && col > 0 && drawn(row, col - 1) && axes[row][col - 1].0.reaches(),
             ];
-            for i in 0..x.count {
-                for j in 0..y.count {
-                    let (tx, ty) = (x.start + i as f32 * x.step, y.start + j as f32 * y.step);
-                    // On an axis that repeats, the tile fills the piece; on one that doesn't, it shows only itself.
-                    let (sx, sw) = if x.repeat { (dx, dw) } else { (tx, x.len) };
-                    let (sy, sh) = if y.repeat { (dy, dh) } else { (ty, y.len) };
-                    let joins = [
-                        meets[0] && (sy - dy).abs() < ON,
-                        meets[1] && (sx + sw - (dx + dw)).abs() < ON,
-                        meets[2] && (sy + sh - (dy + dh)).abs() < ON,
-                        meets[3] && (sx - dx).abs() < ON,
-                    ];
-                    emit(Piece {
-                        part,
-                        tile: Tile {
-                            origin: [tx, ty],
-                            size: [x.len, y.len],
-                            repeat: [x.repeat, y.repeat],
-                            gap: [0.0; 2],
-                        },
-                        shape: Rect::new(sx, sy, sw, sh),
-                        joins,
-                    });
-                }
-            }
+            emit(Piece {
+                part: [sx as u32, sy as u32, sw as u32, sh as u32],
+                tile: Tile {
+                    origin: [x.start, y.start],
+                    size: [x.len, y.len],
+                    repeat: [x.repeat, y.repeat],
+                    gap: [x.gap, y.gap],
+                },
+                shape: Rect::new(dx, dy, dw, dh),
+                joins,
+            });
         }
     }
 }
 
-/// The tiles along one axis of a piece: `count` of them, `len` long, the first at `start` and each `step` past
-/// the one before; or one that repeats.
+/// One axis of a piece. Space uses the shared periodic gap mask, so its command count
+/// does not depend on the number of copies. `draw` is false when no whole tile fits.
 #[derive(Clone, Copy, Debug)]
 struct Axis {
     start: f32,
     len: f32,
-    step: f32,
-    count: u32,
+    gap: f32,
     repeat: bool,
+    draw: bool,
 }
 
 impl Axis {
@@ -176,21 +164,24 @@ impl Axis {
         Axis {
             start,
             len,
-            step: 0.0,
-            count: 1,
+            gap: 0.0,
             repeat: false,
+            draw: true,
         }
+    }
+
+    fn reaches(self) -> bool {
+        self.draw && self.gap == 0.0
     }
 
     /// A piece starting at `start`, `len` long, with tiles `tile` long.
     fn new(repeat: ImageRepeat, start: f32, len: f32, tile: f32) -> Axis {
-        // Out from the middle.
         let repeated = Axis {
             start: start + (len - tile) / 2.0,
             len: tile,
-            step: 0.0,
-            count: 1,
+            gap: 0.0,
             repeat: true,
+            draw: true,
         };
         match repeat {
             _ if tile.is_nan() || tile <= 0.0 => Axis::stretch(start, len),
@@ -206,16 +197,12 @@ impl Axis {
             }
             ImageRepeat::Space => {
                 let n = (len / tile).floor();
-                if n > MAX_SPACED {
-                    return repeated;
-                }
-                let gap = (len - n * tile) / (n + 1.0);
+                let gap = ((len - n * tile) / (n + 1.0)).max(0.0);
                 Axis {
                     start: start + gap,
-                    len: tile,
-                    step: tile + gap,
-                    count: n as u32,
-                    repeat: false,
+                    gap,
+                    draw: n >= 1.0,
+                    ..repeated
                 }
             }
         }

@@ -213,6 +213,13 @@ patch updates an existing pair in place; growing an instance from one record to 
 Engine backends must rebuild with the generated header and shader together. The extra vertex read is only
 for spaced tiles, through the same portable cold-record accessor (and Lumina device address).
 
+Border-image spacing uses that same gap coverage, with at most nine image commands regardless of repeat
+count. Unlike background spacing, its free space is shared before, between and after whole tiles, and a
+region too small for one tile draws nothing. Every edge scales its own source slice by its border-image
+width; only the center borrows top/left scaling with bottom/right fallback. Shared-edge coverage is enabled
+only where both pieces reach the boundary. This removes the former 64-copy fallback to ordinary repetition.
+See [CSS border-image drawing](https://www.w3.org/TR/css-backgrounds-3/#border-image-process).
+
 ## Bindless Advantage
 
 Review of the in-tree Lumina backend and the local Lumina Vulkan RHI, December 2026. These are implementation
@@ -1322,7 +1329,7 @@ incremental path must match a fresh frame.
 | G2 | Implemented base C surface | Tree edits, templates, events, fonts, IME, field state and cursor; later additions include focus domains, immediate mode, effects and inspector. |
 | G3 | Implemented | Shared WGSL/HLSL paint math, portable records and engine binding contract. |
 | G4 | Implemented with limits | Filters and backdrop filters; backdrop-filter animation remains missing. |
-| G5 | Implemented | Nine-slice border images, sprite fragments and image tinting. |
+| G5 | Implemented with a source gap | Nine-slice URL border images, sprite fragments and image tinting. Gradient border-image syntax is parsed but not rendered; the ordinary border is used instead. |
 | G6 | Implemented with control gaps | Checkbox, radio, range, drop-down/list select and textarea. Per-user label type-ahead works; drag-to-select ranges remains. |
 | G7 | Implemented subset | Markup bindings and translator hook; list expansion is one level and expressions are a small language, not JavaScript. |
 | G8 | Implemented with limits | State-carrying reload and MSDF glyphs at large/scaled sizes. Selecting MSDF from an animated scale's maximum remains. |
@@ -1469,8 +1476,8 @@ differences, not a claim of complete browser compatibility. The
 - **Borders and seams:** bevel shades and dotted-border placement differ from browser choices. An opaque child's
   border seam underlay and nine-slice shared-edge handling exist, but arbitrary adjacent shapes can still reveal
   their independently antialiased edges. Outline `auto` is solid currentColor; `invert` is unsupported.
-  Unlike background spacing, border-image `space` still emits individual tiles and falls back to `repeat`
-  above 64 copies per axis. Replacing that limit with shared gap coverage remains open.
+  Spaced border-image tiles use area coverage for gaps; fractional-edge filtering differs from Chrome's
+  image sampling, although whole-tile placement follows the same rules.
 - **Host drawing:** a transformed canvas receives a rectangular drawing region rather than an automatically
   rotated host viewport. The host supplies its own AA/depth behavior. Clips, masks and canvases can force a
   transform animation to repaint instead of taking the retained-transform path.

@@ -42,7 +42,8 @@ pub enum ImageRepeat {
     Repeat,
     /// Slices repeated a whole number of times, stretched or squeezed to fit.
     Round,
-    /// Slices repeated a whole number of times at their scaled size, the room left shared out between them.
+    /// Whole slices at their scaled size, with equal gaps before, between and after them. A region too
+    /// small for one slice is empty.
     Space,
 }
 

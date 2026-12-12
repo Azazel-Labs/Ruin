@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use sprig_document::sprig_image::Image;
-use sprig_document::{Document, Viewport};
+use sprig_document::{Document, ListChange, ScaledList, Viewport};
 
 mod common;
 use common::*;
@@ -117,5 +117,63 @@ fn sprites_tints_and_border_images_match_the_cpu_reference() {
     };
     for scale in [1.0, 1.5, 2.0] {
         compare("game-art", &mut doc, &mut gpu, viewport, scale);
+    }
+}
+
+#[test]
+fn spaced_borders_match_cpu_through_live_geometry_and_repeat_changes() {
+    let Some(mut gpu) = gpu() else { return };
+    let mut doc = Document::from_html(
+        "space.html",
+        "<style>body{margin:0;padding:12px;background:#eee}#b{box-sizing:border-box;border-style:solid;border-image-source:url(frame.png);border-image-slice:8 fill;border-image-repeat:space;height:109px}</style><body><div id='b'></div></body>",
+    );
+    doc.set_image("frame.png", frame());
+    let b = doc.element_by_id("b").unwrap();
+    let vp = Viewport {
+        width: 1040.0,
+        height: 160.0,
+        auto_height: false,
+    };
+    for scale in [1.0, 1.5, 2.0] {
+        let mut scaled = ScaledList::new();
+        for (i, css) in [
+            "width:1005px;border-width:10px",
+            "width:1003px;border-width:10px;transform:translate(.25px,.5px)",
+            "width:129px;height:97px;border-width:2px 6px 8px 4px",
+            "width:25px;height:25px;border-width:10px",
+            "width:35px;height:35px;border-width:10px",
+            "width:105px;border-width:10px;transform:rotate(9deg) scale(1.1,.9)",
+            "width:105px;border-width:10px;border-image-repeat:repeat",
+            "width:105px;border-width:10px;border-image-repeat:round space",
+            "width:105px;border-width:10px;border-image-repeat:space stretch",
+            "width:105px;border-width:10px;border-image-slice:8",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            doc.set_attr(b, "style", Some(css));
+            let damage = doc.update(vp);
+            let frame = doc.current().unwrap().clone();
+            match scaled.update(&frame.display_list, &damage, scale) {
+                ListChange::Time(t) => gpu.renderer.set_time(t),
+                ListChange::Patch(list, ranges) => {
+                    gpu.renderer
+                        .patch(&gpu.device, &gpu.queue, list, ranges, doc.engine_mut());
+                }
+                ListChange::Splice(list, edit) => {
+                    gpu.renderer
+                        .splice(&gpu.device, &gpu.queue, list, edit, doc.engine_mut());
+                }
+                ListChange::Full(list) => gpu.renderer.prepare(&gpu.device, &gpu.queue, list, doc.engine_mut()),
+            }
+            let rendered = gpu.renderer.capture(
+                &gpu.device,
+                &gpu.queue,
+                ((vp.width * scale) as u32, (vp.height * scale) as u32),
+            );
+            let cpu = doc.render(&frame, scale);
+            check(&format!("border-space-{i}"), &cpu, &rendered, scale);
+            assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+        }
     }
 }

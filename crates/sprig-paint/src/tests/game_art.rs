@@ -174,18 +174,16 @@ fn border_image_sides_repeat_round_and_space() {
     let bi = frame(8.0, widths, [ImageRepeat::Round; 2], false);
     let squeezed = cut(&bi, (24, 24), Rect::new(0.0, 0.0, 95.0, 50.0), [0.0; 4]);
     assert_eq!(squeezed[1].tile.size[0], 75.0 / 8.0);
-    // Space: whole tiles only, each its own piece, the room left shared out.
+    // Space: whole tiles and equal gaps in one command, including a gap at either end.
     let s = top(ImageRepeat::Space);
-    assert_eq!(s.len(), 8);
-    assert!(s.iter().all(|p| p.shape.w == 10.0 && !p.tile.repeat[0]));
+    assert_eq!(s.len(), 1);
+    assert_eq!(s[0].shape.w, 80.0);
+    assert!(s[0].tile.repeat[0]);
+    assert_eq!(s[0].tile.gap[0], 0.0);
     let bi = frame(8.0, widths, [ImageRepeat::Space, ImageRepeat::Stretch], false);
     let spaced = cut(&bi, (24, 24), Rect::new(0.0, 0.0, 105.0, 50.0), [0.0; 4]);
-    let xs: Vec<f32> = spaced
-        .iter()
-        .filter(|p| p.part == [8, 0, 8, 8])
-        .map(|p| p.shape.x)
-        .collect();
-    assert_eq!(xs.len(), 8);
+    let top: Vec<_> = spaced.iter().filter(|p| p.part == [8, 0, 8, 8]).collect();
+    assert_eq!(top.len(), 1);
     // Spaced tiles meet nothing along the side; the corners meet only the sides down from them.
     assert!(
         spaced
@@ -195,10 +193,45 @@ fn border_image_sides_repeat_round_and_space() {
     );
     assert_eq!(spaced[0].joins, [false, false, true, false]);
     let gap = 5.0 / 9.0;
-    assert!(
-        (xs[0] - (10.0 + gap)).abs() < 1e-4 && (xs[1] - xs[0] - (10.0 + gap)).abs() < 1e-4,
-        "{xs:?}"
+    assert!((top[0].tile.origin[0] - (10.0 + gap)).abs() < 1e-4);
+    assert!((top[0].tile.gap[0] - gap).abs() < 1e-4);
+}
+
+#[test]
+fn spaced_borders_have_bounded_commands_and_empty_regions_do_not_join() {
+    let bi = frame(
+        8.0,
+        [ImageWidth::Length(Length::Px(10.0)); 4],
+        [ImageRepeat::Space; 2],
+        true,
     );
+    let many = cut(&bi, (24, 24), Rect::new(0.0, 0.0, 1005.0, 1005.0), [0.0; 4]);
+    assert_eq!(many.len(), 9, "98 copies on both axes still use nine pieces");
+    let middle = &many[4];
+    assert_eq!(middle.tile.size, [10.0; 2]);
+    assert_eq!(middle.tile.repeat, [true; 2]);
+    assert!((middle.tile.gap[0] - 5.0 / 99.0).abs() < 1e-6);
+    assert_eq!(middle.tile.gap[0], middle.tile.gap[1]);
+    assert_eq!(middle.joins, [false; 4]);
+    let empty = cut(&bi, (24, 24), Rect::new(0.0, 0.0, 25.0, 25.0), [0.0; 4]);
+    assert_eq!(empty.len(), 4, "only the corners fit");
+    assert!(empty.iter().all(|p| p.joins == [false; 4]));
+}
+
+#[test]
+fn opposite_border_sides_scale_their_own_tiles() {
+    let widths = [2.0, 6.0, 8.0, 4.0].map(|n| ImageWidth::Length(Length::Px(n)));
+    let bi = frame(8.0, widths, [ImageRepeat::Space; 2], true);
+    let p = cut(&bi, (24, 24), Rect::new(0.0, 0.0, 129.0, 97.0), [0.0; 4]);
+    assert_eq!(p.len(), 9);
+    assert_eq!(p[1].tile.size, [2.0, 2.0]);
+    assert_eq!(p[7].tile.size, [8.0, 8.0]);
+    assert_eq!(p[3].tile.size, [4.0, 4.0]);
+    assert_eq!(p[5].tile.size, [6.0, 6.0]);
+    assert_eq!(p[4].tile.size, [2.0, 4.0], "center borrows top/left scaling");
+    for (index, length, tile, count) in [(1, 119.0, 2.0, 59.0), (7, 119.0, 8.0, 14.0)] {
+        assert!((p[index].tile.gap[0] - (length - count * tile) / (count + 1.0)).abs() < 1e-6);
+    }
 }
 
 #[test]

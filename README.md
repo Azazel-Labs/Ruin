@@ -272,7 +272,8 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   is loaded once and shares its atlas space with every other region of it. `image-tint: <color>` multiplies an
   image, a background image or a border image by a color (`currentColor` works). `border-image` and its longhands
   draw nine-slice frames: the image is cut into corners, sides and a middle, and the sides and middle are
-  stretched, repeated, rounded or spaced.
+  stretched, repeated, rounded or spaced. Spacing keeps at most nine image commands even for large repeat
+  counts, with equal gaps before, between and after whole tiles; a region too small for one tile stays empty.
   Engine textures can also be image sources: `Image::external` in Rust or `sprig_document_set_image_texture`
   in C associates an address with a host texture key. wgpu and Lumina sample it directly, including render
   targets updated each frame, with optional CPU reference pixels. See [the engine contract](docs/engines.md#engine-textures-as-images).
