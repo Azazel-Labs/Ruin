@@ -103,7 +103,19 @@ impl Ui<'_> {
     /// A text field for `value`: typing in it changes `value`, and changing `value` changes what it shows.
     #[track_caller]
     pub fn input_text(&mut self, label: &str, value: &mut String) -> Response {
-        let s = self.widget(Kind::Input, Some(label));
+        self.text_field(Kind::Input, label, value)
+    }
+
+    /// A multiline text field bound both ways. Enter inserts a line break; it does not submit.
+    /// Resize it with CSS on `.sp-textarea` (four control rows tall by default).
+    #[track_caller]
+    pub fn input_text_multiline(&mut self, label: &str, value: &mut String) -> Response {
+        self.text_field(Kind::Textarea, label, value)
+    }
+
+    #[track_caller]
+    fn text_field(&mut self, kind: Kind, label: &str, value: &mut String) -> Response {
+        let s = self.widget(kind, Some(label));
         self.set_label(s, shown_part(label));
         let field = self.slot(s).body.expect("a text field");
         let edited = self.slot(s).input.edited;

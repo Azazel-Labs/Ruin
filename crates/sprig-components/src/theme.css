@@ -218,6 +218,7 @@ body.sp-root {
   color: var(--sp-text);
   font-size: var(--sp-font-size);
 }
+.sp-textarea { height: calc(var(--sp-row) * 4); padding: 6px; overflow: auto; }
 .sp-input:hover { border-color: var(--sp-line-strong); }
 .sp-input:focus { border-color: var(--sp-focus); }
 

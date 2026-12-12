@@ -1001,7 +1001,7 @@ means no dedicated wrapper is built. Core markup may already provide the underly
 | Combo, searchable | `combo` (search box past 9 items), `combo_enum`, `combo_with` | `combo`, `combo_enum`, `combo_with` |  |
 | Color swatch and picker (HSV, alpha, hex) | `color`, `color3`: a chip and its hex code, opening a square of saturation and value, hue and opacity strips, the channels as drag fields and the hex code to type | `color`, `color3` | eyedropper, saved colors |
 | Text input, placeholder, search box | `input_text`, `search` | `field`, `search` |  |
-| Multiline text | — | — | im and widgets on the core's `textarea` |
+| Multiline text | `input_text_multiline` (C: `sprig_ui_input_text_multiline`) | `textarea`, including `ui!` |  |
 | Collapsing header | `collapsing` | `collapse` |  |
 | Tree view (selection, keys, lazy children) | `tree_view`, `tree_item`: arrows, Home, End; children built only while open | `tree_view`, `tree_item` | multi-selection |
 | List box (single, multiple) | `list_box`, `list_box_multi`: a click, Ctrl and Shift clicks, arrows, Home and End (Shift extends) | `list_box`, `list_box_multi` | virtual rows for long lists |

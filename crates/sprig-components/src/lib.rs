@@ -194,6 +194,18 @@ pub const FIELD: Component = Component {
     },
 };
 
+/// A labeled multiline text field: its body is the `textarea`.
+/// The theme gives it four control rows of height; override `.sp-textarea` to resize it.
+pub const TEXTAREA: Component = Component {
+    name: "textarea",
+    markup: r#"<div class="sp-field"><textarea class="sp-input sp-textarea"></textarea><span class="sp-label">_</span></div>"#,
+    parts: Parts {
+        label: Some(&[1, 0]),
+        body: Some(&[0]),
+        ..NONE
+    },
+};
+
 /// A line between things.
 pub const SEPARATOR: Component = Component {
     name: "separator",
@@ -304,7 +316,7 @@ pub const HTML: Component = Component {
 /// Every component, in the order [`Kit`] keeps their templates.
 pub const CATALOG: &[Component] = &[
     TEXT, BUTTON, CHECKBOX, RADIO, SLIDER, PROGRESS, FIELD, SEPARATOR, SPACE, ROW, GRID, GROUP, WINDOW, COLLAPSE, TREE,
-    PLOT, HTML,
+    PLOT, HTML, TEXTAREA,
 ];
 
 /// The node at `path` from `node`: child indices, one per level down.

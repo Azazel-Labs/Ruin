@@ -188,6 +188,13 @@ const WIDGETS: &[Spec] = &[
         handler: false,
     },
     Spec {
+        name: "textarea",
+        args: &["label", "value"],
+        more: false,
+        body: false,
+        handler: false,
+    },
+    Spec {
         name: "plot",
         args: &["label", "values"],
         more: false,
@@ -1014,8 +1021,8 @@ impl Cx {
                 let h = handler.map_or_else(|| quote! { |_| {} }, |h| self.handler(h));
                 quote! { #ui.button(#doc, #parent, #t, #h) }
             }
-            "checkbox" | "field" | "plot" | "collapse" | "tree" | "toggle" | "search" | "prop_group" | "color"
-            | "color3" => {
+            "checkbox" | "field" | "textarea" | "plot" | "collapse" | "tree" | "toggle" | "search" | "prop_group"
+            | "color" | "color3" => {
                 let (t, v) = (text(&args[0]), &args[1]);
                 quote! { #ui.#name(#doc, #parent, #t, &(#v)) }
             }

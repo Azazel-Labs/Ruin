@@ -588,3 +588,44 @@ fn a_context_needs_no_markup() {
     cx.frame(&mut bare, |ui| ui.text("hello"));
     bare.update(viewport());
 }
+
+#[test]
+fn multiline_edits_keep_identity_selection_and_match_fresh_frames() {
+    use sprig_document::KeyEvent;
+    let (mut doc, mut cx) = mounted();
+    let mut notes = String::from("first\nsecond");
+    let draw = |doc: &mut Document, cx: &mut Context, notes: &mut String| {
+        cx.frame(doc, |ui| ui.input_text_multiline("Notes", notes))
+    };
+    let root = draw(&mut doc, &mut cx, &mut notes).node();
+    let area = sprig_components::part(&doc, root, &[0]).unwrap();
+    doc.update(viewport());
+    assert_eq!(doc.atoms().name(doc.tree().element(area).unwrap().tag), "textarea");
+    assert_eq!(doc.value(area), Some(notes.as_str()));
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    doc.focus(User::FIRST, Some(area), FocusFrom::Script);
+    doc.input(User::FIRST, Input::Key(KeyEvent::down("Enter", "Enter")));
+    doc.input(User::FIRST, Input::Text("third"));
+    let r = draw(&mut doc, &mut cx, &mut notes);
+    assert_eq!(r.node(), root);
+    assert!(r.changed());
+    assert!(!r.submitted());
+    assert_eq!(notes, "first\nsecond\nthird");
+    doc.select(User::FIRST, 0, 12);
+    doc.input(User::FIRST, Input::Text("replacement"));
+    assert!(draw(&mut doc, &mut cx, &mut notes).changed());
+    assert_eq!(notes, "replacement\nthird");
+    doc.update(viewport());
+    let live = doc.current().unwrap().display_list.clone();
+    assert_eq!(live, doc.frame(viewport()).display_list);
+    let selection = doc.selection(User::FIRST);
+    assert!(!draw(&mut doc, &mut cx, &mut notes).changed());
+    assert_eq!(doc.selection(User::FIRST), selection);
+    assert_eq!(doc.update(viewport()), Damage::None);
+    notes = "host\nreplacement".into();
+    assert!(!draw(&mut doc, &mut cx, &mut notes).changed());
+    assert_eq!(doc.value(area), Some(notes.as_str()));
+    doc.update(viewport());
+    let live = doc.current().unwrap().display_list.clone();
+    assert_eq!(live, doc.frame(viewport()).display_list);
+}

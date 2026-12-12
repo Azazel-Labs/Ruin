@@ -502,3 +502,37 @@ fn css_reads_back_the_sheet_as_written() {
     doc.update(viewport());
     assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
 }
+
+#[test]
+fn multiline_macro_binds_both_ways_and_matches_fresh_frames() {
+    use sprig_document::KeyEvent;
+    let (mut doc, mut ui) = mounted();
+    let root = ui.root();
+    let notes = ui.var("first\nsecond".to_owned());
+    ui! { &mut ui, &mut doc, root; [notes]
+        textarea("Notes", notes)
+    }
+    let field = doc.tree().children(root).next().unwrap();
+    let area = sprig_components::part(&doc, field, &[0]).unwrap();
+    ui.update(&mut doc);
+    doc.update(viewport());
+    assert_eq!(doc.atoms().name(doc.tree().element(area).unwrap().tag), "textarea");
+    assert_eq!(doc.value(area), Some("first\nsecond"));
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    doc.focus(User::FIRST, Some(area), FocusFrom::Script);
+    doc.input(User::FIRST, Input::Key(KeyEvent::down("Enter", "Enter")));
+    doc.input(User::FIRST, Input::Text("third"));
+    ui.update(&mut doc);
+    assert_eq!(notes.peek(), "first\nsecond\nthird");
+    doc.update(viewport());
+    let live = doc.current().unwrap().display_list.clone();
+    assert_eq!(live, doc.frame(viewport()).display_list);
+    ui.update(&mut doc);
+    assert_eq!(doc.update(viewport()), sprig_document::Damage::None);
+    notes.set("host\nreplacement".into());
+    ui.update(&mut doc);
+    assert_eq!(doc.value(area), Some("host\nreplacement"));
+    doc.update(viewport());
+    let live = doc.current().unwrap().display_list.clone();
+    assert_eq!(live, doc.frame(viewport()).display_list);
+}

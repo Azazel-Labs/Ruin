@@ -204,3 +204,51 @@ fn markup_scrolling_and_hit_tests_use_target_pixels() {
         sprig_document_free(doc);
     }
 }
+
+#[test]
+fn multiline_rejects_invalid_strings_without_changing_the_value() {
+    struct Args {
+        value: *mut SprigString,
+        label: SprigStr,
+        response: SprigUiResponse,
+    }
+    unsafe extern "C" fn invalid(ui: *mut SprigUi, data: *mut c_void) {
+        // SAFETY: the test supplies live Args and buffers; null handles and invalid UTF-8 are checked errors.
+        unsafe {
+            let args = &mut *data.cast::<Args>();
+            args.response = sprig_ui_input_text_multiline(ui, args.label, args.value);
+        }
+    }
+    // SAFETY: handles remain live until freed; the callback does not retain the builder.
+    unsafe {
+        let doc = sprig_document_from_html(c"<body></body>".as_ptr(), SPRIG_NUL);
+        let im = sprig_im_new(doc, 0);
+        let value = sprig_string_new(c"unchanged".as_ptr(), SPRIG_NUL);
+        let mut args = Args {
+            value: ptr::null_mut(),
+            label: s(c"Notes"),
+            response: SprigUiResponse::default(),
+        };
+        assert_eq!(
+            sprig_im_frame(im, doc, Some(invalid), (&mut args as *mut Args).cast()),
+            SPRIG_ERROR_NULL
+        );
+        assert_eq!(args.response.node, 0);
+        let invalid_utf8 = [0xffu8];
+        args.value = value;
+        args.label = SprigStr {
+            ptr: invalid_utf8.as_ptr().cast(),
+            len: 1,
+        };
+        assert_eq!(
+            sprig_im_frame(im, doc, Some(invalid), (&mut args as *mut Args).cast()),
+            SPRIG_ERROR_UTF8
+        );
+        assert_eq!(args.response.node, 0);
+        assert_eq!(text(sprig_string_get(value)), "unchanged");
+        assert!(text(sprig_im_problems(im)).is_empty());
+        sprig_string_free(value);
+        sprig_im_free(im);
+        sprig_document_free(doc);
+    }
+}

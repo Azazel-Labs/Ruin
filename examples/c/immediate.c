@@ -11,6 +11,8 @@ typedef struct App {
     bool enabled;
     float volume;
     SprigString *name;
+    SprigString *notes;
+    SprigUiResponse multiline;
 } App;
 
 static SprigStr text(const char *value) {
@@ -26,6 +28,7 @@ static void controls(SprigUi *ui, void *data) {
     sprig_ui_checkbox(ui, text("Enabled"), &app->enabled);
     sprig_ui_slider(ui, text("Volume"), &app->volume, 0.0f, 1.0f);
     app->input = sprig_ui_input_text(ui, text("Name"), app->name).node;
+    app->multiline = sprig_ui_input_text_multiline(ui, text("Notes"), app->notes);
 }
 
 static void frame(SprigUi *ui, void *data) {
@@ -52,9 +55,10 @@ int main(void) {
     SprigNode root = sprig_document_element(doc, "tools", SPRIG_NUL);
     SprigIm *im = sprig_im_new(doc, root);
     SprigCore *core = sprig_core_new(8192);
-    App app = { 0, 0, 0, true, 0.5f, NULL };
+    App app = { 0, 0, 0, true, 0.5f, NULL, NULL, { 0, false, false, false, false, false } };
     app.name = sprig_string_new("hello", SPRIG_NUL);
-    assert(im && core && app.name);
+    app.notes = sprig_string_new("first\nsecond", SPRIG_NUL);
+    assert(im && core && app.name && app.notes);
     assert(sprig_document_set_theme(doc, "editor", SPRIG_NUL) == SPRIG_OK);
     assert(sprig_im_frame(im, doc, frame, &app) == SPRIG_OK);
     assert(sprig_document_update(doc, 600, 500, 1.0f) != SPRIG_DAMAGE_ERROR);
@@ -81,6 +85,21 @@ int main(void) {
     SprigStr name = sprig_string_get(app.name);
     assert(name.len == 6 && memcmp(name.ptr, "hello!", 6) == 0);
     assert(app.clicks == 1);
+    SprigNode area = sprig_document_first_child(doc, app.multiline.node);
+    SprigStr tag = sprig_document_tag(doc, area);
+    assert(tag.len == 8 && memcmp(tag.ptr, "textarea", 8) == 0);
+    assert(sprig_document_focus(doc, 1, area));
+    sprig_document_key(doc, "Enter", SPRIG_NUL, "Enter", SPRIG_NUL, true, false, 0);
+    sprig_document_text(doc, "third", SPRIG_NUL);
+    assert(sprig_im_frame(im, doc, frame, &app) == SPRIG_OK);
+    assert(app.multiline.changed && !app.multiline.submitted);
+    SprigStr notes = sprig_string_get(app.notes);
+    assert(notes.len == 18 && memcmp(notes.ptr, "first\nsecond\nthird", 18) == 0);
+    assert(sprig_string_set(app.notes, "host\nreplacement", SPRIG_NUL) == SPRIG_OK);
+    assert(sprig_im_frame(im, doc, frame, &app) == SPRIG_OK);
+    assert(!app.multiline.changed);
+    notes = sprig_document_value(doc, area);
+    assert(notes.len == 16 && memcmp(notes.ptr, "host\nreplacement", 16) == 0);
     assert(sprig_document_element(doc, "markup", SPRIG_NUL) == retained);
     SprigNode retained_field = sprig_document_element(doc, "retained-field", SPRIG_NUL);
     assert(sprig_document_set_value(doc, retained_field, "after", SPRIG_NUL));
@@ -93,6 +112,7 @@ int main(void) {
     sprig_image_free(&image);
     assert(sprig_im_problems(im).len == 0);
     sprig_string_free(app.name);
+    sprig_string_free(app.notes);
     sprig_im_free(im);
     sprig_core_free(core);
     sprig_document_free(doc);

@@ -487,7 +487,11 @@ property grids (`props`, `prop`, `prop_group`, and `inspect` for any value that 
 (`color`, `color3`: a square of saturation and value, hue and opacity strips, the channels and the hex code), list
 boxes with one or many chosen (`list_box`, `list_box_multi`), and tables whose headings sort and size their columns
 and which build only the rows in view (`table`). The retained widgets (`sprig::widgets`) have the same controls, their
-tables on `VirtualList`. `components::set_flavor` restyles every control at once: `Editor` (dark and dense),
+tables on `VirtualList`. Multiline text uses `ui.input_text_multiline("Notes", &mut notes)` in immediate mode
+or `ui.textarea(doc, parent, "Notes", &notes)` with a retained `Var<String>` (also `textarea("Notes", notes)` in
+`ui!`). C has `sprig_ui_input_text_multiline`; markup uses `<textarea>`. These share the core's editing,
+selection and IME behavior, with Enter inserting a line break. Size them with `.sp-textarea` CSS.
+`components::set_flavor` restyles every control at once: `Editor` (dark and dense),
 `EditorLight`, `App` (light and roomy), `AppDark`, `Hud` (for game overlays) and `Base`. `sprig view editor.rs` opens
 an editor built this way, and `sprig view gallery.rs` shows every control.
 

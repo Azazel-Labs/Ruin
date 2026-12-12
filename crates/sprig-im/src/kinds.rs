@@ -41,6 +41,7 @@ kinds! {
     Slider => c::SLIDER, "slider";
     Progress => c::PROGRESS, "progress";
     Input => c::FIELD, "input";
+    Textarea => c::TEXTAREA, "textarea";
     Separator => c::SEPARATOR, "separator";
     Space => c::SPACE, "space";
     Row => c::ROW, "row";

@@ -79,6 +79,7 @@ struct Gallery {
     font: usize,
     name: String,
     query: String,
+    notes: String,
     tab: usize,
     split: f32,
     selected: usize,
@@ -106,6 +107,7 @@ impl GalleryDemo {
             })
             .collect();
         let g = Gallery {
+            notes: "Editable notes\nEnter adds a line.".into(),
             flavor: Flavor::Editor,
             clicks: 0,
             check: true,
@@ -230,6 +232,7 @@ impl Gallery {
                 });
                 ui.panel("Text and pickers", |ui| {
                     ui.input_text("Name", &mut self.name);
+                    ui.input_text_multiline("Notes", &mut self.notes);
                     ui.search("Search", &mut self.query);
                     ui.combo_enum("Quality", &mut self.quality, QUALITIES);
                     ui.combo("Font", &mut self.font, FONTS);

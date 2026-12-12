@@ -2243,6 +2243,14 @@ SprigUiResponse sprig_ui_separator(SprigUi *ui);
 // pointers are aligned and exclusively writable for the call. No pointers are retained.
 SprigUiResponse sprig_ui_input_text(SprigUi *ui, SprigStr label, SprigString *text);
 
+// A growable multiline UTF-8 field bound both ways. Enter inserts a line break, never submits.
+// Read its value after the frame with sprig_string_get. Size it with CSS on `.sp-textarea`.
+//
+// Safety:
+// `ui` is the current callback's builder. `label` is readable for its length and `text` is a live,
+// exclusively used string handle. No pointers are retained.
+SprigUiResponse sprig_ui_input_text_multiline(SprigUi *ui, SprigStr label, SprigString *text);
+
 // A growable UTF-8 field. Read its value after the frame with sprig_string_get.
 //
 // Safety:

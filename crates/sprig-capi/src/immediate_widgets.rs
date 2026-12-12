@@ -271,6 +271,27 @@ pub unsafe extern "C" fn sprig_ui_input_text(
     }
 }
 
+/// A growable multiline UTF-8 field bound both ways. Enter inserts a line break, never submits.
+/// Read its value after the frame with sprig_string_get. Size it with CSS on `.sp-textarea`.
+///
+/// # Safety
+/// `ui` is the current callback's builder. `label` is readable for its length and `text` is a live,
+/// exclusively used string handle. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_ui_input_text_multiline(
+    ui: *mut SprigUi,
+    label: SprigStr,
+    text: *mut SprigString,
+) -> SprigUiResponse {
+    // SAFETY: the caller supplies the scoped builder and live string described above.
+    unsafe {
+        with_ui(ui, SprigUiResponse::default(), |ui, _error| {
+            let text = handle(text)?;
+            Ok(ui.input_text_multiline(string(label)?, &mut text.value).into())
+        })
+    }
+}
+
 /// A growable UTF-8 field. Read its value after the frame with sprig_string_get.
 ///
 /// # Safety

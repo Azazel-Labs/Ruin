@@ -168,7 +168,24 @@ impl Ui {
 
     /// A labeled text field bound to `value` both ways.
     pub fn field(&mut self, doc: &mut Document, parent: NodeId, label: &str, value: &Var<String>) -> NodeId {
-        let made = self.component(doc, parent, &c::FIELD);
+        self.text_field(doc, parent, label, value, &c::FIELD)
+    }
+
+    /// A labeled multiline text field bound both ways. Enter inserts a line break.
+    /// Resize it with CSS on `.sp-textarea` (four control rows tall by default).
+    pub fn textarea(&mut self, doc: &mut Document, parent: NodeId, label: &str, value: &Var<String>) -> NodeId {
+        self.text_field(doc, parent, label, value, &c::TEXTAREA)
+    }
+
+    fn text_field(
+        &mut self,
+        doc: &mut Document,
+        parent: NodeId,
+        label: &str,
+        value: &Var<String>,
+        component: &Component,
+    ) -> NodeId {
+        let made = self.component(doc, parent, component);
         set_label(doc, &made, label);
         let input = made.body.expect("a field has an input");
         let b = self.binds.input(doc, input, value);
