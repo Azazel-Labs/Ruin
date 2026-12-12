@@ -13,7 +13,7 @@ fn origins(html: &str, ua: &str, author: &str) -> Doc {
         &mut d.atoms,
         &mut d.diags,
     );
-    d.index = RuleIndex::new(&d.sheets);
+    d.index = RuleIndex::new(&d.sheets, (800.0, 600.0));
     d.styles = unshared(&mut d);
     assert!(d.diags.is_empty(), "{:?}", d.diags);
     d
@@ -126,7 +126,7 @@ fn animation_revert_uses_lower_origin_and_var_substitution() {
         "#c {color:red;opacity:.8;animation:a 1s linear} @keyframes a {from {color:blue; color:var(--missing,revert);opacity:revert} to {color:red;opacity:1}}",
     );
     let c = d.by_id("c");
-    let keyframes = crate::animation::find(&d.sheets, "a").unwrap();
+    let keyframes = crate::animation::find(&d.sheets, "a", (800.0, 600.0)).unwrap();
     let parent = ComputedStyle::initial();
     let stops = |property| {
         crate::animation::stops(

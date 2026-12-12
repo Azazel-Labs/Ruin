@@ -8,7 +8,7 @@ fn origins(html: &str, ua: &str, user: &str, author: &str) -> Doc {
         d.sheets
             .push(parse_sheet(css, SourceId(3), 0, origin, &mut d.atoms, &mut d.diags));
     }
-    d.index = RuleIndex::new(&d.sheets);
+    d.index = RuleIndex::new(&d.sheets, (800.0, 600.0));
     d.styles = unshared(&mut d);
     assert!(d.diags.is_empty(), "{:?}", d.diags);
     d
@@ -89,7 +89,7 @@ fn animation_masks_protect_only_important_sides_and_resolve_variable_shorthands(
     );
     assert!(d.diags.is_empty(), "{:?}", d.diags);
     let style = d.by_id("c");
-    let frames = crate::animation::find(&d.sheets, "a").unwrap();
+    let frames = crate::animation::find(&d.sheets, "a", (800.0, 600.0)).unwrap();
     let (stops, _) = crate::animation::stops(
         frames,
         Animatable::BorderColor,
@@ -124,7 +124,7 @@ fn important_keyframes_are_invalid_and_literal_bangs_are_content() {
         "div::before {content:'!important'} @keyframes a {from {opacity:0 !important;animation-timing-function:linear !important} to {opacity:1}}",
     );
     assert_eq!(d.diags.iter().filter(|d| d.code == "important-keyframe").count(), 2);
-    let frames = crate::animation::find(&d.sheets, "a").unwrap();
+    let frames = crate::animation::find(&d.sheets, "a", (800.0, 600.0)).unwrap();
     assert!(frames.frames[0].declarations.is_empty());
     assert!(frames.frames[0].easing.is_none());
 }
@@ -137,7 +137,7 @@ fn important_corner_does_not_disable_other_radius_keyframes() {
     );
     assert!(d.diags.is_empty(), "{:?}", d.diags);
     let (stops, _) = crate::animation::stops(
-        crate::animation::find(&d.sheets, "a").unwrap(),
+        crate::animation::find(&d.sheets, "a", (800.0, 600.0)).unwrap(),
         Animatable::BorderRadius,
         Easing::LINEAR,
         d.by_id("c"),

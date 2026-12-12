@@ -37,6 +37,7 @@ struct Entry {
 /// rules that could match it.
 #[derive(Clone, Debug, Default)]
 pub struct RuleIndex {
+    media: crate::media::Matches,
     layers: crate::layers::LayerOrder,
     by_id: FastMap<Atom, Vec<Entry>>,
     by_class: FastMap<Atom, Vec<Entry>>,
@@ -70,9 +71,25 @@ impl RuleIndex {
         self.layers.keyframes(sheets, name)
     }
 
-    pub fn new(sheets: &[StyleSheet]) -> RuleIndex {
+    /// Build for the same viewport passed to the cascade. Refresh after viewport changes.
+    pub fn new(sheets: &[StyleSheet], viewport: (f32, f32)) -> RuleIndex {
+        Self::with_media(sheets, crate::media::Matches::new(sheets, viewport))
+    }
+
+    /// Rebuild only when a media group's active state changes. Sheets must be unchanged.
+    /// True requires restyling the document and refreshing named animation tracks.
+    pub fn update_media(&mut self, sheets: &[StyleSheet], viewport: (f32, f32)) -> bool {
+        if !self.media.update(sheets, viewport) {
+            return false;
+        }
+        *self = Self::with_media(sheets, std::mem::take(&mut self.media));
+        true
+    }
+
+    fn with_media(sheets: &[StyleSheet], media: crate::media::Matches) -> RuleIndex {
         let mut index = RuleIndex {
-            layers: crate::layers::LayerOrder::new(sheets),
+            layers: crate::layers::LayerOrder::new(sheets, &media),
+            media,
             ..RuleIndex::default()
         };
         let mut order = 0u32;
@@ -85,6 +102,9 @@ impl RuleIndex {
             };
             for (ri, rule) in sheet.rules.iter().enumerate() {
                 order += 1;
+                if !index.media.active(si, rule.media) {
+                    continue;
+                }
                 for (xi, sel) in rule.selectors.iter().enumerate() {
                     let e = Entry {
                         sheet: si as u32,

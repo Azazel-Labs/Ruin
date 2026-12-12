@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-mod components;
+pub(crate) mod components;
 mod layers;
 mod supports;
 
@@ -32,6 +32,8 @@ pub struct Declaration {
 
 #[derive(Clone, Debug)]
 pub struct Rule {
+    /// Innermost media group in this sheet, if conditional.
+    pub media: Option<u32>,
     /// Index into the sheet's layers, or its unlayered rules.
     pub layer: Option<u32>,
     pub selectors: Vec<Selector>,
@@ -48,6 +50,13 @@ pub struct Layer {
     pub name: Option<Arc<str>>,
 }
 
+/// Every layer declaration in source order, including repeated names in conditional groups.
+#[derive(Clone, Debug)]
+pub struct LayerDeclaration {
+    pub layer: u32,
+    pub media: Option<u32>,
+}
+
 #[derive(Clone, Debug)]
 pub struct StyleSheet {
     pub origin: Origin,
@@ -55,6 +64,8 @@ pub struct StyleSheet {
     pub rules: Vec<Rule>,
     /// First declarations, including empty ordering statements.
     pub layers: Vec<Layer>,
+    pub layer_declarations: Vec<LayerDeclaration>,
+    pub media: Vec<crate::media::Group>,
     /// Its `@keyframes` rules, in source order; layer order precedes source order.
     pub keyframes: Vec<Keyframes>,
 }
@@ -72,19 +83,25 @@ pub fn parse_sheet(
     let mut rules = Vec::new();
     let mut keyframes = Vec::new();
     let mut layers = Vec::new();
+    let mut layer_declarations = Vec::new();
+    let mut media_groups = Vec::new();
     let mut named_layers = sprig_hash::FastMap::default();
     // Explicit stack: adversarial nesting must not consume the Rust call stack.
     let mut stack = Vec::new();
     let mut layer = None;
+    let mut media = None;
     let mut limit = toks.len();
     let mut i = 0;
     let at = |span: Span| span.offset(base);
     loop {
         if i >= limit {
-            let Some((next, end, parent)) = stack.pop() else { break };
+            let Some((next, end, parent, parent_media)) = stack.pop() else {
+                break;
+            };
             i = next;
             limit = end;
             layer = parent;
+            media = parent_media;
             continue;
         }
         match toks[i].tok {
@@ -95,6 +112,42 @@ pub fn parse_sheet(
                 let span = toks[i].span;
                 let end = skip_statement(&toks[..limit], i).min(limit);
                 let lower = lowercase(name);
+                if lower == "media" {
+                    let open = at_rule_header_end(&toks[..limit], i);
+                    if open >= end || toks[open].tok != Tok::LBrace {
+                        diags.push(Diagnostic::error(
+                            "invalid-media",
+                            source,
+                            at(span),
+                            "`@media` requires a query list and a block",
+                        ));
+                        i = end;
+                        continue;
+                    }
+                    let query = crate::media::QueryList::parse(&toks[i + 1..open]);
+                    if query.invalid != 0 {
+                        diags.push(Diagnostic::error("invalid-media",source,at(span),"invalid media queries are replaced with `not all`; other comma-separated queries still apply"));
+                    }
+                    if query.unknown {
+                        diags.push(Diagnostic::warning("unsupported-media-feature",source,at(span),"a media feature is unsupported or has an invalid value; it remains unknown even under `not`").with_help("supported features: width, height, aspect-ratio and orientation, including range comparisons"));
+                    }
+                    let close = matching_brace(&toks[..limit], open);
+                    if close == limit {
+                        diags.push(Diagnostic::error(
+                            "unclosed-block",
+                            source,
+                            at(toks[open].span),
+                            "`{` is never closed",
+                        ));
+                    }
+                    let id = media_groups.len() as u32;
+                    media_groups.push(crate::media::Group { parent: media, query });
+                    stack.push((end, limit, layer, media));
+                    media = Some(id);
+                    limit = close;
+                    i = open + 1;
+                    continue;
+                }
                 if lower == "supports" {
                     let open = at_rule_header_end(&toks[..limit], i);
                     let condition = if open < end && toks[open].tok == Tok::LBrace {
@@ -113,7 +166,7 @@ pub fn parse_sheet(
                                     "`{` is never closed",
                                 ));
                             }
-                            stack.push((end, limit, layer));
+                            stack.push((end, limit, layer, media));
                             limit = close;
                             i = open + 1;
                             continue;
@@ -143,7 +196,14 @@ pub fn parse_sheet(
                         Some(names) => {
                             let mut nested = layer;
                             for name in names {
-                                nested = Some(layers::register(&mut layers, &mut named_layers, layer, name));
+                                nested = Some(layers::register(
+                                    &mut layers,
+                                    &mut named_layers,
+                                    &mut layer_declarations,
+                                    layer,
+                                    media,
+                                    name,
+                                ));
                             }
                             if let Some(open) = open {
                                 let close = matching_brace(&toks[..limit], open);
@@ -155,7 +215,7 @@ pub fn parse_sheet(
                                         "`{` is never closed",
                                     ));
                                 }
-                                stack.push((end, limit, layer));
+                                stack.push((end, limit, layer, media));
                                 layer = nested;
                                 limit = close;
                                 i = open + 1;
@@ -175,13 +235,14 @@ pub fn parse_sheet(
                 if lower == "keyframes" {
                     if let Some(mut k) = parse_keyframes(text, &toks[i + 1..end], source, base, span, diags) {
                         k.layer = layer;
+                        k.media = media;
                         keyframes.push(k);
                     }
                     i = end;
                     continue;
                 }
                 let (code, help) = match lower.as_str() {
-                    "media" | "container" => (
+                    "container" => (
                         "planned-at-rule",
                         "width queries are planned; until then style one size",
                     ),
@@ -193,7 +254,10 @@ pub fn parse_sheet(
                         "planned-at-rule",
                         "register fonts with the host API (`Document::add_font`) for now",
                     ),
-                    _ => ("unsupported-at-rule", "Sprig's style sheets hold style rules only"),
+                    _ => (
+                        "unsupported-at-rule",
+                        "use supported style rules, @layer, @supports, @media or @keyframes",
+                    ),
                 };
                 diags.push(
                     Diagnostic::warning(
@@ -242,6 +306,7 @@ pub fn parse_sheet(
                     Ok(selectors) => {
                         let declarations = parse_block(text, body, source, base, diags);
                         rules.push(Rule {
+                            media,
                             layer,
                             selectors,
                             declarations,
@@ -284,6 +349,8 @@ pub fn parse_sheet(
         rules,
         keyframes,
         layers,
+        layer_declarations,
+        media: media_groups,
     }
 }
 
@@ -414,6 +481,7 @@ fn parse_keyframes(
         }
     }
     Some(Keyframes {
+        media: None,
         layer: None,
         name: Arc::from(name),
         frames,
@@ -793,16 +861,17 @@ mod tests {
         assert_eq!(
             codes(&d),
             [
-                "planned-at-rule",
+                "unsupported-media-feature",
                 "unknown-property",
                 "invalid-value",
                 "unsupported-property",
                 "unsupported-selector"
             ]
         );
-        assert_eq!(s.rules.len(), 2);
-        assert_eq!(s.rules[0].declarations.len(), 1);
-        assert_eq!(s.rules[1].declarations.len(), 4);
+        assert_eq!(s.rules.len(), 3);
+        assert!(s.rules[0].media.is_some());
+        assert_eq!(s.rules[1].declarations.len(), 1);
+        assert_eq!(s.rules[2].declarations.len(), 4);
         // The invalid value's span covers the value.
         let inv = &d[2];
         assert_eq!(&css[inv.span.start as usize..inv.span.end as usize], "banana");

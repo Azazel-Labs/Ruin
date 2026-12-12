@@ -153,6 +153,8 @@ impl Animations {
 /// A `@keyframes` rule: its keyframes as written, in order, each offset of a selector list on its own.
 #[derive(Clone, Debug)]
 pub struct Keyframes {
+    /// Innermost media group in the declaring sheet.
+    pub media: Option<u32>,
     /// Index into the declaring sheet's layers.
     pub layer: Option<u32>,
     pub name: Arc<str>,
@@ -434,8 +436,8 @@ pub fn properties(keyframes: &Keyframes) -> impl Iterator<Item = Animatable> + '
 
 /// The winning named keyframes by origin, layer and source order.
 /// For repeated lookups use [`crate::RuleIndex::keyframes`], which keeps the index.
-pub fn find<'a>(sheets: &'a [crate::StyleSheet], name: &str) -> Option<&'a Keyframes> {
-    crate::layers::LayerOrder::new(sheets).keyframes(sheets, name)
+pub fn find<'a>(sheets: &'a [crate::StyleSheet], name: &str, viewport: (f32, f32)) -> Option<&'a Keyframes> {
+    crate::layers::LayerOrder::new(sheets, &crate::media::Matches::new(sheets, viewport)).keyframes(sheets, name)
 }
 
 #[cfg(test)]

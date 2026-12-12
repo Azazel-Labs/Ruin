@@ -308,6 +308,9 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   Layer rollback also works with variables, generated content and keyframes.
   `@supports` tests declarations and `selector()` support, with nested `not`/`and`/`or` conditions.
   Inactive branches cannot introduce rules, layers or animations.
+  `@media` adapts to viewport width, height, aspect ratio and orientation, with min/max and range syntax.
+  Query changes restyle the page, update layer order and animation lookup, and trigger transitions; resizes
+  within the same query results reuse the rule index. Other media features remain unsupported.
   CSS escapes work in selectors, property and animation names, layer names, units, strings and URLs.
   Case-sensitive names keep their case; escaped punctuation stays part of its name.
   `!important` honors author, user and user-agent priority, including inline styles and custom properties.

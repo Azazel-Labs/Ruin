@@ -73,6 +73,10 @@ impl Document {
             path,
             tied: _,
         } = work;
+        let media_changed = self
+            .index
+            .as_mut()
+            .is_some_and(|index| index.update_media(&self.sheets, (viewport.width, viewport.height)));
         let Some((frame, paint_index)) = self
             .current
             .as_mut()
@@ -82,9 +86,17 @@ impl Document {
             return Damage::Full;
         };
         let resized = frame.viewport != viewport;
-        if resized && frame.styles.viewport_dependent {
+        if resized && frame.styles.viewport_dependent && !media_changed {
             self.current = Some(self.run(viewport, true));
             return Damage::Full;
+        }
+        if media_changed {
+            roots.clear();
+            roots.extend(
+                self.tree
+                    .children(self.tree.root())
+                    .map(|node| RestyleRoot { node, deep: true }),
+            );
         }
         // What was added or moved is styled whole. When a selector tests where a child is among its siblings, so
         // are the elements it was added to if one tests it of an ancestor; if selectors test it only of the
@@ -157,7 +169,21 @@ impl Document {
         }
         // Keyframe animations start, change or stop with the styles, and end with the clock; so do transitions.
         // The boxes whose drawing that changes (painted or not, in a layer or not) are painted again.
-        let animated = (!changes.is_empty() || !self.animating.idle(&self.media))
+        let mut media_nodes: Vec<NodeId> = if media_changed {
+            self.tree
+                .descendants(self.tree.root())
+                .chain(
+                    self.tree
+                        .generated_owners()
+                        .flat_map(|n| self.tree.generated(n).into_iter().flatten()),
+                )
+                .collect()
+        } else {
+            Vec::new()
+        };
+        media_nodes.sort_unstable();
+        media_nodes.dedup();
+        let animated = (media_changed || !changes.is_empty() || !self.animating.idle(&self.media))
             && self.animating.sync(
                 &mut self.media,
                 &animate::Ctx {
@@ -170,7 +196,9 @@ impl Document {
                 },
                 changes
                     .iter()
+                    .filter(|_| !media_changed)
                     .map(|c| c.node)
+                    .chain(media_nodes)
                     .chain(self.splices.removed.iter().copied()),
                 translated,
             );
@@ -549,7 +577,18 @@ impl Document {
         self.texts_changed.clear();
         self.svgs_changed.clear();
         let sheets = &self.sheets;
-        let index = self.index.get_or_insert_with(|| RuleIndex::new(sheets));
+        // A fresh frame at another viewport must not replace the live frame's rule index.
+        let aside_index;
+        let index = if live {
+            let index = self
+                .index
+                .get_or_insert_with(|| RuleIndex::new(sheets, (viewport.width, viewport.height)));
+            index.update_media(sheets, (viewport.width, viewport.height));
+            &*index
+        } else {
+            aside_index = RuleIndex::new(sheets, (viewport.width, viewport.height));
+            &aside_index
+        };
         let mut diagnostics = Vec::new();
         let styles = sprig_style::compute(
             CascadeInput {

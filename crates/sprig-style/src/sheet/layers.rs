@@ -46,12 +46,15 @@ pub(super) fn names(toks: &[Token<'_>], block: bool) -> Option<Vec<Vec<Arc<str>>
 pub(super) fn register(
     layers: &mut Vec<Layer>,
     named: &mut sprig_hash::FastMap<(Option<u32>, Arc<str>), u32>,
+    declarations: &mut Vec<LayerDeclaration>,
     mut parent: Option<u32>,
+    media: Option<u32>,
     path: Vec<Arc<str>>,
 ) -> u32 {
     if path.is_empty() {
         let id = layers.len() as u32;
         layers.push(Layer { parent, name: None });
+        declarations.push(LayerDeclaration { layer: id, media });
         return id;
     }
     for name in path {
@@ -64,6 +67,7 @@ pub(super) fn register(
             });
             id
         });
+        declarations.push(LayerDeclaration { layer: id, media });
         parent = Some(id);
     }
     parent.expect("nonempty path")

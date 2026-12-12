@@ -153,17 +153,16 @@
         "@layer"
       ],
       "status": "subset",
-      "note": "Ordering statements, named/anonymous/nested blocks, cross-sheet names, reversed important order and keyframe-name precedence. Names support CSS escapes. Active @supports groups participate; media/container queries and layer imports remain unsupported.",
+      "note": "Ordering statements, named/anonymous/nested blocks, cross-sheet names, reversed important order and keyframe-name precedence. Names support CSS escapes. Active @supports and @media groups participate; media query changes can reorder layers. Container queries and layer imports remain unsupported.",
       "evidence": "crates/sprig-style/src/layers.rs"
     },
     {
       "kind": "at-rule",
       "names": [
-        "@media",
         "@container"
       ],
       "status": "planned",
-      "note": "Width queries are planned; the entire rule is currently ignored with a diagnostic.",
+      "note": "Container queries are planned; the entire rule is ignored with a diagnostic.",
       "evidence": "crates/sprig-style/src/sheet.rs"
     },
     {
@@ -353,6 +352,71 @@
           "syntax": "selector( <complex-selector> )"
         }
       ]
+    },
+    {
+      "kind": "at-rule",
+      "names": [
+        "@media"
+      ],
+      "status": "subset",
+      "note": "Screen/all types; viewport width, height, aspect-ratio and orientation, min/max and ranges, comma lists and nested boolean conditions. Re-evaluates on resize, including layer order and animations. Host preference/input/resolution features and style/link media attributes remain missing.",
+      "evidence": "crates/sprig-style/src/media.rs"
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "width"
+      ],
+      "status": "subset",
+      "note": "Viewport feature with boolean, equality, min/max and range comparisons. Fractional CSS pixels and initial-font-relative lengths where applicable.",
+      "evidence": "crates/sprig-style/src/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#width"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "height"
+      ],
+      "status": "subset",
+      "note": "Viewport feature with boolean, equality, min/max and range comparisons. Fractional CSS pixels and initial-font-relative lengths where applicable.",
+      "evidence": "crates/sprig-style/src/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#height"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "aspect-ratio"
+      ],
+      "status": "subset",
+      "note": "Viewport feature with boolean, equality, min/max and range comparisons. Fractional CSS pixels and initial-font-relative lengths where applicable.",
+      "evidence": "crates/sprig-style/src/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#aspect-ratio"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "orientation"
+      ],
+      "status": "subset",
+      "note": "Portrait/landscape from the supplied viewport; squares are portrait.",
+      "evidence": "crates/sprig-style/src/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#orientation"
+        }
+      ]
     }
   ],
   "notes": {
@@ -417,7 +481,7 @@
   "differences": [
     {
       "name": "Cascade layers",
-      "note": "Layers and revert-layer are implemented. Layer identifiers support CSS escapes; active @supports groups participate. Media/container groups, imports and shadow-tree encapsulation remain unsupported; rejected groups are diagnosed and do not establish layer order.",
+      "note": "Layers and revert-layer are implemented. Layer identifiers support CSS escapes; active @supports and @media groups participate. Conditional layer order updates on resize. Container groups, imports and shadow-tree encapsulation remain unsupported; rejected groups are diagnosed and do not establish layer order.",
       "evidence": "crates/sprig-style/src/sheet/layers.rs"
     },
     {

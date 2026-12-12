@@ -469,7 +469,8 @@ Layer order and winning animation names are indexed when sheets change. Element 
 animation lookup does not reconstruct layer order. Replacing a sheet rebuilds both indexes and restyles.
 The layer parser uses an explicit stack. Layer names accept CSS escapes, including dotted paths with escaped
 segments; reserved keywords are checked after decoding. `@supports` groups participate only when their
-conditions are true. `@import`, `@media`, `@container`, CSS rule nesting and shadow-tree encapsulation remain
+conditions are true. Media groups retain repeated layer declarations and establish order from active
+declarations at the current viewport. `@import`, `@container`, CSS rule nesting and shadow-tree encapsulation remain
 outside this implementation; unsupported groups are diagnosed and their contents do not establish layer order.
 These rules follow [CSS Cascade 5](https://drafts.csswg.org/css-cascade-5/#layering).
 
@@ -491,6 +492,33 @@ The result describes the supported parser subset; documented layout and renderin
 Custom properties and pending substitutions now share structural validation: malformed delimiters, bare
 `--` names, invalid `var()` arguments, and stray declaration-level `!`/`;` are rejected before cascading.
 A valid unresolved `var()` remains a supported declaration and is resolved at computed-value time.
+
+**Media queries.** `@media` implements screen/all media types and viewport `width`, `height`, `aspect-ratio`
+and `orientation`. Width, height and aspect ratio accept boolean, colon, `min-`/`max-`, and range forms,
+including `400px < width <= 800px`. Orientation accepts portrait/landscape; a square viewport is portrait.
+Comma-separated queries, `not`/`only` media modifiers and nested `not`/`and`/`or` conditions follow
+[Media Queries 4](https://www.w3.org/TR/mediaqueries-4/). Unknown features retain the standard third truth
+value under negation; unknown media types are false. Invalid list entries become `not all` without discarding
+valid sibling entries. Unsupported/invalid features and malformed queries are diagnosed.
+
+Queries compile once to a flat expression arena; evaluation, nesting and destruction do not recurse.
+Dimensions use CSS pixels from the host's viewport, including fractional breakpoints. `auto_height` does not
+change the queried height: queries use the supplied viewport, never resulting content height. Font-relative
+values use Sprig's initial 16px font and normal line height, independent of author/root styles. Other length
+units and math use the existing length resolver, with its documented font-metric and viewport-unit limits.
+
+The retained rule index stores effective results of nested groups. An unchanged viewport needs no query
+work; resizing evaluates queries once and rebuilds selector dependencies, layer order and keyframe-name
+winners only when a group's effective result changes. Active groups restyle document elements, update
+generated content and animation tracks, and start normal transitions. A fresh frame at another size uses
+an independent index. Lower-level users supply the viewport to `RuleIndex::new` and call `update_media`
+before cascading after a resize; a true return requires restyling and animation refresh. `Document` handles
+this automatically, including C hosts using document update/frame APIs.
+
+This is a responsive screen subset: host preference/input/resolution features, print rendering, container
+queries, `<style media>`/`<link media>` filtering and browser CSSOM/matchMedia are not implemented here.
+They are not inferred from unrelated engine state. Nested `@supports`, layers and keyframes work inside
+media groups, and media groups can occur inside supported layers and feature-query groups.
 
 **CSS escapes.** Names, keywords, function names and dimension units accept simple escapes and one-to-six
 hexadecimal digits with an optional whitespace terminator, following [CSS Syntax](https://www.w3.org/TR/css-syntax-3/#escaping).
@@ -520,7 +548,7 @@ resolving it is a multiply-add; any other names an entry in a per-element list t
 Viewport units are pixels in layout's styles, so a resize converts again the styles of the elements that have
 them, and nothing else.
 
-Not implemented: 3D transforms and conditional rules such as `@media` and container queries. `display: table`
+Not implemented: 3D transforms and container queries; media queries support the responsive screen subset above. `display: table`
 is deliberately unsupported. The milestones below distinguish planned features from the implemented subset.
 
 ## Performance rules
@@ -1183,7 +1211,7 @@ incremental path must match a fresh frame.
 | G13 | Implemented subset | Generated strings/`attr()` with transitions and keyframes. Quotes, counters and image content remain. |
 | G14 | Implemented subset | Text around block floats; inline floats and inline boxes beside floats remain incomplete. |
 | G15 | Implemented | Requested line heights, including below font metrics, with ink overflow/damage. |
-| G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Static feature queries work; media and container queries remain gaps. |
+| G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Static feature queries and viewport media queries work; container queries and host media preferences remain gaps. |
 | G17 | Implemented subset | Nested `:not()`, `:is()` and `:where()` compound lists. Complex-selector arguments, `of S` and sibling combinators are not supported. |
 | G18 | Partial | Shadow, radius, filter and generated-content animations work. Gradient/image interpolation and backdrop-filter animation remain. Layout animation/FLIP is still a proposal. |
 | G19 | Planned | 3D transforms, perspective, preserve-3d and backface visibility, including projection-aware hit testing and clipping. No equal-cost-to-2D guarantee. |

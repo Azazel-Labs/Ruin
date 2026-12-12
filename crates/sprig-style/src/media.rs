@@ -1,0 +1,300 @@
+//! Compiled screen media queries. Sizes are CSS pixels; font-relative queries use initial font metrics.
+//! Unsupported features remain unknown under negation, following Media Queries Level 4.
+
+mod feature;
+#[cfg(test)]
+mod tests;
+
+use crate::sheet::components;
+use crate::token::{Tok, Token, lowercase, name_eq};
+use feature::Feature;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Truth {
+    False,
+    True,
+    Unknown,
+}
+
+impl Truth {
+    fn not(self) -> Self {
+        match self {
+            Self::False => Self::True,
+            Self::True => Self::False,
+            Self::Unknown => Self::Unknown,
+        }
+    }
+    fn and(self, rhs: Self) -> Self {
+        match (self, rhs) {
+            (Self::False, _) | (_, Self::False) => Self::False,
+            (Self::True, Self::True) => Self::True,
+            _ => Self::Unknown,
+        }
+    }
+    fn or(self, rhs: Self) -> Self {
+        match (self, rhs) {
+            (Self::True, _) | (_, Self::True) => Self::True,
+            (Self::False, Self::False) => Self::False,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+enum Node {
+    Constant(Truth),
+    Feature(Feature),
+    Not(usize),
+    And(usize, usize),
+    Or(usize, usize),
+}
+
+/// A parsed media-query list, kept as an arena so nesting never recurses during evaluation or drop.
+#[derive(Clone, Debug, Default)]
+pub struct QueryList {
+    nodes: Vec<Node>,
+    roots: Vec<usize>,
+    /// Number of malformed comma-separated queries, each replaced with `not all`.
+    pub invalid: usize,
+    /// Whether a query contains unsupported or invalid feature syntax.
+    pub unknown: bool,
+}
+
+impl QueryList {
+    pub fn parse(toks: &[Token<'_>]) -> Self {
+        let mut result = Self::default();
+        if trim(toks).is_empty() {
+            let root = result.push(Node::Constant(Truth::True));
+            result.roots.push(root);
+            return result;
+        }
+        let mut start = 0;
+        let mut depth = 0usize;
+        for i in 0..=toks.len() {
+            if i == toks.len() || (depth == 0 && toks[i].tok == Tok::Comma) {
+                let before = result.nodes.len();
+                let root = result.query(trim(&toks[start..i])).unwrap_or_else(|| {
+                    result.nodes.truncate(before);
+                    result.invalid += 1;
+                    result.push(Node::Constant(Truth::False))
+                });
+                result.roots.push(root);
+                start = i + 1;
+            } else {
+                match toks[i].tok {
+                    Tok::Function(_) | Tok::LParen | Tok::LBracket | Tok::LBrace => depth += 1,
+                    Tok::RParen | Tok::RBracket | Tok::RBrace => depth = depth.saturating_sub(1),
+                    _ => {}
+                }
+            }
+        }
+        // Only reachable unknown nodes matter; failed grammar may have left unused partial expressions.
+        let mut stack = result.roots.clone();
+        while let Some(i) = stack.pop() {
+            match result.nodes[i] {
+                Node::Constant(Truth::Unknown) => result.unknown = true,
+                Node::Not(a) => stack.push(a),
+                Node::And(a, b) | Node::Or(a, b) => stack.extend([a, b]),
+                _ => {}
+            }
+        }
+        result
+    }
+
+    /// Evaluate for Sprig's screen viewport. Retained documents use the rule index's shared scratch storage.
+    pub fn matches(&self, viewport: (f32, f32)) -> bool {
+        self.evaluate(viewport, &mut Vec::new())
+    }
+
+    fn evaluate(&self, viewport: (f32, f32), scratch: &mut Vec<Truth>) -> bool {
+        scratch.clear();
+        for node in &self.nodes {
+            let value = match *node {
+                Node::Constant(v) => v,
+                Node::Feature(f) => {
+                    if f.matches(viewport) {
+                        Truth::True
+                    } else {
+                        Truth::False
+                    }
+                }
+                Node::Not(a) => scratch[a].not(),
+                Node::And(a, b) => scratch[a].and(scratch[b]),
+                Node::Or(a, b) => scratch[a].or(scratch[b]),
+            };
+            scratch.push(value);
+        }
+        self.roots.iter().any(|&i| scratch[i] == Truth::True)
+    }
+
+    fn push(&mut self, node: Node) -> usize {
+        let i = self.nodes.len();
+        self.nodes.push(node);
+        i
+    }
+
+    fn query(&mut self, toks: &[Token<'_>]) -> Option<usize> {
+        let ends = components::ends(toks)?;
+        let mut values = vec![None; toks.len()];
+        for i in (0..toks.len()).rev() {
+            if !matches!(toks[i].tok, Tok::LParen | Tok::Function(_)) {
+                continue;
+            }
+            let inner = &toks[i + 1..ends[i]];
+            values[i] = Some(if toks[i].tok == Tok::LParen {
+                self.condition(toks, i + 1, ends[i], &ends, &values, true)
+                    .unwrap_or_else(|| {
+                        self.push(Feature::parse(inner).map_or(Node::Constant(Truth::Unknown), Node::Feature))
+                    })
+            } else {
+                self.push(Node::Constant(Truth::Unknown))
+            });
+        }
+        if let Some(root) = self.condition(toks, 0, toks.len(), &ends, &values, true) {
+            return Some(root);
+        }
+        let mut i = 0;
+        let modifier = if matches!(toks.first()?.tok, Tok::Ident(n) if name_eq(n,"not") || name_eq(n,"only")) {
+            i += 1;
+            space(toks, &mut i, toks.len());
+            Some(toks[0].tok)
+        } else {
+            None
+        };
+        let Tok::Ident(kind) = toks.get(i)?.tok else {
+            return None;
+        };
+        let kind = lowercase(kind);
+        if matches!(kind.as_str(), "not" | "only" | "and" | "or" | "layer") {
+            return None;
+        }
+        let mut root = self.push(Node::Constant(if matches!(kind.as_str(), "all" | "screen") {
+            Truth::True
+        } else {
+            Truth::False
+        }));
+        i += 1;
+        space(toks, &mut i, toks.len());
+        if i < toks.len() {
+            if !matches!(toks[i].tok, Tok::Ident(n) if name_eq(n,"and")) {
+                return None;
+            }
+            let rhs = self.condition(toks, i + 1, toks.len(), &ends, &values, false)?;
+            root = self.push(Node::And(root, rhs));
+        }
+        if matches!(modifier, Some(Tok::Ident(n)) if name_eq(n,"not")) {
+            root = self.push(Node::Not(root));
+        }
+        Some(root)
+    }
+
+    fn condition(
+        &mut self,
+        toks: &[Token<'_>],
+        mut i: usize,
+        limit: usize,
+        ends: &[usize],
+        values: &[Option<usize>],
+        allow_or: bool,
+    ) -> Option<usize> {
+        space(toks, &mut i, limit);
+        let negate = i < limit && matches!(toks[i].tok, Tok::Ident(n) if name_eq(n,"not"));
+        if negate {
+            i += 1;
+        }
+        let operand = |i: &mut usize| {
+            space(toks, i, limit);
+            if *i >= limit {
+                return None;
+            }
+            let value = values[*i]?;
+            *i = ends[*i] + 1;
+            Some(value)
+        };
+        let mut root = operand(&mut i)?;
+        space(toks, &mut i, limit);
+        if negate {
+            return (i == limit).then(|| self.push(Node::Not(root)));
+        }
+        let mut conjunction = None;
+        while i < limit {
+            let Tok::Ident(n) = toks[i].tok else { return None };
+            let and = if name_eq(n, "and") {
+                true
+            } else if name_eq(n, "or") && allow_or {
+                false
+            } else {
+                return None;
+            };
+            if conjunction.is_some_and(|previous| previous != and) {
+                return None;
+            }
+            conjunction = Some(and);
+            i += 1;
+            let rhs = operand(&mut i)?;
+            root = self.push(if and { Node::And(root, rhs) } else { Node::Or(root, rhs) });
+            space(toks, &mut i, limit);
+        }
+        Some(root)
+    }
+}
+
+fn space(toks: &[Token<'_>], i: &mut usize, limit: usize) {
+    while *i < limit && toks[*i].tok == Tok::Whitespace {
+        *i += 1;
+    }
+}
+fn trim<'t, 'a>(mut toks: &'t [Token<'a>]) -> &'t [Token<'a>] {
+    while toks.first().is_some_and(|t| t.tok == Tok::Whitespace) {
+        toks = &toks[1..];
+    }
+    while toks.last().is_some_and(|t| t.tok == Tok::Whitespace) {
+        toks = &toks[..toks.len() - 1];
+    }
+    toks
+}
+
+/// A nested group refers to its earlier parent rather than cloning a chain of conditions.
+#[derive(Clone, Debug)]
+pub struct Group {
+    pub parent: Option<u32>,
+    pub query: QueryList,
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Matches {
+    pub sheets: Vec<Vec<bool>>,
+    scratch: Vec<Truth>,
+    viewport: Option<(f32, f32)>,
+}
+
+impl Matches {
+    pub fn new(sheets: &[crate::StyleSheet], viewport: (f32, f32)) -> Self {
+        let mut result = Self {
+            sheets: sheets.iter().map(|s| vec![false; s.media.len()]).collect(),
+            scratch: Vec::new(),
+            viewport: None,
+        };
+        result.update(sheets, viewport);
+        result
+    }
+    pub fn update(&mut self, sheets: &[crate::StyleSheet], viewport: (f32, f32)) -> bool {
+        if self.viewport == Some(viewport) {
+            return false;
+        }
+        self.viewport = Some(viewport);
+        let mut changed = false;
+        for (sheet, active) in sheets.iter().zip(&mut self.sheets) {
+            for (i, group) in sheet.media.iter().enumerate() {
+                let value = group.parent.is_none_or(|p| active[p as usize])
+                    && group.query.evaluate(viewport, &mut self.scratch);
+                changed |= active[i] != value;
+                active[i] = value;
+            }
+        }
+        changed
+    }
+    pub fn active(&self, sheet: usize, group: Option<u32>) -> bool {
+        group.is_none_or(|g| self.sheets[sheet][g as usize])
+    }
+}

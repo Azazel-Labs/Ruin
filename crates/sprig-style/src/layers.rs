@@ -28,15 +28,21 @@ pub(crate) struct LayerOrder {
 }
 
 impl LayerOrder {
-    pub(crate) fn new(sheets: &[StyleSheet]) -> Self {
+    pub(crate) fn new(sheets: &[StyleSheet], media: &crate::media::Matches) -> Self {
         // One root per origin; anonymous nodes have no entry in the named lookup.
         let mut children = vec![Vec::new(); 3];
         let mut named = FastMap::default();
         let mut local = Vec::new();
-        for sheet in sheets {
-            let mut ids = Vec::new();
-            for layer in &sheet.layers {
-                let parent = layer.parent.map_or(sheet.origin as usize, |p| ids[p as usize]);
+        for (si, sheet) in sheets.iter().enumerate() {
+            let mut ids = vec![None; sheet.layers.len()];
+            for declaration in &sheet.layer_declarations {
+                if !media.active(si, declaration.media) || ids[declaration.layer as usize].is_some() {
+                    continue;
+                }
+                let layer = &sheet.layers[declaration.layer as usize];
+                let parent = layer
+                    .parent
+                    .map_or(sheet.origin as usize, |p| ids[p as usize].expect("active layer parent"));
                 let key = layer.name.as_ref().map(|name| (parent, name.clone()));
                 let id = key.as_ref().and_then(|key| named.get(key)).copied().unwrap_or_else(|| {
                     let id = children.len();
@@ -47,7 +53,7 @@ impl LayerOrder {
                     }
                     id
                 });
-                ids.push(id);
+                ids[declaration.layer as usize] = Some(id);
             }
             local.push(ids);
         }
@@ -69,7 +75,7 @@ impl LayerOrder {
         let mut result = Self {
             ranks: local
                 .iter()
-                .map(|ids| ids.iter().map(|&id| ranks[id]).collect())
+                .map(|ids| ids.iter().map(|id| id.map_or(0, |id| ranks[id])).collect())
                 .collect(),
             keyframes: FastMap::default(),
         };
@@ -77,6 +83,9 @@ impl LayerOrder {
         let mut winners = FastMap::default();
         for (si, sheet) in sheets.iter().enumerate() {
             for (ki, frames) in sheet.keyframes.iter().enumerate() {
+                if !media.active(si, frames.media) {
+                    continue;
+                }
                 let priority = (sheet.origin, result.placement(si, frames.layer));
                 if winners.get(&frames.name).is_none_or(|old| priority >= *old) {
                     winners.insert(frames.name.clone(), priority);

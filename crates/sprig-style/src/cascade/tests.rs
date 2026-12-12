@@ -39,7 +39,7 @@ fn doc(html: &str, css: &str) -> Doc {
     );
     let author = parse_sheet(css, SourceId(2), 0, Origin::Author, &mut atoms, &mut diags);
     let sheets = vec![ua, author];
-    let index = RuleIndex::new(&sheets);
+    let index = RuleIndex::new(&sheets, (800.0, 600.0));
     let styles = compute(
         CascadeInput {
             tree: &m.tree,

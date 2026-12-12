@@ -35,7 +35,7 @@ fn page(html: &str, css: &str, viewport: Viewport) -> Page {
     );
     let author = parse_sheet(css, SourceId(2), 0, Origin::Author, &mut atoms, &mut diags);
     let sheets = vec![ua, author];
-    let index = RuleIndex::new(&sheets);
+    let index = RuleIndex::new(&sheets, (viewport.width, viewport.height));
     let styles = compute(
         CascadeInput {
             tree: &m.tree,
@@ -120,7 +120,7 @@ fn styled(html: &str, css: &str, viewport: Viewport) -> (Tree, Atoms, Styles) {
     );
     let author = parse_sheet(css, SourceId(2), 0, Origin::Author, &mut atoms, &mut diags);
     let sheets = vec![ua, author];
-    let index = RuleIndex::new(&sheets);
+    let index = RuleIndex::new(&sheets, (viewport.width, viewport.height));
     let styles = compute(
         CascadeInput {
             tree: &m.tree,

@@ -3,7 +3,7 @@
 use crate::token::{Tok, Token, name_eq, name_value};
 
 /// Matching component ends, with each ordinary token pointing at itself. No recursion.
-pub(super) fn ends(toks: &[Token<'_>]) -> Option<Vec<usize>> {
+pub(crate) fn ends(toks: &[Token<'_>]) -> Option<Vec<usize>> {
     let mut ends: Vec<_> = (0..toks.len()).collect();
     let mut stack = Vec::new();
     for (i, t) in toks.iter().enumerate() {

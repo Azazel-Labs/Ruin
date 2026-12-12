@@ -119,7 +119,7 @@ fn named_layers_merge_across_sheets_but_not_origins() {
         d.sheets
             .push(parse_sheet(css, SourceId(3), 0, origin, &mut d.atoms, &mut d.diags));
     }
-    d.index = RuleIndex::new(&d.sheets);
+    d.index = RuleIndex::new(&d.sheets, (800.0, 600.0));
     d.styles = unshared(&mut d);
     assert!(d.diags.is_empty(), "{:?}", d.diags);
     assert_eq!(d.by_id("c").width, Size::Length(Length::Px(40.0)));
@@ -139,7 +139,7 @@ fn important_user_layer_rollback_does_not_reveal_author_values() {
         &mut d.atoms,
         &mut d.diags,
     ));
-    d.index = RuleIndex::new(&d.sheets);
+    d.index = RuleIndex::new(&d.sheets, (800.0, 600.0));
     d.styles = unshared(&mut d);
     assert_eq!(d.by_id("c").width, Size::Length(Length::Px(35.0)));
 }
@@ -196,7 +196,10 @@ fn keyframe_names_follow_layers_and_revert_layer_uses_underlying_author_style() 
     );
     assert!(d.diags.is_empty(), "{:?}", d.diags);
     let frames = d.index.keyframes(&d.sheets, "a").unwrap();
-    assert!(std::ptr::eq(frames, crate::animation::find(&d.sheets, "a").unwrap()));
+    assert!(std::ptr::eq(
+        frames,
+        crate::animation::find(&d.sheets, "a", (800.0, 600.0)).unwrap()
+    ));
     let stops = crate::animation::stops(
         frames,
         Animatable::Color,
@@ -244,11 +247,11 @@ fn unclosed_nested_layers_are_diagnosed_without_panicking() {
 }
 
 #[test]
-fn unknown_conditional_groups_do_not_create_layers() {
+fn unknown_media_features_do_not_establish_layer_order() {
     let d = doc(
         "<div id='c'></div>",
         r"
-        @media (width > 1px) { @layer theme; }
+        @media (unknown-feature > 1px) { @layer theme; }
         @layer base, theme;
         @layer theme {#c {color:green}}
         @layer base {#c {color:red}}
@@ -256,7 +259,7 @@ fn unknown_conditional_groups_do_not_create_layers() {
     );
     assert_eq!(d.sheets[1].layers.len(), 2);
     assert_eq!(d.by_id("c").color, Color::from_hex(0x008000));
-    assert!(d.diags.iter().any(|d| d.code == "planned-at-rule"));
+    assert!(d.diags.iter().any(|d| d.code == "unsupported-media-feature"));
 }
 
 #[test]
@@ -281,7 +284,7 @@ fn unlayered_keyframes_beat_later_layered_names() {
         &mut d.atoms,
         &mut d.diags,
     ));
-    d.index = RuleIndex::new(&d.sheets);
+    d.index = RuleIndex::new(&d.sheets, (800.0, 600.0));
     assert!(std::ptr::eq(
         d.index.keyframes(&d.sheets, "a").unwrap(),
         &d.sheets[1].keyframes[0]

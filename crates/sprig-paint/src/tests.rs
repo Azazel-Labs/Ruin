@@ -81,7 +81,7 @@ fn draw_with_engine(body: &str, css: &str, w: f32, h: f32) -> (DisplayList, cpu:
     );
     let author = parse_sheet(css, SourceId(2), 0, Origin::Author, &mut atoms, &mut diags);
     let sheets = vec![ua, author];
-    let index = RuleIndex::new(&sheets);
+    let index = RuleIndex::new(&sheets, (w, h));
     let styles = compute(
         CascadeInput {
             tree: &m.tree,
@@ -182,7 +182,7 @@ fn rebuilt_lists_match_a_fresh_build() {
             &mut diags,
         );
         let sheets = vec![ua.clone(), author];
-        let index = RuleIndex::new(&sheets);
+        let index = RuleIndex::new(&sheets, (w, 400.0));
         let styles = compute(
             CascadeInput {
                 tree: &m.tree,
