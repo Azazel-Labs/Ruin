@@ -39,10 +39,11 @@ pub enum Animatable {
     NavRight,
     NavDown,
     NavLeft,
+    BackdropFilter,
 }
 
 impl Animatable {
-    pub const ALL: [Animatable; 16] = [
+    pub const ALL: [Animatable; 17] = [
         Animatable::Color,
         Animatable::BackgroundColor,
         Animatable::BorderColor,
@@ -59,9 +60,14 @@ impl Animatable {
         Animatable::NavRight,
         Animatable::NavDown,
         Animatable::NavLeft,
+        Animatable::BackdropFilter,
     ];
 
     pub const NAVIGATION: [Self; 4] = [Self::NavUp, Self::NavRight, Self::NavDown, Self::NavLeft];
+
+    pub fn is_filter(self) -> bool {
+        matches!(self, Self::Filter | Self::BackdropFilter)
+    }
 
     /// Whether this supported property can affect the styled box. Markers apply inherited
     /// text paint properties; keyframes must not bypass their box-property restrictions.
@@ -115,6 +121,7 @@ impl Animatable {
             Decl::BoxShadow(_) => Some(Animatable::BoxShadow),
             Decl::TextShadow(_) => Some(Animatable::TextShadow),
             Decl::Filter(_) => Some(Animatable::Filter),
+            Decl::BackdropFilter(_) => Some(Animatable::BackdropFilter),
             Decl::Pending { name, .. } | Decl::Wide(name, _) => Animatable::from_name(name),
             _ => None,
         }
@@ -142,6 +149,7 @@ impl Animatable {
             "box-shadow" => Animatable::BoxShadow,
             "text-shadow" => Animatable::TextShadow,
             "filter" => Animatable::Filter,
+            "backdrop-filter" => Animatable::BackdropFilter,
             "border-radius"
             | "border-top-left-radius"
             | "border-top-right-radius"
@@ -169,6 +177,7 @@ impl Animatable {
             Animatable::BoxShadow => "box-shadow",
             Animatable::TextShadow => "text-shadow",
             Animatable::Filter => "filter",
+            Animatable::BackdropFilter => "backdrop-filter",
         }
     }
 }
@@ -937,6 +946,7 @@ pub struct AnimatedValues {
     pub box_shadow: Arc<[crate::values::Shadow]>,
     pub text_shadow: Arc<[crate::values::Shadow]>,
     pub filter: Arc<[crate::values::FilterFn]>,
+    pub backdrop_filter: Arc<[crate::values::FilterFn]>,
     /// The custom properties, as written: those that are a registered effect's parameters transition too.
     pub custom: Arc<[(Arc<str>, Arc<str>)]>,
 }
@@ -958,6 +968,7 @@ impl AnimatedValues {
             box_shadow: style.box_shadow.clone(),
             text_shadow: style.text_shadow.clone(),
             filter: style.filter.clone(),
+            backdrop_filter: style.backdrop_filter.clone(),
             custom: style.custom.clone(),
         }
     }
@@ -984,7 +995,8 @@ impl AnimatedValues {
             | Animatable::BorderRadius
             | Animatable::BoxShadow
             | Animatable::TextShadow
-            | Animatable::Filter => {
+            | Animatable::Filter
+            | Animatable::BackdropFilter => {
                 return None;
             }
         })
@@ -1003,8 +1015,13 @@ impl AnimatedValues {
                 lengths: self.border_radius,
                 context: *ctx,
             })))
-        } else if p == Animatable::Filter {
-            Some(AnimatedValue::Filters(filter::resolve(&self.filter, self.color, ctx)))
+        } else if p.is_filter() {
+            let values = if p == Animatable::BackdropFilter {
+                &self.backdrop_filter
+            } else {
+                &self.filter
+            };
+            Some(AnimatedValue::Filters(filter::resolve(values, self.color, ctx)))
         } else if matches!(p, Animatable::BoxShadow | Animatable::TextShadow) {
             Some(AnimatedValue::Shadows(shadow::resolve(
                 if p == Animatable::TextShadow {

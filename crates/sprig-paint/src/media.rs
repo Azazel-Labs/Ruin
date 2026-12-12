@@ -357,7 +357,9 @@ pub fn animated(cmd: &Cmd, track: &Track, time: f64) -> Cmd {
     let mut c = cmd.clone();
     let radius = |r, rect| radius_at(r, track.pivot, rect, track.radii_mask);
     match (&mut c, track.at(time)) {
-        (Cmd::PushFilter(steps), V::Filters(values)) => *steps = computed_filter_steps(&values),
+        (Cmd::PushFilter(steps) | Cmd::Backdrop { steps, .. }, V::Filters(values)) => {
+            *steps = computed_filter_steps(&values);
+        }
         (Cmd::AnimatedShadow(shadow), V::ShadowItem(value)) => return shadow.draw(value),
         (Cmd::AnimatedShadow(shadow), V::Radii(r)) => {
             let shadow = Arc::make_mut(shadow);
@@ -475,6 +477,16 @@ pub(crate) fn attach_tracks(
         if t.property == Animatable::Filter {
             if let Some(c) = bc.and_then(|bc| bc.filter()) {
                 tie(&mut now, c, k);
+            }
+            continue;
+        }
+        if t.property == Animatable::BackdropFilter {
+            if let Some(bc) = bc {
+                for at in bc.decor.range() {
+                    if matches!(cmds.get(at), Some(Cmd::Backdrop { .. })) {
+                        tie(&mut now, at, k);
+                    }
+                }
             }
             continue;
         }

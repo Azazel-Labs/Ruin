@@ -404,7 +404,7 @@ impl Build {
             }
             Cmd::PushFilter(steps) => self.push_filter(steps),
             Cmd::PopFilter => self.pop_filter(),
-            Cmd::Backdrop { steps, .. } => self.backdrop(steps),
+            Cmd::Backdrop { steps, .. } => self.backdrop(steps, None),
             Cmd::PushOpacity { opacity } => {
                 // A record of its own, that the shader multiplies the alpha of what's inside by (`fade_of` in
                 // paint.wgsl): no pass. Its transition is the one tied to it, which `build` gives it.

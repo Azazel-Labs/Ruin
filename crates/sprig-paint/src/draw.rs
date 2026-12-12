@@ -428,7 +428,7 @@ impl<'a> Builder<'a> {
             }
             let ctx = self.ctx(style);
             let shape = RRect::new(b.rect, radii(style, b.rect, &ctx));
-            if let Some(backdrop) = self.box_backdrop(style, b.rect) {
+            if let Some(backdrop) = self.box_backdrop(b.node, style, b.rect) {
                 // What's under the border box, filtered, cut to its rounded shape, under all it draws.
                 self.cmds.extend([Cmd::PushClip(shape), backdrop, Cmd::PopClip]);
             }
@@ -496,12 +496,13 @@ impl<'a> Builder<'a> {
     }
 
     /// A box's `Backdrop` over `rect`, when its `backdrop-filter` changes anything.
-    pub(crate) fn box_backdrop(&self, style: &ComputedStyle, rect: Rect) -> Option<Cmd> {
-        if style.backdrop_filter.is_empty() || rect.w <= 0.0 || rect.h <= 0.0 {
+    pub(crate) fn box_backdrop(&self, node: NodeId, style: &ComputedStyle, rect: Rect) -> Option<Cmd> {
+        let animated = self.media.track(node, Animatable::BackdropFilter).is_some();
+        if (style.backdrop_filter.is_empty() && !animated) || rect.w <= 0.0 || rect.h <= 0.0 {
             return None;
         }
         let steps = filter_steps(&style.backdrop_filter, &self.ctx(style), style.color);
-        (!steps.is_empty()).then_some(Cmd::Backdrop { rect, steps })
+        (animated || !steps.is_empty()).then_some(Cmd::Backdrop { rect, steps })
     }
 
     /// Whether box `node` draws nothing of its own however it's laid out: no background, border, shadow or

@@ -32,7 +32,7 @@ struct SegmentBinding {
 }
 
 pub(crate) fn filter_of(list: &DisplayList, cmd: usize) -> Option<usize> {
-    if !matches!(list.cmds.get(cmd), Some(Cmd::PushFilter(_))) {
+    if !matches!(list.cmds.get(cmd), Some(Cmd::PushFilter(_) | Cmd::Backdrop { .. })) {
         return None;
     }
     let at = list.animated.binary_search_by_key(&(cmd as u32), |a| a.0).ok()?;
@@ -51,9 +51,9 @@ fn empty_shadow() -> FilterShadow {
 
 impl Build {
     pub(crate) fn push_animated_filter(&mut self, track: usize, value: &Track, time: f64) {
-        let envelope = filter_envelope(value);
+        let open = FilterAnimationOpen::new(track, value, time);
         let mut steps = Vec::new();
-        for s in &envelope {
+        for s in &open.envelope {
             steps.push(FilterStep::Blur(s.sigma));
             if let Some(s) = s.shadow {
                 steps.push(FilterStep::Shadow {
@@ -64,6 +64,13 @@ impl Build {
             }
         }
         self.push_filter(&steps.into());
+        self.filters.last_mut().expect("filter just opened").animation = Some(open);
+    }
+}
+
+impl FilterAnimationOpen {
+    pub(crate) fn new(track: usize, value: &Track, time: f64) -> Self {
+        let envelope = filter_envelope(value);
         let mut values = Vec::new();
         let longest = std::iter::once(&value.from)
             .chain(std::iter::once(&value.to))
@@ -78,24 +85,16 @@ impl Build {
         sample(value, time, &mut values);
         let mut sampled = Vec::with_capacity(envelope.len());
         filter_segments(values.iter().copied(), &mut sampled);
-        self.filters.last_mut().expect("filter just opened").animation = Some(FilterAnimationOpen {
+        Self {
             track,
             envelope,
             values,
             sampled,
-        });
+        }
     }
 
-    pub(crate) fn pop_animated_filter(
-        &mut self,
-        content: usize,
-        drawn: Bounds,
-        view: [i32; 4],
-        scale: f32,
-        open: FilterAnimationOpen,
-    ) {
-        let reach: i32 = open
-            .envelope
+    pub(crate) fn reach(&self, scale: f32) -> i32 {
+        self.envelope
             .iter()
             .map(|s| {
                 blur_reach(s.sigma * scale) as i32
@@ -103,7 +102,20 @@ impl Build {
                         blur_reach(s.sigma * scale) as i32 + (s.offset[0].max(s.offset[1]) * scale).ceil() as i32
                     })
             })
-            .sum();
+            .sum()
+    }
+}
+
+impl Build {
+    pub(crate) fn animated_filter_passes(
+        &mut self,
+        content: usize,
+        drawn: Bounds,
+        view: [i32; 4],
+        scale: f32,
+        open: FilterAnimationOpen,
+    ) {
+        let reach = open.reach(scale);
         let limit = grow(view, reach);
         let bounds = intersect_px(
             [

@@ -192,10 +192,7 @@ impl Renderer {
         let (w, h) = list_size(list);
         let base = over(list.canvas, self.backdrop.unwrap_or(Color::TRANSPARENT));
         let margin = viewport::filter_margin(list);
-        let filter_animation = list
-            .tracks
-            .iter()
-            .any(|t| t.property == sprig_style::transition::Animatable::Filter);
+        let filter_animation = list.tracks.iter().any(|t| t.property.is_filter());
         // A shrinking animated filter must clear its old extent too. The software reference redraws its
         // retained layers whole; GPU backends keep fixed envelopes and only rewrite filter parameters.
         let same = margin == 0

@@ -371,8 +371,14 @@ impl Build {
             b.moving = motion.is_some();
             b.rounding = matches!(cmd, Cmd::Host { .. }) && radius_of(list, i).is_some();
             b.any_moving |= b.moving;
-            match (motion, filter_of(list, i)) {
-                (_, Some(k)) => b.push_animated_filter(k, &list.tracks[k], list.time),
+            let filter = filter_of(list, i);
+            match (motion, filter) {
+                (_, Some(k)) => match cmd {
+                    Cmd::Backdrop { steps, .. } => {
+                        b.backdrop(steps, Some(FilterAnimationOpen::new(k, &list.tracks[k], list.time)))
+                    }
+                    _ => b.push_animated_filter(k, &list.tracks[k], list.time),
+                },
                 (Some(k), _) => b.cmd(
                     &sprig_paint::animated(cmd, &list.tracks[k], list.time),
                     &list.glyphs,
@@ -382,7 +388,7 @@ impl Build {
                 (None, _) => b.cmd(cmd, &list.glyphs, atlas, engine),
             }
             b.moving = false;
-            let track = track_of(list, owner);
+            let track = if filter.is_some() { 0 } else { track_of(list, owner) };
             if track != 0 {
                 let end = b.hot.len();
                 tag(&mut b.hot[first as usize..end], track);

@@ -224,6 +224,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("opacity", "paint", "<number> | <percentage>"),
     p("isolation", "paint", "auto | isolate"),
     p("filter", "paint", "none | <filter-function>+"),
+    // Both filter lists share the Animatable registry and Filter Effects interpolation.
     p("backdrop-filter", "paint", "none | <filter-function>+"),
     p("effect", "paint", "none | <custom-ident>#"),
     p(

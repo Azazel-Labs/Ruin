@@ -114,7 +114,7 @@ impl Build {
         // Where the result can show.
         let Some(view) = self.clip_pass_bounds() else { return };
         if let Some(animation) = f.animation {
-            self.pop_animated_filter(index, drawn, view, f.scale, animation);
+            self.animated_filter_passes(index, drawn, view, f.scale, animation);
             return;
         }
         let content = [
@@ -140,7 +140,7 @@ impl Build {
     /// when it's drawn ([`PassItem::Backdrop`]), the steps run over that as late passes, and the result
     /// composites into the pass. So it's everything drawn under it: the page, canvases, effects, and in the root
     /// pass what was in the target before the page (an engine's frame, or the backdrop it was cleared to).
-    pub(crate) fn backdrop(&mut self, steps: &Arc<[FilterStep]>) {
+    pub(crate) fn backdrop(&mut self, steps: &Arc<[FilterStep]>, animation: Option<FilterAnimationOpen>) {
         if self.patch.is_some() {
             return;
         }
@@ -150,7 +150,10 @@ impl Build {
         let Some(view) = self.clip_pass_bounds() else { return };
         let scale = self.xf().scale;
         let (parent, ..) = *self.open.last().expect("the root pass is open");
-        let b = intersect_px(grow(view, steps_reach(steps, scale)), self.passes[parent].bounds);
+        let reach = animation
+            .as_ref()
+            .map_or_else(|| steps_reach(steps, scale), |a| a.reach(scale));
+        let b = intersect_px(grow(view, reach), self.passes[parent].bounds);
         if empty_px(b) {
             return;
         }
@@ -164,17 +167,22 @@ impl Build {
             offset: [0; 2],
             late: true,
         });
-        self.layer_texels += texels(b);
-        let result = self.run_steps(copy, b, steps, scale, view);
+        let backdrop = self.backdrops.len();
+        self.passes[parent].items.push(PassItem::Backdrop(backdrop));
+        self.backdrops.push(BackdropPasses { copy, end: copy + 1 });
+        if let Some(animation) = animation {
+            self.animated_filter_passes(copy, b.map(|v| v as f32), view, scale, animation);
+        } else {
+            self.layer_texels += texels(b);
+            if let Some((cur, cur_b, m)) = self.run_steps(copy, b, steps, scale, view) {
+                self.layer_composite(cur, rect_of(cur_b), m);
+            }
+        }
         let end = self.passes.len();
         for p in &mut self.passes[copy..end] {
             p.late = true;
         }
-        self.passes[parent].items.push(PassItem::Backdrop(self.backdrops.len()));
-        self.backdrops.push(BackdropPasses { copy, end });
-        if let Some((cur, cur_b, m)) = result {
-            self.layer_composite(cur, rect_of(cur_b), m);
-        }
+        self.backdrops[backdrop].end = end;
     }
 
     /// Runs `steps` (their lengths times `scale`) as passes over pass `src`, whose whole page pixels are

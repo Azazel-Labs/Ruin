@@ -86,6 +86,55 @@ fn a_blur_animation_keeps_targets_and_uploads_only_the_clock() {
 }
 
 #[test]
+fn backdrop_blur_retains_late_passes_and_uploads_only_the_clock() {
+    let html = glass("none")
+        .replace("backdrop-filter: none", "animation:glass 1s linear infinite alternate")
+        .replace(
+            "</style>",
+            "@keyframes glass {from {backdrop-filter:none} to {backdrop-filter:blur(6px)}} </style>",
+        );
+    let mut doc = Document::from_html("animated-glass.html", &html);
+    doc.update(VIEW);
+    let list = doc.current().unwrap().display_list.scaled(1.5);
+    let mut core = core_for(&mut doc, &list);
+    assert_eq!(core.animated_filters.len(), 1);
+    let targets = core.targets.clone();
+    let passes: Vec<_> = core.passes.iter().map(|p| (p.bounds, p.target, p.late)).collect();
+    let mut replay = Replay::default();
+    replay.apply(&mut core, "initial animated backdrop");
+    for time in [0.25, 0.5, 0.75, 1.25] {
+        core.set_time(time);
+        assert_eq!(core.uploaded(), 4);
+        assert_eq!(core.targets, targets);
+        assert_eq!(
+            core.passes
+                .iter()
+                .map(|p| (p.bounds, p.target, p.late))
+                .collect::<Vec<_>>(),
+            passes
+        );
+        replay.apply(&mut core, "backdrop clock");
+    }
+    assert!(core.passes[1..].iter().all(|p| p.late));
+    let items = &core.passes[0].items;
+    let backdrop = items.iter().position(|p| matches!(p, PassItem::Backdrop(_))).unwrap();
+    let composite = items.iter().position(|p| matches!(p, PassItem::Layer(..))).unwrap();
+    assert!(backdrop < composite);
+    check_order(&core);
+    doc.set_time(1.25);
+    doc.set_hovered(User::FIRST, Some(doc.element_by_id("a").unwrap()));
+    let Damage::Paint(ranges) = doc.update(VIEW) else {
+        panic!("source recolor should patch")
+    };
+    let list = doc.current().unwrap().display_list.scaled(1.5);
+    assert!(core.patch(&list, &ranges, doc.engine_mut()));
+    replay.apply(&mut core, "patch below backdrop");
+    core.set_time(1.5);
+    assert_eq!(core.uploaded(), 4);
+    replay.apply(&mut core, "backdrop clock after patch");
+}
+
+#[test]
 fn text_shadow_animation_changes_only_the_clock_and_reuses_its_glyphs() {
     let mut doc = Document::from_html(
         "text-shadow.html",

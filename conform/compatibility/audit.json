@@ -710,6 +710,7 @@
     "word-break": "keep-all aliases normal.",
     "direction": "See the writing-direction difference below; no complete browser bidi/writing-mode implementation.",
     "transform": "2D only; 3D and perspective are planned.",
+    "backdrop-filter": "CSS filter functions support transitions and keyframes, including identity padding and discrete incompatible lists. Retained backdrop copies stay in paint order and read current source content. SVG filter URL programs and full backdrop-root semantics remain incomplete. See design.md and backdrop-animation-browser.md for coverage.",
     "grid-template-columns": "No subgrid or masonry.",
     "grid-template-rows": "No subgrid or masonry.",
     "background-image": "No image-set(), cross-fade(), element(), color-space interpolation clauses, or gradient-stop animation.",

@@ -1025,7 +1025,7 @@ Values are clamped once per run, where browsers clamp after each function: a dif
 a channel past its range and back. The CPU reference draws the same steps with the same taps, including input
 outside the requested image that a filter brings into view.
 
-`filter` transitions and keyframes interpolate each function's arguments before combining them. Shorter lists
+`filter` and `backdrop-filter` transitions and keyframes interpolate each function's arguments before combining them. Shorter lists
 pad with the matching identity functions; incompatible function orders switch at the midpoint of a keyframe
 segment or a transition with `transition-behavior: allow-discrete`. With normal transition behavior they change
 immediately. Animated passes keep textures covering the animation's largest reach, including
@@ -1033,7 +1033,16 @@ easing overshoot. A clock tick changes parameters without rebuilding the element
 targets. Single blur sigmas and drop-shadow geometry use GPU tracks; color matrices and runs combining several
 blur functions are evaluated by the render core into retained records. A blur-only animation with one blur per
 run uploads only the four-byte clock. Starting, replacing or stopping a filter track can rebuild the pass graph.
-`backdrop-filter` values do not animate yet.
+Animated backdrops retain the same envelope and parameter program, with the copy and filter passes kept late
+at their ordered backdrop boundary. They read the current target on every draw, including after source content
+changes. A clock-only blur backdrop also uploads just the four-byte clock. Starting/stopping or replacing a
+track can rebuild the pass graph; color functions and multiple blurs per run retain the shared render-core
+evaluation path. The CPU reference redraws animated filters fully to clear old extents. The C render core and
+engine backends consume the existing records and backdrop pass protocol; no shader or C ABI extension is needed.
+The [browser oracle](../crates/sprig-document/src/tests/data/backdrop-animation-browser.md) checks 55 values,
+including all supported functions, identity padding, discrete changes, relative lengths and easing overshoot.
+This follows the [Filter Effects 2 draft](https://drafts.csswg.org/filter-effects-2/#BackdropFilterProperty),
+which delegates interpolation to Filter Effects 1. Backdrop-root semantics retain the limits described below.
 
 `backdrop-filter` runs the same steps over what's under the element, in the border box, under its background
 and cut to its rounded shape. What's under it is everything in its pass's target by then: the page, the host's
@@ -1161,7 +1170,7 @@ evaluator, so the two agree to within rounding. A frame with only GPU-evaluated 
 clock and draws.
 
 **What's built.** Transitions of `color`, `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color` (the four sides together),
-`opacity`, `transform`, `box-shadow`, `border-radius`, `filter` and `text-shadow` (see Transforms and Filters).
+`opacity`, `transform`, `box-shadow`, `border-radius`, `filter`, `backdrop-filter` and `text-shadow` (see Transforms and Filters).
 When a restyle changes one of those on an element whose `transition-property` covers it, the document
 starts a track from the value before (or from where a running track is) to the new one, and paint ties it to the
 commands that draw the value: the box's solid background fill, its border, its opacity (its fade, or its isolated layer), and the glyph runs
@@ -1546,7 +1555,7 @@ incremental path must match a fresh frame.
 | G1 | Implemented with differences | Absolute/fixed positioning and z-index contexts; stacking/outline differences remain below. |
 | G2 | Implemented base C surface | Tree edits, templates, events, fonts, IME, field state and cursor; later additions include focus domains, immediate mode, effects and inspector. |
 | G3 | Implemented | Shared WGSL/HLSL paint math, portable records and engine binding contract. |
-| G4 | Implemented with limits | Filters and backdrop filters; backdrop-filter animation remains missing. |
+| G4 | Implemented with limits | Filters and backdrop filters, including retained transitions/keyframes. Filter color clamping and backdrop-root differences remain below. |
 | G5 | Implemented | Nine-slice URL and procedural gradient border images, sprite fragments and image tinting. |
 | G6 | Implemented with control gaps | Checkbox, radio, range, drop-down/list select and textarea. Per-user label type-ahead works; drag-to-select ranges remains. |
 | G7 | Implemented subset | Markup bindings and translator hook; list expansion is one level and expressions are a small language, not JavaScript. |
@@ -1558,7 +1567,7 @@ incremental path must match a fresh frame.
 | G15 | Implemented | Requested line heights, including below font metrics, with ink overflow/damage. |
 | G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Static feature queries, viewport, color-scheme/reduced-motion, pointer/hover and resolution media queries work; container queries and other media features remain gaps. |
 | G17 | Implemented subset | Nested complex-selector lists in `:not()`, `:is()` and `:where()` work with descendant, child and sibling combinators. Filtered `:nth-child()` and `:nth-last-child()` accept complex `of S` lists. `:lang()` supports inherited extended language ranges and registry normalization. `:has()` and column combinators remain unsupported. |
-| G18 | Partial | Shadow, radius, filter and generated-content animations work. Gradient/image interpolation and backdrop-filter animation remain. Layout animation/FLIP is still a proposal. |
+| G18 | Partial | Shadow, radius, filter/backdrop-filter and generated-content animations work. Gradient/image interpolation remains. Layout animation/FLIP is still a proposal. |
 | G19 | Planned | 3D transforms, perspective, preserve-3d and backface visibility, including projection-aware hit testing and clipping. No equal-cost-to-2D guarantee. |
 | G20 | Partial | Text fill, centered text strokes with independent color/discrete-width animation, and animated local directional focus routes work. Escaped route IDs work; cross-document routing remains. |
 | G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina; Unreal draws registered effects and native RDG canvases. A reference D3D12 backend and Godot/Unreal texture hooks remain. Owned C frame handoffs, shared host job pools and serial execution are implemented. |
@@ -1753,7 +1762,7 @@ differences, not a claim of complete browser compatibility. The
   fades, which changes overlap behavior. The default budget is 32 million texels, not unlimited layer storage.
 - **Filters:** consecutive compatible color/blur steps are combined and clamped once per run; browsers clamp
   between functions. Blur support is bounded to three sigmas and at most 512 pixels. Backdrop capture requires
-  a copyable target and only sees the content already drawn there. Backdrop-filter values do not animate yet.
+  a copyable target and only sees the content already drawn there. Both filter properties support retained animation.
   GPU passes quantize to 8 bits while the CPU reference retains floats; nearly transparent filtered edges can
   have large straight-RGB readback differences even when their composited colors agree within rounding.
 - **Backgrounds:** `background-repeat: space` supports whole copies and equal gaps, with one positioned copy when fewer
@@ -1762,7 +1771,10 @@ differences, not a claim of complete browser compatibility. The
   and circle/ellipse centers share the standard parser. Relative offsets normalize to ordinary length math
   and resolve against each consumer's positioning area. Logical position keywords remain unsupported. An untiled gradient can extend
   into borders instead of repeating there. Very fine repeating gradients can use their average color; conic seams
-  and hard stops remain sharp.
+  and hard stops remain sharp. Exact hard-stop boundaries can disagree between CPU and GPU at fractional
+  scales. The [static backdrop reproduction](fixtures/backdrop-hard-stop.html) differs
+  along one pixel column at 1.5x in local GPU validation (128 of 60,750 pixels exceed three channel values);
+  disabling animation reproduces it. This remains separate from filter interpolation and is not fixed here.
 - **Borders and seams:** bevel shades and dotted-border placement differ from browser choices. An opaque child's
   border seam underlay and nine-slice shared-edge handling exist, but arbitrary adjacent shapes can still reveal
   their independently antialiased edges. Outline `auto` is solid currentColor; `invert` is unsupported.
@@ -1790,7 +1802,7 @@ differences, not a claim of complete browser compatibility. The
   expressions, 3D, round-corner/merge/repeater/offset/pucker/twist/zig-zag modifiers and rounded star points are
   incomplete and diagnosed. All elements play from the document clock; no individual play/pause/speed API.
 - **Animation:** the supported property families and fallback paths are listed in [Animation](#animation).
-  Gradient/image interpolation, layout animation and backdrop-filter animation remain missing.
+  Gradient/image interpolation and layout animation remain missing.
   Some shaded borders, currentColor backgrounds/borders and root canvas backgrounds change immediately.
   `linear()` easing is unsupported. Instances can address at most 65,535 tracks; overflow takes the end value.
 

@@ -20,6 +20,7 @@ mod border_space;
 mod animation;
 mod animation_breadth;
 mod attribute_case;
+mod backdrop_animation;
 mod bidi;
 mod classes;
 mod counters;
