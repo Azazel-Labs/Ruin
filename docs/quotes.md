@@ -51,9 +51,11 @@ The implementation adds no runtime library dependency.
 
 ## Current limits
 
-Counters, list markers, image content, and discrete animation of `content` or `quotes` are not implemented.
+List markers, image content, and discrete animation of `content` or `quotes` are not implemented.
 Supported paint properties still animate on generated boxes. The draft `quotes:match-parent` value emits an
 unsupported-value diagnostic; use explicit inherited pairs to freeze a quotation system. Native generated
 text is not a substitute for meaningful accessibility text; platform screen-reader integration remains open.
 
 See [the example](../examples/quotes.html) for language, custom-pair and containment cases.
+
+[CSS counters](counters.md) can be mixed with quotation tokens and attributes in the same pseudo-content.

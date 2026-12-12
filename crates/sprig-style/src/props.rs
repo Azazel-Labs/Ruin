@@ -1,6 +1,7 @@
 //! Properties: the table of what Sprig supports, the declaration parser, and how declarations apply to a computed
 //! style.
 mod apply;
+mod counters;
 mod decl;
 mod identity;
 mod parse;

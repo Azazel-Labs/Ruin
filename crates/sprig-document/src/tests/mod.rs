@@ -22,6 +22,7 @@ mod animation_breadth;
 mod attribute_case;
 mod bidi;
 mod classes;
+mod counters;
 mod decor;
 mod device_media;
 mod effect_inputs;

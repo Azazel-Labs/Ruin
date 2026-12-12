@@ -438,10 +438,12 @@ fn parse_one(
                     Some(Token {
                         tok: Tok::Ident(n),
                         span,
+                        ..
                     }) => (lowercase(n).to_string(), *span),
                     Some(Token {
                         tok: Tok::Function(n),
                         span,
+                        ..
                     }) => {
                         let n = lowercase(n).to_string();
                         if matches!(n.as_str(), "not" | "is" | "where") {

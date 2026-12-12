@@ -1,0 +1,41 @@
+<style>
+.case { counter-reset:n }
+.view::before { content:counters(n, '.') ':' counter(n) }
+.view::after { content:'/' counters(n, '.') }
+.inc { counter-increment:n }
+.reset { counter-reset:n 10 }
+.down { counter-increment:n -1 }
+.scope { contain:style }
+.hide { display:none }
+.invisible { visibility:hidden }
+#pseudo::before {content:'P';counter-increment:n 4}
+#pseudo::after {content:counter(n);counter-increment:n 2}
+#empty::before {content:'';counter-increment:n 3}
+#absent::before {content:none;counter-increment:n 99}
+#names::before {content:counter(A) '/' counter(a) '/' counter(Missing)}
+#names {counter-reset:A 4 a 7}
+#mixed::before {content:open-quote counter(n,upper-roman) attr(title) close-quote}
+</style><body>
+<section class="case">
+<div class="inc view" id="flat-one">A</div>
+<div class="inc view" id="flat-two">B<span class="inc view" id="child">C</span></div>
+<div class="view" id="flat-three">D</div>
+<div class="reset view" id="nested">E<span class="inc view" id="nested-child">F</span></div>
+<div class="inc view" id="flat-four">G</div>
+</section>
+<section class="case"><div id="pseudo">P</div><div id="empty">E</div><div id="absent">A</div><div class="view" id="pseudo-result">Result</div></section>
+<section class="case"><div class="view" id="duplicates" style="counter-reset:n 1 n 8;counter-increment:n 2 n 3;counter-set:n 4 n 9">Duplicates</div><div class="view" id="duplicates-next">Next</div></section>
+<section class="case"><div class="hide"><span class="inc view" id="hidden">Hidden</span></div><div class="inc invisible">Invisible</div><div class="inc view" id="hidden-result">Visible</div></section>
+<section class="case" style="counter-reset:n 7"><div class="inc scope view" id="contained"><div class="view" id="read-outer">Read</div><div class="view" id="local" style="counter-increment:n 2">Local</div><div class="inc view" id="local-next">Next</div></div><div class="inc view" id="outside">Outside</div></section>
+<section class="case"><div id="names">Names</div><div class="view" id="mixed" title="!" style="counter-set:n 14">Mixed</div></section>
+<section class="case" style="counter-reset:n 2147483647"><div class="inc view" id="maximum">Max</div></section>
+<section class="case" style="counter-reset:n -2147483648"><div class="down view" id="minimum">Min</div></section>
+<style>
+.mview::before {content:counters(m,'.')}
+#introduced::before {content:counter(z)} #introduced::after {content:counter(z)}
+#read-child {counter-increment:z} #read-child::before {content:counter(z)}
+#read-outside::before {content:counter(z)}
+</style>
+<section><div class="mview" id="sibling-create" style="counter-reset:m 4">A</div><div class="mview" id="sibling-use" style="counter-increment:m">B<span class="mview" id="sibling-nested" style="counter-reset:m 20">C</span></div><div class="mview" id="sibling-later" style="counter-increment:m">D</div><div class="mview" id="sibling-replace" style="counter-reset:m 9">E</div><div class="mview" id="sibling-final">F</div></section>
+<section><div id="introduced">Read<span id="read-child">Child</span></div><div id="read-outside">Outside</div></section>
+</body>

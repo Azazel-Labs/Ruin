@@ -58,7 +58,7 @@ pub fn check(name: &str, cpu: &Image, gpu_image: &Image, scale: f32) {
     let mut worst = 0u8;
     let mut diff = vec![0u8; cpu.pixels.len()];
     for (i, (a, b)) in cpu.pixels.chunks(4).zip(gpu_image.pixels.chunks(4)).enumerate() {
-        let d = (0..4).map(|c| a[c].abs_diff(b[c])).max().unwrap();
+        let d = composited_difference(a, b);
         worst = worst.max(d);
         if d > ROUNDING {
             off += 1;
@@ -108,4 +108,33 @@ pub fn png_encoder(file: std::fs::File, image: &Image) -> png::Writer<std::io::B
     enc.set_color(png::ColorType::Rgba);
     enc.set_depth(png::BitDepth::Eight);
     enc.write_header().unwrap()
+}
+
+/// Compare observable colour over both extreme backgrounds, plus alpha itself. Straight RGB
+/// magnifies an 8-bit premultiplied rounding error by 255/alpha near transparent edges.
+/// Black and white bound the error over every background without changing ROUNDING.
+fn composited_difference(a: &[u8], b: &[u8]) -> u8 {
+    let over = |p: &[u8], c: usize, background: u32| {
+        ((u32::from(p[c]) * u32::from(p[3]) + background * (255 - u32::from(p[3])) + 127) / 255) as u8
+    };
+    let mut worst = a[3].abs_diff(b[3]);
+    for background in [0, 255] {
+        for c in 0..3 {
+            worst = worst.max(over(a, c, background).abs_diff(over(b, c, background)));
+        }
+    }
+    worst
+}
+
+#[test]
+fn parity_measures_transparent_edges_in_composited_colour() {
+    assert_eq!(composited_difference(&[23, 32, 43, 21], &[24, 36, 36, 21]), 1);
+    assert_eq!(composited_difference(&[255, 0, 0, 0], &[0, 255, 255, 0]), 0);
+    assert_eq!(composited_difference(&[23, 32, 43, 255], &[24, 36, 36, 255]), 7);
+    // A lost translucent mark remains a real error, including black marks on white.
+    assert_eq!(composited_difference(&[0, 0, 0, 21], &[0, 0, 0, 0]), 21);
+    assert_eq!(composited_difference(&[255, 255, 255, 21], &[0, 0, 0, 0]), 21);
+    assert!(composited_difference(&[255, 0, 0, 21], &[0, 255, 0, 21]) > ROUNDING);
+    // Black alone would allow this: alpha and premultiplied colour each differ by three.
+    assert_eq!(composited_difference(&[77, 77, 77, 10], &[0, 0, 0, 13]), 6);
 }

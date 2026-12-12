@@ -2,6 +2,21 @@
   "groups": [
     {
       "kind": "function",
+      "names": ["counter()", "counters()"],
+      "status": "subset",
+      "note": "Scoped generated text with decimal, decimal-leading-zero, lower/upper-alpha (latin aliases), lower-greek, lower/upper-roman, disc, circle, square and none. Other predefined styles, symbols(), custom @counter-style and image symbols are not implemented.",
+      "evidence": "docs/counters.md"
+    },
+    {
+      "kind": "function",
+      "names": ["reversed()"],
+      "definitions": [{"href": "https://drafts.csswg.org/css-lists-3/#typedef-reversed-counter-name", "syntax": "reversed(<counter-name>)"}],
+      "status": "subset",
+      "note": "counter-reset creates reversed counters with explicit or automatically counted starts. This is the CSS Lists draft syntax; Chrome 158 does not accept it. Implicit HTML list counters are not implemented.",
+      "evidence": "docs/counters.md"
+    },
+    {
+      "kind": "function",
       "names": [
         "calc()",
         "min()",
@@ -192,7 +207,7 @@
         "::after"
       ],
       "status": "subset",
-      "note": "Generated content before/after a node; string and attr() content only.",
+      "note": "Generated boxes before/after a node; strings, attr(), quotation tokens, counter() and counters(). No content images or discrete content animation.",
       "evidence": "crates/sprig-style/src/selector.rs"
     },
     {
@@ -597,9 +612,12 @@
     "grid-template-rows": "No subgrid or masonry.",
     "background-image": "No image-set(), cross-fade(), element(), color-space interpolation clauses, or gradient-stop animation.",
     "quotes": "auto uses pinned CLDR 48 language defaults; none and explicit pairs work. Draft match-parent and discrete quotes animation are not implemented.",
-    "content": "Strings, attr(name) and open/close/no-open/no-close-quote tokens; no counters, content images or discrete content animation.",
+    "counter-reset": "Named and reversed counters, optional exact signed 32-bit integers and math expressions. No counter-property animation. Parent-first inheritance follows the published Lists Level 3 definition.",
+    "counter-increment": "Named integer increments including negatives, with saturation at signed 32-bit limits. No counter-property animation or implicit list-item counter yet.",
+    "counter-set": "Updates the innermost instance or instantiates zero when absent. Style containment scopes descendant mutations. No counter-property animation.",
+    "content": "Strings, attr(name), quotation tokens, counter() and counters(); no content images or discrete content animation.",
     "flex-wrap": "balance follows the CSS Flexbox Level 2 editor draft; it is not a CSS3 baseline feature.",
-    "contain": "Style containment scopes descendant quotation depth. Counters and their scoping are not implemented.",
+    "contain": "Style containment scopes descendant quotation depth and counter increment/set effects, while allowing reads of outer counters.",
     "transition": "Only the listed animatable families animate; see Animation coverage below.",
     "transition-behavior": "normal or allow-discrete, with list cycling and shorthand resets. Discrete transitions support text-stroke width, directional focus routes and incompatible shadow/filter pairs; other unsupported properties remain diagnosed.",
     "animation": "Only the listed animatable families interpolate; see Animation coverage below.",

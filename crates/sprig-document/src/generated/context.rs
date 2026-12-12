@@ -1,4 +1,4 @@
-//! A sparse quotation program: only quoting elements and their ancestors participate.
+//! A sparse generated-content program: only counter/quote owners and their ancestors participate.
 //! Structural changes rebuild its order; unrelated paint/text changes reuse its resolved strings.
 use sprig_dom::{Atoms, NodeId, Tree};
 use sprig_hash::{FastMap, FastSet};
@@ -22,6 +22,7 @@ pub(crate) struct State {
 }
 struct Part {
     quotes: Quotes,
+    operations: Option<Arc<sprig_style::counters::Operations>>,
     content: Arc<[ContentPart]>,
     attributes: Vec<(Arc<str>, String)>,
 }
@@ -29,6 +30,7 @@ struct Snapshot {
     hidden: bool,
     contained: bool,
     language: Option<String>,
+    operations: Option<Arc<sprig_style::counters::Operations>>,
     parts: [Option<Part>; 2],
 }
 fn attribute<'a>(tree: &'a Tree, atoms: &Atoms, node: NodeId, name: &str) -> Option<&'a str> {
@@ -44,10 +46,11 @@ fn parts(styles: &Styles, node: NodeId, which: usize) -> Option<(&ComputedStyle,
     let Content::Parts(parts) = &style.content else {
         return None;
     };
-    parts
-        .iter()
-        .any(|p| matches!(p, ContentPart::Quote(_)))
-        .then_some((style, parts))
+    (style.counters.is_some()
+        || parts
+            .iter()
+            .any(|p| matches!(p, ContentPart::Quote(_) | ContentPart::Counter(_))))
+    .then_some((style, parts))
 }
 impl Snapshot {
     fn read(tree: &Tree, atoms: &Atoms, styles: &Styles, node: NodeId) -> Self {
@@ -56,9 +59,11 @@ impl Snapshot {
             hidden: style.is_some_and(|s| s.display == Display::None),
             contained: style.is_some_and(|s| s.contain.style),
             language: attribute(tree, atoms, node, "lang").map(str::to_owned),
+            operations: style.and_then(|s| s.counters.clone()),
             parts: std::array::from_fn(|which| {
                 parts(styles, node, which).map(|(style, content)| Part {
                     quotes: style.quotes.clone(),
+                    operations: style.counters.clone(),
                     content: content.clone(),
                     attributes: content
                         .iter()
@@ -79,7 +84,8 @@ impl Snapshot {
     }
     fn matches(&self, tree: &Tree, atoms: &Atoms, styles: &Styles, node: NodeId) -> bool {
         let style = styles.get(node);
-        if self.hidden != style.is_some_and(|s| s.display == Display::None)
+        if self.operations.as_deref() != style.and_then(|s| s.counters.as_deref())
+            || self.hidden != style.is_some_and(|s| s.display == Display::None)
             || self.contained != style.is_some_and(|s| s.contain.style)
             || self.language.as_deref() != attribute(tree, atoms, node, "lang")
         {
@@ -88,7 +94,8 @@ impl Snapshot {
         (0..2).all(|which| match (&self.parts[which], parts(styles, node, which)) {
             (None, None) => true,
             (Some(old), Some((style, content))) => {
-                old.quotes == style.quotes
+                old.operations == style.counters
+                    && old.quotes == style.quotes
                     && old.content == *content
                     && old
                         .attributes
@@ -113,7 +120,7 @@ impl State {
         self.texts.get(&(node, which)).map(String::as_str)
     }
     pub(crate) fn sync(&mut self, tree: &Tree, atoms: &Atoms, styles: &Styles, structural: bool) {
-        let mut owners: Vec<_> = styles.quote_owners().filter(|&n| tree.get(n).is_some()).collect();
+        let mut owners: Vec<_> = styles.context_owners().filter(|&n| tree.get(n).is_some()).collect();
         owners.sort_unstable();
         if owners.is_empty() {
             self.clear();
@@ -134,7 +141,7 @@ impl State {
                     at = tree.node(n).parent();
                 }
             }
-            // Only rebuild order on structural edits or changes to the quoting-owner set.
+            // Only rebuild order on structural edits or changes to the context-owner set.
             let mut stack = vec![(tree.root(), None)];
             while let Some((node, exit)) = stack.pop() {
                 if let Some(index) = exit {
@@ -164,51 +171,92 @@ impl State {
             self.evaluations += 1;
             self.visited += self.nodes.len();
         }
+        let auto = self.nodes.iter().any(|(_, n)| {
+            n.operations
+                .iter()
+                .chain(n.parts.iter().flatten().filter_map(|p| p.operations.as_ref()))
+                .any(|o| o.reset.iter().any(|r| r.start.value().is_none()))
+        });
+        let counters = self.evaluate(super::counters::Counters::default(), !auto);
+        if auto {
+            self.evaluate(super::counters::Counters::with_seeds(counters.seeds()), true);
+        }
+    }
+    fn evaluate(&mut self, mut counters: super::counters::Counters, emit: bool) -> super::counters::Counters {
         self.texts.clear();
         let mut depth = 0usize;
-        let mut stack: Vec<(&str, bool, Option<usize>)> = Vec::new();
+        // Language, hidden state, saved quote depth and the nearest counter containment boundary.
+        let mut stack: Vec<(&str, bool, Option<usize>, Option<usize>)> = Vec::new();
         for &(index, enter) in &self.steps {
             let (node, input) = &self.nodes[index];
-            let (language, hidden, restore) = if enter {
-                let parent = stack.last().copied().unwrap_or(("", false, None));
+            let level = if enter { stack.len() } else { stack.len() - 1 };
+            let (language, hidden, restore, barrier) = if enter {
+                let parent = stack.last().copied().unwrap_or(("", false, None, None));
+                let hidden = parent.1 || input.hidden;
+                counters.enter(level);
+                if !hidden {
+                    counters.apply(input.operations.as_deref(), level, parent.3);
+                }
                 let state = (
                     input.language.as_deref().unwrap_or(parent.0),
-                    parent.1 || input.hidden,
+                    hidden,
                     input.contained.then_some(depth),
+                    if input.contained { Some(level) } else { parent.3 },
                 );
                 stack.push(state);
                 state
             } else {
-                stack.pop().expect("paired quote traversal")
+                stack.pop().expect("paired context traversal")
             };
             let which = usize::from(!enter);
             if let Some(part) = &input.parts[which] {
+                counters.enter(level + 1);
                 let text = if hidden {
                     String::new()
                 } else {
-                    render(part, language, &mut depth)
+                    counters.apply(part.operations.as_deref(), level + 1, barrier);
+                    render(part, language, &mut depth, &mut counters, level + 1, emit)
                 };
-                self.texts.insert((*node, which), text);
+                if emit {
+                    self.texts.insert((*node, which), text);
+                }
             }
-            if !enter && let Some(before) = restore {
-                depth = before;
+            if !enter {
+                counters.trim(level);
+                if let Some(before) = restore {
+                    depth = before;
+                }
             }
         }
+        counters
     }
 }
-fn render(part: &Part, language: &str, depth: &mut usize) -> String {
+
+fn render(
+    part: &Part,
+    language: &str,
+    depth: &mut usize,
+    counters: &mut super::counters::Counters,
+    level: usize,
+    emit: bool,
+) -> String {
     let mut out = String::new();
     for item in part.content.iter() {
         match item {
-            ContentPart::Text(text) => out.push_str(text),
+            ContentPart::Text(text) => {
+                if emit {
+                    out.push_str(text);
+                }
+            }
             ContentPart::Attr(name) => {
-                if let Some((_, value)) = part.attributes.iter().find(|(n, _)| n == name) {
+                if emit && let Some((_, value)) = part.attributes.iter().find(|(n, _)| n == name) {
                     out.push_str(value)
                 }
             }
+            ContentPart::Counter(reference) => out.push_str(&counters.read(reference, level, emit)),
             ContentPart::Quote(kind) => match kind {
                 Quote::Open | Quote::NoOpen => {
-                    if *kind == Quote::Open {
+                    if emit && *kind == Quote::Open {
                         out.push_str(part.quotes.mark(language, *depth, false));
                     }
                     *depth = depth.saturating_add(1);
@@ -216,7 +264,7 @@ fn render(part: &Part, language: &str, depth: &mut usize) -> String {
                 Quote::Close | Quote::NoClose => {
                     if *depth > 0 {
                         *depth -= 1;
-                        if *kind == Quote::Close {
+                        if emit && *kind == Quote::Close {
                             out.push_str(part.quotes.mark(language, *depth, true));
                         }
                     }

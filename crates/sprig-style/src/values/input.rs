@@ -125,6 +125,20 @@ impl<'t, 'a> Input<'t, 'a> {
         Input::new(&self.toks[start..self.pos])
     }
 
+    /// A CSS integer, retaining literal precision; math results round toward positive infinity at ties.
+    pub fn integer(&mut self) -> Option<i32> {
+        self.skip_ws();
+        if let Some(value) = self.toks.get(self.pos)?.integer {
+            self.pos += 1;
+            return Some(value);
+        }
+        if self.at_math() {
+            let value = self.number()?;
+            return value.is_finite().then(|| (f64::from(value) + 0.5).floor() as i32);
+        }
+        None
+    }
+
     /// A number, or a math function of numbers (`calc(1 / 3)`).
     pub fn number(&mut self) -> Option<f32> {
         match self.peek()? {

@@ -150,6 +150,9 @@ pub enum Decl {
     LetterSpacing(Length),
     Content(Content),
     Quotes(crate::quotes::Quotes),
+    CounterSet(Arc<[crate::counters::Change]>),
+    CounterIncrement(Arc<[crate::counters::Change]>),
+    CounterReset(Arc<[crate::counters::Reset]>),
     /// A keyword; a length or percentage is [`Decl::VerticalAlignLength`].
     VerticalAlign(VerticalAlign),
     /// A percentage is of the element's line height.

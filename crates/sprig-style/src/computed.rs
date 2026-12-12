@@ -313,10 +313,11 @@ pub enum VerticalAlign {
     Percent(f32),
 }
 
-/// A part of `content`: a string, an attribute lookup, or a quotation-depth instruction.
+/// A part of `content`: a string, an attribute lookup, a quotation instruction, or a counter reference.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ContentPart {
     Quote(crate::quotes::Quote),
+    Counter(crate::counters::Reference),
     Text(Arc<str>),
     /// `attr(name)`: the attribute's value, or nothing without one.
     Attr(Arc<str>),
@@ -856,6 +857,8 @@ pub struct ComputedStyle {
     pub content: Content,
     /// The inherited quotation-mark system.
     pub quotes: crate::quotes::Quotes,
+    /// Non-inherited counter operations; absent on ordinary elements.
+    pub counters: Option<Arc<crate::counters::Operations>>,
     /// The element's `::before` and `::after`, if it has either (not inherited).
     pub generated: Option<Arc<Generated>>,
 }
@@ -1001,6 +1004,7 @@ impl ComputedStyle {
             custom: Arc::from([]),
             content: Content::Normal,
             quotes: crate::quotes::Quotes::Auto,
+            counters: None,
             generated: None,
         }
     }
@@ -1201,5 +1205,6 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.vertical_align != b.vertical_align
         || a.content != b.content
         || a.quotes != b.quotes
+        || a.counters != b.counters
         || a.generated != b.generated
 }

@@ -221,6 +221,11 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::LetterSpacing(l) => s.letter_spacing = l.resolve(s.font_size, &s.length_ctx(root, viewport)),
         Decl::Content(v) => s.content = v.clone(),
         Decl::Quotes(v) => s.quotes = v.clone(),
+        Decl::CounterSet(v) => crate::counters::Operations::edit(&mut s.counters, |ops| ops.set = v.clone()),
+        Decl::CounterIncrement(v) => {
+            crate::counters::Operations::edit(&mut s.counters, |ops| ops.increment = v.clone())
+        }
+        Decl::CounterReset(v) => crate::counters::Operations::edit(&mut s.counters, |ops| ops.reset = v.clone()),
         Decl::VerticalAlign(v) => s.vertical_align = *v,
         Decl::VerticalAlignLength(Length::Percent(p)) => s.vertical_align = VerticalAlign::Percent(*p),
         Decl::VerticalAlignLength(l) => {

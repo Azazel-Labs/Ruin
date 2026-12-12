@@ -159,7 +159,10 @@ impl Document {
             );
         }
         // Generated boxes follow their elements' new styles; one made or taken away is a splice.
-        if !frame.styles.generated.is_empty() || self.tree.has_generated() {
+        if !frame.styles.generated.is_empty()
+            || self.tree.has_generated()
+            || !self.generated_context.owners().is_empty()
+        {
             let restyled: Vec<NodeId> = changes.iter().map(|c| c.node).collect();
             generated::sync(
                 &mut self.tree,
@@ -171,11 +174,11 @@ impl Document {
                     changes,
                     texts: texts_changed,
                 }),
-                &mut self.quote_state,
+                &mut self.generated_context,
                 spliced,
             );
         } else {
-            self.quote_state.clear();
+            self.generated_context.clear();
         }
         let spliced = !self.splices.is_empty();
         if !self.splices.removed.is_empty() {
@@ -646,7 +649,7 @@ impl Document {
         );
         let mut styles = styles;
         let owners: Vec<NodeId> = self.tree.generated_owners().collect();
-        let mut quotes = generated::QuoteState::default();
+        let mut quotes = generated::ContextState::default();
         generated::sync(
             &mut self.tree,
             &mut self.atoms,
@@ -657,7 +660,7 @@ impl Document {
             true,
         );
         if live {
-            self.quote_state = quotes;
+            self.generated_context = quotes;
         }
         if live {
             self.animating.retain(&self.media, |n| self.tree.get(*n).is_some());

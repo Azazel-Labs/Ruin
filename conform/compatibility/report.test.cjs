@@ -64,3 +64,15 @@ test('generated selector inventory includes both attribute case flags', () => {
     assert(rows.some(r => r.kind === 'selector' && r.name === name && r.note.includes('SVG defaults stay sensitive')));
   }
 });
+
+
+test('counter inventory includes properties, generated functions and the sourced draft extension', () => {
+  const rows = compatibilityRows(report.spec, report.compatibility);
+  for (const name of ['counter-reset', 'counter-increment', 'counter-set']) {
+    assert(rows.some(r => r.kind === 'property' && r.name === name && r.status === 'subset'), name);
+  }
+  for (const name of ['counter()', 'counters()', 'reversed()']) {
+    assert(rows.some(r => r.kind === 'function' && r.name.split(' ').includes(name) && r.status === 'subset'), name);
+  }
+  assert(rows.some(r => r.name === '::marker' && r.status === 'missing'));
+});

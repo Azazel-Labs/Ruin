@@ -1018,6 +1018,9 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             };
             push(out, Decl::LetterSpacing(v));
         }
+        "counter-reset" => push(out, Decl::CounterReset(counters::resets(i)?)),
+        "counter-increment" => push(out, Decl::CounterIncrement(counters::changes(i, 1)?)),
+        "counter-set" => push(out, Decl::CounterSet(counters::changes(i, 0)?)),
         "quotes" => {
             let value = if i.eat_ident("auto") {
                 crate::quotes::Quotes::Auto
@@ -1081,9 +1084,12 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                         Tok::Function(f)
                             if crate::token::name_eq(f, "counter") || crate::token::name_eq(f, "counters") =>
                         {
-                            return Err(Some(DeclError::UnsupportedValue {
-                                reason: "counters aren't supported in `content`",
-                            }));
+                            i.pos += 1;
+                            let mut args = i.args().ok_or(None)?;
+                            parts.push(ContentPart::Counter(counters::reference(
+                                &mut args,
+                                crate::token::name_eq(f, "counters"),
+                            )?));
                         }
                         _ => return Err(None),
                     }

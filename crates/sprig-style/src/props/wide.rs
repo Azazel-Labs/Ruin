@@ -331,6 +331,18 @@ pub(super) fn apply(
         "letter-spacing" => copy!(letter_spacing),
         "content" => copy!(content),
         "quotes" => copy!(quotes),
+        "counter-reset" => crate::counters::Operations::edit(&mut s.counters, |ops| {
+            ops.reset = p.counters.as_ref().map_or_else(Default::default, |o| o.reset.clone())
+        }),
+        "counter-increment" => crate::counters::Operations::edit(&mut s.counters, |ops| {
+            ops.increment = p
+                .counters
+                .as_ref()
+                .map_or_else(Default::default, |o| o.increment.clone())
+        }),
+        "counter-set" => crate::counters::Operations::edit(&mut s.counters, |ops| {
+            ops.set = p.counters.as_ref().map_or_else(Default::default, |o| o.set.clone())
+        }),
         "vertical-align" => copy!(vertical_align),
         "text-decoration-line" => copy!(text_decoration_line),
         "text-decoration-color" => resolved!(text_decoration_color),

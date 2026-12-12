@@ -118,16 +118,16 @@ fn unrelated_changes_reuse_the_sparse_quotation_program() {
     html.push_str("</main>");
     let mut d = Document::from_html("quotes.html", &html);
     d.update(viewport());
-    assert!(d.quote_state.visited < 10);
-    let evaluations = d.quote_state.evaluations;
+    assert!(d.generated_context.visited < 10);
+    let evaluations = d.generated_context.evaluations;
     let list = id(&d, "list");
     let q = id(&d, "q");
     d.set_class(list, "red", true);
     d.update(viewport());
-    assert_eq!(d.quote_state.evaluations, evaluations);
+    assert_eq!(d.generated_context.evaluations, evaluations);
     d.set_class(q, "red", true);
     d.update(viewport());
-    assert_eq!(d.quote_state.evaluations, evaluations);
+    assert_eq!(d.generated_context.evaluations, evaluations);
     assert_eq!(d.update(viewport()), Damage::None);
     let live = d.current().unwrap().display_list.clone();
     assert_eq!(live, d.frame(viewport()).display_list);
@@ -193,7 +193,7 @@ main { quotes: '[' ']' '{' '}' }
         d.remove(lead).unwrap();
     });
     d.update(viewport());
-    assert!(d.quote_state.owners().is_empty());
+    assert!(d.generated_context.owners().is_empty());
     assert!(d.diagnostics().is_empty(), "{:?}", d.diagnostics());
 }
 #[test]

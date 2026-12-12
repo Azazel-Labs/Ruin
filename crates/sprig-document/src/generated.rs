@@ -3,9 +3,10 @@
 //! [`Tree::generated`] boxes, never among its children, so the document's structure doesn't have them.
 
 use super::*;
-mod quotes;
+mod context;
+mod counters;
+pub(crate) use context::State as ContextState;
 use edit::Splices;
-pub(crate) use quotes::State as QuoteState;
 use sprig_dom::Element;
 use sprig_style::StyleChange;
 use sprig_style::computed::{Content, ContentPart};
@@ -31,16 +32,16 @@ pub(crate) fn sync(
     styles: &mut Styles,
     restyled: &[NodeId],
     mut changed: Option<Changed<'_>>,
-    quotes: &mut QuoteState,
+    context: &mut ContextState,
     structural: bool,
 ) {
-    if styles.generated.is_empty() && !tree.has_generated() {
-        quotes.clear();
+    if styles.generated.is_empty() && !tree.has_generated() && context.owners().is_empty() {
+        context.clear();
         return;
     }
-    quotes.sync(tree, atoms, styles, structural);
+    context.sync(tree, atoms, styles, structural);
     let mut owners = std::mem::take(&mut styles.generated);
-    owners.extend_from_slice(quotes.owners());
+    owners.extend_from_slice(context.owners());
     owners.extend(restyled.iter().filter(|&&n| tree.generated(n) != [None, None]));
     owners.sort_unstable();
     owners.dedup();
@@ -59,7 +60,7 @@ pub(crate) fn sync(
             });
             let have = tree.generated(owner)[which];
             let text = want.map(|s| {
-                quotes
+                context
                     .text(owner, which)
                     .map(str::to_owned)
                     .unwrap_or_else(|| content_text(tree, atoms, owner, &s.content))
@@ -151,7 +152,9 @@ fn content_text(tree: &Tree, atoms: &Atoms, owner: NodeId, content: &Content) ->
     for part in parts.iter() {
         match part {
             ContentPart::Text(s) => out.push_str(s),
-            ContentPart::Quote(_) => unreachable!("quote content is resolved in document order"),
+            ContentPart::Quote(_) | ContentPart::Counter(_) => {
+                unreachable!("context-dependent content is resolved in document order")
+            }
             ContentPart::Attr(name) => {
                 if let Some(a) = atoms.get(name)
                     && let Some(v) = tree.element(owner).and_then(|e| e.attr(a))

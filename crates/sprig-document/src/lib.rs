@@ -190,7 +190,7 @@ pub struct Document {
     layouter: Layouter,
     /// An update's lists, kept for the next.
     work: UpdateWork,
-    quote_state: generated::QuoteState,
+    generated_context: generated::ContextState,
     /// What an attribute change restyles for, kept for the next.
     features: Vec<Feature>,
     /// Each user's pointer and focus.

@@ -104,6 +104,8 @@ pub enum Tok<'a> {
 pub struct Token<'a> {
     pub tok: Tok<'a>,
     pub span: Span,
+    /// Exact clamped integer for a number token with CSS integer syntax (no fraction/exponent).
+    pub integer: Option<i32>,
 }
 
 /// The unquoted `url(` whose body starts at `from` (just past the parenthesis): its token and where the token
@@ -246,7 +248,28 @@ pub fn tokenize_into<'a>(text: &'a str, out: &mut Vec<Token<'a>>) {
                 }
             }
         };
+        let raw = &text[start..i];
+        let digits = raw.trim_start_matches(['+', '-']);
+        let integer =
+            if matches!(tok, Tok::Number(_)) && !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
+                let limit = if raw.starts_with('-') {
+                    i32::MAX as u64 + 1
+                } else {
+                    i32::MAX as u64
+                };
+                let value = digits.bytes().fold(0u64, |n, b| {
+                    n.saturating_mul(10).saturating_add(u64::from(b - b'0')).min(limit)
+                });
+                Some(if raw.starts_with('-') {
+                    (-(value as i64)) as i32
+                } else {
+                    value as i32
+                })
+            } else {
+                None
+            };
         out.push(Token {
+            integer,
             tok,
             span: Span::new(start, i),
         });

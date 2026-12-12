@@ -24,6 +24,9 @@ fn every_supported_property_parses_something() {
     let samples: &[(&str, &str)] = &[
         ("all", "initial"),
         ("quotes", "auto"),
+        ("counter-reset", "a 1"),
+        ("counter-increment", "a 2"),
+        ("counter-set", "a 3"),
         ("-webkit-text-fill-color", "red"),
         ("-webkit-text-stroke", "thin red"),
         ("-webkit-text-stroke-width", "1px"),

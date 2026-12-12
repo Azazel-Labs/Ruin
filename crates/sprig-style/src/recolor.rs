@@ -123,6 +123,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         custom: _,
         content,
         quotes,
+        counters,
         generated,
     } = a;
     *display == b.display
@@ -230,6 +231,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *svg == b.svg
         && *content == b.content
         && *quotes == b.quotes
+        && *counters == b.counters
         && *generated == b.generated
 }
 
