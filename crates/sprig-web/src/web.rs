@@ -85,6 +85,8 @@ impl Playground {
     pub fn draw(&mut self, width: f32, height: f32, scale: f32, time: f64) -> Result<String, String> {
         let page = self.page.as_mut().ok_or("no page loaded")?;
         let start = now();
+        page.doc
+            .set_media_resolution(sprig::MediaResolution::dppx(scale).ok_or("scale must be positive and finite")?);
         let damage = page.update(width, height, time);
         let mut changed = !matches!(damage, sprig::Damage::None);
         let size = page.doc.current().map_or((width, height), |f| f.layout.size);

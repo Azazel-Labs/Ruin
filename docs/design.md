@@ -494,7 +494,9 @@ Custom properties and pending substitutions now share structural validation: mal
 A valid unresolved `var()` remains a supported declaration and is resolved at computed-value time.
 
 **Media queries.** `@media` implements screen/all media types, viewport `width`, `height`, `aspect-ratio`
-and `orientation`, and host preferences `prefers-color-scheme` and `prefers-reduced-motion`. Width, height and aspect ratio accept boolean, colon, `min-`/`max-`, and range forms,
+and `orientation`, host preferences `prefers-color-scheme` and `prefers-reduced-motion`, input capabilities
+`pointer`/`hover`/`any-pointer`/`any-hover`, and output `resolution`. Width, height, aspect ratio and resolution
+accept boolean, colon, `min-`/`max-`, and range forms,
 including `400px < width <= 800px`. Orientation accepts portrait/landscape; a square viewport is portrait.
 Comma-separated queries, `not`/`only` media modifiers and nested `not`/`and`/`or` conditions follow
 [Media Queries 4](https://www.w3.org/TR/mediaqueries-4/). Unknown features retain the standard third truth
@@ -507,12 +509,12 @@ change the queried height: queries use the supplied viewport, never resulting co
 values use Sprig's initial 16px font and normal line height, independent of author/root styles. Other length
 units and math use the existing length resolver, with its documented font-metric and viewport-unit limits.
 
-The retained rule index stores effective results of whole sheets and nested groups. An unchanged viewport
-and preferences need no query work; a change evaluates queries once and rebuilds selector dependencies, layer order and keyframe-name
+The retained rule index stores effective results of whole sheets and nested groups. An unchanged media environment
+needs no query work; a change evaluates queries once and rebuilds selector dependencies, layer order and keyframe-name
 winners only when a group's effective result changes. Active groups restyle document elements, update
 generated content and animation tracks, and start normal transitions. A fresh frame at another size uses
 an independent index. Lower-level users supply `style::media::Environment` to `RuleIndex::new` and call
-`update_media` before cascading after viewport or preference changes; a true return requires restyling and animation refresh. `Document` handles
+`update_media` before cascading after any media environment change; a true return requires restyling and animation refresh. `Document` handles
 this automatically, including C hosts using document update/frame APIs.
 
 `<style media>` and stylesheet `<link media>` use the same query list, combined with any nested `@media`.
@@ -553,11 +555,42 @@ preferences = sprig_document_media_preferences(doc);
 
 C rejects unknown color-scheme constants without partially changing preferences. These additive APIs keep
 ABI version 5. Low-level query/index/keyframe lookup APIs accept an environment or a viewport tuple using
-default preferences. The viewport used for media evaluation must match the cascade viewport.
+default preferences, no pointing devices and 1dppx resolution. The viewport used for media evaluation must match the cascade viewport.
 
-This is a responsive screen subset: other preference features, input capabilities, resolution, print
-rendering, container queries and browser CSSOM/matchMedia remain unimplemented. OS preference detection
-is the host adapter's responsibility.
+**Input capabilities.** `Document::set_media_input(MediaInput)` and `sprig_document_set_media_input`
+supply the primary `PointerAccuracy` (`None`, `Coarse`, `Fine`), its `hover` capability and the aggregate
+`any_coarse`, `any_fine`, `any_hover` flags. Defaults report no pointing devices. The primary device can
+be touch or keyboard while a secondary mouse remains available. Both aggregate pointer accuracies can
+match simultaneously; `any-pointer:none` matches only when neither does. `any-hover:none` means no device
+can hover. These discrete queries reject range/min/max syntax. Actual pointer events and `:hover` state
+remain independent. Hosts choose capabilities, including accessibility overrides; Sprig does not infer
+them from the last event. `window::Options::media_input` optionally supplies initial capabilities.
+See [Media Queries 4 interaction features](https://www.w3.org/TR/mediaqueries-4/#mf-interaction).
+
+**Output resolution.** `Document::set_media_resolution` accepts a `MediaResolution`, constructed with
+`MediaResolution::dppx(value)` for positive finite output pixels per CSS pixel, including zoom;
+the constructor returns `Option`. Core documents
+default to 1dppx. `MediaResolution::INFINITE` describes resolution-independent output. Queries accept
+`dppx`/`x`, `dpi` (96 per dppx), `dpcm`, and `infinite`, including negative numeric comparisons as required
+by [Media Queries 4](https://www.w3.org/TR/mediaqueries-4/#resolution). Absolute `calc`, `min`, `max` and
+`clamp` fold at parse time with typed number/resolution arithmetic, bounded to 32 nested levels and f32
+precision. Other dimension types and math functions are diagnosed. Numeric infinity is clamped to the
+representable range; the `infinite` keyword is distinct. NaN math becomes zero at the calculation boundary.
+The Chrome version checked rejects negative resolution syntax and `infinite`; Sprig follows the standard
+here. These differences are recorded separately from browser-matching checks.
+
+C updates automatically use their validated scale for resolution. `sprig_document_set_media_resolution`
+overrides it: positive finite dppx or positive infinity are accepted; zero restores automatic scale, and
+invalid values leave state unchanged. `sprig_document_media_resolution` reads the current effective value.
+This changes media queries only, not layout or rendering scale. The window host similarly uses its scale
+unless `Options::media_resolution` overrides it; the web playground uses requested device scale, before
+any canvas quality cap. Physical screen DPI remains a separate measurement. Input capabilities and
+resolution survive document reload, including the C override. Environment changes use the same cached
+query masks, sheet conditions, keyframe refresh and incremental/fresh behavior as viewport changes.
+
+This is a responsive screen subset: other preference/display features, print rendering, container queries
+and browser CSSOM/matchMedia remain unimplemented. OS preference and input-capability detection are the
+host adapter's responsibility.
 Dynamically inserting/cloning style/link nodes, editing style text, or changing a link's href/rel does not load or
 reparse a sheet; hosts currently use the stylesheet setters for those updates.
 
@@ -1255,7 +1288,7 @@ incremental path must match a fresh frame.
 | G13 | Implemented subset | Generated strings/`attr()` with transitions and keyframes. Quotes, counters and image content remain. |
 | G14 | Implemented subset | Text around block floats; inline floats and inline boxes beside floats remain incomplete. |
 | G15 | Implemented | Requested line heights, including below font metrics, with ink overflow/damage. |
-| G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Static feature queries, viewport media queries and host color-scheme/reduced-motion queries work; container queries and other media features remain gaps. |
+| G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Static feature queries, viewport, color-scheme/reduced-motion, pointer/hover and resolution media queries work; container queries and other media features remain gaps. |
 | G17 | Implemented subset | Nested `:not()`, `:is()` and `:where()` compound lists. Complex-selector arguments, `of S` and sibling combinators are not supported. |
 | G18 | Partial | Shadow, radius, filter and generated-content animations work. Gradient/image interpolation and backdrop-filter animation remain. Layout animation/FLIP is still a proposal. |
 | G19 | Planned | 3D transforms, perspective, preserve-3d and backface visibility, including projection-aware hit testing and clipping. No equal-cost-to-2D guarantee. |

@@ -27,6 +27,7 @@ pub struct SprigDocument {
     /// The target's size in pixels, and the scale, of the last update.
     pub(crate) size: (u32, u32),
     pub(crate) scale: f32,
+    pub(crate) media_resolution_override: Option<sprig::MediaResolution>,
     /// Who input comes from.
     pub(crate) user: User,
     /// The last string handed out.
@@ -61,6 +62,7 @@ impl SprigDocument {
             damage: None,
             size: (1, 1),
             scale: 1.0,
+            media_resolution_override: None,
             user: User::FIRST,
             out: String::new(),
             templates: Vec::new(),
@@ -77,6 +79,10 @@ impl SprigDocument {
             self.doc.give_back_damage(old);
         }
         let (width, height) = (width.max(1), height.max(1));
+        self.doc.set_media_resolution(
+            self.media_resolution_override
+                .unwrap_or_else(|| sprig::MediaResolution::dppx(scale).expect("validated scale")),
+        );
         let damage = self.doc.update(Viewport {
             width: width as f32 / scale,
             height: height as f32 / scale,
@@ -313,6 +319,7 @@ pub unsafe extern "C" fn sprig_document_keep_state_from(
         with_status(doc, |d| {
             let old = handle(old)?;
             d.doc.keep_state_from(&old.doc);
+            d.media_resolution_override = old.media_resolution_override;
             d.doc.set_effects(old.doc.effects().clone());
             Ok(())
         })

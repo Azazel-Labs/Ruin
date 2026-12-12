@@ -78,6 +78,8 @@ impl Document {
         let mut doc = Document {
             handle_scope: classes::new_scope(),
             media_preferences: MediaPreferences::default(),
+            media_input: MediaInput::default(),
+            media_resolution: MediaResolution::default(),
             sources,
             atoms,
             tree,

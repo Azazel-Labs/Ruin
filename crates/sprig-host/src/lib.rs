@@ -36,8 +36,8 @@ pub use clipboard::SharedClipboard;
 pub use sprig_document::Clipboard;
 use sprig_document::{
     Button, Damage, Document, DragData, DragItem, FieldKind, Gesture, Input as PageInput, KeyEvent, KeyOutcome,
-    KeyboardMode, ListChange, MediaPreferences, Modifiers, Pointer, PointerKind, Response, ScaledList, ScreenDensity,
-    Severity, User, Viewport,
+    KeyboardMode, ListChange, MediaInput, MediaPreferences, MediaResolution, Modifiers, Pointer, PointerKind, Response,
+    ScaledList, ScreenDensity, Severity, User, Viewport,
 };
 use sprig_fx::effect::Effects;
 use sprig_wgpu::{ATLAS_BUDGET, IMAGE_ATLAS_BUDGET};
@@ -101,6 +101,10 @@ pub struct Options {
     /// Explicit initial media preferences. None preserves the document's values; no OS preference polling.
     /// Apps can change them through `Document::set_media_preferences` on the page thread.
     pub media_preferences: Option<MediaPreferences>,
+    /// Explicit pointing capabilities; None preserves document values. No input-device inference.
+    pub media_input: Option<MediaInput>,
+    /// Override media-query resolution; None uses the window output scale.
+    pub media_resolution: Option<MediaResolution>,
 }
 
 /// What builds an app's UI each frame, from Rust: called with the page and its clock in seconds before each
@@ -126,6 +130,8 @@ impl Default for Options {
             show_fps: false,
             screen_density: None,
             media_preferences: None,
+            media_input: None,
+            media_resolution: None,
         }
     }
 }
@@ -134,6 +140,9 @@ impl Default for Options {
 fn configure(doc: &mut Document, options: &Options) {
     if let Some(preferences) = options.media_preferences {
         doc.set_media_preferences(preferences);
+    }
+    if let Some(input) = options.media_input {
+        doc.set_media_input(input);
     }
     doc.set_system_fonts(options.system_fonts);
     doc.set_effects(options.effects.clone());
@@ -425,6 +434,11 @@ impl Page {
             self.scroll += dy;
             self.redraw = true;
         }
+        self.doc.set_media_resolution(
+            self.options
+                .media_resolution
+                .unwrap_or_else(|| MediaResolution::dppx(self.scale).expect("positive window scale")),
+        );
         let damage = self.doc.update(Viewport {
             width: self.size.0 as f32 / self.scale,
             height: self.height(),

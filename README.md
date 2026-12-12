@@ -313,7 +313,9 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   within the same query results reuse the rule index. `<style media>` and stylesheet `<link media>` use
   the same queries, including runtime attribute changes. Repeated links retain their conditions and order.
   `prefers-color-scheme` and `prefers-reduced-motion` read explicit host preferences through Rust or C;
-  changes restyle the live page and survive reload. Other media features remain unsupported.
+  changes restyle the live page and survive reload. `pointer`, `hover`, `any-pointer` and `any-hover` read
+  host capabilities, including mixed touch/mouse setups. `resolution` supports dppx/x, dpi, dpcm and ranges;
+  C, window and web hosts supply their output scale automatically. Other media features remain unsupported.
   CSS escapes work in selectors, property and animation names, layer names, units, strings and URLs.
   Case-sensitive names keep their case; escaped punctuation stays part of its name.
   `!important` honors author, user and user-agent priority, including inline styles and custom properties.

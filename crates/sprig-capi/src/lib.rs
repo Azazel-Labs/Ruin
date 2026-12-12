@@ -54,6 +54,8 @@ pub mod density;
 
 pub mod preferences;
 
+pub mod media;
+
 pub mod tree;
 
 pub mod classes;

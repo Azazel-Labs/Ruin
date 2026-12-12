@@ -19,6 +19,7 @@ mod attribute_case;
 mod bidi;
 mod classes;
 mod decor;
+mod device_media;
 mod effect_inputs;
 mod escapes;
 mod filter_animation;

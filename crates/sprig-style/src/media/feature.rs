@@ -1,4 +1,4 @@
-use super::{ColorScheme, Environment, trim};
+use super::{ColorScheme, Environment, PointerAccuracy, trim};
 use crate::token::{Tok, Token, lowercase};
 use crate::values::{Input, Length, LengthCtx, Root};
 
@@ -10,6 +10,11 @@ enum Name {
     Orientation,
     ColorScheme,
     ReducedMotion,
+    Pointer,
+    Hover,
+    AnyPointer,
+    AnyHover,
+    Resolution,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Compare {
@@ -53,6 +58,9 @@ enum Value {
     Landscape(bool),
     ColorScheme(ColorScheme),
     ReducedMotion(bool),
+    Pointer(PointerAccuracy),
+    Hover(bool),
+    Resolution(f32),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -109,7 +117,8 @@ impl Feature {
             let [t] = trim(part) else { return None };
             let Tok::Ident(raw) = t.tok else { return None };
             let (name, prefix) = feature_name(raw)?;
-            (prefix.is_none() && matches!(name, Name::Width | Name::Height | Name::AspectRatio)).then_some(name)
+            (prefix.is_none() && matches!(name, Name::Width | Name::Height | Name::AspectRatio | Name::Resolution))
+                .then_some(name)
         };
         match *operators.as_slice() {
             [(a, b, op)] => {
@@ -149,6 +158,11 @@ impl Feature {
                 Name::Height => h > 0.0,
                 Name::Orientation | Name::ColorScheme => true,
                 Name::ReducedMotion => environment.preferences.reduced_motion,
+                Name::Pointer => environment.input.pointer != PointerAccuracy::None,
+                Name::Hover => environment.input.hover,
+                Name::AnyPointer => environment.input.any_coarse || environment.input.any_fine,
+                Name::AnyHover => environment.input.any_hover,
+                Name::Resolution => environment.resolution.value() > 0.0,
             };
         }
         let root = Root::default();
@@ -167,6 +181,25 @@ impl Feature {
             Value::Landscape(landscape) => (w > h) == landscape,
             Value::ColorScheme(scheme) => environment.preferences.color_scheme == scheme,
             Value::ReducedMotion(reduce) => environment.preferences.reduced_motion == reduce,
+            Value::Pointer(pointer) => {
+                if self.name == Name::Pointer {
+                    environment.input.pointer == pointer
+                } else {
+                    match pointer {
+                        PointerAccuracy::None => !environment.input.any_coarse && !environment.input.any_fine,
+                        PointerAccuracy::Coarse => environment.input.any_coarse,
+                        PointerAccuracy::Fine => environment.input.any_fine,
+                    }
+                }
+            }
+            Value::Hover(hover) => {
+                (if self.name == Name::Hover {
+                    environment.input.hover
+                } else {
+                    environment.input.any_hover
+                }) == hover
+            }
+            Value::Resolution(dppx) => op.test(f64::from(environment.resolution.value()), f64::from(dppx)),
         })
     }
 }
@@ -184,6 +217,11 @@ fn feature_name(raw: &str) -> Option<(Name, Option<Compare>)> {
         "width" => Name::Width,
         "height" => Name::Height,
         "aspect-ratio" => Name::AspectRatio,
+        "resolution" => Name::Resolution,
+        "pointer" if prefix.is_none() => Name::Pointer,
+        "hover" if prefix.is_none() => Name::Hover,
+        "any-pointer" if prefix.is_none() => Name::AnyPointer,
+        "any-hover" if prefix.is_none() => Name::AnyHover,
         "orientation" if prefix.is_none() => Name::Orientation,
         "prefers-color-scheme" if prefix.is_none() => Name::ColorScheme,
         "prefers-reduced-motion" if prefix.is_none() => Name::ReducedMotion,
@@ -196,6 +234,18 @@ fn value(name: Name, toks: &[Token<'_>]) -> Option<Value> {
     let mut input = Input::new(toks);
     let value = match name {
         Name::Width | Name::Height => Value::Length(input.length_no_percent()?),
+        Name::Resolution => Value::Resolution(super::resolution::parse(&mut input)?),
+        Name::Pointer | Name::AnyPointer => Value::Pointer(match lowercase(input.ident()?).as_str() {
+            "none" => PointerAccuracy::None,
+            "coarse" => PointerAccuracy::Coarse,
+            "fine" => PointerAccuracy::Fine,
+            _ => return None,
+        }),
+        Name::Hover | Name::AnyHover => Value::Hover(match lowercase(input.ident()?).as_str() {
+            "none" => false,
+            "hover" => true,
+            _ => return None,
+        }),
         Name::AspectRatio => {
             let a = input.number()?;
             let b = if input.eat(Tok::Delim('/')) {

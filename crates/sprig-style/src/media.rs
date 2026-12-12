@@ -3,7 +3,10 @@
 
 mod environment;
 mod feature;
-pub use environment::{ColorScheme, Environment, Preferences};
+mod resolution;
+pub use environment::{ColorScheme, Environment, InputCapabilities, PointerAccuracy, Preferences, Resolution};
+#[cfg(test)]
+mod device_tests;
 #[cfg(test)]
 mod tests;
 
@@ -88,7 +91,7 @@ impl QueryList {
                     "a media feature is unsupported or has an invalid value; it remains unknown even under `not`",
                 )
                 .with_help(
-                    "supported features: width, height, aspect-ratio, orientation, prefers-color-scheme and prefers-reduced-motion; ranges apply to dimensions and aspect-ratio",
+                    "supported features: width, height, aspect-ratio, orientation, prefers-color-scheme and prefers-reduced-motion, pointer, hover, any-pointer, any-hover and resolution; ranges apply to dimensions, aspect-ratio and resolution",
                 ),
             );
         }

@@ -230,3 +230,41 @@ fn host_options_preserve_or_explicitly_override_document_media_preferences() {
     replacement.keep_state_from(&doc);
     assert_eq!(replacement.media_preferences(), preferences);
 }
+
+#[test]
+fn window_media_resolution_uses_scale_or_an_explicit_override() {
+    let mut page = Page::new(
+        PathBuf::from("no-such-page"),
+        Options::default(),
+        Document::from_html(
+            "scale.html",
+            "<style>#c {width:10px;height:10px} @media (resolution >= 2x) {#c {width:40px}}</style><div id='c'></div>",
+        ),
+    );
+    let c = page.doc.element_by_id("c").unwrap();
+    let mut app = None;
+    page.input(Input::Resized {
+        size: (800, 600),
+        scale: 2.0,
+        density: ScreenDensity::UNKNOWN,
+    });
+    page.update(&mut app);
+    assert_eq!(page.doc.media_resolution().value(), 2.0);
+    assert_eq!(page.doc.element_rect(c).unwrap().w, 40.0);
+    page.options.media_resolution = Some(MediaResolution::default());
+    page.update(&mut app);
+    assert_eq!(page.doc.media_resolution().value(), 1.0);
+    assert_eq!(page.doc.element_rect(c).unwrap().w, 10.0);
+    let input = MediaInput {
+        any_fine: true,
+        ..MediaInput::default()
+    };
+    configure(
+        &mut page.doc,
+        &Options {
+            media_input: Some(input),
+            ..Options::default()
+        },
+    );
+    assert_eq!(page.doc.media_input(), input);
+}

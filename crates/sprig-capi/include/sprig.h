@@ -1505,6 +1505,57 @@ SprigStatus sprig_document_set_media_preferences(SprigDocument *doc, SprigMediaP
 // `doc` is null or a live document.
 SprigMediaPreferences sprig_document_media_preferences(SprigDocument *doc);
 
+// media ---------------------------------------------------------------------------------------------------------------
+//
+// ## Input capabilities and output resolution for CSS media queries
+// Describe the primary pointer and the union of all available pointers explicitly; pointer events do not
+// change this state. Primary and aggregate values are independent, including a keyboard-first host with a mouse.
+
+typedef uint32_t SprigPointerAccuracy;
+
+// No primary pointing device.
+#define SPRIG_POINTER_NONE 0u
+
+// Coarse pointing (for example, a touch screen).
+#define SPRIG_POINTER_COARSE 1u
+
+// Fine pointing (for example, a mouse).
+#define SPRIG_POINTER_FINE 2u
+
+// Media-query capabilities. Defaults to no pointing devices. Aggregate values describe all available
+// pointing devices, including the primary; both any_coarse and any_fine may be true.
+typedef struct SprigMediaInput {
+    SprigPointerAccuracy pointer;
+    bool hover;
+    bool any_coarse;
+    bool any_fine;
+    bool any_hover;
+} SprigMediaInput;
+
+// Supply pointing capabilities for the next update. An unknown pointer constant returns SPRIG_ERROR_RANGE
+// without changing any capability. This does not change pointer routing or :hover interaction state.
+// Safety:
+// `doc` is null or a live document.
+SprigStatus sprig_document_set_media_input(SprigDocument *doc, SprigMediaInput input);
+
+// Read current pointing capabilities; on error returns defaults and sets the thread's last status.
+// Safety:
+// `doc` is null or a live document.
+SprigMediaInput sprig_document_media_input(SprigDocument *doc);
+
+// Override media resolution in output pixels per CSS pixel. Positive finite values or positive infinity
+// (vector output) are accepted; zero restores automatic use of the update's scale. Other values are errors
+// and leave the override unchanged. This affects media queries only, not layout or render scaling.
+// Safety:
+// `doc` is null or a live document.
+SprigStatus sprig_document_set_media_resolution(SprigDocument *doc, float dppx);
+
+// Current media resolution in dppx, or positive infinity for vector output. Defaults to 1 before updating.
+// On error returns 1 and sets the thread's last status. The override and input capabilities survive keep_state_from.
+// Safety:
+// `doc` is null or a live document.
+float sprig_document_media_resolution(SprigDocument *doc);
+
 // tree ----------------------------------------------------------------------------------------------------------------
 //
 // Building a page without markup, and walking it: elements and text made, moved and removed, templates copied

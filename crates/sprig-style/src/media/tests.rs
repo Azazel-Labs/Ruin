@@ -156,6 +156,7 @@ fn host_preferences_have_discrete_css_values_and_boolean_semantics() {
                     color_scheme,
                     reduced_motion,
                 },
+                ..Environment::default()
             };
             for (query, expected) in [
                 ("(prefers-color-scheme)", true),

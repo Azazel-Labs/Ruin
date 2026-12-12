@@ -9,7 +9,7 @@
         "clamp()"
       ],
       "status": "subset",
-      "note": "Length/number arithmetic only; no general CSS typed algebra. Nesting is limited to 32, evaluation stack to 16.",
+      "note": "Length/number arithmetic only; no general CSS typed algebra. Nesting is limited to 32, evaluation stack to 16. Resolution media queries separately support typed number/resolution arithmetic and constants; other dimensional algebra remains unsupported.",
       "evidence": "crates/sprig-style/src/calc.rs"
     },
     {
@@ -359,7 +359,7 @@
         "@media"
       ],
       "status": "subset",
-      "note": "Screen/all types; viewport width, height, aspect-ratio and orientation, min/max and ranges, comma lists and nested boolean conditions. Re-evaluates on resize, including layer order and animations. Style/link media attributes share these queries and update when changed. Host-supplied prefers-color-scheme and prefers-reduced-motion work, including live edits/reload. Other preference/input/resolution features remain missing.",
+      "note": "Screen/all types; viewport width, height, aspect-ratio and orientation, min/max and ranges, comma lists and nested boolean conditions. Re-evaluates on resize, including layer order and animations. Style/link media attributes share these queries and update when changed. Host-supplied prefers-color-scheme and prefers-reduced-motion work, including live edits/reload. Host pointer/hover capabilities (primary and aggregate) and output resolution also work. Other preference/display features remain missing.",
       "evidence": "crates/sprig-style/src/media.rs"
     },
     {
@@ -461,6 +461,76 @@
       "definitions": [
         {
           "href": "https://www.w3.org/TR/mediaqueries-5/#prefers-reduced-motion"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "pointer"
+      ],
+      "status": "subset",
+      "note": "Host-supplied primary none/coarse/fine, independent of aggregate capabilities and actual pointer events. Boolean and discrete queries; no automatic device detection.",
+      "evidence": "crates/sprig-style/src/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#pointer"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "hover"
+      ],
+      "status": "subset",
+      "note": "Host-supplied primary hover/none; does not change actual :hover interaction state. Boolean and discrete queries.",
+      "evidence": "crates/sprig-style/src/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#hover"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "any-pointer"
+      ],
+      "status": "subset",
+      "note": "Union of available coarse/fine pointers, both may match. none only when neither is available. Independent primary input and accessibility overrides.",
+      "evidence": "crates/sprig-style/src/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#any-input"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "any-hover"
+      ],
+      "status": "subset",
+      "note": "hover if any available device can hover; none only if no device can hover. Boolean and discrete queries.",
+      "evidence": "crates/sprig-style/src/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#any-input"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "resolution"
+      ],
+      "status": "subset",
+      "note": "Boolean, min/max and ranges; dppx/x, dpi, dpcm and infinite. Typed calc/min/max/clamp for numbers/resolutions, 32 nesting levels and f32 precision. Other math/dimension types unsupported. Core defaults 1dppx; C/window/web use output scale. Negative comparisons and infinite follow MQ4 but differ from checked Chrome.",
+      "evidence": "crates/sprig-style/src/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-4/#resolution"
         }
       ]
     }
@@ -569,6 +639,11 @@
       "name": "Whitespace modes",
       "note": "pre-line collapses spaces/tabs and preserves newlines across inline runs. break-spaces still aliases pre-wrap. Tabs expand to eight spaces; conditional hanging and full preserved-space intrinsic sizing are not implemented.",
       "evidence": "crates/sprig-style/src/props/parse.rs"
+    },
+    {
+      "name": "Media device environment",
+      "note": "Hosts explicitly report primary/aggregate pointing capabilities; the core defaults to no pointer. C/window/web use output scale for resolution; core defaults 1dppx. OS capability detection is not automatic. Negative resolution queries and infinite follow Media Queries 4; checked Chrome rejects their syntax.",
+      "evidence": "crates/sprig-style/src/media/device_tests.rs"
     }
   ]
 }
