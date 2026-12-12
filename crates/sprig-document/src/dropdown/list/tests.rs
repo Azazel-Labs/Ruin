@@ -7,6 +7,9 @@ use crate::{Document, Viewport};
 
 const U: User = User::FIRST;
 
+#[path = "drag_tests.rs"]
+mod drag_tests;
+
 fn viewport() -> Viewport {
     Viewport {
         width: 400.0,

@@ -15,6 +15,9 @@ use super::Key;
 use crate::Document;
 use crate::focus::{KeyOutcome, User};
 
+mod drag;
+pub(crate) use drag::ListDrag;
+
 /// A `sprig-list`'s style: as tall as `rows` options, each a line and its padding.
 pub(super) fn height(rows: u32) -> String {
     let rows = rows as f32;
@@ -94,7 +97,7 @@ impl Document {
         let (node, old) = (s.node, s.shown);
         let options = self.options_of(node);
         let active = s.active.filter(|a| options.contains(a));
-        let anchor = s.anchor.filter(|a| options.contains(a));
+        let anchor = s.anchor.map(|a| a.filter(|a| options.contains(a)));
         let list = self.build_element("sprig-list", &[("style", &height(self.list_shape(node).2))]);
         let mirrors = self.fill_options(list, node, active);
         if let Some(&offset) = self.media.scroll.get(&old) {
@@ -140,13 +143,13 @@ impl Document {
         let mods = self.modifiers(user);
         let changed = if s.multiple && (mods.ctrl || mods.meta) {
             let on = !s.picked.contains(&option);
-            self.selects.list[i].anchor = Some(option);
+            self.selects.list[i].anchor[user.index()] = Some(option);
             self.pick(i, option, on)
         } else if s.multiple && mods.shift {
-            let from = s.anchor.unwrap_or(option);
+            let from = s.anchor[user.index()].unwrap_or(option);
             self.pick_range(i, from, option)
         } else {
-            self.selects.list[i].anchor = Some(option);
+            self.selects.list[i].anchor[user.index()] = Some(option);
             self.choose(i, option)
         };
         self.set_active(i, Some(option));
@@ -175,7 +178,7 @@ impl Document {
                 let Some(a) = active else {
                     return Some(KeyOutcome::Pressed);
                 };
-                self.selects.list[i].anchor = Some(a);
+                self.selects.list[i].anchor[user.index()] = Some(a);
                 let changed = if multiple {
                     let on = !self.selects.list[i].picked.contains(&a);
                     self.pick(i, a, on)
@@ -199,12 +202,12 @@ impl Document {
         };
         let mods = self.modifiers(user);
         let changed = if multiple && shift {
-            let from = self.selects.list[i].anchor.unwrap_or(to);
+            let from = self.selects.list[i].anchor[user.index()].unwrap_or(to);
             self.pick_range(i, from, to)
         } else if multiple && (mods.ctrl || mods.meta) {
             false
         } else {
-            self.selects.list[i].anchor = Some(to);
+            self.selects.list[i].anchor[user.index()] = Some(to);
             self.choose(i, to)
         };
         self.set_active(i, Some(to));

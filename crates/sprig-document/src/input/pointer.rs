@@ -57,7 +57,7 @@ enum Drag {
 }
 
 /// A pointer the document knows of: hovering, or pressed.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct Track {
     user: User,
     pointer: Pointer,
@@ -67,6 +67,9 @@ struct Track {
     origin: Option<NodeId>,
     allowed: TouchAction,
     drag: Drag,
+    list: Option<std::sync::Arc<crate::dropdown::ListDrag>>,
+    list_started: bool,
+    list_scroll: f32,
     /// How far along a thumb it took it, in pixels from the thumb's start, while it drags one.
     grab: f32,
     /// Whether its touch only stopped a fling: it's no tap.
@@ -107,7 +110,7 @@ pub(super) struct Pointers {
 
 impl Pointers {
     pub(super) fn moving(&self) -> bool {
-        !self.flings.is_empty()
+        !self.flings.is_empty() || self.tracks.iter().any(|t| t.down && t.list_scroll != 0.0)
     }
 }
 
@@ -164,6 +167,9 @@ impl Document {
             origin: None,
             allowed: TouchAction::AUTO,
             drag: Drag::None,
+            list: None,
+            list_started: false,
+            list_scroll: 0.0,
             grab: 0.0,
             stopped_fling: false,
             samples: [(0.0, 0.0, 0.0); 4],
@@ -199,7 +205,7 @@ impl Document {
     pub(super) fn pointer_move(&mut self, user: User, p: Pointer) -> Response {
         let last = self.find_track(user, &p).map(|i| self.input.pointers.tracks[i].pointer);
         let i = self.track(user, p);
-        let t = self.input.pointers.tracks[i];
+        let t = self.input.pointers.tracks[i].clone();
         if t.down {
             self.sample(i);
         }
@@ -212,6 +218,13 @@ impl Document {
         }
         self.users[user.index()].pointer = Some((p.x, p.y));
         let mut r = self.hover_pointer(user);
+        if t.list.is_some() && t.down {
+            let far = (p.x - t.start.0).hypot(p.y - t.start.1) > self.density.drag_px;
+            if t.list_started || far {
+                return self.move_pointer_list(i);
+            }
+            return Response::over(true);
+        }
         if let Drag::Select(field) = t.drag {
             if self.pointer_drag_in_field(user, field, p.x, p.y) {
                 r.outcome = KeyOutcome::Caret(field);
@@ -347,7 +360,7 @@ impl Document {
     }
 
     fn touch_move(&mut self, user: User, i: usize, last: Pointer) -> Response {
-        let t = self.input.pointers.tracks[i];
+        let t = self.input.pointers.tracks[i].clone();
         let p = t.pointer;
         if let Some(j) = self.other_touch(user, i) {
             return self.touch_gesture(user, i, j, last);
@@ -456,7 +469,7 @@ impl Document {
     /// Track `i`'s touch scrolling by `delta`: the scroll container it's moving, or the first that can move that
     /// way from where it went down.
     fn drag_scroll(&mut self, i: usize, delta: (f32, f32)) -> Response {
-        let t = self.input.pointers.tracks[i];
+        let t = self.input.pointers.tracks[i].clone();
         let delta = along(delta, t.allowed);
         let n = match t.drag {
             Drag::Scroll(Some(n)) => Some(n),
@@ -508,6 +521,9 @@ impl Document {
         t.origin = origin;
         t.allowed = allowed;
         t.drag = Drag::None;
+        t.list = None;
+        t.list_started = false;
+        t.list_scroll = 0.0;
         t.stopped_fling = false;
         t.sampled = 0;
         self.sample(i);
@@ -563,6 +579,10 @@ impl Document {
                 r.outcome = KeyOutcome::Edited(range);
             }
             r.taken = true;
+        } else if let Some(list) = origin.and_then(|o| self.start_list_drag(user, o)) {
+            self.clear_page_selection(user);
+            self.input.pointers.tracks[i].list = Some(list);
+            r.taken = true;
         } else if let Some(field) = field {
             self.clear_page_selection(user);
             self.input.pointers.tracks[i].drag = Drag::Select(field);
@@ -598,11 +618,24 @@ impl Document {
         }
         self.input.pointers.tracks[i].down = false;
         self.sample(i);
-        let t = self.input.pointers.tracks[i];
+        let t = self.input.pointers.tracks[i].clone();
         if p.kind != PointerKind::Touch {
             self.input.pointers.tracks[i].drag = Drag::None;
             self.users[u].pointer = Some((p.x, p.y));
             self.hover_pointer(user);
+            let far = (p.x - t.start.0).hypot(p.y - t.start.1) > self.density.drag_px;
+            if t.list_started || (t.list.is_some() && far) {
+                let response = self.move_pointer_list(i);
+                self.input.pointers.tracks[i].list = None;
+                self.input.pointers.tracks[i].list_scroll = 0.0;
+                self.cancel_press(user);
+                return response;
+            }
+            self.input.pointers.tracks[i].list = None;
+            if t.drag == Drag::Done {
+                self.cancel_press(user);
+                return Response::over(true);
+            }
             if let Drag::Item(_) = t.drag {
                 // Dropped, not clicked.
                 self.move_drag(user, (p.x, p.y));
@@ -664,7 +697,7 @@ impl Document {
         let Some(i) = self.find_track(user, &p) else {
             return Response::IGNORED;
         };
-        let t = self.input.pointers.tracks[i];
+        let t = self.input.pointers.tracks[i].clone();
         if t.down && !cancel {
             // Dragged out of the window: still pressed, until it comes up.
             return Response::IGNORED;
@@ -694,6 +727,9 @@ impl Document {
         for t in p.tracks.iter_mut().filter(|t| t.user == user) {
             t.down = false;
             t.drag = Drag::None;
+            t.list = None;
+            t.list_started = false;
+            t.list_scroll = 0.0;
         }
         p.flings.retain(|f| f.user != user);
     }
@@ -760,6 +796,75 @@ impl Document {
     /// What a touch at a point may do: see [`Document::touch_action_of`].
     pub(super) fn touch_action_at(&self, x: f32, y: f32) -> TouchAction {
         self.touch_action_of(self.hit_test(x, y))
+    }
+
+    pub(super) fn cancel_pointer_lists(&mut self, user: User) -> bool {
+        let mut cancelled = false;
+        for t in self
+            .input
+            .pointers
+            .tracks
+            .iter_mut()
+            .filter(|t| t.user == user && t.list.is_some())
+        {
+            t.list = None;
+            t.list_started = false;
+            t.list_scroll = 0.0;
+            t.drag = Drag::Done;
+            cancelled = true;
+        }
+        if cancelled {
+            self.cancel_press(user);
+        }
+        cancelled
+    }
+
+    fn move_pointer_list(&mut self, i: usize) -> Response {
+        let t = self.input.pointers.tracks[i].clone();
+        let Some(drag) = t.list else {
+            return Response::over(true);
+        };
+        self.input.pointers.tracks[i].list_started = true;
+        match self.move_list_drag(t.user, &drag, t.pointer.x, t.pointer.y) {
+            Some((outcome, speed)) => {
+                self.input.pointers.tracks[i].list_scroll = speed;
+                Response::taken(outcome)
+            }
+            None => {
+                let track = &mut self.input.pointers.tracks[i];
+                track.list = None;
+                track.list_scroll = 0.0;
+                track.drag = Drag::Done;
+                self.cancel_press(t.user);
+                Response::over(true)
+            }
+        }
+    }
+
+    /// Edge autoscroll sleeps whenever the pointer is inside or the list reaches its limit.
+    /// Clock-driven selection edits use the same event stream as pointer-driven edits.
+    pub(super) fn advance_list_drags(&mut self, dt: f32) {
+        for i in 0..self.input.pointers.tracks.len() {
+            let t = self.input.pointers.tracks[i].clone();
+            if !t.down || t.list_scroll == 0.0 {
+                continue;
+            }
+            let Some(drag) = t.list else { continue };
+            // Revalidate before scrolling; content may have changed since the last pointer event.
+            let valid = self.move_pointer_list(i);
+            if self.input.pointers.tracks[i].list.is_none() {
+                continue;
+            }
+            self.scroll_list_drag(&drag, t.list_scroll * dt.min(0.1));
+            let response = self.move_pointer_list(i);
+            if matches!(valid.outcome, KeyOutcome::Edited(_)) || matches!(response.outcome, KeyOutcome::Edited(_)) {
+                self.emit_event(crate::Event {
+                    user: t.user,
+                    node: drag.node,
+                    kind: crate::EventKind::Edited,
+                });
+            }
+        }
     }
 
     /// Glides the flings on by `dt` seconds, slowing; each stops when it's slow or its scroll container can go

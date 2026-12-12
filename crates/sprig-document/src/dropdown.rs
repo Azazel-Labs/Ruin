@@ -19,6 +19,7 @@
 
 mod list;
 mod typeahead;
+pub(crate) use list::ListDrag;
 
 use sprig_dom::{ElementState, NodeId, NodeKind, Span};
 
@@ -49,7 +50,7 @@ struct Select {
     mirrors: Vec<(NodeId, NodeId)>,
     active: Option<NodeId>,
     /// Where a list box's Shift click or Shift arrow picks from.
-    anchor: Option<NodeId>,
+    anchor: [Option<NodeId>; sprig_dom::USERS as usize],
 }
 
 impl Select {
@@ -134,7 +135,7 @@ impl Document {
             picker: None,
             mirrors: Vec::new(),
             active: None,
-            anchor: None,
+            anchor: [None; sprig_dom::USERS as usize],
         });
         let i = self.selects.list.len() - 1;
         self.sync_select(i);
@@ -273,7 +274,15 @@ impl Document {
         let s = &mut self.selects.list[i];
         let was = std::mem::take(&mut s.picked);
         let text = s.text;
-        for w in was.into_iter().filter(|w| !picked.contains(w)) {
+        // Large range selections must not rescan the selected list for every option/mirror.
+        // Keep the tiny, usual selection path allocation-free apart from its result vector.
+        let chosen = (picked.len() > 8).then(|| picked.iter().copied().collect::<sprig_hash::FastSet<_>>());
+        let contains = |o: &NodeId| {
+            chosen
+                .as_ref()
+                .map_or_else(|| picked.contains(o), |set| set.contains(o))
+        };
+        for w in was.into_iter().filter(|w| !contains(w)) {
             self.set_state(w, ElementState::CHECKED, false);
         }
         for &o in &picked {
@@ -288,7 +297,7 @@ impl Document {
         }
         let mirrors: Vec<(NodeId, NodeId)> = self.selects.list[i].mirrors.clone();
         for (o, m) in mirrors {
-            self.set_state(m, ElementState::CHECKED, picked.contains(&o));
+            self.set_state(m, ElementState::CHECKED, contains(&o));
         }
         let s = &mut self.selects.list[i];
         s.picked = picked;
@@ -472,6 +481,10 @@ impl Document {
 
     /// Puts select `i`'s keys on `option`: its `sprig-option` gets class `active`, scrolled into the picker's view.
     fn set_active(&mut self, i: usize, option: Option<NodeId>) {
+        self.set_active_scrolling(i, option, true);
+    }
+
+    fn set_active_scrolling(&mut self, i: usize, option: Option<NodeId>, scroll: bool) {
         let s = &self.selects.list[i];
         let mirror_of = |o: Option<NodeId>| o.and_then(|o| s.mirrors.iter().find(|(x, _)| *x == o).map(|&(_, m)| m));
         let (was, now) = (mirror_of(s.active), mirror_of(option));
@@ -484,7 +497,8 @@ impl Document {
         let s = &mut self.selects.list[i];
         s.active = option;
         // A list box isn't laid out again for it: it's scrolled now, from the last frame.
-        if s.list
+        if scroll
+            && s.list
             && let Some(m) = now
         {
             self.scroll_into_view(m);

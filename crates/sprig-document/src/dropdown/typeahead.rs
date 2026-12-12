@@ -68,7 +68,7 @@ impl Document {
         let list = s.list;
         let changed = self.choose(i, to);
         if list {
-            self.selects.list[i].anchor = Some(to);
+            self.selects.list[i].anchor[user.index()] = Some(to);
             self.set_active(i, Some(to));
         }
         Some(if changed {

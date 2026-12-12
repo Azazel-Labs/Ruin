@@ -679,6 +679,9 @@ impl Document {
             self.cancel_drag(user);
             return Response::taken(KeyOutcome::Ignored);
         }
+        if escape && self.cancel_pointer_lists(user) {
+            return Response::taken(KeyOutcome::Pressed);
+        }
         match input {
             Input::PointerMove(p) => self.pointer_move(user, p),
             Input::PointerDown { pointer, button } => self.pointer_down(user, pointer, button),
@@ -973,6 +976,7 @@ impl Document {
         }
         self.advance_pads(now, dt as f32);
         self.advance_flings(dt as f32);
+        self.advance_list_drags(dt as f32);
     }
 
     /// What flings and the right stick scrolled that no scroll container took, since this was last asked: the
