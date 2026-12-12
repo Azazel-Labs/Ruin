@@ -418,11 +418,12 @@ fn a_scaled_list_follows_the_frames() {
         };
         let (list, s) = scaled.get().unwrap();
         assert_eq!(s, scale);
-        assert_eq!(list.cmds, frame.scaled(scale).cmds, "after a {kind}");
+        assert_eq!(*list, frame.scaled(scale), "after a {kind}");
         doc.give_back_damage(damage);
         kind
     };
     assert_eq!(step(&mut doc, 1.5), "full");
+    doc.set_time(0.75);
     assert_eq!(step(&mut doc, 1.5), "time");
     let b = doc.element_by_id("b").unwrap();
     doc.set_hovered(User::FIRST, Some(b));

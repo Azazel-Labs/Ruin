@@ -76,6 +76,44 @@ fn cpu_drawings_are_the_canvas_size() {
     }
 }
 
+#[test]
+fn retained_cpu_scaling_survives_patches_clock_changes_splices_and_canvas_resize() {
+    let mut page = Page::new(
+        "retained.html",
+        "<style>body{margin:0}div{width:40px;height:30px;background:red}div:hover{background:blue}</style><div id='a'>A</div>",
+    );
+    let a = page.doc.element_by_id("a").unwrap();
+    let mut storage = None;
+    for step in 0..8 {
+        match step {
+            2 => page.doc.set_hovered(User::FIRST, Some(a)),
+            3 => {
+                page.doc.insert_html(a, None, "<span>Added</span>").unwrap();
+            }
+            _ => {}
+        }
+        let damage = page.update(120.0, 60.0, f64::from(step) * 0.15);
+        let canvas = Canvas {
+            width: if step < 5 { 180 } else { 240 },
+            height: if step < 4 { 90 } else { 160 },
+            scale: if step < 5 { 1.5 } else { 2.0 },
+            notes: Vec::new(),
+        };
+        let drawn = draw_on_cpu(&mut page, &canvas, &damage).unwrap().clone();
+        let (cached, scale) = page.cpu_list.get().unwrap();
+        assert_eq!(scale, canvas.scale);
+        if step == 1 || step == 2 {
+            assert_eq!(Some(cached.cmds.as_ptr()), storage, "idle/paint reuses scaled storage");
+        }
+        storage = Some(cached.cmds.as_ptr());
+        let mut fresh_list = page.doc.current().unwrap().display_list.scaled(canvas.scale);
+        fresh_list.size = (canvas.width as f32, canvas.height as f32);
+        assert_eq!(*cached, fresh_list, "step {step}");
+        let fresh = on_white().render(&fresh_list, page.doc.engine_mut(), None).clone();
+        assert_eq!(drawn, fresh, "step {step}");
+    }
+}
+
 /// What the CPU draws again where a sample's frames changed, frame after frame as its clock runs, is what it
 /// draws afresh.
 #[test]

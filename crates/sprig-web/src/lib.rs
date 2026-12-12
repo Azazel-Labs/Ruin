@@ -33,8 +33,7 @@ pub struct Page {
     pub doc: Document,
     /// What it was drawn on the CPU as last, at what scale and time: drawn again where it changed.
     cpu: sprig::paint::cpu::Renderer,
-    cpu_scale: f32,
-    cpu_time: f64,
+    cpu_list: ScaledList,
     /// What the last update scrolled past what's on the page (a fling, a gamepad's stick): the pane scrolls by
     /// it.
     pub unscrolled: (f32, f32),
@@ -61,8 +60,7 @@ impl Page {
             sent_diagnostics: None,
             doc,
             cpu: on_white(),
-            cpu_scale: 0.0,
-            cpu_time: 0.0,
+            cpu_list: ScaledList::new(),
             unscrolled: (0.0, 0.0),
             animations: Vec::new(),
         }
@@ -141,9 +139,12 @@ impl Page {
             return false;
         };
         let list = &frame.display_list;
+        let Some((drawn, drawn_scale)) = self.cpu_list.get() else {
+            return true;
+        };
         !matches!(damage, Damage::None)
-            || scale != self.cpu_scale
-            || list.time != self.cpu_time
+            || scale != drawn_scale
+            || list.time != drawn.time
                 && (!list.animated.is_empty()
                     || list.cmds.iter().any(|c| matches!(c, sprig::paint::Cmd::Effect { .. })))
     }
@@ -441,17 +442,23 @@ pub fn drawn_json(
 /// Draws `page`'s live frame on the CPU on `canvas`: `None` before its first update. `damage` is what its last
 /// update changed: what it drew before is drawn again only where that was or is now.
 pub fn draw_on_cpu<'a>(page: &'a mut Page, canvas: &Canvas, damage: &Damage) -> Option<&'a sprig::Image> {
-    let mut list = page.doc.current()?.display_list.scaled(canvas.scale);
-    list.size = (canvas.width as f32, canvas.height as f32);
+    let full = matches!(
+        page.cpu_list.update_for_size(
+            &page.doc.current()?.display_list,
+            damage,
+            canvas.scale,
+            (canvas.width as f32, canvas.height as f32),
+        ),
+        ListChange::Full(_)
+    );
+    let (list, _) = page.cpu_list.get().expect("just updated");
     let changed = match damage {
-        _ if canvas.scale != page.cpu_scale => None,
+        _ if full => None,
         Damage::None => Some(&[][..]),
         Damage::Paint(ranges) => Some(&ranges[..]),
         Damage::Splice(_) | Damage::Full => None,
     };
-    page.cpu_scale = canvas.scale;
-    page.cpu_time = list.time;
-    Some(page.cpu.render(&list, page.doc.engine_mut(), changed))
+    Some(page.cpu.render(list, page.doc.engine_mut(), changed))
 }
 
 #[cfg(test)]
