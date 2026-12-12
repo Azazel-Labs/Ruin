@@ -61,6 +61,17 @@ jobs:
             echo 'Shipping viewer unexpectedly includes the inspector or event tracing'
             exit 1
           fi
+      - name: Check native software builds without GPU dependencies
+        run: |
+          cargo clippy -p sprig-host --no-default-features --features software,inspector --all-targets --locked -- -D warnings
+          for features in window-software window-software,inspector; do
+            cargo check -p sprig-ui --no-default-features --features "$features" --locked
+            cargo tree -p sprig-ui --no-default-features --features "$features" --edges normal --locked > "$RUNNER_TEMP/sprig-software.txt"
+            if grep -E '(sprig-wgpu|wgpu|wgpu-core|wgpu-hal|naga) v' "$RUNNER_TEMP/sprig-software.txt"; then
+              echo 'Native software window unexpectedly includes a GPU API or shader compiler'
+              exit 1
+            fi
+          done
       - name: Check the optional C inspector and shipping dependency graph
         run: |
           cargo clippy -p sprig-capi --features inspector --all-targets --locked -- -D warnings
@@ -129,6 +140,17 @@ jobs:
       - name: Check repaint deadlines through the native Windows event loop
         if: runner.os == 'Windows'
         run: cargo test -p sprig-host --locked repaint_deadlines_wake_the_real_event_loop -- --ignored
+      - name: Check the native software host and optional inspector
+        shell: bash
+        run: |
+          for features in software software,inspector; do
+            cargo test -p sprig-host --no-default-features --features "$features" --locked --lib
+            if [ "$RUNNER_OS" = Linux ]; then
+              xvfb-run -a cargo test -p sprig-host --no-default-features --features "$features" --locked software_presents_on_owner_and_render_threads -- --ignored
+            else
+              cargo test -p sprig-host --no-default-features --features "$features" --locked software_presents_on_owner_and_render_threads -- --ignored
+            fi
+          done
       - name: Render the example pages
         shell: bash
         run: |

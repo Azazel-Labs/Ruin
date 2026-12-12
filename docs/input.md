@@ -21,6 +21,25 @@ Positions are CSS pixels on the page (divide device pixels by your scale, and ad
 the page as a whole). Up to eight users (players at one screen) each have their own pointer, press, focus,
 carets and keyboard.
 
+## Native renderer selection
+
+The bundled host uses the same document and input path for both renderers. In Rust, enable `window-software`
+for a native CPU window with no wgpu dependency; add `window` to include the GPU renderer as well. Set
+`sprig::window::Options { renderer: sprig::window::Renderer::Software, event_driven: true, ..Default::default() }`
+to explicitly draw CPU pixels and sleep when idle. `Renderer::Auto` uses the GPU when compiled in and falls
+back to software on initialization error; `Renderer::Gpu` requires successful GPU initialization. A backend
+must be compiled in to select it. Runtime device-loss switching is not yet supported.
+
+The CLI includes both: `sprig view page.html --renderer software --event-driven`. `--one-thread` keeps the
+page and rendering on the window thread; otherwise both backends use the page/render pipeline. Enable
+`inspector` for Ctrl+Shift+W on either renderer, and omit it in shipping builds. Text input, IME, focus and
+clipboard continue through the same host logic; apps still supply their own callbacks and repaint requests.
+
+Software presentation uses softbuffer to put opaque SDR RGB pixels in the native window. No GPU API is
+initialized by explicit software selection. `vsync` and GPU atlas budgets configure the GPU backend only.
+A `<canvas>` host draw or an external texture without CPU reference pixels returns an error: give the host
+CPU-renderable image content for those views. There is no silent blank placeholder for unsupported content.
+
 ## What a response says
 
 - `taken`: the UI kept it. A pointer over an element (not just the page's background), a button down on one, a

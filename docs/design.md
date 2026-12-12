@@ -1337,19 +1337,29 @@ the option is absent.
 page. The offscreen benchmark's idle case simulates host suppression and does not measure OS wakeups, power
 or actual window-event-loop CPU consumption. Test those separately on cloud hosts.
 
-**Software fallback completion gate.** The native CPU renderer must become a practical window-host path as
-well as an offscreen renderer. Add explicit software selection and fallback on adapter/device failure, with
-native pixel presentation that does not require wgpu initialization. Keep input, focus, editing/IME, clipboard,
-scrolling and the optional inspector on the same document path. Retain raster caches and damage across frames;
-settled event-driven windows should sleep. Test resize, DPI changes, occlusion/repaint, adapter failure and
-shipping builds without GPU dependencies. Measure pixel generation and presentation/copy cost separately.
-Host GPU-only content needs a declared CPU provider or an explicit unsupported-content diagnostic, not a blank
-success. This is unfinished host work; the benchmark's native CPU mode proves only offscreen drawing.
-The retained CPU renderer now supports `set_view(size, origin)` in device pixels, bounding raster targets to
-the visible viewport plus filter input padding. Scrolling redraws that viewport while retaining glyph/path
-caches; unchanged origins keep incremental paint and clock updates. Crop and fresh-render tests cover text,
-clips, filters, fractional scrolling, resizing and a large logical page with a small pixel target. This is
-renderer support for the fallback, not native window presentation or a measured performance result.
+**Native software windows.** `sprig-ui` feature `window-software` enables CPU rasterization and native
+pixel presentation through softbuffer. Alone it has no wgpu dependency or initialization. Combine it with
+`window` for `Options::renderer = Renderer::Auto`: try the GPU, then use software if adapter, device or surface
+initialization returns an error. Explicit `Software` bypasses GPU initialization; explicit `Gpu` reports its
+failure. The CLI includes both and accepts `--renderer auto|gpu|software`. This is startup fallback; switching
+an already running window after device loss remains unfinished.
+
+Both renderers use the same input, focus, editing/IME, clipboard, reload, scroll and optional inspector paths,
+with single-thread or window/page/render ownership. Event-driven scheduling sleeps when settled. The CPU
+renderer retains raster caches and collects damage across queued deltas before presentation. Its
+`set_view(size, origin)` bounds pixel storage to the visible viewport plus filter input padding. The inspector
+has its own transparent CPU scene and is composited into the native buffer without altering retained page pixels.
+GPU-only canvas commands and external textures without CPU reference pixels return explicit errors; provide
+CPU content as images. Software presentation is opaque SDR RGB; it follows the platform compositor, without a
+host-controlled swap interval. GPU atlas budgets do not configure CPU caches.
+
+Correctness checks cover queued edits, scroll, reload, resize, DPI scale, unchanged repaint, inspector
+close/reopen and native presentation on owner/render threads. Backend-selection tests inject adapter/device/
+surface errors and verify that explicit software never calls the GPU initializer. The software-only dependency
+graph excludes wgpu. CI is configured to run native tests on Windows and under Xvfb on Linux; the local native check is Windows.
+Remaining completion gates are real hardware/driver failure coverage, device-loss recovery, platform IME and
+occlusion integration checks, and cloud measurements of pixel generation, conversion/copy, presentation and
+idle wakeups. Passing these correctness checks does not establish a performance result.
 
 The separate [bench workspace](../bench/) compares Sprig markup and immediate mode with Dear ImGui and egui.
 The completed-frame harness also includes Dear ImGui's maintained wgpu renderer and a separate pinned
@@ -1836,11 +1846,10 @@ differences, not a claim of complete browser compatibility. The
 
 ### Host and tooling boundaries
 
-- **Native software presentation:** `sprig-paint::cpu::Renderer` can draw without a graphics device, but the
-  standalone `sprig-host` window path currently opens a wgpu surface/adapter/device and fails if that fails.
-  A software graphics driver can sometimes satisfy that request; native CPU window presentation is not wired
-  in. The [software fallback completion gate](#benchmarks) remains open. CPU offscreen benchmark results must
-  not be reported as proof that the standalone viewer works without a graphics API.
+- **Native software presentation:** implemented through optional `window-software`, including the inspector,
+  retained viewport drawing and startup GPU fallback. Runtime device-loss switching and broader platform
+  integration validation remain open; [the completion gates](#benchmarks) distinguish these from offscreen
+  and native presentation correctness. No native presentation performance result is claimed.
 - **Reload** transfers selected state to a new document; it does not patch an existing DOM or preserve arbitrary
   host/script objects. The host re-registers effects and restores any extra application state.
 - **Threading** is exclusive document ownership with optional worker jobs and separate render consumption.

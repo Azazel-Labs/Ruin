@@ -42,7 +42,7 @@ for the plan and for what differs from a browser today. Rust 1.93 or later.
 sprig render page.html [-o page.png] [--size WxH|Wxauto] [--scale N]   draw the page to a PNG (--gpu: on the GPU,
                                                                        --time S: S seconds into its animations;
                                                                        editor.rs and the other Rust samples too)
-sprig view   page.html [--size WxH]                                    a live window that reloads as you edit
+sprig view   page.html [--size WxH] [--renderer auto|gpu|software]                                    a live window that reloads as you edit
 sprig view   im.rs | widgets.rs | both.rs | editor.rs | gallery.rs     the samples built from Rust, in a window as an
                                                                        app runs them (--fps: rate in the title,
                                                                        --no-vsync: uncapped)
@@ -52,6 +52,12 @@ sprig playground [--port N] [--no-open]                                edit a pa
                                                                        (--export DIR: as a static site, drawn in the browser)
 sprig spec                                                             the supported subset, as JSON
 ```
+
+`sprig view --renderer software --event-driven page.html` draws and presents CPU pixels without creating a
+GPU device. The default `auto` tries the GPU and falls back to software on initialization failure; `gpu`
+requires the GPU backend. Both support the inspector and either threading mode. Rust apps enable
+`window-software` alone for a window without wgpu, or alongside `window` for automatic fallback. See
+[native renderer selection](docs/input.md#native-renderer-selection) for limitations.
 
 In VS Code, the Sprig folder's tasks (`.vscode/tasks.json`) run these samples in release builds: pick one with
 "Sprig: run a sample", capped at the display's refresh or uncapped.
@@ -796,7 +802,7 @@ on `sprig-ui`, which re-exports each as a module (`sprig::style`, `sprig::paint`
 | `sprig-widgets-macros` | The `ui!` and `css!` macros, used through `sprig-widgets` and `sprig` |
 | `sprig-reflector` | The inspector: a page's outline, element details and problems, as data and as a panel (`sprig::reflector`, feature `reflector`) |
 | `sprig-fx` | Vector effects: lines, arcs, discs and rectangles as GPU instances, with glow and light, lightning, and the effects pages name in CSS (`sprig::fx`) |
-| `sprig-host` | A window for a page: drawn on the GPU, reloaded live |
+| `sprig-host` | A window for a page: GPU or native CPU rendering, reloaded live |
 | `sprig-screen` | How dense a screen is, from its own report of its size (a monitor's EDID, the display's size): for `sprig-host` and the C API |
 | `sprig-cli` | The `sprig` command |
 | `sprig-web` | The playground's renderer for the browser, a WASI command (not published) |
