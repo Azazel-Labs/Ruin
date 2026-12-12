@@ -396,6 +396,7 @@ it is neither a strict XML parser nor the full browser HTML parser. The
 | `html`, `head`, `body`, `title`, `meta`, `link`, `style` | Document structure, metadata and stylesheets |
 | `div`, `section`, `header`, `footer`, `nav`, `main`, `aside`, `article`, `form`, `address`, `blockquote`, `figure`, `figcaption`, `dl`, `dt`, `dd`, `ul`, `ol`, `li` | Block containers with user-agent defaults; list markers and browser form submission are not implemented |
 | `p`, `h1`–`h6`, `pre` | Text blocks; `pre` preserves whitespace and ignores its initial newline |
+| `q` | Inline quotation, with language-aware generated marks and optional `cite` metadata |
 | `span`, `a`, `b`, `strong`, `i`, `em`, `small`, `sub`, `sup`, `code`, `kbd`, `samp`, `var`, `cite`, `dfn`, `mark`, `s`, `del`, `u`, `ins`, `abbr`, `time`, `label` | Inline elements, with typography/control behavior where supplied by the user-agent sheet and input system |
 | `br`, `hr`, `button` | Line break, thematic rule, focusable button |
 | `input`, `textarea` | Text/password editing, checkbox, radio and range; multiline editing through `textarea`. Specialized browser validation/input types are not complete. |
@@ -498,7 +499,7 @@ has only the accepted value subset shown by `sprig spec`.
 
 | Group | Properties |
 |---|---|
-| Box | `display` (`block`, `flow-root`, `inline`, `inline-block`, `flex`, `inline-flex`, `grid`, `inline-grid`, `none`), `position` (`static`, `relative`, `absolute`, `fixed`), `z-index`, `inset`, `top`/`right`/`bottom`/`left`, `width` and `height` (lengths, `auto`, `min-content`, `max-content`, `fit-content`, `stretch`), `min-*`, `max-*`, `aspect-ratio`, `box-sizing`, `overflow` (`visible`, `hidden`, `scroll`, `auto`), `scrollbar-width` (`auto`, `thin`, `none`), `scrollbar-color`, `float` (`left`, `right`), `clear` (`left`, `right`, `both`), `contain` (`layout`, `paint`, `content`; `style` is accepted and has nothing to scope) |
+| Box | `display` (`block`, `flow-root`, `inline`, `inline-block`, `flex`, `inline-flex`, `grid`, `inline-grid`, `none`), `position` (`static`, `relative`, `absolute`, `fixed`), `z-index`, `inset`, `top`/`right`/`bottom`/`left`, `width` and `height` (lengths, `auto`, `min-content`, `max-content`, `fit-content`, `stretch`), `min-*`, `max-*`, `aspect-ratio`, `box-sizing`, `overflow` (`visible`, `hidden`, `scroll`, `auto`), `scrollbar-width` (`auto`, `thin`, `none`), `scrollbar-color`, `float` (`left`, `right`), `clear` (`left`, `right`, `both`), `contain` (`layout`, `paint`, `style`, `content`; style containment scopes quotation depth) |
 | Spacing | `margin`, `padding`, and their sides; `gap`, `row-gap`, `column-gap` |
 | Flex | `flex`, `flex-direction`, `flex-wrap` (with `balance`, which shares items out so the longest line is as short as it can be), `flex-line-count`, `flex-flow`, `flex-grow`, `flex-shrink`, `flex-basis` (with `content`), `justify-content`, `align-items`, `align-self` (`self-start` and `self-end` follow the item's own `direction`), `align-content`, each with `safe` or `unsafe` before a positional keyword |
 | Grid | `grid-template-columns`, `grid-template-rows` (with `[line names]`), `grid-template-areas`, `grid-template`, `grid-auto-columns`, `grid-auto-rows`, `grid-area`, `grid-column`, `grid-row` (by number, name or span), `grid-auto-flow` |
@@ -506,7 +507,7 @@ has only the accepted value subset shown by `sprig spec`.
 | Text | `font` (style, weight, size, line height and family), `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `text-align` (with `-webkit-left`, `-webkit-right`, `-webkit-center`), `direction` (`ltr`, `rtl`, and the `dir` attribute; sets the containing block's paragraph base as well as box order and start/end alignment), `letter-spacing`, `white-space` (`normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line`; `break-spaces` still aliases `pre-wrap`), `overflow-wrap` (and `word-wrap`: `normal`, `break-word`, `anywhere`), `word-break` (`normal`, `break-all`, `break-word`; `keep-all` reads as `normal`), `text-overflow: ellipsis`, `text-transform` (`none`, `uppercase`, `lowercase`, `capitalize`), `-webkit-text-fill-color`, `-webkit-text-stroke` (`-width`, `-color`), `vertical-align`, `text-decoration` (`-line`, `-color`, `-style`: `solid`, `double`, `dotted`, `dashed`, `wavy`), `text-shadow` |
 | Motion | `transform` (2D: `translate`, `scale`, `rotate`, `skew`, `matrix`, with their X and Y forms), `transform-origin`, `transition` (`-property`, `-duration`, `-delay`, `-timing-function`, `-behavior`) on `color`, `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color`, `opacity`, `transform`, `box-shadow`, `border-radius`, `filter` and `text-shadow`; gradient stops remain planned (see Animation) |
 | Art and effects | `border-image` nine-slice, `image-tint`, `image-rendering`, `mask-image`, `mask-type`, `backdrop-filter`, SVG fill/stroke properties, and the Sprig `effect` registry with typed inputs |
-| Generated content and navigation | `content` on `::before`/`::after` (strings and `attr()`), `nav-up`, `nav-right`, `nav-down`, `nav-left` (local directional focus routes) |
+| Generated content and navigation | `content` on `::before`/`::after` (strings, `attr()` and the four quotation tokens), inherited `quotes` (`auto`, `none`, string pairs), `nav-up`, `nav-right`, `nav-down`, `nav-left` (local directional focus routes) |
 | Misc | `cursor`, `pointer-events`, `touch-action` (`auto`, `none`, `pan-x`, `pan-y`, `pinch-zoom`, `manipulation`), `user-select` (`auto`, `none`, `text`), `visibility` |
 
 Values include lengths and percentages, `fr` (grid), `auto`, numbers; `calc()`, `min()`,
@@ -1382,7 +1383,7 @@ incremental path must match a fresh frame.
 | G8 | Implemented with limits | State-carrying reload and MSDF glyphs at large/scaled sizes. Selecting MSDF from an animated scale's maximum remains. |
 | G9 | Implemented subset | Word breaking/wrapping, including textarea long words; `keep-all` still aliases `normal`. |
 | G10–G12 | Implemented with differences | Inline boxes, vertical alignment and inline edge spacing; raised decoration placement and percentage inline spacing remain incomplete. |
-| G13 | Implemented subset | Generated strings/`attr()` with transitions and keyframes. Quotes, counters and image content remain. |
+| G13 | Implemented subset | Generated strings/`attr()`, quotation tokens and `<q>` with inherited, language-aware `quotes`. Supported paint properties animate on pseudo-elements. Counters, image content and discrete `content`/`quotes` animation remain. |
 | G14 | Implemented subset | Text around block floats; inline floats and inline boxes beside floats remain incomplete. |
 | G15 | Implemented | Requested line heights, including below font metrics, with ink overflow/damage. |
 | G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Static feature queries, viewport, color-scheme/reduced-motion, pointer/hover and resolution media queries work; container queries and other media features remain gaps. |
@@ -1398,9 +1399,19 @@ remaining work includes source/cascade/event inspection. Bindless follow-ups are
 [Bindless Advantage](#bindless-advantage), and missing controls are in [Tool controls and flavors](#tool-controls-and-flavors).
 
 Other open work includes seam coverage for adjacent independently antialiased shapes, more general paint-list
-splices, quotes/counters and `<q>`, list drag selection, grapheme-aware editing, accessibility
+splices, counters and list markers, list drag selection, grapheme-aware editing, accessibility
 screen-reader integration, and mobile/console hosts. The [perf branch audit](perf-branch-audit.md) records which
 experiments were integrated, discarded or kept for revalidation; an old experiment is not a shipped feature.
+
+### Quotation marks
+
+`<q>` has user-agent `open-quote`/`close-quote` pseudo-content. The inherited `quotes` property supports
+explicit pairs, `none` and language-aware `auto`. All four quote-depth tokens work in document order, including
+hidden subtrees, excess closes and style containment. These depth cases and German/Japanese/English marks
+match captured Chrome 158.0.8127.108 generated text; containment excludes the scoping pseudo-element's own tokens. A sparse program tracks quoting owners and ancestors;
+unrelated paint changes reuse cached strings. Structural changes rebuild order. Language, attributes, styles
+and reparenting are checked against fresh frames; serial and worker cascades agree.
+See [quotation marks](quotes.md) for language defaults, data provenance, examples and remaining limits.
 
 ### Localization
 
@@ -1505,7 +1516,7 @@ differences, not a claim of complete browser compatibility. The
   Inline backgrounds can extend to the clip beyond the cut. Custom string ellipses are unsupported.
 - **Text strokes:** fill then centered stroke, with independent colors and inherited computed width. Width
   animation switches discretely and repaints glyph coverage. SVG text uses separate SVG fill/stroke semantics.
-- **Generated content:** strings and `attr()` only. Quotes, counters and images are not implemented.
+- **Generated content:** strings, `attr()` and quotation tokens work, including `<q>` and `contain:style` quote scoping. Counters, images, draft `quotes:match-parent` and discrete `content`/`quotes` animation remain missing. Automatic marks use pinned CLDR 48 data and can differ from a browser's typography; see [quotation marks](quotes.md).
 
 ### Rendering, vectors and animation
 

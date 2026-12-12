@@ -23,6 +23,7 @@ fn table_names_are_unique_and_lowercase() {
 fn every_supported_property_parses_something() {
     let samples: &[(&str, &str)] = &[
         ("all", "initial"),
+        ("quotes", "auto"),
         ("-webkit-text-fill-color", "red"),
         ("-webkit-text-stroke", "thin red"),
         ("-webkit-text-stroke-width", "1px"),
@@ -997,14 +998,16 @@ fn explains_what_it_refuses() {
         parse_str("contain", "paint style"),
         Ok(vec![Decl::Contain(Contain {
             layout: false,
-            paint: true
+            paint: true,
+            style: true
         })])
     );
     assert_eq!(
         parse_str("contain", "content"),
         Ok(vec![Decl::Contain(Contain {
             layout: true,
-            paint: true
+            paint: true,
+            style: true
         })])
     );
     assert!(matches!(

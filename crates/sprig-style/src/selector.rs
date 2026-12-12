@@ -16,7 +16,7 @@ use attribute::attribute;
 pub use attribute::{AttrCase, AttrOp, AttrSel};
 mod filtered;
 pub use filtered::FilteredNth;
-mod language;
+pub(crate) mod language;
 pub use language::Language;
 mod logical;
 pub use logical::Logical;

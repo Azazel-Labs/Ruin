@@ -81,6 +81,7 @@ pub const ELEMENTS: &[ElementSpec] = &[
     el("h5", "Heading"),
     el("h6", "Heading"),
     el("span", "Inline text run"),
+    el("q", "Inline quotation with language-aware generated quote marks"),
     el(
         "a",
         "Inline text run; with an `href` it's focusable and Enter activates it (links navigate through scripts, M2)",
@@ -367,6 +368,10 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "Name of a control or meta element; radio buttons with one name in one form are a group",
     ),
     ("lang", "Language of the content"),
+    (
+        "cite",
+        "Source URL metadata for a quotation; does not fetch or navigate",
+    ),
     (
         "dir",
         "Base direction: `ltr` or `rtl`; automatic direction and inline isolation remain incomplete",

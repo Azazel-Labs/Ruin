@@ -3,7 +3,9 @@
 //! [`Tree::generated`] boxes, never among its children, so the document's structure doesn't have them.
 
 use super::*;
+mod quotes;
 use edit::Splices;
+pub(crate) use quotes::State as QuoteState;
 use sprig_dom::Element;
 use sprig_style::StyleChange;
 use sprig_style::computed::{Content, ContentPart};
@@ -29,11 +31,16 @@ pub(crate) fn sync(
     styles: &mut Styles,
     restyled: &[NodeId],
     mut changed: Option<Changed<'_>>,
+    quotes: &mut QuoteState,
+    structural: bool,
 ) {
     if styles.generated.is_empty() && !tree.has_generated() {
+        quotes.clear();
         return;
     }
+    quotes.sync(tree, atoms, styles, structural);
     let mut owners = std::mem::take(&mut styles.generated);
+    owners.extend_from_slice(quotes.owners());
     owners.extend(restyled.iter().filter(|&&n| tree.generated(n) != [None, None]));
     owners.sort_unstable();
     owners.dedup();
@@ -51,7 +58,12 @@ pub(crate) fn sync(
                 }
             });
             let have = tree.generated(owner)[which];
-            let text = want.map(|s| content_text(tree, atoms, owner, &s.content));
+            let text = want.map(|s| {
+                quotes
+                    .text(owner, which)
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| content_text(tree, atoms, owner, &s.content))
+            });
             // Keep the generated element's identity when its text changes, so its animation keeps playing.
             if let (Some(n), Some(text)) = (have, &text) {
                 let first = tree.node(n).first_child();
@@ -139,6 +151,7 @@ fn content_text(tree: &Tree, atoms: &Atoms, owner: NodeId, content: &Content) ->
     for part in parts.iter() {
         match part {
             ContentPart::Text(s) => out.push_str(s),
+            ContentPart::Quote(_) => unreachable!("quote content is resolved in document order"),
             ContentPart::Attr(name) => {
                 if let Some(a) = atoms.get(name)
                     && let Some(v) = tree.element(owner).and_then(|e| e.attr(a))

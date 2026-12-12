@@ -85,12 +85,13 @@ pub enum Float {
 
 /// `contain`: the containment a box has. Layout and paint containment each make it a formatting context of its
 /// own (it holds its floats, and its margins don't collapse with its children's); layout containment also leaves
-/// it without a baseline, and paint containment clips what overflows its padding box. Style containment has
-/// nothing to scope in Sprig, which has no counters or quotes.
+/// it without a baseline, and paint containment clips what overflows its padding box. Style containment
+/// isolates changes to generated quotation depth inside the subtree.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Contain {
     pub layout: bool,
     pub paint: bool,
+    pub style: bool,
 }
 
 /// `clear`: which earlier floats a block moves below.
@@ -312,9 +313,10 @@ pub enum VerticalAlign {
     Percent(f32),
 }
 
-/// A part of `content`: a string, or the value of one of the element's attributes, read when the content is made.
+/// A part of `content`: a string, an attribute lookup, or a quotation-depth instruction.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ContentPart {
+    Quote(crate::quotes::Quote),
     Text(Arc<str>),
     /// `attr(name)`: the attribute's value, or nothing without one.
     Attr(Arc<str>),
@@ -852,6 +854,8 @@ pub struct ComputedStyle {
     pub custom: Arc<[(Arc<str>, Arc<str>)]>,
     /// What a `::before` or `::after` holds (not inherited; read only of those).
     pub content: Content,
+    /// The inherited quotation-mark system.
+    pub quotes: crate::quotes::Quotes,
     /// The element's `::before` and `::after`, if it has either (not inherited).
     pub generated: Option<Arc<Generated>>,
 }
@@ -895,6 +899,7 @@ impl ComputedStyle {
             contain: Contain {
                 layout: false,
                 paint: false,
+                style: false,
             },
             overflow_x: Overflow::Visible,
             overflow_y: Overflow::Visible,
@@ -995,6 +1000,7 @@ impl ComputedStyle {
             svg: Arc::new(SvgPaint::initial()),
             custom: Arc::from([]),
             content: Content::Normal,
+            quotes: crate::quotes::Quotes::Auto,
             generated: None,
         }
     }
@@ -1028,6 +1034,7 @@ impl ComputedStyle {
             scrollbar_color: parent.scrollbar_color,
             svg: parent.svg.clone(),
             custom: parent.custom.clone(),
+            quotes: parent.quotes.clone(),
             ..ComputedStyle::initial()
         }
     }
@@ -1193,5 +1200,6 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.letter_spacing != b.letter_spacing
         || a.vertical_align != b.vertical_align
         || a.content != b.content
+        || a.quotes != b.quotes
         || a.generated != b.generated
 }

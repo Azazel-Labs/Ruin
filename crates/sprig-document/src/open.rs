@@ -104,6 +104,7 @@ impl Document {
             extents: Vec::new(),
             extents_stale: true,
             work: UpdateWork::default(),
+            quote_state: generated::QuoteState::default(),
             features: Vec::new(),
             media: Media::default(),
             lotties,

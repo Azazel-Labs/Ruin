@@ -14,6 +14,7 @@ pub mod media;
 pub mod navigation;
 mod position;
 pub mod props;
+pub mod quotes;
 mod recolor;
 pub mod selector;
 pub mod sheet;
@@ -40,6 +41,8 @@ html, body, div, section, header, footer, nav, main, aside, article, form,
 address, blockquote, figure, figcaption, dl, dt, dd,
 ul, ol, li, p, pre, h1, h2, h3, h4, h5, h6, hr { display: block }
 body { margin: 8px }
+q::before { content: open-quote }
+q::after { content: close-quote }
 html, button, input, select, textarea { user-select: none }
 p, pre, h1, h2, h3, h4, h5, h6, li, label { user-select: text }
 p, pre, ul, ol { margin: 1em 0 }

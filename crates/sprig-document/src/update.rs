@@ -171,7 +171,11 @@ impl Document {
                     changes,
                     texts: texts_changed,
                 }),
+                &mut self.quote_state,
+                spliced,
             );
+        } else {
+            self.quote_state.clear();
         }
         let spliced = !self.splices.is_empty();
         if !self.splices.removed.is_empty() {
@@ -642,7 +646,19 @@ impl Document {
         );
         let mut styles = styles;
         let owners: Vec<NodeId> = self.tree.generated_owners().collect();
-        generated::sync(&mut self.tree, &mut self.atoms, &mut styles, &owners, None);
+        let mut quotes = generated::QuoteState::default();
+        generated::sync(
+            &mut self.tree,
+            &mut self.atoms,
+            &mut styles,
+            &owners,
+            None,
+            &mut quotes,
+            true,
+        );
+        if live {
+            self.quote_state = quotes;
+        }
         if live {
             self.animating.retain(&self.media, |n| self.tree.get(*n).is_some());
             self.media.tracks.retain(|t| self.tree.get(t.node).is_some());

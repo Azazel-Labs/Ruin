@@ -196,6 +196,7 @@ pub struct Styles {
     /// The elements styled with `::before` or `::after` boxes ([`ComputedStyle::generated`]) since the caller
     /// last took them: what makes the boxes takes them and gives each its style with [`Styles::set_own`].
     pub generated: Vec<NodeId>,
+    quoting: FastSet<NodeId>,
     /// Diagnostics already reported, so restyling doesn't report them again.
     seen: FastSet<(SourceId, u32, &'static str)>,
     /// What a restyle keeps for the next.
@@ -396,6 +397,7 @@ impl Styles {
     /// Lets go of the style of node slot `node`, whose node was removed, so the slot has none when it's used
     /// again.
     pub fn forget(&mut self, node: NodeId) {
+        self.quoting.remove(&node);
         if let Some(old) = self.take(node) {
             self.release(old);
         }
@@ -428,7 +430,27 @@ impl Styles {
         (i != NO_STYLE).then_some(StyleId(i))
     }
 
+    /// Elements whose generated content changes quotation depth.
+    pub fn quote_owners(&self) -> impl Iterator<Item = NodeId> + '_ {
+        self.quoting.iter().copied()
+    }
+
     fn set(&mut self, node: NodeId, style: Option<StyleId>) {
+        let quoting = style.and_then(|s| self.style(s).generated.as_deref()).is_some_and(|g| {
+            g.before.iter().chain(g.after.iter()).any(|s| {
+                let Content::Parts(parts) = &s.content else {
+                    return false;
+                };
+                parts
+                    .iter()
+                    .any(|p| matches!(p, crate::computed::ContentPart::Quote(_)))
+            })
+        });
+        if quoting {
+            self.quoting.insert(node);
+        } else {
+            self.quoting.remove(&node);
+        }
         let i = node.index();
         if i >= self.by_slot.len() {
             self.by_slot.resize(i + 1, NO_STYLE);

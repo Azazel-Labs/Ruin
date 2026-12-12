@@ -6,6 +6,14 @@ fn lookup<'a>(table: &'a [(&str, &str)], key: &str) -> Option<&'a str> {
 }
 
 pub(super) fn extlang(raw: &str) -> String {
+    normalize(raw, true)
+}
+
+pub(crate) fn canonical(raw: &str) -> String {
+    normalize(raw, false)
+}
+
+fn normalize(raw: &str, extlang: bool) -> String {
     let lower = raw.to_ascii_lowercase();
     let input = lookup(TAGS, &lower).unwrap_or(&lower);
     let mut parts: Vec<_> = input.split('-').collect();
@@ -61,7 +69,7 @@ pub(super) fn extlang(raw: &str) -> String {
     }
     extensions.sort_by_key(|e| (e[0] == "x", e[0]));
     let mut result = Vec::new();
-    if let Some(prefix) = lookup(EXTLANGS, parts[0]) {
+    if extlang && let Some(prefix) = lookup(EXTLANGS, parts[0]) {
         result.push(prefix);
     }
     result.extend_from_slice(&parts[..end]);

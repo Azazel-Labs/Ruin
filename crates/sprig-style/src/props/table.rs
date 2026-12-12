@@ -291,7 +291,12 @@ pub const PROPERTIES: &[PropSpec] = &[
         "baseline | sub | super | text-top | text-bottom | middle | top | bottom | <length> | <percentage>",
     ),
     inh("text-transform", "text", "none | uppercase | lowercase | capitalize"),
-    p("content", "text", "normal | none | [<string> | attr(<name>)]+"),
+    p(
+        "content",
+        "text",
+        "normal | none | [<string> | attr(<name>) | open-quote | close-quote | no-open-quote | no-close-quote]+",
+    ),
+    inh("quotes", "text", "auto | none | [<string> <string>]+"),
     p(
         "text-decoration",
         "text",

@@ -220,6 +220,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         // a percentage is of the font size, as CSS Text 4 has it.
         Decl::LetterSpacing(l) => s.letter_spacing = l.resolve(s.font_size, &s.length_ctx(root, viewport)),
         Decl::Content(v) => s.content = v.clone(),
+        Decl::Quotes(v) => s.quotes = v.clone(),
         Decl::VerticalAlign(v) => s.vertical_align = *v,
         Decl::VerticalAlignLength(Length::Percent(p)) => s.vertical_align = VerticalAlign::Percent(*p),
         Decl::VerticalAlignLength(l) => {

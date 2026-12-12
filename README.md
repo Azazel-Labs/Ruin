@@ -146,14 +146,16 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   All six attribute value operators accept ASCII-insensitive `i` and exact `s` flags. Unflagged values follow
   HTML defaults (including `dir`, `lang` and `type`); SVG defaults are case-sensitive.
   `::before` and `::after`
-  generate boxes from `content` (strings and `attr()`), laid out and styled like a first and last child.
+  generate boxes from `content` (strings, `attr()` and quotation tokens), laid out and styled like a first and last child.
+  `<q>` supplies quotation marks; inherited `quotes` accepts explicit pairs, `none`, or language-aware `auto`
+  from pinned CLDR data. See [quotation marks](docs/quotes.md).
 - **Layout:** `display: block | flow-root | flex | grid | inline-block | inline-flex | inline-grid | none` (inline boxes sit on their line's baseline), sizes (with `fit-content` and `stretch`) and limits, `box-sizing`, margins, padding, gaps, every
   flex and alignment property (with `safe` and `unsafe`, and `flex-wrap: balance` with `flex-line-count`), grid templates with `repeat()`, `minmax()` and `fr`, named lines and areas (`grid-template-areas`, `grid-template`,
   `grid-area`), implicit track sizes, line placement and spans, `direction: ltr | rtl` (and the `dir` attribute: rows,
   grid columns and start/end alignment mirror; the containing block sets the paragraph's base direction for Unicode bidi reordering),
   `position: static | relative | absolute | fixed` (an absolute box against its nearest positioned ancestor, a fixed
   one against the viewport, unless a transform holds it) with `z-index` and stacking contexts, `overflow`, `float: left | right` and `clear` (blocks and formatting contexts
-  go around floats, and text wraps around them), `contain: layout | paint | content`. A change inside an absolutely positioned box with a set width and
+  go around floats, and text wraps around them), `contain: layout | paint | style | content`. A change inside an absolutely positioned box with a set width and
   height lays out that box alone, however much else the page holds. A scroll container (`overflow: scroll` or `auto`) scrolls by
   rewriting one GPU transform, however much it holds, and hit testing follows it; only the children near its view
   are drawn. Its scrollbars overlay its content and a mouse drags them (`scrollbar-width: auto | thin | none`,

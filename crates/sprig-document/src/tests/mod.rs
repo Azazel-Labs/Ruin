@@ -43,6 +43,7 @@ mod patching;
 mod positions;
 mod preferences;
 mod preformatted;
+mod quotes;
 mod radius_content;
 mod recolor;
 mod restyle;

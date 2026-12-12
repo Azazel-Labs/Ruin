@@ -173,12 +173,16 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 match word.as_str() {
                     "none" | "content" if !(seen.0 || seen.1 || seen.2) && i.at_end() => {
                         let on = word == "content";
-                        v = Contain { layout: on, paint: on };
+                        v = Contain {
+                            layout: on,
+                            paint: on,
+                            style: on,
+                        };
                         break;
                     }
                     "layout" if !seen.0 => (v.layout, seen.0) = (true, true),
                     "paint" if !seen.1 => seen.1 = true,
-                    "style" if !seen.2 => seen.2 = true,
+                    "style" if !seen.2 => (v.style, seen.2) = (true, true),
                     "size" | "inline-size" | "strict" => {
                         return Err(Some(DeclError::UnsupportedValue {
                             reason: "size containment isn't supported; give the box a width and height instead",
@@ -1014,6 +1018,32 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             };
             push(out, Decl::LetterSpacing(v));
         }
+        "quotes" => {
+            let value = if i.eat_ident("auto") {
+                crate::quotes::Quotes::Auto
+            } else if i.eat_ident("none") {
+                crate::quotes::Quotes::None
+            } else if i.eat_ident("match-parent") {
+                return Err(Some(DeclError::UnsupportedValue {
+                    reason: "draft quotes: match-parent is not implemented; use explicit quotation pairs",
+                }));
+            } else {
+                let mut pairs = Vec::new();
+                while let Some(Tok::Str(a)) = i.peek() {
+                    let a: Arc<str> = unescape(a).into();
+                    i.pos += 1;
+                    let Some(Tok::Str(b)) = i.peek() else { return Err(None) };
+                    let b: Arc<str> = unescape(b).into();
+                    i.pos += 1;
+                    pairs.push((a, b));
+                }
+                if pairs.is_empty() {
+                    return Err(None);
+                }
+                crate::quotes::Quotes::Pairs(pairs.into())
+            };
+            push(out, Decl::Quotes(value));
+        }
         "content" => {
             let content = if i.eat_ident("normal") {
                 Content::Normal
@@ -1036,10 +1066,17 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                             }
                             parts.push(ContentPart::Attr(lowercase(name).as_str().into()));
                         }
-                        Tok::Ident(q) if lowercase(q).ends_with("quote") => {
-                            return Err(Some(DeclError::UnsupportedValue {
-                                reason: "quotes aren't supported in `content`; write the quote marks as a string",
-                            }));
+                        Tok::Ident(q) => {
+                            use crate::quotes::Quote;
+                            let q = match lowercase(q).as_str() {
+                                "open-quote" => Quote::Open,
+                                "close-quote" => Quote::Close,
+                                "no-open-quote" => Quote::NoOpen,
+                                "no-close-quote" => Quote::NoClose,
+                                _ => return Err(None),
+                            };
+                            i.pos += 1;
+                            parts.push(ContentPart::Quote(q));
                         }
                         Tok::Function(f)
                             if crate::token::name_eq(f, "counter") || crate::token::name_eq(f, "counters") =>

@@ -123,6 +123,7 @@ impl Decl {
             Self::TextTransform(..) => "text-transform",
             Self::LetterSpacing(..) => "letter-spacing",
             Self::Content(..) => "content",
+            Self::Quotes(..) => "quotes",
             Self::VerticalAlign(..) => "vertical-align",
             Self::VerticalAlignLength(..) => "vertical-align",
             Self::TextDecorationLine(..) => "text-decoration-line",

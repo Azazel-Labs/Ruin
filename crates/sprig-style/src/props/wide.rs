@@ -330,6 +330,7 @@ pub(super) fn apply(
         "text-transform" => copy!(text_transform),
         "letter-spacing" => copy!(letter_spacing),
         "content" => copy!(content),
+        "quotes" => copy!(quotes),
         "vertical-align" => copy!(vertical_align),
         "text-decoration-line" => copy!(text_decoration_line),
         "text-decoration-color" => resolved!(text_decoration_color),

@@ -2,7 +2,7 @@
 use super::*;
 use sprig_hash::FastMap;
 
-mod canonical;
+pub(crate) mod canonical;
 mod registry;
 #[cfg(test)]
 mod tests;

@@ -171,3 +171,10 @@ The generated registry tables are pinned to IANA's 2026-11-30 snapshot and inclu
 To refresh, replace `scripts/data/language-subtag-registry.txt`, review the registry changes, update the script's
 date/checksum together, regenerate and run the language
 selector tests. Builds require no network or new runtime dependency.
+
+## Quotation marks
+
+`lang` also selects automatic `<q>` quotation marks from pinned CLDR data. Set it when the app changes locale;
+Sprig updates the generated marks and layout. Use CSS `quotes` to override the pairs or suppress them.
+Translation output remains plain text, so use `<q>` around a translated binding when the UI needs structural
+quotation marks. See [quotation marks](quotes.md) for nesting, fallback and browser differences.
