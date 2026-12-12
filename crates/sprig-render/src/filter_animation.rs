@@ -226,7 +226,7 @@ impl Build {
             ..Instance::default()
         };
         let (hot, more) = value.split(self.clip, 0);
-        self.place(hot, more, 0, bounds.map(|v| v as f32));
+        self.place(hot, more, None, 0, bounds.map(|v| v as f32));
         self.composite(PassItem::Layer(pass, instance), instance);
         (instance, cold)
     }

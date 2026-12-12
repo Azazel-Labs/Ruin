@@ -520,6 +520,7 @@ impl Build {
         let texels = s.texels;
         let flags = [0, IMAGE_NEAREST][usize::from(s.nearest)]
             | [0, IMAGE_CUT][usize::from(tile.cut(shape.rect).is_some())]
+            | [0, IMAGE_GAPS][usize::from(tile.has_gaps())]
             | [0, IMAGE_REPEAT_X][usize::from(tile.repeat[0])]
             | [0, IMAGE_REPEAT_Y][usize::from(tile.repeat[1])]
             | (0..4).filter(|&k| joins[k]).fold(0, |f, k| f | IMAGE_JOIN_TOP << k);
@@ -527,6 +528,9 @@ impl Build {
         self.push(
             Instance {
                 kind: IMAGE,
+                tile_gap: tile
+                    .has_gaps()
+                    .then(|| std::array::from_fn(|k| if tile.repeat[k] { tile.gap[k] } else { 0.0 })),
                 rect: rect4(shape),
                 radii: shape.radii,
                 aux0: [tile.origin[0], tile.origin[1], texels[0], texels[1]],

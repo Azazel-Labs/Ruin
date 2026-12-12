@@ -238,7 +238,7 @@ impl Build {
         faded.clear();
         // Room for about as many instances as the last build drew, or for a first, an instance or two per command
         // and one per glyph with a quarter more to grow into: made once, not grown into by copying, and what a first
-        // build leaves unused given back after (see [`fit`]). Cold records likewise, at most one per command.
+        // build leaves unused given back after (see [`fit`]). Cold records likewise; spaced tiles carry one extra gap record.
         let instances = match prev.hot.len() {
             0 => 2 * list.cmds.len() + list.glyphs.len() + list.glyphs.len().div_ceil(4),
             drawn => drawn + drawn / 8,
@@ -335,7 +335,7 @@ impl Build {
                 transform: 0,
                 more: 0,
             };
-            b.place(hot, None, pack(list.canvas), [0.0, 0.0, w, h]);
+            b.place(hot, None, None, pack(list.canvas), [0.0, 0.0, w, h]);
         }
         let pop_fade = Cmd::PopOpacity;
         for (i, cmd) in list.cmds.iter().enumerate() {
@@ -578,7 +578,11 @@ impl Build {
             return;
         };
         let (hot, cold) = inst.split(self.clip, xform);
-        self.place(hot, cold, inst.color, visible);
+        let extra = inst.tile_gap.map(|gap| Cold {
+            radii: [gap[0], gap[1], 0.0, 0.0],
+            ..Cold::default()
+        });
+        self.place(hot, cold, extra, inst.color, visible);
     }
 
     /// [`Build::push`] for a bare glyph, its atlas corner at `u`, `v`: what a page draws most of, so it goes
@@ -597,7 +601,7 @@ impl Build {
             transform: xform,
             more: u | v << 16,
         };
-        self.place(hot, None, color, visible);
+        self.place(hot, None, None, color, visible);
     }
 
     /// Where `bounds`, in transform `xform`'s coordinates, are visible in device pixels inside the clips, or
@@ -615,7 +619,7 @@ impl Build {
 
     /// Writes an instance's parts, in place when patching, and adds it to the pass that draws what's `visible`.
     #[inline]
-    pub(crate) fn place(&mut self, mut hot: Hot, cold: Option<Cold>, color: u32, visible: Bounds) {
+    pub(crate) fn place(&mut self, mut hot: Hot, cold: Option<Cold>, extra: Option<Cold>, color: u32, visible: Bounds) {
         if let Some(p) = &mut self.patch {
             let v = visible;
             let inside = p
@@ -628,6 +632,20 @@ impl Build {
                     if old.kind & KIND == BARE_GLYPH || old.more == 0 {
                         p.fits = false;
                         return;
+                    }
+                    // A new extra record cannot overwrite the next instance. Rebuild when this
+                    // instance's allocation grows; updates within its existing pair stay in place.
+                    if let Some(extra) = extra {
+                        if !has_tile_gaps(old.kind, &self.colds[old.more as usize]) {
+                            p.fits = false;
+                            return;
+                        }
+                        let slot = &mut self.colds[old.more as usize + 1];
+                        if !same_words(cold_words(slot), cold_words(&extra)) {
+                            *slot = extra;
+                            p.changed = true;
+                            self.colds_written.push(old.more + 1..old.more + 2);
+                        }
                     }
                     hot.more = old.more;
                     let slot = &mut self.colds[old.more as usize];
@@ -654,6 +672,9 @@ impl Build {
         if let Some(cold) = cold {
             hot.more = self.colds.len() as u32;
             self.colds.push(cold);
+            if let Some(extra) = extra {
+                self.colds.push(extra);
+            }
         }
         let index = self.hot.len() as u32;
         self.hot.push(hot);
@@ -720,7 +741,7 @@ impl Build {
                 let hot = self.hot[k];
                 let [x, y, w, h] = hot.rect;
                 if let Some(visible) = self.visible(hot.transform, [x, y, x + w, y + h]) {
-                    self.place(hot, None, color, visible);
+                    self.place(hot, None, None, color, visible);
                 }
             }
             return false;

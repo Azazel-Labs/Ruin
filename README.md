@@ -158,7 +158,8 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   `scrollbar-color`). A `VirtualList` shows a list
   of any length with a screenful of rows, reused as it scrolls (see below).
 - **Paint:** colors (hex, `rgb()`, `hsl()`, named), `linear-gradient()`, `radial-gradient()` and `conic-gradient()` and their `repeating-` forms, in as many background layers as you
-  like, each tiled by its own `background-size`, `-position` and `-repeat` (grids, stripes and dots), borders per side
+  like, each tiled by its own `background-size`, `-position` and `-repeat` (including `space` for equal gaps
+  between whole copies; images and gradients use one draw per layer), borders per side
   (solid, dashed, dotted, double, groove, ridge, inset, outset), radii per corner, outer and inset `box-shadow`, `outline` and `outline-offset`, `opacity`,
   `visibility`. `opacity` multiplies the alpha of what an element draws, with no offscreen pass; `isolation: isolate`
   composites it as one layer instead, as a browser does. `filter` (blur, drop shadows, and the color functions, run

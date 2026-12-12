@@ -392,6 +392,8 @@ fn the_contract_matches_the_shaders() {
         ("TILED", SPRIG_GRADIENT_TILED),
         ("TILE_X", SPRIG_GRADIENT_TILE_X),
         ("TILE_Y", SPRIG_GRADIENT_TILE_Y),
+        ("TILE_GAPS", SPRIG_GRADIENT_TILE_GAPS),
+        ("IMAGE_GAPS", SPRIG_IMAGE_GAPS),
         ("FADES", SPRIG_CLIP_FADES),
         ("ANIMATION", SPRIG_TRACK_ANIMATION),
     ] {

@@ -296,6 +296,7 @@ impl<'a> Builder<'a> {
             origin: [dest.x, dest.y],
             size: [w, h],
             repeat: [false; 2],
+            gap: [0.0; 2],
         };
         let smooth = style.image_rendering == ImageRendering::Auto;
         let (image, region, tint) = (sprite.image.clone(), sprite.region, border_image::tint(style));
@@ -1006,18 +1007,11 @@ impl<'a> Builder<'a> {
             for (k, layer) in layers.iter().enumerate().rev() {
                 match layer {
                     BgImage::Gradient(g) => {
-                        let Some((rect, repeat)) = layer_tile(style, k, area, ctx, None) else {
+                        let Some((rect, tile)) = layer_tile(style, k, area, ctx, None) else {
                             continue;
                         };
                         // A gradient that fills the area is drawn without a tile.
-                        let tile = (rect != area).then(|| {
-                            let tile = Tile {
-                                origin: [rect.x, rect.y],
-                                size: [rect.w, rect.h],
-                                repeat,
-                            };
-                            if ring { under_ring(tile, area, shape.rect) } else { tile }
-                        });
+                        let tile = (rect != area).then(|| if ring { under_ring(tile, area, shape.rect) } else { tile });
                         self.cmds.push(Cmd::Fill {
                             shape: fill,
                             paint: gradient(g, rect, current, ctx, tile),
@@ -1028,13 +1022,8 @@ impl<'a> Builder<'a> {
                             continue;
                         };
                         let natural = (sprite.size().0 as f32, sprite.size().1 as f32);
-                        let Some((rect, repeat)) = layer_tile(style, k, area, ctx, Some(natural)) else {
+                        let Some((_, tile)) = layer_tile(style, k, area, ctx, Some(natural)) else {
                             continue;
-                        };
-                        let tile = Tile {
-                            origin: [rect.x, rect.y],
-                            size: [rect.w, rect.h],
-                            repeat,
                         };
                         let (image, region) = (sprite.image, sprite.region);
                         let tint = border_image::tint(style);

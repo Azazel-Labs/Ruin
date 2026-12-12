@@ -235,68 +235,6 @@ pub enum Paint {
     },
 }
 
-/// A tile a gradient is drawn in, as a background layer's: from `origin`, `size` big, repeated on each axis
-/// whose `repeat` is set and drawn once on the others, with nothing past it.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Tile {
-    pub origin: [f32; 2],
-    pub size: [f32; 2],
-    pub repeat: [bool; 2],
-}
-
-impl Tile {
-    /// The part of `shape` reached by the tile on axes that do not repeat.
-    pub fn bounds(&self, shape: Rect) -> Rect {
-        let mut lo = [shape.x, shape.y];
-        let mut hi = [shape.right(), shape.bottom()];
-        for k in 0..2 {
-            if !self.repeat[k] {
-                lo[k] = lo[k].max(self.origin[k]);
-                hi[k] = hi[k].min(self.origin[k] + self.size[k]);
-            }
-        }
-        Rect::new(lo[0], lo[1], (hi[0] - lo[0]).max(0.0), (hi[1] - lo[1]).max(0.0))
-    }
-
-    /// Point `p` brought into the first tile on each axis that repeats (paint.wgsl `tiled`). Where the paint
-    /// ends, past the tile on an axis that doesn't, is [`Tile::cut`]'s.
-    pub fn place(&self, p: [f32; 2]) -> [f32; 2] {
-        let mut q = p;
-        for k in 0..2 {
-            if self.repeat[k] {
-                let d = p[k] - self.origin[k];
-                q[k] = self.origin[k] + d - self.size[k] * (d / self.size[k]).floor();
-            }
-        }
-        q
-    }
-
-    /// The rectangle the paint ends at, antialiased as a shape's edges are, in a fill of `shape`: the tile's
-    /// sides on the axes it doesn't repeat on, those that end inside `shape`; the others reach past it, so the
-    /// shape's own edge is the only one there (two edges on one line would each half cover its pixels).
-    /// `None` when nothing ends inside it (paint.wgsl `tile_cut`).
-    pub fn cut(&self, shape: Rect) -> Option<Rect> {
-        const PAST: f32 = 2.0;
-        const ON: f32 = 1e-3;
-        let (lo, hi) = ([shape.x, shape.y], [shape.right(), shape.bottom()]);
-        let (mut a, mut b) = ([lo[0] - PAST, lo[1] - PAST], [hi[0] + PAST, hi[1] + PAST]);
-        let mut cuts = false;
-        for k in 0..2 {
-            if self.repeat[k] {
-                continue;
-            }
-            let (start, end) = (self.origin[k], self.origin[k] + self.size[k]);
-            if start > lo[k] + ON {
-                (a[k], cuts) = (start, true);
-            }
-            if end < hi[k] - ON {
-                (b[k], cuts) = (end, true);
-            }
-        }
-        cuts.then(|| Rect::new(a[0], a[1], (b[0] - a[0]).max(0.0), (b[1] - a[1]).max(0.0)))
-    }
-}
-
 /// A positioned glyph of a [`Cmd::Glyphs`] run: its origin on the baseline, in pixels from the run's origin.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct GlyphPos {
@@ -965,6 +903,7 @@ impl Cmd {
                         tile: tile.map(|t| Tile {
                             origin: p(t.origin),
                             size: p(t.size),
+                            gap: p(t.gap),
                             ..t
                         }),
                     },
@@ -982,6 +921,7 @@ impl Cmd {
                         tile: tile.map(|t| Tile {
                             origin: p(t.origin),
                             size: p(t.size),
+                            gap: p(t.gap),
                             ..t
                         }),
                     },
@@ -999,6 +939,7 @@ impl Cmd {
                         tile: tile.map(|t| Tile {
                             origin: p(t.origin),
                             size: p(t.size),
+                            gap: p(t.gap),
                             ..t
                         }),
                     },
@@ -1106,6 +1047,7 @@ impl Cmd {
                 tile: Tile {
                     origin: tile.origin.map(|v| v * s),
                     size: tile.size.map(|v| v * s),
+                    gap: tile.gap.map(|v| v * s),
                     repeat: tile.repeat,
                 },
                 shape: rr(*shape),

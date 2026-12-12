@@ -374,6 +374,8 @@ pub enum BgRepeat {
     #[default]
     Repeat,
     NoRepeat,
+    /// Whole copies separated by equal gaps, with the first and last touching the positioning area.
+    Space,
     /// Repeated, the tile scaled so a whole number of them fit.
     Round,
 }

@@ -8,6 +8,8 @@ use super::*;
 /// record with the rest. A bare glyph (a text glyph, most of what a page draws) is then 36 bytes.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Instance {
+    /// Optional gap payload, stored in the cold record immediately following this instance's.
+    pub(crate) tile_gap: Option<[f32; 2]>,
     pub(crate) rect: [f32; 4],
     pub(crate) radii: [f32; 4],
     pub(crate) aux0: [f32; 4],
@@ -30,6 +32,19 @@ pub(crate) fn gradient_tile(inst: &mut Instance, repeat: bool, tile: &Option<Til
         inst.aux1[2] = t.origin[1].to_bits();
         inst.aux1[3] = t.size[0].to_bits();
         inst.param = t.size[1];
+        if t.has_gaps() {
+            inst.aux1[0] |= TILE_GAPS;
+            inst.tile_gap = Some(std::array::from_fn(|k| if t.repeat[k] { t.gap[k] } else { 0.0 }));
+        }
+    }
+}
+
+/// Whether this instance owns a following gap record. Other kinds may reuse the same flag bits.
+pub(crate) fn has_tile_gaps(kind: u32, cold: &Cold) -> bool {
+    match kind & KIND {
+        LINEAR | RADIAL | CONIC => cold.aux1[0] & TILE_GAPS != 0,
+        IMAGE => cold.aux1[2] & IMAGE_GAPS != 0,
+        _ => false,
     }
 }
 

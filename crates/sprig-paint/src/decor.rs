@@ -145,7 +145,7 @@ pub(crate) fn layer_tile(
     area: Rect,
     ctx: &LengthCtx,
     natural: Option<(f32, f32)>,
-) -> Option<(Rect, [bool; 2])> {
+) -> Option<(Rect, Tile)> {
     fn nth<T: Copy>(list: &Option<Arc<[T]>>, k: usize, initial: T) -> T {
         list.as_ref().map_or(initial, |l| l[k % l.len()])
     }
@@ -192,13 +192,34 @@ pub(crate) fn layer_tile(
         return None;
     }
     // A percentage places that point of the tile at that point of the area.
-    let rect = Rect::new(
+    let mut rect = Rect::new(
         area.x + x.resolve(area.w - w, ctx),
         area.y + y.resolve(area.h - h, ctx),
         w,
         h,
     );
-    Some((rect, repeat.map(|r| r != BgRepeat::NoRepeat)))
+    let mut tile = Tile {
+        origin: [rect.x, rect.y],
+        size: [w, h],
+        repeat: repeat.map(|r| r != BgRepeat::NoRepeat),
+        gap: [0.0; 2],
+    };
+    for axis in 0..2 {
+        if repeat[axis] != BgRepeat::Space {
+            continue;
+        }
+        let length = [area.w, area.h][axis];
+        let count = (length / tile.size[axis]).floor();
+        if count >= 2.0 {
+            tile.origin[axis] = [area.x, area.y][axis];
+            tile.gap[axis] = ((length - count * tile.size[axis]) / (count - 1.0)).max(0.0);
+        } else {
+            tile.repeat[axis] = false;
+        }
+    }
+    rect.x = tile.origin[0];
+    rect.y = tile.origin[1];
+    Some((rect, tile))
 }
 
 /// Resolves a gradient against the box it's laid out in, drawn in `tile`. A repeating one whose stops span less
@@ -207,7 +228,7 @@ pub(crate) fn gradient(g: &Gradient, rect: Rect, current: Color, ctx: &LengthCtx
     let (cx, cy) = (rect.x + rect.w / 2.0, rect.y + rect.h / 2.0);
     let repeat = g.repeating;
     // A color can't stop at a tile's edge.
-    let everywhere = tile.is_none_or(|t| t.repeat == [true; 2]);
+    let everywhere = tile.is_none_or(|t| t.repeat == [true; 2] && !t.has_gaps());
     let too_fine = |stops: &[Stop], len: f32| match stops {
         [first, .., last] => everywhere && repeat && (last.offset - first.offset) * len < FINEST_REPEAT,
         _ => false,

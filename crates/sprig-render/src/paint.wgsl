@@ -22,6 +22,7 @@ const REPEATING: u32 = 1u;
 const TILED: u32 = 2u;
 const TILE_X: u32 = 4u;
 const TILE_Y: u32 = 8u;
+const TILE_GAPS: u32 = 16u;
 const SHADOW: u32 = 4u;
 const INSET: u32 = 5u;
 const GLYPH: u32 = 6u;
@@ -55,6 +56,7 @@ const IMAGE_JOIN_RIGHT: u32 = 16u;
 const IMAGE_JOIN_BOTTOM: u32 = 32u;
 const IMAGE_JOIN_LEFT: u32 = 64u;
 const IMAGE_CUT: u32 = 128u;
+const IMAGE_GAPS: u32 = 256u;
 // How far past a joined side its rectangle is taken to reach (cpu.rs `JOIN_PAST`).
 const JOIN_PAST: f32 = 1024.0;
 const TAU: f32 = 6.2831855;
@@ -143,6 +145,7 @@ struct Varyings {
     @location(5) @interpolate(flat) tail: vec4<u32>,
     // What its alpha is multiplied by: the fades it's drawn in (see `fade_of`).
     @location(6) @interpolate(flat) alpha: f32,
+    @location(7) @interpolate(flat) tile_gap: vec2<f32>,
 }
 
 // The device pixels the local rectangle b (x0, y0, x1, y1) may touch through transform x (cpu.rs
@@ -426,6 +429,11 @@ fn sprig_vertex(vi: u32, inst: Instance) -> Varyings {
     out.aux1 = rest.aux1;
     out.head = vec4(inst.color, kind, inst.head.yz);
     out.tail = rest.tail;
+    out.tile_gap = vec2(0.0);
+    let gradient = kind == LINEAR || kind == RADIAL || kind == CONIC;
+    if (gradient && (rest.aux1.x & TILE_GAPS) != 0u) || (kind == IMAGE && (rest.aux1.z & IMAGE_GAPS) != 0u) {
+        out.tile_gap = sprig_cold(more + 1u).radii.xy;
+    }
     // A transition sets what it changes, from the time (paint `animated`): a layer's opacity, a border's
     // colors, or the color of anything else.
     var following = follows;
@@ -778,10 +786,22 @@ fn color_matrix(m: Cold, c: vec4<f32>) -> vec4<f32> {
 // An image's color at local point c: its tile's origin in aux0.xy and the level's texels to a unit of it in
 // aux0.zw, the level's atlas corner in aux1.x and its size in aux1.y (16 bits each: the corner and size of the
 // image's region in that level), its flags in aux1.z (cpu.rs `image_color`).
-fn image_color(v: Varyings, c: vec2<f32>) -> vec4<f32> {
+fn image_color(v: Varyings, point: vec2<f32>) -> vec4<f32> {
     let base = vec2<i32>(vec2(v.aux1.x & 0xffffu, v.aux1.x >> 16u));
     let size = vec2<i32>(vec2(v.aux1.y & 0xffffu, v.aux1.y >> 16u));
-    let flags = v.aux1.z;
+    var flags = v.aux1.z;
+    var c = point;
+    let tile_size = vec2<f32>(size) / v.aux0.zw;
+    if v.tile_gap.x > 0.0 {
+        let period = tile_size.x + v.tile_gap.x;
+        c.x -= period * floor((c.x - v.aux0.x + v.tile_gap.x * 0.5) / period);
+        flags &= ~IMAGE_REPEAT_X;
+    }
+    if v.tile_gap.y > 0.0 {
+        let period = tile_size.y + v.tile_gap.y;
+        c.y -= period * floor((c.y - v.aux0.y + v.tile_gap.y * 0.5) / period);
+        flags &= ~IMAGE_REPEAT_Y;
+    }
     let u = (c - v.aux0.xy) * v.aux0.zw;
     if (flags & IMAGE_NEAREST) != 0u {
         return image_texel(base, size, flags, vec2<i32>(floor(u)), v.tail.z);
@@ -825,14 +845,15 @@ fn path_paint(v: Varyings, c: vec2<f32>) -> vec4<f32> {
 
 // A gradient's point lc brought into the first tile on each axis that repeats, its origin in aux1.yz and its
 // size in aux1.w and param (list.rs `Tile::place`).
-fn tiled(aux1: vec4<u32>, param: f32, lc: vec2<f32>) -> vec2<f32> {
+fn tiled(aux1: vec4<u32>, param: f32, gap: vec2<f32>, lc: vec2<f32>) -> vec2<f32> {
     if (aux1.x & TILED) == 0u {
         return lc;
     }
     let o = bitcast<vec2<f32>>(aux1.yz);
     let s = vec2(bitcast<f32>(aux1.w), param);
     let d = lc - o;
-    let w = o + d - s * floor(d / s);
+    let period = s + gap;
+    let w = o + d - period * floor((d + gap * 0.5) / period);
     return vec2(select(lc.x, w.x, (aux1.x & TILE_X) != 0u), select(lc.y, w.y, (aux1.x & TILE_Y) != 0u));
 }
 
@@ -860,6 +881,41 @@ fn tile_cut(aux1: vec4<u32>, param: f32, rect: vec4<f32>, x: u32, p: vec2<f32>) 
     let a = vec2(select(lo.x - 2.0, o.x, cut_x0), select(lo.y - 2.0, o.y, cut_y0));
     let b = vec2(select(hi.x + 2.0, e.x, cut_x1), select(hi.y + 2.0, e.y, cut_y1));
     return coverage_x(vec4(a, max(b - a, vec2(0.0))), vec4(0.0), x, p);
+}
+
+// Integral of the empty part of a periodic axis, measured from the first tile's origin.
+fn gap_integral(at: f32, size: f32, gap: f32) -> f32 {
+    let period = size + gap;
+    let n = floor(at / period);
+    return n * gap + clamp(at - n * period - size, 0.0, gap);
+}
+
+// Box-filtered coverage of one repeating axis. Work does not depend on the number of tiles.
+// Clip the footprint first so the outer shape alone covers a shared edge (tile.rs `gap_coverage`).
+fn gap_axis(origin: f32, size: f32, gap: f32, lo: f32, hi: f32, p: f32, footprint: f32) -> f32 {
+    if gap <= 0.0 { return 1.0; }
+    let a = max(p - footprint * 0.5, lo);
+    let b = min(p + footprint * 0.5, hi);
+    let len = b - a;
+    if len <= 0.0 { return 1.0; }
+    let period = size + gap;
+    let d = a - origin;
+    let start = d - period * floor(d / period);
+    let full = floor(len / period);
+    let tail = len - full * period;
+    let empty = full * gap + gap_integral(start + tail, size, gap) - gap_integral(start, size, gap);
+    return clamp(1.0 - empty / len, 0.0, 1.0);
+}
+
+fn tile_gaps(origin: vec2<f32>, size: vec2<f32>, gap: vec2<f32>, rect: vec4<f32>, x: u32, lc: vec2<f32>) -> f32 {
+    if gap.x <= 0.0 && gap.y <= 0.0 { return 1.0; }
+    var footprint = vec2(1.0);
+    if x != 0u {
+        let f = xform(x);
+        footprint = abs(f.im.xy) + abs(f.im.zw);
+    }
+    return gap_axis(origin.x, size.x, gap.x, rect.x, rect.x + rect.z, lc.x, footprint.x)
+        * gap_axis(origin.y, size.y, gap.y, rect.y, rect.y + rect.w, lc.y, footprint.y);
 }
 
 // How much of a pixel centered `along` a dotted side of width w and length len, and `across` from its outer edge,
@@ -961,8 +1017,8 @@ fn shade(v: Varyings) -> vec4<f32> {
         }
         case LINEAR: {
             cov = coverage_x(v.rect, v.radii, x, p);
-            let q = tiled(v.aux1, param, lc);
-            let cut = tile_cut(v.aux1, param, v.rect, x, p);
+            let q = tiled(v.aux1, param, v.tile_gap, lc);
+            let cut = tile_cut(v.aux1, param, v.rect, x, p) * tile_gaps(bitcast<vec2<f32>>(v.aux1.yz), vec2(bitcast<f32>(v.aux1.w), param), v.tile_gap, v.rect, x, lc);
             let d = v.aux0.zw - v.aux0.xy;
             let len2 = dot(d, d);
             var t = select(0.0, dot(q - v.aux0.xy, d) / len2, len2 > 0.0);
@@ -973,8 +1029,8 @@ fn shade(v: Varyings) -> vec4<f32> {
         }
         case RADIAL: {
             cov = coverage_x(v.rect, v.radii, x, p);
-            let q = tiled(v.aux1, param, lc);
-            let cut = tile_cut(v.aux1, param, v.rect, x, p);
+            let q = tiled(v.aux1, param, v.tile_gap, lc);
+            let cut = tile_cut(v.aux1, param, v.rect, x, p) * tile_gaps(bitcast<vec2<f32>>(v.aux1.yz), vec2(bitcast<f32>(v.aux1.w), param), v.tile_gap, v.rect, x, lc);
             var t = length((q - v.aux0.xy) / v.aux0.zw);
             if (v.aux1.x & REPEATING) != 0u {
                 t = wrap(v.tail.y, v.tail.w, t);
@@ -983,8 +1039,8 @@ fn shade(v: Varyings) -> vec4<f32> {
         }
         case CONIC: {
             cov = coverage_x(v.rect, v.radii, x, p);
-            let q = tiled(v.aux1, param, lc);
-            let cut = tile_cut(v.aux1, param, v.rect, x, p);
+            let q = tiled(v.aux1, param, v.tile_gap, lc);
+            let cut = tile_cut(v.aux1, param, v.rect, x, p) * tile_gaps(bitcast<vec2<f32>>(v.aux1.yz), vec2(bitcast<f32>(v.aux1.w), param), v.tile_gap, v.rect, x, lc);
             // Clockwise from up, in turns from aux0.z (cpu.rs `paint_at`).
             let a = atan2(q.x - v.aux0.x, v.aux0.y - q.y);
             var t = (a - v.aux0.z) / TAU;
@@ -1166,6 +1222,8 @@ fn shade(v: Varyings) -> vec4<f32> {
                     | select(0u, TILE_Y, (v.aux1.z & IMAGE_REPEAT_Y) != 0u);
                 cov *= tile_cut(vec4(flags, bitcast<u32>(v.aux0.x), bitcast<u32>(v.aux0.y), bitcast<u32>(size.x)), size.y, v.rect, x, p);
             }
+            let tile_size = vec2(f32(v.aux1.y & 0xffffu), f32(v.aux1.y >> 16u)) / v.aux0.zw;
+            cov *= tile_gaps(v.aux0.xy, tile_size, v.tile_gap, v.rect, x, lc);
             let t = vec4<f32>(vec4(v.aux1.w & 0xffu, (v.aux1.w >> 8u) & 0xffu, (v.aux1.w >> 16u) & 0xffu, v.aux1.w >> 24u)) / 255.0;
             src = image_color(v, lc) * vec4(t.rgb * t.a, t.a);
         }

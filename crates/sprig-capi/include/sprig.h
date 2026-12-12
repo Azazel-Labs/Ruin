@@ -59,7 +59,7 @@ extern "C" {
 
 // The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader
 // contract changes incompatibly. Compare it with `sprig_abi_version`.
-#define SPRIG_ABI_VERSION 5u
+#define SPRIG_ABI_VERSION 6u
 
 // ffi -----------------------------------------------------------------------------------------------------------------
 //
@@ -449,6 +449,11 @@ typedef uint32_t SprigBuffer;
 // A gradient's flag in `aux1[0]`: its tile repeats down.
 #define SPRIG_GRADIENT_TILE_Y 8u
 
+// A gradient's flag in `aux1[0]`: a second cold record immediately follows its own. That
+// record's `radii[0..2]` hold the empty distances between repeating tiles, in local coordinates;
+// the other words are zero. Ordinary backgrounds and glyphs do not allocate this record.
+#define SPRIG_GRADIENT_TILE_GAPS 16u
+
 // A blur's `SprigCold::flags`: it blurs along y, not x.
 #define SPRIG_BLUR_DOWN 1u
 
@@ -487,6 +492,10 @@ typedef uint32_t SprigBuffer;
 // An image's flag in `aux1[2]`: cut non-repeating tile edges that end inside its rounded shape.
 // Tile size is the packed region size in `aux1[1]` divided by `aux0.zw`; shared outer edges are antialiased once.
 #define SPRIG_IMAGE_CUT 128u
+
+// An image's flag in `aux1[2]`: the following cold record's `radii[0..2]` are its tile gaps,
+// as for `SPRIG_GRADIENT_TILE_GAPS`. Spaced axes clamp image texels at each copy's edge.
+#define SPRIG_IMAGE_GAPS 256u
 
 // A sharp shadow's flag in `flags`: fills a child's seam against its parent's border.
 // Its radius binding stores the parent's inner bound rectangle in `to` and the

@@ -440,7 +440,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                             size = Some(bg_size(&mut part).ok_or(None)?);
                         }
                     } else if repeat.is_none()
-                        && let Some(r) = bg_repeat(&mut part)?
+                        && let Some(r) = bg_repeat(&mut part)
                     {
                         repeat = Some(r);
                     } else if color.is_none()
@@ -481,7 +481,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                         positions.push(background_position(&mut part).ok_or(None)?);
                     }
                     "background-size" => sizes.push(bg_size(&mut part).ok_or(None)?),
-                    _ => repeats.push(bg_repeat(&mut part)?.ok_or(None)?),
+                    _ => repeats.push(bg_repeat(&mut part).ok_or(None)?),
                 }
                 if !part.at_end() {
                     return Err(None);

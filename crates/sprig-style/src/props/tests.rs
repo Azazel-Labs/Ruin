@@ -886,7 +886,7 @@ fn backgrounds_take_image_layers_and_a_color() {
 /// its own; lists of only initial values are `None`.
 #[test]
 fn background_layers_take_positions_sizes_and_repeats() {
-    use BgRepeat::{NoRepeat, Repeat, Round};
+    use BgRepeat::{NoRepeat, Repeat, Round, Space};
     let (px, pc) = (Length::Px, Length::Percent);
     let one = |name, v| match parse_str(name, v).unwrap()[..] {
         [ref d] => d.clone(),
@@ -964,15 +964,12 @@ fn background_layers_take_positions_sizes_and_repeats() {
             "{name}: {v}"
         );
     }
-    for (name, v) in [
-        ("background-repeat", "space"),
-        ("background", "linear-gradient(red, blue) space"),
-    ] {
-        assert!(
-            matches!(parse_str(name, v), Err(DeclError::UnsupportedValue { .. })),
-            "{name}: {v}"
-        );
-    }
+    assert_eq!(one("background-repeat", "space"), rep(&[[Space, Space]]));
+    assert_eq!(
+        one("background-repeat", "space round, no-repeat space"),
+        rep(&[[Space, Round], [NoRepeat, Space]])
+    );
+    assert!(parse_str("background", "linear-gradient(red, blue) space").is_ok());
 }
 
 #[test]

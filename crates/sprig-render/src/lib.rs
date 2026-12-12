@@ -148,6 +148,7 @@ const REPEATING: u32 = 1;
 const TILED: u32 = 2;
 const TILE_X: u32 = 4;
 const TILE_Y: u32 = 8;
+const TILE_GAPS: u32 = 16;
 /// An image's flags, in aux1.z: the nearest texel rather than four blended, and each axis that repeats.
 const IMAGE_NEAREST: u32 = 1;
 const IMAGE_REPEAT_X: u32 = 2;
@@ -156,6 +157,7 @@ const IMAGE_REPEAT_Y: u32 = 4;
 const IMAGE_JOIN_TOP: u32 = 8;
 /// A non-repeating tile ends inside its rounded shape.
 const IMAGE_CUT: u32 = 128;
+const IMAGE_GAPS: u32 = 256;
 /// Side of the glyph atlas texture to start with; it doubles when a page's masks don't fit, up to its budget's side
 /// (see [`RenderCore::set_atlas_budget`]).
 const ATLAS_SIZE: u32 = 2048;

@@ -200,6 +200,19 @@ The implementation and existing checks are in [the window pipeline](../crates/sp
 [the cross-thread document test](../crates/sprig-document/tests/threads.rs),
 [the jobs contract](../crates/sprig-jobs/src/lib.rs), and [the C render boundary](../crates/sprig-capi/src/render.rs).
 
+Spaced background tiles use the same image/gradient draw paths. Each layer carries its tile size and gaps;
+CPU and GPU coverage integrate the periodic gaps without expanding tiles into draw commands. With at least
+two copies on a `space` axis, the first and last touch the positioning area's edges; otherwise one copy uses
+`background-position`. Patterns extend into the painting area. The gap mask uses the projected pixel footprint
+under affine transforms; this is an antialiasing approximation for rotated intersections, as other shape
+edges are. See [CSS Backgrounds 3](https://www.w3.org/TR/css-backgrounds-3/#background-repeat).
+
+C render ABI 6 adds optional gap records: a spaced image/gradient's cold record is followed by one 64-byte
+record whose first two floats are the gaps. Ordinary records and all buffer bindings keep their sizes. A
+patch updates an existing pair in place; growing an instance from one record to two rebuilds its allocation.
+Engine backends must rebuild with the generated header and shader together. The extra vertex read is only
+for spaced tiles, through the same portable cold-record accessor (and Lumina device address).
+
 ## Bindless Advantage
 
 Review of the in-tree Lumina backend and the local Lumina Vulkan RHI, December 2026. These are implementation
@@ -435,7 +448,7 @@ has only the accepted value subset shown by `sprig spec`.
 | Spacing | `margin`, `padding`, and their sides; `gap`, `row-gap`, `column-gap` |
 | Flex | `flex`, `flex-direction`, `flex-wrap` (with `balance`, which shares items out so the longest line is as short as it can be), `flex-line-count`, `flex-flow`, `flex-grow`, `flex-shrink`, `flex-basis` (with `content`), `justify-content`, `align-items`, `align-self` (`self-start` and `self-end` follow the item's own `direction`), `align-content`, each with `safe` or `unsafe` before a positional keyword |
 | Grid | `grid-template-columns`, `grid-template-rows` (with `[line names]`), `grid-template-areas`, `grid-template`, `grid-auto-columns`, `grid-auto-rows`, `grid-area`, `grid-column`, `grid-row` (by number, name or span), `grid-auto-flow` |
-| Paint | `background` / `background-image` (any number of layers) / `background-color`, `background-size` (lengths, `auto`, `cover`, `contain`), `background-position` (one to four values, including edge offsets), `background-repeat` (`repeat`, `no-repeat`, `round`, `repeat-x`, `repeat-y`), `linear-gradient()`, `radial-gradient()`, `repeating-linear-gradient()`, `repeating-radial-gradient()`, `conic-gradient()` (`from`, `at`, stops at angles or percentages), `repeating-conic-gradient()`, `url()` images (loaded as an `img`'s `src` is; `image-rendering` applies), `border`, `border-width`/`-color`/`-style` (`solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`) per side, `border-radius` per corner, `box-shadow` (outer and inset), `outline`, `outline-width`/`-style`/`-color`/`-offset`, `opacity`, `isolation` (`auto`, `isolate`; see Opacity), `filter` (`blur()`, `brightness()`, `contrast()`, `drop-shadow()`, `grayscale()`, `hue-rotate()`, `invert()`, `opacity()`, `saturate()`, `sepia()`; see Filters), `color`, `clip-path` (`url()`, `inset()`, `circle()`, `ellipse()`, `polygon()`, `path()`) |
+| Paint | `background` / `background-image` (any number of layers) / `background-color`, `background-size` (lengths, `auto`, `cover`, `contain`), `background-position` (one to four values, including edge offsets), `background-repeat` (`repeat`, `no-repeat`, `round`, `space`, `repeat-x`, `repeat-y`), `linear-gradient()`, `radial-gradient()`, `repeating-linear-gradient()`, `repeating-radial-gradient()`, `conic-gradient()` (`from`, `at`, stops at angles or percentages), `repeating-conic-gradient()`, `url()` images (loaded as an `img`'s `src` is; `image-rendering` applies), `border`, `border-width`/`-color`/`-style` (`solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`) per side, `border-radius` per corner, `box-shadow` (outer and inset), `outline`, `outline-width`/`-style`/`-color`/`-offset`, `opacity`, `isolation` (`auto`, `isolate`; see Opacity), `filter` (`blur()`, `brightness()`, `contrast()`, `drop-shadow()`, `grayscale()`, `hue-rotate()`, `invert()`, `opacity()`, `saturate()`, `sepia()`; see Filters), `color`, `clip-path` (`url()`, `inset()`, `circle()`, `ellipse()`, `polygon()`, `path()`) |
 | Text | `font` (style, weight, size, line height and family), `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `text-align` (with `-webkit-left`, `-webkit-right`, `-webkit-center`), `direction` (`ltr`, `rtl`, and the `dir` attribute; sets the containing block's paragraph base as well as box order and start/end alignment), `letter-spacing`, `white-space` (`normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line`; `break-spaces` still aliases `pre-wrap`), `overflow-wrap` (and `word-wrap`: `normal`, `break-word`, `anywhere`), `word-break` (`normal`, `break-all`, `break-word`; `keep-all` reads as `normal`), `text-overflow: ellipsis`, `text-transform` (`none`, `uppercase`, `lowercase`, `capitalize`), `-webkit-text-fill-color`, `-webkit-text-stroke` (`-width`, `-color`), `vertical-align`, `text-decoration` (`-line`, `-color`, `-style`: `solid`, `double`, `dotted`, `dashed`, `wavy`), `text-shadow` |
 | Motion | `transform` (2D: `translate`, `scale`, `rotate`, `skew`, `matrix`, with their X and Y forms), `transform-origin`, `transition` (`-property`, `-duration`, `-delay`, `-timing-function`, `-behavior`) on `color`, `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color`, `opacity`, `transform`, `box-shadow`, `border-radius`, `filter` and `text-shadow`; gradient stops remain planned (see Animation) |
 | Art and effects | `border-image` nine-slice, `image-tint`, `image-rendering`, `mask-image`, `mask-type`, `backdrop-filter`, SVG fill/stroke properties, and the Sprig `effect` registry with typed inputs |
@@ -581,8 +594,9 @@ sprig_document_set_media_preferences(doc, preferences);
 preferences = sprig_document_media_preferences(doc);
 ```
 
-C rejects unknown color-scheme constants without partially changing preferences. These additive APIs keep
-ABI version 5. Low-level query/index/keyframe lookup APIs accept an environment or a viewport tuple using
+C rejects unknown color-scheme constants without partially changing preferences. These APIs were added without
+changing ABI version 5; the current render contract is ABI 6. Low-level query/index/keyframe lookup APIs accept
+an environment or a viewport tuple using
 default preferences, no pointing devices and 1dppx resolution. The viewport used for media evaluation must match the cascade viewport.
 
 **Input capabilities.** `Document::set_media_input(MediaInput)` and `sprig_document_set_media_input`
@@ -719,7 +733,8 @@ clip by index, and supported animated fields can refer to tracks instead of hold
 instance has (its rectangle, kind, clip, transform and one more word), its color in a buffer of colors alone, and
 for anything but a plain glyph 64 bytes more in a storage buffer that the extra word indexes. A text glyph's extra
 word is its atlas corner, so it is 36 bytes, and a page of changing numbers uploads little more than a third of
-what a single wide record would cost.
+what a single wide record would cost. Spaced images/gradients append a second 64-byte record for their gaps;
+ordinary tiles do not allocate it.
 
 **Glyph stroke coverage.** A `Cmd::Glyphs` with positive `stroke` draws a centered, miter-joined
 outline in its own color; zero draws the normal fill. A fill followed by a stroke uses two commands.
@@ -1137,7 +1152,7 @@ a separate design decision.
 ## C API and front ends
 
 The generated [C header](../crates/sprig-capi/include/sprig.h) remains usable from **C99** and C++; C23 is not a
-requirement. Check `SPRIG_ABI_VERSION` against the linked library (currently 5). Breaking API changes are allowed
+requirement. Check `SPRIG_ABI_VERSION` against the linked library (currently 6). Breaking API changes are allowed
 when needed; a version check does not make differently versioned headers and libraries interchangeable.
 
 Both authoring paths exist: retained markup/tree APIs and the ImGui-style `SprigIm` callback builder. The latter
@@ -1444,7 +1459,8 @@ differences, not a claim of complete browser compatibility. The
   a copyable target and only sees the content already drawn there. Backdrop-filter values do not animate yet.
   GPU passes quantize to 8 bits while the CPU reference retains floats; nearly transparent filtered edges can
   have large straight-RGB readback differences even when their composited colors agree within rounding.
-- **Backgrounds:** `repeat: space` is unsupported. Standard physical positions support one/two values and
+- **Backgrounds:** `background-repeat: space` supports whole copies and equal gaps, with one positioned copy when fewer
+  than two fit. Standard physical positions support one/two values and
   four-value edge offsets; backgrounds also accept three-value offsets. Object positions, radial/conic centers
   and circle/ellipse centers share the standard parser. Relative offsets normalize to ordinary length math
   and resolve against each consumer's positioning area. Logical position keywords remain unsupported. An untiled gradient can extend
@@ -1453,6 +1469,8 @@ differences, not a claim of complete browser compatibility. The
 - **Borders and seams:** bevel shades and dotted-border placement differ from browser choices. An opaque child's
   border seam underlay and nine-slice shared-edge handling exist, but arbitrary adjacent shapes can still reveal
   their independently antialiased edges. Outline `auto` is solid currentColor; `invert` is unsupported.
+  Unlike background spacing, border-image `space` still emits individual tiles and falls back to `repeat`
+  above 64 copies per axis. Replacing that limit with shared gap coverage remains open.
 - **Host drawing:** a transformed canvas receives a rectangular drawing region rather than an automatically
   rotated host viewport. The host supplies its own AA/depth behavior. Clips, masks and canvases can force a
   transform animation to repaint instead of taking the retained-transform path.

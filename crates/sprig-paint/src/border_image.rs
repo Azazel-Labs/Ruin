@@ -149,6 +149,7 @@ pub(crate) fn pieces(
                             origin: [tx, ty],
                             size: [x.len, y.len],
                             repeat: [x.repeat, y.repeat],
+                            gap: [0.0; 2],
                         },
                         shape: Rect::new(sx, sy, sw, sh),
                         joins,

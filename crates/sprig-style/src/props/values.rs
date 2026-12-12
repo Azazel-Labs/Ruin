@@ -514,35 +514,30 @@ pub(crate) fn bg_size(i: &mut Input<'_, '_>) -> Option<BgSize> {
     Some(BgSize::Size(w, side(i).flatten()))
 }
 
-/// Why `background-repeat: space` is refused.
-pub(crate) const SPACE: &str = "`space` would need gaps between tiles; use `repeat` or `round`";
-
-/// One background layer's `background-repeat`, x then y, if one is next; `space` is refused with a reason.
-pub(crate) fn bg_repeat(i: &mut Input<'_, '_>) -> Result<Option<[BgRepeat; 2]>, Option<DeclError>> {
+/// One background layer's `background-repeat`, x then y, if one is next.
+pub(crate) fn bg_repeat(i: &mut Input<'_, '_>) -> Option<[BgRepeat; 2]> {
     if i.eat_ident("repeat-x") {
-        return Ok(Some([BgRepeat::Repeat, BgRepeat::NoRepeat]));
+        return Some([BgRepeat::Repeat, BgRepeat::NoRepeat]);
     }
     if i.eat_ident("repeat-y") {
-        return Ok(Some([BgRepeat::NoRepeat, BgRepeat::Repeat]));
+        return Some([BgRepeat::NoRepeat, BgRepeat::Repeat]);
     }
-    fn one(i: &mut Input<'_, '_>) -> Result<Option<BgRepeat>, Option<DeclError>> {
+    fn one(i: &mut Input<'_, '_>) -> Option<BgRepeat> {
         let Some(Tok::Ident(s)) = i.peek() else {
-            return Ok(None);
+            return None;
         };
         let r = match lowercase(s).as_str() {
             "repeat" => BgRepeat::Repeat,
             "no-repeat" => BgRepeat::NoRepeat,
             "round" => BgRepeat::Round,
-            "space" => return Err(Some(DeclError::UnsupportedValue { reason: SPACE })),
-            _ => return Ok(None),
+            "space" => BgRepeat::Space,
+            _ => return None,
         };
         i.next();
-        Ok(Some(r))
+        Some(r)
     }
-    let Some(x) = one(i)? else {
-        return Ok(None);
-    };
-    Ok(Some([x, one(i)?.unwrap_or(x)]))
+    let x = one(i)?;
+    Some([x, one(i).unwrap_or(x)])
 }
 
 /// A list of background layers' values, `None` when every one is the initial value.

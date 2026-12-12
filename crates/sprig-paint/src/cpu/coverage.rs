@@ -101,15 +101,16 @@ pub fn tint_factors(tint: [u8; 4]) -> [f32; 4] {
 pub fn image_color(rgba: &[u8], s: &ImageSampling, tile: &Tile, p: [f32; 2]) -> [f32; 4] {
     let (w, h) = (s.size.0 as i64, s.size.1 as i64);
     let (ox, oy, pitch) = (s.offset.0 as i64, s.offset.1 as i64, s.pitch as i64);
+    let p = if tile.has_gaps() { tile.place(p) } else { p };
     let u = (p[0] - tile.origin[0]) * s.texels[0];
     let v = (p[1] - tile.origin[1]) * s.texels[1];
     let fetch = |x: i64, y: i64| -> [f32; 4] {
-        let x = if tile.repeat[0] {
+        let x = if tile.repeat[0] && tile.gap[0] <= 0.0 {
             x.rem_euclid(w)
         } else {
             x.clamp(0, w - 1)
         };
-        let y = if tile.repeat[1] {
+        let y = if tile.repeat[1] && tile.gap[1] <= 0.0 {
             y.rem_euclid(h)
         } else {
             y.clamp(0, h - 1)

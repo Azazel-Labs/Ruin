@@ -261,6 +261,10 @@ pub const SPRIG_GRADIENT_TILED: u32 = 2;
 pub const SPRIG_GRADIENT_TILE_X: u32 = 4;
 /// A gradient's flag in `aux1[0]`: its tile repeats down.
 pub const SPRIG_GRADIENT_TILE_Y: u32 = 8;
+/// A gradient's flag in `aux1[0]`: a second cold record immediately follows its own. That
+/// record's `radii[0..2]` hold the empty distances between repeating tiles, in local coordinates;
+/// the other words are zero. Ordinary backgrounds and glyphs do not allocate this record.
+pub const SPRIG_GRADIENT_TILE_GAPS: u32 = 16;
 /// A blur's [`SprigCold::flags`]: it blurs along y, not x.
 pub const SPRIG_BLUR_DOWN: u32 = 1;
 /// A layer composite's [`SprigCold::flags`]: its texel (premultiplied) is multiplied by the 4x4 color matrix in
@@ -289,6 +293,9 @@ pub const SPRIG_IMAGE_JOIN_TOP: u32 = 8;
 /// An image's flag in `aux1[2]`: cut non-repeating tile edges that end inside its rounded shape.
 /// Tile size is the packed region size in `aux1[1]` divided by `aux0.zw`; shared outer edges are antialiased once.
 pub const SPRIG_IMAGE_CUT: u32 = 128;
+/// An image's flag in `aux1[2]`: the following cold record's `radii[0..2]` are its tile gaps,
+/// as for [`SPRIG_GRADIENT_TILE_GAPS`]. Spaced axes clamp image texels at each copy's edge.
+pub const SPRIG_IMAGE_GAPS: u32 = 256;
 /// A sharp shadow's flag in `flags`: fills a child's seam against its parent's border.
 /// Its radius binding stores the parent's inner bound rectangle in `to` and the
 /// child's unconstrained corner radii in `extra_from`, both as f32 bits.

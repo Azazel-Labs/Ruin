@@ -639,15 +639,19 @@ impl Raster {
             _ => None,
         };
         // A gradient's tile, where it ends inside the shape: an edge of its own (paint.wgsl `tile_cut`).
-        let cut = match paint {
-            Paint::Linear { tile, .. } | Paint::Radial { tile, .. } | Paint::Conic { tile, .. } => {
-                tile.and_then(|t| t.cut(r)).map(|c| RRect::new(c, [0.0; 4]))
-            }
+        let tile = match paint {
+            Paint::Linear { tile, .. } | Paint::Radial { tile, .. } | Paint::Conic { tile, .. } => *tile,
             Paint::Solid(_) => None,
         };
+        let cut = tile.and_then(|t| t.cut(r)).map(|c| RRect::new(c, [0.0; 4]));
+        let spaced = tile.filter(Tile::has_gaps);
+        let footprint = [xf.inv[0].abs() + xf.inv[2].abs(), xf.inv[1].abs() + xf.inv[3].abs()];
         for y in reg.y0..reg.y1 {
             for x in reg.x0..reg.x1 {
                 let mut cov = coverage(shape, &xf, x, y);
+                if let Some(t) = spaced {
+                    cov *= t.gap_coverage(r, local(&xf, x, y), footprint);
+                }
                 if let Some(c) = &cut {
                     cov *= coverage(c, &xf, x, y);
                 }
@@ -685,9 +689,14 @@ impl Raster {
         let rgba = image.rgba(s.level);
         let tint = tint_factors(tint);
         let cut = tile.cut(r).map(|r| RRect::new(r, [0.0; 4]));
+        let spaced = tile.has_gaps();
+        let footprint = [xf.inv[0].abs() + xf.inv[2].abs(), xf.inv[1].abs() + xf.inv[3].abs()];
         for y in reg.y0..reg.y1 {
             for x in reg.x0..reg.x1 {
                 let mut cov = joined_coverage(shape, joins, &xf, x, y);
+                if spaced {
+                    cov *= tile.gap_coverage(r, local(&xf, x, y), footprint);
+                }
                 if let Some(cut) = &cut {
                     cov *= coverage(cut, &xf, x, y);
                 }

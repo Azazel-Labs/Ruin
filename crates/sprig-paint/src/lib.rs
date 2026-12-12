@@ -30,6 +30,7 @@ mod splice;
 mod svg;
 mod text;
 mod text_shadow;
+mod tile;
 mod transform;
 pub mod vector;
 mod windows;
@@ -69,6 +70,7 @@ pub use repaint::*;
 pub use seam::SeamUnderlay;
 pub use shadow::AnimatedShadow;
 use text::*;
+pub use tile::Tile;
 pub use transform::*;
 pub use windows::*;
 

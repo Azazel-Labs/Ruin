@@ -26,6 +26,7 @@ fn a_partial_image_antialiases_a_shared_edge_only_once() {
             origin: [shape.x, shape.y],
             size: [7.0, 9.0],
             repeat: [false; 2],
+            gap: [0.0; 2],
         };
         let mut list = DisplayList {
             size: (20.0, 20.0),

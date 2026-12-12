@@ -176,7 +176,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "background-repeat",
         "paint",
-        "[repeat-x | repeat-y | [repeat | no-repeat | round]{1,2}]#",
+        "[repeat-x | repeat-y | [repeat | no-repeat | round | space]{1,2}]#",
     ),
     p("border", "paint", "<length> || <border-style> || <color>"),
     p("outline", "paint", "<length> || <outline-style> || <color>"),

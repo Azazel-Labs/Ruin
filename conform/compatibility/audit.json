@@ -544,6 +544,7 @@
     }
   ],
   "notes": {
+    "background-repeat": "repeat, no-repeat, round, space and repeat-x/y, per axis and per layer. Space preserves whole copies with equal gaps; fewer than two copies uses background-position. Shared CPU/GPU tiling stays one draw per layer; affine gap filtering uses projected pixel footprints.",
     "display": "No contents, table or list-item layout. Inline, inline-block, inline-flex and inline-grid are accepted.",
     "position": "sticky is missing.",
     "white-space": "pre-line collapses spaces/tabs and preserves newlines across inline runs. break-spaces still aliases pre-wrap. Tabs expand to eight spaces; conditional hanging and full preserved-space intrinsic sizing are not implemented.",
