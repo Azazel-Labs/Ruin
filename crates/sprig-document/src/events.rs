@@ -69,9 +69,10 @@ pub enum EventKind {
     /// selects take text first; composition preedit is not logged here. The owned text can outlive
     /// the frame. `time` is the document clock at input, for buffered type-ahead timeouts.
     Text { text: Arc<str>, time: f64 },
-    /// The user's secondary button (the right mouse button, a pen's barrel button) went down on the element, at
-    /// this point on the page: where a context menu opens.
-    ContextMenu { x: f32, y: f32 },
+    /// A context menu was requested for the element. Pointer requests use the hit point;
+    /// keyboard requests use the focused element's drawn bottom-left corner, clamped to the viewport.
+    /// `keyboard` lets a front end retain keyboard focus instead of enabling pointer hover.
+    ContextMenu { x: f32, y: f32, keyboard: bool },
 }
 
 /// Where a keyframe animation got to: see [`Document::animation_events`]. As CSS's `animationstart`,
@@ -418,7 +419,14 @@ mod tests {
         let events = drain(&mut doc);
         let at = doc.tree().node(b).first_child().unwrap();
         assert!(events[0].node == b || events[0].node == at, "{events:?}");
-        assert_eq!(events[0].kind, EventKind::ContextMenu { x: 10.0, y: 10.0 });
+        assert_eq!(
+            events[0].kind,
+            EventKind::ContextMenu {
+                x: 10.0,
+                y: 10.0,
+                keyboard: false
+            }
+        );
     }
 
     #[test]

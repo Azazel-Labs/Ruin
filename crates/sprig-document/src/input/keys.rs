@@ -53,6 +53,10 @@ fn shortcut_letter(key: &str, code: &str) -> Option<char> {
 /// as [`crate::Input::Text`]) or are the host's.
 pub(super) fn action(key: &str, code: &str, mods: Modifiers) -> Option<(Key, bool)> {
     let shift = mods.shift;
+    let name = if matches!(key, "" | "Unidentified") { code } else { key };
+    if name == "ContextMenu" || (name == "F10" && shift) {
+        return (!mods.ctrl && !mods.alt && !mods.meta && !mods.alt_graph).then_some((Key::ContextMenu, shift));
+    }
     let k = match key {
         "" | "Unidentified" => named(code),
         _ => named(key),
@@ -110,6 +114,14 @@ impl Document {
             return Response::taken(crate::KeyOutcome::Pressed);
         }
         if let Some((key, shift)) = action(k.key, k.code, k.mods) {
+            // A held invocation key must not reopen the menu on the newly focused item.
+            if k.down && k.repeat && key == Key::ContextMenu {
+                return if self.focused(user).is_some_and(|n| self.is_focusable(n)) {
+                    Response::taken(crate::KeyOutcome::Pressed)
+                } else {
+                    Response::IGNORED
+                };
+            }
             // While the user's on-screen keyboard is open, their real keyboard still types into the field.
             if k.down
                 && self.keyboard_open(user)

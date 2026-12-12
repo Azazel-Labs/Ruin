@@ -1268,7 +1268,7 @@ means no dedicated wrapper is built. Core markup may already provide the underly
 | Splitters | `split_h`, `split_v`, `pane` | `split_h`, `split_v`, `pane` |  |
 | Docking | splits and tabs only | — | later: panels dragged between splits |
 | Menu bar, menus, submenus | `menu_bar`, `menu`, `menu_item`, `menu_check`; arrows, Home/End, Enter, nested Escape, Tab exit, per-user label type-ahead | same shared navigation |  |
-| Context menu | `context_menu`, keyboard navigation once opened | same | keyboard invocation (ContextMenu key / Shift+F10) |
+| Context menu | `context_menu`, Context Menu / Shift+F10 invocation, keyboard navigation and focus restoration | same |  |
 | Toolbar, icon buttons | `toolbar`, `tool` with `icon` (inline SVG), `tool_separator` | `toolbar`, `tool` with `icon`, `tool_separator` |  |
 | Status bar | `status_bar` | `status_bar` |  |
 | Tooltip | `tooltip` (after half a second of hover) | `tooltip` | the core's `title` |
@@ -1398,7 +1398,7 @@ remaining work includes source/cascade/event inspection. Bindless follow-ups are
 [Bindless Advantage](#bindless-advantage), and missing controls are in [Tool controls and flavors](#tool-controls-and-flavors).
 
 Other open work includes seam coverage for adjacent independently antialiased shapes, more general paint-list
-splices, quotes/counters and `<q>`, list drag selection and keyboard context-menu invocation, grapheme-aware editing, accessibility
+splices, quotes/counters and `<q>`, list drag selection, grapheme-aware editing, accessibility
 screen-reader integration, and mobile/console hosts. The [perf branch audit](perf-branch-audit.md) records which
 experiments were integrated, discarded or kept for revalidation; an old experiment is not a shipped feature.
 

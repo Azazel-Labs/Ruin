@@ -64,7 +64,7 @@ impl Ui {
             group: (in_bar || submenu).then_some(parent),
             head: Some(head),
             hover,
-            back: (!submenu).then_some(head),
+            back: self.var((!submenu).then_some(head)),
             place: Box::new(move |doc| {
                 let Some(r) = doc.drawn_rect(head) else { return };
                 if submenu {
@@ -127,7 +127,7 @@ impl Ui {
         made.node
     }
 
-    /// A menu that opens where the user asks for a context menu (a right click) on element `on`: returns its
+    /// A menu requested by right click, Context Menu or Shift+F10 on element `on`: returns its
     /// popup, put in `parent`, to build its items in.
     pub fn context_menu(&mut self, doc: &mut Document, parent: NodeId, on: NodeId) -> NodeId {
         let made = self.component(doc, parent, &c::POPUP);
@@ -138,9 +138,14 @@ impl Ui {
         self.bind_class(doc, popup, "open", move || o.get());
         let at = std::rc::Rc::new(std::cell::Cell::new((0.0f32, 0.0f32)));
         let (o, a) = (open.clone(), at.clone());
+        let back = self.var(Some(on));
+        let restore = back.clone();
         let shared = self.shared.clone();
         self.on(on, move |_, e| match e.kind {
-            EventKind::ContextMenu { x, y } => {
+            EventKind::ContextMenu { x, y, keyboard } => {
+                // A menu attached to a container restores the focused descendant that invoked it.
+                let invoker = if keyboard { e.node } else { on };
+                restore.set(Some(invoker));
                 a.set((x, y));
                 o.set(true);
                 shared.menu_focus(
@@ -148,7 +153,7 @@ impl Ui {
                     c::menu::Focus::Edge {
                         popup,
                         last: false,
-                        fallback: Some(on),
+                        fallback: Some(invoker),
                     },
                 );
                 Reply::Handled
@@ -163,7 +168,7 @@ impl Ui {
             group: None,
             head: None,
             hover: Hover::Off,
-            back: Some(on),
+            back,
             place: Box::new(move |doc| place_popup(doc, popup, at.get(), 0.0)),
             was: false,
         });

@@ -50,6 +50,7 @@ fn custom_input_exports_keys_context_and_borrowed_utf8() {
             (context.kind, context.x, context.y),
             (SPRIG_EVENT_CONTEXT_MENU, 10.0, 12.0)
         );
+        assert_eq!(context.keyboard, 0);
         // Appending more events does not invalidate the borrowed Arc payload.
         assert_eq!(
             std::slice::from_raw_parts(text.text.cast::<u8>(), text.text_len),
@@ -57,6 +58,32 @@ fn custom_input_exports_keys_context_and_borrowed_utf8() {
         );
         sprig_document_update(doc, 400, 300, 2.0);
         assert_eq!(sprig_document_event_count(doc), 0);
+        sprig_document_key(
+            doc,
+            c"F10".as_ptr(),
+            SPRIG_NUL,
+            c"F10".as_ptr(),
+            SPRIG_NUL,
+            true,
+            false,
+            SPRIG_MOD_SHIFT,
+        );
+        assert_eq!(sprig_document_event_count(doc), 2);
+        assert!(sprig_document_event(doc, 0, &mut key));
+        assert_eq!(key.key, SPRIG_NAV_CONTEXT_MENU);
+        assert!(sprig_document_event(doc, 1, &mut context));
+        assert_eq!(
+            (context.kind, context.node, context.user, context.keyboard),
+            (SPRIG_EVENT_CONTEXT_MENU, b, 2, 1)
+        );
+        let mut rect = SprigRect {
+            x: 0.0,
+            y: 0.0,
+            width: 0.0,
+            height: 0.0,
+        };
+        assert_eq!(sprig_document_element_rect(doc, b, &mut rect), SPRIG_OK);
+        assert_eq!((context.x, context.y), (rect.x, rect.y + rect.height));
         sprig_document_free(doc);
     }
 }

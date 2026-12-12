@@ -54,6 +54,9 @@ pub enum Key {
     Tab,
     /// Activates the focused button or link.
     Enter,
+    /// Requests a context menu for the focused element, as Context Menu or Shift+F10.
+    /// With the event log enabled this emits `EventKind::ContextMenu` with a keyboard anchor.
+    ContextMenu,
     /// Presses the focused button; it's activated when Space is let go.
     Space,
     /// The arrow keys (or a d-pad) follow a CSS `nav-*` route, or choose the nearest focusable element that way. In a text field,
@@ -708,6 +711,7 @@ impl Document {
             return KeyOutcome::Pressed;
         }
         match key {
+            Key::ContextMenu => self.keyboard_context_menu(user),
             Key::Tab => self
                 .focus_next(user, shift)
                 .map_or(KeyOutcome::Ignored, KeyOutcome::Focused),

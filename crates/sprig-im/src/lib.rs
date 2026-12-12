@@ -535,7 +535,7 @@ impl Context {
                 EventKind::Edited => i.edited = true,
                 EventKind::Submitted => i.submitted = true,
                 EventKind::Focused => i.focused = true,
-                EventKind::ContextMenu { x, y } => i.context = Some((x, y)),
+                EventKind::ContextMenu { x, y, .. } => i.context = Some((x, y)),
                 EventKind::Press { x, y } if part == HANDLE => {
                     slot.held = true;
                     i.press = Some((x, y));

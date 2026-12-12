@@ -124,9 +124,15 @@ libraries already have both; the bundled window maps winit's. Then send what the
   `sprig_document_event`; key operations use `SPRIG_NAV_*`. `SprigEvent.text` is a length-delimited UTF-8
   view, without a NUL terminator, valid until document update, log disable or destruction. Copy it to retain
   it. Recompile C hosts against the updated header: `SprigEvent` now has key/shift/text/time fields.
-- The secondary button (a right click, a pen's barrel button) logs `EventKind::ContextMenu { x, y }` on the
+- The secondary button (a right click, a pen's barrel button) logs `EventKind::ContextMenu { x, y, keyboard: false }` on the
   element under it, where a context menu opens. `Document::modifiers(user)` says which modifier keys the user
-  holds, for a click that adds to a selection.
+  holds, for a click that adds to a selection. Context Menu and Shift+F10 log the same event with
+  `keyboard: true` on the focused control, anchored to its drawn bottom-left corner after scrolling it into
+  view, clamped to the viewport. This preserves pointer state, and lets menus suppress stationary hover
+  while keyboard navigation is active. `Key::ContextMenu` is the equivalent semantic navigation operation.
+  C exports the origin in `SprigEvent.keyboard`; `SPRIG_NAV_CONTEXT_MENU` names the navigation key.
+  Use the regenerated header. No built-in operating-system context menu is supplied; the host/front end
+  handles the request. [Menu input](menus.md) describes focus restoration and modifier/repeat rules.
 
 If your engine has its own key names, `Input::Nav { key, down, shift }` takes Sprig's (`Key::Tab`,
 `Key::WordLeft`, `Key::Copy`, …) directly.

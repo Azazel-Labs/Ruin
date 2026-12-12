@@ -304,3 +304,56 @@ fn buffered_text_uses_input_timestamps_and_keeps_users_separate() {
     assert_eq!(doc.focused(User::FIRST), Some(m.recent));
     assert_eq!(doc.focused(two), Some(m.last));
 }
+
+#[test]
+fn keyboard_context_requests_restore_a_focused_descendant() {
+    let (mut doc, mut ui, m) = setup();
+    let two = User::new(2).unwrap();
+    doc.focus(User::FIRST, Some(m.before), FocusFrom::Keyboard);
+    for name in ["ContextMenu", "F10"] {
+        doc.focus(two, Some(m.after), FocusFrom::Keyboard);
+        let key = sprig_document::KeyEvent::down(name, name).with_mods(sprig_document::Modifiers::new(
+            name == "F10",
+            false,
+            false,
+            false,
+        ));
+        assert!(doc.input(two, Input::Key(key)).taken);
+        settle(&mut doc, &mut ui);
+        assert_eq!(doc.focused(two), Some(m.action));
+        assert_eq!(doc.focused(User::FIRST), Some(m.before));
+        assert!(!ui.popups.navigation.allow_hover(&doc));
+        send(&mut doc, &mut ui, two, Key::Escape, false);
+        assert_eq!(doc.focused(two), Some(m.after));
+    }
+    // Attach to an unfocusable container, then invoke from a descendant control.
+    let root = ui.root();
+    let popup = ui.context_menu(&mut doc, root, root);
+    let action = ui.menu_item(&mut doc, popup, "Root action", "", |_| {});
+    settle(&mut doc, &mut ui);
+    doc.focus(two, Some(m.before), FocusFrom::Keyboard);
+    doc.input(
+        two,
+        Input::Nav {
+            key: Key::ContextMenu,
+            down: true,
+            shift: false,
+        },
+    );
+    settle(&mut doc, &mut ui);
+    assert_eq!(doc.focused(two), Some(action));
+    send(&mut doc, &mut ui, two, Key::Escape, false);
+    assert_eq!(doc.focused(two), Some(m.before));
+    doc.input(
+        two,
+        Input::Nav {
+            key: Key::ContextMenu,
+            down: true,
+            shift: false,
+        },
+    );
+    settle(&mut doc, &mut ui);
+    send(&mut doc, &mut ui, two, Key::Enter, false);
+    assert_eq!(doc.focused(two), Some(m.before));
+    assert!(!has_class(&doc, popup, "open"));
+}

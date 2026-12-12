@@ -30,6 +30,7 @@
 //! What goes on while nothing comes in (a held direction's repeat, a fling, the right stick's scroll) moves
 //! with [`Document::set_time`], and [`Document::is_animating`] is true meanwhile.
 
+mod context;
 mod keys;
 mod pad;
 mod pointer;
@@ -632,6 +633,7 @@ impl Document {
             let kind = crate::EventKind::ContextMenu {
                 x: pointer.x,
                 y: pointer.y,
+                keyboard: false,
             };
             self.events.events.push(crate::Event { user, node, kind });
         }

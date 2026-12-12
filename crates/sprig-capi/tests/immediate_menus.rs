@@ -17,6 +17,7 @@ struct State {
     checked: SprigNode,
     last: SprigNode,
     after: SprigNode,
+    context_action: SprigNode,
     on: bool,
 }
 unsafe extern "C" fn items(ui: *mut SprigUi, data: *mut c_void) {
@@ -34,11 +35,18 @@ unsafe extern "C" fn menus(ui: *mut SprigUi, data: *mut c_void) {
         sprig_ui_menu(ui, s(c"File"), Some(items), data);
     }
 }
+unsafe extern "C" fn context_items(ui: *mut SprigUi, data: *mut c_void) {
+    // SAFETY: the test owns State and the builder is borrowed only for this callback.
+    unsafe {
+        (*data.cast::<State>()).context_action = sprig_ui_menu_item(ui, s(c"Context"), s(c"")).node;
+    }
+}
 unsafe extern "C" fn build(ui: *mut SprigUi, data: *mut c_void) {
     // SAFETY: the test owns State and callbacks borrow the builder synchronously.
     unsafe {
         sprig_ui_menu_bar(ui, Some(menus), data);
         (*data.cast::<State>()).after = sprig_ui_button(ui, s(c"After")).node;
+        sprig_ui_context_menu(ui, (*data.cast::<State>()).after, Some(context_items), data);
     }
 }
 unsafe fn step(im: *mut SprigIm, doc: *mut SprigDocument, state: &mut State) {
@@ -112,6 +120,27 @@ fn menus_accept_host_keys_and_deliver_check_activation_once() {
         assert_eq!(sprig_document_focused(doc, 1), state.last);
         key(im, doc, &mut state, c"Tab");
         assert_eq!(sprig_document_focused(doc, 1), state.after);
+        sprig_document_set_input_user(doc, 2);
+        for name in [c"ContextMenu", c"F10"] {
+            sprig_document_focus(doc, 2, state.after);
+            assert_eq!(sprig_document_focused(doc, 2), state.after);
+            let mods = if name == c"F10" { SPRIG_MOD_SHIFT } else { 0 };
+            sprig_document_key(
+                doc,
+                name.as_ptr(),
+                SPRIG_NUL,
+                name.as_ptr(),
+                SPRIG_NUL,
+                true,
+                false,
+                mods,
+            );
+            step(im, doc, &mut state);
+            assert_eq!(sprig_document_focused(doc, 2), state.context_action);
+            assert_eq!(sprig_document_focused(doc, 1), state.after);
+            key(im, doc, &mut state, c"Escape");
+            assert_eq!(sprig_document_focused(doc, 2), state.after);
+        }
         assert_eq!(sprig_im_problems(im).len, 0);
         sprig_im_free(im);
         sprig_document_free(doc);

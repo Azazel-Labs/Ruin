@@ -155,7 +155,7 @@ impl Ui<'_> {
         s
     }
 
-    /// A menu that opens where the user asks for a context menu (a right click) on element `on`, a widget's
+    /// A menu requested by right click, Context Menu or Shift+F10 on element `on`, a widget's
     /// ([`Response::node`]): `build` builds its items while it's open. Returns what `build` did, if it ran.
     #[track_caller]
     pub fn context_menu<R>(&mut self, on: NodeId, build: impl FnOnce(&mut Self) -> R) -> Option<R> {
@@ -245,7 +245,11 @@ impl Context {
             let user = event.user;
             if matches!(event.kind, EventKind::Press { .. } | EventKind::ContextMenu { .. }) {
                 self.menu_nav.cancel(user);
-                self.menu_nav.pointer();
+                if matches!(event.kind, EventKind::ContextMenu { keyboard: true, .. }) {
+                    self.menu_nav.keyboard(doc);
+                } else {
+                    self.menu_nav.pointer();
+                }
                 continue;
             }
             let Some(s) = slot else { continue };

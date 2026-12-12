@@ -89,6 +89,8 @@ pub const SPRIG_NAV_COPY: u32 = 19;
 pub const SPRIG_NAV_CUT: u32 = 20;
 /// Navigation operation `Paste` for [`SPRIG_EVENT_KEY`].
 pub const SPRIG_NAV_PASTE: u32 = 21;
+/// Request a context menu for the focused element.
+pub const SPRIG_NAV_CONTEXT_MENU: u32 = 22;
 /// Something newer than this header knows.
 pub const SPRIG_EVENT_OTHER: u32 = 255;
 
@@ -103,7 +105,8 @@ pub struct SprigEvent {
     pub kind: u32,
     /// Whose input it was, from 1, as `sprig_document_set_input_user` numbers them.
     pub user: u32,
-    /// For [`SPRIG_EVENT_PRESS`], [`SPRIG_EVENT_DRAG`] and [`SPRIG_EVENT_DROP`], where, in target pixels.
+    /// For [`SPRIG_EVENT_PRESS`], [`SPRIG_EVENT_DRAG`], [`SPRIG_EVENT_DROP`] and
+    /// [`SPRIG_EVENT_CONTEXT_MENU`], where, in target pixels.
     pub x: f32,
     pub y: f32,
     /// For [`SPRIG_EVENT_DRAG_END`], 1 when it was dropped on a target that took it.
@@ -112,6 +115,9 @@ pub struct SprigEvent {
     pub key: u32,
     /// For [`SPRIG_EVENT_KEY`], whether Shift was held.
     pub shift: u32,
+    /// For [`SPRIG_EVENT_CONTEXT_MENU`], 1 for keyboard invocation; 0 for a pointer.
+    /// Keyboard `x`, `y` anchor the focused control, not the pointer.
+    pub keyboard: u32,
     /// For [`SPRIG_EVENT_TEXT`], UTF-8 bytes owned by the document, not NUL-terminated.
     /// Valid until the next document update, disabling its log, or freeing it. Copy to retain it.
     pub text: *const c_char,
@@ -256,12 +262,14 @@ pub unsafe extern "C" fn sprig_document_event(doc: *mut SprigDocument, index: us
                         sprig::Key::Copy => SPRIG_NAV_COPY,
                         sprig::Key::Cut => SPRIG_NAV_CUT,
                         sprig::Key::Paste => SPRIG_NAV_PASTE,
+                        sprig::Key::ContextMenu => SPRIG_NAV_CONTEXT_MENU,
                         _ => SPRIG_NAV_OTHER,
                     };
                     ev.shift = (*shift).into();
                     SPRIG_EVENT_KEY
                 }
-                EventKind::ContextMenu { x, y } => {
+                EventKind::ContextMenu { x, y, keyboard } => {
+                    ev.keyboard = (*keyboard).into();
                     (ev.x, ev.y) = (x * s, y * s);
                     SPRIG_EVENT_CONTEXT_MENU
                 }

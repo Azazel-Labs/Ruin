@@ -31,7 +31,7 @@ pub(crate) struct Popup {
     pub(crate) head: Option<NodeId>,
     pub(crate) hover: Hover,
     /// Where the focus goes back to when a choice closes it.
-    pub(crate) back: Option<NodeId>,
+    pub(crate) back: Var<Option<NodeId>>,
     /// Places it while it's open, each update (it keeps in view as it's drawn).
     pub(crate) place: Box<dyn FnMut(&mut Document)>,
     /// Whether it was open after the last update.
@@ -53,7 +53,11 @@ impl Popups {
             match e.kind {
                 EventKind::Press { .. } | EventKind::ContextMenu { .. } => {
                     self.navigation.cancel(e.user);
-                    self.navigation.pointer();
+                    if matches!(e.kind, EventKind::ContextMenu { keyboard: true, .. }) {
+                        self.navigation.keyboard(doc);
+                    } else {
+                        self.navigation.pointer();
+                    }
                     for p in &self.list {
                         if p.open.peek() && !contains(doc, p.area, e.node) {
                             p.open.set(false);
@@ -88,8 +92,8 @@ impl Popups {
                         if let Some(close) = command.close {
                             if let Some(p) = self.list.iter().find(|p| p.area == close && p.head.is_none()) {
                                 match &mut command.focus {
-                                    Focus::Restore(to) => *to = p.back,
-                                    Focus::Exit { from, .. } => *from = p.back,
+                                    Focus::Restore(to) => *to = p.back.peek(),
+                                    Focus::Exit { from, .. } => *from = p.back.peek(),
                                     _ => {}
                                 }
                             }
@@ -146,7 +150,7 @@ impl Popups {
                         .iter()
                         .any(|q| q.area != p.area && contains(doc, q.area, p.area))
                 })
-                .find_map(|p| p.back);
+                .find_map(|p| p.back.peek());
             for p in &self.list {
                 if p.open.peek() {
                     p.open.set(false);

@@ -2050,6 +2050,9 @@ bool sprig_document_focus(SprigDocument *doc, uint32_t user, SprigNode node);
 // Navigation operation `Paste` for `SPRIG_EVENT_KEY`.
 #define SPRIG_NAV_PASTE 21u
 
+// Request a context menu for the focused element.
+#define SPRIG_NAV_CONTEXT_MENU 22u
+
 // Something newer than this header knows.
 #define SPRIG_EVENT_OTHER 255u
 
@@ -2062,7 +2065,8 @@ typedef struct SprigEvent {
     uint32_t kind;
     // Whose input it was, from 1, as `sprig_document_set_input_user` numbers them.
     uint32_t user;
-    // For `SPRIG_EVENT_PRESS`, `SPRIG_EVENT_DRAG` and `SPRIG_EVENT_DROP`, where, in target pixels.
+    // For `SPRIG_EVENT_PRESS`, `SPRIG_EVENT_DRAG`, `SPRIG_EVENT_DROP` and
+    // `SPRIG_EVENT_CONTEXT_MENU`, where, in target pixels.
     float x;
     float y;
     // For `SPRIG_EVENT_DRAG_END`, 1 when it was dropped on a target that took it.
@@ -2071,6 +2075,9 @@ typedef struct SprigEvent {
     uint32_t key;
     // For `SPRIG_EVENT_KEY`, whether Shift was held.
     uint32_t shift;
+    // For `SPRIG_EVENT_CONTEXT_MENU`, 1 for keyboard invocation; 0 for a pointer.
+    // Keyboard `x`, `y` anchor the focused control, not the pointer.
+    uint32_t keyboard;
     // For `SPRIG_EVENT_TEXT`, UTF-8 bytes owned by the document, not NUL-terminated.
     // Valid until the next document update, disabling its log, or freeing it. Copy to retain it.
     const char *text;

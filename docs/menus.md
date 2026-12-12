@@ -12,6 +12,7 @@ frame; the library calls their content callback while they are open.
 
 | Key | Behavior |
 | --- | --- |
+| Context Menu / Shift+F10 | Request the focused control’s context menu and focus its first available item. |
 | Tab / Shift+Tab | Enter a menubar at its first available header, or close the entire open menu and leave it. Popup items are not individual Tab stops. |
 | Left / Right on a menubar | Move between headers, wrapping. If a menu is open, switch the open menu too. |
 | Down / Up on a top-level header | Open its menu at the first / last available item. |
@@ -41,6 +42,18 @@ Text and navigation events retain their order within a UI frame: a prefix follow
 matched item. Newly opened immediate popup contents still require a layout/UI pass before navigation can
 search them. Space keeps button activation behavior; it is not reserved as a menu search key.
 
+Keyboard context requests use the focused control's drawn bottom-left corner after scrolling it into view,
+clamped to the viewport, rather than the pointer location. This includes transforms and scroll offsets.
+A request does not activate or edit the control. Escape or choosing an item restores the invoker; a retained
+menu registered on a container restores the focused descendant that requested it. Menu state remains shared,
+while focus belongs to the requesting user. Held-key repeats do not reopen a menu, and release does not invoke
+it again. Extra Ctrl/Alt/Meta modifiers are left to the host; bare F10 is also left to the host.
+
+Custom hosts can map an input directly to `Input::Nav { key: Key::ContextMenu, down: true, shift: false }`.
+C hosts send `"ContextMenu"`, or `"F10"` with `SPRIG_MOD_SHIFT`, through `sprig_document_key`. An unregistered
+control still emits a request for the host to handle; Sprig does not supply a native Cut/Copy/Paste menu.
+A missing, disabled, hidden or domain-lost focus does not emit a keyboard context request.
+
 Menu items and headers can be styled through the shared `sp-` classes. The shared component markup reserves
 arrows, Home/End and committed text with `navkeys="app"`; writing those classes in plain markup does not install a menu
 controller. A custom front end can use `sprig::components::menu` to interpret navigation and apply open/close
@@ -52,6 +65,5 @@ The [W3C menu and menubar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menu
 These are toolkit controls, not a claim of complete ARIA support:
 
 - Disabled items are skipped, consistent with Sprig's disabled buttons. APG describes disabled menu items as focusable.
-- Keyboard context-menu invocation (ContextMenu / Shift+F10) remains to be implemented.
 - Only horizontal menu bars with vertical popups are implemented. Shortcut labels are display text; the host routes application shortcuts.
 - Menu-specific accessibility roles and state exposure are not yet a complete accessibility integration.

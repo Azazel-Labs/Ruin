@@ -287,3 +287,26 @@ fn text_and_enter_in_one_frame_activate_the_matching_menu_item() {
     settle(&mut doc, &mut cx, &mut app);
     assert_eq!(doc.focused(User::FIRST), Some(node(&cx, &doc, "Edit")));
 }
+
+#[test]
+fn keyboard_context_requests_open_without_a_pointer_and_restore_each_invoker() {
+    let (mut doc, mut cx) = mounted();
+    let mut app = App::default();
+    settle(&mut doc, &mut cx, &mut app);
+    let after = node(&cx, &doc, "After");
+    let before = node(&cx, &doc, "Before");
+    let two = User::new(2).unwrap();
+    doc.focus(User::FIRST, Some(before), FocusFrom::Keyboard);
+    for name in ["ContextMenu", "F10"] {
+        doc.focus(two, Some(after), FocusFrom::Keyboard);
+        let key =
+            sprig_document::KeyEvent::down(name, name).with_mods(Modifiers::new(name == "F10", false, false, false));
+        assert!(doc.input(two, Input::Key(key)).taken);
+        settle(&mut doc, &mut cx, &mut app);
+        assert_eq!(doc.focused(two), Some(node(&cx, &doc, "Context action")));
+        assert_eq!(doc.focused(User::FIRST), Some(before));
+        assert!(!cx.menu_hover);
+        send(&mut doc, &mut cx, &mut app, two, Key::Escape, false);
+        assert_eq!(doc.focused(two), Some(after));
+    }
+}

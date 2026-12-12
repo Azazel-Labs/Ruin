@@ -47,6 +47,8 @@ fn keys_have_their_ui_events_names() {
     assert_eq!(glfw(59), ";");
     assert_eq!(glfw(263), "ArrowLeft");
     assert_eq!(glfw(290), "F1");
+    assert_eq!(glfw(299), "F10");
+    assert_eq!(glfw(348), "ContextMenu");
     assert_eq!(glfw(313), "F24");
     assert_eq!(glfw(314), "");
     assert_eq!(glfw(325), "5");
@@ -62,6 +64,8 @@ fn keys_have_their_ui_events_names() {
     assert_eq!(sdl(127), "Delete");
     assert_eq!(sdl(MASK | 80), "ArrowLeft");
     assert_eq!(sdl(MASK | 58), "F1");
+    assert_eq!(sdl(MASK | 67), "F10");
+    assert_eq!(sdl(MASK | 101), "ContextMenu");
     assert_eq!(sdl(MASK | 69), "F12");
     assert_eq!(sdl(MASK | 104), "F13");
     assert_eq!(sdl(MASK | 89), "1");
@@ -76,6 +80,8 @@ fn keys_have_their_ui_events_names() {
     assert_eq!(win32(0x31), "1");
     assert_eq!(win32(0x25), "ArrowLeft");
     assert_eq!(win32(0x70), "F1");
+    assert_eq!(win32(0x79), "F10");
+    assert_eq!(win32(0x5D), "ContextMenu");
     assert_eq!(win32(0x87), "F24");
     assert_eq!(win32(0x61), "1");
     assert_eq!(win32(0xBA), ";");

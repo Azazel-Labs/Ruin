@@ -395,7 +395,7 @@ impl Ui {
             group: None,
             head: Some(handle),
             hover: Hover::Off,
-            back: Some(handle),
+            back: self.var(Some(handle)),
             place: Box::new(move |doc| {
                 let Some(r) = doc.drawn_rect(handle) else { return };
                 place_popup(doc, popup, (r.x, r.y + r.h + 2.0), r.h + 4.0);
