@@ -61,7 +61,7 @@ fn repaint_deadlines_wake_the_real_event_loop_and_update_an_idle_page() {
             Box::new(move |doc, _| {
                 let value = app_value.load(Ordering::Acquire);
                 doc.set_text(node, &value.to_string());
-                updated.send(value).unwrap();
+                updated.send((value, Instant::now())).unwrap();
             })
         }));
         page.input(Input::Resized {
@@ -79,23 +79,17 @@ fn repaint_deadlines_wake_the_real_event_loop_and_update_an_idle_page() {
         let frame = receive_frames
             .recv_timeout(Duration::from_secs(10))
             .expect("initial frame");
-        assert_eq!(receive_updates.recv().unwrap(), 0);
+        assert_eq!(receive_updates.recv().unwrap().0, 0);
         back.send(ToPage::Spare(frame)).unwrap();
         value.store(1, Ordering::Release);
         let deadline = Instant::now() + Duration::from_millis(100);
         assert!(requests.request_at(deadline));
-        assert!(
-            matches!(
-                receive_frames.recv_timeout(Duration::from_millis(20)),
-                Err(mpsc::RecvTimeoutError::Timeout)
-            ),
-            "a future deadline must not render immediately"
-        );
         let frame = receive_frames
             .recv_timeout(Duration::from_secs(10))
             .expect("deadline frame");
-        assert!(Instant::now() >= deadline, "the OS timer must honor the deadline");
-        assert_eq!(receive_updates.recv().unwrap(), 1);
+        let (observed, updated_at) = receive_updates.recv().unwrap();
+        assert!(updated_at >= deadline, "the OS timer must honor the deadline");
+        assert_eq!(observed, 1);
         assert!(frame.delta.is_full() || frame.delta.splice().is_some() || !frame.delta.ranges().is_empty());
         back.send(ToPage::Spare(frame)).unwrap();
         value.store(2, Ordering::Release);
@@ -103,7 +97,7 @@ fn repaint_deadlines_wake_the_real_event_loop_and_update_an_idle_page() {
         let frame = receive_frames
             .recv_timeout(Duration::from_secs(10))
             .expect("background wake frame");
-        assert_eq!(receive_updates.recv().unwrap(), 2);
+        assert_eq!(receive_updates.recv().unwrap().0, 2);
         back.send(ToPage::Spare(frame)).unwrap();
         assert!(
             matches!(
