@@ -16,6 +16,8 @@ use attribute::attribute;
 pub use attribute::{AttrCase, AttrOp, AttrSel};
 mod filtered;
 pub use filtered::FilteredNth;
+mod language;
+pub use language::Language;
 mod logical;
 pub use logical::Logical;
 pub(crate) use logical::SubjectKey;
@@ -126,6 +128,7 @@ const PSEUDOS_BY: &[(&str, ElementState)] = &[
 pub fn pseudo_classes() -> impl Iterator<Item = &'static str> {
     PSEUDOS.iter().map(|(n, _)| *n).chain([
         "drop()",
+        "lang()",
         "nth-child()",
         "nth-last-child()",
         "nth-of-type()",
@@ -252,6 +255,8 @@ pub struct Compound {
     pub logical: Vec<Logical>,
     /// Structural positions in a sibling list filtered by complex selectors.
     pub filtered_nth: Vec<FilteredNth>,
+    /// Inherited content-language tests.
+    pub languages: Vec<Language>,
     /// Two distinct IDs in one compound cannot both match.
     pub impossible: bool,
 }
@@ -451,6 +456,14 @@ fn parse_one(
                             cur_empty = false;
                             continue;
                         }
+                        if n == "lang" {
+                            let close = logical::close(toks, i + 1)?;
+                            cur.languages.push(language::parse(&toks[i + 2..close], *span, atoms)?);
+                            classes += 1;
+                            i = close + 1;
+                            cur_empty = false;
+                            continue;
+                        }
                         if n == "drop" {
                             // `:drop(active)`, the target a drag would land on; `:drop(valid)`, any that takes it.
                             let close = toks[i..]
@@ -615,6 +628,7 @@ pub struct MatchAtoms {
     nth: RefCell<NthCache>,
     siblings: RefCell<sibling::Cache>,
     filtered: RefCell<filtered::Cache>,
+    languages: RefCell<language::Cache>,
 }
 
 impl MatchAtoms {
@@ -624,6 +638,7 @@ impl MatchAtoms {
             nth: RefCell::default(),
             siblings: RefCell::default(),
             filtered: RefCell::default(),
+            languages: RefCell::default(),
         }
     }
 }
@@ -797,7 +812,8 @@ fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms, ke
             return false;
         }
     }
-    c.logical.iter().all(|logic| logic.matches(tree, node, ma, key))
+    c.languages.iter().all(|language| language.matches(tree, node, ma))
+        && c.logical.iter().all(|logic| logic.matches(tree, node, ma, key))
         && c.filtered_nth.iter().all(|nth| nth.matches(tree, node, ma, key))
 }
 

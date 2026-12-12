@@ -134,3 +134,40 @@ grapheme-aware caret movement/deletion and locale-aware casing. Font coverage st
 supply fonts or opt into system-font fallback. An optional Fluent adapter with resource reload and end-to-end
 Fluent tests could build on the callback; no Fluent resource loader is included today. Translating labels does
 not by itself provide complete internationalization.
+
+## Language-dependent styles
+
+Set `lang` on the translated container, and update it alongside the translator's locale. Descendants inherit it;
+an explicit override changes that subtree's content language. This is independent of message formatting:
+
+```rust
+model.locale_changed();
+doc.set_attr(translated_root, "lang", Some("fr-BE"));
+bindings.flush(&mut doc);
+```
+
+C hosts use `sprig_document_set_attr` for `lang` and the model's locale-change API as usual.
+
+```css
+:lang(fr) .heading { font-size: 22px }
+:lang(en, fr) .copy { line-height: 1.5 }
+:lang("*-Latn") .copy { letter-spacing: 0.2px }
+```
+
+The range list is strict; quote or escape `*`. Matching ignores ASCII case and uses extended language filtering:
+`de-DE` also matches `de-Latn-DE`. Registered aliases and extlang forms are normalized, so `iw` matches `he`, and
+`zh` matches `cmn`. An explicit `lang=""` stops inheritance and matches `:lang("")`; it does not match `:lang("*")`.
+`und` is a nonempty tag and does match the wildcard. Changes to languages, overrides and parents update matching
+styles on the next document update. The C API and both Rust front ends share this behavior.
+
+Sprig reads `lang`, including on its SVG elements, without guessing from HTTP headers, metadata or the machine's
+locale. XML namespaced language attributes are not implemented. Set `dir` separately when required; `lang` does
+not currently change shaping language, casing or editing behavior. This is not a replacement for Fluent's locale
+negotiation or message fallback. The checked Chrome build implements older identifier/prefix matching; Sprig's
+Level 4 range syntax and BCP 47 normalization go further.
+
+The generated registry tables are pinned to IANA's 2026-11-30 snapshot and include source/checksum metadata.
+`python scripts/update-language-registry.py --check` verifies them offline against the checked-in snapshot.
+To refresh, replace `scripts/data/language-subtag-registry.txt`, review the registry changes, update the script's
+date/checksum together, regenerate and run the language
+selector tests. Builds require no network or new runtime dependency.

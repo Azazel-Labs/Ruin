@@ -29,6 +29,7 @@ test('every upstream feature survives the merge, including missing and duplicate
 test('selectors, units, extensions and semantics have independent status', () => {
   assert.equal(find('selector', ':hover').status, 'subset');
   assert.equal(find('selector', ':has()').status, 'missing');
+  assert.match(find('selector', ':lang()').note, /Inherited lang attributes/);
   for (const name of [':nth-child()', ':nth-last-child()']) {
     assert.match(find('selector', name).note, /strict complex-selector list \(of S\)/);
   }

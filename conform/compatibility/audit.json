@@ -535,6 +535,15 @@
     {
       "kind": "selector",
       "names": [
+        ":lang()"
+      ],
+      "status": "subset",
+      "note": "Inherited lang attributes; strict identifier/string lists, quoted/escaped wildcards, unknown-language matching and RFC 4647 extended filtering. RFC 5646 aliases and extlang form use a pinned IANA registry. Live attribute changes and moves update descendants and dependent sibling/position selectors. No HTTP/meta language defaults or XML attribute namespaces; lang does not set direction or shaping language. Checked Chrome 158 retains older identifier/prefix behavior and differs on Level 4 syntax, intermediate subtags and canonical aliases.",
+      "evidence": "crates/sprig-style/src/selector/language.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
         ":is()",
         ":where()",
         ":not()"

@@ -58,11 +58,15 @@ impl RuleIndex {
                     .map(Feature::Class)
                     .chain(c.id.map(Feature::Id))
                     .chain(c.attrs.iter().map(|a| Feature::Attr(a.name)))
+                    .chain(c.languages.iter().map(|l| Feature::Attr(l.attribute)))
                     .chain(c.pseudos.iter().any(|p| p.is_state()).then_some(Feature::State))
                 {
                     self.sibling_features.entry(feature).or_default().include(siblings);
                 }
             }
+            // A language test also depends on every ancestor carrying that attribute,
+            // even when the test is on the selector subject or inside a position filter.
+            self.ancestor_attrs.extend(c.languages.iter().map(|l| l.attribute));
             if descendants {
                 self.ancestor_classes.extend(c.classes.iter().copied());
                 self.ancestor_ids.extend(c.id);

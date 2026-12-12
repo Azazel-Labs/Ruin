@@ -138,7 +138,7 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
 - **Selectors:** type, class, id, universal and attribute selectors, compounds, descendant, child and sibling (`+`, `~`) combinators,
   and `:hover`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, `:disabled`, `:enabled`, `:placeholder-shown`, `:first-child`,
   `:last-child`, `:only-child`, `:nth-child(2n+1)`, `:nth-last-child()`, `:nth-of-type()`, `:nth-last-of-type()`,
-  `:first-of-type`, `:last-of-type`, `:only-of-type`, `:root`; and for one of up to eight users (players at one screen), `:hover-by(n)`,
+  `:first-of-type`, `:last-of-type`, `:only-of-type`, `:root`, and inherited `:lang()` language ranges; and for one of up to eight users (players at one screen), `:hover-by(n)`,
   `:active-by(n)`, `:focus-by(n)`, `:focus-visible-by(n)` and `:focus-within-by(n)`. `:not()`, `:is()` and
   `:where()` take complex-selector lists, including nested functions and combinators; `:where()` adds no specificity.
   `:nth-child()` and `:nth-last-child()` accept `of S` complex-selector filters, for example

@@ -468,6 +468,23 @@ immutable cascade pass, so one failed alternative cannot hide a different succes
 This follows [Selectors 4 logical combinations](https://www.w3.org/TR/selectors-4/#logical-combination).
 See [the selector example](../examples/logical-selectors.html).
 
+`:lang()` tests the nearest inherited `lang` attribute. It accepts identifiers or strings, lists and quoted or
+escaped wildcard ranges, following [Selectors 4](https://www.w3.org/TR/selectors-4/#the-lang-pseudo) and
+[RFC 4647 extended filtering](https://www.rfc-editor.org/rfc/rfc4647.html#section-3.3.2). An explicit empty attribute
+stops inheritance: `:lang("")` matches unknown language, while `:lang("*")` matches tagged content, including `und`.
+A function adds one pseudo-class of specificity regardless of its list length. Language changes invalidate
+inheriting descendants and the sibling/filtered-position relationships that depend on them. Language owners and
+normalized tags are cached within each immutable cascade pass, with iterative ancestor walks.
+
+Ranges and tags use RFC 5646 canonical aliases, extension ordering and extlang form from a pinned IANA registry;
+for example `iw` and `he`, or `cmn` and `zh-cmn`, compare consistently. Private-use and extension payloads stay
+opaque. No locale negotiation, HTTP/meta default-language inference or XML attribute-namespace interpretation is
+provided; set `lang` on the page/container and on translated overrides. `lang` does not set writing direction,
+change the translator's locale, or enable locale-specific casing/shaping. See [localization](localization.md).
+Chrome 158.0.8127.108's captured queries use older identifier/prefix behavior: quoted/list/wildcard ranges,
+canonical aliases and implicit intermediate-subtag matching differ. Tests distinguish that browser subset from
+the Level 4/RFC expectations. [The language example](../examples/language-styles.html) shows inherited styling.
+
 ### Compatibility reporting
 
 The [online CSS inventory](https://azazel-labs.github.io/Sprig/conform/#compatibility) joins
@@ -1369,7 +1386,7 @@ incremental path must match a fresh frame.
 | G14 | Implemented subset | Text around block floats; inline floats and inline boxes beside floats remain incomplete. |
 | G15 | Implemented | Requested line heights, including below font metrics, with ink overflow/damage. |
 | G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Static feature queries, viewport, color-scheme/reduced-motion, pointer/hover and resolution media queries work; container queries and other media features remain gaps. |
-| G17 | Implemented subset | Nested complex-selector lists in `:not()`, `:is()` and `:where()` work with descendant, child and sibling combinators. Filtered `:nth-child()` and `:nth-last-child()` accept complex `of S` lists. `:has()` and column combinators remain unsupported. |
+| G17 | Implemented subset | Nested complex-selector lists in `:not()`, `:is()` and `:where()` work with descendant, child and sibling combinators. Filtered `:nth-child()` and `:nth-last-child()` accept complex `of S` lists. `:lang()` supports inherited extended language ranges and registry normalization. `:has()` and column combinators remain unsupported. |
 | G18 | Partial | Shadow, radius, filter and generated-content animations work. Gradient/image interpolation and backdrop-filter animation remain. Layout animation/FLIP is still a proposal. |
 | G19 | Planned | 3D transforms, perspective, preserve-3d and backface visibility, including projection-aware hit testing and clipping. No equal-cost-to-2D guarantee. |
 | G20 | Partial | Text fill, centered text strokes with independent color/discrete-width animation, and animated local directional focus routes work. Escaped route IDs work; cross-document routing remains. |

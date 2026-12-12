@@ -7,6 +7,7 @@ use sprig_dom::parse;
 mod all;
 mod escapes;
 mod important;
+mod language;
 mod layers;
 mod logical;
 mod navigation;

@@ -45,6 +45,7 @@ test('every real property and pseudo-class appears, while gaps remain visible', 
     assert(rows.some(r => r.kind === 'property' && r.name === name && r.status === 'subset' &&
       r.note.includes('working draft')), name);
   }
+  assert.match(rows.find(r => r.name === ':lang()').note, /Inherited lang attributes/);
   for (const name of [':nth-child()', ':nth-last-child()']) {
     assert.match(rows.find(r => r.name === name).note, /strict complex-selector list \(of S\)/);
   }
