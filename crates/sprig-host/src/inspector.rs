@@ -39,6 +39,10 @@ pub(crate) struct InspectorFrame {
 }
 
 impl Inspector {
+    pub(crate) fn is_animating(&self) -> bool {
+        self.doc.is_animating()
+    }
+
     pub(crate) fn keyboard_document(&self) -> Option<&Document> {
         self.keyboard.then_some(&self.doc)
     }
@@ -101,6 +105,7 @@ impl Page {
             auto_height: false,
         };
         if let Some(inspector) = &mut self.inspector {
+            inspector.doc.set_time(self.doc.time());
             inspector.record(&self.doc, *damage != Damage::None, view, self.scroll, self.scale, out);
         } else if out.visible {
             // Recycled packets release the old inspector scene after closing.

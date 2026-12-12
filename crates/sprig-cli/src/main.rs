@@ -14,7 +14,7 @@ sprig: render, check and inspect Sprig pages
 usage:
   sprig render <page.html | editor.rs | ...> [-o out.png] [--size WxH|Wxauto] [--scale N] [--time S] [--gpu] [--system-fonts]
   sprig view   <page.html | im.rs | widgets.rs | both.rs | editor.rs | gallery.rs> [--size WxH] [--system-fonts] [--on-screen-keyboard]
-               [--one-thread] [--fps] [--no-vsync]
+               [--one-thread] [--event-driven] [--fps] [--no-vsync]
   sprig check  <page.html> [--json] [--size WxH|Wxauto] [--system-fonts]
   sprig dump   <page.html> [--json] [--size WxH|Wxauto] [--system-fonts]
   sprig playground [--port N] [--no-open] [--export DIR]
@@ -40,6 +40,7 @@ spec     prints the supported HTML and CSS subset as JSON
 --on-screen-keyboard  type into text fields on Sprig's own on-screen keyboard, opened by Enter or a click
          on a field, instead of this machine's keyboard
 --one-thread  run the page and draw it on the window's thread, rather than each on a thread of its own
+--event-driven  sleep when idle; wake for input, repaint, live reload and document animations
 --fps    show frames a second and frame times in the window's title
 --no-vsync  draw frames as fast as they go rather than at the display's refresh (--vsync, the default)
 --port   the playground's port on 127.0.0.1; 0 picks a free one (default 8642)
@@ -63,6 +64,7 @@ struct Args {
     system_fonts: bool,
     on_screen_keyboard: bool,
     one_thread: bool,
+    event_driven: bool,
     fps: bool,
     vsync: bool,
 }
@@ -104,6 +106,7 @@ fn parse_args() -> Result<Args, String> {
         system_fonts: false,
         on_screen_keyboard: false,
         one_thread: false,
+        event_driven: false,
         fps: false,
         vsync: true,
     };
@@ -144,6 +147,7 @@ fn parse_args() -> Result<Args, String> {
             "--system-fonts" => args.system_fonts = true,
             "--on-screen-keyboard" => args.on_screen_keyboard = true,
             "--one-thread" => args.one_thread = true,
+            "--event-driven" => args.event_driven = true,
             "--fps" => args.fps = true,
             "--vsync" => args.vsync = true,
             "--no-vsync" => args.vsync = false,
@@ -214,6 +218,7 @@ fn run(args: Args) -> Result<ExitCode, String> {
             options.system_fonts = args.system_fonts;
             options.on_screen_keyboard = args.on_screen_keyboard;
             options.threads = !args.one_thread;
+            options.event_driven = args.event_driven;
             options.effects = samples::effects();
             options.show_fps = args.fps;
             options.vsync = args.vsync;

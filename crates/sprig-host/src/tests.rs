@@ -63,14 +63,19 @@ struct Pipeline {
 
 impl Pipeline {
     fn start() -> Pipeline {
+        Self::with_options(Options::default())
+    }
+
+    fn with_options(options: Options) -> Pipeline {
         let (inbox, page_inbox) = mpsc::channel();
         let (send, frames) = mpsc::channel();
         let thread = std::thread::spawn(move || {
             let mut page = Page::new(
                 PathBuf::from("no such directory/page.html"),
-                Options::default(),
+                options,
                 Document::from_html("page.html", PAGE),
             );
+            page.watched.clear();
             page.input(Input::Resized {
                 size: SIZE,
                 scale: SCALE,
@@ -139,6 +144,65 @@ impl Pipeline {
             Err(RecvTimeoutError::Timeout)
         )
     }
+}
+
+#[test]
+fn event_driven_pipeline_sleeps_after_present_and_wakes_for_input_and_repaint() {
+    let mut pipe = Pipeline::with_options(Options {
+        event_driven: true,
+        ..Options::default()
+    });
+    assert!(pipe.frame().0);
+    assert!(pipe.quiet(), "returning a spare must not schedule another idle frame");
+    pipe.send(Input::Cursor(Some((20.0, 20.0))));
+    assert!(!pipe.frame().0, "hover patches the retained scene");
+    let mut reference = Document::from_html("page.html", PAGE);
+    reference.set_hovered(User::FIRST, reference.element_by_id("a"));
+    check(&pipe.mirror, &mut reference);
+    assert!(pipe.quiet());
+    pipe.send(Input::Redraw);
+    assert!(pipe.unchanged(), "expose presents the retained scene without an upload");
+    assert!(pipe.quiet());
+    pipe.send(Input::Resized {
+        size: (640, 300),
+        scale: 2.0,
+        density: ScreenDensity::UNKNOWN,
+    });
+    let (full, view) = pipe.frame();
+    assert!(full, "DPI changes rebuild the device-scaled scene");
+    assert_eq!(view.0, (640, 300));
+    assert!(pipe.quiet());
+    pipe.inbox.send(ToPage::Close).unwrap();
+    pipe.thread.join().unwrap();
+}
+
+#[test]
+fn event_driven_scheduler_runs_transitions_until_they_finish() {
+    let mut page = Page::new(
+        PathBuf::from("transition.html"),
+        Options {
+            event_driven: true,
+            ..Options::default()
+        },
+        Document::from_html(
+            "transition.html",
+            "<style>div{width:40px;height:40px;background:red;transition:background-color 1s}div:hover{background:blue}</style><div id='a'></div>",
+        ),
+    );
+    page.watched.clear();
+    page.size = SIZE;
+    page.update(&mut None);
+    page.redraw = false;
+    assert!(!page.needs_frame());
+    assert!(!page.needs_poll(), "an app without watched files has no polling timer");
+    page.doc.set_hovered(User::FIRST, page.doc.element_by_id("a"));
+    page.update(&mut None);
+    assert!(page.needs_frame(), "a running transition keeps frames coming");
+    page.started -= Duration::from_secs(2);
+    page.update(&mut None);
+    assert!(!page.needs_frame(), "the final transition frame can go to sleep");
+    page.input(Input::Redraw);
+    assert!(page.needs_frame());
 }
 
 /// The page as a document of the test's own draws it after the same changes: the mirror must match.

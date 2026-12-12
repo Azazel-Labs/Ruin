@@ -154,7 +154,9 @@ impl ApplicationHandler<Closed> for Piped {
 
 /// The page's thread: takes in the window's input, watches the page's files, and records a frame delta for the
 /// render thread every frame, as fast as the render thread hands deltas back (the display's refresh, through its
-/// vsync). A frame where nothing changed records an empty delta: the render thread uploads nothing and presents.
+/// vsync). In event-driven mode, idle pages block on input instead; returning a reusable frame does not request
+/// another. File watching and deferred file drops alone use a polling deadline. The render thread sleeps on
+/// its frame channel when there is nothing to present.
 pub(crate) fn page_thread(mut page: Page, inbox: &Receiver<ToPage>, frames: &Sender<Box<Frame>>) {
     // The same two boxes travel both ways: small channel messages, without per-frame allocation.
     let mut spares: Vec<_> = (0..DELTAS).map(|_| Box::<Frame>::default()).collect();
@@ -163,13 +165,15 @@ pub(crate) fn page_thread(mut page: Page, inbox: &Receiver<ToPage>, frames: &Sen
     let mut sent: Option<f32> = None;
     let mut app = None;
     loop {
-        let first = if !spares.is_empty() {
+        let first = if !spares.is_empty() && page.needs_frame() {
             inbox.try_recv().map_err(|e| match e {
                 TryRecvError::Empty => RecvTimeoutError::Timeout,
                 TryRecvError::Disconnected => RecvTimeoutError::Disconnected,
             })
-        } else {
+        } else if page.needs_poll() {
             inbox.recv_timeout(next_poll.saturating_duration_since(Instant::now()))
+        } else {
+            inbox.recv().map_err(|_| RecvTimeoutError::Disconnected)
         };
         let mut message = match first {
             Ok(m) => Some(m),
@@ -190,7 +194,11 @@ pub(crate) fn page_thread(mut page: Page, inbox: &Receiver<ToPage>, frames: &Sen
         }
         if Instant::now() >= next_poll {
             page.poll_files();
+            page.tell_file_drag(false);
             next_poll = Instant::now() + POLL;
+        }
+        if !page.needs_frame() {
+            continue;
         }
         let Some(mut frame) = spares.pop() else { continue };
         page.redraw = false;

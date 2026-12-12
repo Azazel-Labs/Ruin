@@ -2,10 +2,13 @@
 //!
 //! [`run`] opens a page in a window. When the page or a style sheet it links to changes on disk, it's read
 //! again and the window shows the new version; if the new version has errors, they're printed and the
-//! window keeps showing the last version that had none. The window draws every frame, as a game does, and
+//! window keeps showing the last version that had none. By default the window draws every frame, as a game does, and
 //! each frame costs what changed: nothing uploads when nothing did, a scroll is one uniform write, and
 //! `:hover` and `:active` follow the mouse, a change that only repaints (a hover color) costing a restyle of
 //! the elements involved and a rewrite of their GPU instances, not a new frame.
+//! Set [`Options::event_driven`] to sleep when idle in either threading model. Input and system repaints wake
+//! it, while document animations keep it drawing. Live reload still checks watched files every 100 ms;
+//! [`run_app`] has no watched files and waits without an idle polling timer.
 //!
 //! With [`Options::threads`] (the default) the work is a pipeline of three threads, as an engine runs it: the
 //! window's thread only takes the system's events and passes them on; the page's thread runs the document
@@ -75,6 +78,10 @@ pub struct Options {
     /// Run the page on a thread of its own and draw on another, leaving the window's thread only its events
     /// (the default); without it all three run on the window's thread, one after another.
     pub threads: bool,
+    /// Sleep between input/repaint events when the document has no animation or timed interaction.
+    /// False by default for game-style, continuously called apps. In this mode an app callback runs on
+    /// wakeups only; applications with their own continuously changing state should leave this off.
+    pub event_driven: bool,
     /// The clipboard copy and paste go through. `None` (the default) is the system's, with the
     /// `system-clipboard` feature (on by default), or one the window keeps for itself where there's no system
     /// clipboard or without the feature.
@@ -122,6 +129,7 @@ impl Default for Options {
             system_fonts: false,
             on_screen_keyboard: false,
             threads: true,
+            event_driven: false,
             clipboard: None,
             effects: Effects::new(),
             atlas_budget: ATLAS_BUDGET,
@@ -195,6 +203,7 @@ fn run_page(page: Page) -> Result<(), String> {
             app: None,
             gfx: None,
             list: ScaledList::new(),
+            next_poll: Instant::now(),
             error: None,
             #[cfg(feature = "inspector")]
             inspector_frame: inspector::InspectorFrame::default(),
@@ -292,6 +301,18 @@ struct Page {
 }
 
 impl Page {
+    /// Both host threading models use the same decision, including the optional inspector's clock.
+    fn needs_frame(&self) -> bool {
+        let active = !self.options.event_driven || self.redraw || self.doc.is_animating();
+        #[cfg(feature = "inspector")]
+        let active = active || self.inspector.as_ref().is_some_and(|i| i.is_animating());
+        active
+    }
+
+    fn needs_poll(&self) -> bool {
+        !self.watched.is_empty() || !self.files.dropped.is_empty()
+    }
+
     fn new(path: PathBuf, options: Options, mut doc: Document) -> Page {
         let clipboard = options
             .clipboard
@@ -418,7 +439,7 @@ impl Page {
     /// Brings the frame up to date for the window's size and the clock, and says what changed.
     fn update(&mut self, app: &mut Option<FrameFn>) -> Damage {
         self.tell_file_drag(false);
-        // Changes made through the document (hover, active) are found by its update, so it runs every frame;
+        // Changes made through the document (hover, active) are found by its update on each scheduled frame;
         // with nothing changed it returns at once.
         let now = self.now();
         self.doc.set_time(now);
@@ -474,6 +495,8 @@ impl Page {
     }
 
     fn input(&mut self, input: Input) {
+        // Even an event the document ignores may be handled by the application's next callback.
+        self.redraw = true;
         // Input can arrive after an idle window has stopped drawing. Timed interactions use
         // the event's current clock, not the last rendered frame's time.
         self.doc.set_time(self.now());
@@ -803,6 +826,7 @@ struct App {
     gfx: Option<Gfx>,
     /// The display list on the GPU, in device pixels, and the scale it was made at.
     list: ScaledList,
+    next_poll: Instant,
     error: Option<String>,
     #[cfg(feature = "inspector")]
     inspector_frame: inspector::InspectorFrame,
@@ -842,17 +866,24 @@ impl App {
         page.doc.give_back_damage(damage);
     }
 
-    /// Draws a frame and asks for the next: the page is drawn every frame, as a game draws, paced by the
-    /// surface's vsync. A frame where nothing changed uploads nothing.
+    /// Draws once, continuing at vsync only while the selected mode needs more frames.
     fn draw(&mut self) {
+        self.page.redraw = false;
         self.prepare();
         let Some(g) = &mut self.gfx else { return };
-        g.present(self.page.view());
-        g.window.request_redraw();
+        let retry = !g.present(self.page.view());
+        if retry || self.page.needs_frame() {
+            g.window.request_redraw();
+        }
     }
 
     /// Acts on what the page asked for.
     fn settle(&mut self, event_loop: &ActiveEventLoop) {
+        event_loop.set_control_flow(if self.page.needs_poll() {
+            ControlFlow::WaitUntil(self.next_poll)
+        } else {
+            ControlFlow::Wait
+        });
         if self.page.exit {
             event_loop.exit();
         }
@@ -868,8 +899,9 @@ impl ApplicationHandler for App {
     fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {
         if matches!(cause, StartCause::ResumeTimeReached { .. } | StartCause::Init) {
             self.page.poll_files();
+            self.page.tell_file_drag(false);
+            self.next_poll = Instant::now() + POLL;
             self.settle(event_loop);
-            event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now() + POLL));
         }
     }
 
