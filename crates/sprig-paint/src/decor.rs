@@ -236,8 +236,16 @@ pub(crate) fn gradient(g: &Gradient, rect: Rect, current: Color, ctx: &LengthCtx
     match &g.kind {
         GradientKind::Linear { angle } => {
             let a = angle.to_radians();
-            let (dx, dy) = (a.sin(), -a.cos());
-            let len = (rect.w * a.sin()).abs() + (rect.h * a.cos()).abs();
+            // Cardinal gradients are exactly horizontal or vertical. A trig approximation's tiny
+            // cross-axis component can put different rows on opposite sides of the same hard stop.
+            let (dx, dy) = match angle.rem_euclid(360.0) {
+                0.0 => (0.0, -1.0),
+                90.0 => (1.0, 0.0),
+                180.0 => (0.0, 1.0),
+                270.0 => (-1.0, 0.0),
+                _ => (a.sin(), -a.cos()),
+            };
+            let len = (rect.w * dx).abs() + (rect.h * dy).abs();
             let half = len / 2.0;
             let stops = stops(g, len, current, ctx);
             if too_fine(&stops, len) {

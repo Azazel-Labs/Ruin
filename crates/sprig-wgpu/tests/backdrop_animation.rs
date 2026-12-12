@@ -46,6 +46,31 @@ fn static_backdrop_control_matches_cpu() {
 }
 
 #[test]
+fn hard_stop_backdrop_matches_cpu() {
+    let Some(mut gpu) = gpu() else {
+        assert!(std::env::var_os("SPRIG_REQUIRE_GPU").is_none(), "GPU required");
+        return;
+    };
+    let mut doc = Document::from_html(
+        "hard-stop.html",
+        include_str!("../../../docs/fixtures/backdrop-hard-stop.html"),
+    );
+    for scale in [1.0, 1.5, 2.0] {
+        compare(
+            "backdrop-hard-stop",
+            &mut doc,
+            &mut gpu,
+            Viewport {
+                width: 180.0,
+                height: 150.0,
+                auto_height: false,
+            },
+            scale,
+        );
+    }
+}
+
+#[test]
 fn backdrop_tracks_match_cpu_and_fresh_gpu_through_clock_ticks_and_retargeting() {
     let Some(mut gpu) = gpu() else {
         assert!(std::env::var_os("SPRIG_REQUIRE_GPU").is_none(), "GPU required");

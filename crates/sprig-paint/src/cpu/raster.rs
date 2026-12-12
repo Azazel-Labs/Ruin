@@ -646,6 +646,7 @@ impl Raster {
         let cut = tile.and_then(|t| t.cut(r)).map(|c| RRect::new(c, [0.0; 4]));
         let spaced = tile.filter(Tile::has_gaps);
         let footprint = [xf.inv[0].abs() + xf.inv[2].abs(), xf.inv[1].abs() + xf.inv[3].abs()];
+        let gradient_width = gradient::footprint(paint, &xf);
         for y in reg.y0..reg.y1 {
             for x in reg.x0..reg.x1 {
                 let mut cov = joined_coverage(shape, joins, &xf, x, y);
@@ -661,7 +662,7 @@ impl Raster {
                 let color = solid.unwrap_or_else(|| {
                     let p = local(&xf, x, y);
                     spaced.map_or_else(
-                        || paint_at(paint, p[0], p[1]),
+                        || paint_at(paint, p[0], p[1], gradient_width),
                         |t| spaced_paint(paint, &t, r, p, footprint),
                     )
                 });

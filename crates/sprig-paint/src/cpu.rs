@@ -7,6 +7,7 @@
 mod coverage;
 mod filter;
 mod glyph_stroke;
+mod gradient;
 mod masks;
 mod raster;
 mod viewport;

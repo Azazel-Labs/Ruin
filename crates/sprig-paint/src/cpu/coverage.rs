@@ -339,13 +339,13 @@ pub(crate) fn rounded_box_shadow(lower: [f32; 2], upper: [f32; 2], point: [f32; 
 
 /// The color of a gradient paint at (x, y), premultiplied, as if its tile went on (where it ends is
 /// [`Tile::cut`]'s).
-pub(crate) fn paint_at(paint: &Paint, x: f32, y: f32) -> [f32; 4] {
+pub(crate) fn paint_at(paint: &Paint, x: f32, y: f32, width: f32) -> [f32; 4] {
     let tile = match paint {
         Paint::Solid(_) => None,
         Paint::Linear { tile, .. } | Paint::Radial { tile, .. } | Paint::Conic { tile, .. } => *tile,
     };
     let [x, y] = tile.map_or([x, y], |t| t.place([x, y]));
-    paint_point(paint, x, y)
+    paint_point(paint, x, y, width)
 }
 
 pub(crate) fn spaced_paint(
@@ -361,7 +361,7 @@ pub(crate) fn spaced_paint(
         for (y, wy) in axes[1] {
             let w = wx * wy;
             if w > 0.0 {
-                let c = paint_point(paint, x, y);
+                let c = paint_point(paint, x, y, 0.0);
                 for k in 0..4 {
                     color[k] += c[k] * w;
                 }
@@ -371,7 +371,7 @@ pub(crate) fn spaced_paint(
     color
 }
 
-fn paint_point(paint: &Paint, x: f32, y: f32) -> [f32; 4] {
+fn paint_point(paint: &Paint, x: f32, y: f32, width: f32) -> [f32; 4] {
     match paint {
         Paint::Solid(c) => premul(*c),
         Paint::Linear {
@@ -388,7 +388,11 @@ fn paint_point(paint: &Paint, x: f32, y: f32) -> [f32; 4] {
             } else {
                 0.0
             };
-            sample(stops, if *repeat { wrap(stops, t) } else { t })
+            if *repeat && width > 0.0 {
+                gradient::repeated(stops, t, width)
+            } else {
+                sample(stops, if *repeat { wrap(stops, t) } else { t })
+            }
         }
         Paint::Radial {
             center,

@@ -949,12 +949,13 @@ fn tile_samples(origin: f32, size: f32, gap: f32, lo: f32, hi: f32, p: f32, foot
     return TileSamples(points, weights / sum);
 }
 
-fn gradient_color(v: Varyings, kind: u32, q: vec2<f32>) -> vec4<f32> {
+fn gradient_color(v: Varyings, kind: u32, q: vec2<f32>, width: f32) -> vec4<f32> {
     var t = 0.0;
     if kind == LINEAR {
         let d = v.aux0.zw - v.aux0.xy;
         let len2 = dot(d, d);
         t = select(0.0, dot(q - v.aux0.xy, d) / len2, len2 > 0.0);
+        if width > 0.0 { return repeated_filtered(v.tail.y, v.tail.w, t, width); }
     } else if kind == RADIAL {
         t = length((q - v.aux0.xy) / v.aux0.zw);
     } else {
@@ -968,7 +969,17 @@ fn gradient_color(v: Varyings, kind: u32, q: vec2<f32>) -> vec4<f32> {
 
 fn gradient_filtered(v: Varyings, kind: u32, param: f32, x: u32, lc: vec2<f32>) -> vec4<f32> {
     let q = tiled(v.aux1, param, v.tile_gap, lc);
-    if v.tile_gap.x <= 0.0 && v.tile_gap.y <= 0.0 { return gradient_color(v, kind, q); }
+    if v.tile_gap.x <= 0.0 && v.tile_gap.y <= 0.0 {
+        var width = 0.0;
+        if kind == LINEAR && (v.aux1.x & REPEATING) != 0u {
+            let d = v.aux0.zw - v.aux0.xy;
+            let len2 = dot(d, d);
+            var axes = vec4(1.0, 0.0, 0.0, 1.0);
+            if x != 0u { axes = xform(x).im; }
+            if len2 > 0.0 { width = (abs(dot(d, axes.xy)) + abs(dot(d, axes.zw))) / len2; }
+        }
+        return gradient_color(v, kind, q, width);
+    }
     var footprint = vec2(1.0);
     if x != 0u { let f = xform(x); footprint = abs(f.im.xy) + abs(f.im.zw); }
     let origin = bitcast<vec2<f32>>(v.aux1.yz);
@@ -979,7 +990,7 @@ fn gradient_filtered(v: Varyings, kind: u32, param: f32, x: u32, lc: vec2<f32>) 
     for (var i = 0u; i < 3u; i++) {
         for (var j = 0u; j < 3u; j++) {
             let weight = sx.weights[i] * sy.weights[j];
-            if weight > 0.0 { color += gradient_color(v, kind, vec2(sx.points[i], sy.points[j])) * weight; }
+            if weight > 0.0 { color += gradient_color(v, kind, vec2(sx.points[i], sy.points[j]), 0.0) * weight; }
         }
     }
     return color;
@@ -1012,6 +1023,42 @@ fn wrap(start: u32, count: u32, t: f32) -> f32 {
     }
     let d = t - first;
     return first + d - span * floor(d / span);
+}
+
+// Projected box integration, shared with cpu/gradient.rs. Work depends on stops, never repeat count.
+fn gradient_segment(a: Stop, b: Stop, lo: f32, hi: f32) -> vec4<f32> {
+    let left = max(lo, a.offset);
+    let right = min(hi, b.offset);
+    if right <= left || b.offset <= a.offset { return vec4(0.0); }
+    let mid = ((left - a.offset) + (right - a.offset)) * 0.5 / (b.offset - a.offset);
+    return mix(premul(a.color), premul(b.color), mid) * (right - left);
+}
+
+fn repeated_filtered(start: u32, count: u32, t: f32, width: f32) -> vec4<f32> {
+    if count == 0u { return vec4(0.0); }
+    let first = sprig_stop(start).offset;
+    let last = sprig_stop(start + count - 1u).offset;
+    let span = last - first;
+    if span <= 0.0 || width <= 0.0 { return sample(start, count, t); }
+    let full = floor(width / span);
+    let rest = max(width - full * span, 0.0);
+    let phase = (t - width * 0.5 - first) / span;
+    let lo = first + (phase - floor(phase)) * span;
+    let hi = lo + rest;
+    let end = first + max(hi - last, 0.0);
+    var color = vec4(0.0);
+    for (var i = 1u; i < count; i++) {
+        let a = sprig_stop(start + i - 1u);
+        let b = sprig_stop(start + i);
+        if full == 0.0 && lo >= a.offset && hi <= b.offset && b.offset > a.offset {
+            let mid = ((lo - a.offset) + rest * 0.5) / (b.offset - a.offset);
+            return mix(premul(a.color), premul(b.color), mid);
+        }
+        color += gradient_segment(a, b, lo, min(hi, last)) + gradient_segment(a, b, first, end);
+        if full > 0.0 { color += full * gradient_segment(a, b, first, last); }
+        if full == 0.0 && end == first && b.offset >= hi { break; }
+    }
+    return clamp(color / width, vec4(0.0), vec4(1.0));
 }
 
 // Interpolates between stops in premultiplied sRGB.

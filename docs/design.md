@@ -1793,11 +1793,16 @@ differences, not a claim of complete browser compatibility. The
   four-value edge offsets; backgrounds also accept three-value offsets. Object positions, radial/conic centers
   and circle/ellipse centers share the standard parser. Relative offsets normalize to ordinary length math
   and resolve against each consumer's positioning area. Logical position keywords remain unsupported. An untiled gradient can extend
-  into borders instead of repeating there. Very fine repeating gradients can use their average color; conic seams
-  and hard stops remain sharp. Exact hard-stop boundaries can disagree between CPU and GPU at fractional
-  scales. The [static backdrop reproduction](fixtures/backdrop-hard-stop.html) differs
-  along one pixel column at 1.5x in local GPU validation (128 of 60,750 pixels exceed three channel values);
-  disabling animation reproduces it. This remains separate from filter interpolation and is not fixed here.
+  into borders instead of repeating there. Very fine repeating gradients can use their average color.
+  Repeating linear gradients without spaced tiles integrate a projected one-pixel box in premultiplied color;
+  cardinal directions are exact, and rotated/skewed footprints use the inverse transform. The projected box
+  approximates the full two-dimensional pixel footprint on diagonals. Whole repeats plus at most two partial
+  intervals bound work by stop count; pixels contained in one ramp use its midpoint color. This adds no
+  records, allocations or passes, and other paint kinds retain their existing evaluator. Radial/conic gradients,
+  non-repeating hard stops and the separate spaced-tile sampler retain point-sampled color boundaries.
+  The [static backdrop reproduction](fixtures/backdrop-hard-stop.html) now passes CPU/GPU comparison at
+  1x, 1.5x and 2x; it previously differed along one column at 1.5x. This fixes sampling before backdrop blur,
+  independently of filter interpolation. Rendering cost still needs cloud measurements.
 - **Borders and seams:** bevel shades and dotted-border placement differ from browser choices. An opaque child's
   border seam underlay and nine-slice shared-edge handling exist, but arbitrary adjacent shapes can still reveal
   their independently antialiased edges. Outline `auto` is solid currentColor; `invert` is unsupported.
