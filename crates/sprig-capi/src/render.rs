@@ -2,10 +2,12 @@
 //! the contract).
 //!
 //! Arrays a core returns (writes, atlas writes, targets, a pass' items) stay valid until the next call that changes
-//! it ([`sprig_core_update`], [`sprig_core_clear_writes`], [`sprig_core_set_view`], [`sprig_core_set_time`],
+//! it ([`sprig_core_update`], [`sprig_core_apply_frame`](crate::frames::sprig_core_apply_frame), [`sprig_core_clear_writes`], [`sprig_core_set_view`], [`sprig_core_set_time`],
 //! [`sprig_core_forget_glyphs`] and the budgets' setters) or the next call of the same function, and the bytes
 //! they point to as long. The ordinary and batched pass-item getters share scratch storage;
 //! calling either invalidates the array returned by either getter.
+
+mod frames;
 
 use sprig::render::{PassItem, RenderCore};
 use sprig::{Damage, ListChange, ScaledList};
@@ -23,6 +25,7 @@ use crate::records::{
 /// free it with [`sprig_core_free`].
 pub struct SprigCore {
     core: RenderCore,
+    frame: Option<crate::frames::MirrorState>,
     /// The display list drawn, in device pixels, and the scale it was made at.
     list: ScaledList,
     scale: f32,
@@ -226,6 +229,7 @@ pub extern "C" fn sprig_core_new(max_texture: u32) -> *mut SprigCore {
     guard(std::ptr::null_mut(), || {
         let core = SprigCore {
             core: RenderCore::new(max_texture.max(crate::records::SPRIG_ATLAS_PAGE)),
+            frame: None,
             list: ScaledList::new(),
             scale: 1.0,
             doc: 0,
@@ -277,6 +281,7 @@ pub unsafe extern "C" fn sprig_core_update(core: *mut SprigCore, doc: *mut Sprig
                     "the document has no frame yet: call sprig_document_update first",
                 ));
             }
+            c.frame = None;
             c.target = d.size;
             if c.view.is_none() && c.core.view() != Some((d.size, (0.0, 0.0))) {
                 c.core.set_view(d.size, (0.0, 0.0));

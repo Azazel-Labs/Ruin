@@ -94,6 +94,8 @@ pub mod effects;
 
 pub mod render;
 
+pub mod frames;
+
 pub mod shaders;
 
 /// The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader

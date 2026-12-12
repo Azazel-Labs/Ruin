@@ -3196,7 +3196,7 @@ bool sprig_document_unregister_effect(SprigDocument *doc, const char *name, size
 // the contract).
 //
 // Arrays a core returns (writes, atlas writes, targets, a pass' items) stay valid until the next call that changes
-// it (`sprig_core_update`, `sprig_core_clear_writes`, `sprig_core_set_view`, `sprig_core_set_time`,
+// it (`sprig_core_update`, `sprig_core_apply_frame`, `sprig_core_clear_writes`, `sprig_core_set_view`, `sprig_core_set_time`,
 // `sprig_core_forget_glyphs` and the budgets' setters) or the next call of the same function, and the bytes
 // they point to as long. The ordinary and batched pass-item getters share scratch storage;
 // calling either invalidates the array returned by either getter.
@@ -3582,6 +3582,77 @@ SprigStatus sprig_core_forget_glyphs(SprigCore *core);
 // Safety:
 // `core` is null or a live core.
 uint64_t sprig_core_uploaded(SprigCore *core);
+
+// frames --------------------------------------------------------------------------------------------------------------
+//
+// Owned frame handoff: record on the document owner, apply on the render owner. Recycle frame handles after
+// consumption to reuse their storage. Frames own their commands, image data and fonts; they never borrow the
+// document. Host texture IDs and canvas node IDs still need host-owned resources kept alive through GPU use.
+// A recorder produces an ordered stream; apply every incremental packet, or request a full snapshot to resync.
+
+// A reusable, owned frame packet. After recording, it may cross threads or be read by several renderers.
+// Recording/freeing requires exclusive access; never overwrite/free it while a consumer is reading it.
+// Applying a frame does not consume it. Free it or return it to the producer after all consumers finish.
+typedef struct SprigFrame SprigFrame;
+
+// Producer state for one ordered frame stream, independent of the document and other recorders. Only one
+// thread may use it at a time; transfer exclusive ownership freely. It holds no document reference.
+typedef struct SprigFrameRecorder SprigFrameRecorder;
+
+// The packet's identity, target and change type. Zero sequence means an empty, unrecorded handle.
+typedef struct SprigFrameInfo {
+    uint64_t stream;
+    uint64_t sequence;
+    uint64_t document;
+    uint64_t update;
+    uint32_t width;
+    uint32_t height;
+    float scale;
+    // FULL starts/resynchronizes a stream; NONE advances its clock; PAINT/SPLICE update its retained list.
+    SprigDamage damage;
+} SprigFrameInfo;
+
+// Make an empty reusable frame packet. Null on failure.
+SprigFrame *sprig_frame_new(void);
+
+// Free a frame, including its retained commands and resources. Null does nothing.
+// Safety:
+// frame is null or live and exclusive, and is not used after this call.
+void sprig_frame_free(SprigFrame *frame);
+
+// Make a recorder. Its first packet is full; later packets are incremental when possible. Null on failure.
+SprigFrameRecorder *sprig_frame_recorder_new(void);
+
+// Free a recorder; already recorded frames stay valid. Null does nothing.
+// Safety:
+// recorder is null or live and exclusive, and is not used after this call.
+void sprig_frame_recorder_free(SprigFrameRecorder *recorder);
+
+// Copy packet metadata to out. An unrecorded/poisoned frame reports SPRIG_ERROR_STATE.
+// Safety:
+// frame is null or live and not mutated/freed during this call; out is null or writable and non-overlapping.
+SprigStatus sprig_frame_info(const SprigFrame *frame, SprigFrameInfo *out);
+
+// Record the last completed document update into frame, reusing its storage. It owns everything needed by
+// the render core and remains valid after later updates or after freeing doc/recorder. No update is run here.
+// full requests an independent snapshot, suitable after dropped packets or for a new renderer. The first
+// capture, a different document, skipped document updates, or a changed scale also records a full snapshot.
+// Capturing the same update again records a clock-only packet. Each capture advances the stream sequence.
+// Multiple recorders may independently capture a document. A frame is reusable with any recorder.
+// Safety:
+// All handles are null or live and exclusively borrowed for this call; no consumer may still read frame.
+SprigStatus sprig_document_record_frame(SprigDocument *doc, SprigFrameRecorder *recorder, SprigFrame *frame, bool full);
+
+// Apply an owned frame on the render owner, without accessing its document. Core writes and passes have
+// their usual borrowed lifetimes; finish copying them before another core mutation. This call invalidates
+// borrowed core arrays. After success, frame may be freed or recycled while the core retains its own data.
+// Incremental packets must follow the last applied stream sequence exactly. Duplicates, older packets and
+// gaps report SPRIG_ERROR_STATE without changing the core. A newer full snapshot can skip missing packets;
+// a full snapshot can also switch streams. After sprig_core_update, a full snapshot is required to resume.
+// Resource-budget resets rebuild from the retained mirror even for a clock-only packet.
+// Safety:
+// core is null or live and exclusive; frame is null or live and not mutated/freed during this call.
+SprigStatus sprig_core_apply_frame(SprigCore *core, const SprigFrame *frame);
 
 // shaders -------------------------------------------------------------------------------------------------------------
 //

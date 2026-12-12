@@ -355,6 +355,8 @@ run a batch and return when it's done) and gives it to the document with `doc.se
 `Pool::serial()` keeps an update on its thread. `default-features = false` leaves rayon out.
 C hosts select the same scheduling choices with `sprig_jobs_new`, `sprig_jobs_serial` and
 `sprig_document_set_jobs`; see [the worker-pool guide](docs/jobs.md) and [the C example](examples/c/jobs.c).
+For a separate render thread, C hosts record owned `SprigFrame` packets and apply them to a render-owned core;
+[the frame-handoff guide](docs/frames.md) covers ordered deltas, reusable packets and full-snapshot recovery.
 
 The other default, `system-clipboard`, has the window (`window`) copy and paste through the system's clipboard with
 arboard. Without it the window keeps a clipboard of its own, and either way `window::Options::clipboard` takes yours:

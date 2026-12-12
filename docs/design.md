@@ -177,15 +177,24 @@ receive simultaneous batches from different documents, and its final release can
 Worker panics and batch protocol errors are reported only after the callback returns and poison the invoking
 document. See [the worker-pool guide](jobs.md) and [the executable C example](../examples/c/jobs.c).
 Calling the C API from one application thread keeps internal work there only when a serial pool is selected.
-The C API still has no `FrameDelta`/`Mirror` handles.
+The C API exposes owned `SprigFrame` packets and per-stream `SprigFrameRecorder` handles.
+`sprig_document_record_frame` captures the last completed update; `sprig_core_apply_frame` maintains a
+render-owned mirror and prepares/patches the core without accessing the document. Captures own commands,
+fonts, image pixels and effect references. A consumer can free or recycle a packet after applying it; the
+core keeps its own state. Each recorder has independent font and sequence tracking. Incremental packets
+must arrive in order; a gap, duplicate or stale packet is rejected before changing the core. A newer full
+snapshot recovers from dropped packets or starts another renderer. First capture, skipped document updates,
+scale changes and a different document automatically produce full snapshots. See [frame handoff](frames.md)
+and [the native-thread C example](../examples/c/frames.c).
 
-`sprig_core_update(core, doc)` needs exclusive access to **both** handles during the call. A C host can keep
-document and core work on one owner, or synchronize access across threads. For independent render consumption,
-the host must copy the core's writes (including pointed-to bytes), pass data and other needed metadata into its
-own owned render packet, or transfer exclusive access to the core until consumption finishes. Arrays and data
-pointers returned by the core are borrowed and are invalidated as documented by later core calls. Merely
-queueing those pointers while another thread updates the core is not a frame handoff. The Rust delta diagrams
-do not imply that an equivalent C snapshot API already exists.
+`sprig_core_update(core, doc)` remains the direct path and needs exclusive access to **both** handles during
+the call. Use owned packets for independent document and render work, keeping the core on its render owner.
+The frame queue and its backpressure belong to the host. Recycle packets only after every consumer finishes;
+apply every incremental packet or request a full snapshot after dropping any. Core arrays and data pointers
+remain borrowed and are invalidated by later core calls: a packet owns input to the core, not GPU uploads.
+Copy upload bytes before mutating the core. Native texture keys and canvas node IDs still refer to host-owned
+resources, whose lifetime must extend through actual GPU consumption. Effect callbacks may run on the render
+thread under their existing thread-safe contract.
 
 The implementation and existing checks are in [the window pipeline](../crates/sprig-host/src/pipeline.rs),
 [the cross-thread document test](../crates/sprig-document/tests/threads.rs),
@@ -1138,7 +1147,7 @@ do not re-enter document/core functions from that callback. Free the context bef
 
 The C surface also exposes events, control state, fonts, IME, focus domains, custom effects and typed inputs,
 host textures, render records/passes and the optional inspector. It is not full parity with every Rust API or
-widget. In particular, C frame snapshots/deltas and custom job-pool control are still missing; see
+widget. Owned frame snapshots/deltas and shared custom/serial job pools are supported; see
 [C API threading](#c-api-threading). The control table below describes Rust front ends, not a promise that each
 entry has a C wrapper.
 
@@ -1312,7 +1321,7 @@ incremental path must match a fresh frame.
 | G18 | Partial | Shadow, radius, filter and generated-content animations work. Gradient/image interpolation and backdrop-filter animation remain. Layout animation/FLIP is still a proposal. |
 | G19 | Planned | 3D transforms, perspective, preserve-3d and backface visibility, including projection-aware hit testing and clipping. No equal-cost-to-2D guarantee. |
 | G20 | Partial | Text fill, centered text strokes with independent color/discrete-width animation, and animated local directional focus routes work. Escaped route IDs work; cross-document routing remains. |
-| G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina; Unreal draws registered effects and native RDG canvases. A reference D3D12 backend, Godot/Unreal texture hooks, C frame snapshots remain; shared host job pools and serial execution are exposed through C. |
+| G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina; Unreal draws registered effects and native RDG canvases. A reference D3D12 backend and Godot/Unreal texture hooks remain. Owned C frame handoffs, shared host job pools and serial execution are implemented. |
 
 Near-term work is to finish the partial standards/engine paths and the typed-core work above, while fixing
 existing correctness gaps. The inspector is implemented in the Rust host, C API, Godot, Unreal and Lumina samples;
@@ -1465,7 +1474,7 @@ differences, not a claim of complete browser compatibility. The
   host/script objects. The host re-registers effects and restores any extra application state.
 - **Threading** is exclusive document ownership with optional worker jobs and separate render consumption.
   The page owner can also be the game thread; it performs substantial document work when needed. C callers
-  still need their own copied render packets or synchronized core ownership for independent rendering.
+  can record owned, sequenced frame packets for a render-owned core, or synchronize direct core/document access.
 - **Inspector** is removable and implemented for the window host, C API, Godot, Unreal and Lumina samples. It shows
   selected tree/style/box information, not full cascade provenance, exact transformed picking outlines or GPU captures.
 - **Unreal rendering** draws registered effects through the shared effect shader, including typed inputs and

@@ -351,3 +351,35 @@ fn callback_errors_do_not_cross_c_and_rejected_registration_keeps_host_ownership
         assert_eq!(audit.releases.load(Ordering::Relaxed), 1);
     }
 }
+
+#[test]
+fn owned_frames_retain_effect_callbacks_until_render_consumption_finishes() {
+    use sprig_capi::frames::*;
+    let audit = Arc::new(Audit::default());
+    // SAFETY: handles are exclusively owned, and registered callback state uses shared atomics.
+    unsafe {
+        let doc = sprig_document_from_html(PAGE.as_ptr(), SPRIG_NUL);
+        assert_eq!(register(doc, audit.clone(), false), SPRIG_OK);
+        sprig_document_update(doc, 200, 120, 1.0);
+        let recorder = sprig_frame_recorder_new();
+        let frame = sprig_frame_new();
+        assert_eq!(sprig_document_record_frame(doc, recorder, frame, false), SPRIG_OK);
+        sprig_document_free(doc);
+        sprig_frame_recorder_free(recorder);
+        assert_eq!(audit.releases.load(Ordering::Relaxed), 0);
+        let packet = Box::from_raw(frame);
+        let paints = audit.paints.load(Ordering::Relaxed);
+        std::thread::spawn(move || {
+            let core = sprig_core_new(1024);
+            assert_eq!(sprig_core_apply_frame(core, &*packet), SPRIG_OK);
+            drop(packet);
+            assert!(sprig_core_pass_count(core) > 0);
+            sprig_core_free(core);
+        })
+        .join()
+        .unwrap();
+        assert!(audit.paints.load(Ordering::Relaxed) > paints);
+        assert_eq!(audit.bad_inputs.load(Ordering::Relaxed), 0);
+        assert_eq!(audit.releases.load(Ordering::Relaxed), 1);
+    }
+}
