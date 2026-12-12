@@ -2,6 +2,8 @@
 mod cascader;
 mod siblings;
 pub use siblings::SiblingRestyle;
+#[cfg(feature = "inspect")]
+pub mod inspect;
 mod resolve;
 mod rollback;
 

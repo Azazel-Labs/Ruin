@@ -7,6 +7,10 @@ license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
 
+[features]
+# On-demand development cascade provenance; no retained per-element history.
+inspect = []
+
 [dependencies]
 sprig-hash.workspace = true
 sprig-dom.workspace = true

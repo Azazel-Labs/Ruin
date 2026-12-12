@@ -10,6 +10,7 @@ repository.workspace = true
 [features]
 # Bounded development-only event observers; the reflector enables this.
 event-trace = []
+inspect = ["sprig-style/inspect"]
 
 [dependencies]
 sprig-dom.workspace = true

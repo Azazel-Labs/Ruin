@@ -12,6 +12,8 @@ pub(crate) struct Scope {
 
 #[derive(Clone, Debug)]
 pub(crate) struct ScopedDecl {
+    #[cfg(feature = "inspect")]
+    pub trace: Option<usize>,
     pub decl: Decl,
     pub scope: Scope,
     pub important: bool,

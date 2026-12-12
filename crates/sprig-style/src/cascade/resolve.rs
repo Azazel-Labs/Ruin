@@ -35,13 +35,23 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
             matched()
                 .filter(|(_, d, _, _)| matches!(d.decl, Decl::Custom(..) | Decl::CustomWide(..)))
                 .map(|(_, d, _, scope)| ScopedDecl {
+                    #[cfg(feature = "inspect")]
+                    trace: work.trace.as_mut().map(|t| t.record(d, &d.decl, scope)),
                     decl: d.decl.clone(),
                     scope,
                     important: d.important,
                 }),
         );
         prioritize(declarations);
+        #[cfg(feature = "inspect")]
+        if let Some(trace) = work.trace.as_mut() {
+            trace.ordered(declarations);
+        }
         rollback(declarations);
+        #[cfg(feature = "inspect")]
+        if let Some(trace) = work.trace.as_mut() {
+            trace.selected(declarations);
+        }
         for d in declarations.iter() {
             match &d.decl {
                 Decl::Custom(name, value) => {
@@ -87,6 +97,8 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
                 );
                 if kept && let Some(r) = work.vars.get(&key) {
                     resolved.extend(r.decls.iter().cloned().map(|decl| ScopedDecl {
+                        #[cfg(feature = "inspect")]
+                        trace: work.trace.as_mut().map(|t| t.record(d, &decl, scope)),
                         decl,
                         scope,
                         important: d.important,
@@ -95,6 +107,8 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
                 }
                 let decls = resolve_var(name, value, style, src, d, ctx);
                 resolved.extend(decls.iter().cloned().map(|decl| ScopedDecl {
+                    #[cfg(feature = "inspect")]
+                    trace: work.trace.as_mut().map(|t| t.record(d, &decl, scope)),
                     decl,
                     scope,
                     important: d.important,
@@ -112,6 +126,8 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
             }
             Decl::Custom(..) | Decl::CustomWide(..) => {}
             other => resolved.push(ScopedDecl {
+                #[cfg(feature = "inspect")]
+                trace: work.trace.as_mut().map(|t| t.record(d, other, scope)),
                 decl: other.clone(),
                 scope,
                 important: d.important,
@@ -119,6 +135,10 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
         }
     }
     prioritize(resolved);
+    #[cfg(feature = "inspect")]
+    if let Some(trace) = work.trace.as_mut() {
+        trace.ordered(resolved);
+    }
     // Important declarations outrank animations even when an important revert exposes a normal
     // lower-origin value. Transitions still outrank importance and do not consult this mask.
     style.important = crate::animation::Important::default();
@@ -142,6 +162,10 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
     };
     rollback(&mut animation_origin);
     rollback(resolved);
+    #[cfg(feature = "inspect")]
+    if let Some(trace) = work.trace.as_mut() {
+        trace.selected(resolved);
+    }
     // Font size next: other lengths' em and line-height depend on the winning value.
     if resolved
         .iter()

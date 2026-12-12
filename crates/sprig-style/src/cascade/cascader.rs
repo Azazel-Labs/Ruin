@@ -20,6 +20,8 @@ pub(crate) struct Cascader<'a> {
     /// `matched`, the rules an element matches as (sheet, rule), in cascade order.
     pub(crate) scratch: Scratch,
     animation_reverts: bool,
+    #[cfg(feature = "inspect")]
+    pub(super) trace: Option<inspect::Trace>,
 }
 
 impl<'a> Cascader<'a> {
@@ -53,6 +55,8 @@ impl<'a> Cascader<'a> {
             .flat_map(|f| f.declarations.iter())
             .any(|d| matches!(d.decl, Decl::Wide(_, props::CssWide::Revert) | Decl::Pending { .. }));
         Cascader {
+            #[cfg(feature = "inspect")]
+            trace: None,
             animation_reverts,
             tree,
             sheets,
@@ -310,12 +314,24 @@ impl<'a> Cascader<'a> {
             // later duplicate wins, which is the same declarations either way.
             // A rule for a pseudo-element joins the set with its kind in the rule's top bits.
             let rule = e.rule | (sel.element as u32) << KIND_SHIFT;
-            if last_rule == Some((e.sheet, rule)) {
+            let duplicate = last_rule == Some((e.sheet, rule));
+            if duplicate {
+                #[cfg(feature = "inspect")]
+                if self.trace.is_none() {
+                    continue;
+                }
+                #[cfg(not(feature = "inspect"))]
                 continue;
             }
             if matches_indexed(sel, tree, node, &self.ma, [e.sheet, e.rule, e.selector]) {
+                #[cfg(feature = "inspect")]
+                if let Some(trace) = self.trace.as_mut() {
+                    trace.matched(e.sheet, e.rule, sel.element as u32, sel.specificity);
+                }
                 last_rule = Some((e.sheet, rule));
-                s.matched.push((e.sheet, rule));
+                if !duplicate {
+                    s.matched.push((e.sheet, rule));
+                }
             }
         }
         // Kept for the next restyle, as one of the sets elements have.
@@ -538,6 +554,8 @@ impl<'a> Cascader<'a> {
         };
         let mut style = ComputedStyle::inherit(parent_style);
         let mut work = Work {
+            #[cfg(feature = "inspect")]
+            trace: self.trace.as_mut(),
             animation_reverts: self.animation_reverts,
             vars,
             resolved,
@@ -557,6 +575,10 @@ impl<'a> Cascader<'a> {
                     return None;
                 }
                 let mut pseudo = ComputedStyle::inherit(parent);
+                #[cfg(feature = "inspect")]
+                if let Some(trace) = work.trace.as_mut() {
+                    trace.kind = kind;
+                }
                 cascade_into(
                     &mut pseudo,
                     parent,
@@ -708,6 +730,8 @@ pub(crate) struct Resolved {
 
 /// What cascading reuses from element to element.
 pub(crate) struct Work<'a, 'c> {
+    #[cfg(feature = "inspect")]
+    pub(crate) trace: Option<&'a mut inspect::Trace>,
     pub(crate) animation_reverts: bool,
     /// `var()` declarations resolved so far, by the declaration's and the custom properties' addresses:
     /// elements that inherit the same custom properties share the work of substituting and parsing.

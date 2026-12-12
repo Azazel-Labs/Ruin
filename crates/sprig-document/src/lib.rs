@@ -61,7 +61,7 @@ pub use sprig_style::media::{
     ColorScheme, Environment as MediaEnvironment, InputCapabilities as MediaInput, PointerAccuracy,
     Preferences as MediaPreferences, Resolution as MediaResolution,
 };
-pub use sprig_style::{ComputedStyle, Styles, spec_json};
+pub use sprig_style::{ComputedStyle, Origin, Styles, spec_json};
 pub use sprig_text::{FaceInfo, GlyphSource, Glyphs, TextEngine};
 pub use typeahead::TypeAhead;
 pub use virtual_list::{Row, VirtualList, VirtualListError};
@@ -87,6 +87,10 @@ mod extent;
 mod field;
 mod focus;
 mod generated;
+#[cfg(feature = "inspect")]
+pub mod inspect;
+#[cfg(feature = "inspect")]
+pub use sprig_style::cascade::inspect::{CascadeDeclaration, CascadeReport, CascadeStatus, DeclarationSite};
 mod geometry;
 mod hit;
 mod input;
@@ -117,7 +121,7 @@ use sprig_style::computed::{PointerEvents, Visibility};
 use sprig_style::props::Decl;
 use sprig_style::transition::{Animatable, AnimatedValue, AnimatedValues, Ops, Track, transform_pair};
 use sprig_style::values::BgImage;
-use sprig_style::{CascadeInput, Feature, Origin, RestyleRoot, RuleIndex, StyleSheet, USER_AGENT_CSS, parse_sheet};
+use sprig_style::{CascadeInput, Feature, RestyleRoot, RuleIndex, StyleSheet, USER_AGENT_CSS, parse_sheet};
 
 /// A style sheet's name and the diagnostics parsing it produced.
 struct SheetInfo {
