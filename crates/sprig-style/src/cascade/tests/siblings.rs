@@ -10,6 +10,7 @@ fn sibling_dependencies_distinguish_local_descendant_and_following_mutations() {
     assert_eq!(
         d.index.affects_siblings(feature("a")),
         SiblingRestyle {
+            preceding: 0,
             following: 2,
             deep: false
         }
@@ -17,6 +18,7 @@ fn sibling_dependencies_distinguish_local_descendant_and_following_mutations() {
     assert_eq!(
         d.index.affects_siblings(feature("b")),
         SiblingRestyle {
+            preceding: 0,
             following: 1,
             deep: false
         }
@@ -24,6 +26,7 @@ fn sibling_dependencies_distinguish_local_descendant_and_following_mutations() {
     assert_eq!(
         d.index.affects_siblings(Feature::Id(d.atoms.get("x").unwrap())),
         SiblingRestyle {
+            preceding: 0,
             following: usize::MAX,
             deep: true
         }
@@ -36,6 +39,7 @@ fn sibling_dependencies_distinguish_local_descendant_and_following_mutations() {
     assert_eq!(
         d.index.affects_siblings(Feature::State),
         SiblingRestyle {
+            preceding: 0,
             following: 1,
             deep: false
         }

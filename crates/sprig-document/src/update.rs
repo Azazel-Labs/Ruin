@@ -575,13 +575,22 @@ impl Document {
             }
         }
         self.queue_restyle(node, deep);
-        let mut cur = self.tree.node(node).next_sibling();
-        while siblings.following > 0 {
-            let Some(n) = cur else { break };
-            cur = self.tree.node(n).next_sibling();
-            if self.tree.element(n).is_some() {
-                self.queue_restyle(n, siblings.deep);
-                siblings.following -= 1;
+        for (forward, mut left) in [(true, siblings.following), (false, siblings.preceding)] {
+            let next = |tree: &Tree, node| {
+                if forward {
+                    tree.node(node).next_sibling()
+                } else {
+                    tree.node(node).prev_sibling()
+                }
+            };
+            let mut cur = next(&self.tree, node);
+            while left > 0 {
+                let Some(n) = cur else { break };
+                cur = next(&self.tree, n);
+                if self.tree.element(n).is_some() {
+                    self.queue_restyle(n, siblings.deep);
+                    left -= 1;
+                }
             }
         }
     }

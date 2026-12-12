@@ -61,14 +61,26 @@ impl Compound {
             }
             out.truncate(start);
         }
+        for nth in &self.filtered_nth {
+            let start = out.len();
+            if nth.of.iter().all(|s| s.subject().candidate_keys(out)) {
+                return true;
+            }
+            out.truncate(start);
+        }
         false
     }
 
-    /// Visits this compound and every compound nested inside its logical pseudo-classes.
+    /// Visits this compound and every compound in its logical and position-filter arguments.
     pub fn visit(&self, f: &mut impl FnMut(&Compound)) {
         f(self);
-        for logic in &self.logical {
-            for s in logic.arguments() {
+        for selectors in self
+            .logical
+            .iter()
+            .map(Logical::arguments)
+            .chain(self.filtered_nth.iter().map(|n| n.of.as_slice()))
+        {
+            for s in selectors {
                 for (c, _) in &s.parts {
                     c.visit(f);
                 }

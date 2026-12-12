@@ -27,6 +27,7 @@ mod device_media;
 mod effect_inputs;
 mod escapes;
 mod filter_animation;
+mod filtered_nth;
 mod flow;
 mod generated;
 mod geometry;

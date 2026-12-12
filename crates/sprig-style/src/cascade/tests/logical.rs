@@ -75,6 +75,7 @@ fn nested_relationship_paths_keep_mutation_scope() {
         assert_eq!(
             d.index.affects_siblings(feature),
             SiblingRestyle {
+                preceding: 0,
                 following: follow,
                 deep
             },
@@ -101,5 +102,59 @@ fn complex_alternatives_index_only_their_subject_and_share_cascade_rules() {
     assert_eq!(d.by_id("x").color, Color::from_hex(0x0000ff));
     assert_eq!(d.by_id("y").color, Color::from_hex(0x008000));
     assert_eq!(d.by_id("x").padding, [Length::Px(2.0); 4]);
+    assert_same_as_unshared(&mut d);
+}
+
+#[test]
+fn filtered_position_dependencies_compose_both_sibling_directions() {
+    for (selector, following, preceding, deep, descendants) in [
+        (":nth-child(2 of .a)", usize::MAX, 0, false, false),
+        (":nth-last-child(2 of .a)", 0, usize::MAX, false, false),
+        (":nth-last-child(2 of .a) + .target", 1, usize::MAX, false, false),
+        (":nth-last-child(2 of .a + .b) .target", 1, usize::MAX, true, true),
+        (":nth-child(2 of .a) .target", usize::MAX, 0, true, true),
+        (":nth-child(2 of .a > .b) .target", 0, 0, false, true),
+        (
+            ":nth-last-child(1 of :nth-child(2 of .a))",
+            usize::MAX,
+            usize::MAX,
+            false,
+            false,
+        ),
+    ] {
+        let d = doc("<div></div>", &format!("{selector} {{color:red}}"));
+        assert!(d.diags.is_empty(), "{:?}", d.diags);
+        let feature = Feature::Class(d.atoms.get("a").unwrap());
+        assert_eq!(
+            d.index.affects_siblings(feature),
+            SiblingRestyle {
+                following,
+                preceding,
+                deep
+            },
+            "{selector}"
+        );
+        assert_eq!(d.index.affects_descendants(feature), descendants, "{selector}");
+        assert!(d.index.positional());
+    }
+}
+
+#[test]
+fn filtered_position_specificity_and_subject_buckets_cascade_correctly() {
+    let mut d = doc(
+        "<main class='group'><p id='x' class='a'></p><p id='y' class='a'></p><p id='z'></p></main>",
+        r"
+        p {color:green}
+        :nth-child(2 of .group > .a, #absent) {color:blue}
+        p.a:nth-child(2) {color:red}
+        :nth-child(1 of :where(.a)) {height:10px}
+        .a {height:20px}
+    ",
+    );
+    assert!(d.diags.is_empty(), "{:?}", d.diags);
+    assert_eq!(d.by_id("y").color, Color::from_hex(0x0000ff));
+    assert_eq!(d.by_id("x").color, Color::from_hex(0x008000));
+    assert_eq!(d.by_id("z").color, Color::from_hex(0x008000));
+    assert_eq!(d.by_id("x").height, Size::Length(Length::Px(20.0)));
     assert_same_as_unshared(&mut d);
 }

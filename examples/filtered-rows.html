@@ -1,0 +1,27 @@
+<style>
+body { margin:0; padding:28px; background:#17202b; color:#e4eaf2; font-family:inter; font-size:15px }
+h1 { font-size:28px; margin:0 0 10px }
+p { margin:0 0 20px; color:#b8c6d8; width:480px }
+.list { width:440px; border:1px solid #45607c; border-radius:8px; overflow:hidden }
+.row { padding:14px 18px; background:#243246 }
+[hidden] { display:none }
+.row:nth-child(even of :not([hidden])) { background:#32465f }
+.row:nth-last-child(1 of :not([hidden])) { border-bottom:3px solid #85deb8 }
+.label { display:block }
+.row:nth-child(2 of .ready:not([hidden])) > .label { color:#85deb8 }
+.row:nth-child(2 of .ready:not([hidden]))::after { content:'Second available item'; display:block; font-size:12px; color:#aecbbd; margin-top:5px }
+.row:hover { background:#456887 }
+.note { margin-top:22px }
+</style>
+<body>
+<h1>Count the rows that matter</h1>
+<p>Only visible rows take a stripe. The second available item gets an accent.</p>
+<div class="list">
+<div class="row ready"><span class="label">First available item</span></div>
+<div class="row ready" hidden><span class="label">Hidden item</span></div>
+<div class="row"><span class="label">An item still loading</span></div>
+<div class="row ready"><span class="label">Second available item</span></div>
+<div class="row ready"><span class="label">Last visible item</span></div>
+</div>
+<p class="note">Hover a row. Filters compose with classes, attributes and complex selectors, and can count from either end.</p>
+</body>

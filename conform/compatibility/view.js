@@ -24,10 +24,7 @@ function compatibilityRows(spec, data) {
       if (data.audit.notes[row.name]) row.note += " " + data.audit.notes[row.name];
     } else if (row.kind === "selector" && pseudos.has(row.name)) {
       row.status = "subset";
-      row.note = row.name.match(/^:(is|where|not)\(/)
-        ? "Compound-selector lists only, nesting up to 32; no combinators or pseudo-elements in arguments."
-        : row.name.startsWith(":nth-") ? "an+b, odd and even; no 'of S' selector argument."
-        : "Implemented for Sprig's element and host interaction model; see behavior differences.";
+      row.note = "Implemented for Sprig's element and host interaction model; see behavior differences.";
       row.evidence = "crates/sprig-style/src/selector.rs";
     } else if (row.kind === "grammar") {
       row.status = "reference";

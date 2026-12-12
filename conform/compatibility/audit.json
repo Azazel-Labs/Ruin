@@ -535,11 +535,42 @@
     {
       "kind": "selector",
       "names": [
+        ":is()",
+        ":where()",
+        ":not()"
+      ],
+      "status": "subset",
+      "note": "Complex-selector lists with descendant, child and sibling combinators, including nested functions up to 32 levels. :is()/:where() discard invalid branches with diagnostics; :not() is strict. :where() has zero specificity; :is()/:not() use the maximum argument specificity. Pseudo-elements, :has(), namespaces and column combinators are unsupported in arguments.",
+      "evidence": "crates/sprig-style/src/selector/logical.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":nth-of-type()",
+        ":nth-last-of-type()"
+      ],
+      "status": "subset",
+      "note": "An+B, odd and even positions among element siblings of the same tag and namespace. These typed forms do not accept an of S filter; use :nth-child()/:nth-last-child() for filtered positions.",
+      "evidence": "crates/sprig-style/src/selector.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":nth-child()",
+        ":nth-last-child()"
+      ],
+      "status": "subset",
+      "note": "An+B positions optionally filtered by a strict complex-selector list (of S), with nested logical and filtered position functions up to 32 levels. Counts element siblings, including hidden elements unless the filter excludes them. Specificity adds the maximum filter specificity. Live membership changes update both sibling directions as required. :has(), namespaces and column combinators are not implemented inside filters or elsewhere.",
+      "evidence": "crates/sprig-style/src/selector/filtered.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
         "+",
         "~"
       ],
       "status": "subset",
-      "note": "Next and subsequent element siblings; mixed combinator chains, including inside nested :is()/:where()/:not(), and pseudo-element subjects. Mutation dependencies compose inner and outer relationships to track following siblings and descendant scopes. General-sibling prefix results distinguish nested alternatives and are cached for one immutable cascade pass.",
+      "note": "Next and subsequent element siblings; mixed combinator chains, including inside nested :is()/:where()/:not(), and pseudo-element subjects. Mutation dependencies compose inner and outer relationships to track preceding/following siblings and descendant scopes, including filtered structural positions. Filtered ranks are cached once per parent and filter within an immutable cascade pass. General-sibling prefix results distinguish nested alternatives and are cached for one immutable cascade pass.",
       "evidence": "crates/sprig-style/src/selector/sibling.rs"
     }
   ],
@@ -630,7 +661,7 @@
     },
     {
       "name": "Selector arguments",
-      "note": "nth-* does not accept 'of S'. :is(), :where() and :not() accept complex-selector lists, including descendant/child/sibling combinators, with a nesting limit of 32. Pseudo-elements inside arguments, :has() and column combinators remain unsupported.",
+      "note": ":is(), :where(), :not(), and the strict of S filters in :nth-child()/:nth-last-child() accept complex-selector lists, including descendant/child/sibling combinators, with a shared nesting limit of 32. :nth-of-type()/:nth-last-of-type() do not accept of S. Pseudo-elements inside arguments, :has() and column combinators remain unsupported. Filter keywords are ASCII-insensitive and pseudo-elements are rejected per Selectors 4; Chrome 158 differs on uppercase OF and of ::before.",
       "evidence": "crates/sprig-style/src/selector/logical.rs"
     },
     {

@@ -14,6 +14,8 @@ mod attribute;
 mod sibling_tests;
 use attribute::attribute;
 pub use attribute::{AttrCase, AttrOp, AttrSel};
+mod filtered;
+pub use filtered::FilteredNth;
 mod logical;
 pub use logical::Logical;
 pub(crate) use logical::SubjectKey;
@@ -229,7 +231,8 @@ fn an_plus_b(toks: &[Token<'_>]) -> Option<(i32, i32)> {
 }
 
 /// Whether position `p` (from 1) is `a*n + b` for some whole `n` of 0 or more.
-fn nth_matches(a: i32, b: i32, p: i32) -> bool {
+fn nth_matches(a: i32, b: i32, p: i64) -> bool {
+    let (a, b) = (i64::from(a), i64::from(b));
     if a == 0 {
         return p == b;
     }
@@ -247,6 +250,8 @@ pub struct Compound {
     pub pseudos: Vec<Pseudo>,
     /// Logical pseudo-classes, whose selector subjects test this same element.
     pub logical: Vec<Logical>,
+    /// Structural positions in a sibling list filtered by complex selectors.
+    pub filtered_nth: Vec<FilteredNth>,
     /// Two distinct IDs in one compound cannot both match.
     pub impossible: bool,
 }
@@ -500,30 +505,23 @@ fn parse_one(
                             continue;
                         }
                         if let Some(&(_, last, of_type)) = PSEUDOS_NTH.iter().find(|(p, _, _)| *p == n) {
-                            let close = toks[i..]
-                                .iter()
-                                .position(|t| t.tok == Tok::RParen)
-                                .map(|p| i + p)
-                                .ok_or_else(|| err(*span, format!("`:{n}(` is never closed"), None))?;
+                            let close = logical::close(toks, i + 1)?;
                             let args = &toks[i + 2..close];
-                            if args
-                                .iter()
-                                .any(|t| matches!(t.tok, Tok::Ident(w) if crate::token::name_eq(w, "of")))
-                            {
-                                return Err(err(
-                                    *span,
-                                    format!("`:{n}(... of S)` isn't supported"),
-                                    Some("count all the siblings, or add a class to the elements instead"),
-                                ));
+                            let filtered::Parsed {
+                                a,
+                                b,
+                                of: filter,
+                                specificity,
+                            } = filtered::parse(&n, args, *span, atoms, depth, warnings)?;
+                            if let Some(of) = filter {
+                                debug_assert!(!of_type);
+                                cur.filtered_nth.push(FilteredNth { a, b, last, of });
+                                ids += specificity >> 20;
+                                classes += (specificity >> 10) & 1023;
+                                types += specificity & 1023;
+                            } else {
+                                cur.pseudos.push(Pseudo::Nth { a, b, last, of_type });
                             }
-                            let Some((a, b)) = an_plus_b(args) else {
-                                return Err(err(
-                                    *span,
-                                    format!("`:{n}()` takes a position: `odd`, `even`, `3`, `2n+1` or `-n+3`"),
-                                    None,
-                                ));
-                            };
-                            cur.pseudos.push(Pseudo::Nth { a, b, last, of_type });
                             classes += 1;
                             i = close + 1;
                             cur_empty = false;
@@ -616,6 +614,7 @@ pub struct MatchAtoms {
     /// as the cascade does, for these to hold.
     nth: RefCell<NthCache>,
     siblings: RefCell<sibling::Cache>,
+    filtered: RefCell<filtered::Cache>,
 }
 
 impl MatchAtoms {
@@ -624,6 +623,7 @@ impl MatchAtoms {
             disabled: atoms.intern("disabled"),
             nth: RefCell::default(),
             siblings: RefCell::default(),
+            filtered: RefCell::default(),
         }
     }
 }
@@ -783,7 +783,9 @@ fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms, ke
             Pseudo::FirstChild => !element_siblings(tree, node, false),
             Pseudo::LastChild => !element_siblings(tree, node, true),
             Pseudo::OnlyChild => !element_siblings(tree, node, false) && !element_siblings(tree, node, true),
-            &Pseudo::Nth { a, b, last, of_type } => nth_matches(a, b, position(tree, node, last, of_type, ma)),
+            &Pseudo::Nth { a, b, last, of_type } => {
+                nth_matches(a, b, i64::from(position(tree, node, last, of_type, ma)))
+            }
             Pseudo::OnlyOfType => {
                 position(tree, node, true, true, ma) == 1 && position(tree, node, false, true, ma) == 1
             }
@@ -796,6 +798,7 @@ fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms, ke
         }
     }
     c.logical.iter().all(|logic| logic.matches(tree, node, ma, key))
+        && c.filtered_nth.iter().all(|nth| nth.matches(tree, node, ma, key))
 }
 
 #[cfg(test)]
@@ -847,10 +850,10 @@ mod tests {
                 .contains("must end its selector")
         );
         assert!(
-            sel("li:nth-child(2 of .x)", &mut a)
+            sel("li:nth-of-type(2 of .x)", &mut a)
                 .unwrap_err()
                 .message
-                .contains("of S")
+                .contains("of selector list")
         );
         assert!(sel("li:nth-child(2n+)", &mut a).is_err());
         assert!(sel("li:nth-child(1.5)", &mut a).is_err());

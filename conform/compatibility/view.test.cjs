@@ -29,7 +29,14 @@ test('every upstream feature survives the merge, including missing and duplicate
 test('selectors, units, extensions and semantics have independent status', () => {
   assert.equal(find('selector', ':hover').status, 'subset');
   assert.equal(find('selector', ':has()').status, 'missing');
-  assert.match(find('selector', ':nth-child()').note, /no 'of S'/);
+  for (const name of [':nth-child()', ':nth-last-child()']) {
+    assert.match(find('selector', name).note, /strict complex-selector list \(of S\)/);
+  }
+  for (const name of [':is()', ':where()', ':not()']) {
+    assert.match(find('selector', name).note, /Complex-selector lists/);
+    assert(!find('selector', name).note.includes('Compound-selector lists only'));
+  }
+  assert.match(find('selector', ':nth-of-type()').note, /do not accept an of S filter/);
   assert.equal(find('at-rule', '@media').status, 'subset');
   assert.equal(find('at-rule', '@container').status, 'planned');
   assert.equal(find('media-feature', 'width').status, 'subset');

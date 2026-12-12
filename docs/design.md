@@ -416,14 +416,13 @@ features should be reported; known implementation differences remain listed unde
 Type, `.class`, `#id`, `*`, `[attr]` and `[attr=value]`, compound selectors (`button.primary`), descendant (`a b`) and
 child (`a > b`), next-sibling (`a + b`) and subsequent-sibling (`a ~ b`) combinators, selector lists, and the pseudo-classes `:hover`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, their per-user forms `:hover-by(n)`, `:active-by(n)`, `:focus-by(n)`, `:focus-visible-by(n)` and `:focus-within-by(n)`, `:disabled`, `:enabled`, `:checked`, `:open`, `:placeholder-shown`, `:root`,
 `:first-child`, `:last-child`, `:only-child`, `:nth-child(an+b)`, `:nth-last-child()`, `:nth-of-type()`,
-`:nth-last-of-type()`, `:first-of-type`, `:last-of-type` and `:only-of-type` (`odd`, `even`, `3`, `2n+1`, `-n+3`; the
-`of S` form is left out), and for drag and drop `:dragging`, `:drop` (`:drop(valid)`) and `:drop(active)`. Sibling combinators follow
+`:nth-last-of-type()`, `:first-of-type`, `:last-of-type` and `:only-of-type` (`odd`, `even`, `3`, `2n+1`, `-n+3`), and for drag and drop `:dragging`, `:drop` (`:drop(valid)`) and `:drop(active)`. Sibling combinators follow
 [Selectors](https://www.w3.org/TR/selectors-4/#adjacent-sibling-combinators): they compare element siblings
 under the same parent, skipping text/comments; hidden elements still count. Mixed child/descendant/sibling
 chains backtrack correctly, including subjects with `::before`/`::after`. `@supports selector()` recognizes them.
 
-The rule index separates descendant dependencies from following-sibling dependencies for class, ID, attribute
-and interaction-state changes, including tests nested in logical pseudo-classes. A run of `+` visits only its
+The rule index separates descendant dependencies from preceding/following-sibling dependencies for class, ID,
+attribute and interaction-state changes, including tests nested in logical pseudo-classes and position filters. A run of `+` visits only its
 maximum following-element distance; `~` visits following siblings. Descendants are rematched only when the
 selector path requires it (ordinary inheritance still propagates). Insertions, removals and moves rematch the
 affected sibling lists, or their subtrees when necessary, only while active rules depend on those relationships.
@@ -431,8 +430,20 @@ General-sibling matching caches prefix results for each selector suffix and elem
 immutable tree and sheet set. This avoids repeating a full scan of earlier siblings for every row. Cache state
 never survives a mutation/pass. Functional tests check visit counts, mutation scope, fresh-frame equality and
 worker parity; no timing improvement is claimed. Low-level cascade users must consult both
-`RuleIndex::affects_descendants` and `affects_siblings` when queuing mutation restyles. Column combinators (`||`)
-remain unsupported.
+`RuleIndex::affects_descendants` and `affects_siblings` when queuing mutation restyles; `SiblingRestyle` carries
+both `preceding` and `following` element distances and whether their subtrees need restyling. Column
+combinators (`||`) remain unsupported.
+
+`:nth-child(an+b of S)` and `:nth-last-child(an+b of S)` count only element siblings matching the complex-selector
+list `S`, including the subject. `of S` is not part of `:nth-of-type()` or `:nth-last-of-type()`. Hidden elements
+still count unless excluded, as in `:nth-child(even of :not([hidden]))`. The filter is strict: one invalid argument
+invalidates the rule; nested `:is()` and `:where()` keep their forgiving behavior. Specificity is one pseudo-class
+plus the most specific filter argument. Logical functions and position filters share a 32-level nesting limit.
+Each filter builds ranks once per parent within an immutable cascade pass, including nested filters; the public
+standalone matcher does not retain selector-identity caches. Membership changes rematch the affected direction,
+composing inner and outer relationships when both directions or descendant subtrees are involved.
+See [Selectors 4 structural positions](https://www.w3.org/TR/selectors-4/#the-nth-child-pseudo) and
+[the filtered rows example](../examples/filtered-rows.html).
 
 Attribute tests support `=`, `~=`, `|=`, `^=`, `$=` and `*=`. The [Selectors case flags](https://www.w3.org/TR/selectors-4/#attribute-case)
 `i` and `s` force ASCII-insensitive and exact value matching, respectively. Without a flag,
@@ -1358,7 +1369,7 @@ incremental path must match a fresh frame.
 | G14 | Implemented subset | Text around block floats; inline floats and inline boxes beside floats remain incomplete. |
 | G15 | Implemented | Requested line heights, including below font metrics, with ink overflow/damage. |
 | G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Static feature queries, viewport, color-scheme/reduced-motion, pointer/hover and resolution media queries work; container queries and other media features remain gaps. |
-| G17 | Implemented subset | Nested complex-selector lists in `:not()`, `:is()` and `:where()` work with descendant, child and sibling combinators. `of S`, `:has()` and column combinators remain unsupported. |
+| G17 | Implemented subset | Nested complex-selector lists in `:not()`, `:is()` and `:where()` work with descendant, child and sibling combinators. Filtered `:nth-child()` and `:nth-last-child()` accept complex `of S` lists. `:has()` and column combinators remain unsupported. |
 | G18 | Partial | Shadow, radius, filter and generated-content animations work. Gradient/image interpolation and backdrop-filter animation remain. Layout animation/FLIP is still a proposal. |
 | G19 | Planned | 3D transforms, perspective, preserve-3d and backface visibility, including projection-aware hit testing and clipping. No equal-cost-to-2D guarantee. |
 | G20 | Partial | Text fill, centered text strokes with independent color/discrete-width animation, and animated local directional focus routes work. Escaped route IDs work; cross-document routing remains. |
@@ -1406,6 +1417,10 @@ input requirements.
 
 The pipeline, front ends and features marked implemented above exist in the local tree. The latest local
 conformance run at this snapshot has 6,800 fixtures: 6,490 pass, 8 are within a pixel, 302 fail and none crash.
+Filtered-position syntax follows Selectors 4: `of` is ASCII-insensitive and its selector list excludes
+pseudo-elements. Chrome 158.0.8127.108 differs in two captured queries: it rejects uppercase `OF` and accepts
+`of ::before` as a nonmatching filter. These are explicit exceptions in the browser comparison tests.
+
 Those fixture results do not measure the proportion of CSS implemented. The following are known limits and
 differences, not a claim of complete browser compatibility. The
 [compatibility audit](../conform/compatibility/audit.json) records these alongside the generated standard inventory.

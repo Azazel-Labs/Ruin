@@ -93,6 +93,8 @@ fn selector_queries_reject_unsupported_forgiving_branches_recursively() {
     for condition in [
         "selector(div > .item:hover)",
         "selector(input:checked + label)",
+        "selector(:nth-child(2 of .row, .group > .item))",
+        "selector(:nth-last-child(odd of :not([hidden])))",
         "selector(:is(.a, .b > .c))",
         "selector(:where(.a + .b, :not(.a ~ .c)))",
         "selector(.lead ~ .item)",
@@ -105,6 +107,10 @@ fn selector_queries_reject_unsupported_forgiving_branches_recursively() {
     }
     for condition in [
         "selector(:has(.a))",
+        "selector(:nth-of-type(2 of .a))",
+        "selector(:nth-child(2 of .a, :unknown))",
+        "selector(:nth-child(2 of :is(.a,:unknown)))",
+        "selector(:nth-child(2 of :is()))",
         "selector(:is(.a > :where(.b, :unknown)))",
         "selector(:not(.a > ::before))",
         "selector(:is(.a, :unknown))",

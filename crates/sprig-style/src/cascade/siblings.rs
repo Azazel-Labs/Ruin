@@ -2,11 +2,13 @@
 use super::*;
 use crate::selector::Combinator;
 
-/// Following element siblings that may need restyling after a feature mutation.
+/// Element siblings that may need restyling after a feature mutation.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SiblingRestyle {
     /// Maximum number to visit; zero means none, usize::MAX means every following element sibling.
     pub following: usize,
+    /// Maximum preceding element siblings; usize::MAX means all.
+    pub preceding: usize,
     /// Whether their descendants can be selector subjects too.
     pub deep: bool,
 }
@@ -14,12 +16,13 @@ impl SiblingRestyle {
     /// Conservative union of two dependency ranges.
     pub fn include(&mut self, other: Self) {
         self.following = self.following.max(other.following);
+        self.preceding = self.preceding.max(other.preceding);
         self.deep |= other.deep;
     }
 }
 
 impl RuleIndex {
-    /// Changes to this feature can affect following siblings. Inheritance is handled by the cascader.
+    /// Changes to this feature can affect preceding or following siblings. Inheritance is handled by the cascader.
     pub fn affects_siblings(&self, feature: Feature) -> SiblingRestyle {
         self.sibling_features.get(&feature).copied().unwrap_or_default()
     }
@@ -31,7 +34,7 @@ impl RuleIndex {
     /// `path` runs from the outer selector's subject to this argument's subject. Nested
     /// functions keep that anchor, then extend it with their own combinators. Do not flatten
     /// alternatives into a Cartesian product or treat all their features as same-element tests.
-    fn dependencies(&mut self, sel: &Selector, path: &mut Vec<Combinator>) {
+    fn dependencies(&mut self, sel: &Selector, path: &mut Vec<Relation>) {
         let horizontal = |c| matches!(c, Combinator::AdjacentSibling | Combinator::GeneralSibling);
         let start = path.len();
         for (i, (c, _)) in sel.parts.iter().enumerate() {
@@ -39,28 +42,15 @@ impl RuleIndex {
                 let comb = sel.parts[i - 1].1;
                 if horizontal(comb) {
                     self.positional = true;
-                    self.positional_ancestors |= path.iter().any(|&p| !horizontal(p));
+                    self.positional_ancestors |= path.iter().any(|p| p.vertical());
                 }
-                path.push(comb);
+                path.push(Relation::Combinator(comb));
             }
-            let mut siblings = SiblingRestyle::default();
-            if path.last().is_some_and(|&p| horizontal(p)) {
-                for &comb in path.iter().rev() {
-                    if !horizontal(comb) {
-                        siblings.deep = true;
-                        break;
-                    }
-                    if comb == Combinator::GeneralSibling {
-                        siblings.following = usize::MAX;
-                    } else {
-                        siblings.following = siblings.following.saturating_add(1);
-                    }
-                }
-            }
-            let structural = c.pseudos.iter().any(|p| p.is_structural());
+            let (siblings, descendants) = scope(path);
+            let structural = !c.filtered_nth.is_empty() || c.pseudos.iter().any(|p| p.is_structural());
             self.positional |= structural;
             self.positional_ancestors |= !path.is_empty() && structural;
-            if siblings.following > 0 {
+            if siblings.following > 0 || siblings.preceding > 0 {
                 for feature in c
                     .classes
                     .iter()
@@ -72,7 +62,8 @@ impl RuleIndex {
                 {
                     self.sibling_features.entry(feature).or_default().include(siblings);
                 }
-            } else if !path.is_empty() {
+            }
+            if descendants {
                 self.ancestor_classes.extend(c.classes.iter().copied());
                 self.ancestor_ids.extend(c.id);
                 self.ancestor_attrs.extend(c.attrs.iter().map(|a| a.name));
@@ -83,7 +74,59 @@ impl RuleIndex {
                     self.dependencies(argument, path);
                 }
             }
+            for nth in &c.filtered_nth {
+                path.push(Relation::Filter { last: nth.last });
+                for argument in &nth.of {
+                    self.dependencies(argument, path);
+                }
+                path.pop();
+            }
         }
         path.truncate(start);
     }
+}
+
+/// Relationship from a subject toward a tested feature. Filters include the subject itself.
+#[derive(Clone, Copy)]
+enum Relation {
+    Combinator(Combinator),
+    Filter { last: bool },
+}
+impl Relation {
+    fn vertical(self) -> bool {
+        matches!(self, Self::Combinator(Combinator::Child | Combinator::Descendant))
+    }
+}
+
+/// Compose sibling displacement intervals from a changed feature toward selector subjects.
+/// Once the path enters descendants, the reached subtrees contain all remaining relationships.
+fn scope(path: &[Relation]) -> (SiblingRestyle, bool) {
+    const INF: i64 = i64::MAX;
+    let (mut lo, mut hi, mut deep) = (0i64, 0i64, false);
+    let next = |v: i64| if v == -INF || v == INF { v } else { v.saturating_add(1) };
+    for &relation in path.iter().rev() {
+        match relation {
+            Relation::Combinator(Combinator::Child | Combinator::Descendant) => {
+                deep = true;
+                break;
+            }
+            Relation::Combinator(Combinator::AdjacentSibling) => {
+                lo = next(lo);
+                hi = next(hi);
+            }
+            Relation::Combinator(Combinator::GeneralSibling) => {
+                lo = next(lo);
+                hi = INF;
+            }
+            Relation::Filter { last: false } => hi = INF,
+            Relation::Filter { last: true } => lo = -INF,
+        }
+    }
+    let bound = |v: i64| if v == INF { usize::MAX } else { v.max(0) as usize };
+    let siblings = SiblingRestyle {
+        following: bound(hi),
+        preceding: bound(-lo),
+        deep: deep && (hi > 0 || lo < 0),
+    };
+    (siblings, deep && lo <= 0 && hi >= 0)
 }
