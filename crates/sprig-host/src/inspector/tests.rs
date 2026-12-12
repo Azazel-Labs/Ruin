@@ -268,7 +268,7 @@ fn inspector_gpu_deltas_match_fresh_frames_and_keep_the_page_visible() {
     let mut packet = InspectorFrame::default();
     let mut mirror = Mirror::new();
     let mut slot = None;
-    for step in 0..3 {
+    for step in 0..4 {
         if step == 1 {
             page.doc.set_attr(target, "style", Some("width:180px;background:#df5"));
             click(&mut page, 10.0, 10.0);
@@ -298,6 +298,23 @@ fn inspector_gpu_deltas_match_fresh_frames_and_keep_the_page_visible() {
             );
         }
         if step == 2 {
+            let inspector = page.inspector.as_mut().unwrap();
+            let tree = inspector.doc.tree();
+            let field = tree
+                .descendants(tree.root())
+                .find(|&n| {
+                    inspector.doc.selector(n).starts_with("input")
+                        && tree
+                            .ancestors(n)
+                            .any(|a| inspector.doc.selector(a).contains("rf-cascade"))
+                })
+                .unwrap();
+            inspector
+                .doc
+                .focus(User::FIRST, Some(field), sprig_document::FocusFrom::Script);
+            inspector.doc.input(User::FIRST, sprig_document::Input::Text("color"));
+        }
+        if step == 3 {
             page.scroll = 12.0;
             page.inspector.as_mut().unwrap().reset_selection(&mut page.doc);
         }

@@ -172,6 +172,23 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
     }
 }
 
+pub(crate) fn inherits(name: &str, keyword: CssWide) -> bool {
+    keyword == CssWide::Inherit
+        || matches!(keyword, CssWide::Unset | CssWide::Revert | CssWide::RevertLayer)
+            && (name.starts_with("--") || spec(name).is_some_and(|p| p.inherited))
+}
+
+#[cfg(feature = "inspect")]
+pub(crate) fn inspect_longhand(name: &str) -> Option<&'static str> {
+    let property = lookup(name).ok()?;
+    let mut expanded = Vec::new();
+    expand(property.name, CssWide::Initial, &mut expanded);
+    match expanded.as_slice() {
+        [Decl::Wide(n, _)] => Some(identity::canonical(n)),
+        _ => None,
+    }
+}
+
 pub(super) fn apply(
     s: &mut ComputedStyle,
     name: &str,
@@ -181,9 +198,7 @@ pub(super) fn apply(
     viewport: (f32, f32),
 ) {
     static INITIAL: LazyLock<ComputedStyle> = LazyLock::new(ComputedStyle::initial);
-    let inherit = keyword == CssWide::Inherit
-        || matches!(keyword, CssWide::Unset | CssWide::Revert | CssWide::RevertLayer)
-            && spec(name).is_some_and(|p| p.inherited);
+    let inherit = inherits(name, keyword);
     let p = if inherit { parent } else { &INITIAL };
     let ctx = p.length_ctx(root, viewport);
     macro_rules! copy {

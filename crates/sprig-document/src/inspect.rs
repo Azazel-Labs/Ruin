@@ -25,4 +25,6 @@ impl Document {
 }
 
 #[cfg(test)]
+mod inheritance_tests;
+#[cfg(test)]
 mod tests;

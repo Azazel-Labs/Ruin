@@ -1,15 +1,19 @@
 //! A lazy, explicitly refreshable view of the base cascade, shared by all inspector hosts.
 use sprig_document::inspect::PseudoElement;
-use sprig_document::{CascadeReport, CascadeStatus, DeclarationSite, Document, NodeId, Origin};
+use sprig_document::{CascadeReport, CascadeStatus, DeclarationSite, Document, NodeId, Origin, PropertyTrace};
 use sprig_widgets::{Ui, Var, ui};
 use std::fmt::Write as _;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+mod inheritance;
+use inheritance::Link;
+
+#[derive(Clone, Debug, PartialEq)]
 struct Request {
     node: Option<NodeId>,
     ancestors: bool,
     defaults: bool,
     refresh: u64,
+    property: String,
 }
 
 #[derive(Debug)]
@@ -20,6 +24,8 @@ pub(crate) struct CascadeView {
     refresh: Var<u64>,
     selected: Var<Option<NodeId>>,
     text: Var<String>,
+    property: Var<String>,
+    links: Var<Vec<Link>>,
     last: Option<Request>,
 }
 
@@ -30,16 +36,25 @@ impl CascadeView {
         let defaults = ui.var(false);
         let refresh = ui.var(0u64);
         let text = ui.var(String::new());
-        ui! { ui, panel, root; [open, ancestors, defaults, refresh, text]
+        let property = ui.var(String::new());
+        let links = ui.var(Vec::<Link>::new());
+        ui! { ui, panel, root; [open, ancestors, defaults, refresh, text, property, links, selected]
             div.rf-cascade {
                 collapse("Cascade", open) {
-                    text("Base styles; animations and transitions are separate. Show ancestors to follow inheritance.")
+                    text("Base styles; animations and transitions are separate. Enter a longhand to follow its inheritance.")
+                    field("Property (blank for all)", property)
                     div.rf-bar {
                         button("Refresh cascade") => refresh.update(|r| *r = r.wrapping_add(1))
                         button.rf-control.sp-button { text("{}", if ancestors.get() { "Hide ancestors" } else { "Show ancestors" }) }
                             => ancestors.update(|v| *v = !*v)
                         button.rf-control.sp-button { text("{}", if defaults.get() { "Hide defaults" } else { "Show defaults" }) }
                             => defaults.update(|v| *v = !*v)
+                    }
+                    div.rf-inheritance {
+                        for link in links by link.node {
+                            button.rf-control.sp-button { text("{}", link.get().label) }
+                                => selected.set(Some(link.get().node))
+                        }
                     }
                     pre.rf-props.rf-cascade-list { text("{}", text.get()) }
                 }
@@ -52,6 +67,8 @@ impl CascadeView {
             refresh,
             selected,
             text,
+            property,
+            links,
             last: None,
         }
     }
@@ -66,29 +83,47 @@ impl CascadeView {
             ancestors: self.ancestors.peek(),
             defaults: self.defaults.peek(),
             refresh: self.refresh.peek(),
+            property: self.property.peek(),
         };
-        if !changed && self.last == Some(request) {
+        if !changed && self.last.as_ref() == Some(&request) {
             return false;
         }
-        self.last = Some(request);
+        self.links.set(Vec::new());
         let text = match (request.node, page.current()) {
             (None, _) => "Select an element to inspect its cascade.".to_owned(),
             (_, None) => "Update the page first to establish its viewport.".to_owned(),
             (Some(node), Some(frame)) => page
                 .inspect_cascade(node, frame.viewport)
-                .map(|report| describe(page, &report, request))
+                .map(|report| {
+                    let trace = report.property(&request.property);
+                    if let Some(trace) = &trace {
+                        self.links.set(inheritance::links(page, trace));
+                    }
+                    describe(page, &report, &request, trace.as_ref())
+                })
                 .unwrap_or_else(|| "The selected element no longer has a base style.".to_owned()),
         };
         self.text.set(text);
+        self.last = Some(request);
         true
     }
 }
 
-fn describe(page: &Document, report: &CascadeReport, request: Request) -> String {
+fn describe(page: &Document, report: &CascadeReport, request: &Request, trace: Option<&PropertyTrace>) -> String {
+    if !request.property.trim().is_empty() && trace.is_none() {
+        return "Enter a supported longhand such as color or width, or a custom property such as --accent. Multi-property shorthands are not a single inheritance path.".to_owned();
+    }
     let mut entries: Vec<_> = report
         .declarations
         .iter()
         .filter(|d| {
+            if let Some(trace) = trace {
+                return d.resolved.longhand_name() == trace.name
+                    && trace
+                        .steps
+                        .iter()
+                        .any(|s| s.target.node == d.node && s.target.pseudo == d.pseudo);
+            }
             let own = d.node == report.owner && d.pseudo == report.pseudo;
             // Ancestor pseudo boxes unrelated to this selection cannot contribute inheritance.
             let ancestry = request.ancestors
@@ -109,6 +144,9 @@ fn describe(page: &Document, report: &CascadeReport, request: Request) -> String
             .then_with(|| b.order.cmp(&a.order))
     });
     let mut out = String::new();
+    if let Some(trace) = trace {
+        inheritance::describe(&mut out, report, trace);
+    }
     for d in entries.iter().take(200) {
         let status = match d.status {
             CascadeStatus::Selected => "selected",
@@ -122,7 +160,7 @@ fn describe(page: &Document, report: &CascadeReport, request: Request) -> String
             d.origin,
             if d.important { " !important" } else { "" }
         );
-        if request.ancestors {
+        if request.ancestors || trace.is_some() {
             let _ = writeln!(out, "  {} {:?}", super::clip(&page.selector(d.node), 100), d.pseudo);
         }
         if let Some([ids, classes, types]) = d.specificity {
@@ -174,7 +212,7 @@ fn describe(page: &Document, report: &CascadeReport, request: Request) -> String
             entries.len()
         );
     }
-    if entries.is_empty() {
+    if entries.is_empty() && trace.is_none() {
         out.push_str(
             "No matching declarations in this view. Check ancestors and defaults for inherited/initial values.\n",
         );

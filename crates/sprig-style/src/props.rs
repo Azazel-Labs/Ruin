@@ -11,6 +11,10 @@ mod values;
 mod wide;
 mod wide_values;
 
+pub(crate) use wide::inherits;
+#[cfg(feature = "inspect")]
+pub(crate) use wide::inspect_longhand;
+
 pub use apply::*;
 pub use decl::*;
 pub use parse::*;

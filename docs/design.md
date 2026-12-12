@@ -443,7 +443,10 @@ presentation hints are labeled as current values rather than pointing into stale
 defaults are optional views; Refresh works even without page rendering damage. Generated boxes resolve through
 their authored owners, including nested markers. The `inspect` feature exposes `Document::inspect_cascade`
 without widgets and is omitted from shipping feature graphs. Reports replay ancestry, not layout or painting;
-animation/transition provenance, per-property inheritance links and runtime mutation call sites remain open.
+per-property inheritance paths now link to their supplying ancestor or reset, including pseudo-elements,
+custom properties, invalid-variable fallback and CSS-wide defaulting. These paths explain declaration
+origins, not variable/relative-unit dependencies or post-cascade marker adjustments. Animation/transition
+provenance and runtime mutation call sites remain open.
 See [inspector contracts and limits](inspector.md).
 Event inspection now uses independent bounded observers in `sprig-document`'s optional `event-trace` feature,
 enabled by `sprig-reflector` and also exposed as `sprig-ui/event-trace` for hosts with their own debugger.

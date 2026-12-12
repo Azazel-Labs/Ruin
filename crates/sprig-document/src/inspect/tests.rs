@@ -1,7 +1,7 @@
 use super::*;
 use sprig_style::values::{Length, Size};
 
-fn viewport() -> Viewport {
+pub(super) fn viewport() -> Viewport {
     Viewport {
         width: 800.0,
         height: 600.0,

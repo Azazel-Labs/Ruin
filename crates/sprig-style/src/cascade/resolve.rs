@@ -60,7 +60,7 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
                 }
                 Decl::CustomWide(name, keyword) => {
                     custom.retain(|(n, _)| n != name);
-                    if *keyword != props::CssWide::Initial
+                    if props::inherits(name, *keyword)
                         && let Some((_, inherited)) = parent.custom.iter().find(|(n, _)| n == name)
                     {
                         // A parent's variable references resolve there, before this element can override them.

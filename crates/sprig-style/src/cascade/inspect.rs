@@ -2,6 +2,9 @@
 use super::*;
 use sprig_dom::Span;
 
+mod inheritance;
+pub use inheritance::{CascadeTarget, PropertySource, PropertyStep, PropertyTrace};
+
 /// Where a matched declaration entered the cascade.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DeclarationSite {
@@ -58,6 +61,8 @@ pub struct CascadeReport {
     pub pseudo: PseudoElement,
     pub style: ComputedStyle,
     pub declarations: Vec<CascadeDeclaration>,
+    /// Root to selection, including only pseudo-elements on the inheritance path.
+    pub ancestry: Vec<CascadeTarget>,
     pub diagnostics: Vec<Diagnostic>,
 }
 
@@ -205,6 +210,24 @@ pub fn inspect(input: CascadeInput<'_>, node: NodeId) -> Option<CascadeReport> {
         .collect();
     path.reverse();
     path.push(owner);
+    let mut ancestry: Vec<_> = path
+        .iter()
+        .map(|&node| CascadeTarget {
+            node,
+            pseudo: PseudoElement::None,
+        })
+        .collect();
+    let outer = match pseudo {
+        PseudoElement::BeforeMarker => Some(PseudoElement::Before),
+        PseudoElement::AfterMarker => Some(PseudoElement::After),
+        _ => None,
+    };
+    for pseudo in outer
+        .into_iter()
+        .chain((pseudo != PseudoElement::None).then_some(pseudo))
+    {
+        ancestry.push(CascadeTarget { node: owner, pseudo });
+    }
     let trace = Trace::new(owner, input.sheets);
     let mut c = Cascader::new(
         input,
@@ -265,6 +288,7 @@ pub fn inspect(input: CascadeInput<'_>, node: NodeId) -> Option<CascadeReport> {
         pseudo,
         style,
         declarations: c.trace.take().unwrap().records,
+        ancestry,
         diagnostics,
     })
 }

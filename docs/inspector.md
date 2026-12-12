@@ -24,9 +24,18 @@ Not every property in that view inherits. **Show defaults** includes user-agent 
 invents a declaration for an initial or implicitly inherited value. Pseudo-element inspection uses the authored
 owner's cascade, including `::before::marker` and `::after::marker`.
 
+Enter a longhand such as `color`, `width` or `--accent` in **Property** to follow just that property's
+inheritance path. Links run from the selected box to its source and select that box in the inspector.
+This view includes the necessary ancestors and user-agent defaults regardless of the two list toggles.
+It stops at a selected declaration, an explicit reset or the document root. Implicit inheritance, `inherit`,
+`unset`, `color:currentColor`, rollback and invalid-variable fallbacks use the actual base cascade results.
+Custom property names are case-sensitive; ordinary property names and aliases are normalized. Clear the
+field to return to the full declaration list. Multi-property shorthands must be inspected as longhands.
+
 The view refreshes with inspected-page changes and selection, or with **Refresh cascade**. Explicit refresh also
 works after a change that produced no rendering damage, and can inspect pending edits before the page updates.
-The visible list is limited to 200 declarations and bounded excerpts; the report API returns every record.
+The visible lists are limited to 200 declarations and 200 ancestor links with bounded excerpts;
+the report API returns every record and step.
 
 ## Report API and shipping builds
 
@@ -40,6 +49,11 @@ for the requested media environment, and styles only the required ancestor path 
 variable resolver, priority and rollback passes as rendering. It does not update layout, paint, input state,
 event logs, sources or the live style store. It retains no history on ordinary styled elements.
 
+`report.property("color")` returns a `PropertyTrace`, or `None` for an unknown/unsupported property or a
+shorthand with multiple longhands. Each step identifies an authored owner and pseudo-element, an optional
+index into `report.declarations`, and `Declared`, `Inherited` or `Initial` defaulting. `trace.initial` also
+reports inheritance past the root. The query uses the owned report, so it needs no live page or second replay.
+
 Omit `inspect` and `reflector` to exclude the replay API and tracing fields. Features are additive: inspect the
 complete application's dependency graph. CI checks shipping CLI, C and Godot graphs for both document/style
 inspection and event tracing, in addition to excluding the reflector.
@@ -51,6 +65,11 @@ values are separate; the report's style can differ from a live animated frame. M
 and other post-cascade adjustments still apply after declaration selection. Invalid parsed declarations are
 diagnostics, not matched rows; variables invalid at computed-value time appear as the actual `unset` fallback.
 
-Per-property inheritance links, animation/keyframe provenance, runtime widget call sites, clickable source
+Property links explain declaration origins. They do not expand dependencies through `var()`, relative units,
+or `currentColor` on properties other than `color`, and do not certify that a custom property's token stream
+can be substituted successfully. Marker restrictions and generated marker content can change the result
+after that path; the panel labels this explicitly for marker selections.
+
+Animation/keyframe provenance, runtime widget call sites, clickable source
 navigation and a remote debugger remain future work. No C report ABI is added: C, Godot, Unreal and Lumina hosts
 get the shared Cascade panel through their existing optional inspector overlay.

@@ -123,12 +123,85 @@ fn large_reports_are_explicitly_bounded_only_in_the_panel() {
     let text = describe(
         &page,
         &report,
-        Request {
+        &Request {
             node: Some(node),
             ancestors: false,
             defaults: false,
             refresh: 0,
+            property: String::new(),
         },
+        None,
     );
     assert!(text.contains("Showing 200 of 250 declarations"));
+}
+
+#[test]
+fn property_field_follows_inheritance_and_links_select_the_source() {
+    let mut page = Document::from_html(
+        "inherit.html",
+        "<style>#outer{color:green;width:120px}#target{color:inherit}</style><body><div id=outer><div id=target>Text</div></div></body>",
+    );
+    page.update(viewport());
+    let target = page.element_by_id("target").unwrap();
+    let outer = page.element_by_id("outer").unwrap();
+    let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
+    panel.select(Some(target));
+    panel.sync(&mut overlay, &page, true, 0.0);
+    activate(&mut overlay, "Cascade");
+    panel.sync(&mut overlay, &page, false, 0.0);
+    overlay.update(viewport());
+    let field = overlay
+        .tree()
+        .descendants(overlay.tree().root())
+        .find(|&n| {
+            overlay.selector(n).starts_with("input")
+                && overlay
+                    .tree()
+                    .ancestors(n)
+                    .any(|a| overlay.selector(a).contains("rf-cascade"))
+        })
+        .unwrap();
+    overlay.focus(User::FIRST, Some(field), FocusFrom::Script);
+    overlay.input(User::FIRST, Input::Text("color"));
+    panel.sync(&mut overlay, &page, false, 0.0);
+    let shown = panel.reflector.cascade.text.peek();
+    assert!(shown.contains("color: inheritance path"), "{shown}");
+    assert!(shown.contains("color:green"));
+    assert!(!shown.contains("width:"));
+    assert_eq!(panel.reflector.cascade.links.peek().len(), 2);
+    activate(&mut overlay, "declared here");
+    panel.sync(&mut overlay, &page, false, 0.0);
+    assert_eq!(panel.selected(), Some(outer));
+    panel.reflector.cascade.property.set("padding-left".to_owned());
+    panel.sync(&mut overlay, &page, false, 0.0);
+    assert!(
+        panel
+            .reflector
+            .cascade
+            .text
+            .peek()
+            .contains("Ends at the initial value")
+    );
+    panel.reflector.cascade.property.set("padding".to_owned());
+    panel.sync(&mut overlay, &page, false, 0.0);
+    assert!(
+        panel
+            .reflector
+            .cascade
+            .text
+            .peek()
+            .contains("Enter a supported longhand")
+    );
+    assert!(panel.reflector.cascade.links.peek().is_empty());
+    panel.reflector.cascade.property.set("color".to_owned());
+    panel.sync(&mut overlay, &page, false, 0.0);
+    page.remove(outer).unwrap();
+    panel.sync(&mut overlay, &page, true, 0.0);
+    assert!(panel.reflector.cascade.links.peek().is_empty());
+    overlay.update(viewport());
+    assert!(overlay.diagnostics().is_empty(), "{:?}", overlay.diagnostics());
+    assert_eq!(
+        overlay.current().unwrap().display_list.clone(),
+        overlay.frame(viewport()).display_list
+    );
 }

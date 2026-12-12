@@ -90,7 +90,10 @@ mod generated;
 #[cfg(feature = "inspect")]
 pub mod inspect;
 #[cfg(feature = "inspect")]
-pub use sprig_style::cascade::inspect::{CascadeDeclaration, CascadeReport, CascadeStatus, DeclarationSite};
+pub use sprig_style::cascade::inspect::{
+    CascadeDeclaration, CascadeReport, CascadeStatus, CascadeTarget, DeclarationSite, PropertySource, PropertyStep,
+    PropertyTrace,
+};
 mod geometry;
 mod hit;
 mod input;
