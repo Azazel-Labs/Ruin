@@ -21,6 +21,38 @@ const PAGE: &str = r#"<html><head><style>
 const SIZE: (u32, u32) = (480, 300);
 const SCALE: f32 = 1.5;
 
+#[test]
+fn select_typeahead_expires_before_the_first_key_after_an_idle_window() {
+    let mut page = Page::new(
+        PathBuf::from("typeahead.html"),
+        Options::default(),
+        Document::from_html(
+            "typeahead.html",
+            "<select id='s'><option>Zero</option><option>Apple</option><option>Banana</option><option>Blueberry</option></select>",
+        ),
+    );
+    page.size = SIZE;
+    page.update(&mut None);
+    let s = page.doc.element_by_id("s").unwrap();
+    page.doc
+        .focus(User::FIRST, Some(s), sprig_document::FocusFrom::Keyboard);
+    let key = |page: &mut Page, text: &str| {
+        page.input(Input::Key {
+            key: text.into(),
+            code: String::new(),
+            text: Some(text.into()),
+            down: true,
+            repeat: false,
+        });
+    };
+    key(&mut page, "b");
+    assert_eq!(page.doc.value(s), Some("Banana"));
+    // Simulate idle time without sleeping or measuring performance. No intervening update.
+    page.started -= Duration::from_secs(2);
+    key(&mut page, "a");
+    assert_eq!(page.doc.value(s), Some("Apple"));
+}
+
 /// The page's thread and the ends of its channels the window's and the render thread's would hold.
 struct Pipeline {
     inbox: Sender<ToPage>,

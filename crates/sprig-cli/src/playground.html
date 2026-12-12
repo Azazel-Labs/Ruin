@@ -664,6 +664,7 @@ let pageCopied = false;
 
 function onKey(e) {
   if (!sprig || e.isComposing || e.keyCode === 229) return;
+  sprig.set_time(clock());
   const mods = (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.altKey ? 4 : 0) | (e.metaKey ? 8 : 0) |
     (e.getModifierState?.("AltGraph") ? 16 : 0);
   const r = answer(sprig.key(USER, e.key, e.code, e.type === "keydown", mods, e.repeat));
@@ -740,11 +741,13 @@ function startInput() {
   ime.addEventListener("compositionstart", onCompose);
   ime.addEventListener("compositionupdate", onCompose);
   ime.addEventListener("compositionend", (e) => {
+    sprig.set_time(clock());
     answer(sprig.text(USER, e.data ?? ime.value));
     ime.value = "";
   });
   ime.addEventListener("input", (e) => {
     if (e.isComposing) return;
+    sprig.set_time(clock());
     if (ime.value) answer(sprig.text(USER, ime.value));
     ime.value = "";
   });
@@ -768,6 +771,7 @@ function startInput() {
   }
   ime.addEventListener("paste", (e) => {
     e.preventDefault();
+    sprig.set_time(clock());
     answer(sprig.text(USER, e.clipboardData.getData("text/plain")));
   });
   // The keyboard gone to something else: presses let go, a composition is taken back. Not when it only moved

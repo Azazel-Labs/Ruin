@@ -474,6 +474,9 @@ impl Page {
     }
 
     fn input(&mut self, input: Input) {
+        // Input can arrive after an idle window has stopped drawing. Timed interactions use
+        // the event's current clock, not the last rendered frame's time.
+        self.doc.set_time(self.now());
         #[cfg(feature = "inspector")]
         if self.inspector_input(&input) {
             self.redraw = true;

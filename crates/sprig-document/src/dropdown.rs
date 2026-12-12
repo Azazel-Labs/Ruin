@@ -18,6 +18,7 @@
 //! shown, `size` rows of them (4 by default), in a `sprig-list` box that scrolls.
 
 mod list;
+mod typeahead;
 
 use sprig_dom::{ElementState, NodeId, NodeKind, Span};
 
@@ -64,6 +65,7 @@ pub(crate) struct Selects {
     list: Vec<Select>,
     /// Whether options were added, removed or changed since the last update.
     stale: bool,
+    searches: [typeahead::Search; sprig_dom::USERS as usize],
 }
 
 impl Selects {
@@ -646,6 +648,7 @@ impl Document {
     /// the key isn't the select's: Tab closes it and goes on to move the focus.
     pub(crate) fn select_key(&mut self, user: User, node: NodeId, key: Key, shift: bool) -> Option<KeyOutcome> {
         let i = self.select_index(node)?;
+        self.reset_select_search(user);
         if self.attr(node, "disabled").is_some() {
             return None;
         }

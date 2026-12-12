@@ -211,7 +211,9 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   A click, Space or Enter opens its list (`:open`) under it, or over it when there's no room below, above
   everything and outside its scroll containers' clips; a click on an option, or Enter, chooses it, and Escape,
   Tab or a press elsewhere closes the list. Closed, the arrow keys, Home and End choose. Options added, removed
-  or relabeled are taken in. Each choice is `KeyOutcome::Edited`; `value`, `set_value`, `selected_option`,
+  or relabeled are taken in. Typing searches display labels, repeated letters cycle, and rapid text extends
+  the prefix; each user has a separate one-second search. Open pickers highlight matches until committed.
+  Each choice is `KeyOutcome::Edited`; `value`, `set_value`, `selected_option`,
   `select_option` and `is_open` read and set it, from C too. The chosen option matches `:checked`, and the box,
   arrow and list are elements (`sprig-shown`, `sprig-arrow`, `sprig-picker`, `sprig-option`, `sprig-group`) a
   page restyles. A `multiple` select, or one with a `size` over 1, is a list box: its options always shown,

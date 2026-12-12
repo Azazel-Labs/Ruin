@@ -371,6 +371,9 @@ impl Document {
         if old == node && (node.is_none() || was_visible == visible) && !self.focus_lost(user) {
             return false;
         }
+        if old != node || self.focus_lost(user) {
+            self.reset_select_search(user);
+        }
         // A button pressed with Space that loses the focus isn't activated.
         self.release_space(user);
         if let Some(o) = old {

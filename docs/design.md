@@ -1308,7 +1308,7 @@ incremental path must match a fresh frame.
 | G3 | Implemented | Shared WGSL/HLSL paint math, portable records and engine binding contract. |
 | G4 | Implemented with limits | Filters and backdrop filters; backdrop-filter animation remains missing. |
 | G5 | Implemented | Nine-slice border images, sprite fragments and image tinting. |
-| G6 | Implemented with control gaps | Checkbox, radio, range, drop-down/list select and textarea. Type-ahead and richer list-selection interactions remain. |
+| G6 | Implemented with control gaps | Checkbox, radio, range, drop-down/list select and textarea. Per-user label type-ahead works; drag-to-select ranges remains. |
 | G7 | Implemented subset | Markup bindings and translator hook; list expansion is one level and expressions are a small language, not JavaScript. |
 | G8 | Implemented with limits | State-carrying reload and MSDF glyphs at large/scaled sizes. Selecting MSDF from an animated scale's maximum remains. |
 | G9 | Implemented subset | Word breaking/wrapping, including textarea long words; `keep-all` still aliases `normal`. |
@@ -1329,7 +1329,7 @@ remaining work includes source/cascade/event inspection. Bindless follow-ups are
 [Bindless Advantage](#bindless-advantage), and missing controls are in [Tool controls and flavors](#tool-controls-and-flavors).
 
 Other open work includes seam coverage for adjacent independently antialiased shapes, more general paint-list
-splices, quotes/counters and `<q>`, list/select type-ahead and drag selection, grapheme-aware editing, accessibility
+splices, quotes/counters and `<q>`, list drag selection and menu type-ahead, grapheme-aware editing, accessibility
 screen-reader integration, and mobile/console hosts. The [perf branch audit](perf-branch-audit.md) records which
 experiments were integrated, discarded or kept for revalidation; an old experiment is not a shipped feature.
 
@@ -1413,7 +1413,8 @@ differences, not a claim of complete browser compatibility. The
   Font-relative and viewport/container unit approximations are documented in [Properties](#properties).
 - **Editing:** multiline wrapping, long-word breaking, selection, IME, password, checkbox/radio/range and select
   controls exist. Caret steps still need grapheme semantics, and specialized browser validation/input types
-  are incomplete. Select type-ahead and drag-to-select a range remain work.
+  are incomplete. Select/list type-ahead searches Unicode-lowercased labels with a one-second timeout; locale-specific
+  collation, full case folding and Unicode normalization are not implemented. Drag-to-select a range remains work.
 - **Focus:** users have separate input/focus state. Directional route targets are revalidated when hidden or
   disabled; explicit focus-affecting attribute edits also check focus. Do not infer full browser focus lifecycle
   semantics for every style mutation. Shared domains arbitrate per-user ownership immediately; the losing

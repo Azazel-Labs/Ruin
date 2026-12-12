@@ -135,6 +135,14 @@ impl Playground {
         }
     }
 
+    /// Advances the document clock without laying out or drawing. Call before input after an idle
+    /// period, using the same time origin as `draw`, so type-ahead and other timed input can expire.
+    pub fn set_time(&mut self, time: f64) {
+        if let Some(page) = &mut self.page {
+            page.doc.set_time(time);
+        }
+    }
+
     /// Hands the page an input of user `user`'s, and says what it did (see [`Page::input`]).
     fn input(&mut self, user: u8, input: Input<'_>) -> Result<String, String> {
         Ok(self.page.as_mut().ok_or("no page loaded")?.input(user, input))

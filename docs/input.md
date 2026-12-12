@@ -89,6 +89,21 @@ libraries already have both; the bundled window maps winit's. Then send what the
   first and last; Space or Enter opens its list. Open, the arrows, Home and End move the highlighted option
   (class `active`), Enter or Space chooses it (`Edited`), and Escape closes the list. Tab closes it and moves
   the focus on.
+- On selects and list boxes, `Input::Text` searches the displayed label (including an option's `label`
+  attribute), skipping disabled options/groups. Rapid text extends a prefix using Unicode lowercase characters; repeating a
+  single character cycles matches and wraps. Closed selects and list boxes choose the match (`Edited`);
+  open pickers highlight it until Enter/Space commits it. A multiple list chooses only the match, like an
+  unmodified arrow key. Unmatched text is taken without changing the choice.
+  Each user has their own search, expiring after one second on `Document::set_time`'s clock. Advance that
+  clock before input, even when no animation is playing. The bundled window and playground do this;
+  custom web hosts can call `Playground::set_time` without drawing. Focus changes, pointer presses, navigation and
+  window blur reset the search. A physical Space extends a pending prefix; after expiry it activates as
+  usual. `Input::Nav` Space always activates. Send committed text even when `text_input()` is `None`;
+  preedit composition does not search. C hosts use the existing `sprig_document_text` entry point.
+  Matching lowercases Unicode characters and ignores leading label whitespace; it does not perform
+  full Unicode case folding, locale-specific collation, accent folding or Unicode normalization. This follows the
+  [APG listbox type-ahead pattern](https://www.w3.org/WAI/ARIA/apg/patterns/listbox/#keyboardinteraction),
+  with Sprig's explicit timeout and multi-selection policy.
 - In a textarea, Enter types a line break (`Edited`; with the on-screen keyboard it opens the keyboard, as in a
   field). Up and Down move the caret a line, as near its x as that line has; on the first line Up goes to the
   start, and from there it moves the focus as it would elsewhere (Down likewise to the end), so a d-pad can

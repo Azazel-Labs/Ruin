@@ -602,6 +602,9 @@ impl Document {
     pub fn input(&mut self, user: User, input: Input<'_>) -> Response {
         self.sync_focus_domain();
         self.track_modifiers(user, &input);
+        if matches!(input, Input::PointerDown { .. } | Input::Blur) {
+            self.reset_select_search(user);
+        }
         if !self.events.on {
             return self.dispatch(user, input);
         }
@@ -690,7 +693,7 @@ impl Document {
             Input::Gesture(g) => self.gesture(user, g),
             Input::Key(k) => self.key_event(user, k),
             Input::Nav { key, down, shift } => self.nav(user, key, down, shift),
-            Input::Text(text) => match self.paste(user, text) {
+            Input::Text(text) => match self.select_text(user, text).unwrap_or_else(|| self.paste(user, text)) {
                 KeyOutcome::Ignored => Response::IGNORED,
                 out => Response::taken(out),
             },

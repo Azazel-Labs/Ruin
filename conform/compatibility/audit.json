@@ -631,6 +631,11 @@
       "evidence": "crates/sprig-style/src/selector/logical.rs"
     },
     {
+      "name": "Select type-ahead",
+      "note": "Committed text searches labels with Unicode lowercase matching and a one-second host-clock timeout. Repeated letters cycle; open pickers highlight until committed. Multiple lists replace the selection like unmodified arrows. No full Unicode case folding, locale-specific collation, accent folding or Unicode normalization; drag-to-select ranges remains missing.",
+      "evidence": "crates/sprig-document/src/dropdown/typeahead.rs"
+    },
+    {
       "name": "Control state",
       "note": "The host supplies interaction state. :enabled means the disabled attribute is absent, including on non-form elements; it does not use the browser's form-control applicability rules.",
       "evidence": "crates/sprig-style/src/selector.rs"

@@ -105,6 +105,10 @@ fn types(k: &KeyEvent<'_>) -> bool {
 impl Document {
     /// A key of `user`'s, as a browser names it.
     pub(super) fn key_event(&mut self, user: User, k: KeyEvent<'_>) -> Response {
+        // A space within a recent search is text. Outside it, Space opens/chooses as usual.
+        if k.down && k.key == " " && !k.mods.ctrl && !k.mods.alt && !k.mods.meta && self.select_search_pending(user) {
+            return Response::taken(crate::KeyOutcome::Pressed);
+        }
         if let Some((key, shift)) = action(k.key, k.code, k.mods) {
             // While the user's on-screen keyboard is open, their real keyboard still types into the field.
             if k.down
@@ -118,6 +122,6 @@ impl Document {
                 return r;
             }
         }
-        Response::over(k.down && self.editing(user).is_some() && types(&k))
+        Response::over(k.down && (self.editing(user).is_some() || self.select_takes_text(user)) && types(&k))
     }
 }

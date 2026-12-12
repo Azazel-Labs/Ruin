@@ -185,7 +185,7 @@ pub const ELEMENTS: &[ElementSpec] = &[
     ),
     el(
         "select",
-        "A drop-down list of its `option`s, showing the chosen one; a click, Space or Enter opens it (`:open`), the arrow keys choose (`disabled` turns it off)",
+        "A drop-down list of its `option`s, showing the chosen one; a click, Space or Enter opens it (`:open`), the arrow keys choose and typed text searches labels; `multiple` or `size` over 1 shows a list box (`disabled` turns it off)",
     ),
     el(
         "option",
