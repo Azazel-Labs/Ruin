@@ -537,6 +537,7 @@ impl<'a> Builder<'a> {
                 if x0 < x1 {
                     let rect = Rect::new(ox + x0, oy + line.top, x1 - x0, line.height);
                     self.cmds.push(Cmd::Fill {
+                        joins: [false; 4],
                         shape: RRect::new(rect, [0.0; 4]),
                         paint: Paint::Solid(h.color),
                     });
@@ -858,6 +859,7 @@ impl<'a> Builder<'a> {
     pub(crate) fn decoration_line(&mut self, d: Decoration, rect: Rect) {
         let h = rect.h;
         let fill = |rect: Rect, paint| Cmd::Fill {
+            joins: [false; 4],
             shape: RRect::new(rect, [0.0; 4]),
             paint,
         };

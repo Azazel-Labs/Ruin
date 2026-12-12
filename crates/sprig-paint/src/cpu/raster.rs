@@ -291,7 +291,7 @@ impl Raster {
         }
         match cmd {
             Cmd::AnimatedShadow(shadow) => self.cmd(&shadow.draw(shadow.value), glyphs, engine),
-            Cmd::Fill { shape, paint } => self.fill(shape, paint),
+            Cmd::Fill { shape, paint, joins } => self.fill(shape, paint, *joins),
             Cmd::Border {
                 outer,
                 widths,
@@ -628,7 +628,7 @@ impl Raster {
         }
     }
 
-    pub(crate) fn fill(&mut self, shape: &RRect, paint: &Paint) {
+    pub(crate) fn fill(&mut self, shape: &RRect, paint: &Paint, joins: [bool; 4]) {
         let r = shape.rect;
         let Some(reg) = self.region([r.x, r.y, r.right(), r.bottom()]) else {
             return;
@@ -648,7 +648,7 @@ impl Raster {
         let footprint = [xf.inv[0].abs() + xf.inv[2].abs(), xf.inv[1].abs() + xf.inv[3].abs()];
         for y in reg.y0..reg.y1 {
             for x in reg.x0..reg.x1 {
-                let mut cov = coverage(shape, &xf, x, y);
+                let mut cov = joined_coverage(shape, joins, &xf, x, y);
                 if let Some(t) = spaced {
                     cov *= t.gap_coverage(r, local(&xf, x, y), footprint);
                 }
@@ -659,8 +659,11 @@ impl Raster {
                     continue;
                 }
                 let color = solid.unwrap_or_else(|| {
-                    let [lx, ly] = local(&xf, x, y);
-                    paint_at(paint, lx, ly)
+                    let p = local(&xf, x, y);
+                    spaced.map_or_else(
+                        || paint_at(paint, p[0], p[1]),
+                        |t| spaced_paint(paint, &t, r, p, footprint),
+                    )
                 });
                 self.put(x, y, color, cov);
             }

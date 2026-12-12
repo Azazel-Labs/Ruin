@@ -8,7 +8,7 @@ use sprig_style::border_image::{BorderImage, ImageRepeat, ImageWidth, Outset, Sl
 /// drawn, and the sides of that (top, right, bottom, left) another piece meets edge to edge.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Piece {
-    pub part: [u32; 4],
+    pub part: [f32; 4],
     pub tile: Tile,
     pub shape: Rect,
     pub joins: [bool; 4],
@@ -40,6 +40,19 @@ pub(crate) fn pieces(
     border_box: Rect,
     border: [f32; 4],
     ctx: &LengthCtx,
+    emit: impl FnMut(Piece),
+) {
+    split(bi, [size.0 as f32, size.1 as f32], true, border_box, border, ctx, emit);
+}
+
+/// Procedural sources keep fractional slices and have no natural dimensions for `width:auto`.
+fn split(
+    bi: &BorderImage,
+    size: [f32; 2],
+    natural: bool,
+    border_box: Rect,
+    border: [f32; 4],
+    ctx: &LengthCtx,
     mut emit: impl FnMut(Piece),
 ) {
     let o = outsets(bi, border, ctx);
@@ -49,7 +62,7 @@ pub(crate) fn pieces(
         border_box.w + o[1] + o[3],
         border_box.h + o[0] + o[2],
     );
-    let (iw, ih) = (size.0 as f32, size.1 as f32);
+    let [iw, ih] = size;
     // The cuts, in the image's pixels: a side's past the image is all of it.
     let cut = map4([0, 1, 2, 3], |k| {
         let len = if k % 2 == 0 { ih } else { iw };
@@ -57,12 +70,19 @@ pub(crate) fn pieces(
             Slice::Number(n) => n,
             Slice::Percent(p) => p * len / 100.0,
         };
-        v.clamp(0.0, len).round()
+        let v = v.clamp(0.0, len);
+        if natural { v.round() } else { v }
     });
     let mut width = map4([0, 1, 2, 3], |k| match bi.width[k] {
         ImageWidth::Number(n) => n * border[k],
         ImageWidth::Length(l) => l.resolve(if k % 2 == 0 { area.h } else { area.w }, ctx),
-        ImageWidth::Auto => cut[k],
+        ImageWidth::Auto => {
+            if natural {
+                cut[k]
+            } else {
+                border[k]
+            }
+        }
     })
     .map(|v| v.max(0.0));
     // Sides too wide for the area are all narrowed by the same factor.
@@ -134,7 +154,7 @@ pub(crate) fn pieces(
                 x.reaches() && col > 0 && drawn(row, col - 1) && axes[row][col - 1].0.reaches(),
             ];
             emit(Piece {
-                part: [sx as u32, sy as u32, sw as u32, sh as u32],
+                part: [sx, sy, sw, sh],
                 tile: Tile {
                     origin: [x.start, y.start],
                     size: [x.len, y.len],
@@ -222,13 +242,17 @@ impl Builder<'_> {
         let Some(bi) = style.border_image.as_deref().filter(|b| b.shows()) else {
             return false;
         };
+        if let Some(BgImage::Gradient(g)) = &bi.source {
+            self.gradient_border(bi, g, style, ctx, border_box, border);
+            return true;
+        }
         let Some(sprite) = bi.url().and_then(|u| self.media.sprite(u)) else {
             return false;
         };
         let (tint, smooth) = (tint(style), style.image_rendering == ImageRendering::Auto);
         let cmds = &mut self.cmds;
         pieces(bi, sprite.size(), border_box, border, ctx, |p| {
-            if let Some(part) = sprite.part(p.part) {
+            if let Some(part) = sprite.part(p.part.map(|v| v as u32)) {
                 cmds.push(Cmd::Image {
                     image: part.image,
                     region: part.region,
@@ -241,5 +265,93 @@ impl Builder<'_> {
             }
         });
         true
+    }
+}
+
+impl Builder<'_> {
+    fn gradient_border(
+        &mut self,
+        bi: &BorderImage,
+        g: &Gradient,
+        style: &ComputedStyle,
+        ctx: &LengthCtx,
+        border_box: Rect,
+        border: [f32; 4],
+    ) {
+        let o = outsets(bi, border, ctx);
+        let size = [border_box.w + o[1] + o[3], border_box.h + o[0] + o[2]];
+        if size.iter().any(|v| *v <= 0.0 || !v.is_finite()) {
+            return;
+        }
+        let source_tile = Tile {
+            origin: [0.0; 2],
+            size,
+            repeat: [false; 2],
+            gap: [0.0; 2],
+        };
+        // Resolve in source coordinates, then map gradient parameters into each destination slice.
+        // Shape coverage stays in a common coordinate system so shared edges agree exactly.
+        let mut source = gradient(
+            g,
+            Rect::new(0.0, 0.0, size[0], size[1]),
+            style.color,
+            ctx,
+            Some(source_tile),
+        );
+        let tint = tint(style).map(|v| f32::from(v) / 255.0);
+        let color = |c: &mut Color| {
+            c.r *= tint[0];
+            c.g *= tint[1];
+            c.b *= tint[2];
+            c.a *= tint[3];
+        };
+        match &mut source {
+            Paint::Solid(c) => color(c),
+            Paint::Linear { stops, .. } | Paint::Radial { stops, .. } | Paint::Conic { stops, .. } => {
+                for stop in Arc::make_mut(stops) {
+                    color(&mut stop.color);
+                }
+            }
+        }
+        split(bi, size, false, border_box, border, ctx, |p| {
+            let [sx, sy, sw, sh] = p.part;
+            let scale = [p.tile.size[0] / sw, p.tile.size[1] / sh];
+            let offset = [p.tile.origin[0] - sx * scale[0], p.tile.origin[1] - sy * scale[1]];
+            let point = |p: [f32; 2]| [p[0] * scale[0] + offset[0], p[1] * scale[1] + offset[1]];
+            let mut paint = source.clone();
+            match &mut paint {
+                Paint::Solid(_) => {}
+                Paint::Linear { start, end, tile, .. } => {
+                    // The gradient's projection transforms as an inverse-scaled vector, not
+                    // as two geometrically scaled endpoints when the axes scale differently.
+                    let d = [end[0] - start[0], end[1] - start[1]];
+                    let q = [d[0] / scale[0], d[1] / scale[1]];
+                    let n = q[0] * q[0] + q[1] * q[1];
+                    let factor = if n > 0.0 { (d[0] * d[0] + d[1] * d[1]) / n } else { 0.0 };
+                    *start = point(*start);
+                    *end = [start[0] + q[0] * factor, start[1] + q[1] * factor];
+                    *tile = Some(p.tile);
+                }
+                Paint::Radial {
+                    center, radius, tile, ..
+                } => {
+                    *center = point(*center);
+                    *radius = [radius[0] * scale[0], radius[1] * scale[1]];
+                    *tile = Some(p.tile);
+                }
+                Paint::Conic {
+                    center, aspect, tile, ..
+                } => {
+                    *center = point(*center);
+                    *aspect *= scale[0] / scale[1];
+                    *tile = Some(p.tile);
+                }
+            }
+            self.cmds.push(Cmd::Fill {
+                shape: RRect::new(p.shape, [0.0; 4]),
+                paint,
+                joins: p.joins,
+            });
+        });
     }
 }

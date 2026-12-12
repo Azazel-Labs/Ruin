@@ -145,6 +145,7 @@ impl Builder<'_> {
                 });
                 let ctx = self.ctx(style);
                 self.cmds.push(Cmd::Fill {
+                    joins: [false; 4],
                     shape,
                     paint: crate::gradient(g, r, style.color, &ctx, None),
                 });

@@ -215,7 +215,7 @@ pub const SPRIG_KIND_HOST: u32 = 8;
 /// What a mask masks, composited through the mask.
 pub const SPRIG_KIND_MASKED: u32 = 9;
 /// A rounded rectangle filled with a conic gradient: [`SprigCold::aux0`] is its center (x, y) and start angle (z,
-/// radians clockwise from up).
+/// radians clockwise from up), with horizontal-to-vertical stretch in w (1 for an undistorted gradient).
 pub const SPRIG_KIND_CONIC: u32 = 10;
 /// A rounded rectangle filled with an image level from the image atlas. [`SprigCold::aux0`] is the image's tile:
 /// its origin (x, y) and texels per pixel (z, w); [`SprigCold::aux1`] is the level's top-left texel in the image
@@ -265,6 +265,9 @@ pub const SPRIG_GRADIENT_TILE_Y: u32 = 8;
 /// record's `radii[0..2]` hold the empty distances between repeating tiles, in local coordinates;
 /// the other words are zero. Ordinary backgrounds and glyphs do not allocate this record.
 pub const SPRIG_GRADIENT_TILE_GAPS: u32 = 16;
+/// FILL/LINEAR/RADIAL/CONIC aux1.x: shared top edge; shift left by 1/2/3 for right/bottom/left.
+/// Joined edges use a half-open partition instead of independently antialiasing both pieces.
+pub const SPRIG_FILL_JOIN_TOP: u32 = 32;
 /// A blur's [`SprigCold::flags`]: it blurs along y, not x.
 pub const SPRIG_BLUR_DOWN: u32 = 1;
 /// A layer composite's [`SprigCold::flags`]: its texel (premultiplied) is multiplied by the 4x4 color matrix in

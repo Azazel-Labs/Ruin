@@ -229,6 +229,8 @@ pub enum Paint {
     Conic {
         center: [f32; 2],
         from: f32,
+        /// Horizontal stretch relative to vertical; 1 for an undistorted conic gradient.
+        aspect: f32,
         stops: Arc<[Stop]>,
         repeat: bool,
         tile: Option<Tile>,
@@ -344,6 +346,8 @@ pub enum Cmd {
     Fill {
         shape: RRect,
         paint: Paint,
+        /// Edges shared with adjacent pieces, top/right/bottom/left; do not antialias them twice.
+        joins: [bool; 4],
     },
     /// The ring between `outer` and `outer` inset by `widths`, each side in its own color and dashes. Its colors
     /// are kept as the GPU draws them, in 255ths.
@@ -833,7 +837,7 @@ impl Cmd {
         let xf = |t: &vector::Transform| vector::concat(&[1.0, 0.0, 0.0, 1.0, by[0], by[1]], t);
         let mut c = self.clone();
         match &mut c {
-            Cmd::Fill { shape, paint } => {
+            Cmd::Fill { shape, paint, .. } => {
                 *shape = rr(*shape);
                 match paint {
                     Paint::Solid(_) => {}
@@ -885,7 +889,8 @@ impl Cmd {
         let p = |v: [f32; 2]| [v[0] * s, v[1] * s];
         match self {
             Cmd::AnimatedShadow(shadow) => Cmd::AnimatedShadow(Arc::new(shadow.scaled(s))),
-            Cmd::Fill { shape, paint } => Cmd::Fill {
+            Cmd::Fill { shape, paint, joins } => Cmd::Fill {
+                joins: *joins,
                 shape: rr(*shape),
                 paint: match paint {
                     Paint::Solid(c) => Paint::Solid(*c),
@@ -928,12 +933,14 @@ impl Cmd {
                     Paint::Conic {
                         center,
                         from,
+                        aspect,
                         stops,
                         repeat,
                         tile,
                     } => Paint::Conic {
                         center: p(*center),
                         from: *from,
+                        aspect: *aspect,
                         stops: stops.clone(),
                         repeat: *repeat,
                         tile: tile.map(|t| Tile {

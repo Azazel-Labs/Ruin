@@ -59,7 +59,7 @@ extern "C" {
 
 // The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader
 // contract changes incompatibly. Compare it with `sprig_abi_version`.
-#define SPRIG_ABI_VERSION 6u
+#define SPRIG_ABI_VERSION 7u
 
 // ffi -----------------------------------------------------------------------------------------------------------------
 //
@@ -390,7 +390,7 @@ typedef uint32_t SprigBuffer;
 #define SPRIG_KIND_MASKED 9u
 
 // A rounded rectangle filled with a conic gradient: `SprigCold::aux0` is its center (x, y) and start angle (z,
-// radians clockwise from up).
+// radians clockwise from up), with horizontal-to-vertical stretch in w (1 for an undistorted gradient).
 #define SPRIG_KIND_CONIC 10u
 
 // A rounded rectangle filled with an image level from the image atlas. `SprigCold::aux0` is the image's tile:
@@ -453,6 +453,10 @@ typedef uint32_t SprigBuffer;
 // record's `radii[0..2]` hold the empty distances between repeating tiles, in local coordinates;
 // the other words are zero. Ordinary backgrounds and glyphs do not allocate this record.
 #define SPRIG_GRADIENT_TILE_GAPS 16u
+
+// FILL/LINEAR/RADIAL/CONIC aux1.x: shared top edge; shift left by 1/2/3 for right/bottom/left.
+// Joined edges use a half-open partition instead of independently antialiasing both pieces.
+#define SPRIG_FILL_JOIN_TOP 32u
 
 // A blur's `SprigCold::flags`: it blurs along y, not x.
 #define SPRIG_BLUR_DOWN 1u

@@ -544,7 +544,7 @@
     }
   ],
   "notes": {
-    "border-image-source": "URL images, including sprite regions and engine textures, are drawn. Gradient syntax is parsed but does not yet draw a border image; the ordinary border is used instead.",
+    "border-image-source": "URL images, including sprite regions and engine textures, and procedural linear/radial/conic gradients (including repeating forms). Gradients resolve against the border-image area, retain fractional slices, and use border widths for width:auto; no intermediate raster image. Gradient parameter mapping preserves nonuniform scaling. Shared-edge coverage, image tint and live changes use the CPU/GPU renderer. Chrome can round fractional source slices and uses resolved slice sizes for gradient width:auto instead of the standard border-width fallback; see design.md. Spaced-gradient color filtering approximates nonlinear ramps and hard stops.",
     "border-image-repeat": "stretch, repeat, round and space on each axis. Space uses whole copies and equal gaps before, between and after tiles; a region too small for one tile is empty. At most nine image commands, without a repeat-count cap. Each edge scales from its own border-image width. Fractional-gap filtering uses area coverage and can differ from browser image sampling.",
     "background-repeat": "repeat, no-repeat, round, space and repeat-x/y, per axis and per layer. Space preserves whole copies with equal gaps; fewer than two copies uses background-position. Shared CPU/GPU tiling stays one draw per layer; affine gap filtering uses projected pixel footprints.",
     "display": "No contents, table or list-item layout. Inline, inline-block, inline-flex and inline-grid are accepted.",

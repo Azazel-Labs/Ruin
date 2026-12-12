@@ -189,6 +189,7 @@ fn decoration_styles_draw() {
                 Cmd::Fill {
                     shape,
                     paint: Paint::Solid(c),
+                    ..
                 } if *c == red => Some(shape.rect),
                 _ => None,
             })
@@ -222,6 +223,7 @@ fn decoration_styles_draw() {
                         tile: None,
                         ..
                     },
+                ..
             } => Some((shape.rect, *start, *end)),
             _ => None,
         }) else {
@@ -291,6 +293,7 @@ fn text_decorations_draw_and_update() {
                 Cmd::Fill {
                     shape,
                     paint: Paint::Solid(c),
+                    ..
                 } if *c == color => Some(shape.rect),
                 _ => None,
             })

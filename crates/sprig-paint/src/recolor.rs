@@ -60,6 +60,7 @@ impl Builder<'_> {
                         Cmd::Fill {
                             shape,
                             paint: Paint::Solid(_),
+                            ..
                         },
                     )) if (shape.rect.w < b.rect.w) == self.ring_hides_fill(b.node, style, b.border) => {
                         out.push((bc.decor.start as usize + k, DecorColor::Fill(bg)));

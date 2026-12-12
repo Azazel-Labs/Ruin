@@ -148,6 +148,8 @@ const REPEATING: u32 = 1;
 const TILED: u32 = 2;
 const TILE_X: u32 = 4;
 const TILE_Y: u32 = 8;
+// Shared-edge flags for FILL/LINEAR/RADIAL/CONIC in aux1.x, above tiling flags.
+const FILL_JOIN_TOP: u32 = 32;
 const TILE_GAPS: u32 = 16;
 /// An image's flags, in aux1.z: the nearest texel rather than four blended, and each axis that repeats.
 const IMAGE_NEAREST: u32 = 1;

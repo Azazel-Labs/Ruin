@@ -143,6 +143,7 @@ pub(crate) fn scrollbar_cmds(
     for bar in scrollbars(padding, offset, range, style).into_iter().flatten() {
         if !track.is_transparent() {
             cmds.push(Cmd::Fill {
+                joins: [false; 4],
                 shape: RRect::new(bar.lane, [0.0; 4]),
                 paint: Paint::Solid(track),
             });
@@ -150,6 +151,7 @@ pub(crate) fn scrollbar_cmds(
         if !thumb.is_transparent() {
             let r = bar.thumb.w.min(bar.thumb.h) / 2.0;
             cmds.push(Cmd::Fill {
+                joins: [false; 4],
                 shape: RRect::new(bar.thumb, [r; 4]),
                 paint: Paint::Solid(thumb),
             });

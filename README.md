@@ -271,7 +271,7 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   For game art, `src="sheet.png#xywh=32,0,16,16"` (pixels or `percent:`) draws one region of a sprite sheet, which
   is loaded once and shares its atlas space with every other region of it. `image-tint: <color>` multiplies an
   image, a background image or a border image by a color (`currentColor` works). `border-image` and its longhands
-  draw nine-slice frames: the image is cut into corners, sides and a middle, and the sides and middle are
+  draw nine-slice frames from URL images or procedural gradients: the source is cut into corners, sides and a middle, and the sides and middle are
   stretched, repeated, rounded or spaced. Spacing keeps at most nine image commands even for large repeat
   counts, with equal gaps before, between and after whole tiles; a region too small for one tile stays empty.
   Engine textures can also be image sources: `Image::external` in Rust or `sprig_document_set_image_texture`

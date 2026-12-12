@@ -54,6 +54,40 @@ impl Tile {
         coverage
     }
 
+    /// Weighted sample positions for the painted intervals in a pixel footprint. A periodic
+    /// interval consists of whole copies and at most two partial copies, independent of its
+    /// length. Sample their centroids; this integrates linear color exactly and approximates
+    /// nonlinear gradients without selecting an arbitrary neighbor at the middle of a gap.
+    /// The weights exclude empty space; `gap_coverage` applies that separately.
+    pub(crate) fn samples(&self, shape: Rect, p: [f32; 2], footprint: [f32; 2]) -> [[(f32, f32); 3]; 2] {
+        let placed = self.place(p);
+        std::array::from_fn(|k| {
+            if !self.repeat[k] || self.gap[k] <= 0.0 {
+                return [(placed[k], 1.0), (0.0, 0.0), (0.0, 0.0)];
+            }
+            let a = (p[k] - footprint[k] * 0.5).max([shape.x, shape.y][k]);
+            let b = (p[k] + footprint[k] * 0.5).min([shape.right(), shape.bottom()][k]);
+            let len = (b - a).max(0.0);
+            let size = self.size[k];
+            let period = size + self.gap[k];
+            let d = a - self.origin[k];
+            let start = d - period * (d / period).floor();
+            let full = (len / period).floor();
+            let end = start + len - full * period;
+            let first = (end.min(size) - start).max(0.0);
+            let second = (end - period).clamp(0.0, size);
+            let weights = [full * size, first, second];
+            let sum = weights.iter().sum::<f32>();
+            let points = [size * 0.5, start + first * 0.5, second * 0.5];
+            std::array::from_fn(|i| {
+                (
+                    self.origin[k] + points[i],
+                    if sum > 0.0 { weights[i] / sum } else { 0.0 },
+                )
+            })
+        })
+    }
+
     /// The part of `shape` reached by the tile on axes that do not repeat.
     pub fn bounds(&self, shape: Rect) -> Rect {
         let mut lo = [shape.x, shape.y];
@@ -150,6 +184,7 @@ mod tests {
         assert_eq!(tile.place([17.0, 16.0]), [3.0, 6.0]);
         let list = crate::DisplayList {
             cmds: vec![crate::Cmd::Fill {
+                joins: [false; 4],
                 shape: crate::RRect::new(Rect::new(0.0, 0.0, 100.0, 100.0), [0.0; 4]),
                 paint: crate::Paint::Linear {
                     start: [0.0; 2],

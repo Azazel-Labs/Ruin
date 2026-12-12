@@ -22,7 +22,7 @@ impl Build {
                     shadow.bounds,
                 );
             }
-            Cmd::Fill { shape, paint } => {
+            Cmd::Fill { shape, paint, joins } => {
                 let r = shape.rect;
                 let mut inst = Instance {
                     rect: rect4(shape),
@@ -61,16 +61,18 @@ impl Build {
                     Paint::Conic {
                         center,
                         from,
+                        aspect,
                         stops,
                         repeat,
                         tile,
                     } => {
                         inst.kind = CONIC;
-                        inst.aux0 = [center[0], center[1], *from, 0.0];
+                        inst.aux0 = [center[0], center[1], *from, *aspect];
                         gradient_tile(&mut inst, *repeat, tile);
                         (inst.stops, inst.flags) = self.stops(stops);
                     }
                 }
+                inst.aux1[0] |= (0..4).filter(|&k| joins[k]).fold(0, |f, k| f | FILL_JOIN_TOP << k);
                 self.push(inst, [r.x, r.y, r.right(), r.bottom()]);
             }
             Cmd::Border {
@@ -723,11 +725,18 @@ pub(crate) fn only_recolored(cmd: &Cmd, hot: &Hot, colds: &[Cold]) -> Option<u32
         Cmd::Fill {
             shape,
             paint: Paint::Solid(c),
+            joins,
         } => (
             FILL,
             rect4(shape),
             Cold {
                 radii: shape.radii,
+                aux1: [
+                    (0..4).filter(|&k| joins[k]).fold(0, |f, k| f | FILL_JOIN_TOP << k),
+                    0,
+                    0,
+                    0,
+                ],
                 ..Cold::default()
             },
             pack(*c),

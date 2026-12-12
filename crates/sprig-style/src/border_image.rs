@@ -51,7 +51,7 @@ pub enum ImageRepeat {
 /// whenever its image is loaded. Sides are top, right, bottom, left.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BorderImage {
-    /// The image, by its `url()` (a gradient is taken but not drawn yet).
+    /// The source image, by URL or a procedural gradient.
     pub source: Option<BgImage>,
     pub slice: [Slice; 4],
     /// Whether the middle part is drawn too (`fill`), over the background.

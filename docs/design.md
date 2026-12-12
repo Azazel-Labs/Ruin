@@ -4,7 +4,7 @@ Sprig is a retained UI core with markup, immediate-mode and retained-widget fron
 subset. It runs in native apps, engine integrations and the browser. The public Rust entry point is `sprig-ui`;
 engines can use the C API and their own renderer.
 
-This document describes the local implementation as reviewed on **11 December 2026**: the 0.98.0 version line
+This document describes the local implementation as reviewed on **12 December 2026**: the 0.98.0 version line
 plus subsequent local work. It is not a release announcement or evidence that the published website has been
 updated. [Milestones](#milestones) separates implemented work from partial and planned work;
 [Status](#status) records limitations and browser differences. Release history belongs in
@@ -219,6 +219,20 @@ region too small for one tile draws nothing. Every edge scales its own source sl
 width; only the center borrows top/left scaling with bottom/right fallback. Shared-edge coverage is enabled
 only where both pieces reach the boundary. This removes the former 64-copy fallback to ordinary repetition.
 See [CSS border-image drawing](https://www.w3.org/TR/css-backgrounds-3/#border-image-process).
+
+Gradient border sources resolve once against the border-image area's size, then each slice maps the gradient
+parameters into its destination rectangle. This preserves nonuniform conic/radial scaling
+without rasterizing a temporary image. Linear, radial, conic and their repeating forms share the URL path's
+nine-slice placement, repeat modes and optional center fill. Procedural slices retain fractional coordinates;
+`border-image-width:auto` uses the corresponding border width because gradients have no natural dimensions.
+Current color and image tint apply to the shared stops. Each nonempty slice adds one draw. Shape coverage
+stays in common destination coordinates, avoiding seams from rounding separate coordinate transforms.
+
+C render ABI 7 adds shared-edge flags for solid and gradient fills in `aux1.x`, above the tiling bits.
+Conic gradients also use `aux0.w` for their horizontal-to-vertical stretch (1 for ordinary conics).
+Buffer sizes and bindings are unchanged. The Rust `Cmd::Fill` now carries `joins`, in top/right/bottom/left
+order; ordinary fills use `[false; 4]`. CPU and GPU use the same half-open edge partition as URL image slices.
+Backends must rebuild with the ABI 7 header and shader together; Lumina retains its device-address accessors.
 
 ## Bindless Advantage
 
@@ -602,7 +616,7 @@ preferences = sprig_document_media_preferences(doc);
 ```
 
 C rejects unknown color-scheme constants without partially changing preferences. These APIs were added without
-changing ABI version 5; the current render contract is ABI 6. Low-level query/index/keyframe lookup APIs accept
+changing ABI version 5; the current render contract is ABI 7. Low-level query/index/keyframe lookup APIs accept
 an environment or a viewport tuple using
 default preferences, no pointing devices and 1dppx resolution. The viewport used for media evaluation must match the cascade viewport.
 
@@ -1159,7 +1173,7 @@ a separate design decision.
 ## C API and front ends
 
 The generated [C header](../crates/sprig-capi/include/sprig.h) remains usable from **C99** and C++; C23 is not a
-requirement. Check `SPRIG_ABI_VERSION` against the linked library (currently 6). Breaking API changes are allowed
+requirement. Check `SPRIG_ABI_VERSION` against the linked library (currently 7). Breaking API changes are allowed
 when needed; a version check does not make differently versioned headers and libraries interchangeable.
 
 Both authoring paths exist: retained markup/tree APIs and the ImGui-style `SprigIm` callback builder. The latter
@@ -1329,7 +1343,7 @@ incremental path must match a fresh frame.
 | G2 | Implemented base C surface | Tree edits, templates, events, fonts, IME, field state and cursor; later additions include focus domains, immediate mode, effects and inspector. |
 | G3 | Implemented | Shared WGSL/HLSL paint math, portable records and engine binding contract. |
 | G4 | Implemented with limits | Filters and backdrop filters; backdrop-filter animation remains missing. |
-| G5 | Implemented with a source gap | Nine-slice URL border images, sprite fragments and image tinting. Gradient border-image syntax is parsed but not rendered; the ordinary border is used instead. |
+| G5 | Implemented | Nine-slice URL and procedural gradient border images, sprite fragments and image tinting. |
 | G6 | Implemented with control gaps | Checkbox, radio, range, drop-down/list select and textarea. Per-user label type-ahead works; drag-to-select ranges remains. |
 | G7 | Implemented subset | Markup bindings and translator hook; list expansion is one level and expressions are a small language, not JavaScript. |
 | G8 | Implemented with limits | State-carrying reload and MSDF glyphs at large/scaled sizes. Selecting MSDF from an animated scale's maximum remains. |
@@ -1477,7 +1491,14 @@ differences, not a claim of complete browser compatibility. The
   border seam underlay and nine-slice shared-edge handling exist, but arbitrary adjacent shapes can still reveal
   their independently antialiased edges. Outline `auto` is solid currentColor; `invert` is unsupported.
   Spaced border-image tiles use area coverage for gaps; fractional-edge filtering differs from Chrome's
-  image sampling, although whole-tile placement follows the same rules.
+  image sampling, although whole-tile placement follows the same rules. Procedural border sources retain
+  fractional slice coordinates; Chrome's rasterized gradient slices can round them, changing repeat periods.
+  Gradient `border-image-width:auto` uses the corresponding computed border width because gradients have no
+  natural dimensions, following [CSS Backgrounds 3](https://www.w3.org/TR/css-backgrounds-3/#border-image-width).
+  The checked Chrome build instead uses the resolved slice size; explicit widths avoid this difference.
+  Spaced gradients weight the painted intervals inside the projected pixel footprint, using at most three
+  centroid samples per axis independent of repeat count. This is exact for affine color ramps, but approximates
+  nonlinear gradients and footprints crossing color stops; it is not full gradient supersampling.
 - **Host drawing:** a transformed canvas receives a rectangular drawing region rather than an automatically
   rotated host viewport. The host supplies its own AA/depth behavior. Clips, masks and canvases can force a
   transform animation to repaint instead of taking the retained-transform path.

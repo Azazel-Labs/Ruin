@@ -23,6 +23,7 @@ const TILED: u32 = 2u;
 const TILE_X: u32 = 4u;
 const TILE_Y: u32 = 8u;
 const TILE_GAPS: u32 = 16u;
+const FILL_JOIN_TOP: u32 = 32u;
 const SHADOW: u32 = 4u;
 const INSET: u32 = 5u;
 const GLYPH: u32 = 6u;
@@ -632,10 +633,11 @@ fn coverage_x(rect: vec4<f32>, radii: vec4<f32>, x: u32, p: vec2<f32>) -> f32 {
 // How much of device pixel p, its center at local point lc, an image's rectangle covers whose sides in flags meet
 // another's edge to edge: each pixel there wholly the one's whose side its center is on, at or past the left and top
 // sides and before the right and bottom ones, so two that meet split it between them (cpu.rs `joined_coverage`).
+// flags is the low four join bits, top/right/bottom/left.
 fn joined_coverage(rect: vec4<f32>, radii: vec4<f32>, flags: u32, x: u32, p: vec2<f32>, lc: vec2<f32>) -> f32 {
     // In arithmetic, the joined sides 0 or 1 and the tests steps: FXC, the Direct3D compiler wgpu may use, dropped
     // every text draw from this shader when they were comparisons and selects.
-    let j = vec4<f32>(min(vec4(flags) & vec4(IMAGE_JOIN_TOP, IMAGE_JOIN_RIGHT, IMAGE_JOIN_BOTTOM, IMAGE_JOIN_LEFT), vec4(1u)));
+    let j = vec4<f32>(min(vec4(flags) & vec4(1u, 2u, 4u, 8u), vec4(1u)));
     let inside = vec4(
         step(rect.y, lc.y),
         1.0 - step(rect.x + rect.z, lc.x),
@@ -646,6 +648,13 @@ fn joined_coverage(rect: vec4<f32>, radii: vec4<f32>, flags: u32, x: u32, p: vec
     let g = j * JOIN_PAST;
     let grown = vec4(rect.x - g.w, rect.y - g.x, rect.z + g.y + g.w, rect.w + g.x + g.z);
     return keep.x * keep.y * keep.z * keep.w * coverage_x(grown, radii, x, p);
+}
+
+// Fill joins occupy aux1.x bits 5..8; ordinary fills take their existing coverage path.
+fn fill_coverage(rect: vec4<f32>, radii: vec4<f32>, flags: u32, x: u32, p: vec2<f32>, lc: vec2<f32>) -> f32 {
+    let joins = (flags / FILL_JOIN_TOP) & 15u;
+    if joins == 0u { return coverage_x(rect, radii, x, p); }
+    return joined_coverage(rect, radii, joins, x, p, lc);
 }
 
 fn clip_radii(k: Clip) -> vec4<f32> {
@@ -918,6 +927,64 @@ fn tile_gaps(origin: vec2<f32>, size: vec2<f32>, gap: vec2<f32>, rect: vec4<f32>
         * gap_axis(origin.y, size.y, gap.y, rect.y, rect.y + rect.w, lc.y, footprint.y);
 }
 
+// Three centroid samples cover any number of periodic copies: whole copies and two tails.
+// Weights exclude gaps; tile_gaps supplies their coverage (Tile::samples).
+struct TileSamples { points: vec3<f32>, weights: vec3<f32> }
+fn tile_samples(origin: f32, size: f32, gap: f32, lo: f32, hi: f32, p: f32, footprint: f32, placed: f32) -> TileSamples {
+    if gap <= 0.0 { return TileSamples(vec3(placed, 0.0, 0.0), vec3(1.0, 0.0, 0.0)); }
+    let a = max(p - footprint * 0.5, lo);
+    let b = min(p + footprint * 0.5, hi);
+    let len = max(b - a, 0.0);
+    let period = size + gap;
+    let d = a - origin;
+    let start = d - period * floor(d / period);
+    let full = floor(len / period);
+    let end = start + len - full * period;
+    let first = max(min(end, size) - start, 0.0);
+    let second = clamp(end - period, 0.0, size);
+    let weights = vec3(full * size, first, second);
+    let sum = weights.x + weights.y + weights.z;
+    let points = origin + vec3(size * 0.5, start + first * 0.5, second * 0.5);
+    if sum <= 0.0 { return TileSamples(points, vec3(0.0)); }
+    return TileSamples(points, weights / sum);
+}
+
+fn gradient_color(v: Varyings, kind: u32, q: vec2<f32>) -> vec4<f32> {
+    var t = 0.0;
+    if kind == LINEAR {
+        let d = v.aux0.zw - v.aux0.xy;
+        let len2 = dot(d, d);
+        t = select(0.0, dot(q - v.aux0.xy, d) / len2, len2 > 0.0);
+    } else if kind == RADIAL {
+        t = length((q - v.aux0.xy) / v.aux0.zw);
+    } else {
+        let a = atan2((q.x - v.aux0.x) / v.aux0.w, v.aux0.y - q.y);
+        t = (a - v.aux0.z) / TAU;
+        t -= floor(t);
+    }
+    if (v.aux1.x & REPEATING) != 0u { t = wrap(v.tail.y, v.tail.w, t); }
+    return sample(v.tail.y, v.tail.w, t);
+}
+
+fn gradient_filtered(v: Varyings, kind: u32, param: f32, x: u32, lc: vec2<f32>) -> vec4<f32> {
+    let q = tiled(v.aux1, param, v.tile_gap, lc);
+    if v.tile_gap.x <= 0.0 && v.tile_gap.y <= 0.0 { return gradient_color(v, kind, q); }
+    var footprint = vec2(1.0);
+    if x != 0u { let f = xform(x); footprint = abs(f.im.xy) + abs(f.im.zw); }
+    let origin = bitcast<vec2<f32>>(v.aux1.yz);
+    let size = vec2(bitcast<f32>(v.aux1.w), param);
+    let sx = tile_samples(origin.x, size.x, v.tile_gap.x, v.rect.x, v.rect.x + v.rect.z, lc.x, footprint.x, q.x);
+    let sy = tile_samples(origin.y, size.y, v.tile_gap.y, v.rect.y, v.rect.y + v.rect.w, lc.y, footprint.y, q.y);
+    var color = vec4(0.0);
+    for (var i = 0u; i < 3u; i++) {
+        for (var j = 0u; j < 3u; j++) {
+            let weight = sx.weights[i] * sy.weights[j];
+            if weight > 0.0 { color += gradient_color(v, kind, vec2(sx.points[i], sy.points[j])) * weight; }
+        }
+    }
+    return color;
+}
+
 // How much of a pixel centered `along` a dotted side of width w and length len, and `across` from its outer edge,
 // its nearest dot covers (cpu.rs `dot_coverage`).
 fn dot_coverage(along: f32, across: f32, w: f32, len: f32) -> f32 {
@@ -1012,43 +1079,13 @@ fn shade(v: Varyings) -> vec4<f32> {
     var cov = 0.0;
     switch kind {
         case FILL: {
-            cov = coverage_x(v.rect, v.radii, x, p);
+            cov = fill_coverage(v.rect, v.radii, v.aux1.x, x, p, lc);
             src = premul(color);
         }
-        case LINEAR: {
-            cov = coverage_x(v.rect, v.radii, x, p);
-            let q = tiled(v.aux1, param, v.tile_gap, lc);
+        case LINEAR, RADIAL, CONIC: {
+            cov = fill_coverage(v.rect, v.radii, v.aux1.x, x, p, lc);
             let cut = tile_cut(v.aux1, param, v.rect, x, p) * tile_gaps(bitcast<vec2<f32>>(v.aux1.yz), vec2(bitcast<f32>(v.aux1.w), param), v.tile_gap, v.rect, x, lc);
-            let d = v.aux0.zw - v.aux0.xy;
-            let len2 = dot(d, d);
-            var t = select(0.0, dot(q - v.aux0.xy, d) / len2, len2 > 0.0);
-            if (v.aux1.x & REPEATING) != 0u {
-                t = wrap(v.tail.y, v.tail.w, t);
-            }
-            src = sample(v.tail.y, v.tail.w, t) * cut;
-        }
-        case RADIAL: {
-            cov = coverage_x(v.rect, v.radii, x, p);
-            let q = tiled(v.aux1, param, v.tile_gap, lc);
-            let cut = tile_cut(v.aux1, param, v.rect, x, p) * tile_gaps(bitcast<vec2<f32>>(v.aux1.yz), vec2(bitcast<f32>(v.aux1.w), param), v.tile_gap, v.rect, x, lc);
-            var t = length((q - v.aux0.xy) / v.aux0.zw);
-            if (v.aux1.x & REPEATING) != 0u {
-                t = wrap(v.tail.y, v.tail.w, t);
-            }
-            src = sample(v.tail.y, v.tail.w, t) * cut;
-        }
-        case CONIC: {
-            cov = coverage_x(v.rect, v.radii, x, p);
-            let q = tiled(v.aux1, param, v.tile_gap, lc);
-            let cut = tile_cut(v.aux1, param, v.rect, x, p) * tile_gaps(bitcast<vec2<f32>>(v.aux1.yz), vec2(bitcast<f32>(v.aux1.w), param), v.tile_gap, v.rect, x, lc);
-            // Clockwise from up, in turns from aux0.z (cpu.rs `paint_at`).
-            let a = atan2(q.x - v.aux0.x, v.aux0.y - q.y);
-            var t = (a - v.aux0.z) / TAU;
-            t = t - floor(t);
-            if (v.aux1.x & REPEATING) != 0u {
-                t = wrap(v.tail.y, v.tail.w, t);
-            }
-            src = sample(v.tail.y, v.tail.w, t) * cut;
+            src = gradient_filtered(v, kind, param, x, lc) * cut;
         }
         case BORDER: {
             let w = v.aux0;
@@ -1213,7 +1250,7 @@ fn shade(v: Varyings) -> vec4<f32> {
         }
         case IMAGE: {
             // Times its tint, sRGB with straight alpha in aux1.w's bytes, red lowest (cpu.rs `tint_factors`).
-            cov = joined_coverage(v.rect, v.radii, v.aux1.z, x, p, lc);
+            cov = joined_coverage(v.rect, v.radii, (v.aux1.z / IMAGE_JOIN_TOP) & 15u, x, p, lc);
             // A non-repeating tile ends inside its rounded area. Shared edges are
             // covered only by the area, as for gradients, avoiding double antialiasing.
             if (v.aux1.z & IMAGE_CUT) != 0u {

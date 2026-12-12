@@ -43,6 +43,7 @@ fn a_partial_image_antialiases_a_shared_edge_only_once() {
         };
         let actual = cpu::render(&list, &mut engine);
         list.cmds = vec![Cmd::Fill {
+            joins: [false; 4],
             shape: RRect::new(tile.bounds(shape), [0.0; 4]),
             paint: Paint::Solid(Color::WHITE),
         }];
@@ -128,12 +129,12 @@ fn a_border_image_stretches_its_nine_pieces() {
     let p = cut(&bi, (24, 24), Rect::new(10.0, 20.0, 100.0, 60.0), [4.0; 4]);
     assert_eq!(p.len(), 9);
     // Corners: the image's 8 px corners in the box's 4 px ones.
-    assert_eq!(p[0].part, [0, 0, 8, 8]);
+    assert_eq!(p[0].part, [0.0, 0.0, 8.0, 8.0]);
     assert_eq!(p[0].shape, Rect::new(10.0, 20.0, 4.0, 4.0));
-    assert_eq!(p[8].part, [16, 16, 8, 8]);
+    assert_eq!(p[8].part, [16.0, 16.0, 8.0, 8.0]);
     assert_eq!(p[8].shape, Rect::new(106.0, 76.0, 4.0, 4.0));
     // The top side stretched along it; the middle filled.
-    assert_eq!(p[1].part, [8, 0, 8, 8]);
+    assert_eq!(p[1].part, [8.0, 0.0, 8.0, 8.0]);
     assert_eq!(p[1].shape, Rect::new(14.0, 20.0, 92.0, 4.0));
     assert_eq!(p[1].tile.size, [92.0, 4.0]);
     assert_eq!(p[4].shape, Rect::new(14.0, 24.0, 92.0, 52.0));
@@ -159,7 +160,7 @@ fn border_image_sides_repeat_round_and_space() {
         let bi = frame(8.0, widths, [repeat, ImageRepeat::Stretch], false);
         cut(&bi, (24, 24), rect, [0.0; 4])
             .into_iter()
-            .filter(|p| p.part == [8, 0, 8, 8])
+            .filter(|p| p.part == [8.0, 0.0, 8.0, 8.0])
             .collect::<Vec<_>>()
     };
     let r = top(ImageRepeat::Repeat);
@@ -182,13 +183,13 @@ fn border_image_sides_repeat_round_and_space() {
     assert_eq!(s[0].tile.gap[0], 0.0);
     let bi = frame(8.0, widths, [ImageRepeat::Space, ImageRepeat::Stretch], false);
     let spaced = cut(&bi, (24, 24), Rect::new(0.0, 0.0, 105.0, 50.0), [0.0; 4]);
-    let top: Vec<_> = spaced.iter().filter(|p| p.part == [8, 0, 8, 8]).collect();
+    let top: Vec<_> = spaced.iter().filter(|p| p.part == [8.0, 0.0, 8.0, 8.0]).collect();
     assert_eq!(top.len(), 1);
     // Spaced tiles meet nothing along the side; the corners meet only the sides down from them.
     assert!(
         spaced
             .iter()
-            .filter(|p| p.part == [8, 0, 8, 8])
+            .filter(|p| p.part == [8.0, 0.0, 8.0, 8.0])
             .all(|p| p.joins == [false; 4])
     );
     assert_eq!(spaced[0].joins, [false, false, true, false]);
@@ -270,6 +271,59 @@ fn border_image_widths_outsets_and_cuts() {
         Slice::Number(0.0),
     ];
     let p = cut(&bi, (24, 24), Rect::new(0.0, 10.0, 100.0, 50.0), [3.0; 4]);
-    assert!(p.iter().all(|p| p.part[3] == 24), "{p:?}");
+    assert!(p.iter().all(|p| p.part[3] == 24.0), "{p:?}");
     assert_eq!(border_image::outsets(&bi, [3.0; 4], &CTX), [3.0, 5.0, 0.0, 0.0]);
+}
+
+#[test]
+fn spaced_gradient_pixels_integrate_both_tile_edges() {
+    let shape = Rect::new(-10.0, 0.0, 100.0, 10.0);
+    for (size, gap) in [(3.0, 0.5), (0.125, 0.125)] {
+        let tile = Tile {
+            origin: [0.0; 2],
+            size: [size, 10.0],
+            repeat: [true, false],
+            gap: [gap, 0.0],
+        };
+        let paint = Paint::Linear {
+            start: [0.0; 2],
+            end: [size, 0.0],
+            repeat: false,
+            tile: Some(tile),
+            stops: vec![
+                Stop {
+                    offset: 0.0,
+                    color: Color::rgba(0.0, 0.0, 0.0, 1.0),
+                },
+                Stop {
+                    offset: 1.0,
+                    color: Color::rgba(1.0, 1.0, 1.0, 1.0),
+                },
+            ]
+            .into(),
+        };
+        for x in [
+            size + gap * 0.5 - 0.00001,
+            size + gap * 0.5,
+            size + gap * 0.5 + 0.00001,
+            0.7,
+            -0.2,
+        ] {
+            let p = [x, 5.0];
+            let actual = cpu::spaced_paint(&paint, &tile, shape, p, [1.0; 2]);
+            let coverage = tile.gap_coverage(shape, p, [1.0; 2]);
+            // Independent numerical integration of a black-to-white ramp over a one-pixel box.
+            let mut expected = [0.0f32; 2];
+            for i in 0..10000 {
+                let at = x - 0.5 + (i as f32 + 0.5) / 10000.0;
+                let phase = at.rem_euclid(size + gap);
+                if phase < size {
+                    expected[0] += phase / size / 10000.0;
+                    expected[1] += 1.0 / 10000.0;
+                }
+            }
+            assert!((actual[0] * coverage - expected[0]).abs() < 0.001, "{size} {gap} {x}");
+            assert!((actual[3] * coverage - expected[1]).abs() < 0.001);
+        }
+    }
 }

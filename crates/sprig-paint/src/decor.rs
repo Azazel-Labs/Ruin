@@ -296,6 +296,7 @@ pub(crate) fn gradient(g: &Gradient, rect: Rect, current: Color, ctx: &LengthCtx
                 rect.y + center.1.resolve(rect.h, ctx),
             ],
             from: from.to_radians(),
+            aspect: 1.0,
             // Its stops are percentages of a turn.
             stops: stops(g, 1.0, current, ctx),
             repeat,

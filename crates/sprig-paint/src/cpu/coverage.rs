@@ -340,6 +340,38 @@ pub(crate) fn rounded_box_shadow(lower: [f32; 2], upper: [f32; 2], point: [f32; 
 /// The color of a gradient paint at (x, y), premultiplied, as if its tile went on (where it ends is
 /// [`Tile::cut`]'s).
 pub(crate) fn paint_at(paint: &Paint, x: f32, y: f32) -> [f32; 4] {
+    let tile = match paint {
+        Paint::Solid(_) => None,
+        Paint::Linear { tile, .. } | Paint::Radial { tile, .. } | Paint::Conic { tile, .. } => *tile,
+    };
+    let [x, y] = tile.map_or([x, y], |t| t.place([x, y]));
+    paint_point(paint, x, y)
+}
+
+pub(crate) fn spaced_paint(
+    paint: &Paint,
+    tile: &Tile,
+    shape: crate::Rect,
+    p: [f32; 2],
+    footprint: [f32; 2],
+) -> [f32; 4] {
+    let axes = tile.samples(shape, p, footprint);
+    let mut color = [0.0; 4];
+    for (x, wx) in axes[0] {
+        for (y, wy) in axes[1] {
+            let w = wx * wy;
+            if w > 0.0 {
+                let c = paint_point(paint, x, y);
+                for k in 0..4 {
+                    color[k] += c[k] * w;
+                }
+            }
+        }
+    }
+    color
+}
+
+fn paint_point(paint: &Paint, x: f32, y: f32) -> [f32; 4] {
     match paint {
         Paint::Solid(c) => premul(*c),
         Paint::Linear {
@@ -347,9 +379,8 @@ pub(crate) fn paint_at(paint: &Paint, x: f32, y: f32) -> [f32; 4] {
             end,
             stops,
             repeat,
-            tile,
+            ..
         } => {
-            let [x, y] = tile.map_or([x, y], |t| t.place([x, y]));
             let (dx, dy) = (end[0] - start[0], end[1] - start[1]);
             let len2 = dx * dx + dy * dy;
             let t = if len2 > 0.0 {
@@ -364,22 +395,21 @@ pub(crate) fn paint_at(paint: &Paint, x: f32, y: f32) -> [f32; 4] {
             radius,
             stops,
             repeat,
-            tile,
+            ..
         } => {
-            let [x, y] = tile.map_or([x, y], |t| t.place([x, y]));
             let t = ((x - center[0]) / radius[0]).hypot((y - center[1]) / radius[1]);
             sample(stops, if *repeat { wrap(stops, t) } else { t })
         }
         Paint::Conic {
             center,
             from,
+            aspect,
             stops,
             repeat,
-            tile,
+            ..
         } => {
-            let [x, y] = tile.map_or([x, y], |t| t.place([x, y]));
             // Clockwise from up, in turns from `from`.
-            let a = (x - center[0]).atan2(center[1] - y);
+            let a = ((x - center[0]) / aspect).atan2(center[1] - y);
             let t = (a - from) / std::f32::consts::TAU;
             let t = t - t.floor();
             sample(stops, if *repeat { wrap(stops, t) } else { t })

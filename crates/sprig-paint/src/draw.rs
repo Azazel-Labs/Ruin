@@ -995,6 +995,7 @@ impl<'a> Builder<'a> {
         }
         if let Some(bg) = self.bg_fill(node, style) {
             self.cmds.push(Cmd::Fill {
+                joins: [false; 4],
                 shape: fill,
                 paint: Paint::Solid(bg),
             });
@@ -1013,6 +1014,7 @@ impl<'a> Builder<'a> {
                         // A gradient that fills the area is drawn without a tile.
                         let tile = (rect != area).then(|| if ring { under_ring(tile, area, shape.rect) } else { tile });
                         self.cmds.push(Cmd::Fill {
+                            joins: [false; 4],
                             shape: fill,
                             paint: gradient(g, rect, current, ctx, tile),
                         });

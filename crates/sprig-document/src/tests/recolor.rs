@@ -187,6 +187,7 @@ fn a_border_turned_see_through_fills_to_the_edge_again() {
             Cmd::Fill {
                 shape,
                 paint: sprig_paint::Paint::Solid(_),
+                ..
             } if shape.rect.y > 20.0 => Some(shape.rect.w),
             _ => None,
         })
