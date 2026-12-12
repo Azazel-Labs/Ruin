@@ -1554,8 +1554,14 @@ The local checkout also supports anonymous string `symbols()` counter styles in 
 correct decimal fallback and marker suffixes. Representations are bounded to 256 Unicode code points,
 including a negative sign, as allowed by Counter Styles Level 3; browsers may use a different limit.
 Chrome capture covers 200 generated strings including signed limits, Unicode, escapes and empty symbols.
-Named `@counter-style`, image symbols and additional predefined systems remain missing. This is local work,
-subject to the same dependency gate above; see [counter styles](counters.md).
+Named `@counter-style` rules now implement the five symbol systems plus additive and extends, with ranges,
+fallback, negative signs, prefix and suffix. Origin/layer/source order selects whole definitions; media and
+stylesheet changes refresh the shared registry and live generated text. Extends resolution and fallback walks
+are iterative, including cyclic references; ranges normalize for binary lookup. A 4096-definition chain is
+covered by tests. Of 590 captured strings, 586 match Chrome; four extreme empty-symbol cases differ because
+Chrome falls back based on repetition count while Sprig emits the bounded empty result in constant work.
+Padding requires shared grapheme segmentation; speech descriptors, image symbols and additional predefined
+systems remain missing. This is local work, subject to the same dependency gate above; see [counter styles](counters.md).
 
 ### Counters
 

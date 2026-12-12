@@ -123,3 +123,15 @@ test('nested marker selectors have sourced entries and explicit counter differen
   }
   assert(audit.differences.some(d => d.name.startsWith('Generated list-item counters')));
 });
+
+
+test('named counter rules expose implemented descriptors and retain their gaps', () => {
+  assert.equal(find('at-rule', '@counter-style').status, 'subset');
+  for (const name of ['system','symbols','additive-symbols','negative','prefix','suffix','range','fallback']) {
+    const descriptor = rows.find(r => r.kind === 'descriptor' && r.context === '@counter-style' && r.name === name);
+    assert.equal(descriptor.status, 'subset', name);
+  }
+  assert.equal(rows.find(r => r.kind === 'descriptor' && r.context === '@counter-style' && r.name === 'pad').status, 'planned');
+  assert.equal(rows.find(r => r.kind === 'descriptor' && r.context === '@counter-style' && r.name === 'speak-as').status, 'missing');
+  assert.equal(find('descriptor', 'font-family').status, 'missing');
+});

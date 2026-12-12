@@ -1,5 +1,6 @@
 //! CSS counter operations and counter string representations.
 use std::sync::Arc;
+pub mod named;
 mod symbols;
 pub use symbols::{Symbols, SymbolsSystem};
 
@@ -69,6 +70,8 @@ pub enum Style {
     Square,
     None,
     Symbols(Arc<Symbols>),
+    Named(Arc<str>),
+    Custom(Arc<named::Resolved>),
 }
 impl Style {
     pub fn parse(name: &str) -> Option<Self> {
@@ -90,14 +93,14 @@ impl Style {
     /// A counter representation without list-marker prefixes or suffixes. Out-of-range systems fall back to decimal.
     pub fn format(&self, value: i32) -> String {
         match self {
+            Self::Custom(style) => style.format(value),
+            Self::Named(name) => Self::parse(name).unwrap_or_default().format(value),
             Self::Symbols(symbols) => symbols.format(value),
             Self::None => String::new(),
             Self::Disc => "•".into(),
             Self::Circle => "◦".into(),
             Self::Square => "▪".into(),
-            Self::DecimalLeadingZero if (-9..=9).contains(&value) => {
-                format!("{}0{}", if value < 0 { "-" } else { "" }, value.abs())
-            }
+            Self::DecimalLeadingZero if (0..=9).contains(&value) => format!("0{value}"),
             Self::LowerAlpha | Self::UpperAlpha | Self::LowerGreek if value > 0 => {
                 let alphabet = match self {
                     Self::LowerAlpha => "abcdefghijklmnopqrstuvwxyz",
@@ -146,12 +149,38 @@ impl Style {
         }
     }
     /// Marker punctuation belongs to the requested style, even when its representation falls back.
-    pub fn suffix(&self) -> &'static str {
+    pub fn suffix(&self) -> &str {
         match self {
+            Self::Custom(style) => style.suffix(),
+            Self::Named(name) if matches!(name.as_ref(), "disc" | "circle" | "square") => " ",
             Self::None => "",
             Self::Disc | Self::Circle | Self::Square | Self::Symbols(_) => " ",
             _ => ". ",
         }
+    }
+    pub fn prefix(&self) -> &str {
+        match self {
+            Self::Custom(style) => style.prefix(),
+            _ => "",
+        }
+    }
+    pub fn name(&self) -> Option<&str> {
+        Some(match self {
+            Self::Decimal => "decimal",
+            Self::DecimalLeadingZero => "decimal-leading-zero",
+            Self::LowerAlpha => "lower-alpha",
+            Self::UpperAlpha => "upper-alpha",
+            Self::LowerGreek => "lower-greek",
+            Self::LowerRoman => "lower-roman",
+            Self::UpperRoman => "upper-roman",
+            Self::Disc => "disc",
+            Self::Circle => "circle",
+            Self::Square => "square",
+            Self::None => "none",
+            Self::Named(name) => name,
+            Self::Custom(style) => style.name(),
+            _ => return None,
+        })
     }
 }
 #[cfg(test)]

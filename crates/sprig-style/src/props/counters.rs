@@ -30,9 +30,10 @@ pub(super) fn style(i: &mut Input<'_, '_>) -> Result<Style, Option<DeclError>> {
             .ok_or(None);
     }
     let raw = i.ident().ok_or(None)?;
-    Style::parse(&lowercase(raw)).ok_or(Some(DeclError::UnsupportedValue {
-        reason: "this counter style is not implemented; use a supported built-in style or symbols() with strings",
-    }))
+    if crate::token::name_eq(raw, "none") {
+        return Ok(Style::None);
+    }
+    crate::counters::named::name(raw).map(Style::Named).ok_or(None)
 }
 fn name(i: &mut Input<'_, '_>) -> Option<Arc<str>> {
     let name = crate::token::name_value(i.ident()?);

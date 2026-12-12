@@ -67,7 +67,8 @@ check the draft algorithm and live/fresh equality independently of the Chrome or
 Supported styles are `decimal`, `decimal-leading-zero`, `lower-alpha`/`lower-latin`, `upper-alpha`/`upper-latin`,
 `lower-greek`, `lower-roman`, `upper-roman`, `disc`, `circle`, `square` and `none`. Alphabetic styles use positive
 values; Roman styles use 1 through 3999. Values outside those ranges fall back to decimal. Representations
-omit list-marker prefixes and suffixes; put punctuation in the content string.
+omit list-marker prefixes and suffixes; put punctuation in the content string. Decimal-leading-zero counts
+the minus sign toward its two-character width: -5 stays -5, while 5 becomes 05.
 
 The local development checkout also accepts anonymous string counter styles through
 [`symbols()`](https://www.w3.org/TR/css-counter-styles-3/#symbols-function):
@@ -91,8 +92,50 @@ The [Chrome oracle](../crates/sprig-document/src/tests/data/symbols-browser.md) 
 Live changes match independently rebuilt serial/worker documents; C markup and CPU/GPU rendering use the
 same formatter. Native list integration still needs a reproducible Glyphux dependency before release.
 
-Other predefined counter styles, named `@counter-style`, image symbols, counter-property animation and
-discrete content animation are not implemented and report diagnostics. Native `list-item` counters,
+The checkout also implements named `@counter-style` rules. Rules can define `cyclic`, `numeric`,
+`alphabetic`, `symbolic`, `fixed <integer>?`, `additive`, or `extends <name>` systems:
+
+```css
+@counter-style tally {
+  system: additive;
+  additive-symbols: 10 X, 5 V, 1 I;
+  prefix: "[";
+  suffix: "] ";
+  fallback: decimal;
+}
+ol { list-style: tally inside }
+h2::before { content: counter(section, tally) ": " }
+```
+
+Supported descriptors are `system`, `symbols`, `additive-symbols`, `negative`, `prefix`, `suffix`, `range`
+and `fallback`. Symbols can be strings or custom identifiers. Additive weights must descend strictly;
+the standard's greedy algorithm falls back when it cannot represent a value. Fixed systems can start at
+negative or zero values. Explicit ranges can allow negative alphabetic/symbolic/additive values, which
+use the configured negative sign. Ranges form a union, normalized once for binary-search lookup.
+
+Custom names preserve case and escapes; predefined names normalize to lowercase. Missing names use decimal
+while retaining their name in the computed style. Authors may redefine the supported predefined styles,
+except the protected decimal and bullet names. Aliases such as `lower-alpha` and `lower-latin` can be
+redefined separately. Additional predefined systems remain unimplemented; an unregistered name uses the
+standard decimal fallback.
+
+Definitions follow origin, layer and source order, including active media/supports groups and style/link
+media conditions. A winning rule replaces the entire earlier rule. Invalid descriptors preserve the last
+valid value; rules with too few symbols or symbols on `extends` do not define a style. `!important` is not
+valid in descriptors. Rule replacements and media changes rebuild the immutable registry and update live
+markers, generated text and inherited styles. `extends` resolves once per registry build without recursion;
+cycles extend decimal independently. Fallback walks also avoid recursion and use decimal when a cycle
+cannot represent the value. Their bounds are computed per reachable component, so unrelated styles do not
+increase the cost of a failed lookup. Marker punctuation remains that of the originally requested style.
+
+[Browser captures](../crates/sprig-document/src/tests/data/named-counters-browser.md) cover 590 strings:
+586 match Chrome 158, and four record its different handling of extreme empty-symbol repetitions. Sprig
+emits empty output in constant work; Chrome uses decimal at those extreme values even though the output
+would fit Sprig's code-point bound. Live origin/layer/media and rule changes match fresh documents.
+
+`pad` still needs shared grapheme segmentation; `speak-as` needs a speech/accessibility consumer. Both
+report diagnostics rather than claiming support. Image symbols, counter-property animation and discrete
+content animation also remain unimplemented. Native `list-item` counters,
 `::marker`, list-style properties and HTML numbering are implemented locally; see [lists](lists.md).
 Generated text does not provide platform screen-reader support, which also remains open.
 

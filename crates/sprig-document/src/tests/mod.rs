@@ -41,6 +41,7 @@ mod lists;
 mod logical;
 mod media;
 mod media_queries;
+mod named_counters;
 mod navigation;
 mod patching;
 mod positions;

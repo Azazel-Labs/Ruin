@@ -30,13 +30,13 @@ fn list_display_types_and_marker_longhands_parse_strictly() {
     );
     assert_eq!(
         parse("list-style-type", &tokenize("upper-latin")).unwrap(),
-        [Decl::ListStyleType(Type::Counter(Style::UpperAlpha))]
+        [Decl::ListStyleType(Type::Counter(Style::Named("upper-latin".into())))]
     );
     assert_eq!(
         parse("list-style-position", &tokenize("inside")).unwrap(),
         [Decl::ListStylePosition(Position::Inside)]
     );
-    for value in ["symbols()", "custom", "decimal inside"] {
+    for value in ["symbols()", "default", "decimal inside"] {
         assert!(parse("list-style-type", &tokenize(value)).is_err());
     }
 }
@@ -67,11 +67,11 @@ fn shorthand_disambiguates_none_and_resets_omitted_longhands() {
         ("none", Style::None, Position::Outside, None),
         ("none none", Style::None, Position::Outside, None),
         ("inside", Style::Disc, Position::Inside, None),
-        ("none decimal", Style::Decimal, Position::Outside, None),
+        ("none decimal", Style::Named("decimal".into()), Position::Outside, None),
         ("url(a.png) none", Style::None, Position::Outside, Some("a.png")),
         (
             "inside url(a.png) decimal",
-            Style::Decimal,
+            Style::Named("decimal".into()),
             Position::Inside,
             Some("a.png"),
         ),

@@ -546,6 +546,7 @@ impl<'a> Cascader<'a> {
             ctx: &mut ctx,
         };
         cascade_into(&mut style, parent_style, decls, style_root, self.viewport, &mut work);
+        self.index.counter_styles.compute(&mut style);
         style.finish_decorations();
         style.finish_overflow();
         // `::before` and `::after` inherit from the element, and are kept in its style when they have content
@@ -585,6 +586,7 @@ impl<'a> Cascader<'a> {
                         parent.list_style_position
                     });
                 }
+                self.index.counter_styles.compute(&mut pseudo);
                 pseudo.finish_decorations();
                 pseudo.finish_overflow();
                 ((matches!(pseudo.content, Content::Parts(_)) || pseudo.marker_image.is_some())

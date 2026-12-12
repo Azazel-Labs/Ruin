@@ -70,6 +70,8 @@ pub struct StyleSheet {
     pub media: Vec<crate::media::Group>,
     /// Its `@keyframes` rules, in source order; layer order precedes source order.
     pub keyframes: Vec<Keyframes>,
+    /// Valid named counter definitions in source order. Each rule cascades as one unit.
+    pub counter_styles: Vec<crate::counters::named::Rule>,
 }
 
 /// Parses a sheet. `base` is the byte offset of `text` in its source (for a `<style>` block inside a page).
@@ -84,6 +86,7 @@ pub fn parse_sheet(
     let toks = tokenize(text);
     let mut rules = Vec::new();
     let mut keyframes = Vec::new();
+    let mut counter_styles = Vec::new();
     let mut layers = Vec::new();
     let mut layer_declarations = Vec::new();
     let mut media_groups = Vec::new();
@@ -228,6 +231,15 @@ pub fn parse_sheet(
                     i = end;
                     continue;
                 }
+                if lower == "counter-style" {
+                    if let Some(mut rule) = crate::counters::named::rule(&toks[i + 1..end], source, base, span, diags) {
+                        rule.layer = layer;
+                        rule.media = media;
+                        counter_styles.push(rule);
+                    }
+                    i = end;
+                    continue;
+                }
                 if lower == "keyframes" {
                     if let Some(mut k) = parse_keyframes(text, &toks[i + 1..end], source, base, span, diags) {
                         k.layer = layer;
@@ -252,7 +264,7 @@ pub fn parse_sheet(
                     ),
                     _ => (
                         "unsupported-at-rule",
-                        "use supported style rules, @layer, @supports, @media or @keyframes",
+                        "use supported style rules, @layer, @supports, @media, @counter-style or @keyframes",
                     ),
                 };
                 diags.push(
@@ -345,6 +357,7 @@ pub fn parse_sheet(
         source,
         rules,
         keyframes,
+        counter_styles,
         layers,
         layer_declarations,
         media: media_groups,

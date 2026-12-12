@@ -41,6 +41,7 @@ struct Entry {
 pub struct RuleIndex {
     media: crate::media::Matches,
     layers: crate::layers::LayerOrder,
+    counter_styles: Arc<crate::counters::named::Registry>,
     by_id: FastMap<Atom, Vec<Entry>>,
     by_class: FastMap<Atom, Vec<Entry>>,
     by_tag: FastMap<Atom, Vec<Entry>>,
@@ -104,6 +105,11 @@ impl RuleIndex {
             ..RuleIndex::default()
         };
         let mut order = 0u32;
+        index.counter_styles = Arc::new(crate::counters::named::Registry::new(
+            sheets,
+            &index.media,
+            &index.layers,
+        ));
         let mut keys = Vec::new();
         for (si, sheet) in sheets.iter().enumerate() {
             let origin = match sheet.origin {

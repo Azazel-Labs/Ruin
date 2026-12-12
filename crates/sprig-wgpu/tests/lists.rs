@@ -12,6 +12,8 @@ fn native_list_changes_match_cpu_and_fresh_gpu_frames() {
         r#"<style>
 body{margin:0;padding:24px;background:white;font-size:16px;line-height:24px}
 ol{padding-left:48px;margin:0}li::marker{font-size:24px;color:#386fa4}
+@counter-style tally{system:additive;additive-symbols:10 T,5 V,1 I;prefix:'[';suffix:'] '}
+.named{list-style-type:tally}
 .symbols{list-style-type:symbols(numeric "a" "b")}
 .fixed{list-style-type:symbols(fixed "Z")}
 .symbolic{list-style-type:symbols("x")}
@@ -40,6 +42,7 @@ ol{padding-left:48px;margin:0}li::marker{font-size:24px;color:#386fa4}
         auto_height: false,
     };
     for scale in [1.0, 1.5, 2.0] {
+        doc.set_stylesheet("counter.css", "");
         let mut scaled = ScaledList::new();
         for (i, class) in [
             "",
@@ -73,6 +76,10 @@ ol{padding-left:48px;margin:0}li::marker{font-size:24px;color:#386fa4}
             "fixed inside",
             "symbolic",
             "empty inside",
+            "named",
+            "named inside",
+            "named rtl",
+            "named inside",
             "",
         ]
         .into_iter()
@@ -93,6 +100,17 @@ ol{padding-left:48px;margin:0}li::marker{font-size:24px;color:#386fa4}
                 );
             } else if i == 10 {
                 doc.remove_image("marker.png");
+            }
+            if i == 33 {
+                doc.set_stylesheet(
+                    "counter.css",
+                    "@counter-style tally{system:extends lower-alpha;prefix:'(';suffix:') '}",
+                );
+            } else if i == 34 {
+                doc.set_stylesheet(
+                    "counter.css",
+                    "@counter-style tally{system:fixed 200;symbols:X;fallback:upper-roman;prefix:'<';suffix:'> '}",
+                );
             }
             doc.set_time(i as f64 * 0.5);
             doc.set_attr(list, "class", Some(class));

@@ -73,7 +73,9 @@ The preserved whitespace changes are integrated in this worktree: runs carry bot
 line metrics through worker layout, intrinsic measurement and cache identity. Main remains untouched.
 A reproducible published Glyphux dependency remains the release gate; the current path override is local test scaffolding.
 The required local Glyphux revision is 829cef9 on fix/paragraph-line-metrics, based on unpublished 0.14.0.
-Custom @counter-style and additional predefined systems remain separate standards work. No claim of complete CSS Lists support is made.
+Named @counter-style rules now share the formatter, including additive/extends systems and fallback chains.
+Padding, speech descriptors, image symbols and additional predefined systems remain open.
+No claim of complete CSS Lists support is made.
 
 Standards: [CSS Lists](https://www.w3.org/TR/css-lists-3/) and
 [HTML list rendering](https://html.spec.whatwg.org/multipage/rendering.html#lists).

@@ -61,7 +61,7 @@ fn counter_function_syntax_is_strict() {
         "counter(a,)",
         "counters(a,'.',)",
         "counter(a,b,c)",
-        "counter(a,custom)",
+        "counter(a,default)",
         "counter(a,symbols())",
     ] {
         assert!(parse("content", &tokenize(css)).is_err(), "{css}");
@@ -172,7 +172,7 @@ fn anonymous_systems_cover_negative_zero_cycles_and_extreme_values() {
 #[test]
 fn representations_cover_boundaries_and_decimal_fallback() {
     for (style, n, want) in [
-        (Style::DecimalLeadingZero, -5, "-05"),
+        (Style::DecimalLeadingZero, -5, "-5"),
         (Style::DecimalLeadingZero, 0, "00"),
         (Style::LowerAlpha, 26, "z"),
         (Style::LowerAlpha, 27, "aa"),

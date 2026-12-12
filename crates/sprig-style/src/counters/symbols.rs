@@ -42,10 +42,19 @@ impl Symbols {
     /// CSS permits a representation limit of at least 60 code points. Bound work and output at 256.
     /// The negative sign counts toward this implementation's limit; oversized values use decimal.
     pub fn format(&self, value: i32) -> String {
-        self.representation(value).unwrap_or_else(|| value.to_string())
+        let negative = self.system == SymbolsSystem::Numeric && value < 0;
+        let n = if negative {
+            i64::from(value).abs()
+        } else {
+            i64::from(value)
+        };
+        let result = self
+            .initial(n, 1)
+            .and_then(|s| if negative { bounded_join(&["-", &s]) } else { Some(s) });
+        result.unwrap_or_else(|| value.to_string())
     }
 
-    fn representation(&self, value: i32) -> Option<String> {
+    pub(super) fn initial(&self, value: i64, first: i32) -> Option<String> {
         use SymbolsSystem::*;
         const LIMIT: usize = 256;
         let count = self.symbols.len() as u64;
@@ -69,14 +78,15 @@ impl Symbols {
         };
         match self.system {
             Cyclic => {
-                let index = (i64::from(value) - 1).rem_euclid(count as i64) as usize;
+                let index = (value - 1).rem_euclid(count as i64) as usize;
                 append(&self.symbols[index], 1)?;
             }
             Fixed => {
-                if value < 1 || value as u64 > count {
+                let index = value - i64::from(first);
+                if index < 0 || index as u64 >= count {
                     return None;
                 }
-                append(&self.symbols[value as usize - 1], 1)?;
+                append(&self.symbols[index as usize], 1)?;
             }
             Symbolic => {
                 if value < 1 {
@@ -90,9 +100,9 @@ impl Symbols {
                     return None;
                 }
                 if value < 0 {
-                    append("-", 1)?;
+                    return None;
                 }
-                let mut n = u64::from(value.unsigned_abs());
+                let mut n = value as u64;
                 // Even base two takes at most 32 digits for a signed 32-bit counter.
                 let mut digits = [0; 32];
                 let mut len = 0;
@@ -114,4 +124,8 @@ impl Symbols {
         }
         Some(out)
     }
+}
+
+pub(super) fn bounded_join(parts: &[&str]) -> Option<String> {
+    (parts.iter().flat_map(|s| s.chars()).take(257).count() <= 256).then(|| parts.concat())
 }

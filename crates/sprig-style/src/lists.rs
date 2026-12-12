@@ -22,6 +22,7 @@ impl Type {
             Self::String(s) => Content::Parts(Arc::from([ContentPart::Text(s.clone())])),
             Self::Counter(Style::None) => Content::None,
             Self::Counter(style) => Content::Parts(Arc::from([
+                ContentPart::Text(style.prefix().into()),
                 ContentPart::Counter(Reference {
                     name: "list-item".into(),
                     separator: None,
