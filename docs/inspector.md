@@ -4,7 +4,7 @@ Development samples open the separate inspector document with **Ctrl+Shift+W**. 
 Escape closes the inspector. The tree, current attributes/computed properties, original markup locations,
 diagnostics and bounded event history are described in [the design](design.md#inspector-and-standards-completion).
 The history includes transition Run/Start/End/Cancel with property, pseudo-element and active elapsed time;
-see [transition notifications](transition-events.md) for timing, removal and the remaining grouped-radius difference.
+see [transition notifications](transition-events.md) for timing, removal and the longhand names and rendering limits.
 
 ## Explaining the base cascade
 

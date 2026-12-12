@@ -72,8 +72,10 @@ Preparing a late pass's selector does not permit drawing that pass early.
 All three pass-item getters share scratch storage; copy an outer list before reading a nested backdrop's list.
 ABI 8 changes the layer accessor to take `source`; rebuild headers, shared shader math and backend wrappers
 together. Uniform backends ignore the new argument. GPU records, the paint root and sampling math are unchanged.
-The current ABI 9 additionally encodes independent border-color sides in existing track-header bits. Rebuild
+ABI 9 additionally encodes independent border-color sides in existing track-header bits. Rebuild
 with the matching generated header and shared shader; record strides and the paint root remain unchanged.
+The current ABI 10 also uses radius-binding reserved words for independent corner-track references. Follow
+linked binding indices; skipped slots are not additional draws. Rebuild the C library and shader together.
 Lumina retains immutable selector allocations across invocations. It compares the complete resolved table,
 including its length, and allocates a replacement when instance placement, target allocation or resolved slots change. Old
 allocations retire after queued readers finish; borrowed texture slots must obey the same lifetime contract.

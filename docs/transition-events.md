@@ -41,7 +41,7 @@ cancellation precedes its replacement's Run/Start. Across different tracks it is
 Border colors have independent side tracks and report `border-top-color`, `border-right-color`,
 `border-bottom-color` and `border-left-color`, even when selected by a shorthand or `all`, as required by
 [CSS Transitions 1](https://www.w3.org/TR/css-transitions-1/#Events-TransitionEvent-propertyName).
-Corner radii still share timing and storage and report `border-radius`. The same transition families and
+Corner radii likewise report their individual `border-*-radius` longhands. The same transition families and
 paint limitations described in [Animation](design.md#animation) apply. Events describe the actual retained
 tracks; they do not certify full browser animation/cascade parity. Use a forward-moving document clock for
 lifecycle notifications. Completed tracks are retired; setting the clock backwards is not a Web Animations
@@ -67,3 +67,11 @@ parameters and incremental/fresh-frame equivalence. These are correctness checks
 zero-duration side. Tests compare every color sample and event; additional tests cover independent reversals,
 keyframe clocks, important sides, C notifications and inspector values. GPU tests compare CPU, retained and
 fresh frames for solid, dashed, dotted and double borders at two scales, including transparent colors.
+
+[The corner-radius fixture](fixtures/corner-radii-oracle.html) and its
+[Chrome 158 output](fixtures/corner-radii-oracle.txt) add five scenarios, 40 sampled sets of pixel radii and
+48 longhand notifications. Tests compare the events and render static reference frames from every sampled
+set, including overlapping corners. Separate tests cover one-corner reversal, a static corner changing while
+another animates, C/inspector reports and independent percentage keyframes across inline fragment resizing.
+Sprig still draws circular corners with width-relative percentages; elliptical CSS radii remain outside this
+coverage. See the geometry limits in [Animation](design.md#animation).

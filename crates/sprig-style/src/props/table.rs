@@ -211,7 +211,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("border-right-color", "paint", "<color>"),
     p("border-bottom-color", "paint", "<color>"),
     p("border-left-color", "paint", "<color>"),
-    p("border-radius", "paint", "<length>{1,4}"),
+    p("border-radius", "paint", "[<length> | <percentage>]{1,4}"),
     p("border-top-left-radius", "paint", LEN),
     p("border-top-right-radius", "paint", LEN),
     p("border-bottom-right-radius", "paint", LEN),

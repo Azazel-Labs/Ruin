@@ -344,6 +344,8 @@ neither GPU records nor paint math. Backends must rebuild the current header, sh
 together; uniform wrappers ignore the new argument. Lumina retains its device-address accessors.
 ABI 9 adds a border-color flag and side selector to existing track-header bits. Records keep their sizes,
 but engines must rebuild against the matching header and shared shader to evaluate independent color tracks.
+ABI 10 uses reserved radius-binding words for independent corner-track references. Follow each binding's next
+index; not every reserved binding slot is reachable. Rebuild the library, header and shader together.
 
 ## Bindless Advantage
 
@@ -817,7 +819,7 @@ preferences = sprig_document_media_preferences(doc);
 ```
 
 C rejects unknown color-scheme constants without partially changing preferences. These APIs were added without
-changing ABI version 5; the current render contract is ABI 9. Low-level query/index/keyframe lookup APIs accept
+changing ABI version 5; the current render contract is ABI 10. Low-level query/index/keyframe lookup APIs accept
 an environment or a viewport tuple using
 default preferences, no pointing devices and 1dppx resolution. The viewport used for media evaluation must match the cascade viewport.
 
@@ -1234,11 +1236,9 @@ remain non-animated. Important sides stay protected, including when keyframes us
 The CPU and GPU apply each track only to its selected side. Static sides retain their color; shader-only
 clock ticks upload four bytes. Four simultaneously changing sides use four existing 128-byte track records;
 static borders allocate none. No new pipeline, buffer binding or record size is needed. The important-property
-mask uses one bit per longhand, plus four corner bits while radii are grouped.
+mask uses one bit per animated longhand.
 
-Corner-radius tracks still share timing and events. Splitting them requires sampling all independent corners
-before joint overlap reduction, including clipping and sliced inline fragments. That geometry work remains
-open; color-longhand support does not change it. [Browser color samples and events](fixtures/border-colors-oracle.txt)
+[Browser color samples and events](fixtures/border-colors-oracle.txt)
 cover shorthand precedence, delays and zero-duration sides; CPU/GPU tests cover incremental changes, separate
 keyframes and reversal.
 
@@ -1258,7 +1258,25 @@ is needed; changing glyph coverage can require new atlas entries and drawing com
 at the input clock, so an arrow pressed after the switch uses the new route even before the next paint update.
 These tracks share timing data with renderer tracks but do not bind to shader fields.
 
-**Corner radii.** Radius tracks resolve percentages for each box or inline fragment. Images and background
+**Corner radii.** Each of the four physical corner-radius longhands has its own clock, easing, delay, keyframes and
+transition event name. `border-radius` selects all four without expanding timing-list positions. CPU drawing,
+GPU fills/clips, host canvases and custom effects combine the sampled corners before joint overlap reduction,
+then apply insets and sliced-fragment masks. This follows the [CSS overlap rule](https://www.w3.org/TR/css-backgrounds-3/#corner-overlap).
+Reversing one corner leaves the others' clocks intact. A static-corner edit refreshes the shape without restarting
+active corners. Important corners remain protected, including variable keyframes.
+
+The existing linked command binding holds additional corner-track indices in reserved words. One reachable
+radius binding evaluates the combined geometry; the other corner entries retain address slots but are skipped
+by the linked chain. No new record stride, buffer or pipeline is required. When only shader-evaluated tracks
+move, clock updates still upload four bytes. Static shapes have no radius bindings. Each independent active
+corner has its own track record.
+[Captured browser values and events](fixtures/corner-radii-oracle.txt) cover 40 sampled sets and 48 notifications;
+retained/fresh CPU/GPU tests cover the resulting geometry, separate clocks, reversal and changing static corners.
+
+Radii still use Sprig's circular-corner subset: one radius per corner, percentages resolved against width.
+CSS elliptical pairs/slash syntax and separate height-relative percentage radii remain missing. The new browser
+oracle uses pixel radii; inline percentage tests verify Sprig's retained/fresh consistency, not browser ellipse parity.
+Radius tracks resolve percentages for each box or inline fragment. Images and background
 tiles keep that box's rounded shape; a partial tile cuts only the edges inside it, so an edge shared with the
 box is antialiased once. Nine-slice border images keep their own piece shapes, and SVG/Lottie drawing commands
 keep their own geometry and viewport clips. An element's CSS overflow clip still follows its radius track.
@@ -1353,8 +1371,7 @@ user agent's own (the caret's blink) aren't reported.
 tracks and registered effect parameters. Delays, interrupted/reversed tracks, removed targets and hidden
 ancestors are covered. Full stylesheet replacements reconcile against the previous frame just like incremental
 edits. Rust, C and the independent inspector history share this path; it builds no reader snapshots while
-unsubscribed. Border colors report their individual longhand names; radii still report the grouped
-`border-radius` track. DOM bubbling/composite ordering and Web Animations objects remain absent; see
+unsubscribed. Border colors and radii report individual longhand names, including when selected by shorthands. DOM bubbling/composite ordering and Web Animations objects remain absent; see
 [transition contracts and browser evidence](transition-events.md).
 
 Limits for now: a groove, ridge, inset or outset border changes color at once (its sides are shaded from the
@@ -1479,7 +1496,7 @@ a separate design decision.
 ## C API and front ends
 
 The generated [C header](../crates/sprig-capi/include/sprig.h) remains usable from **C99** and C++; C23 is not a
-requirement. Check `SPRIG_ABI_VERSION` against the linked library (currently 9). Breaking API changes are allowed
+requirement. Check `SPRIG_ABI_VERSION` against the linked library (currently 10). Breaking API changes are allowed
 when needed; a version check does not make differently versioned headers and libraries interchangeable.
 
 Both authoring paths exist: retained markup/tree APIs and the ImGui-style `SprigIm` callback builder. The latter

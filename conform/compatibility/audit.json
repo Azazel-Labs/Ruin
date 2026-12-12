@@ -698,6 +698,11 @@
     }
   ],
   "notes": {
+    "border-radius": "Circular corners only; elliptical pairs/slash syntax and height-relative percentage radii are missing. Percentages resolve against width. Each corner has independent transition/keyframe timing; samples combine before overlap reduction.",
+    "border-top-left-radius": "Circular corners only; elliptical pairs/slash syntax and height-relative percentage radii are missing. Percentages resolve against width. Each corner has independent transition/keyframe timing; samples combine before overlap reduction.",
+    "border-top-right-radius": "Circular corners only; elliptical pairs/slash syntax and height-relative percentage radii are missing. Percentages resolve against width. Each corner has independent transition/keyframe timing; samples combine before overlap reduction.",
+    "border-bottom-right-radius": "Circular corners only; elliptical pairs/slash syntax and height-relative percentage radii are missing. Percentages resolve against width. Each corner has independent transition/keyframe timing; samples combine before overlap reduction.",
+    "border-bottom-left-radius": "Circular corners only; elliptical pairs/slash syntax and height-relative percentage radii are missing. Percentages resolve against width. Each corner has independent transition/keyframe timing; samples combine before overlap reduction.",
     "list-style": "Resets type, position and image longhands; none disambiguation and CSS-wide keywords. Native list integration is local work under validation; see docs/lists.md.",
     "list-style-type": "All 55 published predefined names, custom @counter-style references, literal strings and five string symbols() systems. Shared definitions support author overrides, live alias/fallback dependencies and directional disclosure markers. Required ranges, glyph choices and browser differences are documented. Padding, speech, image symbols and newer draft/ready-made styles remain missing. Local dependency gate remains; see docs/predefined-counters.md.",
     "list-style-position": "Inside inline markers; detached outside markers aligned to the first principal baseline. Inline list-items use inside placement. Tall outside markers do not enlarge the principal line.",
@@ -722,7 +727,7 @@
     "content": "Strings, attr(name), quotation tokens, counter() and counters(); no content images or discrete content animation.",
     "flex-wrap": "balance follows the CSS Flexbox Level 2 editor draft; it is not a CSS3 baseline feature.",
     "contain": "Style containment scopes descendant quotation depth and counter increment/set effects, while allowing reads of outer counters.",
-    "transition": "Only the listed animatable families animate; see Animation coverage below. Rust/C frame notifications and inspector history expose run/start/end/cancel, including delays and interruption. Border-color longhands have independent timing and event names; radii retain grouped timing and events; no DOM bubbling/composite ordering or Web Animations objects. See docs/transition-events.md.",
+    "transition": "Only the listed animatable families animate; see Animation coverage below. Rust/C frame notifications and inspector history expose run/start/end/cancel, including delays and interruption. Border-color and corner-radius longhands have independent timing and event names; no DOM bubbling/composite ordering or Web Animations objects. See docs/transition-events.md.",
     "transition-behavior": "normal or allow-discrete, with list cycling and shorthand resets. Discrete transitions support text-stroke width, directional focus routes and incompatible shadow/filter pairs; other unsupported properties remain diagnosed.",
     "animation": "Only the listed animatable families interpolate; see Animation coverage below.",
     "flex-line-count": "Follows the CSS Flexbox Level 2 editor draft; it is not a CSS3 baseline feature.",
@@ -772,8 +777,13 @@
   ],
   "differences": [
     {
-      "name": "Transition notifications and grouped radii",
-      "note": "Rust/C frame logs and inspector history expose transition Run/Start/End/Cancel with active elapsed seconds. Nine browser scenarios cover delays, cancellation, hiding/removal and reversal. Five additional browser scenarios cover independent border-color longhands, shorthand precedence, delays and zero duration (40 color samples and 48 events). Border-color sides have independent tracks and longhand names; radii still share tracks and report the grouped name. No DOM dispatch/bubbling/composite ordering or Web Animations objects; retired tracks cannot be seeked. Typed effect-parameter transitions are a Sprig extension.",
+      "name": "Circular border radii",
+      "note": "One circular radius per corner; percentages resolve against width. CSS elliptical pairs, slash syntax and independent height-relative percentage radii are missing. Independent longhand timing, keyframes and events are implemented; sampled corners are combined before overlap reduction. Pixel-radius browser fixtures cover timing, not full elliptical rendering parity.",
+      "evidence": "docs/design.md"
+    },
+    {
+      "name": "Transition notification API",
+      "note": "Rust/C frame logs and inspector history expose transition Run/Start/End/Cancel with active elapsed seconds. Nine browser scenarios cover delays, cancellation, hiding/removal and reversal. Five additional browser scenarios cover independent border-color longhands, shorthand precedence, delays and zero duration (40 color samples and 48 events). Corner-radius longhands also have independent timing and names, with another 40 pixel-radius samples and 48 browser notifications. Radius geometry is reduced after combining all sampled corners. No DOM dispatch/bubbling/composite ordering or Web Animations objects; retired tracks cannot be seeked. Typed effect-parameter transitions are a Sprig extension.",
       "evidence": "docs/transition-events.md"
     },
     {
