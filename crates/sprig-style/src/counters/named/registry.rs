@@ -2,7 +2,7 @@
 use super::*;
 use sprig_hash::FastMap;
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Registry {
     names: FastMap<Arc<str>, usize>,
     definitions: Vec<Definition>,
@@ -19,24 +19,14 @@ pub struct Resolved {
     registry: Arc<Registry>,
     id: usize,
     name: Arc<str>,
+    rtl: bool,
 }
 impl Resolved {
     pub fn name(&self) -> &str {
         &self.name
     }
     pub fn format(&self, value: i32) -> String {
-        let mut at = self.id;
-        // Visit each reachable node at most once, even in a small cycle in a large registry.
-        for _ in 0..self.registry.walk_limits[self.id] {
-            if let Some(text) = self.registry.definitions[at].representation(value) {
-                return text;
-            }
-            match &self.registry.fallbacks[at] {
-                Target::Named(next) => at = *next,
-                Target::Builtin(style) => return style.format(value),
-            }
-        }
-        value.to_string()
+        self.registry.format_id(self.id, value, self.rtl)
     }
     pub fn prefix(&self) -> &str {
         &self.registry.definitions[self.id].prefix
@@ -46,6 +36,36 @@ impl Resolved {
     }
 }
 impl Registry {
+    fn format_id(&self, id: usize, value: i32, rtl: bool) -> String {
+        let mut at = id;
+        // Visit each reachable node at most once, even in a small cycle in a large registry.
+        for _ in 0..self.walk_limits[id] {
+            if let Some(text) = self.definitions[at].representation(value, rtl) {
+                return text;
+            }
+            match &self.fallbacks[at] {
+                Target::Named(next) => at = *next,
+                Target::Builtin(style) => return style.format(value),
+            }
+        }
+        value.to_string()
+    }
+    pub(super) fn format(&self, name: &str, value: i32) -> String {
+        self.names
+            .get(name)
+            .map_or_else(|| value.to_string(), |&id| self.format_id(id, value, false))
+    }
+    pub(crate) fn for_sheets(
+        sheets: &[crate::StyleSheet],
+        media: &crate::media::Matches,
+        layers: &crate::layers::LayerOrder,
+    ) -> Arc<Self> {
+        if sheets.iter().all(|s| s.counter_styles.is_empty()) {
+            predefined::registry().clone()
+        } else {
+            Arc::new(Self::new(sheets, media, layers))
+        }
+    }
     pub(crate) fn new(
         sheets: &[crate::StyleSheet],
         media: &crate::media::Matches,
@@ -54,6 +74,10 @@ impl Registry {
         let mut winners = FastMap::default();
         let mut names = FastMap::default();
         let mut descriptors = Vec::new();
+        for (name, definition) in predefined::descriptors() {
+            names.insert(name.clone(), descriptors.len());
+            descriptors.push(definition);
+        }
         for (si, sheet) in sheets.iter().enumerate() {
             for rule in &sheet.counter_styles {
                 if !media.active(si, rule.media) {
@@ -73,10 +97,9 @@ impl Registry {
             }
         }
         let target = |name: &Arc<str>| {
-            names.get(name).map_or_else(
-                || Target::Builtin(Style::parse(name).unwrap_or_default()),
-                |&id| Target::Named(id),
-            )
+            names
+                .get(name)
+                .map_or_else(|| Target::Builtin(Style::Decimal), |&id| Target::Named(id))
         };
         let mut ready: Vec<Option<Definition>> = vec![None; descriptors.len()];
         let mut positions = vec![usize::MAX; descriptors.len()];
@@ -104,8 +127,8 @@ impl Registry {
                 match &descriptors[at].system {
                     System::Extends(name) => match target(name) {
                         Target::Named(next) => at = next,
-                        Target::Builtin(style) => {
-                            let mut d = Definition::builtin(&style);
+                        Target::Builtin(_) => {
+                            let mut d = Definition::decimal();
                             d.apply(descriptors[at]);
                             ready[at] = Some(d);
                             break;
@@ -143,12 +166,27 @@ impl Registry {
             walk_limits,
         }
     }
-    fn resolve(self: &Arc<Self>, style: &mut Style) {
+    pub(super) fn style(self: &Arc<Self>, name: &str, rtl: bool) -> Option<Style> {
+        self.names.get(name).map(|&id| {
+            Style::Custom(Arc::new(Resolved {
+                registry: self.clone(),
+                id,
+                name: name.into(),
+                rtl,
+            }))
+        })
+    }
+    pub(super) fn suffix(&self, name: &str) -> &str {
+        self.names
+            .get(name)
+            .map_or(". ", |&id| self.definitions[id].suffix.as_ref())
+    }
+    fn resolve(self: &Arc<Self>, style: &mut Style, rtl: bool) {
         let custom = matches!(style, Style::Custom(_));
         let name = match &*style {
             Style::Named(name) => name.as_ref(),
             Style::Custom(resolved) => {
-                if Arc::ptr_eq(self, &resolved.registry) {
+                if Arc::ptr_eq(self, &resolved.registry) && rtl == resolved.rtl {
                     return;
                 }
                 &resolved.name
@@ -156,36 +194,38 @@ impl Registry {
             Style::Symbols(_) | Style::None => return,
             _ => style.name().unwrap(),
         };
-        if let Some(&id) = self.names.get(name) {
-            *style = Style::Custom(Arc::new(Resolved {
-                registry: self.clone(),
-                id,
-                name: name.into(),
-            }));
+        let resolved = if Arc::ptr_eq(self, predefined::registry()) {
+            predefined::style(name, rtl)
+        } else {
+            self.style(name, rtl)
+        };
+        if let Some(resolved) = resolved {
+            *style = resolved;
         } else if custom {
             *style = Style::Named(name.into());
         }
     }
-    fn needs_resolution(self: &Arc<Self>, style: &Style) -> bool {
+    fn needs_resolution(self: &Arc<Self>, style: &Style, rtl: bool) -> bool {
         match style {
-            Style::Custom(resolved) => !Arc::ptr_eq(self, &resolved.registry),
+            Style::Custom(resolved) => !Arc::ptr_eq(self, &resolved.registry) || rtl != resolved.rtl,
             _ => style.name().is_some_and(|name| self.names.contains_key(name)),
         }
     }
     pub(crate) fn compute(self: &Arc<Self>, style: &mut crate::ComputedStyle) {
+        let rtl = style.direction == crate::computed::TextDirection::Rtl;
         if let crate::lists::Type::Counter(counter) = &mut style.list_style_type {
-            self.resolve(counter);
+            self.resolve(counter, rtl);
         }
         if let crate::computed::Content::Parts(parts) = &mut style.content {
             if !parts
                 .iter()
-                .any(|p| matches!(p, crate::computed::ContentPart::Counter(r) if self.needs_resolution(&r.style)))
+                .any(|p| matches!(p, crate::computed::ContentPart::Counter(r) if self.needs_resolution(&r.style, rtl)))
             {
                 return;
             }
             for part in Arc::make_mut(parts) {
                 if let crate::computed::ContentPart::Counter(reference) = part {
-                    self.resolve(&mut reference.style);
+                    self.resolve(&mut reference.style, rtl);
                 }
             }
         }

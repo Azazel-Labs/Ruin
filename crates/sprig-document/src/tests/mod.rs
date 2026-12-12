@@ -45,6 +45,7 @@ mod named_counters;
 mod navigation;
 mod patching;
 mod positions;
+mod predefined_counters;
 mod preferences;
 mod preformatted;
 mod quotes;

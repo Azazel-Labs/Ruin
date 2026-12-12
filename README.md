@@ -152,7 +152,9 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   `counter-reset`, `counter-increment`, `counter-set`, `counter()` and `counters()` support scoped numbering,
   including reversed starts and built-in decimal/alphabetic/Roman styles. The local development checkout also
   supports all five string `symbols()` systems and named `@counter-style` rules with additive systems,
-  `extends`, ranges, fallback, signs and marker punctuation. Padding and speech descriptors remain missing. See [counters](docs/counters.md).
+  `extends`, ranges, fallback, signs and marker punctuation, plus all 55 published predefined numbering names.
+  [Predefined styles](docs/predefined-counters.md) lists supported languages, ranges and browser differences.
+  Padding, speech and newer draft styles remain missing. See [counters](docs/counters.md).
 - **Native lists (local work under validation):** list-item display types, HTML numbering hints, scoped
   counters, `::marker`, inside/outside placement, `list-style` and its type/position/image longhands.
   URL images fall back to text until loaded; gradients use the CSS Lists draft's one-em default size.

@@ -14,6 +14,9 @@ body{margin:0;padding:24px;background:white;font-size:16px;line-height:24px}
 ol{padding-left:48px;margin:0}li::marker{font-size:24px;color:#386fa4}
 @counter-style tally{system:additive;additive-symbols:10 T,5 V,1 I;prefix:'[';suffix:'] '}
 .named{list-style-type:tally}
+.arabic{list-style-type:arabic-indic}.hebrew{list-style-type:hebrew}
+.chinese{list-style-type:trad-chinese-formal}.ethiopic{list-style-type:ethiopic-numeric}
+.arrow{list-style-type:disclosure-closed}.open{list-style-type:disclosure-open}
 .symbols{list-style-type:symbols(numeric "a" "b")}
 .fixed{list-style-type:symbols(fixed "Z")}
 .symbolic{list-style-type:symbols("x")}
@@ -80,6 +83,13 @@ ol{padding-left:48px;margin:0}li::marker{font-size:24px;color:#386fa4}
             "named inside",
             "named rtl",
             "named inside",
+            "arabic inside",
+            "hebrew inside rtl",
+            "chinese inside",
+            "ethiopic inside",
+            "arrow inside",
+            "arrow inside rtl",
+            "open inside rtl",
             "",
         ]
         .into_iter()

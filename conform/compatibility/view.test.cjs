@@ -135,3 +135,12 @@ test('named counter rules expose implemented descriptors and retain their gaps',
   assert.equal(rows.find(r => r.kind === 'descriptor' && r.context === '@counter-style' && r.name === 'speak-as').status, 'missing');
   assert.equal(find('descriptor', 'font-family').status, 'missing');
 });
+
+test('predefined counter coverage lists its standard version and browser differences', () => {
+  const grammar = find('grammar', 'counter-style-name');
+  assert.equal(grammar.status, 'subset');
+  assert.match(grammar.note, /55 predefined names/);
+  assert.match(grammar.note, /Newer draft names/);
+  assert.match(find('property', 'list-style-type').note, /live alias\/fallback dependencies/);
+  assert(audit.differences.some(d => d.name === 'Predefined counter ranges and glyphs'));
+});

@@ -37,7 +37,7 @@ struct Entry {
 
 /// The rules of a document's sheets, bucketed by their subject's most selective part, so an element tests only the
 /// rules that could match it.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct RuleIndex {
     media: crate::media::Matches,
     layers: crate::layers::LayerOrder,
@@ -57,6 +57,28 @@ pub struct RuleIndex {
     /// whether one tests it of an element's ancestor (`li:nth-child(odd) span`) rather than of the element.
     positional: bool,
     positional_ancestors: bool,
+}
+impl Default for RuleIndex {
+    fn default() -> Self {
+        let media = crate::media::Matches::default();
+        let layers = crate::layers::LayerOrder::default();
+        Self {
+            counter_styles: crate::counters::named::Registry::for_sheets(&[], &media, &layers),
+            media,
+            layers,
+            by_id: FastMap::default(),
+            by_class: FastMap::default(),
+            by_tag: FastMap::default(),
+            universal: Vec::new(),
+            ancestor_classes: FastSet::default(),
+            ancestor_ids: FastSet::default(),
+            ancestor_attrs: FastSet::default(),
+            ancestor_states: false,
+            sibling_features: FastMap::default(),
+            positional: false,
+            positional_ancestors: false,
+        }
+    }
 }
 
 /// Something about an element that changed, for [`RuleIndex::affects_descendants`].
@@ -105,11 +127,7 @@ impl RuleIndex {
             ..RuleIndex::default()
         };
         let mut order = 0u32;
-        index.counter_styles = Arc::new(crate::counters::named::Registry::new(
-            sheets,
-            &index.media,
-            &index.layers,
-        ));
+        index.counter_styles = crate::counters::named::Registry::for_sheets(sheets, &index.media, &index.layers);
         let mut keys = Vec::new();
         for (si, sheet) in sheets.iter().enumerate() {
             let origin = match sheet.origin {

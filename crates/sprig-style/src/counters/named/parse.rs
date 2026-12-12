@@ -75,6 +75,7 @@ pub(crate) fn rule(
             .is_some_and(|s| Symbols::new(system, s.clone()).is_some()),
         System::Additive => descriptors.additive.as_ref().is_some_and(|s| !s.is_empty()),
         System::Extends(_) => descriptors.symbols.is_none() && descriptors.additive.is_none(),
+        _ => unreachable!("internal predefined algorithm"),
     };
     if !valid {
         diags.push(Diagnostic::warning("invalid-counter-style",source,span.offset(base),

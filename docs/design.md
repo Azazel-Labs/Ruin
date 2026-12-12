@@ -1515,7 +1515,7 @@ incremental path must match a fresh frame.
 | G8 | Implemented with limits | State-carrying reload and MSDF glyphs at large/scaled sizes. Selecting MSDF from an animated scale's maximum remains. |
 | G9 | Implemented subset | Word breaking/wrapping, including textarea long words; `keep-all` still aliases `normal`. |
 | G10–G12 | Implemented with differences | Inline boxes, vertical alignment and inline edge spacing; raised decoration placement and percentage inline spacing remain incomplete. |
-| G13 | Implemented subset | Generated strings/`attr()`, quotation tokens and `<q>` with inherited, language-aware `quotes`. Supported paint properties animate on pseudo-elements. Scoped counters, reset/increment/set operations and reversed starts work. List markers, custom counter styles, image content and counter/content/quotes animation remain. |
+| G13 | Implemented subset | Generated strings/`attr()`, quotation tokens and `<q>` with inherited, language-aware `quotes`. Supported paint properties animate on pseudo-elements. Scoped counters, reset/increment/set operations and reversed starts work. Native list markers and custom/predefined counter styles are implemented in the local worktree, with the dependency gate below. Image content and counter/content/quotes animation remain. |
 | G14 | Implemented subset | Text around block floats; inline floats and inline boxes beside floats remain incomplete. |
 | G15 | Implemented | Requested line heights, including below font metrics, with ink overflow/damage. |
 | G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Static feature queries, viewport, color-scheme/reduced-motion, pointer/hover and resolution media queries work; container queries and other media features remain gaps. |
@@ -1531,7 +1531,7 @@ remaining work includes source/cascade/event inspection. Bindless follow-ups are
 [Bindless Advantage](#bindless-advantage), and missing controls are in [Tool controls and flavors](#tool-controls-and-flavors).
 
 Other open work includes seam coverage for adjacent independently antialiased shapes, more general paint-list
-splices, list markers and custom counter styles, list drag selection, grapheme-aware editing, accessibility
+splices, counter-style padding and image symbols, list drag selection, grapheme-aware editing, accessibility
 screen-reader integration, and mobile/console hosts. The [perf branch audit](perf-branch-audit.md) records which
 experiments were integrated, discarded or kept for revalidation; an old experiment is not a shipped feature.
 
@@ -1546,8 +1546,8 @@ generated list-item markers now share counter/quote traversal, images, hit testi
 Chrome 158 differs on generated list-item counter values; the captured oracle records that separately from matching geometry. Supported text paint transitions/keyframes now apply to markers,
 with marker event targets, important priority and explicit inheritance boundaries. Image markers use the draft's 1em default and U+0020 separator, which differ from Chrome 158. Tall outside images do not enlarge the
 principal line; the draft leaves that interaction undefined. See
-[the list implementation status](lists.md). The previously released limitations below still describe the
-published implementation until this work passes its gates.
+[the list implementation status](lists.md). These additions remain local until the dependency gate is resolved;
+the status below describes the checkout rather than claiming they are published.
 
 The local checkout also supports anonymous string `symbols()` counter styles in list-style-type, list-style,
 `counter()` and `counters()`. All five standard systems share one immutable alphabet and formatter, with
@@ -1560,8 +1560,16 @@ stylesheet changes refresh the shared registry and live generated text. Extends 
 are iterative, including cyclic references; ranges normalize for binary lookup. A 4096-definition chain is
 covered by tests. Of 590 captured strings, 586 match Chrome; four extreme empty-symbol cases differ because
 Chrome falls back based on repetition count while Sprig emits the bounded empty result in constant work.
-Padding requires shared grapheme segmentation; speech descriptors, image symbols and additional predefined
-systems remain missing. This is local work, subject to the same dependency gate above; see [counter styles](counters.md).
+The 55 predefined names from the published Counter Styles Level 3 specification now use that same registry,
+including Armenian, Georgian, Hebrew, CJK and Ethiopic numbering. Standard definitions and handles are shared
+across ordinary pages; author definitions replace entries and refresh dependent aliases and fallbacks.
+Directional disclosure markers follow horizontal LTR/RTL, including through `extends` and live changes.
+The new browser capture checks 5,066 strings: 4,744 match Chrome exactly, while 322 record broader browser
+ranges, square glyph choice and RTL disclosure string differences. A separate five-case capture documents
+Chrome's pinned built-in aliases/fallbacks versus Sprig's live standard definition graph. No font geometry is
+inferred from these strings. [Predefined counter styles](predefined-counters.md) lists ranges and evidence.
+Padding requires shared grapheme segmentation; speech descriptors, image symbols, newer draft names and the
+broader ready-made style collection remain missing. This is local work, subject to the same dependency gate above; see [counter styles](counters.md).
 
 ### Counters
 
@@ -1694,7 +1702,7 @@ differences, not a claim of complete browser compatibility. The
   Inline backgrounds can extend to the clip beyond the cut. Custom string ellipses are unsupported.
 - **Text strokes:** fill then centered stroke, with independent colors and inherited computed width. Width
   animation switches discretely and repaints glyph coverage. SVG text uses separate SVG fill/stroke semantics.
-- **Generated content:** strings, `attr()` and quotation tokens work, including `<q>` and `contain:style` quote scoping. Scoped counters work; list markers, custom counter styles, images, draft `quotes:match-parent` and counter/content/quotes animation remain missing. Automatic marks use pinned CLDR 48 data and can differ from a browser's typography; see [quotation marks](quotes.md).
+- **Generated content:** strings, `attr()` and quotation tokens work, including `<q>` and `contain:style` quote scoping. Scoped counters work. List markers and custom/predefined counter styles are implemented locally, subject to the dependency gate above. Generated image content, draft `quotes:match-parent` and counter/content/quotes animation remain missing. Automatic marks use pinned CLDR 48 data and can differ from a browser's typography; see [quotation marks](quotes.md).
 
 ### Rendering, vectors and animation
 

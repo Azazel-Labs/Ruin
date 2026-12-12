@@ -78,8 +78,8 @@ impl Style {
         Some(match name {
             "decimal" => Self::Decimal,
             "decimal-leading-zero" => Self::DecimalLeadingZero,
-            "lower-alpha" | "lower-latin" => Self::LowerAlpha,
-            "upper-alpha" | "upper-latin" => Self::UpperAlpha,
+            "lower-alpha" => Self::LowerAlpha,
+            "upper-alpha" => Self::UpperAlpha,
             "lower-greek" => Self::LowerGreek,
             "lower-roman" => Self::LowerRoman,
             "upper-roman" => Self::UpperRoman,
@@ -87,75 +87,26 @@ impl Style {
             "circle" => Self::Circle,
             "square" => Self::Square,
             "none" => Self::None,
-            _ => return None,
+            _ => return named::builtin(name),
         })
     }
     /// A counter representation without list-marker prefixes or suffixes. Out-of-range systems fall back to decimal.
     pub fn format(&self, value: i32) -> String {
         match self {
             Self::Custom(style) => style.format(value),
-            Self::Named(name) => Self::parse(name).unwrap_or_default().format(value),
+            Self::Named(name) => named::builtin_format(name, value),
             Self::Symbols(symbols) => symbols.format(value),
             Self::None => String::new(),
-            Self::Disc => "•".into(),
-            Self::Circle => "◦".into(),
-            Self::Square => "▪".into(),
-            Self::DecimalLeadingZero if (0..=9).contains(&value) => format!("0{value}"),
-            Self::LowerAlpha | Self::UpperAlpha | Self::LowerGreek if value > 0 => {
-                let alphabet = match self {
-                    Self::LowerAlpha => "abcdefghijklmnopqrstuvwxyz",
-                    Self::UpperAlpha => "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
-                    _ => "αβγδεζηθικλμνξοπρστυφχψω",
-                };
-                let letters: Vec<_> = alphabet.chars().collect();
-                let mut n = value as usize;
-                let mut out = Vec::new();
-                while n > 0 {
-                    n -= 1;
-                    out.push(letters[n % letters.len()]);
-                    n /= letters.len();
-                }
-                out.into_iter().rev().collect()
-            }
-            Self::LowerRoman | Self::UpperRoman if (1..=3999).contains(&value) => {
-                let mut n = value;
-                let mut out = String::new();
-                for (number, symbol) in [
-                    (1000, "M"),
-                    (900, "CM"),
-                    (500, "D"),
-                    (400, "CD"),
-                    (100, "C"),
-                    (90, "XC"),
-                    (50, "L"),
-                    (40, "XL"),
-                    (10, "X"),
-                    (9, "IX"),
-                    (5, "V"),
-                    (4, "IV"),
-                    (1, "I"),
-                ] {
-                    while n >= number {
-                        out.push_str(symbol);
-                        n -= number;
-                    }
-                }
-                if self == &Self::LowerRoman {
-                    out.make_ascii_lowercase();
-                }
-                out
-            }
-            _ => value.to_string(),
+            _ => named::builtin_format(self.name().unwrap(), value),
         }
     }
     /// Marker punctuation belongs to the requested style, even when its representation falls back.
     pub fn suffix(&self) -> &str {
         match self {
             Self::Custom(style) => style.suffix(),
-            Self::Named(name) if matches!(name.as_ref(), "disc" | "circle" | "square") => " ",
             Self::None => "",
-            Self::Disc | Self::Circle | Self::Square | Self::Symbols(_) => " ",
-            _ => ". ",
+            Self::Symbols(_) => " ",
+            _ => named::builtin_suffix(self.name().unwrap()),
         }
     }
     pub fn prefix(&self) -> &str {

@@ -18,6 +18,40 @@ mod text_fill;
 mod text_stroke;
 mod wide;
 
+#[test]
+fn empty_rule_index_keeps_standard_counters_for_inline_only_pages() {
+    let mut atoms = Atoms::default();
+    let page = parse(
+        SourceId(0),
+        r#"<li id="item" style="direction:rtl;list-style-type:disclosure-closed">Text</li>"#,
+        &mut atoms,
+    );
+    let mut diags = Vec::new();
+    let index = RuleIndex::default();
+    let styles = compute(
+        CascadeInput {
+            tree: &page.tree,
+            atoms: &mut atoms,
+            sheets: &[],
+            index: &index,
+            source: SourceId(0),
+            viewport: (800.0, 600.0),
+        },
+        &mut diags,
+    );
+    assert!(diags.is_empty());
+    let id = atoms.get("item").unwrap();
+    let item = page
+        .tree
+        .descendants(page.tree.root())
+        .find(|&n| page.tree.element(n).is_some_and(|e| e.id == Some(id)))
+        .unwrap();
+    let crate::lists::Type::Counter(style) = &styles.get(item).unwrap().list_style_type else {
+        panic!()
+    };
+    assert_eq!(style.format(1), "◂");
+}
+
 struct Doc {
     tree: Tree,
     atoms: Atoms,

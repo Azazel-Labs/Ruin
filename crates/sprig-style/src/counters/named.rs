@@ -2,6 +2,7 @@
 use super::{Style, Symbols, SymbolsSystem};
 use std::sync::Arc;
 mod parse;
+mod predefined;
 mod registry;
 pub(crate) use parse::rule;
 pub(crate) use registry::Registry;
@@ -12,6 +13,10 @@ pub(crate) enum System {
     Symbols(SymbolsSystem, i32),
     Additive,
     Extends(Arc<str>),
+    LeadingZero,
+    Disclosure(bool),
+    Chinese { traditional: bool, formal: bool },
+    Ethiopic,
 }
 impl Default for System {
     fn default() -> Self {
@@ -51,52 +56,7 @@ pub fn name(raw: &str) -> Option<Arc<str>> {
     ) {
         return None;
     }
-    let predefined = Style::parse(&lower).is_some()
-        || matches!(
-            lower.as_str(),
-            "arabic-indic"
-                | "armenian"
-                | "upper-armenian"
-                | "lower-armenian"
-                | "bengali"
-                | "cambodian"
-                | "khmer"
-                | "cjk-decimal"
-                | "devanagari"
-                | "georgian"
-                | "gujarati"
-                | "gurmukhi"
-                | "hebrew"
-                | "kannada"
-                | "lao"
-                | "malayalam"
-                | "mongolian"
-                | "myanmar"
-                | "oriya"
-                | "persian"
-                | "tamil"
-                | "telugu"
-                | "thai"
-                | "tibetan"
-                | "hiragana"
-                | "hiragana-iroha"
-                | "katakana"
-                | "katakana-iroha"
-                | "disclosure-open"
-                | "disclosure-closed"
-                | "cjk-earthly-branch"
-                | "cjk-heavenly-stem"
-                | "japanese-informal"
-                | "japanese-formal"
-                | "korean-hangul-formal"
-                | "korean-hanja-informal"
-                | "korean-hanja-formal"
-                | "simp-chinese-informal"
-                | "simp-chinese-formal"
-                | "trad-chinese-informal"
-                | "trad-chinese-formal"
-                | "ethiopic-numeric"
-        );
+    let predefined = predefined::contains(&lower);
     Some(if predefined {
         lower.into()
     } else {
@@ -109,6 +69,9 @@ enum Algorithm {
     Symbols(Symbols, SymbolsSystem, i32),
     Additive(AdditiveSymbols),
     LeadingZero,
+    Disclosure(bool),
+    Chinese { traditional: bool, formal: bool },
+    Ethiopic,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Definition {
@@ -120,75 +83,26 @@ struct Definition {
     fallback: Arc<str>,
 }
 impl Definition {
-    fn decimal() -> Self {
-        Self::builtin(&Style::Decimal)
-    }
-    fn builtin(style: &Style) -> Self {
-        use SymbolsSystem::*;
-        let alphabet = match style {
-            Style::LowerAlpha => "abcdefghijklmnopqrstuvwxyz",
-            Style::UpperAlpha => "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
-            Style::LowerGreek => "αβγδεζηθικλμνξοπρστυφχψω",
-            Style::Disc => "•",
-            Style::Circle => "◦",
-            Style::Square => "▪",
-            _ => "0123456789",
-        };
-        let system = match style {
-            Style::LowerAlpha | Style::UpperAlpha | Style::LowerGreek => Alphabetic,
-            Style::Disc | Style::Circle | Style::Square => Cyclic,
-            _ => Numeric,
-        };
-        let symbols = alphabet
-            .chars()
-            .map(|c| Arc::from(c.to_string()))
-            .collect::<Vec<_>>()
-            .into();
-        let mut d = Self {
-            algorithm: Algorithm::Symbols(Symbols::new(system, symbols).unwrap(), system, 1),
+    fn with_algorithm(algorithm: Algorithm) -> Self {
+        Self {
+            algorithm,
             negative: ("-".into(), "".into()),
             prefix: "".into(),
-            suffix: style.suffix().into(),
+            suffix: ". ".into(),
             range: None,
             fallback: "decimal".into(),
-        };
-        if matches!(style, Style::LowerRoman | Style::UpperRoman) {
-            let tuples = [
-                (1000, "M"),
-                (900, "CM"),
-                (500, "D"),
-                (400, "CD"),
-                (100, "C"),
-                (90, "XC"),
-                (50, "L"),
-                (40, "XL"),
-                (10, "X"),
-                (9, "IX"),
-                (5, "V"),
-                (4, "IV"),
-                (1, "I"),
-            ];
-            d.algorithm = Algorithm::Additive(
-                tuples
-                    .into_iter()
-                    .map(|(n, s)| {
-                        (
-                            n,
-                            Arc::from(if style == &Style::LowerRoman {
-                                s.to_ascii_lowercase()
-                            } else {
-                                s.to_owned()
-                            }),
-                        )
-                    })
-                    .collect::<Vec<_>>()
-                    .into(),
-            );
-            d.range = Some(Arc::from([(1, 3999)]));
-        } else if style == &Style::DecimalLeadingZero {
-            d.algorithm = Algorithm::LeadingZero;
         }
-        d
+    }
+    fn decimal() -> Self {
+        Self::with_algorithm(Algorithm::Symbols(
+            Symbols::new(
+                SymbolsSystem::Numeric,
+                "0123456789".chars().map(|c| Arc::from(c.to_string())).collect(),
+            )
+            .unwrap(),
+            SymbolsSystem::Numeric,
+            1,
+        ))
     }
     fn apply(&mut self, d: &Descriptors) {
         if let Some(v) = &d.negative {
@@ -208,24 +122,32 @@ impl Definition {
         }
     }
     fn initial(d: &Descriptors) -> Self {
-        let mut result = Self::decimal();
-        result.algorithm = match d.system {
+        let mut result = Self::with_algorithm(match d.system {
             System::Symbols(system, first) => {
                 Algorithm::Symbols(Symbols::new(system, d.symbols.clone().unwrap()).unwrap(), system, first)
             }
             System::Additive => Algorithm::Additive(d.additive.clone().unwrap()),
+            System::LeadingZero => Algorithm::LeadingZero,
+            System::Disclosure(open) => Algorithm::Disclosure(open),
+            System::Chinese { traditional, formal } => Algorithm::Chinese { traditional, formal },
+            System::Ethiopic => Algorithm::Ethiopic,
             System::Extends(_) => unreachable!("extends is resolved by the registry"),
-        };
+        });
         result.apply(d);
         result
     }
-    fn representation(&self, value: i32) -> Option<String> {
+    fn representation(&self, value: i32, rtl: bool) -> Option<String> {
         use SymbolsSystem::*;
-        let negative = !matches!(self.algorithm, Algorithm::Symbols(_, Cyclic | Fixed, _));
+        let negative = !matches!(
+            self.algorithm,
+            Algorithm::Symbols(_, Cyclic | Fixed, _) | Algorithm::Disclosure(_)
+        );
         let valid = self.range.as_ref().map_or_else(
             || match self.algorithm {
                 Algorithm::Symbols(_, Alphabetic | Symbolic, _) => value >= 1,
                 Algorithm::Additive(_) => value >= 0,
+                Algorithm::Ethiopic => value >= 1,
+                Algorithm::Chinese { .. } => (-9999..=9999).contains(&value),
                 _ => true,
             },
             |ranges| {
@@ -244,6 +166,16 @@ impl Definition {
         };
         let raw = match &self.algorithm {
             Algorithm::Symbols(symbols, _, first) => symbols.initial(n, *first)?,
+            Algorithm::Disclosure(open) => (if *open {
+                "▾"
+            } else if rtl {
+                "◂"
+            } else {
+                "▸"
+            })
+            .into(),
+            Algorithm::Chinese { traditional, formal } => predefined::chinese(n, *traditional, *formal)?,
+            Algorithm::Ethiopic => predefined::ethiopic(n)?,
             Algorithm::LeadingZero => {
                 // The inherited two-cluster pad counts negative signs. At this width,
                 // any nonempty sign already fills the remaining cluster; no segmentation is needed.
@@ -294,3 +226,14 @@ impl Definition {
 
 #[cfg(test)]
 mod tests;
+
+/// Look up a standard style without a document. Directional disclosure symbols default to LTR.
+pub(super) fn builtin(name: &str) -> Option<Style> {
+    predefined::style(name, false)
+}
+pub(super) fn builtin_format(name: &str, value: i32) -> String {
+    predefined::registry().format(name, value)
+}
+pub(super) fn builtin_suffix(name: &str) -> &'static str {
+    predefined::registry().suffix(name)
+}

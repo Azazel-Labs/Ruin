@@ -157,3 +157,76 @@ fn disjoint_ranges_normalize_once_and_unresolved_content_keeps_its_shared_storag
     };
     assert!(Arc::ptr_eq(&parts, &after));
 }
+
+#[test]
+fn predefined_definitions_cover_the_standard_names_and_reuse_handles() {
+    let names: Vec<_> = predefined::names().collect();
+    assert_eq!(names.len(), 55);
+    assert!(names.windows(2).all(|pair| pair[0] < pair[1]));
+    for name in names {
+        assert_eq!(super::name(&name.to_ascii_uppercase()).as_deref(), Some(name));
+        assert_eq!(Style::parse(name).unwrap().name(), Some(name));
+        let a = builtin(name).unwrap();
+        let b = builtin(name).unwrap();
+        let (Style::Custom(a), Style::Custom(b)) = (a, b) else {
+            panic!()
+        };
+        assert!(Arc::ptr_eq(&a, &b), "{name}");
+        assert!(a.format(i32::MIN).chars().count() <= 256);
+        assert!(a.format(i32::MAX).chars().count() <= 256);
+    }
+}
+
+#[test]
+fn predefined_boundaries_fallback_dependencies_and_direction_follow_the_standard() {
+    let (r, diags) = registry(
+        r#"
+@counter-style lower-alpha { system:cyclic;symbols:X;suffix:'!' }
+@counter-style cjk-decimal { system:cyclic;symbols:D;suffix:'=' }
+@counter-style wide { system:extends simp-chinese-informal;range:infinite infinite }
+@counter-style narrow { system:extends trad-chinese-formal;range:1 2 }
+@counter-style auto { system:extends narrow;range:auto }
+@counter-style arrow { system:extends disclosure-closed;negative:'!';range:infinite infinite }
+"#,
+    );
+    assert!(diags.is_empty());
+    assert_eq!(style(&r, "lower-latin").format(3), "X");
+    assert_eq!(style(&r, "lower-latin").suffix(), "!");
+    assert_eq!(style(&r, "cjk-earthly-branch").format(13), "D");
+    assert_eq!(style(&r, "wide").format(10000), "D");
+    assert_eq!(style(&r, "auto").format(-101), "負壹佰零壹");
+    for rtl in [false, true] {
+        let mut s = crate::ComputedStyle {
+            list_style_type: crate::lists::Type::Counter(Style::Named("arrow".into())),
+            direction: if rtl {
+                crate::computed::TextDirection::Rtl
+            } else {
+                crate::computed::TextDirection::Ltr
+            },
+            ..crate::ComputedStyle::default()
+        };
+        r.compute(&mut s);
+        let crate::lists::Type::Counter(arrow) = s.list_style_type else {
+            panic!()
+        };
+        assert_eq!(arrow.format(-1), if rtl { "◂" } else { "▸" });
+    }
+    for (name, value, want) in [
+        ("hebrew", 15, "טו"),
+        ("hebrew", 16, "טז"),
+        ("hebrew", 10999, "י׳תתקצט"),
+        ("hebrew", 11000, "11000"),
+        ("armenian", 9999, "ՔՋՂԹ"),
+        ("armenian", 10000, "10000"),
+        ("georgian", 19999, "ჵჰშჟთ"),
+        ("georgian", 20000, "20000"),
+        ("ethiopic-numeric", 100, "፻"),
+        ("ethiopic-numeric", 10000, "፼"),
+        ("ethiopic-numeric", 100000001, "፼፼፩"),
+        ("ethiopic-numeric", 0, "0"),
+        ("simp-chinese-formal", -101, "负壹佰零壹"),
+        ("japanese-informal", -1001, "マイナス千一"),
+    ] {
+        assert_eq!(builtin_format(name, value), want, "{name}/{value}");
+    }
+}

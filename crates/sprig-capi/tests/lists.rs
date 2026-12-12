@@ -8,6 +8,8 @@ fn page(class: &str, start: &str) -> CString {
         r#"<style>
 @counter-style tally{{system:extends upper-roman;prefix:'[';suffix:'] '}}
 .named{{list-style:tally inside}}
+.arabic{{list-style:arabic-indic inside}}.ethiopic{{list-style:ethiopic-numeric inside}}
+.arrow{{list-style:disclosure-closed inside}}
 body{{margin:0;padding:32px;font-size:16px;line-height:24px}}ol{{margin:0;padding-left:40px}}
 li::marker{{font-size:24px}}.symbols{{list-style:symbols(numeric "0" "1") inside}}.fixed{{list-style:symbols(fixed "X") outside}}.images{{list-style:inside linear-gradient(red,blue)}}.inside{{list-style-position:inside}}.rtl{{direction:rtl;padding-right:40px}}
 </style><body><ol id="list" reversed start="{start}" class="{class}"><li>First</li><li value="3">Three</li><li>Two</li></ol></body>"#
@@ -50,6 +52,10 @@ fn c_list_edits_render_like_fresh_markup() {
             ("symbols", "-3"),
             ("fixed", "8"),
             ("named", "7"),
+            ("arabic", "15"),
+            ("ethiopic", "100"),
+            ("arrow", "7"),
+            ("arrow rtl", "7"),
             ("", "8"),
         ] {
             for (name, value) in [(c"class", class), (c"start", start)] {

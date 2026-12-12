@@ -64,11 +64,12 @@ check the draft algorithm and live/fresh equality independently of the Chrome or
 
 ## Representations and remaining limits
 
-Supported styles are `decimal`, `decimal-leading-zero`, `lower-alpha`/`lower-latin`, `upper-alpha`/`upper-latin`,
-`lower-greek`, `lower-roman`, `upper-roman`, `disc`, `circle`, `square` and `none`. Alphabetic styles use positive
-values; Roman styles use 1 through 3999. Values outside those ranges fall back to decimal. Representations
-omit list-marker prefixes and suffixes; put punctuation in the content string. Decimal-leading-zero counts
-the minus sign toward its two-character width: -5 stays -5, while 5 becomes 05.
+The local checkout supports the 55 predefined names in the published Counter Styles Level 3 specification,
+including Arabic/Indic digits, Armenian, Georgian, Hebrew, Japanese, Korean, Chinese and Ethiopic numbering.
+See [predefined counter styles](predefined-counters.md) for the complete names, ranges and browser differences.
+`none` suppresses a representation. Representations omit marker prefixes/suffixes; put punctuation in the
+content string. Decimal-leading-zero counts the minus sign toward its two-character width: -5 stays -5,
+while 5 becomes 05.
 
 The local development checkout also accepts anonymous string counter styles through
 [`symbols()`](https://www.w3.org/TR/css-counter-styles-3/#symbols-function):
@@ -116,8 +117,10 @@ use the configured negative sign. Ranges form a union, normalized once for binar
 Custom names preserve case and escapes; predefined names normalize to lowercase. Missing names use decimal
 while retaining their name in the computed style. Authors may redefine the supported predefined styles,
 except the protected decimal and bullet names. Aliases such as `lower-alpha` and `lower-latin` can be
-redefined separately. Additional predefined systems remain unimplemented; an unregistered name uses the
-standard decimal fallback.
+redefined separately. Predefined aliases and fallback references participate in the same definition
+graph; replacing a referenced style updates its dependents. Chrome keeps some built-in references pinned
+to their original definitions; the [override capture](../crates/sprig-document/src/tests/data/predefined-override-browser.tsv) records that difference. Unregistered names use the standard decimal fallback. Newer draft names and the broader ready-made
+style collection remain separate work.
 
 Definitions follow origin, layer and source order, including active media/supports groups and style/link
 media conditions. A winning rule replaces the entire earlier rule. Invalid descriptors preserve the last
