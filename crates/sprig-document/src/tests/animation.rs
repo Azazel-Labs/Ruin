@@ -271,7 +271,16 @@ fn transitions_run_from_the_lists_time() {
     // A change without a transition of it stops one at once.
     step(&mut doc, |d| _ = d.set_class(a, "gone", false));
     step(&mut doc, |d| _ = d.set_class(b, "on", false));
-    assert_eq!(props(&doc), [Animatable::Opacity, Animatable::BorderColor]);
+    assert_eq!(
+        props(&doc),
+        [
+            Animatable::Opacity,
+            Animatable::BorderTopColor,
+            Animatable::BorderRightColor,
+            Animatable::BorderBottomColor,
+            Animatable::BorderLeftColor
+        ]
+    );
     step(&mut doc, |d| _ = d.set_attr(b, "style", Some("transition: none")));
     assert_eq!(props(&doc), [Animatable::Opacity]);
 }

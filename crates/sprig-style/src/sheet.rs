@@ -465,7 +465,7 @@ fn parse_keyframes(
             }
             match &d.decl {
                 Decl::AnimationTimingFunction(e) => easing = e.first().cloned(),
-                decl if crate::transition::Animatable::of_decl(decl).is_some() => kept.push(d),
+                decl if crate::transition::Animatable::ALL.iter().any(|p| p.set_by(decl)) => kept.push(d),
                 _ => {
                     let written = &text[(d.span.start - base) as usize..(d.span.end - base) as usize];
                     let name = written.split(':').next().unwrap_or(written).trim();

@@ -111,8 +111,10 @@ pub(crate) struct Cold {
 
 /// A running transition, as the shader evaluates it (`Track` in `paint.wgsl`): `head` is the easing's kind (0 a
 /// curve, 1 steps, 2 linear points) with its step position in the next byte, the step count, and the start and duration (f32
-/// bits, seconds from [`RenderCore::track_base`]); `ease` the curve; `from` and `to` its ends, four packed colors
-/// (a border's sides, or one color in the first) or an opacity's f32 bits. Record 0 holds the time, in `head[2]`.
+/// bits, seconds from [`RenderCore::track_base`]); `ease` the curve; `from` and `to` its ends, packed colors
+/// or an opacity's f32 bits. A border-color longhand sets [`BORDER_COLOR_TRACK`] in `head[0]`, with its
+/// side (top/right/bottom/left = 0/1/2/3) at [`BORDER_SIDE_SHIFT`]; its color is in `from[0]`/`to[0]`.
+/// Record 0 holds the time, in `head[2]`.
 /// They follow the cold records in their buffer. A track occupies two cold-record slots: the first holds the
 /// common payload, the second extra components for values such as shadows (WebGPU guarantees only four storage
 /// buffers to a shader). For linear easing, head[1] counts points and ease[0] holds their first
@@ -144,6 +146,8 @@ pub(crate) const SHADOW_TRACK: u32 = 1 << 19;
 pub(crate) const DISCRETE_TRACK: u32 = 1 << 20;
 pub(crate) const FILTER_TRACK: u32 = 1 << 21;
 pub(crate) const FILTER_TINT: u32 = 1 << 22;
+pub(crate) const BORDER_COLOR_TRACK: u32 = 1 << 23;
+pub(crate) const BORDER_SIDE_SHIFT: u32 = 24;
 
 /// A value as a record holds it (see [`TrackRecord`]).
 pub(crate) fn track_value(v: &AnimatedValue) -> [u32; 4] {
@@ -223,7 +227,11 @@ impl TrackRecord {
                 track_extra(v)
             }
         };
-        let kind = value_flags(&t.from);
+        let border = t
+            .property
+            .border_side()
+            .map_or(0, |side| BORDER_COLOR_TRACK | (side as u32) << BORDER_SIDE_SHIFT);
+        let kind = value_flags(&t.from) | border;
         let start = ((t.start - base) as f32).to_bits();
         let Some(a) = &t.animation else {
             let (easing, steps, ease) = track_easing(&t.easing, first, stops);
@@ -258,7 +266,7 @@ impl TrackRecord {
             | u32::from(a.held.is_some()) << 12;
         TrackRecord {
             head: [
-                ANIMATION | (kind & (RADIUS_TRACK | SHADOW_TRACK | FILTER_TRACK | FILTER_TINT)),
+                ANIMATION | border | (kind & (RADIUS_TRACK | SHADOW_TRACK | FILTER_TRACK | FILTER_TINT)),
                 flags,
                 start,
                 t.duration.to_bits(),

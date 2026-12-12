@@ -14,6 +14,7 @@ impl OnWhite for Document {
 }
 
 mod background_space;
+mod border_animation;
 mod border_gradient;
 mod border_space;
 

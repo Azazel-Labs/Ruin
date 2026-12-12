@@ -59,7 +59,7 @@ extern "C" {
 
 // The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader
 // contract changes incompatibly. Compare it with `sprig_abi_version`.
-#define SPRIG_ABI_VERSION 8u
+#define SPRIG_ABI_VERSION 9u
 
 // ffi -----------------------------------------------------------------------------------------------------------------
 //
@@ -535,6 +535,12 @@ typedef uint32_t SprigBuffer;
 // A filter track also colors a shadow-only layer from packed colors in `extra_from[0]`/`extra_to[0]`.
 #define SPRIG_TRACK_FILTER_TINT (1u << 22)
 
+// A color track changes only one border side. Its color is repeated in `from`/`to`;
+// the side index (top, right, bottom, left) occupies two bits at SPRIG_TRACK_BORDER_SIDE_SHIFT.
+#define SPRIG_TRACK_BORDER_COLOR (1u << 23)
+
+#define SPRIG_TRACK_BORDER_SIDE_SHIFT 24u
+
 // What every instance has, in `SPRIG_BUFFER_INSTANCES`: 32 bytes. Its color is in `SPRIG_BUFFER_COLORS`, at
 // the same index; the rest of it, unless it's a bare glyph, is cold record `more`.
 //
@@ -598,6 +604,8 @@ typedef struct SprigTrack {
     // its step/point count, and its start
     // and duration (f32 bits, seconds). A keyframe animation's has `SPRIG_TRACK_ANIMATION` in `head[0]`, and
     // in `head[1]` its stop count, direction `<< 8`, fill `<< 10` and whether it's paused (`1 << 12`).
+    // A border-color longhand sets `SPRIG_TRACK_BORDER_COLOR` in `head[0]`, with its side
+    // (top/right/bottom/left = 0/1/2/3) at `SPRIG_TRACK_BORDER_SIDE_SHIFT`.
     uint32_t head[4];
     // A transition's cubic Bézier curve: x1, y1, x2, y2. A keyframe animation's iteration count (-1 forever), the
     // seconds it's held at while paused, and its first stop's record (u32 bits).
@@ -605,8 +613,8 @@ typedef struct SprigTrack {
     // record packs sixteen consecutive [input, output] f32 pairs, zero-padded at the end. These data
     // records occupy track-buffer slots but are not track headers; only follow explicit indices.
     float ease[4];
-    // Where it starts: four colors (a border's sides; one color in `from[0]`) or an opacity's f32 bits in
-    // `from[0]`. A keyframe stop's value.
+    // Where it starts: packed colors or an opacity's f32 bits in `from[0]`. A border-color longhand
+    // uses `from[0]` for its selected side; other components repeat that color. A keyframe stop's value.
     uint32_t from[4];
     // Where it ends, as `from`.
     uint32_t to[4];

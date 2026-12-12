@@ -305,6 +305,8 @@ const TRACK_BINDING: u32 = 0x40000u;
 const SHADOW_TRACK: u32 = 0x80000u;
 const FILTER_TRACK: u32 = 0x200000u;
 const FILTER_TINT: u32 = 0x400000u;
+const BORDER_COLOR_TRACK: u32 = 0x800000u;
+const BORDER_SIDE_SHIFT: u32 = 24u;
 const DISCRETE_TRACK: u32 = 0x100000u;
 
 // What track tr draws now: from a to b, e of the way (a transition's ends, or the two stops of a keyframe
@@ -573,12 +575,27 @@ fn sprig_vertex(vi: u32, inst: Instance) -> Varyings {
             let a = bitcast<f32>(tr.a.x);
             out.tail.x = bitcast<u32>(clamp(a + (bitcast<f32>(tr.b.x) - a) * e, 0.0, 1.0));
         } else if kind == BORDER {
-            out.aux1 = vec4(
-                mix_color(tr.a.x, tr.b.x, e),
-                mix_color(tr.a.y, tr.b.y, e),
-                mix_color(tr.a.z, tr.b.z, e),
-                mix_color(tr.a.w, tr.b.w, e),
-            );
+            if (track(k).head.x & BORDER_COLOR_TRACK) != 0u {
+                // Expand the static one-color border only once. Each track then replaces
+                // its own side, preserving static sides and earlier independent tracks.
+                if (out.tail.w & ONE_COLOR) != 0u { out.aux1 = vec4(out.head.x); }
+                let side = (track(k).head.x >> BORDER_SIDE_SHIFT) & 3u;
+                let color = mix_color(tr.a.x, tr.b.x, e);
+                // Constant component writes also compile on FXC's shader model 5 path.
+                switch side {
+                    case 0u: { out.aux1.x = color; }
+                    case 1u: { out.aux1.y = color; }
+                    case 2u: { out.aux1.z = color; }
+                    default: { out.aux1.w = color; }
+                }
+            } else {
+                out.aux1 = vec4(
+                    mix_color(tr.a.x, tr.b.x, e),
+                    mix_color(tr.a.y, tr.b.y, e),
+                    mix_color(tr.a.z, tr.b.z, e),
+                    mix_color(tr.a.w, tr.b.w, e),
+                );
+            }
             out.tail.w &= ~ONE_COLOR;
         } else {
             out.head.x = mix_color(tr.a.x, tr.b.x, e);

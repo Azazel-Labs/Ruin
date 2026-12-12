@@ -471,7 +471,12 @@ impl<'a> Builder<'a> {
     #[inline]
     pub(crate) fn border_colors(&self, node: NodeId, style: &ComputedStyle) -> ([Color; 4], bool) {
         let colors = map4(style.border_color, |c| c.resolve(style.color));
-        (colors, self.media.track(node, Animatable::BorderColor).is_some())
+        (
+            colors,
+            Animatable::BORDER_COLORS
+                .iter()
+                .any(|&p| self.media.track(node, p).is_some()),
+        )
     }
 
     /// The width and color of the ring an outline draws, if it draws one (see [`Builder::outline`]).

@@ -374,7 +374,14 @@ pub fn animated(cmd: &Cmd, track: &Track, time: f64) -> Cmd {
             | Cmd::Glyphs { color, .. },
             V::Colors(v),
         ) => *color = v[0],
-        (Cmd::Border { colors, .. }, V::Colors(v)) => *colors = Rgba8::pack4(v),
+        (Cmd::Border { colors, .. }, V::Colors(v)) => {
+            let packed = Rgba8::pack4(v);
+            if let Some(side) = track.property.border_side() {
+                colors[side] = packed[0];
+            } else {
+                *colors = packed;
+            }
+        }
         (Cmd::PushLayer { opacity } | Cmd::PushOpacity { opacity }, V::Opacity(o)) => *opacity = o,
         (Cmd::PushTransform(m), V::Transform(v)) => *m = track.pivoted(&v.matrix()),
         (
@@ -626,7 +633,7 @@ pub(crate) fn attach_tracks(
                         tie(&mut now, c, k);
                         break;
                     }
-                    (Cmd::Border { .. }, Animatable::BorderColor) if plain_border(style) => tie(&mut now, c, k),
+                    (Cmd::Border { .. }, p) if p.border_side().is_some() && plain_border(style) => tie(&mut now, c, k),
                     _ => {}
                 }
             }

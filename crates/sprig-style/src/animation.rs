@@ -397,7 +397,7 @@ fn frames<V: Clone>(
                         continue;
                     };
                     for d in &decls {
-                        if !style.important.blocks(d) {
+                        if property.set_by(d) && !style.important.blocks(d) {
                             apply_frame_decl(&mut s, d, style, parent, root, viewport);
                             applied = true;
                         }

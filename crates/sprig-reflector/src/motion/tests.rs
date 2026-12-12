@@ -10,6 +10,43 @@ fn viewport() -> Viewport {
     }
 }
 
+#[test]
+fn motion_displays_independent_border_side_clocks() {
+    let mut page = Document::from_html(
+        "borders.html",
+        "<style>#a{width:30px;height:20px;border:4px solid black;transition:border-top-color 1s linear,border-left-color 2s linear}#a.on{border-color:white}</style><div id='a'></div>",
+    );
+    page.update(viewport());
+    let node = page.element_by_id("a").unwrap();
+    page.set_class(node, "on", true);
+    page.update(viewport());
+    let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
+    panel.select(Some(node));
+    panel.sync(&mut overlay, &page, true, 0.0);
+    toggle(&mut overlay);
+    page.set_time(0.5);
+    assert_eq!(page.update(viewport()), Damage::None);
+    panel.sync(&mut overlay, &page, false, 0.0);
+    let text = panel.reflector.motion.text.peek();
+    assert!(
+        text.contains("border-top-color") && text.contains("border-left-color"),
+        "{text}"
+    );
+    let report = page.inspect_motion(node).unwrap();
+    assert_eq!(report.tracks.len(), 2);
+    assert_eq!(report.tracks[0].track.duration, 1.0);
+    assert_eq!(report.tracks[1].track.duration, 2.0);
+    assert_ne!(report.tracks[0].sampled, report.tracks[1].sampled);
+    page.set_time(1.5);
+    page.update(viewport());
+    panel.sync(&mut overlay, &page, false, 0.0);
+    let text = panel.reflector.motion.text.peek();
+    assert!(
+        !text.contains("border-top-color") && text.contains("border-left-color"),
+        "{text}"
+    );
+}
+
 fn toggle(overlay: &mut Document) {
     overlay.update(viewport());
     let tree = overlay.tree();

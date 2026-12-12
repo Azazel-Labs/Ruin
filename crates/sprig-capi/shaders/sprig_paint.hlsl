@@ -136,6 +136,8 @@ static const uint TRACK_BINDING = 262144u;
 static const uint SHADOW_TRACK = 524288u;
 static const uint FILTER_TRACK = 2097152u;
 static const uint FILTER_TINT = 4194304u;
+static const uint BORDER_COLOR_TRACK = 8388608u;
+static const uint BORDER_SIDE_SHIFT = 24u;
 static const uint DISCRETE_TRACK = 1048576u;
 
 // What the bindings define: each record or texel the math reads, by its index or position.
@@ -1104,64 +1106,97 @@ Varyings sprig_vertex(uint vi_1, Instance inst_1)
                     } else {
                         uint _e465 = kind;
                         if (_e465 == BORDER) {
-                            const uint _e473 = mix_color(_e132.a.x, _e132.b.x, e_2);
-                            const uint _e478 = mix_color(_e132.a.y, _e132.b.y, e_2);
-                            const uint _e483 = mix_color(_e132.a.z, _e132.b.z, e_2);
-                            const uint _e488 = mix_color(_e132.a.w, _e132.b.w, e_2);
-                            out_.aux1_ = uint4(_e473, _e478, _e483, _e488);
-                            uint _e492 = out_.tail.w;
-                            out_.tail.w = (_e492 & 4294967279u);
+                            uint _e468 = k_6;
+                            const Track _e469 = track(_e468);
+                            if ((_e469.head.x & BORDER_COLOR_TRACK) != 0u) {
+                                uint _e478 = out_.tail.w;
+                                if ((_e478 & ONE_COLOR) != 0u) {
+                                    uint _e486 = out_.head.x;
+                                    out_.aux1_ = (_e486).xxxx;
+                                }
+                                uint _e488 = k_6;
+                                const Track _e489 = track(_e488);
+                                uint side_2 = ((_e489.head.x >> BORDER_SIDE_SHIFT) & 3u);
+                                const uint _e500 = mix_color(_e132.a.x, _e132.b.x, e_2);
+                                bool should_continue = false;
+                                switch(side_2) {
+                                    case 0u: {
+                                        out_.aux1_.x = _e500;
+                                        break;
+                                    }
+                                    case 1u: {
+                                        out_.aux1_.y = _e500;
+                                        break;
+                                    }
+                                    case 2u: {
+                                        out_.aux1_.z = _e500;
+                                        break;
+                                    }
+                                    default: {
+                                        out_.aux1_.w = _e500;
+                                        break;
+                                    }
+                                }
+                            } else {
+                                const uint _e514 = mix_color(_e132.a.x, _e132.b.x, e_2);
+                                const uint _e519 = mix_color(_e132.a.y, _e132.b.y, e_2);
+                                const uint _e524 = mix_color(_e132.a.z, _e132.b.z, e_2);
+                                const uint _e529 = mix_color(_e132.a.w, _e132.b.w, e_2);
+                                out_.aux1_ = uint4(_e514, _e519, _e524, _e529);
+                            }
+                            uint _e533 = out_.tail.w;
+                            out_.tail.w = (_e533 & 4294967279u);
                         } else {
-                            const uint _e501 = mix_color(_e132.a.x, _e132.b.x, e_2);
-                            out_.head.x = _e501;
+                            const uint _e542 = mix_color(_e132.a.x, _e132.b.x, e_2);
+                            out_.head.x = _e542;
                         }
                     }
                 }
             }
         }
     }
-    float4 _e503 = out_.rect;
-    float4 _e506 = out_.rect;
-    float4 _e509 = out_.rect;
-    b_3 = float4(_e503.xy, (_e506.xy + _e509.zw));
-    uint _e514 = kind;
-    if (_e514 == SHADOW) {
-        uint _e519 = out_.tail.x;
-        float pad = ((3.0 * asfloat(_e519)) + 1.0);
-        float4 _e525 = b_3;
-        b_3 = (_e525 + float4(-(pad), -(pad), pad, pad));
+    float4 _e544 = out_.rect;
+    float4 _e547 = out_.rect;
+    float4 _e550 = out_.rect;
+    b_3 = float4(_e544.xy, (_e547.xy + _e550.zw));
+    uint _e555 = kind;
+    if (_e555 == SHADOW) {
+        uint _e560 = out_.tail.x;
+        float pad = ((3.0 * asfloat(_e560)) + 1.0);
+        float4 _e566 = b_3;
+        b_3 = (_e566 + float4(-(pad), -(pad), pad, pad));
     }
-    float4 _e532 = b_3;
-    const float4 _e533 = device_bounds(inst_1.head.z, _e532);
-    b_3 = _e533;
-    const Clip _e536 = sprig_clip(inst_1.head.y);
-    float4 cb = _e536.bounds;
-    float4 _e538 = b_3;
-    float4 _e542 = b_3;
-    b_3 = float4(max(_e538.xy, cb.xy), min(_e542.zw, cb.zw));
-    float4 _e547 = b_3;
-    float4 _e550 = b_3;
-    b_3 = float4(floor(_e547.xy), ceil(_e550.zw));
-    float4 _e554 = b_3;
-    float4 _e556 = b_3;
-    float4 _e558 = b_3;
-    b_3 = float4(_e554.xy, max(_e556.zw, _e558.xy));
-    const float _e564 = fade_of(inst_1.head.y);
-    if (_e564 <= 0.0) {
-        float4 _e567 = b_3;
-        float4 _e569 = b_3;
-        b_3 = float4(_e567.xy, _e569.xy);
+    float4 _e573 = b_3;
+    const float4 _e574 = device_bounds(inst_1.head.z, _e573);
+    b_3 = _e574;
+    const Clip _e577 = sprig_clip(inst_1.head.y);
+    float4 cb = _e577.bounds;
+    float4 _e579 = b_3;
+    float4 _e583 = b_3;
+    b_3 = float4(max(_e579.xy, cb.xy), min(_e583.zw, cb.zw));
+    float4 _e588 = b_3;
+    float4 _e591 = b_3;
+    b_3 = float4(floor(_e588.xy), ceil(_e591.zw));
+    float4 _e595 = b_3;
+    float4 _e597 = b_3;
+    float4 _e599 = b_3;
+    b_3 = float4(_e595.xy, max(_e597.zw, _e599.xy));
+    const float _e605 = fade_of(inst_1.head.y);
+    if (_e605 <= 0.0) {
+        float4 _e608 = b_3;
+        float4 _e610 = b_3;
+        b_3 = float4(_e608.xy, _e610.xy);
     }
     float2 corner_1 = float2(float((vi_1 & 1u)), float((vi_1 >> 1u)));
-    float4 _e579 = b_3;
-    float4 _e581 = b_3;
-    float2 p_17 = lerp(_e579.xy, _e581.zw, corner_1);
-    const Globals _e584 = sprig_globals();
-    float2 ndc = ((((p_17 - _e584.origin) / _e584.size) * 2.0) - (1.0).xx);
+    float4 _e620 = b_3;
+    float4 _e622 = b_3;
+    float2 p_17 = lerp(_e620.xy, _e622.zw, corner_1);
+    const Globals _e625 = sprig_globals();
+    float2 ndc = ((((p_17 - _e625.origin) / _e625.size) * 2.0) - (1.0).xx);
     out_.position = float4(ndc.x, -(ndc.y), 0.0, 1.0);
-    out_.alpha = _e564;
-    Varyings _e602 = out_;
-    const Varyings varyings = _e602;
+    out_.alpha = _e605;
+    Varyings _e643 = out_;
+    const Varyings varyings = _e643;
     return varyings;
 }
 

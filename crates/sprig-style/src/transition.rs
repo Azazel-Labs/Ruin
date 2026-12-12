@@ -11,6 +11,8 @@ use sprig_dom::NodeId;
 use crate::computed::ComputedStyle;
 use crate::values::{Color, Length, LengthCtx, TransformFn};
 
+#[cfg(test)]
+mod border;
 pub mod filter;
 pub mod radius;
 pub mod shadow;
@@ -21,8 +23,10 @@ pub enum Animatable {
     /// `color`, which the text of descendants that inherit it follows.
     Color,
     BackgroundColor,
-    /// `border-color`, its four sides together.
-    BorderColor,
+    BorderTopColor,
+    BorderRightColor,
+    BorderBottomColor,
+    BorderLeftColor,
     Opacity,
     /// `transform`, its functions mixed one by one where the two lists match, as matrices where they don't.
     Transform,
@@ -43,10 +47,13 @@ pub enum Animatable {
 }
 
 impl Animatable {
-    pub const ALL: [Animatable; 17] = [
+    pub const ALL: [Animatable; 20] = [
         Animatable::Color,
         Animatable::BackgroundColor,
-        Animatable::BorderColor,
+        Animatable::BorderTopColor,
+        Animatable::BorderRightColor,
+        Animatable::BorderBottomColor,
+        Animatable::BorderLeftColor,
         Animatable::Opacity,
         Animatable::Transform,
         Animatable::BorderRadius,
@@ -88,19 +95,38 @@ impl Animatable {
         Self::NAVIGATION.iter().position(|p| *p == self)
     }
 
+    pub const BORDER_COLORS: [Self; 4] = [
+        Self::BorderTopColor,
+        Self::BorderRightColor,
+        Self::BorderBottomColor,
+        Self::BorderLeftColor,
+    ];
+
+    pub fn border_side(self) -> Option<usize> {
+        Self::BORDER_COLORS.iter().position(|p| *p == self)
+    }
+
+    /// Supported animated longhands affected by a shorthand, in one timing-list slot.
+    pub fn shorthand(name: &str) -> &'static [Self] {
+        match name {
+            "border" | "border-color" => &Self::BORDER_COLORS,
+            "border-top" => &[Self::BorderTopColor],
+            "border-right" => &[Self::BorderRightColor],
+            "border-bottom" => &[Self::BorderBottomColor],
+            "border-left" => &[Self::BorderLeftColor],
+            "-webkit-text-stroke" => &[Self::TextStrokeColor, Self::TextStrokeWidth],
+            _ => &[],
+        }
+    }
+
     /// Pending shorthands can affect more than one animated longhand.
     pub fn set_by(self, d: &crate::props::Decl) -> bool {
         use crate::props::Decl;
-        if matches!(
-            d,
-            Decl::Pending {
-                name: "-webkit-text-stroke",
-                ..
-            } | Decl::Wide("-webkit-text-stroke", _)
-        ) {
-            matches!(self, Self::TextStrokeColor | Self::TextStrokeWidth)
-        } else {
-            Self::of_decl(d) == Some(self)
+        match d {
+            Decl::Pending { name, .. } | Decl::Wide(name, _) => {
+                Self::shorthand(name).contains(&self) || Self::from_name(name) == Some(self)
+            }
+            _ => Self::of_decl(d) == Some(self),
         }
     }
 
@@ -114,7 +140,7 @@ impl Animatable {
             Decl::TextStrokeColor(_) => Some(Animatable::TextStrokeColor),
             Decl::TextFillColor(_) => Some(Animatable::TextFillColor),
             Decl::BackgroundColor(_) => Some(Animatable::BackgroundColor),
-            Decl::BorderColor(..) => Some(Animatable::BorderColor),
+            Decl::BorderColor(side, _) => Self::BORDER_COLORS.get(*side).copied(),
             Decl::Opacity(_) => Some(Animatable::Opacity),
             Decl::Transform(_) => Some(Animatable::Transform),
             Decl::BorderRadius(..) => Some(Animatable::BorderRadius),
@@ -127,7 +153,7 @@ impl Animatable {
         }
     }
 
-    /// The property `name` (lowercase) animates, if Sprig animates it. A side's border color animates all four.
+    /// The longhand `name` (lowercase) animates, if Sprig animates it. See [`Self::shorthand`] for groups.
     pub fn from_name(name: &str) -> Option<Animatable> {
         Some(match name {
             "color" => Animatable::Color,
@@ -139,11 +165,10 @@ impl Animatable {
             "nav-down" => Animatable::NavDown,
             "nav-left" => Animatable::NavLeft,
             "background-color" => Animatable::BackgroundColor,
-            "border-color"
-            | "border-top-color"
-            | "border-right-color"
-            | "border-bottom-color"
-            | "border-left-color" => Animatable::BorderColor,
+            "border-top-color" => Animatable::BorderTopColor,
+            "border-right-color" => Animatable::BorderRightColor,
+            "border-bottom-color" => Animatable::BorderBottomColor,
+            "border-left-color" => Animatable::BorderLeftColor,
             "opacity" => Animatable::Opacity,
             "transform" => Animatable::Transform,
             "box-shadow" => Animatable::BoxShadow,
@@ -170,7 +195,10 @@ impl Animatable {
             Animatable::NavDown => "nav-down",
             Animatable::NavLeft => "nav-left",
             Animatable::BackgroundColor => "background-color",
-            Animatable::BorderColor => "border-color",
+            Animatable::BorderTopColor => "border-top-color",
+            Animatable::BorderRightColor => "border-right-color",
+            Animatable::BorderBottomColor => "border-bottom-color",
+            Animatable::BorderLeftColor => "border-left-color",
             Animatable::Opacity => "opacity",
             Animatable::Transform => "transform",
             Animatable::BorderRadius => "border-radius",
@@ -421,7 +449,7 @@ impl Transitions {
 /// An animatable property's value, as a transition animates it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum AnimatedValue {
-    /// A color; a border's per side (top, right, bottom, left), anything else's in all four.
+    /// A color repeated in all four components. The track's property selects its border side, if any.
     Colors([Color; 4]),
     Opacity(f32),
     /// A computed CSS length with discrete interpolation, sampled by document paint.
@@ -1012,7 +1040,10 @@ impl AnimatedValues {
                 )
             }
             Animatable::BackgroundColor => AnimatedValue::Colors([self.background_color; 4]),
-            Animatable::BorderColor => AnimatedValue::Colors(self.border_color),
+            Animatable::BorderTopColor
+            | Animatable::BorderRightColor
+            | Animatable::BorderBottomColor
+            | Animatable::BorderLeftColor => AnimatedValue::Colors([self.border_color[p.border_side().unwrap()]; 4]),
             Animatable::Opacity => AnimatedValue::Opacity(self.opacity),
             Animatable::Transform
             | Animatable::BorderRadius

@@ -90,31 +90,25 @@ fn animation_masks_protect_only_important_sides_and_resolve_variable_shorthands(
     assert!(d.diags.is_empty(), "{:?}", d.diags);
     let style = d.by_id("c");
     let frames = crate::animation::find(&d.sheets, "a", (800.0, 600.0)).unwrap();
-    let (stops, _) = crate::animation::stops(
-        frames,
-        Animatable::BorderColor,
-        Easing::LINEAR,
-        style,
-        &ComputedStyle::default(),
-        Root::default(),
-        (800.0, 600.0),
-        (100.0, 100.0),
-    )
-    .unwrap();
-    let green = Color::from_hex(0x008000);
-    assert_eq!(
-        stops[0].value,
-        AnimatedValue::Colors([
-            Color::from_hex(0xff0000),
-            Color::from_hex(0xff0000),
-            Color::from_hex(0xff0000),
-            green
-        ])
-    );
-    assert_eq!(
-        stops[1].value,
-        AnimatedValue::Colors([Color::WHITE, Color::WHITE, Color::WHITE, green])
-    );
+    for (side, property) in Animatable::BORDER_COLORS.into_iter().enumerate() {
+        let stops = crate::animation::stops(
+            frames,
+            property,
+            Easing::LINEAR,
+            style,
+            &ComputedStyle::default(),
+            Root::default(),
+            (800.0, 600.0),
+            (100.0, 100.0),
+        );
+        if side == 3 {
+            assert!(stops.is_none(), "important side has no animation track");
+        } else {
+            let (stops, _) = stops.unwrap();
+            assert_eq!(stops[0].value, AnimatedValue::Colors([Color::from_hex(0xff0000); 4]));
+            assert_eq!(stops[1].value, AnimatedValue::Colors([Color::WHITE; 4]));
+        }
+    }
 }
 
 #[test]
