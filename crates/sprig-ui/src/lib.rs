@@ -17,8 +17,8 @@
 //!   wgpu.
 //! - Or read the [`DisplayList`] yourself: a short list of drawing commands, patched in place, with the ranges a
 //!   change touched.
-//! - [`window`] (feature `window`) opens a window that shows a page and reloads it live as its files change, with
-//!   the page and the GPU each on a thread of their own.
+//! - [`window`] (features `window` for GPU, `window-software` for CPU, or both for fallback) opens a live-reloading
+//!   window, with the page and renderer each on a thread of their own, or together on the window thread.
 //!
 //! What writes the page is yours to choose too: markup and CSS, edits from Rust ([`Document::set_text`],
 //! [`Document::insert_template`] and the rest), or `im` (feature `im`), which builds it from Rust code every
@@ -67,8 +67,8 @@ pub use sprig_wgpu as gpu;
 #[cfg(feature = "components")]
 pub use sprig_widgets_macros::css;
 
-/// A window that shows a page, drawn on the GPU and reloaded live when its files change.
-#[cfg(feature = "window")]
+/// A window that shows a page using the enabled GPU or software backend, reloaded live when its files change.
+#[cfg(any(feature = "window", feature = "window-software"))]
 pub use sprig_host as window;
 
 /// Immediate mode: the UI built from Rust code every frame, as with Dear ImGui, as styled elements of a page.

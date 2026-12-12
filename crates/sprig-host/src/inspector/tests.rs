@@ -252,6 +252,7 @@ fn pointer_presses_keep_their_owner_when_crossing_the_panel() {
 }
 
 #[test]
+#[cfg(feature = "gpu")]
 fn inspector_gpu_deltas_match_fresh_frames_and_keep_the_page_visible() {
     use sprig_wgpu::{Renderer, headless_device, wgpu};
     let Some((device, queue)) = headless_device() else {

@@ -6,7 +6,9 @@ use sprig_reflector::InspectorPanel;
 use crate::*;
 
 mod input;
+#[cfg(feature = "gpu")]
 mod render;
+#[cfg(feature = "gpu")]
 pub(crate) use render::InspectorGpu;
 #[cfg(test)]
 mod tests;

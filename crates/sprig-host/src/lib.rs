@@ -1,11 +1,16 @@
-//! A window for a Sprig page, drawn on the GPU and reloaded live.
+//! A window for a Sprig page, drawn on the GPU or CPU and reloaded live.
+//!
+//! Feature `gpu` (on by default) enables wgpu; feature `software` enables native CPU pixel presentation.
+//! [`Options::renderer`] selects either one explicitly or tries the GPU and falls back on initialization
+//! failure. With only `software`, automatic selection goes straight to the CPU without a GPU dependency.
 //!
 //! [`run`] opens a page in a window. When the page or a style sheet it links to changes on disk, it's read
 //! again and the window shows the new version; if the new version has errors, they're printed and the
 //! window keeps showing the last version that had none. By default the window draws every frame, as a game does, and
-//! each frame costs what changed: nothing uploads when nothing did, a scroll is one uniform write, and
-//! `:hover` and `:active` follow the mouse, a change that only repaints (a hover color) costing a restyle of
-//! the elements involved and a rewrite of their GPU instances, not a new frame.
+//! each frame uses retained drawing data. On the GPU, nothing uploads when nothing changed and scrolling
+//! updates the view uniform; on the CPU, scrolling redraws the viewport while keeping glyph/path caches.
+//! `:hover` and `:active` follow the mouse. Paint-only changes restyle the affected elements and update their
+//! drawing commands without laying out the page again.
 //! Set [`Options::event_driven`] to sleep when idle in either threading model. Input and system repaints wake
 //! it, while document animations keep it drawing. Live reload still checks watched files every 100 ms;
 //! [`run_app`] has no watched files and waits without an idle polling timer.
@@ -13,8 +18,8 @@
 //! With [`Options::threads`] (the default) the work is a pipeline of three threads, as an engine runs it: the
 //! window's thread only takes the system's events and passes them on; the page's thread runs the document
 //! (input, styles, layout, the display list) and sends each frame's change as a [`FrameDelta`](sprig_document::FrameDelta); the render
-//! thread keeps a [`Mirror`](sprig_document::Mirror) of the display list, uploads what changed and presents. A long restyle or layout
-//! never holds up the window's events, and the GPU's work never holds up the next frame's layout.
+//! thread keeps a [`Mirror`](sprig_document::Mirror) of the display list, applies what changed and presents.
+//! A long restyle or layout never holds up the window's events; rendering can overlap the next frame's layout.
 //!
 //! The window's input goes to the page through [`Document::input`] as it comes: the mouse (every button), touch
 //! (taps, drags that scroll and fling, pinches), a touchpad's gestures, keys named as a browser names them on
@@ -40,11 +45,11 @@ pub use repaint::RepaintHandle;
 pub use sprig_document::Clipboard;
 use sprig_document::{
     Button, Damage, Document, DragData, DragItem, FieldKind, Gesture, Input as PageInput, KeyEvent, KeyOutcome,
-    KeyboardMode, ListChange, MediaInput, MediaPreferences, MediaResolution, Modifiers, Pointer, PointerKind, Response,
-    ScaledList, ScreenDensity, Severity, User, Viewport,
+    KeyboardMode, MediaInput, MediaPreferences, MediaResolution, Modifiers, Pointer, PointerKind, Response, ScaledList,
+    ScreenDensity, Severity, User, Viewport,
 };
 use sprig_fx::effect::Effects;
-use sprig_wgpu::{ATLAS_BUDGET, IMAGE_ATLAS_BUDGET};
+use sprig_render::{ATLAS_BUDGET, IMAGE_ATLAS_BUDGET};
 use winit::application::ApplicationHandler;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::{MouseScrollDelta, StartCause, TouchPhase, WindowEvent};
@@ -53,6 +58,7 @@ use winit::keyboard::ModifiersState;
 use winit::window::{CursorIcon, ImePurpose, Window, WindowId};
 
 use clipboard::WindowClipboard;
+pub use gfx::Renderer;
 use gfx::{Gfx, View};
 use input::{FileDrag, Input};
 use pipeline::{HostEvent, Piped};
@@ -70,6 +76,8 @@ const DELTAS: usize = 2;
 /// How to open the window.
 #[derive(Clone, Debug)]
 pub struct Options {
+    /// Native renderer selection. Auto uses the GPU if available, then the optional software backend.
+    pub renderer: Renderer,
     /// The window's initial inner size, in CSS pixels.
     pub size: (f32, f32),
     /// Look for font families among the installed fonts (see [`Document::set_system_fonts`]).
@@ -93,14 +101,13 @@ pub struct Options {
     /// The effects pages can name in CSS (`effect: <name>`), given to the page each time it's read (see
     /// [`Document::set_effects`]). None by default.
     pub effects: Effects,
-    /// The bytes the renderer's atlas of glyph and path masks may take, [`ATLAS_BUDGET`] (16 MiB) by default: past
-    /// it, the least recently used pages of masks are let go of (see [`Renderer::set_atlas_budget`](sprig_wgpu::Renderer::set_atlas_budget)).
+    /// The GPU atlas budget for glyph and path masks, [`ATLAS_BUDGET`] (16 MiB) by default.
+    /// Past it, the least recently used pages are let go of. Does not configure CPU raster caches.
     pub atlas_budget: u64,
-    /// The bytes the renderer's atlas of images may take, [`IMAGE_ATLAS_BUDGET`] (64 MiB) by default (see
-    /// [`Renderer::set_image_atlas_budget`](sprig_wgpu::Renderer::set_image_atlas_budget)).
+    /// The GPU image atlas budget, [`IMAGE_ATLAS_BUDGET`] (64 MiB) by default. GPU only.
     pub image_atlas_budget: u64,
-    /// Wait for the display's refresh to present each frame (the default); without it frames are drawn as fast as
-    /// the page and the GPU go, to see how fast that is.
+    /// Wait for the display's refresh to present GPU frames (the default). Native software presentation
+    /// follows the platform compositor and does not expose a swap-interval setting.
     pub vsync: bool,
     /// Show frames a second and frame times in the window's title, twice a second.
     pub show_fps: bool,
@@ -129,6 +136,7 @@ pub type MakeApp = Box<dyn FnOnce(&mut Document) -> FrameFn + Send>;
 impl Default for Options {
     fn default() -> Options {
         Options {
+            renderer: Renderer::Auto,
             size: (1000.0, 750.0),
             system_fonts: false,
             on_screen_keyboard: false,
@@ -848,48 +856,39 @@ struct App {
 }
 
 impl App {
-    /// Brings the frame up to date and uploads what changed: nothing when nothing did, the changed instances
-    /// after a paint-only change, the whole list otherwise.
-    fn prepare(&mut self) {
-        let Some(g) = &mut self.gfx else { return };
+    /// Brings the frame up to date and prepares its changed drawing data for the selected renderer.
+    fn prepare(&mut self) -> Result<(), String> {
+        let Some(g) = &mut self.gfx else { return Ok(()) };
         let page = &mut self.page;
         if std::mem::take(&mut page.reloaded) {
             self.list.forget();
-            g.renderer.forget_glyphs();
+            g.forget_glyphs();
         }
         let damage = page.update(&mut self.app);
-        let scale = page.scale;
         let frame = page.doc.current().expect("a frame after an update");
-        match self.list.update(&frame.display_list, &damage, scale) {
-            // Running transitions move with the clock alone.
-            ListChange::Time(t) => g.renderer.set_time(t),
-            ListChange::Patch(list, ranges) => {
-                g.renderer
-                    .patch(&g.device, &g.queue, list, ranges, page.doc.engine_mut());
-            }
-            ListChange::Splice(list, edit) => {
-                g.renderer
-                    .splice(&g.device, &g.queue, list, edit, page.doc.engine_mut());
-            }
-            ListChange::Full(list) => g.renderer.prepare(&g.device, &g.queue, list, page.doc.engine_mut()),
-        }
+        let change = self.list.update(&frame.display_list, &damage, page.scale);
+        g.prepare(change, page.doc.engine_mut())?;
         #[cfg(feature = "inspector")]
         {
             page.record_inspector(&damage, &mut self.inspector_frame);
-            g.prepare_inspector(&self.inspector_frame);
+            g.prepare_inspector(&self.inspector_frame)?;
         }
         page.doc.give_back_damage(damage);
+        Ok(())
     }
 
-    /// Draws once, continuing at vsync only while the selected mode needs more frames.
-    fn draw(&mut self) {
+    /// Draws once, continuing only while the selected mode needs more frames.
+    fn draw(&mut self) -> Result<(), String> {
         self.page.redraw = false;
-        self.prepare();
-        let Some(g) = &mut self.gfx else { return };
-        let retry = !g.present(self.page.view());
+        self.prepare()?;
+        let Some(g) = &mut self.gfx else { return Ok(()) };
+        let view = self.page.view();
+        let (list, _) = self.list.get().expect("prepared list");
+        let retry = !g.present(list, self.page.doc.engine_mut(), view)?;
         if retry || self.page.needs_frame() {
             g.window.request_redraw();
         }
+        Ok(())
     }
 
     /// Acts on what the page asked for.
@@ -926,6 +925,10 @@ impl ApplicationHandler<HostEvent> for App {
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: HostEvent) {
         match event {
             HostEvent::Closed => event_loop.exit(),
+            HostEvent::Failed(error) => {
+                self.error = Some(error);
+                event_loop.exit();
+            }
             HostEvent::Repaint => {
                 if let Some(repaint) = &self.page.options.repaint {
                     repaint.acknowledge();
@@ -956,7 +959,12 @@ impl ApplicationHandler<HostEvent> for App {
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         let Some(g) = &self.gfx else { return };
         match Input::of(&event, &g.window) {
-            Some(Input::Redraw) => self.draw(),
+            Some(Input::Redraw) => {
+                if let Err(error) = self.draw() {
+                    self.error = Some(error);
+                    event_loop.exit();
+                }
+            }
             Some(input) => self.page.input(input),
             None if matches!(event, WindowEvent::CloseRequested) => event_loop.exit(),
             None => {}
@@ -967,12 +975,17 @@ impl ApplicationHandler<HostEvent> for App {
 
 mod clipboard;
 mod density;
+mod fps;
 mod gfx;
+#[cfg(feature = "gpu")]
+mod gpu;
 mod input;
 #[cfg(feature = "inspector")]
 mod inspector;
 mod pipeline;
 mod repaint;
+#[cfg(feature = "software")]
+mod software;
 
 #[cfg(test)]
 mod tests;

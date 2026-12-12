@@ -2,7 +2,7 @@ use sprig_document::Mirror;
 use sprig_wgpu::{Renderer, wgpu};
 
 use super::InspectorFrame;
-use crate::gfx::Gfx;
+use crate::gpu::Gpu;
 
 pub(crate) struct InspectorGpu {
     mirror: Mirror,
@@ -42,7 +42,7 @@ impl InspectorGpu {
     }
 }
 
-impl Gfx {
+impl Gpu {
     pub(crate) fn prepare_inspector(&mut self, frame: &InspectorFrame) {
         InspectorGpu::prepare(&mut self.inspector, frame, &self.device, &self.queue, self.view_format);
     }

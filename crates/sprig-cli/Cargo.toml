@@ -12,7 +12,7 @@ default = ["inspector"]
 inspector = ["sprig-ui/inspector"]
 
 [dependencies]
-sprig-ui = { workspace = true, features = ["threads", "wgpu", "window", "system-clipboard", "im", "widgets"] }
+sprig-ui = { workspace = true, features = ["threads", "wgpu", "window", "window-software", "system-clipboard", "im", "widgets"] }
 png.workspace = true
 
 [lints]

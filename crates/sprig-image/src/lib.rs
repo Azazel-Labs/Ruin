@@ -177,6 +177,12 @@ impl Image {
         self.texture
     }
 
+    /// Whether this image has CPU pixels (possibly decoded lazily), including a host texture's reference.
+    /// External textures without a reference cannot be displayed by a software window backend.
+    pub fn has_cpu_pixels(&self) -> bool {
+        !matches!(self.source, Source::External)
+    }
+
     /// An image of straight-alpha RGBA8 pixels, rows top to bottom.
     pub fn from_rgba8(width: u32, height: u32, mut pixels: Vec<u8>) -> Result<Image, Error> {
         check(width, height)?;

@@ -1,82 +1,40 @@
-//! The window and its GPU: the surface the page is drawn on and presented to, and the frames a second shown in the
-//! window's title when asked for.
+//! Window ownership and backend selection shared by both threading models.
 
+use crate::{Options, density, fps::Fps, input::Input};
+use sprig_document::{DisplayList, GlyphSource, ListChange};
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use winit::{dpi::LogicalSize, event_loop::ActiveEventLoop, window::Window};
 
-use sprig_wgpu::{Renderer, block_on, wgpu};
-use winit::dpi::LogicalSize;
-use winit::event_loop::ActiveEventLoop;
-use winit::window::Window;
-
-use crate::input::Input;
-use crate::{Options, density};
-
-/// The root target's size in device pixels, and the page pixel at its top-left corner.
 pub(crate) type View = ((u32, u32), (f32, f32));
+
+/// Which native renderer to use. Only enabled backends can be selected.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Renderer {
+    /// Try the GPU when compiled in, falling back to native CPU presentation if initialization fails.
+    #[default]
+    Auto,
+    /// Require a GPU adapter/device; report initialization errors without falling back.
+    Gpu,
+    /// Render and present CPU pixels without creating a GPU instance, surface, adapter or device.
+    Software,
+}
+
+enum Backend {
+    #[cfg(feature = "gpu")]
+    Gpu(Box<crate::gpu::Gpu>),
+    #[cfg(feature = "software")]
+    Software(Box<crate::software::Software>),
+}
 
 pub(crate) struct Gfx {
     pub(crate) window: Arc<Window>,
-    surface: wgpu::Surface<'static>,
-    pub(crate) device: wgpu::Device,
-    pub(crate) queue: wgpu::Queue,
-    config: wgpu::SurfaceConfiguration,
-    /// The format Sprig draws in: the surface's, without sRGB encoding.
-    pub(crate) view_format: wgpu::TextureFormat,
-    pub(crate) renderer: Renderer,
-    #[cfg(feature = "inspector")]
-    pub(crate) inspector: Option<crate::inspector::InspectorGpu>,
-    /// Frames a second for the title, when asked for.
+    backend: Backend,
     fps: Option<Fps>,
 }
 
-/// Counts frames presented, for the window's title: frames a second, and the mean and longest frame time, twice
-/// a second.
-struct Fps {
-    title: String,
-    frames: u32,
-    since: Instant,
-    last: Instant,
-    worst: Duration,
-}
-
-impl Fps {
-    fn new(title: String) -> Fps {
-        let now = Instant::now();
-        Fps {
-            title,
-            frames: 0,
-            since: now,
-            last: now,
-            worst: Duration::ZERO,
-        }
-    }
-
-    /// A frame was presented.
-    fn tick(&mut self, window: &Window) {
-        let now = Instant::now();
-        self.worst = self.worst.max(now - self.last);
-        self.last = now;
-        self.frames += 1;
-        let spent = now - self.since;
-        if spent >= Duration::from_millis(500) {
-            let fps = f64::from(self.frames) / spent.as_secs_f64();
-            let mean = spent.as_secs_f64() * 1000.0 / f64::from(self.frames);
-            let worst = self.worst.as_secs_f64() * 1000.0;
-            window.set_title(&format!(
-                "{} - {fps:.0} fps, {mean:.2} ms a frame, longest {worst:.2} ms",
-                self.title
-            ));
-            self.frames = 0;
-            self.since = now;
-            self.worst = Duration::ZERO;
-        }
-    }
-}
-
 impl Gfx {
-    pub(crate) fn open(event_loop: &ActiveEventLoop, page: &Path, options: &Options) -> Result<Gfx, String> {
+    pub(crate) fn open(event_loop: &ActiveEventLoop, page: &Path, options: &Options) -> Result<Self, String> {
         let name = page
             .file_name()
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
@@ -86,76 +44,37 @@ impl Gfx {
             .with_title(title)
             .with_inner_size(LogicalSize::new(options.size.0, options.size.1));
         let window = Arc::new(event_loop.create_window(attrs).map_err(|e| e.to_string())?);
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
-        let surface = instance.create_surface(window.clone()).map_err(|e| e.to_string())?;
-        let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            compatible_surface: Some(&surface),
-            ..Default::default()
-        }))
-        .map_err(|e| format!("no GPU adapter: {e}"))?;
-        let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-            label: Some("sprig"),
-            required_features: wgpu::Features::empty(),
-            required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
-            experimental_features: wgpu::ExperimentalFeatures::disabled(),
-            memory_hints: wgpu::MemoryHints::MemoryUsage,
-            trace: wgpu::Trace::Off,
-        }))
-        .map_err(|e| format!("no GPU device: {e}"))?;
-        let caps = surface.get_capabilities(&adapter);
-        let format = caps
-            .formats
-            .iter()
-            .copied()
-            .find(|f| matches!(f, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Rgba8Unorm))
-            .or_else(|| caps.formats.first().copied())
-            .ok_or("the window's surface has no formats")?;
-        let view_format = format.remove_srgb_suffix();
-        let size = window.inner_size();
-        let config = wgpu::SurfaceConfiguration {
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-            format,
-            width: size.width.max(1),
-            height: size.height.max(1),
-            present_mode: if options.vsync {
-                wgpu::PresentMode::AutoVsync
-            } else {
-                wgpu::PresentMode::AutoNoVsync
-            },
-            desired_maximum_frame_latency: 2,
-            alpha_mode: caps
-                .alpha_modes
-                .first()
-                .copied()
-                .unwrap_or(wgpu::CompositeAlphaMode::Auto),
-            view_formats: if view_format == format {
-                Vec::new()
-            } else {
-                vec![view_format]
-            },
-            color_space: wgpu::SurfaceColorSpace::Auto,
-        };
-        surface.configure(&device, &config);
-        let mut renderer = Renderer::new(&device, view_format);
-        // Nothing's under the page in a window of its own: it's on white, as in a browser.
-        renderer.set_backdrop(Some(wgpu::Color::WHITE));
-        renderer.set_atlas_budget(options.atlas_budget);
-        renderer.set_image_atlas_budget(options.image_atlas_budget);
-        Ok(Gfx {
-            window,
-            surface,
-            device,
-            queue,
-            config,
-            view_format,
-            renderer,
-            #[cfg(feature = "inspector")]
-            inspector: None,
-            fps,
-        })
+        let backend = Self::backend(window.clone(), options)?;
+        Ok(Self { window, backend, fps })
     }
 
-    /// What the window tells the page when it opens: its size.
+    fn backend(window: Arc<Window>, options: &Options) -> Result<Backend, String> {
+        select(
+            options.renderer,
+            || {
+                #[cfg(feature = "gpu")]
+                {
+                    Some(crate::gpu::Gpu::open(window.clone(), options).map(|gpu| Backend::Gpu(Box::new(gpu))))
+                }
+                #[cfg(not(feature = "gpu"))]
+                {
+                    None
+                }
+            },
+            || {
+                #[cfg(feature = "software")]
+                {
+                    crate::software::Software::open(window.clone()).map(|cpu| Backend::Software(Box::new(cpu)))
+                }
+                #[cfg(not(feature = "software"))]
+                {
+                    let _ = &window;
+                    Err("the software window backend is not compiled in".into())
+                }
+            },
+        )
+    }
+
     pub(crate) fn opened(&self) -> Input {
         let size = self.window.inner_size();
         Input::Resized {
@@ -165,42 +84,173 @@ impl Gfx {
         }
     }
 
-    /// Draws what's prepared at `view` and presents it. Returns false when the surface had to be configured
-    /// again and nothing was drawn: the caller tries again.
-    pub(crate) fn present(&mut self, view: View) -> bool {
-        if view.0 != (self.config.width, self.config.height) {
-            (self.config.width, self.config.height) = view.0;
-            self.surface.configure(&self.device, &self.config);
+    pub(crate) fn forget_glyphs(&mut self) {
+        match &mut self.backend {
+            #[cfg(feature = "gpu")]
+            Backend::Gpu(gpu) => gpu.renderer.forget_glyphs(),
+            #[cfg(feature = "software")]
+            Backend::Software(cpu) => cpu.forget(),
+            // With neither backend enabled, open always returns an error. References to an empty enum
+            // are nevertheless considered inhabited by exhaustiveness checking.
+            #[cfg(not(any(feature = "gpu", feature = "software")))]
+            _ => {}
         }
-        self.renderer.set_view(view.0, view.1);
-        let texture = match self.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(t) => t,
-            wgpu::CurrentSurfaceTexture::Suboptimal(t) => {
-                self.surface.configure(&self.device, &self.config);
-                t
+    }
+
+    pub(crate) fn prepare(&mut self, change: ListChange<'_>, glyphs: &mut dyn GlyphSource) -> Result<(), String> {
+        match &mut self.backend {
+            #[cfg(feature = "gpu")]
+            Backend::Gpu(g) => {
+                match change {
+                    ListChange::Time(t) => g.renderer.set_time(t),
+                    ListChange::Full(list) => g.renderer.prepare(&g.device, &g.queue, list, glyphs),
+                    ListChange::Patch(list, ranges) => {
+                        g.renderer.patch(&g.device, &g.queue, list, ranges, glyphs);
+                        g.renderer.set_time(list.time);
+                    }
+                    ListChange::Splice(list, edit) => {
+                        g.renderer.splice(&g.device, &g.queue, list, edit, glyphs);
+                        g.renderer.set_time(list.time);
+                    }
+                }
+                Ok(())
             }
-            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                self.surface.configure(&self.device, &self.config);
-                return false;
+            #[cfg(feature = "software")]
+            Backend::Software(cpu) => {
+                let _ = glyphs;
+                cpu.prepare(change)
             }
-            _ => return true,
+            #[cfg(not(any(feature = "gpu", feature = "software")))]
+            _ => {
+                let _ = (change, glyphs);
+                Err("no native renderer is compiled in".into())
+            }
+        }
+    }
+
+    #[cfg(feature = "inspector")]
+    pub(crate) fn prepare_inspector(&mut self, frame: &crate::inspector::InspectorFrame) -> Result<(), String> {
+        match &mut self.backend {
+            #[cfg(feature = "gpu")]
+            Backend::Gpu(gpu) => {
+                gpu.prepare_inspector(frame);
+                Ok(())
+            }
+            #[cfg(feature = "software")]
+            Backend::Software(cpu) => cpu.prepare_inspector(frame),
+            #[cfg(not(any(feature = "gpu", feature = "software")))]
+            _ => {
+                let _ = frame;
+                Err("no native renderer is compiled in".into())
+            }
+        }
+    }
+
+    pub(crate) fn present(
+        &mut self,
+        list: &DisplayList,
+        glyphs: &mut dyn GlyphSource,
+        view: View,
+    ) -> Result<bool, String> {
+        let shown = match &mut self.backend {
+            #[cfg(feature = "gpu")]
+            Backend::Gpu(gpu) => {
+                let _ = (list, glyphs);
+                gpu.present(view)
+            }
+            #[cfg(feature = "software")]
+            Backend::Software(cpu) => {
+                cpu.present(list, glyphs, view)?;
+                true
+            }
+            #[cfg(not(any(feature = "gpu", feature = "software")))]
+            _ => {
+                let _ = (list, glyphs, view);
+                false
+            }
         };
-        let target = texture.texture.create_view(&wgpu::TextureViewDescriptor {
-            format: Some(self.view_format),
-            ..Default::default()
-        });
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        self.renderer.render(&mut encoder, &target);
-        #[cfg(feature = "inspector")]
-        self.render_inspector(view.0, &mut encoder, &target);
-        self.queue.submit([encoder.finish()]);
-        self.window.pre_present_notify();
-        self.queue.present(texture);
-        if let Some(fps) = &mut self.fps {
+        if shown && let Some(fps) = &mut self.fps {
             fps.tick(&self.window);
         }
-        true
+        Ok(shown)
+    }
+}
+
+/// Defer initialization so explicit software never enters GPU code. None means the GPU feature is absent.
+fn select<T>(
+    renderer: Renderer,
+    gpu: impl FnOnce() -> Option<Result<T, String>>,
+    software: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    let failure = if renderer == Renderer::Software {
+        None
+    } else {
+        match gpu() {
+            Some(Ok(backend)) => return Ok(backend),
+            result if renderer == Renderer::Gpu => {
+                return result.unwrap_or_else(|| Err("the GPU window backend is not compiled in".into()));
+            }
+            Some(Err(error)) => Some(error),
+            None => None,
+        }
+    };
+    match (software(), failure) {
+        (Ok(backend), failure) => {
+            if let Some(error) = failure {
+                eprintln!("{error}; using native software rendering");
+            }
+            Ok(backend)
+        }
+        (Err(error), Some(gpu)) => Err(format!("{gpu}; {error}")),
+        (Err(error), None) => Err(error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selection_defers_unused_backends_and_preserves_initialization_errors() {
+        assert_eq!(
+            select(Renderer::Software, || panic!("must not initialize GPU"), || Ok("cpu")),
+            Ok("cpu")
+        );
+        assert_eq!(
+            select(
+                Renderer::Auto,
+                || Some(Ok("gpu")),
+                || panic!("must not initialize software")
+            ),
+            Ok("gpu")
+        );
+        assert_eq!(select(Renderer::Auto, || None, || Ok("cpu")), Ok("cpu"));
+        for cause in ["adapter unavailable", "device unavailable", "surface unavailable"] {
+            assert_eq!(
+                select(Renderer::Auto, || Some(Err(cause.into())), || Ok("cpu")),
+                Ok("cpu")
+            );
+            assert_eq!(
+                select::<()>(
+                    Renderer::Gpu,
+                    || Some(Err(cause.into())),
+                    || panic!("explicit GPU must fail")
+                ),
+                Err(cause.into())
+            );
+            assert_eq!(
+                select::<()>(
+                    Renderer::Auto,
+                    || Some(Err(cause.into())),
+                    || Err("native surface unavailable".into())
+                ),
+                Err(format!("{cause}; native surface unavailable"))
+            );
+        }
+        assert!(
+            select::<()>(Renderer::Gpu, || None, || panic!("explicit GPU must fail"))
+                .unwrap_err()
+                .contains("not compiled in")
+        );
     }
 }

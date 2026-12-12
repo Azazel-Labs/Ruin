@@ -24,9 +24,11 @@ threads = ["sprig-jobs/rayon"]
 # The GPU renderer, on wgpu: `sprig::gpu`.
 wgpu = ["dep:sprig-wgpu", "sprig-fx/wgpu"]
 # A window that shows a page and reloads it live: `sprig::window`. Draws with the GPU renderer.
-window = ["wgpu", "dep:sprig-host"]
+window = ["wgpu", "dep:sprig-host", "sprig-host/gpu"]
+# Native CPU pixels, with no GPU dependency. Combine with window for automatic GPU fallback.
+window-software = ["dep:sprig-host", "sprig-host/software"]
 # The window copies and pastes through the system's clipboard, with arboard. Without it the window keeps a clipboard
-# of its own, unless you give it yours (`sprig::window::Options::clipboard`). Does nothing without `window`.
+# of its own, unless you give it yours (`sprig::window::Options::clipboard`). Does nothing without a window feature.
 system-clipboard = ["sprig-host?/system-clipboard"]
 # Immediate mode: the UI built from Rust code every frame, as with Dear ImGui (`sprig::im`).
 im = ["dep:sprig-im", "components"]

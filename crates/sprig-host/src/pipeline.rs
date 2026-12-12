@@ -7,7 +7,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
-use sprig_document::{Damage, FrameDelta, Mirror};
+use sprig_document::{Damage, FrameDelta, ListChange, Mirror};
 use winit::application::ApplicationHandler;
 use winit::event::{StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy};
@@ -18,9 +18,10 @@ use crate::input::Input;
 use crate::{DELTAS, POLL, Page, RepaintHandle};
 
 /// The page's thread was done: it closed the window, or a thread of the pipeline stopped.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) enum HostEvent {
     Closed,
+    Failed(String),
     Repaint,
 }
 
@@ -54,7 +55,7 @@ impl Drop for CloseOnDrop {
     }
 }
 
-/// The window with the page and the GPU on threads of their own.
+/// The window with the page and renderer on threads of their own.
 pub(crate) struct Piped {
     pub(crate) proxy: EventLoopProxy<HostEvent>,
     pub(crate) repaint: Option<RepaintHandle>,
@@ -98,11 +99,14 @@ impl Piped {
         self.window = Some(gfx.window.clone());
         let back = inbox.clone();
         let close = CloseOnDrop(self.proxy.clone());
+        let failures = self.proxy.clone();
         let render = std::thread::Builder::new()
             .name("sprig render".into())
             .spawn(move || {
                 let _close = close;
-                render_thread(gfx, &render_frames, &back);
+                if let Err(error) = render_thread(gfx, &render_frames, &back) {
+                    _ = failures.send_event(HostEvent::Failed(error));
+                }
             })
             .map_err(|e| e.to_string())?;
         self.threads.push(render);
@@ -157,6 +161,10 @@ impl ApplicationHandler<HostEvent> for Piped {
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: HostEvent) {
         match event {
             HostEvent::Closed => event_loop.exit(),
+            HostEvent::Failed(error) => {
+                self.error = Some(error);
+                event_loop.exit();
+            }
             HostEvent::Repaint => {
                 if let Some(repaint) = &self.repaint {
                     repaint.acknowledge();
@@ -251,30 +259,28 @@ pub(crate) fn page_thread(mut page: Page, inbox: &Receiver<ToPage>, frames: &Sen
 /// presents. When deltas queued up behind a slow present, it takes them all in and draws once. It hands deltas
 /// back only after presenting, so the page's thread records frames as fast as the display shows them and no
 /// faster.
-fn render_thread(mut gfx: Gfx, frames: &Receiver<Box<Frame>>, back: &Sender<ToPage>) {
+fn render_thread(mut gfx: Gfx, frames: &Receiver<Box<Frame>>, back: &Sender<ToPage>) -> Result<(), String> {
     let mut mirror = Mirror::new();
     let mut done = Vec::with_capacity(DELTAS);
     while let Ok(mut frame) = frames.recv() {
         let view = loop {
             if frame.fresh {
                 mirror = Mirror::new();
-                gfx.renderer.forget_glyphs();
+                gfx.forget_glyphs();
             }
             mirror.apply(&frame.delta);
             let (list, glyphs) = (&mirror.list, &mut mirror.glyphs);
             let delta = &frame.delta;
-            // A splice or patch that can't be made builds whole itself.
-            if delta.is_full() {
-                gfx.renderer.prepare(&gfx.device, &gfx.queue, list, glyphs);
+            let change = if delta.is_full() {
+                ListChange::Full(list)
             } else if let Some(edit) = delta.splice() {
-                gfx.renderer.splice(&gfx.device, &gfx.queue, list, edit, glyphs);
+                ListChange::Splice(list, edit)
             } else {
-                gfx.renderer
-                    .patch(&gfx.device, &gfx.queue, list, delta.ranges(), glyphs);
-            }
-            gfx.renderer.set_time(delta.time());
+                ListChange::Patch(list, delta.ranges())
+            };
+            gfx.prepare(change, glyphs)?;
             #[cfg(feature = "inspector")]
-            gfx.prepare_inspector(&frame.inspector);
+            gfx.prepare_inspector(&frame.inspector)?;
             let view = frame.view;
             done.push(frame);
             match frames.try_recv() {
@@ -283,13 +289,14 @@ fn render_thread(mut gfx: Gfx, frames: &Receiver<Box<Frame>>, back: &Sender<ToPa
             }
         };
         // A surface out of date is configured again and drawn once more.
-        if !gfx.present(view) {
-            gfx.present(view);
+        if !gfx.present(&mirror.list, &mut mirror.glyphs, view)? {
+            gfx.present(&mirror.list, &mut mirror.glyphs, view)?;
         }
         for delta in done.drain(..) {
             if back.send(ToPage::Spare(delta)).is_err() {
-                return;
+                return Ok(());
             }
         }
     }
+    Ok(())
 }

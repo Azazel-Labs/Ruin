@@ -1,6 +1,6 @@
 [package]
 name = "sprig-host"
-description = "A window for a Sprig page: drawn on the GPU, reloaded live when its files change"
+description = "A window for a Sprig page: GPU or native CPU rendering, reloaded live when its files change"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,7 +8,9 @@ rust-version.workspace = true
 repository.workspace = true
 
 [features]
-default = ["system-clipboard"]
+default = ["system-clipboard", "gpu"]
+gpu = ["dep:sprig-wgpu"]
+software = ["dep:softbuffer"]
 # Copy and paste through the system's clipboard, with arboard. Without it the window keeps a clipboard of its own,
 # unless you give it yours (`Options::clipboard`).
 system-clipboard = ["dep:arboard"]
@@ -21,7 +23,11 @@ sprig-document.workspace = true
 sprig-reflector = { workspace = true, optional = true }
 sprig-fx.workspace = true
 sprig-screen.workspace = true
-sprig-wgpu.workspace = true
+sprig-wgpu = { workspace = true, optional = true }
+sprig-paint.workspace = true
+sprig-render.workspace = true
+sprig-style.workspace = true
+softbuffer = { workspace = true, optional = true }
 winit.workspace = true
 
 [lints]
