@@ -374,10 +374,13 @@ accessor samples it with `NonUniformResourceIndex`. Distance-field glyphs still 
 
 Lumina enables this only when its RHI reports **enabled** sampled-image non-uniform indexing. The fallback
 shader omits that capability entirely and uses the original per-draw image slot. The sample includes the small
-RHI capability patch it requires. The selector allocation is immutable for one draw invocation and retires with
-the frame slot. It currently costs four bytes per global instance slot, rebuilt per invocation when external
-images exist; counters report that cost separately from roots. A future retained selector cache must invalidate
-on core changes and host slot replacement and preserve in-flight generations. No GPU speedup is claimed.
+RHI capability patch it requires. Selector allocations are now persistent and immutable: a complete comparison
+of resolved heap slots and table length reuses the address across invocations and frame slots. Changes allocate
+a replacement and defer retirement of the old generation through Lumina's submitted and open command lists.
+Instance edits, atlas replacement and host slot rebinding are included in the comparison; CPU core-pointer
+identity is not used as a cache key. Removing all external images or shutting down retires the allocation.
+CPU resolution/comparison still runs per invocation. Changed tables upload four bytes per global instance;
+unchanged tables upload zero. Sparse patching is not implemented. No GPU speedup is claimed.
 
 Every host, effect, layer, mask and backdrop remains a batching boundary. Pass-item getters share scratch storage,
 so the sample owns its outer pass list before a backdrop reads another list. Tests cover source replacement,
@@ -387,6 +390,10 @@ the unbatched renderer and the CPU reference. At both tested times (1.0 and 1.7 
 rebinding, the native sample reduced 37 draws to 31 with byte-identical batched/unbatched pixels. The selector
 upload was 2,540 bytes; cached roots copied 1,648 payload bytes versus 2,288 with reuse disabled. These counters
 include the expanded mixed-image fixture and are not directly comparable to the earlier single-image sample.
+With retained selectors, the same fixture uploads zero selector bytes on an unchanged invocation and 2,540
+on host slot rebinding or forced replacement. The new self-test also rebinds slots between draws in one
+command list: both generations match independent unbatched output, and earlier draws keep their original
+image selection. CPU/GPU comparisons and the inspector overlay pass at both animation times.
 
 **The remaining costs are visible in the adapter.** Without batching, external images resolve an opaque key
 through `TextureSources` and replace the draw's `Images` slot. Layer composites still draw one at a time. The shader fetches a cold record and follows clip and transform indices when the item needs them.
@@ -399,11 +406,12 @@ that the resulting shader is faster.
 | Immutable draw roots (implemented) | Repeated complete tuples share one transient copy; the CPU table retains storage | Invocation-scoped invalidation, immutable payloads and frame-slot retirement; functional counters and cached/uncached image checks. |
 | Per-instance image references (implemented) | Adjacent external and atlas images share a draw | Backend-owned selector array, contiguous instance ranges, unchanged ordering and non-image boundaries. Composite batching remains future work. |
 | Non-uniform image access (implemented) | Enables mixed-image draws on capable devices | Enabled feature check, separately compiled fallback, SPIR-V capability/decoration checks and mixed-image output comparisons. |
+| Retained image selectors (implemented locally) | Unchanged resolved tables need no selector upload | Immutable persistent allocations, complete table comparison, deferred retirement; tests include slot rebinding between draws on one command list and forced fresh-copy references. |
 | Ordered indirect draw packets | Reduces CPU submission work for compatible runs | Lumina has indirect drawing, but a batch also needs per-draw root selection (for example a draw-ID table). Do not assume its current single-root `CmdDraw` interface already does that. Never reorder transparent UI or move draws across host/backdrop/effect boundaries. |
 | Inspect accessor lowering and specialize only proven hot paths | May reduce loads, branches and register pressure in the shared paint shader | Compare SPIR-V and CI GPU captures first. Keep the common math and portable accessors; specialize bindings or a small number of item families instead of hand-porting the full shader. |
 | Retained upload and resource lifetime contract | Makes engine frame overlap safe without whole-scene uploads | Upload changed ranges, then establish transfer-to-read dependencies. Keep old allocations, texture slots and borrowed external images alive until all queued consumers finish. A valid CPU handle is not evidence that an old GPU address remains live. |
 
-Next are retained selector uploads and investigating compatible composite batching. Compare atlas-heavy text,
+Next are sparse selector updates where worthwhile and investigating compatible composite batching. Compare atlas-heavy text,
 many independent engine images, deep clips, animated
 radii and filter/backdrop scenes. CI should report draw count, root bytes, changed upload bytes, CPU submission
 time and GPU duration separately; fewer bindings is not evidence of cheaper fragments. Preserve the CPU/GPU

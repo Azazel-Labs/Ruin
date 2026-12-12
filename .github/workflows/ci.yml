@@ -50,6 +50,8 @@ jobs:
         run: |
           c++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic examples/lumina/tests/draw_roots.cpp -o "$RUNNER_TEMP/sprig-draw-roots"
           "$RUNNER_TEMP/sprig-draw-roots"
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic examples/lumina/tests/image_selectors.cpp -o "$RUNNER_TEMP/sprig-image-selectors"
+          "$RUNNER_TEMP/sprig-image-selectors"
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Build the viewer without its development inspector
         run: |

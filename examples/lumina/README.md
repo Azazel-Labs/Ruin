@@ -63,9 +63,18 @@ upload failures and bypass mode without Lumina or a GPU; CI compiles it as C++17
 `sprig_core_pass_items_batched` merges only adjacent, contiguous image/instance ranges. The adapter resolves
 opaque keys into an immutable per-instance heap-slot buffer and uses Slang's `NonUniformResourceIndex`.
 Host callbacks, effects, layer/mask composites and backdrops remain boundaries. The 80-byte paint root includes
-the selector buffer address; the portable GPU records are unchanged. The selector table currently uploads four
-bytes per global instance slot per `Draw` invocation with external images; self-test reports these bytes
-separately, so draw reduction is not mistaken for an upload or measured GPU-time reduction.
+the selector buffer address; the portable GPU records are unchanged. `ImageSelectors.h` retains the complete
+resolved table in a persistent, immutable allocation. Identical tables reuse its address across draws and
+frame slots without uploading. Changed instance counts, ordering, atlas slots or borrowed image slots create
+a new allocation; `RHI::Retire` protects the old one through submitted and still-recording command lists.
+Shutdown and removal of all external images retire the retained table. The adapter still resolves and compares
+the table on the CPU for each invocation, and changes upload the whole table (four bytes per global instance),
+not a sparse patch. Borrowed texture lifetime remains the host's responsibility.
+
+`tests/image_selectors.cpp` covers reuse across frames, replacement, empty scenes, allocation failures and
+retirement without a GPU. The native self-test forces fresh copies for the independent rendering, checks that
+repeated draws upload zero selector bytes, and rebinds slots between draws on one command list. Both old and new
+generations must match their unbatched references. These are functional checks, not GPU timing measurements.
 
 `-selftest` also requires byte-identical batched/unbatched pixels with two distinct engine images interleaved
 with an atlas image, host slot rebinding on the second frame, and fewer draws when batching is enabled. `-selftest -uniform-images` compiles and runs the

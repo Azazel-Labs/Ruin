@@ -294,6 +294,8 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   Engine textures can also be image sources: `Image::external` in Rust or `sprig_document_set_image_texture`
   in C associates an address with a host texture key. wgpu and Lumina sample it directly, including render
   targets updated each frame, with optional CPU reference pixels. See [the engine contract](docs/engines.md#engine-textures-as-images).
+  Lumina batches compatible adjacent engine/atlas images and retains immutable image-selector tables across
+  draws; unchanged tables upload no selector bytes. See [Bindless Advantage](docs/design.md#bindless-advantage).
   An `img`, `svg`, `canvas` or `lottie` is a block unless styled `display: inline` (or `inline-block`), when it
   sits in its line of text like an inline block, its bottom edge on the baseline.
 - **Text:** `-webkit-text-fill-color` sets and animates HTML text's foreground independently of `color`,

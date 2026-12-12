@@ -30,6 +30,7 @@
 #include "SceneReference.h"
 #include "CustomEffect.h"
 #include "DrawRoots.h"
+#include "ImageSelectors.h"
 #include "DemoPage.h"
 #include <memory>
 
@@ -334,6 +335,7 @@ namespace
         uint32 TextureDraws = 0;
         bool BatchImages = false; // enabled only with the matching shader/device feature
         uint64 ImageSourceBytes = 0;
+        bool ReuseImageSources = true; // false only for the independent self-test rendering
         bool ReuseRoots = true; // false only for the independent self-test rendering
         SprigLumina::RootStats RootStats() const
         {
@@ -356,6 +358,7 @@ namespace
 
         void Shutdown()
         {
+            ImageSelectors.Clear([](const auto& Buffer) { RHI::Retire(Buffer); });
             for (RHI::FGPUAllocation& Buffer : Buffers)
             {
                 if (Buffer)
@@ -547,32 +550,41 @@ namespace
             // Within this draw, the complete key catches any buffer/texture replacement.
             PaintRoots.Begin(ReuseRoots);
             EffectRoots.Begin(ReuseRoots);
+            RootEffects = LayerEffects = 0;
+            TextureDraws = 0;
+            ImageSourceBytes = 0;
             if (!sprig_core_is_prepared(Core))
             {
                 return;
             }
             const uint32 PassCount = sprig_core_pass_count(Core);
-            RootEffects = LayerEffects = 0;
-            TextureDraws = 0;
-            ImageSourceBytes = 0;
             GPUPtr ImageSources = 0;
             size_t SourceCount = 0;
             const auto* Sources = sprig_core_image_sources(Core, &SourceCount);
             if (BatchImages && SourceCount)
             {
-                ImageSourceBytes = uint64(sprig_core_instance_count(Core)) * sizeof(uint32);
-                const auto Allocation = RHI::AllocTransient(ImageSourceBytes, 16);
-                Check(Allocation.Cpu && Allocation.Gpu, "allocate image selectors");
-                auto* Slots = static_cast<uint32*>(Allocation.Cpu);
-                std::fill_n(Slots, sprig_core_instance_count(Core), Images.Slot);
+                ImageSlots.assign(sprig_core_instance_count(Core), Images.Slot);
                 for (size_t I = 0; I < SourceCount; ++I)
                 {
                     const auto Source = TextureSources.find(Sources[I].texture);
                     Check(Source != TextureSources.end(), "resolve engine texture key");
-                    Slots[Sources[I].instance] = Source->second;
+                    Check(Sources[I].instance < ImageSlots.size(), "validate image selector index");
+                    ImageSlots[Sources[I].instance] = Source->second;
                 }
-                ImageSources = Allocation.Gpu;
+                ImageSources = ImageSelectors.Get(ImageSlots, ReuseImageSources, [&](const auto& Slots) {
+                    const uint64 Bytes = uint64(Slots.size()) * sizeof(uint32);
+                    auto Allocation = RHI::Malloc(Bytes, 16, RHI::EMemoryType::CPUWrite);
+                    Check(Allocation.Cpu && Allocation.Gpu, "allocate persistent image selectors");
+                    std::memcpy(Allocation.Cpu, Slots.data(), size_t(Bytes));
+                    ImageSourceBytes = Bytes;
+                    return Allocation;
+                }, [](const auto& Buffer) { RHI::Retire(Buffer); });
+                Check(ImageSources != 0, "upload image selectors");
                 TextureDraws = uint32(SourceCount); // image instances, potentially sharing draws
+            }
+            else if (!SourceCount)
+            {
+                ImageSelectors.Clear([](const auto& Buffer) { RHI::Retire(Buffer); });
             }
             const auto PassItems = BatchImages ? sprig_core_pass_items_batched : sprig_core_pass_items;
 
@@ -852,6 +864,8 @@ namespace
         static constexpr uint64 kTransientLimit = 4u << 20;
         SprigLumina::DrawRoots<FSprigArgs> PaintRoots;
         SprigLumina::DrawRoots<FSprigFxArgs> EffectRoots;
+        SprigLumina::ImageSelectors<RHI::FGPUAllocation> ImageSelectors;
+        std::vector<uint32> ImageSlots;
 
         RHI::FGPUAllocation   Buffers[SPRIG_BUFFER_COUNT] = {};
         FTexture              Atlas;
@@ -1182,6 +1196,7 @@ namespace
         FReadback Compare;
         FReadback Uncached;
         FReadback Unbatched;
+        FReadback Rebound, ReboundReference;
         FReadback Shot;
         FReadback Triangles[3];
         int Result = 0;
@@ -1267,16 +1282,21 @@ namespace
             const bool bTestFrame = bSelfTest && (Frame == 3 || Frame == 4);
             SprigLumina::RootStats CachedRoots, UncachedRoots, UnbatchedRoots;
             uint64 SelectorBytes = 0;
+            uint64 UncachedSelectorBytes = 0, RepeatedSelectorBytes = 0;
             if (bTestFrame)
             {
                 // Sprig alone, as the contract draws it, for the comparison; then the whole frame, for a look.
                 Compare.Free();
                 Uncached.Free();
                 Unbatched.Free();
+                Rebound.Free();
+                ReboundReference.Free();
                 Shot.Free();
                 Compare.Make(Extent.x, Extent.y, "Sprig compare");
                 Uncached.Make(Extent.x, Extent.y, "Sprig uncached roots");
                 Unbatched.Make(Extent.x, Extent.y, "Sprig unbatched images");
+                Rebound.Make(Extent.x, Extent.y, "Sprig rebound selectors");
+                ReboundReference.Make(Extent.x, Extent.y, "Sprig rebound unbatched reference");
                 Shot.Make(Extent.x, Extent.y, "Sprig shot");
                 // Straight-alpha RGBA8 cannot keep additive RGB brighter than alpha. Compare on opaque
                 // black, composed before both renderers draw, so the reference retains all emitted light.
@@ -1290,6 +1310,25 @@ namespace
                 CachedRoots = Sprig.RootStats();
                 SelectorBytes = Sprig.ImageSourceBytes;
 
+                // Change only host slot resolution while earlier draws are still
+                // recording. An in-place rewrite would corrupt Compare's table.
+                std::swap(Sprig.TextureSources[PreviewKey], Sprig.TextureSources[AlternateKey]);
+                for (int Variant = 0; Variant < 2; ++Variant)
+                {
+                    auto& Readback = Variant ? ReboundReference : Rebound;
+                    BeginPass(CL, Readback.Texture.Texture, Extent.x, Extent.y, RHI::ELoadOp::Clear, Black);
+                    RHI::CmdEndRenderPass(CL);
+                    RHI::Barriers::RasterToRaster(CL);
+                    const bool WasBatching = Sprig.BatchImages;
+                    if (Variant) Sprig.BatchImages = false;
+                    Sprig.Draw(CL, Core, Doc, Readback.Texture.Texture, EFormat::RGBA8_UNORM,
+                               Extent.x, Extent.y, true, nullptr, nullptr);
+                    if (!Variant && Sprig.BatchImages) Check(Sprig.ImageSourceBytes > 0, "replace rebound selectors");
+                    Sprig.BatchImages = WasBatching;
+                    Readback.Copy(CL);
+                }
+                std::swap(Sprig.TextureSources[PreviewKey], Sprig.TextureSources[AlternateKey]);
+
                 // Same passes and draw order, but copy every root independently.
                 // Read back both after submission: reusing a mutable root would corrupt
                 // earlier draws, while a missing key field would select the wrong texture/pass.
@@ -1297,10 +1336,13 @@ namespace
                 RHI::CmdEndRenderPass(CL);
                 RHI::Barriers::RasterToRaster(CL);
                 Sprig.ReuseRoots = false;
+                Sprig.ReuseImageSources = false;
                 Sprig.Draw(CL, Core, Doc, Uncached.Texture.Texture, EFormat::RGBA8_UNORM, Extent.x, Extent.y, true,
                            nullptr, nullptr);
                 Sprig.ReuseRoots = true;
+                Sprig.ReuseImageSources = true;
                 UncachedRoots = Sprig.RootStats();
+                UncachedSelectorBytes = Sprig.ImageSourceBytes;
                 Uncached.Copy(CL);
 
                 BeginPass(CL, Unbatched.Texture.Texture, Extent.x, Extent.y, RHI::ELoadOp::Clear, Black);
@@ -1330,6 +1372,7 @@ namespace
                 RHI::Barriers::RasterToRaster(CL);
                 Sprig.Draw(CL, Core, Doc, Shot.Texture.Texture, EFormat::RGBA8_UNORM, Extent.x, Extent.y, true,
                            DrawCanvas, &Host);
+                RepeatedSelectorBytes = Sprig.ImageSourceBytes;
                 Shot.Copy(CL);
 
                 // Both hard rasterization and two AA widths, independent of Sprig's clipping and paint math.
@@ -1389,6 +1432,16 @@ namespace
                     Sprig.BatchImages ? "enabled" : "unsupported", (unsigned long long)CachedRoots.Requests,
                     (unsigned long long)UnbatchedRoots.Requests, (unsigned long long)SelectorBytes, SameImages ? "yes" : "no");
                 if (!SameImages || (Sprig.BatchImages && CachedRoots.Requests >= UnbatchedRoots.Requests)) Result = 1;
+                std::printf("Selector uploads: %llu initial, %llu forced, %llu repeated bytes\n",
+                    (unsigned long long)SelectorBytes, (unsigned long long)UncachedSelectorBytes,
+                    (unsigned long long)RepeatedSelectorBytes);
+                if (RepeatedSelectorBytes || (Sprig.BatchImages && !UncachedSelectorBytes)) Result = 1;
+                const size_t ImageBytes = size_t(Compare.Width) * Compare.Height * 4;
+                const bool SameRebound = std::memcmp(Rebound.Memory.Cpu, ReboundReference.Memory.Cpu, ImageBytes) == 0;
+                const bool ChangedRebound = std::memcmp(Gpu, Rebound.Memory.Cpu, ImageBytes) != 0;
+                std::printf("In-flight selector replacement: reference %s, changed pixels %s\n",
+                    SameRebound ? "matches" : "differs", ChangedRebound ? "yes" : "no");
+                if (!SameRebound || !ChangedRebound) Result = 1;
                 const float Widths[3] = { 0.0f, 0.5f, 2.0f };
                 for (int i = 0; i < 3; ++i)
                 {
@@ -1425,6 +1478,8 @@ namespace
         Compare.Free();
         Uncached.Free();
         Unbatched.Free();
+        Rebound.Free();
+        ReboundReference.Free();
         Shot.Free();
         for (auto& Triangle : Triangles) Triangle.Free();
         FreeTexture(Preview);

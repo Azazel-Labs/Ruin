@@ -63,6 +63,9 @@ flat `Varyings.tail.z` after the vertex math. External IMAGE instances select th
 instances and FIELD glyphs select the atlas. Enable the device's non-uniform sampled-image feature and annotate
 descriptor accesses accordingly. Keep the ordinary getter and a uniform shader variant as the fallback.
 Both pass-item getters share scratch storage; copy an outer list before reading a nested backdrop's list.
+Lumina retains immutable selector allocations across invocations. It compares the complete resolved table,
+including its length, and allocates a replacement when instance placement or resolved slots change. Old
+allocations retire after queued readers finish; borrowed texture slots must obey the same lifetime contract.
 See [Bindless Advantage](design.md#bindless-advantage) and the Lumina example for costs and lifetime rules.
 The C API hands over both parts:
 
@@ -244,8 +247,9 @@ The ABI version is 4 as of 0.97.0; 0.96.0 introduced this layout but mistakenly 
 ## Gaps the Lumina port found
 
 The [Bindless Advantage review](design.md#bindless-advantage) records which device-address and texture-heap
-advantages the Lumina adapter already uses, and the proposed work on draw-root reuse, mixed-texture batching,
-indirect packets and resource lifetimes. Those proposals are separate from measured shader performance.
+advantages the Lumina adapter already uses: immutable draw-root reuse, mixed-texture batching and retained
+image selectors. Indirect packets, sparse selector updates and composite batching remain proposals. Functional
+upload/draw counters and image comparisons are separate from measured shader performance.
 
 Each gap is what got in the way, and what Sprig does about it. The plan is G3 in [design.md](design.md).
 
