@@ -20,6 +20,7 @@ mod bidi;
 mod classes;
 mod decor;
 mod effect_inputs;
+mod escapes;
 mod filter_animation;
 mod flow;
 mod generated;

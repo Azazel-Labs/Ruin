@@ -231,7 +231,6 @@ fn layer_names_keep_case_and_reject_invalid_or_unsupported_preludes_atomically()
     );
     assert_eq!(d.diags.iter().filter(|d| d.code == "invalid-layer").count(), 4);
     assert_eq!(d.sheets[1].layers.len(), 4);
-    assert!(d.diags.iter().any(|d| d.code == "unsupported-layer-name"));
     assert_eq!(d.by_id("c").color, Color::from_hex(0x008000));
     assert_eq!(d.by_id("c").width, Size::Length(Length::Px(32.0)));
     assert_eq!(d.by_id("c").height, Size::Length(Length::Px(20.0)));

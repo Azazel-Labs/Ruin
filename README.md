@@ -305,7 +305,9 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   and custom properties.
   `@layer` supports ordering statements, named and anonymous blocks, nested layers and cross-sheet merging.
   Later layers win normally; earlier layers win with `!important`. Inline styles win at either importance.
-  Layer rollback also works with variables, generated content and keyframes. Escaped layer names remain unsupported.
+  Layer rollback also works with variables, generated content and keyframes.
+  CSS escapes work in selectors, property and animation names, layer names, units, strings and URLs.
+  Case-sensitive names keep their case; escaped punctuation stays part of its name.
   `!important` honors author, user and user-agent priority, including inline styles and custom properties.
   Hosts can supply user preferences with `Document::set_stylesheet_with_origin` or
   `sprig_document_set_stylesheet_origin`; important user rules override application styling.

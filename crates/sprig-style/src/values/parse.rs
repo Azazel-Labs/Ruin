@@ -40,7 +40,7 @@ pub(crate) fn color_args(a: &mut Input<'_, '_>) -> Option<(Vec<Tok<'static>>, Op
             }
             Tok::Number(v) => parts.push(Tok::Number(v)),
             Tok::Percentage(v) => parts.push(Tok::Percentage(v)),
-            Tok::Dimension(v, u) if u.eq_ignore_ascii_case("deg") => parts.push(Tok::Number(v)),
+            Tok::Dimension(v, u) if crate::token::name_eq(u, "deg") => parts.push(Tok::Number(v)),
             _ => return None,
         }
     }
@@ -413,7 +413,7 @@ pub(crate) fn breadth(input: &mut Input<'_, '_>) -> Option<Breadth> {
         return Some(Breadth::Length(l));
     }
     match input.peek()? {
-        Tok::Dimension(v, u) if u.eq_ignore_ascii_case("fr") => {
+        Tok::Dimension(v, u) if crate::token::name_eq(u, "fr") => {
             input.next();
             Some(Breadth::Fr(v))
         }
@@ -474,14 +474,14 @@ pub(crate) fn track_list_entry(input: &mut Input<'_, '_>, out: &mut Vec<Track>, 
             }
             out.push(Track::Names(line_names(input)?));
         }
-        Tok::Function(f) if repeat && f.eq_ignore_ascii_case("repeat") => {
+        Tok::Function(f) if repeat && crate::token::name_eq(f, "repeat") => {
             input.next();
             let mut a = input.args()?;
             let mut count = a.until_comma();
             let rep = match count.next()? {
                 Tok::Number(n) if n >= 1.0 && n.fract() == 0.0 => Repeat::Count(n as u16),
-                Tok::Ident(s) if s.eq_ignore_ascii_case("auto-fill") => Repeat::AutoFill,
-                Tok::Ident(s) if s.eq_ignore_ascii_case("auto-fit") => Repeat::AutoFit,
+                Tok::Ident(s) if crate::token::name_eq(s, "auto-fill") => Repeat::AutoFill,
+                Tok::Ident(s) if crate::token::name_eq(s, "auto-fit") => Repeat::AutoFit,
                 _ => return None,
             };
             if !count.at_end() {
@@ -514,7 +514,7 @@ pub(crate) fn line_names(input: &mut Input<'_, '_>) -> Option<Arc<[Arc<str>]>> {
 }
 
 /// A name a grid line or area can have: an identifier other than `span`, `auto` and the CSS-wide keywords.
-pub(crate) fn custom_ident(s: &str) -> Option<&str> {
+pub(crate) fn custom_ident(s: &str) -> Option<std::borrow::Cow<'_, str>> {
     let reserved = [
         "span",
         "auto",
@@ -525,7 +525,7 @@ pub(crate) fn custom_ident(s: &str) -> Option<&str> {
         "revert-layer",
         "default",
     ];
-    (!reserved.iter().any(|r| s.eq_ignore_ascii_case(r))).then_some(s)
+    (!reserved.iter().any(|r| crate::token::name_eq(s, r))).then(|| crate::token::name_value(s))
 }
 
 /// `grid-template-areas`: `none`, or one string per row of cells, each cell an area's name or `.` (any run of
@@ -537,10 +537,10 @@ pub fn grid_areas(input: &mut Input<'_, '_>) -> Option<Option<Arc<GridAreas>>> {
     let mut rows = Vec::new();
     while let Some(Tok::Str(s)) = input.peek() {
         input.next();
-        rows.push(s);
+        rows.push(crate::token::unescape(s));
     }
     (input.at_end() && !rows.is_empty()).then_some(())?;
-    area_rows(&rows).map(|a| Some(Arc::new(a)))
+    area_rows(&rows.iter().map(String::as_str).collect::<Vec<_>>()).map(|a| Some(Arc::new(a)))
 }
 
 /// The `grid-template` shorthand: `none`, `<rows> / <columns>`, or the rows as area strings, each with its line
@@ -574,7 +574,7 @@ pub fn grid_template(input: &mut Input<'_, '_>) -> Option<GridTemplate> {
         let Some(Tok::Str(s)) = rows_part.next() else {
             return None;
         };
-        strings.push(s);
+        strings.push(crate::token::unescape(s));
         let size = match rows_part.peek() {
             None | Some(Tok::Str(_) | Tok::LBracket) => TrackSize::single(Breadth::Auto),
             Some(_) => track_size(&mut rows_part)?,
@@ -587,7 +587,7 @@ pub fn grid_template(input: &mut Input<'_, '_>) -> Option<GridTemplate> {
             break;
         }
     }
-    let areas = area_rows(&strings)?;
+    let areas = area_rows(&strings.iter().map(String::as_str).collect::<Vec<_>>())?;
     let columns = if input.at_end() {
         Vec::new()
     } else {
@@ -695,7 +695,7 @@ pub fn grid_line(input: &mut Input<'_, '_>) -> Option<GridLine> {
     let (mut span, mut n, mut name) = (false, None, None);
     loop {
         match input.peek() {
-            Some(Tok::Ident(s)) if !span && s.eq_ignore_ascii_case("span") => {
+            Some(Tok::Ident(s)) if !span && crate::token::name_eq(s, "span") => {
                 input.next();
                 span = true;
             }

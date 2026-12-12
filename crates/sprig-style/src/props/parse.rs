@@ -260,7 +260,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         "flex-flow" => {
             while !i.at_end() {
                 if let Some(Tok::Ident(s)) = i.peek() {
-                    if s.contains("wrap") || s.eq_ignore_ascii_case("balance") {
+                    if matches!(lowercase(s).as_str(), "nowrap" | "wrap" | "wrap-reverse" | "balance") {
                         push(out, Decl::FlexWrap(flex_wrap(i)?));
                     } else {
                         push(out, Decl::FlexDirection(flex_direction(i)?));
@@ -623,7 +623,9 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 None
             } else {
                 Some(comma_list(i, |i| match i.next()? {
-                    Tok::Ident(s) if !is_wide_keyword(s) && !s.eq_ignore_ascii_case("none") => Some(Arc::from(s)),
+                    Tok::Ident(s) if !is_wide_keyword(s) && !crate::token::name_eq(s, "none") => {
+                        Some(Arc::from(crate::token::name_value(s)))
+                    }
                     _ => None,
                 })?)
             };
@@ -659,7 +661,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 Arc::from([])
             } else {
                 comma_list(i, |i| match i.ident()? {
-                    s if s.eq_ignore_ascii_case("none") => None,
+                    s if crate::token::name_eq(s, "none") => None,
                     s => transition_property(s),
                 })?
             };
@@ -756,7 +758,8 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             let paint = if i.eat_ident("none") {
                 SvgFill::None
             } else if let Some(url) = take_url(i) {
-                let id = url?.strip_prefix('#').ok_or(None)?;
+                let url = url?;
+                let id = url.strip_prefix('#').ok_or(None)?;
                 let fallback = if i.at_end() || i.eat_ident("none") {
                     None
                 } else {
@@ -879,12 +882,12 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 let name = match part.peek() {
                     Some(Tok::Str(s)) => {
                         part.next();
-                        s.to_string()
+                        unescape(s)
                     }
                     _ => {
                         let mut words = Vec::new();
                         while let Some(w) = part.ident() {
-                            words.push(w);
+                            words.push(crate::token::name_value(w));
                         }
                         words.join(" ")
                     }
@@ -1027,7 +1030,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                             i.pos += 1;
                             parts.push(ContentPart::Text(unescape(s).into()));
                         }
-                        Tok::Function(f) if f.eq_ignore_ascii_case("attr") => {
+                        Tok::Function(f) if crate::token::name_eq(f, "attr") => {
                             i.pos += 1;
                             let mut args = i.args().ok_or(None)?;
                             let name = args.ident().ok_or(None)?;
@@ -1036,12 +1039,14 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                             }
                             parts.push(ContentPart::Attr(lowercase(name).as_str().into()));
                         }
-                        Tok::Ident(q) if q.to_ascii_lowercase().ends_with("quote") => {
+                        Tok::Ident(q) if lowercase(q).ends_with("quote") => {
                             return Err(Some(DeclError::UnsupportedValue {
                                 reason: "quotes aren't supported in `content`; write the quote marks as a string",
                             }));
                         }
-                        Tok::Function(f) if f.eq_ignore_ascii_case("counter") || f.eq_ignore_ascii_case("counters") => {
+                        Tok::Function(f)
+                            if crate::token::name_eq(f, "counter") || crate::token::name_eq(f, "counters") =>
+                        {
                             return Err(Some(DeclError::UnsupportedValue {
                                 reason: "counters aren't supported in `content`",
                             }));
@@ -1172,7 +1177,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 kw!("visible" => Visibility::Visible, "hidden" => Visibility::Hidden, "collapse" => Visibility::Hidden),
             ),
         ),
-        "cursor" => push(out, Decl::Cursor(i.ident().ok_or(None)?.to_ascii_lowercase().into())),
+        "cursor" => push(out, Decl::Cursor(lowercase(i.ident().ok_or(None)?).to_string().into())),
         "pointer-events" => push(
             out,
             Decl::PointerEvents(kw!("auto" => PointerEvents::Auto, "none" => PointerEvents::None)),

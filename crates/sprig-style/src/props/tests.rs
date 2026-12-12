@@ -104,6 +104,12 @@ fn every_supported_property_parses_something() {
             "{} accepts none of {candidates:?}",
             p.name
         );
+        for value in candidates {
+            if let Ok(expected) = parse_str(p.name, value) {
+                let escaped = escaped_spelling(value);
+                assert_eq!(parse_str(p.name, &escaped), Ok(expected), "{}: {escaped}", p.name);
+            }
+        }
     }
 }
 
@@ -1205,4 +1211,31 @@ fn border_image_parses_its_parts_and_shorthand() {
         parse_str("image-tint", "#f00").unwrap(),
         [Decl::ImageTint(Some(ColorValue::Color(Color::from_hex(0xff0000))))]
     );
+}
+
+/// Test helper: escape one code point in every name while preserving token boundaries.
+fn escaped_spelling(css: &str) -> String {
+    use crate::token::{Tok, tokenize};
+    let mut result = String::new();
+    let mut end = 0;
+    for token in tokenize(css) {
+        let start = token.span.start as usize;
+        let at = match token.tok {
+            Tok::Ident(_) | Tok::Function(_) => start,
+            Tok::AtKeyword(_) | Tok::Hash(_) => start + 1,
+            Tok::Dimension(_, unit) => token.span.end as usize - unit.len(),
+            Tok::Url(_) => start,
+            Tok::Str(s) if !s.is_empty() && !s.contains('\\') => start + 1,
+            _ => continue,
+        };
+        let ch = css[at..].chars().next().unwrap();
+        if ch == '\\' {
+            continue;
+        }
+        result.push_str(&css[end..at]);
+        result.push_str(&format!("\\{:x} ", u32::from(ch)));
+        end = at + ch.len_utf8();
+    }
+    result.push_str(&css[end..]);
+    result
 }

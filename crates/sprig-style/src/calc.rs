@@ -189,7 +189,7 @@ pub(crate) enum Value {
 pub(crate) fn is_math(name: &str) -> bool {
     ["calc", "min", "max", "clamp"]
         .iter()
-        .any(|f| name.eq_ignore_ascii_case(f))
+        .any(|f| crate::token::name_eq(name, f))
 }
 
 /// Parses a math function, next in `i`. `None` (with `i` anywhere) when it isn't one or doesn't parse.
@@ -370,7 +370,7 @@ impl Parser {
         if self.nesting > NESTING {
             return None;
         }
-        let ty = if name.eq_ignore_ascii_case("calc") {
+        let ty = if crate::token::name_eq(name, "calc") {
             let ty = self.sum(&mut args)?;
             args.at_end().then_some(ty)?
         } else {
@@ -404,6 +404,14 @@ impl Parser {
                 Some(Tok::Delim('-')) => Op::Sub,
                 _ => return Some(ty),
             };
+            // A hex escape's terminator is part of its token, not separating whitespace.
+            // CSS calc sums require actual whitespace tokens on both sides of + and -.
+            if i.pos == 0
+                || i.toks[i.pos - 1].tok != Tok::Whitespace
+                || i.toks.get(i.pos + 1).is_none_or(|t| t.tok != Tok::Whitespace)
+            {
+                return None;
+            }
             i.next();
             if self.product(i)? != ty {
                 return None;

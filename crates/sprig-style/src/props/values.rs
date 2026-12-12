@@ -49,8 +49,9 @@ pub(crate) fn time(i: &mut Input<'_, '_>) -> Option<f32> {
 /// A `transition-property` name other than `none`: one Sprig animates, or one it doesn't (reported, see
 /// [`crate::sheet`]). The CSS-wide keywords aren't names.
 pub(crate) fn transition_property(name: &str) -> Option<TransitionProperty> {
-    if name.starts_with("--") && name.len() > 2 {
-        return Some(TransitionProperty::Custom(Arc::from(name)));
+    let decoded = crate::token::name_value(name);
+    if decoded.starts_with("--") && decoded.len() > 2 {
+        return Some(TransitionProperty::Custom(Arc::from(decoded)));
     }
     let name = lowercase(name);
     if matches!(
@@ -145,11 +146,11 @@ pub(crate) fn is_wide_keyword(s: &str) -> bool {
 /// An `animation-name` entry: `None` for `none`. The CSS-wide keywords aren't names.
 pub(crate) fn animation_name(i: &mut Input<'_, '_>) -> Option<Option<Arc<str>>> {
     match i.next()? {
-        Tok::Str(s) => Some(Some(Arc::from(s))),
+        Tok::Str(s) => Some(Some(Arc::from(unescape(s)))),
         Tok::Ident(s) => match lowercase(s).as_ref() {
             "none" => Some(None),
             "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "default" => None,
-            _ => Some(Some(Arc::from(s))),
+            _ => Some(Some(Arc::from(crate::token::name_value(s)))),
         },
         _ => None,
     }
@@ -191,7 +192,7 @@ pub(crate) fn animation_shorthand(i: &mut Input<'_, '_>) -> Result<Animations, O
             if count.is_none()
                 && let Some(n) = match i.peek() {
                     Some(Tok::Number(_)) => i.number(),
-                    Some(Tok::Ident(s)) if s.eq_ignore_ascii_case("infinite") => iteration_count(i),
+                    Some(Tok::Ident(s)) if crate::token::name_eq(s, "infinite") => iteration_count(i),
                     _ => None,
                 }
             {
@@ -296,7 +297,7 @@ pub(crate) fn transition_shorthand(i: &mut Input<'_, '_>) -> Result<Transitions,
             if property.is_some() {
                 return Err(None);
             }
-            property = Some(if name.eq_ignore_ascii_case("none") {
+            property = Some(if crate::token::name_eq(name, "none") {
                 None
             } else {
                 Some(transition_property(name).ok_or(None)?)
@@ -342,7 +343,8 @@ pub(crate) fn mask(i: &mut Input<'_, '_>) -> Result<MaskValue, Option<DeclError>
         return Ok(MaskValue::None);
     }
     if let Some(url) = take_url(i) {
-        let id = url?.strip_prefix('#').ok_or(Some(DeclError::UnsupportedValue {
+        let url = url?;
+        let id = url.strip_prefix('#').ok_or(Some(DeclError::UnsupportedValue {
             reason: "a mask's url() names an svg mask element by #id; images aren't loaded",
         }))?;
         return Ok(MaskValue::Url(id.into()));
@@ -365,19 +367,19 @@ pub(crate) fn mask(i: &mut Input<'_, '_>) -> Result<MaskValue, Option<DeclError>
 }
 
 /// A `url()`, unquoted or quoted, if one is next: the address it names, or `Err` when it's malformed.
-pub(crate) fn take_url<'a>(i: &mut Input<'_, 'a>) -> Option<Result<&'a str, Option<DeclError>>> {
+pub(crate) fn take_url<'a>(i: &mut Input<'_, 'a>) -> Option<Result<std::borrow::Cow<'a, str>, Option<DeclError>>> {
     match i.peek()? {
         Tok::Url(s) => {
             i.next();
-            Some(Ok(s))
+            Some(Ok(crate::token::name_value(s)))
         }
-        Tok::Function(f) if f.eq_ignore_ascii_case("url") => {
+        Tok::Function(f) if crate::token::name_eq(f, "url") => {
             i.next();
             let Some(mut a) = i.args() else {
                 return Some(Err(None));
             };
             Some(match a.next() {
-                Some(Tok::Str(s)) if a.at_end() => Ok(s),
+                Some(Tok::Str(s)) if a.at_end() => Ok(unescape(s).into()),
                 _ => Err(None),
             })
         }
@@ -456,7 +458,10 @@ pub(crate) fn clip_path(i: &mut Input<'_, '_>) -> Option<ClipPathValue> {
             let Some(Tok::Str(d)) = a.next() else {
                 return None;
             };
-            BasicShape::Path { rule, d: d.into() }
+            BasicShape::Path {
+                rule,
+                d: unescape(d).into(),
+            }
         }
         _ => return None,
     };

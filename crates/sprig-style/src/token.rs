@@ -2,16 +2,22 @@
 
 use sprig_dom::Span;
 
-/// A word in ASCII lowercase, for comparing against keywords: borrowed when it already is, and only allocated when
-/// it's longer than any keyword.
+mod escape;
+pub use escape::{eq as name_eq, name as name_value, string as unescape};
+
+/// A decoded word in ASCII lowercase, for comparing against keywords. Ordinary lowercase names are borrowed;
+/// short unescaped uppercase names use an inline buffer. Escaped or long uppercase names are allocated.
 pub enum Lower<'s> {
     Same(&'s str),
     Short([u8; 32], u8),
     Long(String),
 }
 
-/// `s` in ASCII lowercase, without allocating for a word that's already lowercase or as short as a keyword.
+/// Decode a CSS name and fold ASCII case. Unescaped lowercase or short keyword names do not allocate.
 pub fn lowercase(s: &str) -> Lower<'_> {
+    if let std::borrow::Cow::Owned(value) = name_value(s) {
+        return Lower::Long(value.to_ascii_lowercase());
+    }
     if !s.bytes().any(|b| b.is_ascii_uppercase()) {
         return Lower::Same(s);
     }
@@ -61,6 +67,9 @@ impl std::fmt::Display for Lower<'_> {
     }
 }
 
+/// Borrowed CSS tokens. Text payloads retain source spelling for byte-accurate diagnostics.
+/// Decode names with [`name_value`], [`lowercase`] or [`name_eq`], and strings with [`unescape`].
+/// Escaped punctuation belongs to its token; it must not be decoded before tokenization.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Tok<'a> {
     Ident(&'a str),
@@ -105,16 +114,23 @@ fn unquoted_url(text: &str, from: usize) -> Option<(Tok<'_>, usize)> {
     if b.get(from - 1) != Some(&b'(') {
         return None;
     }
-    let body = from + b[from..].iter().take_while(|c| c.is_ascii_whitespace()).count();
+    let body = from + b[from..].iter().take_while(|c| escape::whitespace(**c)).count();
     if matches!(b.get(body), Some(b'"' | b'\'')) {
         return None;
     }
     let mut j = body;
-    while j < b.len() && !matches!(b[j], b')' | b'"' | b'\'' | b'(') && !b[j].is_ascii_whitespace() {
-        j += if b[j] == b'\\' { 2 } else { 1 };
+    while j < b.len() && !matches!(b[j], b')' | b'"' | b'\'' | b'(') && !escape::whitespace(b[j]) {
+        if b[j] == b'\\' {
+            if !escape::valid(b, j) {
+                break;
+            }
+            j = escape::end(b, j);
+        } else {
+            j += 1;
+        }
     }
     let j = j.min(b.len());
-    let close = j + b[j..].iter().take_while(|c| c.is_ascii_whitespace()).count();
+    let close = j + b[j..].iter().take_while(|c| escape::whitespace(**c)).count();
     if b.get(close) == Some(&b')') {
         Some((Tok::Url(&text[body..j]), close + 1))
     } else {
@@ -122,40 +138,6 @@ fn unquoted_url(text: &str, from: usize) -> Option<(Tok<'_>, usize)> {
         let end = b[j..].iter().position(|&c| c == b')').map_or(b.len(), |k| j + k + 1);
         Some((Tok::BadString, end))
     }
-}
-
-/// A string token's text with its escapes read: a backslash and up to six hex digits (and one whitespace after
-/// them) is that code point, a backslash before a newline is nothing, and before anything else is that character.
-pub fn unescape(s: &str) -> String {
-    if !s.contains('\\') {
-        return s.to_owned();
-    }
-    let mut out = String::with_capacity(s.len());
-    let mut chars = s.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c != '\\' {
-            out.push(c);
-            continue;
-        }
-        let mut hex = String::new();
-        while hex.len() < 6
-            && let Some(&h) = chars.peek().filter(|h| h.is_ascii_hexdigit())
-        {
-            hex.push(h);
-            chars.next();
-        }
-        if hex.is_empty() {
-            match chars.next() {
-                Some('\n') | None => {}
-                Some(c) => out.push(c),
-            }
-            continue;
-        }
-        chars.next_if(|w| w.is_ascii_whitespace());
-        let code = u32::from_str_radix(&hex, 16).unwrap_or(0xfffd);
-        out.push(char::from_u32(code).filter(|&c| c != '\0').unwrap_or('\u{fffd}'));
-    }
-    out
 }
 
 /// Tokens of `text`, comments dropped. Spans are relative to `text`.
@@ -191,8 +173,8 @@ pub fn tokenize_into<'a>(text: &'a str, out: &mut Vec<Token<'a>>) {
                 i = text[i + 2..].find("*/").map_or(b.len(), |e| i + 2 + e + 2);
                 continue;
             }
-            c if c.is_ascii_whitespace() => {
-                while i < b.len() && b[i].is_ascii_whitespace() {
+            c if escape::whitespace(c) => {
+                while i < b.len() && escape::whitespace(b[i]) {
                     i += 1;
                 }
                 Tok::Whitespace
@@ -200,8 +182,8 @@ pub fn tokenize_into<'a>(text: &'a str, out: &mut Vec<Token<'a>>) {
             b'"' | b'\'' => {
                 let body = i + 1;
                 let mut j = body;
-                while j < b.len() && b[j] != c && b[j] != b'\n' {
-                    j += if b[j] == b'\\' { 2 } else { 1 };
+                while j < b.len() && b[j] != c && !matches!(b[j], b'\n' | b'\r' | b'\x0c') {
+                    j = if b[j] == b'\\' { escape::end(b, j) } else { j + 1 };
                 }
                 let j = j.min(b.len());
                 if j < b.len() && b[j] == c {
@@ -212,7 +194,7 @@ pub fn tokenize_into<'a>(text: &'a str, out: &mut Vec<Token<'a>>) {
                     Tok::BadString
                 }
             }
-            b'#' if b.get(i + 1).is_some_and(|&n| is_name(n)) => {
+            b'#' if b.get(i + 1).is_some_and(|&n| is_name(n)) || escape::valid(b, i + 1) => {
                 i = name_end(b, i + 1);
                 Tok::Hash(&text[start + 1..i])
             }
@@ -236,7 +218,7 @@ pub fn tokenize_into<'a>(text: &'a str, out: &mut Vec<Token<'a>>) {
             }
             _ if starts_ident(&b[i..]) => {
                 i = name_end(b, i);
-                let url = text[start..i].eq_ignore_ascii_case("url");
+                let url = name_eq(&text[start..i], "url");
                 if url && let Some((tok, end)) = unquoted_url(text, i + 1) {
                     i = end;
                     tok
@@ -272,21 +254,32 @@ pub fn tokenize_into<'a>(text: &'a str, out: &mut Vec<Token<'a>>) {
 }
 
 fn is_name(c: u8) -> bool {
-    c.is_ascii_alphanumeric() || c == b'-' || c == b'_' || c >= 0x80
+    c.is_ascii_alphanumeric() || c == b'-' || c == b'_' || c == 0 || c >= 0x80
 }
 
 fn starts_ident(b: &[u8]) -> bool {
+    let start = |c: u8| c.is_ascii_alphabetic() || c == b'_' || c == 0 || c >= 0x80;
     match b {
-        [b'-', b'-', ..] => true,
-        [b'-', c, ..] => c.is_ascii_alphabetic() || *c == b'_' || *c >= 0x80,
-        [c, ..] => c.is_ascii_alphabetic() || *c == b'_' || *c >= 0x80,
+        [b'-', rest @ ..] => rest.first().is_some_and(|&c| start(c) || c == b'-') || escape::valid(rest, 0),
+        [c, ..] => start(*c) || escape::valid(b, 0),
         [] => false,
     }
 }
 
+/// Whether a source spelling is a complete CSS identifier (hash tokens can also start with digits).
+pub fn is_ident(raw: &str) -> bool {
+    starts_ident(raw.as_bytes()) && name_end(raw.as_bytes(), 0) == raw.len()
+}
+
 fn name_end(b: &[u8], mut i: usize) -> usize {
-    while i < b.len() && is_name(b[i]) {
-        i += 1;
+    while i < b.len() {
+        if is_name(b[i]) {
+            i += 1;
+        } else if escape::valid(b, i) {
+            i = escape::end(b, i);
+        } else {
+            break;
+        }
     }
     i
 }

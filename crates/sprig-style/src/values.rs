@@ -120,6 +120,7 @@ impl Default for Root {
 
 /// The length `v` `unit`s is (ASCII case-insensitive), or `None` for a unit that isn't a length's.
 pub(crate) fn dimension(v: f32, unit: &str) -> Option<Length> {
+    let unit = crate::token::name_value(unit);
     let mut buf = [0u8; 6];
     let bytes = unit.as_bytes();
     if bytes.len() > buf.len() {

@@ -125,17 +125,6 @@ pub fn parse_sheet(
                                 continue;
                             }
                         }
-                        None if toks[i + 1..prelude_end].iter().any(|t| t.tok == Tok::Delim('\\')) => {
-                            diags.push(
-                                Diagnostic::warning(
-                                    "unsupported-layer-name",
-                                    source,
-                                    at(span),
-                                    "escaped layer identifiers are not implemented; this rule is ignored",
-                                )
-                                .with_help("use an unescaped layer name"),
-                            );
-                        }
                         None => diags.push(Diagnostic::error(
                             "invalid-layer",
                             source,
@@ -284,9 +273,9 @@ fn parse_keyframes(
                 "none" | "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "default"
             ) =>
         {
-            n
+            crate::token::name_value(n)
         }
-        Some(Tok::Str(n)) => n,
+        Some(Tok::Str(n)) => crate::token::unescape(n).into(),
         _ => {
             diags.push(
                 Diagnostic::error("expected-keyframes-name", source, at(span), "`@keyframes` needs a name")
@@ -324,8 +313,8 @@ fn parse_keyframes(
         for t in &body[j..lb] {
             match t.tok {
                 Tok::Whitespace | Tok::Comma => {}
-                Tok::Ident(s) if s.eq_ignore_ascii_case("from") => offsets.push(0.0),
-                Tok::Ident(s) if s.eq_ignore_ascii_case("to") => offsets.push(1.0),
+                Tok::Ident(s) if crate::token::name_eq(s, "from") => offsets.push(0.0),
+                Tok::Ident(s) if crate::token::name_eq(s, "to") => offsets.push(1.0),
                 Tok::Percentage(p) if (0.0..=100.0).contains(&p) => offsets.push(p / 100.0),
                 _ => bad = true,
             }
@@ -560,7 +549,7 @@ fn declaration(
         value = &value[1..];
     }
     // Priority is the last two non-whitespace tokens; comments tokenize as whitespace.
-    let important = if matches!(value.last().map(|t| t.tok), Some(Tok::Ident(s)) if s.eq_ignore_ascii_case("important"))
+    let important = if matches!(value.last().map(|t| t.tok), Some(Tok::Ident(s)) if crate::token::name_eq(s, "important"))
     {
         value[..value.len() - 1]
             .iter()
@@ -580,11 +569,12 @@ fn declaration(
         (Some(a), Some(b)) => &text[a.span.start as usize..b.span.end as usize],
         _ => "",
     };
-    if raw_name.starts_with("--") {
+    let custom_name = crate::token::name_value(raw_name);
+    if custom_name.starts_with("--") {
         out.push(Declaration {
             decl: match props::CssWide::parse(value) {
-                Some(keyword) => Decl::CustomWide(Arc::from(raw_name), keyword),
-                None => Decl::Custom(Arc::from(raw_name), Arc::from(raw_value.trim())),
+                Some(keyword) => Decl::CustomWide(Arc::from(custom_name), keyword),
+                None => Decl::Custom(Arc::from(custom_name), Arc::from(raw_value.trim())),
             },
             span: at(decl_span),
             important,
@@ -603,7 +593,7 @@ fn declaration(
     }
     let uses_var = value
         .iter()
-        .any(|t| matches!(t.tok, Tok::Function(f) if f.eq_ignore_ascii_case("var")));
+        .any(|t| matches!(t.tok, Tok::Function(f) if crate::token::name_eq(f, "var")));
     let result = if uses_var {
         props::lookup(&name).map(|spec| {
             decls.push(Decl::Pending {

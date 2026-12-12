@@ -310,10 +310,10 @@ and leaves a target when it is removed, disabled or hidden. Text editing, contro
 precedence. Each document is its own root context: `current`, `root` and nonexistent named frames resolve
 locally. A FocusDomain is not a target registry; cross-document routing still needs a host contract.
 See [input](input.md#directional-focus-routes-draft-css-ui) for syntax and limits. Routes support discrete
-animation; escaped ID selectors remain unsupported and are recorded in the compatibility inventory.
+animation, including escaped ID selectors. Cross-document routing remains the host's responsibility.
 
 Remaining standards work is tracked once in [Milestones](#milestones): animation breadth, 3D transforms,
-text/navigation gaps, conditional rules, CSS identifier escapes and writing modes. Fixes to existing support take
+text/navigation gaps, conditional rules and writing modes. Fixes to existing support take
 priority over advertising new syntax. This source review is not a complete semantic audit of every CSS module;
 [Status](#status) and the compatibility report keep known differences visible.
 
@@ -467,11 +467,26 @@ still rolls back the author origin.
 
 Layer order and winning animation names are indexed when sheets change. Element updates reuse those ranks;
 animation lookup does not reconstruct layer order. Replacing a sheet rebuilds both indexes and restyles.
-The layer parser uses an explicit stack. Escaped layer names remain diagnosed as unsupported syntax, as
-Sprig's tokenizer does not yet support escaped identifiers. `@import`, conditional rules (`@media`,
+The layer parser uses an explicit stack. Layer names accept CSS escapes, including dotted paths with escaped
+segments; reserved keywords are checked after decoding. `@import`, conditional rules (`@media`,
 `@supports`, `@container`), CSS rule nesting and shadow-tree encapsulation remain outside this implementation;
 unsupported groups are diagnosed and their contents do not establish layer order.
 These rules follow [CSS Cascade 5](https://drafts.csswg.org/css-cascade-5/#layering).
+
+**CSS escapes.** Names, keywords, function names and dimension units accept simple escapes and one-to-six
+hexadecimal digits with an optional whitespace terminator, following [CSS Syntax](https://www.w3.org/TR/css-syntax-3/#escaping).
+Escaped punctuation does not become a selector separator or a block delimiter. An ID starting with a digit
+must escape that digit: `#\31 23` selects `id="123"`, while `#123` is an invalid selector. CSS strings and URLs
+share the decoder, including escaped Unicode and string line continuations. Null and invalid Unicode escape
+values become U+FFFD. CRLF is one newline for escape termination; backslash-newline is invalid in names.
+
+Tokens keep their source spelling and byte spans for diagnostics. Shared name/keyword helpers decode at
+parser boundaries; ordinary names remain borrowed. Stored class/ID, custom-property, layer, animation, font
+and grid names use their decoded values and preserve case where the grammar requires it. Variable detection
+also recognizes escaped `var()` functions, including inherited custom-property references. Live class changes
+and directional navigation use the same decoded identity as markup. Tests escape names throughout all sample
+stylesheets and compare display lists, and compare escaped/ordinary values for every supported property.
+This extends the supported CSS grammar; it does not implement every CSS Syntax recovery rule or every CSS module.
 
 Length syntax needs a separate qualification: `ex`/`ch` are approximated as 0.5em, `cap` as 0.7em and `ic` as
 1em, with corresponding root-font forms. Small/large/dynamic viewport units share the one host viewport.
@@ -1149,11 +1164,11 @@ incremental path must match a fresh frame.
 | G13 | Implemented subset | Generated strings/`attr()` with transitions and keyframes. Quotes, counters and image content remain. |
 | G14 | Implemented subset | Text around block floats; inline floats and inline boxes beside floats remain incomplete. |
 | G15 | Implemented | Requested line heights, including below font metrics, with ink overflow/damage. |
-| G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Escaped identifiers and conditional rules remain gaps. |
+| G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Conditional rules remain a gap. |
 | G17 | Implemented subset | Nested `:not()`, `:is()` and `:where()` compound lists. Complex-selector arguments, `of S` and sibling combinators are not supported. |
 | G18 | Partial | Shadow, radius, filter and generated-content animations work. Gradient/image interpolation and backdrop-filter animation remain. Layout animation/FLIP is still a proposal. |
 | G19 | Planned | 3D transforms, perspective, preserve-3d and backface visibility, including projection-aware hit testing and clipping. No equal-cost-to-2D guarantee. |
-| G20 | Partial | Text fill, centered text strokes with independent color/discrete-width animation, and animated local directional focus routes work. Escaped route IDs and cross-document routing remain. |
+| G20 | Partial | Text fill, centered text strokes with independent color/discrete-width animation, and animated local directional focus routes work. Escaped route IDs work; cross-document routing remains. |
 | G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina; Unreal draws registered effects and native RDG canvases. A reference D3D12 backend, Godot/Unreal texture hooks, C frame snapshots and jobs control remain. |
 
 Near-term work is to finish the partial standards/engine paths and the typed-core work above, while fixing

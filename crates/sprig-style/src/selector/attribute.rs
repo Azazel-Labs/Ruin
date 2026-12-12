@@ -105,14 +105,15 @@ pub(super) fn attribute(tokens: &[Token<'_>], span: Span, atoms: &mut Atoms) -> 
         _ => return Err(bad()),
     };
     let value = match toks.get(rest).map(|t| t.tok) {
-        Some(Tok::Str(s) | Tok::Ident(s)) => s.to_string(),
+        Some(Tok::Str(s)) => crate::token::unescape(s),
+        Some(Tok::Ident(s)) => crate::token::name_value(s).into_owned(),
         _ => return Err(bad()),
     };
     let case = match &toks[rest + 1..] {
         [] => default,
         [t] => match t.tok {
-            Tok::Ident(s) if s.eq_ignore_ascii_case("i") => AttrCase::AsciiInsensitive,
-            Tok::Ident(s) if s.eq_ignore_ascii_case("s") => AttrCase::Sensitive,
+            Tok::Ident(s) if crate::token::name_eq(s, "i") => AttrCase::AsciiInsensitive,
+            Tok::Ident(s) if crate::token::name_eq(s, "s") => AttrCase::Sensitive,
             _ => return Err(bad()),
         },
         _ => return Err(bad()),

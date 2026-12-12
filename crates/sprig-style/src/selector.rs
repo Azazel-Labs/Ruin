@@ -177,7 +177,7 @@ fn an_plus_b(toks: &[Token<'_>]) -> Option<(i32, i32)> {
             // A leading sign belongs to what follows it: `+ 3` and `- n` aren't positions.
             Tok::Whitespace if text.ends_with(['+', '-']) && !text.to_ascii_lowercase().contains('n') => return None,
             Tok::Whitespace => {}
-            Tok::Ident(s) => text.push_str(s),
+            Tok::Ident(s) => text.push_str(&crate::token::name_value(s)),
             Tok::Delim(c @ ('+' | '-')) => text.push(c),
             Tok::Number(v) | Tok::Dimension(v, _) if v.fract() != 0.0 => return None,
             Tok::Number(v) => {
@@ -189,7 +189,7 @@ fn an_plus_b(toks: &[Token<'_>]) -> Option<(i32, i32)> {
             }
             Tok::Dimension(v, unit) => {
                 text.push_str(&(v as i32).to_string());
-                text.push_str(unit);
+                text.push_str(&crate::token::name_value(unit));
             }
             _ => return None,
         }
@@ -375,14 +375,21 @@ fn parse_one(
                 }
             }
             Tok::Hash(name) => {
-                let id = atoms.intern(name);
+                if !crate::token::is_ident(name) {
+                    return Err(err(
+                        t.span,
+                        "an ID selector needs an identifier; escape a leading digit",
+                        None,
+                    ));
+                }
+                let id = atoms.intern(&crate::token::name_value(name));
                 cur.impossible |= cur.id.is_some_and(|old| old != id);
                 cur.id = Some(id);
                 ids += 1;
             }
             Tok::Delim('.') => match toks.get(i + 1).map(|t| t.tok) {
                 Some(Tok::Ident(name)) => {
-                    cur.classes.push(atoms.intern(name));
+                    cur.classes.push(atoms.intern(&crate::token::name_value(name)));
                     classes += 1;
                     i += 1;
                 }
@@ -393,8 +400,8 @@ fn parse_one(
                 let double = toks.get(i + 1).map(|t| t.tok) == Some(Tok::Colon);
                 let at = i + 1 + double as usize;
                 let named = match toks.get(at).map(|t| t.tok) {
-                    Some(Tok::Ident(n)) if n.eq_ignore_ascii_case("before") => Some(PseudoElement::Before),
-                    Some(Tok::Ident(n)) if n.eq_ignore_ascii_case("after") => Some(PseudoElement::After),
+                    Some(Tok::Ident(n)) if crate::token::name_eq(n, "before") => Some(PseudoElement::Before),
+                    Some(Tok::Ident(n)) if crate::token::name_eq(n, "after") => Some(PseudoElement::After),
                     _ => None,
                 };
                 if let Some(e) = named {
@@ -406,7 +413,7 @@ fn parse_one(
                 }
                 if double {
                     let name = match toks.get(at).map(|t| t.tok) {
-                        Some(Tok::Ident(n) | Tok::Function(n)) => format!("`::{}`", n.to_ascii_lowercase()),
+                        Some(Tok::Ident(n) | Tok::Function(n)) => format!("`::{}`", lowercase(n)),
                         _ => "that pseudo-element".to_owned(),
                     };
                     return Err(err(
@@ -419,12 +426,12 @@ fn parse_one(
                     Some(Token {
                         tok: Tok::Ident(n),
                         span,
-                    }) => (n.to_ascii_lowercase(), *span),
+                    }) => (lowercase(n).to_string(), *span),
                     Some(Token {
                         tok: Tok::Function(n),
                         span,
                     }) => {
-                        let n = n.to_ascii_lowercase();
+                        let n = lowercase(n).to_string();
                         if matches!(n.as_str(), "not" | "is" | "where") {
                             let close = logical::close(toks, i + 1)?;
                             let (logic, specificity) =
@@ -446,8 +453,8 @@ fn parse_one(
                                 .ok_or_else(|| err(*span, "`:drop(` is never closed", None))?;
                             let mut args = toks[i + 2..close].iter().filter(|t| t.tok != Tok::Whitespace);
                             let pseudo = match (args.next().map(|t| t.tok), args.next()) {
-                                (Some(Tok::Ident(w)), None) if w.eq_ignore_ascii_case("active") => Pseudo::DropActive,
-                                (Some(Tok::Ident(w)), None) if w.eq_ignore_ascii_case("valid") => Pseudo::Drop,
+                                (Some(Tok::Ident(w)), None) if crate::token::name_eq(w, "active") => Pseudo::DropActive,
+                                (Some(Tok::Ident(w)), None) if crate::token::name_eq(w, "valid") => Pseudo::Drop,
                                 _ => {
                                     return Err(err(
                                         *span,
@@ -499,7 +506,7 @@ fn parse_one(
                             let args = &toks[i + 2..close];
                             if args
                                 .iter()
-                                .any(|t| matches!(t.tok, Tok::Ident(w) if w.eq_ignore_ascii_case("of")))
+                                .any(|t| matches!(t.tok, Tok::Ident(w) if crate::token::name_eq(w, "of")))
                             {
                                 return Err(err(
                                     *span,

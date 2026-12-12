@@ -35,7 +35,7 @@ pub(super) fn names(toks: &[Token<'_>], block: bool) -> Option<Vec<Vec<Arc<str>>
                 ) {
                     return None;
                 }
-                path.push(Arc::from(name));
+                path.push(Arc::from(crate::token::name_value(name)));
             }
         }
         names.push(path);

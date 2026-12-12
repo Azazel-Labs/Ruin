@@ -88,6 +88,7 @@ test('attribute case flags and HTML defaults have current compatibility entries'
 test('cascade layers and layer rollback are visible with their remaining syntax gaps', () => {
   const layer = find('at-rule', '@layer');
   assert.equal(layer.status, 'subset');
-  assert.match(layer.note, /Escaped names/);
+  assert.match(layer.note, /Names support CSS escapes/);
+  assert.equal(find('syntax', 'CSS escapes').status, 'subset');
   assert.equal(find('syntax', 'revert-layer').status, 'subset');
 });

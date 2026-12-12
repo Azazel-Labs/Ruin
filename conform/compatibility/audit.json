@@ -153,7 +153,7 @@
         "@layer"
       ],
       "status": "subset",
-      "note": "Ordering statements, named/anonymous/nested blocks, cross-sheet names, reversed important order and keyframe-name precedence. Escaped names, conditional groups and layer imports remain unsupported.",
+      "note": "Ordering statements, named/anonymous/nested blocks, cross-sheet names, reversed important order and keyframe-name precedence. Names support CSS escapes. Conditional groups and layer imports remain unsupported.",
       "evidence": "crates/sprig-style/src/layers.rs"
     },
     {
@@ -348,10 +348,10 @@
     "animation": "Only the listed animatable families interpolate; see Animation coverage below.",
     "flex-line-count": "Follows the CSS Flexbox Level 2 editor draft; it is not a CSS3 baseline feature.",
     "all": "Resets supported longhands and Sprig additions, excluding direction and custom properties. Origin and layer rollback work per longhand, including variables and importance.",
-    "nav-up": "CSS UI 4 working draft, not a browser-wide baseline. Routes are local to a document; no child-frame hierarchy. Self/missing/disabled/hidden targets and temporary focus on ordinary elements are handled. Discrete keyframes and allow-discrete transitions work; escaped ID selectors remain unsupported.",
-    "nav-right": "CSS UI 4 working draft, not a browser-wide baseline. Routes are local to a document; no child-frame hierarchy. Self/missing/disabled/hidden targets and temporary focus on ordinary elements are handled. Discrete keyframes and allow-discrete transitions work; escaped ID selectors remain unsupported.",
-    "nav-down": "CSS UI 4 working draft, not a browser-wide baseline. Routes are local to a document; no child-frame hierarchy. Self/missing/disabled/hidden targets and temporary focus on ordinary elements are handled. Discrete keyframes and allow-discrete transitions work; escaped ID selectors remain unsupported.",
-    "nav-left": "CSS UI 4 working draft, not a browser-wide baseline. Routes are local to a document; no child-frame hierarchy. Self/missing/disabled/hidden targets and temporary focus on ordinary elements are handled. Discrete keyframes and allow-discrete transitions work; escaped ID selectors remain unsupported.",
+    "nav-up": "CSS UI 4 working draft, not a browser-wide baseline. Routes are local to a document; no child-frame hierarchy. Self/missing/disabled/hidden targets and temporary focus on ordinary elements are handled. Discrete keyframes and allow-discrete transitions work; escaped ID selectors are supported.",
+    "nav-right": "CSS UI 4 working draft, not a browser-wide baseline. Routes are local to a document; no child-frame hierarchy. Self/missing/disabled/hidden targets and temporary focus on ordinary elements are handled. Discrete keyframes and allow-discrete transitions work; escaped ID selectors are supported.",
+    "nav-down": "CSS UI 4 working draft, not a browser-wide baseline. Routes are local to a document; no child-frame hierarchy. Self/missing/disabled/hidden targets and temporary focus on ordinary elements are handled. Discrete keyframes and allow-discrete transitions work; escaped ID selectors are supported.",
+    "nav-left": "CSS UI 4 working draft, not a browser-wide baseline. Routes are local to a document; no child-frame hierarchy. Self/missing/disabled/hidden targets and temporary focus on ordinary elements are handled. Discrete keyframes and allow-discrete transitions work; escaped ID selectors are supported.",
     "-webkit-text-fill-color": "Compatibility Standard name, not an invented alias. Inherited HTML text fill, currentColor, CSS-wide resets, transitions and keyframes; SVG text uses SVG fill.",
     "-webkit-text-stroke": "Compatibility Standard shorthand with resetting width/color, inheritance, currentColor and CSS-wide keywords. Centered HTML glyph outlines; color interpolates and width animates discretely. SVG text uses SVG stroke.",
     "-webkit-text-stroke-width": "Nonnegative lengths and thin/medium/thick; computed pixels inherit unchanged. Percentages are invalid. Supports discrete animation in keyframes and allow-discrete transitions.",
@@ -392,7 +392,7 @@
   "differences": [
     {
       "name": "Cascade layers",
-      "note": "Layers and revert-layer are implemented. Escaped layer identifiers, conditional groups, imports and shadow-tree encapsulation remain unsupported; rejected groups are diagnosed and do not establish layer order.",
+      "note": "Layers and revert-layer are implemented. Layer identifiers support CSS escapes. Conditional groups, imports and shadow-tree encapsulation remain unsupported; rejected groups are diagnosed and do not establish layer order.",
       "evidence": "crates/sprig-style/src/sheet/layers.rs"
     },
     {

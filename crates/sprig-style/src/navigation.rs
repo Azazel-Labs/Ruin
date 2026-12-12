@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use crate::token::{Tok, tokenize, unescape};
+use crate::token::{Tok, is_ident, unescape};
 use crate::values::Input;
 
 /// The browsing context named by a directional focus property.
@@ -40,7 +40,7 @@ pub(crate) fn parse(i: &mut Input<'_, '_>) -> Option<Option<NavigationTarget>> {
     }
     let Tok::Hash(id) = i.peek()? else { return None };
     // A hash used as an ID selector must contain an identifier, not a numeric hash.
-    if !matches!(tokenize(id).as_slice(), [t] if matches!(t.tok, Tok::Ident(_))) {
+    if !is_ident(id) {
         return None;
     }
     i.eat(Tok::Hash(id));
@@ -54,5 +54,8 @@ pub(crate) fn parse(i: &mut Input<'_, '_>) -> Option<Option<NavigationTarget>> {
     } else {
         return None;
     };
-    Some(Some(NavigationTarget { id: id.into(), context }))
+    Some(Some(NavigationTarget {
+        id: crate::token::name_value(id).into(),
+        context,
+    }))
 }

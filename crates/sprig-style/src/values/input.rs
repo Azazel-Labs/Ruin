@@ -42,7 +42,7 @@ impl<'t, 'a> Input<'t, 'a> {
     /// Consumes the identifier `name` (ASCII case-insensitive) if it's next.
     pub fn eat_ident(&mut self, name: &str) -> bool {
         match self.peek() {
-            Some(Tok::Ident(s)) if s.eq_ignore_ascii_case(name) => {
+            Some(Tok::Ident(s)) if crate::token::name_eq(s, name) => {
                 self.pos += 1;
                 true
             }
@@ -244,9 +244,11 @@ impl<'t, 'a> Input<'t, 'a> {
     pub fn color(&mut self) -> Option<ColorValue> {
         let save = self.pos;
         let c = match self.next()? {
-            Tok::Hash(h) => hex_color(h).map(ColorValue::Color),
-            Tok::Ident(name) if name.eq_ignore_ascii_case("currentcolor") => Some(ColorValue::CurrentColor),
-            Tok::Ident(name) if name.eq_ignore_ascii_case("transparent") => Some(ColorValue::Color(Color::TRANSPARENT)),
+            Tok::Hash(h) => hex_color(&crate::token::name_value(h)).map(ColorValue::Color),
+            Tok::Ident(name) if crate::token::name_eq(name, "currentcolor") => Some(ColorValue::CurrentColor),
+            Tok::Ident(name) if crate::token::name_eq(name, "transparent") => {
+                Some(ColorValue::Color(Color::TRANSPARENT))
+            }
             Tok::Ident(name) => named_color(&lowercase(name)).map(|c| ColorValue::Color(Color::from_hex(c))),
             Tok::Function(f) => {
                 let f = lowercase(f);

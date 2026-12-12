@@ -66,6 +66,9 @@ function compatibilityRows(spec, data) {
     evidence: "crates/sprig-style/src/cascade/rollback.rs", definitions: []});
   rows.push({kind: "syntax", name: "revert-layer", status: "subset", note: "Layer rollback on supported properties, including custom properties, shorthands, variables, inline importance and keyframes.",
     evidence: "crates/sprig-style/src/props/decl.rs", definitions: []});
+  rows.push({kind: "syntax", name: "CSS escapes", status: "subset",
+    note: "Simple/hex escapes in supported selectors, names, keywords, functions, units, strings and URLs. Unicode replacement and string continuations; source spans are preserved. This does not imply all CSS Syntax recovery rules are implemented.",
+    evidence: "crates/sprig-style/src/token/escape.rs", definitions: [{href: "https://www.w3.org/TR/css-syntax-3/#escaping"}]});
   return rows.sort((a,b) => a.name.localeCompare(b.name) || a.kind.localeCompare(b.kind));
 }
 

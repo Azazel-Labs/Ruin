@@ -161,7 +161,7 @@ fn negative(l: Length) -> bool {
 
 fn repeat_one(i: &mut Input<'_, '_>) -> Option<ImageRepeat> {
     let r = match i.peek()? {
-        Tok::Ident(s) => match s.to_ascii_lowercase().as_str() {
+        Tok::Ident(s) => match crate::token::lowercase(s).as_str() {
             "stretch" => ImageRepeat::Stretch,
             "repeat" => ImageRepeat::Repeat,
             "round" => ImageRepeat::Round,
@@ -193,7 +193,7 @@ fn source(i: &mut Input<'_, '_>) -> Parsed<Option<Option<BgImage>>> {
         };
     }
     if let Some(Tok::Function(f)) = i.peek()
-        && f.to_ascii_lowercase().ends_with("gradient")
+        && crate::token::lowercase(f).ends_with("gradient")
     {
         i.next();
         let g = crate::values::gradient(f, &mut i.args().ok_or(None)?).ok_or(None)?;

@@ -21,7 +21,7 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
         // Inherited custom properties are computed on the parent. A child's --base must not
         // change a parent's --size:var(--base), including when --size is reverted here.
         for (name, value) in style.custom.iter() {
-            if value.as_bytes().windows(4).any(|s| s.eq_ignore_ascii_case(b"var(")) {
+            if contains_var(value) {
                 if let Some(value) = substitute(value, parent, 0) {
                     custom.push((name.clone(), value.into()));
                 }
@@ -54,7 +54,7 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
                         && let Some((_, inherited)) = parent.custom.iter().find(|(n, _)| n == name)
                     {
                         // A parent's variable references resolve there, before this element can override them.
-                        if !inherited.as_bytes().windows(4).any(|s| s.eq_ignore_ascii_case(b"var(")) {
+                        if !contains_var(inherited) {
                             custom.push((name.clone(), inherited.clone()));
                         } else if let Some(value) = substitute(inherited, parent, 0) {
                             custom.push((name.clone(), value.into()));
@@ -209,7 +209,7 @@ pub(crate) fn substitute(value: &str, style: &ComputedStyle, depth: u32) -> Opti
     let mut i = 0;
     while i < toks.len() {
         if let Tok::Function(f) = toks[i].tok
-            && f.eq_ignore_ascii_case("var")
+            && crate::token::name_eq(f, "var")
         {
             // Find the matching `)`.
             let mut depth_p = 0;
@@ -228,14 +228,17 @@ pub(crate) fn substitute(value: &str, style: &ComputedStyle, depth: u32) -> Opti
             let close = close?;
             let inner = &toks[i + 1..close];
             let name = inner.iter().find_map(|t| match t.tok {
-                Tok::Ident(n) if n.starts_with("--") => Some(n),
+                Tok::Ident(n) => {
+                    let name = crate::token::name_value(n);
+                    name.starts_with("--").then_some(name)
+                }
                 _ => None,
             })?;
             let fallback = inner.iter().position(|t| t.tok == Tok::Comma).map(|c| {
                 let from = inner.get(c + 1).map_or(toks[close].span.start, |t| t.span.start) as usize;
                 value[from..toks[close].span.start as usize].trim().to_string()
             });
-            let replacement = match style.custom_property(name) {
+            let replacement = match style.custom_property(&name) {
                 Some(v) => substitute(v, style, depth + 1)?,
                 None => substitute(&fallback?, style, depth + 1)?,
             };
@@ -249,4 +252,15 @@ pub(crate) fn substitute(value: &str, style: &ComputedStyle, depth: u32) -> Opti
     }
     out.push_str(&value[last..]);
     Some(out)
+}
+
+/// Ordinary custom values keep the fast byte check; escaped function names need tokenization.
+fn contains_var(value: &str) -> bool {
+    if value.contains('\\') {
+        tokenize(value)
+            .iter()
+            .any(|t| matches!(t.tok, Tok::Function(f) if crate::token::name_eq(f, "var")))
+    } else {
+        value.as_bytes().windows(4).any(|s| s.eq_ignore_ascii_case(b"var("))
+    }
 }
