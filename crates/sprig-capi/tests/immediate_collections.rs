@@ -59,8 +59,9 @@ unsafe extern "C" fn build(ui: *mut SprigUi, data: *mut c_void) {
 fn large_collections_stay_virtualized_and_roundtrip_host_state() {
     // SAFETY: the document, context, buffers and callback state remain live for all calls below.
     unsafe {
+        // The immediate context owns and clears the body; document styles belong outside it.
         let doc = sprig_document_from_html(
-            c"<body><style>.limited { height: 120px; width: 300px }</style></body>".as_ptr(),
+            c"<head><style>.limited { height: 120px; width: 300px }</style></head><body></body>".as_ptr(),
             SPRIG_NUL,
         );
         let im = sprig_im_new(doc, 0);

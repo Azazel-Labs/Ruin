@@ -279,6 +279,10 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ),
     ("rel", "Relation of a link element (`stylesheet`)"),
     (
+        "media",
+        "Media query list controlling a style element or stylesheet link",
+    ),
+    (
         "value",
         "Value of an input or option; setting it replaces what was typed, or moves a range input. A checkbox's or radio button's is only text, `on` when it's left out; an option's is its text when it's left out",
     ),
@@ -514,6 +518,7 @@ const SVG_CASE: &[&str] = &[
 /// A `<style>` element's text, parsed as a style sheet by the caller.
 #[derive(Clone, Debug)]
 pub struct StyleBlock {
+    pub node: NodeId,
     pub text: String,
     /// Byte offset of the text in the page, so the sheet's diagnostics point into the page.
     pub offset: u32,
@@ -522,10 +527,10 @@ pub struct StyleBlock {
 /// A `<link rel="stylesheet" href="...">`.
 #[derive(Clone, Debug)]
 pub struct StyleLink {
+    pub node: NodeId,
     pub href: String,
     pub span: Span,
-    /// How many `<style>` blocks come before it in the page: its sheet goes after theirs and before the rest, so
-    /// the cascade sees sheets in the page's order.
+    /// How many `<style>` blocks preceded it when parsed. Use `node` and current tree order after edits.
     pub after_blocks: usize,
 }
 
@@ -931,9 +936,6 @@ impl<'a> Parser<'a> {
             let msg = format!("`<{}>` is closed by the `<{name}>` after it", open.name);
             self.warn("implied-end-tag", open.span, msg).help = Some(format!("add `</{}>` before it", open.name));
         }
-        if name == "link" {
-            self.link(&element, span);
-        }
         let parent = self.parent();
         let context = if self.stack.is_empty() {
             self.context
@@ -943,6 +945,9 @@ impl<'a> Parser<'a> {
         element.namespace = context.element(&name);
         let node = self.tree.create(NodeKind::Element(element), span);
         self.tree.append(parent, node);
+        if name == "link" {
+            self.link(node, span);
+        }
 
         if VOID.contains(&&*name) || self_closing {
             return;
@@ -954,15 +959,18 @@ impl<'a> Parser<'a> {
         self.stack.push(Open { node, name, span });
     }
 
-    fn link(&mut self, element: &Element, span: Span) {
+    fn link(&mut self, node: NodeId, span: Span) {
         let rel = self.atoms.intern("rel");
         let href = self.atoms.intern("href");
-        if element
-            .attr(rel)
-            .is_some_and(|a| a.value.split_ascii_whitespace().any(|v| v == "stylesheet"))
-            && let Some(h) = element.attr(href)
+        let element = self.tree.element(node).expect("link element");
+        if element.attr(rel).is_some_and(|a| {
+            a.value
+                .split_ascii_whitespace()
+                .any(|v| v.eq_ignore_ascii_case("stylesheet"))
+        }) && let Some(h) = element.attr(href)
         {
             self.out_links.push(StyleLink {
+                node,
                 href: h.value.to_string(),
                 span,
                 after_blocks: self.out_styles.len(),
@@ -987,6 +995,7 @@ impl<'a> Parser<'a> {
         let end = self.text[start..].find(&close).map_or(self.bytes.len(), |i| start + i);
         if name == "style" {
             self.out_styles.push(StyleBlock {
+                node,
                 text: self.text[start..end].to_string(),
                 offset: start as u32,
             });
@@ -1278,14 +1287,25 @@ mod tests {
 
     #[test]
     fn collects_style_blocks_and_links() {
-        let src = "<head><link rel=\"stylesheet\" href=\"a.css\"><style>p { color: red }</style></head>";
-        let (m, _) = parse_str(src);
+        let src = "<head><link rel=\"StyleSheet\" href=\"a.css\" media=\"screen\"><style media=\"print\">p { color: red }</style></head>";
+        let (m, atoms) = parse_str(src);
         assert_eq!(m.style_links.len(), 1);
         assert_eq!(m.style_links[0].href, "a.css");
         assert_eq!(m.style_links[0].after_blocks, 0);
+        let media = atoms.get("media").unwrap();
+        assert_eq!(
+            m.tree
+                .element(m.style_links[0].node)
+                .unwrap()
+                .attr(media)
+                .unwrap()
+                .value,
+            "screen"
+        );
         assert_eq!(m.style_blocks.len(), 1);
         let b = &m.style_blocks[0];
         assert_eq!(b.text, "p { color: red }");
+        assert_eq!(m.tree.element(b.node).unwrap().attr(media).unwrap().value, "print");
         assert_eq!(&src[b.offset as usize..][..1], "p");
         assert!(m.diagnostics.is_empty());
     }

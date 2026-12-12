@@ -507,18 +507,31 @@ change the queried height: queries use the supplied viewport, never resulting co
 values use Sprig's initial 16px font and normal line height, independent of author/root styles. Other length
 units and math use the existing length resolver, with its documented font-metric and viewport-unit limits.
 
-The retained rule index stores effective results of nested groups. An unchanged viewport needs no query
-work; resizing evaluates queries once and rebuilds selector dependencies, layer order and keyframe-name
+The retained rule index stores effective results of whole sheets and nested groups. An unchanged viewport
+needs no query work; resizing evaluates queries once and rebuilds selector dependencies, layer order and keyframe-name
 winners only when a group's effective result changes. Active groups restyle document elements, update
 generated content and animation tracks, and start normal transitions. A fresh frame at another size uses
 an independent index. Lower-level users supply the viewport to `RuleIndex::new` and call `update_media`
 before cascading after a resize; a true return requires restyling and animation refresh. `Document` handles
 this automatically, including C hosts using document update/frame APIs.
 
+`<style media>` and stylesheet `<link media>` use the same query list, combined with any nested `@media`.
+Missing or empty attributes match all media. Linked resources load even when inactive so resizing needs no
+resource reads. Each occurrence keeps its owner and tree order, including repeated links to the same source;
+`set_stylesheet` reloads every occurrence under that name while preserving their individual conditions.
+Moving or removing an owner reorders or removes its sheet; ordinary element moves do not rebuild sheet order.
+Changing/removing `media` through `Document::set_attr` or `sprig_document_set_attr` takes effect at the next
+update and starts transitions normally. Lower-level condition edits call `RuleIndex::invalidate_media` before
+`update_media`. Invalid queries are diagnosed; runtime values use their own diagnostic source.
+This follows the [HTML stylesheet media model](https://html.spec.whatwg.org/multipage/semantics.html#attr-style-media).
+
 This is a responsive screen subset: host preference/input/resolution features, print rendering, container
-queries, `<style media>`/`<link media>` filtering and browser CSSOM/matchMedia are not implemented here.
-They are not inferred from unrelated engine state. Nested `@supports`, layers and keyframes work inside
-media groups, and media groups can occur inside supported layers and feature-query groups.
+queries and browser CSSOM/matchMedia are not implemented here. They are not inferred from unrelated engine state.
+Dynamically inserting/cloning style/link nodes, editing style text, or changing a link's href/rel does not load or
+reparse a sheet; hosts currently use the stylesheet setters for those updates.
+
+Nested `@supports`, layers and keyframes work inside media groups, and media groups can occur inside
+supported layers and feature-query groups.
 
 **CSS escapes.** Names, keywords, function names and dimension units accept simple escapes and one-to-six
 hexadecimal digits with an optional whitespace terminator, following [CSS Syntax](https://www.w3.org/TR/css-syntax-3/#escaping).

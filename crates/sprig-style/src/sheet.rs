@@ -59,6 +59,8 @@ pub struct LayerDeclaration {
 
 #[derive(Clone, Debug)]
 pub struct StyleSheet {
+    /// A stylesheet-level media condition, such as an HTML style/link `media` attribute.
+    pub condition: Option<crate::media::QueryList>,
     pub origin: Origin,
     pub source: SourceId,
     pub rules: Vec<Rule>,
@@ -124,13 +126,7 @@ pub fn parse_sheet(
                         i = end;
                         continue;
                     }
-                    let query = crate::media::QueryList::parse(&toks[i + 1..open]);
-                    if query.invalid != 0 {
-                        diags.push(Diagnostic::error("invalid-media",source,at(span),"invalid media queries are replaced with `not all`; other comma-separated queries still apply"));
-                    }
-                    if query.unknown {
-                        diags.push(Diagnostic::warning("unsupported-media-feature",source,at(span),"a media feature is unsupported or has an invalid value; it remains unknown even under `not`").with_help("supported features: width, height, aspect-ratio and orientation, including range comparisons"));
-                    }
+                    let query = crate::media::QueryList::parse_reported(&toks[i + 1..open], source, at(span), diags);
                     let close = matching_brace(&toks[..limit], open);
                     if close == limit {
                         diags.push(Diagnostic::error(
@@ -344,6 +340,7 @@ pub fn parse_sheet(
         }
     }
     StyleSheet {
+        condition: None,
         origin,
         source,
         rules,

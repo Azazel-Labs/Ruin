@@ -30,11 +30,13 @@ impl Document {
         let mut sheets = vec![ua];
         let mut sheet_info = vec![SheetInfo {
             name: "<user-agent>".into(),
+            owner: None,
             diagnostics: Vec::new(),
+            media_diagnostics: Vec::new(),
         }];
         for (i, block) in markup.style_blocks.iter().enumerate() {
             let mut diagnostics = Vec::new();
-            let sheet = parse_sheet(
+            let mut sheet = parse_sheet(
                 &block.text,
                 page,
                 block.offset,
@@ -42,10 +44,14 @@ impl Document {
                 &mut atoms,
                 &mut diagnostics,
             );
+            let (condition, media_diagnostics) = stylesheet::condition(&markup.tree, &atoms, block.node, page);
+            sheet.condition = condition;
             sheets.push(sheet);
             sheet_info.push(SheetInfo {
                 name: format!("{name}#style{i}"),
+                owner: Some(block.node),
                 diagnostics,
+                media_diagnostics,
             });
         }
         // Searched for only when the page has their tags.
@@ -385,12 +391,13 @@ impl Document {
     /// host that keeps its files somewhere other than a directory.
     pub fn load_links_with(&mut self, mut read: impl FnMut(&str) -> Result<(String, String), String>) {
         // In the page's order among its `<style>` blocks (after the user agent's sheet), not after them all.
-        let mut loaded = 0;
         for link in std::mem::take(&mut self.pending_links) {
+            if self.tree.get(link.node).is_none() {
+                continue;
+            }
             match read(&link.href) {
                 Ok((name, css)) => {
-                    self.put_stylesheet(&name, &css, Some(1 + link.after_blocks + loaded), Origin::Author);
-                    loaded += 1;
+                    self.put_stylesheet(&name, &css, Some(link.node), Origin::Author);
                 }
                 Err(e) => self.parse_diagnostics.push(Diagnostic::error(
                     "missing-stylesheet",
@@ -402,8 +409,8 @@ impl Document {
         }
     }
 
-    /// Adds an author style sheet, or replaces the one already added under `name`: the way to live-update
-    /// styles.
+    /// Adds an author style sheet, or replaces every occurrence already loaded under `name`.
+    /// Linked occurrences retain their individual media conditions and document order.
     pub fn set_stylesheet(&mut self, name: &str, css: &str) {
         self.set_stylesheet_with_origin(name, css, Origin::Author);
     }
@@ -413,29 +420,6 @@ impl Document {
     /// Replacing a sheet may change its origin. Linked and markup sheets remain author-origin.
     pub fn set_stylesheet_with_origin(&mut self, name: &str, css: &str, origin: Origin) {
         self.put_stylesheet(name, css, None, origin);
-    }
-
-    /// As [`Document::set_stylesheet`], a new sheet going at `at` among the sheets (the end without one).
-    fn put_stylesheet(&mut self, name: &str, css: &str, at: Option<usize>, origin: Origin) {
-        let source = self.sources.add(name, css);
-        let mut diagnostics = Vec::new();
-        let sheet = parse_sheet(css, source, 0, origin, &mut self.atoms, &mut diagnostics);
-        let info = SheetInfo {
-            name: name.into(),
-            diagnostics,
-        };
-        match self.sheet_info.iter().position(|s| s.name == name) {
-            Some(i) => {
-                self.sheets[i] = sheet;
-                self.sheet_info[i] = info;
-            }
-            None => {
-                let at = at.unwrap_or(self.sheets.len()).min(self.sheets.len());
-                self.sheets.insert(at, sheet);
-                self.sheet_info.insert(at, info);
-            }
-        }
-        self.index = None;
     }
 
     /// Whether a style sheet was added under `name`, through a stylesheet setter or a `link`.
@@ -507,6 +491,7 @@ impl Document {
         let mut all = self.parse_diagnostics.clone();
         for s in &self.sheet_info {
             all.extend(s.diagnostics.iter().cloned());
+            all.extend(s.media_diagnostics.iter().cloned());
         }
         all
     }

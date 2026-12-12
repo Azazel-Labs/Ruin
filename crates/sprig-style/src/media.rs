@@ -61,6 +61,37 @@ pub struct QueryList {
 }
 
 impl QueryList {
+    /// Parse a query list and report malformed queries or unsupported features at the containing source span.
+    pub fn parse_reported(
+        toks: &[Token<'_>],
+        source: sprig_dom::SourceId,
+        span: sprig_dom::Span,
+        diagnostics: &mut Vec<sprig_dom::Diagnostic>,
+    ) -> Self {
+        let query = Self::parse(toks);
+        if query.invalid != 0 {
+            diagnostics.push(sprig_dom::Diagnostic::error(
+                "invalid-media",
+                source,
+                span,
+                "invalid media queries are replaced with `not all`; other comma-separated queries still apply",
+            ));
+        }
+        if query.unknown {
+            diagnostics.push(
+                sprig_dom::Diagnostic::warning(
+                    "unsupported-media-feature",
+                    source,
+                    span,
+                    "a media feature is unsupported or has an invalid value; it remains unknown even under `not`",
+                )
+                .with_help(
+                    "supported features: width, height, aspect-ratio and orientation, including range comparisons",
+                ),
+            );
+        }
+        query
+    }
     pub fn parse(toks: &[Token<'_>]) -> Self {
         let mut result = Self::default();
         if trim(toks).is_empty() {
@@ -264,6 +295,7 @@ pub struct Group {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Matches {
     pub sheets: Vec<Vec<bool>>,
+    conditions: Vec<bool>,
     scratch: Vec<Truth>,
     viewport: Option<(f32, f32)>,
 }
@@ -272,6 +304,7 @@ impl Matches {
     pub fn new(sheets: &[crate::StyleSheet], viewport: (f32, f32)) -> Self {
         let mut result = Self {
             sheets: sheets.iter().map(|s| vec![false; s.media.len()]).collect(),
+            conditions: vec![false; sheets.len()],
             scratch: Vec::new(),
             viewport: None,
         };
@@ -284,9 +317,16 @@ impl Matches {
         }
         self.viewport = Some(viewport);
         let mut changed = false;
-        for (sheet, active) in sheets.iter().zip(&mut self.sheets) {
+        for ((sheet, active), condition) in sheets.iter().zip(&mut self.sheets).zip(&mut self.conditions) {
+            let applies = sheet
+                .condition
+                .as_ref()
+                .is_none_or(|q| q.evaluate(viewport, &mut self.scratch));
+            changed |= *condition != applies;
+            *condition = applies;
             for (i, group) in sheet.media.iter().enumerate() {
-                let value = group.parent.is_none_or(|p| active[p as usize])
+                let value = applies
+                    && group.parent.is_none_or(|p| active[p as usize])
                     && group.query.evaluate(viewport, &mut self.scratch);
                 changed |= active[i] != value;
                 active[i] = value;
@@ -295,6 +335,9 @@ impl Matches {
         changed
     }
     pub fn active(&self, sheet: usize, group: Option<u32>) -> bool {
-        group.is_none_or(|g| self.sheets[sheet][g as usize])
+        self.conditions[sheet] && group.is_none_or(|g| self.sheets[sheet][g as usize])
+    }
+    pub fn invalidate(&mut self) {
+        self.viewport = None;
     }
 }

@@ -86,6 +86,7 @@ mod navigation;
 mod open;
 mod scaled;
 mod select;
+mod stylesheet;
 mod svg;
 mod transition;
 mod tree;
@@ -110,7 +111,9 @@ use sprig_style::{CascadeInput, Feature, Origin, RestyleRoot, RuleIndex, StyleSh
 /// A style sheet's name and the diagnostics parsing it produced.
 struct SheetInfo {
     name: String,
+    owner: Option<NodeId>,
     diagnostics: Vec<Diagnostic>,
+    media_diagnostics: Vec<Diagnostic>,
 }
 
 /// A page: markup, style sheets and fonts.
@@ -122,7 +125,7 @@ pub struct Document {
     tree: Tree,
     page: SourceId,
     parse_diagnostics: Vec<Diagnostic>,
-    /// The user-agent sheet first, then the page's own `<style>` blocks, then linked and added sheets.
+    /// The user-agent sheet first, then markup-owned sheets in tree order, then host-added sheets.
     sheets: Vec<StyleSheet>,
     /// Parallel to `sheets`.
     sheet_info: Vec<SheetInfo>,

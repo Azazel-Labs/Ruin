@@ -112,6 +112,9 @@ impl Document {
             _ => {}
         }
         set_attr_value(self.tree.element_mut(node).expect("an element"), name_atom, value);
+        if name == "media" {
+            self.stylesheet_media_changed(node);
+        }
         self.restyle_from(node, &features);
         self.features = features;
         // These say whether it can have the focus.

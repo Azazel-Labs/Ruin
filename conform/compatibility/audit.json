@@ -359,7 +359,7 @@
         "@media"
       ],
       "status": "subset",
-      "note": "Screen/all types; viewport width, height, aspect-ratio and orientation, min/max and ranges, comma lists and nested boolean conditions. Re-evaluates on resize, including layer order and animations. Host preference/input/resolution features and style/link media attributes remain missing.",
+      "note": "Screen/all types; viewport width, height, aspect-ratio and orientation, min/max and ranges, comma lists and nested boolean conditions. Re-evaluates on resize, including layer order and animations. Style/link media attributes share these queries and update when changed. Host preference/input/resolution features remain missing.",
       "evidence": "crates/sprig-style/src/media.rs"
     },
     {
@@ -415,6 +415,24 @@
       "definitions": [
         {
           "href": "https://www.w3.org/TR/mediaqueries-4/#orientation"
+        }
+      ]
+    },
+    {
+      "kind": "attribute",
+      "names": [
+        "style media",
+        "link media"
+      ],
+      "status": "subset",
+      "note": "Stylesheet media query lists, including nested @media, resizing and runtime attribute changes. Missing/empty matches all. Duplicate links retain their own conditions and document order; moving/removing owners updates the cascade. Dynamic insertion, style text and link href/rel edits do not load/reparse sheets.",
+      "evidence": "crates/sprig-document/src/stylesheet.rs",
+      "definitions": [
+        {
+          "href": "https://html.spec.whatwg.org/multipage/semantics.html#attr-style-media"
+        },
+        {
+          "href": "https://html.spec.whatwg.org/multipage/semantics.html#attr-link-media"
         }
       ]
     }

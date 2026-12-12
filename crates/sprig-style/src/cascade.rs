@@ -76,7 +76,8 @@ impl RuleIndex {
         Self::with_media(sheets, crate::media::Matches::new(sheets, viewport))
     }
 
-    /// Rebuild only when a media group's active state changes. Sheets must be unchanged.
+    /// Rebuild only when a sheet or media group's active state changes. Sheet contents/order must be unchanged;
+    /// after editing only sheet conditions, call `invalidate_media` first.
     /// True requires restyling the document and refreshing named animation tracks.
     pub fn update_media(&mut self, sheets: &[StyleSheet], viewport: (f32, f32)) -> bool {
         if !self.media.update(sheets, viewport) {
@@ -84,6 +85,12 @@ impl RuleIndex {
         }
         *self = Self::with_media(sheets, std::mem::take(&mut self.media));
         true
+    }
+
+    /// Reevaluate media after replacing a sheet-level condition without changing sheet contents or order.
+    /// The next `update_media` compares against the retained active state, even at the same viewport.
+    pub fn invalidate_media(&mut self) {
+        self.media.invalidate();
     }
 
     fn with_media(sheets: &[StyleSheet], media: crate::media::Matches) -> RuleIndex {

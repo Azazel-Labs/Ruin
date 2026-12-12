@@ -335,6 +335,10 @@ impl Document {
         if before == Some(node) {
             return Ok(());
         }
+        let stylesheet_moved = self
+            .sheet_info
+            .iter()
+            .any(|s| s.owner.is_some_and(|owner| self.tree.is_inside(owner, node)));
         // The states it holds for users are taken off the old ancestors and put on the new ones.
         self.chain_above(node, false);
         if let Some(old) = self.tree.node(node).parent() {
@@ -348,6 +352,9 @@ impl Document {
         }
         self.chain_above(node, true);
         self.added(parent, node, true);
+        if stylesheet_moved {
+            self.reorder_stylesheets();
+        }
         Ok(())
     }
 
@@ -396,6 +403,7 @@ impl Document {
             }
         }
         self.tree.remove(node);
+        self.prune_stylesheets();
         self.media_changed(svgs, lotties);
         let tree = &self.tree;
         let live = |n: &NodeId| tree.get(*n).is_some();

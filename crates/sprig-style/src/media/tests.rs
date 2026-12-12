@@ -117,3 +117,31 @@ fn rule_index_refreshes_only_when_effective_group_results_change() {
     assert!(!index.update_media(&sheets, (650.0, 700.0)));
     assert!(index.update_media(&sheets, (650.0, 400.0)));
 }
+
+#[test]
+fn sheet_condition_changes_compare_effective_states_at_the_same_viewport() {
+    let mut sheets = [crate::parse_sheet(
+        "@media (height > 100px) {div {width:40px}}",
+        sprig_dom::SourceId(0),
+        0,
+        crate::Origin::Author,
+        &mut sprig_dom::Atoms::default(),
+        &mut Vec::new(),
+    )];
+    sheets[0].condition = Some(QueryList::parse(&tokenize("print")));
+    let viewport = (800.0, 600.0);
+    let mut index = crate::RuleIndex::new(&sheets, viewport);
+    sheets[0].condition = Some(QueryList::parse(&tokenize("screen")));
+    index.invalidate_media();
+    assert!(index.update_media(&sheets, viewport));
+    sheets[0].condition = None;
+    index.invalidate_media();
+    assert!(
+        !index.update_media(&sheets, viewport),
+        "equivalent conditions preserve the index"
+    );
+    sheets[0].condition = Some(QueryList::parse(&tokenize("(width < 600px)")));
+    index.invalidate_media();
+    assert!(index.update_media(&sheets, viewport));
+    assert!(!index.update_media(&sheets, (700.0, 400.0)));
+}
