@@ -13,13 +13,13 @@ namespace SprigLumina
     struct PaintArgs
     {
         std::uint64_t Instances = 0, Colors = 0, Colds = 0, Clips = 0;
-        std::uint64_t Stops = 0, Xforms = 0, Globals = 0, ImageSources = 0;
+        std::uint64_t Stops = 0, Xforms = 0, Globals = 0, Selectors = 0;
         std::uint32_t Atlas = 0, Images = 0, Layer = 0, MaskLayer = 0;
 
         auto Key() const
         {
             // Name every field; neither padding nor a hash collision defines identity.
-            return std::array<std::uint64_t, 10>{Instances, Colors, Colds, Clips, Stops, Xforms, Globals, ImageSources,
+            return std::array<std::uint64_t, 10>{Instances, Colors, Colds, Clips, Stops, Xforms, Globals, Selectors,
                 std::uint64_t(Atlas) | (std::uint64_t(Images) << 32),
                 std::uint64_t(Layer) | (std::uint64_t(MaskLayer) << 32)};
         }

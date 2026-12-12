@@ -1302,7 +1302,7 @@ fn shade(v: Varyings) -> vec4<f32> {
             // share with others.
             let texel = vec2<i32>(p - v.rect.xy + v.radii.xy);
             cov = param;
-            src = sprig_layer(texel);
+            src = sprig_layer(texel, v.tail.z);
             if (v.tail.w & LAYER_TINT) != 0u {
                 src = premul(color) * src.a;
             } else if (v.tail.w & LAYER_MATRIX) != 0u {
@@ -1324,7 +1324,7 @@ fn shade(v: Varyings) -> vec4<f32> {
                 total += w;
                 let q = p + step * x - v.aux0.xy;
                 if q.x >= 0.0 && q.y >= 0.0 && q.x < v.aux0.z && q.y < v.aux0.w {
-                    sum += w * sprig_layer(vec2<i32>(q + v.radii.xy));
+                    sum += w * sprig_layer(vec2<i32>(q + v.radii.xy), v.tail.z);
                 }
             }
             src = sum / total;
@@ -1350,7 +1350,7 @@ fn shade(v: Varyings) -> vec4<f32> {
                 m = 1.0 - m;
             }
             cov = param * m;
-            src = sprig_layer(vec2<i32>(p - v.rect.xy + v.radii.xy));
+            src = sprig_layer(vec2<i32>(p - v.rect.xy + v.radii.xy), v.tail.z);
         }
         case IMAGE: {
             // Times its tint, sRGB with straight alpha in aux1.w's bytes, red lowest (cpu.rs `tint_factors`).
@@ -1372,7 +1372,7 @@ fn shade(v: Varyings) -> vec4<f32> {
             // A canvas the host drew into a texture whose top-left corner is page pixel aux0.xy.
             let texel = vec2<i32>(p - v.aux0.xy);
             cov = coverage(v.rect, v.radii, p);
-            src = sprig_layer(texel);
+            src = sprig_layer(texel, v.tail.z);
             if !host_masked(v.radii, v.alpha, v.head.z) { return src; }
         }
         default: {}

@@ -36,7 +36,7 @@ Cold sprig_cold(uint i) { return sprig_colds[i]; }
 float sprig_atlas(int2 p) { return sprig_atlas_texture.Load(int3(p, 0)).r; }
 // The portable backend binds one texture per draw; its per-instance selector is unused.
 float4 sprig_image(int2 p, uint source) { return sprig_image_texture.Load(int3(p, 0)); }
-float4 sprig_layer(int2 p) { return sprig_layer_texture.Load(int3(p, 0)); }
+float4 sprig_layer(int2 p, uint source) { return sprig_layer_texture.Load(int3(p, 0)); }
 float4 sprig_mask_layer(int2 p) { return sprig_mask_texture.Load(int3(p, 0)); }
 
 Varyings vs(uint vi : SV_VertexID, Instance inst)

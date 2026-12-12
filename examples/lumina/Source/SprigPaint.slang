@@ -31,7 +31,7 @@ struct FSprigArgs
     uint64_t Stops;       // SPRIG_BUFFER_STOPS: Stop, 8 bytes each
     uint64_t Xforms;      // SPRIG_BUFFER_XFORMS: Xform, 64 bytes each
     uint64_t Globals;     // this pass's Globals: SPRIG_BUFFER_GLOBALS plus the pass's globals_offset
-    uint64_t ImageSources; // optional uint heap slot per global instance index; zero uses Images
+    uint64_t Selectors;   // optional primary texture heap slot per global instance index
     uint     Atlas;       // heap slots: the R8 mask atlas, the RGBA8 image atlas,
     uint     Images;
     uint     Layer;       // and the composite's layer and mask textures (a 1 by 1 texture when unused)
@@ -55,13 +55,20 @@ Cold sprig_cold(uint i) { return ((Cold*)Args().Colds)[i]; }
 float sprig_atlas(int2 p) { return TextureHeap[Args().Atlas].Load(int3(p, 0)).r; }
 float4 sprig_image(int2 p, uint source)
 {
-#ifdef SPRIG_BINDLESS_IMAGES
+#ifdef SPRIG_BINDLESS_TEXTURES
     return TextureHeap[NonUniformResourceIndex(source)].Load(int3(p, 0));
 #else
     return TextureHeap[Args().Images].Load(int3(p, 0));
 #endif
 }
-float4 sprig_layer(int2 p) { return TextureHeap[Args().Layer].Load(int3(p, 0)); }
+float4 sprig_layer(int2 p, uint source)
+{
+#ifdef SPRIG_BINDLESS_TEXTURES
+    return TextureHeap[NonUniformResourceIndex(source)].Load(int3(p, 0));
+#else
+    return TextureHeap[Args().Layer].Load(int3(p, 0));
+#endif
+}
 float4 sprig_mask_layer(int2 p) { return TextureHeap[Args().MaskLayer].Load(int3(p, 0)); }
 
 [shader("vertex")]
@@ -73,12 +80,15 @@ Varyings vs(uint vi : SV_VulkanVertexID, uint ii : SV_VulkanInstanceID)
     inst.head = Record.Head;
     inst.color = ((uint*)Args().Colors)[ii];
     Varyings v = sprig_vertex(vi, inst);
-#ifdef SPRIG_BINDLESS_IMAGES
+#ifdef SPRIG_BINDLESS_TEXTURES
     // tail.z is reserved by the portable math. Flat interpolation carries the
-    // selected texture to each fragment, including mixed-image instanced draws.
-    v.tail.z = Args().Images; // distance-field glyphs also sample the image atlas
-    if ((inst.head.x & 0xffffu) == IMAGE && Args().ImageSources != 0)
-        v.tail.z = ((uint*)Args().ImageSources)[ii];
+    // selected primary texture to each fragment. Masks keep their per-draw bindings,
+    // and distance-field glyphs always sample the image atlas.
+    uint kind = inst.head.x & 0xffffu;
+    bool layer = kind == LAYER || kind == BLUR || kind == HOST;
+    v.tail.z = (layer || kind == MASKED) ? Args().Layer : Args().Images;
+    if ((kind == IMAGE || layer) && Args().Selectors != 0)
+        v.tail.z = ((uint*)Args().Selectors)[ii];
 #endif
     // Sprig's clip space has +y up; Vulkan's has +y down.
     v.position.y = -v.position.y;

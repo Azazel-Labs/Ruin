@@ -45,7 +45,7 @@ fn sprig_image(p: vec2<i32>, source: u32) -> vec4<f32> {
 }
 
 // The texture of the layer or host canvas being drawn.
-fn sprig_layer(p: vec2<i32>) -> vec4<f32> {
+fn sprig_layer(p: vec2<i32>, source: u32) -> vec4<f32> {
     return textureLoad(layer, p, 0);
 }
 

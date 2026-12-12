@@ -333,9 +333,9 @@ namespace
         uint32 RootEffects = 0;
         uint32 LayerEffects = 0;
         uint32 TextureDraws = 0;
-        bool BatchImages = false; // enabled only with the matching shader/device feature
-        uint64 ImageSourceBytes = 0;
-        bool ReuseImageSources = true; // false only for the independent self-test rendering
+        bool BatchTextures = false; // enabled only with the matching shader/device feature
+        uint64 SelectorBytes = 0;
+        bool ReuseSelectors = true; // false only for the independent self-test rendering
         bool ReuseRoots = true; // false only for the independent self-test rendering
         SprigLumina::RootStats RootStats() const
         {
@@ -552,41 +552,51 @@ namespace
             EffectRoots.Begin(ReuseRoots);
             RootEffects = LayerEffects = 0;
             TextureDraws = 0;
-            ImageSourceBytes = 0;
+            SelectorBytes = 0;
             if (!sprig_core_is_prepared(Core))
             {
                 return;
             }
             const uint32 PassCount = sprig_core_pass_count(Core);
-            GPUPtr ImageSources = 0;
+            GPUPtr Selectors = 0;
             size_t SourceCount = 0;
-            const auto* Sources = sprig_core_image_sources(Core, &SourceCount);
-            if (BatchImages && SourceCount)
+            const auto* Sources = BatchTextures ? sprig_core_texture_sources(Core, &SourceCount) : nullptr;
+            if (BatchTextures && SourceCount)
             {
-                ImageSlots.assign(sprig_core_instance_count(Core), Images.Slot);
+                TextureSlots.assign(sprig_core_instance_count(Core), Images.Slot);
                 for (size_t I = 0; I < SourceCount; ++I)
                 {
-                    const auto Source = TextureSources.find(Sources[I].texture);
-                    Check(Source != TextureSources.end(), "resolve engine texture key");
-                    Check(Sources[I].instance < ImageSlots.size(), "validate image selector index");
-                    ImageSlots[Sources[I].instance] = Source->second;
+                    Check(Sources[I].instance < TextureSlots.size(), "validate texture selector index");
+                    if (Sources[I].pass == SPRIG_NO_PASS)
+                    {
+                        const auto Source = TextureSources.find(Sources[I].texture);
+                        Check(Source != TextureSources.end(), "resolve engine texture key");
+                        TextureSlots[Sources[I].instance] = Source->second;
+                        ++TextureDraws;
+                    }
+                    else
+                    {
+                        SprigPass Source;
+                        CheckStatus(sprig_core_pass(Core, Sources[I].pass, &Source), "resolve layer selector");
+                        Check(Source.composited && Source.target && Source.target <= Targets.size(), "layer selector target");
+                        TextureSlots[Sources[I].instance] = Targets[Source.target - 1].Slot;
+                    }
                 }
-                ImageSources = ImageSelectors.Get(ImageSlots, ReuseImageSources, [&](const auto& Slots) {
+                Selectors = ImageSelectors.Get(TextureSlots, ReuseSelectors, [&](const auto& Slots) {
                     const uint64 Bytes = uint64(Slots.size()) * sizeof(uint32);
                     auto Allocation = RHI::Malloc(Bytes, 16, RHI::EMemoryType::CPUWrite);
-                    Check(Allocation.Cpu && Allocation.Gpu, "allocate persistent image selectors");
+                    Check(Allocation.Cpu && Allocation.Gpu, "allocate persistent texture selectors");
                     std::memcpy(Allocation.Cpu, Slots.data(), size_t(Bytes));
-                    ImageSourceBytes = Bytes;
+                    SelectorBytes = Bytes;
                     return Allocation;
                 }, [](const auto& Buffer) { RHI::Retire(Buffer); });
-                Check(ImageSources != 0, "upload image selectors");
-                TextureDraws = uint32(SourceCount); // image instances, potentially sharing draws
+                Check(Selectors != 0, "upload texture selectors");
             }
-            else if (!SourceCount)
+            else if (BatchTextures)
             {
                 ImageSelectors.Clear([](const auto& Buffer) { RHI::Retire(Buffer); });
             }
-            const auto PassItems = BatchImages ? sprig_core_pass_items_batched : sprig_core_pass_items;
+            const auto PassItems = BatchTextures ? sprig_core_pass_items_bindless : sprig_core_pass_items;
 
             for (size_t T = Targets.size() + 1; T-- > 0;)
             {
@@ -634,7 +644,7 @@ namespace
                     A.Stops = Buffers[SPRIG_BUFFER_STOPS].Gpu;
                     A.Xforms = Buffers[SPRIG_BUFFER_XFORMS].Gpu;
                     A.Globals = Globals;
-                    A.ImageSources = ImageSources;
+                    A.Selectors = Selectors;
                     A.Atlas = Atlas.Slot;
                     A.Images = Image == UINT32_MAX ? Images.Slot : Image;
                     A.Layer = Layer;
@@ -865,7 +875,7 @@ namespace
         SprigLumina::DrawRoots<FSprigArgs> PaintRoots;
         SprigLumina::DrawRoots<FSprigFxArgs> EffectRoots;
         SprigLumina::ImageSelectors<RHI::FGPUAllocation> ImageSelectors;
-        std::vector<uint32> ImageSlots;
+        std::vector<uint32> TextureSlots;
 
         RHI::FGPUAllocation   Buffers[SPRIG_BUFFER_COUNT] = {};
         FTexture              Atlas;
@@ -1129,8 +1139,8 @@ namespace
         // Sprig's paint math, then Lumina's bindings for it.
         const SprigStr PaintMath = sprig_shader_hlsl();
         const std::string PaintBindings = ReadText(ExeDirectory() + "/SprigPaint.slang");
-        Sprig.BatchImages = !bUniformImages && RHI::GetDeviceCaps().bNonUniformSampledImages;
-        const std::string PaintSource = (Sprig.BatchImages ? std::string("#define SPRIG_BINDLESS_IMAGES 1\n") : std::string()) + std::string(PaintMath.ptr, PaintMath.len) + "\n" + PaintBindings;
+        Sprig.BatchTextures = !bUniformImages && RHI::GetDeviceCaps().bNonUniformSampledImages;
+        const std::string PaintSource = (Sprig.BatchTextures ? std::string("#define SPRIG_BINDLESS_TEXTURES 1\n") : std::string()) + std::string(PaintMath.ptr, PaintMath.len) + "\n" + PaintBindings;
         if (PaintBindings.empty())
         {
             std::fprintf(stderr, "FAILED: SprigPaint.slang isn't beside the executable\n");
@@ -1285,6 +1295,18 @@ namespace
             uint64 UncachedSelectorBytes = 0, RepeatedSelectorBytes = 0;
             if (bTestFrame)
             {
+                size_t ImageBatches = 0, TextureBatches = 0;
+                for (uint32 P = 0; P < sprig_core_pass_count(Core); ++P)
+                {
+                    size_t Count = 0;
+                    sprig_core_pass_items_batched(Core, P, &Count);
+                    ImageBatches += Count;
+                    sprig_core_pass_items_bindless(Core, P, &Count);
+                    TextureBatches += Count;
+                }
+                std::printf("Composite batching: %llu vs %llu image-only pass items\n",
+                    (unsigned long long)TextureBatches, (unsigned long long)ImageBatches);
+                Check(TextureBatches < ImageBatches, "composites reduce draws beyond image batching");
                 // Sprig alone, as the contract draws it, for the comparison; then the whole frame, for a look.
                 Compare.Free();
                 Uncached.Free();
@@ -1308,7 +1330,7 @@ namespace
                            nullptr, nullptr);
                 Compare.Copy(CL);
                 CachedRoots = Sprig.RootStats();
-                SelectorBytes = Sprig.ImageSourceBytes;
+                SelectorBytes = Sprig.SelectorBytes;
 
                 // Change only host slot resolution while earlier draws are still
                 // recording. An in-place rewrite would corrupt Compare's table.
@@ -1319,12 +1341,12 @@ namespace
                     BeginPass(CL, Readback.Texture.Texture, Extent.x, Extent.y, RHI::ELoadOp::Clear, Black);
                     RHI::CmdEndRenderPass(CL);
                     RHI::Barriers::RasterToRaster(CL);
-                    const bool WasBatching = Sprig.BatchImages;
-                    if (Variant) Sprig.BatchImages = false;
+                    const bool WasBatching = Sprig.BatchTextures;
+                    if (Variant) Sprig.BatchTextures = false;
                     Sprig.Draw(CL, Core, Doc, Readback.Texture.Texture, EFormat::RGBA8_UNORM,
                                Extent.x, Extent.y, true, nullptr, nullptr);
-                    if (!Variant && Sprig.BatchImages) Check(Sprig.ImageSourceBytes > 0, "replace rebound selectors");
-                    Sprig.BatchImages = WasBatching;
+                    if (!Variant && Sprig.BatchTextures) Check(Sprig.SelectorBytes > 0, "replace rebound selectors");
+                    Sprig.BatchTextures = WasBatching;
                     Readback.Copy(CL);
                 }
                 std::swap(Sprig.TextureSources[PreviewKey], Sprig.TextureSources[AlternateKey]);
@@ -1336,23 +1358,23 @@ namespace
                 RHI::CmdEndRenderPass(CL);
                 RHI::Barriers::RasterToRaster(CL);
                 Sprig.ReuseRoots = false;
-                Sprig.ReuseImageSources = false;
+                Sprig.ReuseSelectors = false;
                 Sprig.Draw(CL, Core, Doc, Uncached.Texture.Texture, EFormat::RGBA8_UNORM, Extent.x, Extent.y, true,
                            nullptr, nullptr);
                 Sprig.ReuseRoots = true;
-                Sprig.ReuseImageSources = true;
+                Sprig.ReuseSelectors = true;
                 UncachedRoots = Sprig.RootStats();
-                UncachedSelectorBytes = Sprig.ImageSourceBytes;
+                UncachedSelectorBytes = Sprig.SelectorBytes;
                 Uncached.Copy(CL);
 
                 BeginPass(CL, Unbatched.Texture.Texture, Extent.x, Extent.y, RHI::ELoadOp::Clear, Black);
                 RHI::CmdEndRenderPass(CL);
                 RHI::Barriers::RasterToRaster(CL);
-                const bool WasBatching = Sprig.BatchImages;
-                Sprig.BatchImages = false;
+                const bool WasBatching = Sprig.BatchTextures;
+                Sprig.BatchTextures = false;
                 Sprig.Draw(CL, Core, Doc, Unbatched.Texture.Texture, EFormat::RGBA8_UNORM, Extent.x, Extent.y, true,
                            nullptr, nullptr);
-                Sprig.BatchImages = WasBatching;
+                Sprig.BatchTextures = WasBatching;
                 UnbatchedRoots = Sprig.RootStats();
                 Unbatched.Copy(CL);
 #if SPRIG_DEVELOPMENT_INSPECTOR
@@ -1372,7 +1394,7 @@ namespace
                 RHI::Barriers::RasterToRaster(CL);
                 Sprig.Draw(CL, Core, Doc, Shot.Texture.Texture, EFormat::RGBA8_UNORM, Extent.x, Extent.y, true,
                            DrawCanvas, &Host);
-                RepeatedSelectorBytes = Sprig.ImageSourceBytes;
+                RepeatedSelectorBytes = Sprig.SelectorBytes;
                 Shot.Copy(CL);
 
                 // Both hard rasterization and two AA widths, independent of Sprig's clipping and paint math.
@@ -1428,14 +1450,14 @@ namespace
                     CachedRoots.Requests != UncachedRoots.Requests || UncachedRoots.Copies != UncachedRoots.Requests ||
                     CachedRoots.PayloadBytes >= UncachedRoots.PayloadBytes || CachedRoots.TableGrowths) Result = 1;
                 const bool SameImages = std::memcmp(Gpu, Unbatched.Memory.Cpu, size_t(Compare.Width) * Compare.Height * 4) == 0;
-                std::printf("Image batching: %s, %llu vs %llu draws, %llu selector bytes; identical: %s\n",
-                    Sprig.BatchImages ? "enabled" : "unsupported", (unsigned long long)CachedRoots.Requests,
+                std::printf("Texture batching: %s, %llu vs %llu draws, %llu selector bytes; identical: %s\n",
+                    Sprig.BatchTextures ? "enabled" : "unsupported", (unsigned long long)CachedRoots.Requests,
                     (unsigned long long)UnbatchedRoots.Requests, (unsigned long long)SelectorBytes, SameImages ? "yes" : "no");
-                if (!SameImages || (Sprig.BatchImages && CachedRoots.Requests >= UnbatchedRoots.Requests)) Result = 1;
+                if (!SameImages || (Sprig.BatchTextures && CachedRoots.Requests >= UnbatchedRoots.Requests)) Result = 1;
                 std::printf("Selector uploads: %llu initial, %llu forced, %llu repeated bytes\n",
                     (unsigned long long)SelectorBytes, (unsigned long long)UncachedSelectorBytes,
                     (unsigned long long)RepeatedSelectorBytes);
-                if (RepeatedSelectorBytes || (Sprig.BatchImages && !UncachedSelectorBytes)) Result = 1;
+                if (RepeatedSelectorBytes || (Sprig.BatchTextures && !UncachedSelectorBytes)) Result = 1;
                 const size_t ImageBytes = size_t(Compare.Width) * Compare.Height * 4;
                 const bool SameRebound = std::memcmp(Rebound.Memory.Cpu, ReboundReference.Memory.Cpu, ImageBytes) == 0;
                 const bool ChangedRebound = std::memcmp(Gpu, Rebound.Memory.Cpu, ImageBytes) != 0;

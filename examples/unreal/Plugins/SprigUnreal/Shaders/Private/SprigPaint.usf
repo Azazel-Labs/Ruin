@@ -85,7 +85,7 @@ Cold sprig_cold(uint i)
 float sprig_atlas(int2 p) { return SprigAtlas.Load(int3(p, 0)).r; }
 // This backend binds one image texture per draw; the shared source selector is unused.
 float4 sprig_image(int2 p, uint source) { return SprigImages.Load(int3(p, 0)); }
-float4 sprig_layer(int2 p) { return SprigLayer.Load(int3(p, 0)); }
+float4 sprig_layer(int2 p, uint source) { return SprigLayer.Load(int3(p, 0)); }
 float4 sprig_mask_layer(int2 p) { return SprigMaskLayer.Load(int3(p, 0)); }
 
 // Four vertices per instance, as a strip. Sprig's clip space has +y up, as Direct3D's.

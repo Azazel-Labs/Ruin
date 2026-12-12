@@ -569,6 +569,24 @@ fn drawn(core: &RenderCore) -> Vec<Vec<u32>> {
 /// [`drawn`], each atlas corner (a glyph's, a path's, a mask clip's) given as the texels of the mask there in
 /// `atlas`, when there's one: what's drawn, wherever in the atlas it is.
 fn drawn_with(core: &RenderCore, atlas: Option<&AtlasReplay>) -> Vec<Vec<u32>> {
+    // Bindless sources must remain valid through the same splices, budget fallbacks,
+    // atlas eviction and fresh-frame comparisons as ordinary pass replay.
+    let mut sources = std::collections::BTreeSet::new();
+    for (instance, source) in core.texture_sources() {
+        assert!(sources.insert(instance), "one primary source per global instance");
+        let kind = core.cpu_hot[instance as usize].kind & KIND;
+        match source {
+            TextureSource::Image(key) => {
+                assert_eq!(kind, IMAGE);
+                assert_ne!(key, 0);
+            }
+            TextureSource::Layer(p) => {
+                assert!(matches!(kind, LAYER | BLUR | HOST));
+                assert!(core.passes[p].composited);
+                assert!((1..=core.targets.len()).contains(&core.passes[p].target));
+            }
+        }
+    }
     let mask = |uv: u32, w: f32, h: f32| match atlas {
         Some(a) => a.mask(uv, w as u32, h as u32),
         None => vec![uv],

@@ -70,7 +70,7 @@ use build::*;
 use filter::*;
 use filter_animation::*;
 use host_animation::*;
-pub use image_batches::ImageBatches;
+pub use image_batches::{ImageBatches, TextureBatches, TextureSource};
 pub use passes::*;
 use records::*;
 pub use render_core::*;

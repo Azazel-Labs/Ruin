@@ -3,6 +3,104 @@ use sprig_capi::{document::*, ffi::*, records::*, render::*, textures::*};
 use std::ptr;
 
 #[test]
+fn bindless_composites_keep_sources_order_and_late_passes_after_resize() {
+    // SAFETY: handles are live and views are copied before mutations or shared getters.
+    unsafe {
+        let doc = sprig_document_from_html(c"<style>body{margin:0;background:#123}div{width:40px;height:16px;background:#def} .layer{opacity:.5}.blur{filter:blur(2px) drop-shadow(2px 1px 1px red)} .glass{backdrop-filter:blur(2px)} .mask{mask-image:linear-gradient(black,transparent)}</style><body><div class='layer'></div><div></div><div class='blur'></div><div class='glass'></div><div class='mask'></div><canvas style='width:30px;height:20px;border-radius:4px'></canvas><img src='engine' style='width:30px;height:20px'></body>".as_ptr(), SPRIG_NUL);
+        let core = sprig_core_new(1024);
+        let image = SprigStr {
+            ptr: c"engine".as_ptr(),
+            len: SPRIG_NUL,
+        };
+        for (width, key) in [(100, 0x1_0000_0001), (160, 0x2_0000_0001), (80, 7)] {
+            assert_eq!(
+                sprig_document_set_image_texture(doc, image, 4, 4, key, ptr::null(), 0),
+                SPRIG_OK
+            );
+            assert_ne!(sprig_document_update(doc, width, 300, 1.0), SPRIG_DAMAGE_ERROR);
+            assert_eq!(sprig_core_update(core, doc), SPRIG_OK);
+            let fresh = sprig_core_new(1024);
+            assert_eq!(sprig_core_update(fresh, doc), SPRIG_OK);
+            let mut count = 0;
+            let sources = sprig_core_texture_sources(core, &mut count);
+            let sources = std::slice::from_raw_parts(sources, count).to_vec();
+            let fresh_sources = sprig_core_texture_sources(fresh, &mut count);
+            assert_eq!(sources, std::slice::from_raw_parts(fresh_sources, count));
+            let mut expected = Vec::new();
+            let mut seen = std::collections::BTreeSet::new();
+            for source in &sources {
+                assert!(source.instance < sprig_core_instance_count(core));
+                assert!(seen.insert(source.instance), "one source per instance");
+                if source.pass == SPRIG_NO_PASS {
+                    assert_eq!(source.texture, key);
+                } else {
+                    let mut pass = SprigPass::default();
+                    assert_eq!(sprig_core_pass(core, source.pass, &mut pass), SPRIG_OK);
+                    assert_ne!(pass.composited, 0);
+                    assert_ne!(pass.target, 0);
+                }
+            }
+            let mut image_count = 0;
+            let mut texture_count = 0;
+            let mut late_sources = 0;
+            let mut masks = 0;
+            let expand = |items: &[SprigPassItem]| {
+                items
+                    .iter()
+                    .flat_map(|item| {
+                        if matches!(item.kind, SPRIG_ITEM_INSTANCES | SPRIG_ITEM_IMAGE | SPRIG_ITEM_LAYER) {
+                            (item.first..item.end)
+                                .map(|i| (SPRIG_ITEM_INSTANCES, i, 0, 0, 0))
+                                .collect::<Vec<_>>()
+                        } else {
+                            vec![(item.kind, item.first, item.pass, item.mask_pass, item.index)]
+                        }
+                    })
+                    .collect::<Vec<_>>()
+            };
+            for p in 0..sprig_core_pass_count(core) {
+                let mut pass = SprigPass::default();
+                assert_eq!(sprig_core_pass(core, p, &mut pass), SPRIG_OK);
+                let items = sprig_core_pass_items(core, p, &mut count);
+                let items = std::slice::from_raw_parts(items, count).to_vec();
+                for item in &items {
+                    if matches!(item.kind, SPRIG_ITEM_IMAGE | SPRIG_ITEM_LAYER) {
+                        expected.push(SprigTextureSource {
+                            instance: item.first,
+                            texture: item.texture,
+                            pass: item.pass,
+                        });
+                        if pass.composited == 2 {
+                            late_sources += 1;
+                        }
+                    }
+                    if item.kind == SPRIG_ITEM_MASKED {
+                        masks += 1;
+                    }
+                }
+                sprig_core_pass_items_batched(core, p, &mut count);
+                image_count += count;
+                let batched = sprig_core_pass_items_bindless(core, p, &mut count);
+                let batched = std::slice::from_raw_parts(batched, count).to_vec();
+                texture_count += count;
+                assert_eq!(expand(&items), expand(&batched));
+                let fresh_items = sprig_core_pass_items_bindless(fresh, p, &mut count);
+                assert_eq!(batched, std::slice::from_raw_parts(fresh_items, count));
+            }
+            assert_eq!(sources, expected);
+            assert!(late_sources > 0 && masks > 0);
+            assert!(
+                texture_count < image_count,
+                "composites reduce draws beyond image batching"
+            );
+            sprig_core_free(fresh);
+        }
+        sprig_core_free(core);
+        sprig_document_free(doc);
+    }
+}
+
+#[test]
 fn mixed_image_batches_follow_source_replacement_and_keep_draw_order() {
     // SAFETY: views are copied before another getter/mutation and every handle is live.
     unsafe {

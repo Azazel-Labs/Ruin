@@ -44,12 +44,12 @@ for shader in paint fx; do
                         failed=1
                     fi
                 fi
-                run slangc "$work/lumina-$shader.slang" -DSPRIG_BINDLESS_IMAGES -target spirv -entry "$1" -stage "$3" -o "$work/batched.spv"
+                run slangc "$work/lumina-$shader.slang" -DSPRIG_BINDLESS_TEXTURES -target spirv -entry "$1" -stage "$3" -o "$work/batched.spv"
                 if [ "$3" = fragment ] && command -v spirv-dis >/dev/null; then
                     spirv-dis "$work/batched.spv" >"$work/batched.spvasm"
                     if ! grep -q 'OpCapability SampledImageArrayNonUniformIndexing' "$work/batched.spvasm" ||
                        ! grep -q 'OpDecorate .* NonUniform' "$work/batched.spvasm"; then
-                        echo 'FAILED: mixed-image shader lacks non-uniform capability/decoration'
+                        echo 'FAILED: bindless texture shader lacks non-uniform capability/decoration'
                         failed=1
                     fi
                 fi

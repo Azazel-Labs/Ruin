@@ -24,7 +24,7 @@ int main()
     // high GPU address bits and high texture-index bits. Returning to an earlier
     // root must work after interleaved effects, host draws or other paint roots.
     std::uint64_t PaintArgs::* const Addresses[] = {&PaintArgs::Instances, &PaintArgs::Colors,
-        &PaintArgs::Colds, &PaintArgs::Clips, &PaintArgs::Stops, &PaintArgs::Xforms, &PaintArgs::Globals, &PaintArgs::ImageSources};
+        &PaintArgs::Colds, &PaintArgs::Clips, &PaintArgs::Stops, &PaintArgs::Xforms, &PaintArgs::Globals, &PaintArgs::Selectors};
     for (auto Member : Addresses)
     {
         PaintArgs Changed = Base;

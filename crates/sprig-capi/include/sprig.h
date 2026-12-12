@@ -59,7 +59,7 @@ extern "C" {
 
 // The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader
 // contract changes incompatibly. Compare it with `sprig_abi_version`.
-#define SPRIG_ABI_VERSION 7u
+#define SPRIG_ABI_VERSION 8u
 
 // ffi -----------------------------------------------------------------------------------------------------------------
 //
@@ -192,7 +192,13 @@ SprigStatus sprig_last_status(void);
 //   after `sprig_vertex`; IMAGE instances select their external source or the atlas,
 //   and FIELD glyphs always select the image atlas. The fragment accessor uses that
 //   selector with the backend's non-uniform texture indexing annotation;
-// - `sprig_layer(p)` and `sprig_mask_layer(p)`: texel `p` of the item's layer and mask textures (above).
+// - `sprig_layer(p, source)` and `sprig_mask_layer(p)`: texel `p` of the item's layer and mask textures (above).
+//   Uniform backends ignore `source`. With `sprig_core_pass_items_bindless`, resolve
+//   `sprig_core_texture_sources` into the same primary selector in `Varyings.tail.z`:
+//   LAYER, BLUR and HOST select their source pass target, IMAGE its image, FIELD the
+//   atlas. MASKED keeps its per-draw layer selector and separate mask binding. The
+//   layer accessor also annotates non-uniform indexing. Neither selector changes
+//   pass order, target offsets or when a late backdrop pass is rendered.
 //
 // Every texel is read whole, at an integer position inside its texture: no sampler, no filtering.
 //
@@ -771,6 +777,19 @@ typedef struct SprigImageSource {
 } SprigImageSource;
 
 SPRIG_STATIC_ASSERT(sizeof(SprigImageSource) == 16, SprigImageSource_is_16_bytes);
+
+// A primary texture for an image or unmasked composite, indexed by global paint instance.
+// Resolve `texture` as a host key when `pass` is SPRIG_NO_PASS; otherwise resolve the
+// composited pass's target (including late backdrop passes). Masks keep per-draw bindings.
+typedef struct SprigTextureSource {
+    // Opaque external image key, or zero for a layer source.
+    uint64_t texture;
+    uint32_t instance;
+    // Source layer pass, or SPRIG_NO_PASS for an external image.
+    uint32_t pass;
+} SprigTextureSource;
+
+SPRIG_STATIC_ASSERT(sizeof(SprigTextureSource) == 16, SprigTextureSource_is_16_bytes);
 
 // document ------------------------------------------------------------------------------------------------------------
 //
@@ -3362,7 +3381,7 @@ bool sprig_document_unregister_effect(SprigDocument *doc, const char *name, size
 // it (`sprig_core_update`, `sprig_core_apply_frame`, `sprig_core_clear_writes`, `sprig_core_set_view`, `sprig_core_set_time`,
 // `sprig_core_forget_glyphs` and the budgets' setters) or the next call of the same function, and the bytes
 // they point to as long. The ordinary and batched pass-item getters share scratch storage;
-// calling either invalidates the array returned by either getter.
+// calling any invalidates the array returned by any pass-item getter.
 
 // The render core: the draw data of a document's frames, kept up to date by `sprig_core_update`. It owns no GPU
 // objects; the program's backend copies what it writes and draws its passes. Make one with `sprig_core_new`,
@@ -3623,7 +3642,7 @@ const SprigPassItem *sprig_core_pass_items(SprigCore *core, uint32_t pass, size_
 // Optional texture-array drawing: adjacent image/instance runs with contiguous
 // indices become one SPRIG_ITEM_INSTANCES run. No draw order or other boundary changes.
 // The returned count can differ from SprigPass.item_count. Shares scratch storage
-// with sprig_core_pass_items; calling either invalidates the other's returned array.
+// with both other pass-item getters; calling any invalidates all returned arrays.
 //
 // Use only when the backend supports and enables non-uniform sampled-image indexing
 // and supplies a per-instance image selector to its shader. Resolve every key from
@@ -3634,6 +3653,20 @@ const SprigPassItem *sprig_core_pass_items(SprigCore *core, uint32_t pass, size_
 // Safety:
 // `core` is null or a live core; `count` is null or writable.
 const SprigPassItem *sprig_core_pass_items_batched(SprigCore *core, uint32_t pass, size_t *count);
+
+// Optional non-uniform texture drawing: also merges unmasked composites with adjacent
+// image/instance runs when their global indices are contiguous. Resolve every entry
+// from sprig_core_texture_sources and select its texture per vertex for IMAGE, LAYER,
+// BLUR and HOST kinds. FIELD uses the atlas; MASKED keeps ordinary per-draw bindings.
+// No pass, mask, host callback, effect or backdrop-copy boundary is crossed. Draw late
+// backdrop passes at their original position, even though their selectors are ready.
+// Shares scratch storage with both other pass-item getters; any invalidates all views.
+// Requires enabled non-uniform sampled-image indexing and immutable selector/texture
+// lifetime through GPU completion. The ordinary getter remains the fallback.
+//
+// Safety:
+// `core` is null or a live core; `count` is null or writable.
+const SprigPassItem *sprig_core_pass_items_bindless(SprigCore *core, uint32_t pass, size_t *count);
 
 // The current instance address space, including unused reserved slots. A per-instance
 // texture-selector buffer needs this many entries, independently of retained buffer capacity.
@@ -3649,6 +3682,15 @@ uint32_t sprig_core_instance_count(SprigCore *core);
 // Safety:
 // `core` is null or a live core; `count` is null or writable.
 const SprigImageSource *sprig_core_image_sources(SprigCore *core, size_t *count);
+
+// Primary texture sources for sprig_core_pass_items_bindless, each with a unique
+// global instance. Other IMAGE instances and all FIELD instances use the atlas.
+// Refresh after core changes, target allocation or texture-registration changes.
+// Valid until a core mutation or the next call to this function.
+//
+// Safety:
+// `core` is null or a live core; `count` is null or writable.
+const SprigTextureSource *sprig_core_texture_sources(SprigCore *core, size_t *count);
 
 // Writes where the host draws canvas `host` of pass `pass` (a `SPRIG_ITEM_HOST` item's `index`) to `out`.
 //

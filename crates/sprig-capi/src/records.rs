@@ -65,7 +65,13 @@
 //!   after `sprig_vertex`; IMAGE instances select their external source or the atlas,
 //!   and FIELD glyphs always select the image atlas. The fragment accessor uses that
 //!   selector with the backend's non-uniform texture indexing annotation;
-//! - `sprig_layer(p)` and `sprig_mask_layer(p)`: texel `p` of the item's layer and mask textures (above).
+//! - `sprig_layer(p, source)` and `sprig_mask_layer(p)`: texel `p` of the item's layer and mask textures (above).
+//!   Uniform backends ignore `source`. With `sprig_core_pass_items_bindless`, resolve
+//!   `sprig_core_texture_sources` into the same primary selector in `Varyings.tail.z`:
+//!   LAYER, BLUR and HOST select their source pass target, IMAGE its image, FIELD the
+//!   atlas. MASKED keeps its per-draw layer selector and separate mask binding. The
+//!   layer accessor also annotates non-uniform indexing. Neither selector changes
+//!   pass order, target offsets or when a late backdrop pass is rendered.
 //!
 //! Every texel is read whole, at an integer position inside its texture: no sampler, no filtering.
 //!
@@ -607,3 +613,17 @@ pub struct SprigImageSource {
     pub reserved: u32,
 }
 const _: () = assert!(size_of::<SprigImageSource>() == 16);
+
+/// A primary texture for an image or unmasked composite, indexed by global paint instance.
+/// Resolve `texture` as a host key when `pass` is SPRIG_NO_PASS; otherwise resolve the
+/// composited pass's target (including late backdrop passes). Masks keep per-draw bindings.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SprigTextureSource {
+    /// Opaque external image key, or zero for a layer source.
+    pub texture: u64,
+    pub instance: u32,
+    /// Source layer pass, or SPRIG_NO_PASS for an external image.
+    pub pass: u32,
+}
+const _: () = assert!(size_of::<SprigTextureSource>() == 16);
