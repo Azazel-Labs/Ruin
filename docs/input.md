@@ -33,11 +33,44 @@ carets and keyboard.
 - `gesture`: a pinch's scale and rotation, for you to zoom or turn by. With `taken`, the element under it has a
   `touch-action` without `pinch-zoom`: it wants the pinch for itself.
 
-Call `Document::set_time` each frame as you already do: it also runs flings, a held gamepad direction's repeat
-and the right stick's scrolling. While any of those move, `is_animating` is true. What they scroll past the page
-comes from `take_unscrolled()`. Update every frame, as a game does: a frame where nothing changed finds nothing
-to do and uploads nothing, so there's nothing to gain by sleeping, and a page that changes by itself (a caret
-blinking) needs no wake-up call.
+Advance `Document::set_time` before processing input after an idle period, and before each scheduled update.
+It also runs flings, a held gamepad direction's repeat and the right stick's scrolling. While those move,
+`is_animating` is true. What they scroll past the page comes from `take_unscrolled()`.
+
+A game can update its UI each frame; an unchanged document reuses its work and uploads nothing. A desktop app
+can instead sleep when idle, saving update, rendering and presentation work. Keep advancing the clock and
+drawing while `is_animating()` is true, including CSS animations, transitions and timed input. Wake for input,
+OS repaint/resize, host data changes and app-owned timers. Incremental updates alone do not make an event loop sleep.
+
+### Waking the bundled window
+
+Use `sprig view page.html --event-driven`, or enable `Options::event_driven`. To wake from background work or
+request a future frame, attach a `RepaintHandle`:
+
+```rust
+use sprig::window::{Options, RepaintHandle};
+use std::time::Duration;
+
+let repaint = RepaintHandle::new();
+let options = Options {
+    event_driven: true,
+    repaint: Some(repaint.clone()),
+    ..Options::default()
+};
+// Pass options to sprig::window::run_app. Keep a clone in the app or its workers.
+// After publishing a result through your channel/shared state:
+repaint.request();
+// From the app callback, schedule the next update for a clock or other app timer:
+repaint.request_after(Duration::from_secs(1));
+```
+
+The earliest request wins; later requests do not postpone it. `request_at(Instant)` accepts an absolute
+monotonic deadline. Requests may coalesce into one frame, so schedule the next timer again from the callback
+when needed. Ordinary input frames preserve a future deadline. The callback always runs on the document's
+owner thread; the handle does not permit changing a document concurrently. Before startup requests queue;
+after shutdown they return `false`. One handle attaches to one running window. Both threading models use
+the existing window event loop's timer, with no extra timer thread. `run_app` has no file polling timer;
+live-reloaded markup still checks files every 100 ms.
 
 ## Pointers: mouse, touch, pen
 

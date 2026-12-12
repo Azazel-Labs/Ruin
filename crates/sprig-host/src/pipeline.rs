@@ -9,17 +9,20 @@ use std::time::Instant;
 
 use sprig_document::{Damage, FrameDelta, Mirror};
 use winit::application::ApplicationHandler;
-use winit::event::WindowEvent;
-use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
+use winit::event::{StartCause, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy};
 use winit::window::{Window, WindowId};
 
 use crate::gfx::{Gfx, View};
 use crate::input::Input;
-use crate::{DELTAS, POLL, Page};
+use crate::{DELTAS, POLL, Page, RepaintHandle};
 
 /// The page's thread was done: it closed the window, or a thread of the pipeline stopped.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Closed;
+pub(crate) enum HostEvent {
+    Closed,
+    Repaint,
+}
 
 /// What the page's thread hears: the window's input, a frame delta the render thread is done with, or that the
 /// window closed.
@@ -42,18 +45,19 @@ pub(crate) struct Frame {
 
 /// Tells the window's thread when a pipeline thread ends, however it ends (a panic too), so it doesn't wait on
 /// a pipeline that stopped.
-struct CloseOnDrop(EventLoopProxy<Closed>);
+struct CloseOnDrop(EventLoopProxy<HostEvent>);
 
 impl Drop for CloseOnDrop {
     fn drop(&mut self) {
         // After the window closed nothing listens; that's fine.
-        _ = self.0.send_event(Closed);
+        _ = self.0.send_event(HostEvent::Closed);
     }
 }
 
 /// The window with the page and the GPU on threads of their own.
 pub(crate) struct Piped {
-    pub(crate) proxy: EventLoopProxy<Closed>,
+    pub(crate) proxy: EventLoopProxy<HostEvent>,
+    pub(crate) repaint: Option<RepaintHandle>,
     /// The page, until the window opens and it goes to its thread.
     pub(crate) page: Option<Page>,
     pub(crate) window: Option<Arc<Window>>,
@@ -63,6 +67,16 @@ pub(crate) struct Piped {
 }
 
 impl Piped {
+    fn settle_repaint(&self, event_loop: &ActiveEventLoop) {
+        let Some(inbox) = &self.inbox else { return };
+        if let Some(repaint) = &self.repaint {
+            if repaint.take_due(Instant::now()) && inbox.send(ToPage::Input(Input::Redraw)).is_err() {
+                event_loop.exit();
+            }
+            event_loop.set_control_flow(repaint.deadline().map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
+        }
+    }
+
     /// Starts the pipeline for a window that just opened.
     fn start(&mut self, page: Page, gfx: Gfx) -> Result<(), String> {
         let (inbox, page_inbox) = mpsc::channel();
@@ -124,7 +138,12 @@ impl Piped {
     }
 }
 
-impl ApplicationHandler<Closed> for Piped {
+impl ApplicationHandler<HostEvent> for Piped {
+    fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {
+        if matches!(cause, StartCause::ResumeTimeReached { .. }) {
+            self.settle_repaint(event_loop);
+        }
+    }
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         let Some(page) = self.page.take() else { return };
         let started = Gfx::open(event_loop, &page.path, &page.options).and_then(|gfx| self.start(page, gfx));
@@ -132,10 +151,19 @@ impl ApplicationHandler<Closed> for Piped {
             self.error = Some(e);
             event_loop.exit();
         }
+        self.settle_repaint(event_loop);
     }
 
-    fn user_event(&mut self, event_loop: &ActiveEventLoop, _: Closed) {
-        event_loop.exit();
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: HostEvent) {
+        match event {
+            HostEvent::Closed => event_loop.exit(),
+            HostEvent::Repaint => {
+                if let Some(repaint) = &self.repaint {
+                    repaint.acknowledge();
+                }
+                self.settle_repaint(event_loop);
+            }
+        }
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {

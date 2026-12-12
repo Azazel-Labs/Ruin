@@ -35,6 +35,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 pub use clipboard::SharedClipboard;
+pub use repaint::RepaintHandle;
 /// What a clipboard given in [`Options::clipboard`] implements.
 pub use sprig_document::Clipboard;
 use sprig_document::{
@@ -54,7 +55,7 @@ use winit::window::{CursorIcon, ImePurpose, Window, WindowId};
 use clipboard::WindowClipboard;
 use gfx::{Gfx, View};
 use input::{FileDrag, Input};
-use pipeline::{Closed, Piped};
+use pipeline::{HostEvent, Piped};
 
 /// How often the page's files are checked for changes.
 const POLL: Duration = Duration::from_millis(100);
@@ -80,8 +81,11 @@ pub struct Options {
     pub threads: bool,
     /// Sleep between input/repaint events when the document has no animation or timed interaction.
     /// False by default for game-style, continuously called apps. In this mode an app callback runs on
-    /// wakeups only; applications with their own continuously changing state should leave this off.
+    /// wakeups only; use [`Options::repaint`] for app timers and background state changes.
     pub event_driven: bool,
+    /// Optional app-owned wake requests and deadlines, usable from background threads and frame callbacks.
+    /// Without a handle, no repaint-request state is allocated. See [`RepaintHandle`].
+    pub repaint: Option<RepaintHandle>,
     /// The clipboard copy and paste go through. `None` (the default) is the system's, with the
     /// `system-clipboard` feature (on by default), or one the window keeps for itself where there's no system
     /// clipboard or without the feature.
@@ -130,6 +134,7 @@ impl Default for Options {
             on_screen_keyboard: false,
             threads: true,
             event_driven: false,
+            repaint: None,
             clipboard: None,
             effects: Effects::new(),
             atlas_budget: ATLAS_BUDGET,
@@ -182,12 +187,23 @@ pub fn run_app(name: &str, doc: Document, options: Options, make: MakeApp) -> Re
 
 fn run_page(page: Page) -> Result<(), String> {
     let threads = page.options.threads;
+    let event_loop = EventLoop::<HostEvent>::with_user_event()
+        .build()
+        .map_err(|e| e.to_string())?;
+    let repaint = page.options.repaint.clone();
+    let _binding = repaint
+        .as_ref()
+        .map(|handle| {
+            let proxy = event_loop.create_proxy();
+            handle.bind(move || {
+                _ = proxy.send_event(HostEvent::Repaint);
+            })
+        })
+        .transpose()?;
     if threads {
-        let event_loop = EventLoop::<Closed>::with_user_event()
-            .build()
-            .map_err(|e| e.to_string())?;
         let mut app = Piped {
             proxy: event_loop.create_proxy(),
+            repaint,
             page: Some(page),
             window: None,
             inbox: None,
@@ -208,7 +224,6 @@ fn run_page(page: Page) -> Result<(), String> {
             #[cfg(feature = "inspector")]
             inspector_frame: inspector::InspectorFrame::default(),
         };
-        let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
         event_loop.run_app(&mut app).map_err(|e| e.to_string())?;
         app.error.map_or(Ok(()), Err)
     }
@@ -879,11 +894,12 @@ impl App {
 
     /// Acts on what the page asked for.
     fn settle(&mut self, event_loop: &ActiveEventLoop) {
-        event_loop.set_control_flow(if self.page.needs_poll() {
-            ControlFlow::WaitUntil(self.next_poll)
-        } else {
-            ControlFlow::Wait
-        });
+        let mut deadline = self.page.needs_poll().then_some(self.next_poll);
+        if let Some(repaint) = &self.page.options.repaint {
+            self.page.redraw |= repaint.take_due(Instant::now());
+            deadline = deadline.into_iter().chain(repaint.deadline()).min();
+        }
+        event_loop.set_control_flow(deadline.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
         if self.page.exit {
             event_loop.exit();
         }
@@ -895,13 +911,27 @@ impl App {
     }
 }
 
-impl ApplicationHandler for App {
+impl ApplicationHandler<HostEvent> for App {
     fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {
         if matches!(cause, StartCause::ResumeTimeReached { .. } | StartCause::Init) {
-            self.page.poll_files();
-            self.page.tell_file_drag(false);
-            self.next_poll = Instant::now() + POLL;
+            if Instant::now() >= self.next_poll {
+                self.page.poll_files();
+                self.page.tell_file_drag(false);
+                self.next_poll = Instant::now() + POLL;
+            }
             self.settle(event_loop);
+        }
+    }
+
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: HostEvent) {
+        match event {
+            HostEvent::Closed => event_loop.exit(),
+            HostEvent::Repaint => {
+                if let Some(repaint) = &self.page.options.repaint {
+                    repaint.acknowledge();
+                }
+                self.settle(event_loop);
+            }
         }
     }
 
@@ -942,6 +972,7 @@ mod input;
 #[cfg(feature = "inspector")]
 mod inspector;
 mod pipeline;
+mod repaint;
 
 #[cfg(test)]
 mod tests;

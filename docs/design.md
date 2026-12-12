@@ -1326,8 +1326,13 @@ the curve's control points.
 **Idle scheduling.** The native host offers `Options::event_driven` (`sprig view --event-driven`) in both
 threading models. It waits for input/system repaint when the document and inspector have no active animation
 or timed interaction; the page/render pipeline stops sending empty frames. Continuous drawing remains the
-default for game-style callbacks. In event-driven mode callbacks run on wakeups, so arbitrary app-owned timers
-or background changes still need host wake integration; there is no public app repaint/deadline handle yet.
+default for game-style callbacks. `Options::repaint` accepts a cloneable, thread-safe `RepaintHandle` for
+app-owned background changes and monotonic deadlines (`request`, `request_after`, `request_at`). The earliest
+request wins; a notification wakes the existing event loop, whose timer schedules the frame without a timer
+thread or recurring poll. The callback still runs on the document owner. Publish shared data before requesting
+a frame; the handle does not transfer the document between threads. Future deadlines survive ordinary input
+frames. Requests are queued before startup and rejected after shutdown; no request state is allocated when
+the option is absent.
 `run_app` has no file polling timer. Live-reloaded files are checked every 100 ms, without drawing an unchanged
 page. The offscreen benchmark's idle case simulates host suppression and does not measure OS wakeups, power
 or actual window-event-loop CPU consumption. Test those separately on cloud hosts.

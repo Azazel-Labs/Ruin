@@ -117,12 +117,18 @@ jobs:
       # GPU renderer's comparison against the CPU reference runs too.
       - name: Install lavapipe
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb xauth
       # One test at a time on Linux: lavapipe has crashed with several test threads making devices at once.
       - if: runner.os == 'Linux'
         run: cargo test --workspace --locked -- --test-threads=1
       - if: runner.os != 'Linux'
         run: cargo test --workspace --locked
+      - name: Check repaint deadlines through the native Linux event loop
+        if: runner.os == 'Linux'
+        run: xvfb-run -a cargo test -p sprig-host --locked repaint_deadlines_wake_the_real_event_loop -- --ignored
+      - name: Check repaint deadlines through the native Windows event loop
+        if: runner.os == 'Windows'
+        run: cargo test -p sprig-host --locked repaint_deadlines_wake_the_real_event_loop -- --ignored
       - name: Render the example pages
         shell: bash
         run: |
