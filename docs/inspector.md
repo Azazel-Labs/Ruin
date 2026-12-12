@@ -37,6 +37,25 @@ works after a change that produced no rendering damage, and can inspect pending 
 The visible lists are limited to 200 declarations and 200 ancestor links with bounded excerpts;
 the report API returns every record and step.
 
+## Inspecting live motion
+
+Open **Motion** to see the selected box's named animation clocks, retained property tracks and custom-effect
+parameter transitions. It stays inactive while collapsed. The view refreshes at the page clock, including
+frames that need no style/layout/paint update, and has an explicit **Refresh motion** button.
+
+Named clocks show delay, elapsed time, iteration, direction, pause/fill state and easing. Property tracks show
+the sampled value, progress and resolved keyframe stops, or the actual transition endpoints after interruption.
+Keyframe rules include their source file, line, column and bounded excerpt. Sources are captured when styles
+are applied, so replacing a stylesheet without updating cannot mislabel the running tracks. Generated boxes
+identify their authored owner and pseudo-element, including nested markers. A clock can remain after its
+tracks end or be present without any applicable winning property; the panel does not infer a unique reason.
+
+Unlike Cascade's pending-style replay, Motion describes the **last applied state**. It does not advance time,
+pause playback, consume events or modify the inspected page. Samples use document coordinates before final
+renderer transforms/compositing. Inherited paint-track consumers and the declaration history that triggered
+a transition are not traced. The panel shows up to 200 entries of each kind and 16 stops per property, with
+bounded values; the report API returns all entries and stops.
+
 ## Report API and shipping builds
 
 Enable `sprig-ui`'s `inspect` feature for `Document::inspect_cascade(node, viewport)`. It works without a window,
@@ -54,6 +73,12 @@ shorthand with multiple longhands. Each step identifies an authored owner and ps
 index into `report.declarations`, and `Declared`, `Inherited` or `Initial` defaulting. `trace.initial` also
 reports inheritance past the root. The query uses the owned report, so it needs no live page or second replay.
 
+The same `inspect` feature exposes `Document::inspect_motion(node) -> Option<MotionReport>`. It returns owned
+clocks, tracks, authored keyframe snapshots and effect ramps sampled by the rendering evaluators at
+`Document::time()`. It returns `None` before the first update or for a removed/non-element node. Source and
+node IDs belong to that document. The rule snapshots share declaration storage and are excluded entirely
+when `inspect` is disabled; no animation source history is added to shipping timelines.
+
 Omit `inspect` and `reflector` to exclude the replay API and tracing fields. Features are additive: inspect the
 complete application's dependency graph. CI checks shipping CLI, C and Godot graphs for both document/style
 inspection and event tracing, in addition to excluding the reflector.
@@ -70,6 +95,6 @@ or `currentColor` on properties other than `color`, and do not certify that a cu
 can be substituted successfully. Marker restrictions and generated marker content can change the result
 after that path; the panel labels this explicitly for marker selections.
 
-Animation/keyframe provenance, runtime widget call sites, clickable source
+Transition trigger provenance, inherited motion consumers, runtime widget call sites, clickable source
 navigation and a remote debugger remain future work. No C report ABI is added: C, Godot, Unreal and Lumina hosts
-get the shared Cascade panel through their existing optional inspector overlay.
+get the shared Cascade and Motion panels through their existing optional inspector overlay.

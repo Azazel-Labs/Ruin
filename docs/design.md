@@ -445,8 +445,13 @@ their authored owners, including nested markers. The `inspect` feature exposes `
 without widgets and is omitted from shipping feature graphs. Reports replay ancestry, not layout or painting;
 per-property inheritance paths now link to their supplying ancestor or reset, including pseudo-elements,
 custom properties, invalid-variable fallback and CSS-wide defaulting. These paths explain declaration
-origins, not variable/relative-unit dependencies or post-cascade marker adjustments. Animation/transition
-provenance and runtime mutation call sites remain open.
+origins, not variable/relative-unit dependencies or post-cascade marker adjustments.
+The separate lazy Motion view shows retained animation clocks, pause/delay/fill state, resolved property
+tracks and samples, actual interrupted transition endpoints and custom-effect parameter ramps. It refreshes
+on clock-only frames. Keyframe source snapshots identify the rule applied to the running timeline even while
+a replacement stylesheet is pending. `Document::inspect_motion` exposes the same owned data without widgets;
+the source metadata and API are excluded when `inspect` is disabled. Transition trigger declarations,
+inherited motion consumers and runtime mutation call sites remain open.
 See [inspector contracts and limits](inspector.md).
 Event inspection now uses independent bounded observers in `sprig-document`'s optional `event-trace` feature,
 enabled by `sprig-reflector` and also exposed as `sprig-ui/event-trace` for hosts with their own debugger.
@@ -1626,7 +1631,8 @@ incremental path must match a fresh frame.
 
 Near-term work is to finish the partial standards/engine paths and the typed-core work above, while fixing
 existing correctness gaps. The inspector is implemented in the Rust host, C API, Godot, Unreal and Lumina samples;
-remaining work includes animation/transition provenance, handler/dispatch tracing, Rust widget call sites and richer diagnostic navigation.
+remaining work includes transition trigger provenance, inherited motion consumers, handler/dispatch tracing,
+Rust widget call sites and richer diagnostic navigation.
 Bindless follow-ups are in [Bindless Advantage](#bindless-advantage), and missing controls are in [Tool controls and flavors](#tool-controls-and-flavors).
 
 Other open work includes seam coverage for adjacent independently antialiased shapes, more general paint-list
@@ -1880,8 +1886,8 @@ differences, not a claim of complete browser compatibility. The
   The page owner can also be the game thread; it performs substantial document work when needed. C callers
   can record owned, sequenced frame packets for a render-owned core, or synchronize direct core/document access.
 - **Inspector** is removable and implemented for the window host, C API, Godot, Unreal and Lumina samples. It shows
-  selected tree/style/box information and on-demand base cascade provenance. Animation/transition provenance,
-  exact transformed picking outlines and GPU captures remain missing.
+  selected tree/style/box information, on-demand base cascade provenance and live motion with keyframe sources.
+  Transition trigger history, inherited motion consumers, exact transformed picking outlines and GPU captures remain missing.
 - **Unreal rendering** draws registered effects through the shared effect shader, including typed inputs and
   clock-driven geometry. Native GPU/CPU tests cover transformed/clipped/filtered effects, backdrop ordering,
   empty/growing ranges and fresh cores at two scales. Canvas `PassItem::Host` invokes an immutable native

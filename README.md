@@ -68,7 +68,9 @@ Markup locations survive template insertion and cloning; runtime-created widgets
 Open **Cascade** for selected/overridden longhands, variable resolution, importance, selector specificity,
 layers and stylesheet locations. Enter a property to follow inheritance with selectable ancestor links.
 Ancestors/defaults are optional in the full list; Refresh inspects pending edits without
-updating the page. This explains base styles, separately from animations and transitions; see [inspection](docs/inspector.md).
+updating the page. This explains base styles. Open **Motion** for live animation clocks, resolved keyframes and
+source locations, sampled values, interrupted transition endpoints and effect ramps. It follows clock-only
+frames without updating the inspected page; see [inspection](docs/inspector.md) for contracts and limits.
 Event history retains the last 128 input outcomes and animation notifications across updates, with Pause, Clear,
 a selected-element filter and clickable targets. It leaves application event logging unchanged. Escape closes the panel.
 The CLI enables its `inspector` feature by default; build it with `--no-default-features` to omit the inspector.
