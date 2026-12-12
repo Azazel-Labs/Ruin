@@ -209,11 +209,12 @@
       "kind": "function",
       "names": [
         "cubic-bezier()",
-        "steps()"
+        "steps()",
+        "linear()"
       ],
       "status": "subset",
-      "note": "Transition/keyframe easing; linear() with stops is not supported.",
-      "evidence": "crates/sprig-style/src/props/values.rs"
+      "note": "Transition/keyframe easing, including piecewise-linear points, omitted/double positions, duplicate stops, extrapolation and overshoot. Standard math functions resolve number/percentage inputs once. Current CSS Easing 2 permits a constant single point and before-flag behavior that differ from captured Chrome 158; the paused exact-start steps boundary also differs. See the design and captured oracle.",
+      "evidence": "docs/design.md#animation"
     },
     {
       "kind": "function",
@@ -770,6 +771,11 @@
     }
   ],
   "differences": [
+    {
+      "name": "Easing discontinuities and constant curves",
+      "note": "linear() follows the current CSS Easing 2 draft, including a single constant point and the before flag at the first input. Chrome 158 rejects single-point curves and differs at some discontinuous fill boundaries. Its paused exact-start steps(jump-start) sample also differs from the Web Animations active-phase rule. Captured syntax and 453 sampled values record these exceptions; other samples match. CSSOM serialization is not provided.",
+      "evidence": "docs/design.md#animation"
+    },
     {
       "name": "Native list image markers (under validation)",
       "note": "Uses CSS Lists draft 1em default image size and U+0020 separator. Chrome 158 uses smaller gradients and a fixed image gap. Sprig aligns outside images to the existing first baseline without growing principal line height; the draft leaves that height interaction undefined. Supported text paint animations apply to markers. Nested generated list-item markers work; layout/font/content animation remains incomplete.",

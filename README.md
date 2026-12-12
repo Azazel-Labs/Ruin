@@ -198,7 +198,7 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   own `transform`, without restyling or laying out anything: what places or animates many boxes every frame
   moves them this way.
 - **Transitions:** `transition` and its longhands (`-property`, `-duration`, `-delay`, `-timing-function` with
-  the named easings, `cubic-bezier()` and `steps()`, `-behavior`) on `color` (text that inherits it follows),
+  the named easings, `cubic-bezier()`, `steps()` and `linear()`, `-behavior`) on `color` (text that inherits it follows),
   `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color`, `opacity`, `transform`, `box-shadow`, `border-radius`, `filter`, `backdrop-filter` and `text-shadow`.
   `-webkit-text-stroke-width` and `nav-up/right/down/left` also animate discretely; transitions require
   `allow-discrete`. Width switches repaint text; routes are sampled during input. Incompatible shadow/filter

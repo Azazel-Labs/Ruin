@@ -1169,6 +1169,25 @@ the named easings are evaluated on the GPU by solving the curve with a fixed 20 
 evaluator, so the two agree to within rounding. A frame with only GPU-evaluated tracks writes the four-byte
 clock and draws.
 
+**Piecewise-linear easing.** Standard `linear()` works in timing longhands, both shorthands, keyframe-local
+curves and custom effect input transitions. Number/percentage `calc()`, `min()`, `max()` and `clamp()` are
+resolved once; length units are rejected. Canonicalization fills omitted positions, expands two-position
+plateaus and clamps descending inputs. Duplicate positions make discontinuities; endpoints can extrapolate,
+and outputs can overshoot. Immutable points are shared by styles/tracks. CPU and GPU use an upper-bound
+binary search, with sixteen point pairs per existing 128-byte track-buffer slot on the GPU. Other easings
+allocate no point records. Clock-only GPU fields still upload four bytes; no new binding, pass or instance
+format is introduced, including in Lumina's pointer-based binding. Filter/shadow envelopes include easing
+overshoot so retained layers keep the pixels that can become visible.
+
+This follows [CSS Easing 2](https://drafts.csswg.org/css-easing-2/) and
+[Web Animations fill phases](https://www.w3.org/TR/web-animations-1/#calculating-the-transformed-progress).
+The current draft allows a single constant point and gives linear discontinuities a before flag. Captured
+Chrome 158.0.8127.108 rejects a single point and uses the last coincident point even in the affected fill phases.
+Its paused `steps(..., jump-start)` at exactly zero also retains the pre-jump value, while Sprig treats zero
+elapsed time as active. [The reproducible oracle](fixtures/linear-easing-oracle.html) and
+[captured values](fixtures/linear-easing-oracle.txt) keep those exceptions explicit; tests compare the remaining
+syntax and sampled transforms. Sprig exposes resolved curves, not a CSSOM specified-value serialization API.
+
 **What's built.** Transitions of `color`, `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color` (the four sides together),
 `opacity`, `transform`, `box-shadow`, `border-radius`, `filter`, `backdrop-filter` and `text-shadow` (see Transforms and Filters).
 When a restyle changes one of those on an element whose `transition-property` covers it, the document
@@ -1294,7 +1313,7 @@ user agent's own (the caret's blink) aren't reported.
 
 Limits for now: a groove, ridge, inset or outset border changes color at once (its sides are shaded from the
 color); a `currentColor` border or background doesn't follow a color transition; a background drawn on the
-canvas (the root's or body's) changes at once; `linear()` easing with stops is a warning, and ignored. Instances can name up to
+canvas (the root's or body's) changes at once. Instances can name up to
 65535 tracks; past that, what they draw takes its end value at once.
 
 **What can animate.** Currently `transform`, `opacity`, `color`, `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color`, `box-shadow`,
@@ -1318,8 +1337,8 @@ evaluated entirely by the shader. Other CPU evaluations include:
   check a transition frame by frame and GPU frames can be image-compared at fixed times.
 
 **Bounds.** Culling and redraw regions use the area an element covers over the whole animation, not its current box.
-Easing curves that overshoot (`cubic-bezier` with control points outside 0 to 1) widen that area; it's bounded from
-the curve's control points.
+Easing curves that overshoot (`cubic-bezier()` or `linear()`) widen that area; it is bounded from the curve's
+control points and extrapolated endpoints.
 
 ## Benchmarks
 
@@ -1595,7 +1614,7 @@ incremental path must match a fresh frame.
 | G8 | Implemented with limits | State-carrying reload and MSDF glyphs at large/scaled sizes. Selecting MSDF from an animated scale's maximum remains. |
 | G9 | Implemented subset | Word breaking/wrapping, including textarea long words; `keep-all` still aliases `normal`. |
 | G10–G12 | Implemented with differences | Inline boxes, vertical alignment and inline edge spacing; raised decoration placement and percentage inline spacing remain incomplete. |
-| G13 | Implemented subset | Generated strings/`attr()`, quotation tokens and `<q>` with inherited, language-aware `quotes`. Supported paint properties animate on pseudo-elements. Scoped counters, reset/increment/set operations and reversed starts work. Native list markers and custom/predefined counter styles are implemented in the local worktree, with the dependency gate below. Image content and counter/content/quotes animation remain. |
+| G13 | Implemented subset | Generated strings/`attr()`, quotation tokens and `<q>` with inherited, language-aware `quotes`. Supported paint properties animate on pseudo-elements. Scoped counters, reset/increment/set operations and reversed starts work. Native list markers and custom/predefined counter styles are integrated on main, with the dependency gate below. Image content and counter/content/quotes animation remain. |
 | G14 | Implemented subset | Text around block floats; inline floats and inline boxes beside floats remain incomplete. |
 | G15 | Implemented | Requested line heights, including below font metrics, with ink overflow/damage. |
 | G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Static feature queries, viewport, color-scheme/reduced-motion, pointer/hover and resolution media queries work; container queries and other media features remain gaps. |
@@ -1617,10 +1636,10 @@ experiments were integrated, discarded or kept for revalidation; an old experime
 
 ### Native list work under validation
 
-The current development checkout adds native list-item counters and marker boxes, including inside/outside
+Main includes native list-item counters and marker boxes, including inside/outside
 placement, HTML numbering hints, the list-style shorthand and URL/gradient image markers. Captured text-marker geometry, including mixed-font inside markers,
-now passes using per-run line heights and containing-block struts. It is not yet ready to merge: the Glyphux
-dependency is local and unpublished; preserved whitespace handling is integrated in the list worktree. Mixed-size text and inline objects beside floats now match seven
+now passes using per-run line heights and containing-block struts. External builds remain gated on publishing/selecting the Glyphux dependency; local validation uses its
+unpublished changes. Preserved whitespace handling is integrated on main. Mixed-size text and inline objects beside floats now match seven
 captured browser cases, using complete candidate-line metrics and shared float exclusions for placement. Nested
 generated list-item markers now share counter/quote traversal, images, hit testing and Rust/C animation events.
 Chrome 158 differs on generated list-item counter values; the captured oracle records that separately from matching geometry. Supported text paint transitions/keyframes now apply to markers,
@@ -1842,7 +1861,9 @@ differences, not a claim of complete browser compatibility. The
 - **Animation:** the supported property families and fallback paths are listed in [Animation](#animation).
   Gradient/image interpolation and layout animation remain missing.
   Some shaded borders, currentColor backgrounds/borders and root canvas backgrounds change immediately.
-  `linear()` easing is unsupported. Instances can address at most 65,535 tracks; overflow takes the end value.
+  `linear()` follows the current Easing 2 draft; constant curves and discontinuous fill boundaries differ
+  from captured Chrome 158 behavior, as recorded in the animation oracle above.
+  Instances can address at most 65,535 tracks; overflow takes the end value.
 
 ### Host and tooling boundaries
 

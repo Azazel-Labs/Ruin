@@ -13,6 +13,11 @@ const data = {catalog, audit, properties: {width: {status: 'subset', note: 'Valu
 const rows = compatibilityRows(spec, data);
 const find = (kind, name) => rows.find(r => r.kind === kind && r.name === name);
 
+test('linear easing coverage includes its recorded browser differences', () => {
+  assert.equal(find('function', 'linear()').status, 'subset');
+  assert(audit.differences.some(d => d.name === 'Easing discontinuities and constant curves'));
+});
+
 test('every upstream feature survives the merge, including missing and duplicate-context definitions', () => {
   for (const feature of catalog.features) {
     assert(rows.some(r => r.kind === feature.kind && r.name === feature.name && r.context === feature.context &&
