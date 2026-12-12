@@ -342,6 +342,8 @@ order; ordinary fills use `[false; 4]`. CPU and GPU use the same half-open edge 
 ABI 8 adds a primary source argument to `sprig_layer(p, source)` for optional bindless composites. It changes
 neither GPU records nor paint math. Backends must rebuild the current header, shared shader and binding wrappers
 together; uniform wrappers ignore the new argument. Lumina retains its device-address accessors.
+ABI 9 adds a border-color flag and side selector to existing track-header bits. Records keep their sizes,
+but engines must rebuild against the matching header and shared shader to evaluate independent color tracks.
 
 ## Bindless Advantage
 
@@ -815,7 +817,7 @@ preferences = sprig_document_media_preferences(doc);
 ```
 
 C rejects unknown color-scheme constants without partially changing preferences. These APIs were added without
-changing ABI version 5; the current render contract is ABI 8. Low-level query/index/keyframe lookup APIs accept
+changing ABI version 5; the current render contract is ABI 9. Low-level query/index/keyframe lookup APIs accept
 an environment or a viewport tuple using
 default preferences, no pointing devices and 1dppx resolution. The viewport used for media evaluation must match the cascade viewport.
 
@@ -1208,7 +1210,7 @@ elapsed time as active. [The reproducible oracle](fixtures/linear-easing-oracle.
 [captured values](fixtures/linear-easing-oracle.txt) keep those exceptions explicit; tests compare the remaining
 syntax and sampled transforms. Sprig exposes resolved curves, not a CSSOM specified-value serialization API.
 
-**What's built.** Transitions of `color`, `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color` (the four sides together),
+**What's built.** Transitions of `color`, `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color` (independent top/right/bottom/left longhands),
 `opacity`, `transform`, `box-shadow`, `border-radius`, `filter`, `backdrop-filter` and `text-shadow` (see Transforms and Filters).
 When a restyle changes one of those on an element whose `transition-property` covers it, the document
 starts a track from the value before (or from where a running track is) to the new one, and paint ties it to the
@@ -1223,6 +1225,22 @@ background going to `transparent` is still a fill. A track ends when its time is
 without a transition, when `transition-property` stops covering it, or when the element is no longer styled; the
 element then repaints once with its style's value. Reversing a running transition to where it started shortens it
 by how far it got (CSS's reversing shortening, from the eased progress), and a negative delay is shortened with it.
+
+**Border colors.** Each side has its own clock, delay, easing, reversal and keyframe track. `border-color`,
+`border` and side shorthands select the supported color longhands without expanding the timing lists: the
+last matching entry, including `all`, supplies each side's timing as specified by
+[CSS Transitions 1](https://www.w3.org/TR/css-transitions-1/#transition-property-property). Border widths/styles
+remain non-animated. Important sides stay protected, including when keyframes use variable shorthands.
+The CPU and GPU apply each track only to its selected side. Static sides retain their color; shader-only
+clock ticks upload four bytes. Four simultaneously changing sides use four existing 128-byte track records;
+static borders allocate none. No new pipeline, buffer binding or record size is needed. The important-property
+mask uses one bit per longhand, plus four corner bits while radii are grouped.
+
+Corner-radius tracks still share timing and events. Splitting them requires sampling all independent corners
+before joint overlap reduction, including clipping and sliced inline fragments. That geometry work remains
+open; color-longhand support does not change it. [Browser color samples and events](fixtures/border-colors-oracle.txt)
+cover shorthand precedence, delays and zero-duration sides; CPU/GPU tests cover incremental changes, separate
+keyframes and reversal.
 
 **Discrete properties.** `-webkit-text-stroke-width` and `nav-up/right/down/left` support keyframes and
 transitions. They switch at 50% of eased progress, with the same delays, direction, iteration, fill and pause
@@ -1335,16 +1353,19 @@ user agent's own (the caret's blink) aren't reported.
 tracks and registered effect parameters. Delays, interrupted/reversed tracks, removed targets and hidden
 ancestors are covered. Full stylesheet replacements reconcile against the previous frame just like incremental
 edits. Rust, C and the independent inspector history share this path; it builds no reader snapshots while
-unsubscribed. Border colors/radii still report grouped track names. DOM bubbling/composite ordering and Web
-Animations objects remain absent; see [transition contracts and browser evidence](transition-events.md).
+unsubscribed. Border colors report their individual longhand names; radii still report the grouped
+`border-radius` track. DOM bubbling/composite ordering and Web Animations objects remain absent; see
+[transition contracts and browser evidence](transition-events.md).
 
 Limits for now: a groove, ridge, inset or outset border changes color at once (its sides are shaded from the
 color); a `currentColor` border or background doesn't follow a color transition; a background drawn on the
 canvas (the root's or body's) changes at once. Instances can name up to
 65535 tracks; past that, what they draw takes its end value at once.
 
-**What can animate.** Currently `transform`, `opacity`, `color`, `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color`, `box-shadow`,
-`text-shadow`, `filter` and `border-radius`. Gradient/image interpolation remains planned as described above.
+**What can animate.** Currently `transform`, `opacity`, `color`, `-webkit-text-fill-color`,
+`-webkit-text-stroke-color`, `background-color`, the four `border-*-color` longhands (also selected by
+`border-color`/`border`), `box-shadow`, `text-shadow`, `filter`, `backdrop-filter` and `border-radius`.
+Gradient/image interpolation remains planned as described above.
 `transition` on any other property
 (`width`, `height`, `margin`, `padding`, `gap`, `font-size`, flex values), or one not built yet, is a warning
 naming what does transition, and the property changes at once.
@@ -1458,7 +1479,7 @@ a separate design decision.
 ## C API and front ends
 
 The generated [C header](../crates/sprig-capi/include/sprig.h) remains usable from **C99** and C++; C23 is not a
-requirement. Check `SPRIG_ABI_VERSION` against the linked library (currently 8). Breaking API changes are allowed
+requirement. Check `SPRIG_ABI_VERSION` against the linked library (currently 9). Breaking API changes are allowed
 when needed; a version check does not make differently versioned headers and libraries interchangeable.
 
 Both authoring paths exist: retained markup/tree APIs and the ImGui-style `SprigIm` callback builder. The latter

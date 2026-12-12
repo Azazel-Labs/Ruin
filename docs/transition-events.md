@@ -38,16 +38,18 @@ This is a frame notification API, without DOM dispatch, bubbling, handler callba
 The event list has deterministic node/property order, not browser DOM composite order. Each replaced track's
 cancellation precedes its replacement's Run/Start. Across different tracks it is not a wall-clock event queue.
 
-Border colors and radii currently share timing and storage across their sides/corners. They report
-`border-color` and `border-radius`, rather than independent longhand events. The same transition families and
+Border colors have independent side tracks and report `border-top-color`, `border-right-color`,
+`border-bottom-color` and `border-left-color`, even when selected by a shorthand or `all`, as required by
+[CSS Transitions 1](https://www.w3.org/TR/css-transitions-1/#Events-TransitionEvent-propertyName).
+Corner radii still share timing and storage and report `border-radius`. The same transition families and
 paint limitations described in [Animation](design.md#animation) apply. Events describe the actual retained
 tracks; they do not certify full browser animation/cascade parity. Use a forward-moving document clock for
 lifecycle notifications. Completed tracks are retired; setting the clock backwards is not a Web Animations
 seek/replay API, particularly for readers attached after a transition started.
 
 With no application log or development observer, no transition snapshots are built. Enabled readers reuse
-their buffers and merge sorted tracks in linear time. No renderer records, GPU bindings or shader changes are
-needed. This is an implementation property, not a benchmark result.
+their buffers and merge sorted tracks in linear time. The notification API itself adds no renderer records,
+GPU bindings or shader work. This is an implementation property, not a benchmark result.
 
 ## Evidence
 
@@ -58,3 +60,10 @@ positive/negative delays, zero duration, skipped intervals, cancellation during 
 removal and reversal. The document tests compare every recorded kind, property and elapsed value. Rust/C tests
 also cover late subscriptions, independent paused observers, full rebuilds, nested marker targets, effect
 parameters and incremental/fresh-frame equivalence. These are correctness checks, not timing benchmarks.
+
+[The border-color fixture](fixtures/border-colors-oracle.html) and its
+[Chrome 158 output](fixtures/border-colors-oracle.txt) add five scenarios, 40 sampled sets of side colors and
+48 longhand notifications. They exercise shorthand/longhand precedence, `all`, independent delays and a
+zero-duration side. Tests compare every color sample and event; additional tests cover independent reversals,
+keyframe clocks, important sides, C notifications and inspector values. GPU tests compare CPU, retained and
+fresh frames for solid, dashed, dotted and double borders at two scales, including transparent colors.

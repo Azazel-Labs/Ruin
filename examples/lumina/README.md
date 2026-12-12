@@ -66,7 +66,8 @@ adapter resolves `sprig_core_texture_sources` image keys and layer pass targets 
 heap-slot buffer and uses Slang's `NonUniformResourceIndex`. LAYER, BLUR and HOST kinds select their layer;
 MASKED keeps per-draw layer/mask bindings, and distance-field glyphs keep the atlas. Host callbacks, effects,
 masks, backdrop copies and pass boundaries remain ordered. Late backdrop passes still run at the copy site.
-ABI 8 adds the source argument to `sprig_layer`; rebuild the C library, header and shader wrappers together.
+ABI 8 adds the source argument to `sprig_layer`; ABI 9 adds independent border-color selectors in existing
+track-header bits. Rebuild the C library, generated header, shared math and shader wrappers together.
 The 80-byte paint root includes the selector buffer address; the portable GPU records are unchanged.
 `ImageSelectors.h` retains the complete
 resolved table in a persistent, immutable allocation. Identical tables reuse its address across draws and

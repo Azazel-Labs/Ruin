@@ -722,7 +722,7 @@
     "content": "Strings, attr(name), quotation tokens, counter() and counters(); no content images or discrete content animation.",
     "flex-wrap": "balance follows the CSS Flexbox Level 2 editor draft; it is not a CSS3 baseline feature.",
     "contain": "Style containment scopes descendant quotation depth and counter increment/set effects, while allowing reads of outer counters.",
-    "transition": "Only the listed animatable families animate; see Animation coverage below. Rust/C frame notifications and inspector history expose run/start/end/cancel, including delays and interruption. Border colors/radii retain grouped timing and event names; no DOM bubbling/composite ordering or Web Animations objects. See docs/transition-events.md.",
+    "transition": "Only the listed animatable families animate; see Animation coverage below. Rust/C frame notifications and inspector history expose run/start/end/cancel, including delays and interruption. Border-color longhands have independent timing and event names; radii retain grouped timing and events; no DOM bubbling/composite ordering or Web Animations objects. See docs/transition-events.md.",
     "transition-behavior": "normal or allow-discrete, with list cycling and shorthand resets. Discrete transitions support text-stroke width, directional focus routes and incompatible shadow/filter pairs; other unsupported properties remain diagnosed.",
     "animation": "Only the listed animatable families interpolate; see Animation coverage below.",
     "flex-line-count": "Follows the CSS Flexbox Level 2 editor draft; it is not a CSS3 baseline feature.",
@@ -772,8 +772,8 @@
   ],
   "differences": [
     {
-      "name": "Transition notifications and grouped properties",
-      "note": "Rust/C frame logs and inspector history expose transition Run/Start/End/Cancel with active elapsed seconds. Nine browser scenarios cover delays, cancellation, hiding/removal and reversal. Border colors/radii still share tracks and report grouped names, not independent longhands. No DOM dispatch/bubbling/composite ordering or Web Animations objects; retired tracks cannot be seeked. Typed effect-parameter transitions are a Sprig extension.",
+      "name": "Transition notifications and grouped radii",
+      "note": "Rust/C frame logs and inspector history expose transition Run/Start/End/Cancel with active elapsed seconds. Nine browser scenarios cover delays, cancellation, hiding/removal and reversal. Five additional browser scenarios cover independent border-color longhands, shorthand precedence, delays and zero duration (40 color samples and 48 events). Border-color sides have independent tracks and longhand names; radii still share tracks and report the grouped name. No DOM dispatch/bubbling/composite ordering or Web Animations objects; retired tracks cannot be seeked. Typed effect-parameter transitions are a Sprig extension.",
       "evidence": "docs/transition-events.md"
     },
     {
