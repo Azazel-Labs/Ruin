@@ -169,9 +169,15 @@ document task uses that same pool; use a serial inner pool if it cannot. Hosts c
 
 #### C API threading
 
-The C API currently exposes neither `FrameDelta`/`Mirror` handles nor a custom `Jobs`/serial-pool setter. Its
-build enables the default text worker pool. Calling the C API from one application thread therefore does not
-mean Sprig will never use workers internally.
+The C build enables the default text worker pool. `sprig_document_set_jobs` selects a shared host scheduler
+created with `sprig_jobs_new`, a caller-only pool from `sprig_jobs_serial`, or the default pool again with null.
+Documents retain their pool and share it through reload; freeing a pool handle does not detach documents.
+The host callback must join every started task before returning, including on failure. A shared pool can
+receive simultaneous batches from different documents, and its final release can run on another thread.
+Worker panics and batch protocol errors are reported only after the callback returns and poison the invoking
+document. See [the worker-pool guide](jobs.md) and [the executable C example](../examples/c/jobs.c).
+Calling the C API from one application thread keeps internal work there only when a serial pool is selected.
+The C API still has no `FrameDelta`/`Mirror` handles.
 
 `sprig_core_update(core, doc)` needs exclusive access to **both** handles during the call. A C host can keep
 document and core work on one owner, or synchronize access across threads. For independent render consumption,
@@ -1306,7 +1312,7 @@ incremental path must match a fresh frame.
 | G18 | Partial | Shadow, radius, filter and generated-content animations work. Gradient/image interpolation and backdrop-filter animation remain. Layout animation/FLIP is still a proposal. |
 | G19 | Planned | 3D transforms, perspective, preserve-3d and backface visibility, including projection-aware hit testing and clipping. No equal-cost-to-2D guarantee. |
 | G20 | Partial | Text fill, centered text strokes with independent color/discrete-width animation, and animated local directional focus routes work. Escaped route IDs work; cross-document routing remains. |
-| G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina; Unreal draws registered effects and native RDG canvases. A reference D3D12 backend, Godot/Unreal texture hooks, C frame snapshots and jobs control remain. |
+| G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina; Unreal draws registered effects and native RDG canvases. A reference D3D12 backend, Godot/Unreal texture hooks, C frame snapshots remain; shared host job pools and serial execution are exposed through C. |
 
 Near-term work is to finish the partial standards/engine paths and the typed-core work above, while fixing
 existing correctness gaps. The inspector is implemented in the Rust host, C API, Godot, Unreal and Lumina samples;

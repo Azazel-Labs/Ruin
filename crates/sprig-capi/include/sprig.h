@@ -882,7 +882,8 @@ SprigDocument *sprig_document_open(const char *path, size_t len);
 // one not updated yet. Scrolled places, focus, the text selection, and what's been typed, checked and picked
 // come along; elements are matched by `id`, or by their place under the nearest element with one. A control
 // whose markup changed keeps the new markup's value. Registered effects are shared with the new page,
-// replacing its registrations; their host data is released after the last referencing page/frame. Free `old` after.
+// replacing its registrations; their host data is released after the last referencing page/frame. The worker
+// pool is shared too, replacing the new page's pool. Free `old` after.
 //
 // Safety:
 // `doc` and `old` are null or live, different documents.
@@ -1555,6 +1556,69 @@ SprigStatus sprig_document_set_media_resolution(SprigDocument *doc, float dppx);
 // Safety:
 // `doc` is null or a live document.
 float sprig_document_media_resolution(SprigDocument *doc);
+
+// jobs ----------------------------------------------------------------------------------------------------------------
+//
+// ## Worker job pools
+// Document ownership and worker scheduling are independent. An update may invoke run for eligible large
+// text batches; smaller work stays on the caller. The callback may schedule tasks on engine workers or
+// execute them on the calling thread, but must join every started task before returning. A shared pool
+// may receive simultaneous batches from different documents. Callbacks/data must support that and remain
+// valid until release. Never re-enter a document/core from a callback, throw, or longjmp across Rust.
+
+// One task, supplied non-null by Sprig. Call with the supplied task_data and an index below count,
+// exactly once per index. SPRIG_OK means it finished. Other statuses flag a rejected index/duplicate or
+// a caught worker panic. Errors are also remembered by the batch even if the scheduler ignores them.
+// This function pointer and task_data are borrowed only until the run callback returns; never retain them.
+// Task statuses do not set the worker thread's sprig_last_error; the outer document call reports failures.
+typedef SprigStatus (*SprigJobTask)(void *task_data, size_t index);
+
+// Schedule count tasks and JOIN them before returning SPRIG_OK. Return another status on host failure,
+// after joining all started work. Task execution may be concurrent and in any order. No task may start
+// or continue after this callback returns, including on error; task_data borrows Sprig's stack.
+typedef SprigStatus (*SprigJobsRun)(void *data, size_t count, SprigJobTask task, void *task_data);
+
+// Optional final release, once after the last pool/document reference dies, possibly on another thread.
+// It runs after all batches using the pool have joined. It must not unwind or re-enter Sprig.
+typedef void (*SprigJobsRelease)(void *data);
+
+// An immutable shared pool reference. Attaching it retains the pool; free this handle when done with it.
+// Pool handles may be read/shared across threads, but freeing requires exclusive access to the handle.
+typedef struct SprigJobs SprigJobs;
+
+// Create a pool using a host scheduler. threads must be positive; it is a concurrency hint, not a request
+// to create OS threads. run is required. Null on failure; invalid arguments do not transfer data or call release.
+// After success release owns final cleanup; if null, the host keeps data alive until all references are gone.
+// A failed batch (host error, missed/duplicate/out-of-range task, worker panic) poisons the invoking document
+// and its outer call reports SPRIG_ERROR_PANIC. No worker panic unwinds through the C scheduler.
+// Safety:
+// Callbacks/data obey this module's concurrent, joined-batch and lifetime contract until final release.
+SprigJobs *sprig_jobs_new(size_t threads, SprigJobsRun run, SprigJobsRelease release, void *data);
+
+// Create a pool that keeps all document work on its caller. Does not change which thread owns the document.
+SprigJobs *sprig_jobs_serial(void);
+
+// Drop this reference; attached documents keep theirs. Null does nothing.
+// Safety:
+// jobs is null or a live handle, not concurrently used and not used after this call.
+void sprig_jobs_free(SprigJobs *jobs);
+
+// Read a pool's concurrency hint. Zero on error; null is an error.
+// Safety:
+// jobs is null or a live handle, not freed during this call. Concurrent reads are allowed.
+size_t sprig_jobs_threads(const SprigJobs *jobs);
+
+// Retain jobs for future eligible batches. Null restores the library's default pool (currently rayon).
+// The previous pool is released when its last reference dies. Live reload shares the old document's pool.
+// This changes scheduling, not styles or cached frames; it does not force a redraw.
+// Safety:
+// doc is null or live and exclusive; jobs is null or a live handle not freed during this call.
+SprigStatus sprig_document_set_jobs(SprigDocument *doc, const SprigJobs *jobs);
+
+// Read the document's current worker concurrency hint. Zero on error.
+// Safety:
+// doc is null or live and exclusive for this call.
+size_t sprig_document_jobs_threads(SprigDocument *doc);
 
 // tree ----------------------------------------------------------------------------------------------------------------
 //

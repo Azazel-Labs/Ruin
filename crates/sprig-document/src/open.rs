@@ -476,6 +476,11 @@ impl Document {
         }
     }
 
+    /// Shared scheduler for eligible text batches. Clone it to share across documents.
+    pub fn jobs(&self) -> &Pool {
+        self.layouter.jobs()
+    }
+
     /// What the document splits big batches of work across threads with (a thousand texts changing at once, a
     /// first layout): rayon's global pool by default (feature `threads`), or your engine's own job system, or
     /// [`Pool::serial`] to keep everything on the thread that updates the document. Small changes run on that

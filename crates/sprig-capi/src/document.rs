@@ -301,7 +301,8 @@ pub unsafe extern "C" fn sprig_document_open(path: *const c_char, len: usize) ->
 /// one not updated yet. Scrolled places, focus, the text selection, and what's been typed, checked and picked
 /// come along; elements are matched by `id`, or by their place under the nearest element with one. A control
 /// whose markup changed keeps the new markup's value. Registered effects are shared with the new page,
-/// replacing its registrations; their host data is released after the last referencing page/frame. Free `old` after.
+/// replacing its registrations; their host data is released after the last referencing page/frame. The worker
+/// pool is shared too, replacing the new page's pool. Free `old` after.
 ///
 /// # Safety
 ///

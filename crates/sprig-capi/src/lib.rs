@@ -56,6 +56,8 @@ pub mod preferences;
 
 pub mod media;
 
+pub mod jobs;
+
 pub mod tree;
 
 pub mod classes;

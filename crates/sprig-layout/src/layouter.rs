@@ -237,8 +237,12 @@ impl Layouter {
         self.pass(tree, atoms, styles, engine, viewport, kept, None)
     }
 
-    /// Splits big batches of work (a thousand texts changing at once) across threads with `jobs` (see
-    /// [`sprig_jobs`]); small ones stay on the calling thread.
+    /// The shared scheduler used for eligible text batches.
+    pub fn jobs(&self) -> &Pool {
+        &self.jobs
+    }
+
+    /// Splits eligible large text batches across `jobs`; small ones stay on the caller.
     pub fn set_jobs(&mut self, jobs: Pool) {
         self.jobs = jobs;
     }
