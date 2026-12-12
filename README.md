@@ -71,7 +71,7 @@ Ancestors/defaults are optional in the full list; Refresh inspects pending edits
 updating the page. This explains base styles. Open **Motion** for live animation clocks, resolved keyframes and
 source locations, sampled values, interrupted transition endpoints and effect ramps. It follows clock-only
 frames without updating the inspected page; see [inspection](docs/inspector.md) for contracts and limits.
-Event history retains the last 128 input outcomes and animation notifications across updates, with Pause, Clear,
+Event history retains the last 128 input outcomes and animation/transition notifications across updates, with Pause, Clear,
 a selected-element filter and clickable targets. It leaves application event logging unchanged. Escape closes the panel.
 The CLI enables its `inspector` feature by default; build it with `--no-default-features` to omit the inspector.
 Embedded Rust window apps opt in with `sprig-ui` features `window,inspector`; shipping builds can leave it out.
@@ -497,7 +497,11 @@ cancel, as `animationstart`, `animationiteration`, `animationend` and `animation
 
 ```rust
 doc.animation_events(); // the last update's: AnimationEvent { node, name, kind: Start | Iteration | End | Cancel, elapsed }
+doc.transition_events(); // TransitionEvent { node, pseudo, property, kind: Run | Start | End | Cancel, elapsed }
 ```
+
+Transition notifications include delays, cancellation and interrupted reversals, and also appear in the
+optional inspector history. Rust and C readers share the same state; see [contracts and differences](docs/transition-events.md).
 
 ### Immediate mode
 

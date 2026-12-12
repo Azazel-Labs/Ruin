@@ -345,11 +345,11 @@ it (within a tenth of a second).
 The optional `event-trace` feature on `sprig-ui` enables `Document::trace_events()` without pulling in widgets
 or a window. The `reflector` feature enables it automatically. Keep the returned `EventTrace` alive to observe input outcomes and CSS animation
 notifications independently of the application log. It does not call `set_event_log`, consume `events()` or
-change another reader's `EventCursor`. Its input history survives `update`; animation events are captured during
+change another reader's `EventCursor`. Its input history survives `update`; animation and transition events are captured during
 live updates. Each observer and the application log keep independent animation cursors. Capture begins when attached, without replaying earlier input or animation starts.
 
 Each observer retains 128 records, evicting the oldest and counting discarded records. Selector snapshots,
-custom-control committed text and animation names are limited to 256 characters and marked when shortened;
+custom-control committed text, animation names and transition properties are limited to 256 characters and marked when shortened;
 the application's own event payloads are unaffected. Native text fields report `Edited`, not their contents.
 Records include the document clock, frame number, user (for input), raw target and nearest element. Removed
 nodes keep their capture-time selector; generational IDs must still be checked before using a target.

@@ -455,8 +455,8 @@ inherited motion consumers and runtime mutation call sites remain open.
 See [inspector contracts and limits](inspector.md).
 Event inspection now uses independent bounded observers in `sprig-document`'s optional `event-trace` feature,
 enabled by `sprig-reflector` and also exposed as `sprig-ui/event-trace` for hosts with their own debugger.
-The panel retains 128 input outcomes and CSS animation notifications, with frame,
-document-clock time, user and the target's selector at capture time. Text, animation names and selector labels
+The panel retains 128 input outcomes and animation/transition notifications, with frame,
+document-clock time, user and the target's selector at capture time. Text, animation/property names and selector labels
 are limited to 256 characters each; shortened entries and discarded older records are identified. Pause freezes
 capture without replay on resume, Clear affects only this observer, and the selected-element filter limits the
 view. Clicking a live event target selects it; removed targets keep their old label without selecting reused IDs.
@@ -1316,6 +1316,13 @@ come from each track's start and length, worked out at the update's time, so an 
 iterations reports the last; animations already playing when the log turns on aren't reported as starting, and the
 user agent's own (the caret's blink) aren't reported.
 
+`transition_events` now reports Run, Start, End and Cancel with active elapsed seconds from retained property
+tracks and registered effect parameters. Delays, interrupted/reversed tracks, removed targets and hidden
+ancestors are covered. Full stylesheet replacements reconcile against the previous frame just like incremental
+edits. Rust, C and the independent inspector history share this path; it builds no reader snapshots while
+unsubscribed. Border colors/radii still report grouped track names. DOM bubbling/composite ordering and Web
+Animations objects remain absent; see [transition contracts and browser evidence](transition-events.md).
+
 Limits for now: a groove, ridge, inset or outset border changes color at once (its sides are shaded from the
 color); a `currentColor` border or background doesn't follow a color transition; a background drawn on the
 canvas (the root's or body's) changes at once. Instances can name up to
@@ -1336,8 +1343,8 @@ evaluated entirely by the shader. Other CPU evaluations include:
 
 - **Retargeting:** a transition interrupted halfway starts its new track from the value at that moment.
 - **Hit testing:** the boxes under the pointer are evaluated at the event's time.
-- **Animation events:** the document reports start, iteration, end and cancel events when subscribed.
-  A DOM-style `transitionend` event API is not implemented.
+- **Animation events:** the document reports keyframe start/iteration/end/cancel and transition
+  run/start/end/cancel notifications when subscribed. These are frame logs, not DOM dispatch.
 - **The CPU reference renderer:** `sprig render --time 0.3s` draws any moment of an animation, so an agent can
   check a transition frame by frame and GPU frames can be image-compared at fixed times.
 
@@ -1563,7 +1570,7 @@ in [Status](#status).
 | M0 | Implemented | Headless parse/style/layout/paint, CPU renderer and `render`, `check`, `dump`, `spec` tools. |
 | M1 | Base implemented | Retained wgpu scene, incremental paths, window host, live reload and benchmark workspace. Some missing `background-*` properties still report this historical label; it is not a claim of complete paint support. |
 | M2 | Partial | Input, hit testing, multi-user focus/navigation and readable event logs work. Embedded scripting and a general remote mutation protocol are not implemented. |
-| M3 | Partial | CPU-culled scrolling, transitions, keyframes, animation events, text entry and IME work. Compute culling and a DOM-style transition-event API are not implemented. Remaining animation syntax may still report M3. |
+| M3 | Partial | CPU-culled scrolling, transitions, keyframes, animation/transition notifications, text entry and IME work. Compute culling, DOM event dispatch and Web Animations objects are not implemented. Remaining animation syntax may still report M3. |
 | M4 | Partial | C API, native window host, browser renderer and engine samples exist. Production mobile/console hosts and complete engine adapters remain; sharing an engine's GPU requires its backend integration. |
 | M5 | Superseded proposal | The original Speedline `<scene>` integration is no longer the target. Follow [Unified content and rendering direction](#unified-content-and-rendering-direction) and its delivery gates; useful animated/vector content belongs in the shared core. The element is still recognized but not executed. |
 | M6 | Partial | Floats, inline boxes/spacing, vertical alignment, generated text, filters and backdrop filters work within the limits below. 3D transforms remain G19. An optional vello path was proposed, but is not implemented or a current dependency. |

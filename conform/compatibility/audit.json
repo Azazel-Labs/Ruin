@@ -214,7 +214,7 @@
       ],
       "status": "subset",
       "note": "Transition/keyframe easing, including piecewise-linear points, omitted/double positions, duplicate stops, extrapolation and overshoot. Standard math functions resolve number/percentage inputs once. Current CSS Easing 2 permits a constant single point and before-flag behavior that differ from captured Chrome 158; the paused exact-start steps boundary also differs. See the design and captured oracle.",
-      "evidence": "docs/design.md#animation"
+      "evidence": "docs/design.md"
     },
     {
       "kind": "function",
@@ -722,7 +722,7 @@
     "content": "Strings, attr(name), quotation tokens, counter() and counters(); no content images or discrete content animation.",
     "flex-wrap": "balance follows the CSS Flexbox Level 2 editor draft; it is not a CSS3 baseline feature.",
     "contain": "Style containment scopes descendant quotation depth and counter increment/set effects, while allowing reads of outer counters.",
-    "transition": "Only the listed animatable families animate; see Animation coverage below.",
+    "transition": "Only the listed animatable families animate; see Animation coverage below. Rust/C frame notifications and inspector history expose run/start/end/cancel, including delays and interruption. Border colors/radii retain grouped timing and event names; no DOM bubbling/composite ordering or Web Animations objects. See docs/transition-events.md.",
     "transition-behavior": "normal or allow-discrete, with list cycling and shorthand resets. Discrete transitions support text-stroke width, directional focus routes and incompatible shadow/filter pairs; other unsupported properties remain diagnosed.",
     "animation": "Only the listed animatable families interpolate; see Animation coverage below.",
     "flex-line-count": "Follows the CSS Flexbox Level 2 editor draft; it is not a CSS3 baseline feature.",
@@ -772,9 +772,14 @@
   ],
   "differences": [
     {
+      "name": "Transition notifications and grouped properties",
+      "note": "Rust/C frame logs and inspector history expose transition Run/Start/End/Cancel with active elapsed seconds. Nine browser scenarios cover delays, cancellation, hiding/removal and reversal. Border colors/radii still share tracks and report grouped names, not independent longhands. No DOM dispatch/bubbling/composite ordering or Web Animations objects; retired tracks cannot be seeked. Typed effect-parameter transitions are a Sprig extension.",
+      "evidence": "docs/transition-events.md"
+    },
+    {
       "name": "Easing discontinuities and constant curves",
       "note": "linear() follows the current CSS Easing 2 draft, including a single constant point and the before flag at the first input. Chrome 158 rejects single-point curves and differs at some discontinuous fill boundaries. Its paused exact-start steps(jump-start) sample also differs from the Web Animations active-phase rule. Captured syntax and 453 sampled values record these exceptions; other samples match. CSSOM serialization is not provided.",
-      "evidence": "docs/design.md#animation"
+      "evidence": "docs/design.md"
     },
     {
       "name": "Native list image markers (under validation)",
@@ -819,7 +824,7 @@
     {
       "name": "List-box range selection",
       "note": "Mouse/pen range drags use per-user anchors, captured Shift/Ctrl/Command modifiers and edge autoscroll on the host clock. Disabled options/groups and hidden rows are skipped. Clicks commit on release; a drag starts beyond the configured threshold and does not click again on release. Cancellation keeps the last selection. Shared selected values follow input order. These are Sprig gestures and Edited events, not identical native-browser gesture/event timing. Touch keeps tap selection and scrolling.",
-      "evidence": "docs/input.md#selecting-list-box-ranges"
+      "evidence": "docs/input.md"
     },
     {
       "name": "Control state",

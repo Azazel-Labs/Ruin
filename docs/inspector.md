@@ -3,6 +3,8 @@
 Development samples open the separate inspector document with **Ctrl+Shift+W**. Pick selects a page element;
 Escape closes the inspector. The tree, current attributes/computed properties, original markup locations,
 diagnostics and bounded event history are described in [the design](design.md#inspector-and-standards-completion).
+The history includes transition Run/Start/End/Cancel with property, pseudo-element and active elapsed time;
+see [transition notifications](transition-events.md) for timing, removal and grouped-property differences.
 
 ## Explaining the base cascade
 
