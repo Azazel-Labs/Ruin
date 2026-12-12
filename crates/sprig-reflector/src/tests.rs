@@ -88,6 +88,8 @@ fn the_panel_shows_what_is_picked() {
             .any(|n| tree.get(n).and_then(|n| n.text()).is_some_and(|t| t.contains(what)))
     };
     assert!(shown(&panel, "h1#title"));
+    assert!(shown(&panel, "Authored at app.html:2:"));
+    assert!(shown(&panel, "<h1 id=title>"));
     assert!(shown(&panel, "problem"));
     // Clicking a line of the outline in the panel picks its element.
     panel.update(viewport());

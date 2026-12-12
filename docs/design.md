@@ -419,8 +419,13 @@ The CLI enables it by default; `cargo build -p sprig-cli --no-default-features` 
 workspace must not enable them through another dependency.
 
 The overlay owns a separate document and renderer. It shows the element tree, attributes, selected computed
-properties, diagnostics and a selected box; Pick consumes the selection gesture. Escape closes the inspector
-before it can close the app. Both one-thread and page/render hosts use ordered, recycled deltas for it. Closing
+properties, original markup locations, diagnostics and a selected box; Pick consumes the selection gesture.
+The source view shows a file/fragment name, line, character column and bounded original start tag. Parsed nodes
+keep their source through insertion, cloning, moves and templates; runtime-created nodes have no markup source.
+This is authorship information, not an assertion that runtime attributes still match the original text.
+Per-attribute runtime provenance remains missing; inline diagnostics after edits can still use authored offsets. Fragment
+sources are retained for the document lifetime, like stylesheet sources; reuse templates for repeated instances.
+Escape closes the inspector before it can close the app. Both one-thread and page/render hosts use ordered, recycled deltas for it. Closing
 releases its document and GPU renderer. No overlay document or GPU scene is constructed while it is closed. Inspection currently
 shows box bounds, not exact transformed outlines, cascade provenance, GPU captures or a remote debugger.
 The C API now has an optional `inspector` Cargo feature. Hosts opt a document in with
@@ -1527,8 +1532,8 @@ incremental path must match a fresh frame.
 
 Near-term work is to finish the partial standards/engine paths and the typed-core work above, while fixing
 existing correctness gaps. The inspector is implemented in the Rust host, C API, Godot, Unreal and Lumina samples;
-remaining work includes source/cascade/event inspection. Bindless follow-ups are in
-[Bindless Advantage](#bindless-advantage), and missing controls are in [Tool controls and flavors](#tool-controls-and-flavors).
+remaining work includes cascade/event inspection, Rust widget call sites and richer diagnostic navigation.
+Bindless follow-ups are in [Bindless Advantage](#bindless-advantage), and missing controls are in [Tool controls and flavors](#tool-controls-and-flavors).
 
 Other open work includes seam coverage for adjacent independently antialiased shapes, more general paint-list
 splices, counter-style padding and image symbols, list drag selection, grapheme-aware editing, accessibility

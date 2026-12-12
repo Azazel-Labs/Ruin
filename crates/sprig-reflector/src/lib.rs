@@ -41,6 +41,9 @@ pub use input::{InspectorInput, InspectorOverlay, InspectorRoute};
 mod panel;
 pub use panel::InspectorPanel;
 
+mod source;
+pub use source::{SourceLocation, source_location};
+
 #[cfg(test)]
 mod tests;
 
@@ -62,9 +65,11 @@ pub struct Line {
 pub struct Details {
     /// `tag#id.class`.
     pub selector: String,
+    /// Where the element was authored; runtime-created elements have no markup source.
+    pub source: Option<SourceLocation>,
     /// Where it's drawn, in page pixels, when it is.
     pub rect: Option<Rect>,
-    /// Its attributes, as written.
+    /// Its current attributes, including runtime changes.
     pub attrs: Vec<(String, String)>,
     /// The computed values of the properties that most often explain where a box went and how it looks.
     pub style: Vec<(&'static str, String)>,
@@ -118,7 +123,7 @@ fn clip(text: &str, chars: usize) -> String {
     out
 }
 
-/// What there is to say of element `node`: where it's drawn, its attributes and computed style. Its style is
+/// What there is to say of element `node`: its markup origin, drawn box, current attributes and computed style. Its style is
 /// the live frame's: empty before the page's first update.
 pub fn details(page: &Document, node: NodeId) -> Details {
     let tree = page.tree();
@@ -171,6 +176,7 @@ pub fn details(page: &Document, node: NodeId) -> Details {
         .unwrap_or_default();
     Details {
         selector: page.selector(node),
+        source: source_location(page, node),
         rect: page.element_rect(node),
         attrs,
         style,
@@ -234,6 +240,12 @@ impl Reflector {
                     None => "not drawn".to_owned(),
                 }))
                 text("{}", shown.with(|d| d.text.clone()))
+                text("{}", shown.with(|d| match &d.source {
+                    Some(s) => format!("Authored at {}:{}:{}", s.name, s.line, s.column),
+                    None if d.selector.is_empty() => String::new(),
+                    None => "No markup source (created at runtime)".to_owned(),
+                }))
+                pre.rf-props { text("{}", shown.with(|d| d.source.as_ref().map(|s| s.excerpt.clone()).unwrap_or_default())) }
                 collapse("Attributes and style", open) {
                     pre.rf-props {
                         text("{}", shown.with(|d| {

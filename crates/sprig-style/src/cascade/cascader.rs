@@ -449,7 +449,7 @@ impl<'a> Cascader<'a> {
             viewport_dependent: false,
             reported: false,
         };
-        let source = self.source;
+        let source = tree.node(node).source.unwrap_or(self.source);
         let mut inline_decls = std::mem::take(&mut self.scratch.inline);
         inline_decls.clear();
         if let Some(a) = element.and_then(|e| e.attr(self.style_attr)) {

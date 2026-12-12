@@ -7,7 +7,7 @@
 use std::num::NonZeroU32;
 
 use crate::atom::{Atom, Atoms};
-use crate::diag::Span;
+use crate::diag::{SourceId, Span};
 use sprig_hash::{FastMap, Few, Packed, SmallString};
 
 /// A node's address in a [`Tree`]. Its generation is never zero, so an `Option<NodeId>` is no bigger.
@@ -233,6 +233,9 @@ pub enum NodeKind {
 #[derive(Clone, Debug)]
 pub struct Node {
     pub kind: NodeKind,
+    /// The original markup source, retained through clones and moves. Runtime-created nodes have none.
+    /// This identifies where the node was authored, not the origin of values changed since parsing.
+    pub source: Option<SourceId>,
     /// Where the node starts in its source (an element's start tag, a text's characters).
     pub span: Span,
     pub dirty: Dirty,
@@ -378,6 +381,7 @@ impl Tree {
         self.elements += matches!(kind, NodeKind::Element(_)) as usize;
         let node = Node {
             kind,
+            source: None,
             span,
             dirty: Dirty::ALL,
             state: ElementState::default(),
@@ -554,6 +558,7 @@ impl Tree {
     /// [`Tree::append`] puts it in the tree.
     pub fn clone_subtree(&mut self, id: NodeId) -> NodeId {
         let copy = self.create(self.node(id).kind.clone(), self.node(id).span);
+        self.node_mut(copy).source = self.node(id).source;
         let mut child = self.node(id).first_child;
         while let Some(c) = child {
             let c_copy = self.clone_subtree(c);
@@ -564,16 +569,12 @@ impl Tree {
     }
 
     /// A detached copy, in this tree, of node `id` of tree `from` and its subtree, as [`Tree::clone_subtree`]
-    /// copies, but with no source spans: they were in `from`'s source. Both trees' names must be from one
-    /// [`crate::Atoms`].
+    /// copies, preserving markup provenance. Both trees must share their [`crate::Atoms`] and
+    /// [`crate::Sources`]: atom and source IDs are not remapped.
     pub fn graft(&mut self, from: &Tree, id: NodeId) -> NodeId {
-        let mut kind = from.node(id).kind.clone();
-        if let NodeKind::Element(e) = &mut kind {
-            for a in &mut e.attrs {
-                a.value_span = Span::default();
-            }
-        }
-        let copy = self.create(kind, Span::default());
+        let original = from.node(id);
+        let copy = self.create(original.kind.clone(), original.span);
+        self.node_mut(copy).source = original.source;
         for c in from.children(id) {
             let c_copy = self.graft(from, c);
             self.append(copy, c_copy);

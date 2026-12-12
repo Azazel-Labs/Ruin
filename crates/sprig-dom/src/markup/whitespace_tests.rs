@@ -43,3 +43,22 @@ fn pre_ignores_one_normalized_lf_but_not_an_escaped_cr() {
         assert_eq!(text, want, "{source:?}");
     }
 }
+
+#[test]
+fn raw_text_has_the_original_source_and_span() {
+    let html = "<textarea>raw &amp; text</textarea>";
+    let mut atoms = Atoms::default();
+    let markup = parse(SourceId(7), html, &mut atoms);
+    let node = markup
+        .tree
+        .descendants(markup.tree.root())
+        .find(|&n| markup.tree.node(n).text().is_some())
+        .unwrap();
+    let node = markup.tree.node(node);
+    assert_eq!(node.source, Some(SourceId(7)));
+    assert_eq!(
+        &html[node.span.start as usize..node.span.end as usize],
+        "raw &amp; text"
+    );
+    assert_eq!(node.text(), Some("raw & text"));
+}

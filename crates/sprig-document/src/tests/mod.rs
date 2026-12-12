@@ -54,6 +54,7 @@ mod recolor;
 mod restyle;
 mod scrolling;
 mod siblings;
+mod source_locations;
 mod stylesheet_media;
 mod supports;
 mod symbols;

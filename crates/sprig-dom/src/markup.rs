@@ -777,9 +777,11 @@ impl<'a> Parser<'a> {
             && let NodeKind::Text(t) = &mut self.tree.get_mut(last).unwrap().kind
         {
             t.push_str(&decoded);
+            self.tree.get_mut(last).expect("preceding text").span.end = end as u32;
             return;
         }
         let node = self.tree.create(NodeKind::Text(decoded), Span::new(start, end));
+        self.tree.get_mut(node).expect("new markup node").source = Some(self.src);
         self.tree.append(parent, node);
     }
 
@@ -957,6 +959,7 @@ impl<'a> Parser<'a> {
         };
         element.namespace = context.element(&name);
         let node = self.tree.create(NodeKind::Element(element), span);
+        self.tree.get_mut(node).expect("new markup node").source = Some(self.src);
         self.tree.append(parent, node);
         if name == "link" {
             self.link(node, span);
@@ -1016,6 +1019,7 @@ impl<'a> Parser<'a> {
             let text = self.text;
             let decoded = self.decode(&text[start..end], start);
             let t = self.tree.create(NodeKind::Text(decoded), Span::new(start, end));
+            self.tree.get_mut(t).expect("new markup node").source = Some(self.src);
             self.tree.append(node, t);
         }
         self.pos = end;

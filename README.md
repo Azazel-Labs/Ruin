@@ -57,7 +57,9 @@ In VS Code, the Sprig folder's tasks (`.vscode/tasks.json`) run these samples in
 "Sprig: run a sample", capped at the display's refresh or uncapped.
 
 Press **Ctrl+Shift+W** in `sprig view` (markup or Rust samples) to open the widget inspector. Pick an element or
-select it in the tree to see its box, attributes, computed properties and diagnostics. Escape closes the panel.
+select it in the tree to see its box, attributes, computed properties, original markup location and diagnostics.
+Markup locations survive template insertion and cloning; runtime-created widgets are identified explicitly.
+Escape closes the panel.
 The CLI enables its `inspector` feature by default; build it with `--no-default-features` to omit the inspector.
 Embedded Rust window apps opt in with `sprig-ui` features `window,inspector`; shipping builds can leave it out.
 C hosts build `sprig-capi` with `--features inspector`, enable it per document, and draw its separate overlay
@@ -624,8 +626,8 @@ doc.set_stylesheet("app.css", sprig::css! {
 });
 ```
 
-The inspector (feature `reflector`) reads a page: `outline` its elements, `details` one element's box,
-attributes and computed style, `problems` its diagnostics. `Reflector` shows them in a panel built with the
+The inspector (feature `reflector`) reads a page: `outline` its elements, `details` one element's original markup
+location, box, attributes and computed style, `problems` its diagnostics. `Reflector` shows them in a panel built with the
 widgets, in a document of its own, so inspecting changes nothing of the page:
 
 ```rust

@@ -96,8 +96,8 @@ impl Document {
     ///
     /// Markup errors in `html` are reported with the page's diagnostics, under the name "inserted html". A
     /// `<style>` or a `<link>` in it is reported and not applied: add style sheets with
-    /// [`Document::set_stylesheet`]. Diagnostics found later in what it made (an inline style's, say) point at
-    /// no place in it.
+    /// [`Document::set_stylesheet`]. The source is retained for inspection and later diagnostics, including
+    /// those in inline styles. Templates and clones keep their original markup location.
     pub fn insert_html(
         &mut self,
         parent: NodeId,
@@ -243,9 +243,10 @@ impl Document {
     /// Parses `html` into nodes of the tree that are in no parent yet, and returns its top-level ones in order.
     /// What's wrong in it is reported under `name`.
     fn parse_fragment(&mut self, html: &str, name: &str, context: sprig_dom::Namespace) -> Vec<NodeId> {
-        // Parsed into a tree of its own, then copied in: its spans are in its own text, which is kept only when
-        // there's something to report in it.
-        let markup = sprig_dom::markup::parse_in(self.page, html, &mut self.atoms, context);
+        // Parse with the document's source ID before grafting, so nodes and deferred diagnostics refer to
+        // the fragment rather than to unrelated bytes in the original page.
+        let source = self.sources.add(name, html);
+        let markup = sprig_dom::markup::parse_in(source, html, &mut self.atoms, context);
         let type_name = self.atoms.intern("type");
         let input = self.atoms.get("input");
         let mut found: Vec<Diagnostic> = markup.diagnostics;
@@ -253,7 +254,7 @@ impl Document {
         if let Some(input) = input {
             for n in tree.descendants(tree.root()) {
                 if tree.element(n).is_some_and(|e| e.tag == input)
-                    && let Some(d) = crate::field::planned_type(tree, n, type_name, self.page)
+                    && let Some(d) = crate::field::planned_type(tree, n, type_name, source)
                 {
                     found.push(d);
                 }
@@ -264,7 +265,7 @@ impl Document {
             found.push(
                 Diagnostic::warning(
                     "inserted-style",
-                    self.page,
+                    source,
                     Span::new(at, at + block.text.len()),
                     "a `<style>` in inserted markup isn't applied",
                 )
@@ -275,20 +276,14 @@ impl Document {
             found.push(
                 Diagnostic::warning(
                     "inserted-style",
-                    self.page,
+                    source,
                     link.span,
                     format!("the style sheet `{}` linked in inserted markup isn't loaded", link.href),
                 )
                 .with_help("add the sheet with `Document::set_stylesheet`"),
             );
         }
-        if !found.is_empty() {
-            let source = self.sources.add(name, html);
-            for mut d in found {
-                d.source = source;
-                self.parse_diagnostics.push(d);
-            }
-        }
+        self.parse_diagnostics.extend(found);
         tree.children(tree.root()).map(|n| self.tree.graft(tree, n)).collect()
     }
 
