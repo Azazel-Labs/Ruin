@@ -105,6 +105,16 @@ fn every_supported_property_parses_something() {
             p.name
         );
         for value in candidates {
+            let css = format!("@supports ({}:{value}) {{div {{width:1px}}}}", p.name);
+            let sheet = crate::sheet::parse_sheet(
+                &css,
+                sprig_dom::SourceId(0),
+                0,
+                crate::sheet::Origin::Author,
+                &mut sprig_dom::Atoms::default(),
+                &mut Vec::new(),
+            );
+            assert_eq!(sheet.rules.len() == 1, parse_str(p.name, value).is_ok(), "{css}");
             if let Ok(expected) = parse_str(p.name, value) {
                 let escaped = escaped_spelling(value);
                 assert_eq!(parse_str(p.name, &escaped), Ok(expected), "{}: {escaped}", p.name);

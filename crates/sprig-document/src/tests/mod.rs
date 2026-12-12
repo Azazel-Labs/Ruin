@@ -37,6 +37,7 @@ mod radius_content;
 mod recolor;
 mod restyle;
 mod scrolling;
+mod supports;
 mod text_fill;
 mod text_shadow_animation;
 mod text_stroke;

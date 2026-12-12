@@ -2,7 +2,9 @@
 
 use std::sync::Arc;
 
+mod components;
 mod layers;
+mod supports;
 
 use sprig_dom::{Atoms, Diagnostic, SourceId, Span};
 
@@ -93,8 +95,43 @@ pub fn parse_sheet(
                 let span = toks[i].span;
                 let end = skip_statement(&toks[..limit], i).min(limit);
                 let lower = lowercase(name);
+                if lower == "supports" {
+                    let open = at_rule_header_end(&toks[..limit], i);
+                    let condition = if open < end && toks[open].tok == Tok::LBrace {
+                        supports::evaluate(text, &toks[i + 1..open], atoms)
+                    } else {
+                        None
+                    };
+                    match condition {
+                        Some(true) => {
+                            let close = matching_brace(&toks[..limit], open);
+                            if close == limit {
+                                diags.push(Diagnostic::error(
+                                    "unclosed-block",
+                                    source,
+                                    at(toks[open].span),
+                                    "`{` is never closed",
+                                ));
+                            }
+                            stack.push((end, limit, layer));
+                            limit = close;
+                            i = open + 1;
+                            continue;
+                        }
+                        Some(false) => {}
+                        None => diags.push(Diagnostic::error(
+                            "invalid-supports",
+                            source,
+                            at(span),
+                            "expected a feature condition and block; combine parenthesized tests with `not`, `and` or `or`",
+                        )),
+                    }
+                    i = end;
+                    continue;
+                }
                 if lower == "layer" {
-                    let open = (i + 1..end).find(|&k| toks[k].tok == Tok::LBrace);
+                    let header = at_rule_header_end(&toks[..limit], i);
+                    let open = (header < end && toks[header].tok == Tok::LBrace).then_some(header);
                     let prelude_end = open.unwrap_or_else(|| {
                         if end > i && toks[end - 1].tok == Tok::Semicolon {
                             end - 1
@@ -438,10 +475,22 @@ fn matching_brace(toks: &[Token<'_>], open: usize) -> usize {
 
 /// The index after an at-rule: past its `;` or its block.
 fn skip_statement(toks: &[Token<'_>], start: usize) -> usize {
-    for k in start..toks.len() {
-        match toks[k].tok {
-            Tok::Semicolon => return k + 1,
-            Tok::LBrace => return matching_brace(toks, k) + 1,
+    let end = at_rule_header_end(toks, start);
+    match toks.get(end).map(|t| t.tok) {
+        Some(Tok::LBrace) => matching_brace(toks, end) + 1,
+        Some(_) => end + 1,
+        None => end,
+    }
+}
+
+/// A semicolon or block nested in a query's component value is part of its prelude.
+fn at_rule_header_end(toks: &[Token<'_>], start: usize) -> usize {
+    let mut depth = 0usize;
+    for (k, t) in toks.iter().enumerate().skip(start + 1) {
+        match t.tok {
+            Tok::Semicolon | Tok::LBrace if depth == 0 => return k,
+            Tok::Function(_) | Tok::LParen | Tok::LBracket | Tok::LBrace => depth += 1,
+            Tok::RParen | Tok::RBracket | Tok::RBrace => depth = depth.saturating_sub(1),
             _ => {}
         }
     }
@@ -565,12 +614,30 @@ fn declaration(
         }
     }
     let important = important.is_some();
+    let Some(uses_var) = components::value(value) else {
+        diags.push(Diagnostic::error(
+            "invalid-value",
+            source,
+            at(decl_span),
+            "invalid declaration value: check balanced delimiters, var() arguments and !important",
+        ));
+        return;
+    };
     let raw_value = match (value.first(), value.last()) {
         (Some(a), Some(b)) => &text[a.span.start as usize..b.span.end as usize],
         _ => "",
     };
     let custom_name = crate::token::name_value(raw_name);
     if custom_name.starts_with("--") {
+        if custom_name.len() == 2 {
+            diags.push(Diagnostic::error(
+                "invalid-property",
+                source,
+                at(name_span),
+                "a custom property needs a name after `--`",
+            ));
+            return;
+        }
         out.push(Declaration {
             decl: match props::CssWide::parse(value) {
                 Some(keyword) => Decl::CustomWide(Arc::from(custom_name), keyword),
@@ -591,9 +658,6 @@ fn declaration(
         ));
         return;
     }
-    let uses_var = value
-        .iter()
-        .any(|t| matches!(t.tok, Tok::Function(f) if crate::token::name_eq(f, "var")));
     let result = if uses_var {
         props::lookup(&name).map(|spec| {
             decls.push(Decl::Pending {

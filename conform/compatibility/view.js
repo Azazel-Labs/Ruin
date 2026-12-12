@@ -51,6 +51,14 @@ function compatibilityRows(spec, data) {
   for (const group of groups.filter(g => g.kind === "unit")) for (const name of group.names) {
     rows.push({...group, name, definitions: [{href: "https://drafts.csswg.org/css-values-4/#units"}]});
   }
+  // Explicitly sourced supplements cover extraction gaps in the pinned catalog.
+  // Once an upstream definition exists, its row above owns the status and context.
+  for (const group of groups.filter(g => g.definitions?.length)) for (const name of group.names) {
+    if (!rows.some(r => r.kind === group.kind && r.name === name &&
+      (!group.module || r.definitions.some(d => (d.href || "").includes(group.module))))) {
+      rows.push({...group, name});
+    }
+  }
   // Nonstandard syntax is never quietly counted as standards support.
   for (const addition of data.audit.additions) {
     const prop = props.get(addition.name);

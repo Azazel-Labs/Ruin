@@ -468,10 +468,29 @@ still rolls back the author origin.
 Layer order and winning animation names are indexed when sheets change. Element updates reuse those ranks;
 animation lookup does not reconstruct layer order. Replacing a sheet rebuilds both indexes and restyles.
 The layer parser uses an explicit stack. Layer names accept CSS escapes, including dotted paths with escaped
-segments; reserved keywords are checked after decoding. `@import`, conditional rules (`@media`,
-`@supports`, `@container`), CSS rule nesting and shadow-tree encapsulation remain outside this implementation;
-unsupported groups are diagnosed and their contents do not establish layer order.
+segments; reserved keywords are checked after decoding. `@supports` groups participate only when their
+conditions are true. `@import`, `@media`, `@container`, CSS rule nesting and shadow-tree encapsulation remain
+outside this implementation; unsupported groups are diagnosed and their contents do not establish layer order.
 These rules follow [CSS Cascade 5](https://drafts.csswg.org/css-cascade-5/#layering).
+
+**Feature queries.** `@supports (display: grid) { ... }` evaluates declarations using the same parser as
+ordinary rules, including supported values, CSS-wide keywords, custom properties, `var()` syntax and a
+trailing `!important`. Unsupported properties or values return false. `selector()` tests one complete
+selector; unsupported branches inside forgiving `:is()`/`:where()` also make the query false. This follows
+[CSS Conditional 3](https://www.w3.org/TR/css-conditional-3/#at-supports) and
+[Conditional 4](https://www.w3.org/TR/css-conditional-4/#at-supports-ext).
+
+Conditions accept `not`, `and` and `or`, with parentheses required when mixing operators. Balanced unknown
+future functions or parenthesized syntax evaluate false; malformed conditions are diagnosed. Condition
+parentheses and nested group blocks use explicit storage rather than Rust recursion. Feature queries are
+static: parsing keeps active rules at their original source position, and omits inactive branches before
+indexing layers, selectors and animation names. Replacing a sheet rebuilds those indexes. There is no
+browser CSSOM retaining inactive rules, and no runtime `CSS.supports` API or font-format/technology queries.
+The result describes the supported parser subset; documented layout and rendering differences still apply.
+
+Custom properties and pending substitutions now share structural validation: malformed delimiters, bare
+`--` names, invalid `var()` arguments, and stray declaration-level `!`/`;` are rejected before cascading.
+A valid unresolved `var()` remains a supported declaration and is resolved at computed-value time.
 
 **CSS escapes.** Names, keywords, function names and dimension units accept simple escapes and one-to-six
 hexadecimal digits with an optional whitespace terminator, following [CSS Syntax](https://www.w3.org/TR/css-syntax-3/#escaping).
@@ -1164,7 +1183,7 @@ incremental path must match a fresh frame.
 | G13 | Implemented subset | Generated strings/`attr()` with transitions and keyframes. Quotes, counters and image content remain. |
 | G14 | Implemented subset | Text around block floats; inline floats and inline boxes beside floats remain incomplete. |
 | G15 | Implemented | Requested line heights, including below font metrics, with ink overflow/damage. |
-| G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Conditional rules remain a gap. |
+| G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Static feature queries work; media and container queries remain gaps. |
 | G17 | Implemented subset | Nested `:not()`, `:is()` and `:where()` compound lists. Complex-selector arguments, `of S` and sibling combinators are not supported. |
 | G18 | Partial | Shadow, radius, filter and generated-content animations work. Gradient/image interpolation and backdrop-filter animation remain. Layout animation/FLIP is still a proposal. |
 | G19 | Planned | 3D transforms, perspective, preserve-3d and backface visibility, including projection-aware hit testing and clipping. No equal-cost-to-2D guarantee. |

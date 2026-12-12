@@ -306,6 +306,8 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   `@layer` supports ordering statements, named and anonymous blocks, nested layers and cross-sheet merging.
   Later layers win normally; earlier layers win with `!important`. Inline styles win at either importance.
   Layer rollback also works with variables, generated content and keyframes.
+  `@supports` tests declarations and `selector()` support, with nested `not`/`and`/`or` conditions.
+  Inactive branches cannot introduce rules, layers or animations.
   CSS escapes work in selectors, property and animation names, layer names, units, strings and URLs.
   Case-sensitive names keep their case; escaped punctuation stays part of its name.
   `!important` honors author, user and user-agent priority, including inline styles and custom properties.

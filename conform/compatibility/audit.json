@@ -153,7 +153,7 @@
         "@layer"
       ],
       "status": "subset",
-      "note": "Ordering statements, named/anonymous/nested blocks, cross-sheet names, reversed important order and keyframe-name precedence. Names support CSS escapes. Conditional groups and layer imports remain unsupported.",
+      "note": "Ordering statements, named/anonymous/nested blocks, cross-sheet names, reversed important order and keyframe-name precedence. Names support CSS escapes. Active @supports groups participate; media/container queries and layer imports remain unsupported.",
       "evidence": "crates/sprig-style/src/layers.rs"
     },
     {
@@ -328,6 +328,31 @@
       "status": "missing",
       "note": "No supported frequency, resolution, decibel or semitone value parser.",
       "evidence": "crates/sprig-style/src/values.rs"
+    },
+    {
+      "kind": "at-rule",
+      "names": [
+        "@supports"
+      ],
+      "status": "subset",
+      "note": "Static declaration queries and selector() with nested not/and/or conditions. Uses the supported parser subset; inactive branches do not register layers or keyframes. No CSSOM or runtime query API.",
+      "evidence": "crates/sprig-style/src/sheet/supports.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "selector()"
+      ],
+      "module": "css-conditional",
+      "status": "subset",
+      "note": "One supported complex selector; unsupported branches inside forgiving :is()/:where() also return false.",
+      "evidence": "crates/sprig-style/src/sheet/supports.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/css-conditional-4/#typedef-supports-selector-fn",
+          "syntax": "selector( <complex-selector> )"
+        }
+      ]
     }
   ],
   "notes": {
@@ -392,7 +417,7 @@
   "differences": [
     {
       "name": "Cascade layers",
-      "note": "Layers and revert-layer are implemented. Layer identifiers support CSS escapes. Conditional groups, imports and shadow-tree encapsulation remain unsupported; rejected groups are diagnosed and do not establish layer order.",
+      "note": "Layers and revert-layer are implemented. Layer identifiers support CSS escapes; active @supports groups participate. Media/container groups, imports and shadow-tree encapsulation remain unsupported; rejected groups are diagnosed and do not establish layer order.",
       "evidence": "crates/sprig-style/src/sheet/layers.rs"
     },
     {

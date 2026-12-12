@@ -11,6 +11,7 @@ mod layers;
 mod logical;
 mod navigation;
 mod revert;
+mod supports;
 mod text_fill;
 mod text_stroke;
 mod wide;
