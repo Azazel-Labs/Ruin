@@ -205,3 +205,28 @@ fn the_page_thread_waits_for_the_render_thread() {
     pipe.inbox.send(ToPage::Close).unwrap();
     pipe.thread.join().unwrap();
 }
+
+#[test]
+fn host_options_preserve_or_explicitly_override_document_media_preferences() {
+    let preferences = MediaPreferences {
+        color_scheme: sprig_document::ColorScheme::Dark,
+        reduced_motion: true,
+    };
+    let mut doc = Document::new();
+    doc.set_media_preferences(preferences);
+    configure(&mut doc, &Options::default());
+    assert_eq!(doc.media_preferences(), preferences);
+    configure(
+        &mut doc,
+        &Options {
+            media_preferences: Some(MediaPreferences::default()),
+            ..Options::default()
+        },
+    );
+    assert_eq!(doc.media_preferences(), MediaPreferences::default());
+    let mut replacement = Document::new();
+    configure(&mut replacement, &Options::default());
+    doc.set_media_preferences(preferences);
+    replacement.keep_state_from(&doc);
+    assert_eq!(replacement.media_preferences(), preferences);
+}

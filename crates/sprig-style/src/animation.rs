@@ -436,8 +436,13 @@ pub fn properties(keyframes: &Keyframes) -> impl Iterator<Item = Animatable> + '
 
 /// The winning named keyframes by origin, layer and source order.
 /// For repeated lookups use [`crate::RuleIndex::keyframes`], which keeps the index.
-pub fn find<'a>(sheets: &'a [crate::StyleSheet], name: &str, viewport: (f32, f32)) -> Option<&'a Keyframes> {
-    crate::layers::LayerOrder::new(sheets, &crate::media::Matches::new(sheets, viewport)).keyframes(sheets, name)
+pub fn find<'a>(
+    sheets: &'a [crate::StyleSheet],
+    name: &str,
+    environment: impl Into<crate::media::Environment>,
+) -> Option<&'a Keyframes> {
+    crate::layers::LayerOrder::new(sheets, &crate::media::Matches::new(sheets, environment.into()))
+        .keyframes(sheets, name)
 }
 
 #[cfg(test)]

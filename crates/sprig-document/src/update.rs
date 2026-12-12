@@ -73,10 +73,11 @@ impl Document {
             path,
             tied: _,
         } = work;
+        let environment = self.media_environment(viewport);
         let media_changed = self
             .index
             .as_mut()
-            .is_some_and(|index| index.update_media(&self.sheets, (viewport.width, viewport.height)));
+            .is_some_and(|index| index.update_media(&self.sheets, environment));
         let Some((frame, paint_index)) = self
             .current
             .as_mut()
@@ -576,17 +577,16 @@ impl Document {
         self.restyle_at.clear();
         self.texts_changed.clear();
         self.svgs_changed.clear();
+        let environment = self.media_environment(viewport);
         let sheets = &self.sheets;
         // A fresh frame at another viewport must not replace the live frame's rule index.
         let aside_index;
         let index = if live {
-            let index = self
-                .index
-                .get_or_insert_with(|| RuleIndex::new(sheets, (viewport.width, viewport.height)));
-            index.update_media(sheets, (viewport.width, viewport.height));
+            let index = self.index.get_or_insert_with(|| RuleIndex::new(sheets, environment));
+            index.update_media(sheets, environment);
             &*index
         } else {
-            aside_index = RuleIndex::new(sheets, (viewport.width, viewport.height));
+            aside_index = RuleIndex::new(sheets, environment);
             &aside_index
         };
         let mut diagnostics = Vec::new();

@@ -1,4 +1,4 @@
-use super::trim;
+use super::{ColorScheme, Environment, trim};
 use crate::token::{Tok, Token, lowercase};
 use crate::values::{Input, Length, LengthCtx, Root};
 
@@ -8,6 +8,8 @@ enum Name {
     Height,
     AspectRatio,
     Orientation,
+    ColorScheme,
+    ReducedMotion,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Compare {
@@ -49,6 +51,8 @@ enum Value {
     Length(Length),
     Ratio(f32, f32),
     Landscape(bool),
+    ColorScheme(ColorScheme),
+    ReducedMotion(bool),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -105,7 +109,7 @@ impl Feature {
             let [t] = trim(part) else { return None };
             let Tok::Ident(raw) = t.tok else { return None };
             let (name, prefix) = feature_name(raw)?;
-            (prefix.is_none() && name != Name::Orientation).then_some(name)
+            (prefix.is_none() && matches!(name, Name::Width | Name::Height | Name::AspectRatio)).then_some(name)
         };
         match *operators.as_slice() {
             [(a, b, op)] => {
@@ -136,13 +140,15 @@ impl Feature {
         }
     }
 
-    pub fn matches(self, viewport: (f32, f32)) -> bool {
+    pub fn matches(self, environment: Environment) -> bool {
+        let viewport = environment.viewport;
         let (w, h) = viewport;
         if self.comparisons.iter().all(Option::is_none) {
             return match self.name {
                 Name::Width | Name::AspectRatio => w > 0.0,
                 Name::Height => h > 0.0,
-                Name::Orientation => true,
+                Name::Orientation | Name::ColorScheme => true,
+                Name::ReducedMotion => environment.preferences.reduced_motion,
             };
         }
         let root = Root::default();
@@ -159,6 +165,8 @@ impl Feature {
                 .is_some_and(|v| op.test(f64::from(if self.name == Name::Width { w } else { h }), f64::from(v))),
             Value::Ratio(a, b) => op.test(f64::from(w) / f64::from(h), f64::from(a) / f64::from(b)),
             Value::Landscape(landscape) => (w > h) == landscape,
+            Value::ColorScheme(scheme) => environment.preferences.color_scheme == scheme,
+            Value::ReducedMotion(reduce) => environment.preferences.reduced_motion == reduce,
         })
     }
 }
@@ -177,6 +185,8 @@ fn feature_name(raw: &str) -> Option<(Name, Option<Compare>)> {
         "height" => Name::Height,
         "aspect-ratio" => Name::AspectRatio,
         "orientation" if prefix.is_none() => Name::Orientation,
+        "prefers-color-scheme" if prefix.is_none() => Name::ColorScheme,
+        "prefers-reduced-motion" if prefix.is_none() => Name::ReducedMotion,
         _ => return None,
     };
     Some((name, prefix))
@@ -198,6 +208,16 @@ fn value(name: Name, toks: &[Token<'_>]) -> Option<Value> {
             }
             Value::Ratio(a, b)
         }
+        Name::ColorScheme => Value::ColorScheme(match lowercase(input.ident()?).as_str() {
+            "light" => ColorScheme::Light,
+            "dark" => ColorScheme::Dark,
+            _ => return None,
+        }),
+        Name::ReducedMotion => Value::ReducedMotion(match lowercase(input.ident()?).as_str() {
+            "no-preference" => false,
+            "reduce" => true,
+            _ => return None,
+        }),
         Name::Orientation => Value::Landscape(match lowercase(input.ident()?).as_str() {
             "portrait" => false,
             "landscape" => true,

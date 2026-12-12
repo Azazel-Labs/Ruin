@@ -1468,6 +1468,43 @@ float sprig_document_inches(SprigDocument *doc, float inches);
 // `edid` is null or points to `len` readable bytes; `mm` is null or points to two writable floats.
 bool sprig_edid_size_mm(const uint8_t *edid, size_t len, float *mm);
 
+// preferences ---------------------------------------------------------------------------------------------------------
+//
+// ## Host preferences for CSS media queries
+// Supply application or platform settings explicitly. Defaults are light and no reduced-motion preference.
+// These values select CSS branches; they do not recolor controls or suppress animations on their own.
+
+// Preferred color scheme for `prefers-color-scheme` queries.
+typedef uint32_t SprigColorScheme;
+
+// Light scheme, also used when the user has expressed no preference.
+#define SPRIG_COLOR_SCHEME_LIGHT 0u
+
+// Dark scheme.
+#define SPRIG_COLOR_SCHEME_DARK 1u
+
+// Host preferences shared by `@media` and style/link media attributes.
+typedef struct SprigMediaPreferences {
+    // `SPRIG_COLOR_SCHEME_LIGHT` or `SPRIG_COLOR_SCHEME_DARK`.
+    SprigColorScheme color_scheme;
+    // True selects `prefers-reduced-motion: reduce`; false selects `no-preference`.
+    bool reduced_motion;
+} SprigMediaPreferences;
+
+// Changes media-query inputs for the next document update. Invalid color schemes leave both preferences
+// unchanged and return `SPRIG_ERROR_RANGE`. Existing layout, animation and transition rules apply normally.
+//
+// Safety:
+// `doc` is null or a live document.
+SprigStatus sprig_document_set_media_preferences(SprigDocument *doc, SprigMediaPreferences preferences);
+
+// Reads the document's host preferences. On error returns defaults and sets the thread's last status.
+// Live reload through `sprig_document_keep_state_from` carries these preferences to the replacement document.
+//
+// Safety:
+// `doc` is null or a live document.
+SprigMediaPreferences sprig_document_media_preferences(SprigDocument *doc);
+
 // tree ----------------------------------------------------------------------------------------------------------------
 //
 // Building a page without markup, and walking it: elements and text made, moved and removed, templates copied

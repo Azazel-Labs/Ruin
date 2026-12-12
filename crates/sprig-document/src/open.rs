@@ -77,6 +77,7 @@ impl Document {
         let lottie_attrs = [atoms.intern("src"), atoms.intern("loop")];
         let mut doc = Document {
             handle_scope: classes::new_scope(),
+            media_preferences: MediaPreferences::default(),
             sources,
             atoms,
             tree,

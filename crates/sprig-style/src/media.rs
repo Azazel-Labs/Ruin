@@ -1,7 +1,9 @@
 //! Compiled screen media queries. Sizes are CSS pixels; font-relative queries use initial font metrics.
 //! Unsupported features remain unknown under negation, following Media Queries Level 4.
 
+mod environment;
 mod feature;
+pub use environment::{ColorScheme, Environment, Preferences};
 #[cfg(test)]
 mod tests;
 
@@ -86,7 +88,7 @@ impl QueryList {
                     "a media feature is unsupported or has an invalid value; it remains unknown even under `not`",
                 )
                 .with_help(
-                    "supported features: width, height, aspect-ratio and orientation, including range comparisons",
+                    "supported features: width, height, aspect-ratio, orientation, prefers-color-scheme and prefers-reduced-motion; ranges apply to dimensions and aspect-ratio",
                 ),
             );
         }
@@ -132,18 +134,19 @@ impl QueryList {
         result
     }
 
-    /// Evaluate for Sprig's screen viewport. Retained documents use the rule index's shared scratch storage.
-    pub fn matches(&self, viewport: (f32, f32)) -> bool {
-        self.evaluate(viewport, &mut Vec::new())
+    /// Evaluate for a host environment, or a viewport tuple with default preferences.
+    /// Retained documents use the rule index's shared scratch storage.
+    pub fn matches(&self, environment: impl Into<Environment>) -> bool {
+        self.evaluate(environment.into(), &mut Vec::new())
     }
 
-    fn evaluate(&self, viewport: (f32, f32), scratch: &mut Vec<Truth>) -> bool {
+    fn evaluate(&self, environment: Environment, scratch: &mut Vec<Truth>) -> bool {
         scratch.clear();
         for node in &self.nodes {
             let value = match *node {
                 Node::Constant(v) => v,
                 Node::Feature(f) => {
-                    if f.matches(viewport) {
+                    if f.matches(environment) {
                         Truth::True
                     } else {
                         Truth::False
@@ -297,37 +300,37 @@ pub(crate) struct Matches {
     pub sheets: Vec<Vec<bool>>,
     conditions: Vec<bool>,
     scratch: Vec<Truth>,
-    viewport: Option<(f32, f32)>,
+    environment: Option<Environment>,
 }
 
 impl Matches {
-    pub fn new(sheets: &[crate::StyleSheet], viewport: (f32, f32)) -> Self {
+    pub fn new(sheets: &[crate::StyleSheet], environment: Environment) -> Self {
         let mut result = Self {
             sheets: sheets.iter().map(|s| vec![false; s.media.len()]).collect(),
             conditions: vec![false; sheets.len()],
             scratch: Vec::new(),
-            viewport: None,
+            environment: None,
         };
-        result.update(sheets, viewport);
+        result.update(sheets, environment);
         result
     }
-    pub fn update(&mut self, sheets: &[crate::StyleSheet], viewport: (f32, f32)) -> bool {
-        if self.viewport == Some(viewport) {
+    pub fn update(&mut self, sheets: &[crate::StyleSheet], environment: Environment) -> bool {
+        if self.environment == Some(environment) {
             return false;
         }
-        self.viewport = Some(viewport);
+        self.environment = Some(environment);
         let mut changed = false;
         for ((sheet, active), condition) in sheets.iter().zip(&mut self.sheets).zip(&mut self.conditions) {
             let applies = sheet
                 .condition
                 .as_ref()
-                .is_none_or(|q| q.evaluate(viewport, &mut self.scratch));
+                .is_none_or(|q| q.evaluate(environment, &mut self.scratch));
             changed |= *condition != applies;
             *condition = applies;
             for (i, group) in sheet.media.iter().enumerate() {
                 let value = applies
                     && group.parent.is_none_or(|p| active[p as usize])
-                    && group.query.evaluate(viewport, &mut self.scratch);
+                    && group.query.evaluate(environment, &mut self.scratch);
                 changed |= active[i] != value;
                 active[i] = value;
             }
@@ -338,6 +341,6 @@ impl Matches {
         self.conditions[sheet] && group.is_none_or(|g| self.sheets[sheet][g as usize])
     }
     pub fn invalidate(&mut self) {
-        self.viewport = None;
+        self.environment = None;
     }
 }

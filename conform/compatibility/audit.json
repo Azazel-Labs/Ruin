@@ -359,7 +359,7 @@
         "@media"
       ],
       "status": "subset",
-      "note": "Screen/all types; viewport width, height, aspect-ratio and orientation, min/max and ranges, comma lists and nested boolean conditions. Re-evaluates on resize, including layer order and animations. Style/link media attributes share these queries and update when changed. Host preference/input/resolution features remain missing.",
+      "note": "Screen/all types; viewport width, height, aspect-ratio and orientation, min/max and ranges, comma lists and nested boolean conditions. Re-evaluates on resize, including layer order and animations. Style/link media attributes share these queries and update when changed. Host-supplied prefers-color-scheme and prefers-reduced-motion work, including live edits/reload. Other preference/input/resolution features remain missing.",
       "evidence": "crates/sprig-style/src/media.rs"
     },
     {
@@ -433,6 +433,34 @@
         },
         {
           "href": "https://html.spec.whatwg.org/multipage/semantics.html#attr-link-media"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "prefers-color-scheme"
+      ],
+      "status": "subset",
+      "note": "Host-supplied light/dark; light also represents no expressed preference. Boolean queries are true. Discrete values only; live updates and reload work. Defaults to light; no automatic OS detection or control recoloring.",
+      "evidence": "crates/sprig-style/src/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-5/#prefers-color-scheme"
+        }
+      ]
+    },
+    {
+      "kind": "media-feature",
+      "names": [
+        "prefers-reduced-motion"
+      ],
+      "status": "subset",
+      "note": "Host-supplied reduce/no-preference, false in boolean context for no-preference. Discrete values only; live updates and reload work. CSS chooses the response; no automatic OS detection or global animation suppression.",
+      "evidence": "crates/sprig-style/src/media/feature.rs",
+      "definitions": [
+        {
+          "href": "https://www.w3.org/TR/mediaqueries-5/#prefers-reduced-motion"
         }
       ]
     }

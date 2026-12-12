@@ -71,16 +71,17 @@ impl RuleIndex {
         self.layers.keyframes(sheets, name)
     }
 
-    /// Build for the same viewport passed to the cascade. Refresh after viewport changes.
-    pub fn new(sheets: &[StyleSheet], viewport: (f32, f32)) -> RuleIndex {
-        Self::with_media(sheets, crate::media::Matches::new(sheets, viewport))
+    /// Build for the host environment (or a viewport tuple with default preferences).
+    /// Refresh after viewport or preference changes; its viewport must match the cascade.
+    pub fn new(sheets: &[StyleSheet], environment: impl Into<crate::media::Environment>) -> RuleIndex {
+        Self::with_media(sheets, crate::media::Matches::new(sheets, environment.into()))
     }
 
     /// Rebuild only when a sheet or media group's active state changes. Sheet contents/order must be unchanged;
     /// after editing only sheet conditions, call `invalidate_media` first.
     /// True requires restyling the document and refreshing named animation tracks.
-    pub fn update_media(&mut self, sheets: &[StyleSheet], viewport: (f32, f32)) -> bool {
-        if !self.media.update(sheets, viewport) {
+    pub fn update_media(&mut self, sheets: &[StyleSheet], environment: impl Into<crate::media::Environment>) -> bool {
+        if !self.media.update(sheets, environment.into()) {
             return false;
         }
         *self = Self::with_media(sheets, std::mem::take(&mut self.media));

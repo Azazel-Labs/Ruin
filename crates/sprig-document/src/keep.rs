@@ -13,13 +13,14 @@ impl Document {
     /// loses nothing: how far each scroll container is scrolled, each user's focus and their caret and selection
     /// in the field they're editing, what's been typed into text fields and text areas, checkboxes and radio
     /// buttons checked, sliders' values and selects' choices, and compatible host effect inputs (register the
-    /// effects first). Call it before this document's first update.
+    /// effects first). Host media preferences also carry over. Call it before this document's first update.
     ///
     /// Elements are matched by `id`, or else by their place under the nearest element with one (the second `li`
     /// of the first `ul`). What markup sets that the new version changed is the new version's: a field whose
     /// `value` attribute (or a text area whose text) was edited starts from it, as does a checkbox whose `checked`
     /// was, or a select whose options were.
     pub fn keep_state_from(&mut self, old: &Document) {
+        self.set_media_preferences(old.media_preferences());
         let mut places = HashMap::new();
         let mut prefix = String::new();
         index_places(self, self.tree.root(), &mut prefix, &mut places);

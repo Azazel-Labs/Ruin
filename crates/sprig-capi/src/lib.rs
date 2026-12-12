@@ -52,6 +52,8 @@ pub mod drag;
 
 pub mod density;
 
+pub mod preferences;
+
 pub mod tree;
 
 pub mod classes;

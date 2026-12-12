@@ -145,3 +145,77 @@ fn sheet_condition_changes_compare_effective_states_at_the_same_viewport() {
     assert!(index.update_media(&sheets, viewport));
     assert!(!index.update_media(&sheets, (700.0, 400.0)));
 }
+
+#[test]
+fn host_preferences_have_discrete_css_values_and_boolean_semantics() {
+    for color_scheme in [ColorScheme::Light, ColorScheme::Dark] {
+        for reduced_motion in [false, true] {
+            let env = Environment {
+                viewport: (800.0, 600.0),
+                preferences: Preferences {
+                    color_scheme,
+                    reduced_motion,
+                },
+            };
+            for (query, expected) in [
+                ("(prefers-color-scheme)", true),
+                ("(prefers-color-scheme:light)", color_scheme == ColorScheme::Light),
+                ("(PREFERS-COLOR-SCHEME:DARK)", color_scheme == ColorScheme::Dark),
+                ("(prefers-reduced-motion)", reduced_motion),
+                ("(prefers-reduced-motion:reduce)", reduced_motion),
+                ("(prefers-reduced-motion:no-preference)", !reduced_motion),
+                ("not (prefers-reduced-motion)", !reduced_motion),
+                ("(prefers-reduced-motion) and (width >= 800px)", reduced_motion),
+                (
+                    "(prefers-color-scheme:dark) or (prefers-reduced-motion)",
+                    color_scheme == ColorScheme::Dark || reduced_motion,
+                ),
+                (r"(prefers-color-scheme: d\61 rk)", color_scheme == ColorScheme::Dark),
+            ] {
+                let q = QueryList::parse(&tokenize(query));
+                assert_eq!(q.invalid, 0, "{query}");
+                assert!(!q.unknown, "{query}");
+                assert_eq!(q.matches(env), expected, "{query}: {env:?}");
+            }
+        }
+    }
+    for query in [
+        "(prefers-color-scheme:no-preference)",
+        "(prefers-reduced-motion:none)",
+        "(min-prefers-color-scheme:dark)",
+        "(max-prefers-reduced-motion:reduce)",
+        "(prefers-color-scheme = dark)",
+        "(prefers-reduced-motion > 0)",
+    ] {
+        let q = QueryList::parse(&tokenize(&format!("not {query}")));
+        assert!(q.unknown, "{query}");
+        assert!(!q.matches((800.0, 600.0)), "{query}");
+    }
+    assert!(QueryList::parse(&tokenize("(prefers-color-scheme:light)")).matches((800.0, 600.0)));
+    assert!(!QueryList::parse(&tokenize("(prefers-reduced-motion)")).matches((800.0, 600.0)));
+}
+
+#[test]
+fn preference_cache_rebuilds_only_for_effective_changes() {
+    let sheet = crate::parse_sheet(
+        "@media (prefers-color-scheme:dark) { @media (prefers-reduced-motion) {div {width:10px}}}",
+        sprig_dom::SourceId(0),
+        0,
+        crate::Origin::Author,
+        &mut sprig_dom::Atoms::default(),
+        &mut Vec::new(),
+    );
+    let sheets = [sheet];
+    let mut env = Environment::from((800.0, 600.0));
+    let mut index = crate::RuleIndex::new(&sheets, env);
+    env.preferences.reduced_motion = true;
+    assert!(
+        !index.update_media(&sheets, env),
+        "inactive parent masks nested preference"
+    );
+    env.preferences.color_scheme = ColorScheme::Dark;
+    assert!(index.update_media(&sheets, env));
+    assert!(!index.update_media(&sheets, env));
+    env.preferences.reduced_motion = false;
+    assert!(index.update_media(&sheets, env));
+}

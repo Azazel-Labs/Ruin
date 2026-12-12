@@ -36,8 +36,8 @@ pub use clipboard::SharedClipboard;
 pub use sprig_document::Clipboard;
 use sprig_document::{
     Button, Damage, Document, DragData, DragItem, FieldKind, Gesture, Input as PageInput, KeyEvent, KeyOutcome,
-    KeyboardMode, ListChange, Modifiers, Pointer, PointerKind, Response, ScaledList, ScreenDensity, Severity, User,
-    Viewport,
+    KeyboardMode, ListChange, MediaPreferences, Modifiers, Pointer, PointerKind, Response, ScaledList, ScreenDensity,
+    Severity, User, Viewport,
 };
 use sprig_fx::effect::Effects;
 use sprig_wgpu::{ATLAS_BUDGET, IMAGE_ATLAS_BUDGET};
@@ -98,6 +98,9 @@ pub struct Options {
     /// system says how big it is (a monitor's EDID on Windows and Linux, the display's size on macOS), and
     /// guesses CSS's inch where it doesn't.
     pub screen_density: Option<ScreenDensity>,
+    /// Explicit initial media preferences. None preserves the document's values; no OS preference polling.
+    /// Apps can change them through `Document::set_media_preferences` on the page thread.
+    pub media_preferences: Option<MediaPreferences>,
 }
 
 /// What builds an app's UI each frame, from Rust: called with the page and its clock in seconds before each
@@ -122,12 +125,16 @@ impl Default for Options {
             vsync: true,
             show_fps: false,
             screen_density: None,
+            media_preferences: None,
         }
     }
 }
 
 /// Sets a newly read document up as the options say.
 fn configure(doc: &mut Document, options: &Options) {
+    if let Some(preferences) = options.media_preferences {
+        doc.set_media_preferences(preferences);
+    }
     doc.set_system_fonts(options.system_fonts);
     doc.set_effects(options.effects.clone());
     if options.on_screen_keyboard {

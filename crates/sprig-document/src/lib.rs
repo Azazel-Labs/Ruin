@@ -57,6 +57,7 @@ pub use sprig_layout::{BoxLayout, Item, LayoutResult, Layouter, Rect, Viewport};
 pub use sprig_paint::cpu::Image;
 pub use sprig_paint::sprig_image;
 pub use sprig_paint::{Cmd, DisplayList, FrameDelta, Mirror, RRect, Splice, Translate};
+pub use sprig_style::media::{ColorScheme, Environment as MediaEnvironment, Preferences as MediaPreferences};
 pub use sprig_style::{ComputedStyle, Styles, spec_json};
 pub use sprig_text::{FaceInfo, GlyphSource, Glyphs, TextEngine};
 pub use virtual_list::{Row, VirtualList, VirtualListError};
@@ -84,6 +85,7 @@ mod input;
 mod keep;
 mod navigation;
 mod open;
+mod preferences;
 mod scaled;
 mod select;
 mod stylesheet;
@@ -120,6 +122,7 @@ struct SheetInfo {
 pub struct Document {
     /// Identity for document-scoped typed handles; moving the document preserves it.
     handle_scope: u64,
+    media_preferences: MediaPreferences,
     sources: Sources,
     atoms: Atoms,
     tree: Tree,
