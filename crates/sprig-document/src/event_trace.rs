@@ -9,11 +9,12 @@ use crate::{AnimationEvent, Document, Event, EventKind, NodeId};
 pub const TRACE_CAPACITY: usize = 128;
 const TEXT_LIMIT: usize = 256;
 
-/// An input outcome or an animation notification, in emission order within each update.
+/// An input outcome, animation or transition notification, in emission order within each update.
 #[derive(Clone, Debug, PartialEq)]
 pub enum TraceEvent {
     Input(Event),
     Animation(AnimationEvent),
+    Transition(crate::TransitionEvent),
 }
 
 /// A snapshot of an event and its target at the time it was recorded.
@@ -28,7 +29,7 @@ pub struct TraceRecord {
     /// The target's selector when recorded, retained even after removal or renaming.
     pub selector: Arc<str>,
     pub event: TraceEvent,
-    /// A selector, text payload or animation name exceeded 256 characters and was shortened.
+    /// A selector, text payload, animation name or transition property exceeded 256 characters and was shortened.
     pub truncated: bool,
 }
 
@@ -58,6 +59,7 @@ pub(crate) struct TraceState {
     discarded: u64,
     records: VecDeque<TraceRecord>,
     pub(crate) animations: crate::animate::Reporter,
+    pub(crate) transitions: crate::transition_events::Reporter,
 }
 
 pub(crate) type Observer = Weak<Mutex<TraceState>>;
@@ -149,8 +151,11 @@ impl Document {
     /// Script mutations are not input events. The application's ordinary event log is unchanged.
     pub fn trace_events(&mut self) -> EventTrace {
         self.events.traces.retain(|trace| trace.strong_count() != 0);
+        let mut transitions = crate::transition_events::Reporter::default();
+        transitions.reset(&self.media, &self.tree);
         let state = Arc::new(Mutex::new(TraceState {
             animations: self.animating.trace_cursor(&self.media, &self.tree),
+            transitions,
             ..TraceState::default()
         }));
         self.events.traces.push(Arc::downgrade(&state));
@@ -190,6 +195,10 @@ pub(crate) fn record(
         }
         TraceEvent::Animation(e) => {
             e.name = bounded(&e.name, &mut truncated);
+            e.node
+        }
+        TraceEvent::Transition(e) => {
+            e.property = bounded(&e.property, &mut truncated);
             e.node
         }
     };

@@ -45,19 +45,38 @@ pub(crate) fn layout_moves(
     moved <= budget
 }
 
-/// Starts, turns and stops transitions after a restyle (`from`, each changed element's animatable values before
-/// it, taken), and ends those whose time is up, pushing to `repaint` the elements whose drawing that changes.
-/// `restyled` says whether styles changed, so tracks are checked against them. A transform's lengths are resolved
-/// against the box `layout` has for its element (the one drawn until now). Returns whether any did.
+/// Shared before/after style context for full and incremental transition reconciliation.
+pub(crate) struct TransitionCtx<'a> {
+    pub tree: &'a Tree,
+    pub styles: &'a Styles,
+    pub layout: &'a LayoutResult,
+    pub viewport: (f32, f32),
+}
+
+pub(crate) fn rendered(tree: &Tree, styles: &Styles, node: NodeId) -> bool {
+    tree.get(node).is_some()
+        && std::iter::once(node).chain(tree.ancestors(node)).all(|n| {
+            styles
+                .get(n)
+                .is_none_or(|s| s.display != sprig_style::computed::Display::None)
+        })
+}
+
+/// Starts, turns and stops transitions after restyling. `from` is consumed; `repaint` receives changed targets.
+/// Transform lengths resolve against the previous layout. Returns whether any targets were added.
 pub(crate) fn transition(
     media: &mut Media,
-    styles: &Styles,
-    layout: &LayoutResult,
-    viewport: (f32, f32),
+    cx: TransitionCtx<'_>,
     from: &mut Vec<(NodeId, AnimatedValues)>,
     restyled: bool,
     repaint: &mut Vec<NodeId>,
 ) -> bool {
+    let TransitionCtx {
+        tree,
+        styles,
+        layout,
+        viewport,
+    } = cx;
     let time = media.time;
     let before = repaint.len();
     let size = |node: NodeId| {
@@ -66,6 +85,9 @@ pub(crate) fn transition(
             .map_or((0.0, 0.0), |i| (layout.boxes[i].rect.w, layout.boxes[i].rect.h))
     };
     for (node, was) in from.drain(..) {
+        if !rendered(tree, styles, node) {
+            continue;
+        }
         let Some(style) = styles.get(node) else { continue };
         ramp_inputs(
             media,
@@ -189,6 +211,7 @@ pub(crate) fn transition(
                             },
                         };
                         target
+                            && rendered(tree, styles, t.node)
                             && t.property.applies_to(s)
                             && s.transitions.as_ref().is_none_or(|tr| tr.covers(t.property))
                     }));
@@ -204,7 +227,8 @@ pub(crate) fn transition(
             && (!restyled
                 || styles.get(r.node).is_some_and(|s| {
                     let ctx = s.length_ctx(styles.root, viewport);
-                    input_target(&effects, s, &r.property, &ctx) == Some(r.to)
+                    rendered(tree, styles, r.node)
+                        && input_target(&effects, s, &r.property, &ctx) == Some(r.to)
                         && s.transitions.as_ref().is_none_or(|tr| tr.covers_custom(&r.property))
                 }));
         if !stays {

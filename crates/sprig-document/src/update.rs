@@ -34,6 +34,7 @@ impl Document {
         if marks || pickers {
             damage = field::join(damage, self.update_pass(viewport));
         }
+        self.sync_transition_events();
         damage
     }
 
@@ -236,9 +237,12 @@ impl Document {
             | (!from.is_empty() || !self.media.tracks.is_empty() || !self.media.ramps.is_empty())
             && transition(
                 &mut self.media,
-                &frame.styles,
-                &frame.layout,
-                (viewport.width, viewport.height),
+                TransitionCtx {
+                    tree: &self.tree,
+                    styles: &frame.styles,
+                    layout: &frame.layout,
+                    viewport: (viewport.width, viewport.height),
+                },
                 &mut from,
                 !changes.is_empty(),
                 translated,
@@ -734,6 +738,50 @@ impl Document {
             };
             self.animating
                 .sync(&mut self.media, &cx, nodes.into_iter(), &mut Vec::new());
+            // Full restyles must reconcile the same transition state as incremental edits.
+            // Initial/newly rendered elements have no before-change style to transition from.
+            if let Some((before, _)) = &self.current {
+                let mut from: Vec<_> = tree
+                    .descendants(tree.root())
+                    .chain(
+                        tree.generated_owners()
+                            .flat_map(|n| tree.generated(n).into_iter().flatten()),
+                    )
+                    .filter_map(|n| {
+                        let old = before.styles.get(n)?;
+                        let new = styles.get(n)?;
+                        ((old.transitions.is_some() || new.transitions.is_some()) && rendered(tree, &before.styles, n))
+                            .then(|| (n, AnimatedValues::of(old)))
+                    })
+                    .collect();
+                from.sort_unstable_by_key(|(node, _)| *node);
+                from.dedup_by_key(|(node, _)| *node);
+                transition(
+                    &mut self.media,
+                    TransitionCtx {
+                        tree,
+                        styles: &styles,
+                        layout: &before.layout,
+                        viewport: (viewport.width, viewport.height),
+                    },
+                    &mut from,
+                    true,
+                    &mut Vec::new(),
+                );
+            } else {
+                transition(
+                    &mut self.media,
+                    TransitionCtx {
+                        tree,
+                        styles: &styles,
+                        layout: &layout,
+                        viewport: (viewport.width, viewport.height),
+                    },
+                    &mut Vec::new(),
+                    true,
+                    &mut Vec::new(),
+                );
+            }
         }
         if live {
             clamp_scrolls(

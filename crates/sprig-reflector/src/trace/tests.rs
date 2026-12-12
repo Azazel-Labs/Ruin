@@ -52,6 +52,34 @@ fn overlay_refreshes_events_without_page_damage_and_closes_its_observer() {
 }
 
 #[test]
+fn history_displays_transition_lifecycle_without_enabling_the_application_log() {
+    let mut page = Document::from_html(
+        "motion.html",
+        "<style>#a{opacity:0;transition:opacity 2s linear 1s}#a.on{opacity:1}</style><div id=a></div>",
+    );
+    page.update(viewport());
+    let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
+    panel.sync(&mut overlay, &page, true, 0.0);
+    let node = page.element_by_id("a").unwrap();
+    page.set_attr(node, "class", Some("on"));
+    page.update(viewport());
+    panel.sync(&mut overlay, &page, true, 0.0);
+    assert!(text(&overlay).contains("transition Run opacity None (0.000s)"));
+    page.set_time(1.0);
+    assert_eq!(page.update(viewport()), sprig_document::Damage::None);
+    panel.sync(&mut overlay, &page, false, 0.0);
+    assert!(text(&overlay).contains("transition Start opacity None (0.000s)"));
+    page.set_time(1.5);
+    page.remove(node).unwrap();
+    page.update(viewport());
+    panel.sync(&mut overlay, &page, true, 0.0);
+    assert!(text(&overlay).contains("transition Cancel opacity None (0.500s)"));
+    assert!(page.transition_events().is_empty());
+    overlay.update(viewport());
+    assert!(overlay.diagnostics().is_empty());
+}
+
+#[test]
 fn controls_filter_and_select_targets_without_replaying_events() {
     let mut page = page();
     let node = page.element_by_id("target").unwrap();

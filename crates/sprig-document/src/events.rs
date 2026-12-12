@@ -4,7 +4,8 @@
 //!
 //! It's off until [`Document::set_event_log`] turns it on, and costs nothing while off. Each [`Document::input`]
 //! adds what it did, and [`Document::events`] lists what was added since the last [`Document::update`]; each
-//! update adds where the page's keyframe animations got to, which [`Document::animation_events`] lists until the
+//! update adds where keyframes and transitions got to, in [`Document::animation_events`] and
+//! [`Document::transition_events`], until the
 //! next. Nothing takes them: every front end on the page reads the same frame's events, and each update starts
 //! the next frame's.
 
@@ -106,6 +107,29 @@ pub enum AnimationEventKind {
     Cancel,
 }
 
+/// A retained property's transition lifecycle, reported after a live update.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TransitionEvent {
+    /// The element, or the authored owner of a generated pseudo-element; may be stale after removal.
+    pub node: NodeId,
+    pub pseudo: sprig_style::selector::PseudoElement,
+    /// Retained property name, or a registered effect parameter's custom property name.
+    /// Border colors/radii currently share one track and report `border-color`/`border-radius`.
+    pub property: Arc<str>,
+    pub kind: TransitionEventKind,
+    /// Active seconds excluding delay; includes the initial offset of a negative delay.
+    pub elapsed: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum TransitionEventKind {
+    Run,
+    Start,
+    End,
+    Cancel,
+}
+
 /// Where a reader of [`Document::events`] got to, so that one that runs more than once a frame (an
 /// immediate-mode frame drawn twice, a toolkit updated after each handler) reads each event once. Plain data:
 /// any front end keeps one, on any thread its document goes to.
@@ -147,6 +171,8 @@ pub(crate) struct EventLog {
     pub events: Vec<Event>,
     /// Which frame's events these are: one more at each update.
     pub frame: u64,
+    pub transitions: crate::transition_events::Reporter,
+    pub transition_events: Vec<TransitionEvent>,
     #[cfg(feature = "event-trace")]
     pub traces: Vec<crate::event_trace::Observer>,
 }
@@ -170,6 +196,12 @@ impl Document {
     pub fn set_event_log(&mut self, on: bool) {
         if on != self.events.on {
             self.animating.events.clear();
+            self.events.transition_events.clear();
+            if on {
+                self.events.transitions.reset(&self.media, &self.tree);
+            } else {
+                self.events.transitions.clear();
+            }
         }
         self.events.on = on;
         if !on {
@@ -199,6 +231,14 @@ impl Document {
         if self.events.on { &self.animating.events } else { &[] }
     }
 
+    /// Transition notifications from the last live update, available to every reader until the next.
+    /// Enabled by `set_event_log`; attaching starts at the current state without replaying earlier events.
+    /// Removed targets retain their stale node IDs; removed pseudo-elements identify their authored owner.
+    /// These are frame notifications, not DOM dispatch/bubbling or a Web Animations API.
+    pub fn transition_events(&self) -> &[TransitionEvent] {
+        &self.events.transition_events
+    }
+
     /// Starts a frame's lists: what the last frame's readers had is let go of.
     pub(crate) fn next_frame_events(&mut self) {
         #[cfg(feature = "event-trace")]
@@ -209,6 +249,7 @@ impl Document {
         self.events.frame += 1;
         self.events.events.clear();
         self.animating.events.clear();
+        self.events.transition_events.clear();
     }
 
     /// Lets go of animation events on elements no longer in the tree. (Input's events stay, for cursors' counts.)

@@ -2105,6 +2105,47 @@ typedef struct SprigEvent {
 // Something newer than this header knows.
 #define SPRIG_ANIMATION_OTHER 255u
 
+// A transition was generated, including during its delay.
+#define SPRIG_TRANSITION_RUN 0u
+
+// A transition reached its active interval.
+#define SPRIG_TRANSITION_START 1u
+
+// A transition completed its active interval.
+#define SPRIG_TRANSITION_END 2u
+
+// A transition was interrupted before completion.
+#define SPRIG_TRANSITION_CANCEL 3u
+
+// A transition event newer than this header knows.
+#define SPRIG_TRANSITION_OTHER 255u
+
+// A retained transition notification from the last live update; enable the document event log to read it.
+typedef struct SprigTransitionEvent {
+    SprigNode node;
+    // SPRIG_TRANSITION_RUN, START, END, CANCEL or OTHER.
+    uint32_t kind;
+    // Active seconds, excluding delay.
+    float elapsed;
+    // UTF-8 property name followed by NUL; valid until the next call on this document.
+    // Border colors/radii currently report their shared track name, border-color/border-radius.
+    const char *property;
+    size_t property_len;
+    // SPRIG_PSEUDO_NONE, BEFORE, AFTER, MARKER, BEFORE_MARKER or AFTER_MARKER.
+    uint32_t pseudo;
+} SprigTransitionEvent;
+
+// Number of transition notifications from the last update. Zero with the event log disabled.
+// Safety:
+// `doc` is null or a live document.
+size_t sprig_document_transition_event_count(SprigDocument *doc);
+
+// Read a transition notification. False for a missing index; property text is borrowed until the next call.
+// These are frame notifications, not DOM dispatch or bubbling.
+// Safety:
+// `doc` is null or live; `out` is null or writable.
+bool sprig_document_transition_event(SprigDocument *doc, size_t index, SprigTransitionEvent *out);
+
 // The element itself animates.
 #define SPRIG_PSEUDO_NONE 0u
 

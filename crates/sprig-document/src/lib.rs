@@ -43,7 +43,9 @@ pub use domain::FocusDomain;
 pub use drag::{Drag, DragData, DragItem, DragKind, DragSource};
 pub use edit::{EditError, Template};
 pub use effect_inputs::EffectInputError;
-pub use events::{AnimationEvent, AnimationEventKind, Event, EventCursor, EventKind};
+pub use events::{
+    AnimationEvent, AnimationEventKind, Event, EventCursor, EventKind, TransitionEvent, TransitionEventKind,
+};
 pub use field::{KeyboardMode, Selection};
 pub use focus::{FocusFrom, Key, KeyOutcome, User};
 pub use input::{
@@ -81,6 +83,7 @@ mod effect_inputs;
 #[cfg(feature = "event-trace")]
 mod event_trace;
 mod events;
+mod transition_events;
 #[cfg(feature = "event-trace")]
 pub use event_trace::{EventTrace, TRACE_CAPACITY, TraceEvent, TraceRecord, TraceSnapshot};
 mod extent;

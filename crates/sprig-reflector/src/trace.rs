@@ -118,6 +118,12 @@ impl TraceView {
                     TraceEvent::Animation(e) => {
                         format!("animation {:?} {} {:?} ({:.3}s)", e.kind, e.name, e.pseudo, e.elapsed)
                     }
+                    TraceEvent::Transition(e) => {
+                        format!(
+                            "transition {:?} {} {:?} ({:.3}s)",
+                            e.kind, e.property, e.pseudo, e.elapsed
+                        )
+                    }
                 };
                 Line {
                     sequence: r.sequence,

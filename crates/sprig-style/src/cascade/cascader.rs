@@ -127,7 +127,7 @@ impl<'a> Cascader<'a> {
                     Styled::Shared(id) => styles.style(id),
                 };
                 let o = styles.style(o);
-                let from = (o.transitions.is_some() || new.transitions.is_some())
+                let from = (o.display != Display::None && (o.transitions.is_some() || new.transitions.is_some()))
                     .then(|| crate::transition::AnimatedValues::of(o));
                 if let Some(from) = from {
                     styles.transition_from.push((node, from));

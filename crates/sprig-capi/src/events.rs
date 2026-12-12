@@ -136,6 +136,91 @@ pub const SPRIG_ANIMATION_END: u32 = 2;
 pub const SPRIG_ANIMATION_CANCEL: u32 = 3;
 /// Something newer than this header knows.
 pub const SPRIG_ANIMATION_OTHER: u32 = 255;
+/// A transition was generated, including during its delay.
+pub const SPRIG_TRANSITION_RUN: u32 = 0;
+/// A transition reached its active interval.
+pub const SPRIG_TRANSITION_START: u32 = 1;
+/// A transition completed its active interval.
+pub const SPRIG_TRANSITION_END: u32 = 2;
+/// A transition was interrupted before completion.
+pub const SPRIG_TRANSITION_CANCEL: u32 = 3;
+/// A transition event newer than this header knows.
+pub const SPRIG_TRANSITION_OTHER: u32 = 255;
+
+/// A retained transition notification from the last live update; enable the document event log to read it.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SprigTransitionEvent {
+    pub node: SprigNode,
+    /// SPRIG_TRANSITION_RUN, START, END, CANCEL or OTHER.
+    pub kind: u32,
+    /// Active seconds, excluding delay.
+    pub elapsed: f32,
+    /// UTF-8 property name followed by NUL; valid until the next call on this document.
+    /// Border colors/radii currently report their shared track name, border-color/border-radius.
+    pub property: *const c_char,
+    pub property_len: usize,
+    /// SPRIG_PSEUDO_NONE, BEFORE, AFTER, MARKER, BEFORE_MARKER or AFTER_MARKER.
+    pub pseudo: u32,
+}
+
+/// Number of transition notifications from the last update. Zero with the event log disabled.
+/// # Safety
+/// `doc` is null or a live document.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_document_transition_event_count(doc: *mut SprigDocument) -> usize {
+    // SAFETY: the caller promises a null or live document.
+    unsafe { with(doc, 0, |d| Ok(d.doc.transition_events().len())) }
+}
+
+/// Read a transition notification. False for a missing index; property text is borrowed until the next call.
+/// These are frame notifications, not DOM dispatch or bubbling.
+/// # Safety
+/// `doc` is null or live; `out` is null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_document_transition_event(
+    doc: *mut SprigDocument,
+    index: usize,
+    out: *mut SprigTransitionEvent,
+) -> bool {
+    // SAFETY: the caller promises live handles and writable output where non-null.
+    unsafe {
+        with(doc, false, |d| {
+            let out = out.as_mut().ok_or_else(|| Fail::null("out"))?;
+            let Some(e) = d.doc.transition_events().get(index) else {
+                return Ok(false);
+            };
+            let property = keep(&mut d.out, &e.property);
+            *out = SprigTransitionEvent {
+                node: handle_of(e.node),
+                kind: match e.kind {
+                    sprig::TransitionEventKind::Run => SPRIG_TRANSITION_RUN,
+                    sprig::TransitionEventKind::Start => SPRIG_TRANSITION_START,
+                    sprig::TransitionEventKind::End => SPRIG_TRANSITION_END,
+                    sprig::TransitionEventKind::Cancel => SPRIG_TRANSITION_CANCEL,
+                    _ => SPRIG_TRANSITION_OTHER,
+                },
+                elapsed: e.elapsed,
+                property: property.ptr,
+                property_len: property.len,
+                pseudo: pseudo_kind(e.pseudo),
+            };
+            Ok(true)
+        })
+    }
+}
+
+fn pseudo_kind(pseudo: sprig::style::selector::PseudoElement) -> u32 {
+    use sprig::style::selector::PseudoElement::*;
+    match pseudo {
+        None => SPRIG_PSEUDO_NONE,
+        Before => SPRIG_PSEUDO_BEFORE,
+        After => SPRIG_PSEUDO_AFTER,
+        Marker => SPRIG_PSEUDO_MARKER,
+        BeforeMarker => SPRIG_PSEUDO_BEFORE_MARKER,
+        AfterMarker => SPRIG_PSEUDO_AFTER_MARKER,
+    }
+}
 /// The element itself animates.
 pub const SPRIG_PSEUDO_NONE: u32 = 0;
 /// The element's `::before` animates.
@@ -372,14 +457,7 @@ pub unsafe extern "C" fn sprig_document_animation_event(
                 elapsed: e.elapsed,
                 name: name.ptr,
                 name_len: name.len,
-                pseudo: match e.pseudo {
-                    sprig::style::selector::PseudoElement::None => SPRIG_PSEUDO_NONE,
-                    sprig::style::selector::PseudoElement::Before => SPRIG_PSEUDO_BEFORE,
-                    sprig::style::selector::PseudoElement::After => SPRIG_PSEUDO_AFTER,
-                    sprig::style::selector::PseudoElement::Marker => SPRIG_PSEUDO_MARKER,
-                    sprig::style::selector::PseudoElement::BeforeMarker => SPRIG_PSEUDO_BEFORE_MARKER,
-                    sprig::style::selector::PseudoElement::AfterMarker => SPRIG_PSEUDO_AFTER_MARKER,
-                },
+                pseudo: pseudo_kind(e.pseudo),
             };
             Ok(true)
         })

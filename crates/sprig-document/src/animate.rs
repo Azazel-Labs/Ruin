@@ -36,7 +36,7 @@ pub(crate) struct Animating {
     pub events: Vec<AnimationEvent>,
 }
 
-fn event_target(tree: &Tree, node: NodeId) -> (NodeId, PseudoElement) {
+pub(crate) fn event_target(tree: &Tree, node: NodeId) -> (NodeId, PseudoElement) {
     tree.get(node)
         .and_then(|n| n.parent())
         .and_then(|parent| {
