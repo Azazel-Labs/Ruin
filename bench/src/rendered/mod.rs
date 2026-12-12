@@ -3,6 +3,7 @@
 
 mod app;
 mod gpu;
+mod imgui;
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -11,12 +12,14 @@ use std::time::Instant;
 
 use app::{EguiApp, Scene, SprigApp};
 use gpu::Device;
+use imgui::ImguiApp;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Backend {
     Cpu,
     SprigGpu,
     Egui,
+    Imgui,
 }
 
 impl Backend {
@@ -25,6 +28,7 @@ impl Backend {
             Self::Cpu => "sprig-cpu",
             Self::SprigGpu => "sprig-gpu",
             Self::Egui => "egui-wgpu",
+            Self::Imgui => "imgui-wgpu",
         }
     }
 }
@@ -46,14 +50,14 @@ pub(super) fn run(args: &[String]) {
         !(software && args.iter().any(|a| a == "--rendered")),
         "choose --software or --rendered"
     );
-    let backends: Vec<_> = [Backend::Cpu, Backend::SprigGpu, Backend::Egui]
+    let backends: Vec<_> = [Backend::Cpu, Backend::SprigGpu, Backend::Egui, Backend::Imgui]
         .into_iter()
         .filter(|b| value(args, "--library").is_none_or(|v| v == b.name()))
         .filter(|b| !software || *b != Backend::SprigGpu)
         .collect();
     assert!(
         !backends.is_empty(),
-        "use --library sprig-cpu, sprig-gpu (--rendered), or egui-wgpu"
+        "use --library sprig-cpu, sprig-gpu (--rendered), egui-wgpu, or imgui-wgpu"
     );
     let scenes: Vec<_> = Scene::ALL
         .into_iter()
@@ -155,6 +159,7 @@ struct Sample {
 enum Runner {
     Sprig(Box<SprigApp>),
     Egui(Box<EguiApp>),
+    Imgui(Box<ImguiApp>),
 }
 
 impl Runner {
@@ -163,6 +168,7 @@ impl Runner {
             Backend::Cpu => Self::Sprig(Box::new(SprigApp::new(scene, scale, None))),
             Backend::SprigGpu => Self::Sprig(Box::new(SprigApp::new(scene, scale, device))),
             Backend::Egui => Self::Egui(Box::new(EguiApp::new(scene, scale, device.expect("egui device")))),
+            Backend::Imgui => Self::Imgui(Box::new(ImguiApp::new(scene, scale, device.expect("imgui device")))),
         }
     }
     fn tick(&mut self, frame: usize, timing: bool) -> Sample {
@@ -170,12 +176,14 @@ impl Runner {
         let changed = match self {
             Self::Sprig(app) => app.update(frame),
             Self::Egui(app) => app.update(frame),
+            Self::Imgui(app) => app.update(frame),
         };
         let update = elapsed(start);
         if changed {
             match self {
                 Self::Sprig(app) => app.draw(),
                 Self::Egui(app) => app.draw(),
+                Self::Imgui(app) => app.draw(),
             }
         }
         let total = elapsed(start);
@@ -190,18 +198,21 @@ impl Runner {
         match self {
             Self::Sprig(app) => app.capture(),
             Self::Egui(app) => app.capture(),
+            Self::Imgui(app) => app.capture(),
         }
     }
     fn verify_layout(&self) {
         match self {
             Self::Sprig(app) => app.verify_layout(),
             Self::Egui(app) => app.verify(),
+            Self::Imgui(app) => app.verify(),
         }
     }
     fn verify(&mut self) {
         match self {
             Self::Sprig(app) => app.verify(),
             Self::Egui(app) => app.verify(),
+            Self::Imgui(app) => app.verify(),
         }
     }
 }

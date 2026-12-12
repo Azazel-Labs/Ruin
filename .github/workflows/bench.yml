@@ -38,14 +38,14 @@ jobs:
           workspaces: bench
       - name: Install lavapipe
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libgl1-mesa-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev xvfb xauth
       - name: Record revision and toolchain
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/rendered"
           git rev-parse HEAD > "$RUNNER_TEMP/rendered/revision.txt"
           rustc -Vv > "$RUNNER_TEMP/rendered/toolchain.txt"
-      - name: Compare native CPU Sprig with egui on a verified software adapter
+      - name: Compare native CPU Sprig with egui and ImGui on a verified software adapter
         working-directory: bench
         shell: bash
         run: |
@@ -54,7 +54,7 @@ jobs:
           {
             echo "## Completed software-rendered UI frames"
             echo
-            echo "Sprig uses its native CPU rasterizer; egui uses its official wgpu renderer on a verified CPU adapter."
+            echo "Sprig uses its native CPU rasterizer; egui and ImGui use their maintained wgpu renderers on a verified CPU adapter."
             echo "Submission and completion waits are included. Presentation and screenshot readback are excluded."
             echo "These are latency measurements, not GPU timestamp durations or total process CPU consumption."
             cat "$RUNNER_TEMP/rendered/1x/environment.txt"
@@ -62,6 +62,24 @@ jobs:
             cat "$RUNNER_TEMP/rendered/2x/environment.txt"
             cat "$RUNNER_TEMP/rendered/2x/results.md"
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Build pinned RmlUi comparison
+        if: runner.os == 'Linux'
+        run: |
+          cmake -S bench/rmlui -B bench/target/rmlui -DCMAKE_BUILD_TYPE=Release
+          cmake --build bench/target/rmlui --target sprig-rmlui --parallel 2
+      - name: Validate and measure RmlUi on llvmpipe
+        if: runner.os == 'Linux'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          GALLIUM_DRIVER: llvmpipe
+        shell: bash
+        run: |
+          for scale in 1 2; do
+            xvfb-run -a bench/target/rmlui/sprig-rmlui --software --smoke --scale "$scale" --font crates/sprig-text/fonts/InterVariable.ttf --out "$RUNNER_TEMP/rendered/rmlui-check-${scale}x"
+            xvfb-run -a bench/target/rmlui/sprig-rmlui --software --scale "$scale" --font crates/sprig-text/fonts/InterVariable.ttf --out "$RUNNER_TEMP/rendered/rmlui-${scale}x"
+            cat "$RUNNER_TEMP/rendered/rmlui-${scale}x/environment.txt" >> "$GITHUB_STEP_SUMMARY"
+            cat "$RUNNER_TEMP/rendered/rmlui-${scale}x/results.md" >> "$GITHUB_STEP_SUMMARY"
+          done
       - uses: actions/upload-artifact@v7
         if: always()
         with:

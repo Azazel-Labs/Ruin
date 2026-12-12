@@ -1,15 +1,15 @@
 use std::fmt::Write as _;
 
 use egui::{Color32, FontId, Pos2, Rect, vec2};
-use sprig::{Damage, Document, Input, NodeId, Pointer, User, Viewport, VirtualList};
+use sprig::{Damage, Document, Input, NodeId, Pointer, ScaledList, User, Viewport, VirtualList};
 use sprig_wgpu::wgpu;
 
 use super::gpu::{Device, Target};
 
-const COUNT: usize = 128;
-const COLS: usize = 8;
-const ROWS: usize = 10_000;
-const HEIGHT: f32 = 720.0;
+pub(super) const COUNT: usize = 128;
+pub(super) const COLS: usize = 8;
+pub(super) const ROWS: usize = 10_000;
+pub(super) const HEIGHT: f32 = 720.0;
 const BG: Color32 = Color32::from_rgb(244, 245, 247);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -41,7 +41,7 @@ impl Scene {
             Self::Resize => "resize",
         }
     }
-    fn width(self, frame: usize) -> f32 {
+    pub(super) fn width(self, frame: usize) -> f32 {
         if self == Self::Resize && frame.is_multiple_of(2) {
             960.0
         } else {
@@ -50,10 +50,10 @@ impl Scene {
     }
 }
 
-fn labels() -> Vec<String> {
+pub(super) fn labels() -> Vec<String> {
     (0..COUNT).map(|i| format!("Item {i:03}")).collect()
 }
-fn numbers(labels: &mut [String], frame: usize) {
+pub(super) fn numbers(labels: &mut [String], frame: usize) {
     for (i, text) in labels.iter_mut().enumerate() {
         text.clear();
         write!(text, "{:06}", (i * 7919 + frame * 104729) % 1_000_000).unwrap();
@@ -66,7 +66,7 @@ fn viewport(width: f32) -> Viewport {
         auto_height: false,
     }
 }
-fn pixels(width: f32, scale: f32) -> [u32; 2] {
+pub(super) fn pixels(width: f32, scale: f32) -> [u32; 2] {
     [(width * scale) as u32, (HEIGHT * scale) as u32]
 }
 
@@ -80,6 +80,8 @@ pub(super) struct SprigApp {
     list: Option<VirtualList>,
     scroller: NodeId,
     damage: Damage,
+    scaled: ScaledList,
+    row_text: String,
     cpu: sprig::paint::cpu::Renderer,
     gpu: Option<(sprig_wgpu::Renderer, Target)>,
 }
@@ -128,6 +130,8 @@ button:hover{background:#dce6fa}
             list,
             scroller,
             damage: Damage::Full,
+            scaled: ScaledList::new(),
+            row_text: String::new(),
             cpu: sprig::paint::cpu::Renderer::new(),
             gpu,
         }
@@ -154,11 +158,11 @@ button:hover{background:#dce6fa}
         }
         if let Some(list) = &mut self.list {
             self.doc.scroll_to(self.scroller, (0.0, (frame * 17 % 200_000) as f32));
-            let mut text = String::new();
+            let text = &mut self.row_text;
             list.sync(&mut self.doc, &mut |doc: &mut Document, row: &sprig::Row, k| {
                 text.clear();
                 write!(text, "Row {k:05}").unwrap();
-                doc.set_text(row.texts[0], &text);
+                doc.set_text(row.texts[0], text);
             });
         }
         self.damage = self.doc.update(viewport(self.width));
@@ -171,8 +175,12 @@ button:hover{background:#dce6fa}
 
     pub fn draw(&mut self) {
         let (frame, engine) = self.doc.current_with_engine().unwrap();
-        let scaled = (self.scale != 1.0).then(|| frame.display_list.scaled(self.scale));
-        let list = scaled.as_ref().unwrap_or(&frame.display_list);
+        let list = if self.scale != 1.0 {
+            self.scaled.update(&frame.display_list, &self.damage, self.scale);
+            self.scaled.get().unwrap().0
+        } else {
+            &frame.display_list
+        };
         if let Some((renderer, target)) = &mut self.gpu {
             match &self.damage {
                 Damage::None => renderer.set_time(list.time),

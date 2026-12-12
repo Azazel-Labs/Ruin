@@ -1323,6 +1323,15 @@ the curve's control points.
 
 ## Benchmarks
 
+**Idle scheduling.** The native host offers `Options::event_driven` (`sprig view --event-driven`) in both
+threading models. It waits for input/system repaint when the document and inspector have no active animation
+or timed interaction; the page/render pipeline stops sending empty frames. Continuous drawing remains the
+default for game-style callbacks. In event-driven mode callbacks run on wakeups, so arbitrary app-owned timers
+or background changes still need host wake integration; there is no public app repaint/deadline handle yet.
+`run_app` has no file polling timer. Live-reloaded files are checked every 100 ms, without drawing an unchanged
+page. The offscreen benchmark's idle case simulates host suppression and does not measure OS wakeups, power
+or actual window-event-loop CPU consumption. Test those separately on cloud hosts.
+
 **Software fallback completion gate.** The native CPU renderer must become a practical window-host path as
 well as an offscreen renderer. Add explicit software selection and fallback on adapter/device failure, with
 native pixel presentation that does not require wgpu initialization. Keep input, focus, editing/IME, clipboard,
@@ -1333,13 +1342,17 @@ Host GPU-only content needs a declared CPU provider or an explicit unsupported-c
 success. This is unfinished host work; the benchmark's native CPU mode proves only offscreen drawing.
 
 The separate [bench workspace](../bench/) compares Sprig markup and immediate mode with Dear ImGui and egui.
+The completed-frame harness also includes Dear ImGui's maintained wgpu renderer and a separate pinned
+[RmlUi 6.3 runner](../bench/rmlui/README.md), using RmlUi's supplied GL3 backend. It records 2x MSAA, FreeType,
+hidden-backbuffer rendering and absent allocator instrumentation as differences. Linux CI compares llvmpipe
+with the native CPU/wgpu workloads on the same runner; no new timing result is established by adding the harness.
 [The CI workflow](../.github/workflows/bench.yml) runs scenes on Ubuntu with lavapipe and publishes CPU frame
 measurements, upload/allocation counters, a memory table and a JSON artifact. It does not currently collect GPU
 timestamp durations or enforce a historical timing-regression threshold. The startup budget is reported, not
 a timing-based CI failure gate. The [scene definitions](../bench/src/scenes.rs) are the current workload list.
 
 The completed-render comparison in the development worktree adds native Sprig CPU rendering and actual
-Sprig/egui GPU rendering, with software-adapter and hardware runs labeled separately. Its initial workload set
+Sprig/egui/ImGui GPU rendering, with software-adapter and hardware runs labeled separately. Its initial workload set
 is settled idle, forced redraw, hover, changing labels, virtualized scrolling and resize, at fixed viewports
 and matched font/scale. See [the benchmark contract](../bench/README.md#completed-rendering-and-the-software-fallback)
 for measurement boundaries, image validation and the unimplemented editing/IME, selection, menus, trees,

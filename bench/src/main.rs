@@ -170,14 +170,18 @@ fn main() {
     let library_only = value("--library");
     let repeat: usize = value("--repeat").and_then(|r| r.parse().ok()).unwrap_or(1).max(1);
     let memory = args.iter().any(|a| a == "--memory");
+    assert!(
+        smoke || memory || std::env::var_os("CI").is_some(),
+        "timings run only in cloud CI; use --smoke or --memory locally"
+    );
     TRACK.store(memory, Ordering::Relaxed);
     TIMING.store(!smoke && !memory, Ordering::Relaxed);
+    // Configure the allocator before any ImGui context, including completed-render comparisons.
+    imgui_scenes::route_allocations();
     if args.iter().any(|a| a == "--software" || a == "--rendered") {
         rendered::run(&args);
         return;
     }
-    // Dear ImGui allocates through this program's allocator too, so what it holds is counted.
-    imgui_scenes::route_allocations();
 
     let gpu = sprig_wgpu::headless_device();
     upload::init(gpu.clone());

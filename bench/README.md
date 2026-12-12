@@ -65,6 +65,10 @@ The separate completed-frame suite runs actual renderers:
 - `sprig-gpu`: Sprig's actual wgpu renderer on the selected hardware device, enabled by `--rendered`.
 - `egui-wgpu`: the official renderer, on the same hardware device for `--rendered`, or a required CPU adapter
   for `--software` (WARP/lavapipe). A software-adapter result is not a measurement of a native egui CPU painter.
+- `imgui-wgpu`: the maintained `dear-imgui-wgpu` renderer, using that same device and the same completion wait.
+  ImGui's native allocations are routed through the counting allocator before any context is created.
+- [RmlUi](rmlui/README.md): a separate pinned C++ runner using its supplied GL3 backend, 2x MSAA and FreeType.
+  Linux CI runs it on llvmpipe. Its hidden backbuffer, AA and uninstrumented allocations are labeled separately.
 
 The scene is 1280x720 logical pixels (resize alternates 960/1280 wide), using the same Inter font at 14 points.
 It draws 128 native buttons in an eight-column grid, or a virtualized 10,000-row list in a 660-pixel viewport.
@@ -73,6 +77,11 @@ resize. The libraries retain their own layout, text rasterization, AA and contro
 shared-task comparison, not pixel-identical rendering between libraries. BMP captures make those differences
 reviewable. Neither screenshot similarity nor these workloads proves parity for every desktop application.
 Editing/IME, selection, menus, trees, images, charts and startup-to-first-pixel need additional scenarios.
+
+The idle scene simulates host suppression after the initial frame. It does not run a native window event loop
+or measure OS wakeups/power. Sprig's host exposes `Options::event_driven` (`--event-driven` in the CLI) in both
+threading models; its default remains continuous drawing. Host scheduling needs a separate cloud measurement.
+Dear ImGui's idle scene uses the same host suppression; neither immediate-mode API mandates continuous redraw.
 
 Each sample includes UI update and rendering through completion. Report update, rendering, complete-frame
 median/p99, allocations and completed-frame count. Rendering includes preparation, uploads, submission and
@@ -83,6 +92,9 @@ more cores than native Sprig; record the adapter and measure total process CPU s
 or CPU-budget conclusions. Native allocations inside drivers are not counted by the Rust allocator.
 
 Local functional checks never sample a clock:
+
+Both completed-frame runners reject timing runs without the `CI` environment. Do not set it locally to
+bypass the cloud-only timing policy. Allocation-only `--smoke`/`--memory` checks remain available locally.
 
 ```sh
 cargo run -- --software --library sprig-cpu --smoke --out rendered-cpu
@@ -95,6 +107,9 @@ adapter is not a CPU device, rather than silently timing hardware. `--rendered` 
 `--scale 1`, `1.5` or `2`, `--scene idle|redraw|hover|numbers|scroll|resize`, and `--library` select the case.
 The native CPU images are checked byte-for-byte against fresh renders; Sprig GPU images use the existing
 three-channel rounding/0.1% edge allowance. Every scene must produce nonblank opaque pixels.
+
+Scaled Sprig lists and virtual-row formatting buffers are retained. CPU canvas rendering uses the same
+incremental scaling helper, including clock-only changes and output extents different from document size.
 
 CI runs `cargo run --release --locked -- --software` on Linux and Windows at 1x and 2x, saving adapter metadata,
 revision, timing tables/JSON and captures. Hardware measurements use `--rendered` on a GPU-equipped CI runner;

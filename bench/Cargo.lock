@@ -439,6 +439,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "dear-imgui-wgpu"
+version = "0.23.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "745a09c2da0aa965d9902d7f36fd17cceced42c577117d59ed05bdac2eb9e7f7"
+dependencies = [
+ "bytemuck",
+ "dear-imgui-rs",
+ "thiserror 2.0.21",
+ "wgpu",
+]
+
+[[package]]
 name = "dispatch"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2137,6 +2149,7 @@ version = "0.0.0"
 dependencies = [
  "bytemuck",
  "dear-imgui-rs",
+ "dear-imgui-wgpu",
  "egui",
  "egui-wgpu",
  "sprig-ui",
