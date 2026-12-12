@@ -10,7 +10,15 @@ fn every_supported_property_accepts_whole_css_wide_keywords() {
         .iter()
         .filter(|p| p.status == sprig_dom::Status::Supported)
     {
-        for word in ["inherit", "initial", "unset", "revert", "InHeRiT"] {
+        for word in [
+            "inherit",
+            "initial",
+            "unset",
+            "revert",
+            "revert-layer",
+            "ReVeRt-LaYeR",
+            "InHeRiT",
+        ] {
             let decls =
                 props::parse(spec.name, &tokenize(word)).unwrap_or_else(|e| panic!("{}: {word}: {e:?}", spec.name));
             assert!(!decls.is_empty(), "{}: {word}", spec.name);
@@ -24,7 +32,7 @@ fn every_supported_property_accepts_whole_css_wide_keywords() {
         ("margin", "inherit 1px"),
         ("background", "red initial"),
         ("font", "unset serif"),
-        ("color", "revert-layer"),
+        ("color", "revert-layer red"),
     ] {
         assert!(props::parse(name, &tokenize(value)).is_err(), "{name}: {value}");
     }

@@ -76,6 +76,7 @@ enum Phase {
 pub(crate) struct Ctx<'a> {
     pub styles: &'a Styles,
     pub sheets: &'a [StyleSheet],
+    pub index: &'a sprig_style::RuleIndex,
     pub tree: &'a Tree,
     pub viewport: (f32, f32),
     /// The boxes a transform's percentages are of.
@@ -345,7 +346,7 @@ impl Animating {
         let mut timelines = Vec::new();
         if let Some(named) = named {
             for (name, timing) in named.each() {
-                if animation::find(cx.sheets, name).is_none() {
+                if cx.index.keyframes(cx.sheets, name).is_none() {
                     continue;
                 }
                 let old = self.timelines[lo..hi].iter().find(|t| t.name == *name);
@@ -369,7 +370,7 @@ impl Animating {
             let own = AnimatedValues::of(style);
             let size = cx.size(node);
             for (name, timing) in named.each() {
-                let Some(keyframes) = animation::find(cx.sheets, name) else {
+                let Some(keyframes) = cx.index.keyframes(cx.sheets, name) else {
                     continue;
                 };
                 let timeline = self.timelines[lo..lo + count]

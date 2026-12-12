@@ -150,6 +150,15 @@
     {
       "kind": "at-rule",
       "names": [
+        "@layer"
+      ],
+      "status": "subset",
+      "note": "Ordering statements, named/anonymous/nested blocks, cross-sheet names, reversed important order and keyframe-name precedence. Escaped names, conditional groups and layer imports remain unsupported.",
+      "evidence": "crates/sprig-style/src/layers.rs"
+    },
+    {
+      "kind": "at-rule",
+      "names": [
         "@media",
         "@container"
       ],
@@ -338,7 +347,7 @@
     "transition-behavior": "normal or allow-discrete, with list cycling and shorthand resets. Discrete transitions support text-stroke width, directional focus routes and incompatible shadow/filter pairs; other unsupported properties remain diagnosed.",
     "animation": "Only the listed animatable families interpolate; see Animation coverage below.",
     "flex-line-count": "Follows the CSS Flexbox Level 2 editor draft; it is not a CSS3 baseline feature.",
-    "all": "Resets supported longhands and Sprig additions, excluding direction and custom properties. revert-layer awaits cascade layers.",
+    "all": "Resets supported longhands and Sprig additions, excluding direction and custom properties. Origin and layer rollback work per longhand, including variables and importance.",
     "nav-up": "CSS UI 4 working draft, not a browser-wide baseline. Routes are local to a document; no child-frame hierarchy. Self/missing/disabled/hidden targets and temporary focus on ordinary elements are handled. Discrete keyframes and allow-discrete transitions work; escaped ID selectors remain unsupported.",
     "nav-right": "CSS UI 4 working draft, not a browser-wide baseline. Routes are local to a document; no child-frame hierarchy. Self/missing/disabled/hidden targets and temporary focus on ordinary elements are handled. Discrete keyframes and allow-discrete transitions work; escaped ID selectors remain unsupported.",
     "nav-down": "CSS UI 4 working draft, not a browser-wide baseline. Routes are local to a document; no child-frame hierarchy. Self/missing/disabled/hidden targets and temporary focus on ordinary elements are handled. Discrete keyframes and allow-discrete transitions work; escaped ID selectors remain unsupported.",
@@ -383,8 +392,8 @@
   "differences": [
     {
       "name": "Cascade layers",
-      "note": "Author, user and user-agent origins, important priority, origin rollback and all resets are implemented. Cascade layers and revert-layer remain unsupported.",
-      "evidence": "crates/sprig-style/src/cascade/rollback.rs"
+      "note": "Layers and revert-layer are implemented. Escaped layer identifiers, conditional groups, imports and shadow-tree encapsulation remain unsupported; rejected groups are diagnosed and do not establish layer order.",
+      "evidence": "crates/sprig-style/src/sheet/layers.rs"
     },
     {
       "name": "Font and container units",

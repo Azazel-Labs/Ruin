@@ -64,7 +64,7 @@ function compatibilityRows(spec, data) {
   rows.push({kind: "syntax", name: "inherit / initial / unset / revert", status: "subset",
     note: "CSS-wide keywords work on supported properties; revert rolls back the current origin, including author and user sheets.",
     evidence: "crates/sprig-style/src/cascade/rollback.rs", definitions: []});
-  rows.push({kind: "syntax", name: "revert-layer", status: "missing", note: "Cascade layers and layer rollback are not implemented.",
+  rows.push({kind: "syntax", name: "revert-layer", status: "subset", note: "Layer rollback on supported properties, including custom properties, shorthands, variables, inline importance and keyframes.",
     evidence: "crates/sprig-style/src/props/decl.rs", definitions: []});
   return rows.sort((a,b) => a.name.localeCompare(b.name) || a.kind.localeCompare(b.kind));
 }

@@ -1,6 +1,8 @@
 //! The cascader: matching rules to elements, sharing styles between alike elements, and diffing restyles.
 
+use super::rollback::Scope;
 use super::*;
+use crate::layers::Placement;
 use crate::only_colors_differ;
 
 /// Matches and cascades one element at a time.
@@ -469,16 +471,19 @@ impl<'a> Cascader<'a> {
         } = &mut self.scratch;
         let matched = &*matched;
         // The declarations of the rules for the element (kind 0) or for one of its pseudo-elements.
+        let layers = &self.index.layers;
         let decls_of = |kind: u32| {
             matched
                 .iter()
                 .filter(move |&&(_, r)| r >> KIND_SHIFT == kind)
                 .flat_map(|&(s, r)| {
                     let sheet = &sheets[s as usize];
-                    sheet.rules[(r & RULE_BITS) as usize]
-                        .declarations
-                        .iter()
-                        .map(move |d| (sheet.source, d, true, sheet.origin))
+                    let rule = &sheet.rules[(r & RULE_BITS) as usize];
+                    let scope = Scope {
+                        origin: sheet.origin,
+                        placement: layers.placement(s as usize, rule.layer),
+                    };
+                    rule.declarations.iter().map(move |d| (sheet.source, d, true, scope))
                 })
         };
         // SVG presentation attributes are author declarations with lower precedence than author rules.
@@ -499,10 +504,30 @@ impl<'a> Cascader<'a> {
         }
         let decls = || {
             decls_of(0)
-                .filter(|d| d.3 < Origin::Author)
-                .chain(presentation_decls.iter().map(|d| (source, d, false, Origin::Author)))
-                .chain(decls_of(0).filter(|d| d.3 == Origin::Author))
-                .chain(inline_decls.iter().map(|d| (source, d, false, Origin::Author)))
+                .filter(|d| d.3.origin < Origin::Author)
+                .chain(presentation_decls.iter().map(|d| {
+                    (
+                        source,
+                        d,
+                        false,
+                        Scope {
+                            origin: Origin::Author,
+                            placement: Placement::Presentation,
+                        },
+                    )
+                }))
+                .chain(decls_of(0).filter(|d| d.3.origin == Origin::Author))
+                .chain(inline_decls.iter().map(|d| {
+                    (
+                        source,
+                        d,
+                        false,
+                        Scope {
+                            origin: Origin::Author,
+                            placement: Placement::Inline,
+                        },
+                    )
+                }))
         };
         let mut style = ComputedStyle::inherit(parent_style);
         let mut work = Work {

@@ -1,12 +1,19 @@
 //! Discard an origin's declarations before resolving computed values. Copying a
 //! lower-origin computed style would freeze em/currentColor against the wrong style.
 use super::*;
+use crate::layers::Placement;
 use crate::props::CssWide;
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Scope {
+    pub origin: Origin,
+    pub placement: Placement,
+}
 
 #[derive(Clone, Debug)]
 pub(crate) struct ScopedDecl {
     pub decl: Decl,
-    pub origin: Origin,
+    pub scope: Scope,
     pub important: bool,
 }
 
@@ -18,12 +25,14 @@ pub(super) fn rollback(declarations: &mut Vec<ScopedDecl>) {
     struct Selection {
         below: Option<Origin>,
         winner: Option<usize>,
+        layer: Option<Scope>,
     }
     let mut selected: FastMap<Arc<str>, Selection> = FastMap::default();
     for d in declarations.iter() {
         if matches!(
             d.decl,
-            Decl::Wide(_, CssWide::Revert) | Decl::CustomWide(_, CssWide::Revert)
+            Decl::Wide(_, CssWide::Revert | CssWide::RevertLayer)
+                | Decl::CustomWide(_, CssWide::Revert | CssWide::RevertLayer)
         ) {
             selected.entry(Arc::from(d.decl.longhand_name())).or_default();
         }
@@ -35,14 +44,32 @@ pub(super) fn rollback(declarations: &mut Vec<ScopedDecl>) {
         let Some(selection) = selected.get_mut(d.decl.longhand_name()) else {
             continue;
         };
-        if selection.winner.is_some() || selection.below.is_some_and(|origin| d.origin >= origin) {
+        if selection.winner.is_some() || selection.below.is_some_and(|origin| d.scope.origin >= origin) {
+            continue;
+        }
+        if selection.layer.is_some_and(|scope| {
+            d.scope.origin > scope.origin
+                || d.scope.origin == scope.origin
+                    && match scope.placement {
+                        Placement::Inline => d.scope.placement == Placement::Inline,
+                        // For important rollback, remove the interval between this layer's
+                        // normal and important positions, including intervening layers.
+                        Placement::Layer(rank) => d.scope.placement >= Placement::Layer(rank),
+                        Placement::Presentation => true,
+                    }
+        }) {
             continue;
         }
         if matches!(
             d.decl,
+            Decl::Wide(_, CssWide::RevertLayer) | Decl::CustomWide(_, CssWide::RevertLayer)
+        ) {
+            selection.layer = Some(d.scope);
+        } else if matches!(
+            d.decl,
             Decl::Wide(_, CssWide::Revert) | Decl::CustomWide(_, CssWide::Revert)
         ) {
-            selection.below = Some(d.origin);
+            selection.below = Some(d.scope.origin);
         } else {
             selection.winner = Some(index);
         }
@@ -59,16 +86,22 @@ pub(super) fn rollback(declarations: &mut Vec<ScopedDecl>) {
 
 /// Preserve specificity/source order within each rank; important origins run in reverse order.
 pub(super) fn prioritize(declarations: &mut [ScopedDecl]) {
-    if declarations.iter().any(|d| d.important) {
-        declarations.sort_by_key(|d| {
-            (
-                d.important,
-                if d.important {
-                    u8::MAX - d.origin as u8
-                } else {
-                    d.origin as u8
-                },
-            )
-        });
+    if declarations
+        .windows(2)
+        .any(|pair| priority(&pair[0]) > priority(&pair[1]))
+    {
+        declarations.sort_by_key(priority);
     }
+}
+
+fn priority(d: &ScopedDecl) -> (bool, u8, (u8, u32)) {
+    (
+        d.important,
+        if d.important {
+            u8::MAX - d.scope.origin as u8
+        } else {
+            d.scope.origin as u8
+        },
+        d.scope.placement.priority(d.important),
+    )
 }

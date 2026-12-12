@@ -153,6 +153,8 @@ impl Animations {
 /// A `@keyframes` rule: its keyframes as written, in order, each offset of a selector list on its own.
 #[derive(Clone, Debug)]
 pub struct Keyframes {
+    /// Index into the declaring sheet's layers.
+    pub layer: Option<u32>,
     pub name: Arc<str>,
     pub frames: Vec<Keyframe>,
 }
@@ -405,7 +407,10 @@ fn apply_frame_decl(
     root: Root,
     viewport: (f32, f32),
 ) {
-    if let Decl::Wide(name, props::CssWide::Revert) = d {
+    if let Decl::Wide(name, props::CssWide::RevertLayer) = d {
+        // The animation origin is a separate layer, even for keyframes declared in @layer.
+        props::apply(s, &Decl::Wide(name, props::CssWide::Inherit), base, root, viewport);
+    } else if let Decl::Wide(name, props::CssWide::Revert) = d {
         props::apply(s, &Decl::Wide(name, props::CssWide::Unset), parent, root, viewport);
         for lower in base.animation_origin.iter().flat_map(|list| list.iter()) {
             if lower.longhand_name() == d.longhand_name() {
@@ -427,17 +432,10 @@ pub fn properties(keyframes: &Keyframes) -> impl Iterator<Item = Animatable> + '
     })
 }
 
-/// The `@keyframes` rule called `name` in `sheets`: the last one, a page's winning over the user agent's.
+/// The winning named keyframes by origin, layer and source order.
+/// For repeated lookups use [`crate::RuleIndex::keyframes`], which keeps the index.
 pub fn find<'a>(sheets: &'a [crate::StyleSheet], name: &str) -> Option<&'a Keyframes> {
-    let mut found = None;
-    for sheet in sheets {
-        for k in &sheet.keyframes {
-            if &*k.name == name && found.is_none_or(|(o, _)| sheet.origin >= o) {
-                found = Some((sheet.origin, k));
-            }
-        }
-    }
-    found.map(|(_, k)| k)
+    crate::layers::LayerOrder::new(sheets).keyframes(sheets, name)
 }
 
 #[cfg(test)]

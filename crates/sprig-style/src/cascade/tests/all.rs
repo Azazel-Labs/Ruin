@@ -21,7 +21,7 @@ fn all_expands_each_supported_longhand_once_and_rejects_ordinary_values() {
             assert!(names.contains(&decl.longhand_name()), "{}", decl.longhand_name());
         }
     }
-    for value in ["none", "red", "auto", "initial inherit", "revert-layer"] {
+    for value in ["none", "red", "auto", "initial inherit", "revert-layer initial"] {
         assert!(props::parse("all", &tokenize(value)).is_err(), "{value}");
     }
 }

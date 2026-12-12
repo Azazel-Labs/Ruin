@@ -2,6 +2,8 @@
 
 use std::sync::Arc;
 
+mod layers;
+
 use sprig_dom::{Atoms, Diagnostic, SourceId, Span};
 
 use crate::animation::{Keyframe, Keyframes};
@@ -28,9 +30,20 @@ pub struct Declaration {
 
 #[derive(Clone, Debug)]
 pub struct Rule {
+    /// Index into the sheet's layers, or its unlayered rules.
+    pub layer: Option<u32>,
     pub selectors: Vec<Selector>,
     pub declarations: Vec<Declaration>,
     pub span: Span,
+}
+
+/// A layer declared in a sheet. Named siblings merge across sheets of the same origin.
+#[derive(Clone, Debug)]
+pub struct Layer {
+    /// An earlier entry in the same sheet, or the origin's top level.
+    pub parent: Option<u32>,
+    /// None identifies a distinct anonymous layer.
+    pub name: Option<Arc<str>>,
 }
 
 #[derive(Clone, Debug)]
@@ -38,7 +51,9 @@ pub struct StyleSheet {
     pub origin: Origin,
     pub source: SourceId,
     pub rules: Vec<Rule>,
-    /// Its `@keyframes` rules, in order (a later one of a name wins).
+    /// First declarations, including empty ordering statements.
+    pub layers: Vec<Layer>,
+    /// Its `@keyframes` rules, in source order; layer order precedes source order.
     pub keyframes: Vec<Keyframes>,
 }
 
@@ -54,19 +69,86 @@ pub fn parse_sheet(
     let toks = tokenize(text);
     let mut rules = Vec::new();
     let mut keyframes = Vec::new();
+    let mut layers = Vec::new();
+    let mut named_layers = sprig_hash::FastMap::default();
+    // Explicit stack: adversarial nesting must not consume the Rust call stack.
+    let mut stack = Vec::new();
+    let mut layer = None;
+    let mut limit = toks.len();
     let mut i = 0;
     let at = |span: Span| span.offset(base);
-    while i < toks.len() {
+    loop {
+        if i >= limit {
+            let Some((next, end, parent)) = stack.pop() else { break };
+            i = next;
+            limit = end;
+            layer = parent;
+            continue;
+        }
         match toks[i].tok {
             Tok::Whitespace | Tok::Semicolon => {
                 i += 1;
             }
             Tok::AtKeyword(name) => {
                 let span = toks[i].span;
-                let end = skip_statement(&toks, i);
+                let end = skip_statement(&toks[..limit], i).min(limit);
                 let lower = lowercase(name);
+                if lower == "layer" {
+                    let open = (i + 1..end).find(|&k| toks[k].tok == Tok::LBrace);
+                    let prelude_end = open.unwrap_or_else(|| {
+                        if end > i && toks[end - 1].tok == Tok::Semicolon {
+                            end - 1
+                        } else {
+                            end
+                        }
+                    });
+                    match layers::names(&toks[i + 1..prelude_end], open.is_some()) {
+                        Some(names) => {
+                            let mut nested = layer;
+                            for name in names {
+                                nested = Some(layers::register(&mut layers, &mut named_layers, layer, name));
+                            }
+                            if let Some(open) = open {
+                                let close = matching_brace(&toks[..limit], open);
+                                if close == limit {
+                                    diags.push(Diagnostic::error(
+                                        "unclosed-block",
+                                        source,
+                                        at(toks[open].span),
+                                        "`{` is never closed",
+                                    ));
+                                }
+                                stack.push((end, limit, layer));
+                                layer = nested;
+                                limit = close;
+                                i = open + 1;
+                                continue;
+                            }
+                        }
+                        None if toks[i + 1..prelude_end].iter().any(|t| t.tok == Tok::Delim('\\')) => {
+                            diags.push(
+                                Diagnostic::warning(
+                                    "unsupported-layer-name",
+                                    source,
+                                    at(span),
+                                    "escaped layer identifiers are not implemented; this rule is ignored",
+                                )
+                                .with_help("use an unescaped layer name"),
+                            );
+                        }
+                        None => diags.push(Diagnostic::error(
+                            "invalid-layer",
+                            source,
+                            at(span),
+                            "expected one layer name (or none) before a block, or comma-separated names before `;`",
+                        )),
+                    }
+                    i = end;
+                    continue;
+                }
                 if lower == "keyframes" {
-                    if let Some(k) = parse_keyframes(text, &toks[i + 1..end], source, base, span, diags) {
+                    if let Some(mut k) = parse_keyframes(text, &toks[i + 1..end], source, base, span, diags) {
+                        k.layer = layer;
                         keyframes.push(k);
                     }
                     i = end;
@@ -107,32 +189,34 @@ pub fn parse_sheet(
             }
             _ => {
                 let start = i;
-                let Some(open) = (i..toks.len()).find(|&k| toks[k].tok == Tok::LBrace) else {
+                let Some(open) = (i..limit).find(|&k| toks[k].tok == Tok::LBrace) else {
                     diags.push(Diagnostic::error(
                         "expected-block",
                         source,
                         at(toks[i].span),
                         "selector without a `{ ... }` block",
                     ));
-                    break;
+                    i = limit;
+                    continue;
                 };
-                let close = matching_brace(&toks, open);
+                let close = matching_brace(&toks[..limit], open);
                 let span = Span {
                     start: toks[start].span.start,
                     end: toks.get(close).map_or(text.len() as u32, |t| t.span.end),
                 };
-                if close >= toks.len() {
+                if close >= limit {
                     diags.push(
                         Diagnostic::error("unclosed-block", source, at(toks[open].span), "`{` is never closed")
                             .with_help("add `}` where the rule ends"),
                     );
                 }
-                let body = &toks[open + 1..close.min(toks.len())];
+                let body = &toks[open + 1..close.min(limit)];
                 let mut selector_warnings = Vec::new();
                 match selector::parse_list_reported(&toks[start..open], atoms, &mut selector_warnings) {
                     Ok(selectors) => {
                         let declarations = parse_block(text, body, source, base, diags);
                         rules.push(Rule {
+                            layer,
                             selectors,
                             declarations,
                             span: at(span),
@@ -173,6 +257,7 @@ pub fn parse_sheet(
         source,
         rules,
         keyframes,
+        layers,
     }
 }
 
@@ -196,7 +281,7 @@ fn parse_keyframes(
         Some(Tok::Ident(n))
             if !matches!(
                 lowercase(n).as_str(),
-                "none" | "initial" | "inherit" | "unset" | "default"
+                "none" | "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "default"
             ) =>
         {
             n
@@ -303,6 +388,7 @@ fn parse_keyframes(
         }
     }
     Some(Keyframes {
+        layer: None,
         name: Arc::from(name),
         frames,
     })

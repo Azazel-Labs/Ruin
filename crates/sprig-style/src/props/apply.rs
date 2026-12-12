@@ -13,7 +13,9 @@ pub fn is_early(d: &Decl) -> bool {
 pub fn uses_viewport(d: &Decl) -> bool {
     match d {
         // Explicit inheritance can freeze a parent's viewport-relative lengths into pixels.
-        Decl::Wide(name, CssWide::Inherit | CssWide::Unset | CssWide::Revert) => wide::freezes_lengths(name),
+        Decl::Wide(name, CssWide::Inherit | CssWide::Unset | CssWide::Revert | CssWide::RevertLayer) => {
+            wide::freezes_lengths(name)
+        }
         Decl::FontSize(FontSizeValue::Length(l))
         | Decl::LineHeight(LineHeightValue::Length(l))
         | Decl::TextStrokeWidth(l)

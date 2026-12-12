@@ -163,6 +163,7 @@ impl Document {
                 &animate::Ctx {
                     styles: &frame.styles,
                     sheets: &self.sheets,
+                    index: self.index.as_ref().expect("the rule index"),
                     tree: &self.tree,
                     viewport: (viewport.width, viewport.height),
                     layout: &frame.layout,
@@ -353,6 +354,7 @@ impl Document {
                 &animate::Ctx {
                     styles: &frame.styles,
                     sheets: &self.sheets,
+                    index: self.index.as_ref().expect("the rule index"),
                     tree: &self.tree,
                     viewport: (viewport.width, viewport.height),
                     layout: &frame.layout,
@@ -604,6 +606,7 @@ impl Document {
             let cx = animate::Ctx {
                 styles: &styles,
                 sheets: &self.sheets,
+                index: self.index.as_ref().expect("the rule index"),
                 tree,
                 viewport: (viewport.width, viewport.height),
                 layout: &layout,

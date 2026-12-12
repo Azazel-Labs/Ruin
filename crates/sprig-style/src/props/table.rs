@@ -7,7 +7,7 @@ pub struct PropSpec {
     pub name: &'static str,
     pub group: &'static str,
     /// Property-specific values, in CSS value-definition style. Every supported property also accepts
-    /// `inherit`, `initial`, `unset` and `revert` (origin rollback).
+    /// `inherit`, `initial`, `unset`, `revert` (origin rollback) and `revert-layer`.
     pub syntax: &'static str,
     pub inherited: bool,
     pub status: Status,
@@ -53,7 +53,7 @@ pub(crate) const LINE: &str = "auto | <integer> <custom-ident>? | <custom-ident>
 
 /// Every property Sprig knows, supported or planned.
 pub const PROPERTIES: &[PropSpec] = &[
-    p("all", "cascade", "initial | inherit | unset | revert"),
+    p("all", "cascade", "initial | inherit | unset | revert | revert-layer"),
     // Box.
     p(
         "display",

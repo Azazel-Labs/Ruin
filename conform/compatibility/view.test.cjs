@@ -33,7 +33,7 @@ test('selectors, units, extensions and semantics have independent status', () =>
   assert.equal(find('at-rule', '@media').status, 'planned');
   assert.equal(find('unit', 'cqw').status, 'difference');
   assert.equal(find('syntax', '!important').status, 'subset');
-  assert.equal(find('syntax', 'revert-layer').status, 'missing');
+  assert.equal(find('syntax', 'revert-layer').status, 'subset');
   assert.equal(find('property', 'effect').status, 'extension');
   assert.equal(find('grammar', 'length').status, 'reference');
   assert.equal(rows.filter(r => r.name === 'flex-line-count').length, 1);
@@ -83,4 +83,11 @@ test('attribute case flags and HTML defaults have current compatibility entries'
     assert.match(row.note, /SVG defaults stay sensitive/);
     assert(!row.note.includes('flags and namespaces are not implemented'));
   }
+});
+
+test('cascade layers and layer rollback are visible with their remaining syntax gaps', () => {
+  const layer = find('at-rule', '@layer');
+  assert.equal(layer.status, 'subset');
+  assert.match(layer.note, /Escaped names/);
+  assert.equal(find('syntax', 'revert-layer').status, 'subset');
 });

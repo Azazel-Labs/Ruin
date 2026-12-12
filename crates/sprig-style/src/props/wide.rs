@@ -181,7 +181,8 @@ pub(super) fn apply(
 ) {
     static INITIAL: LazyLock<ComputedStyle> = LazyLock::new(ComputedStyle::initial);
     let inherit = keyword == CssWide::Inherit
-        || matches!(keyword, CssWide::Unset | CssWide::Revert) && spec(name).is_some_and(|p| p.inherited);
+        || matches!(keyword, CssWide::Unset | CssWide::Revert | CssWide::RevertLayer)
+            && spec(name).is_some_and(|p| p.inherited);
     let p = if inherit { parent } else { &INITIAL };
     let ctx = p.length_ctx(root, viewport);
     macro_rules! copy {

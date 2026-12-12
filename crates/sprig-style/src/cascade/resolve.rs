@@ -1,11 +1,11 @@
 //! Cascading declarations into a computed style, and substituting var().
 
-use super::rollback::{ScopedDecl, prioritize, rollback};
+use super::rollback::{Scope, ScopedDecl, prioritize, rollback};
 use super::*;
 
 /// Cascades the matched declarations (each with its source, and whether it lives in a style sheet: inline
 /// declarations don't outlive the element, so their `var()`s aren't kept) into `style`.
-pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, Origin)>>(
+pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, Scope)>>(
     style: &mut ComputedStyle,
     parent: &ComputedStyle,
     matched: impl Fn() -> I,
@@ -34,9 +34,9 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
         declarations.extend(
             matched()
                 .filter(|(_, d, _, _)| matches!(d.decl, Decl::Custom(..) | Decl::CustomWide(..)))
-                .map(|(_, d, _, origin)| ScopedDecl {
+                .map(|(_, d, _, scope)| ScopedDecl {
                     decl: d.decl.clone(),
-                    origin,
+                    scope,
                     important: d.important,
                 }),
         );
@@ -77,7 +77,7 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
     // Substitute `var()`s, keeping cascade order.
     let resolved = &mut *work.resolved;
     resolved.clear();
-    for (src, d, kept, origin) in matched() {
+    for (src, d, kept, scope) in matched() {
         match &d.decl {
             Decl::Pending { name, value } => {
                 let key = (
@@ -88,7 +88,7 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
                 if kept && let Some(r) = work.vars.get(&key) {
                     resolved.extend(r.decls.iter().cloned().map(|decl| ScopedDecl {
                         decl,
-                        origin,
+                        scope,
                         important: d.important,
                     }));
                     continue;
@@ -96,7 +96,7 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
                 let decls = resolve_var(name, value, style, src, d, ctx);
                 resolved.extend(decls.iter().cloned().map(|decl| ScopedDecl {
                     decl,
-                    origin,
+                    scope,
                     important: d.important,
                 }));
                 if kept {
@@ -113,7 +113,7 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
             Decl::Custom(..) | Decl::CustomWide(..) => {}
             other => resolved.push(ScopedDecl {
                 decl: other.clone(),
-                origin,
+                scope,
                 important: d.important,
             }),
         }
@@ -132,7 +132,11 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
             .iter()
             .any(|d| matches!(d.decl, Decl::AnimationName(_) | Decl::Wide("animation-name", _)))
     {
-        resolved.iter().filter(|d| d.origin < Origin::Author).cloned().collect()
+        resolved
+            .iter()
+            .filter(|d| d.scope.origin < Origin::Author)
+            .cloned()
+            .collect()
     } else {
         Vec::new()
     };

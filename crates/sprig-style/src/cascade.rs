@@ -37,6 +37,7 @@ struct Entry {
 /// rules that could match it.
 #[derive(Clone, Debug, Default)]
 pub struct RuleIndex {
+    layers: crate::layers::LayerOrder,
     by_id: FastMap<Atom, Vec<Entry>>,
     by_class: FastMap<Atom, Vec<Entry>>,
     by_tag: FastMap<Atom, Vec<Entry>>,
@@ -64,8 +65,16 @@ pub enum Feature {
 }
 
 impl RuleIndex {
+    /// The winning named keyframes, using the sheets this index was built from.
+    pub fn keyframes<'a>(&self, sheets: &'a [StyleSheet], name: &str) -> Option<&'a crate::animation::Keyframes> {
+        self.layers.keyframes(sheets, name)
+    }
+
     pub fn new(sheets: &[StyleSheet]) -> RuleIndex {
-        let mut index = RuleIndex::default();
+        let mut index = RuleIndex {
+            layers: crate::layers::LayerOrder::new(sheets),
+            ..RuleIndex::default()
+        };
         let mut order = 0u32;
         let mut keys = Vec::new();
         for (si, sheet) in sheets.iter().enumerate() {

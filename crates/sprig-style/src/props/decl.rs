@@ -207,13 +207,14 @@ pub enum Decl {
     },
 }
 
-/// A CSS-wide defaulting keyword. The cascade resolves `revert` before computing values.
+/// A CSS-wide defaulting keyword. The cascade resolves origin and layer rollback before computing values.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CssWide {
     Inherit,
     Initial,
     Unset,
     Revert,
+    RevertLayer,
 }
 
 impl CssWide {
@@ -224,6 +225,7 @@ impl CssWide {
             "initial" => Self::Initial,
             "unset" => Self::Unset,
             "revert" => Self::Revert,
+            "revert-layer" => Self::RevertLayer,
             _ => return None,
         };
         i.at_end().then_some(value)

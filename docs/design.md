@@ -313,7 +313,7 @@ See [input](input.md#directional-focus-routes-draft-css-ui) for syntax and limit
 animation; escaped ID selectors remain unsupported and are recorded in the compatibility inventory.
 
 Remaining standards work is tracked once in [Milestones](#milestones): animation breadth, 3D transforms,
-text/navigation gaps, cascade layers, conditional rules and writing modes. Fixes to existing support take
+text/navigation gaps, conditional rules, CSS identifier escapes and writing modes. Fixes to existing support take
 priority over advertising new syntax. This source review is not a complete semantic audit of every CSS module;
 [Status](#status) and the compatibility report keep known differences visible.
 
@@ -417,7 +417,7 @@ has only the accepted value subset shown by `sprig spec`.
 Values include lengths and percentages, `fr` (grid), `auto`, numbers; `calc()`, `min()`,
 `max()` and `clamp()`; colors as `#rgb`, `#rrggbb(aa)`, `rgb()`, `rgba()`, `hsl()` and named colors;
 `var(--name, fallback)` and custom properties for theme tokens. Every supported property also takes the CSS-wide
-keywords `inherit`, `initial`, `unset` and `revert`, alone as its value. Shorthands apply the keyword to each
+keywords `inherit`, `initial`, `unset`, `revert` and `revert-layer`, alone as its value. Shorthands apply the keyword to each
 longhand, in cascade order. `inherit` copies the parent's computed value (relative lengths become pixels,
 percentages remain percentages); `initial` restores the property's initial value; `unset` inherits inherited
 properties and initializes the others. On custom properties, `initial` removes the value, enabling a `var()`
@@ -444,12 +444,34 @@ These rules follow [CSS Cascade](https://www.w3.org/TR/css-cascade-5/#importance
 [CSS Animations](https://www.w3.org/TR/css-animations-1/#animations).
 
 The standard [`all` shorthand](https://www.w3.org/TR/css-cascade-5/#all-shorthand) accepts `initial`, `inherit`,
-`unset` and `revert`. It resets supported longhands, including Sprig additions, while preserving `direction`
+`unset`, `revert` and `revert-layer`. It resets supported longhands, including Sprig additions, while preserving `direction`
 and custom properties (`unicode-bidi`, also excepted by CSS, is not implemented). Its longhand set is derived
 once from the property registry, deduplicating aliases and overlapping shorthands. Priority, origin rollback
 and later declarations apply per longhand. `all: initial` also removes user-agent defaults such as a div's
-block display; use `all: revert` to retain lower-origin defaults. Cascade layers and `revert-layer` remain
-unsupported.
+block display; use `all: revert` to retain lower-origin defaults.
+
+**Cascade layers.** `@layer reset, theme;` establishes first-declaration order, and `@layer theme { ... }`
+adds rules to a named layer. Anonymous blocks create distinct layers. Nested blocks and dotted names refer
+to the same hierarchy; names are case-sensitive and merge across sheets only within the same origin.
+Unlayered rules follow explicit layers; each parent layer has an implicit tail after its sublayers.
+Normal declarations prefer later layers; important declarations prefer earlier ones. Inline styles retain
+precedence over rules of the same importance. Specificity and source order decide ties within a layer.
+
+`revert-layer` removes the current layer for that property, including declarations between its normal and
+important positions. An important inline rollback removes inline styles and the animation origin while
+preserving stylesheet important declarations. Rollback can expose lower layers, SVG presentation hints or
+lower origins, then defaults to inheritance/initial values. Custom properties, pending `var()` values,
+shorthands and pseudo-elements use the same resolver. Named `@keyframes` collisions follow normal origin,
+layer and source order. Inside a keyframe, `revert-layer` restores the underlying author value; `revert`
+still rolls back the author origin.
+
+Layer order and winning animation names are indexed when sheets change. Element updates reuse those ranks;
+animation lookup does not reconstruct layer order. Replacing a sheet rebuilds both indexes and restyles.
+The layer parser uses an explicit stack. Escaped layer names remain diagnosed as unsupported syntax, as
+Sprig's tokenizer does not yet support escaped identifiers. `@import`, conditional rules (`@media`,
+`@supports`, `@container`), CSS rule nesting and shadow-tree encapsulation remain outside this implementation;
+unsupported groups are diagnosed and their contents do not establish layer order.
+These rules follow [CSS Cascade 5](https://drafts.csswg.org/css-cascade-5/#layering).
 
 Length syntax needs a separate qualification: `ex`/`ch` are approximated as 0.5em, `cap` as 0.7em and `ic` as
 1em, with corresponding root-font forms. Small/large/dynamic viewport units share the one host viewport.
@@ -1127,7 +1149,7 @@ incremental path must match a fresh frame.
 | G13 | Implemented subset | Generated strings/`attr()` with transitions and keyframes. Quotes, counters and image content remain. |
 | G14 | Implemented subset | Text around block floats; inline floats and inline boxes beside floats remain incomplete. |
 | G15 | Implemented | Requested line heights, including below font metrics, with ink overflow/damage. |
-| G16 | Implemented | CSS-wide resets, real origin rollback, user-origin sheets, importance and `all`. Cascade layers/`revert-layer` remain outside support. |
+| G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Escaped identifiers and conditional rules remain gaps. |
 | G17 | Implemented subset | Nested `:not()`, `:is()` and `:where()` compound lists. Complex-selector arguments, `of S` and sibling combinators are not supported. |
 | G18 | Partial | Shadow, radius, filter and generated-content animations work. Gradient/image interpolation and backdrop-filter animation remain. Layout animation/FLIP is still a proposal. |
 | G19 | Planned | 3D transforms, perspective, preserve-3d and backface visibility, including projection-aware hit testing and clipping. No equal-cost-to-2D guarantee. |
