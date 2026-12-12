@@ -1,0 +1,42 @@
+<!doctype html>
+<html><head><title>Native lists</title><style>
+body { margin: 0; padding: 32px; background: #eef2f6; color: #203047; font-family: inter; font-size: 16px; line-height: 24px; }
+h1 { font-size: 32px; line-height: 40px; margin: 0 0 8px; }
+h2 { font-size: 19px; line-height: 26px; margin: 0 0 12px; }
+p { margin: 0 0 24px; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+section:hover { background: #f5f9ff; }
+.images { list-style: outside linear-gradient(135deg, #416fa0, #42baa1); }
+section { padding: 24px; border-radius: 12px; background: white; }
+ol, ul { margin: 0; padding-left: 40px; }
+li { margin-bottom: 8px; }
+li::marker { color: #416fa0; }
+.inside { list-style-position: inside; padding-left: 0; }
+.inside li::marker { font-size: 26px; }
+.nested { list-style-type: lower-alpha; margin-top: 8px; }
+.literal::marker { transition: color .2s linear; }
+.literal:hover::marker { color: #d45349; }
+.literal { list-style-type: '+ '; }
+.rtl { direction: rtl; padding-left: 0; padding-right: 40px; }
+.clipped { overflow: hidden; height: 86px; border: 1px solid #d1dbe7; padding: 8px 8px 8px 40px; }
+</style></head><body>
+<h1>Lists with real markers</h1>
+<p>Numbering, nested counters and independently styled markers.</p>
+<div class="grid">
+<section><h2>Continue and reverse</h2><ol reversed start="12">
+<li>Start at twelve</li><li>Continue at eleven</li><li value="4">Reset to four</li><li>Continue at three</li>
+</ol></section>
+<section><h2>Inside, with larger markers</h2><ol class="inside">
+<li>The marker shares the first line and its baseline.</li><li>Long content wraps within the item while line height includes both font sizes.</li>
+</ol></section>
+<section><h2>Nested and literal markers</h2><ul>
+<li>One group<ol class="nested"><li>First nested item</li><li>Second nested item</li></ol></li>
+<li class="literal">A literal marker</li>
+</ul></section>
+<section><h2>Right to left</h2><ol class="rtl" start="7">
+<li>Right-side marker</li><li>Independent paragraph direction</li>
+</ol><h2>Clipped list</h2><ol class="clipped">
+<li>First visible row</li><li>Second row</li><li>Third row</li><li>Fourth row</li>
+</ol></section>
+<section><h2>Gradient image markers</h2><ul class="images"><li>Images share the text baseline.</li><li>Gradients use a one-em square.</li></ul></section>
+</div></body></html>
