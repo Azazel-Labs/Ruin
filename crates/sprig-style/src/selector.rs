@@ -1,7 +1,5 @@
-//! Selectors: compounds of type, class, id, attribute and pseudo-class tests joined by descendant and child
-//! combinators. Sibling combinators are left out on purpose: they make one change restyle arbitrarily many nodes
-//! across the tree. The structural pseudo-classes (`:first-child`, `:nth-child(2n+1)`, `:last-of-type` and the
-//! rest) are in: adding or removing a child restyles its parent's subtree, and only when a rule uses one.
+//! Selectors with descendant, child and sibling combinators. The rule index records which mutations
+//! can affect descendants or following siblings. Structural edits invalidate affected sibling lists.
 
 use std::cell::RefCell;
 
@@ -9,7 +7,11 @@ use sprig_dom::{Atom, Atoms, ElementState, NodeId, NodeKind, Span, Tree, USERS};
 
 use crate::token::{Tok, Token, lowercase};
 
+mod sibling;
+pub(crate) use sibling::matches_indexed;
 mod attribute;
+#[cfg(test)]
+mod sibling_tests;
 use attribute::attribute;
 pub use attribute::{AttrCase, AttrOp, AttrSel};
 mod logical;
@@ -20,6 +22,8 @@ pub(crate) use logical::SubjectKey;
 pub enum Combinator {
     Descendant,
     Child,
+    AdjacentSibling,
+    GeneralSibling,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -334,29 +338,27 @@ fn parse_one(
             ));
         }
         match t.tok {
-            Tok::Whitespace | Tok::Delim('>') => {
-                let is_child = t.tok == Tok::Delim('>');
+            Tok::Whitespace | Tok::Delim('>' | '+' | '~') => {
+                let explicit = match t.tok {
+                    Tok::Delim('>') => Some(Combinator::Child),
+                    Tok::Delim('+') => Some(Combinator::AdjacentSibling),
+                    Tok::Delim('~') => Some(Combinator::GeneralSibling),
+                    _ => None,
+                };
                 if !cur_empty {
                     left_to_right.push((std::mem::take(&mut cur), pending.take()));
                     cur_empty = true;
                 }
-                if is_child {
-                    if left_to_right.is_empty() || pending == Some(Combinator::Child) {
-                        return Err(err(t.span, "`>` needs a selector on each side", None));
+                if let Some(combinator) = explicit {
+                    if left_to_right.is_empty() || pending.is_some_and(|p| p != Combinator::Descendant) {
+                        return Err(err(t.span, "a combinator needs a selector on each side", None));
                     }
-                    pending = Some(Combinator::Child);
+                    pending = Some(combinator);
                 } else if pending.is_none() && !left_to_right.is_empty() {
                     pending = Some(Combinator::Descendant);
                 }
                 i += 1;
                 continue;
-            }
-            Tok::Delim(c @ ('+' | '~')) => {
-                return Err(err(
-                    t.span,
-                    format!("the sibling combinator `{c}` isn't supported"),
-                    Some("add a class to the element instead; sibling combinators make one change restyle many nodes"),
-                ));
             }
             Tok::Ident(name) => {
                 if !cur_empty {
@@ -613,6 +615,7 @@ pub struct MatchAtoms {
     /// Positions among siblings found so far: make one `MatchAtoms` per pass over a tree that doesn't change,
     /// as the cascade does, for these to hold.
     nth: RefCell<NthCache>,
+    siblings: RefCell<sibling::Cache>,
 }
 
 impl MatchAtoms {
@@ -620,6 +623,7 @@ impl MatchAtoms {
         MatchAtoms {
             disabled: atoms.intern("disabled"),
             nth: RefCell::default(),
+            siblings: RefCell::default(),
         }
     }
 }
@@ -642,10 +646,10 @@ const NTH_RECENT: usize = 8;
 
 /// Whether `sel` matches element `node`.
 pub fn matches(sel: &Selector, tree: &Tree, node: NodeId, ma: &MatchAtoms) -> bool {
-    match_from(sel, 0, tree, node, ma)
+    match_from(sel, 0, tree, node, ma, None)
 }
 
-fn match_from(sel: &Selector, idx: usize, tree: &Tree, node: NodeId, ma: &MatchAtoms) -> bool {
+fn match_from(sel: &Selector, idx: usize, tree: &Tree, node: NodeId, ma: &MatchAtoms, key: Option<[u32; 3]>) -> bool {
     let (compound, comb) = &sel.parts[idx];
     if !compound_matches(compound, tree, node, ma) {
         return false;
@@ -654,11 +658,15 @@ fn match_from(sel: &Selector, idx: usize, tree: &Tree, node: NodeId, ma: &MatchA
         return true;
     }
     match comb {
-        Combinator::Child => parent_element(tree, node).is_some_and(|p| match_from(sel, idx + 1, tree, p, ma)),
+        Combinator::AdjacentSibling => {
+            sibling::previous(tree, node).is_some_and(|p| match_from(sel, idx + 1, tree, p, ma, key))
+        }
+        Combinator::GeneralSibling => sibling::preceding(sel, idx + 1, tree, node, ma, key),
+        Combinator::Child => parent_element(tree, node).is_some_and(|p| match_from(sel, idx + 1, tree, p, ma, key)),
         Combinator::Descendant => {
             let mut cur = parent_element(tree, node);
             while let Some(p) = cur {
-                if match_from(sel, idx + 1, tree, p, ma) {
+                if match_from(sel, idx + 1, tree, p, ma, key) {
                     return true;
                 }
                 cur = parent_element(tree, p);
@@ -825,7 +833,7 @@ mod tests {
     #[test]
     fn refuses_with_reasons() {
         let mut a = Atoms::default();
-        assert!(sel("a + b", &mut a).unwrap_err().message.contains("sibling"));
+        assert!(sel("a + > b", &mut a).is_err());
         assert!(
             sel("p::placeholder", &mut a)
                 .unwrap_err()

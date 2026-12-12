@@ -108,6 +108,17 @@ impl Document {
             let (positional, deep) = (index.positional(), index.positional_ancestors());
             let parents: &[NodeId] = if positional && deep { &self.splices.parents } else { &[] };
             for &node in self.splices.inserted.iter().chain(&self.splices.moved).chain(parents) {
+                if node == self.tree.root() {
+                    // A fragment can have several root elements. The document node itself is not styled,
+                    // so dependency invalidation must start at its element children.
+                    roots.extend(
+                        self.tree
+                            .children(node)
+                            .filter(|&n| self.tree.element(n).is_some())
+                            .map(|node| RestyleRoot { node, deep: true }),
+                    );
+                    continue;
+                }
                 if self.tree.element(node).is_none() {
                     continue;
                 }
@@ -557,6 +568,25 @@ impl Document {
             .index
             .as_ref()
             .is_some_and(|i| features.iter().any(|&f| i.affects_descendants(f)));
+        let mut siblings = sprig_style::cascade::SiblingRestyle::default();
+        if let Some(index) = &self.index {
+            for &feature in features {
+                siblings.include(index.affects_siblings(feature));
+            }
+        }
+        self.queue_restyle(node, deep);
+        let mut cur = self.tree.node(node).next_sibling();
+        while siblings.following > 0 {
+            let Some(n) = cur else { break };
+            cur = self.tree.node(n).next_sibling();
+            if self.tree.element(n).is_some() {
+                self.queue_restyle(n, siblings.deep);
+                siblings.following -= 1;
+            }
+        }
+    }
+
+    fn queue_restyle(&mut self, node: NodeId, deep: bool) {
         match self.restyle_at.get(&node) {
             Some(&at) => self.restyle[at as usize].deep |= deep,
             None => {

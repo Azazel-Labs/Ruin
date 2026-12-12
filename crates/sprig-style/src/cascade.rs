@@ -1,5 +1,7 @@
 //! The cascade: which declarations apply to each element, in which order, and the computed styles they make.
 mod cascader;
+mod siblings;
+pub use siblings::SiblingRestyle;
 mod resolve;
 mod rollback;
 
@@ -14,7 +16,7 @@ use sprig_dom::{Atom, Atoms, Diagnostic, NodeId, NodeKind, SourceId, Tree};
 
 use crate::computed::{ComputedStyle, Content, DecorationLines, Display, Float, Generated, affects_layout};
 use crate::props::{self, Decl};
-use crate::selector::{MatchAtoms, PseudoElement, Selector, SubjectKey, matches};
+use crate::selector::{MatchAtoms, PseudoElement, Selector, SubjectKey, matches_indexed};
 use crate::sheet::{Declaration, InlineScratch, Origin, StyleSheet, decl_error, parse_inline_into};
 use crate::token::{Tok, tokenize};
 use crate::values::Root;
@@ -49,6 +51,7 @@ pub struct RuleIndex {
     ancestor_ids: FastSet<Atom>,
     ancestor_attrs: FastSet<Atom>,
     ancestor_states: bool,
+    sibling_features: FastMap<Feature, SiblingRestyle>,
     /// Whether any selector tests where an element is among its siblings (`:first-child` and the like), and
     /// whether one tests it of an element's ancestor (`li:nth-child(odd) span`) rather than of the element.
     positional: bool,
@@ -56,7 +59,7 @@ pub struct RuleIndex {
 }
 
 /// Something about an element that changed, for [`RuleIndex::affects_descendants`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Feature {
     Class(Atom),
     Id(Atom),
@@ -120,18 +123,7 @@ impl RuleIndex {
                         selector: xi as u32,
                         key: (origin, sel.specificity, order),
                     };
-                    for (compound, _) in sel.parts.iter().skip(1) {
-                        compound.visit(&mut |c| {
-                            index.ancestor_classes.extend(c.classes.iter().copied());
-                            index.ancestor_ids.extend(c.id);
-                            index.ancestor_attrs.extend(c.attrs.iter().map(|a| a.name));
-                            index.ancestor_states |= c.pseudos.iter().any(|p| p.is_state());
-                            index.positional_ancestors |= c.pseudos.iter().any(|p| p.is_structural());
-                        });
-                    }
-                    for (c, _) in &sel.parts {
-                        c.visit(&mut |c| index.positional |= c.pseudos.iter().any(|p| p.is_structural()));
-                    }
+                    index.selector_dependencies(sel);
                     let s = sel.subject();
                     keys.clear();
                     if !s.candidate_keys(&mut keys) {

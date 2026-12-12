@@ -309,7 +309,7 @@ impl<'a> Cascader<'a> {
             if last_rule == Some((e.sheet, rule)) {
                 continue;
             }
-            if matches(sel, tree, node, &self.ma) {
+            if matches_indexed(sel, tree, node, &self.ma, [e.sheet, e.rule, e.selector]) {
                 last_rule = Some((e.sheet, rule));
                 s.matched.push((e.sheet, rule));
             }

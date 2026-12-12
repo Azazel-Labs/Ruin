@@ -365,12 +365,25 @@ features should be reported; known implementation differences remain listed unde
 ### Selectors
 
 Type, `.class`, `#id`, `*`, `[attr]` and `[attr=value]`, compound selectors (`button.primary`), descendant (`a b`) and
-child (`a > b`) combinators, selector lists, and the pseudo-classes `:hover`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, their per-user forms `:hover-by(n)`, `:active-by(n)`, `:focus-by(n)`, `:focus-visible-by(n)` and `:focus-within-by(n)`, `:disabled`, `:enabled`, `:checked`, `:open`, `:placeholder-shown`, `:root`,
+child (`a > b`), next-sibling (`a + b`) and subsequent-sibling (`a ~ b`) combinators, selector lists, and the pseudo-classes `:hover`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, their per-user forms `:hover-by(n)`, `:active-by(n)`, `:focus-by(n)`, `:focus-visible-by(n)` and `:focus-within-by(n)`, `:disabled`, `:enabled`, `:checked`, `:open`, `:placeholder-shown`, `:root`,
 `:first-child`, `:last-child`, `:only-child`, `:nth-child(an+b)`, `:nth-last-child()`, `:nth-of-type()`,
 `:nth-last-of-type()`, `:first-of-type`, `:last-of-type` and `:only-of-type` (`odd`, `even`, `3`, `2n+1`, `-n+3`; the
-`of S` form is left out), and for drag and drop `:dragging`, `:drop` (`:drop(valid)`) and `:drop(active)`. No sibling combinators: they make one change dirty arbitrarily many nodes across the tree.
-The structural pseudo-classes cost less: a child coming, going or moving restyles its parent's subtree, and only
-while some rule uses one.
+`of S` form is left out), and for drag and drop `:dragging`, `:drop` (`:drop(valid)`) and `:drop(active)`. Sibling combinators follow
+[Selectors](https://www.w3.org/TR/selectors-4/#adjacent-sibling-combinators): they compare element siblings
+under the same parent, skipping text/comments; hidden elements still count. Mixed child/descendant/sibling
+chains backtrack correctly, including subjects with `::before`/`::after`. `@supports selector()` recognizes them.
+
+The rule index separates descendant dependencies from following-sibling dependencies for class, ID, attribute
+and interaction-state changes, including tests nested in logical pseudo-classes. A run of `+` visits only its
+maximum following-element distance; `~` visits following siblings. Descendants are rematched only when the
+selector path requires it (ordinary inheritance still propagates). Insertions, removals and moves rematch the
+affected sibling lists, or their subtrees when necessary, only while active rules depend on those relationships.
+General-sibling matching caches prefix results for each selector suffix and element during one cascade over an
+immutable tree and sheet set. This avoids repeating a full scan of earlier siblings for every row. Cache state
+never survives a mutation/pass. Functional tests check visit counts, mutation scope, fresh-frame equality and
+worker parity; no timing improvement is claimed. Low-level cascade users must consult both
+`RuleIndex::affects_descendants` and `affects_siblings` when queuing mutation restyles. Column combinators (`||`)
+and combinators inside logical pseudo-class arguments remain unsupported.
 
 Attribute tests support `=`, `~=`, `|=`, `^=`, `$=` and `*=`. The [Selectors case flags](https://www.w3.org/TR/selectors-4/#attribute-case)
 `i` and `s` force ASCII-insensitive and exact value matching, respectively. Without a flag,
@@ -1289,7 +1302,7 @@ incremental path must match a fresh frame.
 | G14 | Implemented subset | Text around block floats; inline floats and inline boxes beside floats remain incomplete. |
 | G15 | Implemented | Requested line heights, including below font metrics, with ink overflow/damage. |
 | G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Static feature queries, viewport, color-scheme/reduced-motion, pointer/hover and resolution media queries work; container queries and other media features remain gaps. |
-| G17 | Implemented subset | Nested `:not()`, `:is()` and `:where()` compound lists. Complex-selector arguments, `of S` and sibling combinators are not supported. |
+| G17 | Implemented subset | Nested `:not()`, `:is()` and `:where()` compound lists and top-level sibling combinators work. Complex-selector arguments and `of S` remain unsupported. |
 | G18 | Partial | Shadow, radius, filter and generated-content animations work. Gradient/image interpolation and backdrop-filter animation remain. Layout animation/FLIP is still a proposal. |
 | G19 | Planned | 3D transforms, perspective, preserve-3d and backface visibility, including projection-aware hit testing and clipping. No equal-cost-to-2D guarantee. |
 | G20 | Partial | Text fill, centered text strokes with independent color/discrete-width animation, and animated local directional focus routes work. Escaped route IDs work; cross-document routing remains. |

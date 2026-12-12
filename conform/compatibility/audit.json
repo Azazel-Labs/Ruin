@@ -207,12 +207,10 @@
     {
       "kind": "selector",
       "names": [
-        "+",
-        "~",
         "||"
       ],
       "status": "excluded",
-      "note": "Sibling and column combinators are not implemented. Sibling selectors can invalidate arbitrarily many nodes.",
+      "note": "Column combinators are not implemented.",
       "evidence": "crates/sprig-style/src/selector.rs"
     },
     {
@@ -533,6 +531,16 @@
           "href": "https://www.w3.org/TR/mediaqueries-4/#resolution"
         }
       ]
+    },
+    {
+      "kind": "selector",
+      "names": [
+        "+",
+        "~"
+      ],
+      "status": "subset",
+      "note": "Next and subsequent element siblings; mixed combinator chains, logical compound tests and pseudo-element subjects. Mutation dependencies track following siblings and descendant scopes. General-sibling prefix results are cached for one immutable cascade pass. Combinators inside logical arguments remain unsupported.",
+      "evidence": "crates/sprig-style/src/selector/sibling.rs"
     }
   ],
   "notes": {

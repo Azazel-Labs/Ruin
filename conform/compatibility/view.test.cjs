@@ -98,3 +98,10 @@ test('cascade layers and layer rollback are visible with their remaining syntax 
   assert.equal(find('syntax', 'CSS escapes').status, 'subset');
   assert.equal(find('syntax', 'revert-layer').status, 'subset');
 });
+
+
+test('sibling combinators are supported independently of column combinators', () => {
+  assert.equal(find('selector', '+').status, 'subset');
+  assert.equal(find('selector', '~').status, 'subset');
+  assert.equal(find('selector', '||').status, 'excluded');
+});

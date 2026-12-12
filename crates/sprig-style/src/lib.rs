@@ -217,7 +217,7 @@ pub fn spec_json() -> String {
     }
     out += ",\n    {\"name\":\"data-*\",\"meaning\":\"Your own data, for scripts and attribute selectors\"}";
     out += ",\n    {\"name\":\"on*\",\"meaning\":\"Names a script handler for an event (M2)\"}";
-    out += "\n  ],\n  \"selectors\": {\n    \"simple\": [\"type\", \"*\", \".class\", \"#id\", \"[attr]\", \"[attr=value]\", \"[attr~=value]\", \"[attr|=value]\", \"[attr^=value]\", \"[attr$=value]\", \"[attr*=value]\", \"[attr=value i]\", \"[attr=value s]\"],\n    \"combinators\": [\"descendant (space)\", \"child (>)\"],\n    \"pseudo_classes\": [";
+    out += "\n  ],\n  \"selectors\": {\n    \"simple\": [\"type\", \"*\", \".class\", \"#id\", \"[attr]\", \"[attr=value]\", \"[attr~=value]\", \"[attr|=value]\", \"[attr^=value]\", \"[attr$=value]\", \"[attr*=value]\", \"[attr=value i]\", \"[attr=value s]\"],\n    \"combinators\": [\"descendant (space)\", \"child (>)\", \"next sibling (+)\", \"subsequent sibling (~)\"],\n    \"pseudo_classes\": [";
     for (i, p) in selector::pseudo_classes().enumerate() {
         if i > 0 {
             out += ", ";

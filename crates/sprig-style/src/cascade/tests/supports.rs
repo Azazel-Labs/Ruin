@@ -92,6 +92,8 @@ fn boolean_grammar_and_future_syntax_preserve_false_vs_invalid() {
 fn selector_queries_reject_unsupported_forgiving_branches_recursively() {
     for condition in [
         "selector(div > .item:hover)",
+        "selector(input:checked + label)",
+        "selector(.lead ~ .item)",
         "selector(:is(.a, :where(.b, #c)))",
         "selector([data-x='X' i])",
         "selector(::before)",

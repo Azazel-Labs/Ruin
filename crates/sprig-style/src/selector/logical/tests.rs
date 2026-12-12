@@ -78,7 +78,7 @@ fn forgiving_functions_report_discarded_arguments_and_not_is_strict() {
         ":not(.a, div > p)",
         ":not(::before)",
         ":is(.a",
-        ":where(.a) + p",
+        ":where(.a) || p",
     ] {
         assert!(parse_list(&tokenize(src), &mut atoms).is_err(), "{src}");
     }
