@@ -2,5 +2,6 @@
 /bench/target
 /dist
 /.claude/worktrees
+/.worktrees
 /examples/godot/target
 /examples/godot/project/.godot

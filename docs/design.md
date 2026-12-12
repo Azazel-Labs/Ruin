@@ -1361,7 +1361,7 @@ measurements, upload/allocation counters, a memory table and a JSON artifact. It
 timestamp durations or enforce a historical timing-regression threshold. The startup budget is reported, not
 a timing-based CI failure gate. The [scene definitions](../bench/src/scenes.rs) are the current workload list.
 
-The completed-render comparison in the development worktree adds native Sprig CPU rendering and actual
+The completed-render comparison includes native Sprig CPU rendering and actual
 Sprig/egui/ImGui GPU rendering, with software-adapter and hardware runs labeled separately. Its initial workload set
 is settled idle, forced redraw, hover, changing labels, virtualized scrolling and resize, at fixed viewports
 and matched font/scale. See [the benchmark contract](../bench/README.md#completed-rendering-and-the-software-fallback)
