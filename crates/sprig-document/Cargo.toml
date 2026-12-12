@@ -7,6 +7,10 @@ license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
 
+[features]
+# Bounded development-only event observers; the reflector enables this.
+event-trace = []
+
 [dependencies]
 sprig-dom.workspace = true
 sprig-fx.workspace = true

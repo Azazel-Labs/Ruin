@@ -405,7 +405,12 @@ impl Document {
         self.media.scroll.retain(|n, _| live(n));
         self.media.translate.retain(|n, _| live(n));
         self.media.effect_inputs.retain(|n, _| live(n));
-        self.animating.retain(&self.media, live);
+        self.animating.retain(
+            &self.media,
+            &self.tree,
+            #[cfg(feature = "event-trace")]
+            (&self.atoms, self.events.frame),
+        );
         self.media.tracks.retain(|t| live(&t.node));
         self.restyle.retain(|r| live(&r.node));
         self.restyle_at.clear();

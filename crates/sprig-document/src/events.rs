@@ -147,13 +147,30 @@ pub(crate) struct EventLog {
     pub events: Vec<Event>,
     /// Which frame's events these are: one more at each update.
     pub frame: u64,
+    #[cfg(feature = "event-trace")]
+    pub traces: Vec<crate::event_trace::Observer>,
+}
+
+impl EventLog {
+    #[inline]
+    pub(crate) fn enabled(&self) -> bool {
+        #[cfg(feature = "event-trace")]
+        if self.tracing() {
+            return true;
+        }
+        self.on
+    }
 }
 
 impl Document {
     /// Turns the event log on or off: while it's on, each [`Document::input`] records what it did to the page's
     /// elements, for [`Document::events`]. Turning it off drops what's logged; with several front ends on one
-    /// page, any of them may have turned it on, so leave it on.
+    /// page, any of them may have turned it on, so leave it on. Optional development event observers are
+    /// independent: this setting neither starts nor stops their histories.
     pub fn set_event_log(&mut self, on: bool) {
+        if on != self.events.on {
+            self.animating.events.clear();
+        }
         self.events.on = on;
         if !on {
             self.events.events.clear();
@@ -179,11 +196,16 @@ impl Document {
     /// Elements removed from the page since report nothing, and neither do the user agent's own animations (the
     /// caret's blink).
     pub fn animation_events(&self) -> &[AnimationEvent] {
-        &self.animating.events
+        if self.events.on { &self.animating.events } else { &[] }
     }
 
     /// Starts a frame's lists: what the last frame's readers had is let go of.
     pub(crate) fn next_frame_events(&mut self) {
+        #[cfg(feature = "event-trace")]
+        {
+            self.events.traces.retain(|trace| trace.strong_count() != 0);
+            self.animating.observers.retain(|trace| trace.strong_count() != 0);
+        }
         self.events.frame += 1;
         self.events.events.clear();
         self.animating.events.clear();
@@ -195,14 +217,23 @@ impl Document {
         self.animating.events.retain(|e| tree.get(e.node).is_some());
     }
 
+    /// Fan out without turning a development observer into an application log reader.
+    pub(crate) fn emit_event(&mut self, event: Event) {
+        #[cfg(feature = "event-trace")]
+        self.trace_input_event(&event);
+        if self.events.on {
+            self.events.events.push(event);
+        }
+    }
+
     /// Logs what an input of `user`'s did: `pressed` is what their press was on before it (and `moved`, whether it
     /// was a pointer move), `r` what it returned.
     pub(crate) fn log_input(&mut self, user: User, pressed: Option<NodeId>, moved: bool, r: &Response) {
         let u = &self.users[user.index()];
         let now = u.press_target;
         let (x, y) = u.pointer.unwrap_or_default();
-        let log = &mut self.events.events;
-        let mut push = |node, kind| log.push(Event { user, node, kind });
+        let button_down = u.button_down;
+        let mut push = |node, kind| self.emit_event(Event { user, node, kind });
         if let Some(n) = pressed
             && now != pressed
         {
@@ -210,7 +241,7 @@ impl Document {
         }
         match now {
             Some(n) if now != pressed => push(n, EventKind::Press { x, y }),
-            Some(n) if moved && u.button_down => push(n, EventKind::Drag { x, y }),
+            Some(n) if moved && button_down => push(n, EventKind::Drag { x, y }),
             _ => {}
         }
         let (node, kind) = match r.outcome {

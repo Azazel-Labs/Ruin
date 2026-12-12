@@ -78,7 +78,11 @@ mod dropdown;
 mod dump;
 mod edit;
 mod effect_inputs;
+#[cfg(feature = "event-trace")]
+mod event_trace;
 mod events;
+#[cfg(feature = "event-trace")]
+pub use event_trace::{EventTrace, TRACE_CAPACITY, TraceEvent, TraceRecord, TraceSnapshot};
 mod extent;
 mod field;
 mod focus;

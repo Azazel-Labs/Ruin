@@ -21,8 +21,8 @@ impl Document {
             x.clamp(0.0, frame.viewport.width.max(0.0)),
             y.clamp(0.0, frame.viewport.height.max(0.0)),
         );
-        if self.events.on {
-            self.events.events.push(Event {
+        if self.events.enabled() {
+            self.emit_event(Event {
                 user,
                 node,
                 kind: EventKind::ContextMenu { x, y, keyboard: true },

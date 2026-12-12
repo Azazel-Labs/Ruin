@@ -130,21 +130,25 @@ impl Document {
 
     /// `tag#id.class` for an element.
     pub fn selector(&self, node: NodeId) -> String {
-        match &self.tree.node(node).kind {
-            NodeKind::Element(e) => {
-                let mut s = self.atoms.name(e.tag).to_string();
-                if let Some(id) = e.id {
-                    s.push('#');
-                    s.push_str(self.atoms.name(id));
-                }
-                for &c in &e.classes {
-                    s.push('.');
-                    s.push_str(self.atoms.name(c));
-                }
-                s
+        selector(&self.tree, &self.atoms, node)
+    }
+}
+
+pub(crate) fn selector(tree: &Tree, atoms: &Atoms, node: NodeId) -> String {
+    match &tree.node(node).kind {
+        NodeKind::Element(e) => {
+            let mut s = atoms.name(e.tag).to_string();
+            if let Some(id) = e.id {
+                s.push('#');
+                s.push_str(atoms.name(id));
             }
-            NodeKind::Text(_) => "#text".into(),
-            NodeKind::Document => "#document".into(),
+            for &c in &e.classes {
+                s.push('.');
+                s.push_str(atoms.name(c));
+            }
+            s
         }
+        NodeKind::Text(_) => "#text".into(),
+        NodeKind::Document => "#document".into(),
     }
 }

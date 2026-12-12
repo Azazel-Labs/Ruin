@@ -606,7 +606,7 @@ impl Document {
         if matches!(input, Input::PointerDown { .. } | Input::Blur) {
             self.reset_select_search(user);
         }
-        if !self.events.on {
+        if !self.events.enabled() {
             return self.dispatch(user, input);
         }
         let pressed = self.users[user.index()].press_target;
@@ -621,7 +621,7 @@ impl Document {
             && let Some(node) = self.focused(user)
         {
             let kind = crate::EventKind::Key { key, shift };
-            self.events.events.push(crate::Event { user, node, kind });
+            self.emit_event(crate::Event { user, node, kind });
         }
         let r = self.dispatch(user, input);
         if let Input::PointerDown {
@@ -635,7 +635,7 @@ impl Document {
                 y: pointer.y,
                 keyboard: false,
             };
-            self.events.events.push(crate::Event { user, node, kind });
+            self.emit_event(crate::Event { user, node, kind });
         }
         self.log_input(user, pressed, moved, &r);
         r
@@ -883,8 +883,8 @@ impl Document {
         if self.is_text_field(node) {
             return KeyOutcome::Ignored;
         }
-        if self.events.on {
-            self.events.events.push(crate::Event {
+        if self.events.enabled() {
+            self.emit_event(crate::Event {
                 user,
                 node,
                 kind: crate::EventKind::Text {

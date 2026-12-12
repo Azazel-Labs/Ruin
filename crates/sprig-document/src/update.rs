@@ -183,7 +183,12 @@ impl Document {
         }
         let spliced = !self.splices.is_empty();
         if !self.splices.removed.is_empty() {
-            self.animating.retain(&self.media, |n| self.tree.get(*n).is_some());
+            self.animating.retain(
+                &self.media,
+                &self.tree,
+                #[cfg(feature = "event-trace")]
+                (&self.atoms, self.events.frame),
+            );
             self.media.tracks.retain(|t| self.tree.get(t.node).is_some());
             self.media.ramps.retain(|r| self.tree.get(r.node).is_some());
         }
@@ -211,6 +216,10 @@ impl Document {
                     sheets: &self.sheets,
                     index: self.index.as_ref().expect("the rule index"),
                     tree: &self.tree,
+                    #[cfg(feature = "event-trace")]
+                    atoms: &self.atoms,
+                    #[cfg(feature = "event-trace")]
+                    frame: self.events.frame,
                     viewport: (viewport.width, viewport.height),
                     layout: &frame.layout,
                 },
@@ -404,6 +413,10 @@ impl Document {
                     sheets: &self.sheets,
                     index: self.index.as_ref().expect("the rule index"),
                     tree: &self.tree,
+                    #[cfg(feature = "event-trace")]
+                    atoms: &self.atoms,
+                    #[cfg(feature = "event-trace")]
+                    frame: self.events.frame,
                     viewport: (viewport.width, viewport.height),
                     layout: &frame.layout,
                 },
@@ -665,7 +678,12 @@ impl Document {
             self.generated_context = quotes;
         }
         if live {
-            self.animating.retain(&self.media, |n| self.tree.get(*n).is_some());
+            self.animating.retain(
+                &self.media,
+                &self.tree,
+                #[cfg(feature = "event-trace")]
+                (&self.atoms, self.events.frame),
+            );
             self.media.tracks.retain(|t| self.tree.get(t.node).is_some());
             self.media.ramps.retain(|r| self.tree.get(r.node).is_some());
         }
@@ -707,6 +725,10 @@ impl Document {
                 sheets: &self.sheets,
                 index: self.index.as_ref().expect("the rule index"),
                 tree,
+                #[cfg(feature = "event-trace")]
+                atoms: &self.atoms,
+                #[cfg(feature = "event-trace")]
+                frame: self.events.frame,
                 viewport: (viewport.width, viewport.height),
                 layout: &layout,
             };
