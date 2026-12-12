@@ -8,7 +8,7 @@ rust-version.workspace = true
 repository.workspace = true
 
 [features]
-# On-demand development cascade provenance; no retained per-element history.
+# Development cascade replay and source snapshots for live animation inspection.
 inspect = []
 
 [dependencies]

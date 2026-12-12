@@ -9,6 +9,8 @@ use sprig_layout::LayoutResult;
 use sprig_paint::Media;
 use sprig_style::animation::{self, Animation};
 
+#[cfg(feature = "inspect")]
+pub(crate) mod inspect;
 mod timeline;
 use sprig_style::selector::PseudoElement;
 use sprig_style::transition::{Animatable, AnimatedValue, AnimatedValues, Ops, Track};
@@ -224,7 +226,13 @@ impl Animating {
                     continue;
                 }
                 let old = self.timelines[lo..hi].iter().find(|t| t.name == *name);
-                timelines.push(Timeline::updated(old, node, name.clone(), timing, time));
+                let timeline = Timeline::updated(old, node, name.clone(), timing, time);
+                #[cfg(feature = "inspect")]
+                let timeline = Timeline {
+                    source: cx.index.keyframes(cx.sheets, name).map(|k| k.source.clone()),
+                    ..timeline
+                };
+                timelines.push(timeline);
             }
         }
         let count = timelines.len();

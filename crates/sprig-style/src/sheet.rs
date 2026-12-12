@@ -494,6 +494,15 @@ fn parse_keyframes(
         media: None,
         layer: None,
         name: Arc::from(name),
+        #[cfg(feature = "inspect")]
+        source: crate::animation::KeyframeSource {
+            source,
+            span: at(Span {
+                start: span.start,
+                end: toks.last().map_or(span.end, |t| t.span.end),
+            }),
+            frames: frames.clone().into(),
+        },
         frames,
     })
 }

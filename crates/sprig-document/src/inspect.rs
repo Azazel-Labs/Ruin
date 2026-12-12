@@ -1,6 +1,8 @@
-//! Development-only replay; inspecting never updates the live page or consumes its events.
+//! Development-only cascade replay and live motion snapshots; inspection never updates the page or consumes events.
 use super::*;
 pub use sprig_style::selector::PseudoElement;
+mod motion;
+pub use motion::{MotionAnimation, MotionEffect, MotionPhase, MotionReport, MotionTrack};
 
 impl Document {
     /// Explain the current base cascade for an element or generated pseudo-element.

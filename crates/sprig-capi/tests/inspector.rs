@@ -34,6 +34,11 @@ mod enabled {
     }
 
     unsafe fn pick_rect(overlay: *mut SprigDocument) -> SprigRect {
+        // SAFETY: the caller provides a live borrowed overlay.
+        unsafe { button_rect(overlay, "Pick") }
+    }
+
+    unsafe fn button_rect(overlay: *mut SprigDocument, label: &str) -> SprigRect {
         // SAFETY: only reads a live borrowed overlay; returned strings are read before the next call.
         unsafe {
             let mut stack = vec![sprig_document_body(overlay)];
@@ -42,7 +47,10 @@ mod enabled {
                 let is_button = std::slice::from_raw_parts(tag.ptr.cast::<u8>(), tag.len) == b"button";
                 if is_button {
                     let text = sprig_document_text_content(overlay, n);
-                    if std::slice::from_raw_parts(text.ptr.cast::<u8>(), text.len) == b"Pick" {
+                    if std::str::from_utf8(std::slice::from_raw_parts(text.ptr.cast::<u8>(), text.len))
+                        .unwrap()
+                        .contains(label)
+                    {
                         let mut rect = SprigRect::default();
                         assert_eq!(sprig_document_element_rect(overlay, n, &mut rect), SPRIG_OK);
                         return rect;
@@ -54,7 +62,48 @@ mod enabled {
                     child = sprig_document_next_sibling(overlay, child);
                 }
             }
-            panic!("the inspector has a Pick button");
+            panic!("the inspector has a {label} button");
+        }
+    }
+
+    #[test]
+    fn motion_panel_samples_clock_only_frames_through_owner_input() {
+        // SAFETY: the test owns doc. Overlay handles are read-only and expire before owner mutation.
+        unsafe {
+            let doc = sprig_document_from_html(
+                c"<style>body{margin:0}#target{width:100px;height:32px;animation:fade 2s linear both}@keyframes fade{from{opacity:.2}to{opacity:1}}</style><button id=target>Target</button>".as_ptr(), SPRIG_NUL);
+            sprig_document_update(doc, 800, 2400, 1.0);
+            sprig_document_enable_inspector(doc, true);
+            key(doc, c"w", true, false, SPRIG_MOD_CTRL | SPRIG_MOD_SHIFT);
+            key(doc, c"w", false, false, 0);
+            sprig_document_update(doc, 800, 2400, 1.0);
+            let rect = pick_rect(sprig_document_inspector(doc));
+            sprig_document_pointer_down(doc, rect.x + 4.0, rect.y + 4.0, SPRIG_BUTTON_PRIMARY);
+            sprig_document_pointer_up(doc, rect.x + 4.0, rect.y + 4.0, SPRIG_BUTTON_PRIMARY);
+            sprig_document_update(doc, 800, 2400, 1.0);
+            sprig_document_pointer_down(doc, 10.0, 10.0, SPRIG_BUTTON_PRIMARY);
+            sprig_document_pointer_up(doc, 10.0, 10.0, SPRIG_BUTTON_PRIMARY);
+            sprig_document_update(doc, 800, 2400, 1.0);
+            assert_eq!(
+                sprig_document_inspected_node(doc),
+                sprig_document_element(doc, c"target".as_ptr(), SPRIG_NUL)
+            );
+            let rect = button_rect(sprig_document_inspector(doc), "Motion");
+            assert!(rect.y >= 0.0 && rect.y + rect.height <= 2400.0);
+            sprig_document_pointer_down(doc, rect.x + 4.0, rect.y + 4.0, SPRIG_BUTTON_PRIMARY);
+            sprig_document_pointer_up(doc, rect.x + 4.0, rect.y + 4.0, SPRIG_BUTTON_PRIMARY);
+            sprig_document_update(doc, 800, 2400, 1.0);
+            for (time, expected) in [(0.0, "sample Opacity(0.2)"), (1.0, "sample Opacity(0.6)")] {
+                sprig_document_set_time(doc, time);
+                sprig_document_update(doc, 800, 2400, 1.0);
+                let overlay = sprig_document_inspector(doc);
+                let text = sprig_document_text_content(overlay, sprig_document_body(overlay));
+                let text = std::str::from_utf8(std::slice::from_raw_parts(text.ptr.cast::<u8>(), text.len)).unwrap();
+                assert!(text.contains("Animation fade"), "{text}");
+                assert!(text.contains(expected), "{text}");
+                assert_eq!(sprig_document_diagnostics(overlay).len, 0);
+            }
+            sprig_document_free(doc);
         }
     }
 

@@ -163,6 +163,18 @@ pub struct Keyframes {
     pub layer: Option<u32>,
     pub name: Arc<str>,
     pub frames: Vec<Keyframe>,
+    /// Authored source retained only by development inspection builds.
+    #[cfg(feature = "inspect")]
+    pub source: KeyframeSource,
+}
+
+/// Immutable authored rule snapshot; pending stylesheet edits cannot relabel running tracks.
+#[cfg(feature = "inspect")]
+#[derive(Clone, Debug)]
+pub struct KeyframeSource {
+    pub source: sprig_dom::SourceId,
+    pub span: sprig_dom::Span,
+    pub frames: Arc<[Keyframe]>,
 }
 
 /// One keyframe of a `@keyframes` rule.

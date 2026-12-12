@@ -11,6 +11,8 @@ pub(super) struct Timeline {
     pub start: f64,
     pub held: Option<f32>,
     pub timing: Timing,
+    #[cfg(feature = "inspect")]
+    pub source: Option<sprig_style::animation::KeyframeSource>,
 }
 
 impl Timeline {
@@ -21,6 +23,8 @@ impl Timeline {
             start: time + f64::from(timing.delay),
             held: timing.paused.then_some(-timing.delay),
             timing,
+            #[cfg(feature = "inspect")]
+            source: None,
         };
         if let Some(old) = old {
             let delay_change = f64::from(new.timing.delay - old.timing.delay);
