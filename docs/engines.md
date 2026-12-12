@@ -53,7 +53,7 @@ through a function it declares and leaves undefined:
 | `sprig_globals()` | the pass's `SprigGlobals`, 32 bytes at `globals_offset` in `SPRIG_BUFFER_GLOBALS` |
 | `sprig_clip(i)`, `sprig_stop(i)`, `sprig_xform(i)`, `sprig_cold(i)` | record `i` of the clip, stop, transform and cold buffers |
 | `sprig_atlas(p)`, `sprig_image(p, source)` | texel `p` of the mask atlas (its red) and of the selected image texture; uniform bindings ignore `source` |
-| `sprig_layer(p)`, `sprig_mask_layer(p)` | texel `p` of the item's layer and mask textures |
+| `sprig_layer(p, source)`, `sprig_mask_layer(p)` | texel `p` of the selected layer and per-draw mask textures; uniform bindings ignore `source` |
 
 The math is entered through `sprig_vertex(vertex, instance)` and `sprig_fragment(varyings)`. The bindings define
 the accessors in the engine's binding model, and add two entry points that build an `Instance` and call the math.
@@ -62,9 +62,18 @@ global instance index, use `sprig_core_pass_items_batched`, and write the select
 flat `Varyings.tail.z` after the vertex math. External IMAGE instances select their host texture; other IMAGE
 instances and FIELD glyphs select the atlas. Enable the device's non-uniform sampled-image feature and annotate
 descriptor accesses accordingly. Keep the ordinary getter and a uniform shader variant as the fallback.
-Both pass-item getters share scratch storage; copy an outer list before reading a nested backdrop's list.
+For images plus unmasked composites, use `sprig_core_pass_items_bindless` and resolve
+`sprig_core_texture_sources` instead. An entry with `pass == SPRIG_NO_PASS` supplies an opaque image key;
+otherwise resolve that pass's `target`, including late backdrop passes. LAYER, BLUR and HOST instances select
+that primary texture in `tail.z`. MASKED keeps the draw's layer slot and separate mask binding; FIELD always
+uses the image atlas. Annotate the layer accessor's non-uniform access too. Only contiguous global instance
+ranges merge; masks, host callbacks, effects, backdrop copies and pass boundaries preserve their positions.
+Preparing a late pass's selector does not permit drawing that pass early.
+All three pass-item getters share scratch storage; copy an outer list before reading a nested backdrop's list.
+ABI 8 changes the layer accessor to take `source`; rebuild headers, shared shader math and backend wrappers
+together. Uniform backends ignore the new argument. GPU records, the paint root and sampling math are unchanged.
 Lumina retains immutable selector allocations across invocations. It compares the complete resolved table,
-including its length, and allocates a replacement when instance placement or resolved slots change. Old
+including its length, and allocates a replacement when instance placement, target allocation or resolved slots change. Old
 allocations retire after queued readers finish; borrowed texture slots must obey the same lifetime contract.
 See [Bindless Advantage](design.md#bindless-advantage) and the Lumina example for costs and lifetime rules.
 The C API hands over both parts:
@@ -247,8 +256,8 @@ The ABI version is 4 as of 0.97.0; 0.96.0 introduced this layout but mistakenly 
 ## Gaps the Lumina port found
 
 The [Bindless Advantage review](design.md#bindless-advantage) records which device-address and texture-heap
-advantages the Lumina adapter already uses: immutable draw-root reuse, mixed-texture batching and retained
-image selectors. Indirect packets, sparse selector updates and composite batching remain proposals. Functional
+advantages the Lumina adapter already uses: immutable draw-root reuse, mixed-image/unmasked-composite batching
+and retained primary texture selectors. Indirect packets and sparse selector updates remain proposals. Functional
 upload/draw counters and image comparisons are separate from measured shader performance.
 
 Each gap is what got in the way, and what Sprig does about it. The plan is G3 in [design.md](design.md).

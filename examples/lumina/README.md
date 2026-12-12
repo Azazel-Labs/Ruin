@@ -25,7 +25,8 @@ What it shows:
   transition width from 0.5 to 2 target pixels. This applies to the host's background triangle and its canvas.
 - An engine render target sampled by a rounded markup image through a 64-bit texture key, with no atlas copy
   or readback during normal rendering. The same scene updates on the GPU every frame.
-- Optional mixed-image batching: adjacent engine and atlas images share an instanced draw on capable devices.
+- Optional bindless batching: adjacent engine/atlas images and unmasked composites share instanced draws
+  on capable devices.
 - Direct typed effect inputs: the AA width control also sets the custom effect's radius without editing CSS.
 
 `Source/Scene.slang` draws the host's triangle. The AA mode draws a padded quad, computes signed distances
@@ -60,15 +61,20 @@ copies, reuse count and copied payload bytes (excluding allocator alignment). Th
 not timing measurements. `tests/draw_roots.cpp` tests complete keys, collisions, table growth, invalidation,
 upload failures and bypass mode without Lumina or a GPU; CI compiles it as C++17.
 
-`sprig_core_pass_items_batched` merges only adjacent, contiguous image/instance ranges. The adapter resolves
-opaque keys into an immutable per-instance heap-slot buffer and uses Slang's `NonUniformResourceIndex`.
-Host callbacks, effects, layer/mask composites and backdrops remain boundaries. The 80-byte paint root includes
-the selector buffer address; the portable GPU records are unchanged. `ImageSelectors.h` retains the complete
+`sprig_core_pass_items_bindless` merges adjacent, contiguous image/instance/unmasked-composite ranges. The
+adapter resolves `sprig_core_texture_sources` image keys and layer pass targets into an immutable per-instance
+heap-slot buffer and uses Slang's `NonUniformResourceIndex`. LAYER, BLUR and HOST kinds select their layer;
+MASKED keeps per-draw layer/mask bindings, and distance-field glyphs keep the atlas. Host callbacks, effects,
+masks, backdrop copies and pass boundaries remain ordered. Late backdrop passes still run at the copy site.
+ABI 8 adds the source argument to `sprig_layer`; rebuild the C library, header and shader wrappers together.
+The 80-byte paint root includes the selector buffer address; the portable GPU records are unchanged.
+`ImageSelectors.h` retains the complete
 resolved table in a persistent, immutable allocation. Identical tables reuse its address across draws and
-frame slots without uploading. Changed instance counts, ordering, atlas slots or borrowed image slots create
-a new allocation; `RHI::Retire` protects the old one through submitted and still-recording command lists.
-Shutdown and removal of all external images retire the retained table. The adapter still resolves and compares
-the table on the CPU for each invocation, and changes upload the whole table (four bytes per global instance),
+frame slots without uploading. Changed instance counts, ordering, atlas slots, layer target slots or borrowed
+image slots create a new allocation; `RHI::Retire` protects the old one through submitted and still-recording
+command lists. Shutdown and removal of all external images and composites retire the retained table.
+When batching is enabled, the adapter still resolves and compares the table on the CPU for each invocation,
+and changes upload the whole table (four bytes per global instance),
 not a sparse patch. Borrowed texture lifetime remains the host's responsibility.
 
 `tests/image_selectors.cpp` covers reuse across frames, replacement, empty scenes, allocation failures and
@@ -76,9 +82,11 @@ retirement without a GPU. The native self-test forces fresh copies for the indep
 repeated draws upload zero selector bytes, and rebinds slots between draws on one command list. Both old and new
 generations must match their unbatched references. These are functional checks, not GPU timing measurements.
 
-`-selftest` also requires byte-identical batched/unbatched pixels with two distinct engine images interleaved
-with an atlas image, host slot rebinding on the second frame, and fewer draws when batching is enabled. `-selftest -uniform-images` compiles and runs the
-fallback shader without requiring non-uniform indexing. The normal capability check reads the feature actually
+`-selftest` also requires fewer pass items than image-only batching and byte-identical batched/unbatched pixels
+with layer/blur/mask/backdrop content and two distinct engine images interleaved with an atlas image, host slot
+rebinding on the second frame, and fewer draws when batching is enabled. `-selftest -uniform-images` compiles
+and runs the fallback shader without requiring non-uniform indexing. That path does not enumerate or resolve
+selector tables. The normal capability check reads the feature actually
 enabled on the Vulkan device. Borrowed slots/textures and selector allocations must live until GPU completion.
 
 ## Building

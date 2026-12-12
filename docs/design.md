@@ -339,7 +339,9 @@ C render ABI 7 adds shared-edge flags for solid and gradient fills in `aux1.x`, 
 Conic gradients also use `aux0.w` for their horizontal-to-vertical stretch (1 for ordinary conics).
 Buffer sizes and bindings are unchanged. The Rust `Cmd::Fill` now carries `joins`, in top/right/bottom/left
 order; ordinary fills use `[false; 4]`. CPU and GPU use the same half-open edge partition as URL image slices.
-Backends must rebuild with the ABI 7 header and shader together; Lumina retains its device-address accessors.
+ABI 8 adds a primary source argument to `sprig_layer(p, source)` for optional bindless composites. It changes
+neither GPU records nor paint math. Backends must rebuild the current header, shared shader and binding wrappers
+together; uniform wrappers ignore the new argument. Lumina retains its device-address accessors.
 
 ## Bindless Advantage
 
@@ -365,38 +367,50 @@ tests exercise key completeness, collisions, growth, reset and failed uploads; t
 cached and uncached rendering byte for byte. This reduces duplicate root uploads without changing draw order.
 The self-test reports sample-specific counters, not GPU timing or a general performance guarantee.
 
-**Mixed images (implemented).** `Pass::image_batches` and the C API's `sprig_core_pass_items_batched`
+**Mixed images and composites (implemented).** `Pass::image_batches` and the C API's `sprig_core_pass_items_batched`
 merge adjacent image/instance runs only when their global instance indices are contiguous. The portable records
 and ordinary pass stream are unchanged. `sprig_core_image_sources` supplies opaque keys and instance indices;
 Lumina resolves them into a backend-owned array of heap slots, defaulting other entries to the image atlas.
 The vertex wrapper passes the selector in the reserved flat `tail.z` varying; the shared `sprig_image(p, source)`
 accessor samples it with `NonUniformResourceIndex`. Distance-field glyphs still select the atlas.
 
+`Pass::texture_batches` and `sprig_core_pass_items_bindless` also merge unmasked layer composites into
+adjacent contiguous runs. `sprig_core_texture_sources` gives each external image's opaque key or composite's
+source pass. Lumina resolves the source pass to its target heap slot, including late backdrop passes. The
+same flat selector reaches `sprig_layer(p, source)` for LAYER, BLUR and HOST instances; MASKED keeps its per-draw
+layer and separate mask texture. No second selector buffer, larger instance record or extra pass is needed.
+The ordinary and image-only interfaces remain available. Target offsets and shared coverage math are unchanged.
+
 Lumina enables this only when its RHI reports **enabled** sampled-image non-uniform indexing. The fallback
-shader omits that capability entirely and uses the original per-draw image slot. The sample includes the small
-RHI capability patch it requires. Selector allocations are now persistent and immutable: a complete comparison
+shader omits that capability entirely and uses the original per-draw image/layer slots. The uniform path does
+not enumerate or resolve selectors. The sample includes the small RHI capability patch it requires.
+Selector allocations are now persistent and immutable: a complete comparison
 of resolved heap slots and table length reuses the address across invocations and frame slots. Changes allocate
 a replacement and defer retirement of the old generation through Lumina's submitted and open command lists.
-Instance edits, atlas replacement and host slot rebinding are included in the comparison; CPU core-pointer
-identity is not used as a cache key. Removing all external images or shutting down retires the allocation.
+Instance edits, atlas/target replacement and host slot rebinding are included in the comparison; CPU core-pointer
+identity is not used as a cache key. Removing all external images and composites, or shutting down,
+retires the allocation.
 CPU resolution/comparison still runs per invocation. Changed tables upload four bytes per global instance;
 unchanged tables upload zero. Sparse patching is not implemented. No GPU speedup is claimed.
 
-Every host, effect, layer, mask and backdrop remains a batching boundary. Pass-item getters share scratch storage,
-so the sample owns its outer pass list before a backdrop reads another list. Tests cover source replacement,
+Host callbacks, effects, masks, backdrop copies and pass boundaries remain batching boundaries. Pass-item
+getters share scratch storage, so the sample owns its outer pass list before a backdrop reads another list.
+Tests cover source replacement,
 external-to-atlas conversion, fresh-core equivalence and item order. Shader checks compile both variants and
 inspect SPIR-V capabilities/decorations; the native self-test compares mixed engine/atlas images against both
-the unbatched renderer and the CPU reference. At both tested times (1.0 and 1.7 seconds), including host slot
-rebinding, the native sample reduced 37 draws to 31 with byte-identical batched/unbatched pixels. The selector
-upload was 2,540 bytes; cached roots copied 1,648 payload bytes versus 2,288 with reuse disabled. These counters
-include the expanded mixed-image fixture and are not directly comparable to the earlier single-image sample.
-With retained selectors, the same fixture uploads zero selector bytes on an unchanged invocation and 2,540
+the unbatched renderer and the CPU reference. With composites included, at both tested times (1.0 and 1.7
+seconds) the native sample reduced 37 draws to 26 with byte-identical batched/unbatched pixels. Its complete
+pass stream has 28 items versus 33 with image-only batching. Cached roots copied 1,328 payload bytes versus
+1,888 with reuse disabled. These are fixture-specific functional counters, not timing results.
+The same fixture uploads zero selector bytes on an unchanged invocation and 2,540
 on host slot rebinding or forced replacement. The new self-test also rebinds slots between draws in one
 command list: both generations match independent unbatched output, and earlier draws keep their original
 image selection. CPU/GPU comparisons and the inspector overlay pass at both animation times.
 
 **The remaining costs are visible in the adapter.** Without batching, external images resolve an opaque key
-through `TextureSources` and replace the draw's `Images` slot. Layer composites still draw one at a time. The shader fetches a cold record and follows clip and transform indices when the item needs them.
+through `TextureSources` and replace the draw's `Images` slot. Composites with gaps in global instance order
+and masked composites still draw separately. The shader fetches a cold record and follows clip and transform
+indices when the item needs them.
 These are offsets in directly addressed arrays, not descriptor lookups. Removing every index would enlarge
 records, complicate relocation and invalidate more bytes when a buffer grows; pointers alone do not establish
 that the resulting shader is faster.
@@ -404,16 +418,17 @@ that the resulting shader is faster.
 | Work | Expected advantage | Contract and validation |
 |---|---|---|
 | Immutable draw roots (implemented) | Repeated complete tuples share one transient copy; the CPU table retains storage | Invocation-scoped invalidation, immutable payloads and frame-slot retirement; functional counters and cached/uncached image checks. |
-| Per-instance image references (implemented) | Adjacent external and atlas images share a draw | Backend-owned selector array, contiguous instance ranges, unchanged ordering and non-image boundaries. Composite batching remains future work. |
-| Non-uniform image access (implemented) | Enables mixed-image draws on capable devices | Enabled feature check, separately compiled fallback, SPIR-V capability/decoration checks and mixed-image output comparisons. |
-| Retained image selectors (implemented locally) | Unchanged resolved tables need no selector upload | Immutable persistent allocations, complete table comparison, deferred retirement; tests include slot rebinding between draws on one command list and forced fresh-copy references. |
+| Per-instance image references (implemented) | Adjacent external and atlas images share a draw | Backend-owned selector array, contiguous instance ranges, unchanged ordering and explicit host/effect/mask/backdrop/pass boundaries. |
+| Non-uniform image/layer access (implemented) | Enables mixed-image/composite draws on capable devices | Enabled feature check, separately compiled fallback, SPIR-V capability/decoration checks and mixed-image output comparisons. |
+| Retained primary texture selectors (implemented locally) | Unchanged resolved tables need no selector upload | Immutable persistent allocations, complete table comparison, deferred retirement; tests include slot rebinding between draws on one command list and forced fresh-copy references. |
+| Per-instance unmasked composites (implemented locally) | Contiguous images, paint and unmasked composites share draws across source targets | One primary selector per global instance, including late passes; masks retain per-draw bindings. C tests check source uniqueness, ordering, resize and fresh-core equivalence; native comparisons cover fallback and in-flight generations. |
 | Ordered indirect draw packets | Reduces CPU submission work for compatible runs | Lumina has indirect drawing, but a batch also needs per-draw root selection (for example a draw-ID table). Do not assume its current single-root `CmdDraw` interface already does that. Never reorder transparent UI or move draws across host/backdrop/effect boundaries. |
 | Inspect accessor lowering and specialize only proven hot paths | May reduce loads, branches and register pressure in the shared paint shader | Compare SPIR-V and CI GPU captures first. Keep the common math and portable accessors; specialize bindings or a small number of item families instead of hand-porting the full shader. |
 | Retained upload and resource lifetime contract | Makes engine frame overlap safe without whole-scene uploads | Upload changed ranges, then establish transfer-to-read dependencies. Keep old allocations, texture slots and borrowed external images alive until all queued consumers finish. A valid CPU handle is not evidence that an old GPU address remains live. |
 
-Next are sparse selector updates where worthwhile and investigating compatible composite batching. Compare atlas-heavy text,
-many independent engine images, deep clips, animated
-radii and filter/backdrop scenes. CI should report draw count, root bytes, changed upload bytes, CPU submission
+Next are cloud comparisons of composite batching and sparse selector updates where worthwhile. Compare
+atlas-heavy text, many independent engine images, deep clips, animated radii and filter/backdrop scenes.
+CI should report draw count, root bytes, changed upload bytes, CPU submission
 time and GPU duration separately; fewer bindings is not evidence of cheaper fragments. Preserve the CPU/GPU
 image comparisons, FXC/DXC coverage and Vulkan validation. Batching must not weaken host callbacks, custom effects,
 AA controls, texture ownership or frame handoff. This work complements G21's remaining engine adapters.
@@ -800,7 +815,7 @@ preferences = sprig_document_media_preferences(doc);
 ```
 
 C rejects unknown color-scheme constants without partially changing preferences. These APIs were added without
-changing ABI version 5; the current render contract is ABI 7. Low-level query/index/keyframe lookup APIs accept
+changing ABI version 5; the current render contract is ABI 8. Low-level query/index/keyframe lookup APIs accept
 an environment or a viewport tuple using
 default preferences, no pointing devices and 1dppx resolution. The viewport used for media evaluation must match the cascade viewport.
 
@@ -1443,7 +1458,7 @@ a separate design decision.
 ## C API and front ends
 
 The generated [C header](../crates/sprig-capi/include/sprig.h) remains usable from **C99** and C++; C23 is not a
-requirement. Check `SPRIG_ABI_VERSION` against the linked library (currently 7). Breaking API changes are allowed
+requirement. Check `SPRIG_ABI_VERSION` against the linked library (currently 8). Breaking API changes are allowed
 when needed; a version check does not make differently versioned headers and libraries interchangeable.
 
 Both authoring paths exist: retained markup/tree APIs and the ImGui-style `SprigIm` callback builder. The latter
