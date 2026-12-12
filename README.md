@@ -140,7 +140,7 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   `:last-child`, `:only-child`, `:nth-child(2n+1)`, `:nth-last-child()`, `:nth-of-type()`, `:nth-last-of-type()`,
   `:first-of-type`, `:last-of-type`, `:only-of-type`, `:root`; and for one of up to eight users (players at one screen), `:hover-by(n)`,
   `:active-by(n)`, `:focus-by(n)`, `:focus-visible-by(n)` and `:focus-within-by(n)`. `:not()`, `:is()` and
-  `:where()` take lists of compound selectors, including nested functions; `:where()` adds no specificity.
+  `:where()` take complex-selector lists, including nested functions and combinators; `:where()` adds no specificity.
   All six attribute value operators accept ASCII-insensitive `i` and exact `s` flags. Unflagged values follow
   HTML defaults (including `dir`, `lang` and `type`); SVG defaults are case-sensitive.
   `::before` and `::after`

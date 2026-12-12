@@ -4,7 +4,7 @@ use sprig_hash::FastMap;
 
 #[derive(Debug, Default)]
 pub(super) struct Cache {
-    prefixes: FastMap<([u32; 3], usize, NodeId), bool>,
+    prefixes: FastMap<([u32; 3], usize, usize, NodeId), bool>,
     #[cfg(test)]
     pub visits: usize,
 }
@@ -34,12 +34,15 @@ pub(super) fn preceding(
     ma: &MatchAtoms,
     key: Option<[u32; 3]>,
 ) -> bool {
+    // Nested arguments share the outer sheet/rule key. Their immutable selector address
+    // separates prefix results within this cascade; public matching never caches identities.
+    let identity = sel as *const Selector as usize;
     let mut cur = previous(tree, node);
     let mut visited = Vec::new();
     let mut found = false;
     while let Some(n) = cur {
         if let Some(key) = key {
-            let cached = ma.siblings.borrow().prefixes.get(&(key, idx, n)).copied();
+            let cached = ma.siblings.borrow().prefixes.get(&(key, identity, idx, n)).copied();
             if let Some(result) = cached {
                 found = result;
                 break;
@@ -59,7 +62,7 @@ pub(super) fn preceding(
     if let Some(key) = key {
         let mut cache = ma.siblings.borrow_mut();
         for n in visited {
-            cache.prefixes.insert((key, idx, n), found);
+            cache.prefixes.insert((key, identity, idx, n), found);
         }
     }
     found

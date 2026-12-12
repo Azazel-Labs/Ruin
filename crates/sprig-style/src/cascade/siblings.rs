@@ -25,50 +25,65 @@ impl RuleIndex {
     }
 
     pub(super) fn selector_dependencies(&mut self, sel: &Selector) {
+        self.dependencies(sel, &mut Vec::new());
+    }
+
+    /// `path` runs from the outer selector's subject to this argument's subject. Nested
+    /// functions keep that anchor, then extend it with their own combinators. Do not flatten
+    /// alternatives into a Cartesian product or treat all their features as same-element tests.
+    fn dependencies(&mut self, sel: &Selector, path: &mut Vec<Combinator>) {
         let horizontal = |c| matches!(c, Combinator::AdjacentSibling | Combinator::GeneralSibling);
-        for (i, (compound, _)) in sel.parts.iter().enumerate() {
-            // A splice changes adjacency even when neither side uses a positional pseudo-class.
-            if i > 0 && horizontal(sel.parts[i - 1].1) {
-                self.positional = true;
-                self.positional_ancestors |= sel.parts[..i - 1].iter().any(|p| !horizontal(p.1));
+        let start = path.len();
+        for (i, (c, _)) in sel.parts.iter().enumerate() {
+            if i > 0 {
+                let comb = sel.parts[i - 1].1;
+                if horizontal(comb) {
+                    self.positional = true;
+                    self.positional_ancestors |= path.iter().any(|&p| !horizontal(p));
+                }
+                path.push(comb);
             }
             let mut siblings = SiblingRestyle::default();
-            if i > 0 && horizontal(sel.parts[i - 1].1) {
-                for (_, comb) in sel.parts[..i].iter().rev() {
-                    if !horizontal(*comb) {
+            if path.last().is_some_and(|&p| horizontal(p)) {
+                for &comb in path.iter().rev() {
+                    if !horizontal(comb) {
                         siblings.deep = true;
                         break;
                     }
-                    if *comb == Combinator::GeneralSibling {
+                    if comb == Combinator::GeneralSibling {
                         siblings.following = usize::MAX;
                     } else {
                         siblings.following = siblings.following.saturating_add(1);
                     }
                 }
             }
-            compound.visit(&mut |c| {
-                let structural = c.pseudos.iter().any(|p| p.is_structural());
-                self.positional |= structural;
-                self.positional_ancestors |= i > 0 && structural;
-                if siblings.following > 0 {
-                    for feature in c
-                        .classes
-                        .iter()
-                        .copied()
-                        .map(Feature::Class)
-                        .chain(c.id.map(Feature::Id))
-                        .chain(c.attrs.iter().map(|a| Feature::Attr(a.name)))
-                        .chain(c.pseudos.iter().any(|p| p.is_state()).then_some(Feature::State))
-                    {
-                        self.sibling_features.entry(feature).or_default().include(siblings);
-                    }
-                } else if i > 0 {
-                    self.ancestor_classes.extend(c.classes.iter().copied());
-                    self.ancestor_ids.extend(c.id);
-                    self.ancestor_attrs.extend(c.attrs.iter().map(|a| a.name));
-                    self.ancestor_states |= c.pseudos.iter().any(|p| p.is_state());
+            let structural = c.pseudos.iter().any(|p| p.is_structural());
+            self.positional |= structural;
+            self.positional_ancestors |= !path.is_empty() && structural;
+            if siblings.following > 0 {
+                for feature in c
+                    .classes
+                    .iter()
+                    .copied()
+                    .map(Feature::Class)
+                    .chain(c.id.map(Feature::Id))
+                    .chain(c.attrs.iter().map(|a| Feature::Attr(a.name)))
+                    .chain(c.pseudos.iter().any(|p| p.is_state()).then_some(Feature::State))
+                {
+                    self.sibling_features.entry(feature).or_default().include(siblings);
                 }
-            });
+            } else if !path.is_empty() {
+                self.ancestor_classes.extend(c.classes.iter().copied());
+                self.ancestor_ids.extend(c.id);
+                self.ancestor_attrs.extend(c.attrs.iter().map(|a| a.name));
+                self.ancestor_states |= c.pseudos.iter().any(|p| p.is_state());
+            }
+            for logic in &c.logical {
+                for argument in logic.arguments() {
+                    self.dependencies(argument, path);
+                }
+            }
         }
+        path.truncate(start);
     }
 }

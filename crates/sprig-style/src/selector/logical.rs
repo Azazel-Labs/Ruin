@@ -1,15 +1,17 @@
-//! Logical pseudo-classes and their bounded, compound-only argument lists.
+//! Logical pseudo-classes and their bounded complex-selector argument lists.
 
 use super::*;
 
+#[cfg(test)]
+mod complex_tests;
 #[cfg(test)]
 mod tests;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Logical {
-    Not(Vec<Compound>),
-    Is(Vec<Compound>),
-    Where(Vec<Compound>),
+    Not(Vec<Selector>),
+    Is(Vec<Selector>),
+    Where(Vec<Selector>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,14 +22,14 @@ pub(crate) enum SubjectKey {
 }
 
 impl Logical {
-    pub fn arguments(&self) -> &[Compound] {
+    pub fn arguments(&self) -> &[Selector] {
         match self {
             Self::Not(v) | Self::Is(v) | Self::Where(v) => v,
         }
     }
 
-    pub(super) fn matches(&self, tree: &Tree, node: NodeId, ma: &MatchAtoms) -> bool {
-        let any = self.arguments().iter().any(|c| compound_matches(c, tree, node, ma));
+    pub(super) fn matches(&self, tree: &Tree, node: NodeId, ma: &MatchAtoms, key: Option<[u32; 3]>) -> bool {
+        let any = self.arguments().iter().any(|s| match_from(s, 0, tree, node, ma, key));
         if matches!(self, Self::Not(_)) { !any } else { any }
     }
 }
@@ -54,7 +56,7 @@ impl Compound {
                 continue;
             }
             let start = out.len();
-            if logic.arguments().iter().all(|c| c.candidate_keys(out)) {
+            if logic.arguments().iter().all(|s| s.subject().candidate_keys(out)) {
                 return true;
             }
             out.truncate(start);
@@ -62,12 +64,14 @@ impl Compound {
         false
     }
 
-    /// Visits this compound and the same-element tests nested inside its logical pseudo-classes.
+    /// Visits this compound and every compound nested inside its logical pseudo-classes.
     pub fn visit(&self, f: &mut impl FnMut(&Compound)) {
         f(self);
         for logic in &self.logical {
-            for c in logic.arguments() {
-                c.visit(f);
+            for s in logic.arguments() {
+                for (c, _) in &s.parts {
+                    c.visit(f);
+                }
             }
         }
     }
@@ -144,20 +148,20 @@ pub(super) fn parse(
     }
     for part in items(toks) {
         let parsed = parse_one(part, atoms, depth + 1, warnings).and_then(|s| {
-            if s.parts.len() != 1 || s.element != PseudoElement::None {
+            if s.element != PseudoElement::None {
                 Err(err(
                     part.first().map_or(span, |t| t.span),
-                    format!("`:{name}()` takes compound selectors without combinators or pseudo-elements"),
-                    Some("put ancestor and child tests outside the function"),
+                    format!("`:{name}()` takes selectors without pseudo-elements"),
+                    Some("put the pseudo-element after the function"),
                 ))
             } else {
                 Ok(s)
             }
         });
         match parsed {
-            Ok(mut selector) => {
+            Ok(selector) => {
                 specificity = specificity.max(selector.specificity);
-                args.push(selector.parts.remove(0).0);
+                args.push(selector);
             }
             Err(mut e) if name != "not" => {
                 if e.span == Span::default() {

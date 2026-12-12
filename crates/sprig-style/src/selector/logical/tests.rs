@@ -16,6 +16,10 @@ fn specificity_uses_the_largest_argument_and_where_adds_none() {
         (".x:not(:where(#a), :is(span, .b))", 2 << 10),
         (":is(#a, .b):not(#c)::before", (2 << 20) | 1),
         (":is(.a, #b:unknown)", 1 << 10),
+        (":is(.a > .b, #unused div)", (1 << 20) | 1),
+        (":not(.a + .b, p > span)", 2 << 10),
+        ("p:where(#a + .b > span)", 1),
+        (":is(.a > :not(#b + div))", (1 << 20) | (1 << 10) | 1),
     ] {
         assert_eq!(selectors(src, &mut atoms)[0].specificity, want, "{src}");
     }
@@ -69,13 +73,13 @@ fn forgiving_functions_report_discarded_arguments_and_not_is_strict() {
         &mut warnings,
     )
     .unwrap();
-    assert_eq!(warnings.len(), 3);
+    assert_eq!(warnings.len(), 2);
     assert_eq!(parsed[0].specificity, 1 << 10);
     for src in [
         ":not()",
         ":not(.a,)",
         ":not(:unknown)",
-        ":not(.a, div > p)",
+        ":not(.a, > p)",
         ":not(::before)",
         ":is(.a",
         ":where(.a) || p",

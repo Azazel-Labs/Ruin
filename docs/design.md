@@ -432,7 +432,7 @@ immutable tree and sheet set. This avoids repeating a full scan of earlier sibli
 never survives a mutation/pass. Functional tests check visit counts, mutation scope, fresh-frame equality and
 worker parity; no timing improvement is claimed. Low-level cascade users must consult both
 `RuleIndex::affects_descendants` and `affects_siblings` when queuing mutation restyles. Column combinators (`||`)
-and combinators inside logical pseudo-class arguments remain unsupported.
+remain unsupported.
 
 Attribute tests support `=`, `~=`, `|=`, `^=`, `$=` and `*=`. The [Selectors case flags](https://www.w3.org/TR/selectors-4/#attribute-case)
 `i` and `s` force ASCII-insensitive and exact value matching, respectively. Without a flag,
@@ -443,14 +443,19 @@ in `*-of-type` counting. Fragment insertion and element creation use their paren
 HTML-shaped parser: element/attribute names are lowercased; XML namespaces, namespace selector syntax,
 MathML and complete browser foreign-content parsing are not implemented.
 
-`:not()`, `:is()` and `:where()` accept lists of compound selectors, with nesting up to 32 levels. `:not()`
+`:not()`, `:is()` and `:where()` accept lists of complex selectors, with nesting up to 32 levels. `:not()`
 and `:is()` take the specificity of their most specific argument, whether it matched or not; `:where()` adds
 none. `:is()` and `:where()` discard invalid arguments while keeping valid ones, with a diagnostic for each
-discarded argument; an invalid argument invalidates the whole `:not()` rule. Arguments cannot contain
-combinators or pseudo-elements. These functions can appear in any compound, including before `::before` or
+discarded argument; an invalid argument invalidates the whole `:not()` rule. Arguments support descendant,
+child, adjacent and general sibling combinators, but cannot contain pseudo-elements. These functions can appear in any compound, including before `::before` or
 `::after`. Changes to nested class, ID, attribute, interaction and structural tests invalidate the same elements
-as ordinary selector tests. Positive alternatives retain the class/ID/type rule index; negation uses no such
-shortcut unless another part of the compound provides one.
+as ordinary selector tests. The dependency compiler composes inner relationship paths with the outer selector
+without expanding combinations of alternatives. Positive alternatives index their rightmost subject's
+class/ID/type; ancestor or sibling keys are never mistaken for subject keys. Negation uses no such shortcut
+unless another part of the compound provides one. Prefix caches distinguish nested arguments within the
+immutable cascade pass, so one failed alternative cannot hide a different successful one.
+This follows [Selectors 4 logical combinations](https://www.w3.org/TR/selectors-4/#logical-combination).
+See [the selector example](../examples/logical-selectors.html).
 
 ### Compatibility reporting
 
@@ -1353,7 +1358,7 @@ incremental path must match a fresh frame.
 | G14 | Implemented subset | Text around block floats; inline floats and inline boxes beside floats remain incomplete. |
 | G15 | Implemented | Requested line heights, including below font metrics, with ink overflow/damage. |
 | G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Static feature queries, viewport, color-scheme/reduced-motion, pointer/hover and resolution media queries work; container queries and other media features remain gaps. |
-| G17 | Implemented subset | Nested `:not()`, `:is()` and `:where()` compound lists and top-level sibling combinators work. Complex-selector arguments and `of S` remain unsupported. |
+| G17 | Implemented subset | Nested complex-selector lists in `:not()`, `:is()` and `:where()` work with descendant, child and sibling combinators. `of S`, `:has()` and column combinators remain unsupported. |
 | G18 | Partial | Shadow, radius, filter and generated-content animations work. Gradient/image interpolation and backdrop-filter animation remain. Layout animation/FLIP is still a proposal. |
 | G19 | Planned | 3D transforms, perspective, preserve-3d and backface visibility, including projection-aware hit testing and clipping. No equal-cost-to-2D guarantee. |
 | G20 | Partial | Text fill, centered text strokes with independent color/discrete-width animation, and animated local directional focus routes work. Escaped route IDs work; cross-document routing remains. |

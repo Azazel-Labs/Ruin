@@ -57,3 +57,49 @@ fn forgiving_branches_are_reported_without_dropping_valid_rules() {
     assert_eq!(d.diags.iter().filter(|d| d.code == "discarded-selector").count(), 1);
     assert_eq!(d.diags.iter().filter(|d| d.code == "unsupported-selector").count(), 1);
 }
+
+#[test]
+fn nested_relationship_paths_keep_mutation_scope() {
+    for (selector, follow, deep, descendants) in [
+        (":is(.a + .b) + .target", 2, false, false),
+        (":is(.a .b) + .target", 0, false, true),
+        (":is(.a + .b) .target", 1, true, false),
+        (".target:is(.a + .b)", 1, false, false),
+        (".target:not(.a ~ .b > .c)", usize::MAX, true, false),
+        ("p:where(:not(.a + .b)) + .target", 2, false, false),
+        (".target:not(.b > .a)", 0, false, false),
+    ] {
+        let d = doc("<div></div>", &format!("{selector} {{color:red}}"));
+        assert!(d.diags.is_empty(), "{:?}", d.diags);
+        let feature = Feature::Class(d.atoms.get("a").unwrap());
+        assert_eq!(
+            d.index.affects_siblings(feature),
+            SiblingRestyle {
+                following: follow,
+                deep
+            },
+            "{selector}"
+        );
+        assert_eq!(d.index.affects_descendants(feature), descendants, "{selector}");
+    }
+}
+
+#[test]
+fn complex_alternatives_index_only_their_subject_and_share_cascade_rules() {
+    let mut d = doc(
+        "<div class='parent'><span id='x' class='a b'></span><span id='y'></span></div>",
+        r"
+        span {color:green}
+        :where(.parent > #x) {color:red}
+        :is(.parent > .a, #unused > span) {color:blue}
+        .a.b {color:red}
+        :is(.parent > .a, .parent > .b) {padding:2px}
+        span:not(.missing > span) {height:10px}
+    ",
+    );
+    assert!(d.diags.is_empty(), "{:?}", d.diags);
+    assert_eq!(d.by_id("x").color, Color::from_hex(0x0000ff));
+    assert_eq!(d.by_id("y").color, Color::from_hex(0x008000));
+    assert_eq!(d.by_id("x").padding, [Length::Px(2.0); 4]);
+    assert_same_as_unshared(&mut d);
+}

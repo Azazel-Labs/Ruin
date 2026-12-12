@@ -539,7 +539,7 @@
         "~"
       ],
       "status": "subset",
-      "note": "Next and subsequent element siblings; mixed combinator chains, logical compound tests and pseudo-element subjects. Mutation dependencies track following siblings and descendant scopes. General-sibling prefix results are cached for one immutable cascade pass. Combinators inside logical arguments remain unsupported.",
+      "note": "Next and subsequent element siblings; mixed combinator chains, including inside nested :is()/:where()/:not(), and pseudo-element subjects. Mutation dependencies compose inner and outer relationships to track following siblings and descendant scopes. General-sibling prefix results distinguish nested alternatives and are cached for one immutable cascade pass.",
       "evidence": "crates/sprig-style/src/selector/sibling.rs"
     }
   ],
@@ -630,7 +630,7 @@
     },
     {
       "name": "Selector arguments",
-      "note": "nth-* does not accept 'of S'. :is(), :where() and :not() take compound-selector lists only, with a nesting limit of 32; combinators and pseudo-elements inside are unsupported.",
+      "note": "nth-* does not accept 'of S'. :is(), :where() and :not() accept complex-selector lists, including descendant/child/sibling combinators, with a nesting limit of 32. Pseudo-elements inside arguments, :has() and column combinators remain unsupported.",
       "evidence": "crates/sprig-style/src/selector/logical.rs"
     },
     {

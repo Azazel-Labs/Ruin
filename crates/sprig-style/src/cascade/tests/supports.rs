@@ -93,6 +93,8 @@ fn selector_queries_reject_unsupported_forgiving_branches_recursively() {
     for condition in [
         "selector(div > .item:hover)",
         "selector(input:checked + label)",
+        "selector(:is(.a, .b > .c))",
+        "selector(:where(.a + .b, :not(.a ~ .c)))",
         "selector(.lead ~ .item)",
         "selector(:is(.a, :where(.b, #c)))",
         "selector([data-x='X' i])",
@@ -103,9 +105,10 @@ fn selector_queries_reject_unsupported_forgiving_branches_recursively() {
     }
     for condition in [
         "selector(:has(.a))",
+        "selector(:is(.a > :where(.b, :unknown)))",
+        "selector(:not(.a > ::before))",
         "selector(:is(.a, :unknown))",
         "selector(:is(.a, :where(.b,:unknown)))",
-        "selector(:is(.a, .b > .c))",
         "selector(::-webkit-unknown)",
         "selector(a|b)",
         "selector([x|href])",

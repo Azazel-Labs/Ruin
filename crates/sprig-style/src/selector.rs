@@ -245,7 +245,7 @@ pub struct Compound {
     pub classes: Vec<Atom>,
     pub attrs: Vec<AttrSel>,
     pub pseudos: Vec<Pseudo>,
-    /// Logical pseudo-classes, whose arguments test this same element.
+    /// Logical pseudo-classes, whose selector subjects test this same element.
     pub logical: Vec<Logical>,
     /// Two distinct IDs in one compound cannot both match.
     pub impossible: bool,
@@ -533,7 +533,7 @@ fn parse_one(
                             *span,
                             format!("`:{n}()` isn't supported"),
                             Some(
-                                "use :not(), :is() or :where() with compound selectors, or a supported state or position test",
+                                "use :not(), :is() or :where() with supported selectors, or a supported state or position test",
                             ),
                         ));
                     }
@@ -651,7 +651,7 @@ pub fn matches(sel: &Selector, tree: &Tree, node: NodeId, ma: &MatchAtoms) -> bo
 
 fn match_from(sel: &Selector, idx: usize, tree: &Tree, node: NodeId, ma: &MatchAtoms, key: Option<[u32; 3]>) -> bool {
     let (compound, comb) = &sel.parts[idx];
-    if !compound_matches(compound, tree, node, ma) {
+    if !compound_matches(compound, tree, node, ma, key) {
         return false;
     }
     if idx + 1 == sel.parts.len() {
@@ -743,7 +743,7 @@ fn element_siblings(tree: &Tree, node: NodeId, forward: bool) -> bool {
     }
 }
 
-fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms) -> bool {
+fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms, key: Option<[u32; 3]>) -> bool {
     if c.impossible {
         return false;
     }
@@ -795,7 +795,7 @@ fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms) ->
             return false;
         }
     }
-    c.logical.iter().all(|logic| logic.matches(tree, node, ma))
+    c.logical.iter().all(|logic| logic.matches(tree, node, ma, key))
 }
 
 #[cfg(test)]
