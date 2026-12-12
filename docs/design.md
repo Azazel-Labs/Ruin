@@ -1345,6 +1345,11 @@ settled event-driven windows should sleep. Test resize, DPI changes, occlusion/r
 shipping builds without GPU dependencies. Measure pixel generation and presentation/copy cost separately.
 Host GPU-only content needs a declared CPU provider or an explicit unsupported-content diagnostic, not a blank
 success. This is unfinished host work; the benchmark's native CPU mode proves only offscreen drawing.
+The retained CPU renderer now supports `set_view(size, origin)` in device pixels, bounding raster targets to
+the visible viewport plus filter input padding. Scrolling redraws that viewport while retaining glyph/path
+caches; unchanged origins keep incremental paint and clock updates. Crop and fresh-render tests cover text,
+clips, filters, fractional scrolling, resizing and a large logical page with a small pixel target. This is
+renderer support for the fallback, not native window presentation or a measured performance result.
 
 The separate [bench workspace](../bench/) compares Sprig markup and immediate mode with Dear ImGui and egui.
 The completed-frame harness also includes Dear ImGui's maintained wgpu renderer and a separate pinned

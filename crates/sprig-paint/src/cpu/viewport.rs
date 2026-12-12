@@ -2,6 +2,16 @@
 
 use super::*;
 
+#[derive(Clone, Copy)]
+pub(super) struct View {
+    pub size: (u32, u32),
+    pub origin: (f32, f32),
+}
+
+pub(super) fn set_origin(r: &mut Raster, margin: usize, origin: (f32, f32)) {
+    r.xfs[0] = Xf::new([1.0, 0.0, 0.0, 1.0, margin as f32 - origin.0, margin as f32 - origin.1]);
+}
+
 /// The furthest input may lie outside the capture. Independent filters share the margin; nested filters
 /// accumulate it. Backdrops may read earlier filtered output, so their reaches accumulate separately.
 pub(super) fn filter_margin(list: &DisplayList) -> usize {
@@ -42,7 +52,7 @@ pub(super) fn filter_margin(list: &DisplayList) -> usize {
 pub(super) fn start_capture(r: &mut Raster, w: usize, h: usize, base: Color, margin: usize) {
     let (width, height) = (w + 2 * margin, h + 2 * margin);
     r.start(width, height, base, Region::all(width, height));
-    r.xfs[0] = Xf::new([1.0, 0.0, 0.0, 1.0, margin as f32, margin as f32]);
+    set_origin(r, margin, (0.0, 0.0));
 }
 
 /// Host callbacks keep viewport coordinates and unsigned, viewport-clipped regions. Padding stays

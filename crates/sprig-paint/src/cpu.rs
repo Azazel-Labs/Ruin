@@ -146,6 +146,8 @@ fn list_size(list: &DisplayList) -> (usize, usize) {
 pub struct Renderer {
     pub(crate) raster: Raster,
     image: Image,
+    view: Option<viewport::View>,
+    origin: (f32, f32),
     /// What the host's drawn under the page (see [`Renderer::set_backdrop`]); none is transparent.
     backdrop: Option<Color>,
     /// What the last list was drawn on (its canvas over the backdrop), and at what time.
@@ -175,6 +177,25 @@ impl Renderer {
         self.backdrop = Some(backdrop);
     }
 
+    /// Draws only `size` device pixels, with the page pixel `origin` at the top-left corner. Dimensions
+    /// are at least one. Scrolling redraws this viewport while retaining glyph and path caches; pixel
+    /// storage covers the viewport and any filter input padding, not the entire document.
+    ///
+    /// # Panics
+    /// Panics if either origin coordinate is not finite.
+    pub fn set_view(&mut self, size: (u32, u32), origin: (f32, f32)) {
+        assert!(
+            origin.0.is_finite() && origin.1.is_finite(),
+            "viewport origin must be finite"
+        );
+        self.view = Some(viewport::View { size, origin });
+    }
+
+    /// Returns to drawing the whole list at its own size, starting at page pixel (0, 0).
+    pub fn clear_view(&mut self) {
+        self.view = None;
+    }
+
     /// The last drawing.
     pub fn image(&self) -> &Image {
         &self.image
@@ -182,20 +203,24 @@ impl Renderer {
 
     /// Draws `list`. `changed` is the commands that changed in place since the list drawn last, which had as many
     /// (a patch's ranges, empty when only the clock moved), or `None` when the list is new: it's drawn whole then,
-    /// as it is when its size or canvas color changed.
+    /// as it is when its size, viewport origin or canvas color changed.
     pub fn render(
         &mut self,
         list: &DisplayList,
         engine: &mut dyn GlyphSource,
         changed: Option<&[Range<usize>]>,
     ) -> &Image {
-        let (w, h) = list_size(list);
+        let ((w, h), origin) = match self.view {
+            Some(view) => ((view.size.0.max(1) as usize, view.size.1.max(1) as usize), view.origin),
+            None => (list_size(list), (0.0, 0.0)),
+        };
         let base = over(list.canvas, self.backdrop.unwrap_or(Color::TRANSPARENT));
         let margin = viewport::filter_margin(list);
         let filter_animation = list.tracks.iter().any(|t| t.property.is_filter());
         // A shrinking animated filter must clear its old extent too. The software reference redraws its
         // retained layers whole; GPU backends keep fixed envelopes and only rewrite filter parameters.
         let same = margin == 0
+            && self.origin == origin
             && (self.raster.w, self.raster.h) == (w, h)
             && !filter_animation
             && !self.filter_animation
@@ -218,6 +243,7 @@ impl Renderer {
                 self.bounds.clear();
                 self.bounds.resize(list.cmds.len(), None);
                 viewport::start_capture(r, w, h, base, margin);
+                viewport::set_origin(r, margin, origin);
                 for_each_drawn(list, |i, cmd| {
                     if draws(cmd) {
                         r.touched.set(None);
@@ -257,6 +283,7 @@ impl Renderer {
                 // reaches shows there through them. A backdrop that reads where something changed under it
                 // changes where it draws.
                 r.start(w, h, base, Region::NONE);
+                viewport::set_origin(r, 0, origin);
                 self.open.clear();
                 let mut inside = 0;
                 let mut dirty: Option<Region> = None;
@@ -315,6 +342,7 @@ impl Renderer {
                 if let Some(dirty) = dirty {
                     let around = if reach > 0.0 { dirty.grown(reach, w, h) } else { dirty };
                     r.start(w, h, base, around);
+                    viewport::set_origin(r, 0, origin);
                     for_each_drawn(list, |i, cmd| {
                         if !draws(cmd) || self.bounds[i].is_some_and(|b| b.meets(around)) {
                             r.cmd(cmd, &list.glyphs, engine);
@@ -326,6 +354,7 @@ impl Renderer {
             }
         }
         self.canvas = Some(base);
+        self.origin = origin;
         self.time = list.time;
         self.filter_animation = filter_animation;
         &self.image
