@@ -31,7 +31,16 @@
         "counters()"
       ],
       "status": "subset",
-      "note": "Scoped generated text with decimal, decimal-leading-zero, lower/upper-alpha (latin aliases), lower-greek, lower/upper-roman, disc, circle, square and none. Other predefined styles, symbols(), custom @counter-style and image symbols are not implemented.",
+      "note": "Scoped generated text with decimal, decimal-leading-zero, lower/upper-alpha (latin aliases), lower-greek, lower/upper-roman, disc, circle, square and none. Local development also supports all five string symbols() systems. Other predefined styles, named @counter-style and image symbols are not implemented.",
+      "evidence": "docs/counters.md"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "symbols()"
+      ],
+      "status": "subset",
+      "note": "Local development: cyclic, numeric, alphabetic, symbolic (default) and fixed systems with string symbols, including empty/Unicode strings and signed counter values. Shared by list markers, counter() and counters(). Representations above 256 Unicode code points fall back to decimal; marker suffix stays U+0020. Image symbols are unsupported. Native lists remain gated on dependency publication/selection.",
       "evidence": "docs/counters.md"
     },
     {
@@ -634,7 +643,7 @@
   ],
   "notes": {
     "list-style": "Resets type, position and image longhands; none disambiguation and CSS-wide keywords. Native list integration is local work under validation; see docs/lists.md.",
-    "list-style-type": "Built-in numeric, alphabetic, Roman and bullet styles plus literal strings. No symbols(), custom @counter-style or remaining predefined systems.",
+    "list-style-type": "Built-in numeric, alphabetic, Roman and bullet styles, literal strings and all five string symbols() systems. Named @counter-style, image symbols and remaining predefined systems are missing. Local native-list dependency gate remains; see docs/lists.md.",
     "list-style-position": "Inside inline markers; detached outside markers aligned to the first principal baseline. Inline list-items use inside placement. Tall outside markers do not enlarge the principal line.",
     "list-style-image": "URL images and supported gradients, fallback to list-style-type when missing. Natural image sizes and sprite regions; draft 1em default size for gradients plus U+0020 separator. Inherited lengths and live resources update. No image-set(), cross-fade() or other unsupported image functions.",
     "border-image-source": "URL images, including sprite regions and engine textures, and procedural linear/radial/conic gradients (including repeating forms). Gradients resolve against the border-image area, retain fractional slices, and use border widths for width:auto; no intermediate raster image. Gradient parameter mapping preserves nonuniform scaling. Shared-edge coverage, image tint and live changes use the CPU/GPU renderer. Chrome can round fractional source slices and uses resolved slice sizes for gradient width:auto instead of the standard border-width fallback; see design.md. Spaced-gradient color filtering approximates nonlinear ramps and hard stops.",

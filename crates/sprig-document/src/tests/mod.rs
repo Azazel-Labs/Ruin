@@ -54,6 +54,7 @@ mod scrolling;
 mod siblings;
 mod stylesheet_media;
 mod supports;
+mod symbols;
 mod text_fill;
 mod text_shadow_animation;
 mod text_stroke;

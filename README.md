@@ -150,7 +150,8 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   `<q>` supplies quotation marks; inherited `quotes` accepts explicit pairs, `none`, or language-aware `auto`
   from pinned CLDR data. See [quotation marks](docs/quotes.md).
   `counter-reset`, `counter-increment`, `counter-set`, `counter()` and `counters()` support scoped numbering,
-  including reversed starts and built-in decimal/alphabetic/Roman styles. See [counters](docs/counters.md).
+  including reversed starts and built-in decimal/alphabetic/Roman styles. The local development checkout also
+  supports all five string `symbols()` systems. See [counters](docs/counters.md).
 - **Native lists (local work under validation):** list-item display types, HTML numbering hints, scoped
   counters, `::marker`, inside/outside placement, `list-style` and its type/position/image longhands.
   URL images fall back to text until loaded; gradients use the CSS Lists draft's one-em default size.

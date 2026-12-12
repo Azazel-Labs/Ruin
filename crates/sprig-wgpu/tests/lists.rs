@@ -12,6 +12,10 @@ fn native_list_changes_match_cpu_and_fresh_gpu_frames() {
         r#"<style>
 body{margin:0;padding:24px;background:white;font-size:16px;line-height:24px}
 ol{padding-left:48px;margin:0}li::marker{font-size:24px;color:#386fa4}
+.symbols{list-style-type:symbols(numeric "a" "b")}
+.fixed{list-style-type:symbols(fixed "Z")}
+.symbolic{list-style-type:symbols("x")}
+.empty{list-style-type:symbols(cyclic "")}
 .inside{list-style-position:inside}.rtl{direction:rtl;padding-right:48px}
 .image{list-style-image:url(marker.png)}.gradient{list-style-image:linear-gradient(135deg,red,blue)}
 .animated li::marker{animation:mark 2s linear infinite}
@@ -63,6 +67,12 @@ ol{padding-left:48px;margin:0}li::marker{font-size:24px;color:#386fa4}
             "nested image inside",
             "nested hide",
             "nested block",
+            "symbols",
+            "symbols inside",
+            "symbols rtl",
+            "fixed inside",
+            "symbolic",
+            "empty inside",
             "",
         ]
         .into_iter()

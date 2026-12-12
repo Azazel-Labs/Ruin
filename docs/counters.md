@@ -53,7 +53,8 @@ This also applies through `contain:content`.
 
 Three rows display `3`, `2`, `1`. `reversed(step) 20` starts explicitly at 20, so the first decrement displays
 19. Ordinary `counter-increment:step` still defaults to positive one; reversal does not change that property's
-default. Implicit list-item increments are a separate feature not yet implemented.
+default. Native list items use separate implicit increments; see [native lists](lists.md) for the local
+implementation and its release gate.
 
 For an automatic start, Sprig counts applicable increments in the instance's scope, including pseudo-elements,
 and stops at the first set, following the [draft automatic-start algorithm](https://drafts.csswg.org/css-lists-3/#instantiating-counters).
@@ -68,10 +69,31 @@ Supported styles are `decimal`, `decimal-leading-zero`, `lower-alpha`/`lower-lat
 values; Roman styles use 1 through 3999. Values outside those ranges fall back to decimal. Representations
 omit list-marker prefixes and suffixes; put punctuation in the content string.
 
-Other predefined counter styles, `symbols()`, custom `@counter-style`, image symbols, counter-property
-animation and discrete content animation are not implemented and report diagnostics. List-item layout,
-`::marker`, list-style properties and automatic HTML `ol`/`ul`/`li` numbering remain separate work.
-A counter called `list-item` can be manipulated explicitly, but Sprig does not yet create or increment it for
-HTML lists. Generated text does not provide platform screen-reader support, which also remains open.
+The local development checkout also accepts anonymous string counter styles through
+[`symbols()`](https://www.w3.org/TR/css-counter-styles-3/#symbols-function):
+
+```css
+ol { list-style: symbols(cyclic "*" "**" "***") inside }
+h2::before { content: counter(section, symbols(numeric "0" "1")) ": " }
+```
+
+All five systems work: `cyclic` repeats the alphabet across all signed values, `fixed` uses one symbol per
+value starting at one, `symbolic` repeats each symbol on successive cycles, `alphabetic` uses bijective
+numbering, and `numeric` uses positional digits with a minus sign for negatives. Omitting the system selects
+`symbolic`. Numeric and alphabetic styles need at least two strings; the others need one. Empty strings,
+Unicode, CSS escapes, inheritance and custom-property substitution work. Systems fall back to decimal
+outside their supported range. Markers add one U+0020 space, including after fallback; `counter()` and
+`counters()` add no prefix or suffix. Representations above 256 Unicode code points fall back to decimal,
+including the negative sign in that bound. Empty symbols do not allocate repeated empty copies. The standard
+permits this bound (its minimum is 60); browsers can choose a different limit.
+
+The [Chrome oracle](../crates/sprig-document/src/tests/data/symbols-browser.md) checks 200 generated strings.
+Live changes match independently rebuilt serial/worker documents; C markup and CPU/GPU rendering use the
+same formatter. Native list integration still needs a reproducible Glyphux dependency before release.
+
+Other predefined counter styles, named `@counter-style`, image symbols, counter-property animation and
+discrete content animation are not implemented and report diagnostics. Native `list-item` counters,
+`::marker`, list-style properties and HTML numbering are implemented locally; see [lists](lists.md).
+Generated text does not provide platform screen-reader support, which also remains open.
 
 See [the example](../examples/counters.html) and [browser oracle notes](../crates/sprig-document/src/tests/data/counters-browser.md).

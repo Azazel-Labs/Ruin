@@ -1549,6 +1549,14 @@ principal line; the draft leaves that interaction undefined. See
 [the list implementation status](lists.md). The previously released limitations below still describe the
 published implementation until this work passes its gates.
 
+The local checkout also supports anonymous string `symbols()` counter styles in list-style-type, list-style,
+`counter()` and `counters()`. All five standard systems share one immutable alphabet and formatter, with
+correct decimal fallback and marker suffixes. Representations are bounded to 256 Unicode code points,
+including a negative sign, as allowed by Counter Styles Level 3; browsers may use a different limit.
+Chrome capture covers 200 generated strings including signed limits, Unicode, escapes and empty symbols.
+Named `@counter-style`, image symbols and additional predefined systems remain missing. This is local work,
+subject to the same dependency gate above; see [counter styles](counters.md).
+
 ### Counters
 
 `counter-reset`, `counter-increment` and `counter-set` operate on elements and generated boxes, in that order.

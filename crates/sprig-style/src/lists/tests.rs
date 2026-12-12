@@ -36,7 +36,7 @@ fn list_display_types_and_marker_longhands_parse_strictly() {
         parse("list-style-position", &tokenize("inside")).unwrap(),
         [Decl::ListStylePosition(Position::Inside)]
     );
-    for value in ["symbols('X')", "custom", "decimal inside"] {
+    for value in ["symbols()", "custom", "decimal inside"] {
         assert!(parse("list-style-type", &tokenize(value)).is_err());
     }
 }

@@ -1,5 +1,7 @@
-//! CSS counter operations and built-in counter string representations.
+//! CSS counter operations and counter string representations.
 use std::sync::Arc;
+mod symbols;
+pub use symbols::{Symbols, SymbolsSystem};
 
 /// A reset's starting value. Only a reversed counter can have an automatic start.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,7 +54,7 @@ pub struct Reference {
     pub separator: Option<Arc<str>>,
     pub style: Style,
 }
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Style {
     #[default]
     Decimal,
@@ -66,6 +68,7 @@ pub enum Style {
     Circle,
     Square,
     None,
+    Symbols(Arc<Symbols>),
 }
 impl Style {
     pub fn parse(name: &str) -> Option<Self> {
@@ -85,8 +88,9 @@ impl Style {
         })
     }
     /// A counter representation without list-marker prefixes or suffixes. Out-of-range systems fall back to decimal.
-    pub fn format(self, value: i32) -> String {
+    pub fn format(&self, value: i32) -> String {
         match self {
+            Self::Symbols(symbols) => symbols.format(value),
             Self::None => String::new(),
             Self::Disc => "•".into(),
             Self::Circle => "◦".into(),
@@ -133,12 +137,20 @@ impl Style {
                         n -= number;
                     }
                 }
-                if self == Self::LowerRoman {
+                if self == &Self::LowerRoman {
                     out.make_ascii_lowercase();
                 }
                 out
             }
             _ => value.to_string(),
+        }
+    }
+    /// Marker punctuation belongs to the requested style, even when its representation falls back.
+    pub fn suffix(&self) -> &'static str {
+        match self {
+            Self::None => "",
+            Self::Disc | Self::Circle | Self::Square | Self::Symbols(_) => " ",
+            _ => ". ",
         }
     }
 }

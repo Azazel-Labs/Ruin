@@ -49,6 +49,7 @@ fn counter_function_syntax_is_strict() {
         "counter(a, upper-roman)",
         r"counters(\41, '\2e ', lower-alpha)",
         "counter(a,none)",
+        "counter(a,symbols('x'))",
     ] {
         assert!(parse("content", &tokenize(css)).is_ok(), "{css}");
     }
@@ -61,10 +62,112 @@ fn counter_function_syntax_is_strict() {
         "counters(a,'.',)",
         "counter(a,b,c)",
         "counter(a,custom)",
-        "counter(a,symbols('x'))",
+        "counter(a,symbols())",
     ] {
         assert!(parse("content", &tokenize(css)).is_err(), "{css}");
     }
+}
+
+#[test]
+fn anonymous_styles_share_strict_syntax_across_all_consumers() {
+    use crate::lists::Type;
+    for css in [
+        "symbols('x')",
+        "symbols(cyclic 'a' 'b')",
+        "symbols(numeric '0' '1')",
+        "symbols(alphabetic 'aa' 'bb')",
+        "symbols(symbolic '')",
+        "symbols(fixed 'a')",
+        r"s\79 mbols(CYCLIC '\2605' '')",
+    ] {
+        let decl = parse("list-style-type", &tokenize(css)).unwrap();
+        let Decl::ListStyleType(Type::Counter(style)) = &decl[0] else {
+            panic!("{css}")
+        };
+        assert_eq!(style.suffix(), " ");
+        let short = parse("list-style", &tokenize(&format!("inside {css} none"))).unwrap();
+        assert_eq!(short[0], decl[0]);
+        for content in [format!("counter(n,{css})"), format!("counters(n,'.',{css})")] {
+            let c = parse("content", &tokenize(&content)).unwrap();
+            let Decl::Content(crate::computed::Content::Parts(parts)) = &c[0] else {
+                panic!()
+            };
+            let crate::computed::ContentPart::Counter(reference) = &parts[0] else {
+                panic!()
+            };
+            assert_eq!(&reference.style, style);
+        }
+    }
+    for css in [
+        "symbols()",
+        "symbols(numeric 'a')",
+        "symbols(alphabetic '')",
+        "symbols(fixed 2 'a')",
+        "symbols('a', 'b')",
+        "symbols(foo 'a')",
+        "symbols(foo)",
+        "symbols(cyclic)",
+        "symbols(cyclic a)",
+        "symbols('a' cyclic)",
+        "symbols(none)",
+        "symbols(url(a.png))",
+        "symbols('a' linear-gradient(red,blue))",
+    ] {
+        for (property, value) in [
+            ("list-style-type", css.to_owned()),
+            ("list-style", css.to_owned()),
+            ("content", format!("counter(n,{css})")),
+            ("content", format!("counters(n,'.',{css})")),
+        ] {
+            assert!(parse(property, &tokenize(&value)).is_err(), "{property}: {value}");
+        }
+    }
+}
+
+#[test]
+fn anonymous_systems_cover_negative_zero_cycles_and_extreme_values() {
+    use SymbolsSystem::*;
+    for (system, values, expected) in [
+        (
+            Cyclic,
+            vec![i32::MIN, -2, -1, 0, 1, 2, 3, i32::MAX],
+            vec!["b", "b", "a", "b", "a", "b", "a", "a"],
+        ),
+        (Fixed, vec![-1, 0, 1, 2, 3], vec!["-1", "0", "a", "b", "3"]),
+        (
+            Symbolic,
+            vec![-1, 0, 1, 2, 3, 4, 5],
+            vec!["-1", "0", "a", "b", "aa", "bb", "aaa"],
+        ),
+        (
+            Alphabetic,
+            vec![-1, 0, 1, 2, 3, 4, 5, 6, 7],
+            vec!["-1", "0", "a", "b", "aa", "ab", "ba", "bb", "aaa"],
+        ),
+        (
+            Numeric,
+            vec![-3, -1, 0, 1, 2, 3, 4],
+            vec!["-bb", "-b", "a", "b", "ba", "bb", "baa"],
+        ),
+    ] {
+        let style = Symbols::new(system, Arc::from([Arc::from("a"), Arc::from("b")])).unwrap();
+        for (value, expected) in values.into_iter().zip(expected) {
+            assert_eq!(style.format(value), expected, "{system:?} {value}");
+        }
+    }
+    let binary = Symbols::new(Numeric, Arc::from([Arc::from("0"), Arc::from("1")])).unwrap();
+    assert_eq!(binary.format(i32::MIN), format!("-1{}", "0".repeat(31)));
+    assert_eq!(binary.format(i32::MAX), "1".repeat(31));
+    let empty = Symbols::new(Symbolic, Arc::from([Arc::from("")])).unwrap();
+    assert_eq!(empty.format(i32::MAX), "");
+    let stars = Symbols::new(Symbolic, Arc::from([Arc::from("★")])).unwrap();
+    assert_eq!(stars.format(256), "★".repeat(256));
+    assert_eq!(stars.format(257), "257");
+    assert_eq!(stars.format(i32::MAX), i32::MAX.to_string());
+    let long = Symbols::new(Cyclic, Arc::from([Arc::from("★".repeat(257))])).unwrap();
+    assert_eq!(long.format(1), "1");
+    assert!(Symbols::new(Cyclic, Arc::from([])).is_none());
+    assert!(Symbols::new(Numeric, Arc::from([Arc::from("x")])).is_none());
 }
 #[test]
 fn representations_cover_boundaries_and_decimal_fallback() {

@@ -6,8 +6,9 @@ the integration gates listed below remain, and its Glyphux dependency is local a
 
 List numbering uses the same scoped counter program as counter()/counters(). HTML ol start/reversed,
 li value and ol/ul/li type map to presentational hints below author rules. Numeric, alphabetic, Roman,
-bullet and literal-string markers share the counter representations. Explicit list-item increments
-override the implicit increment; counter-increment:none and hiding only the marker do not stop numbering.
+bullet, literal-string and anonymous symbols() markers share the counter representations. All five string
+systems use the same formatter as counter()/counters(); see [counter styles](counters.md). Explicit list-item
+increments override the implicit increment; counter-increment:none and hiding only the marker do not stop numbering.
 
 Inside markers precede ::before in the inline contents. Outside markers have independently shaped leaves,
 anchored outside the principal padding box and aligned to the first content baseline. Their suffix spaces

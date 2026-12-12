@@ -25,16 +25,9 @@ impl Type {
                 ContentPart::Counter(Reference {
                     name: "list-item".into(),
                     separator: None,
-                    style: *style,
+                    style: style.clone(),
                 }),
-                ContentPart::Text(
-                    if matches!(style, Style::Disc | Style::Circle | Style::Square) {
-                        " "
-                    } else {
-                        ". "
-                    }
-                    .into(),
-                ),
+                ContentPart::Text(style.suffix().into()),
             ])),
         }
     }

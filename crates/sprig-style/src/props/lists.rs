@@ -4,10 +4,7 @@ pub(super) fn kind(i: &mut Input<'_, '_>) -> Result<crate::lists::Type, Option<D
         i.pos += 1;
         return Ok(crate::lists::Type::String(unescape(s).into()));
     }
-    let name = i.ident().ok_or(None)?;
-    crate::counters::Style::parse(&lowercase(name)).map(crate::lists::Type::Counter).ok_or(Some(DeclError::UnsupportedValue {
-        reason: "this list counter style is not implemented; use a built-in numeric, alphabetic, Roman or bullet style, or a string",
-    }))
+    counters::style(i).map(crate::lists::Type::Counter)
 }
 pub(super) fn display(i: &mut Input<'_, '_>) -> Result<Display, Option<DeclError>> {
     let first = i.ident().ok_or(None)?;

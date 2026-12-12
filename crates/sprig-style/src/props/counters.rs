@@ -1,6 +1,39 @@
 //! Counter syntax preserves case-sensitive names and exact integer tokens.
 use super::*;
-use crate::counters::{Change, Reference, Reset, Start, Style};
+use crate::counters::{Change, Reference, Reset, Start, Style, Symbols, SymbolsSystem};
+
+/// The same <counter-style> grammar is used by markers, counter() and counters().
+pub(super) fn style(i: &mut Input<'_, '_>) -> Result<Style, Option<DeclError>> {
+    if matches!(i.peek(), Some(Tok::Function(f)) if crate::token::name_eq(f, "symbols")) {
+        i.pos += 1;
+        let mut inner = i.args().ok_or(None)?;
+        let system = if matches!(inner.peek(), Some(Tok::Ident(_))) {
+            SymbolsSystem::parse(&lowercase(inner.ident().ok_or(None)?)).ok_or(None)?
+        } else {
+            SymbolsSystem::default()
+        };
+        let mut symbols = Vec::new();
+        while !inner.at_end() {
+            if let Some(Tok::Str(s)) = inner.peek() {
+                inner.pos += 1;
+                symbols.push(Arc::from(unescape(s)));
+            } else if take_image(&mut inner)?.is_some_and(|image| image.is_some()) {
+                return Err(Some(DeclError::UnsupportedValue {
+                    reason: "image symbols in counter styles are not implemented; use string symbols",
+                }));
+            } else {
+                return Err(None);
+            }
+        }
+        return Symbols::new(system, symbols.into())
+            .map(|s| Style::Symbols(Arc::new(s)))
+            .ok_or(None);
+    }
+    let raw = i.ident().ok_or(None)?;
+    Style::parse(&lowercase(raw)).ok_or(Some(DeclError::UnsupportedValue {
+        reason: "this counter style is not implemented; use a supported built-in style or symbols() with strings",
+    }))
+}
 fn name(i: &mut Input<'_, '_>) -> Option<Arc<str>> {
     let name = crate::token::name_value(i.ident()?);
     if matches!(
@@ -80,14 +113,7 @@ pub(super) fn reference(i: &mut Input<'_, '_>, all: bool) -> Result<Reference, O
     } else {
         None
     };
-    let style = if i.eat(Tok::Comma) {
-        let raw = i.ident().ok_or(Some(DeclError::UnsupportedValue {
-            reason: "counter styles support built-in names; symbols() and custom styles are not implemented",
-        }))?;
-        Style::parse(&lowercase(raw)).ok_or(Some(DeclError::UnsupportedValue {reason:"this counter style is not implemented; use decimal, decimal-leading-zero, lower/upper-alpha (or latin), lower-greek, lower/upper-roman, disc, circle, square or none"}))?
-    } else {
-        Style::Decimal
-    };
+    let style = if i.eat(Tok::Comma) { style(i)? } else { Style::Decimal };
     if !i.at_end() {
         return Err(None);
     }

@@ -306,7 +306,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     inh(
         "list-style-type",
         "lists",
-        "none | decimal | decimal-leading-zero | lower-alpha | upper-alpha | lower-latin | upper-latin | lower-greek | lower-roman | upper-roman | disc | circle | square | <string>",
+        "none | decimal | decimal-leading-zero | lower-alpha | upper-alpha | lower-latin | upper-latin | lower-greek | lower-roman | upper-roman | disc | circle | square | <string> | symbols([cyclic | numeric | alphabetic | symbolic | fixed]? <string>+)",
     ),
     inh("list-style-position", "lists", "inside | outside"),
     inh("list-style-image", "lists", "none | <url> | <gradient>"),
