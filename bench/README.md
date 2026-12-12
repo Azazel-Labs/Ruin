@@ -60,8 +60,9 @@ The separate completed-frame suite runs actual renderers:
 
 - `sprig-cpu`: Sprig's retained native software renderer; no wgpu instance or graphics device is created when
   this is the only selected backend. Ordinary UI must remain usable without a GPU or working GPU API.
-  The standalone window host still requires a wgpu adapter; native CPU presentation is separate unfinished
-  work. This benchmark validates offscreen pixel generation, not that missing window-host fallback.
+  The optional `window-software` host presents CPU pixels through softbuffer without a wgpu device. With both
+  window backends, `Options::renderer = Renderer::Auto` tries GPU initialization and falls back to software.
+  This benchmark measures offscreen pixel generation; it excludes that host's conversion and presentation.
 - `sprig-gpu`: Sprig's actual wgpu renderer on the selected hardware device, enabled by `--rendered`.
 - `egui-wgpu`: the official renderer, on the same hardware device for `--rendered`, or a required CPU adapter
   for `--software` (WARP/lavapipe). A software-adapter result is not a measurement of a native egui CPU painter.
@@ -117,3 +118,49 @@ the current hosted-runner job does not supply that hardware. Use `--frames` to s
 120, after 30 warmup frames). Local `--smoke` runs only four warmup and four checked frames with no timing
 output. Do not mix the old preparation-only numbers, native CPU results, software GPU-driver results and
 hardware completed-frame results into one speed ratio.
+
+## Exporting unpublished sources for a cloud run
+
+When testing coordinated Sprig/Glyphux changes before publication, the committed registry dependency may not
+describe the local build. `export_cloud.py` exports both **committed HEADs**, substitutes a relative Glyphux
+path and includes the two matching local Sprig lockfiles. It does not build, benchmark, upload or modify either
+checkout. Python 3.11+ and Git are required. Commit source changes first; untracked files, build outputs and
+Git metadata are excluded. Tracked edits other than the three checked dependency overrides are rejected.
+The exporter also rejects unrelated manifest/lockfile changes and never overwrites an existing bundle.
+
+```sh
+python bench/export_cloud.py create --glyphux /path/to/Glyphux --out /path/to/sprig-cloud.tar.gz
+```
+
+The local `glyphux-gpu` dependency must point to that Glyphux checkout. Its only changes must be the path and
+version; the root and benchmark lockfiles may change only the `glyphux`/`glyphux-gpu` version and registry
+identity. This keeps dependency drift out of comparisons. If a coordinated change needs other dependencies,
+review and commit those changes first instead of relaxing these checks.
+
+The command prints an archive SHA-256 and both source commits. `sources.json` inside the bundle records those
+commits, the three substituted files and every exported file's checksum. Keep the printed archive hash with
+the cloud job record, verify it after transfer, and extract into a new empty directory. The archive contains
+source code and pinned manifests, not vendored third-party dependencies; the runner still needs registry/GitHub
+access, the repository's Rust toolchain and the platform packages listed in the Bench workflow.
+
+On the **cloud runner**, verify the extracted source, resolve without changing the lockfiles, then use the
+existing completed-frame commands. `CI` must be supplied by the cloud execution environment; do not set it on
+a developer machine to bypass the timing guard.
+
+```sh
+python sprig/bench/export_cloud.py verify .
+mkdir results
+cp sources.json results/sources.json
+rustc -Vv > results/toolchain.txt
+cargo metadata --manifest-path sprig/bench/Cargo.toml --locked --format-version 1 > results/dependencies.json
+cd sprig/bench
+cargo run --release --locked -- --software --smoke --out ../../results/check-1x
+cargo run --release --locked -- --software --out ../../results/software-1x
+cargo run --release --locked -- --software --scale 2 --out ../../results/software-2x
+```
+
+For hardware results use `--rendered` on a GPU-equipped cloud runner; it rejects CPU adapters. Follow the
+[RmlUi runner instructions](rmlui/README.md) on the same runner for the separately labeled GL3 comparison.
+Archive the entire results directory, including source/toolchain/dependency records, adapter metadata,
+captures and tables. These steps prepare a reproducible measurement; an exported bundle is not a benchmark
+result. The exporter itself is tested with `python -B -m unittest discover -s bench -p test_export_cloud.py`.

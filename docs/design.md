@@ -1464,6 +1464,11 @@ images, charts and startup scenarios. This harness does not yet establish a soft
 equivalence to WPF/wxWidgets. A native CPU-only run must not initialize a GPU device; GPU-driver emulation is a
 separate comparison, not a prerequisite for Sprig's fallback. Presentation cost also needs host-level testing.
 
+Cloud runs of coordinated, unpublished text changes can use the [source exporter](../bench/README.md#exporting-unpublished-sources-for-a-cloud-run).
+It records Sprig/Glyphux commits, checks the local dependency overrides, replaces the machine-specific path
+and hashes every exported source file. Keep that provenance with the runner/toolchain/adapter metadata and
+results; neither a source bundle nor a local correctness check establishes a performance result.
+
 Run timing and profiling on CI runners, never a developer machine. Local functional tests, image parity and
 allocation-only `--smoke` checks are allowed. General superiority to another UI library is not established by the
 architecture or a particular sample's draw/upload counters. GPU duration reporting and a statistically grounded
