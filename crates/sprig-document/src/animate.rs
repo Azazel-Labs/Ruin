@@ -49,14 +49,24 @@ fn event_target(tree: &Tree, node: NodeId) -> (NodeId, PseudoElement) {
         .and_then(|n| n.parent())
         .and_then(|parent| {
             tree.generated(parent).iter().position(|n| *n == Some(node)).map(|i| {
-                (
-                    parent,
-                    if i == 0 {
-                        PseudoElement::Before
+                if i == 2 && tree.is_generated(parent) {
+                    let owner = tree.node(parent).parent().expect("generated parent");
+                    let pseudo = if tree.generated(owner)[0] == Some(parent) {
+                        PseudoElement::BeforeMarker
                     } else {
-                        PseudoElement::After
-                    },
-                )
+                        PseudoElement::AfterMarker
+                    };
+                    (owner, pseudo)
+                } else {
+                    (
+                        parent,
+                        match i {
+                            0 => PseudoElement::Before,
+                            1 => PseudoElement::After,
+                            _ => PseudoElement::Marker,
+                        },
+                    )
+                }
             })
         })
         .unwrap_or((node, PseudoElement::None))
@@ -380,7 +390,7 @@ impl Animating {
                 if !timing.fill.forwards() && timeline.phase(time).0 == Phase::Ended {
                     continue;
                 }
-                for p in animation::properties(keyframes) {
+                for p in animation::properties(keyframes).filter(|p| p.applies_to(style)) {
                     let ctx = style.length_ctx(cx.styles.root, cx.viewport);
                     let value = own
                         .resolved(p, size, &ctx)

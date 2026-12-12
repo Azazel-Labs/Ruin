@@ -149,6 +149,9 @@ pub enum Decl {
     /// `normal` is 0.
     LetterSpacing(Length),
     Content(Content),
+    ListStyleType(crate::lists::Type),
+    ListStylePosition(crate::lists::Position),
+    ListStyleImage(Option<BgImage>),
     Quotes(crate::quotes::Quotes),
     CounterSet(Arc<[crate::counters::Change]>),
     CounterIncrement(Arc<[crate::counters::Change]>),

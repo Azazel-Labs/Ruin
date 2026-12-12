@@ -24,7 +24,7 @@ impl<M: Measure> View<'_, M> {
     /// fit, unless it has a width); the text is laid out with each box in its line as a glyph that wide, reaching
     /// as far above and below the baseline as its margin box does around its own baseline; and when laid out,
     /// each box goes where the text put it.
-    pub(crate) fn inline_layout(&mut self, n: NodeId, inputs: LayoutInput) -> LayoutOutput {
+    pub(crate) fn inline_layout(&mut self, n: NodeId, inputs: LayoutInput, bands: &[sprig_text::Band]) -> LayoutOutput {
         let kind = self.boxes.nodes[index(n)].kind;
         let style = self.boxes.style_at(n).clone();
         let width_only = inputs.run_mode == RunMode::ComputeSize && inputs.axis == RequestedAxis::Horizontal;
@@ -40,7 +40,7 @@ impl<M: Measure> View<'_, M> {
                 let room = known.width.map_or(avail.width, AvailableSpace::Definite);
                 self.size_objects(n, room, &mut objects);
                 sized = true;
-                self.measure.text(kind, &objects.boxes, known, avail, width_only)
+                self.measure.text(kind, &objects.boxes, known, avail, width_only, bands)
             },
         );
         if inputs.run_mode == RunMode::PerformLayout {
@@ -52,7 +52,7 @@ impl<M: Measure> View<'_, M> {
                 self.size_objects(n, AvailableSpace::Definite(width), &mut objects);
             }
             let Objects { boxes, laid, places } = &mut objects;
-            self.measure.places(kind, boxes, width, places);
+            self.measure.places(kind, boxes, width, bands, places);
             let (left, top) = (padding.left + border.left, padding.top + border.top);
             for (i, (b, &(size, margin))) in boxes.iter().zip(laid.iter()).enumerate() {
                 let (Some(&k), Some(at)) = (self.boxes.kids_of(n).get(i), places.get(i)) else {
@@ -84,7 +84,7 @@ impl<M: Measure> View<'_, M> {
             let padding = style.padding.resolve_or_zero(inputs.parent_size, |_, _| 0.0);
             let border = style.border.resolve_or_zero(inputs.parent_size, |_, _| 0.0);
             let width = output.size.width - padding.left - padding.right - border.left - border.right;
-            if let Some((first, last)) = self.measure.baselines(kind, width.max(0.0)) {
+            if let Some((first, last)) = self.measure.baselines(kind, width.max(0.0), Some(bands)) {
                 let top = padding.top + border.top;
                 output.baselines = Baselines {
                     first: Some(top + first),
@@ -184,7 +184,7 @@ impl<M: Measure> View<'_, M> {
                 let inner = size.width - padding.left - padding.right - border.left - border.right;
                 let kind = self.boxes.nodes[index(k)].kind;
                 self.measure
-                    .baselines(kind, inner.max(0.0))
+                    .baselines(kind, inner.max(0.0), None)
                     .map(|(first, l)| padding.top + border.top + if last { l } else { first })
             } else if last {
                 self.text_baseline(k, true, false, DEPTH)
@@ -223,7 +223,7 @@ impl<M: Measure> View<'_, M> {
             let found = if matches!(kind, Kind::Text(_) | Kind::TextBox(..)) {
                 let inner = l.size.width - l.padding.left - l.padding.right - l.border.left - l.border.right;
                 self.measure
-                    .baselines(kind, inner.max(0.0))
+                    .baselines(kind, inner.max(0.0), None)
                     .map(|(first, end)| l.padding.top + l.border.top + if last { end } else { first })
             } else if depth > 0 {
                 self.text_baseline(kid, last, false, depth - 1)

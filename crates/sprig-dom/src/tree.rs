@@ -306,12 +306,14 @@ pub struct Tree {
     elements: usize,
     /// Elements' generated boxes, `::before` then `::after`: nodes whose parent is the element without being
     /// among its children, so the document's own structure never has them (see [`Tree::rendered`]).
-    generated: FastMap<NodeId, [Option<NodeId>; 2]>,
+    generated: FastMap<NodeId, [Option<NodeId>; 3]>,
 }
 
 /// An element's children with its generated boxes around them: [`Tree::rendered`].
-pub type Rendered<'a> =
-    std::iter::Chain<std::iter::Chain<std::option::IntoIter<NodeId>, Children<'a>>, std::option::IntoIter<NodeId>>;
+pub type Rendered<'a> = std::iter::Chain<
+    std::iter::Chain<std::iter::Flatten<std::array::IntoIter<Option<NodeId>, 2>>, Children<'a>>,
+    std::option::IntoIter<NodeId>,
+>;
 
 impl Default for Tree {
     fn default() -> Self {
@@ -499,7 +501,7 @@ impl Tree {
             && let Some(slot) = slots.iter_mut().find(|s| **s == Some(id))
         {
             *slot = None;
-            if *slots == [None, None] {
+            if *slots == [None, None, None] {
                 self.generated.remove(&parent);
             }
             self.node_mut(id).parent = None;
@@ -579,16 +581,16 @@ impl Tree {
         copy
     }
 
-    /// Element `owner`'s generated boxes: its `::before` and its `::after`.
+    /// Element `owner`'s generated boxes: its `::before`, `::after` and `::marker` (in slot order).
     #[inline]
-    pub fn generated(&self, owner: NodeId) -> [Option<NodeId>; 2] {
+    pub fn generated(&self, owner: NodeId) -> [Option<NodeId>; 3] {
         if self.generated.is_empty() {
-            return [None, None];
+            return [None, None, None];
         }
         self.generated.get(&owner).copied().unwrap_or_default()
     }
 
-    /// Makes detached node `node` element `owner`'s `::before` (`which` 0) or `::after` (1): its parent is the
+    /// Makes detached node `node` element `owner`'s `::before` (`which` 0) or `::after` (1), or `::marker` (2): its parent is the
     /// element, but it's in none of its lists of children. The slot must be empty.
     pub fn set_generated(&mut self, owner: NodeId, which: usize, node: NodeId) {
         self.detach(node);
@@ -626,7 +628,8 @@ impl Tree {
         }
         std::iter::once(id)
             .chain(self.ancestors(id))
-            .find(|&n| self.is_generated(n))
+            .filter(|&n| self.is_generated(n))
+            .last()
             .and_then(|g| self.node(g).parent)
             .unwrap_or(id)
     }
@@ -634,8 +637,12 @@ impl Tree {
     /// What's rendered in element `id`, in order: its `::before`, its children and its `::after`.
     #[inline]
     pub fn rendered(&self, id: NodeId) -> Rendered<'_> {
-        let [before, after] = self.generated(id);
-        before.into_iter().chain(self.children(id)).chain(after)
+        let [before, after, marker] = self.generated(id);
+        [marker, before]
+            .into_iter()
+            .flatten()
+            .chain(self.children(id))
+            .chain(after)
     }
 
     /// What's rendered after `id` in its parent (see [`Tree::rendered`]): its next sibling, with the parent's
@@ -647,8 +654,10 @@ impl Tree {
             return n.next_sibling;
         }
         let Some(p) = n.parent else { return n.next_sibling };
-        let [before, after] = self.generated(p);
-        if before == Some(id) {
+        let [before, after, marker] = self.generated(p);
+        if marker == Some(id) {
+            before.or(self.node(p).first_child).or(after)
+        } else if before == Some(id) {
             self.node(p).first_child.or(after)
         } else if after == Some(id) {
             None

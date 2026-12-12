@@ -5,6 +5,7 @@ use super::*;
 /// Reads the computed sprig-flow tree back out into page coordinates.
 pub(crate) struct Walk<'a> {
     pub(crate) boxes: &'a Boxes,
+    pub(crate) info: &'a [NodeInfo],
     pub(crate) leaves: &'a mut [Leaf],
     pub(crate) engine: &'a mut TextEngine,
     pub(crate) styles: &'a Styles,
@@ -171,6 +172,7 @@ impl Walk<'_> {
                         let keeps = root || style.is_some_and(|s| keeps_lifted(s, z.is_some()));
                         self.collect(child, (rect.x, rect.y), keeps)
                     };
+                    let items = self.marker(dom, rect.inset(border).inset(padding), rect.inset(border), items);
                     (self.depth, self.clipped) = back;
                     self.out.boxes[index].children = items;
                     let item = Item::Box(index);
@@ -273,6 +275,11 @@ impl Walk<'_> {
                         .all(|&k| self.reread(k, (rect.x, rect.y), check, moved, texts))
             }
             Kind::Element(dom) | Kind::TextBox(dom, _) => {
+                if self.info[dom.index()].marker.is_some()
+                    || self.info[dom.index()].marker_position == Some(sprig_style::lists::Position::Outside)
+                {
+                    return false;
+                }
                 let Some(index) = self.out.box_index(dom) else {
                     return false;
                 };
@@ -381,7 +388,7 @@ impl Walk<'_> {
         let (w, h) = if leaf.wrap && c.w < max {
             let min = match leaf.min_content {
                 Some(m) => m,
-                None => min_content_width(self.engine, &leaf.content, leaf.line_height, leaf.words, leaf.base_rtl),
+                None => min_content_width(self.engine, &leaf.content, leaf.metrics, leaf.words, leaf.base_rtl),
             };
             let w = c.w.max(min).min(max);
             (w, self.engine.measure(text, runs, &leaf.params(Some(w), start)).1)
@@ -497,5 +504,5 @@ pub fn same_nodes(a: &InlineText, b: &InlineText) -> bool {
 /// `inline-flex`, `inline-grid`), not floated and not absolutely positioned (floating or positioning makes a box
 /// block-level whatever its display).
 pub(crate) fn joins_runs(s: &ComputedStyle) -> bool {
-    (s.display == Display::Inline || s.display.is_inline_box()) && s.float == Float::None && !s.position.out_of_flow()
+    (s.display.is_inline() || s.display.is_inline_box()) && s.float == Float::None && !s.position.out_of_flow()
 }

@@ -4,6 +4,7 @@ mod apply;
 mod counters;
 mod decl;
 mod identity;
+mod lists;
 mod parse;
 mod table;
 mod values;
@@ -14,8 +15,8 @@ pub use apply::*;
 pub use decl::*;
 pub use parse::*;
 pub use table::*;
-pub(crate) use values::take_url;
 use values::*;
+pub(crate) use values::{take_image, take_url};
 
 use std::sync::Arc;
 

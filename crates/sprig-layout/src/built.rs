@@ -207,6 +207,7 @@ impl Built {
             like: [None; LIKE],
             anonymous: None,
         };
+        let existing_boxes = b.built.boxes.len();
         let mut ok = true;
         'parents: for &(_, p) in &parents {
             // What isn't laid out has no children to make: an element not rendered, or a replaced element's (an
@@ -221,6 +222,11 @@ impl Built {
                 ok = false;
                 break;
             };
+            // An earlier ancestor splice may have built this whole subtree, including generated
+            // markers. Its queued descendant splice is already satisfied, even for a text box.
+            if u64::from(flow) as usize >= existing_boxes {
+                continue;
+            }
             if !matches!(b.built.boxes.kind(flow), Kind::Element(e) if e == p) {
                 ok = false;
                 break;
@@ -300,7 +306,13 @@ impl Built {
                 };
                 let ctx = style.length_ctx(styles.root, (viewport.width, viewport.height));
                 rel.calcs.clear();
-                let ts = replaced.style(tree, n, styles, style, &ctx, &mut rel);
+                let mut ts = replaced.style(tree, n, styles, style, &ctx, &mut rel);
+                if self.info[n.index()].marker.is_some()
+                    && matches!(self.boxes.kind(t), Kind::Element(_))
+                    && self.boxes.kids_of(t).is_empty()
+                {
+                    markers::empty_strut(style, engine, &mut ts);
+                }
                 self.boxes.set_calcs(n.index(), &ctx, &rel.calcs);
                 self.boxes.set_style(t, ts);
             }
@@ -319,7 +331,8 @@ impl Built {
                 NodeKind::Element(_) => {
                     let Some(style) = styles.get(n) else { return false };
                     let flex_text = !self.plain_flex && flex_place(style).is_some();
-                    if info.display != Some(style.display)
+                    if info.marker_position != style.marker
+                        || info.display != Some(style.display)
                         || info.white_space != Some(style.white_space)
                         || info.floated != (style.float != Float::None)
                         || info.flex_text != flex_text
@@ -335,7 +348,13 @@ impl Built {
                     if let Some(t) = info.flow {
                         let ctx = style.length_ctx(styles.root, (viewport.width, viewport.height));
                         let mut rel = Relative::default();
-                        let ts = Replaced::new(atoms).style(tree, n, styles, style, &ctx, &mut rel);
+                        let mut ts = Replaced::new(atoms).style(tree, n, styles, style, &ctx, &mut rel);
+                        if info.marker.is_some()
+                            && matches!(self.boxes.kind(t), Kind::Element(_))
+                            && self.boxes.kids_of(t).is_empty()
+                        {
+                            markers::empty_strut(style, engine, &mut ts);
+                        }
                         self.boxes.set_calcs(n.index(), &ctx, &rel.calcs);
                         self.boxes.set_style(t, ts);
                         viewport_lengths = rel.viewport;
@@ -403,6 +422,9 @@ impl Built {
     /// still fits its grid column (see [`grid_column`]): every box was laid out from those answers. Then the
     /// leaf takes its new answers, and the boxes holding it keep what they measured.
     pub(crate) fn neutral(&mut self, l: usize, engine: &mut TextEngine) -> bool {
+        if self.info[self.leaves[l].owner.index()].marker_position == Some(sprig_style::lists::Position::Outside) {
+            return false;
+        }
         let Built {
             boxes, leaves, replay, ..
         } = self;
@@ -522,6 +544,32 @@ impl Built {
             engine,
         };
         self.boxes.compute(self.doc, avail, measure);
+        for leaf in self.info.iter().filter_map(|info| info.marker) {
+            let node = self.leaves[leaf as usize].node;
+            if !self.boxes.kids_of(node).is_empty() {
+                self.boxes.compute_detached(
+                    node,
+                    AvailableSpace::MaxContent,
+                    Measurer {
+                        leaves: &mut self.leaves,
+                        engine,
+                    },
+                );
+                // Intrinsic measurement supplies the image sizes. Place them in the complete
+                // preserved marker width, so bidi alignment includes its separator space too.
+                let width = markers::full_width(&markers::shape(&mut self.leaves[leaf as usize], engine));
+                if self.boxes.layout(node).size.width != width {
+                    self.boxes.compute_detached(
+                        node,
+                        AvailableSpace::Definite(width),
+                        Measurer {
+                            leaves: &mut self.leaves,
+                            engine,
+                        },
+                    );
+                }
+            }
+        }
     }
 
     /// Computes the layout and reads it out.
@@ -555,6 +603,7 @@ impl Built {
         }
         let mut walk = Walk {
             boxes: &self.boxes,
+            info: &self.info,
             leaves: &mut self.leaves,
             engine: &mut *engine,
             styles,
@@ -634,12 +683,13 @@ impl boxes::Measure for Measurer<'_> {
         known: sprig_flow::Size<Option<f32>>,
         avail: sprig_flow::Size<AvailableSpace>,
         width_only: bool,
+        bands: &[sprig_text::Band],
     ) -> sprig_flow::Size<f32> {
         let Some((leaf, engine)) = self.of(kind) else {
             return sprig_flow::Size::ZERO;
         };
         leaf.set_boxes(boxes);
-        leaf.measure(engine, known, avail, width_only, &[])
+        leaf.measure(engine, known, avail, width_only, bands)
     }
 
     fn places(
@@ -647,17 +697,37 @@ impl boxes::Measure for Measurer<'_> {
         kind: Kind,
         boxes: &[sprig_text::InlineBox],
         width: f32,
+        bands: &[sprig_text::Band],
         out: &mut Vec<sprig_flow::Point<f32>>,
     ) {
         out.clear();
         if let Some((leaf, engine)) = self.of(kind) {
             leaf.set_boxes(boxes);
+            leaf.bands = (!bands.is_empty()).then(|| bands.into());
             leaf.places(engine, width, out);
         }
     }
 
-    fn baselines(&mut self, kind: Kind, width: f32) -> Option<(f32, f32)> {
+    fn clear_bands(&mut self, kind: Kind) {
+        if let Some((leaf, _)) = self.of(kind) {
+            leaf.bands = None;
+        }
+    }
+
+    fn baselines(&mut self, kind: Kind, width: f32, bands: Option<&[sprig_text::Band]>) -> Option<(f32, f32)> {
         let (leaf, engine) = self.of(kind)?;
+        if let Some(bands) = bands {
+            // Measurement queries must not replace the exclusion bands retained for painting.
+            let params = leaf.params(Some(width + 1e-3), leaf.align);
+            let p = if bands.is_empty() {
+                engine
+                    .layout_unaligned(&leaf.content.text, &leaf.content.runs, &params)
+                    .0
+            } else {
+                engine.layout_around(&leaf.content.text, &leaf.content.runs, &params, bands)
+            };
+            return Some((p.lines.first()?.baseline, p.lines.last()?.baseline));
+        }
         leaf.baselines(engine, width)
     }
 

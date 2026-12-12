@@ -1,8 +1,10 @@
 use super::*;
+mod line_metrics;
 
 fn run(e: &mut TextEngine, text: &str, size: f32) -> Vec<TextRun> {
     let f = e.choose(&[Arc::from("sans-serif")], 400, false).font;
     vec![TextRun {
+        line_height: None,
         range: 0..text.len(),
         font: f,
         size,
@@ -21,7 +23,7 @@ fn unwrapped() -> ParagraphParams {
         wrap: false,
         break_words: BreakWords::Overflowing,
         align: TextAlign::Left,
-        line_height: None,
+        metrics: (None).into(),
         base_rtl: None,
     }
 }
@@ -43,7 +45,7 @@ fn lays_out_and_wraps() {
         wrap: true,
         break_words: BreakWords::Overflowing,
         align: TextAlign::Left,
-        line_height: Some(20.0),
+        metrics: (Some(20.0)).into(),
         base_rtl: None,
     };
     let two = e.layout(text, &runs, &narrow);
@@ -76,7 +78,7 @@ fn explicit_line_heights_allow_negative_leading() {
                 let params = ParagraphParams {
                     width,
                     wrap: width.is_some(),
-                    line_height: Some(height),
+                    metrics: (Some(height)).into(),
                     base_rtl: None,
                     ..unwrapped()
                 };
@@ -154,7 +156,7 @@ fn min_content_is_the_narrowest_without_breaking_words() {
                 wrap: true,
                 break_words: BreakWords::Overflowing,
                 align: TextAlign::Left,
-                line_height: Some(18.0),
+                metrics: (Some(18.0)).into(),
                 base_rtl: None,
             };
             e.layout(text, &runs, &params)
@@ -195,7 +197,7 @@ fn cached_layouts_match_fresh_ones() {
                         wrap,
                         break_words: BreakWords::Overflowing,
                         align,
-                        line_height: Some(18.0),
+                        metrics: (Some(18.0)).into(),
                         base_rtl: None,
                     };
                     let runs = run(&mut cached, text, 14.0);
@@ -231,7 +233,7 @@ fn forgotten_wrapped_layouts_are_laid_out_into_again() {
         wrap: true,
         break_words: BreakWords::Overflowing,
         align: TextAlign::Left,
-        line_height: None,
+        metrics: (None).into(),
         base_rtl: None,
     };
     // Entries with no wrapped layout, forgotten first, are the first filled again.
@@ -338,6 +340,7 @@ fn finds_installed_families_only_when_asked() {
     // Text in it lays out with its glyphs.
     let text = "Installed";
     let runs = [TextRun {
+        line_height: None,
         range: 0..text.len(),
         font: upright.font,
         size: 16.0,

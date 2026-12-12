@@ -747,6 +747,7 @@ impl<'a> Builder<'a> {
                 continue;
             };
             let run = [sprig_text::TextRun {
+                line_height: None,
                 range: 0..ELLIPSIS.len(),
                 font: over.font,
                 size: over.size,
@@ -762,7 +763,7 @@ impl<'a> Builder<'a> {
                 wrap: false,
                 break_words: sprig_text::BreakWords::Overflowing,
                 align: TextAlign::Left,
-                line_height: None,
+                metrics: (None).into(),
                 base_rtl: Some(false),
             };
             let ellipsis = self.engine.layout_shared(ELLIPSIS, &run, &params);

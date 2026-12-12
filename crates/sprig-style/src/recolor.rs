@@ -122,6 +122,11 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         svg,
         custom: _,
         content,
+        list_style_type,
+        list_style_position,
+        list_style_image,
+        marker_image,
+        marker,
         quotes,
         counters,
         generated,
@@ -230,6 +235,11 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *scrollbar_color == b.scrollbar_color
         && *svg == b.svg
         && *content == b.content
+        && *list_style_type == b.list_style_type
+        && *list_style_position == b.list_style_position
+        && *list_style_image == b.list_style_image
+        && *marker_image == b.marker_image
+        && *marker == b.marker
         && *quotes == b.quotes
         && *counters == b.counters
         && *generated == b.generated

@@ -11,6 +11,7 @@ pub mod cascade;
 pub mod computed;
 pub mod counters;
 mod layers;
+pub mod lists;
 pub mod media;
 pub mod navigation;
 mod position;
@@ -48,7 +49,13 @@ html, button, input, select, textarea { user-select: none }
 p, pre, h1, h2, h3, h4, h5, h6, li, label { user-select: text }
 p, pre, ul, ol { margin: 1em 0 }
 pre { white-space: pre }
-ul, ol { padding-left: 40px }
+ul, ol { padding-left: 40px; counter-reset: list-item }
+li { display: list-item }
+ol { list-style-type: decimal }
+ul { list-style-type: disc }
+:is(ul,ol) ul { list-style-type: circle }
+:is(ul,ol) :is(ul,ol) ul { list-style-type: square }
+::marker, ::before::marker, ::after::marker { white-space: pre; text-transform: none }
 h1 { font-size: 2em; margin: 0.67em 0; font-weight: bold }
 h2 { font-size: 1.5em; margin: 0.83em 0; font-weight: bold }
 h3 { font-size: 1.17em; margin: 1em 0; font-weight: bold }

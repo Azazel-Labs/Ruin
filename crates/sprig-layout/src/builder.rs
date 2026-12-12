@@ -225,6 +225,17 @@ impl Builder<'_> {
             return None;
         }
         let first_leaf = self.built.leaves.len() as u32;
+        self.built.info[node.index()].marker = None;
+        if let Some(marker) = self.tree.generated(node)[2]
+            && self
+                .styles
+                .get(marker)
+                .is_some_and(|s| s.marker == Some(sprig_style::lists::Position::Outside))
+            && let Some(flow) = self.element(marker)
+            && let Kind::TextBox(_, leaf) = self.built.boxes.kind(flow)
+        {
+            self.built.info[node.index()].marker = Some(leaf);
+        }
         let inline_runs = matches!(
             style.display.inner(),
             Display::Block | Display::FlowRoot | Display::Inline
@@ -238,6 +249,9 @@ impl Builder<'_> {
                 break;
             }
             let child_style = self.styles.get(child);
+            if child_style.is_some_and(|s| s.marker == Some(sprig_style::lists::Position::Outside)) {
+                continue;
+            }
             let is_text = matches!(&self.tree.node(child).kind, NodeKind::Text(_));
             // A float is never part of a text run: floating makes a box block-level. A replaced element made
             // inline is, as an inline box.
@@ -288,6 +302,7 @@ impl Builder<'_> {
             if let Some(info) = self.built.info.get_mut(node.index()) {
                 info.flow = Some(n);
                 info.display = Some(style.display);
+                info.marker_position = style.marker;
                 info.white_space = Some(style.white_space);
                 info.floated = style.float != Float::None;
                 info.leaves = first_leaf..self.built.leaves.len() as u32;
@@ -297,14 +312,18 @@ impl Builder<'_> {
         }
         self.flush(node, run.take());
 
-        let sized = self.replaced.own_style(self.tree, node);
+        let strut = self.built.info[node.index()].marker.is_some() && self.kids.len() == base;
+        let sized = self.replaced.own_style(self.tree, node) || strut;
         let n = match self.liked(style).filter(|_| !sized) {
             Some(like) => self
                 .built
                 .boxes
                 .node_like(like, Kind::Element(node), &self.kids[base..]),
             None => {
-                let ts = self.replaced.style(self.tree, node, self.styles, style, &ctx, &mut rel);
+                let mut ts = self.replaced.style(self.tree, node, self.styles, style, &ctx, &mut rel);
+                if strut {
+                    markers::empty_strut(style, self.engine, &mut ts);
+                }
                 self.built.boxes.set_calcs(node.index(), &ctx, &rel.calcs);
                 if rel.viewport {
                     self.built.uses_viewport(node);
@@ -320,6 +339,7 @@ impl Builder<'_> {
         if let Some(info) = self.built.info.get_mut(node.index()) {
             info.flow = Some(n);
             info.display = Some(style.display);
+            info.marker_position = style.marker;
             info.white_space = Some(style.white_space);
             info.floated = style.float != Float::None;
             info.leaves = first_leaf..self.built.leaves.len() as u32;
@@ -404,7 +424,7 @@ impl Builder<'_> {
             wrap: c.wrap,
             words: c.words,
             align: c.align,
-            line_height: c.line_height,
+            metrics: c.metrics,
             base_rtl: c.base_rtl,
             min_content: None,
             unwrapped: None,
@@ -470,7 +490,8 @@ impl Builder<'_> {
             style.font_weight,
             style.font_style == FontStyle::Italic,
         );
-        let font_line_height = self.engine.metrics(choice.font).2;
+        let (ascent, descent, natural) = self.engine.metrics(choice.font);
+        let height = style.line_height_px(natural);
         Some(LeafContent {
             content,
             wrap: matches!(
@@ -488,7 +509,14 @@ impl Builder<'_> {
                 | (TextAlign::Start, TextDirection::Rtl) => sprig_text::TextAlign::Right,
                 (TextAlign::Center | TextAlign::LegacyCenter, _) => sprig_text::TextAlign::Center,
             },
-            line_height: style.line_height_px(font_line_height),
+            metrics: sprig_text::LineMetrics {
+                height: Some(height),
+                strut: Some(sprig_text::LineStrut::new(
+                    ascent * style.font_size,
+                    descent * style.font_size,
+                    height,
+                )),
+            },
             base_rtl: style.direction == TextDirection::Rtl,
         })
     }
@@ -537,8 +565,7 @@ impl Builder<'_> {
         {
             return None;
         }
-        let (wrap, words, align, line_height, base_rtl) =
-            (leaf.wrap, leaf.words, leaf.align, leaf.line_height, leaf.base_rtl);
+        let (wrap, words, align, metrics, base_rtl) = (leaf.wrap, leaf.words, leaf.align, leaf.metrics, leaf.base_rtl);
         let mut content = self.spare_content();
         let c = Arc::get_mut(&mut content).expect("not shared");
         c.text.clear();
@@ -560,7 +587,7 @@ impl Builder<'_> {
             wrap,
             words,
             align,
-            line_height,
+            metrics,
             base_rtl,
         })
     }
@@ -577,6 +604,7 @@ impl Builder<'_> {
         let Some(style) = self.styles.get(node) else { return };
         if let Some(info) = self.built.info.get_mut(node.index()) {
             info.display = Some(style.display);
+            info.marker_position = style.marker;
             info.white_space = Some(style.white_space);
             info.floated = style.float != Float::None;
         }
@@ -664,6 +692,7 @@ impl Builder<'_> {
                 _ => sprig_text::SpaceHandling::Hang,
             },
             letter_spacing: style.letter_spacing,
+            line_height: style.line_height_px(self.engine.metrics(choice.font).2),
             align: RunAlign::default(),
         };
         (run, style.font_size)
@@ -912,6 +941,7 @@ impl InlineBuilder {
             if start < end {
                 let s = &self.styles[style as usize];
                 let run = |range: Range<usize>, inline_box| TextRun {
+                    line_height: Some(s.line_height),
                     edges: if edges.is_empty() { [0.0; 2] } else { edged(&range) },
                     range,
                     font: s.font,

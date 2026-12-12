@@ -14,6 +14,7 @@ pub(crate) struct Cascader<'a> {
     pub(crate) viewport: (f32, f32),
     pub(crate) ma: MatchAtoms,
     pub(crate) style_attr: Atom,
+    list_hints: crate::lists::hints::Hints,
     /// Its lists: `svg_tags`, the svg elements, whose presentation attributes are declarations (see
     /// [`PRESENTATION`]); `presentation`, the presentation attributes in this document, with their property names;
     /// `matched`, the rules an element matches as (sheet, rule), in cascade order.
@@ -60,6 +61,7 @@ impl<'a> Cascader<'a> {
             viewport,
             ma: MatchAtoms::new(atoms),
             style_attr: atoms.intern("style"),
+            list_hints: crate::lists::hints::Hints::new(atoms),
             scratch,
         }
     }
@@ -268,7 +270,9 @@ impl<'a> Cascader<'a> {
     /// Whether an element has declarations of its own (see [`Matched::own`]).
     pub(crate) fn own_declarations(&self, element: &sprig_dom::Element) -> bool {
         let s = &self.scratch;
-        (!s.svg_tags.is_empty() && s.svg_tags.contains(&element.tag)) || element.attr(self.style_attr).is_some()
+        (!s.svg_tags.is_empty() && s.svg_tags.contains(&element.tag))
+            || element.attr(self.style_attr).is_some()
+            || self.list_hints.applies(element)
     }
 
     /// Matches an element's rules into `matched`, in cascade order, and keeps them for the next restyle. Returns
@@ -356,7 +360,7 @@ impl<'a> Cascader<'a> {
         // An element's own declarations from a `style` attribute alone are part of what a shared style is found
         // by; an svg element's presentation attributes aren't, so it never shares.
         let inline = match element {
-            Some(e) if !svg => Some(e.attr(self.style_attr).map_or("", |a| &*a.value)),
+            Some(e) if !svg && !self.list_hints.applies(e) => Some(e.attr(self.style_attr).map_or("", |a| &*a.value)),
             Some(_) => None,
             None => Some(""),
         };
@@ -489,6 +493,9 @@ impl<'a> Cascader<'a> {
         // SVG presentation attributes are author declarations with lower precedence than author rules.
         // Keep their origin through rollback; applying them directly would make `revert` unable to remove them.
         let mut presentation_decls = Vec::new();
+        if let Some(e) = element {
+            self.list_hints.append(e, &mut presentation_decls);
+        }
         if let Some(element) = element.filter(|_| svg) {
             for a in &element.attrs {
                 if let Some(&(_, name)) = presentation.iter().find(|(n, _)| *n == a.name)
@@ -543,28 +550,66 @@ impl<'a> Cascader<'a> {
         style.finish_overflow();
         // `::before` and `::after` inherit from the element, and are kept in its style when they have content
         // and are displayed.
-        if matched.iter().any(|&(_, r)| r >> KIND_SHIFT != 0) {
-            let mut generate = |kind: u32| {
-                if !matched.iter().any(|&(_, r)| r >> KIND_SHIFT == kind) {
+        if style.display.is_list_item() || matched.iter().any(|&(_, r)| r >> KIND_SHIFT != 0) {
+            let mut generate = |kind: u32, parent: &ComputedStyle, marker: bool| {
+                if !marker && !matched.iter().any(|&(_, r)| r >> KIND_SHIFT == kind) {
                     return None;
                 }
-                let mut pseudo = ComputedStyle::inherit(&style);
+                let mut pseudo = ComputedStyle::inherit(parent);
                 cascade_into(
                     &mut pseudo,
-                    &style,
+                    parent,
                     || decls_of(kind),
                     style_root,
                     self.viewport,
                     &mut work,
                 );
+                if marker {
+                    if !parent.display.is_list_item() {
+                        return None;
+                    }
+                    let image = matches!(pseudo.content, Content::Normal)
+                        .then(|| parent.list_style_image.clone())
+                        .flatten();
+                    let content = match &pseudo.content {
+                        Content::Normal => parent.list_style_type.content(),
+                        c => c.clone(),
+                    };
+                    // Marker boxes apply text properties, not arbitrary box layout/paint or counter operations.
+                    pseudo = crate::lists::marker_style(pseudo);
+                    pseudo.content = content;
+                    pseudo.marker_image = image;
+                    pseudo.marker = Some(if parent.display.is_inline() {
+                        crate::lists::Position::Inside
+                    } else {
+                        parent.list_style_position
+                    });
+                }
                 pseudo.finish_decorations();
                 pseudo.finish_overflow();
-                (matches!(pseudo.content, Content::Parts(_)) && pseudo.display != Display::None).then_some(pseudo)
+                ((matches!(pseudo.content, Content::Parts(_)) || pseudo.marker_image.is_some())
+                    && pseudo.display != Display::None)
+                    .then_some(pseudo)
             };
-            let before = generate(PseudoElement::Before as u32);
-            let after = generate(PseudoElement::After as u32);
-            if before.is_some() || after.is_some() {
-                style.generated = Some(Arc::new(Generated { before, after }));
+            let mut before = generate(PseudoElement::Before as u32, &style, false);
+            let mut after = generate(PseudoElement::After as u32, &style, false);
+            let marker = generate(PseudoElement::Marker as u32, &style, true);
+            for (pseudo, kind) in [
+                (&mut before, PseudoElement::BeforeMarker),
+                (&mut after, PseudoElement::AfterMarker),
+            ] {
+                if let Some(pseudo) = pseudo
+                    && let Some(marker) = generate(kind as u32, pseudo, true)
+                {
+                    pseudo.generated = Some(Arc::new(Generated {
+                        before: None,
+                        after: None,
+                        marker: Some(marker),
+                    }));
+                }
+            }
+            if before.is_some() || after.is_some() || marker.is_some() {
+                style.generated = Some(Arc::new(Generated { before, after, marker }));
             }
         }
         // Svg text doesn't draw decoration lines: one an svg element declares is reported.

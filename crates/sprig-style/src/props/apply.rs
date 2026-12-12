@@ -21,6 +21,7 @@ pub fn uses_viewport(d: &Decl) -> bool {
         | Decl::TextStrokeWidth(l)
         | Decl::LetterSpacing(l)
         | Decl::VerticalAlignLength(l) => l.uses_viewport(),
+        Decl::ListStyleImage(v) => lists::image_uses_viewport(v),
         Decl::TextShadow(v) => v.iter().any(|s| [s.x, s.y, s.blur].iter().any(|l| l.uses_viewport())),
         _ => false,
     }
@@ -220,6 +221,9 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         // a percentage is of the font size, as CSS Text 4 has it.
         Decl::LetterSpacing(l) => s.letter_spacing = l.resolve(s.font_size, &s.length_ctx(root, viewport)),
         Decl::Content(v) => s.content = v.clone(),
+        Decl::ListStyleType(v) => s.list_style_type = v.clone(),
+        Decl::ListStylePosition(v) => s.list_style_position = *v,
+        Decl::ListStyleImage(v) => s.list_style_image = lists::computed_image(v, &s.length_ctx(root, viewport)),
         Decl::Quotes(v) => s.quotes = v.clone(),
         Decl::CounterSet(v) => crate::counters::Operations::edit(&mut s.counters, |ops| ops.set = v.clone()),
         Decl::CounterIncrement(v) => {

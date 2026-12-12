@@ -181,33 +181,11 @@ fn repeat(i: &mut Input<'_, '_>) -> Option<[ImageRepeat; 2]> {
     Some([a, repeat_one(i).unwrap_or(a)])
 }
 
-/// `border-image-source`: `none`, or an image's `url()` or a gradient.
-fn source(i: &mut Input<'_, '_>) -> Parsed<Option<Option<BgImage>>> {
-    if i.eat_ident("none") {
-        return Ok(Some(None));
-    }
-    if let Some(url) = crate::props::take_url(i) {
-        let url = url?;
-        return match url.is_empty() {
-            true => Err(None),
-            false => Ok(Some(Some(BgImage::Url(url.into())))),
-        };
-    }
-    if let Some(Tok::Function(f)) = i.peek()
-        && crate::token::lowercase(f).ends_with("gradient")
-    {
-        i.next();
-        let g = crate::values::gradient(f, &mut i.args().ok_or(None)?).ok_or(None)?;
-        return Ok(Some(Some(BgImage::Gradient(g))));
-    }
-    Ok(None)
-}
-
 /// Parses a `border-image` property's value into its longhands' declarations, the shorthand's setting all five
 /// (those it leaves out to their initial values). `Ok(false)` when `name` isn't one of them.
 pub(crate) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> Parsed<bool> {
     match name {
-        "border-image-source" => out.push(Decl::BorderImageSource(source(i)?.ok_or(None)?)),
+        "border-image-source" => out.push(Decl::BorderImageSource(crate::props::take_image(i)?.ok_or(None)?)),
         "border-image-slice" => {
             let (cuts, fill) = slice(i).ok_or(None)?;
             out.push(Decl::BorderImageSlice(cuts, fill));
@@ -221,7 +199,7 @@ pub(crate) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> P
             let (mut width, mut outset) = (None, None);
             while !i.at_end() {
                 if src.is_none()
-                    && let Some(s) = source(i)?
+                    && let Some(s) = crate::props::take_image(i)?
                 {
                     src = Some(s);
                 } else if cut.is_none()

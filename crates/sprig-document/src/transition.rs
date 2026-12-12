@@ -76,7 +76,7 @@ pub(crate) fn transition(
             repaint,
         );
         let now = AnimatedValues::of(style);
-        for p in Animatable::ALL {
+        for p in Animatable::ALL.into_iter().filter(|p| p.applies_to(style)) {
             let running = media.track(node, p);
             // A keyframe animation of the property is drawn over any transition of it.
             if running.is_some_and(|k| media.tracks[k].animation.is_some()) {
@@ -187,7 +187,9 @@ pub(crate) fn transition(
                                 _ => false,
                             },
                         };
-                        target && s.transitions.as_ref().is_none_or(|tr| tr.covers(t.property))
+                        target
+                            && t.property.applies_to(s)
+                            && s.transitions.as_ref().is_none_or(|tr| tr.covers(t.property))
                     }));
         if !stays {
             repaint.push(t.node);

@@ -180,7 +180,7 @@ impl Builder<'_> {
             wrap: false,
             break_words: sprig_text::BreakWords::Overflowing,
             align: TextAlign::Left,
-            line_height: None,
+            metrics: (None).into(),
             base_rtl: None,
         };
         let styles = self.styles;
@@ -325,6 +325,7 @@ impl Builder<'_> {
                     match s.runs.last_mut() {
                         Some(r) if in_segment && r.style == index && r.range.end == a => r.range.end = b,
                         _ => s.runs.push(TextRun {
+                            line_height: None,
                             range: a..b,
                             font: choice.font,
                             size: style.font_size,

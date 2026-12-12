@@ -24,6 +24,10 @@ fn every_supported_property_parses_something() {
     let samples: &[(&str, &str)] = &[
         ("all", "initial"),
         ("quotes", "auto"),
+        ("list-style-type", "decimal"),
+        ("list-style-position", "outside"),
+        ("list-style-image", "url(marker.png)"),
+        ("list-style", "inside decimal url(marker.png)"),
         ("counter-reset", "a 1"),
         ("counter-increment", "a 2"),
         ("counter-set", "a 3"),

@@ -235,7 +235,7 @@ impl Document {
                 want(src, self.page, self.tree.node(n).span);
             }
         }
-        // Background images, in the sheets (whether a rule matches yet or not) and in inline styles.
+        // Background, border and list marker images, in the sheets (whether a rule matches yet or not) and in inline styles.
         let urls = |decls: &[sprig_style::sheet::Declaration], want: &mut dyn FnMut(&str, Span)| {
             for d in decls {
                 match &d.decl {
@@ -246,7 +246,8 @@ impl Document {
                             }
                         }
                     }
-                    Decl::BorderImageSource(Some(BgImage::Url(src))) => want(src, d.span),
+                    Decl::BorderImageSource(Some(BgImage::Url(src)))
+                    | Decl::ListStyleImage(Some(BgImage::Url(src))) => want(src, d.span),
                     _ => {}
                 }
             }
@@ -294,7 +295,7 @@ impl Document {
         Ok(())
     }
 
-    /// Sets (or replaces) the image that `img` elements with `src`, and backgrounds and border images with
+    /// Sets (or replaces) the image that `img` elements with `src`, and backgrounds, border images and list markers with
     /// `url(src)`, show: one decoded already, or made from pixels ([`sprig_image::Image::from_rgba8`]), or shared
     /// with other documents. Addresses that add a `#xywh=` fragment to `src` show regions of it.
     pub fn set_image(&mut self, src: &str, image: Arc<sprig_image::Image>) {
@@ -332,6 +333,33 @@ impl Document {
         };
         let nodes = self.tree.descendants(self.tree.root()).filter(|&n| shows(n));
         self.repainted.extend(nodes);
+        // Markers can change between text and image, or change natural size. Re-enter generated
+        // content through the normal style/layout path, including images that were missing before.
+        let mut markers = Vec::new();
+        let uses_marker = |n: NodeId| {
+            styles.get(n).is_some_and(|s| {
+                s.display.is_list_item() && matches!(s.list_style_image.as_deref(), Some(BgImage::Url(u)) if names(u))
+            })
+        };
+        for owner in self.tree.generated_owners() {
+            for generated in self.tree.generated(owner).into_iter().flatten() {
+                if uses_marker(generated) {
+                    markers.push(self.tree.outside_generated(generated));
+                }
+                self.repainted
+                    .extend(self.tree.descendants(generated).filter(|&n| shows(n)));
+            }
+        }
+        for n in self.tree.descendants(self.tree.root()) {
+            if uses_marker(n) {
+                markers.push(n);
+            }
+        }
+        markers.sort_unstable();
+        markers.dedup();
+        for n in markers {
+            self.queue_restyle(n, false);
+        }
     }
 
     /// Finds again the image each `img` element shows, for paint and layout (see [`Media::images`]): those whose

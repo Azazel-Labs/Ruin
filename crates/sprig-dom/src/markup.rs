@@ -66,8 +66,8 @@ pub const ELEMENTS: &[ElementSpec] = &[
     el("dl", "Block container: a list of terms (`dt`) and descriptions (`dd`)"),
     el("dt", "Block container: a term"),
     el("dd", "Block container: a description, indented 40px"),
-    el("ul", "Block container (no list markers yet)"),
-    el("ol", "Block container (no list markers yet)"),
+    el("ul", "Unordered list with native markers"),
+    el("ol", "Ordered list with native counter numbering"),
     el("li", "Block container"),
     el("p", "Paragraph"),
     el(
@@ -277,6 +277,14 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     (
         "href",
         "Target of a link or a stylesheet link; the svg element a use draws, or the gradient one starts from",
+    ),
+    (
+        "start",
+        "First ordinal of an ordered list; author CSS can override the counter reset",
+    ),
+    (
+        "reversed",
+        "An ordered list counts downward; without start it counts its list items",
     ),
     ("rel", "Relation of a link element (`stylesheet`)"),
     (

@@ -101,7 +101,7 @@ impl TextEngine {
     /// The paragraph's left-aligned layout at the width `params` asks for, from the cache, made if need be;
     /// `None` for paragraphs with right-to-left lines.
     pub(crate) fn cached(&mut self, text: &str, runs: &[TextRun], params: &ParagraphParams) -> Option<&Arc<Paragraph>> {
-        let key = self.shaped_entry(text, runs, params.line_height, params.base_rtl);
+        let key = self.shaped_entry(text, runs, params.metrics, params.base_rtl);
         let entry = self.at(key);
         let content_width = entry.unwrapped.as_ref()?.content_width;
         let width = match params.width {
@@ -117,7 +117,7 @@ impl TextEngine {
                 wrap: true,
                 break_words: params.break_words,
                 align: TextAlign::Left,
-                line_height: params.line_height,
+                metrics: params.metrics,
                 base_rtl: params.base_rtl,
             };
             // The oldest layout makes way, its buffers filled again when nothing else holds it.
@@ -138,8 +138,9 @@ impl TextEngine {
 
     /// Drops a paragraph from the cache: it's laid out no more. (The next [`TextEngine::trim`] would, but a host
     /// that lays out only what changed may not call it.)
-    pub fn forget(&mut self, text: &str, runs: &[TextRun], line_height: Option<f32>, base_rtl: Option<bool>) {
-        let bits = line_bits(line_height);
+    pub fn forget(&mut self, text: &str, runs: &[TextRun], metrics: impl Into<LineMetrics>, base_rtl: Option<bool>) {
+        let metrics = metrics.into();
+        let bits = metrics.bits();
         let key = shaped_key(text, runs, bits, base_rtl);
         if self.find(key).is_some_and(|s| s.is(text, runs, bits, base_rtl)) {
             self.remove(key);
@@ -154,13 +155,14 @@ impl TextEngine {
         &mut self,
         text: &str,
         runs: &[TextRun],
-        line_height: Option<f32>,
+        metrics: impl Into<LineMetrics>,
         base_rtl: Option<bool>,
     ) -> Option<(u64, Arc<Paragraph>)> {
+        let metrics = metrics.into();
         if runs.is_empty() {
             return None;
         }
-        let key = self.shaped_entry(text, runs, line_height, base_rtl);
+        let key = self.shaped_entry(text, runs, metrics, base_rtl);
         self.at(key).unwrapped.clone().map(|p| (key, p))
     }
 
@@ -171,23 +173,18 @@ impl TextEngine {
         &mut self,
         text: &str,
         runs: &[TextRun],
-        line_height: Option<f32>,
+        metrics: impl Into<LineMetrics>,
         base_rtl: Option<bool>,
         reuse: Option<Arc<Paragraph>>,
     ) -> Option<Arc<Paragraph>> {
+        let metrics = metrics.into();
         if runs.is_empty() {
             return None;
         }
         let mut p = reuse
             .filter(|p| Arc::strong_count(p) == 1 && Arc::weak_count(p) == 0)
             .unwrap_or_default();
-        let laid = self.unwrapped_into(
-            text,
-            runs,
-            line_height,
-            base_rtl,
-            Arc::get_mut(&mut p).expect("not shared"),
-        );
+        let laid = self.unwrapped_into(text, runs, metrics, base_rtl, Arc::get_mut(&mut p).expect("not shared"));
         laid.then_some(p)
     }
 
@@ -197,10 +194,11 @@ impl TextEngine {
         &mut self,
         text: &str,
         runs: &[TextRun],
-        line_height: Option<f32>,
+        metrics: impl Into<LineMetrics>,
         base_rtl: Option<bool>,
         out: &mut Paragraph,
     ) -> bool {
+        let metrics = metrics.into();
         if runs.is_empty() {
             return false;
         }
@@ -209,7 +207,7 @@ impl TextEngine {
             wrap: false,
             break_words: BreakWords::Overflowing,
             align: TextAlign::Left,
-            line_height,
+            metrics,
             base_rtl,
         };
         !self.layout_uncached_into(text, runs, &params, out)
@@ -285,10 +283,10 @@ impl TextEngine {
         &mut self,
         text: &str,
         runs: &[TextRun],
-        line_height: Option<f32>,
+        metrics: LineMetrics,
         base_rtl: Option<bool>,
     ) -> u64 {
-        let bits = line_bits(line_height);
+        let bits = metrics.bits();
         let key = shaped_key(text, runs, bits, base_rtl);
         if let Some(&i) = self.shaped.get(&key)
             && self.entries[i as usize].is(text, runs, bits, base_rtl)
@@ -301,7 +299,7 @@ impl TextEngine {
             wrap: false,
             break_words: BreakWords::Overflowing,
             align: TextAlign::Left,
-            line_height,
+            metrics,
             base_rtl,
         };
         // The oldest spare entry, unless a layout still holds its paragraph: then it goes to the back, and the
@@ -332,7 +330,7 @@ impl TextEngine {
         s.text.set(text);
         s.runs.clear();
         s.runs.extend_from_slice(runs);
-        s.line_height = bits;
+        s.metrics = bits;
         s.base_rtl = base_rtl;
         s.unwrapped = (!rtl).then_some(p);
         s.min_content = f32::NAN;
@@ -412,7 +410,7 @@ impl TextEngine {
             && run.range == (0..text.len())
             && run.vertical_align == VerticalAlign::default()
             && run.edges == [0.0; 2]
-            && self.ascii_line(text, run, params.line_height, out)
+            && self.ascii_line(text, run, params.metrics, out)
         {
             return false;
         }
@@ -435,17 +433,18 @@ impl TextEngine {
                 vertical_align: r.vertical_align,
                 edges: r.edges,
                 spaces: r.spaces,
+                line_height: r.line_height.or(params.metrics.height),
             });
         }
         let fallback = self.instance(self.builtin, 400);
 
-        let line_spacing = line_spacing(&self.fonts[runs[0].font.0 as usize], runs[0].size, params.line_height);
         let style = ParagraphStyle {
             width: params.width,
             wrap: params.wrap,
             break_words: params.break_words,
             align: Align::Start,
-            line_spacing,
+            line_spacing: 1.0,
+            strut: params.metrics.strut,
             base_rtl: params.base_rtl,
         };
         // The lists, on the stack for the usual few fonts.
@@ -552,14 +551,8 @@ impl TextEngine {
     /// Lays `text`, all in `run`, out on one line into `out` through [`paragraph::ascii_line`], as
     /// [`TextEngine::layout_uncached_into`] would with no width. Returns false, with `out`'s lines as they were,
     /// when the text takes the general way.
-    pub(crate) fn ascii_line(
-        &mut self,
-        text: &str,
-        run: &TextRun,
-        line_height: Option<f32>,
-        out: &mut Paragraph,
-    ) -> bool {
-        ascii_line(&self.fonts, &mut self.shaper, text, run, line_height, out)
+    pub(crate) fn ascii_line(&mut self, text: &str, run: &TextRun, metrics: LineMetrics, out: &mut Paragraph) -> bool {
+        ascii_line(&self.fonts, &mut self.shaper, text, run, metrics, out)
     }
 
     /// The narrowest the text can be set without breaking inside a word: its widest word.
@@ -567,13 +560,14 @@ impl TextEngine {
         &mut self,
         text: &str,
         runs: &[TextRun],
-        line_height: Option<f32>,
+        metrics: impl Into<LineMetrics>,
         base_rtl: Option<bool>,
     ) -> f32 {
+        let metrics = metrics.into();
         if runs.is_empty() {
             return 0.0;
         }
-        let key = self.shaped_entry(text, runs, line_height, base_rtl);
+        let key = self.shaped_entry(text, runs, metrics, base_rtl);
         let entry = self.entry(key);
         if !entry.min_content.is_nan() {
             return entry.min_content;
@@ -587,7 +581,7 @@ impl TextEngine {
                 wrap: true,
                 break_words: BreakWords::Never,
                 align: TextAlign::Left,
-                line_height,
+                metrics,
                 base_rtl,
             };
             let mut p = std::mem::take(&mut self.scratch);
@@ -626,7 +620,7 @@ impl TextEngine {
             wrap: false,
             break_words: BreakWords::Overflowing,
             align: TextAlign::Left,
-            line_height,
+            metrics,
             base_rtl,
         };
         let mut p = std::mem::take(&mut self.scratch);

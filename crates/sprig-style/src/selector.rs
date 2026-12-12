@@ -266,10 +266,16 @@ pub struct Compound {
 pub enum PseudoElement {
     #[default]
     None = 0,
-    /// `::before`, generated as the element's first child.
+    /// `::before`, generated before the authored children (after its marker).
     Before = 1,
     /// `::after`, generated as its last.
     After = 2,
+    /// `::marker` of an authored list item.
+    Marker = 3,
+    /// `::before::marker` of a generated list item.
+    BeforeMarker = 4,
+    /// `::after::marker` of a generated list item.
+    AfterMarker = 5,
 }
 
 /// A complex selector, stored right to left: `parts[0]` is the subject, and `parts[i].1` says how `parts[i + 1]`
@@ -279,7 +285,7 @@ pub struct Selector {
     pub parts: Vec<(Compound, Combinator)>,
     /// (ids, classes + attributes + pseudo-classes, types), packed so larger compares as more specific.
     pub specificity: u32,
-    /// What it styles: the subject itself, or its `::before` or `::after`.
+    /// What it styles: the subject itself or one of its supported generated pseudo-elements.
     pub element: PseudoElement,
 }
 
@@ -341,6 +347,20 @@ fn parse_one(
     while i < toks.len() {
         let t = toks[i];
         if element != PseudoElement::None {
+            if matches!(element, PseudoElement::Before | PseudoElement::After)
+                && matches!(toks.get(i).map(|t| t.tok), Some(Tok::Colon))
+                && matches!(toks.get(i + 1).map(|t| t.tok), Some(Tok::Colon))
+                && matches!(toks.get(i+2).map(|t|t.tok),Some(Tok::Ident(n)) if crate::token::name_eq(n,"marker"))
+            {
+                element = if element == PseudoElement::Before {
+                    PseudoElement::BeforeMarker
+                } else {
+                    PseudoElement::AfterMarker
+                };
+                types += 1;
+                i += 3;
+                continue;
+            }
             return Err(err(
                 t.span,
                 "a pseudo-element must end its selector",
@@ -414,6 +434,7 @@ fn parse_one(
                 let named = match toks.get(at).map(|t| t.tok) {
                     Some(Tok::Ident(n)) if crate::token::name_eq(n, "before") => Some(PseudoElement::Before),
                     Some(Tok::Ident(n)) if crate::token::name_eq(n, "after") => Some(PseudoElement::After),
+                    Some(Tok::Ident(n)) if double && crate::token::name_eq(n, "marker") => Some(PseudoElement::Marker),
                     _ => None,
                 };
                 if let Some(e) = named {
@@ -431,7 +452,9 @@ fn parse_one(
                     return Err(err(
                         t.span,
                         format!("{name} isn't a pseudo-element Sprig supports"),
-                        Some("Sprig supports ::before and ::after; use a real element for anything else"),
+                        Some(
+                            "Sprig supports ::before, ::after, ::marker, ::before::marker and ::after::marker; use a real element for anything else",
+                        ),
                     ));
                 }
                 let (name, span) = match toks.get(i + 1) {

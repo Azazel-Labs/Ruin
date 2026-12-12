@@ -58,7 +58,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "display",
         "box",
-        "none | block | flow-root | flex | grid | inline | inline-block | inline-flex | inline-grid",
+        "none | block | flow-root | flex | grid | inline | inline-block | inline-flex | inline-grid | [block | inline]? [flow | flow-root]? list-item",
     ),
     p("position", "box", "static | relative | absolute | fixed"),
     p("z-index", "box", "auto | <integer>"),
@@ -303,6 +303,18 @@ pub const PROPERTIES: &[PropSpec] = &[
     ),
     p("counter-increment", "text", "none | [<counter-name> <integer>?]+"),
     p("counter-set", "text", "none | [<counter-name> <integer>?]+"),
+    inh(
+        "list-style-type",
+        "lists",
+        "none | decimal | decimal-leading-zero | lower-alpha | upper-alpha | lower-latin | upper-latin | lower-greek | lower-roman | upper-roman | disc | circle | square | <string>",
+    ),
+    inh("list-style-position", "lists", "inside | outside"),
+    inh("list-style-image", "lists", "none | <url> | <gradient>"),
+    inh(
+        "list-style",
+        "lists",
+        "<list-style-position> || <list-style-image> || <list-style-type>",
+    ),
     inh("quotes", "text", "auto | none | [<string> <string>]+"),
     p(
         "text-decoration",
@@ -449,13 +461,7 @@ pub const PROPERTIES: &[PropSpec] = &[
 ];
 
 /// Properties Sprig deliberately leaves out, and what to use instead.
-pub const UNSUPPORTED: &[(&str, &str)] = &[
-    (
-        "list-style",
-        "list markers aren't drawn; use a real element for the marker",
-    ),
-    ("table-layout", "tables aren't supported; use display: grid"),
-];
+pub const UNSUPPORTED: &[(&str, &str)] = &[("table-layout", "tables aren't supported; use display: grid")];
 
 pub fn spec(name: &str) -> Option<&'static PropSpec> {
     PROPERTIES.iter().find(|p| p.name == name)

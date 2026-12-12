@@ -24,12 +24,30 @@ pub enum Display {
     InlineFlex,
     /// An inline box that lays out its children as `grid` does.
     InlineGrid,
+    /// A block flow box with a native marker and implicit list-item counter.
+    ListItem,
+    ListItemFlowRoot,
+    InlineListItem,
+    InlineListItemFlowRoot,
 }
 
 impl Display {
+    pub fn is_list_item(self) -> bool {
+        matches!(
+            self,
+            Self::ListItem | Self::ListItemFlowRoot | Self::InlineListItem | Self::InlineListItemFlowRoot
+        )
+    }
+    pub fn is_inline(self) -> bool {
+        matches!(self, Self::Inline | Self::InlineListItem)
+    }
+
     /// Whether it's an inline box (`inline-block`, `inline-flex` or `inline-grid`): one box in a line of text.
     pub fn is_inline_box(self) -> bool {
-        matches!(self, Display::InlineBlock | Display::InlineFlex | Display::InlineGrid)
+        matches!(
+            self,
+            Display::InlineBlock | Display::InlineFlex | Display::InlineGrid | Display::InlineListItemFlowRoot
+        )
     }
 
     /// How it lays out its children: an inline box as the block it is inside (`inline-flex` as `flex`), anything
@@ -39,6 +57,9 @@ impl Display {
             Display::InlineBlock => Display::FlowRoot,
             Display::InlineFlex => Display::Flex,
             Display::InlineGrid => Display::Grid,
+            Display::ListItem => Display::Block,
+            Display::ListItemFlowRoot | Display::InlineListItemFlowRoot => Display::FlowRoot,
+            Display::InlineListItem => Display::Inline,
             d => d,
         }
     }
@@ -333,12 +354,13 @@ pub enum Content {
     Parts(Arc<[ContentPart]>),
 }
 
-/// An element's `::before` and `::after` styles, each when it has content and is displayed: what they're made
-/// from. Kept in the element's style, so that what changes them changes it.
+/// Generated `::before`, `::after` and `::marker` styles. A before/after list item holds its own
+/// marker here too. Kept in the originating style so that restyling it updates all generated boxes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Generated {
     pub before: Option<ComputedStyle>,
     pub after: Option<ComputedStyle>,
+    pub marker: Option<ComputedStyle>,
 }
 
 /// `text-transform`: the case text is drawn in.
@@ -856,11 +878,18 @@ pub struct ComputedStyle {
     pub custom: Arc<[(Arc<str>, Arc<str>)]>,
     /// What a `::before` or `::after` holds (not inherited; read only of those).
     pub content: Content,
+    pub list_style_type: crate::lists::Type,
+    pub list_style_position: crate::lists::Position,
+    pub list_style_image: Option<Arc<BgImage>>,
+    /// Image candidate for a normal-content marker, resolved against loaded resources.
+    pub marker_image: Option<Arc<BgImage>>,
+    /// Internal generated-box role; never inherited from a marker into its text.
+    pub marker: Option<crate::lists::Position>,
     /// The inherited quotation-mark system.
     pub quotes: crate::quotes::Quotes,
     /// Non-inherited counter operations; absent on ordinary elements.
     pub counters: Option<Arc<crate::counters::Operations>>,
-    /// The element's `::before` and `::after`, if it has either (not inherited).
+    /// The element's generated boxes, including a list marker (not inherited).
     pub generated: Option<Arc<Generated>>,
 }
 
@@ -1004,6 +1033,11 @@ impl ComputedStyle {
             svg: Arc::new(SvgPaint::initial()),
             custom: Arc::from([]),
             content: Content::Normal,
+            list_style_type: crate::lists::Type::default(),
+            list_style_position: crate::lists::Position::Outside,
+            list_style_image: None,
+            marker_image: None,
+            marker: None,
             quotes: crate::quotes::Quotes::Auto,
             counters: None,
             generated: None,
@@ -1040,6 +1074,9 @@ impl ComputedStyle {
             svg: parent.svg.clone(),
             custom: parent.custom.clone(),
             quotes: parent.quotes.clone(),
+            list_style_type: parent.list_style_type.clone(),
+            list_style_position: parent.list_style_position,
+            list_style_image: parent.list_style_image.clone(),
             ..ComputedStyle::initial()
         }
     }
@@ -1145,6 +1182,11 @@ pub fn stacks(s: &ComputedStyle) -> bool {
 pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
     let borders = |s: &ComputedStyle| s.border_style.map(|b| b != BorderStyle::None);
     a.display != b.display
+        || a.marker != b.marker
+        || a.list_style_type != b.list_style_type
+        || a.list_style_position != b.list_style_position
+        || a.list_style_image != b.list_style_image
+        || a.marker_image != b.marker_image
         || a.position != b.position
         || a.z_index != b.z_index
         || stacks(a) != stacks(b)

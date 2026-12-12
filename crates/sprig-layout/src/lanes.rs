@@ -216,7 +216,7 @@ impl Built {
         n: NodeId,
         t: &mut LaneText,
         planned: bool,
-        shape: impl FnOnce(&str, &TextRun, Option<f32>, bool, &mut Paragraph) -> Option<bool>,
+        shape: impl FnOnce(&str, &TextRun, sprig_text::LineMetrics, bool, &mut Paragraph) -> Option<bool>,
     ) -> Laned {
         let NodeKind::Text(s) = &tree.node(n).kind else {
             return Laned::No;
@@ -237,7 +237,7 @@ impl Built {
             range: 0..s.len(),
             ..place.run.clone()
         };
-        match shape(s, &run, Some(place.line_height), place.base_rtl, p) {
+        match shape(s, &run, place.metrics, place.base_rtl, p) {
             Some(true) => {}
             Some(false) => return Laned::No,
             None => return Laned::Engine,
@@ -261,6 +261,9 @@ impl Built {
     pub(crate) fn lane_place(&self, styles: &Styles, last: &LayoutResult, n: NodeId) -> Option<LanePlace> {
         let l = self.info.get(n.index()).and_then(|i| i.leaf)?;
         let leaf = &self.leaves[l as usize];
+        if self.info[leaf.owner.index()].marker_position == Some(sprig_style::lists::Position::Outside) {
+            return None;
+        }
         let (index, rect) = leaf.walked.get()?;
         // Its content as its layout has it: the leaf's own, or what it holds in its place.
         let before = last.texts.get(index as usize).filter(|t| t.owner == leaf.owner)?;
@@ -281,7 +284,7 @@ impl Built {
             l,
             index,
             run: old.runs[0].clone(),
-            line_height: leaf.line_height,
+            metrics: leaf.metrics,
             base_rtl: leaf.base_rtl,
             wrap: leaf.wrap,
             envelope: self.boxes.envelope(leaf.node)?,

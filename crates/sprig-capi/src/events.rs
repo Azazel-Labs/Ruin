@@ -142,6 +142,12 @@ pub const SPRIG_PSEUDO_NONE: u32 = 0;
 pub const SPRIG_PSEUDO_BEFORE: u32 = 1;
 /// The element's `::after` animates.
 pub const SPRIG_PSEUDO_AFTER: u32 = 2;
+/// A list item's generated marker.
+pub const SPRIG_PSEUDO_MARKER: u32 = 3;
+/// The marker of an element's generated before list item.
+pub const SPRIG_PSEUDO_BEFORE_MARKER: u32 = 4;
+/// The marker of an element's generated after list item.
+pub const SPRIG_PSEUDO_AFTER_MARKER: u32 = 5;
 
 /// Where a keyframe animation got to, as CSS's `animationstart`, `animationiteration`, `animationend` and
 /// `animationcancel`.
@@ -158,7 +164,8 @@ pub struct SprigAnimationEvent {
     /// document.
     pub name: *const c_char,
     pub name_len: usize,
-    /// [`SPRIG_PSEUDO_NONE`], [`SPRIG_PSEUDO_BEFORE`] or [`SPRIG_PSEUDO_AFTER`].
+    /// The generated target: [`SPRIG_PSEUDO_NONE`], [`SPRIG_PSEUDO_BEFORE`], [`SPRIG_PSEUDO_AFTER`],
+    /// [`SPRIG_PSEUDO_MARKER`], [`SPRIG_PSEUDO_BEFORE_MARKER`] or [`SPRIG_PSEUDO_AFTER_MARKER`].
     pub pseudo: u32,
 }
 
@@ -369,6 +376,9 @@ pub unsafe extern "C" fn sprig_document_animation_event(
                     sprig::style::selector::PseudoElement::None => SPRIG_PSEUDO_NONE,
                     sprig::style::selector::PseudoElement::Before => SPRIG_PSEUDO_BEFORE,
                     sprig::style::selector::PseudoElement::After => SPRIG_PSEUDO_AFTER,
+                    sprig::style::selector::PseudoElement::Marker => SPRIG_PSEUDO_MARKER,
+                    sprig::style::selector::PseudoElement::BeforeMarker => SPRIG_PSEUDO_BEFORE_MARKER,
+                    sprig::style::selector::PseudoElement::AfterMarker => SPRIG_PSEUDO_AFTER_MARKER,
                 },
             };
             Ok(true)

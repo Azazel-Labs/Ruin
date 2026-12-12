@@ -73,6 +73,19 @@ impl Boxes {
         &self.changed
     }
 
+    /// Size a detached formatting root without consuming the principal tree's relayout queue.
+    pub(crate) fn compute_detached<M: Measure>(&mut self, root: NodeId, width: AvailableSpace, measure: M) {
+        let mut view = View { boxes: self, measure };
+        sprig_flow::compute_root_layout(
+            &mut view,
+            root,
+            Size {
+                width,
+                height: AvailableSpace::MaxContent,
+            },
+        );
+    }
+
     /// Lays out the tree under `root` in `avail`, measuring leaves with `measure`.
     pub(crate) fn compute<M>(&mut self, root: NodeId, avail: Size<AvailableSpace>, measure: M)
     where
@@ -142,15 +155,26 @@ pub(crate) trait Measure {
         known: Size<Option<f32>>,
         avail: Size<AvailableSpace>,
         width_only: bool,
+        bands: &[sprig_text::Band],
     ) -> Size<f32>;
 
     /// Where leaf `kind`'s text laid out `width` wide with inline boxes `boxes` puts them: each one's left edge and
     /// the baseline it sits on, from its content box's top left, in the text's order, into `out`.
-    fn places(&mut self, kind: Kind, boxes: &[sprig_text::InlineBox], width: f32, out: &mut Vec<Point<f32>>);
+    fn places(
+        &mut self,
+        kind: Kind,
+        boxes: &[sprig_text::InlineBox],
+        width: f32,
+        bands: &[sprig_text::Band],
+        out: &mut Vec<Point<f32>>,
+    );
+
+    /// Clears exclusions retained for painting before reusing a layout without surrounding floats.
+    fn clear_bands(&mut self, kind: Kind);
 
     /// The first and last baselines of leaf `kind`'s text laid out `width` wide, from its content box's top; `None`
     /// for a leaf with no lines.
-    fn baselines(&mut self, kind: Kind, width: f32) -> Option<(f32, f32)>;
+    fn baselines(&mut self, kind: Kind, width: f32, bands: Option<&[sprig_text::Band]>) -> Option<(f32, f32)>;
 
     /// The shares of its ascent and of its descent leaf `kind`'s inline box `i` (in the text's order) is raised by
     /// for its height: see [`crate::RunAlign::ascent`].
@@ -195,7 +219,22 @@ where
         }
         // A leaf with inline boxes is laid out with them, which are its children.
         if self.node(n).len > 0 && matches!(self.boxes.nodes[index(n)].kind, Kind::Text(_) | Kind::TextBox(..)) {
-            return sprig_flow::compute_cached_layout(self, n, inputs, |tree, n, inputs| tree.inline_layout(n, inputs));
+            if let Some(ctx) = block_ctx
+                && self.boxes.floaters > 0
+            {
+                let mut bands = std::mem::take(&mut self.boxes.bands);
+                bands.clear();
+                self.float_bands(n, &inputs, ctx, &mut bands);
+                let output = self.inline_layout(n, inputs, &bands);
+                self.boxes.bands = bands;
+                return output;
+            }
+            if inputs.run_mode == RunMode::PerformLayout {
+                self.measure.clear_bands(self.boxes.nodes[index(n)].kind);
+            }
+            return sprig_flow::compute_cached_layout(self, n, inputs, |tree, n, inputs| {
+                tree.inline_layout(n, inputs, &[])
+            });
         }
         // A leaf asked its width alone answers only that (see `Leaf::measure`), which sprig-flow's cache would give
         // for its size: it's answered afresh, as its records have it.

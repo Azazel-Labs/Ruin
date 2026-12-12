@@ -63,6 +63,16 @@ impl Animatable {
 
     pub const NAVIGATION: [Self; 4] = [Self::NavUp, Self::NavRight, Self::NavDown, Self::NavLeft];
 
+    /// Whether this supported property can affect the styled box. Markers apply inherited
+    /// text paint properties; keyframes must not bypass their box-property restrictions.
+    pub fn applies_to(self, style: &ComputedStyle) -> bool {
+        style.marker.is_none()
+            || matches!(
+                self,
+                Self::Color | Self::TextShadow | Self::TextFillColor | Self::TextStrokeColor | Self::TextStrokeWidth
+            )
+    }
+
     /// These values switch at 50% of eased progress rather than interpolating.
     pub fn discrete(self) -> bool {
         self == Self::TextStrokeWidth || self.navigation_side().is_some()

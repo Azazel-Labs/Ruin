@@ -22,7 +22,7 @@ use crate::token::{Tok, tokenize};
 use crate::values::Root;
 
 /// A matched rule's index keeps the [`PseudoElement`] its selector styles above this bit.
-const KIND_SHIFT: u32 = 30;
+const KIND_SHIFT: u32 = 29;
 const RULE_BITS: u32 = (1 << KIND_SHIFT) - 1;
 
 /// Where a rule's selector is, plus what orders it.
@@ -439,12 +439,12 @@ impl Styles {
 
     fn set(&mut self, node: NodeId, style: Option<StyleId>) {
         let contextual = style.map(|s| self.style(s)).is_some_and(|s| {
-            if s.counters.is_some() {
+            if s.counters.is_some() || s.display.is_list_item() {
                 return true;
             }
             s.generated.as_deref().is_some_and(|g| {
-                g.before.iter().chain(g.after.iter()).any(|p| {
-                    if p.counters.is_some() {
+                g.before.iter().chain(g.after.iter()).chain(g.marker.iter()).any(|p| {
+                    if p.counters.is_some() || p.display.is_list_item() {
                         return true;
                     }
                     let Content::Parts(parts) = &p.content else {

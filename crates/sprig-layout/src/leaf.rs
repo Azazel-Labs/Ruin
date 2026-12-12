@@ -74,7 +74,7 @@ pub(crate) struct Leaf {
     pub(crate) wrap: bool,
     pub(crate) words: Words,
     pub(crate) align: sprig_text::TextAlign,
-    pub(crate) line_height: f32,
+    pub(crate) metrics: sprig_text::LineMetrics,
     pub(crate) base_rtl: bool,
     pub(crate) min_content: Option<f32>,
     /// Its paragraph laid out unwrapped, with its key in the engine's cache (`None` when made afresh), once
@@ -214,7 +214,7 @@ pub(crate) struct LeafContent {
     pub(crate) wrap: bool,
     pub(crate) words: Words,
     pub(crate) align: sprig_text::TextAlign,
-    pub(crate) line_height: f32,
+    pub(crate) metrics: sprig_text::LineMetrics,
     pub(crate) base_rtl: bool,
 }
 
@@ -225,7 +225,7 @@ impl Leaf {
             wrap: self.wrap && width.is_some(),
             break_words: self.words.breaks,
             align,
-            line_height: Some(self.line_height),
+            metrics: self.metrics,
             base_rtl: Some(self.base_rtl),
         }
     }
@@ -255,7 +255,7 @@ impl Leaf {
             return None;
         }
         if self.unwrapped.is_none() {
-            let (text, runs, line_height) = (&self.content.text, &self.content.runs, Some(self.line_height));
+            let (text, runs, metrics) = (&self.content.text, &self.content.runs, self.metrics);
             self.unwrapped = Some(if self.fresh {
                 let free = |p: &Option<Arc<Paragraph>>| {
                     p.as_ref()
@@ -263,12 +263,12 @@ impl Leaf {
                 };
                 let reuse = self.retired.iter_mut().find(|p| free(p)).and_then(Option::take);
                 engine
-                    .unwrapped_fresh(text, runs, line_height, Some(self.base_rtl), reuse)
+                    .unwrapped_fresh(text, runs, metrics, Some(self.base_rtl), reuse)
                     .map(|p| (None, p))
             } else {
                 self.cached = true;
                 engine
-                    .unwrapped(text, runs, line_height, Some(self.base_rtl))
+                    .unwrapped(text, runs, metrics, Some(self.base_rtl))
                     .map(|(key, p)| (Some(key), p))
             });
         }
@@ -286,7 +286,7 @@ impl Leaf {
             _ => engine.forget(
                 &self.content.text,
                 &self.content.runs,
-                Some(self.line_height),
+                self.metrics,
                 Some(self.base_rtl),
             ),
         }
@@ -302,7 +302,7 @@ impl Leaf {
         self.wrap = c.wrap;
         self.words = c.words;
         self.align = c.align;
-        self.line_height = c.line_height;
+        self.metrics = c.metrics;
         self.base_rtl = c.base_rtl;
         self.min_content = None;
         if let Some(Some((_, p))) = self.unwrapped.take() {
@@ -475,7 +475,7 @@ impl Leaf {
             return w;
         }
         self.cached = true;
-        let w = min_content_width(engine, &self.content, self.line_height, self.words, self.base_rtl);
+        let w = min_content_width(engine, &self.content, self.metrics, self.words, self.base_rtl);
         self.min_content = Some(w);
         w
     }
@@ -486,19 +486,19 @@ impl Leaf {
 pub(crate) fn min_content_width(
     engine: &mut TextEngine,
     content: &InlineText,
-    line_height: f32,
+    metrics: sprig_text::LineMetrics,
     words: Words,
     base_rtl: bool,
 ) -> f32 {
     if !words.clusters {
-        return engine.min_content_width(&content.text, &content.runs, Some(line_height), Some(base_rtl));
+        return engine.min_content_width(&content.text, &content.runs, metrics, Some(base_rtl));
     }
     let params = ParagraphParams {
         width: Some(0.0),
         wrap: true,
         break_words: sprig_text::BreakWords::Anywhere,
         align: sprig_text::TextAlign::Left,
-        line_height: Some(line_height),
+        metrics,
         base_rtl: Some(base_rtl),
     };
     engine.measure(&content.text, &content.runs, &params).0

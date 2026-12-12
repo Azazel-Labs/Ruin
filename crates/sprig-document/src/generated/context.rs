@@ -21,6 +21,8 @@ pub(crate) struct State {
     pub visited: usize,
 }
 struct Part {
+    list_item: bool,
+    contained: bool,
     quotes: Quotes,
     operations: Option<Arc<sprig_style::counters::Operations>>,
     content: Arc<[ContentPart]>,
@@ -28,25 +30,29 @@ struct Part {
 }
 struct Snapshot {
     hidden: bool,
+    list_item: bool,
     contained: bool,
     language: Option<String>,
     operations: Option<Arc<sprig_style::counters::Operations>>,
-    parts: [Option<Part>; 2],
+    parts: [Option<Part>; 5],
 }
 fn attribute<'a>(tree: &'a Tree, atoms: &Atoms, node: NodeId, name: &str) -> Option<&'a str> {
     tree.element(node)?.attr(atoms.get(name)?).map(|a| a.value.as_str())
 }
 fn parts(styles: &Styles, node: NodeId, which: usize) -> Option<(&ComputedStyle, &Arc<[ContentPart]>)> {
     let generated = styles.get(node)?.generated.as_deref()?;
-    let style = if which == 0 {
-        generated.before.as_ref()?
-    } else {
-        generated.after.as_ref()?
+    let style = match which {
+        0 => generated.before.as_ref()?,
+        1 => generated.after.as_ref()?,
+        2 => generated.marker.as_ref()?,
+        3 => generated.before.as_ref()?.generated.as_ref()?.marker.as_ref()?,
+        _ => generated.after.as_ref()?.generated.as_ref()?.marker.as_ref()?,
     };
     let Content::Parts(parts) = &style.content else {
         return None;
     };
-    (style.counters.is_some()
+    (style.display.is_list_item()
+        || style.counters.is_some()
         || parts
             .iter()
             .any(|p| matches!(p, ContentPart::Quote(_) | ContentPart::Counter(_))))
@@ -56,12 +62,15 @@ impl Snapshot {
     fn read(tree: &Tree, atoms: &Atoms, styles: &Styles, node: NodeId) -> Self {
         let style = styles.get(node);
         Self {
+            list_item: style.is_some_and(|s| s.display.is_list_item()),
             hidden: style.is_some_and(|s| s.display == Display::None),
             contained: style.is_some_and(|s| s.contain.style),
             language: attribute(tree, atoms, node, "lang").map(str::to_owned),
             operations: style.and_then(|s| s.counters.clone()),
             parts: std::array::from_fn(|which| {
                 parts(styles, node, which).map(|(style, content)| Part {
+                    list_item: style.display.is_list_item(),
+                    contained: style.contain.style,
                     quotes: style.quotes.clone(),
                     operations: style.counters.clone(),
                     content: content.clone(),
@@ -84,17 +93,20 @@ impl Snapshot {
     }
     fn matches(&self, tree: &Tree, atoms: &Atoms, styles: &Styles, node: NodeId) -> bool {
         let style = styles.get(node);
-        if self.operations.as_deref() != style.and_then(|s| s.counters.as_deref())
+        if self.list_item != style.is_some_and(|s| s.display.is_list_item())
+            || self.operations.as_deref() != style.and_then(|s| s.counters.as_deref())
             || self.hidden != style.is_some_and(|s| s.display == Display::None)
             || self.contained != style.is_some_and(|s| s.contain.style)
             || self.language.as_deref() != attribute(tree, atoms, node, "lang")
         {
             return false;
         }
-        (0..2).all(|which| match (&self.parts[which], parts(styles, node, which)) {
+        (0..5).all(|which| match (&self.parts[which], parts(styles, node, which)) {
             (None, None) => true,
             (Some(old), Some((style, content))) => {
-                old.operations == style.counters
+                old.list_item == style.display.is_list_item()
+                    && old.contained == style.contain.style
+                    && old.operations == style.counters
                     && old.quotes == style.quotes
                     && old.content == *content
                     && old
@@ -195,7 +207,7 @@ impl State {
                 let hidden = parent.1 || input.hidden;
                 counters.enter(level);
                 if !hidden {
-                    counters.apply(input.operations.as_deref(), level, parent.3);
+                    counters.apply(input.operations.as_deref(), level, parent.3, input.list_item);
                 }
                 let state = (
                     input.language.as_deref().unwrap_or(parent.0),
@@ -208,17 +220,39 @@ impl State {
             } else {
                 stack.pop().expect("paired context traversal")
             };
-            let which = usize::from(!enter);
-            if let Some(part) = &input.parts[which] {
-                counters.enter(level + 1);
-                let text = if hidden {
-                    String::new()
-                } else {
-                    counters.apply(part.operations.as_deref(), level + 1, barrier);
-                    render(part, language, &mut depth, &mut counters, level + 1, emit)
-                };
-                if emit {
-                    self.texts.insert((*node, which), text);
+            for &which in if enter { &[2, 0][..] } else { &[1][..] } {
+                if let Some(part) = &input.parts[which] {
+                    counters.enter(level + 1);
+                    let text = if hidden {
+                        if emit && which < 2 && input.parts[which + 3].is_some() {
+                            self.texts.insert((*node, which + 3), String::new());
+                        }
+                        String::new()
+                    } else {
+                        counters.apply(part.operations.as_deref(), level + 1, barrier, part.list_item);
+                        let saved = part.contained.then_some(depth);
+                        let part_barrier = if part.contained { Some(level + 1) } else { barrier };
+                        if which < 2
+                            && let Some(marker) = &input.parts[which + 3]
+                        {
+                            counters.enter(level + 2);
+                            counters.apply(marker.operations.as_deref(), level + 2, part_barrier, false);
+                            let text = render(marker, language, &mut depth, &mut counters, level + 2, emit);
+                            if emit {
+                                self.texts.insert((*node, which + 3), text);
+                            }
+                        }
+                        // Containment scopes descendants (the nested marker), not the pseudo's
+                        // own content tokens. Restore before resolving those tokens.
+                        counters.trim(level + 1);
+                        if let Some(saved) = saved {
+                            depth = saved;
+                        }
+                        render(part, language, &mut depth, &mut counters, level + 1, emit)
+                    };
+                    if emit {
+                        self.texts.insert((*node, which), text);
+                    }
                 }
             }
             if !enter {

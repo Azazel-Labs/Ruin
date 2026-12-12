@@ -20,7 +20,15 @@ impl Document {
             let t = &frame.layout.texts[t];
             let spans = &t.content.spans;
             if spans.is_empty() {
-                return None;
+                // An outside marker is a detached text leaf, without an inline span or a principal box.
+                // Its generated owner maps to the originating list item after the normal ancestor clips.
+                return (t.rect.contains(x, y)
+                    && frame.styles.get(t.owner).is_some_and(|s| {
+                        s.marker.is_some()
+                            && s.pointer_events != PointerEvents::None
+                            && s.visibility == Visibility::Visible
+                    }))
+                .then_some(t.owner);
             }
             let p = &t.paragraph;
             let (x, y) = (x - t.rect.x, y - t.rect.y);

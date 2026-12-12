@@ -7,6 +7,9 @@ use super::*;
 pub(crate) struct NodeInfo {
     /// The element's sprig-flow node, if it got a box.
     pub(crate) flow: Option<sprig_flow::NodeId>,
+    /// Outside marker leaf: independently shaped, positioned against this box's first line.
+    pub(crate) marker: Option<u32>,
+    pub(crate) marker_position: Option<sprig_style::lists::Position>,
     /// The display it was laid out with: elements with boxes, and inline content.
     pub(crate) display: Option<Display>,
     /// Whitespace mode can create or remove previously omitted text leaves, changing tree topology.
@@ -117,7 +120,7 @@ pub(crate) struct LanePlace {
     pub(crate) index: u32,
     /// Its one run, to give its new characters.
     pub(crate) run: TextRun,
-    pub(crate) line_height: f32,
+    pub(crate) metrics: sprig_text::LineMetrics,
     pub(crate) base_rtl: bool,
     pub(crate) wrap: bool,
     /// What it lays out within, and the width it was laid out in and its height.
@@ -440,6 +443,7 @@ impl Layouter {
         let read_out = last.texts.len();
         let mut walk = Walk {
             boxes: &b.boxes,
+            info: &b.info,
             leaves: &mut b.leaves,
             engine,
             styles,

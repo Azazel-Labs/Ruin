@@ -8,6 +8,7 @@ struct Instance {
     id: usize,
     depth: usize,
     value: i32,
+    reversed: bool,
 }
 #[derive(Default)]
 struct Initial {
@@ -74,7 +75,7 @@ impl Counters {
             self.discard(&name, id);
         }
     }
-    fn create(&mut self, name: &Arc<str>, depth: usize, value: Option<i32>, barrier: Option<usize>) {
+    fn create(&mut self, name: &Arc<str>, depth: usize, value: Option<i32>, barrier: Option<usize>, reversed: bool) {
         let id = self.next;
         self.next += 1;
         let start = self.seeds.as_ref().map_or(value.unwrap_or(0), |seeds| seeds[id]);
@@ -97,6 +98,7 @@ impl Counters {
             id,
             depth,
             value: start,
+            reversed,
         });
     }
     fn ensure(&mut self, name: &Arc<str>, depth: usize, barrier: Option<usize>) {
@@ -106,16 +108,34 @@ impl Counters {
             .and_then(|v| v.last())
             .is_none_or(|v| barrier.is_some_and(|b| v.depth <= b))
         {
-            self.create(name, depth, Some(0), barrier);
+            self.create(name, depth, Some(0), barrier, false);
         }
     }
-    pub fn apply(&mut self, ops: Option<&Operations>, depth: usize, barrier: Option<usize>) {
-        let Some(ops) = ops else { return };
+    pub fn apply(&mut self, ops: Option<&Operations>, depth: usize, barrier: Option<usize>, list_item: bool) {
+        let empty = Operations::default();
+        let ops = ops.unwrap_or(&empty);
         for op in ops.reset.iter() {
-            self.create(&op.name, depth, op.start.value(), barrier);
+            self.create(
+                &op.name,
+                depth,
+                op.start.value(),
+                barrier,
+                matches!(op.start, sprig_style::counters::Start::Reversed(_)),
+            );
         }
         let mut trace: FastMap<usize, (i64, Option<i32>)> = FastMap::default();
-        for op in ops.increment.iter() {
+        let implicit = if list_item && !ops.increment.iter().any(|op| &*op.name == "list-item") {
+            let name: Arc<str> = "list-item".into();
+            self.ensure(&name, depth, barrier);
+            let reversed = self.names.get(&name).unwrap().last().unwrap().reversed;
+            Some(sprig_style::counters::Change {
+                name,
+                value: if reversed { -1 } else { 1 },
+            })
+        } else {
+            None
+        };
+        for op in ops.increment.iter().chain(implicit.iter()) {
             self.ensure(&op.name, depth, barrier);
             let c = self.names.get_mut(&op.name).unwrap().last_mut().unwrap();
             let delta = op.value;

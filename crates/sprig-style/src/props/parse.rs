@@ -67,26 +67,16 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             };
             push(out, Decl::Navigation(side, crate::navigation::parse(i).ok_or(None)?));
         }
-        "display" => {
-            let d = match i.ident().map(lowercase).as_deref() {
-                Some("none") => Display::None,
-                Some("block") => Display::Block,
-                Some("flow-root") => Display::FlowRoot,
-                Some("flex") => Display::Flex,
-                Some("grid") => Display::Grid,
-                Some("inline") => Display::Inline,
-                Some("inline-block") => Display::InlineBlock,
-                Some("inline-flex") => Display::InlineFlex,
-                Some("inline-grid") => Display::InlineGrid,
-                Some("contents" | "table" | "table-row" | "table-cell" | "list-item") => {
-                    return Err(Some(DeclError::UnsupportedValue {
-                        reason: "Sprig supports display: none | block | flow-root | flex | grid | inline | inline-block | inline-flex | inline-grid",
-                    }));
-                }
-                _ => return Err(None),
-            };
-            push(out, Decl::Display(d));
-        }
+        "display" => push(out, Decl::Display(lists::display(i)?)),
+        "list-style" => lists::shorthand(i, out)?,
+        "list-style-image" => push(out, Decl::ListStyleImage(take_image(i)?.ok_or(None)?)),
+        "list-style-type" => push(out, Decl::ListStyleType(lists::kind(i)?)),
+        "list-style-position" => push(
+            out,
+            Decl::ListStylePosition(
+                kw!("inside" => crate::lists::Position::Inside, "outside" => crate::lists::Position::Outside),
+            ),
+        ),
         "position" => {
             let v = kw!("static" => Position::Static, "relative" => Position::Relative, "absolute" => Position::Absolute,
                 "fixed" => Position::Fixed,

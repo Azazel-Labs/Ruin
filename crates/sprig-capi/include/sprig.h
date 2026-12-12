@@ -2110,6 +2110,15 @@ typedef struct SprigEvent {
 // The element's `::after` animates.
 #define SPRIG_PSEUDO_AFTER 2u
 
+// A list item's generated marker.
+#define SPRIG_PSEUDO_MARKER 3u
+
+// The marker of an element's generated before list item.
+#define SPRIG_PSEUDO_BEFORE_MARKER 4u
+
+// The marker of an element's generated after list item.
+#define SPRIG_PSEUDO_AFTER_MARKER 5u
+
 // Where a keyframe animation got to, as CSS's `animationstart`, `animationiteration`, `animationend` and
 // `animationcancel`.
 typedef struct SprigAnimationEvent {
@@ -2123,7 +2132,8 @@ typedef struct SprigAnimationEvent {
     // document.
     const char *name;
     size_t name_len;
-    // `SPRIG_PSEUDO_NONE`, `SPRIG_PSEUDO_BEFORE` or `SPRIG_PSEUDO_AFTER`.
+    // The generated target: `SPRIG_PSEUDO_NONE`, `SPRIG_PSEUDO_BEFORE`, `SPRIG_PSEUDO_AFTER`,
+    // `SPRIG_PSEUDO_MARKER`, `SPRIG_PSEUDO_BEFORE_MARKER` or `SPRIG_PSEUDO_AFTER_MARKER`.
     uint32_t pseudo;
 } SprigAnimationEvent;
 

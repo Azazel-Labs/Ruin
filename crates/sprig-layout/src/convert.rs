@@ -306,7 +306,7 @@ pub(crate) fn to_flow(s: &ComputedStyle, ctx: &LengthCtx, owner: NodeId, out: &m
     let (grid_template_columns, grid_template_column_names) = l.tracks(&s.grid_template_columns);
     let (grid_template_rows, grid_template_row_names) = l.tracks(&s.grid_template_rows);
     sprig_flow::Style {
-        display: match s.display {
+        display: match s.display.inner() {
             Display::None => sprig_flow::Display::None,
             Display::Block | Display::Inline => sprig_flow::Display::Block,
             // An inline box lays out what's in it as the block it is inside; where it sits is its text's (see
@@ -314,6 +314,10 @@ pub(crate) fn to_flow(s: &ComputedStyle, ctx: &LengthCtx, owner: NodeId, out: &m
             Display::FlowRoot | Display::InlineBlock => sprig_flow::Display::FlowRoot,
             Display::Flex | Display::InlineFlex => sprig_flow::Display::Flex,
             Display::Grid | Display::InlineGrid => sprig_flow::Display::Grid,
+            Display::ListItem
+            | Display::ListItemFlowRoot
+            | Display::InlineListItem
+            | Display::InlineListItemFlowRoot => unreachable!("inner display strips list-item"),
         },
         text_align: match s.text_align {
             TextAlign::LegacyLeft => sprig_flow::TextAlign::LegacyLeft,

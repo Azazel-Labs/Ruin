@@ -84,6 +84,7 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
     }
     let names: &[&'static str] = match name {
         "-webkit-text-stroke" => &["-webkit-text-stroke-width", "-webkit-text-stroke-color"],
+        "list-style" => &["list-style-type", "list-style-position", "list-style-image"],
         "inset" => &["top", "right", "bottom", "left"],
         "overflow" => &["overflow-x", "overflow-y"],
         "margin" => &["margin-top", "margin-right", "margin-bottom", "margin-left"],
@@ -330,6 +331,9 @@ pub(super) fn apply(
         "text-transform" => copy!(text_transform),
         "letter-spacing" => copy!(letter_spacing),
         "content" => copy!(content),
+        "list-style-type" => copy!(list_style_type),
+        "list-style-position" => copy!(list_style_position),
+        "list-style-image" => copy!(list_style_image),
         "quotes" => copy!(quotes),
         "counter-reset" => crate::counters::Operations::edit(&mut s.counters, |ops| {
             ops.reset = p.counters.as_ref().map_or_else(Default::default, |o| o.reset.clone())

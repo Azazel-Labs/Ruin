@@ -176,6 +176,7 @@ impl Document {
                 }),
                 &mut self.generated_context,
                 spliced,
+                &self.media,
             );
         } else {
             self.generated_context.clear();
@@ -602,7 +603,7 @@ impl Document {
         }
     }
 
-    fn queue_restyle(&mut self, node: NodeId, deep: bool) {
+    pub(crate) fn queue_restyle(&mut self, node: NodeId, deep: bool) {
         match self.restyle_at.get(&node) {
             Some(&at) => self.restyle[at as usize].deep |= deep,
             None => {
@@ -658,6 +659,7 @@ impl Document {
             None,
             &mut quotes,
             true,
+            &self.media,
         );
         if live {
             self.generated_context = quotes;

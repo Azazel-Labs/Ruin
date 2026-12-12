@@ -19,8 +19,8 @@ use sprig_hash::{FastHasher, FastMap};
 use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 
-pub use glyphux_gpu::paragraph::Band;
 use glyphux_gpu::paragraph::{self, ParagraphStyle, Paragraphs, Span};
+pub use glyphux_gpu::paragraph::{Band, LineStrut};
 use glyphux_gpu::text::Align;
 use glyphux_gpu::{Shaper, ShapingFont};
 
@@ -113,6 +113,8 @@ pub struct TextRun {
     pub font: FontId,
     /// Pixels per em.
     pub size: f32,
+    /// Absolute line height for this run; None uses the paragraph default or the font metrics.
+    pub line_height: Option<f32>,
     /// The caller's style index, carried to the run's glyphs.
     pub style: u32,
     /// Pixels added after each character (a cluster: a ligature or a letter with its marks takes it once).
@@ -149,8 +151,33 @@ pub struct ParagraphParams {
     /// Where a word too wide for its line may break when wrapping (CSS `overflow-wrap` and `word-break`).
     pub break_words: BreakWords,
     pub align: TextAlign,
-    /// Line height in pixels; `None` for the font's own.
-    pub line_height: Option<f32>,
+    /// Default run line height and the containing block's minimum baseline extents.
+    pub metrics: LineMetrics,
+}
+
+/// Default text line height and an independent containing-block strut.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct LineMetrics {
+    /// Default absolute height in pixels for runs without an override. None uses each font's natural height.
+    pub height: Option<f32>,
+    /// Minimum extents above and below the shared baseline, independent of the first run's font.
+    pub strut: Option<LineStrut>,
+}
+
+impl From<Option<f32>> for LineMetrics {
+    fn from(height: Option<f32>) -> Self {
+        Self { height, strut: None }
+    }
+}
+
+impl LineMetrics {
+    fn bits(self) -> [u32; 3] {
+        [
+            line_bits(self.height),
+            line_bits(self.strut.map(|s| s.above)),
+            line_bits(self.strut.map(|s| s.below)),
+        ]
+    }
 }
 
 /// A laid out glyph: its origin on the baseline, in pixels from the paragraph's top-left, y down.
@@ -268,7 +295,7 @@ fn ascii_line(
     shaper: &mut Shaper,
     text: &str,
     run: &TextRun,
-    line_height: Option<f32>,
+    metrics: LineMetrics,
     out: &mut Paragraph,
 ) -> bool {
     // The standalone Glyphux shortcut hangs trailing spaces. Other policies use paragraph layout.
@@ -279,17 +306,27 @@ fn ascii_line(
     let Some(font) = fonts.get(run.font.0 as usize) else {
         return false;
     };
-    let line_spacing = line_spacing(font, run.size, line_height);
+    let fm = font.metrics();
+    let height = run
+        .line_height
+        .or(metrics.height)
+        .unwrap_or(fm.line_height as f32 * run.size);
+    let own = LineStrut::new(fm.ascender as f32 * run.size, -fm.descender as f32 * run.size, height);
+    let strut = metrics.strut.unwrap_or(own);
+    let metrics = LineStrut {
+        above: own.above.max(strut.above),
+        below: own.below.max(strut.below),
+    };
     out.glyphs.clear();
     let (id, size, style) = (run.font, run.size, run.style);
     // Shaped straight into the glyphs, one a character, made room for at once (and none left on failure).
-    let laid = paragraph::ascii_line_into(
+    let laid = paragraph::ascii_line_into_with_metrics(
         shaper,
         text,
         font,
         size,
         run.letter_spacing,
-        line_spacing,
+        metrics,
         &mut out.glyphs,
         |glyph, x, y, advance, cluster| Glyph {
             font: id,
@@ -319,17 +356,6 @@ fn ascii_line(
     out.content_width = line.width;
     out.height = line.height;
     true
-}
-
-/// How far apart lines are, as a share of `font`'s own spacing at `size`: one for a line height left to the font.
-fn line_spacing(font: &ShapingFont, size: f32, line_height: Option<f32>) -> f32 {
-    match line_height {
-        Some(px) => {
-            let natural = font.metrics().line_height as f32 * size;
-            if natural > 0.0 { px / natural } else { 1.0 }
-        }
-        None => 1.0,
-    }
 }
 
 /// Sets `out` to what `laid` laid out, each glyph's font by `pick(list, place in it)`. Returns whether a line
@@ -391,14 +417,15 @@ impl SharedFonts<'_> {
         worker: &mut TextWorker,
         text: &str,
         run: &TextRun,
-        line_height: Option<f32>,
+        metrics: impl Into<LineMetrics>,
         base_rtl: Option<bool>,
         out: &mut Paragraph,
     ) -> bool {
+        let metrics = metrics.into();
         if run.range != (0..text.len()) || run.vertical_align != VerticalAlign::default() || run.edges != [0.0; 2] {
             return false;
         }
-        if base_rtl != Some(true) && ascii_line(self.fonts, &mut worker.shaper, text, run, line_height, out) {
+        if base_rtl != Some(true) && ascii_line(self.fonts, &mut worker.shaper, text, run, metrics, out) {
             return true;
         }
         // The general way, as the engine's, which also measures the pairs of characters the shortcut lacked.
@@ -418,6 +445,7 @@ impl SharedFonts<'_> {
             vertical_align: run.vertical_align,
             edges: run.edges,
             spaces: run.spaces,
+            line_height: run.line_height.or(metrics.height),
         }];
         let pair = [font, builtin];
         let list = &pair[..if run.font == self.fallback { 1 } else { 2 }];
@@ -426,7 +454,8 @@ impl SharedFonts<'_> {
             wrap: false,
             break_words: BreakWords::Overflowing,
             align: Align::Start,
-            line_spacing: line_spacing(font, run.size, line_height),
+            line_spacing: 1.0,
+            strut: metrics.strut,
             base_rtl,
         };
         let has = |f: &ShapingFont, c| f.has_glyph(c);
@@ -587,8 +616,8 @@ const STACK_FONTS: usize = 8;
 struct Shaped {
     text: SmallString,
     runs: Few<TextRun>,
-    /// Its line height as [`line_bits`] has it.
-    line_height: u32,
+    /// Default height and strut extents as [`LineMetrics::bits`] has them.
+    metrics: [u32; 3],
     base_rtl: Option<bool>,
     /// Laid out unwrapped and left-aligned. The reusable layout cache currently accepts only left-to-right
     /// paragraphs; right-to-left paragraphs use the general layout path.
@@ -606,7 +635,7 @@ impl Default for Shaped {
         Shaped {
             text: SmallString::new(),
             runs: Few::default(),
-            line_height: NO_LINE_HEIGHT,
+            metrics: [NO_LINE_HEIGHT; 3],
             base_rtl: None,
             unwrapped: None,
             min_content: f32::NAN,
@@ -617,8 +646,8 @@ impl Default for Shaped {
 }
 
 impl Shaped {
-    fn is(&self, text: &str, runs: &[TextRun], line_height: u32, base_rtl: Option<bool>) -> bool {
-        self.base_rtl == base_rtl && self.line_height == line_height && self.text == *text && *self.runs == *runs
+    fn is(&self, text: &str, runs: &[TextRun], metrics: [u32; 3], base_rtl: Option<bool>) -> bool {
+        self.base_rtl == base_rtl && self.metrics == metrics && self.text == *text && *self.runs == *runs
     }
 
     /// Its wrapped layouts.
@@ -635,7 +664,7 @@ impl Shaped {
 /// A paragraph's left-aligned layouts at widths it wraps at (as bits), the most recent last.
 type Wrapped = Vec<(u64, Arc<Paragraph>)>;
 
-/// [`Shaped::line_height`] for no line height.
+/// [`Shaped::metrics`] for no line height.
 const NO_LINE_HEIGHT: u32 = u32::MAX;
 
 /// A line height as a cache key has it: its bits, every NaN alike (so none is [`NO_LINE_HEIGHT`]), or
@@ -648,18 +677,18 @@ fn line_bits(line_height: Option<f32>) -> u32 {
     }
 }
 
-// The inline run includes its whitespace policy; keep cache-record growth explicit.
-const _: () = assert!(size_of::<usize>() != 8 || size_of::<Shaped>() == 128);
+const _: () = assert!(size_of::<usize>() != 8 || size_of::<Shaped>() == 144);
 
-fn shaped_key(text: &str, runs: &[TextRun], line_height: u32, base_rtl: Option<bool>) -> u64 {
+fn shaped_key(text: &str, runs: &[TextRun], metrics: [u32; 3], base_rtl: Option<bool>) -> u64 {
     let mut h = FastHasher::default();
     text.hash(&mut h);
-    line_height.hash(&mut h);
+    metrics.hash(&mut h);
     base_rtl.hash(&mut h);
     for r in runs {
         r.range.hash(&mut h);
         r.font.hash(&mut h);
         r.size.to_bits().hash(&mut h);
+        line_bits(r.line_height).hash(&mut h);
         r.style.hash(&mut h);
         r.letter_spacing.to_bits().hash(&mut h);
         if let Some(b) = &r.inline_box {

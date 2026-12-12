@@ -38,6 +38,7 @@ mod convert;
 mod lanes;
 mod layouter;
 mod leaf;
+mod markers;
 mod sizing;
 mod walk;
 
@@ -188,6 +189,7 @@ pub struct RunStyle {
     pub synthetic_italic: bool,
     pub spaces: sprig_text::SpaceHandling,
     pub letter_spacing: f32,
+    pub line_height: f32,
     /// Where the run sits up and down in its line: its elements' `vertical-align`, added up.
     pub align: RunAlign,
 }

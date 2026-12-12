@@ -101,7 +101,7 @@ fn leaves_answer_as_the_engine_does() {
             }
         }
         leaf.min_content = None;
-        let min = engine.min_content_width(&text, &runs, Some(leaf.line_height), Some(leaf.base_rtl));
+        let min = engine.min_content_width(&text, &runs, leaf.metrics, Some(leaf.base_rtl));
         assert_eq!(leaf.min_content(&mut engine), min, "{text:?} min-content");
     }
 }
