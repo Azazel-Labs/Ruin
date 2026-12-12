@@ -272,6 +272,30 @@ fn inspector_gpu_deltas_match_fresh_frames_and_keep_the_page_visible() {
         if step == 1 {
             page.doc.set_attr(target, "style", Some("width:180px;background:#df5"));
             click(&mut page, 10.0, 10.0);
+            let inspector = page.inspector.as_mut().unwrap();
+            let tree = inspector.doc.tree();
+            let cascade = tree
+                .descendants(tree.root())
+                .find(|&n| {
+                    inspector.doc.selector(n).starts_with("button")
+                        && tree
+                            .descendants(n)
+                            .filter_map(|n| tree.node(n).text())
+                            .collect::<String>()
+                            .contains("Cascade")
+                })
+                .unwrap();
+            inspector
+                .doc
+                .focus(User::FIRST, Some(cascade), sprig_document::FocusFrom::Script);
+            inspector.doc.input(
+                User::FIRST,
+                sprig_document::Input::Nav {
+                    key: sprig_document::Key::Enter,
+                    down: true,
+                    shift: false,
+                },
+            );
         }
         if step == 2 {
             page.scroll = 12.0;

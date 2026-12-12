@@ -435,7 +435,16 @@ Per-attribute runtime provenance remains missing; inline diagnostics after edits
 sources are retained for the document lifetime, like stylesheet sources; reuse templates for repeated instances.
 Escape closes the inspector before it can close the app. Both one-thread and page/render hosts use ordered, recycled deltas for it. Closing
 releases its document and GPU renderer. No overlay document or GPU scene is constructed while it is closed. Inspection currently
-shows box bounds, not exact transformed outlines, cascade provenance, GPU captures or a remote debugger.
+shows box bounds, not exact transformed outlines, GPU captures or a remote debugger.
+The collapsed Cascade section now explains the base cascade on demand using the rendering cascader itself.
+It records expanded longhands, resolved variables, selected/overridden declarations and rollback selection,
+with origin, importance, matching specificity, layer names and original stylesheet spans. Inline styles and
+presentation hints are labeled as current values rather than pointing into stale markup. Ancestors and UA
+defaults are optional views; Refresh works even without page rendering damage. Generated boxes resolve through
+their authored owners, including nested markers. The `inspect` feature exposes `Document::inspect_cascade`
+without widgets and is omitted from shipping feature graphs. Reports replay ancestry, not layout or painting;
+animation/transition provenance, per-property inheritance links and runtime mutation call sites remain open.
+See [inspector contracts and limits](inspector.md).
 Event inspection now uses independent bounded observers in `sprig-document`'s optional `event-trace` feature,
 enabled by `sprig-reflector` and also exposed as `sprig-ui/event-trace` for hosts with their own debugger.
 The panel retains 128 input outcomes and CSS animation notifications, with frame,
@@ -1553,7 +1562,7 @@ incremental path must match a fresh frame.
 
 Near-term work is to finish the partial standards/engine paths and the typed-core work above, while fixing
 existing correctness gaps. The inspector is implemented in the Rust host, C API, Godot, Unreal and Lumina samples;
-remaining work includes cascade inspection, handler/dispatch tracing, Rust widget call sites and richer diagnostic navigation.
+remaining work includes animation/transition provenance, handler/dispatch tracing, Rust widget call sites and richer diagnostic navigation.
 Bindless follow-ups are in [Bindless Advantage](#bindless-advantage), and missing controls are in [Tool controls and flavors](#tool-controls-and-flavors).
 
 Other open work includes seam coverage for adjacent independently antialiased shapes, more general paint-list
@@ -1795,7 +1804,8 @@ differences, not a claim of complete browser compatibility. The
   The page owner can also be the game thread; it performs substantial document work when needed. C callers
   can record owned, sequenced frame packets for a render-owned core, or synchronize direct core/document access.
 - **Inspector** is removable and implemented for the window host, C API, Godot, Unreal and Lumina samples. It shows
-  selected tree/style/box information, not full cascade provenance, exact transformed picking outlines or GPU captures.
+  selected tree/style/box information and on-demand base cascade provenance. Animation/transition provenance,
+  exact transformed picking outlines and GPU captures remain missing.
 - **Unreal rendering** draws registered effects through the shared effect shader, including typed inputs and
   clock-driven geometry. Native GPU/CPU tests cover transformed/clipped/filtered effects, backdrop ordering,
   empty/growing ranges and fresh cores at two scales. Canvas `PassItem::Host` invokes an immutable native

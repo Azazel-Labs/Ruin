@@ -57,7 +57,7 @@ jobs:
         run: |
           cargo check -p sprig-cli --no-default-features --locked
           cargo tree -p sprig-cli --no-default-features --edges normal,features --locked > "$RUNNER_TEMP/sprig-cli-shipping.txt"
-          if grep -E 'sprig-reflector v|sprig-document feature "event-trace"' "$RUNNER_TEMP/sprig-cli-shipping.txt"; then
+          if grep -E 'sprig-reflector v|sprig-document feature "(event-trace|inspect)"|sprig-style feature "inspect"' "$RUNNER_TEMP/sprig-cli-shipping.txt"; then
             echo 'Shipping viewer unexpectedly includes the inspector or event tracing'
             exit 1
           fi
@@ -66,12 +66,12 @@ jobs:
           cargo clippy -p sprig-capi --features inspector --all-targets --locked -- -D warnings
           cargo test -p sprig-capi --features inspector --locked
           cargo tree -p sprig-capi --no-default-features --edges normal,features --locked > "$RUNNER_TEMP/sprig-capi-shipping.txt"
-          if grep -E 'sprig-(reflector|widgets) v|sprig-document feature "event-trace"' "$RUNNER_TEMP/sprig-capi-shipping.txt"; then
+          if grep -E 'sprig-(reflector|widgets) v|sprig-document feature "(event-trace|inspect)"|sprig-style feature "inspect"' "$RUNNER_TEMP/sprig-capi-shipping.txt"; then
             echo 'Shipping C API unexpectedly includes inspector widgets or event tracing'
             exit 1
           fi
           cargo tree --manifest-path examples/godot/Cargo.toml --no-default-features --edges normal,features --locked > "$RUNNER_TEMP/sprig-godot-shipping.txt"
-          if grep -E 'sprig-(reflector|widgets) v|sprig-document feature "event-trace"' "$RUNNER_TEMP/sprig-godot-shipping.txt"; then
+          if grep -E 'sprig-(reflector|widgets) v|sprig-document feature "(event-trace|inspect)"|sprig-style feature "inspect"' "$RUNNER_TEMP/sprig-godot-shipping.txt"; then
             echo 'Shipping Godot extension unexpectedly includes inspector widgets or event tracing'
             exit 1
           fi

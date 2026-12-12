@@ -19,7 +19,7 @@ html, body { margin:0; background:transparent; }
 /// The inspector's widgets and highlight, in a separate document owned by the host.
 /// Keep the document returned by `create` paired with this panel.
 pub struct InspectorPanel {
-    reflector: Reflector,
+    pub(super) reflector: Reflector,
     panel: NodeId,
     highlight: NodeId,
     highlight_rect: Option<Rect>,

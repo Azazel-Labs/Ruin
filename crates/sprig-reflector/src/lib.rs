@@ -41,6 +41,7 @@ pub use input::{InspectorInput, InspectorOverlay, InspectorRoute};
 mod panel;
 pub use panel::InspectorPanel;
 
+mod cascade;
 mod trace;
 
 mod source;
@@ -208,6 +209,7 @@ pub struct Reflector {
     shown: Var<Details>,
     found: Var<Vec<String>>,
     trace: trace::TraceView,
+    cascade: cascade::CascadeView,
 }
 
 impl Reflector {
@@ -274,6 +276,7 @@ impl Reflector {
             }
         }
         let trace = trace::TraceView::mount(&mut ui, panel, root, selected.clone());
+        let cascade = cascade::CascadeView::mount(&mut ui, panel, root, selected.clone());
         Ok(Reflector {
             ui,
             selected,
@@ -282,6 +285,7 @@ impl Reflector {
             shown,
             found,
             trace,
+            cascade,
         })
     }
 
@@ -303,6 +307,7 @@ impl Reflector {
         self.shown.set(picked.map(|n| details(page, n)).unwrap_or_default());
         self.found.set(problems(page));
         self.trace.sync(page, true);
+        self.cascade.sync(page, true);
     }
 
     /// Start a bounded event history and clear selection. Reattach after replacing the inspected document.
@@ -311,10 +316,12 @@ impl Reflector {
         self.trace.observe(page);
     }
 
-    /// Refresh event history and its controls even when the page has no rendering damage.
+    /// Refresh event history and on-demand cascade controls even when the page has no rendering damage.
     /// Call `update(panel)` afterwards when this returns true.
     pub fn refresh_events(&mut self, page: &Document) -> bool {
-        self.trace.sync(page, false)
+        let events = self.trace.sync(page, false);
+        let cascade = self.cascade.sync(page, false);
+        events || cascade
     }
 
     /// Picks element `node` of the page (`None`: none).

@@ -10,7 +10,7 @@ keywords = ["ui", "gui", "inspector", "devtools", "gamedev"]
 categories = ["gui", "game-development", "development-tools::debugging"]
 
 [dependencies]
-sprig-document = { workspace = true, features = ["event-trace"] }
+sprig-document = { workspace = true, features = ["event-trace", "inspect"] }
 sprig-widgets.workspace = true
 
 [lints]

@@ -59,6 +59,9 @@ In VS Code, the Sprig folder's tasks (`.vscode/tasks.json`) run these samples in
 Press **Ctrl+Shift+W** in `sprig view` (markup or Rust samples) to open the widget inspector. Pick an element or
 select it in the tree to see its box, attributes, computed properties, original markup location and diagnostics.
 Markup locations survive template insertion and cloning; runtime-created widgets are identified explicitly.
+Open **Cascade** for selected/overridden longhands, variable resolution, importance, selector specificity,
+layers and stylesheet locations. Ancestors/defaults are optional; Refresh inspects pending edits without
+updating the page. This explains base styles, separately from animations and transitions; see [inspection](docs/inspector.md).
 Event history retains the last 128 input outcomes and animation notifications across updates, with Pause, Clear,
 a selected-element filter and clickable targets. It leaves application event logging unchanged. Escape closes the panel.
 The CLI enables its `inspector` feature by default; build it with `--no-default-features` to omit the inspector.
