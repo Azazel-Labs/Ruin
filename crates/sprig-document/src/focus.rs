@@ -142,8 +142,6 @@ pub(crate) struct UserInput {
     pressed: Option<NodeId>,
     /// The user's focused element.
     focused: Option<NodeId>,
-    /// Focus granted by a nav-* route, including an element outside the Tab order.
-    pub(crate) navigation_focus: bool,
     /// Whether the user's last focus from the keyboard or the pointer was from the pointer, so a script's focus
     /// isn't shown (`:focus-visible`).
     pointer_focus: bool,
@@ -390,7 +388,7 @@ impl Document {
         }
         self.users[user.index()].focused = node;
         if old != node {
-            self.users[user.index()].navigation_focus = false;
+            self.navigation_focus &= !(1 << user.index());
         }
         self.claim_focus(user, node.is_some());
         self.focus_moved(user, node);

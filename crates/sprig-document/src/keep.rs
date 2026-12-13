@@ -85,7 +85,7 @@ impl Document {
                 if shown { FocusFrom::Keyboard } else { FocusFrom::Pointer },
             );
             if directional {
-                self.users[user.index()].navigation_focus = true;
+                self.navigation_focus |= 1 << user.index();
             }
             self.set_pointer_focus(user, old.pointer_focus(user));
             if let Some(s) = old.selection(user)

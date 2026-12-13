@@ -27,17 +27,20 @@ impl Document {
     }
 
     pub(crate) fn navigation_focus(&self, user: User) -> bool {
-        self.users[user.index()].navigation_focus
+        self.navigation_focus & (1 << user.index()) != 0
     }
 
     pub(crate) fn set_navigation_focus(&mut self, user: User, node: NodeId) {
         self.move_focus(user, Some(node), FocusFrom::Keyboard);
-        self.users[user.index()].navigation_focus = true;
+        self.navigation_focus |= 1 << user.index();
     }
 
     /// Style changes can hide a target (including an ancestor). Retire the temporary focus
     /// permission when that happens; changing or removing the source route does not revoke it.
     pub(crate) fn sync_navigation_focus(&mut self) -> bool {
+        if self.navigation_focus == 0 {
+            return false;
+        }
         let mut changed = false;
         for number in 1..=USERS {
             let user = User::new(number).expect("a user");

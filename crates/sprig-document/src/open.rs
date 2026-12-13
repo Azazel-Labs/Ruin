@@ -117,6 +117,7 @@ impl Document {
             lottie_attrs,
             layouter: Layouter::default(),
             users: Default::default(),
+            navigation_focus: 0,
             domain: None,
             fields: Default::default(),
             controls: Default::default(),

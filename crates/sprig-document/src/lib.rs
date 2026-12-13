@@ -220,6 +220,9 @@ pub struct Document {
     features: Vec<Feature>,
     /// Each user's pointer and focus.
     users: focus::Users,
+    /// The users whose focus a nav-* route granted (bit `user.index()`), which may be on an element outside the
+    /// Tab order. One mask, so an update with none of them checks nothing.
+    navigation_focus: u8,
     /// The focus domain the document shares its users' focus in, if any.
     domain: Option<domain::Membership>,
     /// The text fields, and each user's editing and on-screen keyboard.
