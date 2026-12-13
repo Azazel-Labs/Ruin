@@ -233,8 +233,9 @@ thread_local! {
 /// Starts recording the frames of a preparation scene into `path`: the top left `size` pixels of each.
 pub fn begin(path: &Path, size: (u32, u32), fps: u32) {
     let mut sprig = sprig::paint::cpu::Renderer::new();
+    // The whole page is drawn and the clip keeps its top left: slower than drawing only that (`set_view`), but
+    // untimed, and it builds against earlier releases too, which is how they're measured.
     sprig.set_backdrop(sprig::style::values::Color::WHITE);
-    sprig.set_view(size, (0.0, 0.0));
     RECORDER.with_borrow_mut(|r| {
         *r = Some(Recorder {
             clip: Clip::start(path, size, fps),
