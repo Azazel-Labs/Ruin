@@ -1073,9 +1073,9 @@ fn pick3(v: vec3<f32>, i: u32) -> f32 {
     return select(select(v.x, v.y, i == 1u), v.z, i == 2u);
 }
 
-// Where three samples on row x lie along the gradient, one for each of ys.
-fn gradient_row(v: Varyings, kind: u32, x: f32, ys: vec3<f32>) -> vec3<f32> {
-    return vec3(wrapped_t(v, kind, vec2(x, ys.x)), wrapped_t(v, kind, vec2(x, ys.y)), wrapped_t(v, kind, vec2(x, ys.z)));
+// v with component i set to x, by scalar selects: FXC aborts on a vector component written at a computed index.
+fn put3(v: vec3<f32>, i: u32, x: f32) -> vec3<f32> {
+    return vec3(select(v.x, x, i == 0u), select(v.y, x, i == 1u), select(v.z, x, i == 2u));
 }
 
 // sample() at t whose segment, the first stop past the first that t isn't beyond, is already known as `at`.
@@ -1114,12 +1114,20 @@ fn gradient_filtered(v: Varyings, kind: u32, param: f32, x: u32, lc: vec2<f32>) 
     let sx = tile_samples(origin.x, size.x, v.tile_gap.x, v.rect.x, v.rect.x + v.rect.z, lc.x, footprint.x, q.x);
     let sy = tile_samples(origin.y, size.y, v.tile_gap.y, v.rect.y, v.rect.y + v.rect.w, lc.y, footprint.y, q.y);
     if v.tail.w == 0u { return vec4(0.0); }
-    // The nine sample pairs' stops are found in one pass over the stops, not a stop search per pair: WARP, the
-    // Direct3D software rasterizer, loses the device on a loop over stops inside another loop in FXC's output.
-    // Stops are in order, so the segment of t is one past the number of later stops t is beyond.
-    let t0 = gradient_row(v, kind, sx.points.x, sy.points);
-    let t1 = gradient_row(v, kind, sx.points.y, sy.points);
-    let t2 = gradient_row(v, kind, sx.points.z, sy.points);
+    // The nine sample pairs (row i, column j) by loops, so each step has one call site: FXC and DXC inline every
+    // call, and software Direct3D (WARP) compiles each copy at the first draw. No loop is inside another: WARP
+    // loses the device on a loop over stops inside another loop in FXC's output. Stops are in order, so the
+    // segment of t is one past the number of later stops t is beyond.
+    // Vectors, not arrays: an array constructor becomes a typedef in HLSL, which Unreal's dead-code remover drops.
+    var t0 = vec3(0.0);
+    var t1 = vec3(0.0);
+    var t2 = vec3(0.0);
+    for (var n = 0u; n < 9u; n++) {
+        let i = n / 3u;
+        let j = n - i * 3u;
+        let t = wrapped_t(v, kind, vec2(pick3(sx.points, i), pick3(sy.points, j)));
+        if i == 0u { t0 = put3(t0, j, t); } else if i == 1u { t1 = put3(t1, j, t); } else { t2 = put3(t2, j, t); }
+    }
     var at0 = vec3(1.0);
     var at1 = vec3(1.0);
     var at2 = vec3(1.0);
