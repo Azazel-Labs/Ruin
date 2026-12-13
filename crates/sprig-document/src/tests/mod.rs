@@ -27,6 +27,7 @@ mod bidi;
 mod classes;
 mod counters;
 mod decor;
+mod decoration_thickness;
 mod device_media;
 mod effect_inputs;
 mod escapes;

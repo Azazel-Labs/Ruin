@@ -569,10 +569,10 @@ impl<'a> Builder<'a> {
             let decorations = run
                 .and_then(|r| self.styles.get(r.node))
                 .filter(|s| s.visibility == Visibility::Visible && decorated(s))
-                .map(|s| s.decorations);
-            if let Some(d) = decorations {
+                .map(|s| s.decorations.clone());
+            if let Some(d) = &decorations {
                 let by = *placed_by.get_or_insert((first.font, first.size));
-                self.decoration(t, i..j, by, [d.underline, d.overline, None], &cuts);
+                self.decoration(t, i..j, by, [d.underline.clone(), d.overline.clone(), None], &cuts);
             }
             if let Some(run) = run {
                 self.text_runs.push(TextRun::Glyphs {
@@ -824,7 +824,7 @@ impl<'a> Builder<'a> {
         t: &TextLayout,
         glyphs: Range<usize>,
         by: (FontId, f32),
-        lines: [Option<Decoration>; 3],
+        lines: [Option<Arc<Decoration>>; 3],
         cuts: &[Cut],
     ) {
         let p = &t.paragraph;
@@ -832,10 +832,17 @@ impl<'a> Builder<'a> {
         let (font, size) = by;
         let (under_y, thickness) = self.engine.underline(font);
         let (ascent, _, _) = self.engine.metrics(font);
-        let h = (thickness * size).round().max(1.0);
+        let heights = lines.each_ref().map(|line| {
+            let Some(d) = line.as_deref() else { return 0.0 };
+            let metric = d.font.as_ref().map_or(thickness * size, |f| {
+                let font = self.engine.choose(&f.family, f.weight, f.italic).font;
+                self.engine.underline(font).1 * f.size
+            });
+            d.thickness.unwrap_or(metric).round().max(1.0)
+        });
         // Above the baseline: the underline's center from the font; the overline's top at the ascent; the
         // line-through a third of the ascent up, about half the x-height.
-        let centers = [under_y * size, ascent * size - 0.5 * h, ascent * size / 3.0];
+        let centers = [under_y * size, ascent * size - 0.5 * heights[1], ascent * size / 3.0];
         for (n, line) in p.lines.iter().enumerate() {
             let end = cuts.iter().find(|c| c.line == n).map_or(line.glyphs.end, |c| c.glyph);
             let (a, b) = (line.glyphs.start.max(glyphs.start), end.min(glyphs.end));
@@ -852,8 +859,8 @@ impl<'a> Builder<'a> {
                 continue;
             }
             let shift = t.shift(line);
-            for (d, center) in lines.iter().zip(centers) {
-                let Some(d) = *d else { continue };
+            for ((d, center), h) in lines.iter().zip(centers).zip(heights) {
+                let Some(d) = d.as_deref() else { continue };
                 let top = (oy + line.baseline - center - 0.5 * h).round();
                 self.decoration_line(d, Rect::new(ox + x0 + shift, top, x1 - x0, h));
             }
@@ -861,7 +868,7 @@ impl<'a> Builder<'a> {
     }
 
     /// Draws one decoration line where a solid one fills `rect`, as thick as it is tall.
-    pub(crate) fn decoration_line(&mut self, d: Decoration, rect: Rect) {
+    pub(crate) fn decoration_line(&mut self, d: &Decoration, rect: Rect) {
         let h = rect.h;
         let fill = |rect: Rect, paint| Cmd::Fill {
             joins: [false; 4],

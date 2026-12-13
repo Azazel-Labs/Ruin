@@ -286,20 +286,43 @@ pub enum DecorationStyle {
     Wavy,
 }
 
-/// One decoration line: the color and style of the element that declared it.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// The specified/computed thickness. Relative lengths compute before propagation; percentages remain relative
+/// for explicit inheritance and resolve against the font size of the element originating a decoration.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum DecorationThickness {
+    #[default]
+    Auto,
+    FromFont,
+    Length(Length),
+}
+
+/// Font selection for `from-font`, captured from the decorating element rather than a descendant glyph.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DecorationFont {
+    pub family: Arc<[Arc<str>]>,
+    pub weight: u16,
+    pub italic: bool,
+    pub size: f32,
+}
+
+/// One decoration line, shared by the element that declared it and its decorated descendants.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Decoration {
     pub color: Color,
     pub style: DecorationStyle,
+    /// Explicit used thickness in CSS pixels; `None` uses font metrics.
+    pub thickness: Option<f32>,
+    /// Only `from-font` captures a particular decorating font. Auto keeps the run-based metric choice.
+    pub font: Option<DecorationFont>,
 }
 
 /// The decoration lines drawn through an element's text: its own and those its ancestors propagate to it, each
 /// in the color and style of the element that declared it (the innermost, when two declare the same line).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Decorations {
-    pub underline: Option<Decoration>,
-    pub overline: Option<Decoration>,
-    pub line_through: Option<Decoration>,
+    pub underline: Option<Arc<Decoration>>,
+    pub overline: Option<Arc<Decoration>>,
+    pub line_through: Option<Arc<Decoration>>,
 }
 
 impl Decorations {
@@ -848,6 +871,7 @@ pub struct ComputedStyle {
     pub text_decoration_color: ColorValue,
     /// The element's own `text-decoration-style` (not inherited).
     pub text_decoration_style: DecorationStyle,
+    pub text_decoration_thickness: DecorationThickness,
     /// The lines drawn through the element's text, set by [`ComputedStyle::finish_decorations`].
     pub decorations: Decorations,
     /// How an image fills its content box, and where it goes in it (both not inherited).
@@ -1016,6 +1040,7 @@ impl ComputedStyle {
             text_decoration_line: DecorationLines::default(),
             text_decoration_color: ColorValue::CurrentColor,
             text_decoration_style: DecorationStyle::Solid,
+            text_decoration_thickness: DecorationThickness::Auto,
             decorations: Decorations::default(),
             object_fit: ObjectFit::Fill,
             object_position: (Length::Percent(50.0), Length::Percent(50.0)),
@@ -1064,7 +1089,7 @@ impl ComputedStyle {
             text_transform: parent.text_transform,
             text_shadow: parent.text_shadow.clone(),
             letter_spacing: parent.letter_spacing,
-            decorations: parent.decorations,
+            decorations: parent.decorations.clone(),
             image_rendering: parent.image_rendering,
             visibility: parent.visibility,
             cursor: parent.cursor.clone(),
@@ -1084,13 +1109,38 @@ impl ComputedStyle {
     /// Adds the element's own decoration lines, in its `text-decoration-color`, to those it inherited, once its
     /// declarations are applied. An absolutely positioned box's text isn't decorated by its ancestors' lines, as
     /// in CSS: they reach only in-flow descendants.
-    pub fn finish_decorations(&mut self) {
+    pub fn finish_decorations(&mut self, root: Root, viewport: (f32, f32)) {
         if self.position.out_of_flow() {
             self.decorations = Decorations::default();
         }
         let lines = self.text_decoration_line;
+        if lines == DecorationLines::default() {
+            return;
+        }
         let color = self.text_decoration_color.resolve(self.color);
         let style = self.text_decoration_style;
+        let (thickness, font) = match self.text_decoration_thickness {
+            DecorationThickness::Auto => (None, None),
+            DecorationThickness::FromFont => (
+                None,
+                Some(DecorationFont {
+                    family: self.font_family.clone(),
+                    weight: self.font_weight,
+                    italic: self.font_style != FontStyle::Normal,
+                    size: self.font_size,
+                }),
+            ),
+            DecorationThickness::Length(length) => (
+                Some(length.resolve(self.font_size, &self.length_ctx(root, viewport))),
+                None,
+            ),
+        };
+        let decoration = Arc::new(Decoration {
+            color,
+            style,
+            thickness,
+            font,
+        });
         let d = &mut self.decorations;
         for (on, slot) in [
             (lines.underline, &mut d.underline),
@@ -1098,7 +1148,7 @@ impl ComputedStyle {
             (lines.line_through, &mut d.line_through),
         ] {
             if on {
-                *slot = Some(Decoration { color, style });
+                *slot = Some(decoration.clone());
             }
         }
     }

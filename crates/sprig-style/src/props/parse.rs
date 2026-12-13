@@ -1119,7 +1119,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             );
         }
         "text-decoration" => {
-            let (mut lines, mut color, mut style) = (None, None, None);
+            let (mut lines, mut color, mut style, mut thickness) = (None, None, None, None);
             while !i.at_end() {
                 if let Some(l) = decoration_lines_opt(i)? {
                     if lines.replace(l).is_some() {
@@ -1133,6 +1133,10 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                     if color.replace(c).is_some() {
                         return Err(None);
                     }
+                } else if let Some(value) = decoration_thickness_opt(i) {
+                    if thickness.replace(value).is_some() {
+                        return Err(None);
+                    }
                 } else {
                     return Err(None);
                 }
@@ -1143,10 +1147,15 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 Decl::TextDecorationColor(color.unwrap_or(ColorValue::CurrentColor)),
             );
             push(out, Decl::TextDecorationStyle(style.unwrap_or_default()));
+            push(out, Decl::TextDecorationThickness(thickness.unwrap_or_default()));
         }
         "text-decoration-line" => push(out, Decl::TextDecorationLine(decoration_lines_opt(i)?.ok_or(None)?)),
         "text-decoration-color" => push(out, Decl::TextDecorationColor(i.color().ok_or(None)?)),
         "text-decoration-style" => push(out, Decl::TextDecorationStyle(decoration_style_opt(i).ok_or(None)?)),
+        "text-decoration-thickness" => push(
+            out,
+            Decl::TextDecorationThickness(decoration_thickness_opt(i).ok_or(None)?),
+        ),
         "text-overflow" => {
             if matches!(i.peek(), Some(Tok::Str(_))) {
                 return Err(Some(DeclError::UnsupportedValue {

@@ -144,7 +144,12 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
         ],
         "outline" => &["outline-width", "outline-style", "outline-color"],
         "font" => &["font-style", "font-weight", "font-size", "line-height", "font-family"],
-        "text-decoration" => &["text-decoration-line", "text-decoration-style", "text-decoration-color"],
+        "text-decoration" => &[
+            "text-decoration-line",
+            "text-decoration-style",
+            "text-decoration-color",
+            "text-decoration-thickness",
+        ],
         "transition" => &[
             "transition-property",
             "transition-duration",
@@ -366,6 +371,7 @@ pub(super) fn apply(
         "text-decoration-line" => copy!(text_decoration_line),
         "text-decoration-color" => resolved!(text_decoration_color),
         "text-decoration-style" => copy!(text_decoration_style),
+        "text-decoration-thickness" => copy!(text_decoration_thickness),
         "visibility" => copy!(visibility),
         "object-fit" => copy!(object_fit),
         "object-position" => resolved!(object_position),

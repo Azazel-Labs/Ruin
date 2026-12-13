@@ -163,6 +163,7 @@ pub enum Decl {
     TextDecorationLine(DecorationLines),
     TextDecorationColor(ColorValue),
     TextDecorationStyle(DecorationStyle),
+    TextDecorationThickness(DecorationThickness),
     Visibility(Visibility),
     ObjectFit(ObjectFit),
     ObjectPosition((Length, Length)),

@@ -876,6 +876,22 @@ pub(crate) fn decoration_style_opt(i: &mut Input<'_, '_>) -> Option<DecorationSt
     Some(style)
 }
 
+pub(crate) fn decoration_thickness_opt(i: &mut Input<'_, '_>) -> Option<DecorationThickness> {
+    if i.eat_ident("auto") {
+        Some(DecorationThickness::Auto)
+    } else if i.eat_ident("from-font") {
+        Some(DecorationThickness::FromFont)
+    } else if i.eat_ident("thin") {
+        Some(DecorationThickness::Length(Length::Px(1.0)))
+    } else if i.eat_ident("medium") {
+        Some(DecorationThickness::Length(Length::Px(3.0)))
+    } else if i.eat_ident("thick") {
+        Some(DecorationThickness::Length(Length::Px(5.0)))
+    } else {
+        i.length().map(DecorationThickness::Length)
+    }
+}
+
 /// Text stroke keywords use 1, 3 and 5 forty-eighths of the element's em (as browsers do).
 /// Relative widths compute before inheritance; percentages are not allowed, including in math.
 pub(crate) fn text_stroke_width(i: &mut Input<'_, '_>) -> Option<Length> {

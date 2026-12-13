@@ -473,7 +473,8 @@ fn text_decoration_parses() {
         [
             Decl::TextDecorationLine(lines(true, false, false)),
             Decl::TextDecorationColor(ColorValue::CurrentColor),
-            Decl::TextDecorationStyle(DecorationStyle::Solid)
+            Decl::TextDecorationStyle(DecorationStyle::Solid),
+            Decl::TextDecorationThickness(DecorationThickness::Auto)
         ]
     );
     assert_eq!(
@@ -481,7 +482,8 @@ fn text_decoration_parses() {
         [
             Decl::TextDecorationLine(lines(true, true, false)),
             Decl::TextDecorationColor(red),
-            Decl::TextDecorationStyle(DecorationStyle::Wavy)
+            Decl::TextDecorationStyle(DecorationStyle::Wavy),
+            Decl::TextDecorationThickness(DecorationThickness::Auto)
         ]
     );
     assert_eq!(
@@ -525,6 +527,46 @@ fn text_decoration_parses() {
         parse_str("text-decoration-line", "blink"),
         Err(DeclError::UnsupportedValue { .. })
     ));
+}
+
+#[test]
+fn decoration_thickness_parses_and_shorthand_resets_it() {
+    for value in [
+        "auto",
+        "FROM-FONT",
+        "0",
+        "-2px",
+        "10%",
+        ".2em",
+        "calc(1px + 2%)",
+        "thin",
+        "medium",
+        "thick",
+    ] {
+        assert!(matches!(
+            parse_str("text-decoration-thickness", value).unwrap().as_slice(),
+            [Decl::TextDecorationThickness(_)]
+        ));
+        assert!(
+            parse_str("text-decoration", &format!("red {value} underline wavy")).is_ok(),
+            "{value}"
+        );
+    }
+    for (name, value) in [
+        ("text-decoration-thickness", "2"),
+        ("text-decoration-thickness", "2px 3px"),
+        ("text-decoration-thickness", "none"),
+        ("text-decoration", "underline auto from-font"),
+        ("text-decoration", "2px 5%"),
+    ] {
+        assert!(parse_str(name, value).is_err(), "{name}: {value}");
+    }
+    let reset = parse_str("text-decoration", "overline").unwrap();
+    assert_eq!(
+        reset.last(),
+        Some(&Decl::TextDecorationThickness(DecorationThickness::Auto))
+    );
+    assert!(!spec("text-decoration-thickness").unwrap().inherited);
 }
 
 #[test]

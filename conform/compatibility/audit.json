@@ -1,6 +1,13 @@
 {
   "groups": [
     {
+      "kind": "property",
+      "names": ["text-decoration", "text-decoration-thickness"],
+      "status": "subset",
+      "note": "Thickness accepts auto, from-font, lengths, percentages, calc and draft thin/medium/thick widths. Shorthand resets it. Propagated lines retain originating thickness and from-font settings. Geometry rounds to CSS pixels before device scaling; thickness animation, stacked same-kind nested lines and SVG decoration remain unsupported. Chrome 158 rejects the three draft width keywords.",
+      "evidence": "docs/text-decorations.md"
+    },
+    {
       "kind": "selector",
       "names": [
         "::marker"
@@ -698,6 +705,8 @@
     }
   ],
   "notes": {
+    "text-decoration-thickness": "Static lengths, percentages, auto, from-font and draft width keywords; no thickness animation. Explicit and font-derived widths retain the originating element's settings. Rounds to CSS pixels before device scaling. Chrome 158 rejects thin/medium/thick; see docs/text-decorations.md.",
+    "text-decoration": "Includes thickness and resets omitted longhands. Same-kind nested lines keep the innermost declaration rather than stacking. Placement uses the first decorated run; SVG decoration, skip-ink and decoration shadows remain unsupported. See docs/text-decorations.md.",
     "border-radius": "Circular corners only; elliptical pairs/slash syntax and height-relative percentage radii are missing. Percentages resolve against width. Each corner has independent transition/keyframe timing; samples combine before overlap reduction.",
     "border-top-left-radius": "Circular corners only; elliptical pairs/slash syntax and height-relative percentage radii are missing. Percentages resolve against width. Each corner has independent transition/keyframe timing; samples combine before overlap reduction.",
     "border-top-right-radius": "Circular corners only; elliptical pairs/slash syntax and height-relative percentage radii are missing. Percentages resolve against width. Each corner has independent transition/keyframe timing; samples combine before overlap reduction.",

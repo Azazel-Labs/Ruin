@@ -565,7 +565,7 @@ impl<'a> Cascader<'a> {
         };
         cascade_into(&mut style, parent_style, decls, style_root, self.viewport, &mut work);
         self.index.counter_styles.compute(&mut style);
-        style.finish_decorations();
+        style.finish_decorations(style_root, self.viewport);
         style.finish_overflow();
         // `::before` and `::after` inherit from the element, and are kept in its style when they have content
         // and are displayed.
@@ -609,7 +609,7 @@ impl<'a> Cascader<'a> {
                     });
                 }
                 self.index.counter_styles.compute(&mut pseudo);
-                pseudo.finish_decorations();
+                pseudo.finish_decorations(style_root, self.viewport);
                 pseudo.finish_overflow();
                 ((matches!(pseudo.content, Content::Parts(_)) || pseudo.marker_image.is_some())
                     && pseudo.display != Display::None)

@@ -135,6 +135,7 @@ impl Decl {
             Self::TextDecorationLine(..) => "text-decoration-line",
             Self::TextDecorationColor(..) => "text-decoration-color",
             Self::TextDecorationStyle(..) => "text-decoration-style",
+            Self::TextDecorationThickness(..) => "text-decoration-thickness",
             Self::Visibility(..) => "visibility",
             Self::ObjectFit(..) => "object-fit",
             Self::ObjectPosition(..) => "object-position",

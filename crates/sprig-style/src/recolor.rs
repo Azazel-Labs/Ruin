@@ -105,6 +105,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         text_decoration_line,
         text_decoration_color,
         text_decoration_style,
+        text_decoration_thickness,
         decorations,
         object_fit,
         object_position,
@@ -219,6 +220,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *text_decoration_line == b.text_decoration_line
         && *text_decoration_color == b.text_decoration_color
         && *text_decoration_style == b.text_decoration_style
+        && *text_decoration_thickness == b.text_decoration_thickness
         && *decorations == b.decorations
         && *object_fit == b.object_fit
         && *object_position == b.object_position

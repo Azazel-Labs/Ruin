@@ -320,7 +320,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "text-decoration",
         "text",
-        "<text-decoration-line> || <text-decoration-style> || <color>",
+        "<text-decoration-line> || <text-decoration-style> || <color> || <text-decoration-thickness>",
     ),
     p(
         "text-decoration-line",
@@ -328,6 +328,11 @@ pub const PROPERTIES: &[PropSpec] = &[
         "none | [underline || overline || line-through]",
     ),
     p("text-decoration-color", "text", "<color>"),
+    p(
+        "text-decoration-thickness",
+        "text",
+        "auto | from-font | <length-percentage> | thin | medium | thick",
+    ),
     p(
         "text-decoration-style",
         "text",

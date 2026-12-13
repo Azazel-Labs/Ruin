@@ -330,7 +330,9 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   Inline elements' padding, borders and margins (room in the line before and after
   their text, sliced where lines break), and `text-decoration`
   (`underline`, `overline`, `line-through`, in any color) with its `-line`, `-color` and `-style` (`solid`, `double`, `dotted`, `dashed`, `wavy`)
-  longhands, reaching in-flow descendants as in CSS. `text-shadow`, any number, offset and blurred, each
+  longhands, plus `text-decoration-thickness` (lengths, percentages, `auto`, `from-font` and draft width keywords).
+  Originating thickness follows decorated descendants; see [text decoration behavior and limits](docs/text-decorations.md).
+  `text-shadow`, any number, offset and blurred, each
   static blurred glyph cached like any other. Animated shadows reuse unblurred glyph masks and retained blur
   passes; blur, offset and color advance on GPU tracks with only a clock upload. `text-overflow: ellipsis` ends a line that runs out of a clipping
   container in `â€¦`.

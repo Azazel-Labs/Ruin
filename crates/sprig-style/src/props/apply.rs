@@ -21,6 +21,7 @@ pub fn uses_viewport(d: &Decl) -> bool {
         | Decl::TextStrokeWidth(l)
         | Decl::LetterSpacing(l)
         | Decl::VerticalAlignLength(l) => l.uses_viewport(),
+        Decl::TextDecorationThickness(DecorationThickness::Length(l)) => l.uses_viewport(),
         Decl::ListStyleImage(v) => lists::image_uses_viewport(v),
         Decl::TextShadow(v) => v.iter().any(|s| [s.x, s.y, s.blur].iter().any(|l| l.uses_viewport())),
         _ => false,
@@ -238,6 +239,14 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::TextDecorationLine(v) => s.text_decoration_line = *v,
         Decl::TextDecorationColor(v) => s.text_decoration_color = *v,
         Decl::TextDecorationStyle(v) => s.text_decoration_style = *v,
+        Decl::TextDecorationThickness(v) => {
+            s.text_decoration_thickness = match *v {
+                DecorationThickness::Length(l) => {
+                    DecorationThickness::Length(wide_values::get(&l, &s.length_ctx(root, viewport), s.color, true))
+                }
+                value => value,
+            };
+        }
         Decl::Visibility(v) => s.visibility = *v,
         Decl::ObjectFit(v) => s.object_fit = *v,
         Decl::ObjectPosition(v) => s.object_position = *v,
