@@ -11,7 +11,8 @@ moved more than noise, the commits not measured yet (all of them if few, else ev
 
     python bench/history/commits.py narrow v0.98.0..v0.99.0 [--dispatch] [--threshold 0.05]
 
-and repeat until each move sits on one commit; `narrow` prints those it pins down. --dispatch starts the Bench
+and repeat until each move sits on one commit; `narrow` prints those it pins down. Commits a batch skipped
+(they don't build or run) aren't tried again, and a move behind them is pinned to the span they make up. --dispatch starts the Bench
 workflow (`gh workflow run`) with the refs; without it, it prints the command. Runs on any later span the same
 way. Batches of different machines are comparable through their shared anchor: every number is relative to it.
 """
@@ -56,17 +57,21 @@ def load(source: str, path: str) -> dict:
     return json.loads((Path(source) / path).read_text())
 
 
-def measured(source: str, anchor: str) -> dict:
+def measured(source: str, anchor: str) -> tuple[dict, dict]:
     """Per commit measured against `anchor`: for each scene and library, the median over its batches of the
-    relative time, and the lowest and highest of the rounds."""
+    relative time, and the lowest and highest of the rounds. Then the commits skipped and never measured, with
+    why (such as "doesn't build")."""
     anchor_commit = git("rev-parse", f"{anchor}^{{commit}}")
     index = load(source, "index.json")
     per: dict = {}
+    skipped: dict = {}
     for b in index.get("batches", []):
         if b["anchor"] != anchor_commit:
             continue
         batch = load(source, b["file"])
         for ref in batch["refs"][1:]:
+            if ref["status"] != "measured" and ref.get("commit"):
+                skipped[ref["commit"]] = ref["status"]
             if ref["status"] != "measured" or not ref.get("relative"):
                 continue
             for scene, libraries in ref["relative"].items():
@@ -83,7 +88,7 @@ def measured(source: str, anchor: str) -> dict:
             }
             for key, rels in cells.items()
         }
-    return out
+    return out, {c: why for c, why in skipped.items() if c not in out}
 
 
 def moves(a: dict, b: dict, threshold: float) -> list[tuple]:
@@ -136,11 +141,12 @@ def main() -> None:
         dispatch(start, refs, args.dispatch, args.workflow_ref, args.batch)
         return
 
-    numbers = measured(args.data, start)
+    numbers, skipped = measured(args.data, start)
     zero = {"ratio": 1.0, "lo": 1.0, "hi": 1.0}
     # The anchor is exactly 1 against itself.
     points = [(start, None)] + [(c, numbers[c]) for c in commits if c in numbers]
-    print(f"{len(points) - 1} of {len(commits)} commits in {args.span} measured against {start}")
+    print(f"{len(points) - 1} of {len(commits)} commits in {args.span} measured against {start}"
+          + (f", {len(skipped)} skipped" if skipped else ""))
     wanted: list[str] = []
     for (a, na), (b, nb) in zip(points, points[1:]):
         na = na or {key: zero for key in nb}
@@ -149,8 +155,15 @@ def main() -> None:
             continue
         between = commits[commits.index(a) + 1 if a in commits else 0 : commits.index(b)]
         what = ", ".join(f"{scene}/{library} {change * 100:+.1f}%" for (scene, library), change in found)
+        broken = [c for c in between if c in skipped]
+        between = [c for c in between if c not in skipped]
         if not between:
-            print(f"pinned: {short(b)}: {what}")
+            if broken:
+                # Commits that don't build hide which of them moved it: the move is somewhere in them or in b.
+                print(f"pinned to {len(broken) + 1} commits, {len(broken)} of them skipped "
+                      f"({', '.join(sorted(set(skipped[c] for c in broken)))}): {broken[0][:9]}..{short(b)}: {what}")
+            else:
+                print(f"pinned: {short(b)}: {what}")
             continue
         print(f"between {a[:9]} and {b[:9]} ({len(between)} unmeasured): {what}")
         k = max(1, len(between) // args.every) if len(between) > args.every else 1
