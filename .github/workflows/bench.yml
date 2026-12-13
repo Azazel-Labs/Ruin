@@ -220,6 +220,10 @@ jobs:
             target/release/sprig-bench --json "$OUT/prepare/round-$round.json" | tee "$OUT/prepare/round-$round.md"
           done
           target/release/sprig-bench --memory --json "$OUT/prepare/memory.json" | tee "$OUT/prepare/memory.md"
+          # Each frame stage by stage, and the thread of each: a run of its own, as reading the clock between
+          # stages costs a little. A release the stages run fails on keeps the rest.
+          target/release/sprig-bench --stages --json "$OUT/prepare/stages.json" > "$OUT/prepare/stages.md" \
+            || rm -f "$OUT/prepare/stages.json"
           {
             echo "## Sprig against Dear ImGui and egui"
             echo
@@ -232,12 +236,25 @@ jobs:
             echo "Heap bytes live at the end of each scene's frames, and the most at once, past what was live before it."
             echo
             grep '^|' "$OUT/prepare/memory.md"
+            if [ -f "$OUT/prepare/stages.json" ]; then
+              echo
+              echo "## Where each frame goes"
+              echo
+              echo "Mean µs per frame of each stage, and the thread it runs on: Sprig's page and render threads in sprig-host, the app's thread for the others."
+              echo
+              grep '^|' "$OUT/prepare/stages.md"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Compare native CPU Sprig with egui and ImGui on a verified software adapter
         working-directory: sprig/bench
         run: |
           target/release/sprig-bench --software --out "$OUT/rendered/1x"
           target/release/sprig-bench --software --scale 2 --out "$OUT/rendered/2x"
+          # Stage by stage, with the GPU's time from timestamps where the adapter has them (on a software adapter,
+          # CPU threads rasterizing), and Sprig's GPU renderer too. Linux only: Windows's suite is slow already.
+          if [ "$RUNNER_OS" = Linux ]; then
+            target/release/sprig-bench --software --stages --out "$OUT/rendered/stages-1x" || rm -rf "$OUT/rendered/stages-1x"
+          fi
           {
             echo "## Completed software-rendered UI frames"
             echo
@@ -248,6 +265,12 @@ jobs:
             cat "$OUT/rendered/1x/results.md"
             cat "$OUT/rendered/2x/environment.txt"
             cat "$OUT/rendered/2x/results.md"
+            if [ -f "$OUT/rendered/stages-1x/results.md" ]; then
+              echo
+              echo "Completed frames stage by stage (1x):"
+              echo
+              cat "$OUT/rendered/stages-1x/results.md"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Build pinned RmlUi comparison
         if: runner.os == 'Linux'
