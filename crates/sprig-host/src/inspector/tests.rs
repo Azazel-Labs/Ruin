@@ -262,6 +262,7 @@ fn inspector_gpu_deltas_match_fresh_frames_and_keep_the_page_visible() {
         );
         return;
     };
+    let page_renderer = Renderer::new(&device, wgpu::TextureFormat::Rgba8Unorm);
     let mut page = page();
     toggle(&mut page);
     let target = page.doc.element_by_id("target").unwrap();
@@ -320,11 +321,11 @@ fn inspector_gpu_deltas_match_fresh_frames_and_keep_the_page_visible() {
             page.inspector.as_mut().unwrap().reset_selection(&mut page.doc);
         }
         frame(&mut page, &mut packet, &mut mirror);
-        InspectorGpu::prepare(&mut slot, &packet, &device, &queue, wgpu::TextureFormat::Rgba8Unorm);
+        InspectorGpu::prepare(&mut slot, &packet, &device, &queue, &page_renderer);
         let renderer = &mut slot.as_mut().unwrap().renderer;
         renderer.set_view(page.size, (0.0, 0.0));
         let drawn = renderer.capture(&device, &queue, page.size);
-        let mut fresh = Renderer::new(&device, wgpu::TextureFormat::Rgba8Unorm);
+        let mut fresh = renderer.sibling();
         let expected = fresh.render_image(&device, &queue, &mirror.list, &mut mirror.glyphs);
         assert!(
             drawn.pixels == expected.pixels,
@@ -363,6 +364,6 @@ fn inspector_gpu_deltas_match_fresh_frames_and_keep_the_page_visible() {
     }
     toggle(&mut page);
     frame(&mut page, &mut packet, &mut mirror);
-    InspectorGpu::prepare(&mut slot, &packet, &device, &queue, wgpu::TextureFormat::Rgba8Unorm);
+    InspectorGpu::prepare(&mut slot, &packet, &device, &queue, &page_renderer);
     assert!(slot.is_none(), "closing releases the renderer");
 }

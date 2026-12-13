@@ -205,7 +205,7 @@ fn screens_patched_frame_after_frame_draw_as_uploaded_afresh() {
             let canvas = Canvas::new(320.0, size, 200.0, 1.0, 2048);
             screen.upload(&device, &queue, &mut page, damage, canvas.scale);
             let live = screen.renderer.capture(&device, &queue, (canvas.width, canvas.height));
-            let mut fresh = Screen::new(&device, format);
+            let mut fresh = screen.sibling();
             fresh.upload(&device, &queue, &mut page, Damage::Full, canvas.scale);
             let want = fresh.renderer.capture(&device, &queue, (canvas.width, canvas.height));
             assert!(live.pixels == want.pixels, "{name} at {time}");

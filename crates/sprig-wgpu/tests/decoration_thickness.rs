@@ -45,7 +45,7 @@ fn decoration_thickness_patches_match_cpu_and_fresh_gpu() {
             let frame = doc.current().unwrap().clone();
             let cpu = doc.render(&frame, scale);
             check(&format!("decoration-thickness-{index}"), &cpu, &actual, scale);
-            let mut fresh = sprig_wgpu::Renderer::new(&gpu.device, wgpu::TextureFormat::Rgba8Unorm);
+            let mut fresh = gpu.renderer.sibling();
             let rebuilt = fresh.render_image(
                 &gpu.device,
                 &gpu.queue,

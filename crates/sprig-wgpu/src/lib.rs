@@ -28,13 +28,16 @@ mod external;
 mod fx;
 #[cfg(not(target_arch = "wasm32"))]
 mod headless;
+mod pipelines;
 mod uploads;
 
 use sprig_paint::{DisplayList, NodeId, Splice};
-use sprig_render::{Buffer, GLOBALS_SIZE, GLOBALS_STRIDE, INSTANCE_STRIDE, PassItem, RenderCore, SHADER};
+use sprig_render::{Buffer, GLOBALS_SIZE, GLOBALS_STRIDE, PassItem, RenderCore};
 use sprig_text::GlyphSource;
 
-use fx::{FX_GLOBALS_SIZE, fx_pipeline};
+use fx::FX_GLOBALS_SIZE;
+use pipelines::Pipelines;
+use std::sync::Arc;
 use uploads::{GpuBuffer, Uploads};
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -129,18 +132,15 @@ impl AtlasTexture {
 pub struct Renderer {
     /// The draw data.
     core: RenderCore,
-    pipeline: wgpu::RenderPipeline,
+    /// The compiled pipelines and their layouts, shared with the renderer's siblings.
+    shared: Arc<Pipelines>,
     /// The target format, which layers and canvas textures share.
     format: wgpu::TextureFormat,
-    layout0: wgpu::BindGroupLayout,
-    layout1: wgpu::BindGroupLayout,
     /// The core's buffers, by [`Buffer`].
     buffers: [GpuBuffer; 9],
     /// The device, kept to grow the effects' buffer when only the time changes.
     device: wgpu::Device,
-    /// What draws the effects' shapes ([`PassItem::Effect`]), and its uniforms' bind group.
-    fx_pipeline: wgpu::RenderPipeline,
-    fx_layout: wgpu::BindGroupLayout,
+    /// The effects' uniforms' bind group, for what draws their shapes ([`PassItem::Effect`]).
     fx_bind: Option<wgpu::BindGroup>,
     uploads: Uploads,
     bind0: Option<wgpu::BindGroup>,
@@ -171,101 +171,18 @@ impl Renderer {
             !format.is_srgb(),
             "Sprig blends in sRGB: use a non-sRGB target format or view"
         );
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("sprig paint"),
-            source: wgpu::ShaderSource::Wgsl(SHADER.into()),
-        });
-        let storage = |binding| wgpu::BindGroupLayoutEntry {
-            binding,
-            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-            ty: wgpu::BindingType::Buffer {
-                ty: wgpu::BufferBindingType::Storage { read_only: true },
-                has_dynamic_offset: false,
-                min_binding_size: None,
-            },
-            count: None,
-        };
-        let texture = |binding| wgpu::BindGroupLayoutEntry {
-            binding,
-            visibility: wgpu::ShaderStages::FRAGMENT,
-            ty: wgpu::BindingType::Texture {
-                sample_type: wgpu::TextureSampleType::Float { filterable: false },
-                view_dimension: wgpu::TextureViewDimension::D2,
-                multisampled: false,
-            },
-            count: None,
-        };
-        let layout0 = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("sprig paint"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: true,
-                        min_binding_size: wgpu::BufferSize::new(GLOBALS_SIZE),
-                    },
-                    count: None,
-                },
-                storage(1),
-                storage(2),
-                texture(3),
-                storage(4),
-                storage(5),
-                texture(6),
-            ],
-        });
-        let layout1 = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("sprig layer"),
-            entries: &[texture(0), texture(1)],
-        });
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("sprig paint"),
-            bind_group_layouts: &[Some(&layout0), Some(&layout1)],
-            immediate_size: 0,
-        });
-        let attrs = wgpu::vertex_attr_array![0 => Float32x4, 1 => Uint32x4];
-        let color_attrs = wgpu::vertex_attr_array![2 => Uint32];
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("sprig paint"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &module,
-                entry_point: Some("vs"),
-                compilation_options: Default::default(),
-                buffers: &[
-                    Some(wgpu::VertexBufferLayout {
-                        array_stride: INSTANCE_STRIDE,
-                        step_mode: wgpu::VertexStepMode::Instance,
-                        attributes: &attrs,
-                    }),
-                    Some(wgpu::VertexBufferLayout {
-                        array_stride: size_of::<u32>() as u64,
-                        step_mode: wgpu::VertexStepMode::Instance,
-                        attributes: &color_attrs,
-                    }),
-                ],
-            },
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleStrip,
-                ..Default::default()
-            },
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &module,
-                entry_point: Some("fs"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+        Renderer::with_pipelines(device, format, Arc::new(Pipelines::new(device, format)))
+    }
+
+    /// Another renderer on this one's device and target format, with nothing drawn yet, that reuses its compiled
+    /// pipelines: a second view, an overlay, or a fresh frame to check a retained one against. Compiling the
+    /// paint shader takes seconds on some drivers (FXC, software Direct3D); this takes none of that.
+    pub fn sibling(&self) -> Renderer {
+        Renderer::with_pipelines(&self.device, self.format, self.shared.clone())
+    }
+
+    fn with_pipelines(device: &wgpu::Device, format: wgpu::TextureFormat, shared: Arc<Pipelines>) -> Renderer {
+        let layout1 = &shared.layout1;
         let empty = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("sprig no layer"),
             size: wgpu::Extent3d {
@@ -283,7 +200,7 @@ impl Renderer {
         let empty_view = empty.create_view(&wgpu::TextureViewDescriptor::default());
         let no_layer = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("sprig no layer"),
-            layout: &layout1,
+            layout: layout1,
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
@@ -312,26 +229,21 @@ impl Renderer {
                 wgpu::BufferUsages::UNIFORM,
             ),
         ];
-        let (fx_pipeline, fx_layout) = fx_pipeline(device, format);
         Renderer {
             atlas: AtlasTexture::new(device, core.atlas_size()),
             images: None,
             textures: Default::default(),
             external: Default::default(),
             core,
-            pipeline,
             format,
-            layout0,
-            layout1,
             buffers,
             device: device.clone(),
-            fx_pipeline,
-            fx_layout,
             fx_bind: None,
             uploads: Uploads::new(device),
             bind0: None,
             no_layer,
             empty_view,
+            shared,
             pool: Vec::new(),
             pool_ids: 0,
             pass_textures: Vec::new(),
@@ -604,7 +516,7 @@ impl Renderer {
         }
         self.fx_bind = Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("sprig fx"),
-            layout: &self.fx_layout,
+            layout: &self.shared.fx_layout,
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,
                 resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
@@ -620,7 +532,7 @@ impl Renderer {
         let buffer = |b: Buffer| self.buffers[b as usize].buffer.as_entire_binding();
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("sprig paint"),
-            layout: &self.layout0,
+            layout: &self.shared.layout0,
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
@@ -674,7 +586,7 @@ impl Renderer {
     ) -> wgpu::BindGroup {
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("sprig layer"),
-            layout: &self.layout1,
+            layout: &self.shared.layout1,
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
@@ -819,7 +731,7 @@ impl Renderer {
                         multiview_mask: None,
                     })
                     .forget_lifetime();
-                rp.set_pipeline(&self.pipeline);
+                rp.set_pipeline(&self.shared.pipeline);
                 // A target draws into the top-left corner of a texture that may be bigger.
                 if let Some((w, h)) = size {
                     rp.set_viewport(0.0, 0.0, w.max(1) as f32, h.max(1) as f32, 0.0, 1.0);
@@ -914,13 +826,13 @@ impl Renderer {
                             };
                             open(&mut rp, encoder);
                             let rp = rp.as_mut().expect("open");
-                            rp.set_pipeline(&self.fx_pipeline);
+                            rp.set_pipeline(&self.shared.fx_pipeline);
                             rp.set_bind_group(0, fx_bind, &[place.globals as u32]);
                             rp.set_vertex_buffer(0, effects.slice(..));
                             rp.set_scissor_rect(x, y, w, h);
                             rp.draw(0..6, place.instances);
                             // Back to the paint pipeline, with the pass's bindings and rectangle.
-                            rp.set_pipeline(&self.pipeline);
+                            rp.set_pipeline(&self.shared.pipeline);
                             rp.set_bind_group(1, &self.no_layer, &[]);
                             rp.set_vertex_buffer(0, instances.slice(..));
                             rp.set_vertex_buffer(1, colors.slice(..));

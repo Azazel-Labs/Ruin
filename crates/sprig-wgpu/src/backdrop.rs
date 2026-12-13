@@ -120,7 +120,7 @@ impl Renderer {
                 multiview_mask: None,
             })
             .forget_lifetime();
-        rp.set_pipeline(&self.pipeline);
+        rp.set_pipeline(&self.shared.pipeline);
         rp.set_bind_group(1, &self.no_layer, &[]);
         rp.set_vertex_buffer(
             0,

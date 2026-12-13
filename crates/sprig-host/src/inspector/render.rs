@@ -15,7 +15,7 @@ impl InspectorGpu {
         frame: &InspectorFrame,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        format: wgpu::TextureFormat,
+        page: &Renderer,
     ) {
         if !frame.visible {
             *slot = None;
@@ -24,7 +24,8 @@ impl InspectorGpu {
         if frame.fresh || slot.is_none() {
             *slot = Some(InspectorGpu {
                 mirror: Mirror::new(),
-                renderer: Renderer::new(device, format),
+                // The page's compiled pipelines: opening the panel compiles no shader.
+                renderer: page.sibling(),
             });
         }
         let inspector = slot.as_mut().unwrap();
@@ -44,7 +45,7 @@ impl InspectorGpu {
 
 impl Gpu {
     pub(crate) fn prepare_inspector(&mut self, frame: &InspectorFrame) {
-        InspectorGpu::prepare(&mut self.inspector, frame, &self.device, &self.queue, self.view_format);
+        InspectorGpu::prepare(&mut self.inspector, frame, &self.device, &self.queue, &self.renderer);
     }
 
     pub(crate) fn render_inspector(

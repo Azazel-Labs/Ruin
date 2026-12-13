@@ -374,7 +374,15 @@ pub struct Screen {
 
 impl Screen {
     pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Screen {
-        let mut renderer = Renderer::new(device, format);
+        Screen::with_renderer(Renderer::new(device, format))
+    }
+
+    /// Another screen on this one's device and format, reusing its compiled pipelines.
+    pub fn sibling(&self) -> Screen {
+        Screen::with_renderer(self.renderer.sibling())
+    }
+
+    fn with_renderer(mut renderer: Renderer) -> Screen {
         // The playground shows a page as a browser would, on white.
         renderer.set_backdrop(Some(wgpu::Color::WHITE));
         Screen {

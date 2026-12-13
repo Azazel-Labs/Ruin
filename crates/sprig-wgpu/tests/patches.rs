@@ -4,7 +4,6 @@
 //! Without a GPU (or a software rasterizer such as lavapipe or WARP) the tests say so and pass.
 
 use sprig_document::{Damage, Document, Image, User, Viewport};
-use sprig_wgpu::{Renderer, wgpu};
 
 mod common;
 use common::*;
@@ -416,7 +415,7 @@ fn resized_frames_match_a_fresh_build() {
         };
         let size = (list.size.0.ceil() as u32, list.size.1.ceil() as u32);
         let moved = gpu.renderer.capture(&gpu.device, &gpu.queue, size);
-        let mut fresh = Renderer::new(&gpu.device, wgpu::TextureFormat::Rgba8Unorm);
+        let mut fresh = gpu.renderer.sibling();
         fresh.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
         let built = fresh.capture(&gpu.device, &gpu.queue, size);
         assert!(moved.pixels == built.pixels, "step {i}: same as a fresh build");

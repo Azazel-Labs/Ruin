@@ -1,5 +1,4 @@
 use sprig_document::{Damage, Document, Viewport};
-use sprig_wgpu::Renderer;
 mod common;
 use common::*;
 
@@ -125,7 +124,7 @@ fn backdrop_tracks_match_cpu_and_fresh_gpu_through_clock_ticks_and_retargeting()
                 ((180.0 * scale) as u32, (150.0 * scale) as u32),
             );
             check(&format!("backdrop-{time}"), &doc.render(&frame, scale), &image, scale);
-            let mut fresh = Renderer::new(&gpu.device, wgpu::TextureFormat::Rgba8Unorm);
+            let mut fresh = gpu.renderer.sibling();
             let expected = fresh.render_image(&gpu.device, &gpu.queue, &list, doc.engine_mut());
             check(&format!("backdrop-fresh-{time}"), &expected, &image, scale);
         }

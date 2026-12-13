@@ -34,6 +34,9 @@
   serial execution or their own job scheduler, hand owned frame packets to a render thread, register class
   handles, and use reactive markup models with translation callbacks. Lumina and other bindless backends batch
   images and composites. Unreal draws through Slate, native canvases or existing surfaces, with custom effects.
+- **Renderers:** `Renderer::sibling` makes another renderer on the same device and format that reuses the
+  first's compiled pipelines, so a second view, an overlay or the inspector compiles no shader of its own (which
+  takes seconds with FXC or software Direct3D).
 - **Memory:** a first paint gives back glyph and index room it doesn't use.
 - **C ABI change:** version 10 (was 4). `SprigTrack` grows to 128 bytes, `SprigEvent` to 64 and
   `SprigAnimationEvent` to 40; `SprigImageSource`, `SprigTextureSource` and `SprigClass` are new. Rebuild hosts

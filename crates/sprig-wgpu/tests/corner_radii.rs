@@ -62,7 +62,7 @@ fn independent_corner_radii_patch_and_tick_like_fresh_cpu_and_gpu() {
                 let name = format!("corner-radii-{index}-{scale}-{time}");
                 check(&name, &cpu, &image, scale);
                 let fresh = frame.display_list.scaled(scale);
-                let mut renderer = sprig_wgpu::Renderer::new(&gpu.device, wgpu::TextureFormat::Rgba8Unorm);
+                let mut renderer = gpu.renderer.sibling();
                 let reference = renderer.render_image(&gpu.device, &gpu.queue, &fresh, doc.engine_mut());
                 // Retained and fresh clocks count from different bases (seams.rs): equal to within rounding.
                 assert_within_rounding(&format!("fresh GPU {name}"), &reference, &image);

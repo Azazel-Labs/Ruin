@@ -17,7 +17,7 @@ const HTML: &str = r#"<html><head><style>
 #[test]
 fn seam_radii_advance_from_the_clock_and_survive_geometry_patches() {
     let Some(mut gpu) = gpu() else { return };
-    let mut fresh = sprig_wgpu::Renderer::new(&gpu.device, wgpu::TextureFormat::Rgba8Unorm);
+    let mut fresh = gpu.renderer.sibling();
     let vp = Viewport {
         width: 160.0,
         height: 110.0,

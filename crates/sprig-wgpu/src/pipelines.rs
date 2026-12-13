@@ -1,0 +1,126 @@
+//! The compiled pipelines, shared by a renderer and its siblings.
+
+use sprig_render::{GLOBALS_SIZE, INSTANCE_STRIDE, SHADER};
+
+use crate::fx::fx_pipeline;
+
+/// What a renderer draws with that costs a shader compile, and the layouts its bind groups are made from:
+/// compiled once and shared by a renderer's siblings ([`crate::Renderer::sibling`]), since compiling the paint
+/// shader takes seconds on some drivers (FXC, software Direct3D).
+pub(crate) struct Pipelines {
+    pub pipeline: wgpu::RenderPipeline,
+    pub layout0: wgpu::BindGroupLayout,
+    pub layout1: wgpu::BindGroupLayout,
+    /// What draws the effects' shapes, and its uniforms' layout.
+    pub fx_pipeline: wgpu::RenderPipeline,
+    pub fx_layout: wgpu::BindGroupLayout,
+}
+
+impl Pipelines {
+    /// Compiles the pipelines that draw into `format` targets on `device`.
+    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Pipelines {
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("sprig paint"),
+            source: wgpu::ShaderSource::Wgsl(SHADER.into()),
+        });
+        let storage = |binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Storage { read_only: true },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        };
+        let texture = |binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        };
+        let layout0 = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("sprig paint"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: true,
+                        min_binding_size: wgpu::BufferSize::new(GLOBALS_SIZE),
+                    },
+                    count: None,
+                },
+                storage(1),
+                storage(2),
+                texture(3),
+                storage(4),
+                storage(5),
+                texture(6),
+            ],
+        });
+        let layout1 = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("sprig layer"),
+            entries: &[texture(0), texture(1)],
+        });
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("sprig paint"),
+            bind_group_layouts: &[Some(&layout0), Some(&layout1)],
+            immediate_size: 0,
+        });
+        let attrs = wgpu::vertex_attr_array![0 => Float32x4, 1 => Uint32x4];
+        let color_attrs = wgpu::vertex_attr_array![2 => Uint32];
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("sprig paint"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vs"),
+                compilation_options: Default::default(),
+                buffers: &[
+                    Some(wgpu::VertexBufferLayout {
+                        array_stride: INSTANCE_STRIDE,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes: &attrs,
+                    }),
+                    Some(wgpu::VertexBufferLayout {
+                        array_stride: size_of::<u32>() as u64,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes: &color_attrs,
+                    }),
+                ],
+            },
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleStrip,
+                ..Default::default()
+            },
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &module,
+                entry_point: Some("fs"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+        let (fx_pipeline, fx_layout) = fx_pipeline(device, format);
+        Pipelines {
+            pipeline,
+            layout0,
+            layout1,
+            fx_pipeline,
+            fx_layout,
+        }
+    }
+}
