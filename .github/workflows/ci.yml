@@ -132,6 +132,16 @@ jobs:
       - name: Install lavapipe
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb xauth libxkbcommon-x11-0
+      # WARP compiles a shader to its own code at the first draw, and FXC's output of the paint shader is both slow
+      # for it to compile and drawn wrong by it; DXC's isn't. The Windows SDK on the runner has DXC: use it.
+      - name: Use the Windows SDK's DXC
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          dxc=$(find "/c/Program Files (x86)/Windows Kits/10/bin" -maxdepth 2 -path '*/10.*/x64' | sort -V | tail -1)
+          test -f "$dxc/dxcompiler.dll"
+          cygpath -w "$dxc" >> "$GITHUB_PATH"
+          echo WGPU_DX12_COMPILER=dxc >> "$GITHUB_ENV"
       # One test at a time on Linux: lavapipe has crashed with several test threads making devices at once.
       - if: runner.os == 'Linux'
         run: cargo test --workspace --locked -- --test-threads=1
@@ -154,12 +164,16 @@ jobs:
               cargo test -p sprig-host --no-default-features --features "$features" --locked software_presents_on_owner_and_render_threads -- --ignored
             fi
           done
+      # The GPU renders only on Linux: each is a new process, which WARP compiles the paint shader for again, and
+      # sprig-wgpu's parity test has drawn every example on the GPU against the CPU already.
       - name: Render the example pages
         shell: bash
         run: |
           for page in examples/*.html; do
             cargo run --quiet --locked -p sprig-cli -- render "$page" -o "$RUNNER_TEMP/$(basename "$page" .html).png"
-            cargo run --quiet --locked -p sprig-cli -- render "$page" --gpu -o "$RUNNER_TEMP/$(basename "$page" .html)-gpu.png"
+            if [ "$RUNNER_OS" = Linux ]; then
+              cargo run --quiet --locked -p sprig-cli -- render "$page" --gpu -o "$RUNNER_TEMP/$(basename "$page" .html)-gpu.png"
+            fi
           done
 
   # The C API: the committed sprig.h must be what sprig-capi-gen writes, it must compile as C99 and C++, and the C

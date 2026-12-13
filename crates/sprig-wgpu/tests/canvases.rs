@@ -100,7 +100,7 @@ fn animated_canvas_radii_match_the_cpu_through_transforms_and_square_endpoints()
             doc.set_time(time);
             assert_eq!(doc.update(vp), Damage::None);
             gpu.renderer.set_time(time);
-            assert!(gpu.renderer.uploaded() <= 4);
+            assert_tick_upload(&gpu.renderer, 1, "canvas radii");
             let mut canvases = 0;
             let drawn = gpu_with_host(
                 &mut gpu,

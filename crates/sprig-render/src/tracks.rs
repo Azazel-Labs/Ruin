@@ -103,7 +103,7 @@ impl RenderCore {
 
     /// Sets the time transitions are drawn at, in seconds on the document's clock ([`DisplayList::time`]): a
     /// write of four bytes, and for a transform that moves, its record and those inside it that aren't relative
-    /// (the shader evaluates colors and opacities; transforms are worked out here, once each). A host calls it
+    /// (the shader evaluates colors and opacities; transforms and rounded clips' corners are worked out here, once each). A host calls it
     /// each frame a transition runs, when the display list didn't change (prepare and patch take the time from
     /// the list).
     pub fn set_time(&mut self, seconds: f64) {
@@ -207,6 +207,7 @@ impl RenderCore {
         }
         self.track_time = seconds;
         self.animate_filters(seconds);
+        self.animate_clips(seconds);
         if !self.motions.is_empty() {
             self.move_transforms(seconds);
         }

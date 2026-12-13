@@ -42,7 +42,7 @@ fn independent_corner_radii_patch_and_tick_like_fresh_cpu_and_gpu() {
                 match &damage {
                     Damage::None => {
                         gpu.renderer.set_time(time);
-                        assert!(gpu.renderer.uploaded() <= 4, "only the clock uploads");
+                        assert_tick_upload(&gpu.renderer, 1, "corner radii");
                         clock_only += 1;
                     }
                     Damage::Paint(ranges) => {

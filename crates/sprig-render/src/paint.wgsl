@@ -88,7 +88,6 @@ struct Clip {
 
 // A clip record's mark of one that fades instead of clipping (lib.rs `FADES`).
 const FADES: u32 = 1u;
-const RADIUS_CLIP: u32 = 2u;
 
 // A transform (cpu.rs `Xf`): x' = m.x x + m.z y + t.x, y' = m.y x + m.w y + t.y; `im` and `it` undo it. t.z is how
 // much it scales distances, t.w is 0 when it only moves things (coverage is then exact) and 1 otherwise. Record 0
@@ -758,14 +757,6 @@ fn fill_coverage(rect: vec4<f32>, radii: vec4<f32>, flags: u32, x: u32, p: vec2<
     return joined_coverage(rect, radii, joins, x, p, lc);
 }
 
-fn clip_radii(k: Clip) -> vec4<f32> {
-    if (k.flags & RADIUS_CLIP) != 0u {
-        let binding = track(k.flags >> 16u);
-        return track_radii(binding.head.y, bound_radii(k.flags >> 16u), bitcast<vec4<f32>>(binding.a), k.rect);
-    }
-    return k.radii;
-}
-
 // A square canvas fills its integer scissor directly. A retained canvas pass at an animation's square
 // endpoint must do the same; rounded/transformed clips or a fade still require geometric coverage.
 fn host_masked(radii: vec4<f32>, alpha: f32, clip: u32) -> bool {
@@ -775,7 +766,7 @@ fn host_masked(radii: vec4<f32>, alpha: f32, clip: u32) -> bool {
         let k = sprig_clip(i);
         if (k.flags & FADES) == 0u {
             if k.radii.w < 0.0 || (k.xform != 0u && xform(k.xform).t.w != 0.0) { return true; }
-            let r = clip_radii(k);
+            let r = k.radii;
             if max(max(r.x, r.y), max(r.z, r.w)) > 0.0 { return true; }
         }
         i = k.parent;
@@ -793,7 +784,7 @@ fn clip_coverage(clip: u32, p: vec2<f32>) -> f32 {
         } else if k.radii.w < 0.0 {
             c *= clip_mask(k, p);
         } else {
-            c *= coverage_x(k.rect, clip_radii(k), k.xform, p);
+            c *= coverage_x(k.rect, k.radii, k.xform, p);
         }
         i = k.parent;
     }

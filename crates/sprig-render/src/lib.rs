@@ -53,6 +53,7 @@
 mod atlas;
 mod buffers;
 mod build;
+mod clip_animation;
 mod cmd;
 mod filter;
 mod filter_animation;
@@ -67,6 +68,7 @@ mod tracks;
 pub use atlas::*;
 pub use buffers::*;
 use build::*;
+use clip_animation::*;
 use filter::*;
 use filter_animation::*;
 use host_animation::*;

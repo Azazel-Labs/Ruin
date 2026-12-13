@@ -82,7 +82,7 @@ fn seam_radii_advance_from_the_clock_and_survive_geometry_patches() {
                     assert_eq!(doc.update(vp), Damage::None);
                     let frame = doc.current().unwrap().clone();
                     gpu.renderer.set_time(time);
-                    assert!(gpu.renderer.uploaded() <= 4, "a radius tick only uploads the clock");
+                    assert_tick_upload(&gpu.renderer, 1, "seam radii");
                     let actual = gpu.renderer.capture(&gpu.device, &gpu.queue, size);
                     check("seam-radii", &doc.render(&frame, scale), &actual, scale);
                     fresh.prepare(

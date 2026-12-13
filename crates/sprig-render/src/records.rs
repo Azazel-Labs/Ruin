@@ -370,6 +370,8 @@ pub(crate) struct ClipRecord {
 
 /// [`ClipRecord::flags`]' mark of a record that fades what's drawn in it instead of clipping it.
 pub(crate) const FADES: u32 = 1;
+/// [`ClipRecord::flags`]' mark of a clip whose corners a transition changes (its binding in the high 16 bits):
+/// the core rewrites its radii each frame ([`RenderCore::animate_clips`]), so the shader reads them as they are.
 pub(crate) const RADIUS_CLIP: u32 = 2;
 
 impl ClipRecord {

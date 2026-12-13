@@ -19,17 +19,51 @@ pub struct Gpu {
     pub renderer: Renderer,
 }
 
+/// One device and one compiled renderer for the whole test binary, which each test's renderer is a sibling of: a
+/// software adapter (WARP, lavapipe) compiles the paint shader at its first draw, which takes seconds, so the
+/// tests pay that once, not once each.
+struct Shared {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    renderer: std::sync::Mutex<Renderer>,
+}
+
+fn shared() -> Option<&'static Shared> {
+    static SHARED: std::sync::OnceLock<Option<Shared>> = std::sync::OnceLock::new();
+    SHARED
+        .get_or_init(|| {
+            let (device, queue) = headless_device()?;
+            let renderer = Renderer::new(&device, wgpu::TextureFormat::Rgba8Unorm).into();
+            Some(Shared {
+                device,
+                queue,
+                renderer,
+            })
+        })
+        .as_ref()
+}
+
 pub fn gpu() -> Option<Gpu> {
-    let Some((device, queue)) = headless_device() else {
+    let Some(shared) = shared() else {
         eprintln!("no GPU adapter: skipping the GPU comparison");
         return None;
     };
-    let renderer = Renderer::new(&device, wgpu::TextureFormat::Rgba8Unorm);
+    let renderer = shared.renderer.lock().unwrap_or_else(|e| e.into_inner()).sibling();
     Some(Gpu {
-        device,
-        queue,
+        device: shared.device.clone(),
+        queue: shared.queue.clone(),
         renderer,
     })
+}
+
+/// Checks that a clock tick uploaded the clock (4 bytes) and at most `clips` clip records, the clips whose
+/// corners transitions round (the core works their radii out each frame).
+pub fn assert_tick_upload(renderer: &Renderer, clips: u64, what: &str) {
+    let up = renderer.uploaded();
+    assert!(
+        up <= 4 + 64 * clips && (up - up.min(4)).is_multiple_of(64),
+        "{what}: a tick uploaded {up} bytes, more than the clock and {clips} clip records"
+    );
 }
 
 pub fn out_dir() -> PathBuf {

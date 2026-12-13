@@ -34,6 +34,9 @@
   serial execution or their own job scheduler, hand owned frame packets to a render thread, register class
   handles, and use reactive markup models with translation callbacks. Lumina and other bindless backends batch
   images and composites. Unreal draws through Slate, native canvases or existing surfaces, with custom effects.
+- **Rounded clips that animate:** a clip whose corners a transition or animation changes has its radii worked out
+  once a frame by the render core, not per pixel by the shader, which also makes the paint shader far quicker to
+  compile on software Direct3D (WARP).
 - **Renderers:** `Renderer::sibling` makes another renderer on the same device and format that reuses the
   first's compiled pipelines, so a second view, an overlay or the inspector compiles no shader of its own (which
   takes seconds with FXC or software Direct3D).

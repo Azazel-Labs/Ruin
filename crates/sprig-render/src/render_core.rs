@@ -72,6 +72,10 @@ pub struct RenderCore {
     /// The transforms transitions move ([`XfInfo::moving`]), in order, and their transitions; and those
     /// [`RenderCore::set_time`] last moved.
     pub(crate) motions: Vec<(u32, u32)>,
+    /// The clips whose corners transitions change ([`RADIUS_CLIP`]), worked out here each frame
+    /// ([`RenderCore::animate_clips`]).
+    pub(crate) clip_motions: Vec<ClipMotion>,
+    pub(crate) clip_bindings: Vec<(u32, u32)>,
     pub(crate) animated_filters: Vec<AnimatedFilter>,
     pub(crate) moved: Vec<u32>,
     /// The root target's size and the page pixel at its top-left corner, when set with
@@ -162,6 +166,8 @@ impl RenderCore {
             patch_colds: Vec::new(),
             patch_visit: Vec::new(),
             motions: Vec::new(),
+            clip_motions: Vec::new(),
+            clip_bindings: Vec::new(),
             animated_filters: Vec::new(),
             moved: Vec::new(),
             patch_clips: Vec::new(),
@@ -625,6 +631,7 @@ impl RenderCore {
             }
         }
         self.motions.sort_unstable();
+        self.find_clip_motions(list);
     }
 
     /// Moves the transforms transitions move to where they are at `seconds`, rewriting the records of those that
