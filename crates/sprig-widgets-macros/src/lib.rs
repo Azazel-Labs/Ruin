@@ -286,6 +286,13 @@ const WIDGETS: &[Spec] = &[
         handler: false,
     },
     Spec {
+        name: "spin",
+        args: &["label", "value", "spec"],
+        more: false,
+        body: false,
+        handler: false,
+    },
+    Spec {
         name: "vec2",
         args: &["label", "value", "spec"],
         more: false,
@@ -1046,7 +1053,7 @@ impl Cx {
                 let t = text(&args[0]);
                 quote! { #ui.#name(#doc, #parent, #t) }
             }
-            "drag" | "drag_int" | "vec2" | "vec3" | "vec4" => {
+            "drag" | "drag_int" | "spin" | "vec2" | "vec3" | "vec4" => {
                 let (t, v, spec) = (text(&args[0]), &args[1], &args[2]);
                 quote! { #ui.#name(#doc, #parent, #t, &(#v), #spec) }
             }

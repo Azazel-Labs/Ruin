@@ -36,6 +36,22 @@ pub const DRAG: Component = Component {
     },
 };
 
+/// A numeric text field with increment/decrement buttons. [`crate::SpinControl`] supplies its behavior.
+pub const SPIN: Component = Component {
+    name: "spin",
+    markup: concat!(
+        r#"<div class="sp-spin" navkeys="app"><div class="sp-spin-control"><input class="sp-input"><div class="sp-spin-buttons">"#,
+        r#"<button class="sp-spin-up">▲</button><button class="sp-spin-down">▼</button></div></div>"#,
+        r#"<span class="sp-label">_</span></div>"#
+    ),
+    parts: Parts {
+        label: Some(&[1, 0]),
+        body: Some(&[0, 0]),
+        handle: Some(&[0, 1]),
+        ..NONE
+    },
+};
+
 /// A vector: its fields (each a [`DRAG`]) side by side in its body, and a label.
 pub const VEC: Component = Component {
     name: "vec",
@@ -338,6 +354,7 @@ pub const LOG_LINE: Component = Component {
 pub const CONTROLS: &[Component] = &[
     TOGGLE,
     DRAG,
+    SPIN,
     VEC,
     COMBO,
     OPTION,

@@ -54,6 +54,7 @@ kinds! {
     Html => c::HTML, "html";
     Toggle => c::TOGGLE, "toggle";
     Drag => c::DRAG, "drag";
+    Spin => c::SPIN, "spin";
     Vec => c::VEC, "vector";
     Combo => c::COMBO, "combo";
     Option => c::OPTION, "option";

@@ -175,6 +175,9 @@ mod lists;
 mod log;
 mod menus;
 mod popups;
+mod spin;
+#[cfg(test)]
+mod spin_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -189,7 +192,7 @@ mod tools;
 mod tree;
 
 pub use lists::TableVars;
-pub use sprig_components::{Column, DragSpec, Level, Sort, icons};
+pub use sprig_components::{Column, DragSpec, Level, Sort, SpinSpec, icons};
 pub use tree::TreeView;
 
 /// What a handler did with an event: [`Reply::Handled`] stops it going further up the tree.

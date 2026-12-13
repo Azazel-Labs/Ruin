@@ -68,6 +68,9 @@ mod lists;
 mod log;
 mod menus;
 mod props;
+mod spin;
+#[cfg(test)]
+mod spin_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -81,7 +84,7 @@ mod tree;
 use classes::ClassSets;
 use kinds::{KINDS, Kind, component_of, kind_name};
 pub use props::Inspect;
-pub use sprig_components::{Column, DragSpec, Flavor, Level, SEARCH_FROM, Sort, set_flavor};
+pub use sprig_components::{Column, DragSpec, Flavor, Level, SEARCH_FROM, Sort, SpinSpec, set_flavor};
 
 /// The default theme: dark, with rounded corners and quick hover transitions. [`Context::mount`] adds it to the
 /// page as the style sheet named [`sprig_components::THEME_NAME`]; replace it with [`Document::set_stylesheet`]
@@ -284,6 +287,7 @@ pub struct Context {
     /// The slots input landed on, to clear for the next frame.
     touched: Vec<u32>,
     state: FastMap<u64, Stored>,
+    spin_controls: FastMap<NodeId, spin::State>,
     windows: u32,
     problems: Vec<Problem>,
     scratch: String,
@@ -394,6 +398,7 @@ impl Context {
             cursor: EventCursor::default(),
             touched: Vec::new(),
             state: FastMap::default(),
+            spin_controls: FastMap::default(),
             windows: 0,
             problems: Vec::new(),
             scratch: String::new(),
@@ -518,6 +523,14 @@ impl Context {
             ) {
                 self.menu_events.push((e.clone(), found.map(|(s, _)| s)));
             }
+            if let Some((s, _)) = found {
+                let slot = &self.slots[s as usize];
+                if slot.kind == Kind::Spin
+                    && let Some(state) = self.spin_controls.get_mut(&slot.node)
+                {
+                    state.pending.push(e.clone());
+                }
+            }
             if let EventKind::Key { key, shift } = e.kind {
                 self.keys.push(KeyPress {
                     slot: found.map(|(s, _)| s),
@@ -594,6 +607,9 @@ impl Context {
         let node = slot.node;
         let handle = slot.handle;
         let id = slot.id;
+        if slot.kind == Kind::Spin {
+            self.spin_controls.remove(&node);
+        }
         let children = std::mem::take(&mut slot.children);
         slot.kind = Kind::Root;
         slot.seen = 0;

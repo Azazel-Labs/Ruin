@@ -3,7 +3,7 @@
 
 use sprig::Document;
 use sprig::components::icons;
-use sprig::im::{Column, Context, DragSpec, Flavor, Level, Sort, Ui, set_flavor};
+use sprig::im::{Column, Context, DragSpec, Flavor, Level, Sort, SpinSpec, Ui, set_flavor};
 
 const FLAVORS: &[(Flavor, &str)] = &[
     (Flavor::Editor, "Editor"),
@@ -72,6 +72,7 @@ struct Gallery {
     radio: usize,
     slider: f32,
     speed: f32,
+    spin: f64,
     count: i32,
     position: [f32; 3],
     color: [f32; 4],
@@ -115,6 +116,7 @@ impl GalleryDemo {
             radio: 1,
             slider: 0.4,
             speed: 2.5,
+            spin: 2.5,
             count: 12,
             position: [1.0, 2.5, -4.0],
             color: [0.9, 0.4, 0.2, 1.0],
@@ -223,6 +225,7 @@ impl Gallery {
                         DragSpec::default().range(0.0, 10.0).decimals(2),
                     );
                     ui.drag_int("Count", &mut self.count, DragSpec::int().range(0.0, 100.0));
+                    ui.spin("Spin", &mut self.spin, SpinSpec::new(0.25, 0.0, 100.0, 2).unwrap());
                     ui.vec3("Position", &mut self.position, DragSpec::default().decimals(2));
                     ui.vec4(
                         "Color",

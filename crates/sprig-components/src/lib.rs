@@ -34,6 +34,9 @@ pub mod icons;
 mod lists;
 pub mod menu;
 mod place;
+mod spin;
+#[cfg(test)]
+mod spin_tests;
 
 pub use behavior::{
     DRAG_THRESHOLD, DragSpec, Level, MIN_PANE, SEARCH_FROM, TOOLTIP_FRAMES, TreeMove, TreeRow, contains_folded,
@@ -49,6 +52,7 @@ pub use lists::{
     Column, MIN_COLUMN, Sort, column_width, list_key, select_click, write_cell_style, write_column_widths,
 };
 pub use place::{place_popup, set_icon};
+pub use spin::{SpinControl, SpinSpec};
 
 /// The default theme: dark, with rounded corners and quick hover transitions. [`Kit::new`] adds it to the page as
 /// the style sheet named [`THEME_NAME`]; replace it with [`Document::set_stylesheet`] under that name.

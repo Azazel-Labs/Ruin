@@ -10,6 +10,7 @@ typedef struct App {
     unsigned clicks;
     bool enabled;
     float volume;
+    double exposure;
     SprigString *name;
     SprigString *notes;
     SprigUiResponse multiline;
@@ -27,6 +28,12 @@ static void controls(SprigUi *ui, void *data) {
     if (r.clicked) ++app->clicks;
     sprig_ui_checkbox(ui, text("Enabled"), &app->enabled);
     sprig_ui_slider(ui, text("Volume"), &app->volume, 0.0f, 1.0f);
+    SprigSpinSpec spin = sprig_ui_spin_defaults();
+    spin.step = 0.25;
+    spin.min = 0.0;
+    spin.max = 10.0;
+    spin.decimals = 2;
+    sprig_ui_spin(ui, text("Exposure"), &app->exposure, spin);
     app->input = sprig_ui_input_text(ui, text("Name"), app->name).node;
     app->multiline = sprig_ui_input_text_multiline(ui, text("Notes"), app->notes);
 }
@@ -55,7 +62,7 @@ int main(void) {
     SprigNode root = sprig_document_element(doc, "tools", SPRIG_NUL);
     SprigIm *im = sprig_im_new(doc, root);
     SprigCore *core = sprig_core_new(8192);
-    App app = { 0, 0, 0, true, 0.5f, NULL, NULL, { 0, false, false, false, false, false } };
+    App app = { 0, 0, 0, true, 0.5f, 1.0, NULL, NULL, { 0, false, false, false, false, false } };
     app.name = sprig_string_new("hello", SPRIG_NUL);
     app.notes = sprig_string_new("first\nsecond", SPRIG_NUL);
     assert(im && core && app.name && app.notes);

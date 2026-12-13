@@ -2494,6 +2494,30 @@ SprigStatus sprig_im_frame(SprigIm *im, SprigDocument *doc, SprigBuild build, vo
 // `im` is null or a live context outside its frame callback.
 SprigStr sprig_im_problems(SprigIm *im);
 
+// immediate_spin ------------------------------------------------------------------------------------------------------
+//
+// Shared numeric spin boxes for C immediate-mode hosts.
+
+// A positive finite increment, inclusive bounds (infinity for unbounded), and zero to nine decimals.
+typedef struct SprigSpinSpec {
+    double step;
+    double min;
+    double max;
+    uint32_t decimals;
+} SprigSpinSpec;
+
+// Default spin settings: increment one, unbounded, three decimal places.
+SprigSpinSpec sprig_ui_spin_defaults(void);
+
+// Numeric input with arrow buttons. Enter or blur commits; Escape cancels. Up/Down step once
+// (Shift: ten), PageUp/PageDown ten times. Home/End retain normal caret behavior.
+// Invalid settings or a nonfinite value fail without changing the value or building a widget.
+//
+// Safety:
+// `ui` is the current callback's builder; `label` is readable UTF-8; `number` is null or aligned and
+// exclusively writable for this call. No pointers are retained.
+SprigUiResponse sprig_ui_spin(SprigUi *ui, SprigStr label, double *number, SprigSpinSpec spec);
+
 // immediate_widgets ---------------------------------------------------------------------------------------------------
 //
 // Immediate-mode widgets: the same components and behavior as `sprig::im`.
