@@ -1,11 +1,31 @@
-# Performance branch audit — 2026-12-11
+# Performance branch audit
+
+## Release integration: 2026-12-12
+
+The remaining native-list worktree was clean and its tip `59bb7c65` is an ancestor of main. The validated
+pre-rebase backup `7c18c437` has an identical tree; the earlier backup is its ancestor. Those worktree and
+backup branches have been removed. The original main backup was also an ancestor of main.
+
+The last three performance experiments were reviewed against the current renderer:
+
+| Branch | Final decision | Evidence |
+| --- | --- | --- |
+| `perf/fitglyphs` | Integrated as `9bc4cbd4` | First-build glyph/run/node reservations return unused room, while later rebuilds retain capacity. The regression checks a clipped long list's retained glyph capacity and compares scrolling/resizing with fresh frames. No timing improvement is claimed. |
+| `perf/decor-memo` | Archived, not adopted | The old key covers only style/box geometry. Current `box_decor` also reads node-specific backdrop state and child seam underlays, and returns radius/seam metadata. Copying its old command memo would not preserve that contract. A future cache needs explicit dependency tracking and cloud evidence. |
+| `perf/stage-room` | Archived, not adopted | Rounding every large staging allocation up to another 256KiB chunk increases retained GPU staging memory. It may help gradually growing uploads, but no cloud result establishes the tradeoff; current large atlas uploads already bypass retained staging. |
+
+Before cleanup, all refs and their complete history were saved and verified in
+`../_workspace/sprig-c-api-review/release-integration-20261212/sprig-before.bundle`.
+The unadopted experiment commits remain recoverable from that bundle; no active branch is needed to preserve them.
+
+## Original audit: 2026-12-11
 
 Audited all 27 local `perf/*` branches (no `pref/*` branches), plus the roadmap and three file-split
 worktrees. Removed 24 obsolete perf branches and four integrated task branches/worktrees. Main is the only
 remaining worktree. No remote branches were deleted.
 
-Three useful, unmerged experiments remain: `perf/decor-memo`, `perf/fitglyphs` and `perf/stage-room`.
-Keeping them does not imply a performance win or production readiness; any timing comparison belongs on CI.
+Three experiments remained at that audit: `perf/decor-memo`, `perf/fitglyphs` and `perf/stage-room`.
+Their final decisions are recorded above; any timing comparison belongs on CI.
 
 The decisions below use commit ancestry, patch equivalence, and source comparisons. In particular, the old
 leaf-cache prototype's affected files exactly match the integrated implementation; the other packing changes
