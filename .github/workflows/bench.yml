@@ -1,134 +1,300 @@
 name: Bench
 
-# Sprig, and its immediate mode, against Dear ImGui and egui, scene by scene (bench/). Timings come from these runners only: never from a
-# developer machine. The table goes in the run's summary, and the JSON is kept as an artifact.
+# Sprig, and its immediate mode, against Dear ImGui, egui and RmlUi, scene by scene (bench/). Timings come from these
+# runners only: never from a developer machine. Every run keeps its tables and JSON, a history record per runner
+# (bench/history/record.py) and a clip of each scene, as artifacts, and puts the tables in its summary.
+#
+# When Auto release has tagged a release, this measures the tag and stores the records and clips on the bench-data
+# branch (bench/history/store.py), which the performance history page charts. Run it by hand with an earlier tag
+# to measure that release with this branch's harness: its bench/ and toolchain are laid over the tag's sources,
+# so every version is measured by the same scenes, and the record names the harness that measured it.
 
 on:
   push:
+    branches: [main, perf-history]
+  workflow_run:
+    workflows: [Auto release]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
+    inputs:
+      ref:
+        description: A release tag (or commit) to measure with this branch's harness; empty for this commit
+        default: ''
+        required: false
+      store:
+        description: Store the results on bench-data (release tags only)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: bench-${{ github.ref }}
-  cancel-in-progress: true
+  group: bench-${{ github.event_name }}-${{ inputs.ref || github.event.workflow_run.head_sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
 
 jobs:
-  software:
-    name: Completed software frames (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    outputs:
+      ref: ${{ steps.plan.outputs.ref }}
+      store: ${{ steps.plan.outputs.store }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_REF: ${{ inputs.ref }}
+          INPUT_STORE: ${{ inputs.store }}
+          RELEASED: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          case "$EVENT" in
+            workflow_run)
+              # Auto release ran for every green push to main; it released only if it tagged the commit.
+              tag="$(git tag --points-at "$RELEASED" --list 'v[0-9]*' | head -1)"
+              if [ -z "$tag" ]; then echo "No release tag on $RELEASED; nothing to measure"; exit 0; fi
+              ref="$tag"; store=true ;;
+            workflow_dispatch)
+              ref="${INPUT_REF:-$GITHUB_SHA}"; store="$INPUT_STORE" ;;
+            *)
+              ref="$GITHUB_SHA"; store=false ;;
+          esac
+          # Only a release tag's results are stored, as that release's.
+          if [ "$store" = true ] && ! [[ "$ref" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Only release tags (vX.Y.Z) are stored; got '$ref'"; exit 1
+          fi
+          echo "Measuring $ref (store: $store)"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "store=$store" >> "$GITHUB_OUTPUT"
+
+  measure:
+    name: Measure (${{ matrix.platform }})
+    needs: plan
+    if: needs.plan.outputs.ref != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux-x64
+          - os: windows-latest
+            platform: windows-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          path: harness
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: ${{ needs.plan.outputs.ref }}
+          path: sprig
+      - name: Lay the harness over the sources measured
+        run: harness/bench/history/overlay.sh harness sprig "${{ needs.plan.outputs.ref }}"
       - run: rustup toolchain install
+        working-directory: sprig
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: bench
+          workspaces: sprig/bench
+      # No GPU on the runners: lavapipe (Linux) and WARP (Windows) stand in, so every library's frames include
+      # their upload and the completed-frame suite has a CPU adapter for egui's and Dear ImGui's renderers.
       - name: Install lavapipe
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libgl1-mesa-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev xvfb xauth
-      - name: Record revision and toolchain
-        shell: bash
+      - name: Check the bench code
+        if: runner.os == 'Linux' && github.event_name == 'push'
+        working-directory: sprig/bench
         run: |
-          mkdir -p "$RUNNER_TEMP/rendered"
-          git rev-parse HEAD > "$RUNNER_TEMP/rendered/revision.txt"
-          rustc -Vv > "$RUNNER_TEMP/rendered/toolchain.txt"
+          cargo fmt --check
+          cargo clippy --locked -- -D warnings
+      - name: Build
+        working-directory: sprig/bench
+        run: |
+          # An earlier release may need other versions of Sprig's own dependencies than the harness's lockfile
+          # has; the compared libraries keep theirs, and the record says the lockfile changed.
+          if ! cargo build --release --locked; then
+            echo "LOCK_ADJUSTED=--lock-adjusted" >> "$GITHUB_ENV"
+            cargo build --release
+          fi
+          mkdir -p "$OUT"
+          rustc -Vv > "$OUT/toolchain.txt"
+      - name: Run every scene, three times
+        if: runner.os == 'Linux'
+        working-directory: sprig/bench
+        run: |
+          mkdir -p "$OUT/prepare"
+          for round in 1 2 3; do
+            target/release/sprig-bench --json "$OUT/prepare/round-$round.json" | tee "$OUT/prepare/round-$round.md"
+          done
+          target/release/sprig-bench --memory --json "$OUT/prepare/memory.json" | tee "$OUT/prepare/memory.md"
+          {
+            echo "## Sprig against Dear ImGui and egui"
+            echo
+            echo "CPU time per frame on a GitHub runner (the first of three rounds); bytes are what the frame hands the GPU."
+            echo
+            cat "$OUT/prepare/round-1.md"
+            echo
+            echo "## Memory each library holds"
+            echo
+            echo "Heap bytes live at the end of each scene's frames, and the most at once, past what was live before it."
+            echo
+            grep '^|' "$OUT/prepare/memory.md"
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Compare native CPU Sprig with egui and ImGui on a verified software adapter
-        working-directory: bench
-        shell: bash
+        working-directory: sprig/bench
         run: |
-          cargo run --release --locked -- --software --out "$RUNNER_TEMP/rendered/1x"
-          cargo run --release --locked -- --software --scale 2 --out "$RUNNER_TEMP/rendered/2x"
+          target/release/sprig-bench --software --out "$OUT/rendered/1x"
+          target/release/sprig-bench --software --scale 2 --out "$OUT/rendered/2x"
           {
             echo "## Completed software-rendered UI frames"
             echo
             echo "Sprig uses its native CPU rasterizer; egui and ImGui use their maintained wgpu renderers on a verified CPU adapter."
             echo "Submission and completion waits are included. Presentation and screenshot readback are excluded."
             echo "These are latency measurements, not GPU timestamp durations or total process CPU consumption."
-            cat "$RUNNER_TEMP/rendered/1x/environment.txt"
-            cat "$RUNNER_TEMP/rendered/1x/results.md"
-            cat "$RUNNER_TEMP/rendered/2x/environment.txt"
-            cat "$RUNNER_TEMP/rendered/2x/results.md"
+            cat "$OUT/rendered/1x/environment.txt"
+            cat "$OUT/rendered/1x/results.md"
+            cat "$OUT/rendered/2x/environment.txt"
+            cat "$OUT/rendered/2x/results.md"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Build pinned RmlUi comparison
         if: runner.os == 'Linux'
+        working-directory: sprig
         run: |
           cmake -S bench/rmlui -B bench/target/rmlui -DCMAKE_BUILD_TYPE=Release
           cmake --build bench/target/rmlui --target sprig-rmlui --parallel 2
       - name: Validate and measure RmlUi on llvmpipe
         if: runner.os == 'Linux'
+        working-directory: sprig
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
           GALLIUM_DRIVER: llvmpipe
-        shell: bash
         run: |
           for scale in 1 2; do
-            xvfb-run -a bench/target/rmlui/sprig-rmlui --software --smoke --scale "$scale" --font crates/sprig-text/fonts/InterVariable.ttf --out "$RUNNER_TEMP/rendered/rmlui-check-${scale}x"
-            xvfb-run -a bench/target/rmlui/sprig-rmlui --software --scale "$scale" --font crates/sprig-text/fonts/InterVariable.ttf --out "$RUNNER_TEMP/rendered/rmlui-${scale}x"
-            cat "$RUNNER_TEMP/rendered/rmlui-${scale}x/environment.txt" >> "$GITHUB_STEP_SUMMARY"
-            cat "$RUNNER_TEMP/rendered/rmlui-${scale}x/results.md" >> "$GITHUB_STEP_SUMMARY"
+            xvfb-run -a bench/target/rmlui/sprig-rmlui --software --smoke --scale "$scale" --font crates/sprig-text/fonts/InterVariable.ttf --out "$OUT/rendered/rmlui-check-${scale}x"
+            xvfb-run -a bench/target/rmlui/sprig-rmlui --software --scale "$scale" --font crates/sprig-text/fonts/InterVariable.ttf --out "$OUT/rendered/rmlui-${scale}x"
+            cat "$OUT/rendered/rmlui-${scale}x/environment.txt" >> "$GITHUB_STEP_SUMMARY"
+            cat "$OUT/rendered/rmlui-${scale}x/results.md" >> "$GITHUB_STEP_SUMMARY"
           done
+      - name: Make the history record
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python="python3"; [ "$RUNNER_OS" = Windows ] && python="python"
+          prepare=(); rmlui=()
+          [ -d "$OUT/prepare" ] && prepare=(--prepare "$OUT/prepare")
+          [ -d "$OUT/rendered/rmlui-1x" ] && rmlui=(--rmlui "1x=$OUT/rendered/rmlui-1x" --rmlui "2x=$OUT/rendered/rmlui-2x")
+          "$python" harness/bench/history/record.py --out "$OUT/record/$PLATFORM.json" --platform "$PLATFORM" \
+            $(cat sprig/.bench-source) --lock sprig/bench/Cargo.lock $LOCK_ADJUSTED --run-url "$RUN_URL" \
+            "${prepare[@]}" --software "1x=$OUT/rendered/1x" --software "2x=$OUT/rendered/2x" "${rmlui[@]}" \
+            >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: rendered-${{ matrix.os }}
-          path: ${{ runner.temp }}/rendered
+          name: bench-${{ matrix.platform }}
+          path: ${{ runner.temp }}/bench
 
-  bench:
+  clips:
+    name: Record clips
+    needs: plan
+    if: needs.plan.outputs.ref != ''
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          path: harness
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: ${{ needs.plan.outputs.ref }}
+          path: sprig
+      - name: Lay the harness over the sources measured
+        run: harness/bench/history/overlay.sh harness sprig "${{ needs.plan.outputs.ref }}"
       - run: rustup toolchain install
+        working-directory: sprig
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: bench
-      # No GPU on the runner: lavapipe stands in, so every library's frames include its upload.
-      - name: Install lavapipe
-        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
-      - name: Check the bench code
-        working-directory: bench
+          workspaces: sprig/bench
+      - name: Install lavapipe and ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers ffmpeg
+      - name: Record every scene's first frames, untimed
+        working-directory: sprig/bench
         run: |
-          cargo fmt --check
-          cargo clippy --locked -- -D warnings
-      - name: Run every scene
-        working-directory: bench
-        run: |
-          cargo run --release --locked -- --json "$RUNNER_TEMP/bench.json" | tee "$RUNNER_TEMP/bench.md"
+          cargo build --release --locked || cargo build --release
+          target/release/sprig-bench --clips "$RUNNER_TEMP/clips"
+          target/release/sprig-bench --software --clips "$RUNNER_TEMP/clips"
           {
-            echo "## Sprig against Dear ImGui and egui"
+            echo "## Clips"
             echo
-            echo "CPU time per frame on a GitHub runner; bytes are what the frame hands the GPU."
-            echo
-            cat "$RUNNER_TEMP/bench.md"
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Measure the memory each holds
-        working-directory: bench
-        run: |
-          cargo run --release --locked -- --memory | tee "$RUNNER_TEMP/memory.md"
-          {
-            echo
-            echo "## Memory each library holds"
-            echo
-            echo "Heap bytes live at the end of each scene's frames, and the most at once, past what was live before it."
-            echo
-            grep '^|' "$RUNNER_TEMP/memory.md"
+            echo "$(find "$RUNNER_TEMP/clips" -name '*.webp' | wc -l) clips, $(du -sh "$RUNNER_TEMP/clips" | cut -f1) in all, in the clips artifact."
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
-          name: bench
-          path: ${{ runner.temp }}/bench.json
+          name: clips
+          path: ${{ runner.temp }}/clips
+
+  store:
+    name: Store on bench-data
+    needs: [plan, measure, clips]
+    if: needs.plan.outputs.store == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The only job that writes: it pushes the records and clips to the bench-data branch.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          path: harness
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+      - name: Commit the records and clips to bench-data
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ needs.plan.outputs.ref }}
+        run: |
+          git init -q data && cd data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          # The branch is one commit, replaced each time, so clips that store.py drops don't stay in its history.
+          # Other releases' runs may store at the same time: start from the branch as it is, and try again if it moved.
+          for attempt in 1 2 3 4 5; do
+            rm -rf ./* && git read-tree --empty
+            lease=bench-data:
+            if git fetch -q --depth=1 origin bench-data; then
+              lease=bench-data:$(git rev-parse FETCH_HEAD)
+              git read-tree FETCH_HEAD && git checkout-index -qa
+            fi
+            python3 ../harness/bench/history/store.py --data . --clips ../artifacts/clips \
+              $(printf -- '--record %s ' ../artifacts/bench-*/record/*.json)
+            git add -A
+            tree=$(git write-tree)
+            commit=$(git commit-tree "$tree" -m "Record the bench results of Sprig $REF")
+            if git push -q --force-with-lease="$lease" origin "$commit:refs/heads/bench-data"; then
+              echo "Stored $REF on bench-data: $commit" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep $((attempt * 10))
+          done
+          echo "::error::Couldn't push to bench-data"; exit 1

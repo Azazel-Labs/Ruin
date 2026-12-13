@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sprig performance history</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --plane: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --accent: #257de0;
+    --s-blue: #257de0; --s-orange: #f47230; --s-aqua: #00b894; --s-yellow: #f2a600; --s-magenta: #ee7fac;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --plane: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+      --grid: #303030; --axis: #474747; --accent: #338ced;
+      --s-blue: #338ced; --s-orange: #e76624; --s-aqua: #00a888; --s-yellow: #d28e05; --s-magenta: #e24d8b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--plane); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1280px; margin: 0 auto; padding: 24px 20px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 36px 0 8px; }
+  h3 { font-size: 14px; margin: 0 0 6px; font-weight: 600; }
+  p { margin: 6px 0; max-width: 80ch; }
+  a { color: var(--accent); }
+  .sub { color: var(--ink-2); }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin: 18px 0 10px; }
+  .controls label { color: var(--ink-2); display: flex; gap: 6px; align-items: center; }
+  select, button { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 4px 8px; }
+  button[aria-pressed="true"] { border-color: var(--accent); }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 4px 0 12px; color: var(--ink); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 14px; }
+  .card { background: var(--surface); border-radius: 10px; padding: 12px 12px 6px; position: relative; }
+  .card svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .card .note { color: var(--ink-2); font-size: 12px; }
+  svg text { fill: var(--ink-2); font-size: 11px; }
+  .tip { position: fixed; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--axis);
+    border-radius: 6px; padding: 6px 8px; font-size: 12px; box-shadow: 0 2px 10px rgb(0 0 0 / 0.15); z-index: 10; display: none; }
+  .tip table { border-collapse: collapse; }
+  .tip td { padding: 1px 6px 1px 0; }
+  .tip td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  table.data { border-collapse: collapse; width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  table.data th, table.data td { padding: 3px 8px; border-bottom: 1px solid var(--grid); text-align: right; white-space: nowrap; }
+  table.data th:first-child, table.data td:first-child { text-align: left; }
+  table.data th { color: var(--ink-2); font-weight: 600; }
+  .scroll { overflow-x: auto; }
+  .meta { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; margin: 8px 0 14px; }
+  .meta dt { color: var(--ink-2); }
+  .meta dd { margin: 0; }
+  .clips { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+  .clips figure { margin: 0; background: var(--surface); border-radius: 8px; padding: 8px; }
+  .clips img { width: 100%; height: auto; display: block; background: #fff; border-radius: 4px; }
+  .clips figcaption { color: var(--ink-2); font-size: 12px; margin-top: 4px; }
+  .status { color: var(--ink-2); margin: 20px 0; }
+  .key { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Sprig performance history</h1>
+  <p class="sub">Every release measured by the same harness on GitHub's runners, next to Dear ImGui, egui and RmlUi measured in
+    the same run. <a href="../">Playground</a> · <a href="https://github.com/Azazel-Labs/Sprig/tree/main/bench">The bench</a> ·
+    <a id="data-link" href="#">The data</a></p>
+
+  <div class="controls" role="group" aria-label="What to chart">
+    <label>Runner <select id="platform"></select></label>
+    <label>Suite <select id="suite"></select></label>
+    <label>Measure <select id="measure"></select></label>
+    <button id="table-toggle" aria-pressed="false">Show as tables</button>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="sub" id="measure-note"></p>
+  <div id="status" class="status">Loading the history…</div>
+  <div class="grid" id="charts"></div>
+
+  <h2 id="detail-title">Version</h2>
+  <div class="controls"><label>Version <select id="version"></select></label></div>
+  <dl class="meta" id="detail-meta"></dl>
+  <div class="scroll" id="detail-table"></div>
+  <h2>What each test draws</h2>
+  <p class="sub">Clips of each scene's first frames, as the test drew them. They're recorded in a separate, untimed run
+    and drawn on the CPU (Dear ImGui's and egui's meshes rasterized the same way), so they show what was drawn, not how fast.</p>
+  <div id="clip-suites" class="controls"></div>
+  <div class="clips" id="clips"></div>
+
+  <h2>What's comparable</h2>
+  <p><b>Ratios are the numbers to follow over time.</b> Each ratio divides Sprig's time by another library's, both measured
+    in the same job on the same machine, so most of a runner's speed cancels out. Below 1 means Sprig is faster.</p>
+  <p><b>Raw times move with the runner.</b> GitHub's hosted runners are shared virtual machines whose CPU model changes from
+    run to run (each version's CPU is listed above). A change in raw time between two versions can be the machine. The other
+    libraries' times, which don't change between Sprig releases, show how much the machine moved.</p>
+  <p><b>Allocations are exact</b> and don't depend on the machine: they're counted, not timed. Memory held is also counted,
+    though it depends on the allocator's platform.</p>
+  <p><b>A harness change resets the comparison.</b> Older releases are measured by laying today's harness over their source,
+    so scenes are the same everywhere. When the harness itself changes, a dashed line marks the first version measured by
+    the new one; numbers either side of it may differ because the test changed, not Sprig. A version whose dependency lockfile
+    had to be adjusted to build is marked too.</p>
+  <p><b>Runners aren't comparable with each other.</b> Linux and Windows runners differ in CPU, OS and graphics driver;
+    compare versions on one runner. The completed-frame suite draws through a software adapter (lavapipe on Linux, WARP on
+    Windows), whose speed is part of the result.</p>
+</main>
+<div class="tip" id="tip" role="tooltip"></div>
+
+<script>
+"use strict";
+
+const params = new URLSearchParams(location.search);
+const DATA = (params.get("data") || "https://raw.githubusercontent.com/Azazel-Labs/Sprig/bench-data/").replace(/\/?$/, "/");
+document.getElementById("data-link").href = DATA.includes("raw.githubusercontent.com/Azazel-Labs/Sprig/bench-data")
+  ? "https://github.com/Azazel-Labs/Sprig/tree/bench-data" : DATA;
+
+// Each library keeps its color whatever is shown, in the palette's fixed order.
+const LIBRARIES = {
+  "sprig": { name: "Sprig", color: "--s-blue" },
+  "dear-imgui": { name: "Dear ImGui", color: "--s-orange" },
+  "egui": { name: "egui", color: "--s-aqua" },
+  "sprig-im": { name: "Sprig im", color: "--s-yellow" },
+  "sprig-cpu": { name: "Sprig (CPU)", color: "--s-blue" },
+  "imgui-wgpu": { name: "Dear ImGui (wgpu)", color: "--s-orange" },
+  "egui-wgpu": { name: "egui (wgpu)", color: "--s-aqua" },
+  "sprig-gpu": { name: "Sprig (GPU)", color: "--s-yellow" },
+  "rmlui-gl3": { name: "RmlUi (GL3)", color: "--s-magenta" },
+};
+const SUITES = {
+  prepare: {
+    name: "Preparation (CPU work per frame)", key: "library", sprig: ["sprig", "sprig-im"], others: ["dear-imgui", "egui"],
+    rows: r => r.prepare?.results, clips: "prepare",
+    measures: [
+      ["ratio:dear-imgui", "Time ÷ Dear ImGui's"], ["ratio:egui", "Time ÷ egui's"],
+      ["median_us", "Median frame (µs)"], ["p99_us", "p99 frame (µs)"], ["allocations", "Allocations per frame"],
+      ["bytes", "Bytes allocated per frame"], ["held", "Memory held (bytes)"],
+    ],
+  },
+};
+for (const scale of ["1x", "2x"]) {
+  SUITES["software-" + scale] = {
+    name: `Completed frames, software adapter, ${scale}`, key: "backend", sprig: ["sprig-cpu", "sprig-gpu"],
+    others: ["imgui-wgpu", "egui-wgpu", "rmlui-gl3"], rows: r => r.software?.[scale]?.results, clips: "software",
+    measures: [
+      ["ratio:imgui-wgpu", "Time ÷ Dear ImGui's"], ["ratio:egui-wgpu", "Time ÷ egui's"], ["ratio:rmlui-gl3", "Time ÷ RmlUi's"],
+      ["complete_us", "Median completed frame (µs)"], ["p99_us", "p99 frame (µs)"], ["allocations", "Allocations per frame"],
+    ],
+  };
+}
+const NOTES = {
+  ratio: "Sprig's median time divided by the other library's, from the same run: below 1 is faster. Log scale; the line at 1 is parity.",
+  median_us: "Median time to prepare a frame. Raw times move with the runner's CPU; the other libraries' lines show how much.",
+  complete_us: "Median time until a frame is complete on the software adapter. Raw times move with the runner.",
+  p99_us: "The slowest 1% of frames. Noisier than the median.",
+  allocations: "Heap allocations per frame. Counted, so exact and comparable across runners.",
+  bytes: "Bytes allocated per frame. Counted, so exact.",
+  held: "Bytes still held after the scene ran. Counted, so exact for the platform.",
+};
+
+const state = { index: null, records: {}, clips: {}, platform: null, suite: "prepare", measure: "ratio:dear-imgui", tables: false, version: null };
+const $ = id => document.getElementById(id);
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+async function json(path) {
+  const response = await fetch(DATA + path, { cache: "no-cache" });
+  if (!response.ok) throw new Error(`${path}: ${response.status}`);
+  return response.json();
+}
+
+async function record(version, platform) {
+  const key = version + "/" + platform;
+  if (!(key in state.records)) {
+    const entry = state.index.versions.find(v => v.version === version)?.platforms[platform];
+    state.records[key] = entry ? await json(entry.file).catch(() => null) : null;
+  }
+  return state.records[key];
+}
+
+function fmt(value, measure) {
+  if (value == null || Number.isNaN(value)) return "–";
+  if (measure.startsWith("ratio")) return value.toFixed(2) + "×";
+  if (measure === "held" || measure === "bytes") {
+    const units = ["B", "KB", "MB", "GB"];
+    let v = value, u = 0;
+    while (Math.abs(v) >= 1024 && u < units.length - 1) { v /= 1024; u++; }
+    return (u ? v.toFixed(v < 10 ? 2 : 1) : v.toFixed(0)) + " " + units[u];
+  }
+  if (measure === "allocations") return value < 10 ? value.toFixed(2) : value.toFixed(0);
+  return value < 10 ? value.toFixed(2) : value < 1000 ? value.toFixed(1) : value.toFixed(0);
+}
+
+function tickLabel(t, measure) {
+  if (measure.startsWith("ratio") || measure === "held" || measure === "bytes") return fmt(t, measure);
+  return t >= 10000 ? +(t / 1000).toPrecision(3) + "k" : String(+t.toPrecision(6));
+}
+
+// The series a measure shows: Sprig's libraries for a ratio, every library for the rest.
+function seriesFor(suite, measure) {
+  return measure.startsWith("ratio") ? suite.sprig : [...suite.sprig, ...suite.others];
+}
+
+function value(rec, suite, scene, library, measure) {
+  const rows = suite.rows(rec) || [];
+  const find = lib => rows.find(r => r.scene === scene && r[suite.key] === lib);
+  if (measure.startsWith("ratio:")) {
+    const a = find(library), b = find(measure.slice(6));
+    const field = suite.key === "library" ? "median_us" : "complete_us";
+    return a && b && a[field] > 0 && b[field] > 0 ? a[field] / b[field] : null;
+  }
+  return find(library)?.[measure] ?? null;
+}
+
+function legend(series) {
+  $("legend").innerHTML = series.map(lib =>
+    `<span><i class="swatch" style="background:var(${LIBRARIES[lib].color})"></i>${esc(LIBRARIES[lib].name)}</span>`).join("")
+    + (state.measure.startsWith("ratio") ? `<span><i class="swatch" style="background:var(--ink-2)"></i>Parity (1×)</span>` : "")
+    + `<span><svg width="14" height="12" aria-hidden="true"><line x1="7" x2="7" y1="0" y2="12" stroke="var(--ink-2)" stroke-dasharray="3 2"/></svg>Harness changed</span>`;
+  $("measure-note").textContent = NOTES[state.measure.split(":")[0]] || "";
+}
+
+function niceTicks(lo, hi, count, log) {
+  if (log && hi / lo > 4) {
+    const candidates = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500];
+    return candidates.filter(t => t >= lo * 0.999 && t <= hi * 1.001);
+  }
+  const span = hi - lo || 1, step0 = span / count, mag = 10 ** Math.floor(Math.log10(step0));
+  const step = [1, 2, 5, 10].map(m => m * mag).find(s => s >= step0);
+  const ticks = [];
+  for (let t = Math.ceil(lo / step) * step; t <= hi + step * 1e-6; t += step) ticks.push(+t.toPrecision(12));
+  return ticks;
+}
+
+async function render() {
+  const index = state.index, suite = SUITES[state.suite], measure = state.measure;
+  const versions = index.versions.filter(v => v.platforms[state.platform]);
+  const records = await Promise.all(versions.map(v => record(v.version, state.platform)));
+  const scenes = [];
+  for (const rec of records) for (const row of (rec && suite.rows(rec)) || []) if (!scenes.includes(row.scene)) scenes.push(row.scene);
+  const present = new Set(records.flatMap(rec => ((rec && suite.rows(rec)) || []).map(r => r[suite.key])));
+  const series = seriesFor(suite, measure).filter(lib => present.has(lib));
+  legend(series);
+  const charts = $("charts");
+  charts.innerHTML = "";
+  if (!scenes.length) { $("status").textContent = "No results for this runner and suite yet."; return; }
+  $("status").textContent = "";
+  const log = measure.startsWith("ratio");
+  for (const scene of scenes) {
+    const card = document.createElement("div");
+    card.className = "card";
+    const points = series.map(lib => records.map(rec => rec ? value(rec, suite, scene, lib, measure) : null));
+    card.innerHTML = `<h3>${esc(scene)}</h3>`;
+    if (state.tables) card.appendChild(sceneTable(versions, series, points, measure));
+    else card.appendChild(chart(versions, records, series, points, measure, log));
+    charts.appendChild(card);
+  }
+}
+
+function sceneTable(versions, series, points, measure) {
+  const wrap = document.createElement("div");
+  wrap.className = "scroll";
+  wrap.innerHTML = `<table class="data"><thead><tr><th>Version</th>${series.map(l => `<th>${esc(LIBRARIES[l].name)}</th>`).join("")}</tr></thead><tbody>`
+    + versions.map((v, i) => `<tr><td>${esc(v.version)}</td>${series.map((_, s) => `<td>${fmt(points[s][i], measure)}</td>`).join("")}</tr>`).reverse().join("")
+    + "</tbody></table>";
+  return wrap;
+}
+
+function chart(versions, records, series, points, measure, log) {
+  const W = 400, H = 210, m = { l: 46, r: 10, t: 8, b: 34 };
+  const all = points.flat().filter(v => v != null && v > (log ? 0 : -Infinity));
+  let lo = log ? Math.min(1, ...all) : 0, hi = Math.max(log ? 1 : 0, ...all);
+  if (!all.length) { lo = log ? 0.5 : 0; hi = log ? 2 : 1; }
+  if (log) { lo = Math.max(lo / 1.15, 1e-3); hi *= 1.15; } else hi = hi * 1.08 || 1;
+  const ticks = niceTicks(lo, hi, 4, log);
+  if (!log) hi = Math.max(hi, ticks[ticks.length - 1]);
+  const y = v => log ? m.t + (H - m.t - m.b) * (1 - (Math.log(v) - Math.log(lo)) / (Math.log(hi) - Math.log(lo)))
+    : m.t + (H - m.t - m.b) * (1 - (v - lo) / (hi - lo));
+  const n = versions.length;
+  const x = i => n === 1 ? (m.l + W - m.r) / 2 : m.l + (W - m.l - m.r) * i / (n - 1);
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("role", "img");
+  let body = "";
+  for (const t of ticks) {
+    body += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)" stroke-width="1"/>`
+      + `<text x="${m.l - 6}" y="${y(t) + 3.5}" text-anchor="end">${tickLabel(t, measure)}</text>`;
+  }
+  if (log) body += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(1)}" y2="${y(1)}" stroke="var(--ink-2)" stroke-width="1"/>`;
+  else body += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)" stroke-width="1"/>`;
+  // Version labels: as many as fit, always the first and last.
+  const every = Math.max(1, Math.ceil(n / 7));
+  versions.forEach((v, i) => {
+    if (i % every === 0 || i === n - 1) {
+      if (i !== n - 1 && n - 1 - i < every) return;
+      body += `<text x="${x(i)}" y="${H - m.b + 16}" text-anchor="middle">${esc(v.version)}</text>`;
+    }
+    const prev = i > 0 ? versions[i - 1].platforms[state.platform]?.harness : null;
+    const harness = v.platforms[state.platform]?.harness;
+    const adjusted = records[i]?.harness?.lock_adjusted;
+    if ((prev && harness && prev !== harness) || adjusted) {
+      const xm = i > 0 ? (x(i) + x(i - 1)) / 2 : x(i);
+      body += `<line x1="${xm}" x2="${xm}" y1="${m.t}" y2="${H - m.b}" stroke="var(--ink-2)" stroke-width="1" stroke-dasharray="3 3"/>`;
+    }
+  });
+  series.forEach((lib, s) => {
+    const color = `var(${LIBRARIES[lib].color})`;
+    let d = "", open = false;
+    points[s].forEach((v, i) => {
+      if (v == null || (log && v <= 0)) { open = false; return; }
+      d += `${open ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+      open = true;
+    });
+    body += `<path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    points[s].forEach((v, i) => {
+      if (v == null || (log && v <= 0)) return;
+      const lone = (points[s][i - 1] == null) && (points[s][i + 1] == null);
+      if (lone || n <= 12) body += `<circle cx="${x(i)}" cy="${y(v)}" r="${lone ? 4 : 3}" fill="${color}" stroke="var(--surface)" stroke-width="2"/>`;
+    });
+  });
+  body += `<line class="cross" x1="0" x2="0" y1="${m.t}" y2="${H - m.b}" stroke="var(--axis)" stroke-width="1" visibility="hidden"/>`;
+  body += `<rect x="${m.l - 8}" y="0" width="${W - m.l - m.r + 16}" height="${H}" fill="transparent" style="cursor:pointer"/>`;
+  svg.innerHTML = body;
+  const cross = svg.querySelector(".cross"), hit = svg.querySelector("rect"), tip = $("tip");
+  const nearest = event => {
+    const box = svg.getBoundingClientRect(), px = (event.clientX - box.left) * W / box.width;
+    return n === 1 ? 0 : Math.max(0, Math.min(n - 1, Math.round((px - m.l) / ((W - m.l - m.r) / (n - 1)))));
+  };
+  hit.addEventListener("pointermove", event => {
+    const i = nearest(event), rec = records[i];
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
+    tip.innerHTML = `<b>${esc(versions[i].version)}</b> <span class="sub">${esc((versions[i].date || "").slice(0, 10))}</span>`
+      + `<table>${series.map((lib, s) => `<tr><td><i class="key" style="background:var(${LIBRARIES[lib].color})"></i>${esc(LIBRARIES[lib].name)}</td><td class="n">${fmt(points[s][i], measure)}</td></tr>`).join("")}</table>`
+      + `<div class="sub">${esc(rec?.machine?.cpu || "")}</div><div class="sub">Click for this version's details and clips</div>`;
+    tip.style.display = "block";
+    const tx = Math.min(event.clientX + 14, innerWidth - tip.offsetWidth - 8);
+    tip.style.left = tx + "px";
+    tip.style.top = Math.max(8, event.clientY - tip.offsetHeight - 10) + "px";
+  });
+  hit.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); tip.style.display = "none"; });
+  hit.addEventListener("click", event => {
+    state.version = versions[nearest(event)].version;
+    $("version").value = state.version;
+    detail();
+    $("detail-title").scrollIntoView({ behavior: "smooth" });
+  });
+  svg.setAttribute("aria-label", `${series.map(l => LIBRARIES[l].name).join(", ")} over ${n} versions`);
+  return svg;
+}
+
+async function detail() {
+  const v = state.index.versions.find(e => e.version === state.version);
+  if (!v) return;
+  const rec = await record(v.version, state.platform) || await record(v.version, Object.keys(v.platforms)[0]);
+  const suite = SUITES[state.suite];
+  $("detail-title").textContent = `Sprig ${v.version}`;
+  const machine = rec?.machine || {}, env = rec?.software?.["1x"]?.environment || {};
+  const repo = "https://github.com/Azazel-Labs/Sprig";
+  const rows = [
+    ["Commit", `<a href="${repo}/commit/${esc(v.commit)}">${esc(v.commit.slice(0, 10))}</a>${v.tag ? ` · <a href="${repo}/releases/tag/${esc(v.tag)}">${esc(v.tag)}</a>` : ""}, ${esc((v.date || "").slice(0, 10))}`],
+    ["Runner", `${esc(rec?.platform)} · ${esc(machine.cpu)} · ${esc(machine.cores)} cores · ${esc(machine.os)} ${machine.image ? "· image " + esc(machine.image) : ""}`],
+    ["Software adapter", esc(env.adapter || env.renderer || Object.values(env)[0] || "–")],
+    ["Measured", `${esc((rec?.measured || "").replace("T", " ").replace("+00:00", " UTC"))}${rec?.run ? ` · <a href="${esc(rec.run)}">the run</a>` : ""}`],
+    ["Harness", `${esc(rec?.harness?.commit?.slice(0, 10))}${rec?.harness?.lock_adjusted ? " · lockfile adjusted to build this version" : ""}`],
+    ["Libraries", esc(Object.entries(rec?.libraries || {}).map(([k, x]) => `${k} ${x}`).join(", "))],
+  ];
+  $("detail-meta").innerHTML = rows.map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join("");
+  const results = (rec && suite.rows(rec)) || [];
+  const libs = [...suite.sprig, ...suite.others].filter(l => results.some(r => r[suite.key] === l));
+  const scenes = [...new Set(results.map(r => r.scene))];
+  const main = suite.key === "library" ? "median_us" : "complete_us";
+  $("detail-table").innerHTML = results.length ? `<table class="data"><thead><tr><th>Scene (${esc(suite.name)})</th>`
+    + libs.map(l => `<th>${esc(LIBRARIES[l].name)}</th>`).join("")
+    + suite.sprig.flatMap(s => suite.others.filter(o => libs.includes(o) && libs.includes(s)).map(o => `<th>${esc(LIBRARIES[s].name)} ÷ ${esc(LIBRARIES[o].name)}</th>`)).join("")
+    + `</tr></thead><tbody>` + scenes.map(scene => `<tr><td>${esc(scene)}</td>`
+      + libs.map(l => { const r = results.find(x => x.scene === scene && x[suite.key] === l); return `<td title="p99 ${fmt(r?.p99_us, "p99_us")} µs, ${fmt(r?.allocations, "allocations")} allocations">${fmt(r?.[main], main)} µs</td>`; }).join("")
+      + suite.sprig.flatMap(s => suite.others.filter(o => libs.includes(o) && libs.includes(s)).map(o => `<td>${fmt(value(rec, suite, scene, s, "ratio:" + o), "ratio")}</td>`)).join("")
+      + `</tr>`).join("") + `</tbody></table>` : `<p class="sub">No ${esc(suite.name.toLowerCase())} results for this version on this runner.</p>`;
+  await clips(v);
+}
+
+async function clips(v) {
+  if (!v.clips) { $("clips").innerHTML = `<p class="sub">No clips are kept for ${esc(v.version)}: they're kept for the newest releases only.</p>`; $("clip-suites").innerHTML = ""; return; }
+  if (!(v.version in state.clips)) state.clips[v.version] = await json(v.clips).catch(() => null);
+  const data = state.clips[v.version]?.clips || {};
+  const suites = Object.keys(data);
+  if (!state.clipSuite || !suites.includes(state.clipSuite)) state.clipSuite = suites.includes(SUITES[state.suite].clips) ? SUITES[state.suite].clips : suites[0];
+  $("clip-suites").innerHTML = suites.map(s => `<button data-suite="${esc(s)}" aria-pressed="${s === state.clipSuite}">${s === "prepare" ? "Preparation suite" : s === "software" ? "Completed frames (software)" : esc(s)}</button>`).join("");
+  $("clip-suites").querySelectorAll("button").forEach(b => b.addEventListener("click", () => { state.clipSuite = b.dataset.suite; clips(v); }));
+  const order = Object.keys(LIBRARIES);
+  const rec = await record(v.version, state.platform);
+  const sceneOrder = [...new Set([...(rec?.prepare?.results || []), ...(rec?.software?.["1x"]?.results || [])].map(r => r.scene))];
+  const rank = scene => sceneOrder.includes(scene) ? sceneOrder.indexOf(scene) : sceneOrder.length;
+  $("clips").innerHTML = Object.entries(data[state.clipSuite] || {}).sort((a, b) => rank(a[0]) - rank(b[0])).flatMap(([scene, libs]) =>
+    Object.entries(libs).sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([lib, path]) =>
+      `<figure><a href="${esc(DATA + path)}"><img loading="lazy" src="${esc(DATA + path)}" alt="${esc(scene)}, drawn by ${esc(LIBRARIES[lib]?.name || lib)}"></a>`
+      + `<figcaption><b>${esc(scene)}</b> · ${esc(LIBRARIES[lib]?.name || lib)}</figcaption></figure>`)).join("");
+}
+
+function fillMeasures() {
+  const suite = SUITES[state.suite];
+  if (!suite.measures.some(([k]) => k === state.measure)) state.measure = suite.measures[0][0];
+  $("measure").innerHTML = suite.measures.map(([k, n]) => `<option value="${k}"${k === state.measure ? " selected" : ""}>${n}</option>`).join("");
+}
+
+function sync() {
+  const q = new URLSearchParams(location.search);
+  for (const [k, v] of [["platform", state.platform], ["suite", state.suite], ["measure", state.measure], ["version", state.version]]) q.set(k, v);
+  history.replaceState(null, "", "?" + q.toString());
+}
+
+async function main() {
+  try {
+    state.index = await json("index.json");
+  } catch (error) {
+    $("status").textContent = `The history couldn't be loaded (${error.message}). It's on the bench-data branch.`;
+    return;
+  }
+  const platforms = [...new Set(state.index.versions.flatMap(v => Object.keys(v.platforms)))].sort();
+  state.platform = platforms.includes(params.get("platform")) ? params.get("platform") : platforms.includes("linux-x64") ? "linux-x64" : platforms[0];
+  state.suite = SUITES[params.get("suite")] ? params.get("suite") : "prepare";
+  state.measure = params.get("measure") || state.measure;
+  const versions = state.index.versions.map(v => v.version);
+  state.version = versions.includes(params.get("version")) ? params.get("version") : versions[versions.length - 1];
+  $("platform").innerHTML = platforms.map(p => `<option${p === state.platform ? " selected" : ""}>${esc(p)}</option>`).join("");
+  $("suite").innerHTML = Object.entries(SUITES).map(([k, s]) => `<option value="${k}"${k === state.suite ? " selected" : ""}>${esc(s.name)}</option>`).join("");
+  $("version").innerHTML = versions.slice().reverse().map(v => `<option${v === state.version ? " selected" : ""}>${esc(v)}</option>`).join("");
+  fillMeasures();
+  $("platform").addEventListener("change", e => { state.platform = e.target.value; sync(); render(); detail(); });
+  $("suite").addEventListener("change", e => { state.suite = e.target.value; fillMeasures(); sync(); render(); detail(); });
+  $("measure").addEventListener("change", e => { state.measure = e.target.value; sync(); render(); });
+  $("version").addEventListener("change", e => { state.version = e.target.value; sync(); detail(); });
+  $("table-toggle").addEventListener("click", e => {
+    state.tables = !state.tables;
+    e.target.setAttribute("aria-pressed", state.tables);
+    e.target.textContent = state.tables ? "Show as charts" : "Show as tables";
+    render();
+  });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+  await render();
+  await detail();
+}
+main();
+</script>
+</body>
+</html>
