@@ -97,6 +97,24 @@ pub fn check(name: &str, cpu: &Image, gpu_image: &Image, scale: f32) {
     }
 }
 
+/// Asserts two GPU images agree to within rounding at every pixel: for a retained renderer against a fresh one
+/// prepared at a different time, whose clocks count from different bases and so differ by an `f32` ulp or two.
+pub fn assert_within_rounding(name: &str, expected: &Image, actual: &Image) {
+    assert_eq!(
+        (expected.width, expected.height),
+        (actual.width, actual.height),
+        "{name}: size"
+    );
+    let worst = expected
+        .pixels
+        .chunks(4)
+        .zip(actual.pixels.chunks(4))
+        .map(|(a, b)| composited_difference(a, b))
+        .max()
+        .unwrap_or(0);
+    assert!(worst <= ROUNDING, "{name}: a pixel differs by {worst}");
+}
+
 pub fn save(path: &Path, image: &Image) {
     let file = std::fs::File::create(path).unwrap();
     let mut enc = png_encoder(file, image);

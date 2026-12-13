@@ -64,7 +64,8 @@ fn independent_border_colors_patch_and_tick_like_fresh_cpu_and_gpu() {
                 let fresh = frame.display_list.scaled(scale);
                 let mut renderer = sprig_wgpu::Renderer::new(&gpu.device, wgpu::TextureFormat::Rgba8Unorm);
                 let reference = renderer.render_image(&gpu.device, &gpu.queue, &fresh, doc.engine_mut());
-                assert_eq!(image.pixels, reference.pixels, "fresh GPU {name}");
+                // Retained and fresh clocks count from different bases (seams.rs): equal to within rounding.
+                assert_within_rounding(&format!("fresh GPU {name}"), &reference, &image);
                 doc.give_back_damage(damage);
             }
             assert!(clock_only >= 4);

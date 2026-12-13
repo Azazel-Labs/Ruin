@@ -92,9 +92,12 @@ fn seam_radii_advance_from_the_clock_and_survive_geometry_patches() {
                         doc.engine_mut(),
                     );
                     let expected = fresh.capture(&gpu.device, &gpu.queue, size);
-                    assert!(
-                        actual == expected,
-                        "retained seam differs from fresh: {parent}, {step}, {time}, {scale}"
+                    // The retained clock counts from the last prepare's time, the fresh one from now: the same
+                    // instant can land an f32 ulp apart, which may tip an edge pixel's rounding.
+                    assert_within_rounding(
+                        &format!("retained seam vs fresh: {parent}, {step}, {time}, {scale}"),
+                        &expected,
+                        &actual,
                     );
                 }
             }
