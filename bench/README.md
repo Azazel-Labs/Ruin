@@ -66,10 +66,11 @@ run, since reading the clock costs a little; the medians to compare stay the one
   `Document::update_timings`, and in the preparation suite `delta` (`Document::record_delta`, what the render
   thread gets). The render thread: in the preparation suite `apply` (`Mirror::apply`) and `upload` (the
   renderer's prepare, patch and upload); in completed frames, which draw in one process without a delta,
-  `prepare`, `encode`, `submit` and, for the CPU renderer, `raster`. The threads work on consecutive frames at
-  once, so a pipelined frame costs about the longer of the two, not their sum.
+  `prepare`, `encode`, for the CPU renderer `raster`, and `submit + wait` (until the frame is complete). The
+  threads work on consecutive frames at once, so a pipelined frame costs about the longer of the two, not their
+  sum. The host's submission after a preparation frame isn't in its time, so it isn't a stage either.
 - **Dear ImGui and egui** run every stage on the app thread: `build` (the UI code), `draw data` or
-  `tessellate`, `upload`, and in completed frames `encode` (Dear ImGui's `upload + encode`) and `submit`.
+  `tessellate`, `upload`, and in completed frames `encode` (Dear ImGui's `upload + encode`) and `submit + wait`.
 - **GPU time**, in completed frames (`--software --stages` or `--rendered --stages`), from wgpu timestamp
   queries written before and after each frame's commands, read back after the frame, outside its time. Each row
   gives `gpu_us` and `gpu_kind`: `gpu`, or `cpu-rasterizer` when the adapter is a CPU standing in for a GPU

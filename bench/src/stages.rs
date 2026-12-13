@@ -190,7 +190,7 @@ pub fn thread(library: crate::scenes::Library, stage: &str) -> &'static str {
 /// the delta; the render thread applies it, prepares, encodes, rasterizes (with the CPU renderer) and submits.
 pub fn sprig_thread(stage: &str) -> &'static str {
     match stage {
-        "apply" | "upload" | "prepare" | "encode" | "raster" | "submit" => "render",
+        "apply" | "upload" | "prepare" | "encode" | "raster" | "submit" | "submit + wait" => "render",
         _ => "page",
     }
 }

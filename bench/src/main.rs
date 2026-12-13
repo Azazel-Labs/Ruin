@@ -145,11 +145,10 @@ pub fn measure_with(frames: Frames, mut frame: impl FnMut(usize) -> u64, mut aft
         bytes += frame(frames.warmup + i);
         times.push(start.map_or(0.0, |start| start.elapsed().as_secs_f64() * 1e6));
         allocations += ALLOCATIONS.load(Ordering::Relaxed) - before;
-        // With --stages, what the frame didn't charge to a stage is its last stage's; the host's submission is
-        // timed too.
-        stages::lap("upload");
+        // With --stages, what the frame didn't charge to a stage is its last stage's. The host's submission
+        // (`after`) is left out, as it is of the frame's time, so the stages add up to the frame.
+        stages::end("upload");
         after();
-        stages::end("submit");
         if video::recording() {
             video::commit();
         }

@@ -289,7 +289,8 @@ impl Runner {
         }
         let total = elapsed(start);
         if changed {
-            crate::stages::end("submit");
+            // Submitting, and waiting until the frame is complete: on a GPU, the GPU's time shows here.
+            crate::stages::end("submit + wait");
         } else {
             crate::stages::skip();
         }
