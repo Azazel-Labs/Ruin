@@ -2212,8 +2212,10 @@ dependencies = [
  "arboard",
  "sprig-document",
  "sprig-fx",
+ "sprig-paint",
+ "sprig-render",
  "sprig-screen",
- "sprig-wgpu",
+ "sprig-style",
  "winit",
 ]
 

@@ -151,9 +151,10 @@ a developer machine to bypass the timing guard.
 python sprig/bench/export_cloud.py verify .
 mkdir results
 cp sources.json results/sources.json
-rustc -Vv > results/toolchain.txt
-cargo metadata --manifest-path sprig/bench/Cargo.toml --locked --format-version 1 > results/dependencies.json
-cd sprig/bench
+cd sprig
+rustc -Vv > ../results/toolchain.txt
+cargo metadata --manifest-path bench/Cargo.toml --locked --format-version 1 > ../results/dependencies.json
+cd bench
 cargo run --release --locked -- --software --smoke --out ../../results/check-1x
 cargo run --release --locked -- --software --out ../../results/software-1x
 cargo run --release --locked -- --software --scale 2 --out ../../results/software-2x
