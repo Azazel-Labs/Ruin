@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.99.2 — Update timings, and fast theme switches again
 
+- **Switching a theme while many elements transition is fast again.** Since 0.99.0 each border side transitions
+  on its own, so a widget's `border-color` transition became four tracks, and each transition that started or
+  stopped moved every running one after it. New and stopped transitions now go in and out in one pass, and an
+  element's values are read once for all its tracks: the bench's immediate-mode dashboard, switching theme every
+  frame, takes 14 ms a frame instead of 113 ms on the same machine.
 - **Update timings by stage.** `Document::set_update_timing(true)` has each `Document::update` time its stages,
   and `Document::update_timings()` returns the last update's `UpdateTimings`: style, animate, layout, paint and
   the total, with `other()` for the rest. Every stage runs on the thread that calls `update` (sprig-host's page
