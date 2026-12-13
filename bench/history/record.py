@@ -5,11 +5,16 @@ same run. Run it on the runner that measured, so the machine it describes is the
 
     python bench/history/record.py --out linux-x64.json --platform linux-x64 --version 0.99.0 --tag v0.99.0 \\
         --commit SHA --date ISO --harness-commit SHA --harness-tree SHA --lock bench/Cargo.lock \\
-        [--prepare DIR] [--software DIR ...] [--rmlui DIR ...] [--run-url URL]
+        [--prepare DIR] [--software DIR ...] [--rmlui DIR ...] [--run-url URL] [--build-fix NAME ...]
 
 `--prepare DIR` holds the preparation suite's `round-N.json` files and `memory.json`; `--software` and `--rmlui`
 take `SCALE=DIR` pairs (such as `1x=rendered/1x`), each holding a `results.json` and an `environment.txt`.
 Prints a markdown summary of the ratios for the run's summary page.
+
+A release older than the harness may lack what a scene needs: the bench writes a row saying why instead of its
+numbers (`{"scene", "library" or "backend", "unavailable": why}`), which the record keeps apart, in each suite's
+`unavailable` list. A scene it ran another way, costing Sprig more, has an `adapted` field saying how. The build
+fixes the release needed (fixes.py) are the harness's `build_fixes`.
 """
 
 from __future__ import annotations
@@ -25,6 +30,8 @@ import sys
 import tomllib
 from datetime import datetime, timezone
 from pathlib import Path
+
+import fixes
 
 SCHEMA = 1
 
@@ -191,12 +198,24 @@ def ratios(rows: list[dict], key: str, sprig: list[str], others: list[str], fiel
     return out
 
 
+def unavailable(rows: list[dict], key: str) -> list[dict]:
+    """The scenes a run couldn't run in the release it measured, and why."""
+    return [{"scene": r["scene"], key: r[key], "why": r["unavailable"]} for r in rows if "unavailable" in r]
+
+
+def measured(rows: list[dict]) -> list[dict]:
+    """A run's rows with numbers."""
+    return [r for r in rows if "unavailable" not in r]
+
+
 def prepare(directory: Path) -> dict:
     """The preparation suite: the median of each round's median (and p99), and what was held."""
     files = sorted(directory.glob("round-*.json"), key=lambda p: int(p.stem.split("-")[1]))
     rounds = [json.loads(p.read_text()) for p in files]
     if not rounds:
         raise SystemExit(f"no round-*.json in {directory}")
+    missing = unavailable(rounds[0], "library")
+    rounds = [measured(rs) for rs in rounds]
     rows = []
     for row in rounds[0]:
         key = (row["scene"], row["library"])
@@ -212,9 +231,11 @@ def prepare(directory: Path) -> dict:
                 "round_medians_us": [r["median_us"] for r in same],
             }
         )
+        if row.get("adapted"):
+            rows[-1]["adapted"] = row["adapted"]
     memory_file = directory / "memory.json"
     if memory_file.exists():
-        held = {(m["scene"], m["library"]): m for m in json.loads(memory_file.read_text())}
+        held = {(m["scene"], m["library"]): m for m in measured(json.loads(memory_file.read_text()))}
         for row in rows:
             m = held.get((row["scene"], row["library"]))
             if m:
@@ -224,6 +245,8 @@ def prepare(directory: Path) -> dict:
         "results": rows,
         "ratios": ratios(rows, "library", PREPARE_SPRIG, PREPARE_OTHERS, "median_us"),
     }
+    if missing:
+        out["unavailable"] = missing
     staged = stages(directory / "stages.json")
     if staged:
         out["stages"] = staged
@@ -251,7 +274,9 @@ def completed(pairs: list[str]) -> dict:
         if not results.exists():
             continue
         rows = json.loads(results.read_text())
-        out[scale] = {"environment": environment(directory / "environment.txt"), "results": rows}
+        out[scale] = {"environment": environment(directory / "environment.txt"), "results": measured(rows)}
+        if missing := unavailable(rows, "backend"):
+            out[scale]["unavailable"] = missing
         staged = stages(directory.parent / f"stages-{scale}" / "results.json")
         if staged:
             out[scale]["stages"] = staged
@@ -288,6 +313,14 @@ def summary(record: dict) -> str:
         for scene, r in suite["ratios"].items():
             cells = [r.get(f"sprig-cpu/{o}") for o in ("imgui-wgpu", "egui-wgpu", "rmlui-gl3")]
             lines.append(f"| {scene} | " + " | ".join("" if c is None else f"{c:.2f}" for c in cells) + " |")
+    missing = [(f"{m['scene']} / {m['library']}", m["why"]) for m in record.get("prepare", {}).get("unavailable", [])]
+    for scale, suite in record.get("software", {}).items():
+        missing += [(f"{m['scene']} / {m['backend']} ({scale})", m["why"]) for m in suite.get("unavailable", [])]
+    if missing:
+        lines += ["", "Not in this version, so not measured:", ""] + [f"- {what}: {why}" for what, why in missing]
+    fixes_used = record["harness"].get("build_fixes", [])
+    if fixes_used:
+        lines += ["", "Built with: " + ", ".join(f["name"] for f in fixes_used) + " (bench/history/fixes.py)."]
     return "\n".join(lines) + "\n"
 
 
@@ -309,6 +342,8 @@ def main() -> None:
     p.add_argument("--rendered", action="append", default=[],
                    help="SCALE=DIR of a completed-frame run on a hardware adapter (--rendered), such as a GPU's")
     p.add_argument("--run-url", default="")
+    p.add_argument("--build-fix", action="append", default=[],
+                   help="a build fix the sources needed (fixes.py), as overlay.sh records them")
     args = p.parse_args()
 
     record: dict = {
@@ -324,6 +359,8 @@ def main() -> None:
         "machine": machine(),
         "libraries": libraries(args.lock),
     }
+    if args.build_fix:
+        record["harness"]["build_fixes"] = [fixes.describe(name) for name in args.build_fix]
     if args.prepare:
         record["prepare"] = prepare(args.prepare)
     software = merge(completed(args.software), completed(args.rmlui))

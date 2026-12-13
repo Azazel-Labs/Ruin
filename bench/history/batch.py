@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fixes  # noqa: E402
 import record  # noqa: E402
 
 SCHEMA = 1
@@ -51,12 +52,20 @@ def place(repo: Path, commit: str) -> dict:
     }
 
 
+# record.py arguments overlay.sh may give more than once.
+REPEATED = {"build_fix"}
+
+
 def source(path: Path) -> dict:
-    """overlay.sh's record.py arguments, as fields."""
+    """overlay.sh's record.py arguments, as fields: a repeated one (`--build-fix`) as a list."""
     words = shlex.split(path.read_text())
-    fields = {}
+    fields: dict = {}
     for flag, value in zip(words[::2], words[1::2]):
-        fields[flag.lstrip("-").replace("-", "_")] = value
+        name = flag.lstrip("-").replace("-", "_")
+        if name in REPEATED:
+            fields.setdefault(name, []).append(value)
+        else:
+            fields[name] = value
     return fields
 
 
@@ -133,7 +142,10 @@ def main() -> None:
             entry["version"] = fields.get("version")
             entry["tag"] = fields.get("tag")
             harness = harness or {"commit": fields.get("harness_commit"), "tree": fields.get("harness_tree")}
+            if fields.get("build_fix"):
+                entry["build_fixes"] = [fixes.describe(name) for name in fields["build_fix"]]
         entry["lock_adjusted"] = (d / "lock").exists()
+        # A batch from before fixes.py says which Glyphux crates it raised (compare.sh's `assist`).
         if (d / "assist").exists():
             entry["build_assist"] = (d / "assist").read_text().split("\n")[:-1]
         entry["libraries"] = record.libraries(d / "Cargo.lock")

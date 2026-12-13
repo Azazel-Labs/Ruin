@@ -10,7 +10,11 @@ publish = false
 [workspace]
 
 [dependencies]
-sprig-ui = { path = "../crates/sprig-ui", features = ["im"] }
+# Named `sprig` whatever its library is called: before 0.26 it was `sprig_ui`. Releases before immediate mode (0.39)
+# have no `im` feature, and the overlay leaves it out for them (history/fixes.py).
+sprig = { package = "sprig-ui", path = "../crates/sprig-ui", features = ["im"] }
+# The CPU renderer, from the stage that has it in every release: sprig-ui re-exports it only from 0.26.
+sprig-paint = { path = "../crates/sprig-paint" }
 sprig-wgpu = { path = "../crates/sprig-wgpu" }
 wgpu = "30.0.1"
 bytemuck = { version = "1.25", features = ["derive"] }

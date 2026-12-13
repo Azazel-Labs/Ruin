@@ -4,16 +4,20 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use sprig::{Damage, Document, NodeId, User, Viewport, VirtualList};
+use sprig::{Damage, Document, NodeId, Viewport};
 use sprig_wgpu::{Renderer, wgpu};
 
+// The scenes a release can't run leave some of these unused.
+#[allow(unused_imports)]
 use crate::scenes::{
     BUTTONS_HEIGHT, DASHBOARD_HEIGHT, EFFECT_CARDS, EFFECT_COLUMNS, EFFECTS_HEIGHT, FEED_ROWS, LIST_HEIGHT, LONG_ROWS,
-    NARROW, NUMBERS_HEIGHT, SPINNER_JSON, SPINNERS_HEIGHT, STRESS_HTML, STRESS_PANE, Scene, WIDTH, buttons_html,
-    dashboard_html, effects_html, inline_dashboard_html, live_number, long_list_html, numbers_html, row_label_into,
-    rows_html, scroll_offset, spinner_time, spinners_html, value_into,
+    NARROW, NUMBERS_HEIGHT, SPINNER_JSON, SPINNERS_HEIGHT, Scene, WIDTH, buttons_html, dashboard_html, effects_html,
+    inline_dashboard_html, live_number, long_list_html, numbers_html, row_label_into, rows_html, scroll_offset,
+    spinner_time, spinners_html, value_into,
 };
-use crate::{Frames, Stats, measure_with, stages};
+#[cfg(sprig_stress_page)]
+use crate::scenes::{STRESS_HTML, STRESS_PANE};
+use crate::{Frames, Stats, compat, measure_with, stages};
 
 pub(crate) struct Gpu {
     device: wgpu::Device,
@@ -29,7 +33,7 @@ impl Gpu {
     fn renderer(&self) -> Renderer {
         let mut renderer = Renderer::new(&self.device, wgpu::TextureFormat::Rgba8Unorm);
         // Cleared first, as the other libraries' frames are.
-        renderer.set_backdrop(Some(wgpu::Color::WHITE));
+        compat::gpu_backdrop(&mut renderer);
         renderer
     }
 }
@@ -61,11 +65,12 @@ pub(crate) fn upload(gpu: &mut Option<Gpu>, doc: &mut Document, damage: Damage) 
         return 0;
     };
     match damage {
-        Damage::None => renderer.set_time(frame.display_list.time),
+        Damage::None => compat::gpu_time(renderer, &frame.display_list),
         Damage::Paint(ranges) => {
             renderer.patch(&g.device, &g.queue, &frame.display_list, &ranges, engine);
-            doc.give_back(ranges);
+            compat::give_back(doc, ranges);
         }
+        #[cfg(sprig_splice)]
         Damage::Splice(edit) => {
             renderer.splice(&g.device, &g.queue, &frame.display_list, &edit, engine);
             doc.give_back_splice(edit);
@@ -109,6 +114,77 @@ pub(crate) fn elements(doc: &Document, tag: &str) -> Vec<NodeId> {
         .descendants(doc.tree().root())
         .filter(|&n| doc.tree().element(n).is_some() && doc.selector(n).split(['.', '#']).next() == Some(tag))
         .collect()
+}
+
+/// Scene `scene`'s page, set up as the scene sets it up before its first update, and the viewport it's laid out
+/// in; or why this version can't make it.
+fn open(scene: Scene) -> Result<(Document, Viewport), String> {
+    let doc = |name: &str, html: &str| Document::from_html(name, html);
+    Ok(match scene {
+        Scene::Startup | Scene::Idle | Scene::Restyle | Scene::Resize => (
+            doc("dashboard.html", &dashboard_html()),
+            viewport(WIDTH, DASHBOARD_HEIGHT),
+        ),
+        Scene::InlineStartup => (
+            doc("dashboard.html", &inline_dashboard_html()),
+            viewport(WIDTH, DASHBOARD_HEIGHT),
+        ),
+        Scene::Hover => (doc("buttons.html", &buttons_html()), viewport(WIDTH, BUTTONS_HEIGHT)),
+        Scene::LiveNumbers => (doc("numbers.html", &numbers_html()), viewport(WIDTH, NUMBERS_HEIGHT)),
+        Scene::Spinners => {
+            let mut d = doc("spinners.html", &spinners_html());
+            d.set_animation("spinner.json", SPINNER_JSON)
+                .map_err(|e| format!("the spinner doesn't parse: {e}"))?;
+            (d, viewport(WIDTH, SPINNERS_HEIGHT))
+        }
+        #[cfg(all(sprig_stress_page, any(sprig_events, sprig_drain_events)))]
+        Scene::Stress => {
+            let mut d = doc("stress.html", STRESS_HTML);
+            // The playground logs animation events, and names each event's element.
+            d.set_event_log(true);
+            (d, viewport(STRESS_PANE.0, STRESS_PANE.1))
+        }
+        #[cfg(sprig_effects)]
+        Scene::Effects => {
+            let mut d = doc("effects.html", &effects_html());
+            d.register_effect("lightning", sprig::fx::lightning::Lightning::default());
+            (d, viewport(WIDTH, EFFECTS_HEIGHT))
+        }
+        Scene::Scrolling => (doc("rows.html", &rows_html()), viewport(WIDTH, LIST_HEIGHT)),
+        Scene::LongList => (doc("long-list.html", &long_list_html()), viewport(WIDTH, LIST_HEIGHT)),
+        #[cfg(sprig_list_edits)]
+        Scene::Feed => (doc("feed.html", &long_list_html()), viewport(WIDTH, LIST_HEIGHT)),
+        #[cfg(all(sprig_insert_clone, not(sprig_list_edits)))]
+        Scene::Feed => (
+            doc("feed.html", &crate::scenes::feed_html()),
+            viewport(WIDTH, LIST_HEIGHT),
+        ),
+        #[allow(unreachable_patterns)]
+        _ => {
+            return Err(compat::missing(scene, crate::scenes::Library::Sprig)
+                .unwrap_or("not in this version")
+                .into());
+        }
+    })
+}
+
+/// Why Sprig can't run `scene` in this version, if it can't: an API it lacks, or a page it doesn't read whole.
+/// Made and updated once, outside any timing and memory count.
+pub fn unavailable(scene: Scene) -> Option<String> {
+    if let Some(why) = compat::missing(scene, crate::scenes::Library::Sprig) {
+        return Some(why.into());
+    }
+    let (mut doc, at) = match open(scene) {
+        Ok(page) => page,
+        Err(why) => return Some(why),
+    };
+    doc.update(at);
+    compat::problems(&doc)
+}
+
+/// [`open`], for a scene that [`unavailable`] passed.
+fn opened(scene: Scene) -> (Document, Viewport) {
+    open(scene).expect("the scene is available")
 }
 
 impl Sprig {
@@ -200,7 +276,7 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
             startup(gpu, submit, frames, || Document::from_html("dashboard.html", &html))
         }
         Scene::Idle => {
-            let mut doc = Document::from_html("dashboard.html", &dashboard_html());
+            let (mut doc, _) = opened(scene);
             let damage = doc.update(viewport(WIDTH, DASHBOARD_HEIGHT));
             upload(gpu, &mut doc, damage);
             measure_with(
@@ -213,7 +289,7 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
             )
         }
         Scene::Hover => {
-            let mut doc = Document::from_html("buttons.html", &buttons_html());
+            let (mut doc, _) = opened(scene);
             let damage = doc.update(viewport(WIDTH, BUTTONS_HEIGHT));
             upload(gpu, &mut doc, damage);
             let frame = doc.current().expect("a frame");
@@ -222,12 +298,13 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
                 .filter_map(|n| frame.layout.box_of(n))
                 .map(|b| (b.rect.x + b.rect.w / 2.0, b.rect.y + b.rect.h / 2.0))
                 .collect();
+            let mut hover = compat::Hover::new();
             measure_with(
                 frames,
                 |i| {
                     let (x, y) = centers[i % centers.len()];
                     let target = doc.hit_test(x, y);
-                    doc.set_hovered(User::FIRST, target);
+                    hover.set(&mut doc, target);
                     let damage = doc.update(viewport(WIDTH, BUTTONS_HEIGHT));
                     upload(gpu, &mut doc, damage)
                 },
@@ -235,7 +312,7 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
             )
         }
         Scene::LiveNumbers => {
-            let mut doc = Document::from_html("numbers.html", &numbers_html());
+            let (mut doc, _) = opened(scene);
             let damage = doc.update(viewport(WIDTH, NUMBERS_HEIGHT));
             upload(gpu, &mut doc, damage);
             let texts: Vec<NodeId> = elements(&doc, "span")
@@ -257,7 +334,7 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
             )
         }
         Scene::Restyle => {
-            let mut doc = Document::from_html("dashboard.html", &dashboard_html());
+            let (mut doc, _) = opened(scene);
             let damage = doc.update(viewport(WIDTH, DASHBOARD_HEIGHT));
             upload(gpu, &mut doc, damage);
             let html = elements(&doc, "html")[0];
@@ -272,9 +349,7 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
             )
         }
         Scene::Spinners => {
-            let mut doc = Document::from_html("spinners.html", &spinners_html());
-            doc.set_animation("spinner.json", SPINNER_JSON)
-                .expect("the spinner parses");
+            let (mut doc, _) = opened(scene);
             let damage = doc.update(viewport(WIDTH, SPINNERS_HEIGHT));
             upload(gpu, &mut doc, damage);
             measure_with(
@@ -287,29 +362,27 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
                 &mut submit,
             )
         }
+        #[cfg(all(sprig_stress_page, any(sprig_events, sprig_drain_events)))]
         Scene::Stress => {
-            let mut doc = Document::from_html("stress.html", STRESS_HTML);
-            // The playground logs animation events, and names each event's element.
-            doc.set_event_log(true);
+            let (mut doc, _) = opened(scene);
             let (width, height) = STRESS_PANE;
             let damage = doc.update(viewport(width, height));
             upload(gpu, &mut doc, damage);
+            let mut events = Vec::new();
             measure_with(
                 frames,
                 |i| {
                     doc.set_time(spinner_time(i));
                     let damage = doc.update(viewport(width, height));
-                    for e in doc.animation_events() {
-                        std::hint::black_box(doc.selector(e.node));
-                    }
+                    compat::read_animation_events(&mut doc, &mut events);
                     upload(gpu, &mut doc, damage)
                 },
                 &mut submit,
             )
         }
+        #[cfg(sprig_effects)]
         Scene::Effects => {
-            let mut doc = Document::from_html("effects.html", &effects_html());
-            doc.register_effect("lightning", sprig::fx::lightning::Lightning::default());
+            let (mut doc, _) = opened(scene);
             let damage = doc.update(viewport(WIDTH, EFFECTS_HEIGHT));
             upload(gpu, &mut doc, damage);
             let cards = elements(&doc, "div")[1..].to_vec();
@@ -332,8 +405,9 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
                 &mut submit,
             )
         }
+        #[cfg(sprig_scroll)]
         Scene::Scrolling => {
-            let mut doc = Document::from_html("rows.html", &rows_html());
+            let (mut doc, _) = opened(scene);
             let damage = doc.update(viewport(WIDTH, LIST_HEIGHT));
             upload(gpu, &mut doc, damage);
             let list = elements(&doc, "div")[0];
@@ -347,11 +421,12 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
                 &mut submit,
             )
         }
+        #[cfg(all(sprig_scroll, sprig_virtual_list))]
         Scene::LongList => {
-            let mut doc = Document::from_html("long-list.html", &long_list_html());
+            let (mut doc, _) = opened(scene);
             doc.update(viewport(WIDTH, LIST_HEIGHT));
             let scroller = elements(&doc, "div")[0];
-            let mut list = VirtualList::new(&mut doc, scroller, LONG_ROWS).expect("the list has a template");
+            let mut list = sprig::VirtualList::new(&mut doc, scroller, LONG_ROWS).expect("the list has a template");
             let mut text = String::new();
             let mut bind = move |doc: &mut Document, row: &sprig::Row, k: usize| bind_row(doc, row, k, &mut text);
             list.sync(&mut doc, &mut bind);
@@ -368,13 +443,14 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
                 &mut submit,
             )
         }
+        #[cfg(sprig_list_edits)]
         Scene::Feed => {
             // Rows for the items in view, as the other libraries' clippers draw: item `r` is row number
             // `newest - r`, and a new item at the top moves the rows down and binds one.
-            let mut doc = Document::from_html("feed.html", &long_list_html());
+            let (mut doc, _) = opened(scene);
             doc.update(viewport(WIDTH, LIST_HEIGHT));
             let scroller = elements(&doc, "div")[0];
-            let mut list = VirtualList::new(&mut doc, scroller, FEED_ROWS).expect("the feed has a template");
+            let mut list = sprig::VirtualList::new(&mut doc, scroller, FEED_ROWS).expect("the feed has a template");
             let mut text = String::new();
             let newest = FEED_ROWS - 1;
             list.sync(&mut doc, |doc, row, r| bind_row(doc, row, newest - r, &mut text));
@@ -393,8 +469,38 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
                 &mut submit,
             )
         }
+        #[cfg(all(sprig_insert_clone, not(sprig_list_edits)))]
+        Scene::Feed => {
+            // Before virtual lists took rows in and out (0.43), every item is a row in the page: a new item at the
+            // top is a copy of the newest row, filled in, and the oldest row leaves.
+            let (mut doc, _) = opened(scene);
+            let damage = doc.update(viewport(WIDTH, LIST_HEIGHT));
+            upload(gpu, &mut doc, damage);
+            let list = elements(&doc, "div")[0];
+            let mut text = String::new();
+            measure_with(
+                frames,
+                |i| {
+                    let tree = doc.tree();
+                    let (first, last) = (tree.node(list).first_child(), tree.node(list).last_child());
+                    let (first, last) = (first.expect("the feed has rows"), last.expect("the feed has rows"));
+                    doc.remove(last).expect("the oldest row leaves");
+                    let row = doc.insert_clone(list, Some(first), first).expect("a new row comes in");
+                    let spans: Vec<NodeId> = doc.tree().children(row).collect();
+                    let k = FEED_ROWS + i;
+                    for (span, write) in spans.into_iter().zip([row_label_into, value_into]) {
+                        let t = doc.tree().node(span).first_child().expect("the span has text");
+                        write(k, &mut text);
+                        doc.set_text(t, &text);
+                    }
+                    let damage = doc.update(viewport(WIDTH, LIST_HEIGHT));
+                    upload(gpu, &mut doc, damage)
+                },
+                &mut submit,
+            )
+        }
         Scene::Resize => {
-            let mut doc = Document::from_html("dashboard.html", &dashboard_html());
+            let (mut doc, _) = opened(scene);
             let damage = doc.update(viewport(WIDTH, DASHBOARD_HEIGHT));
             upload(gpu, &mut doc, damage);
             measure_with(
@@ -407,10 +513,14 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
                 &mut submit,
             )
         }
+        // The scenes [`unavailable`] turns away.
+        #[allow(unreachable_patterns)]
+        _ => unreachable!("{} isn't available in this version", scene.title()),
     }
 }
 
 /// Fills a list's row in with row number `k`'s label and value.
+#[cfg(sprig_virtual_list)]
 fn bind_row(doc: &mut Document, row: &sprig::Row, k: usize, text: &mut String) {
     row_label_into(k, text);
     doc.set_text(row.texts[0], text);

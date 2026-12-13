@@ -210,7 +210,8 @@ pub const SPINNER_COLUMNS: usize = 10;
 pub const SPINNER: f32 = 48.0;
 pub const SPINNER_GAP: f32 = 8.0;
 pub const SPINNERS_HEIGHT: f32 = 600.0;
-/// The playground's animation stress page.
+/// The playground's animation stress page, in the releases that have it (see [`crate::compat`]).
+#[cfg(sprig_stress_page)]
 pub const STRESS_HTML: &str = include_str!("../../examples/stress.html");
 /// The playground's pane, which the stress page is laid out in (it's drawn as tall as it is).
 pub const STRESS_PANE: (f32, f32) = (900.0, 700.0);
@@ -413,6 +414,28 @@ pub fn long_list_html() -> String {
         .row {{ display: flex; justify-content: space-between; padding: 2px 8px; border-bottom: 1px solid var(--line) }}
         </style></head><body><div class="list"><div class="row"><span>Row</span><span>0</span></div></div></body></html>"#
     )
+}
+
+/// The feed in Sprig before virtual lists could take rows in and out (0.43): every item is a row in the page,
+/// newest first, which the scene adds to and takes from with element edits.
+#[cfg(all(sprig_insert_clone, not(sprig_list_edits)))]
+pub fn feed_html() -> String {
+    let mut html = format!(
+        r#"<html><head><style>{THEME}
+        .list {{ height: {LIST_HEIGHT}px; overflow-y: scroll }}
+        .row {{ display: flex; justify-content: space-between; padding: 2px 8px; border-bottom: 1px solid var(--line) }}
+        </style></head><body><div class="list">"#
+    );
+    for i in (0..FEED_ROWS).rev() {
+        let _ = write!(
+            html,
+            r#"<div class="row"><span>{}</span><span>{}</span></div>"#,
+            row_label(i),
+            value(i)
+        );
+    }
+    html.push_str("</div></body></html>");
+    html
 }
 
 /// The live table in Sprig.

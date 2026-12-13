@@ -26,14 +26,39 @@ gh workflow run bench.yml -f ref=v0.98.0 -f store=true
 gh workflow run bench.yml -f ref="v0.90.2 v0.89.0 v0.88.0" -f store=true -f windows=false   # Linux only: a quarter of the time
 ```
 
-A tag that doesn't build or measure is left out; the others are still stored.
+A tag that doesn't build or measure is left out; the others are still stored. A tag that builds but lacks some
+scenes is stored, with those scenes marked unavailable (see below).
 
 An earlier release is measured with today's harness: [overlay.sh](overlay.sh) lays the current `bench/`
 directory and `rust-toolchain.toml` over the release's sources, so every version runs the same scenes. The
 bench's lockfile names the Sprig version it was written for, so an earlier release is built without `--locked`:
 Cargo changes only what it must, and the record says so (`harness.lock_adjusted`) and lists the compared
-libraries' versions it built with. A release whose public API the harness no longer matches doesn't build, and isn't
-stored.
+libraries' versions it built with.
+
+Today's harness still builds against every release back to 0.12, though older ones lack APIs it uses:
+
+- **Feature detection.** [../build.rs](../build.rs) searches the release's sources for each API the harness
+  uses, such as `Document::update_timings`, `VirtualList`, `Document::input` and the retained CPU renderer. It
+  then sets a `sprig_*` cfg for each one it finds. It searches the text, not the version number, so a commit
+  between releases is handled the same way.
+- **Shims.** [../src/compat.rs](../src/compat.rs) calls an older API that does the same work, such as hit
+  testing and `set_hovered` instead of `Document::input`, or the free CPU `render` function instead of the
+  retained renderer. A shim never makes a scene do less.
+- **Unavailable scenes.** Where no older API does the same work, the scene or library is marked unavailable for
+  that version, with the reason. Examples are Sprig's immediate mode before it existed, or the scrolling scenes
+  before virtual lists. A page that an older version can't read whole (any diagnostic) is unavailable too.
+  The record keeps these as `unavailable`, and the history page shows a gap there with the reason.
+- **Adapted scenes.** A scene a version ran another way, but with the same work, says so in `adapted`. An
+  example is Feed before `VirtualList::insert`, which adds and removes row elements instead.
+- **Build fixes.** A release that doesn't build as it stands gets the fix it needs from [fixes.py](fixes.py).
+  Some fixes run before every build, when a check on the sources says they're needed. Others run only after a
+  failed build. An example is raising Glyphux to the harness's version when the release named a Glyphux that
+  was never published. Each fix used is in the record's `harness.build_fixes`, with why.
+- **Panics.** While overlaid, a scene that panics in an older version is recorded as unavailable with the panic
+  message, and the other scenes still run.
+
+To make the harness work with an older version, add a cfg to `build.rs` and a shim or an availability check in
+`compat.rs`, or a fix in `fixes.py`, not a version check.
 
 ## Same machine: comparing refs, and commits between releases
 
@@ -53,8 +78,9 @@ gh workflow run bench.yml -f compare=true -f anchor=v0.98.0 -f ref=v0.99.0 -f wi
 `ref` takes tags or commits; each job measures `batch` of them (default 8) next to the anchor, over `rounds`
 rounds (default 7), and jobs run in parallel. `libraries` picks what runs (default `sprig,sprig-im`; empty for
 all). A ref that doesn't build or run is recorded as skipped, with why, and the rest are still measured. A
-commit written against a Glyphux that wasn't published yet is built with the harness's Glyphux instead, and its
-batch entry says so (`build_assist`). With `store`, the batches go to `bench-data` (commits as well as tags).
+ref that needed a build fix from [fixes.py](fixes.py) is built with it, and its batch entry says which
+(`build_fixes`). An example is a commit written against a Glyphux that wasn't published yet, which is built with
+the harness's Glyphux instead. With `store`, the batches go to `bench-data` (commits as well as tags).
 If a run's store job failed, store its batches again without measuring:
 `gh workflow run bench.yml -f from_run=<run id>`.
 
@@ -151,8 +177,9 @@ timed stages have none, and releases from before `Document::update_timings` have
   first; and `batches`.
 - `runs/<version>/<platform>@<hardware>.json`: one record (schema 1):
   - `version`, `tag`, `commit`, `date` (the commit's), `measured`, `run` (the workflow run);
-  - `harness`: the harness commit, `tree` (the identity of the bench's code, manifest and RmlUi runner) and
-    `lock_adjusted`;
+  - `harness`: the harness commit, `tree` (the identity of the bench's code, manifest and RmlUi runner),
+    `lock_adjusted`, and `build_fixes` (each fix from [fixes.py](fixes.py) the release needed to build, as `name`
+    and `why`), where there were any;
   - `machine`: CPU model, cores, memory, OS, runner image, `runner_environment` (`github-hosted` or
     `self-hosted`), rustc;
   - `hardware`: `key`, `cpu_key`, `cpu` and `gpu` (`name`, `device_type`, `backend`, `driver`, `driver_info`,
@@ -160,10 +187,12 @@ timed stages have none, and releases from before `Document::update_timings` have
   - `libraries`: the versions of egui, Dear ImGui, wgpu and Glyphux the bench was built with;
   - `prepare`: per scene and library, the median of three rounds' medians and p99s (µs), each round's median,
     allocations and bytes per frame, and memory held and at peak; `ratios` of Sprig's median to each other
-    library's;
+    library's; `unavailable`, each scene and library this version can't run, with `why`; and `adapted` on a
+    scene it ran another way;
   - `software`: per scale (`1x`, `2x`), the adapter (`environment`, with the device's fields), `devices` (which
     device each library drew through), per scene and backend the completed-frame times (`complete_us`,
-    `update_us`, `render_us`, `p99_us`) and allocations, and `ratios`;
+    `update_us`, `render_us`, `p99_us`) and allocations, `ratios`, and `unavailable` and `adapted` as in
+    `prepare`, by backend;
   - `rendered`: the same on a hardware adapter (a GPU), where the machine has one;
   - `prepare.stages` and `software.<scale>.stages` (with `stages_environment`), where measured: per scene and
     library (or backend), `stages` (each stage's mean µs per frame, in the order they run), `threads` (each
@@ -173,7 +202,8 @@ timed stages have none, and releases from before `Document::update_timings` have
   `measured`, `machine`, `hardware` (its CPU's key, `+none`), `harness`, `rounds`, `order` (how the rounds ran), `anchor` (its commit) and `refs`. Each
   ref has `ref`, `commit`, `status` (`measured`, or why it was skipped), `subject`, `date`, `after` (the release
   it follows on main), `position` (commits after it), `before` (the first release containing it), `version` and
-  `tag` for releases, `lock_adjusted`, `build_assist` (Glyphux crates raised to build it, if any), `libraries`,
+  `tag` for releases, `lock_adjusted`, `build_fixes` (as in a record), `build_assist` in batches from before
+  fixes.py (Glyphux crates raised to build it), `libraries`,
   `prepare` (as in a record, each round's median included) and `relative`: per scene and library, `ratio`, `lo`
   and `hi` against the anchor. `index.json`'s `batches` lists
   every batch with its refs, oldest first.

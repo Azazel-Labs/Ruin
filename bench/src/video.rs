@@ -63,7 +63,7 @@ struct Video {
     frames: usize,
     segments: Vec<Segment>,
     open: Option<Open>,
-    renderer: sprig::paint::cpu::Renderer,
+    renderer: crate::compat::Cpu,
 }
 
 thread_local! {
@@ -86,10 +86,9 @@ pub fn start(dir: &Path) {
         .spawn()
         .expect("--video needs ffmpeg (built with libx264) on the path");
     let stdin = child.stdin.take();
-    let mut renderer = sprig::paint::cpu::Renderer::new();
     // Each frame draws the whole page and the video keeps its top left: slower than drawing only that
     // (`set_view`), but untimed, and it builds against earlier releases too, which is how they're measured.
-    renderer.set_backdrop(sprig::style::values::Color::WHITE);
+    let renderer = crate::compat::Cpu::new();
     VIDEO.with_borrow_mut(|v| {
         *v = Some(Video {
             child,
@@ -205,7 +204,7 @@ pub fn commit() {
 }
 
 /// Adds a frame of RGBA pixels to the video.
-pub fn frame(image: &sprig::Image) {
+pub fn frame(image: &sprig_paint::cpu::Image) {
     VIDEO.with_borrow_mut(|v| {
         if let Some(v) = v {
             v.push(&image.pixels, image.width as usize, image.height as usize);
@@ -247,7 +246,7 @@ impl Video {
 }
 
 /// The caption bar's pixels, drawn by Sprig: the scene's title and its suite.
-fn caption(renderer: &mut sprig::paint::cpu::Renderer, title: &str, suite: &str) -> Vec<u8> {
+fn caption(renderer: &mut crate::compat::Cpu, title: &str, suite: &str) -> Vec<u8> {
     let html = format!(
         "<body style=\"margin:0\"><div style=\"height:{CAPTION}px;box-sizing:border-box;padding:14px 24px;\
          background-color:#24292f;color:#ffffff;font-family:Inter;font-size:28px;line-height:36px;\

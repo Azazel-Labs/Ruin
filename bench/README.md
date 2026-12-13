@@ -81,7 +81,9 @@ run, since reading the clock costs a little; the medians to compare stay the one
 
 A harness laid over a release from before `Document::update_timings` (see [history/overlay.sh](history/overlay.sh))
 still builds: [build.rs](build.rs) checks the Sprig sources for the API, and without it Sprig's update is one
-`update` stage.
+`update` stage. The same goes for every other API the harness uses. A scene whose API a release lacks is
+reported as unavailable, with why, instead of failing the build. See
+[history/README.md](history/README.md#how-a-release-gets-measured).
 
 ## Completed rendering and the software fallback
 

@@ -244,7 +244,11 @@ jobs:
           # has; the compared libraries keep theirs, and the record says the lockfile changed.
           if ! cargo build --release --locked; then
             echo "LOCK_ADJUSTED=--lock-adjusted" >> "$GITHUB_ENV"
-            cargo build --release
+            # What still doesn't build may with the fixes kept for after a failure (fixes.py), which the record
+            # names.
+            python="python3"; [ "$RUNNER_OS" = Windows ] && python="python"
+            cargo build --release \
+              || { "$python" ../../harness/bench/history/fixes.py retry ../../harness .. && cargo build --release; }
           fi
           mkdir -p "$OUT"
           rustc -Vv > "$OUT/toolchain.txt"

@@ -96,7 +96,74 @@ pub(super) fn run(args: &[String]) {
     let mut rows = Vec::new();
     for scene in scenes {
         for &backend in &backends {
-            let mut runner = Runner::new(backend, scene, scale, device.as_ref());
+            let sprig = matches!(backend, Backend::Cpu | Backend::SprigGpu);
+            // What this version can't run is a row saying why (see [`crate::compat`]).
+            let why = sprig.then(|| SprigApp::unavailable(scene)).flatten();
+            let ran = match why {
+                Some(why) => Err(why),
+                None => crate::compat::guarded(|| {
+                    measure(
+                        scene,
+                        backend,
+                        scale,
+                        device.as_ref(),
+                        (warmup, count, smoke, staged),
+                        out,
+                        (&mut report, &mut stage_report),
+                    )
+                }),
+            };
+            match ran {
+                Ok(row) => rows.push(row),
+                Err(why) => {
+                    crate::stages::take();
+                    // A smoke run's report is its lines on stdout.
+                    let line = format!("{} / {}: unavailable, {why}", scene.name(), backend.name());
+                    if smoke {
+                        println!("{line}");
+                    } else {
+                        eprintln!("{line}");
+                    }
+                    rows.push(format!(
+                        "{{\"scene\":\"{}\",\"backend\":\"{}\",\"unavailable\":{}}}",
+                        scene.name(),
+                        backend.name(),
+                        crate::json_string(&why)
+                    ));
+                }
+            }
+        }
+    }
+    if !smoke {
+        if staged {
+            report = stage_report;
+        }
+        print!("{report}");
+        std::fs::write(out.join("results.md"), report).unwrap();
+        std::fs::write(out.join("results.json"), format!("[\n{}\n]\n", rows.join(",\n"))).unwrap();
+    }
+}
+
+/// Runs `scene` with `backend` and returns its JSON row, adding to the markdown reports.
+fn measure(
+    scene: Scene,
+    backend: Backend,
+    scale: f32,
+    device: Option<&Device>,
+    (warmup, count, smoke, staged): (usize, usize, bool, bool),
+    out: &Path,
+    (report, stage_report): (&mut String, &mut String),
+) -> String {
+    {
+        {
+            let sprig = matches!(backend, Backend::Cpu | Backend::SprigGpu);
+            let adapted = sprig
+                .then(|| crate::compat::rendered_adapted(backend == Backend::Cpu, scale != 1.0))
+                .flatten();
+            if let Some(how) = adapted {
+                eprintln!("{} / {}: {how}", scene.name(), backend.name());
+            }
+            let mut runner = Runner::new(backend, scene, scale, device);
             for i in 0..warmup {
                 runner.tick(i, false);
             }
@@ -112,10 +179,7 @@ pub(super) fn run(args: &[String]) {
                 allocations += crate::ALLOCATIONS.load(Ordering::Relaxed) - before;
                 if staged
                     && sample.completed
-                    && let Some(us) = device
-                        .as_ref()
-                        .filter(|_| backend != Backend::Cpu)
-                        .and_then(Device::gpu_us)
+                    && let Some(us) = device.filter(|_| backend != Backend::Cpu).and_then(Device::gpu_us)
                 {
                     gpu_times.push(us);
                 }
@@ -178,7 +242,7 @@ pub(super) fn run(args: &[String]) {
                 .unwrap();
                 if !gpu_times.is_empty() {
                     gpu_times.sort_by(f64::total_cmp);
-                    let kind = device.as_ref().map_or("gpu", |d| d.gpu_kind);
+                    let kind = device.map_or("gpu", |d| d.gpu_kind);
                     write!(
                         extra,
                         ",\"gpu_us\":{:.3},\"gpu_kind\":\"{kind}\"",
@@ -204,16 +268,15 @@ pub(super) fn run(args: &[String]) {
                     .unwrap();
                 }
             }
-            rows.push(format!("{{\"scene\":\"{}\",\"backend\":\"{}\",\"update_us\":{update:.3},\"render_us\":{render:.3},\"complete_us\":{total:.3},\"p99_us\":{p99:.3},\"allocations\":{allocs:.3},\"completed\":{completed},\"frames\":{count}{extra}}}", scene.name(), backend.name()));
+            if let Some(how) = adapted {
+                write!(extra, ",\"adapted\":{}", crate::json_string(how)).unwrap();
+            }
+            format!(
+                "{{\"scene\":\"{}\",\"backend\":\"{}\",\"update_us\":{update:.3},\"render_us\":{render:.3},\"complete_us\":{total:.3},\"p99_us\":{p99:.3},\"allocations\":{allocs:.3},\"completed\":{completed},\"frames\":{count}{extra}}}",
+                scene.name(),
+                backend.name()
+            )
         }
-    }
-    if !smoke {
-        if staged {
-            report = stage_report;
-        }
-        print!("{report}");
-        std::fs::write(out.join("results.md"), report).unwrap();
-        std::fs::write(out.join("results.json"), format!("[\n{}\n]\n", rows.join(",\n"))).unwrap();
     }
 }
 
@@ -229,6 +292,9 @@ pub(super) fn record_video() {
             Scene::Numbers => (6, 3),
             Scene::Hover | Scene::Scroll => (60, 30),
         };
+        if SprigApp::unavailable(scene).is_some() {
+            continue;
+        }
         let mut runner = Runner::new(Backend::Cpu, scene, 1.0, None);
         crate::video::begin(
             "software",

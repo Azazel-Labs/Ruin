@@ -2152,6 +2152,7 @@ dependencies = [
  "dear-imgui-wgpu",
  "egui",
  "egui-wgpu",
+ "sprig-paint",
  "sprig-ui",
  "sprig-wgpu",
  "wgpu",

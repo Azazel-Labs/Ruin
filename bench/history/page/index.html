@@ -169,7 +169,7 @@ const LIBRARIES = {
 const SUITES = {
   prepare: {
     name: "Preparation (CPU work per frame)", key: "library", sprig: ["sprig", "sprig-im"], others: ["dear-imgui", "egui"],
-    rows: r => r.prepare?.results, video: "prepare",
+    rows: r => r.prepare?.results, missing: r => r.prepare?.unavailable, video: "prepare",
     measures: [
       ["ratio:dear-imgui", "Time ÷ Dear ImGui's"], ["ratio:egui", "Time ÷ egui's"],
       ["median_us", "Median frame (µs)"], ["p99_us", "p99 frame (µs)"], ["allocations", "Allocations per frame"],
@@ -180,7 +180,8 @@ const SUITES = {
 for (const scale of ["1x", "2x"]) {
   SUITES["software-" + scale] = {
     name: `Completed frames, software adapter, ${scale}`, key: "backend", sprig: ["sprig-cpu", "sprig-gpu"],
-    others: ["imgui-wgpu", "egui-wgpu", "rmlui-gl3"], rows: r => r.software?.[scale]?.results, video: "software",
+    others: ["imgui-wgpu", "egui-wgpu", "rmlui-gl3"], rows: r => r.software?.[scale]?.results,
+    missing: r => r.software?.[scale]?.unavailable, video: "software",
     measures: [
       ["ratio:imgui-wgpu", "Time ÷ Dear ImGui's"], ["ratio:egui-wgpu", "Time ÷ egui's"], ["ratio:rmlui-gl3", "Time ÷ RmlUi's"],
       ["complete_us", "Median completed frame (µs)"], ["p99_us", "p99 frame (µs)"], ["allocations", "Allocations per frame"],
@@ -190,7 +191,7 @@ for (const scale of ["1x", "2x"]) {
 for (const scale of ["1x", "2x"]) {
   SUITES["rendered-" + scale] = {
     ...SUITES["software-" + scale], name: `Completed frames, hardware adapter (GPU), ${scale}`,
-    rows: r => r.rendered?.[scale]?.results, setupOnly: true,
+    rows: r => r.rendered?.[scale]?.results, missing: r => r.rendered?.[scale]?.unavailable, setupOnly: true,
   };
 }
 const NOTES = {
@@ -534,6 +535,33 @@ function chart(items, series, values, measure, log, scene) {
 
 // One commit's same-machine batch: where it sits, the machine, and every scene against the release it was
 // measured with.
+// What the harness changed to build a release older than it (bench/history/fixes.py): a "Built with" row.
+function fixRows(fixes) {
+  return fixes?.length
+    ? [["Built with", fixes.map(f => `<code>${esc(f.name)}</code>${f.why ? `: ${esc(f.why)}` : ""}`).join("<br>")]]
+    : [];
+}
+
+// The scenes a release couldn't run, and why (a gap in the charts), and the ones it ran another way.
+function missingRows(missing, results, key) {
+  const name = lib => esc(LIBRARIES[lib]?.name || lib);
+  const out = [];
+  if (missing?.length) {
+    out.push(["Not measured", missing.map(m => `${esc(m.scene)} / ${name(m[key])}: ${esc(m.why)}`).join("<br>")]);
+  }
+  const adapted = (results || []).filter(r => r.adapted);
+  if (adapted.length) {
+    out.push(["Measured another way", adapted.map(r => `${esc(r.scene)} / ${name(r[key])}: ${esc(r.adapted)}`).join("<br>")]);
+  }
+  return out;
+}
+
+// A table cell for a scene a release couldn't run.
+function missingCell(missing, scene, lib, key) {
+  const m = missing?.find(x => x.scene === scene && x[key] === lib);
+  return m ? `<td title="${esc(m.why)}">not in this version</td>` : null;
+}
+
 function detailCommit(point) {
   const repo = "https://github.com/Azazel-Labs/Sprig", ref = point.ref, batch = point.batch, machine = batch.machine || {};
   state.point = point;
@@ -550,19 +578,21 @@ function detailCommit(point) {
   if (ref.build_assist?.length) {
     rows.push(["Built with", `${esc(ref.build_assist.join(", "))}: the Glyphux it was written against wasn't published, so it was built with the harness's`]);
   }
+  rows.push(...fixRows(ref.build_fixes), ...missingRows(ref.prepare?.unavailable, ref.prepare?.results, "library"));
   if (skipped.length) {
     rows.push(["Skipped in this batch", skipped.map(r => `<a href="${repo}/commit/${esc(r.commit || r.ref)}">${esc(short(r.commit || r.ref))}</a> (${esc(r.status)})`).join(", ")]);
   }
   $("detail-meta").innerHTML = rows.map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join("");
   const base = point.base?.prepare?.results || [], mine = ref.prepare?.results || [];
-  const libs = Object.keys(LIBRARIES).filter(l => mine.some(r => r.library === l));
-  const scenes = [...new Set(mine.map(r => r.scene))];
+  const missing = ref.prepare?.unavailable || [];
+  const libs = Object.keys(LIBRARIES).filter(l => mine.some(r => r.library === l) || missing.some(r => r.library === l));
+  const scenes = [...new Set([...mine, ...missing].map(r => r.scene))];
   const cell = (rows, scene, lib) => rows.find(r => r.scene === scene && r.library === lib);
   $("detail-table").innerHTML = `<table class="data"><thead><tr><th>Scene (preparation)</th>`
     + libs.map(l => `<th>${esc(LIBRARIES[l].name)}, ${esc(point.anchor)}</th><th>This commit</th><th>Change (range)</th>`).join("")
     + `</tr></thead><tbody>` + scenes.map(scene => `<tr><td>${esc(scene)}</td>` + libs.map(lib => {
       const a = cell(base, scene, lib), b = cell(mine, scene, lib), c = ref.relative?.[scene]?.[lib];
-      return `<td>${fmt(a?.median_us, "median_us")} µs</td><td>${fmt(b?.median_us, "median_us")} µs</td>`
+      return `<td>${fmt(a?.median_us, "median_us")} µs</td>${missingCell(missing, scene, lib, "library") || `<td>${fmt(b?.median_us, "median_us")} µs</td>`}`
         + `<td>${c ? `${percent(c.ratio)} (${percent(c.lo)} to ${percent(c.hi)})` : "–"}</td>`;
     }).join("") + `</tr>`).join("") + `</tbody></table>`;
   stagesView(`commit ${short(ref.commit)}`, ref.prepare?.stages, SUITES.prepare);
@@ -760,16 +790,17 @@ async function detail() {
     ["Harness", `${esc(rec?.harness?.commit?.slice(0, 10))}${rec?.harness?.lock_adjusted ? " · lockfile adjusted to build this version" : ""}`],
     ["Libraries", esc(Object.entries(rec?.libraries || {}).map(([k, x]) => `${k} ${x}`).join(", "))],
   ];
+  const results = (rec && suite.rows(rec)) || [], missing = (rec && suite.missing(rec)) || [];
+  rows.push(...fixRows(rec?.harness?.build_fixes), ...missingRows(missing, results, suite.key));
   $("detail-meta").innerHTML = rows.map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join("");
-  const results = (rec && suite.rows(rec)) || [];
-  const libs = [...suite.sprig, ...suite.others].filter(l => results.some(r => r[suite.key] === l));
-  const scenes = [...new Set(results.map(r => r.scene))];
+  const libs = [...suite.sprig, ...suite.others].filter(l => [...results, ...missing].some(r => r[suite.key] === l));
+  const scenes = [...new Set([...results, ...missing].map(r => r.scene))];
   const main = suite.key === "library" ? "median_us" : "complete_us";
   $("detail-table").innerHTML = results.length ? `<table class="data"><thead><tr><th>Scene (${esc(suite.name)})</th>`
     + libs.map(l => `<th>${esc(LIBRARIES[l].name)}</th>`).join("")
     + suite.sprig.flatMap(s => suite.others.filter(o => libs.includes(o) && libs.includes(s)).map(o => `<th>${esc(LIBRARIES[s].name)} ÷ ${esc(LIBRARIES[o].name)}</th>`)).join("")
     + `</tr></thead><tbody>` + scenes.map(scene => `<tr><td>${esc(scene)}</td>`
-      + libs.map(l => { const r = results.find(x => x.scene === scene && x[suite.key] === l); return `<td title="p99 ${fmt(r?.p99_us, "p99_us")} µs, ${fmt(r?.allocations, "allocations")} allocations">${fmt(r?.[main], main)} µs</td>`; }).join("")
+      + libs.map(l => { const r = results.find(x => x.scene === scene && x[suite.key] === l); return missingCell(missing, scene, l, suite.key) || `<td title="p99 ${fmt(r?.p99_us, "p99_us")} µs, ${fmt(r?.allocations, "allocations")} allocations">${fmt(r?.[main], main)} µs</td>`; }).join("")
       + suite.sprig.flatMap(s => suite.others.filter(o => libs.includes(o) && libs.includes(s)).map(o => `<td>${fmt(value(rec, suite, scene, s, "ratio:" + o), "ratio")}</td>`)).join("")
       + `</tr>`).join("") + `</tbody></table>` : `<p class="sub">No ${esc(suite.name.toLowerCase())} results for this version on this hardware setup.</p>`;
   const scale = state.suite === "prepare" ? null : scaleOf;

@@ -1,10 +1,10 @@
 use std::fmt::Write as _;
 
 use egui::{Color32, FontId, Pos2, Rect, vec2};
-use sprig::{Damage, Document, Input, NodeId, Pointer, ScaledList, User, Viewport, VirtualList};
-use sprig_wgpu::wgpu;
+use sprig::{Damage, Document, NodeId, Viewport};
 
 use super::gpu::{Device, Target};
+use crate::compat;
 
 pub(super) const COUNT: usize = 128;
 pub(super) const COLS: usize = 8;
@@ -87,19 +87,23 @@ pub(super) struct SprigApp {
     doc: Document,
     buttons: Vec<NodeId>,
     labels: Vec<String>,
-    list: Option<VirtualList>,
+    #[cfg(sprig_virtual_list)]
+    list: Option<sprig::VirtualList>,
+    #[cfg_attr(not(sprig_virtual_list), allow(dead_code))]
     scroller: NodeId,
     damage: Damage,
-    scaled: ScaledList,
+    scaled: compat::Scaled,
+    hover: compat::Hover,
+    #[cfg_attr(not(sprig_virtual_list), allow(dead_code))]
     row_text: String,
-    cpu: sprig::paint::cpu::Renderer,
+    cpu: compat::Cpu,
     gpu: Option<(sprig_wgpu::Renderer, Target)>,
 }
 
-impl SprigApp {
-    pub fn new(scene: Scene, scale: f32, device: Option<&Device>) -> Self {
-        let mut html = String::from(
-            r#"<style>
+/// The scene's page.
+fn page(scene: Scene) -> String {
+    let mut html = String::from(
+        r#"<style>
 body{margin:0;padding:16px;min-height:100vh;box-sizing:border-box;background:#f4f5f7;color:#1c2030;font-family:Inter;font-size:14px}
 #grid{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
 button{width:100%;height:30px;box-sizing:border-box;min-width:0;padding:0;text-align:center;background:#fff;border:1px solid #dde0e8;border-radius:4px;transition:none;font-family:Inter;font-size:14px;font-weight:400;font-style:normal;line-height:normal}
@@ -107,27 +111,44 @@ button:hover{background:#dce6fa}
 #list{height:660px;overflow-y:scroll}
 .row{height:30px;line-height:30px}
 </style><body>"#,
-        );
-        let labels = labels();
-        if scene == Scene::Scroll {
-            html.push_str("<div id=\"list\"><div class=\"row\"><span>Row</span></div></div>");
-        } else {
-            html.push_str("<div id=\"grid\">");
-            for (i, text) in labels.iter().enumerate() {
-                write!(html, "<button id=\"b{i}\">{text}</button>").unwrap();
-            }
-            html.push_str("</div>");
+    );
+    let labels = labels();
+    if scene == Scene::Scroll {
+        html.push_str("<div id=\"list\"><div class=\"row\"><span>Row</span></div></div>");
+    } else {
+        html.push_str("<div id=\"grid\">");
+        for (i, text) in labels.iter().enumerate() {
+            write!(html, "<button id=\"b{i}\">{text}</button>").unwrap();
         }
-        html.push_str("</body>");
-        let mut doc = Document::from_html("rendered-bench.html", &html);
+        html.push_str("</div>");
+    }
+    html.push_str("</body>");
+    html
+}
+
+impl SprigApp {
+    /// Why Sprig can't run `scene` in this version, if it can't: an API it lacks, or a page it doesn't read whole.
+    pub fn unavailable(scene: Scene) -> Option<String> {
+        if scene == Scene::Scroll && !cfg!(all(sprig_virtual_list, sprig_scroll)) {
+            return Some("no virtual lists (VirtualList) or scroll containers".into());
+        }
+        let mut doc = Document::from_html("rendered-bench.html", &page(scene));
         doc.update(viewport(1280.0));
-        assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+        compat::problems(&doc)
+    }
+
+    pub fn new(scene: Scene, scale: f32, device: Option<&Device>) -> Self {
+        let labels = labels();
+        let mut doc = Document::from_html("rendered-bench.html", &page(scene));
+        doc.update(viewport(1280.0));
         let buttons = (0..COUNT).filter_map(|i| doc.element_by_id(&format!("b{i}"))).collect();
         let scroller = doc.element_by_id("list").unwrap_or(doc.tree().root());
-        let list = (scene == Scene::Scroll).then(|| VirtualList::new(&mut doc, scroller, ROWS).expect("virtual rows"));
+        #[cfg(sprig_virtual_list)]
+        let list =
+            (scene == Scene::Scroll).then(|| sprig::VirtualList::new(&mut doc, scroller, ROWS).expect("virtual rows"));
         let gpu = device.map(|d| {
-            let mut renderer = sprig_wgpu::Renderer::new(&d.device, wgpu::TextureFormat::Rgba8Unorm);
-            renderer.set_backdrop(Some(wgpu::Color::WHITE));
+            let mut renderer = sprig_wgpu::Renderer::new(&d.device, sprig_wgpu::wgpu::TextureFormat::Rgba8Unorm);
+            compat::gpu_backdrop(&mut renderer);
             (renderer, Target::new(d))
         });
         Self {
@@ -137,12 +158,14 @@ button:hover{background:#dce6fa}
             doc,
             buttons,
             labels,
+            #[cfg(sprig_virtual_list)]
             list,
             scroller,
             damage: Damage::Full,
-            scaled: ScaledList::new(),
+            scaled: compat::Scaled::default(),
+            hover: compat::Hover::new(),
             row_text: String::new(),
-            cpu: sprig::paint::cpu::Renderer::new(),
+            cpu: compat::Cpu::new(),
             gpu,
         }
     }
@@ -160,12 +183,11 @@ button:hover{background:#dce6fa}
         }
         if self.scene == Scene::Hover {
             let id = self.buttons[frame % COUNT];
-            let rect = self.doc.element_rect(id).expect("button geometry");
-            self.doc.input(
-                User::FIRST,
-                Input::PointerMove(Pointer::mouse(rect.x + rect.w * 0.5, rect.y + rect.h * 0.5)),
-            );
+            let rect = compat::element_rect(&self.doc, id).expect("button geometry");
+            let (x, y) = (rect.x + rect.w * 0.5, rect.y + rect.h * 0.5);
+            compat::pointer_move(&mut self.doc, &mut self.hover, x, y);
         }
+        #[cfg(sprig_virtual_list)]
         if let Some(list) = &mut self.list {
             self.doc.scroll_to(self.scroller, (0.0, (frame * 17 % 200_000) as f32));
             let text = &mut self.row_text;
@@ -187,17 +209,17 @@ button:hover{background:#dce6fa}
     pub fn draw(&mut self) {
         let (frame, engine) = self.doc.current_with_engine().unwrap();
         let list = if self.scale != 1.0 {
-            self.scaled.update(&frame.display_list, &self.damage, self.scale);
-            self.scaled.get().unwrap().0
+            self.scaled.update(&frame.display_list, &self.damage, self.scale)
         } else {
             &frame.display_list
         };
         if let Some((renderer, target)) = &mut self.gpu {
             match &self.damage {
-                Damage::None => renderer.set_time(list.time),
+                Damage::None => compat::gpu_time(renderer, list),
                 Damage::Paint(ranges) => {
                     renderer.patch(&target.gpu.device, &target.gpu.queue, list, ranges, engine);
                 }
+                #[cfg(sprig_splice)]
                 Damage::Splice(edit) => {
                     renderer.splice(&target.gpu.device, &target.gpu.queue, list, edit, engine);
                 }
@@ -219,7 +241,8 @@ button:hover{background:#dce6fa}
             crate::stages::lap("raster");
         }
         match std::mem::replace(&mut self.damage, Damage::None) {
-            Damage::Paint(ranges) => self.doc.give_back(ranges),
+            Damage::Paint(ranges) => compat::give_back(&mut self.doc, ranges),
+            #[cfg(sprig_splice)]
             Damage::Splice(edit) => self.doc.give_back_splice(edit),
             _ => {}
         }
@@ -236,7 +259,7 @@ button:hover{background:#dce6fa}
             assert_eq!(self.buttons.len(), COUNT);
             let cell = (self.width - 32.0 - 6.0 * (COLS - 1) as f32) / COLS as f32;
             for &button in &self.buttons {
-                let r = self.doc.element_rect(button).expect("button box");
+                let r = compat::element_rect(&self.doc, button).expect("button box");
                 assert!(
                     (r.w - cell).abs() < 0.1 && (r.h - 30.0).abs() < 0.1,
                     "button workload size: {r:?}"

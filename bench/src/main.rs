@@ -13,8 +13,13 @@
 //! ```
 //!
 //! Timings belong to CI runners: a developer machine's numbers say more about the machine than the code.
+//!
+//! The harness builds against older releases too (see [`compat`]): a scene a release can't run is a row saying why,
+//! `{"scene": ..., "library": ..., "unavailable": "why"}`, in every output.
 
+mod compat;
 mod egui_scenes;
+#[cfg(sprig_im)]
 mod im_scenes;
 mod imgui_scenes;
 mod rendered;
@@ -215,6 +220,7 @@ fn main() {
     }
 
     let mut results: Vec<(Scene, Library, Stats)> = Vec::new();
+    let mut unavailable: Vec<Unavailable> = Vec::new();
     let mut staged: Vec<Staged> = Vec::new();
     for &scene in SCENES.iter().chain(SPRIG_ONLY) {
         let sprig_only = SPRIG_ONLY.contains(&scene);
@@ -243,6 +249,15 @@ fn main() {
             {
                 continue;
             }
+            // What this version can't run is a row saying why, found before anything is counted.
+            if let Some(why) = availability(scene, library) {
+                eprintln!("{} / {}: unavailable, {why}", scene.title(), library.title());
+                unavailable.push((scene, library, why));
+                continue;
+            }
+            if let Some(how) = compat::adapted(scene, library) {
+                eprintln!("{} / {}: {how}", scene.title(), library.title());
+            }
             // Each starts without the upload memory the last one left, and counts what it holds from here.
             upload::fresh();
             if video_dir.is_some() {
@@ -260,11 +275,26 @@ fn main() {
             }
             let base = LIVE.load(Ordering::Relaxed);
             PEAK.store(base, Ordering::Relaxed);
-            let mut stats = match library {
+            let run = compat::guarded(|| match library {
                 Library::Sprig => sprig.run(scene, frames),
+                #[cfg(sprig_im)]
                 Library::SprigIm => sprig.run_im(scene, frames),
+                #[cfg(not(sprig_im))]
+                Library::SprigIm => unreachable!("availability turns it away"),
                 Library::DearImGui => imgui_scenes::run(scene, frames),
                 Library::Egui => egui_scenes::run(scene, frames),
+            });
+            let mut stats = match run {
+                Ok(stats) => stats,
+                Err(why) => {
+                    eprintln!("{} / {}: unavailable, {why}", scene.title(), library.title());
+                    stages::take();
+                    if video_dir.is_some() {
+                        video::end();
+                    }
+                    unavailable.push((scene, library, why));
+                    continue;
+                }
             };
             (stats.held, stats.peak) = (stats.held - base, stats.peak - base);
             if video_dir.is_some() {
@@ -287,17 +317,19 @@ fn main() {
         video::finish();
         return;
     }
+    let missing = unavailable_table(&unavailable);
+    let with_missing = |rows: String| join_json(rows, &unavailable_json(&unavailable));
     if stages::on() {
-        print!("{}", stages_table(&staged));
+        print!("{}{missing}", stages_table(&staged));
         if let Some(path) = json {
-            std::fs::write(&path, stages_json(&results, &staged)).expect("the JSON file is written");
+            std::fs::write(&path, with_missing(stages_json(&results, &staged))).expect("the JSON file is written");
         }
         return;
     }
     if memory {
-        print!("{}", memory_table(&results));
+        print!("{}{missing}", memory_table(&results));
         if let Some(path) = json {
-            std::fs::write(&path, to_json(&results, true)).expect("the JSON file is written");
+            std::fs::write(&path, with_missing(to_json(&results, true))).expect("the JSON file is written");
         }
         return;
     }
@@ -313,9 +345,10 @@ fn main() {
                 s.bytes
             );
         }
+        print!("{missing}");
         return;
     }
-    print!("{}", table(&results));
+    print!("{}{missing}", table(&results));
     // A start is held to a budget, not raced.
     for (_, library, s) in results.iter().filter(|(scene, ..)| *scene == Scene::Startup) {
         let verdict = if s.median_us <= STARTUP_BUDGET_US {
@@ -332,8 +365,77 @@ fn main() {
         );
     }
     if let Some(path) = json {
-        std::fs::write(&path, to_json(&results, false)).expect("the JSON file is written");
+        std::fs::write(&path, with_missing(to_json(&results, false))).expect("the JSON file is written");
     }
+}
+
+/// A scene and library this version can't run, and why.
+type Unavailable = (Scene, Library, String);
+
+/// Why `library` can't run `scene` in the Sprig this harness was built against, if it can't.
+fn availability(scene: Scene, library: Library) -> Option<String> {
+    match library {
+        Library::Sprig => sprig_scenes::unavailable(scene),
+        _ => compat::missing(scene, library).map(Into::into),
+    }
+}
+
+/// What wasn't run, as a markdown table after the others; nothing when everything ran.
+fn unavailable_table(unavailable: &[Unavailable]) -> String {
+    if unavailable.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from("\n| Scene | Library | Unavailable in this version |\n|---|---|---|\n");
+    for (scene, library, why) in unavailable {
+        let _ = writeln!(out, "| {} | {} | {why} |", scene.title(), library.title());
+    }
+    out
+}
+
+/// What wasn't run, as JSON rows: `{"scene", "library", "unavailable": why}`.
+fn unavailable_json(unavailable: &[Unavailable]) -> Vec<String> {
+    unavailable
+        .iter()
+        .map(|(scene, library, why)| {
+            format!(
+                "{{\"scene\":\"{}\",\"library\":\"{}\",\"unavailable\":{}}}",
+                scene.key(),
+                library.key(),
+                json_string(why)
+            )
+        })
+        .collect()
+}
+
+/// A JSON array of rows (as [`to_json`] writes it) with `more` rows after.
+pub fn join_json(rows: String, more: &[String]) -> String {
+    if more.is_empty() {
+        return rows;
+    }
+    let body = rows.trim_end().trim_start_matches('[').trim_end_matches(']').trim();
+    let all: Vec<&str> = (!body.is_empty())
+        .then_some(body)
+        .into_iter()
+        .chain(more.iter().map(String::as_str))
+        .collect();
+    format!("[\n  {}\n]\n", all.join(",\n  "))
+}
+
+/// `text` as a JSON string.
+pub fn json_string(text: &str) -> String {
+    let mut out = String::from('"');
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            c if (c as u32) < 0x20 => {
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }
 
 /// Results as a markdown table: one row per scene and library.
@@ -436,8 +538,12 @@ fn to_json(results: &[(Scene, Library, Stats)], memory: bool) -> String {
                     s.peak
                 );
             }
+            // A scene this version does another way says so (see [`compat::adapted`]).
+            let adapted = compat::adapted(*scene, *library).map_or(String::new(), |how| {
+                format!(",\"adapted\":{}", json_string(how))
+            });
             format!(
-                "{{\"scene\":\"{}\",\"library\":\"{}\",\"median_us\":{:.3},\"p99_us\":{:.3},\"allocations\":{:.1},\"bytes\":{:.0}}}",
+                "{{\"scene\":\"{}\",\"library\":\"{}\",\"median_us\":{:.3},\"p99_us\":{:.3},\"allocations\":{:.1},\"bytes\":{:.0}{adapted}}}",
                 scene.key(),
                 library.key(),
                 s.median_us,

@@ -11,9 +11,9 @@
 # HARNESS is a full clone (every commit and tag) at the harness's commit. LIBRARIES is a comma-separated list for
 # the bench's --library, or empty for every library. For ref number i (from 0, in the order given) it writes
 # OUT/ref-i/: `ref` (as given), `status` (measured, or why it was skipped: a ref that doesn't build or run is
-# skipped and the others go on), `source` (record.py arguments from overlay.sh), `Cargo.lock` (what it built
-# with), `lock` (when the lockfile had to change to build), `assist` (the Glyphux crates raised to build, one
-# "name version" a line), `prepare/round-N.json`, `prepare/memory.json` and `prepare/stages.json`.
+# skipped and the others go on), `source` (record.py arguments from overlay.sh, with the build fixes it needed:
+# fixes.py), `Cargo.lock` (what it built with), `lock` (when the lockfile had to change to build),
+# `prepare/round-N.json`, `prepare/memory.json` and `prepare/stages.json`.
 set -euo pipefail
 harness="$(cd "$1" && pwd)"
 out="$2"
@@ -29,6 +29,7 @@ mkdir -p "$out" "$work/bin"
 export CARGO_TARGET_DIR="$work/target"
 exe=""
 if [ "${RUNNER_OS:-}" = Windows ]; then exe=".exe"; fi
+python="$(command -v python3 || command -v python)"
 library=()
 if [ -n "$libraries" ]; then library=(--library "$libraries"); fi
 
@@ -51,28 +52,18 @@ for i in "${!refs[@]}"; do
     continue
   fi
   "$harness/bench/history/overlay.sh" "$harness" "$dir" "$ref"
-  cp "$dir/.bench-source" "$result/source"
   status=0
   if ! (cd "$dir/bench" && cargo build --release --locked); then
     echo "adjusted" > "$result/lock"
     (cd "$dir/bench" && cargo build --release) || status=$?
   fi
-  if [ "$status" -ne 0 ]; then
-    # A commit written against a Glyphux not yet published when it landed builds with the harness's Glyphux, the
-    # first published one with what it needs. The batch says so (`assist`), as the text engine isn't its own.
-    raised=()
-    while read -r name version; do
-      if grep -qE "^$name = \{ version = \"[^\"]+\"" "$dir/Cargo.toml"; then
-        sed -i -E "s/^($name = \{ version = \")[^\"]+\"/\1$version\"/" "$dir/Cargo.toml"
-        raised+=("$name $version")
-      fi
-    done < <(awk '/^name = "glyphux/ { n = $3; gsub(/"/, "", n) } /^version = / && n != "" { v = $3; gsub(/"/, "", v); print n, v; n = "" }' "$harness/bench/Cargo.lock")
-    if [ "${#raised[@]}" -gt 0 ]; then
-      status=0
-      (cd "$dir/bench" && cargo build --release) || status=$?
-      if [ "$status" -eq 0 ]; then printf '%s\n' "${raised[@]}" > "$result/assist"; fi
-    fi
+  # A build that fails may build with the fixes kept for after a failure (fixes.py retry), such as a commit written
+  # against a Glyphux not yet published when it landed. The source file says which it took.
+  if [ "$status" -ne 0 ] && "$python" "$harness/bench/history/fixes.py" retry "$harness" "$dir"; then
+    status=0
+    (cd "$dir/bench" && cargo build --release) || status=$?
   fi
+  cp "$dir/.bench-source" "$result/source"
   echo "::endgroup::"
   if [ "$status" -ne 0 ]; then
     skip "$i" "doesn't build"

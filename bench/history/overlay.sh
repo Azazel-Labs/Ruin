@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Lays the harness checkout's bench/ and toolchain over the checkout of the sources measured, so an earlier release
 # is measured by today's scenes with today's compiler, and writes what was measured, and by what, to
-# <sources>/.bench-source as record.py arguments. Also sets OUT, the results directory, for later steps.
+# <sources>/.bench-source as record.py arguments, with the build fixes the sources need (fixes.py). Also sets OUT,
+# the results directory, for later steps.
 #
 #     bench/history/overlay.sh HARNESS SOURCES REF
 set -euo pipefail
@@ -19,7 +20,8 @@ fi
 # What defines the scenes and how they're measured: the bench's code, manifest and RmlUi runner. Its docs and these
 # history scripts aren't part of it, so changing them doesn't mark the numbers as incomparable.
 harness_tree() {
-  git -C "$harness" rev-parse HEAD:bench/src HEAD:bench/Cargo.toml HEAD:bench/rmlui | git hash-object --stdin
+  git -C "$harness" rev-parse HEAD:bench/src HEAD:bench/build.rs HEAD:bench/Cargo.toml HEAD:bench/rmlui \
+    | git hash-object --stdin
 }
 
 version="$(sed -n '/^\[workspace.package\]/,/^\[/ s/^version = "\([^"]*\)".*/\1/p' "$sources/Cargo.toml" | head -1)"
@@ -31,4 +33,7 @@ if [[ "$ref" =~ ^v[0-9] ]]; then
   args+=(--tag "$ref")
 fi
 echo "${args[*]}" > "$sources/.bench-source"
+# What the harness changes to build against these sources, recorded in .bench-source.
+python="$(command -v python3 || command -v python)"
+"$python" "$harness/bench/history/fixes.py" apply "$sources"
 echo "OUT=${RUNNER_TEMP:-/tmp}/bench" >> "${GITHUB_ENV:-/dev/null}"
