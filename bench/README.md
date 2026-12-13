@@ -55,7 +55,30 @@ frame updated; the completed-frame scenes are the CPU backend's own frames.
 Every release is measured and kept: see [history/README.md](history/README.md) and the
 [performance history page](https://azazel-labs.github.io/Sprig/history/).
 
-GPU timestamp durations are not currently measured; completed-frame latency is measured separately below.
+## Where a frame's time goes: `--stages`
+
+`--stages` runs each scene again with a clock read between its stages, and reports each stage's mean time per
+frame and the thread it runs on, instead of the usual tables (`--json FILE` writes the rows). It's a separate
+run, since reading the clock costs a little; the medians to compare stay the ones without it.
+
+- **Sprig**, on sprig-host's two threads. The page thread: `change` (the scene's own DOM changes), then
+  `style`, `animate`, `layout`, `paint` and `update` (the rest of `Document::update`), from
+  `Document::update_timings`, and in the preparation suite `delta` (`Document::record_delta`, what the render
+  thread gets). The render thread: in the preparation suite `apply` (`Mirror::apply`) and `upload` (the
+  renderer's prepare, patch and upload); in completed frames, which draw in one process without a delta,
+  `prepare`, `encode`, `submit` and, for the CPU renderer, `raster`. The threads work on consecutive frames at
+  once, so a pipelined frame costs about the longer of the two, not their sum.
+- **Dear ImGui and egui** run every stage on the app thread: `build` (the UI code), `draw data` or
+  `tessellate`, `upload`, and in completed frames `encode` (Dear ImGui's `upload + encode`) and `submit`.
+- **GPU time**, in completed frames (`--software --stages` or `--rendered --stages`), from wgpu timestamp
+  queries written before and after each frame's commands, read back after the frame, outside its time. Each row
+  gives `gpu_us` and `gpu_kind`: `gpu`, or `cpu-rasterizer` when the adapter is a CPU standing in for a GPU
+  (lavapipe or WARP), whose "GPU" time is CPU rasterization on other cores. Adapters without timestamp queries
+  give none.
+
+A harness laid over a release from before `Document::update_timings` (see [history/overlay.sh](history/overlay.sh))
+still builds: [build.rs](build.rs) checks the Sprig sources for the API, and without it Sprig's update is one
+`update` stage.
 
 ## Completed rendering and the software fallback
 

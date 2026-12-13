@@ -35,6 +35,52 @@ Cargo changes only what it must, and the record says so (`harness.lock_adjusted`
 libraries' versions it built with. A release whose public API the harness no longer matches doesn't build, and isn't
 stored.
 
+## Same machine: comparing refs, and commits between releases
+
+A release's record and the next one's usually come from different machines: hosted runners change CPU model
+from run to run, so a change in raw time between them can be the machine. To see what the code did, measure the
+refs **in one job**: [compare.sh](compare.sh) builds each ref with the current harness laid over it, then runs
+the preparation suite for all of them in interleaved rounds (the anchor first, the order reversed every other
+round), so each round's numbers sit side by side on one machine. [batch.py](batch.py) turns that into a batch:
+every ref's results, and per scene and library its change against the anchor, the median of the rounds' paired
+ratios with the lowest and highest of them.
+
+```sh
+# v0.99.0 against v0.98.0, on one machine, Sprig and its immediate mode only
+gh workflow run bench.yml -f compare=true -f anchor=v0.98.0 -f ref=v0.99.0 -f windows=false -f store=true
+```
+
+`ref` takes tags or commits; each job measures `batch` of them (default 8) next to the anchor, over `rounds`
+rounds (default 7), and jobs run in parallel. `libraries` picks what runs (default `sprig,sprig-im`; empty for
+all). A ref that doesn't build or run is recorded as skipped, with why, and the rest are still measured. With
+`store`, the batches go to `bench-data` (commits as well as tags). If a run's store job failed, store its
+batches again without measuring: `gh workflow run bench.yml -f from_run=<run id>`.
+
+To find which commits between two releases moved a scene, [commits.py](commits.py) drives the same comparisons
+over a span, every batch anchored on the span's first release:
+
+```sh
+python bench/history/commits.py sample v0.98.0..v0.99.0 --every 10 --dispatch   # every 10th first-parent commit
+python bench/history/commits.py narrow v0.98.0..v0.99.0 --dispatch              # once those are stored
+```
+
+`narrow` reads the stored batches, finds neighbors measured where Sprig or its immediate mode moved more than
+`--threshold` (5%) with rounds that don't overlap, and measures the commits between them; repeat it until it
+prints each move pinned to one commit. Batches from different machines compare through their shared anchor. Any
+span works the same way, and `--workflow-ref` measures with a branch's harness.
+
+The history page's **Show commits** button zooms the charts to the releases with commits measured between them
+and charts each commit at the release's value times its change on the shared machine; hovering gives the commit's
+subject and the change's range, and clicking gives every scene.
+
+## Where a frame's time goes
+
+Each release is also run with `--stages` ([../README.md](../README.md#where-a-frames-time-goes---stages)): the
+mean time per frame of each stage, the thread it runs on, and in completed frames the GPU's own time from
+timestamp queries. The page shows the selected version's stages as one bar per library, colored by thread, with
+the pipelined frame (the longer of Sprig's page and render threads) marked. Releases measured before the bench
+timed stages have none, and releases from before `Document::update_timings` have Sprig's update as one stage.
+
 ## The data
 
 `bench-data` is a single commit, replaced on each store:
@@ -50,7 +96,18 @@ stored.
     allocations and bytes per frame, and memory held and at peak; `ratios` of Sprig's median to each other
     library's;
   - `software`: per scale (`1x`, `2x`), the adapter, per scene and backend the completed-frame times
-    (`complete_us`, `update_us`, `render_us`, `p99_us`) and allocations, and `ratios`.
+    (`complete_us`, `update_us`, `render_us`, `p99_us`) and allocations, and `ratios`;
+  - `prepare.stages` and `software.<scale>.stages` (with `stages_environment`), where measured: per scene and
+    library (or backend), `stages` (each stage's mean µs per frame, in the order they run), `threads` (each
+    stage's thread: `page`, `render` or `app`), and in completed frames `gpu_us` with `gpu_kind` (`gpu`, or
+    `cpu-rasterizer` for lavapipe and WARP).
+- `batches/<id>/<platform>.json`: one same-machine batch (schema 1): `id` (the run, attempt and job), `run`,
+  `measured`, `machine`, `harness`, `rounds`, `order` (how the rounds ran), `anchor` (its commit) and `refs`. Each
+  ref has `ref`, `commit`, `status` (`measured`, or why it was skipped), `subject`, `date`, `after` (the release
+  it follows on main), `position` (commits after it), `before` (the first release containing it), `version` and
+  `tag` for releases, `lock_adjusted`, `libraries`, `prepare` (as in a record, each round's median included) and
+  `relative`: per scene and library, `ratio`, `lo` and `hi` against the anchor. `index.json`'s `batches` lists
+  every batch with its refs, oldest first.
 - `video/scenes.mp4`: what every scene draws in the newest release stored (H.264, 1280 wide, about 30 seconds
   and a few MB), and `video/scenes.json`: its version and each scene's suite, key, title and `start` and `end` in
   seconds. `index.json`'s `video` names both. There's one video, replaced only when a release later than every
