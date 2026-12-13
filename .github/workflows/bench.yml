@@ -226,8 +226,10 @@ jobs:
           prepare=(); rmlui=()
           [ -d "$OUT/prepare" ] && prepare=(--prepare "$OUT/prepare")
           [ -d "$OUT/rendered/rmlui-1x" ] && rmlui=(--rmlui "1x=$OUT/rendered/rmlui-1x" --rmlui "2x=$OUT/rendered/rmlui-2x")
+          read -ra source < sprig/.bench-source
+          lock=(); [ -n "${LOCK_ADJUSTED:-}" ] && lock=("$LOCK_ADJUSTED")
           "$python" harness/bench/history/record.py --out "$OUT/record/${REF//\//-}-$PLATFORM.json" --platform "$PLATFORM" \
-            $(cat sprig/.bench-source) --lock sprig/bench/Cargo.lock $LOCK_ADJUSTED --run-url "$RUN_URL" \
+            "${source[@]}" --lock sprig/bench/Cargo.lock "${lock[@]}" --run-url "$RUN_URL" \
             "${prepare[@]}" --software "1x=$OUT/rendered/1x" --software "2x=$OUT/rendered/2x" "${rmlui[@]}" \
             >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
@@ -330,8 +332,8 @@ jobs:
               git read-tree FETCH_HEAD && git checkout-index -qa
             fi
             video=(); [ -f ../video/scenes.mp4 ] && video=(--video ../video --video-version "${VIDEO#v}")
-            python3 ../harness/bench/history/store.py --data . "${video[@]}" \
-              $(printf -- '--record %s ' ../records/record/*.json)
+            records=(); for record in ../records/record/*.json; do records+=(--record "$record"); done
+            python3 ../harness/bench/history/store.py --data . "${video[@]}" "${records[@]}"
             git add -A
             tree=$(git write-tree)
             commit=$(git commit-tree "$tree" -m "Record the bench results of Sprig $REFS")
