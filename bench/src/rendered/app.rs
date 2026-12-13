@@ -176,6 +176,7 @@ button:hover{background:#dce6fa}
             });
         }
         self.damage = self.doc.update(viewport(self.width));
+        crate::stages::document(&mut self.doc);
         // The first renderer frame must prepare even when document setup already consumed its full damage.
         if frame == 0 {
             self.damage = Damage::Full;
@@ -202,9 +203,11 @@ button:hover{background:#dce6fa}
                 }
                 Damage::Full => renderer.prepare(&target.gpu.device, &target.gpu.queue, list, engine),
             }
+            crate::stages::lap("prepare");
             let view = target.view(pixels(self.width, self.scale));
             let mut encoder = target.gpu.device.create_command_encoder(&Default::default());
             renderer.render(&mut encoder, &view);
+            crate::stages::lap("encode");
             target.gpu.finish(encoder);
         } else {
             let changed = match &self.damage {
@@ -213,6 +216,7 @@ button:hover{background:#dce6fa}
                 _ => None,
             };
             std::hint::black_box(self.cpu.render(list, engine, changed));
+            crate::stages::lap("raster");
         }
         match std::mem::replace(&mut self.damage, Damage::None) {
             Damage::Paint(ranges) => self.doc.give_back(ranges),
@@ -405,8 +409,10 @@ impl EguiApp {
                 }
             });
         });
+        crate::stages::lap("build");
         self.meshes = self.ctx.tessellate(out.shapes, out.pixels_per_point);
         self.textures = out.textures_delta;
+        crate::stages::lap("tessellate");
         true
     }
 
@@ -427,6 +433,7 @@ impl EguiApp {
             .renderer
             .update_buffers(&gpu.device, &gpu.queue, &mut encoder, &self.meshes, &screen);
         assert!(callbacks.is_empty(), "no custom callbacks in common UI workload");
+        crate::stages::lap("upload");
         {
             let mut pass = encoder
                 .begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -450,6 +457,7 @@ impl EguiApp {
                 .forget_lifetime();
             self.renderer.render(&mut pass, &self.meshes, &screen);
         }
+        crate::stages::lap("encode");
         gpu.finish(encoder);
         for id in &self.textures.free {
             self.renderer.free_texture(id);

@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use sprig_wgpu::{block_on, wgpu};
 
 #[derive(Clone)]
@@ -5,10 +7,25 @@ pub(super) struct Device {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     pub description: String,
+    /// Whether the adapter is a CPU rasterizer (lavapipe, WARP): its "GPU" time is CPU threads drawing.
+    pub cpu_adapter: bool,
+    /// With `--stages`, where the adapter can: timestamps around each frame's command buffer.
+    timer: Option<Arc<Timer>>,
+}
+
+/// Two timestamps, before and after a frame's command buffer, resolved and copied where they can be read.
+struct Timer {
+    set: wgpu::QuerySet,
+    resolve: wgpu::Buffer,
+    read: wgpu::Buffer,
+    /// Nanoseconds per timestamp tick.
+    period: f32,
 }
 
 impl Device {
-    pub fn new(software: bool) -> Self {
+    /// A device on the hardware or software adapter; with `timestamps`, one that times each frame's GPU work,
+    /// if the adapter can.
+    pub fn new(software: bool, timestamps: bool) -> Self {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
         let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             force_fallback_adapter: software,
@@ -25,27 +42,88 @@ impl Device {
             "{} / {:?} / {:?} / {} / {}",
             info.name, info.backend, info.device_type, info.driver, info.driver_info
         );
+        let timed = wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS;
+        let timestamps = timestamps && adapter.features().contains(timed);
         let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("completed UI benchmark"),
-            required_features: wgpu::Features::empty(),
+            required_features: if timestamps { timed } else { wgpu::Features::empty() },
             required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
             experimental_features: wgpu::ExperimentalFeatures::disabled(),
             memory_hints: wgpu::MemoryHints::MemoryUsage,
             trace: wgpu::Trace::Off,
         }))
         .expect("benchmark device");
+        let timer = timestamps.then(|| {
+            let buffer = |usage, label| {
+                device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some(label),
+                    size: 16,
+                    usage,
+                    mapped_at_creation: false,
+                })
+            };
+            Arc::new(Timer {
+                set: device.create_query_set(&wgpu::QuerySetDescriptor {
+                    label: Some("frame timestamps"),
+                    ty: wgpu::QueryType::Timestamp,
+                    count: 2,
+                }),
+                resolve: buffer(
+                    wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC,
+                    "frame timestamps resolved",
+                ),
+                read: buffer(
+                    wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                    "frame timestamps read",
+                ),
+                period: queue.get_timestamp_period(),
+            })
+        });
         Self {
             device,
             queue,
             description,
+            cpu_adapter: info.device_type == wgpu::DeviceType::Cpu,
+            timer,
         }
     }
 
+    /// Submits a frame's commands and waits for the GPU to finish them; with a timer, between two timestamps.
     pub fn finish(&self, encoder: wgpu::CommandEncoder) {
-        self.queue.submit([encoder.finish()]);
+        match &self.timer {
+            Some(t) => {
+                let mut before = self.device.create_command_encoder(&Default::default());
+                before.write_timestamp(&t.set, 0);
+                let mut after = self.device.create_command_encoder(&Default::default());
+                after.write_timestamp(&t.set, 1);
+                after.resolve_query_set(&t.set, 0..2, &t.resolve, 0);
+                after.copy_buffer_to_buffer(&t.resolve, 0, &t.read, 0, 16);
+                self.queue.submit([before.finish(), encoder.finish(), after.finish()]);
+            }
+            None => {
+                self.queue.submit([encoder.finish()]);
+            }
+        }
         self.device
             .poll(wgpu::PollType::wait_indefinitely())
             .expect("frame completion");
+    }
+
+    /// The GPU's time for the last frame submitted, in µs, when it's timed. Reads it back: call it outside the
+    /// time measured.
+    pub fn gpu_us(&self) -> Option<f64> {
+        let t = self.timer.as_ref()?;
+        let slice = t.read.slice(..);
+        slice.map_async(wgpu::MapMode::Read, |r| r.expect("timestamp readback"));
+        self.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .expect("timestamp readback");
+        let ticks: [u64; 2] = {
+            let data = slice.get_mapped_range().expect("mapped timestamps");
+            bytemuck::pod_read_unaligned(&data[..16])
+        };
+        t.read.unmap();
+        Some(ticks[1].saturating_sub(ticks[0]) as f64 * f64::from(t.period) / 1000.0)
     }
 }
 

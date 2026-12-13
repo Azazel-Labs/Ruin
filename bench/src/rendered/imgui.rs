@@ -124,6 +124,7 @@ impl ImguiApp {
                     }
                 }
             });
+        crate::stages::lap("build");
         true
     }
 
@@ -133,6 +134,7 @@ impl ImguiApp {
         let gpu = &self.target.gpu;
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         let frame = self.ctx.render(self.renderer.renderer_consumer().unwrap());
+        crate::stages::lap("draw data");
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("Dear ImGui benchmark"),
@@ -151,6 +153,8 @@ impl ImguiApp {
                 .render(frame, &mut pass, FramebufferExtent::new(size[0], size[1]))
                 .unwrap();
         }
+        // Its renderer uploads the vertices and indices as it encodes.
+        crate::stages::lap("upload + encode");
         gpu.finish(encoder);
     }
 

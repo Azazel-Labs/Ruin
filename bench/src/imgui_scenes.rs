@@ -13,7 +13,7 @@ use crate::scenes::{
     spinner_time, value, value_into,
 };
 use crate::upload::{self, Vertex};
-use crate::{Frames, Stats, measure, measure_cold};
+use crate::{Frames, Stats, measure, measure_cold, stages};
 
 /// Has Dear ImGui allocate through this program's allocator (it uses `malloc` otherwise), so its allocations
 /// and what it holds are counted as the other libraries' are. Each block keeps its size in front of it.
@@ -87,8 +87,10 @@ fn frame(ctx: &mut Context, size: [f32; 2], content: impl FnOnce(&Ui)) -> u64 {
         .size(size, Condition::Always)
         .flags(WindowFlags::NO_DECORATION | WindowFlags::NO_SAVED_SETTINGS)
         .build(|| content(ui));
+    stages::lap("build");
     let rendered = ctx.render_legacy();
     let data = rendered.draw_data();
+    stages::lap("draw data");
     let index_bytes = data.total_idx_count() * size_of::<DrawIdx>();
     upload::stage(
         data.total_vtx_count(),

@@ -50,10 +50,13 @@ pub(super) fn run(args: &[String]) {
         !(software && args.iter().any(|a| a == "--rendered")),
         "choose --software or --rendered"
     );
+    // With --stages, each frame's time stage by stage, and the GPU's where the adapter can time it; Sprig's GPU
+    // renderer on the software adapter too, which the timed run leaves out.
+    let staged = crate::stages::on();
     let backends: Vec<_> = [Backend::Cpu, Backend::SprigGpu, Backend::Egui, Backend::Imgui]
         .into_iter()
         .filter(|b| value(args, "--library").is_none_or(|v| v == b.name()))
-        .filter(|b| !software || *b != Backend::SprigGpu)
+        .filter(|b| !software || staged || *b != Backend::SprigGpu)
         .collect();
     assert!(
         !backends.is_empty(),
@@ -73,7 +76,7 @@ pub(super) fn run(args: &[String]) {
     let device = backends
         .iter()
         .any(|b| *b != Backend::Cpu)
-        .then(|| Device::new(software));
+        .then(|| Device::new(software, staged));
     let out = Path::new(value(args, "--out").unwrap_or("rendered-results"));
     std::fs::create_dir_all(out).expect("artifact directory");
     let adapter = device
@@ -86,6 +89,8 @@ pub(super) fn run(args: &[String]) {
     let mut report = String::from(
         "| Scene | Backend | Update median us | Render median us | Complete median us | Complete p99 us | Allocations/frame | Completed frames |\n|---|---|--:|--:|--:|--:|--:|--:|\n",
     );
+    let mut stage_report =
+        String::from("| Scene | Backend | Stages (µs per completed frame, thread); GPU µs |\n|---|---|---|\n");
     let mut rows = Vec::new();
     for scene in scenes {
         for &backend in &backends {
@@ -93,13 +98,25 @@ pub(super) fn run(args: &[String]) {
             for i in 0..warmup {
                 runner.tick(i, false);
             }
+            // The warmup's stages aren't kept.
+            crate::stages::take();
             let mut samples = Vec::with_capacity(count);
+            let mut gpu_times = Vec::with_capacity(count);
             let mut allocations = 0;
             let mut completed = 0;
             for i in warmup..warmup + count {
                 let before = crate::ALLOCATIONS.load(Ordering::Relaxed);
                 let sample = runner.tick(i, !smoke);
                 allocations += crate::ALLOCATIONS.load(Ordering::Relaxed) - before;
+                if staged
+                    && sample.completed
+                    && let Some(us) = device
+                        .as_ref()
+                        .filter(|_| backend != Backend::Cpu)
+                        .and_then(Device::gpu_us)
+                {
+                    gpu_times.push(us);
+                }
                 completed += usize::from(sample.completed);
                 samples.push(sample);
                 if smoke {
@@ -138,10 +155,64 @@ pub(super) fn run(args: &[String]) {
             } else {
                 writeln!(report, "| {} | {} | {update:.1} | {render:.1} | {total:.1} | {p99:.1} | {allocs:.1} | {completed}/{count} |", scene.name(), backend.name()).unwrap();
             }
-            rows.push(format!("{{\"scene\":\"{}\",\"backend\":\"{}\",\"update_us\":{update:.3},\"render_us\":{render:.3},\"complete_us\":{total:.3},\"p99_us\":{p99:.3},\"allocations\":{allocs:.3},\"completed\":{completed},\"frames\":{count}}}", scene.name(), backend.name()));
+            let mut extra = String::new();
+            if staged {
+                let stages = crate::stages::take();
+                let thread = |stage: &str| match backend {
+                    Backend::Cpu | Backend::SprigGpu => crate::stages::sprig_thread(stage),
+                    Backend::Egui | Backend::Imgui => "app",
+                };
+                let times: Vec<String> = stages.iter().map(|(n, us)| format!("\"{n}\":{us:.3}")).collect();
+                let threads: Vec<String> = stages
+                    .iter()
+                    .map(|(n, _)| format!("\"{n}\":\"{}\"", thread(n)))
+                    .collect();
+                write!(
+                    extra,
+                    ",\"stages\":{{{}}},\"threads\":{{{}}}",
+                    times.join(","),
+                    threads.join(",")
+                )
+                .unwrap();
+                if !gpu_times.is_empty() {
+                    gpu_times.sort_by(f64::total_cmp);
+                    let kind = if device.as_ref().is_some_and(|d| d.cpu_adapter) {
+                        "cpu-rasterizer"
+                    } else {
+                        "gpu"
+                    };
+                    write!(
+                        extra,
+                        ",\"gpu_us\":{:.3},\"gpu_kind\":\"{kind}\"",
+                        gpu_times[gpu_times.len() / 2]
+                    )
+                    .unwrap();
+                }
+                if !smoke {
+                    let cells: Vec<String> = stages
+                        .iter()
+                        .map(|(n, us)| format!("{n} {us:.1} ({})", thread(n)))
+                        .collect();
+                    let gpu = gpu_times
+                        .get(gpu_times.len() / 2)
+                        .map_or(String::new(), |us| format!("; GPU {us:.1}"));
+                    writeln!(
+                        stage_report,
+                        "| {} | {} | {}{gpu} |",
+                        scene.name(),
+                        backend.name(),
+                        cells.join(", ")
+                    )
+                    .unwrap();
+                }
+            }
+            rows.push(format!("{{\"scene\":\"{}\",\"backend\":\"{}\",\"update_us\":{update:.3},\"render_us\":{render:.3},\"complete_us\":{total:.3},\"p99_us\":{p99:.3},\"allocations\":{allocs:.3},\"completed\":{completed},\"frames\":{count}{extra}}}", scene.name(), backend.name()));
         }
     }
     if !smoke {
+        if staged {
+            report = stage_report;
+        }
         print!("{report}");
         std::fs::write(out.join("results.md"), report).unwrap();
         std::fs::write(out.join("results.json"), format!("[\n{}\n]\n", rows.join(",\n"))).unwrap();
@@ -202,6 +273,7 @@ impl Runner {
     }
     fn tick(&mut self, frame: usize, timing: bool) -> Sample {
         let start = timing.then(Instant::now);
+        crate::stages::begin();
         let changed = match self {
             Self::Sprig(app) => app.update(frame),
             Self::Egui(app) => app.update(frame),
@@ -216,6 +288,11 @@ impl Runner {
             }
         }
         let total = elapsed(start);
+        if changed {
+            crate::stages::end("submit");
+        } else {
+            crate::stages::skip();
+        }
         Sample {
             update,
             render: total - update,

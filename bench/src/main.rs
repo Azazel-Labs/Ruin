@@ -8,6 +8,7 @@
 //! cargo run --release -- --library sprig,sprig-im   # some libraries, separated by commas
 //! cargo run --release -- --smoke       # a few frames of each, to check they run; no timings
 //! cargo run --release -- --memory      # the heap each library holds in each scene, instead of timings
+//! cargo run --release -- --stages --json stages.json # each frame's time stage by stage, and the thread of each
 //! cargo run --release -- --video DIR   # one video of every scene's first frames in Sprig, untimed (needs ffmpeg)
 //! ```
 //!
@@ -19,6 +20,7 @@ mod imgui_scenes;
 mod rendered;
 mod scenes;
 mod sprig_scenes;
+mod stages;
 mod upload;
 mod video;
 
@@ -139,10 +141,15 @@ pub fn measure_with(frames: Frames, mut frame: impl FnMut(usize) -> u64, mut aft
     for i in 0..frames.timed {
         let before = ALLOCATIONS.load(Ordering::Relaxed);
         let start = TIMING.load(Ordering::Relaxed).then(Instant::now);
+        stages::begin();
         bytes += frame(frames.warmup + i);
         times.push(start.map_or(0.0, |start| start.elapsed().as_secs_f64() * 1e6));
         allocations += ALLOCATIONS.load(Ordering::Relaxed) - before;
+        // With --stages, what the frame didn't charge to a stage is its last stage's; the host's submission is
+        // timed too.
+        stages::lap("upload");
         after();
+        stages::end("submit");
         if video::recording() {
             video::commit();
         }
@@ -176,6 +183,9 @@ fn main() {
     let library_only = value("--library");
     let repeat: usize = value("--repeat").and_then(|r| r.parse().ok()).unwrap_or(1).max(1);
     let memory = args.iter().any(|a| a == "--memory");
+    if args.iter().any(|a| a == "--stages") {
+        stages::enable();
+    }
     let video_dir = value("--video").map(std::path::PathBuf::from);
     assert!(
         smoke || memory || video_dir.is_some() || std::env::var_os("CI").is_some(),
@@ -206,6 +216,7 @@ fn main() {
     }
 
     let mut results: Vec<(Scene, Library, Stats)> = Vec::new();
+    let mut staged: Vec<Staged> = Vec::new();
     for &scene in SCENES.iter().chain(SPRIG_ONLY) {
         let sprig_only = SPRIG_ONLY.contains(&scene);
         if only.as_deref().map_or(sprig_only, |o| o != scene.key()) {
@@ -263,6 +274,9 @@ fn main() {
                 continue;
             }
             eprintln!("{} / {}: done", scene.title(), library.title());
+            if stages::on() {
+                staged.push((scene, library, stages::take()));
+            }
             results.push((scene, library, stats));
         }
     }
@@ -272,6 +286,13 @@ fn main() {
     if video_dir.is_some() {
         rendered::record_video();
         video::finish();
+        return;
+    }
+    if stages::on() {
+        print!("{}", stages_table(&staged));
+        if let Some(path) = json {
+            std::fs::write(&path, stages_json(&results, &staged)).expect("the JSON file is written");
+        }
         return;
     }
     if memory {
@@ -350,6 +371,54 @@ fn memory_table(results: &[(Scene, Library, Stats)]) -> String {
         );
     }
     out
+}
+
+/// A scene's and library's stages with `--stages`: each stage's mean µs per frame, in the order they ran.
+type Staged = (Scene, Library, Vec<(&'static str, f64)>);
+
+/// Each scene's and library's stages, as a markdown table: mean µs per frame, and the thread each runs on.
+fn stages_table(staged: &[Staged]) -> String {
+    let mut out = String::from("| Scene | Library | Stages (µs per frame, thread) | Sum µs |\n|---|---|---|--:|\n");
+    for (scene, library, stages) in staged {
+        let cells: Vec<String> = stages
+            .iter()
+            .map(|(name, us)| format!("{name} {us:.1} ({})", stages::thread(*library, name)))
+            .collect();
+        let sum: f64 = stages.iter().map(|(_, us)| us).sum();
+        let _ = writeln!(
+            out,
+            "| {} | {} | {} | {sum:.1} |",
+            scene.title(),
+            library.title(),
+            cells.join(", ")
+        );
+    }
+    out
+}
+
+/// The stages run as JSON: per scene and library, the frame's median (with the clock read between stages), each
+/// stage's mean µs per frame in the order they run, and the thread each runs on in a threaded host.
+fn stages_json(results: &[(Scene, Library, Stats)], staged: &[Staged]) -> String {
+    let rows: Vec<String> = staged
+        .iter()
+        .zip(results)
+        .map(|((scene, library, stages), (_, _, s))| {
+            let times: Vec<String> = stages.iter().map(|(n, us)| format!("\"{n}\":{us:.3}")).collect();
+            let threads: Vec<String> = stages
+                .iter()
+                .map(|(n, _)| format!("\"{n}\":\"{}\"", stages::thread(*library, n)))
+                .collect();
+            format!(
+                "{{\"scene\":\"{}\",\"library\":\"{}\",\"median_us\":{:.3},\"stages\":{{{}}},\"threads\":{{{}}}}}",
+                scene.key(),
+                library.key(),
+                s.median_us,
+                times.join(","),
+                threads.join(",")
+            )
+        })
+        .collect();
+    format!("[\n  {}\n]\n", rows.join(",\n  "))
 }
 
 /// Results as JSON: one object per scene and library, with timings, or with `memory`, the bytes held (a start's

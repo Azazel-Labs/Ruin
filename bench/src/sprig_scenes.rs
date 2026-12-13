@@ -13,7 +13,7 @@ use crate::scenes::{
     dashboard_html, effects_html, inline_dashboard_html, live_number, long_list_html, numbers_html, row_label_into,
     rows_html, scroll_offset, spinner_time, spinners_html, value_into,
 };
-use crate::{Frames, Stats, measure_with};
+use crate::{Frames, Stats, measure_with, stages};
 
 pub(crate) struct Gpu {
     device: wgpu::Device,
@@ -52,6 +52,9 @@ pub(crate) fn upload(gpu: &mut Option<Gpu>, doc: &mut Document, damage: Damage) 
     if crate::video::recording() {
         crate::video::sprig(doc);
     }
+    if stages::on() {
+        update_stages(doc, &damage);
+    }
     let Some(g) = gpu else { return 0 };
     let Some(renderer) = g.renderer.as_mut() else { return 0 };
     let Some((frame, engine)) = doc.current_with_engine() else {
@@ -73,6 +76,31 @@ pub(crate) fn upload(gpu: &mut Option<Gpu>, doc: &mut Document, damage: Damage) 
     let encoder = encoder.get_or_insert_with(|| g.device.create_command_encoder(&Default::default()));
     renderer.record_uploads(encoder);
     renderer.uploaded()
+}
+
+/// With `--stages`, charges the frame so far (see [`stages::document`]); then records the update's delta and
+/// applies it to a mirror, as sprig-host's page thread hands a frame to its render thread (where this Sprig can).
+fn update_stages(doc: &mut Document, damage: &Damage) {
+    stages::document(doc);
+    #[cfg(sprig_delta)]
+    MIRROR.with_borrow_mut(|(of, delta, mirror)| {
+        // A document the mirror hasn't followed from its first update starts it with a whole list.
+        let this = std::ptr::from_ref(doc) as usize;
+        let whole = *of != this || matches!(damage, Damage::Full);
+        *of = this;
+        doc.record_delta(if whole { &Damage::Full } else { damage }, 1.0, delta);
+        stages::lap("delta");
+        mirror.apply(delta);
+        stages::lap("apply");
+    });
+    #[cfg(not(sprig_delta))]
+    let _ = damage;
+}
+
+#[cfg(sprig_delta)]
+thread_local! {
+    /// The document the mirror follows (by address), the delta recorded and the render thread's copy.
+    static MIRROR: RefCell<(usize, sprig::FrameDelta, sprig::Mirror)> = RefCell::default();
 }
 
 /// The elements of a document whose selector starts with `tag`.
@@ -101,6 +129,9 @@ impl Sprig {
 
     /// Runs `scene` with a renderer of its own, and the host's submission to call after each frame.
     pub(crate) fn hosted(&mut self, scene: impl FnOnce(&mut Option<Gpu>, &mut dyn FnMut()) -> Stats) -> Stats {
+        // A scene's document may be where the last one's was: the mirror starts again.
+        #[cfg(sprig_delta)]
+        MIRROR.with_borrow_mut(|(of, ..)| *of = 0);
         if let Some(g) = &mut self.gpu {
             g.renderer = Some(g.renderer());
         }
@@ -145,6 +176,7 @@ pub(crate) fn startup(
         frames,
         |_| {
             let mut doc = start();
+            stages::time_updates(&mut doc);
             let damage = doc.update(viewport(WIDTH, DASHBOARD_HEIGHT));
             if let (Some(g), Some(r)) = (gpu.as_mut(), fresh.pop()) {
                 used.push(g.renderer.replace(r));

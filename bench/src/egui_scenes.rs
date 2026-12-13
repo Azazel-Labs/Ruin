@@ -14,7 +14,7 @@ use crate::scenes::{
 /// Segments in a whole circle of the spinner's arc.
 const ARC_SEGMENTS: f32 = 48.0;
 use crate::upload::{self, Vertex};
-use crate::{Frames, Stats, measure, measure_cold};
+use crate::{Frames, Stats, measure, measure_cold, stages};
 
 /// One frame of `content` on a screen of `size`, with `events`. Returns the bytes of vertices and indices.
 fn frame(ctx: &Context, size: (f32, f32), events: Vec<Event>, content: impl FnMut(&mut Ui)) -> u64 {
@@ -24,6 +24,7 @@ fn frame(ctx: &Context, size: (f32, f32), events: Vec<Event>, content: impl FnMu
         ..Default::default()
     };
     let mut out = ctx.run_ui(input, content);
+    stages::lap("build");
     // Texture changes (the font atlas as glyphs are added) are uploaded too.
     let mut textures = 0;
     for delta in out.textures_delta.set.values().flatten() {
@@ -34,7 +35,9 @@ fn frame(ctx: &Context, size: (f32, f32), events: Vec<Event>, content: impl FnMu
         textures += image.as_raw().len();
     }
     out.textures_delta.clear();
+    stages::lap("upload");
     let primitives = ctx.tessellate(out.shapes, out.pixels_per_point);
+    stages::lap("tessellate");
     let meshes = || {
         primitives.iter().filter_map(|p| match &p.primitive {
             Primitive::Mesh(m) => Some(m),
