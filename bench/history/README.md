@@ -18,12 +18,15 @@ When Auto release tags `vX.Y.Z`, the [Bench workflow](../../.github/workflows/be
    access (`contents: write`). Every other job reads only.
 
 To measure an earlier release, or measure one again, dispatch the workflow with `ref` set to its tag and
-`store` ticked:
+`store` ticked. Several tags, separated by spaces, are measured in parallel and stored together by the run's one
+store job, so a back-fill is one run and its writes to `bench-data` don't race:
 
 ```sh
 gh workflow run bench.yml -f ref=v0.98.0 -f store=true
-gh workflow run bench.yml -f ref=v0.90.2 -f store=true -f windows=false   # Linux only: a quarter of the time
+gh workflow run bench.yml -f ref="v0.90.2 v0.89.0 v0.88.0" -f store=true -f windows=false   # Linux only: a quarter of the time
 ```
+
+A tag that doesn't build or measure is left out; the others are still stored.
 
 An earlier release is measured with today's harness: [overlay.sh](overlay.sh) lays the current `bench/`
 directory and `rust-toolchain.toml` over the release's sources, so every version runs the same scenes. The

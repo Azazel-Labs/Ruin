@@ -2,8 +2,10 @@
 """Adds a release's records to a checkout of the `bench-data` branch, with the scenes video if it's the newest
 release, and rewrites its index.
 
-    python bench/history/store.py --data bench-data --record linux-x64.json --record windows-x64.json \
-        [--video video/]
+    python bench/history/store.py --data bench-data --record v0.98.0-linux-x64.json --record v0.98.0-windows-x64.json \
+        [--video video/ [--video-version 0.98.0]]
+
+Records of several versions can be stored at once (a back-fill).
 
 The branch keeps one JSON file per version and platform, `runs/<version>/<platform>.json`, for every version
 measured; measuring a version again replaces its files. `index.json` lists every version, oldest first.
@@ -103,22 +105,27 @@ def main() -> None:
     p.add_argument("--data", required=True, type=Path, help="the bench-data checkout")
     p.add_argument("--record", required=True, type=Path, action="append", help="a record.py record; repeat for each")
     p.add_argument("--video", type=Path, help="the --video output directory: scenes.mp4 and scenes.json")
+    p.add_argument("--video-version", help="the version the video shows; needed when the records are of several")
     args = p.parse_args()
 
     records = [json.loads(p.read_text()) for p in args.record]
     if any(r.get("schema") != SCHEMA for r in records):
         raise SystemExit(f"records must be of schema {SCHEMA}")
-    versions = {r["version"] for r in records}
-    if len(versions) != 1:
-        raise SystemExit(f"records of more than one version: {sorted(versions)}")
-    version = versions.pop()
-    if not re.fullmatch(r"\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?", version):
-        raise SystemExit(f"not a version: {version}")
-    runs = args.data / "runs" / version
-    runs.mkdir(parents=True, exist_ok=True)
+    by_version: dict = {}
     for record in records:
-        (runs / f"{record['platform']}.json").write_text(json.dumps(record, indent=1) + "\n")
+        by_version.setdefault(record["version"], []).append(record)
+    for version, of_version in sorted(by_version.items(), key=lambda v: version_key(v[0])):
+        if not re.fullmatch(r"\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?", version):
+            raise SystemExit(f"not a version: {version}")
+        runs = args.data / "runs" / version
+        runs.mkdir(parents=True, exist_ok=True)
+        for record in of_version:
+            (runs / f"{record['platform']}.json").write_text(json.dumps(record, indent=1) + "\n")
+        print(f"stored {version}: {', '.join(r['platform'] for r in of_version)}")
     if args.video and (args.video / "scenes.mp4").exists():
+        version = args.video_version or (next(iter(by_version)) if len(by_version) == 1 else None)
+        if not version:
+            raise SystemExit("records of several versions: say which the video shows with --video-version")
         if store_video(args.data, args.video, version):
             print(f"the video now shows {version}")
         else:
@@ -131,7 +138,6 @@ def main() -> None:
             old.unlink()
     (args.data / "index.json").write_text(json.dumps(index(args.data), indent=1) + "\n")
     (args.data / "README.md").write_text(README)
-    print(f"stored {version}: {', '.join(r['platform'] for r in records)}")
 
 
 if __name__ == "__main__":
