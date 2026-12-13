@@ -21,6 +21,7 @@ To measure an earlier release, or measure one again, dispatch the workflow with 
 
 ```sh
 gh workflow run bench.yml -f ref=v0.98.0 -f store=true
+gh workflow run bench.yml -f ref=v0.90.2 -f store=true -f windows=false   # Linux only: a quarter of the time
 ```
 
 An earlier release is measured with today's harness: [overlay.sh](overlay.sh) lays the current `bench/`

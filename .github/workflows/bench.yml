@@ -11,7 +11,7 @@ name: Bench
 
 on:
   push:
-    branches: [main, perf-history]
+    branches: [main]
   workflow_run:
     workflows: [Auto release]
     types: [completed]
@@ -26,6 +26,10 @@ on:
         description: Store the results on bench-data (release tags only)
         type: boolean
         default: false
+      windows:
+        description: Measure on Windows too (its completed-frame suite takes half an hour)
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -46,6 +50,7 @@ jobs:
     outputs:
       ref: ${{ steps.plan.outputs.ref }}
       store: ${{ steps.plan.outputs.store }}
+      platforms: ${{ steps.plan.outputs.platforms }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -56,6 +61,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           INPUT_REF: ${{ inputs.ref }}
           INPUT_STORE: ${{ inputs.store }}
+          INPUT_WINDOWS: ${{ inputs.windows }}
           RELEASED: ${{ github.event.workflow_run.head_sha }}
         run: |
           case "$EVENT" in
@@ -76,6 +82,9 @@ jobs:
           echo "Measuring $ref (store: $store)"
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
           echo "store=$store" >> "$GITHUB_OUTPUT"
+          platforms='[{"os":"ubuntu-latest","platform":"linux-x64"}'
+          [ "$INPUT_WINDOWS" != false ] && platforms+=',{"os":"windows-latest","platform":"windows-x64"}'
+          echo "platforms=$platforms]" >> "$GITHUB_OUTPUT"
 
   measure:
     name: Measure (${{ matrix.platform }})
@@ -84,11 +93,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            platform: linux-x64
-          - os: windows-latest
-            platform: windows-x64
+        include: ${{ fromJSON(needs.plan.outputs.platforms) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     defaults:
