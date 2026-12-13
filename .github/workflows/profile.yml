@@ -30,6 +30,10 @@ on:
         description: Times to run each scene's frames (more for scenes so quick that setup outweighs them)
         default: '5'
         required: false
+      library:
+        description: The bench library to profile, sprig or sprig-im
+        default: sprig
+        required: false
 
 permissions:
   contents: read
@@ -78,6 +82,7 @@ jobs:
           CALLERS: ${{ inputs.callers }}
           LINES: ${{ inputs.lines }}
           REPEAT: ${{ inputs.repeat }}
+          LIBRARY: ${{ inputs.library }}
           WITHIN: ${{ inputs.within }}
           BASE: ${{ inputs.base }}
         run: |
@@ -91,7 +96,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           for scene in $SCENES; do
             data="$RUNNER_TEMP/perf/$scene.data"
-            perf record -F 2999 -g -o "$data" -- target/release/sprig-bench --scene "$scene" --library sprig --repeat "${REPEAT:-5}"
+            perf record -F 2999 -g -o "$data" -- target/release/sprig-bench --scene "$scene" --library "${LIBRARY:-sprig}" --repeat "${REPEAT:-5}"
             {
               echo "### $scene"
               echo
@@ -160,7 +165,7 @@ jobs:
               # of runners differ more than versions do.
               if [ -n "$BASE" ]; then
                 based="$RUNNER_TEMP/perf/$scene-base.data"
-                perf record -F 2999 -g -o "$based" -- target-base/release/sprig-bench --scene "$scene" --library sprig --repeat "${REPEAT:-5}"
+                perf record -F 2999 -g -o "$based" -- target-base/release/sprig-bench --scene "$scene" --library "${LIBRARY:-sprig}" --repeat "${REPEAT:-5}"
                 if [ -n "$WITHIN" ]; then
                   echo "Base inside \`$WITHIN\` alone:"
                   echo
@@ -175,7 +180,7 @@ jobs:
                 echo '```'
                 for bin in target/release/sprig-bench target-base/release/sprig-bench target/release/sprig-bench target-base/release/sprig-bench; do
                   echo "$bin"
-                  perf stat -e task-clock,instructions:u,cycles:u,cache-misses:u -- "$bin" --scene "$scene" --library sprig --repeat "${REPEAT:-5}" 2>&1 |
+                  perf stat -e task-clock,instructions:u,cycles:u,cache-misses:u -- "$bin" --scene "$scene" --library "${LIBRARY:-sprig}" --repeat "${REPEAT:-5}" 2>&1 |
                     grep -E 'Median|\| Sprig|task-clock|instructions|cycles|cache-misses' | cut -c1-120
                 done
                 echo '```'
