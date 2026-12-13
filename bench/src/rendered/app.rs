@@ -92,7 +92,7 @@ impl SprigApp {
             r#"<style>
 body{margin:0;padding:16px;min-height:100vh;box-sizing:border-box;background:#f4f5f7;color:#1c2030;font-family:Inter;font-size:14px}
 #grid{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
-button{width:100%;height:30px;box-sizing:border-box;min-width:0;padding:0;text-align:center;background:#fff;border:1px solid #dde0e8;border-radius:4px;transition:none;font:inherit}
+button{width:100%;height:30px;box-sizing:border-box;min-width:0;padding:0;text-align:center;background:#fff;border:1px solid #dde0e8;border-radius:4px;transition:none;font-family:Inter;font-size:14px;font-weight:400;font-style:normal;line-height:normal}
 button:hover{background:#dce6fa}
 #list{height:660px;overflow-y:scroll}
 .row{height:30px;line-height:30px}
