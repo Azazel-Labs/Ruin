@@ -53,6 +53,13 @@ pub(crate) struct TransitionCtx<'a> {
     pub viewport: (f32, f32),
 }
 
+/// A running track of a node's property: one there was, at its index, or one this restyle started.
+#[derive(Clone, Copy)]
+enum Slot {
+    Kept(usize),
+    Added(usize),
+}
+
 pub(crate) fn rendered(tree: &Tree, styles: &Styles, node: NodeId) -> bool {
     tree.get(node).is_some()
         && std::iter::once(node).chain(tree.ancestors(node)).all(|n| {
@@ -84,6 +91,12 @@ pub(crate) fn transition(
             .box_index(node)
             .map_or((0.0, 0.0), |i| (layout.boxes[i].rect.w, layout.boxes[i].rect.h))
     };
+    // New tracks and the indices of those that stop wait to the end, to be put in and taken out in one pass: one
+    // at a time, each moved every track after it, which made a theme switch's thousands of tracks quadratic. In
+    // node order, an element's waiting tracks are the last ones, so it finds its own there.
+    let mut added: Vec<Track> = Vec::new();
+    let mut gone: Vec<usize> = Vec::new();
+    from.sort_by_key(|(node, _)| *node);
     for (node, was) in from.drain(..) {
         if !rendered(tree, styles, node) {
             continue;
@@ -98,17 +111,35 @@ pub(crate) fn transition(
             repaint,
         );
         let now = AnimatedValues::of(style);
+        let ctx = style.length_ctx(styles.root, viewport);
+        let size = size(node);
         for p in Animatable::ALL.into_iter().filter(|p| p.applies_to(style)) {
-            let running = media.track(node, p);
+            let running = added
+                .iter()
+                .rev()
+                .take_while(|t| t.node == node)
+                .position(|t| t.property == p)
+                .map(|i| Slot::Added(added.len() - 1 - i))
+                .or_else(|| {
+                    let k = media.track(node, p)?;
+                    let stopped = gone
+                        .iter()
+                        .rev()
+                        .take_while(|&&g| media.tracks[g].node == node)
+                        .any(|&g| g == k);
+                    (!stopped).then_some(Slot::Kept(k))
+                });
+            let old = running.map(|s| match s {
+                Slot::Kept(k) => &media.tracks[k],
+                Slot::Added(j) => &added[j],
+            });
             // A keyframe animation of the property is drawn over any transition of it.
-            if running.is_some_and(|k| media.tracks[k].animation.is_some()) {
+            if old.is_some_and(|t| t.animation.is_some()) {
                 continue;
             }
-            let old = running.map(|k| &media.tracks[k]);
             // The ends, from where it is (a running transition's value now, or the value before), and whether a
             // running one is going back to where it started.
-            let ctx = style.length_ctx(styles.root, viewport);
-            let ends = match (was.resolved(p, size(node), &ctx), now.resolved(p, size(node), &ctx)) {
+            let ends = match (was.resolved(p, size, &ctx), now.resolved(p, size, &ctx)) {
                 (Some(a), Some(b)) => {
                     if a == b {
                         continue;
@@ -121,11 +152,10 @@ pub(crate) fn transition(
                     if was.transform == now.transform {
                         continue;
                     }
-                    let ctx = style.length_ctx(styles.root, viewport);
-                    let to = Ops::of(&now.transform, size(node), &ctx);
+                    let to = Ops::of(&now.transform, size, &ctx);
                     let start = match old.map(|t| t.at(time)) {
                         Some(AnimatedValue::Transform(v)) => Ops::from_value(&v),
-                        _ => Ops::of(&was.transform, size(node), &ctx),
+                        _ => Ops::of(&was.transform, size, &ctx),
                     };
                     let (a, b) = transform_pair(&start, &to);
                     let back = old.is_some_and(
@@ -175,13 +205,12 @@ pub(crate) fn transition(
                 }
             });
             match (running, track) {
-                (Some(k), Some(t)) => media.tracks[k] = t,
-                (None, Some(t)) => {
-                    let at = media.tracks.partition_point(|x| (x.node, x.property) < (node, p));
-                    media.tracks.insert(at, t);
-                }
-                (Some(k), None) => {
-                    media.tracks.remove(k);
+                (Some(Slot::Kept(k)), Some(t)) => media.tracks[k] = t,
+                (Some(Slot::Added(j)), Some(t)) => added[j] = t,
+                (None, Some(t)) => added.push(t),
+                (Some(Slot::Kept(k)), None) => gone.push(k),
+                (Some(Slot::Added(j)), None) => {
+                    added.remove(j);
                 }
                 (None, None) => continue,
             }
@@ -190,28 +219,39 @@ pub(crate) fn transition(
     }
     // Over, or no longer what the element's style says (its style changed without a transition of it, it no
     // longer transitions the property, or it's no longer drawn): the style's value is drawn from now on.
-    // Keyframe animations are kept up to date by `animate::sync`.
+    // Keyframe animations are kept up to date by `animate::sync`. Tracks are sorted by node, so what an element's
+    // tracks check against (its values, whether it's drawn) is read once for all of them.
+    let mut element: Option<(NodeId, AnimatedValues, bool)> = None;
+    gone.sort_unstable();
+    let mut gone = gone.into_iter().peekable();
+    let mut index = 0;
+    let sort = !added.is_empty();
+    media.tracks.append(&mut added);
     media.tracks.retain(|t| {
+        index += 1;
+        if gone.next_if_eq(&(index - 1)).is_some() {
+            return false;
+        }
         let stays = t.animation.is_some()
             || time < t.end()
                 && (!restyled
                     || styles.get(t.node).is_some_and(|s| {
-                        let target = match AnimatedValues::of(s).resolved(
-                            t.property,
-                            size(t.node),
-                            &s.length_ctx(styles.root, viewport),
-                        ) {
+                        let (_, values, shown) = match &mut element {
+                            Some(e) if e.0 == t.node => e,
+                            e => e.insert((t.node, AnimatedValues::of(s), rendered(tree, styles, t.node))),
+                        };
+                        let ctx = s.length_ctx(styles.root, viewport);
+                        let target = match values.resolved(t.property, size(t.node), &ctx) {
                             Some(v) => v == t.to,
                             None => match t.to {
                                 AnimatedValue::Transform(to) => {
-                                    let ctx = s.length_ctx(styles.root, viewport);
                                     same_matrix(&Ops::of(&s.transform, size(t.node), &ctx).matrix(), &to.matrix())
                                 }
                                 _ => false,
                             },
                         };
                         target
-                            && rendered(tree, styles, t.node)
+                            && *shown
                             && t.property.applies_to(s)
                             && s.transitions.as_ref().is_none_or(|tr| tr.covers(t.property))
                     }));
@@ -220,6 +260,10 @@ pub(crate) fn transition(
         }
         stays
     });
+    if sort {
+        // Two sorted runs, the tracks there were and the new ones: merged in one pass.
+        media.tracks.sort_by_key(|t| (t.node, t.property));
+    }
     // The same of effects' inputs.
     let effects = media.effects.clone();
     media.ramps.retain(|r| {

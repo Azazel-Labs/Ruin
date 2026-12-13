@@ -167,3 +167,52 @@ fn distinct_keyframe_animations_and_important_sides_do_not_override_each_other()
     let frame = doc.current().unwrap().clone();
     assert_eq!(doc.render(&frame, 1.0), expected);
 }
+
+#[test]
+fn many_elements_reversing_and_stopping_transitions_keep_tracks_sorted_and_match_a_fresh_frame() {
+    let view = Viewport {
+        width: 200.0,
+        height: 120.0,
+        auto_height: false,
+    };
+    let divs: String = (0..24).map(|i| format!("<div id='d{i}'></div>")).collect();
+    let mut doc = Document::from_html(
+        "theme-flips",
+        &format!(
+            "<style>body{{margin:0;background:white;display:flex;flex-wrap:wrap}}div{{width:20px;height:14px;border:3px solid black;background:gray;transition:border-color .4s linear,background-color .25s linear}}.light div{{border-color:white black white black;background:white}}div.odd{{border-top-color:red;transition:border-color .3s linear}}</style><body>{divs}</body>"
+        ),
+    );
+    doc.update(view);
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let html = doc
+        .element_by_id("d0")
+        .and_then(|n| doc.tree().ancestors(n).last())
+        .unwrap();
+    let ids: Vec<_> = (0..24).map(|i| doc.element_by_id(&format!("d{i}")).unwrap()).collect();
+    for step in 0u32..30 {
+        doc.set_time(f64::from(step) * 0.07);
+        doc.set_class(html, "light", step.is_multiple_of(2));
+        // Elements restyled out of tree order, so new tracks land among the ones there are.
+        for (i, &n) in ids.iter().enumerate().rev() {
+            if (i + step as usize).is_multiple_of(5) {
+                doc.set_class(n, "odd", !step.is_multiple_of(3));
+            }
+        }
+        doc.update(view);
+        let tracks = doc.transitions();
+        assert!(
+            tracks
+                .windows(2)
+                .all(|w| (w[0].node, w[0].property) < (w[1].node, w[1].property)),
+            "step {step}"
+        );
+        let frame = doc.current().unwrap().clone();
+        let fresh = doc.frame(view);
+        assert_eq!(
+            doc.render(&frame, 1.0),
+            doc.render(&fresh, 1.0),
+            "retained/fresh at step {step}"
+        );
+    }
+    assert!(!doc.transitions().is_empty());
+}
