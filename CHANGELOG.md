@@ -7,6 +7,8 @@
   the total, with `other()` for the rest. Every stage runs on the thread that calls `update` (sprig-host's page
   thread), so hosts can see what a frame costs before the render thread takes it. Off by default; on, it reads
   the clock a few times per update and allocates nothing.
+- **Update timings from C.** `sprig_document_set_update_timing` and `sprig_document_update_timings` give C hosts
+  the same stages in nanoseconds, in a `SprigUpdateTimings`. These are new functions; the ABI is unchanged.
 
 ## 0.99.1 — Sprig's CPU renderer in place of a software GPU
 

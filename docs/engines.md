@@ -179,6 +179,11 @@ window), `sprig_document_compose` shows an input method's composition, and `spri
 console's text prompt. `sprig_document_add_font` adds a face from memory, and `sprig_document_cursor` names the
 mouse pointer to show.
 
+To see where a frame's time goes, `sprig_document_set_update_timing` has each update time its stages, and
+`sprig_document_update_timings` fills a `SprigUpdateTimings` with the last one's style, animate, layout, paint and
+other nanoseconds. They all run on the thread that calls `sprig_document_update`; what the renderer does after, the
+host times itself. It's always built in and off until turned on.
+
 ### Custom effects from C and C++
 
 `sprig_document_register_effect` registers a name, typed parameters, a reach callback and a paint callback.

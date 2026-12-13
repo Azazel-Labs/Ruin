@@ -1515,6 +1515,48 @@ float sprig_document_inches(SprigDocument *doc, float inches);
 // `edid` is null or points to `len` readable bytes; `mm` is null or points to two writable floats.
 bool sprig_edid_size_mm(const uint8_t *edid, size_t len, float *mm);
 
+// timing --------------------------------------------------------------------------------------------------------------
+//
+// How long a document's last update spent in each stage, for hosts that show where a frame's time goes.
+
+// How long the last `sprig_document_update` spent in each stage, in
+// nanoseconds, when `sprig_document_set_update_timing` turned timing on, and zero when it's off. Every stage
+// runs on the thread that calls the update; what comes after (recording the frame, a renderer's upload and draw)
+// the host times itself. On `wasm32-unknown-unknown`, which has no clock, every time stays zero.
+typedef struct SprigUpdateTimings {
+    // Matching selectors and computing styles, with generated content (`::before` and `::after`).
+    uint64_t style;
+    // Keyframe animations and transitions starting, changing, stopping and moving on with the clock.
+    uint64_t animate;
+    // Laying out boxes and text again where they changed, and how far scroll containers reach.
+    uint64_t layout;
+    // Turning what changed into display-list commands.
+    uint64_t paint;
+    // The rest of the update: input and focus bookkeeping, events, placing carets and open lists.
+    uint64_t other;
+    // The whole update: the stages above and the rest.
+    uint64_t total;
+} SprigUpdateTimings;
+
+// Turns timing each update's stages on or off (off at first). Timing reads the clock a few times an update;
+// off, it reads none. See `sprig_document_update_timings`.
+//
+// Safety:
+// `doc` is null or a live document.
+SprigStatus sprig_document_set_update_timing(SprigDocument *doc, bool on);
+
+// Whether the document's updates time their stages. False for a null or unusable document.
+//
+// Safety:
+// `doc` is null or a live document.
+bool sprig_document_update_timing(SprigDocument *doc);
+
+// Writes how long the last update spent in each stage to `out` (all zero while timing is off).
+//
+// Safety:
+// `doc` is null or a live document; `out` is null or writable.
+SprigStatus sprig_document_update_timings(SprigDocument *doc, SprigUpdateTimings *out);
+
 // preferences ---------------------------------------------------------------------------------------------------------
 //
 // ## Host preferences for CSS media queries

@@ -52,6 +52,8 @@ pub mod drag;
 
 pub mod density;
 
+pub mod timing;
+
 pub mod preferences;
 
 pub mod media;
