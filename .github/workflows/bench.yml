@@ -51,6 +51,10 @@ on:
         description: With compare, the libraries to run, separated by commas (sprig,sprig-im); empty for all
         default: 'sprig,sprig-im'
         required: false
+      from_run:
+        description: Store the same-machine batches of an earlier run (its id) whose store failed, measuring nothing
+        default: ''
+        required: false
 
 permissions:
   contents: read
@@ -89,6 +93,7 @@ jobs:
           INPUT_COMPARE: ${{ inputs.compare }}
           INPUT_ANCHOR: ${{ inputs.anchor }}
           INPUT_BATCH: ${{ inputs.batch }}
+          INPUT_FROM_RUN: ${{ inputs.from_run }}
           RELEASED: ${{ github.event.workflow_run.head_sha }}
         run: |
           case "$EVENT" in
@@ -119,6 +124,12 @@ jobs:
           if os.environ["WINDOWS"] != "false":
               platforms.append({"os": "windows-latest", "platform": "windows-x64"})
           out = open(os.environ["GITHUB_OUTPUT"], "a")
+          if run := os.environ.get("INPUT_FROM_RUN"):
+              if not run.isdigit():
+                  sys.exit(f"::error::Not a run id: {run}")
+              print(f"Storing the batches of run {run}")
+              out.write(f"refs=batches of run {run}\nstore=true\nvideo=\nmatrix=[]\ncompare=[]\n")
+              sys.exit(0)
           if compare:
               # Same machine: each job measures the anchor and up to `batch` other refs back to back. Commits are
               # stored as batches, apart from releases, so any ref can be.
@@ -386,9 +397,11 @@ jobs:
       (needs.video.result == 'success' || needs.video.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # The only job that writes: it pushes the records and the video to the bench-data branch.
+    # The only job that writes: it pushes the records and the video to the bench-data branch. It reads an earlier
+    # run's batches with from_run.
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v7
         with:
@@ -403,8 +416,10 @@ jobs:
           merge-multiple: true
           path: records
       - uses: actions/download-artifact@v8
-        if: needs.compare.result != 'skipped'
+        if: needs.compare.result != 'skipped' || inputs.from_run != ''
         with:
+          run-id: ${{ inputs.from_run || github.run_id }}
+          github-token: ${{ github.token }}
           pattern: batch-*
           merge-multiple: true
           path: batches
@@ -419,7 +434,7 @@ jobs:
           REFS: ${{ needs.plan.outputs.refs }}
           VIDEO: ${{ needs.plan.outputs.video }}
         run: |
-          if ! compgen -G 'records/record/*.json' > /dev/null && ! compgen -G 'batches/batch/*.json' > /dev/null; then
+          if ! compgen -G 'records/record/*.json' > /dev/null && ! compgen -G 'batches/*.json' > /dev/null; then
             echo "::error::No records to store"; exit 1
           fi
           git init -q data && cd data
@@ -440,7 +455,7 @@ jobs:
             video=(); [ -f ../video/scenes.mp4 ] && video=(--video ../video --video-version "${VIDEO#v}")
             records=()
             for record in ../records/record/*.json; do [ -f "$record" ] && records+=(--record "$record"); done
-            for batch in ../batches/batch/*.json; do [ -f "$batch" ] && records+=(--batch "$batch"); done
+            for batch in ../batches/*.json; do [ -f "$batch" ] && records+=(--batch "$batch"); done
             python3 ../harness/bench/history/store.py --data . "${video[@]}" "${records[@]}"
             git add -A
             tree=$(git write-tree)
