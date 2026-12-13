@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.99.0 — Inspector, cascade layers and media queries
+
+- **Cascade:** `@layer` with layer rollback, user stylesheets, `!important` priority and `revert` as real origin
+  rollback. The `all` shorthand resets supported properties while keeping direction and custom properties. CSS
+  escapes are accepted the same way everywhere.
+- **Conditional styles:** `@supports`, and `@media` on viewport size, `prefers-color-scheme`,
+  `prefers-reduced-motion`, `pointer`, `hover`, `any-pointer`, `any-hover` and `resolution`. Hosts supply
+  preferences and capabilities through Rust or C; stylesheet `media` attributes and preference changes restyle
+  the live page.
+- **Selectors:** sibling combinators with incremental restyling, attribute case flags, `:nth-child(… of S)`
+  filters, complex selectors inside `:is()`, `:not()` and `:where()` after live edits, and `:lang()` with
+  inherited language ranges and canonical tags.
+- **Text:** `text-decoration-thickness` (lengths, percentages, `auto`, `from-font`), `white-space: pre-line`,
+  preformatted markup defaults, paragraph `direction` and the `dir` attribute, `-webkit-text-fill-color`
+  and `-webkit-text-stroke` with animated colors. Glyph outlines draw from cached masks and distance
+  fields. Text lays out with Glyphux 0.14.1's shared paragraph metrics.
+- **Generated content and lists:** language-aware `quotes` and `<q>` marks, scoped CSS counters with reversed
+  starts, anonymous and named `@counter-style` rules, localized predefined counter styles, and native list
+  markers.
+- **Paint and motion:** animated shadows, filters, backdrop filters and rounded content on every backend;
+  `linear()` easing; independently timed border colors and corner radii; `background-repeat: space` in one draw
+  per layer; correct border-image spacing and gradient border images; filtered repeating gradient boundaries.
+  Transition lifecycle events reach Rust, C and the inspector.
+- **Widgets:** multiline text controls, keyboard menus with type-to-search, keyboard context menus that restore
+  focus, select typeahead, mouse and pen range selection in list boxes, and numeric spin boxes, in Rust and C.
+  CSS `nav-up`/`-right`/`-down`/`-left` route directional focus. Page keys no longer scroll surrounding content.
+- **Inspector:** an optional widget inspector (Ctrl+Shift+W in Godot and Unreal) shows markup locations, matched
+  declarations and their sources, inherited values traced to their origin, the base cascade, bounded event
+  history, live animation clocks, keyframe sources and transition samples.
+- **Hosts:** native windows sleep between events and wake for background work and app deadlines, and can render
+  without a GPU. Software rendering is bounded to the viewport and retains scaled scenes. C hosts can choose
+  serial execution or their own job scheduler, hand owned frame packets to a render thread, register class
+  handles, and use reactive markup models with translation callbacks. Lumina and other bindless backends batch
+  images and composites. Unreal draws through Slate, native canvases or existing surfaces, with custom effects.
+- **Memory:** a first paint gives back glyph and index room it doesn't use.
+- **C ABI change:** version 10 (was 4). `SprigTrack` grows to 128 bytes, `SprigEvent` to 64 and
+  `SprigAnimationEvent` to 40; `SprigImageSource`, `SprigTextureSource` and `SprigClass` are new. Rebuild hosts
+  against the generated header.
+
 ## 0.98.0 — Logical selectors
 
 - `:not()`, `:is()` and `:where()` take compound selector lists, including nested functions, attributes,
