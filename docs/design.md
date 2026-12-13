@@ -1549,7 +1549,7 @@ means no dedicated wrapper is built. Core markup may already provide the underly
 | Drag field (min, max, step, format) | `drag`, `drag_int` with `DragSpec`: Shift ×10, Alt ×0.1, click or Enter to type, Escape cancels | `drag`, `drag_int` |  |
 | Vector fields, colored axes | `vec2`, `vec3`, `vec4` | `vec2`, `vec3`, `vec4` |  |
 | Slider | `slider` | `slider` |  |
-| Spin box (arrows) | — | — | next |
+| Spin box (arrows) | `spin` with validated `SpinSpec`, f64 values, commit/cancel and keyboard stepping; C: `sprig_ui_spin` | `spin` bound to `Var<f64>`, including `ui!` | pointer-hold repetition, wheel stepping; [behavior](spin.md) |
 | Checkbox, toggle, radio group | `checkbox`, `toggle`, `radio` | `checkbox`, `toggle`, `radio` |  |
 | Combo, searchable | `combo` (search box past 9 items), `combo_enum`, `combo_with` | `combo`, `combo_enum`, `combo_with` |  |
 | Color swatch and picker (HSV, alpha, hex) | `color`, `color3`: a chip and its hex code, opening a square of saturation and value, hue and opacity strips, the channels as drag fields and the hex code to type | `color`, `color3` | eyedropper, saved colors |

@@ -547,7 +547,8 @@ the page (`#ui .sp-button { .. }`, `--sp-accent`), or put classes of your own on
 and `components::Kit` puts copies of any component into a page and finds its parts.
 
 For editors and tools, `sprig::im` also has drag fields (`drag`, `drag_int`, and `vec2`/`vec3`/`vec4` with colored
-axes; drag to scrub, click to type), toggles, searchable pickers (`combo`, `combo_enum`), a menu bar with menus,
+axes; drag to scrub, click to type), [numeric spin boxes](docs/spin.md) (`spin`, shared with retained widgets
+and C's `sprig_ui_spin`), toggles, searchable pickers (`combo`, `combo_enum`), a menu bar with menus,
 submenus and check items, context menus, tabs, splitters (`split_h`, `split_v` with `pane`), panels, a toolbar with
 icon buttons, a status bar, tooltips, tree views that follow the arrow keys, logs that build only the lines in view,
 property grids (`props`, `prop`, `prop_group`, and `inspect` for any value that implements `Inspect`), color pickers
