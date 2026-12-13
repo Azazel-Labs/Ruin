@@ -1050,13 +1050,13 @@ fn tile_samples(origin: f32, size: f32, gap: f32, lo: f32, hi: f32, p: f32, foot
     return TileSamples(points, weights / sum);
 }
 
-fn gradient_color(v: Varyings, kind: u32, q: vec2<f32>, width: f32) -> vec4<f32> {
+// Where q lies along the gradient, before a repeating one wraps.
+fn gradient_t(v: Varyings, kind: u32, q: vec2<f32>) -> f32 {
     var t = 0.0;
     if kind == LINEAR {
         let d = v.aux0.zw - v.aux0.xy;
         let len2 = dot(d, d);
         t = select(0.0, dot(q - v.aux0.xy, d) / len2, len2 > 0.0);
-        if width > 0.0 { return repeated_filtered(v.tail.y, v.tail.w, t, width); }
     } else if kind == RADIAL {
         t = length((q - v.aux0.xy) / v.aux0.zw);
     } else {
@@ -1064,8 +1064,43 @@ fn gradient_color(v: Varyings, kind: u32, q: vec2<f32>, width: f32) -> vec4<f32>
         t = (a - v.aux0.z) / TAU;
         t -= floor(t);
     }
-    if (v.aux1.x & REPEATING) != 0u { t = wrap(v.tail.y, v.tail.w, t); }
-    return sample(v.tail.y, v.tail.w, t);
+    return t;
+}
+
+fn wrapped_t(v: Varyings, kind: u32, q: vec2<f32>) -> f32 {
+    let t = gradient_t(v, kind, q);
+    if (v.aux1.x & REPEATING) != 0u { return wrap(v.tail.y, v.tail.w, t); }
+    return t;
+}
+
+fn gradient_color(v: Varyings, kind: u32, q: vec2<f32>, width: f32) -> vec4<f32> {
+    if kind == LINEAR && width > 0.0 { return repeated_filtered(v.tail.y, v.tail.w, gradient_t(v, kind, q), width); }
+    return sample(v.tail.y, v.tail.w, wrapped_t(v, kind, q));
+}
+
+fn pick3(v: vec3<f32>, i: u32) -> f32 {
+    return select(select(v.x, v.y, i == 1u), v.z, i == 2u);
+}
+
+// Where three samples on row x lie along the gradient, one for each of ys.
+fn gradient_row(v: Varyings, kind: u32, x: f32, ys: vec3<f32>) -> vec3<f32> {
+    return vec3(wrapped_t(v, kind, vec2(x, ys.x)), wrapped_t(v, kind, vec2(x, ys.y)), wrapped_t(v, kind, vec2(x, ys.z)));
+}
+
+// sample() at t whose segment, the first stop past the first that t isn't beyond, is already known as `at`.
+fn sample_at(start: u32, count: u32, t: f32, at: u32) -> vec4<f32> {
+    let first = sprig_stop(start);
+    if t <= first.offset {
+        return premul(first.color);
+    }
+    if at >= count {
+        return premul(sprig_stop(start + count - 1u).color);
+    }
+    let a = sprig_stop(start + at - 1u);
+    let b = sprig_stop(start + at);
+    let span = b.offset - a.offset;
+    let f = select(1.0, (t - a.offset) / span, span > 0.0);
+    return mix(premul(a.color), premul(b.color), f);
 }
 
 fn gradient_filtered(v: Varyings, kind: u32, param: f32, x: u32, lc: vec2<f32>) -> vec4<f32> {
@@ -1087,11 +1122,33 @@ fn gradient_filtered(v: Varyings, kind: u32, param: f32, x: u32, lc: vec2<f32>) 
     let size = vec2(bitcast<f32>(v.aux1.w), param);
     let sx = tile_samples(origin.x, size.x, v.tile_gap.x, v.rect.x, v.rect.x + v.rect.z, lc.x, footprint.x, q.x);
     let sy = tile_samples(origin.y, size.y, v.tile_gap.y, v.rect.y, v.rect.y + v.rect.w, lc.y, footprint.y, q.y);
+    if v.tail.w == 0u { return vec4(0.0); }
+    // The nine sample pairs' stops are found in one pass over the stops, not a stop search per pair: WARP, the
+    // Direct3D software rasterizer, loses the device on a loop over stops inside another loop in FXC's output.
+    // Stops are in order, so the segment of t is one past the number of later stops t is beyond.
+    let t0 = gradient_row(v, kind, sx.points.x, sy.points);
+    let t1 = gradient_row(v, kind, sx.points.y, sy.points);
+    let t2 = gradient_row(v, kind, sx.points.z, sy.points);
+    var at0 = vec3(1.0);
+    var at1 = vec3(1.0);
+    var at2 = vec3(1.0);
+    for (var k = 1u; k < v.tail.w; k++) {
+        let o = vec3(sprig_stop(v.tail.y + k).offset);
+        // Not (t <= o), so a NaN t runs past every stop to the last color, as in sample().
+        at0 += vec3(1.0) - vec3<f32>(t0 <= o);
+        at1 += vec3(1.0) - vec3<f32>(t1 <= o);
+        at2 += vec3(1.0) - vec3<f32>(t2 <= o);
+    }
     var color = vec4(0.0);
-    for (var i = 0u; i < 3u; i++) {
-        for (var j = 0u; j < 3u; j++) {
-            let weight = sx.weights[i] * sy.weights[j];
-            if weight > 0.0 { color += gradient_color(v, kind, vec2(sx.points[i], sy.points[j]), 0.0) * weight; }
+    for (var n = 0u; n < 9u; n++) {
+        let i = n / 3u;
+        let j = n - i * 3u;
+        // Row i, column j by scalar selects (an infinite t times a zero mask would be NaN).
+        let weight = pick3(sx.weights, i) * pick3(sy.weights, j);
+        if weight > 0.0 {
+            let t = pick3(select(select(t0, t1, i == 1u), t2, i == 2u), j);
+            let at = pick3(select(select(at0, at1, i == 1u), at2, i == 2u), j);
+            color += sample_at(v.tail.y, v.tail.w, t, u32(at)) * weight;
         }
     }
     return color;
