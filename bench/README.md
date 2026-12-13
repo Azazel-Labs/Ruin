@@ -43,7 +43,17 @@ machine's numbers say more about the machine than the code, so locally run it on
 ```sh
 cargo run -- --smoke                 # a few frames of each scene: allocations and bytes, no timings
 cargo run -- --smoke --scene hover   # functional check of one scene
+cargo run --release -- --clips clips             # an animated WebP of each scene and library (needs ffmpeg)
+cargo run --release -- --software --clips clips  # the same for the completed-frame suite
 ```
+
+`--clips DIR` draws each scene's first frames, untimed, and writes them to `DIR/<suite>/<scene>/<library>.webp`
+through `ffmpeg` (built with libwebp). Sprig's frames come from its CPU renderer; Dear ImGui's and egui's meshes
+go through a small CPU rasterizer in [src/clips.rs](src/clips.rs). The completed-frame suite reads back the
+frames it drew.
+
+Every release is measured and kept: see [history/README.md](history/README.md) and the
+[performance history page](https://azazel-labs.github.io/Sprig/history/).
 
 GPU timestamp durations are not currently measured; completed-frame latency is measured separately below.
 

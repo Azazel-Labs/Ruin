@@ -69,13 +69,18 @@ pub(super) fn run(args: &[String]) {
     let count: usize = value(args, "--frames").unwrap_or("120").parse().expect("frame count");
     assert!(count > 0, "frames must be positive");
     let (warmup, count) = if smoke { (4, 4) } else { (30, count) };
-    let out = Path::new(value(args, "--out").unwrap_or("rendered-results"));
-    std::fs::create_dir_all(out).expect("artifact directory");
     // A CPU-only invocation never creates a wgpu Instance or requests an adapter.
     let device = backends
         .iter()
         .any(|b| *b != Backend::Cpu)
         .then(|| Device::new(software));
+    if let Some(dir) = value(args, "--clips") {
+        let suite = if software { "software" } else { "hardware" };
+        record(&Path::new(dir).join(suite), &scenes, &backends, scale, device.as_ref());
+        return;
+    }
+    let out = Path::new(value(args, "--out").unwrap_or("rendered-results"));
+    std::fs::create_dir_all(out).expect("artifact directory");
     let adapter = device
         .as_ref()
         .map_or("none (native CPU only)".to_owned(), |d| d.description.clone());
@@ -145,6 +150,34 @@ pub(super) fn run(args: &[String]) {
         print!("{report}");
         std::fs::write(out.join("results.md"), report).unwrap();
         std::fs::write(out.join("results.json"), format!("[\n{}\n]\n", rows.join(",\n"))).unwrap();
+    }
+}
+
+/// Records each scene's first frames for each backend as an animated WebP in `dir`, untimed: every frame is
+/// read back and handed to `ffmpeg` (see [`crate::clips`]).
+fn record(dir: &Path, scenes: &[Scene], backends: &[Backend], scale: f32, device: Option<&Device>) {
+    for &scene in scenes {
+        // Enough frames to see what changes, slow enough to follow: the widths that switch every frame at two
+        // a second.
+        let (frames, fps) = match scene {
+            Scene::Idle | Scene::Redraw => (1, 1),
+            Scene::Resize => (4, 2),
+            Scene::Numbers => (6, 3),
+            Scene::Hover | Scene::Scroll => (60, 30),
+        };
+        let size = app::pixels(1280.0, scale);
+        for &backend in backends {
+            let mut runner = Runner::new(backend, scene, scale, device);
+            let path = dir.join(scene.name()).join(format!("{}.webp", backend.name()));
+            let mut clip = crate::clips::Clip::start(&path, (size[0], size[1]), fps);
+            for i in 0..frames {
+                runner.tick(i, false);
+                let image = runner.capture();
+                clip.push(&image.pixels, image.width, image.height);
+            }
+            let frames = clip.finish();
+            eprintln!("{} / {}: {frames} frames recorded", scene.name(), backend.name());
+        }
     }
 }
 

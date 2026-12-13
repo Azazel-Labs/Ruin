@@ -33,8 +33,14 @@ fn frame(ctx: &Context, size: (f32, f32), events: Vec<Event>, content: impl FnMu
         upload::texture(origin, [w, h], 4, image.as_raw());
         textures += image.as_raw().len();
     }
+    if crate::clips::recording() {
+        crate::clips::egui_textures(&out.textures_delta);
+    }
     out.textures_delta.clear();
     let primitives = ctx.tessellate(out.shapes, out.pixels_per_point);
+    if crate::clips::recording() {
+        crate::clips::egui(&primitives);
+    }
     let meshes = || {
         primitives.iter().filter_map(|p| match &p.primitive {
             Primitive::Mesh(m) => Some(m),

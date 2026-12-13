@@ -49,6 +49,9 @@ pub(crate) fn viewport(width: f32, height: f32) -> Viewport {
 /// Uploads what an update changed, if there's a GPU, and returns the bytes written. A frame that changed nothing
 /// still moves the renderer's clock, as a host's does: transitions and effects draw from it.
 pub(crate) fn upload(gpu: &mut Option<Gpu>, doc: &mut Document, damage: Damage) -> u64 {
+    if crate::clips::recording() {
+        crate::clips::sprig(doc);
+    }
     let Some(g) = gpu else { return 0 };
     let Some(renderer) = g.renderer.as_mut() else { return 0 };
     let Some((frame, engine)) = doc.current_with_engine() else {

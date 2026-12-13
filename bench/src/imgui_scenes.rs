@@ -68,6 +68,14 @@ fn context(size: [f32; 2]) -> Context {
         // Its renderer uploads the atlas it built.
         let texture = legacy.tex_data().expect("a built font atlas");
         let pixels = texture.pixels().expect("the font atlas's pixels");
+        if crate::clips::recording() {
+            crate::clips::imgui_font(
+                texture.width(),
+                texture.height(),
+                texture.bytes_per_pixel() as u32,
+                pixels,
+            );
+        }
         upload::texture(
             None,
             [texture.width(), texture.height()],
@@ -89,6 +97,9 @@ fn frame(ctx: &mut Context, size: [f32; 2], content: impl FnOnce(&Ui)) -> u64 {
         .build(|| content(ui));
     let rendered = ctx.render_legacy();
     let data = rendered.draw_data();
+    if crate::clips::recording() {
+        crate::clips::imgui(data);
+    }
     let index_bytes = data.total_idx_count() * size_of::<DrawIdx>();
     upload::stage(
         data.total_vtx_count(),

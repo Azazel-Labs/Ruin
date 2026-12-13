@@ -7,10 +7,12 @@
 //! cargo run --release -- --library sprig --repeat 10 # one library, ten times the frames (for a profiler)
 //! cargo run --release -- --smoke       # a few frames of each, to check they run; no timings
 //! cargo run --release -- --memory      # the heap each library holds in each scene, instead of timings
+//! cargo run --release -- --clips DIR   # an animated WebP of each scene's first frames, untimed (needs ffmpeg)
 //! ```
 //!
 //! Timings belong to CI runners: a developer machine's numbers say more about the machine than the code.
 
+mod clips;
 mod egui_scenes;
 mod im_scenes;
 mod imgui_scenes;
@@ -140,6 +142,9 @@ pub fn measure_with(frames: Frames, mut frame: impl FnMut(usize) -> u64, mut aft
         times.push(start.map_or(0.0, |start| start.elapsed().as_secs_f64() * 1e6));
         allocations += ALLOCATIONS.load(Ordering::Relaxed) - before;
         after();
+        if clips::recording() {
+            clips::commit();
+        }
     }
     let (held, peak) = (LIVE.load(Ordering::Relaxed), PEAK.load(Ordering::Relaxed));
     times.sort_by(f64::total_cmp);
@@ -170,12 +175,13 @@ fn main() {
     let library_only = value("--library");
     let repeat: usize = value("--repeat").and_then(|r| r.parse().ok()).unwrap_or(1).max(1);
     let memory = args.iter().any(|a| a == "--memory");
+    let clip_dir = value("--clips").map(std::path::PathBuf::from);
     assert!(
-        smoke || memory || std::env::var_os("CI").is_some(),
-        "timings run only in cloud CI; use --smoke or --memory locally"
+        smoke || memory || clip_dir.is_some() || std::env::var_os("CI").is_some(),
+        "timings run only in cloud CI; use --smoke, --memory or --clips locally"
     );
     TRACK.store(memory, Ordering::Relaxed);
-    TIMING.store(!smoke && !memory, Ordering::Relaxed);
+    TIMING.store(!smoke && !memory && clip_dir.is_none(), Ordering::Relaxed);
     // Configure the allocator before any ImGui context, including completed-render comparisons.
     imgui_scenes::route_allocations();
     if args.iter().any(|a| a == "--software" || a == "--rendered") {
@@ -201,7 +207,12 @@ fn main() {
         if only.as_deref().map_or(sprig_only, |o| o != scene.key()) {
             continue;
         }
-        let frames = if smoke {
+        let frames = if clip_dir.is_some() {
+            Frames {
+                warmup: 0,
+                timed: scene.clip_plan().0,
+            }
+        } else if smoke {
             Frames { warmup: 1, timed: 3 }
         } else {
             let f = scene.frames();
@@ -216,6 +227,13 @@ fn main() {
             }
             // Each starts without the upload memory the last one left, and counts what it holds from here.
             upload::fresh();
+            if let Some(dir) = &clip_dir {
+                let path = dir
+                    .join("prepare")
+                    .join(scene.key())
+                    .join(format!("{}.webp", library.key()));
+                clips::begin(&path, scene.clip_size(), scene.clip_plan().1);
+            }
             let base = LIVE.load(Ordering::Relaxed);
             PEAK.store(base, Ordering::Relaxed);
             let mut stats = match library {
@@ -225,6 +243,11 @@ fn main() {
                 Library::Egui => egui_scenes::run(scene, frames),
             };
             (stats.held, stats.peak) = (stats.held - base, stats.peak - base);
+            if clip_dir.is_some() {
+                let frames = clips::end();
+                eprintln!("{} / {}: {frames} frames recorded", scene.title(), library.title());
+                continue;
+            }
             eprintln!("{} / {}: done", scene.title(), library.title());
             results.push((scene, library, stats));
         }
@@ -232,8 +255,14 @@ fn main() {
     // The device goes before the thread's other storage, as Sprig's does.
     upload::init(None);
 
+    if clip_dir.is_some() {
+        return;
+    }
     if memory {
         print!("{}", memory_table(&results));
+        if let Some(path) = json {
+            std::fs::write(&path, to_json(&results, true)).expect("the JSON file is written");
+        }
         return;
     }
     if smoke {
@@ -267,7 +296,7 @@ fn main() {
         );
     }
     if let Some(path) = json {
-        std::fs::write(&path, to_json(&results)).expect("the JSON file is written");
+        std::fs::write(&path, to_json(&results, false)).expect("the JSON file is written");
     }
 }
 
@@ -307,10 +336,22 @@ fn memory_table(results: &[(Scene, Library, Stats)]) -> String {
     out
 }
 
-fn to_json(results: &[(Scene, Library, Stats)]) -> String {
+/// Results as JSON: one object per scene and library, with timings, or with `memory`, the bytes held (a start's
+/// are left out, as in [`memory_table`]).
+fn to_json(results: &[(Scene, Library, Stats)], memory: bool) -> String {
     let rows: Vec<String> = results
         .iter()
+        .filter(|(scene, ..)| !memory || *scene != Scene::Startup)
         .map(|(scene, library, s)| {
+            if memory {
+                return format!(
+                    "{{\"scene\":\"{}\",\"library\":\"{}\",\"held\":{},\"peak\":{}}}",
+                    scene.key(),
+                    library.key(),
+                    s.held,
+                    s.peak
+                );
+            }
             format!(
                 "{{\"scene\":\"{}\",\"library\":\"{}\",\"median_us\":{:.3},\"p99_us\":{:.3},\"allocations\":{:.1},\"bytes\":{:.0}}}",
                 scene.key(),
