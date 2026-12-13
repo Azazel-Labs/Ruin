@@ -63,7 +63,7 @@ pub enum EventKind {
     DragEnd { dropped: bool },
     /// A navigation key went down while the element had the user's focus, whatever the key then did: a widget
     /// that moves through its own items (a tree, a menu, a list) acts on it. Inside an element with
-    /// `navkeys="app"`, the arrow keys, Home and End do nothing else. [`Document::modifiers`] has the modifier
+    /// `navkeys="app"`, the arrow, Home/End and PageUp/PageDown keys do nothing else. [`Document::modifiers`] has the modifier
     /// keys held.
     Key { key: crate::Key, shift: bool },
     /// Committed text for a focused custom control inside `navkeys="app"`. Native fields and
@@ -114,7 +114,7 @@ pub struct TransitionEvent {
     pub node: NodeId,
     pub pseudo: sprig_style::selector::PseudoElement,
     /// Retained property name, or a registered effect parameter's custom property name.
-    /// Border colors/radii currently share one track and report `border-color`/`border-radius`.
+    /// Border colors and corner radii report their independently animated physical longhand names.
     pub property: Arc<str>,
     pub kind: TransitionEventKind,
     /// Active seconds excluding delay; includes the initial offset of a negative delay.
@@ -474,6 +474,72 @@ mod tests {
         assert_eq!(events[0].node, c);
         assert_eq!(events[0].kind, key(crate::Key::Up, false));
         assert_ne!(doc.focused(User::FIRST), Some(c));
+    }
+
+    #[test]
+    fn app_page_keys_do_not_also_scroll_the_parent() {
+        let mut doc = Document::from_html(
+            "page-keys.html",
+            concat!(
+                "<div id=scroll style='height:100px;overflow:auto'><div navkeys=app id=app>",
+                "<input id=field value=hello></div><div style='height:600px'>tail</div></div>"
+            ),
+        );
+        doc.update(viewport());
+        doc.set_event_log(true);
+        let (field, scroll, app) = (id(&doc, "field"), id(&doc, "scroll"), id(&doc, "app"));
+        doc.focus(User::FIRST, Some(field), crate::FocusFrom::Keyboard);
+        for key in [crate::Key::PageDown, crate::Key::PageUp] {
+            doc.input(
+                User::FIRST,
+                Input::Nav {
+                    key,
+                    down: true,
+                    shift: false,
+                },
+            );
+            doc.input(
+                User::FIRST,
+                Input::Nav {
+                    key,
+                    down: false,
+                    shift: false,
+                },
+            );
+            assert_eq!(doc.scroll_offset(scroll), (0.0, 0.0));
+            assert_eq!(doc.focused(User::FIRST), Some(field));
+            assert!(
+                doc.events()
+                    .iter()
+                    .any(|e| e.node == field && e.kind == EventKind::Key { key, shift: false })
+            );
+        }
+        doc.input(
+            User::FIRST,
+            Input::Nav {
+                key: crate::Key::End,
+                down: true,
+                shift: false,
+            },
+        );
+        assert_eq!(
+            doc.selection(User::FIRST).unwrap().caret,
+            5,
+            "native field keys still take priority"
+        );
+        doc.set_attr(app, "navkeys", Some("auto"));
+        doc.input(
+            User::FIRST,
+            Input::Nav {
+                key: crate::Key::PageDown,
+                down: true,
+                shift: false,
+            },
+        );
+        assert!(
+            doc.scroll_offset(scroll).1 > 0.0,
+            "ordinary page navigation still scrolls"
+        );
     }
 
     #[test]

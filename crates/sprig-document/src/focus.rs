@@ -705,8 +705,10 @@ impl Document {
             return out;
         }
         // Inside `navkeys="app"`, these are the app's, as `EventKind::Key`s.
-        if matches!(key, Key::Up | Key::Down | Key::Left | Key::Right | Key::Home | Key::End)
-            && focused.is_some_and(|n| self.app_keys(n))
+        if matches!(
+            key,
+            Key::Up | Key::Down | Key::Left | Key::Right | Key::Home | Key::End | Key::PageUp | Key::PageDown
+        ) && focused.is_some_and(|n| self.app_keys(n))
         {
             return KeyOutcome::Pressed;
         }
@@ -752,7 +754,7 @@ impl Document {
         }
     }
 
-    /// Whether `node` is in an element with `navkeys="app"`, which keeps the arrow keys, Home and End for the app.
+    /// Whether `node` is in `navkeys="app"`, which keeps arrows, Home/End and PageUp/PageDown for the app.
     pub(crate) fn app_keys(&self, node: NodeId) -> bool {
         let Some(name) = self.atoms.get("navkeys") else {
             return false;

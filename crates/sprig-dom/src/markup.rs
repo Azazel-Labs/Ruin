@@ -364,7 +364,7 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ),
     (
         "navkeys",
-        "`app` keeps the arrow keys, Home and End inside the element for the app: they don't move the focus or scroll, and come as key events (a tree or a menu moves the focus itself)",
+        "`app` keeps arrows, Home/End and PageUp/PageDown inside the element for the app: they don't move focus or scroll, and come as key events; native fields and controls handle their own keys first",
     ),
     ("title", "Tooltip text"),
     (
