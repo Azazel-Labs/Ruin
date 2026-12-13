@@ -179,7 +179,7 @@ async function record(version, platform) {
 
 function fmt(value, measure) {
   if (value == null || Number.isNaN(value)) return "–";
-  if (measure.startsWith("ratio")) return value.toFixed(2) + "×";
+  if (measure.startsWith("ratio")) return (value < 0.1 ? value.toPrecision(2) : value.toFixed(2)) + "×";
   if (measure === "held" || measure === "bytes") {
     const units = ["B", "KB", "MB", "GB"];
     let v = value, u = 0;
@@ -191,7 +191,8 @@ function fmt(value, measure) {
 }
 
 function tickLabel(t, measure) {
-  if (measure.startsWith("ratio") || measure === "held" || measure === "bytes") return fmt(t, measure);
+  if (measure.startsWith("ratio")) return String(t) + "×";
+  if (measure === "held" || measure === "bytes") return fmt(t, measure);
   return t >= 10000 ? +(t / 1000).toPrecision(3) + "k" : String(+t.toPrecision(6));
 }
 
@@ -221,8 +222,11 @@ function legend(series) {
 
 function niceTicks(lo, hi, count, log) {
   if (log && hi / lo > 4) {
-    const candidates = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500];
-    return candidates.filter(t => t >= lo * 0.999 && t <= hi * 1.001);
+    const ticks = [];
+    for (let k = Math.floor(Math.log10(lo)); k <= Math.ceil(Math.log10(hi)); k++) {
+      for (const m of hi / lo > 300 ? [1] : [1, 2, 5]) ticks.push(+(m * 10 ** k).toPrecision(3));
+    }
+    return ticks.filter(t => t >= lo * 0.999 && t <= hi * 1.001);
   }
   const span = hi - lo || 1, step0 = span / count, mag = 10 ** Math.floor(Math.log10(step0));
   const step = [1, 2, 5, 10].map(m => m * mag).find(s => s >= step0);
@@ -270,7 +274,7 @@ function chart(versions, records, series, points, measure, log) {
   const all = points.flat().filter(v => v != null && v > (log ? 0 : -Infinity));
   let lo = log ? Math.min(1, ...all) : 0, hi = Math.max(log ? 1 : 0, ...all);
   if (!all.length) { lo = log ? 0.5 : 0; hi = log ? 2 : 1; }
-  if (log) { lo = Math.max(lo / 1.15, 1e-3); hi *= 1.15; } else hi = hi * 1.08 || 1;
+  if (log) { lo /= 1.15; hi *= 1.15; } else hi = hi * 1.08 || 1;
   const ticks = niceTicks(lo, hi, 4, log);
   if (!log) hi = Math.max(hi, ticks[ticks.length - 1]);
   const y = v => log ? m.t + (H - m.t - m.b) * (1 - (Math.log(v) - Math.log(lo)) / (Math.log(hi) - Math.log(lo)))
