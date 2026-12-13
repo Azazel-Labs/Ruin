@@ -7,8 +7,11 @@ pub(super) struct Device {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     pub description: String,
-    /// Whether the adapter is a CPU rasterizer (lavapipe, WARP): its "GPU" time is CPU threads drawing.
-    pub cpu_adapter: bool,
+    /// The adapter's fields for environment.txt, one per line: what the history keys a hardware setup by.
+    pub environment: String,
+    /// What the adapter's "GPU" time is, by its device type: `cpu-rasterizer` (lavapipe, WARP: CPU threads
+    /// drawing), `discrete-gpu`, `integrated-gpu`, `virtual-gpu` or `gpu`. Charts keep each kind apart.
+    pub gpu_kind: &'static str,
     /// With `--stages`, where the adapter can: timestamps around each frame's command buffer.
     timer: Option<Arc<Timer>>,
 }
@@ -42,6 +45,17 @@ impl Device {
             "{} / {:?} / {:?} / {} / {}",
             info.name, info.backend, info.device_type, info.driver, info.driver_info
         );
+        let environment = format!(
+            "device: {}\ndevice type: {:?}\nbackend: {:?}\ndriver: {}\ndriver info: {}\nvendor id: {:#06x}\ndevice id: {:#06x}\n",
+            info.name, info.device_type, info.backend, info.driver, info.driver_info, info.vendor, info.device
+        );
+        let gpu_kind = match info.device_type {
+            wgpu::DeviceType::Cpu => "cpu-rasterizer",
+            wgpu::DeviceType::DiscreteGpu => "discrete-gpu",
+            wgpu::DeviceType::IntegratedGpu => "integrated-gpu",
+            wgpu::DeviceType::VirtualGpu => "virtual-gpu",
+            wgpu::DeviceType::Other => "gpu",
+        };
         let timed = wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS;
         let timestamps = timestamps && adapter.features().contains(timed);
         let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
@@ -83,7 +97,8 @@ impl Device {
             device,
             queue,
             description,
-            cpu_adapter: info.device_type == wgpu::DeviceType::Cpu,
+            environment,
+            gpu_kind,
             timer,
         }
     }

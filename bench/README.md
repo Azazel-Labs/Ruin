@@ -73,9 +73,11 @@ run, since reading the clock costs a little; the medians to compare stay the one
   `tessellate`, `upload`, and in completed frames `encode` (Dear ImGui's `upload + encode`) and `submit + wait`.
 - **GPU time**, in completed frames (`--software --stages` or `--rendered --stages`), from wgpu timestamp
   queries written before and after each frame's commands, read back after the frame, outside its time. Each row
-  gives `gpu_us` and `gpu_kind`: `gpu`, or `cpu-rasterizer` when the adapter is a CPU standing in for a GPU
-  (lavapipe or WARP), whose "GPU" time is CPU rasterization on other cores. Adapters without timestamp queries
-  give none.
+  gives `gpu_us` and `gpu_kind`, by the adapter's device type: `cpu-rasterizer` when the adapter is a CPU
+  standing in for a GPU (lavapipe or WARP), whose "GPU" time is CPU rasterization on other cores, or
+  `discrete-gpu`, `integrated-gpu`, `virtual-gpu` or `gpu`. Adapters without timestamp queries give none. Every
+  completed-frame run's `environment.txt` names the adapter's `device`, `device type`, `backend`, `driver`,
+  `driver info` and PCI ids, which the history keys hardware setups by.
 
 A harness laid over a release from before `Document::update_timings` (see [history/overlay.sh](history/overlay.sh))
 still builds: [build.rs](build.rs) checks the Sprig sources for the API, and without it Sprig's update is one

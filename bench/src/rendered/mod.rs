@@ -83,8 +83,10 @@ pub(super) fn run(args: &[String]) {
         .as_ref()
         .map_or("none (native CPU only)".to_owned(), |d| d.description.clone());
     eprintln!("Completed offscreen frames; adapter: {adapter}; scale: {scale}; smoke: {smoke}");
+    // The adapter's fields too, for every library drawing through it (all but sprig-cpu, which draws on the CPU).
+    let fields = device.as_ref().map_or("", |d| d.environment.as_str());
     std::fs::write(out.join("environment.txt"), format!(
-        "adapter: {adapter}\nsoftware requested: {software}\nscale: {scale}\nsmoke (no clocks): {smoke}\nviewport: 1280x720 logical; resize alternates 960/1280\ncompletion: submission and wait included; capture/presentation excluded\n"
+        "adapter: {adapter}\n{fields}software requested: {software}\nscale: {scale}\nsmoke (no clocks): {smoke}\nviewport: 1280x720 logical; resize alternates 960/1280\ncompletion: submission and wait included; capture/presentation excluded\n"
     )).unwrap();
     let mut report = String::from(
         "| Scene | Backend | Update median us | Render median us | Complete median us | Complete p99 us | Allocations/frame | Completed frames |\n|---|---|--:|--:|--:|--:|--:|--:|\n",
@@ -176,11 +178,7 @@ pub(super) fn run(args: &[String]) {
                 .unwrap();
                 if !gpu_times.is_empty() {
                     gpu_times.sort_by(f64::total_cmp);
-                    let kind = if device.as_ref().is_some_and(|d| d.cpu_adapter) {
-                        "cpu-rasterizer"
-                    } else {
-                        "gpu"
-                    };
+                    let kind = device.as_ref().map_or("gpu", |d| d.gpu_kind);
                     write!(
                         extra,
                         ",\"gpu_us\":{:.3},\"gpu_kind\":\"{kind}\"",

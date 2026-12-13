@@ -113,7 +113,10 @@ int main(int argc, char** argv) try {
     require(cpu == software, "GL renderer does not match software/hardware request: " + adapter);
     std::filesystem::create_directories(output);
     std::ofstream environment(output / "environment.txt");
+    // The device's fields, as the wgpu suites write them: GL can't tell a discrete GPU from an integrated one.
     environment << "RmlUi 6.3 ba95ffe8bfb6370efb2cdcca927eaad4710c5413\nrenderer: " << adapter
+        << "\ndevice: " << adapter << "\ndevice type: " << (cpu ? "Cpu" : "Other")
+        << "\nbackend: Gl\ndriver: " << glGetString(GL_VENDOR) << "\ndriver info: " << glGetString(GL_VERSION)
         << "\nGL: " << glGetString(GL_VERSION) << "\nscale: " << scale
         << "\nGL3 backend; 2x MSAA; FreeType 2.13.3; hidden backbuffer, no swap/presentation\n"
         << "completion: glFinish included; capture excluded; allocations not instrumented\n";
