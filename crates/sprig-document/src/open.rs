@@ -128,6 +128,7 @@ impl Document {
             animating: Default::default(),
             selections: Default::default(),
             clipboard: None,
+            timing: Default::default(),
         };
         if read_fields {
             doc.find_fields(doc.tree.root(), true);

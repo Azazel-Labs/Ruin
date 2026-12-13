@@ -7,7 +7,7 @@ impl Document {
     pub fn frame(&mut self, viewport: Viewport) -> Frame {
         self.sync_selects();
         self.sync_areas();
-        self.run(viewport, false).0
+        self.run(viewport, false, &mut Stopwatch::start(false)).0
     }
 
     /// Brings the live frame up to date with every change since the last update, for `viewport`, and returns
@@ -17,6 +17,10 @@ impl Document {
     /// It also starts the next frame's [`Document::events`], and lists where animations got to in
     /// [`Document::animation_events`].
     pub fn update(&mut self, viewport: Viewport) -> Damage {
+        let total = Total::start(self.timing.on);
+        if self.timing.on {
+            self.timing.last = UpdateTimings::default();
+        }
         self.sync_focus_domain();
         self.next_frame_events();
         self.next_frame_drops();
@@ -35,6 +39,9 @@ impl Document {
             damage = field::join(damage, self.update_pass(viewport));
         }
         self.sync_transition_events();
+        if self.timing.on {
+            self.timing.last.total = total.elapsed();
+        }
         damage
     }
 
@@ -55,7 +62,11 @@ impl Document {
         std::mem::swap(&mut self.repainted, &mut work.repainted);
         work.repainted.sort_unstable();
         work.repainted.dedup();
-        let damage = self.update_with(viewport, &mut work);
+        let mut watch = Stopwatch::start(self.timing.on);
+        let damage = self.update_with(viewport, &mut work, &mut watch);
+        // What an update does after its last lap is paint's.
+        watch.lap(Stage::Paint);
+        watch.add_to(&mut self.timing.last);
         work.clear();
         self.work = work;
         #[cfg(feature = "inspect")]
@@ -63,8 +74,9 @@ impl Document {
         damage
     }
 
-    /// [`Document::update`]'s work, with the changes it takes in and its lists.
-    pub(crate) fn update_with(&mut self, viewport: Viewport, work: &mut UpdateWork) -> Damage {
+    /// [`Document::update`]'s work, with the changes it takes in and its lists. Its laps charge each stage's time
+    /// to `watch`; what comes after the last is the caller's to charge (paint's).
+    pub(crate) fn update_with(&mut self, viewport: Viewport, work: &mut UpdateWork, watch: &mut Stopwatch) -> Damage {
         let UpdateWork {
             roots,
             texts_changed,
@@ -94,7 +106,7 @@ impl Document {
             {
                 self.motion_captures.restyled = true;
             }
-            self.current = Some(self.run(viewport, true));
+            self.current = Some(self.run(viewport, true, watch));
             return Damage::Full;
         };
         let resized = frame.viewport != viewport;
@@ -103,7 +115,7 @@ impl Document {
             {
                 self.motion_captures.restyled = true;
             }
-            self.current = Some(self.run(viewport, true));
+            self.current = Some(self.run(viewport, true, watch));
             return Damage::Full;
         }
         if media_changed {
@@ -200,6 +212,7 @@ impl Document {
         } else {
             self.generated_context.clear();
         }
+        watch.lap(Stage::Style);
         let spliced = !self.splices.is_empty();
         if !self.splices.removed.is_empty() {
             self.animating.retain(
@@ -266,6 +279,7 @@ impl Document {
                 translated,
             );
         frame.styles.transition_from = from;
+        watch.lap(Stage::Animate);
         // A restyled box may clip what it didn't: what scrolled containers' content reaches is measured again.
         if !changes.is_empty() {
             self.extents.clear();
@@ -391,6 +405,7 @@ impl Document {
                     // Rows added to a scroll container or taken out of it are spliced into the list, with
                     // where they went, and what moved patched after.
                     if !patchable {
+                        watch.lap(Stage::Layout);
                         reshaped = sprig_paint::splice(
                             &mut frame.display_list,
                             paint_index,
@@ -406,6 +421,7 @@ impl Document {
                             &self.media,
                         );
                         patchable = reshaped;
+                        watch.lap(Stage::Paint);
                     }
                     self.layouter.recycle(old);
                 }
@@ -427,6 +443,7 @@ impl Document {
                 }
                 None => {}
             }
+            watch.lap(Stage::Layout);
             // Transform animations of percentages of boxes that changed size are worked out again.
             self.animating.resize(
                 &mut self.media,
@@ -444,10 +461,12 @@ impl Document {
                 },
                 nodes,
             );
+            watch.lap(Stage::Animate);
         } else if !restyled && !self.selections.stale {
             if scrolled.is_empty() {
                 return Damage::None;
             }
+            watch.lap(Stage::Layout);
             // Scrolling alone rewrites each scroll container's transform.
             if let Some(ranges) = sprig_paint::scroll(
                 &mut frame.display_list,
@@ -650,7 +669,7 @@ impl Document {
 
     /// Computes styles, lays out and paints, from scratch.
     /// Runs the whole pipeline. `live` keeps its layout tree for updates; otherwise it's built aside.
-    pub(crate) fn run(&mut self, viewport: Viewport, live: bool) -> (Frame, PaintIndex) {
+    pub(crate) fn run(&mut self, viewport: Viewport, live: bool, watch: &mut Stopwatch) -> (Frame, PaintIndex) {
         if live {
             self.restructured = false;
             self.splices.clear();
@@ -699,6 +718,7 @@ impl Document {
         if live {
             self.generated_context = quotes;
         }
+        watch.lap(Stage::Style);
         if live {
             self.animating.retain(
                 &self.media,
@@ -720,7 +740,9 @@ impl Document {
         }
         let mut aside = Layouter::default();
         let layouter = if live { &mut self.layouter } else { &mut aside };
+        watch.lap(Stage::Animate);
         let layout = layouter.layout(&self.tree, &self.atoms, &styles, &mut self.engine, viewport, None);
+        watch.lap(Stage::Layout);
         // Every element's animations, those already running going on as they were (a transform's percentages of
         // the boxes just laid out).
         if live {
@@ -801,6 +823,7 @@ impl Document {
                 );
             }
         }
+        watch.lap(Stage::Animate);
         if live {
             clamp_scrolls(
                 &styles,
@@ -837,6 +860,7 @@ impl Document {
                 .collect();
             std::mem::replace(&mut self.media.scroll_range, fresh)
         });
+        watch.lap(Stage::Layout);
         let (display_list, paint_index) = sprig_paint::build_indexed(
             &self.tree,
             &self.atoms,

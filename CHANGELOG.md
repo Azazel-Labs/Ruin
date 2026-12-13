@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Update timings by stage.** `Document::set_update_timing(true)` has each `Document::update` time its stages,
+  and `Document::update_timings()` returns the last update's `UpdateTimings`: style, animate, layout, paint and
+  the total, with `other()` for the rest. Every stage runs on the thread that calls `update` (sprig-host's page
+  thread), so hosts can see what a frame costs before the render thread takes it. Off by default; on, it reads
+  the clock a few times per update and allocates nothing.
+
 ## 0.99.1 — Sprig's CPU renderer in place of a software GPU
 
 - **Windows without a GPU draws with Sprig's own CPU renderer.** Where the only GPU adapter is the CPU standing in

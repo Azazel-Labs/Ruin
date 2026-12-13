@@ -10,6 +10,12 @@
 //! layout when no geometry changed, patches the display list in place, and returns the [`Damage`] a renderer
 //! needs to know about.
 //!
+//! To see where an update's time goes, turn on [`Document::set_update_timing`]: [`Document::update_timings`]
+//! then splits the last update into style, animate, layout and paint ([`UpdateTimings`]). They all run on the
+//! thread that updates the document, sprig-host's page thread; recording the frame's delta for a render thread,
+//! and the renderer's upload and draw, come after. A pipelined frame costs about the slowest thread's time, so
+//! the split says what moving work off the page thread could save.
+//!
 //! `lottie` elements play Lottie animations by the document's clock: [`Document::set_animation`] (or
 //! [`Document::open`]) loads them, [`Document::set_time`] moves the clock, and [`Document::update`] repaints
 //! what moved, as for any other change.
@@ -65,6 +71,7 @@ pub use sprig_style::media::{
 };
 pub use sprig_style::{ComputedStyle, Origin, Styles, spec_json};
 pub use sprig_text::{FaceInfo, GlyphSource, Glyphs, TextEngine};
+pub use timing::UpdateTimings;
 pub use typeahead::TypeAhead;
 pub use virtual_list::{Row, VirtualList, VirtualListError};
 
@@ -108,6 +115,7 @@ mod scaled;
 mod select;
 mod stylesheet;
 mod svg;
+mod timing;
 mod transition;
 mod tree;
 mod typeahead;
@@ -115,6 +123,7 @@ mod update;
 mod virtual_list;
 
 use svg::*;
+use timing::{Stage, Stopwatch, Total};
 use transition::*;
 use tree::*;
 
@@ -231,6 +240,8 @@ pub struct Document {
     selections: select::Selections,
     /// The system's clipboard, when the host plugged it in.
     clipboard: Option<Box<dyn Clipboard>>,
+    /// Whether updates time their stages, and the last one's times.
+    timing: timing::Timing,
 }
 
 /// The lists an update fills, emptied after it so the next one reuses their memory: the changes it takes in
