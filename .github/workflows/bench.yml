@@ -55,6 +55,14 @@ on:
         description: Store the same-machine batches of an earlier run (its id) whose store failed, measuring nothing
         default: ''
         required: false
+      cpu:
+        description: Measure only on a runner whose CPU name has this (such as 9V74); any other stops at once, nothing measured
+        default: ''
+        required: false
+      runner:
+        description: Run on this runner instead of GitHub's, as platform=labels (such as linux-x64=self-hosted,linux,gpu)
+        default: ''
+        required: false
 
 permissions:
   contents: read
@@ -94,6 +102,7 @@ jobs:
           INPUT_ANCHOR: ${{ inputs.anchor }}
           INPUT_BATCH: ${{ inputs.batch }}
           INPUT_FROM_RUN: ${{ inputs.from_run }}
+          INPUT_RUNNER: ${{ inputs.runner }}
           RELEASED: ${{ github.event.workflow_run.head_sha }}
         run: |
           case "$EVENT" in
@@ -123,6 +132,14 @@ jobs:
           platforms = [{"os": "ubuntu-latest", "platform": "linux-x64"}]
           if os.environ["WINDOWS"] != "false":
               platforms.append({"os": "windows-latest", "platform": "windows-x64"})
+          if runner := os.environ.get("INPUT_RUNNER", "").strip():
+              # A runner of the user's own (self-hosted, say, with a GPU): its records are a hardware setup of their
+              # own, keyed by its CPU and graphics device like any other.
+              name, _, labels = runner.rpartition("=")
+              labels = [l.strip() for l in labels.split(",") if l.strip()]
+              if not labels or not re.fullmatch(r"[a-z0-9_-]+", name or "linux-x64"):
+                  sys.exit(f"::error::Not platform=labels: {runner}")
+              platforms = [{"os": labels if len(labels) > 1 else labels[0], "platform": name or "linux-x64"}]
           out = open(os.environ["GITHUB_OUTPUT"], "a")
           if run := os.environ.get("INPUT_FROM_RUN"):
               if not run.isdigit():
@@ -173,6 +190,25 @@ jobs:
       run:
         shell: bash
     steps:
+      # GitHub picks each runner's CPU: with the cpu input, a run on another CPU stops here, before it costs more
+      # than a minute. Dispatch again to try for another runner; nothing retries on its own.
+      - name: Check the runner's CPU
+        if: inputs.cpu != ''
+        env:
+          WANT: ${{ inputs.cpu }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            cpu="$(powershell -NoProfile -Command '(Get-CimInstance Win32_Processor | Select-Object -First 1).Name')"
+          elif [ "$RUNNER_OS" = macOS ]; then
+            cpu="$(sysctl -n machdep.cpu.brand_string)"
+          else
+            cpu="$(sed -n 's/^model name[[:space:]]*: //p' /proc/cpuinfo | head -1)"
+          fi
+          echo "This runner's CPU: $cpu"
+          if ! grep -qiF -- "$WANT" <<< "$cpu"; then
+            echo "::error::This runner's CPU is $cpu, not $WANT: nothing measured. Dispatch again for another runner."
+            exit 1
+          fi
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -191,8 +227,9 @@ jobs:
           workspaces: sprig/bench
       # No GPU on the runners: lavapipe (Linux) and WARP (Windows) stand in, so every library's frames include
       # their upload and the completed-frame suite has a CPU adapter for egui's and Dear ImGui's renderers.
+      # A self-hosted runner brings its own: lavapipe for the software suite, and the libraries RmlUi builds against.
       - name: Install lavapipe
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libgl1-mesa-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev xvfb xauth
       - name: Check the bench code
         if: runner.os == 'Linux' && github.event_name == 'push'
@@ -247,6 +284,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Compare native CPU Sprig with egui and ImGui on a verified software adapter
         working-directory: sprig/bench
+        # A self-hosted machine may have no software adapter; its hardware adapter's frames are measured next.
+        continue-on-error: ${{ runner.environment == 'self-hosted' }}
         run: |
           target/release/sprig-bench --software --out "$OUT/rendered/1x"
           target/release/sprig-bench --software --scale 2 --out "$OUT/rendered/2x"
@@ -272,14 +311,35 @@ jobs:
               cat "$OUT/rendered/stages-1x/results.md"
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+      # A machine of the user's own may have a GPU: every library's frames on it, as a suite of their own, so a GPU's
+      # numbers are never charted with a software rasterizer's. The bench refuses a CPU adapter for --rendered, so a
+      # machine without a GPU has none. GitHub's runners have no GPU.
+      - name: Measure completed frames on the hardware adapter
+        if: runner.environment == 'self-hosted'
+        working-directory: sprig/bench
+        run: |
+          for scale in 1 2; do
+            if ! target/release/sprig-bench --rendered --scale "$scale" --out "$OUT/gpu/${scale}x"; then
+              echo "No hardware adapter here: no GPU frames"; rm -rf "$OUT/gpu"; exit 0
+            fi
+          done
+          target/release/sprig-bench --rendered --stages --out "$OUT/gpu/stages-1x" || rm -rf "$OUT/gpu/stages-1x"
+          {
+            echo "## Completed UI frames on the hardware adapter"
+            echo
+            cat "$OUT/gpu/1x/environment.txt"
+            cat "$OUT/gpu/1x/results.md"
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Build pinned RmlUi comparison
         if: runner.os == 'Linux'
+        continue-on-error: ${{ runner.environment == 'self-hosted' }}
         working-directory: sprig
         run: |
           cmake -S bench/rmlui -B bench/target/rmlui -DCMAKE_BUILD_TYPE=Release
           cmake --build bench/target/rmlui --target sprig-rmlui --parallel 2
       - name: Validate and measure RmlUi on llvmpipe
         if: runner.os == 'Linux'
+        continue-on-error: ${{ runner.environment == 'self-hosted' }}
         working-directory: sprig
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
@@ -298,14 +358,15 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           python="python3"; [ "$RUNNER_OS" = Windows ] && python="python"
-          prepare=(); rmlui=()
+          prepare=(); rmlui=(); gpu=()
           [ -d "$OUT/prepare" ] && prepare=(--prepare "$OUT/prepare")
           [ -d "$OUT/rendered/rmlui-1x" ] && rmlui=(--rmlui "1x=$OUT/rendered/rmlui-1x" --rmlui "2x=$OUT/rendered/rmlui-2x")
+          [ -d "$OUT/gpu/1x" ] && gpu=(--rendered "1x=$OUT/gpu/1x" --rendered "2x=$OUT/gpu/2x")
           read -ra source < sprig/.bench-source
           lock=(); [ -n "${LOCK_ADJUSTED:-}" ] && lock=("$LOCK_ADJUSTED")
           "$python" harness/bench/history/record.py --out "$OUT/record/${REF//\//-}-$PLATFORM.json" --platform "$PLATFORM" \
             "${source[@]}" --lock sprig/bench/Cargo.lock "${lock[@]}" --run-url "$RUN_URL" \
-            "${prepare[@]}" --software "1x=$OUT/rendered/1x" --software "2x=$OUT/rendered/2x" "${rmlui[@]}" \
+            "${prepare[@]}" --software "1x=$OUT/rendered/1x" --software "2x=$OUT/rendered/2x" "${rmlui[@]}" "${gpu[@]}" \
             >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always()
@@ -327,6 +388,25 @@ jobs:
       run:
         shell: bash
     steps:
+      # GitHub picks each runner's CPU: with the cpu input, a run on another CPU stops here, before it costs more
+      # than a minute. Dispatch again to try for another runner; nothing retries on its own.
+      - name: Check the runner's CPU
+        if: inputs.cpu != ''
+        env:
+          WANT: ${{ inputs.cpu }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            cpu="$(powershell -NoProfile -Command '(Get-CimInstance Win32_Processor | Select-Object -First 1).Name')"
+          elif [ "$RUNNER_OS" = macOS ]; then
+            cpu="$(sysctl -n machdep.cpu.brand_string)"
+          else
+            cpu="$(sed -n 's/^model name[[:space:]]*: //p' /proc/cpuinfo | head -1)"
+          fi
+          echo "This runner's CPU: $cpu"
+          if ! grep -qiF -- "$WANT" <<< "$cpu"; then
+            echo "::error::This runner's CPU is $cpu, not $WANT: nothing measured. Dispatch again for another runner."
+            exit 1
+          fi
       # Every commit and tag, as each ref is checked out from it beside the harness.
       - uses: actions/checkout@v7
         with:
@@ -336,7 +416,7 @@ jobs:
       - run: rustup toolchain install
         working-directory: harness
       - name: Install lavapipe
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
       - name: Build each ref and run them in interleaved rounds
         env:

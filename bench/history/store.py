@@ -11,8 +11,12 @@ Batches are kept apart from releases, in `batches/<id>/<platform>.json`: each is
 releases, and the release they're measured against, the anchor) measured in one job on one machine. Their times
 are compared with the anchor's from the same batch, not with release records.
 
-The branch keeps one JSON file per version and platform, `runs/<version>/<platform>.json`, for every version
-measured; measuring a version again replaces its files. `index.json` lists every version, oldest first.
+The branch keeps one JSON file per version, platform and hardware setup, `runs/<version>/<platform>@<hardware>.json`,
+where the setup is the runner's CPU model and the graphics device it drew through, normalized (record.py's `hardware`, such as
+`amd-epyc-9v74+llvmpipe`). Measuring a version again on a setup it has replaces that file; on another setup it adds
+one, so a release can have a point in several setups' histories. Files of the older layout, `<platform>.json`, are
+moved to the new one whenever this runs. `index.json` lists every version, oldest first, the records of each, and
+every setup with how many versions it has.
 
 It keeps one video, `video/scenes.mp4`, of what every scene draws in the newest release stored, and
 `video/scenes.json`, where each scene starts in it. The video explains the numbers; it isn't for comparing releases,
@@ -26,8 +30,12 @@ import argparse
 import json
 import re
 import shutil
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import record as recorder  # noqa: E402
 
 SCHEMA = 1
 
@@ -36,8 +44,10 @@ README = """# Sprig performance history
 Data for the [performance history page](https://azazel-labs.github.io/Sprig/history/), written by the Bench
 workflow (`.github/workflows/bench.yml`) when a release is tagged. Nothing here is edited by hand.
 
-- `index.json`: every version measured, oldest first, and which version the video shows.
-- `runs/<version>/<platform>.json`: one runner's numbers for that version (see `bench/history/README.md` on `main`).
+- `index.json`: every version measured, oldest first, with its records; every hardware setup measured, with how
+  many versions each has; and which version the video shows.
+- `runs/<version>/<platform>@<hardware>.json`: one runner's numbers for that version, on one hardware setup: its
+  CPU model and graphics device, such as `amd-epyc-9v74+llvmpipe` (see `bench/history/README.md` on `main`).
 - `batches/<id>/<platform>.json`: commits measured back to back on one machine with the release they're compared
   with, for the commit points between releases.
 - `video/scenes.mp4`: what every scene draws, in the newest release stored; `video/scenes.json` says where each
@@ -59,51 +69,112 @@ def store_video(data: Path, video: Path, version: str) -> bool:
     stored = [d.name for d in (data / "runs").iterdir() if d.is_dir()]
     if any(version_key(v) > version_key(version) for v in stored):
         return False
-    segments = json.loads((video / "scenes.json").read_text())
+    segments = json.loads((video / "scenes.json").read_text(encoding="utf-8"))
     out = data / "video"
     out.mkdir(exist_ok=True)
     shutil.copyfile(video / "scenes.mp4", out / "scenes.mp4")
     segments = {"schema": SCHEMA, "version": version, **segments}
-    (out / "scenes.json").write_text(json.dumps(segments, indent=1) + "\n")
+    (out / "scenes.json").write_text(json.dumps(segments, indent=1) + "\n", encoding="utf-8")
     return True
+
+
+def hardware(record: dict) -> dict:
+    """A record's hardware setup: its own, or worked out from its machine and devices if it predates them."""
+    own = record.get("hardware")
+    return own if own and {"key", "cpu_key", "gpu"} <= own.keys() else recorder.hardware_of(record)
+
+
+def file_name(record: dict) -> str:
+    return f"{record['platform']}@{hardware(record)['key']}.json"
+
+
+def migrate(data: Path) -> None:
+    """Moves records of the older layout, `runs/<version>/<platform>.json`, to their setup's file. Such a file is
+    the newer if both exist (an older store.py wrote it), so it replaces the other."""
+    for path in sorted((data / "runs").glob("*/*.json")):
+        if "@" in path.name:
+            continue
+        record = json.loads(path.read_text(encoding="utf-8"))
+        record.setdefault("hardware", hardware(record))
+        target = path.with_name(file_name(record))
+        target.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
+        path.unlink()
+        print(f"moved {path.relative_to(data).as_posix()} to {target.name}")
 
 
 def index(data: Path) -> dict:
     versions = []
+    setups: dict = {}
     for directory in (data / "runs").iterdir():
         if not directory.is_dir():
             continue
-        platforms = {}
+        records = []
         for path in sorted(directory.glob("*.json")):
-            record = json.loads(path.read_text())
-            platforms[record["platform"]] = {
-                "file": f"runs/{directory.name}/{path.name}",
-                "harness": record["harness"]["tree"],
-                "cpu": record["machine"].get("cpu"),
-            }
-        if not platforms:
+            record = json.loads(path.read_text(encoding="utf-8"))
+            setup = hardware(record)
+            records.append(
+                {
+                    "platform": record["platform"],
+                    "hardware": setup["key"],
+                    "file": f"runs/{directory.name}/{path.name}",
+                    "harness": record["harness"]["tree"],
+                    "cpu": record["machine"].get("cpu"),
+                    "gpu": (setup["gpu"] or {}).get("label"),
+                    "gpu_type": (setup["gpu"] or {}).get("device_type"),
+                    "runner_environment": record["machine"].get("runner_environment"),
+                    "measured": record.get("measured"),
+                    "date": record["date"],
+                    "tag": record.get("tag"),
+                    "commit": record["commit"],
+                }
+            )
+            entry = setups.setdefault((record["platform"], setup["key"]), {
+                "platform": record["platform"], "hardware": setup["key"], "cpu_key": setup["cpu_key"],
+                "cpu": setup["cpu"], "gpu": (setup["gpu"] or {}).get("label"),
+                "gpu_type": (setup["gpu"] or {}).get("device_type"), "versions": [], "batches": 0})
+            entry["versions"].append(directory.name)
+        if not records:
             continue
-        first = json.loads((data / next(iter(platforms.values()))["file"]).read_text())
+        records.sort(key=lambda r: r["measured"] or "")
+        # Each platform's first record of the version on a GitHub-hosted runner, the one measured when it was
+        # released (or a self-hosted one's, if that's all there is): what a chart of every setup together shows, and
+        # what pages from before setups read.
+        platforms: dict = {}
+        for r in sorted(records, key=lambda r: r["runner_environment"] == "self-hosted"):
+            platforms.setdefault(r["platform"], {k: r[k] for k in ("file", "harness", "cpu", "hardware")})
+        first = records[0]
         versions.append(
             {
                 "version": directory.name,
-                "tag": first.get("tag"),
+                "tag": first["tag"],
                 "commit": first["commit"],
                 "date": first["date"],
                 "platforms": platforms,
+                "records": [{k: v for k, v in r.items() if k not in ("tag", "commit", "date")} for r in records],
             }
         )
     versions.sort(key=lambda v: version_key(v["version"]))
+    stored_batches = batches(data)
+    for batch in stored_batches:
+        for entry in setups.values():
+            if entry["platform"] == batch["platform"] and entry["cpu_key"] == batch["hardware"]["cpu_key"]:
+                entry["batches"] += 1
+    for entry in setups.values():
+        entry["versions"].sort(key=version_key)
+    # The setup with the most versions first: the longest history on one machine.
+    ordered = sorted(setups.values(), key=lambda e: (-len(e["versions"]), [-n for n in version_key(e["versions"][-1])[:3]],
+                                                     e["platform"], e["hardware"]))
     video = None
     if (data / "video" / "scenes.json").exists():
-        segments = json.loads((data / "video" / "scenes.json").read_text())
+        segments = json.loads((data / "video" / "scenes.json").read_text(encoding="utf-8"))
         video = {"version": segments["version"], "file": "video/scenes.mp4", "segments": "video/scenes.json"}
     return {
         "schema": SCHEMA,
         "updated": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
         "versions": versions,
         "video": video,
-        "batches": batches(data),
+        "setups": ordered,
+        "batches": stored_batches,
     }
 
 
@@ -112,7 +183,8 @@ def batches(data: Path) -> list:
     with where each sits among the releases."""
     out = []
     for path in sorted((data / "batches").glob("*/*.json")) if (data / "batches").is_dir() else []:
-        batch = json.loads(path.read_text())
+        batch = json.loads(path.read_text(encoding="utf-8"))
+        setup = batch.get("hardware") or recorder.hardware(batch["machine"])
         out.append(
             {
                 "id": batch["id"],
@@ -120,6 +192,7 @@ def batches(data: Path) -> list:
                 "file": f"batches/{path.parent.name}/{path.name}",
                 "measured": batch["measured"],
                 "cpu": batch["machine"].get("cpu"),
+                "hardware": {k: setup[k] for k in ("key", "cpu_key", "cpu")},
                 "harness": (batch.get("harness") or {}).get("tree"),
                 "anchor": batch["anchor"],
                 "refs": [
@@ -140,9 +213,13 @@ def main() -> None:
     p.add_argument("--batch", type=Path, action="append", default=[], help="a batch.py batch; repeat for each")
     p.add_argument("--video", type=Path, help="the --video output directory: scenes.mp4 and scenes.json")
     p.add_argument("--video-version", help="the version the video shows; needed when the records are of several")
+    p.add_argument("--migrate", action="store_true", help="only move records to this layout and rewrite the index")
     args = p.parse_args()
 
-    records = [json.loads(p.read_text()) for p in args.record]
+    # First, so a record of the older layout can't replace one stored now.
+    if (args.data / "runs").is_dir():
+        migrate(args.data)
+    records = [json.loads(p.read_text(encoding="utf-8")) for p in args.record]
     if any(r.get("schema") != SCHEMA for r in records):
         raise SystemExit(f"records must be of schema {SCHEMA}")
     by_version: dict = {}
@@ -154,18 +231,22 @@ def main() -> None:
         runs = args.data / "runs" / version
         runs.mkdir(parents=True, exist_ok=True)
         for record in of_version:
-            (runs / f"{record['platform']}.json").write_text(json.dumps(record, indent=1) + "\n")
-        print(f"stored {version}: {', '.join(r['platform'] for r in of_version)}")
+            record.setdefault("hardware", hardware(record))
+            path = runs / file_name(record)
+            replaced = path.exists()
+            path.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
+            print(f"stored {version} {record['platform']} on {record['hardware']['key']}"
+                  + (" (replacing that setup's earlier record)" if replaced else ""))
     for path in args.batch:
-        batch = json.loads(path.read_text())
+        batch = json.loads(path.read_text(encoding="utf-8"))
         if batch.get("schema") != SCHEMA or not re.fullmatch(r"[0-9A-Za-z._-]+", batch["id"]):
             raise SystemExit(f"not a batch of schema {SCHEMA}: {path}")
         directory = args.data / "batches" / batch["id"]
         directory.mkdir(parents=True, exist_ok=True)
-        (directory / f"{batch['platform']}.json").write_text(json.dumps(batch, indent=1) + "\n")
+        (directory / f"{batch['platform']}.json").write_text(json.dumps(batch, indent=1) + "\n", encoding="utf-8")
         print(f"stored batch {batch['id']}: {', '.join(r['ref'] + ('' if r['status'] == 'measured' else ' (' + r['status'] + ')') for r in batch['refs'])}")
-    if not records and not args.batch:
-        raise SystemExit("nothing to store: give --record or --batch")
+    if not records and not args.batch and not args.migrate:
+        raise SystemExit("nothing to store: give --record or --batch (or --migrate)")
     if args.video and (args.video / "scenes.mp4").exists():
         version = args.video_version or (next(iter(by_version)) if len(by_version) == 1 else None)
         if not version:
@@ -180,8 +261,8 @@ def main() -> None:
             shutil.rmtree(old)
         elif old.exists():
             old.unlink()
-    (args.data / "index.json").write_text(json.dumps(index(args.data), indent=1) + "\n")
-    (args.data / "README.md").write_text(README)
+    (args.data / "index.json").write_text(json.dumps(index(args.data), indent=1) + "\n", encoding="utf-8")
+    (args.data / "README.md").write_text(README, encoding="utf-8")
 
 
 if __name__ == "__main__":

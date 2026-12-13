@@ -18,6 +18,7 @@ import argparse
 import json
 import os
 import platform
+import re
 import statistics
 import subprocess
 import sys
@@ -52,6 +53,8 @@ def machine() -> dict:
         "cores": os.cpu_count(),
         "image": " ".join(filter(None, [os.environ.get("ImageOS"), os.environ.get("ImageVersion")])) or None,
         "runner": os.environ.get("RUNNER_NAME"),
+        # github-hosted or self-hosted: a self-hosted machine is a setup of its own like any other.
+        "runner_environment": os.environ.get("RUNNER_ENVIRONMENT"),
         "rustc": run("rustc", "-V"),
     }
     if sys.platform.startswith("linux"):
@@ -81,6 +84,87 @@ def libraries(lock: Path) -> dict:
         return {}
     packages = tomllib.loads(lock.read_text()).get("package", [])
     return {p["name"]: p["version"] for p in packages if p["name"] in LIBRARIES}
+
+
+def slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+
+
+def cpu_name(cpu: str | None) -> str:
+    """A processor's model, without the parts that differ between reports of one model: trademarks, its base clock,
+    its core count, and case (`INTEL(R) XEON(R) PLATINUM 8573C` and `Intel(R) Xeon(R) Platinum 8573C` are one)."""
+    name = re.sub(r"\((r|tm)\)", " ", cpu or "", flags=re.I)
+    name = re.sub(r"\bcpu\b|@\s*[\d.]+\s*ghz|\b\d+-core\b|\bprocessor\b", " ", name, flags=re.I)
+    words = name.split()
+    if name.isupper():
+        # Some report the name in capitals: written as others report it, for showing.
+        words = [w.capitalize() if w in ("INTEL", "XEON", "PLATINUM", "GOLD", "SILVER", "CORE") else w for w in words]
+    return " ".join(words) or "unknown"
+
+
+def device(environment: dict) -> dict | None:
+    """The graphics device a completed-frame run drew through, from its environment.txt: its name, device type
+    (`Cpu` for a software rasterizer, `DiscreteGpu`, `IntegratedGpu`...), backend (Vulkan, Dx12, Metal, Gl) and
+    driver. Runs from before the bench wrote those fields have them in one `adapter` line (`name / backend / type /
+    driver / info`), or RmlUi's GL `renderer`."""
+    if environment.get("device"):
+        fields = {k: environment.get(f) for k, f in (("name", "device"), ("device_type", "device type"),
+                                                      ("backend", "backend"), ("driver", "driver"),
+                                                      ("driver_info", "driver info"))}
+    elif " / " in (environment.get("adapter") or ""):
+        parts = [p.strip().rstrip("/").strip() for p in environment["adapter"].split(" / ")] + [""] * 5
+        fields = dict(zip(("name", "backend", "device_type", "driver", "driver_info"), parts))
+    elif environment.get("renderer"):
+        name = environment["renderer"]
+        fields = {"name": name, "device_type": "Cpu" if re.search(r"llvmpipe|softpipe", name) else "Other",
+                  "backend": "Gl", "driver": None, "driver_info": environment.get("GL")}
+    else:
+        return None
+    return {k: v or None for k, v in fields.items()}
+
+
+def device_name(found: dict) -> str:
+    """A device's name without its driver's details: `llvmpipe (LLVM 22.1.2, 256 bits)` is llvmpipe, and
+    Microsoft's Basic Render Driver is WARP."""
+    name = re.sub(r"\s*\(.*?\)", "", found.get("name") or "").strip() or "unknown"
+    return "WARP" if name.lower() == "microsoft basic render driver" else name
+
+
+def hardware(machine: dict, software: dict | None = None) -> dict:
+    """The hardware setup a record was measured on, as the history groups records: the CPU model, plus the graphics
+    device the completed-frame suites drew through. `key` is both, normalized, such as `amd-epyc-9v74+llvmpipe` or,
+    on a machine with a graphics card, `amd-ryzen-9-7950x+nvidia-geforce-rtx-4090`; `+none` when nothing drew
+    through a device. `cpu_key` is the CPU alone, all the preparation suite (no device) depends on. A software
+    rasterizer's `label` says it runs on the CPU: `llvmpipe (on AMD EPYC 9V74)`."""
+    cpu = cpu_name(machine.get("cpu"))
+    found = next((d for s in (software or {}).values() if (d := device(s.get("environment") or {}))), None)
+    gpu = None
+    if found:
+        name = device_name(found)
+        software_device = found.get("device_type") == "Cpu"
+        gpu = {**found, "key": slug(name), "label": f"{name} (on {cpu})" if software_device else name}
+    return {"key": f"{slug(cpu)}+{gpu['key'] if gpu else 'none'}", "cpu_key": slug(cpu), "cpu": cpu, "gpu": gpu}
+
+
+def hardware_of(record: dict) -> dict:
+    """A record's hardware setup: a hardware adapter's run (`rendered`) names the device if there is one."""
+    suites = {**{f"rendered-{k}": v for k, v in (record.get("rendered") or {}).items()}, **(record.get("software") or {})}
+    return hardware(record.get("machine") or {}, suites)
+
+
+def devices(suite: dict) -> list[dict]:
+    """Which device each library of a completed-frame suite drew through: Sprig's CPU renderer none, the wgpu
+    renderers the suite's adapter, RmlUi its GL renderer."""
+    libraries = list(dict.fromkeys(r["backend"] for r in suite.get("results", [])))
+    out = []
+    if "sprig-cpu" in libraries:
+        out.append({"libraries": ["sprig-cpu"], "name": "none: Sprig's CPU renderer draws on the CPU"})
+    wgpu = [lib for lib in libraries if lib not in ("sprig-cpu", "rmlui-gl3")]
+    if wgpu and (found := device(suite.get("environment") or {})):
+        out.append({"libraries": wgpu, **found})
+    if "rmlui-gl3" in libraries and (found := device(suite.get("rmlui_environment") or {})):
+        out.append({"libraries": ["rmlui-gl3"], **found})
+    return out
 
 
 def environment(path: Path) -> dict:
@@ -183,6 +267,7 @@ def merge(software: dict, rmlui: dict) -> dict:
         target["rmlui_environment"] = suite["environment"]
     for suite in software.values():
         suite["ratios"] = ratios(suite["results"], "backend", SOFTWARE_SPRIG, SOFTWARE_OTHERS, "complete_us")
+        suite["devices"] = devices(suite)
     return software
 
 
@@ -221,6 +306,8 @@ def main() -> None:
     p.add_argument("--prepare", type=Path)
     p.add_argument("--software", action="append", default=[])
     p.add_argument("--rmlui", action="append", default=[])
+    p.add_argument("--rendered", action="append", default=[],
+                   help="SCALE=DIR of a completed-frame run on a hardware adapter (--rendered), such as a GPU's")
     p.add_argument("--run-url", default="")
     args = p.parse_args()
 
@@ -242,6 +329,10 @@ def main() -> None:
     software = merge(completed(args.software), completed(args.rmlui))
     if software:
         record["software"] = software
+    rendered = merge(completed(args.rendered), {})
+    if rendered:
+        record["rendered"] = rendered
+    record["hardware"] = hardware_of(record)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(record, indent=1) + "\n")
     print(summary(record))

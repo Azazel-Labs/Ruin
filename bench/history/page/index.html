@@ -91,7 +91,7 @@
   </section>
 
   <div class="controls" role="group" aria-label="What to chart">
-    <label>Runner <select id="platform"></select></label>
+    <label>Hardware <select id="setup" title="One history per machine: the runner's CPU model and the graphics device it drew through"></select></label>
     <label>Suite <select id="suite"></select></label>
     <label>Measure <select id="measure"></select></label>
     <button id="commits-toggle" aria-pressed="false" hidden
@@ -131,9 +131,18 @@
     before it, in interleaved rounds, so the machine cancels out: its point is that release's value here, times the
     commit's change against it on the shared machine (the middle of the rounds' ratios; the tooltip gives their range).
     Commits that didn't build or run are listed with their batch, not charted.</p>
+  <p><b>One history per hardware setup.</b> A setup is a runner's CPU model and the graphics device it drew through:
+    lavapipe or WARP, software rasterizers that do a GPU's work on the CPU (so they're named with the CPU they ran on),
+    or a real GPU on a machine that has one. <b>Hardware</b> picks one setup, and the charts show only versions measured
+    on it; the count beside each says how many. GitHub picks a runner's CPU for each run, so a release lands on whichever
+    setup it got; measuring it again on another setup adds a point there and keeps the others. <b>Every machine</b>
+    shows each release as first measured, whatever it ran on, so its steps can be the machine. Commits between releases
+    show on the setup of the CPU they were measured on (or on every machine), against the release they were measured
+    with, when that setup has it.</p>
   <p><b>Runners aren't comparable with each other.</b> Linux and Windows runners differ in CPU, OS and graphics driver;
-    compare versions on one runner. The completed-frame suite draws through a software adapter (lavapipe on Linux, WARP on
-    Windows), whose speed is part of the result.</p>
+    compare versions on one setup. The completed-frame suite draws through a software adapter (lavapipe on Linux, WARP on
+    Windows), whose speed is part of the result. A hardware adapter's frames (a machine with a GPU) are a suite of their
+    own, so a GPU's numbers and a software rasterizer's are never on one chart.</p>
 </main>
 <div class="tip" id="tip" role="tooltip"></div>
 
@@ -178,17 +187,23 @@ for (const scale of ["1x", "2x"]) {
     ],
   };
 }
+for (const scale of ["1x", "2x"]) {
+  SUITES["rendered-" + scale] = {
+    ...SUITES["software-" + scale], name: `Completed frames, hardware adapter (GPU), ${scale}`,
+    rows: r => r.rendered?.[scale]?.results, setupOnly: true,
+  };
+}
 const NOTES = {
   ratio: "Sprig's median time divided by the other library's, from the same run: below 1 is faster. Log scale; the line at 1 is parity.",
   median_us: "Median time to prepare a frame. Raw times move with the runner's CPU; the other libraries' lines show how much.",
-  complete_us: "Median time until a frame is complete on the software adapter. Raw times move with the runner.",
+  complete_us: "Median time until a frame is complete on the adapter. Raw times move with the runner.",
   p99_us: "The slowest 1% of frames. Noisier than the median.",
   allocations: "Heap allocations per frame. Counted, so exact and comparable across runners.",
   bytes: "Bytes allocated per frame. Counted, so exact.",
   held: "Bytes still held after the scene ran. Counted, so exact for the platform.",
 };
 
-const state = { index: null, records: {}, video: null, segment: null, platform: null, suite: "prepare", measure: "ratio:dear-imgui", tables: false, version: null, commits: false, batches: {}, point: null };
+const state = { index: null, records: {}, video: null, segment: null, platform: null, hardware: "*", suite: "prepare", measure: "ratio:dear-imgui", tables: false, version: null, commits: false, batches: {}, point: null };
 const $ = id => document.getElementById(id);
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -199,13 +214,41 @@ async function json(path) {
   return response.json();
 }
 
-async function record(version, platform) {
-  const key = version + "/" + platform;
-  if (!(key in state.records)) {
-    const entry = state.index.versions.find(v => v.version === version)?.platforms[platform];
-    state.records[key] = entry ? await json(entry.file).catch(() => null) : null;
-  }
-  return state.records[key];
+// A version's record on a hardware setup: `*` is every machine, each release as first measured.
+function entryFor(v, platform = state.platform, hardware = state.hardware) {
+  if (!v) return null;
+  if (hardware === "*") return v.platforms[platform] || null;
+  return (v.records || []).find(r => r.platform === platform && r.hardware === hardware) || null;
+}
+
+async function load(entry) {
+  if (!entry) return null;
+  if (!(entry.file in state.records)) state.records[entry.file] = await json(entry.file).catch(() => null);
+  return state.records[entry.file];
+}
+
+async function record(version, platform = state.platform, hardware = state.hardware) {
+  return load(entryFor(state.index.versions.find(v => v.version === version), platform, hardware));
+}
+
+const setupOf = () => (state.index.setups || []).find(s => s.platform === state.platform && s.hardware === state.hardware);
+const deviceShort = label => String(label || "").replace(/ \(on .*\)$/, "");
+
+// The graphics device a record drew through, for labels: its name without driver details.
+function deviceName(rec) {
+  if (rec?.hardware?.gpu) return deviceShort(rec.hardware.gpu.label);
+  const adapter = rec?.software?.["1x"]?.environment?.adapter || "";
+  const name = adapter.split(" / ")[0].replace(/\s*\(.*?\)/g, "").trim();
+  return name === "Microsoft Basic Render Driver" ? "WARP" : name || null;
+}
+
+// What a GPU bar measured, by the device type that did the work: a software rasterizer's is CPU time.
+function gpuWhat(kind, device) {
+  return {
+    "cpu-rasterizer": `GPU work on the CPU (${device || "software rasterizer"})`,
+    "discrete-gpu": `GPU (${device || "discrete"})`, "integrated-gpu": `GPU (${device || "integrated"})`,
+    "virtual-gpu": `GPU (${device || "virtual"})`,
+  }[kind] || (device ? `GPU (${device})` : "GPU");
 }
 
 function fmt(value, measure) {
@@ -269,11 +312,13 @@ function niceTicks(lo, hi, count, log) {
 
 // Commits measured between releases (bench/history/commits.py), on this runner: each the newest batch's
 // measurement of it, with the release it was measured against. Releases themselves stay their own records.
-async function commitPoints(platform) {
+async function commitPoints() {
   const versions = state.index.versions, releases = new Set(versions.map(v => v.commit));
-  const out = new Map();
-  for (const entry of (state.index.batches || []).filter(b => b.platform === platform)) {
-    const anchor = versions.find(v => v.commit === entry.anchor && v.platforms[platform]);
+  const setup = setupOf(), out = new Map();
+  const batches = (state.index.batches || []).filter(b => b.platform === state.platform
+    && (state.hardware === "*" || (setup && b.hardware?.cpu_key === setup.cpu_key)));
+  for (const entry of batches) {
+    const anchor = versions.find(v => v.commit === entry.anchor && entryFor(v));
     if (!anchor) continue;
     if (!(entry.file in state.batches)) state.batches[entry.file] = await json(entry.file).catch(() => null);
     const batch = state.batches[entry.file];
@@ -303,12 +348,21 @@ const short = sha => String(sha || "").slice(0, 9);
 
 async function render() {
   const index = state.index, suite = SUITES[state.suite], measure = state.measure;
-  const versions = index.versions.filter(v => v.platforms[state.platform]);
-  const records = await Promise.all(versions.map(v => record(v.version, state.platform)));
+  const charts = $("charts");
+  if (suite.setupOnly && state.hardware === "*") {
+    legend([], false);
+    charts.innerHTML = "";
+    $("commits-toggle").hidden = true;
+    $("status").textContent = "A hardware adapter's frames are charted one setup at a time, so a GPU's numbers and a "
+      + "software rasterizer's are never mixed: pick one under Hardware.";
+    return;
+  }
+  const versions = index.versions.filter(v => entryFor(v));
+  const records = await Promise.all(versions.map(v => record(v.version)));
   let items = versions.map((v, i) => ({ kind: "version", v, rec: records[i], time: Date.parse(v.date) }));
   // Commits zoom the charts to the releases they sit between, every point one step apart in the order they landed.
   const toggle = $("commits-toggle");
-  const points = suite === SUITES.prepare ? await commitPoints(state.platform) : [];
+  const points = suite === SUITES.prepare ? await commitPoints() : [];
   toggle.hidden = !points.length;
   const commits = state.commits && points.length;
   if (commits) {
@@ -316,7 +370,7 @@ async function render() {
     const lastTime = Math.max(...points.map(p => p.time));
     let last = items.findIndex(it => it.time > lastTime);
     if (last < 0) last = items.length - 1;
-    const anchors = await Promise.all(points.map(p => record(p.anchor, state.platform)));
+    const anchors = await Promise.all(points.map(p => record(p.anchor)));
     items = [...items.slice(first, last + 1),
       ...points.map((p, k) => ({ kind: "commit", point: p, anchorRec: anchors[k], time: p.time }))]
       .sort((a, b) => a.time - b.time);
@@ -326,9 +380,8 @@ async function render() {
   const present = new Set(records.flatMap(rec => ((rec && suite.rows(rec)) || []).map(r => r[suite.key])));
   const series = seriesFor(suite, measure).filter(lib => present.has(lib));
   legend(series, commits);
-  const charts = $("charts");
   charts.innerHTML = "";
-  if (!scenes.length) { $("status").textContent = "No results for this runner and suite yet."; return; }
+  if (!scenes.length) { $("status").textContent = "No results for this hardware setup and suite yet."; return; }
   $("status").textContent = "";
   const log = measure.startsWith("ratio");
   for (const scene of scenes) {
@@ -397,7 +450,7 @@ function chart(items, series, values, measure, log, scene) {
     }
     if (k === 0) return;
     const before = items[releases[k - 1]], here = items[i];
-    const prev = before.v.platforms[state.platform]?.harness, harness = here.v.platforms[state.platform]?.harness;
+    const prev = entryFor(before.v)?.harness, harness = entryFor(here.v)?.harness;
     const moved = here.rec && before.rec && libs(here.rec) !== libs(before.rec);
     if ((prev && harness && prev !== harness) || moved) {
       const xm = (x(i) + x(releases[k - 1])) / 2;
@@ -443,7 +496,7 @@ function chart(items, series, values, measure, log, scene) {
     if (it.kind === "version") {
       tip.innerHTML = `<b>${esc(it.v.version)}</b> <span class="sub">${esc((it.v.date || "").slice(0, 10))}</span>`
         + `<table>${series.map((lib, s) => `<tr><td>${key(lib)}</td><td class="n">${fmt(values[s][i], measure)}</td></tr>`).join("")}</table>`
-        + `<div class="sub">${esc(it.rec?.machine?.cpu || "")}</div><div class="sub">Click for this version's details</div>`;
+        + `<div class="sub">${esc(it.rec?.machine?.cpu || "")}${deviceName(it.rec) ? " · " + esc(deviceName(it.rec)) : ""}</div><div class="sub">Click for this version's details</div>`;
     } else {
       const p = it.point, subject = p.ref.subject || "";
       tip.innerHTML = `<b><code>${esc(short(p.ref.commit))}</code></b> <span class="sub">${esc((p.ref.date || "").slice(0, 10))}</span>`
@@ -546,7 +599,7 @@ function segmentPath(x, y, w, h, round) {
   return `M${x},${y}H${x + w - r}${r ? `Q${x + w},${y} ${x + w},${y + r}V${y + h - r}Q${x + w},${y + h} ${x + w - r},${y + h}` : `V${y + h}`}H${x}Z`;
 }
 
-function stagesView(title, rows, suite) {
+function stagesView(title, rows, suite, device) {
   const box = $("stages"), status = $("stages-status");
   $("stages-title").textContent = title ? `Where a frame's time goes in ${title}` : "Where a frame's time goes";
   $("stages-note").textContent = rows?.length ? STAGE_NOTE : "";
@@ -564,9 +617,9 @@ function stagesView(title, rows, suite) {
   const pipelined = rows.some(r => { const s = threadSums(r); return s.page != null && s.render != null; });
   $("stages-legend").innerHTML = threads.map(t => `<span><i class="key" style="border-radius:2px;background:var(${THREADS[t].color})"></i>${esc(THREADS[t].name)}</span>`).join("")
     + (pipelined ? `<span><svg width="14" height="12" aria-hidden="true"><line x1="7" x2="7" y1="0" y2="12" stroke="var(--ink-2)" stroke-width="1.5" stroke-dasharray="4 3"/></svg>Pipelined frame: the longer of the page and render threads</span>` : "")
-    + (gpuKinds.size ? `<span><i class="key" style="border-radius:2px;background:var(--ink-2)"></i>${gpuKinds.has("gpu") ? "GPU time" : "GPU work, done by a CPU rasterizer (lavapipe)"}</span>` : "");
+    + [...gpuKinds].map(kind => `<span><i class="key" style="border-radius:2px;background:var(--ink-2)"></i>${esc(gpuWhat(kind, device))}</span>`).join("");
   if (gpuKinds.has("cpu-rasterizer")) {
-    status.textContent = "This runner has no GPU: lavapipe does the GPU's work on the CPU, so the GPU bar is CPU "
+    status.textContent = `This runner has no GPU: ${device || "a software rasterizer"} does the GPU's work on the CPU, so the GPU bar is CPU `
       + "rasterization time, on cores other than the frame's threads, not what a real GPU would take.";
   }
   const scenes = [...new Set(rows.map(r => r.scene))];
@@ -576,12 +629,12 @@ function stagesView(title, rows, suite) {
     card.className = "card";
     const segment = segmentFor(suite.video, scene);
     card.innerHTML = `<div class="card-head"><h3>${esc(segment?.title || scene)}</h3></div>`;
-    card.appendChild(state.tables ? stageTable(sceneRows, key) : stageChart(sceneRows, key, scene));
+    card.appendChild(state.tables ? stageTable(sceneRows, key, device) : stageChart(sceneRows, key, scene, device));
     box.appendChild(card);
   }
 }
 
-function stageTable(rows, key) {
+function stageTable(rows, key, device) {
   const stages = [];
   for (const r of rows) for (const s of Object.keys(r.stages)) if (!stages.includes(s)) stages.push(s);
   const wrap = document.createElement("div");
@@ -594,12 +647,12 @@ function stageTable(rows, key) {
       const both = sums.page != null && sums.render != null;
       return `<tr><td>${esc(LIBRARIES[r[key]]?.name || r[key])}</td>${stages.map(s => `<td>${fmt(r.stages[s], "us")}</td>`).join("")}`
         + `<td>${fmt(sums.page, "us")}</td><td>${fmt(sums.render, "us")}</td><td>${both ? fmt(Math.max(sums.page, sums.render), "us") : "–"}</td>`
-        + `<td>${fmt(total, "us")}</td><td>${r.gpu_us != null ? fmt(r.gpu_us, "us") + (r.gpu_kind === "cpu-rasterizer" ? " (lavapipe)" : "") : "–"}</td></tr>`;
+        + `<td>${fmt(total, "us")}</td><td>${r.gpu_us != null ? `${fmt(r.gpu_us, "us")} <span class="sub">${esc(gpuWhat(r.gpu_kind, device))}</span>` : "–"}</td></tr>`;
     }).join("") + `</tbody></table><p class="note">Mean µs per frame.</p>`;
   return wrap;
 }
 
-function stageChart(rows, key, scene) {
+function stageChart(rows, key, scene, device) {
   const W = 520, label = 104, right = 52, bar = 14, gpuBar = 8, gap = 10, axis = 20;
   const lines = [];
   for (const r of rows) {
@@ -629,12 +682,12 @@ function stageChart(rows, key, scene) {
     const r = line.row, name = LIBRARIES[r[key]]?.name || r[key];
     const mid = line.y + line.h / 2 + 3.5;
     if (line.kind === "gpu") {
-      const what = r.gpu_kind === "cpu-rasterizer" ? "GPU (lavapipe)" : "GPU";
+      const what = r.gpu_kind === "cpu-rasterizer" ? "GPU, on CPU" : "GPU";
       const w = Math.max(1, px(r.gpu_us) - px(0));
       body += `<text x="${label - 8}" y="${mid}" text-anchor="end">${what}</text>`
-        + `<path d="${segmentPath(px(0), line.y, w, line.h, true)}" fill="var(--ink-2)" data-tip="${tipText(`${name}: ${what}`, [
+        + `<path d="${segmentPath(px(0), line.y, w, line.h, true)}" fill="var(--ink-2)" data-tip="${tipText(`${name}: ${gpuWhat(r.gpu_kind, device)}`, [
           ["Per frame", `${fmt(r.gpu_us, "us")} µs`],
-          [r.gpu_kind === "cpu-rasterizer" ? "Done by" : "Measured by", r.gpu_kind === "cpu-rasterizer" ? "lavapipe, on the CPU" : "timestamp queries"]])}"/>`
+          r.gpu_kind === "cpu-rasterizer" ? ["Done by", `${device || "a software rasterizer"}, on the CPU`] : ["Measured by", "timestamp queries"]])}"/>`
         + `<text x="${px(r.gpu_us) + 6}" y="${mid}">${fmt(r.gpu_us, "us")}</text>`;
       continue;
     }
@@ -686,15 +739,23 @@ async function detail() {
   const v = state.index.versions.find(e => e.version === state.version);
   if (!v) return;
   state.point = null;
-  const rec = await record(v.version, state.platform) || await record(v.version, Object.keys(v.platforms)[0]);
+  // This setup's record of the version, or, if it has none, the first measured on this platform (or any).
+  const own = await record(v.version);
+  const rec = own || await record(v.version, state.platform, "*") || await load(Object.values(v.platforms)[0]);
   const suite = SUITES[state.suite];
   $("detail-title").textContent = `Sprig ${v.version}`;
   const machine = rec?.machine || {}, env = rec?.software?.["1x"]?.environment || {};
+  const scaleOf = state.suite.split("-")[1] || "1x";
+  const devices = (state.suite.startsWith("rendered") ? rec?.rendered : rec?.software)?.[scaleOf]?.devices;
   const repo = "https://github.com/Azazel-Labs/Sprig";
   const rows = [
     ["Commit", `<a href="${repo}/commit/${esc(v.commit)}">${esc(v.commit.slice(0, 10))}</a>${v.tag ? ` · <a href="${repo}/releases/tag/${esc(v.tag)}">${esc(v.tag)}</a>` : ""}, ${esc((v.date || "").slice(0, 10))}`],
     ["Runner", `${esc(rec?.platform)} · ${esc(machine.cpu)} · ${esc(machine.cores)} cores · ${esc(machine.os)} ${machine.image ? "· image " + esc(machine.image) : ""}`],
-    ["Software adapter", esc(env.adapter || env.renderer || Object.values(env)[0] || "–")],
+    ["Hardware setup", `${esc(rec?.hardware?.cpu || machine.cpu)} · ${esc(rec?.hardware?.gpu?.label || deviceName(rec) || "no graphics device")}${rec?.hardware?.gpu?.device_type ? ` (${esc(rec.hardware.gpu.device_type)})` : ""}`
+      + (own || state.hardware === "*" ? "" : ` <span class="sub">· not measured on the setup picked; this is where it was</span>`)],
+    ["Graphics", devices?.length
+      ? devices.map(d => `${esc(d.libraries.map(l => LIBRARIES[l]?.name || l).join(", "))}: ${esc(d.name)}${d.backend ? ` / ${esc(d.backend)}` : ""}${d.device_type ? ` / ${esc(d.device_type)}` : ""}${d.driver ? ` / ${esc(d.driver)}` : ""}${d.driver_info ? ` ${esc(d.driver_info)}` : ""}`).join("<br>")
+      : esc(env.adapter || env.renderer || Object.values(env)[0] || "–")],
     ["Measured", `${esc((rec?.measured || "").replace("T", " ").replace("+00:00", " UTC"))}${rec?.run ? ` · <a href="${esc(rec.run)}">the run</a>` : ""}`],
     ["Harness", `${esc(rec?.harness?.commit?.slice(0, 10))}${rec?.harness?.lock_adjusted ? " · lockfile adjusted to build this version" : ""}`],
     ["Libraries", esc(Object.entries(rec?.libraries || {}).map(([k, x]) => `${k} ${x}`).join(", "))],
@@ -710,9 +771,10 @@ async function detail() {
     + `</tr></thead><tbody>` + scenes.map(scene => `<tr><td>${esc(scene)}</td>`
       + libs.map(l => { const r = results.find(x => x.scene === scene && x[suite.key] === l); return `<td title="p99 ${fmt(r?.p99_us, "p99_us")} µs, ${fmt(r?.allocations, "allocations")} allocations">${fmt(r?.[main], main)} µs</td>`; }).join("")
       + suite.sprig.flatMap(s => suite.others.filter(o => libs.includes(o) && libs.includes(s)).map(o => `<td>${fmt(value(rec, suite, scene, s, "ratio:" + o), "ratio")}</td>`)).join("")
-      + `</tr>`).join("") + `</tbody></table>` : `<p class="sub">No ${esc(suite.name.toLowerCase())} results for this version on this runner.</p>`;
-  const scale = state.suite.startsWith("software-") ? state.suite.slice("software-".length) : null;
-  stagesView(`Sprig ${v.version}`, scale ? rec?.software?.[scale]?.stages : rec?.prepare?.stages, suite);
+      + `</tr>`).join("") + `</tbody></table>` : `<p class="sub">No ${esc(suite.name.toLowerCase())} results for this version on this hardware setup.</p>`;
+  const scale = state.suite === "prepare" ? null : scaleOf;
+  const staged = scale ? (state.suite.startsWith("rendered") ? rec?.rendered : rec?.software)?.[scale]?.stages : rec?.prepare?.stages;
+  stagesView(`Sprig ${v.version}`, staged, suite, deviceName(rec));
 }
 
 function redetail() {
@@ -787,7 +849,8 @@ function fillMeasures() {
 
 function sync() {
   const q = new URLSearchParams(location.search);
-  for (const [k, v] of [["platform", state.platform], ["suite", state.suite], ["measure", state.measure], ["version", state.version]]) q.set(k, v);
+  q.delete("platform");
+  for (const [k, v] of [["setup", `${state.platform}@${state.hardware}`], ["suite", state.suite], ["measure", state.measure], ["version", state.version]]) q.set(k, v);
   if (state.commits) q.set("commits", "1"); else q.delete("commits");
   history.replaceState(null, "", "?" + q.toString());
 }
@@ -800,20 +863,48 @@ async function main() {
     return;
   }
   const platforms = [...new Set(state.index.versions.flatMap(v => Object.keys(v.platforms)))].sort();
-  state.platform = platforms.includes(params.get("platform")) ? params.get("platform") : platforms.includes("linux-x64") ? "linux-x64" : platforms[0];
+  const setups = state.index.setups || [];
+  // The setup asked for, or the one with the most versions (the index lists them so), Linux first; an older link's
+  // platform shows that platform's.
+  const [askedPlatform, askedHardware] = (params.get("setup") || "").split("@");
+  const asked = askedHardware === "*" ? (platforms.includes(askedPlatform) ? { platform: askedPlatform, hardware: "*" } : null)
+    : setups.find(x => x.platform === askedPlatform && x.hardware === askedHardware);
+  const byPlatform = p => setups.find(x => x.platform === p);
+  const preferred = asked || byPlatform(params.get("platform")) || byPlatform("linux-x64") || setups[0];
+  state.platform = preferred?.platform || (platforms.includes(params.get("platform")) ? params.get("platform") : platforms.includes("linux-x64") ? "linux-x64" : platforms[0]);
+  state.hardware = preferred?.hardware || "*";
   state.suite = SUITES[params.get("suite")] ? params.get("suite") : "prepare";
   state.measure = params.get("measure") || state.measure;
   state.commits = params.get("commits") === "1";
   $("commits-toggle").setAttribute("aria-pressed", state.commits);
   $("commits-toggle").textContent = state.commits ? "Hide commits" : "Show commits";
   const versions = state.index.versions.map(v => v.version);
-  state.version = versions.includes(params.get("version")) ? params.get("version") : versions[versions.length - 1];
-  $("platform").innerHTML = platforms.map(p => `<option${p === state.platform ? " selected" : ""}>${esc(p)}</option>`).join("");
+  // The newest version measured on the setup shown, unless the link names one.
+  const newest = () => state.index.versions.filter(v => entryFor(v)).map(v => v.version).pop() || versions[versions.length - 1];
+  state.version = versions.includes(params.get("version")) ? params.get("version") : newest();
+  const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+  const platformName = p => ({ "linux-x64": "Linux x64", "windows-x64": "Windows x64", "macos-arm64": "macOS arm64" })[p] || p;
+  $("setup").innerHTML = platforms.map(p => {
+    const all = state.index.versions.filter(v => v.platforms[p]).length;
+    const option = (hw, text) => `<option value="${esc(p + "@" + hw)}"${p === state.platform && hw === state.hardware ? " selected" : ""}>${esc(text)}</option>`;
+    return `<optgroup label="${esc(platformName(p))}">`
+      + setups.filter(x => x.platform === p).map(x => option(x.hardware,
+        `${x.cpu} · ${deviceShort(x.gpu) || "no graphics device"}${x.gpu_type === "Cpu" ? " (software)" : ""} · ${plural(x.versions.length, "release")}`
+        + (x.batches ? `, ${plural(x.batches, "commit batch", "commit batches")}` : ""))).join("")
+      + option("*", `Every machine · ${plural(all, "release")}`) + `</optgroup>`;
+  }).join("");
   $("suite").innerHTML = Object.entries(SUITES).map(([k, s]) => `<option value="${k}"${k === state.suite ? " selected" : ""}>${esc(s.name)}</option>`).join("");
   $("version").innerHTML = versions.slice().reverse().map(v => `<option${v === state.version ? " selected" : ""}>${esc(v)}</option>`).join("");
   fillMeasures();
   await loadVideo();
-  $("platform").addEventListener("change", e => { state.platform = e.target.value; sync(); render(); detail(); });
+  $("setup").addEventListener("change", e => {
+    [state.platform, state.hardware] = e.target.value.split("@");
+    if (!state.point && !entryFor(state.index.versions.find(v => v.version === state.version))) {
+      state.version = newest();
+      $("version").value = state.version;
+    }
+    sync(); render(); redetail();
+  });
   $("suite").addEventListener("change", e => { state.suite = e.target.value; fillMeasures(); sync(); render(); redetail(); });
   $("measure").addEventListener("change", e => { state.measure = e.target.value; sync(); render(); });
   $("version").addEventListener("change", e => { state.version = e.target.value; sync(); detail(); });

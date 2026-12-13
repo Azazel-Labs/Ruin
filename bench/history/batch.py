@@ -160,6 +160,8 @@ def main() -> None:
         "anchor": anchor["commit"],
         "refs": refs,
     }
+    # The preparation suite draws through no adapter, so a batch's setup is its CPU alone.
+    batch["hardware"] = record.hardware(batch["machine"])
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(batch, indent=1) + "\n")
     print(summary(batch))
