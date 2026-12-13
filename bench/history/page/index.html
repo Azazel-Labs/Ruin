@@ -410,6 +410,12 @@ async function loadVideo() {
   if (!data?.segments?.length) return;
   state.video = data;
   const video = $("video");
+  // raw.githubusercontent.com serves the file as application/octet-stream with nosniff; a browser that won't play
+  // that gets it as a typed blob instead (3 MB or so, seekable once it's in).
+  video.addEventListener("error", async () => {
+    const blob = await fetch(DATA + entry.file).then(r => r.ok ? r.blob() : null).catch(() => null);
+    if (blob) video.src = URL.createObjectURL(new Blob([blob], { type: "video/mp4" }));
+  }, { once: true });
   video.src = DATA + entry.file;
   const repo = "https://github.com/Azazel-Labs/Sprig";
   $("video-note").innerHTML = `Every scene the charts measure, as Sprig ${esc(data.version)} draws it: the first frames of each, `
