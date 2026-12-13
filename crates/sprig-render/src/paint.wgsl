@@ -456,15 +456,24 @@ fn sampled_radii(k: u32) -> vec4<f32> {
 
 // Radius interpolation happens before reducing overlapping corners (paint `used_radii`). The binding's
 // base rectangle is the border box; backgrounds and clips may use an inset of it.
+// Step 0 samples the shared radius track; steps 1-4 replace one corner each from its own track when it has one.
+// One sampling call site in a loop, not five inlined ones: FXC inlines every call, and each sample carries the
+// easing solvers. The 0/1 mask keeps the merge exact (r * 1 + s * 0, never a vector-of-bool select or mix).
 fn bound_radii(binding_index: u32) -> vec4<f32> {
-    let binding = track(binding_index);
-    let k = binding.head.y;
-    var r = sampled_radii(k);
     let corners = track_extra(binding_index).aux1;
-    if corners.x != 0u { r.x = sampled_radii(corners.x).x; }
-    if corners.y != 0u { r.y = sampled_radii(corners.y).y; }
-    if corners.z != 0u { r.z = sampled_radii(corners.z).z; }
-    if corners.w != 0u { r.w = sampled_radii(corners.w).w; }
+    var r = vec4(0.0);
+    for (var n = 0u; n < 5u; n++) {
+        let c = n - 1u;
+        var k = track(binding_index).head.y;
+        var mask = vec4(1.0);
+        if n > 0u {
+            k = select(select(select(corners.x, corners.y, c == 1u), corners.z, c == 2u), corners.w, c == 3u);
+            mask = vec4(f32(c == 0u), f32(c == 1u), f32(c == 2u), f32(c == 3u));
+        }
+        if n == 0u || k != 0u {
+            r = r * (vec4(1.0) - mask) + sampled_radii(k) * mask;
+        }
+    }
     return r;
 }
 
