@@ -98,8 +98,8 @@
     though it depends on the allocator's platform.</p>
   <p><b>A harness change resets the comparison.</b> Older releases are measured by laying today's harness over their source,
     so scenes are the same everywhere. When the harness itself changes, a dashed line marks the first version measured by
-    the new one; numbers either side of it may differ because the test changed, not Sprig. A version whose dependency lockfile
-    had to be adjusted to build is marked too.</p>
+    the new one; numbers either side of it may differ because the test changed, not Sprig. A change in the versions of
+    the other libraries (listed with each version) is marked the same way.</p>
   <p><b>Runners aren't comparable with each other.</b> Linux and Windows runners differ in CPU, OS and graphics driver;
     compare versions on one runner. The completed-frame suite draws through a software adapter (lavapipe on Linux, WARP on
     Windows), whose speed is part of the result.</p>
@@ -215,7 +215,7 @@ function legend(series) {
   $("legend").innerHTML = series.map(lib =>
     `<span><i class="swatch" style="background:var(${LIBRARIES[lib].color})"></i>${esc(LIBRARIES[lib].name)}</span>`).join("")
     + (state.measure.startsWith("ratio") ? `<span><i class="swatch" style="background:var(--ink-2)"></i>Parity (1×)</span>` : "")
-    + `<span><svg width="14" height="12" aria-hidden="true"><line x1="7" x2="7" y1="0" y2="12" stroke="var(--ink-2)" stroke-dasharray="3 2"/></svg>Harness changed</span>`;
+    + `<span><svg width="14" height="12" aria-hidden="true"><line x1="7" x2="7" y1="0" y2="12" stroke="var(--ink-2)" stroke-dasharray="3 2"/></svg>Harness or compared libraries changed</span>`;
   $("measure-note").textContent = NOTES[state.measure.split(":")[0]] || "";
 }
 
@@ -297,8 +297,10 @@ function chart(versions, records, series, points, measure, log) {
     }
     const prev = i > 0 ? versions[i - 1].platforms[state.platform]?.harness : null;
     const harness = v.platforms[state.platform]?.harness;
-    const adjusted = records[i]?.harness?.lock_adjusted;
-    if ((prev && harness && prev !== harness) || adjusted) {
+    // The other libraries' versions changing resets the comparison as much as the harness changing.
+    const libs = r => JSON.stringify(Object.entries(r?.libraries || {}).filter(([k]) => !k.startsWith("glyphux")).sort());
+    const moved = i > 0 && records[i] && records[i - 1] && libs(records[i]) !== libs(records[i - 1]);
+    if ((prev && harness && prev !== harness) || moved) {
       const xm = i > 0 ? (x(i) + x(i - 1)) / 2 : x(i);
       body += `<line x1="${xm}" x2="${xm}" y1="${m.t}" y2="${H - m.b}" stroke="var(--ink-2)" stroke-width="1" stroke-dasharray="3 3"/>`;
     }

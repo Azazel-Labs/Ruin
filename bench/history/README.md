@@ -24,9 +24,10 @@ gh workflow run bench.yml -f ref=v0.98.0 -f store=true
 ```
 
 An earlier release is measured with today's harness: [overlay.sh](overlay.sh) lays the current `bench/`
-directory and `rust-toolchain.toml` over the release's sources, so every version runs the same scenes. If the
-bench's lockfile can't build against that release, it's built without `--locked` and the record says so
-(`harness.lock_adjusted`). A release whose public API the harness no longer matches doesn't build, and isn't
+directory and `rust-toolchain.toml` over the release's sources, so every version runs the same scenes. The
+bench's lockfile names the Sprig version it was written for, so an earlier release is built without `--locked`:
+Cargo changes only what it must, and the record says so (`harness.lock_adjusted`) and lists the compared
+libraries' versions it built with. A release whose public API the harness no longer matches doesn't build, and isn't
 stored.
 
 ## The data
@@ -59,8 +60,9 @@ stored.
   how much a given run's machine moved.
 - **Allocations** and **memory held** are counted, not timed, so they're exact and don't depend on the machine
   (memory held depends on the platform's allocator).
-- **Harness changes** reset the comparison. When the harness `tree` changes between two versions, the page
-  marks the boundary with a dashed line: numbers on either side may differ because the test changed.
+- **Harness changes** reset the comparison. When the harness `tree` changes between two versions, or the
+  versions of the libraries compared (or of wgpu, which both sides use), the page marks the boundary with a
+  dashed line: numbers on either side may differ because the test changed.
 - **Runners aren't comparable with each other**: Linux and Windows differ in CPU, OS and software adapter
   (lavapipe and WARP). Compare versions on one runner.
 - **Clips** show what was drawn, not how fast; they're recorded in a separate, untimed run.
