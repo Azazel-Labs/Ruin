@@ -54,9 +54,19 @@ tracks end or be present without any applicable winning property; the panel does
 
 Unlike Cascade's pending-style replay, Motion describes the **last applied state**. It does not advance time,
 pause playback, consume events or modify the inspected page. Samples use document coordinates before final
-renderer transforms/compositing. Inherited paint-track consumers and the declaration history that triggered
-a transition are not traced. The panel shows up to 200 entries of each kind and 16 stops per property, with
+renderer transforms/compositing. Inherited paint-track consumers are not traced.
+The panel shows up to 200 entries of each kind and 16 stops per property, with
 bounded values; the report API returns all entries and stops.
+
+While Motion is open, the selection also captures new paint transitions and custom-effect parameter ramps.
+It retains the applied before/after base declarations, their inheritance paths, stylesheet locations,
+inline values and after-style timing declarations, alongside the actual interrupted endpoints. Later edits
+cannot rewrite these snapshots. The first subsequent update establishes a baseline; a transition created
+in that update explicitly has no captured before source. Already-running tracks are never backfilled from
+today's declarations. Closing Motion, changing selection or closing the inspector releases this observer.
+The panel shows the latest eight of at most 32 retained records and reports discarded older records.
+This bounds record count, not source bytes: declaration snapshots can include the selected element's ancestry.
+Clock-only updates reuse the base snapshot. Applied restyles replay the selected ancestry only while observed.
 
 ## Report API and shipping builds
 
@@ -81,6 +91,15 @@ clocks, tracks, authored keyframe snapshots and effect ramps sampled by the rend
 node IDs belong to that document. The rule snapshots share declaration storage and are excluded entirely
 when `inspect` is disabled; no animation source history is added to shipping timelines.
 
+`Document::capture_motion(node) -> Option<MotionCapture>` opts into the transition history independently of
+the panel and event log. `capture.revision()` is a cheap change check; `capture.snapshot()` returns owned,
+thread-safe records with shared before/after `CascadeReport`s and retained `TransitionSource` tracks/ramps.
+Clones share one observer; separate calls create independent histories. Drop the last handle to stop capture.
+Each applied update pass can establish a baseline or capture a new transition, including multiple passes in
+one update. A removed target keeps its historical records but loses its baseline. Node/source IDs still
+belong to the original document; snapshots do not retain that document. Ordinary unobserved elements have
+no transition history, and disabling `inspect` removes the registry and capture hooks entirely.
+
 Omit `inspect` and `reflector` to exclude the replay API and tracing fields. Features are additive: inspect the
 complete application's dependency graph. CI checks shipping CLI, C and Godot graphs for both document/style
 inspection and event tracing, in addition to excluding the reflector.
@@ -97,6 +116,8 @@ or `currentColor` on properties other than `color`, and do not certify that a cu
 can be substituted successfully. Marker restrictions and generated marker content can change the result
 after that path; the panel labels this explicitly for marker selections.
 
-Transition trigger provenance, inherited motion consumers, runtime widget call sites, clickable source
+Transition snapshots explain base declaration changes, not variable/relative-unit dependencies or the
+runtime mutation call site that caused them. Runtime effect overrides can change a ramp without changing its
+CSS declarations. Inherited motion consumers, runtime widget call sites, clickable source
 navigation and a remote debugger remain future work. No C report ABI is added: C, Godot, Unreal and Lumina hosts
 get the shared Cascade and Motion panels through their existing optional inspector overlay.
