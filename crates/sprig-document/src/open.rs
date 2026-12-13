@@ -76,6 +76,8 @@ impl Document {
         };
         let lottie_attrs = [atoms.intern("src"), atoms.intern("loop")];
         let mut doc = Document {
+            #[cfg(feature = "inspect")]
+            motion_captures: Default::default(),
             handle_scope: classes::new_scope(),
             media_preferences: MediaPreferences::default(),
             media_input: MediaInput::default(),

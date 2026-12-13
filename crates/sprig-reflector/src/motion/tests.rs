@@ -11,6 +11,89 @@ fn viewport() -> Viewport {
 }
 
 #[test]
+fn transition_history_is_lazy_keeps_applied_sources_and_resets_with_selection() {
+    let mut page = Document::from_html("history.html", "<div id=a></div><div id=b></div>");
+    page.set_stylesheet(
+        "history.css",
+        "#a{opacity:0;transition:opacity 2s linear}#a.on{opacity:1}",
+    );
+    page.update(viewport());
+    let node = page.element_by_id("a").unwrap();
+    let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
+    panel.select(Some(node));
+    panel.sync(&mut overlay, &page, true, 0.0);
+    assert!(panel.reflector.motion.capture.is_none());
+    toggle(&mut overlay);
+    panel.sync(&mut overlay, &page, false, 0.0);
+    assert!(
+        panel
+            .reflector
+            .motion
+            .text
+            .peek()
+            .contains("Waiting for an applied update")
+    );
+    page.update(viewport());
+    panel.sync(&mut overlay, &page, false, 0.0);
+    assert!(
+        !panel
+            .reflector
+            .motion
+            .text
+            .peek()
+            .contains("Waiting for an applied update")
+    );
+    page.set_class(node, "on", true);
+    page.update(viewport());
+    panel.sync(&mut overlay, &page, false, 0.0);
+    let text = panel.reflector.motion.text.peek();
+    for expected in [
+        "Before opacity",
+        "After opacity",
+        "opacity:0",
+        "opacity:1",
+        "history.css:1:",
+        "Timing transition-duration",
+        "Retained endpoints",
+    ] {
+        assert!(text.contains(expected), "missing {expected}: {text}");
+    }
+    page.set_stylesheet("history.css", "#a{opacity:.7}");
+    panel.sync(&mut overlay, &page, true, 0.0);
+    assert!(!panel.reflector.motion.text.peek().contains("opacity:.7"));
+    toggle(&mut overlay);
+    panel.sync(&mut overlay, &page, false, 0.0);
+    assert!(panel.reflector.motion.capture.is_none());
+    toggle(&mut overlay);
+    panel.sync(&mut overlay, &page, false, 0.0);
+    assert!(
+        panel
+            .reflector
+            .motion
+            .capture
+            .as_ref()
+            .unwrap()
+            .snapshot()
+            .records
+            .is_empty()
+    );
+    panel.select(page.element_by_id("b"));
+    panel.sync(&mut overlay, &page, false, 0.0);
+    assert!(
+        panel
+            .reflector
+            .motion
+            .capture
+            .as_ref()
+            .unwrap()
+            .is_for(&page, page.element_by_id("b").unwrap())
+    );
+    panel.select(None);
+    panel.sync(&mut overlay, &page, false, 0.0);
+    assert!(panel.reflector.motion.capture.is_none());
+}
+
+#[test]
 fn motion_displays_independent_border_side_clocks() {
     let mut page = Document::from_html(
         "borders.html",

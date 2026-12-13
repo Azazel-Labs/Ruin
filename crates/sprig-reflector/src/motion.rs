@@ -1,5 +1,8 @@
 //! Live motion is separate from base-cascade replay and inactive while the panel is collapsed.
-use sprig_document::{Document, NodeId, inspect::MotionReport};
+use sprig_document::{
+    Document, NodeId,
+    inspect::{MotionCapture, MotionReport},
+};
 use sprig_widgets::{Ui, Var, ui};
 use std::fmt::{self, Write as _};
 
@@ -9,7 +12,8 @@ pub(crate) struct MotionView {
     refresh: Var<u64>,
     selected: Var<Option<NodeId>>,
     text: Var<String>,
-    last: Option<(Option<NodeId>, u64, u64)>,
+    last: Option<(Option<NodeId>, u64, u64, u64)>,
+    capture: Option<MotionCapture>,
 }
 
 impl MotionView {
@@ -32,25 +36,47 @@ impl MotionView {
             selected,
             text,
             last: None,
+            capture: None,
         }
     }
 
     pub(crate) fn sync(&mut self, page: &Document, changed: bool) -> bool {
         if !self.open.peek() {
             self.last = None;
+            self.capture = None;
             return false;
         }
-        let request = (self.selected.peek(), page.time().to_bits(), self.refresh.peek());
+        let selected = self.selected.peek();
+        if self
+            .capture
+            .as_ref()
+            .is_some_and(|capture| selected.is_none_or(|node| !capture.is_for(page, node)))
+        {
+            self.capture = None;
+            self.last = None;
+        }
+        if self.capture.is_none() {
+            self.capture = selected.and_then(|node| page.capture_motion(node));
+        }
+        let request = (
+            selected,
+            page.time().to_bits(),
+            self.refresh.peek(),
+            self.capture.as_ref().map_or(0, MotionCapture::revision),
+        );
         if !changed && self.last == Some(request) {
             return false;
         }
-        let text = match request.0 {
+        let mut text = match request.0 {
             None => "Select an element to inspect its motion.".to_owned(),
             Some(node) => page
                 .inspect_motion(node)
                 .map(|r| describe(page, &r))
                 .unwrap_or_else(|| "Update the page first; the selected element must still exist.".to_owned()),
         };
+        if let Some(history) = self.capture.as_ref().map(MotionCapture::snapshot) {
+            triggers::describe(page, &history, &mut text);
+        }
         self.text.set(text);
         self.last = Some(request);
         true
@@ -215,9 +241,10 @@ fn describe(page: &Document, report: &MotionReport) -> String {
     {
         out.push_str("Showing up to 200 entries of each kind. The report API returns all.\n");
     }
-    out.push_str("\nSamples are retained document values. Inherited paint consumers, final transforms/compositing and transition trigger declaration history are separate from this view.\n");
+    out.push_str("\nSamples are retained document values. Inherited paint consumers and final transforms/compositing are separate from this view.\n");
     out
 }
 
 #[cfg(test)]
 mod tests;
+mod triggers;

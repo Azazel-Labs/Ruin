@@ -2,7 +2,9 @@
 use super::*;
 pub use sprig_style::selector::PseudoElement;
 mod motion;
+pub(crate) mod triggers;
 pub use motion::{MotionAnimation, MotionEffect, MotionPhase, MotionReport, MotionTrack};
+pub use triggers::{MOTION_TRIGGER_CAPACITY, MotionCapture, MotionTrigger, MotionTriggerSnapshot, TransitionSource};
 
 impl Document {
     /// Explain the current base cascade for an element or generated pseudo-element.

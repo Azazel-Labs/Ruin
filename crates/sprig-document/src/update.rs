@@ -39,6 +39,10 @@ impl Document {
     }
 
     pub(crate) fn update_pass(&mut self, viewport: Viewport) -> Damage {
+        #[cfg(feature = "inspect")]
+        {
+            self.motion_captures.restyled = false;
+        }
         let mut work = std::mem::take(&mut self.work);
         std::mem::swap(&mut self.restyle, &mut work.roots);
         self.restyle_at.clear();
@@ -54,6 +58,8 @@ impl Document {
         let damage = self.update_with(viewport, &mut work);
         work.clear();
         self.work = work;
+        #[cfg(feature = "inspect")]
+        self.sync_motion_captures(viewport);
         damage
     }
 
@@ -84,11 +90,19 @@ impl Document {
             .as_mut()
             .filter(|_| self.index.is_some() && !self.restructured)
         else {
+            #[cfg(feature = "inspect")]
+            {
+                self.motion_captures.restyled = true;
+            }
             self.current = Some(self.run(viewport, true));
             return Damage::Full;
         };
         let resized = frame.viewport != viewport;
         if resized && frame.styles.viewport_dependent && !media_changed {
+            #[cfg(feature = "inspect")]
+            {
+                self.motion_captures.restyled = true;
+            }
             self.current = Some(self.run(viewport, true));
             return Damage::Full;
         }
@@ -144,6 +158,10 @@ impl Document {
             }
         }
         if !roots.is_empty() {
+            #[cfg(feature = "inspect")]
+            {
+                self.motion_captures.restyled = true;
+            }
             sprig_style::restyle_into(
                 CascadeInput {
                     tree: &self.tree,

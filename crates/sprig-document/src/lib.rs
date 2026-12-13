@@ -139,6 +139,8 @@ struct SheetInfo {
 
 /// A page: markup, style sheets and fonts.
 pub struct Document {
+    #[cfg(feature = "inspect")]
+    motion_captures: inspect::triggers::Captures,
     /// Identity for document-scoped typed handles; moving the document preserves it.
     handle_scope: u64,
     media_preferences: MediaPreferences,

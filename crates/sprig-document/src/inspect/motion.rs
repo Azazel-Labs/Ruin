@@ -60,7 +60,8 @@ impl Document {
     /// Inspect live animation clocks, resolved keyframes, sampled property values and effect ramps.
     /// Returns None before the first update or for a removed/non-element node. Generated boxes
     /// identify their authored owner and pseudo target. Sources belong to this document.
-    /// Transition trigger declarations and inherited paint-track consumers are not replayed here.
+    /// Transition declarations require a separate opt-in [`Document::capture_motion`] observer.
+    /// Inherited paint-track consumers are not replayed here.
     pub fn inspect_motion(&self, node: NodeId) -> Option<MotionReport> {
         self.current.as_ref()?;
         self.tree.element(node)?;
