@@ -109,7 +109,8 @@ def ratios(rows: list[dict], key: str, sprig: list[str], others: list[str], fiel
 
 def prepare(directory: Path) -> dict:
     """The preparation suite: the median of each round's median (and p99), and what was held."""
-    rounds = [json.loads(p.read_text()) for p in sorted(directory.glob("round-*.json"))]
+    files = sorted(directory.glob("round-*.json"), key=lambda p: int(p.stem.split("-")[1]))
+    rounds = [json.loads(p.read_text()) for p in files]
     if not rounds:
         raise SystemExit(f"no round-*.json in {directory}")
     rows = []
@@ -134,11 +135,26 @@ def prepare(directory: Path) -> dict:
             m = held.get((row["scene"], row["library"]))
             if m:
                 row["held"], row["peak"] = m["held"], m["peak"]
-    return {
+    out = {
         "rounds": len(rounds),
         "results": rows,
         "ratios": ratios(rows, "library", PREPARE_SPRIG, PREPARE_OTHERS, "median_us"),
     }
+    staged = stages(directory / "stages.json")
+    if staged:
+        out["stages"] = staged
+    return out
+
+
+def stages(path: Path) -> list[dict] | None:
+    """A --stages run's rows (a separate run, as timing the stages costs a little): per scene and library, the mean
+    time per frame of each stage in µs (`stages`, in the order they run), the thread each runs on in a threaded
+    host (`threads`), and the GPU's time per frame (`gpu_us`, with `gpu_kind` saying what did the GPU's work) where
+    it was measured. None when there's no such run, or its rows have no stages (a harness from before them)."""
+    if not path.exists():
+        return None
+    rows = [r for r in json.loads(path.read_text()) if r.get("stages")]
+    return rows or None
 
 
 def completed(pairs: list[str]) -> dict:
@@ -152,6 +168,10 @@ def completed(pairs: list[str]) -> dict:
             continue
         rows = json.loads(results.read_text())
         out[scale] = {"environment": environment(directory / "environment.txt"), "results": rows}
+        staged = stages(directory.parent / f"stages-{scale}" / "results.json")
+        if staged:
+            out[scale]["stages"] = staged
+            out[scale]["stages_environment"] = environment(directory.parent / f"stages-{scale}" / "environment.txt")
     return out
 
 

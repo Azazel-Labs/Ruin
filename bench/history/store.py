@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Adds a release's records to a checkout of the `bench-data` branch, with the scenes video if it's the newest
-release, and rewrites its index.
+release, and same-machine batches of commits (batch.py), and rewrites its index.
 
     python bench/history/store.py --data bench-data --record v0.98.0-linux-x64.json --record v0.98.0-windows-x64.json \
-        [--video video/ [--video-version 0.98.0]]
+        [--video video/ [--video-version 0.98.0]] [--batch batch.json ...]
 
 Records of several versions can be stored at once (a back-fill).
+
+Batches are kept apart from releases, in `batches/<id>/<platform>.json`: each is several refs (commits between
+releases, and the release they're measured against, the anchor) measured in one job on one machine. Their times
+are compared with the anchor's from the same batch, not with release records.
 
 The branch keeps one JSON file per version and platform, `runs/<version>/<platform>.json`, for every version
 measured; measuring a version again replaces its files. `index.json` lists every version, oldest first.
@@ -34,6 +38,8 @@ workflow (`.github/workflows/bench.yml`) when a release is tagged. Nothing here 
 
 - `index.json`: every version measured, oldest first, and which version the video shows.
 - `runs/<version>/<platform>.json`: one runner's numbers for that version (see `bench/history/README.md` on `main`).
+- `batches/<id>/<platform>.json`: commits measured back to back on one machine with the release they're compared
+  with, for the commit points between releases.
 - `video/scenes.mp4`: what every scene draws, in the newest release stored; `video/scenes.json` says where each
   scene starts in it.
 
@@ -97,13 +103,41 @@ def index(data: Path) -> dict:
         "updated": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
         "versions": versions,
         "video": video,
+        "batches": batches(data),
     }
+
+
+def batches(data: Path) -> list:
+    """Every batch stored, oldest first: where it is, its machine, its anchor and every ref it measured (or skipped),
+    with where each sits among the releases."""
+    out = []
+    for path in sorted((data / "batches").glob("*/*.json")) if (data / "batches").is_dir() else []:
+        batch = json.loads(path.read_text())
+        out.append(
+            {
+                "id": batch["id"],
+                "platform": batch["platform"],
+                "file": f"batches/{path.parent.name}/{path.name}",
+                "measured": batch["measured"],
+                "cpu": batch["machine"].get("cpu"),
+                "harness": (batch.get("harness") or {}).get("tree"),
+                "anchor": batch["anchor"],
+                "refs": [
+                    {k: r.get(k) for k in ("ref", "commit", "version", "tag", "subject", "date", "after", "position",
+                                            "before", "status")}
+                    for r in batch["refs"]
+                ],
+            }
+        )
+    out.sort(key=lambda b: b["measured"])
+    return out
 
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--data", required=True, type=Path, help="the bench-data checkout")
-    p.add_argument("--record", required=True, type=Path, action="append", help="a record.py record; repeat for each")
+    p.add_argument("--record", type=Path, action="append", default=[], help="a record.py record; repeat for each")
+    p.add_argument("--batch", type=Path, action="append", default=[], help="a batch.py batch; repeat for each")
     p.add_argument("--video", type=Path, help="the --video output directory: scenes.mp4 and scenes.json")
     p.add_argument("--video-version", help="the version the video shows; needed when the records are of several")
     args = p.parse_args()
@@ -122,6 +156,16 @@ def main() -> None:
         for record in of_version:
             (runs / f"{record['platform']}.json").write_text(json.dumps(record, indent=1) + "\n")
         print(f"stored {version}: {', '.join(r['platform'] for r in of_version)}")
+    for path in args.batch:
+        batch = json.loads(path.read_text())
+        if batch.get("schema") != SCHEMA or not re.fullmatch(r"[0-9A-Za-z._-]+", batch["id"]):
+            raise SystemExit(f"not a batch of schema {SCHEMA}: {path}")
+        directory = args.data / "batches" / batch["id"]
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / f"{batch['platform']}.json").write_text(json.dumps(batch, indent=1) + "\n")
+        print(f"stored batch {batch['id']}: {', '.join(r['ref'] + ('' if r['status'] == 'measured' else ' (' + r['status'] + ')') for r in batch['refs'])}")
+    if not records and not args.batch:
+        raise SystemExit("nothing to store: give --record or --batch")
     if args.video and (args.video / "scenes.mp4").exists():
         version = args.video_version or (next(iter(by_version)) if len(by_version) == 1 else None)
         if not version:

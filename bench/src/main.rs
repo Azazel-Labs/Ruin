@@ -5,6 +5,7 @@
 //! cargo run --release -- --json out.json
 //! cargo run --release -- --scene hover # one scene
 //! cargo run --release -- --library sprig --repeat 10 # one library, ten times the frames (for a profiler)
+//! cargo run --release -- --library sprig,sprig-im   # some libraries, separated by commas
 //! cargo run --release -- --smoke       # a few frames of each, to check they run; no timings
 //! cargo run --release -- --memory      # the heap each library holds in each scene, instead of timings
 //! cargo run --release -- --video DIR   # one video of every scene's first frames in Sprig, untimed (needs ffmpeg)
@@ -225,7 +226,11 @@ fn main() {
             }
         };
         for library in Library::ALL {
-            if library_only.as_deref().is_some_and(|o| o != library.key()) || sprig_only && library != Library::Sprig {
+            if library_only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|k| k == library.key()))
+                || sprig_only && library != Library::Sprig
+            {
                 continue;
             }
             // Each starts without the upload memory the last one left, and counts what it holds from here.
