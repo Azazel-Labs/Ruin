@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.99.1 — Sprig's CPU renderer in place of a software GPU
+
+- **Windows without a GPU draws with Sprig's own CPU renderer.** Where the only GPU adapter is the CPU standing in
+  for one (WARP on Windows, lavapipe or llvmpipe on Linux), the window's automatic renderer now uses Sprig's CPU
+  renderer when the `software` backend is compiled in, as `sprig view` has it. The stand-in spent seconds
+  translating the paint shader before the first frame. `Renderer::Gpu` (`--renderer gpu`) still takes the
+  stand-in, for pages that need canvas nodes or external textures.
+
 ## 0.99.0 — Inspector, cascade layers and media queries
 
 - **Cascade:** `@layer` with layer rollback, user stylesheets, `!important` priority and `revert` as real origin

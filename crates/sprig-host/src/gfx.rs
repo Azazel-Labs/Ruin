@@ -11,10 +11,14 @@ pub(crate) type View = ((u32, u32), (f32, f32));
 /// Which native renderer to use. Only enabled backends can be selected.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Renderer {
-    /// Try the GPU when compiled in, falling back to native CPU presentation if initialization fails.
+    /// Try the GPU when compiled in, falling back to native CPU presentation if initialization fails. With the
+    /// software backend compiled in, an adapter that is a CPU standing in for a GPU (WARP, lavapipe, llvmpipe) is
+    /// turned down for Sprig's own CPU renderer, which draws from its first frame where the stand-in first spends
+    /// seconds translating the paint shader. Canvas nodes and external textures need [`Renderer::Gpu`] there.
     #[default]
     Auto,
-    /// Require a GPU adapter/device; report initialization errors without falling back.
+    /// Require a GPU adapter/device, a CPU standing in for one included; report initialization errors without
+    /// falling back.
     Gpu,
     /// Render and present CPU pixels without creating a GPU instance, surface, adapter or device.
     Software,
@@ -176,6 +180,12 @@ impl Gfx {
     }
 }
 
+/// Whether to turn down an adapter that is a CPU standing in for a GPU, for the software backend (see
+/// [`Renderer::Auto`]). Without that backend compiled in, the stand-in is all there is.
+pub(crate) fn declines_cpu_adapter(renderer: Renderer, software: bool) -> bool {
+    renderer == Renderer::Auto && software
+}
+
 /// Defer initialization so explicit software never enters GPU code. None means the GPU feature is absent.
 fn select<T>(
     renderer: Renderer,
@@ -209,6 +219,14 @@ fn select<T>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn auto_declines_a_cpu_adapter_only_for_the_software_backend() {
+        assert!(declines_cpu_adapter(Renderer::Auto, true));
+        assert!(!declines_cpu_adapter(Renderer::Auto, false));
+        assert!(!declines_cpu_adapter(Renderer::Gpu, true));
+        assert!(!declines_cpu_adapter(Renderer::Gpu, false));
+    }
 
     #[test]
     fn selection_defers_unused_backends_and_preserves_initialization_errors() {

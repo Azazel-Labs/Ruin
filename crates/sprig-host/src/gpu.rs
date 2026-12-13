@@ -30,6 +30,15 @@ impl Gpu {
             ..Default::default()
         }))
         .map_err(|e| format!("no GPU adapter: {e}"))?;
+        let info = adapter.get_info();
+        if info.device_type == wgpu::DeviceType::Cpu
+            && crate::gfx::declines_cpu_adapter(options.renderer, cfg!(feature = "software"))
+        {
+            return Err(format!(
+                "the only GPU adapter, {}, is the CPU standing in for one",
+                info.name
+            ));
+        }
         let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("sprig"),
             required_features: wgpu::Features::empty(),

@@ -41,7 +41,8 @@ spec     prints the supported HTML and CSS subset as JSON
          on a field, instead of this machine's keyboard
 --one-thread  run the page and draw it on the window's thread, rather than each on a thread of its own
 --event-driven  sleep when idle; wake for input, repaint, live reload and document animations
---renderer  native window backend: auto (GPU with CPU fallback), gpu, or software (no GPU initialization)
+--renderer  native window backend: auto (the GPU, else the CPU, also when the only GPU is the CPU standing
+         in for one), gpu (any GPU adapter, a CPU stand-in included), or software (no GPU initialization)
 --fps    show frames a second and frame times in the window's title
 --no-vsync  present GPU frames uncapped (--vsync is the default); software follows the platform compositor
 --port   the playground's port on 127.0.0.1; 0 picks a free one (default 8642)
