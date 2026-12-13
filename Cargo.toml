@@ -67,7 +67,7 @@ sprig-screen = { path = "crates/sprig-screen", version = "0.98.0" }
 sprig-host = { path = "crates/sprig-host", version = "0.98.0", default-features = false }
 smallvec = { version = "1.13", default-features = false }
 rayon = "1.11"
-glyphux-gpu = { version = "0.13.0", default-features = false, features = ["shaping"] }
+glyphux-gpu = { version = "0.14.1", default-features = false, features = ["shaping"] }
 png = "0.18"
 softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
 # The version Glyphux's GPU crates use.
