@@ -7,12 +7,11 @@
 //! cargo run --release -- --library sprig --repeat 10 # one library, ten times the frames (for a profiler)
 //! cargo run --release -- --smoke       # a few frames of each, to check they run; no timings
 //! cargo run --release -- --memory      # the heap each library holds in each scene, instead of timings
-//! cargo run --release -- --clips DIR   # an animated WebP of each scene's first frames, untimed (needs ffmpeg)
+//! cargo run --release -- --video DIR   # one video of every scene's first frames in Sprig, untimed (needs ffmpeg)
 //! ```
 //!
 //! Timings belong to CI runners: a developer machine's numbers say more about the machine than the code.
 
-mod clips;
 mod egui_scenes;
 mod im_scenes;
 mod imgui_scenes;
@@ -20,6 +19,7 @@ mod rendered;
 mod scenes;
 mod sprig_scenes;
 mod upload;
+mod video;
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::fmt::Write as _;
@@ -142,8 +142,8 @@ pub fn measure_with(frames: Frames, mut frame: impl FnMut(usize) -> u64, mut aft
         times.push(start.map_or(0.0, |start| start.elapsed().as_secs_f64() * 1e6));
         allocations += ALLOCATIONS.load(Ordering::Relaxed) - before;
         after();
-        if clips::recording() {
-            clips::commit();
+        if video::recording() {
+            video::commit();
         }
     }
     let (held, peak) = (LIVE.load(Ordering::Relaxed), PEAK.load(Ordering::Relaxed));
@@ -175,13 +175,13 @@ fn main() {
     let library_only = value("--library");
     let repeat: usize = value("--repeat").and_then(|r| r.parse().ok()).unwrap_or(1).max(1);
     let memory = args.iter().any(|a| a == "--memory");
-    let clip_dir = value("--clips").map(std::path::PathBuf::from);
+    let video_dir = value("--video").map(std::path::PathBuf::from);
     assert!(
-        smoke || memory || clip_dir.is_some() || std::env::var_os("CI").is_some(),
-        "timings run only in cloud CI; use --smoke, --memory or --clips locally"
+        smoke || memory || video_dir.is_some() || std::env::var_os("CI").is_some(),
+        "timings run only in cloud CI; use --smoke, --memory or --video locally"
     );
     TRACK.store(memory, Ordering::Relaxed);
-    TIMING.store(!smoke && !memory && clip_dir.is_none(), Ordering::Relaxed);
+    TIMING.store(!smoke && !memory && video_dir.is_none(), Ordering::Relaxed);
     // Configure the allocator before any ImGui context, including completed-render comparisons.
     imgui_scenes::route_allocations();
     if args.iter().any(|a| a == "--software" || a == "--rendered") {
@@ -200,6 +200,9 @@ fn main() {
         }
     );
     let mut sprig = sprig_scenes::Sprig::new(gpu);
+    if let Some(dir) = &video_dir {
+        video::start(dir);
+    }
 
     let mut results: Vec<(Scene, Library, Stats)> = Vec::new();
     for &scene in SCENES.iter().chain(SPRIG_ONLY) {
@@ -207,10 +210,10 @@ fn main() {
         if only.as_deref().map_or(sprig_only, |o| o != scene.key()) {
             continue;
         }
-        let frames = if clip_dir.is_some() {
+        let frames = if video_dir.is_some() {
             Frames {
                 warmup: 0,
-                timed: scene.clip_plan().0,
+                timed: scene.video_plan().0,
             }
         } else if smoke {
             Frames { warmup: 1, timed: 3 }
@@ -227,12 +230,18 @@ fn main() {
             }
             // Each starts without the upload memory the last one left, and counts what it holds from here.
             upload::fresh();
-            if let Some(dir) = &clip_dir {
-                let path = dir
-                    .join("prepare")
-                    .join(scene.key())
-                    .join(format!("{}.webp", library.key()));
-                clips::begin(&path, scene.clip_size(), scene.clip_plan().1);
+            if video_dir.is_some() {
+                // The video shows what each scene draws, in Sprig.
+                if library != Library::Sprig {
+                    continue;
+                }
+                video::begin(
+                    "prepare",
+                    scene.key(),
+                    scene.title(),
+                    scenes::WIDTH as u32,
+                    scene.video_plan().1,
+                );
             }
             let base = LIVE.load(Ordering::Relaxed);
             PEAK.store(base, Ordering::Relaxed);
@@ -243,9 +252,9 @@ fn main() {
                 Library::Egui => egui_scenes::run(scene, frames),
             };
             (stats.held, stats.peak) = (stats.held - base, stats.peak - base);
-            if clip_dir.is_some() {
-                let frames = clips::end();
-                eprintln!("{} / {}: {frames} frames recorded", scene.title(), library.title());
+            if video_dir.is_some() {
+                let frames = video::end();
+                eprintln!("{}: {frames} video frames", scene.title());
                 continue;
             }
             eprintln!("{} / {}: done", scene.title(), library.title());
@@ -255,7 +264,9 @@ fn main() {
     // The device goes before the thread's other storage, as Sprig's does.
     upload::init(None);
 
-    if clip_dir.is_some() {
+    if video_dir.is_some() {
+        rendered::record_video();
+        video::finish();
         return;
     }
     if memory {

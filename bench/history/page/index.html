@@ -52,10 +52,20 @@
   .meta { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; margin: 8px 0 14px; }
   .meta dt { color: var(--ink-2); }
   .meta dd { margin: 0; }
-  .clips { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
-  .clips figure { margin: 0; background: var(--surface); border-radius: 8px; padding: 8px; }
-  .clips img { width: 100%; height: auto; display: block; background: #fff; border-radius: 4px; }
-  .clips figcaption { color: var(--ink-2); font-size: 12px; margin-top: 4px; }
+  .scenes { display: grid; grid-template-columns: minmax(0, 820px) 250px; gap: 14px; align-items: start; }
+  @media (max-width: 860px) { .scenes { grid-template-columns: 1fr; } }
+  .scenes video { width: 100%; height: auto; display: block; background: #fff; border-radius: 8px; }
+  .chapters { background: var(--surface); border-radius: 10px; padding: 10px 12px; font-size: 13px; }
+  .chapters h3 { margin: 6px 0 4px; color: var(--ink-2); font-weight: 600; font-size: 12px; }
+  .chapters h3:first-child { margin-top: 0; }
+  .chapters button { display: flex; width: 100%; justify-content: space-between; border: 0; border-radius: 4px; padding: 2px 6px;
+    background: none; text-align: left; cursor: pointer; }
+  .chapters button:hover { background: var(--plane); }
+  .chapters button[aria-current="true"] { background: var(--plane); color: var(--accent); font-weight: 600; }
+  .chapters button span { color: var(--ink-2); font-variant-numeric: tabular-nums; font-weight: 400; }
+  .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .watch { font-size: 12px; padding: 1px 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+  .watch svg { width: 8px; height: 9px; fill: currentColor; }
   .status { color: var(--ink-2); margin: 20px 0; }
   .key { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
 </style>
@@ -66,6 +76,15 @@
   <p class="sub">Every release measured by the same harness on GitHub's runners, next to Dear ImGui, egui and RmlUi measured in
     the same run. <a href="../">Playground</a> · <a href="https://github.com/Azazel-Labs/Sprig/tree/main/bench">The bench</a> ·
     <a id="data-link" href="#">The data</a></p>
+
+  <section id="scenes-section" hidden>
+    <h2>What the scenes draw</h2>
+    <p class="sub" id="video-note"></p>
+    <div class="scenes">
+      <video id="video" controls muted playsinline preload="metadata"></video>
+      <nav class="chapters" id="chapters" aria-label="Scenes in the video"></nav>
+    </div>
+  </section>
 
   <div class="controls" role="group" aria-label="What to chart">
     <label>Runner <select id="platform"></select></label>
@@ -82,11 +101,6 @@
   <div class="controls"><label>Version <select id="version"></select></label></div>
   <dl class="meta" id="detail-meta"></dl>
   <div class="scroll" id="detail-table"></div>
-  <h2>What each test draws</h2>
-  <p class="sub">Clips of each scene's first frames, as the test drew them. They're recorded in a separate, untimed run
-    and drawn on the CPU (Dear ImGui's and egui's meshes rasterized the same way), so they show what was drawn, not how fast.</p>
-  <div id="clip-suites" class="controls"></div>
-  <div class="clips" id="clips"></div>
 
   <h2>What's comparable</h2>
   <p><b>Ratios are the numbers to follow over time.</b> Each ratio divides Sprig's time by another library's, both measured
@@ -129,7 +143,7 @@ const LIBRARIES = {
 const SUITES = {
   prepare: {
     name: "Preparation (CPU work per frame)", key: "library", sprig: ["sprig", "sprig-im"], others: ["dear-imgui", "egui"],
-    rows: r => r.prepare?.results, clips: "prepare",
+    rows: r => r.prepare?.results, video: "prepare",
     measures: [
       ["ratio:dear-imgui", "Time ÷ Dear ImGui's"], ["ratio:egui", "Time ÷ egui's"],
       ["median_us", "Median frame (µs)"], ["p99_us", "p99 frame (µs)"], ["allocations", "Allocations per frame"],
@@ -140,7 +154,7 @@ const SUITES = {
 for (const scale of ["1x", "2x"]) {
   SUITES["software-" + scale] = {
     name: `Completed frames, software adapter, ${scale}`, key: "backend", sprig: ["sprig-cpu", "sprig-gpu"],
-    others: ["imgui-wgpu", "egui-wgpu", "rmlui-gl3"], rows: r => r.software?.[scale]?.results, clips: "software",
+    others: ["imgui-wgpu", "egui-wgpu", "rmlui-gl3"], rows: r => r.software?.[scale]?.results, video: "software",
     measures: [
       ["ratio:imgui-wgpu", "Time ÷ Dear ImGui's"], ["ratio:egui-wgpu", "Time ÷ egui's"], ["ratio:rmlui-gl3", "Time ÷ RmlUi's"],
       ["complete_us", "Median completed frame (µs)"], ["p99_us", "p99 frame (µs)"], ["allocations", "Allocations per frame"],
@@ -157,7 +171,7 @@ const NOTES = {
   held: "Bytes still held after the scene ran. Counted, so exact for the platform.",
 };
 
-const state = { index: null, records: {}, clips: {}, platform: null, suite: "prepare", measure: "ratio:dear-imgui", tables: false, version: null };
+const state = { index: null, records: {}, video: null, segment: null, platform: null, suite: "prepare", measure: "ratio:dear-imgui", tables: false, version: null };
 const $ = id => document.getElementById(id);
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -253,7 +267,11 @@ async function render() {
     const card = document.createElement("div");
     card.className = "card";
     const points = series.map(lib => records.map(rec => rec ? value(rec, suite, scene, lib, measure) : null));
-    card.innerHTML = `<h3>${esc(scene)}</h3>`;
+    const segment = segmentFor(suite.video, scene);
+    card.innerHTML = `<div class="card-head"><h3>${esc(segment?.title || scene)}</h3>${segment
+      ? `<button class="watch" title="Play what this scene draws, in the video above" aria-label="Watch what ${esc(segment.title)} draws">`
+        + `<svg viewBox="0 0 8 9" aria-hidden="true"><path d="M0 0L8 4.5L0 9Z"/></svg>Watch</button>` : ""}</div>`;
+    card.querySelector(".watch")?.addEventListener("click", () => watch(segment, true));
     if (state.tables) card.appendChild(sceneTable(versions, series, points, measure));
     else card.appendChild(chart(versions, records, series, points, measure, log));
     charts.appendChild(card);
@@ -337,7 +355,7 @@ function chart(versions, records, series, points, measure, log) {
     cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
     tip.innerHTML = `<b>${esc(versions[i].version)}</b> <span class="sub">${esc((versions[i].date || "").slice(0, 10))}</span>`
       + `<table>${series.map((lib, s) => `<tr><td><i class="key" style="background:var(${LIBRARIES[lib].color})"></i>${esc(LIBRARIES[lib].name)}</td><td class="n">${fmt(points[s][i], measure)}</td></tr>`).join("")}</table>`
-      + `<div class="sub">${esc(rec?.machine?.cpu || "")}</div><div class="sub">Click for this version's details and clips</div>`;
+      + `<div class="sub">${esc(rec?.machine?.cpu || "")}</div><div class="sub">Click for this version's details</div>`;
     tip.style.display = "block";
     const tx = Math.min(event.clientX + 14, innerWidth - tip.offsetWidth - 8);
     tip.style.left = tx + "px";
@@ -382,25 +400,60 @@ async function detail() {
       + libs.map(l => { const r = results.find(x => x.scene === scene && x[suite.key] === l); return `<td title="p99 ${fmt(r?.p99_us, "p99_us")} µs, ${fmt(r?.allocations, "allocations")} allocations">${fmt(r?.[main], main)} µs</td>`; }).join("")
       + suite.sprig.flatMap(s => suite.others.filter(o => libs.includes(o) && libs.includes(s)).map(o => `<td>${fmt(value(rec, suite, scene, s, "ratio:" + o), "ratio")}</td>`)).join("")
       + `</tr>`).join("") + `</tbody></table>` : `<p class="sub">No ${esc(suite.name.toLowerCase())} results for this version on this runner.</p>`;
-  await clips(v);
 }
 
-async function clips(v) {
-  if (!v.clips) { $("clips").innerHTML = `<p class="sub">No clips are kept for ${esc(v.version)}: they're kept for the newest releases only.</p>`; $("clip-suites").innerHTML = ""; return; }
-  if (!(v.version in state.clips)) state.clips[v.version] = await json(v.clips).catch(() => null);
-  const data = state.clips[v.version]?.clips || {};
-  const suites = Object.keys(data);
-  if (!state.clipSuite || !suites.includes(state.clipSuite)) state.clipSuite = suites.includes(SUITES[state.suite].clips) ? SUITES[state.suite].clips : suites[0];
-  $("clip-suites").innerHTML = suites.map(s => `<button data-suite="${esc(s)}" aria-pressed="${s === state.clipSuite}">${s === "prepare" ? "Preparation suite" : s === "software" ? "Completed frames (software)" : esc(s)}</button>`).join("");
-  $("clip-suites").querySelectorAll("button").forEach(b => b.addEventListener("click", () => { state.clipSuite = b.dataset.suite; clips(v); }));
-  const order = Object.keys(LIBRARIES);
-  const rec = await record(v.version, state.platform);
-  const sceneOrder = [...new Set([...(rec?.prepare?.results || []), ...(rec?.software?.["1x"]?.results || [])].map(r => r.scene))];
-  const rank = scene => sceneOrder.includes(scene) ? sceneOrder.indexOf(scene) : sceneOrder.length;
-  $("clips").innerHTML = Object.entries(data[state.clipSuite] || {}).sort((a, b) => rank(a[0]) - rank(b[0])).flatMap(([scene, libs]) =>
-    Object.entries(libs).sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([lib, path]) =>
-      `<figure><a href="${esc(DATA + path)}"><img loading="lazy" src="${esc(DATA + path)}" alt="${esc(scene)}, drawn by ${esc(LIBRARIES[lib]?.name || lib)}"></a>`
-      + `<figcaption><b>${esc(scene)}</b> · ${esc(LIBRARIES[lib]?.name || lib)}</figcaption></figure>`)).join("");
+// The video of the newest release stored: every scene, one after another, with where each starts.
+async function loadVideo() {
+  const entry = state.index.video;
+  if (!entry) return;
+  const data = await json(entry.segments).catch(() => null);
+  if (!data?.segments?.length) return;
+  state.video = data;
+  const video = $("video");
+  video.src = DATA + entry.file;
+  const repo = "https://github.com/Azazel-Labs/Sprig";
+  $("video-note").innerHTML = `Every scene the charts measure, as Sprig ${esc(data.version)} draws it: the first frames of each, `
+    + `one after another, so a number below can be tied to the picture that cost it. Use <b>Watch</b> on a chart to play its scene. `
+    + `Recorded in a separate, untimed run on the CPU renderer, so it shows what was drawn, not how fast. Only the newest `
+    + `release's video is kept (<a href="${esc(DATA + entry.file)}">the file</a>).`;
+  const groups = { prepare: "Preparation suite", software: "Completed frames suite" };
+  const time = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+  $("chapters").innerHTML = Object.entries(groups).map(([suite, name]) => {
+    const segments = data.segments.filter(s => s.suite === suite);
+    return segments.length ? `<h3>${esc(name)}</h3>` + segments.map(s =>
+      `<button data-suite="${esc(s.suite)}" data-scene="${esc(s.scene)}">${esc(s.title)}<span>${time(s.start)}</span></button>`).join("") : "";
+  }).join("");
+  $("chapters").querySelectorAll("button").forEach(b =>
+    b.addEventListener("click", () => watch(segmentFor(b.dataset.suite, b.dataset.scene), false)));
+  // A scene picked plays on a loop until another is picked or the viewer seeks away from it.
+  video.addEventListener("timeupdate", () => {
+    const s = state.segment;
+    if (s && video.currentTime >= s.end - 0.02) { video.currentTime = s.start; if (video.paused) video.play().catch(() => {}); }
+  });
+  video.addEventListener("seeking", () => {
+    const s = state.segment;
+    if (s && (video.currentTime < s.start - 0.05 || video.currentTime > s.end)) mark(null);
+  });
+  $("scenes-section").hidden = false;
+}
+
+function segmentFor(suite, scene) {
+  return state.video?.segments.find(s => s.suite === suite && s.scene === scene) || null;
+}
+
+function mark(segment) {
+  state.segment = segment;
+  $("chapters").querySelectorAll("button").forEach(b =>
+    b.setAttribute("aria-current", String(!!segment && b.dataset.suite === segment.suite && b.dataset.scene === segment.scene)));
+}
+
+function watch(segment, scroll) {
+  if (!segment) return;
+  const video = $("video");
+  mark(segment);
+  video.currentTime = segment.start;
+  video.play().catch(() => {});
+  if (scroll) $("scenes-section").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function fillMeasures() {
@@ -432,6 +485,7 @@ async function main() {
   $("suite").innerHTML = Object.entries(SUITES).map(([k, s]) => `<option value="${k}"${k === state.suite ? " selected" : ""}>${esc(s.name)}</option>`).join("");
   $("version").innerHTML = versions.slice().reverse().map(v => `<option${v === state.version ? " selected" : ""}>${esc(v)}</option>`).join("");
   fillMeasures();
+  await loadVideo();
   $("platform").addEventListener("change", e => { state.platform = e.target.value; sync(); render(); detail(); });
   $("suite").addEventListener("change", e => { state.suite = e.target.value; fillMeasures(); sync(); render(); detail(); });
   $("measure").addEventListener("change", e => { state.measure = e.target.value; sync(); render(); });

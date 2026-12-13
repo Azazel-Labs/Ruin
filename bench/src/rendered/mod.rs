@@ -74,11 +74,6 @@ pub(super) fn run(args: &[String]) {
         .iter()
         .any(|b| *b != Backend::Cpu)
         .then(|| Device::new(software));
-    if let Some(dir) = value(args, "--clips") {
-        let suite = if software { "software" } else { "hardware" };
-        record(&Path::new(dir).join(suite), &scenes, &backends, scale, device.as_ref());
-        return;
-    }
     let out = Path::new(value(args, "--out").unwrap_or("rendered-results"));
     std::fs::create_dir_all(out).expect("artifact directory");
     let adapter = device
@@ -153,10 +148,10 @@ pub(super) fn run(args: &[String]) {
     }
 }
 
-/// Records each scene's first frames for each backend as an animated WebP in `dir`, untimed: every frame is
-/// read back and handed to `ffmpeg` (see [`crate::clips`]).
-fn record(dir: &Path, scenes: &[Scene], backends: &[Backend], scale: f32, device: Option<&Device>) {
-    for &scene in scenes {
+/// Adds each scene's first frames, drawn by Sprig's CPU backend at 1x, to the video (see [`crate::video`]),
+/// untimed.
+pub(super) fn record_video() {
+    for scene in Scene::ALL {
         // Enough frames to see what changes, slow enough to follow: the widths that switch every frame at two
         // a second.
         let (frames, fps) = match scene {
@@ -165,19 +160,20 @@ fn record(dir: &Path, scenes: &[Scene], backends: &[Backend], scale: f32, device
             Scene::Numbers => (6, 3),
             Scene::Hover | Scene::Scroll => (60, 30),
         };
-        let size = app::pixels(1280.0, scale);
-        for &backend in backends {
-            let mut runner = Runner::new(backend, scene, scale, device);
-            let path = dir.join(scene.name()).join(format!("{}.webp", backend.name()));
-            let mut clip = crate::clips::Clip::start(&path, (size[0], size[1]), fps);
-            for i in 0..frames {
-                runner.tick(i, false);
-                let image = runner.capture();
-                clip.push(&image.pixels, image.width, image.height);
-            }
-            let frames = clip.finish();
-            eprintln!("{} / {}: {frames} frames recorded", scene.name(), backend.name());
+        let mut runner = Runner::new(Backend::Cpu, scene, 1.0, None);
+        crate::video::begin(
+            "software",
+            scene.name(),
+            scene.title(),
+            app::pixels(1280.0, 1.0)[0],
+            fps,
+        );
+        for i in 0..frames {
+            runner.tick(i, false);
+            crate::video::frame(&runner.capture());
         }
+        let frames = crate::video::end();
+        eprintln!("Completed frames / {}: {frames} video frames", scene.title());
     }
 }
 

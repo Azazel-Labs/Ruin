@@ -41,6 +41,16 @@ impl Scene {
             Self::Resize => "resize",
         }
     }
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Idle => "Idle",
+            Self::Redraw => "Redraw",
+            Self::Hover => "Hover",
+            Self::Numbers => "Numbers",
+            Self::Scroll => "Scroll",
+            Self::Resize => "Resize",
+        }
+    }
     pub(super) fn width(self, frame: usize) -> f32 {
         if self == Self::Resize && frame.is_multiple_of(2) {
             960.0

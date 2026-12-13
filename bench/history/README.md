@@ -2,8 +2,8 @@
 
 Every release of Sprig is measured by the bench on GitHub's runners, and the results are kept on the
 `bench-data` branch. The [history page](https://azazel-labs.github.io/Sprig/history/) charts them: each scene
-over versions, Sprig against Dear ImGui, egui and RmlUi, as ratios, times, allocations and memory, with clips of
-what each test draws.
+over versions, Sprig against Dear ImGui, egui and RmlUi, as ratios, times, allocations and memory, under a video
+of what every scene draws, so each number can be tied to the picture that cost it.
 
 ## How a release gets measured
 
@@ -12,8 +12,9 @@ When Auto release tags `vX.Y.Z`, the [Bench workflow](../../.github/workflows/be
 1. **measure** (Linux and Windows): three rounds of the preparation suite and a memory run (Linux), the
    completed-frame suite on the software adapter at 1x and 2x, and RmlUi (Linux). [record.py](record.py) turns
    each runner's results into one record.
-2. **clips** (Linux): `--clips` and `--software --clips`, untimed, as animated WebP.
-3. **store**: [store.py](store.py) writes the records and clips to `bench-data`. This is the only job with write
+2. **video** (Linux): `--video`, untimed: every scene's first frames in Sprig, one after another, each under a
+   caption naming it. Skipped when a later release is stored already, as only the newest release's video is kept.
+3. **store**: [store.py](store.py) writes the records, and the video if it's the newest release, to `bench-data`. This is the only job with write
    access (`contents: write`). Every other job reads only.
 
 To measure an earlier release, or measure one again, dispatch the workflow with `ref` set to its tag and
@@ -47,10 +48,11 @@ stored.
     library's;
   - `software`: per scale (`1x`, `2x`), the adapter, per scene and backend the completed-frame times
     (`complete_us`, `update_us`, `render_us`, `p99_us`) and allocations, and `ratios`.
-- `runs/<version>/clips.json` and `clips/<hash>.webp`: the clips, by suite, scene and library. Each clip is
-  stored once by content, so the other libraries' clips, which don't change between releases, are shared.
-  Clips are kept for the newest 12 releases (`store.py --keep-clips`), so the branch stays small for everyone
-  who clones Sprig; numbers are kept for every release.
+- `video/scenes.mp4`: what every scene draws in the newest release stored (H.264, 1280 wide, about 30 seconds
+  and a few MB), and `video/scenes.json`: its version and each scene's suite, key, title and `start` and `end` in
+  seconds. `index.json`'s `video` names both. There's one video, replaced only when a release later than every
+  stored one is stored: it explains what the scenes are, it isn't for comparing releases, and storing an earlier
+  release (back-filling) leaves it as it is. Numbers are kept for every release.
 
 ## What's comparable
 
@@ -66,7 +68,8 @@ stored.
   dashed line: numbers on either side may differ because the test changed.
 - **Runners aren't comparable with each other**: Linux and Windows differ in CPU, OS and software adapter
   (lavapipe and WARP). Compare versions on one runner.
-- **Clips** show what was drawn, not how fast; they're recorded in a separate, untimed run.
+- **The video** shows what was drawn, not how fast: it's recorded in a separate, untimed run, by Sprig's CPU
+  renderer, for the newest release only. The other libraries draw the same scenes.
 
 ## Locally
 

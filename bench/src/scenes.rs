@@ -95,34 +95,18 @@ impl Scene {
         }
     }
 
-    /// The pixels a clip of the scene shows (`--clips`): the top of its window, at most 900 pixels of it.
-    pub fn clip_size(self) -> (u32, u32) {
-        let (w, h) = match self {
-            Scene::Idle | Scene::Restyle | Scene::Resize | Scene::Startup | Scene::InlineStartup => {
-                (WIDTH, DASHBOARD_HEIGHT)
-            }
-            Scene::Hover => (WIDTH, BUTTONS_HEIGHT),
-            Scene::LiveNumbers => (WIDTH, NUMBERS_HEIGHT),
-            Scene::Spinners => (WIDTH, SPINNERS_HEIGHT),
-            Scene::Scrolling | Scene::LongList | Scene::Feed => (WIDTH, LIST_HEIGHT),
-            Scene::Effects => (WIDTH, EFFECTS_HEIGHT),
-            Scene::Stress => STRESS_PANE,
-        };
-        // Every live number changes every frame, so each frame costs a whole picture: show fewer rows of them.
-        let cap = if self == Scene::LiveNumbers { 480.0 } else { 900.0 };
-        (w as u32, h.min(cap) as u32)
-    }
-
-    /// How many of the scene's first frames a clip shows, and how many a second: enough to see what changes,
-    /// slow enough to follow (the themes and widths that switch every frame are shown at two a second).
-    pub fn clip_plan(self) -> (usize, u32) {
+    /// How many of the scene's first frames the video shows (`--video`), and how many a second: enough to see
+    /// what changes, slow enough to follow (the themes and widths that switch every frame are shown at two a
+    /// second).
+    pub fn video_plan(self) -> (usize, u32) {
         match self {
             Scene::Idle | Scene::Startup | Scene::InlineStartup => (1, 1),
             Scene::Restyle | Scene::Resize => (4, 2),
             Scene::LiveNumbers => (6, 3),
             Scene::Feed => (20, 10),
-            Scene::Hover | Scene::Scrolling | Scene::LongList => (60, 30),
-            Scene::Spinners | Scene::Effects | Scene::Stress => (30, 30),
+            Scene::Hover | Scene::Scrolling | Scene::LongList | Scene::Spinners | Scene::Effects | Scene::Stress => {
+                (60, 30)
+            }
         }
     }
 

@@ -2,10 +2,11 @@ name: Bench
 
 # Sprig, and its immediate mode, against Dear ImGui, egui and RmlUi, scene by scene (bench/). Timings come from these
 # runners only: never from a developer machine. Every run keeps its tables and JSON, a history record per runner
-# (bench/history/record.py) and a clip of each scene, as artifacts, and puts the tables in its summary.
+# (bench/history/record.py) and a video of what every scene draws in Sprig, as artifacts, and puts the tables in
+# its summary.
 #
-# When Auto release has tagged a release, this measures the tag and stores the records and clips on the bench-data
-# branch (bench/history/store.py), which the performance history page charts. Run it by hand with an earlier tag
+# When Auto release has tagged a release, this measures the tag and stores the records and the video on the
+# bench-data branch (bench/history/store.py), which the performance history page charts and shows. Run it by hand with an earlier tag
 # to measure that release with this branch's harness: its bench/ and toolchain are laid over the tag's sources,
 # so every version is measured by the same scenes, and the record names the harness that measured it.
 
@@ -51,6 +52,7 @@ jobs:
       ref: ${{ steps.plan.outputs.ref }}
       store: ${{ steps.plan.outputs.store }}
       platforms: ${{ steps.plan.outputs.platforms }}
+      video: ${{ steps.plan.outputs.video }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -82,6 +84,15 @@ jobs:
           echo "Measuring $ref (store: $store)"
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
           echo "store=$store" >> "$GITHUB_OUTPUT"
+          # bench-data keeps the video of the newest release only: an earlier one being stored doesn't need one.
+          video=true
+          if [ "$store" = true ] && git show origin/bench-data:index.json > index.json 2>/dev/null; then
+            newest="$(python3 -c 'import json; v = json.load(open("index.json"))["versions"]; print(v[-1]["version"] if v else "")')"
+            if [ -n "$newest" ] && [ "$(printf '%s\n%s\n' "$newest" "${ref#v}" | sort -V | tail -1)" != "${ref#v}" ]; then
+              echo "$newest is stored, which is later than $ref: no video"; video=false
+            fi
+          fi
+          echo "video=$video" >> "$GITHUB_OUTPUT"
           platforms='[{"os":"ubuntu-latest","platform":"linux-x64"}'
           [ "$INPUT_WINDOWS" != false ] && platforms+=',{"os":"windows-latest","platform":"windows-x64"}'
           echo "platforms=$platforms]" >> "$GITHUB_OUTPUT"
@@ -214,10 +225,10 @@ jobs:
           name: bench-${{ matrix.platform }}
           path: ${{ runner.temp }}/bench
 
-  clips:
-    name: Record clips
+  video:
+    name: Record the scenes video
     needs: plan
-    if: needs.plan.outputs.ref != ''
+    if: needs.plan.outputs.ref != '' && needs.plan.outputs.video == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -239,29 +250,31 @@ jobs:
           workspaces: sprig/bench
       - name: Install lavapipe and ffmpeg
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers ffmpeg
-      - name: Record every scene's first frames, untimed
+      - name: Record every scene's first frames in Sprig, untimed
         working-directory: sprig/bench
         run: |
           cargo build --release --locked || cargo build --release
-          target/release/sprig-bench --clips "$RUNNER_TEMP/clips"
-          target/release/sprig-bench --software --clips "$RUNNER_TEMP/clips"
+          target/release/sprig-bench --video "$RUNNER_TEMP/video"
           {
-            echo "## Clips"
+            echo "## Video"
             echo
-            echo "$(find "$RUNNER_TEMP/clips" -name '*.webp' | wc -l) clips, $(du -sh "$RUNNER_TEMP/clips" | cut -f1) in all, in the clips artifact."
+            echo "What every scene draws, $(du -h "$RUNNER_TEMP/video/scenes.mp4" | cut -f1), in the video artifact."
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
-          name: clips
-          path: ${{ runner.temp }}/clips
+          name: video
+          path: ${{ runner.temp }}/video
 
   store:
     name: Store on bench-data
-    needs: [plan, measure, clips]
-    if: needs.plan.outputs.store == 'true'
+    needs: [plan, measure, video]
+    # The video is skipped when a later release is stored already.
+    if: >-
+      !cancelled() && needs.plan.outputs.store == 'true' && needs.measure.result == 'success' &&
+      (needs.video.result == 'success' || needs.video.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # The only job that writes: it pushes the records and clips to the bench-data branch.
+    # The only job that writes: it pushes the records and the video to the bench-data branch.
     permissions:
       contents: write
     steps:
@@ -272,7 +285,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
-      - name: Commit the records and clips to bench-data
+      - name: Commit the records and the video to bench-data
         env:
           GH_TOKEN: ${{ github.token }}
           REF: ${{ needs.plan.outputs.ref }}
@@ -282,7 +295,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git config http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
-          # The branch is one commit, replaced each time, so clips that store.py drops don't stay in its history.
+          # The branch is one commit, replaced each time, so a video that store.py replaces doesn't stay in its history.
           # Other releases' runs may store at the same time: start from the branch as it is, and try again if it moved.
           for attempt in 1 2 3 4 5; do
             rm -rf ./* && git read-tree --empty
@@ -291,7 +304,7 @@ jobs:
               lease=bench-data:$(git rev-parse FETCH_HEAD)
               git read-tree FETCH_HEAD && git checkout-index -qa
             fi
-            python3 ../harness/bench/history/store.py --data . --clips ../artifacts/clips \
+            python3 ../harness/bench/history/store.py --data . --video ../artifacts/video \
               $(printf -- '--record %s ' ../artifacts/bench-*/record/*.json)
             git add -A
             tree=$(git write-tree)

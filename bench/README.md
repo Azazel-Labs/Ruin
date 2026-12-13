@@ -43,14 +43,14 @@ machine's numbers say more about the machine than the code, so locally run it on
 ```sh
 cargo run -- --smoke                 # a few frames of each scene: allocations and bytes, no timings
 cargo run -- --smoke --scene hover   # functional check of one scene
-cargo run --release -- --clips clips             # an animated WebP of each scene and library (needs ffmpeg)
-cargo run --release -- --software --clips clips  # the same for the completed-frame suite
+cargo run --release -- --video video  # one video of what every scene draws, in Sprig (needs ffmpeg)
 ```
 
-`--clips DIR` draws each scene's first frames, untimed, and writes them to `DIR/<suite>/<scene>/<library>.webp`
-through `ffmpeg` (built with libwebp). Sprig's frames come from its CPU renderer; Dear ImGui's and egui's meshes
-go through a small CPU rasterizer in [src/clips.rs](src/clips.rs). The completed-frame suite reads back the
-frames it drew.
+`--video DIR` draws every scene's first frames in Sprig, untimed, the preparation suite's and then the
+completed-frame suite's, and writes them one after another to `DIR/scenes.mp4` through `ffmpeg` (built with
+libx264), each under a caption naming it, with `DIR/scenes.json` giving each scene's start and end in seconds (see
+[src/video.rs](src/video.rs)). The preparation scenes are drawn by Sprig's CPU renderer from the document each
+frame updated; the completed-frame scenes are the CPU backend's own frames.
 
 Every release is measured and kept: see [history/README.md](history/README.md) and the
 [performance history page](https://azazel-labs.github.io/Sprig/history/).
