@@ -52,9 +52,11 @@ gh workflow run bench.yml -f compare=true -f anchor=v0.98.0 -f ref=v0.99.0 -f wi
 
 `ref` takes tags or commits; each job measures `batch` of them (default 8) next to the anchor, over `rounds`
 rounds (default 7), and jobs run in parallel. `libraries` picks what runs (default `sprig,sprig-im`; empty for
-all). A ref that doesn't build or run is recorded as skipped, with why, and the rest are still measured. With
-`store`, the batches go to `bench-data` (commits as well as tags). If a run's store job failed, store its
-batches again without measuring: `gh workflow run bench.yml -f from_run=<run id>`.
+all). A ref that doesn't build or run is recorded as skipped, with why, and the rest are still measured. A
+commit written against a Glyphux that wasn't published yet is built with the harness's Glyphux instead, and its
+batch entry says so (`build_assist`). With `store`, the batches go to `bench-data` (commits as well as tags).
+If a run's store job failed, store its batches again without measuring:
+`gh workflow run bench.yml -f from_run=<run id>`.
 
 To find which commits between two releases moved a scene, [commits.py](commits.py) drives the same comparisons
 over a span, every batch anchored on the span's first release:
@@ -105,8 +107,9 @@ timed stages have none, and releases from before `Document::update_timings` have
   `measured`, `machine`, `harness`, `rounds`, `order` (how the rounds ran), `anchor` (its commit) and `refs`. Each
   ref has `ref`, `commit`, `status` (`measured`, or why it was skipped), `subject`, `date`, `after` (the release
   it follows on main), `position` (commits after it), `before` (the first release containing it), `version` and
-  `tag` for releases, `lock_adjusted`, `libraries`, `prepare` (as in a record, each round's median included) and
-  `relative`: per scene and library, `ratio`, `lo` and `hi` against the anchor. `index.json`'s `batches` lists
+  `tag` for releases, `lock_adjusted`, `build_assist` (Glyphux crates raised to build it, if any), `libraries`,
+  `prepare` (as in a record, each round's median included) and `relative`: per scene and library, `ratio`, `lo`
+  and `hi` against the anchor. `index.json`'s `batches` lists
   every batch with its refs, oldest first.
 - `video/scenes.mp4`: what every scene draws in the newest release stored (H.264, 1280 wide, about 30 seconds
   and a few MB), and `video/scenes.json`: its version and each scene's suite, key, title and `start` and `end` in

@@ -134,6 +134,8 @@ def main() -> None:
             entry["tag"] = fields.get("tag")
             harness = harness or {"commit": fields.get("harness_commit"), "tree": fields.get("harness_tree")}
         entry["lock_adjusted"] = (d / "lock").exists()
+        if (d / "assist").exists():
+            entry["build_assist"] = (d / "assist").read_text().split("\n")[:-1]
         entry["libraries"] = record.libraries(d / "Cargo.lock")
         if status == "measured":
             entry["prepare"] = record.prepare(d / "prepare")

@@ -494,6 +494,9 @@ function detailCommit(point) {
     ["Measured", `${esc((batch.measured || "").replace("T", " ").replace("+00:00", " UTC"))}${batch.run ? ` · <a href="${esc(batch.run)}">the run</a>` : ""}`],
     ["Harness", `${esc(batch.harness?.commit?.slice(0, 10))}${ref.lock_adjusted ? " · lockfile adjusted to build this commit" : ""}`],
   ];
+  if (ref.build_assist?.length) {
+    rows.push(["Built with", `${esc(ref.build_assist.join(", "))}: the Glyphux it was written against wasn't published, so it was built with the harness's`]);
+  }
   if (skipped.length) {
     rows.push(["Skipped in this batch", skipped.map(r => `<a href="${repo}/commit/${esc(r.commit || r.ref)}">${esc(short(r.commit || r.ref))}</a> (${esc(r.status)})`).join(", ")]);
   }

@@ -12,7 +12,8 @@ moved more than noise, the commits not measured yet (all of them if few, else ev
     python bench/history/commits.py narrow v0.98.0..v0.99.0 [--dispatch] [--threshold 0.05]
 
 and repeat until each move sits on one commit; `narrow` prints those it pins down. Commits a batch skipped
-(they don't build or run) aren't tried again, and a move behind them is pinned to the span they make up. --dispatch starts the Bench
+(they don't build or run) aren't tried again, unless --retry-skipped (after a harness change that might build
+them), and a move behind them is pinned to the span they make up. --dispatch starts the Bench
 workflow (`gh workflow run`) with the refs; without it, it prints the command. Runs on any later span the same
 way. Batches of different machines are comparable through their shared anchor: every number is relative to it.
 """
@@ -128,6 +129,7 @@ def main() -> None:
     p.add_argument("--workflow-ref", default="main", help="the branch whose Bench workflow and harness measure")
     p.add_argument("--batch", type=int, default=8, help="refs per job besides the anchor (default 8)")
     p.add_argument("--dispatch", action="store_true", help="start the Bench workflow rather than print the command")
+    p.add_argument("--retry-skipped", action="store_true", help="try commits again that a batch couldn't build")
     args = p.parse_args()
 
     start, end, commits = span(args.span)
@@ -142,6 +144,8 @@ def main() -> None:
         return
 
     numbers, skipped = measured(args.data, start)
+    if args.retry_skipped:
+        skipped = {}
     zero = {"ratio": 1.0, "lo": 1.0, "hi": 1.0}
     # The anchor is exactly 1 against itself.
     points = [(start, None)] + [(c, numbers[c]) for c in commits if c in numbers]
