@@ -55,8 +55,9 @@ on:
 permissions:
   contents: read
 
+# A comparison's refs can be many commits, past what a group's name can hold: each is a group of its own.
 concurrency:
-  group: bench-${{ github.event_name }}-${{ inputs.ref || github.event.workflow_run.head_sha || github.ref }}
+  group: bench-${{ github.event_name }}-${{ inputs.compare && github.run_id || inputs.ref || github.event.workflow_run.head_sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'push' }}
 
 env:
