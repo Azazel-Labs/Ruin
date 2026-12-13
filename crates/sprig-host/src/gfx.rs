@@ -182,6 +182,7 @@ impl Gfx {
 
 /// Whether to turn down an adapter that is a CPU standing in for a GPU, for the software backend (see
 /// [`Renderer::Auto`]). Without that backend compiled in, the stand-in is all there is.
+#[cfg(any(feature = "gpu", test))]
 pub(crate) fn declines_cpu_adapter(renderer: Renderer, software: bool) -> bool {
     renderer == Renderer::Auto && software
 }
