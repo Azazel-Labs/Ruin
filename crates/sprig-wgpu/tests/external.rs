@@ -1,9 +1,8 @@
 //! Host textures use the ordinary image sampling, clipping and composition path without atlas copies.
+use crate::common::*;
 use sprig_document::{Document, Viewport, sprig_image::Image};
 use sprig_wgpu::wgpu;
 use std::sync::Arc;
-mod common;
-use common::*;
 
 fn reference(blue: bool) -> Image {
     let mut pixels = Vec::new();

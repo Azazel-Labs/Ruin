@@ -1,7 +1,6 @@
 //! Standard edge positions use the existing CPU/GPU paint paths, including incremental updates.
+use crate::common::*;
 use sprig_document::{Document, ListChange, ScaledList, Viewport};
-mod common;
-use common::*;
 
 #[test]
 fn edge_positions_match_cpu_after_paint_and_clip_changes() {

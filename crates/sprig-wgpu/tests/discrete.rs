@@ -1,7 +1,6 @@
 //! Discrete geometry changes travel through the normal document/render handoff.
+use crate::common::*;
 use sprig_document::{Damage, Document, FrameDelta, Mirror, Viewport};
-mod common;
-use common::*;
 
 #[test]
 fn discrete_width_and_incompatible_pairs_match_cpu_after_delta_handoff() {

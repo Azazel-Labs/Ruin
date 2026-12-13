@@ -5,8 +5,7 @@
 
 use sprig_document::{Document, Viewport};
 
-mod common;
-use common::*;
+use crate::common::*;
 
 const BIG: &str = r##"<html><head><style>
 body { margin: 0; padding: 8px; background: #f4f0e8; font-family: inter; font-size: 14px; color: #222 }

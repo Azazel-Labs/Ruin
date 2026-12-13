@@ -1,7 +1,6 @@
+use crate::common::*;
 use sprig_document::{Document, Viewport};
 use sprig_paint::{Cmd, cpu};
-mod common;
-use common::*;
 
 #[test]
 fn glyph_strokes_match_cpu_at_small_large_and_scaled_sizes() {

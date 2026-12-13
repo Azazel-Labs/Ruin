@@ -1,7 +1,6 @@
 //! Procedural gradient border slices share coverage across CPU and GPU bindings.
+use crate::common::*;
 use sprig_document::{Document, ListChange, ScaledList, Viewport};
-mod common;
-use common::*;
 
 #[test]
 fn gradient_border_slices_match_cpu_through_patches_resizing_and_scaling() {

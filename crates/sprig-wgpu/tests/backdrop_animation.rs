@@ -1,6 +1,5 @@
+use crate::common::*;
 use sprig_document::{Damage, Document, Viewport};
-mod common;
-use common::*;
 
 const HTML: &str = r##"<style>
 body {margin:0;background:white}

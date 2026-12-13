@@ -1,7 +1,6 @@
 //! Independent color tracks on one border, including static sides and ONE_COLOR expansion.
+use crate::common::*;
 use sprig_document::{Damage, Document, Viewport};
-mod common;
-use common::*;
 
 #[test]
 fn independent_border_colors_patch_and_tick_like_fresh_cpu_and_gpu() {

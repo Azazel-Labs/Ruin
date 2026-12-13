@@ -1,7 +1,6 @@
 //! Clock-only piecewise-linear easing through the shared render core and paint shader.
+use crate::common::*;
 use sprig_document::{Damage, Document, Viewport};
-mod common;
-use common::*;
 
 #[test]
 fn linear_curves_and_fill_discontinuities_match_cpu_without_rebuilding() {

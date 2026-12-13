@@ -5,8 +5,7 @@
 
 use sprig_document::{Damage, Document, User, Viewport};
 
-mod common;
-use common::*;
+use crate::common::*;
 
 const FILTERS: &str = r##"<html><head><style>
 body { margin: 0; padding: 12px; background: white; font-family: inter; font-size: 14px }

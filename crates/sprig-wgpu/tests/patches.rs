@@ -5,8 +5,7 @@
 
 use sprig_document::{Damage, Document, Image, User, Viewport};
 
-mod common;
-use common::*;
+use crate::common::*;
 
 /// Patching instances after a paint-only update draws what drawing the whole list again would.
 #[test]

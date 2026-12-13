@@ -6,6 +6,8 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
+# One test binary (tests/gpu.rs), which compiles the paint shader once.
+autotests = false
 
 [dependencies]
 sprig-fx.workspace = true
@@ -21,3 +23,7 @@ png.workspace = true
 
 [lints]
 workspace = true
+
+[[test]]
+name = "gpu"
+path = "tests/gpu.rs"

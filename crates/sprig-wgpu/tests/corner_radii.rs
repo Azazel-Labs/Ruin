@@ -1,7 +1,6 @@
 //! Independent corner clocks reduce overlap jointly, including clips, shadows and static corners.
+use crate::common::*;
 use sprig_document::{Damage, Document, Viewport};
-mod common;
-use common::*;
 
 #[test]
 fn independent_corner_radii_patch_and_tick_like_fresh_cpu_and_gpu() {

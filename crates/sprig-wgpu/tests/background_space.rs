@@ -1,7 +1,6 @@
 //! Spaced images/gradients share gap coverage across CPU and all GPU bindings.
+use crate::common::*;
 use sprig_document::{Document, ListChange, ScaledList, Viewport};
-mod common;
-use common::*;
 
 #[test]
 fn spaced_tiles_match_cpu_through_patches_resizing_and_scaling() {

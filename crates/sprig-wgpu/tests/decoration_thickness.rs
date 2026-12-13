@@ -1,7 +1,6 @@
 //! Explicit and originating-font decoration widths use the same existing commands on both backends.
+use crate::common::*;
 use sprig_document::{Damage, Document, Viewport};
-mod common;
-use common::*;
 
 #[test]
 fn decoration_thickness_patches_match_cpu_and_fresh_gpu() {

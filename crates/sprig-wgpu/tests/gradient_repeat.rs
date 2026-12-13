@@ -1,8 +1,7 @@
 //! Repeating hard stops must choose the same side on the CPU and shader, including fractional DPI.
 
+use crate::common::*;
 use sprig_document::{Document, Viewport};
-mod common;
-use common::*;
 
 #[test]
 fn repeating_hard_stops_match_cpu_across_sizes_offsets_and_transforms() {

@@ -1,7 +1,6 @@
 //! Mixed line metrics and inline objects share float exclusions on CPU and GPU.
+use crate::common::*;
 use sprig_document::{Document, ListChange, ScaledList, Viewport};
-mod common;
-use common::*;
 
 #[test]
 fn float_metric_changes_match_cpu_and_fresh_gpu_frames() {

@@ -8,8 +8,7 @@ use std::sync::Arc;
 use sprig_document::sprig_image::Image;
 use sprig_document::{Document, ListChange, ScaledList, Viewport};
 
-mod common;
-use common::*;
+use crate::common::*;
 
 const ART: &str = r##"<html><head><style>
 body { margin: 0; padding: 10px; background: #f4f0e8; font-family: inter; font-size: 14px }

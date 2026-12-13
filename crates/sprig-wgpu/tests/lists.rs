@@ -1,8 +1,7 @@
 //! Native marker leaves survive incremental list changes and share CPU/GPU clipping.
+use crate::common::*;
 use sprig_document::{Document, ListChange, ScaledList, Viewport};
 use std::sync::Arc;
-mod common;
-use common::*;
 
 #[test]
 fn native_list_changes_match_cpu_and_fresh_gpu_frames() {

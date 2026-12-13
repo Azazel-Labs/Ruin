@@ -1,6 +1,5 @@
+use crate::common::*;
 use sprig_document::{Document, Viewport};
-mod common;
-use common::*;
 
 #[test]
 fn fill_tracks_match_cpu_for_masks_fields_shadows_and_ellipses() {

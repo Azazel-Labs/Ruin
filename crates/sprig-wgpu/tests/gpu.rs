@@ -1,0 +1,29 @@
+//! The GPU renderer's tests, one binary: a software adapter (WARP, lavapipe) compiles the paint shader at a
+//! process's first draw, which takes seconds, so they share one device and its compiled renderer
+//! (`common::gpu`).
+
+mod animations;
+mod backdrop_animation;
+mod background_space;
+mod big_text;
+mod border_colors;
+mod border_gradient;
+mod canvases;
+mod common;
+mod corner_radii;
+mod decoration_thickness;
+mod discrete;
+mod external;
+mod filters;
+mod float_metrics;
+mod game_art;
+mod gradient_repeat;
+mod linear_easing;
+mod lists;
+mod parity;
+mod patches;
+mod positions;
+mod seams;
+mod text_fill;
+mod text_shadows;
+mod text_stroke;

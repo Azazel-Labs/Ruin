@@ -3,8 +3,7 @@
 use sprig_document::{Damage, Document, Viewport};
 use sprig_paint::Cmd;
 
-mod common;
-use common::*;
+use crate::common::*;
 
 const HTML: &str = r#"<html><head><style>
     body {margin:18px;background:white}

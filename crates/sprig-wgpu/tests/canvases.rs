@@ -6,8 +6,7 @@
 use sprig_document::{Damage, Document, Image, Viewport};
 use sprig_wgpu::wgpu;
 
-mod common;
-use common::*;
+use crate::common::*;
 
 #[test]
 fn registered_effects_paint_with_the_live_animated_corners() {

@@ -7,8 +7,7 @@ use std::path::Path;
 
 use sprig_document::{Document, Viewport};
 
-mod common;
-use common::*;
+use crate::common::*;
 
 #[test]
 fn examples_match_the_cpu_reference() {

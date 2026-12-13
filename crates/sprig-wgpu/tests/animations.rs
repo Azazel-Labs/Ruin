@@ -7,8 +7,7 @@ use std::path::Path;
 
 use sprig_document::{Damage, Document, Viewport};
 
-mod common;
-use common::*;
+use crate::common::*;
 
 #[test]
 fn radius_tracks_keep_partial_images_and_border_images_in_their_own_shapes() {
