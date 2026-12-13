@@ -127,10 +127,11 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       # The runners have no GPU: lavapipe (Linux) and WARP (Windows, built in) rasterize in software, so the
-      # GPU renderer's comparison against the CPU reference runs too.
+      # GPU renderer's comparison against the CPU reference runs too. The window checks run under Xvfb, where
+      # winit loads the X11 keyboard library.
       - name: Install lavapipe
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb xauth
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb xauth libxkbcommon-x11-0
       # One test at a time on Linux: lavapipe has crashed with several test threads making devices at once.
       - if: runner.os == 'Linux'
         run: cargo test --workspace --locked -- --test-threads=1
