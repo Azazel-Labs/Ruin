@@ -4,7 +4,7 @@ use super::*;
 fn a_script_reads_one_step_a_line_or_steps_between_semicolons() {
     let steps = parse(
         "# a comment; not a step\nwait 0.5\nmove #play 0.4; move 10 20\nclick\nclick #save\ndrag 5 6 1\n\
-         type \"Hi; there\" 0.05\nkey Ctrl+A\nscroll -120\nleave\nclick \"Post  quest\":2 0.5",
+         type \"Hi; there\" 0.05\nkey Ctrl+A\nscroll -120\nleave\nclick \"Post  quest\":2 0.5\nresize 200 100\nresize 50.5 60 2",
     )
     .unwrap();
     assert_eq!(
@@ -21,6 +21,8 @@ fn a_script_reads_one_step_a_line_or_steps_between_semicolons() {
             Step::Scroll(-120.0, SCROLL),
             Step::Leave,
             Step::Click(Some(Target::Text("Post  quest".into(), 2)), 0.5),
+            Step::Resize(200.0, 100.0, RESIZE),
+            Step::Resize(50.5, 60.0, 2.0),
         ]
     );
     for bad in [
@@ -31,6 +33,9 @@ fn a_script_reads_one_step_a_line_or_steps_between_semicolons() {
         "wait -1",
         "click \"Go\":0",
         "move \"Go\":x",
+        "resize 0 10",
+        "resize 10",
+        "resize 10 x",
     ] {
         assert!(parse(bad).is_err(), "`{bad}` should be refused");
     }
@@ -157,4 +162,52 @@ fn text_on_the_page_is_a_target() {
     assert_eq!(at(Target::Text("Go".into(), 2)), Ok((50.0, 50.0)));
     assert!(at(Target::Text("Go".into(), 3)).unwrap_err().contains("fewer than 3"));
     assert!(at(Target::Text("Leave".into(), 1)).unwrap_err().contains("Leave"));
+}
+
+/// A page narrowed by `resize` lays out at each size on its way, drawn at the clip's top left over a backdrop
+/// with its edge marked.
+#[test]
+fn a_resized_page_lays_out_again_inside_the_clip() {
+    let dir = std::env::temp_dir().join(format!("sprig-record-resize-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let page = dir.join("page.html");
+    std::fs::write(
+        &page,
+        "<style>body{margin:0;background:#fff}div{height:40px;background:#0a0}</style><div></div>",
+    )
+    .unwrap();
+    let frames = dir.join("frames");
+    let options = Options {
+        page: page.clone(),
+        out: Some(frames.clone()),
+        viewport: crate::parse_size("200x100").unwrap(),
+        scale: 1.0,
+        fps: 10,
+        seconds: Some(1.0),
+        script: "resize 100 50 0.5".into(),
+        quality: webp::Quality::Lossless,
+        cursor: false,
+        system_fonts: false,
+        gpu: false,
+        encoder: Encoder::Builtin,
+    };
+    run(&options).unwrap();
+    let last = png::Decoder::new(std::io::BufReader::new(
+        std::fs::File::open(frames.join("00009.png")).unwrap(),
+    ));
+    let mut reader = last.read_info().unwrap();
+    let mut buf = vec![0; reader.output_buffer_size().unwrap()];
+    reader.next_frame(&mut buf).unwrap();
+    let px = |x: usize, y: usize| buf[(y * 200 + x) * 4..][..3].to_vec();
+    assert_eq!(px(50, 20), [0, 170, 0], "the div, as wide as the page");
+    assert_eq!(px(50, 45), [255, 255, 255], "the page under it");
+    assert_eq!(px(101, 20), EDGE[..3], "the page's edge");
+    assert_eq!(px(150, 20), BACKDROP[..3], "beside the page");
+    assert_eq!(px(50, 80), BACKDROP[..3], "under the page");
+    let too_big = Options {
+        script: "resize 300 50".into(),
+        ..options
+    };
+    assert!(run(&too_big).unwrap_err().contains("bigger than the clip"));
+    let _ = std::fs::remove_dir_all(&dir);
 }

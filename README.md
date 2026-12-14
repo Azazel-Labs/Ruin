@@ -48,6 +48,8 @@ would, gliding the pointer, clicking, dragging and typing, and writes what Sprig
 <b>Effects written in Rust</b>, registered by name and set from CSS: <code>effect: lightning</code>, with custom properties for color, count and reach that transitions ease (<a href="examples/effects.html"><code>effects.html</code></a>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/dock.webp" width="100%" alt="The game editor's panels rearranged by dragging their tabs: Stats dropped on the inspector's bottom edge goes under it, the inspector dropped under the hierarchy, the log dropped on the viewport's tabs joins them and is dragged in front, a splitter is dragged wider, and View, Reset layout puts everything back; a hint shows where each tab will land"><br>
 <b>Docking</b>: drag a tab to a panel's edge to split it, between its tabs to stack it there, or into its own panel to float it in a window you move and size; the layout is a value the app keeps and saves as a line of text (<code>sprig view editor.rs</code>).</td></tr>
+<tr><td colspan="2"><img src="docs/readme/layout.webp" width="100%" alt="Three profile cards side by side; the page narrows and they wrap to two in a row, then stack one above another at a phone's width, and widen back into a row, their text wrapping again at each width"><br>
+<b>Layout that matches the browser</b>: flex wrapping, grids and text laid out again at every width, checked box by box against Chrome (<a href="examples/flex-cards.html"><code>flex-cards.html</code></a>).</td></tr>
 <tr><td width="50%"><img src="docs/readme/editor.webp" width="100%" alt="A dark game editor with a hierarchy, viewport, inspector and console; entities are picked in the hierarchy, a visibility toggle flips, a shadows dropdown opens and Hard is chosen, the File menu opens"><br>
 <b>A game editor</b> in immediate mode: tree, inspector, dropdowns, menus (<code>sprig view editor.rs</code>).</td>
 <td width="50%"><img src="docs/readme/gallery.webp" width="100%" alt="A gallery of every control: a button counts clicks, a checkbox, toggle and radio buttons flip, a slider is dragged, tabs switch, a name is typed, a tree folds"><br>
@@ -84,7 +86,9 @@ sprig record page.html -o clip.webp [--do "move #play; click"]         play the 
                                                                        pointer, click, drag, type, keys, scroll)
                                                                        and write an animated WebP of it
                                                                        (--script FILE: steps a line; --gpu;
-                                                                       targets: #id, x y or "Button text")
+                                                                       targets: #id, x y or "Button text";
+                                                                       resize W H S lays the page out again
+                                                                       at a new size inside the clip)
 sprig check  page.html [--json]                                        report every problem; exit 1 on errors
                                                                        (--browser on render, check and dump, experimental: read a
                                                                        page written for browsers, as the Browser component does)

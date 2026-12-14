@@ -16,6 +16,7 @@
 //! type "Hello there" 0.06  # type it, 0.06 s a character
 //! key Enter                # a key, with modifiers like Ctrl+A
 //! scroll 400 0.8           # the wheel, 400 px down, eased over 0.8 s
+//! resize 520 600 1.5       # the page narrows to 520 by 600 over 1.5 s, at the clip's top left
 //! leave                    # the pointer leaves the page
 //! ```
 
@@ -74,6 +75,7 @@ enum Step {
     Type(String, f64),
     Key(String),
     Scroll(f32, f64),
+    Resize(f32, f32, f64),
     Leave,
 }
 
@@ -100,6 +102,7 @@ const HOLD: f64 = 0.12;
 const PER_CHARACTER: f64 = 0.07;
 const KEY: f64 = 0.15;
 const SCROLL: f64 = 0.6;
+const RESIZE: f64 = 1.0;
 /// How long the clip runs past its script's last step, for what that started to finish.
 const TAIL: f64 = 0.8;
 
@@ -194,6 +197,14 @@ fn parse(script: &str) -> Result<Vec<Step>, String> {
                 .filter(|v| v.is_finite())
                 .ok_or_else(|| bad("expected a number"))
         };
+        // A page's width or height: at least a pixel.
+        let size = |s: &Word| {
+            num(s)
+                .ok()
+                .filter(|v| *v >= 1.0)
+                .map(|v| v as f32)
+                .ok_or_else(|| bad("expected a size of at least 1"))
+        };
         // A target and the seconds after it: `#id [s]`, `"text"[:n] [s]` or `x y [s]`.
         let target = |rest: &[Word], default: f64| -> Result<(Target, f64), String> {
             match rest {
@@ -234,6 +245,8 @@ fn parse(script: &str) -> Result<Vec<Step>, String> {
             ("key", [k]) => Step::Key(k.text.clone()),
             ("scroll", [dy]) => Step::Scroll(num(dy)? as f32, SCROLL),
             ("scroll", [dy, s]) => Step::Scroll(num(dy)? as f32, num(s)?),
+            ("resize", [w, h]) => Step::Resize(size(w)?, size(h)?, RESIZE),
+            ("resize", [w, h, s]) => Step::Resize(size(w)?, size(h)?, num(s)?),
             ("leave", []) => Step::Leave,
             _ => {
                 return Err(bad(
@@ -329,6 +342,9 @@ struct Player {
     scroll: Option<(f32, f32)>,
     /// Where and when clicks happened, for the ripples.
     clicks: Vec<(f32, f32, f64)>,
+    /// The page's size, and a resize under way: from what size to what.
+    size: (f32, f32),
+    resize: Option<((f32, f32), (f32, f32))>,
 }
 
 impl Player {
@@ -348,6 +364,8 @@ impl Player {
             typing: None,
             scroll: None,
             clicks: Vec::new(),
+            size: (viewport.width, viewport.height),
+            resize: None,
         }
     }
 
@@ -446,6 +464,20 @@ impl Player {
                     self.scroll = None;
                 }
             }
+            if let Some((from, to)) = self.resize {
+                let k = if self.ends > self.started {
+                    ease((t - self.started) / (self.ends - self.started)) as f32
+                } else {
+                    1.0
+                };
+                self.size = (
+                    (from.0 + (to.0 - from.0) * k).round(),
+                    (from.1 + (to.1 - from.1) * k).round(),
+                );
+                if t >= self.ends {
+                    self.resize = None;
+                }
+            }
             if let Some((chars, done, per)) = &mut self.typing {
                 // The first character as the step starts, then one every `per` seconds.
                 let due = (((t - self.started) / per.max(1e-6)).floor() as usize + 1).min(chars.len());
@@ -480,6 +512,7 @@ impl Player {
             // The next step, once this one's done.
             let busy = self.glide.is_some()
                 || self.scroll.is_some()
+                || self.resize.is_some()
                 || self.typing.is_some()
                 || self.click_at.is_some()
                 || self.release_at.is_some();
@@ -547,6 +580,10 @@ impl Player {
                     self.scroll = Some((dy, 0.0));
                     self.ends = start + s;
                 }
+                Step::Resize(w, h, s) => {
+                    self.resize = Some((self.size, (w, h)));
+                    self.ends = start + s;
+                }
                 Step::Leave => {
                     self.shown = false;
                     doc.input(User::FIRST, Input::PointerLeave(self.pointer()));
@@ -560,7 +597,7 @@ impl Player {
         self.steps
             .iter()
             .map(|s| match s {
-                Step::Wait(s) | Step::Move(_, s) | Step::Drag(_, s) | Step::Scroll(_, s) => *s,
+                Step::Wait(s) | Step::Move(_, s) | Step::Drag(_, s) | Step::Scroll(_, s) | Step::Resize(_, _, s) => *s,
                 Step::Click(_, s) => s + HOLD,
                 Step::Type(text, per) => per * text.chars().count() as f64,
                 Step::Key(_) => KEY,
@@ -586,6 +623,17 @@ pub fn run(o: &Options) -> Result<(), String> {
     doc.set_system_fonts(o.system_fonts);
     doc.set_effects(samples::effects());
     let mut app = built.then(|| samples::app(&name, &mut doc)).flatten();
+    let full = (o.viewport.width, o.viewport.height);
+    for step in &steps {
+        if let Step::Resize(w, h, _) = step
+            && (*w > full.0 || *h > full.1)
+        {
+            return Err(format!(
+                "`resize {w} {h}` is bigger than the clip, {} by {}: give --size",
+                full.0, full.1
+            ));
+        }
+    }
     let mut player = Player::new(steps, o.viewport);
     let seconds = o.seconds.unwrap_or(player.length() + TAIL).max(1.0 / f64::from(o.fps));
     let frames = (seconds * f64::from(o.fps)).round().max(1.0) as usize;
@@ -631,11 +679,16 @@ pub fn run(o: &Options) -> Result<(), String> {
         if let Some(app) = &mut app {
             app.frame(&mut doc, t);
         }
-        doc.update(o.viewport);
+        let viewport = Viewport {
+            width: player.size.0,
+            height: player.size.1,
+            auto_height: false,
+        };
+        doc.update(viewport);
         if i == 0 {
             // The first frame lays out what the first steps aim at.
             player.advance(&mut doc, t)?;
-            doc.update(o.viewport);
+            doc.update(viewport);
         }
         if !reported {
             let diagnostics = doc.diagnostics();
@@ -660,6 +713,9 @@ pub fn run(o: &Options) -> Result<(), String> {
             }
         };
         image.over(sprig::style::values::Color::WHITE);
+        if (image.width, image.height) != (width, height) && player.size != full {
+            image = framed(&image, width, height, o.scale);
+        }
         if o.cursor {
             cursor::draw(&mut image, &player, t, o.scale);
         }
@@ -706,6 +762,29 @@ pub fn run(o: &Options) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// The backdrop around a page made smaller than the clip by `resize`.
+const BACKDROP: [u8; 4] = [30, 33, 40, 255];
+const EDGE: [u8; 4] = [124, 92, 255, 255];
+
+/// `page` at the top left of a `width` by `height` frame, over [`BACKDROP`], its right and bottom edges marked.
+fn framed(page: &sprig::paint::cpu::Image, width: u32, height: u32, scale: f32) -> sprig::paint::cpu::Image {
+    let mut pixels = BACKDROP.repeat((width * height) as usize);
+    let (pw, ph) = (page.width.min(width) as usize, page.height.min(height) as usize);
+    let (w, edge) = (width as usize, (2.0 * scale).round().max(1.0) as usize);
+    for y in 0..ph {
+        let from = y * page.width as usize * 4;
+        pixels[y * w * 4..(y * w + pw) * 4].copy_from_slice(&page.pixels[from..from + pw * 4]);
+    }
+    for y in 0..(ph + edge).min(height as usize) {
+        for x in 0..(pw + edge).min(w) {
+            if x >= pw || y >= ph {
+                pixels[(y * w + x) * 4..(y * w + x + 1) * 4].copy_from_slice(&EDGE);
+            }
+        }
+    }
+    sprig::paint::cpu::Image { width, height, pixels }
 }
 
 fn ms(seconds: f64) -> u64 {

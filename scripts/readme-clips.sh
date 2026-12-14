@@ -20,6 +20,7 @@ clips=(
   "gallery|gallery.rs|960x600|"
   "im|im.rs|960x600|"
   "widgets|widgets.rs|960x600|"
+  "layout|examples/flex-cards.html|960x440|--no-cursor"
   "drag|examples/drag.html|760x420|"
   "input|examples/input.html|860x560|"
   "menu|examples/menu.html|760x440|"
