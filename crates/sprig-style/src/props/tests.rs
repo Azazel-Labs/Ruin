@@ -1329,3 +1329,33 @@ fn escaped_spelling(css: &str) -> String {
     result.push_str(&css[end..]);
     result
 }
+
+#[test]
+fn translate_rotate_and_scale_parse() {
+    use TransformFn as T;
+    let fns = |name: &str, value: &str| match parse_str(name, value).unwrap().as_slice() {
+        [Decl::Translate(l) | Decl::Rotate(l) | Decl::Scale(l)] => l.to_vec(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(fns("translate", "10px"), [T::Translate(Length::Px(10.0), Length::ZERO)]);
+    assert_eq!(
+        fns("translate", "10% 2px 3px"),
+        [
+            T::Translate(Length::Percent(10.0), Length::Px(2.0)),
+            T::TranslateZ(Length::Px(3.0))
+        ]
+    );
+    assert!(parse_str("translate", "1px 2px 3%").is_err());
+    assert_eq!(fns("rotate", "45deg"), [T::Rotate(45.0)]);
+    assert_eq!(fns("rotate", "y 0.5turn"), [T::Rotate3d(0.0, 1.0, 0.0, 180.0)]);
+    assert_eq!(fns("rotate", "90deg 0 0 -1"), [T::Rotate(-90.0)]);
+    assert_eq!(fns("rotate", "1 1 0 10deg"), [T::Rotate3d(1.0, 1.0, 0.0, 10.0)]);
+    for bad in ["x", "45deg 45deg", "x y 1deg", "1 2 3"] {
+        assert!(parse_str("rotate", bad).is_err(), "{bad}");
+    }
+    assert_eq!(fns("scale", "2"), [T::Scale(2.0, 2.0)]);
+    assert_eq!(fns("scale", "50% 2"), [T::Scale(0.5, 2.0)]);
+    assert_eq!(fns("scale", "1 2 3"), [T::Scale(1.0, 2.0), T::ScaleZ(3.0)]);
+    assert_eq!(fns("scale", "none"), []);
+    assert!(parse_str("scale", "1 2 3 4").is_err());
+}

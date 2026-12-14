@@ -824,6 +824,8 @@ pub struct ComputedStyle {
     pub effect: Option<Arc<[Arc<str>]>>,
     /// Empty for `none`.
     pub transform: Arc<[TransformFn]>,
+    /// `translate`, `rotate` and `scale`; `None` when all three are `none`. See [`ComputedStyle::transforms`].
+    pub individual_transforms: Option<Arc<IndividualTransforms>>,
     pub transform_origin: (Length, Length),
     /// `perspective`: how far in front of the box the eye its transformed children are seen from is; `None` for
     /// `none`. No percentages.
@@ -939,7 +941,48 @@ impl Default for ComputedStyle {
     }
 }
 
+/// `translate`, `rotate` and `scale`, each as the transform functions it stands for (empty for `none`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct IndividualTransforms {
+    pub translate: Arc<[TransformFn]>,
+    pub rotate: Arc<[TransformFn]>,
+    pub scale: Arc<[TransformFn]>,
+}
+
 impl ComputedStyle {
+    /// Whether the box is transformed: by `transform`, or by `translate`, `rotate` or `scale`.
+    pub fn has_transform(&self) -> bool {
+        !self.transform.is_empty() || self.individual_transforms.is_some()
+    }
+
+    /// The box's whole transform: `translate`, then `rotate`, then `scale`, then `transform`'s functions, as CSS
+    /// composes them. Borrowed unless one of the first three is set.
+    pub fn transforms(&self) -> std::borrow::Cow<'_, [TransformFn]> {
+        match &self.individual_transforms {
+            None => std::borrow::Cow::Borrowed(&self.transform),
+            Some(i) => std::borrow::Cow::Owned(
+                i.translate
+                    .iter()
+                    .chain(i.rotate.iter())
+                    .chain(i.scale.iter())
+                    .chain(self.transform.iter())
+                    .cloned()
+                    .collect(),
+            ),
+        }
+    }
+
+    /// Sets one of `translate`, `rotate` and `scale` (by `part`), dropping the three when all are `none`.
+    pub(crate) fn set_individual_transform(
+        &mut self,
+        part: fn(&mut IndividualTransforms) -> &mut Arc<[TransformFn]>,
+        value: Arc<[TransformFn]>,
+    ) {
+        let mut parts = self.individual_transforms.as_deref().cloned().unwrap_or_default();
+        *part(&mut parts) = value;
+        self.individual_transforms = (parts != IndividualTransforms::default()).then(|| Arc::new(parts));
+    }
+
     /// The foreground color of HTML text, independently of decorations and currentColor consumers.
     pub fn text_color(&self) -> Color {
         self.text_fill_color.resolve(self.color)
@@ -1022,6 +1065,7 @@ impl ComputedStyle {
             backdrop_filter: Arc::from([]),
             effect: None,
             transform: Arc::from([]),
+            individual_transforms: None,
             transform_origin: (Length::Percent(50.0), Length::Percent(50.0)),
             perspective: None,
             perspective_origin: (Length::Percent(50.0), Length::Percent(50.0)),
@@ -1240,7 +1284,7 @@ pub fn stacks(s: &ComputedStyle) -> bool {
         || s.isolation == Isolation::Isolate
         || !s.filter.is_empty()
         || !s.backdrop_filter.is_empty()
-        || !s.transform.is_empty()
+        || s.has_transform()
         || s.perspective.is_some()
         || s.effect.is_some()
         || s.clip_path != ClipPathValue::None
@@ -1261,7 +1305,7 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.position != b.position
         || a.z_index != b.z_index
         || stacks(a) != stacks(b)
-        || (a.transform.is_empty() != b.transform.is_empty())
+        || (a.has_transform() != b.has_transform())
         || (a.effect.is_some() != b.effect.is_some())
         || a.inset != b.inset
         || a.width != b.width

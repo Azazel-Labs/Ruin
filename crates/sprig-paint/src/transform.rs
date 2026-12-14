@@ -7,13 +7,14 @@ use sprig_style::transition::AnimatedValue;
 /// The matrix a box's `transform` and `transform-origin` make, from the box's coordinates to its parent's (both
 /// in page pixels, as the box is laid out); `None` for `transform: none`. Percentages are of the border box.
 pub fn box_transform(style: &ComputedStyle, rect: Rect, ctx: &LengthCtx) -> Option<vector::Transform> {
-    if style.transform.is_empty() {
+    let fns = style.transforms();
+    if fns.is_empty() {
         return None;
     }
     let (ox, oy) = style.transform_origin;
     let origin = [rect.x + ox.resolve(rect.w, ctx), rect.y + oy.resolve(rect.h, ctx)];
     let mut m = [1.0, 0.0, 0.0, 1.0, origin[0], origin[1]];
-    for f in style.transform.iter() {
+    for f in fns.iter() {
         let f = match *f {
             TransformFn::Translate(x, y) => [1.0, 0.0, 0.0, 1.0, x.resolve(rect.w, ctx), y.resolve(rect.h, ctx)],
             TransformFn::Scale(x, y) => [x, 0.0, 0.0, y, 0.0, 0.0],
@@ -188,12 +189,12 @@ pub fn box_matrix4(
     translate: Option<(f32, f32)>,
     eye: Option<[f32; 3]>,
 ) -> Option<M4> {
-    if !style.transform.iter().any(TransformFn::is_3d) {
+    let all = style.transforms();
+    if !all.iter().any(TransformFn::is_3d) {
         return None;
     }
     let pivot = transform_pivot(style, rect, ctx, translate);
-    let fns = style
-        .transform
+    let fns = all
         .iter()
         .fold(t3::IDENTITY, |m, f| t3::mul(&m, &fn_matrix4(f, rect, ctx)));
     let m = sprig_style::transition::placed(pivot, eye.unwrap_or_default(), &fns);
@@ -283,7 +284,7 @@ pub fn placement_now(
     let ctx = style.length_ctx(styles.root, viewport);
     let off_plane = match media.track(node, Animatable::Transform) {
         Some(k) => track_is_3d(&media.tracks[k], media.time),
-        None => style.transform.iter().any(TransformFn::is_3d),
+        None => style.transforms().iter().any(TransformFn::is_3d),
     };
     if off_plane {
         let eye = holder_eye(tree, styles, layout, viewport, node, (0.0, 0.0));

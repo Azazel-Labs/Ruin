@@ -7,6 +7,9 @@ impl Decl {
         match self {
             Self::Wide(name, _) | Self::Pending { name, .. } => canonical(name),
             Self::Logical(name, _) => name,
+            Self::Translate(..) => "translate",
+            Self::Rotate(..) => "rotate",
+            Self::Scale(..) => "scale",
             Self::Custom(name, _) | Self::CustomWide(name, _) => name,
             Self::Display(..) => "display",
             Self::Position(..) => "position",

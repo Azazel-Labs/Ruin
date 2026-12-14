@@ -286,6 +286,17 @@ pub const PROPERTIES: &[PropSpec] = &[
         "none | [translate() | translateX() | translateY() | translateZ() | translate3d() | scale() | scaleX() | scaleY() | scaleZ() | scale3d() | rotate() | rotateX() | rotateY() | rotateZ() | rotate3d() | skew() | skewX() | skewY() | perspective() | matrix() | matrix3d()]+",
     ),
     p(
+        "translate",
+        "paint",
+        "none | <length-percentage> [<length-percentage> <length>?]?",
+    ),
+    p(
+        "rotate",
+        "paint",
+        "none | <angle> | [x | y | z | <number>{3}] && <angle>",
+    ),
+    p("scale", "paint", "none | [<number> | <percentage>]{1,3}"),
+    p(
         "transform-origin",
         "paint",
         "[left | center | right | <length>] [top | center | bottom | <length>]?",

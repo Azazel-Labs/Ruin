@@ -54,6 +54,10 @@ pub enum Decl {
     /// An inline-side logical property (named first), as its left-to-right physical declaration: mirrored when
     /// it applies to a right-to-left box.
     Logical(&'static str, Box<Decl>),
+    /// `translate`, `rotate` and `scale`, as the transform functions each stands for (empty for `none`).
+    Translate(Arc<[TransformFn]>),
+    Rotate(Arc<[TransformFn]>),
+    Scale(Arc<[TransformFn]>),
     Display(Display),
     Position(Position),
     /// `z-index`: `None` is `auto`.

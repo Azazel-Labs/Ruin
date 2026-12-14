@@ -349,11 +349,11 @@ pub fn stops(
     // A transform's are lined up with each other once they're all known, so each mixes with the next.
     let mut relative = false;
     let lists = frames(keyframes, property, easing, style, parent, root, viewport, |s| {
-        relative |= s
-            .transform
+        let all = s.transforms();
+        relative |= all
             .iter()
             .any(|f| matches!(f, TransformFn::Translate(x, y) if x.has_percent() || y.has_percent()));
-        Some(Ops::of(&s.transform, size, &s.length_ctx(root, viewport)))
+        Some(Ops::of(&all, size, &s.length_ctx(root, viewport)))
     })?;
     let values = transform_stops(&lists.iter().map(|&(_, ops, _)| ops).collect::<Vec<_>>());
     let stops = lists

@@ -250,7 +250,7 @@ pub(crate) fn transition(
                             Some(v) => v == t.to,
                             None => match t.to {
                                 AnimatedValue::Transform(to) => {
-                                    same_matrix(&Ops::of(&s.transform, size(t.node), &ctx).matrix(), &to.matrix4())
+                                    same_matrix(&Ops::of(&s.transforms(), size(t.node), &ctx).matrix(), &to.matrix4())
                                 }
                                 _ => false,
                             },

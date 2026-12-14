@@ -4,6 +4,7 @@ mod apply;
 mod counters;
 mod decl;
 mod identity;
+mod individual;
 mod lists;
 mod logical;
 mod parse;

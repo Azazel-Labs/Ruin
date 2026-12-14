@@ -71,6 +71,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         backdrop_filter,
         effect,
         transform,
+        individual_transforms,
         transform_origin,
         perspective,
         perspective_origin,
@@ -196,6 +197,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *backdrop_filter == b.backdrop_filter
         && *effect == b.effect
         && *transform == b.transform
+        && *individual_transforms == b.individual_transforms
         && *transform_origin == b.transform_origin
         && *perspective == b.perspective
         && *perspective_origin == b.perspective_origin

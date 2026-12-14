@@ -722,6 +722,9 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             ]);
         }
         "transform" => push(out, Decl::Transform(transform_list(i).ok_or(None)?)),
+        "translate" => push(out, Decl::Translate(individual::translate(i).ok_or(None)?)),
+        "rotate" => push(out, Decl::Rotate(individual::rotate(i).ok_or(None)?)),
+        "scale" => push(out, Decl::Scale(individual::scale(i).ok_or(None)?)),
         "transform-origin" | "perspective-origin" => {
             let axis = |i: &mut Input<'_, '_>| -> Option<(Length, Option<bool>)> {
                 // The keyword's axis: `Some(true)` for x only, `Some(false)` for y only.

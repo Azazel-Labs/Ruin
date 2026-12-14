@@ -624,7 +624,7 @@ impl<'a> Builder<'a> {
                     return Some(out);
                 };
                 // A filter's reach is the sum of its steps' (see `filter_reach`): told apart, not here.
-                if !style.transform.is_empty()
+                if style.has_transform()
                     || !style.filter.is_empty()
                     || self.media.translated(b.node)
                     || self.media.animates(b.node)

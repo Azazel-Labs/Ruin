@@ -102,7 +102,7 @@ impl Builder<'_> {
             || !matches!(style.clip_path, ClipPathValue::None)
             || !matches!(style.mask, MaskValue::None)
             || style.position == Position::Fixed
-            || !style.transform.is_empty()
+            || style.has_transform()
             || self.media.animates(b.node)
             || self.media.translated(b.node)
             || self.propagated == Some(b.node)

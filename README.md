@@ -259,7 +259,8 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   together as one matrix) draws into a pass the size of the element, a blur in two more. `backdrop-filter` runs the
   same functions over all that's under an element (frosted glass): the page, game canvases and the engine's frame.
 - **Transforms:** `transform` with `translate`, `scale`, `rotate`, `skew` (and their X and Y forms) and `matrix()`,
-  and `transform-origin`. Edges stay antialiased at any angle, hit testing follows them, and changing one moves
+  `transform-origin`, and the `translate`, `rotate` and `scale` properties, which apply before `transform` and
+  animate on their own. Edges stay antialiased at any angle, hit testing follows them, and changing one moves
   everything inside by rewriting one GPU record. `Document::set_translate` moves a box from the host, before its
   own `transform`, without restyling or laying out anything: what places or animates many boxes every frame
   moves them this way.

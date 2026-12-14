@@ -28,6 +28,7 @@ pub(super) fn freezes_lengths(name: &str) -> bool {
             | "filter"
             | "backdrop-filter"
             | "transform"
+            | "translate"
             | "transform-origin"
             | "object-position"
             | "clip-path"
@@ -335,6 +336,9 @@ pub(super) fn apply(
         "backdrop-filter" => resolved!(backdrop_filter),
         "effect" => copy!(effect),
         "transform" => resolved!(transform),
+        "translate" => s.set_individual_transform(|i| &mut i.translate, value!(individual(p, |i| &i.translate))),
+        "rotate" => s.set_individual_transform(|i| &mut i.rotate, individual(p, |i| &i.rotate)),
+        "scale" => s.set_individual_transform(|i| &mut i.scale, individual(p, |i| &i.scale)),
         "transform-origin" => resolved!(transform_origin),
         "perspective" => resolved!(perspective),
         "perspective-origin" => resolved!(perspective_origin),
@@ -465,6 +469,13 @@ pub(super) fn apply(
         }
         _ => unreachable!("CSS-wide keyword on an unexpanded or unsupported property: {name}"),
     }
+}
+
+/// One of `p`'s `translate`, `rotate` and `scale`.
+fn individual(p: &ComputedStyle, part: fn(&IndividualTransforms) -> &Arc<[TransformFn]>) -> Arc<[TransformFn]> {
+    p.individual_transforms
+        .as_deref()
+        .map_or_else(|| Arc::from([]), |i| part(i).clone())
 }
 
 fn side(name: &str) -> usize {
