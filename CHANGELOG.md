@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.102.1 — `order`, and a live dashboard clip
+
+- Flex and grid items take `order`: lower first, equals in document order, for flex lines (`row-reverse` too) and
+  grid auto-placement. Changing it lays the container out again. Items still paint in document order (design.md's
+  Status).
+- `examples/grid-dashboard.html` goes from four columns to two at a tablet's width and one at a phone's, with its
+  chart moved first by `order`, and its bars move like live data. The README shows it reflowing.
+
 ## 0.102.0 — 3D transforms
 
 - `transform` takes `translateZ`, `translate3d`, `scaleZ`, `scale3d`, `rotateX`, `rotateY`, `rotateZ`,
