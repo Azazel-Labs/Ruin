@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.102.0 — 3D transforms
+
+- `transform` takes `translateZ`, `translate3d`, `scaleZ`, `scale3d`, `rotateX`, `rotateY`, `rotateZ`,
+  `rotate3d`, `perspective()` and `matrix3d()`, and boxes take `perspective`, `perspective-origin` and
+  `backface-visibility`. A box turned off the page draws as it would flat and lands where the projection puts each
+  pixel, on the CPU and the GPU alike, with its corners where Chrome puts them; hit testing and element geometry go
+  back through the same projection.
+- 3D transforms transition and animate with keyframes; a card flipping with `backface-visibility: hidden` hides
+  each face as it turns away.
+- Each box is flattened into its parent (`transform-style: flat`); `preserve-3d` is still planned. See design.md's
+  Status for the limits.
+- `examples/cards-3d.html` flips a hand of game cards beside a turned quest panel, and the README shows it.
+
 ## 0.101.7 — Clean glass clip, record to any folder
 
 - The backdrop-filter example now slides its glass over hard-edged stripes and labels, so only what's behind the
