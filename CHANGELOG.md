@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.101.6 — README clips: basics first, sharper encoding
+
+- The README's clips open with layout matching the browser, 100,000 rows, 14,400 animations and everyday
+  controls (fields, menus, drag and drop, the control gallery), with effects, glass and Lottie last.
+- The effects, Lottie and backdrop-filter clips are encoded at WebP quality 90 instead of 75 to 80, so their text
+  and edges stay sharp, and the stress clip is lossless (smaller than it was lossy).
+
 ## 0.101.5 — Flavors in the README
 
 - `sprig view gallery.rs` paints a dusky game scene behind the HUD flavor. The flavor leaves the page see-through
