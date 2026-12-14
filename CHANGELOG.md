@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.99.12 — Sprig in action
+
+- **`sprig record`** plays a page or a Rust sample as a user would and writes an animated WebP of it: a script
+  (`--script FILE`, or `--do "move #play; click"`) glides the pointer to elements or points, clicks, drags,
+  types, presses keys and scrolls, eased as a hand would, with the pointer and click ripples drawn on top.
+  `--gpu` draws with the GPU renderer; `--quality N` makes it lossy. The WebP goes through ffmpeg's libwebp when
+  it's installed (`--encoder`), else Sprig's own encoder, which stores only what changed; `-o frames/` writes
+  PNGs instead.
+- **The README shows Sprig in action**: eleven clips recorded with it, of effects, a game editor, every control,
+  immediate mode, retained widgets, drag and drop, fields, a game menu, keyframes, Lottie and backdrop filters.
+  `scripts/readme-clips.sh` records them again.
+
 ## 0.99.11 — Drop to move
 
 - **`drop-action="move"` on a `dropzone`** takes in a page element dropped on it, placed where it was let go:
