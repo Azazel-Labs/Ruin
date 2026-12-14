@@ -35,6 +35,7 @@ record   plays the page over time, doing what a script says (glide the pointer t
            wait S | move AT [S] | click [AT [S]] | down | up | drag AT [S]
            type \"text\" [S a character] | key [Ctrl+|Shift+|Alt+|Meta+]Name | scroll DY [S] | leave
            resize W H [S] (the page narrows or widens at the clip's top left; --size is the clip)
+         key Ctrl+Shift+W opens the widget inspector over the page, as in view, and steps aim into it first
          where AT is #id, X Y, or \"text\" an element shows (\"text\":2 for the second one drawn)
 check    reports every problem in the markup and styles; exits 1 if any is an error
 dump     prints the laid-out boxes and text with their positions

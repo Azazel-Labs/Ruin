@@ -211,3 +211,38 @@ fn a_resized_page_lays_out_again_inside_the_clip() {
     assert!(run(&too_big).unwrap_err().contains("bigger than the clip"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// `key Ctrl+Shift+W` opens the inspector over the page as `sprig view` does: steps aim into its panel first,
+/// a click on Pick then on the page selects what's under the pointer, and Escape closes it.
+#[cfg(feature = "inspector")]
+#[test]
+fn the_inspector_opens_over_the_page_and_steps_aim_into_it() {
+    let mut doc = Document::from_html(
+        "page.html",
+        "<style>body{margin:0}p{margin:0;height:20px;width:100px}</style><p id=\"go\">Go</p>",
+    );
+    let vp = crate::parse_size("900x600").unwrap();
+    doc.update(vp);
+    let steps = parse("key Ctrl+Shift+W; wait 0.1; click \"Pick\"; click #go; wait 0.1; key Escape").unwrap();
+    let mut player = Player::new(steps, vp);
+    let mut t = 0.0;
+    let mut opened = false;
+    let mut picked = false;
+    while t < 3.0 {
+        player.advance(&mut doc, t).unwrap();
+        doc.update(vp);
+        if let Some(panel) = player.inspect.update(&doc, true, vp) {
+            opened = true;
+            let tree = panel.tree();
+            picked |= tree.descendants(tree.root()).any(|n| {
+                tree.get(n)
+                    .and_then(|n| n.text())
+                    .is_some_and(|s| s.contains("Authored at page.html"))
+            });
+        }
+        t += 0.05;
+    }
+    assert!(opened, "the panel opened");
+    assert!(picked, "the paragraph was picked through the panel's Pick button");
+    assert!(player.inspect.document().is_none(), "Escape closed it");
+}

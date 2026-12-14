@@ -18,15 +18,17 @@
 //! scroll 400 0.8           # the wheel, 400 px down, eased over 0.8 s
 //! resize 520 600 1.5       # the page narrows to 520 by 600 over 1.5 s, at the clip's top left
 //! leave                    # the pointer leaves the page
+//! key Ctrl+Shift+W         # open the widget inspector, as `sprig view` does; steps aim into it first
 //! ```
 
 mod cursor;
 mod ffmpeg;
+mod inspect;
 pub mod webp;
 
 use std::path::{Path, PathBuf};
 
-use sprig::{Button, Document, Input, KeyEvent, Modifiers, Pointer, User, Viewport};
+use sprig::{Button, Damage, Document, Input, KeyEvent, Modifiers, Pointer, Viewport};
 
 use crate::samples;
 
@@ -345,6 +347,8 @@ struct Player {
     /// The page's size, and a resize under way: from what size to what.
     size: (f32, f32),
     resize: Option<((f32, f32), (f32, f32))>,
+    /// The widget inspector, when a step opens it.
+    inspect: inspect::Inspect,
 }
 
 impl Player {
@@ -366,6 +370,7 @@ impl Player {
             clicks: Vec::new(),
             size: (viewport.width, viewport.height),
             resize: None,
+            inspect: inspect::Inspect::default(),
         }
     }
 
@@ -373,46 +378,19 @@ impl Player {
         Pointer::mouse(self.x, self.y)
     }
 
+    /// Where `target` is: in the open inspector's panel if it's there, else on the page.
     fn resolve(&self, doc: &Document, target: &Target) -> Result<(f32, f32), String> {
-        match target {
-            Target::Point(x, y) => Ok((*x, *y)),
-            Target::Element(id) => {
-                let node = doc
-                    .element_by_id(id)
-                    .ok_or_else(|| format!("no element with id `{id}` to move to"))?;
-                let r = doc
-                    .drawn_rect(node)
-                    .ok_or_else(|| format!("`#{id}` isn't drawn, so there's nowhere to move to"))?;
-                Ok((r.x + r.w / 2.0, r.y + r.h / 2.0))
-            }
-            Target::Text(text, n) => {
-                let want: Vec<&str> = text.split_whitespace().collect();
-                let tree = doc.tree();
-                let found = tree
-                    .descendants(tree.root())
-                    .filter(|&t| {
-                        tree.get(t)
-                            .and_then(|t| t.text())
-                            .is_some_and(|s| s.split_whitespace().eq(want.iter().copied()))
-                    })
-                    .filter_map(|t| tree.get(t)?.parent())
-                    .filter_map(|e| doc.drawn_rect(e))
-                    .filter(|r| r.w > 0.0 && r.h > 0.0)
-                    .nth(n - 1);
-                let r = found.ok_or_else(|| match n {
-                    1 => format!("no element drawn with the text `{text}` to move to"),
-                    _ => format!("fewer than {n} elements drawn with the text `{text}`"),
-                })?;
-                Ok((r.x + r.w / 2.0, r.y + r.h / 2.0))
-            }
+        match self.inspect.document().map(|panel| find(panel, target)) {
+            Some(Ok(at)) => Ok(at),
+            _ => find(doc, target),
         }
     }
 
     fn press(&mut self, doc: &mut Document, t: f64) {
         self.pressed = true;
         self.clicks.push((self.x, self.y, t));
-        doc.input(
-            User::FIRST,
+        self.inspect.send(
+            doc,
             Input::PointerDown {
                 pointer: self.pointer(),
                 button: Button::Primary,
@@ -422,8 +400,8 @@ impl Player {
 
     fn release(&mut self, doc: &mut Document) {
         self.pressed = false;
-        doc.input(
-            User::FIRST,
+        self.inspect.send(
+            doc,
             Input::PointerUp {
                 pointer: self.pointer(),
                 button: Button::Primary,
@@ -443,7 +421,7 @@ impl Player {
                 };
                 self.x = from.0 + (to.0 - from.0) * k as f32;
                 self.y = from.1 + (to.1 - from.1) * k as f32;
-                doc.input(User::FIRST, Input::PointerMove(self.pointer()));
+                self.inspect.send(doc, Input::PointerMove(self.pointer()));
                 if t >= ends {
                     self.glide = None;
                 }
@@ -458,7 +436,7 @@ impl Player {
                 let dy = now - *gone;
                 *gone = now;
                 if dy != 0.0 {
-                    doc.input(User::FIRST, Input::Wheel { dx: 0.0, dy });
+                    self.inspect.send(doc, Input::Wheel { dx: 0.0, dy });
                 }
                 if t >= self.ends {
                     self.scroll = None;
@@ -488,9 +466,11 @@ impl Player {
                     let (_, code, _) = key(&typed);
                     let mut mods = Modifiers::NONE;
                     mods.shift = c.is_uppercase();
-                    doc.input(User::FIRST, Input::Key(KeyEvent::down(&typed, &code).with_mods(mods)));
-                    doc.input(User::FIRST, Input::Text(&typed));
-                    doc.input(User::FIRST, Input::Key(KeyEvent::up(&typed, &code).with_mods(mods)));
+                    self.inspect
+                        .send(doc, Input::Key(KeyEvent::down(&typed, &code).with_mods(mods)));
+                    self.inspect.send(doc, Input::Text(&typed));
+                    self.inspect
+                        .send(doc, Input::Key(KeyEvent::up(&typed, &code).with_mods(mods)));
                 }
                 if *done == chars.len() {
                     self.typing = None;
@@ -569,11 +549,13 @@ impl Player {
                 }
                 Step::Key(name) => {
                     let (k, code, mods) = key(&name);
-                    doc.input(User::FIRST, Input::Key(KeyEvent::down(&k, &code).with_mods(mods)));
+                    self.inspect
+                        .send(doc, Input::Key(KeyEvent::down(&k, &code).with_mods(mods)));
                     if k.chars().count() == 1 && !mods.ctrl && !mods.alt && !mods.meta {
-                        doc.input(User::FIRST, Input::Text(&k));
+                        self.inspect.send(doc, Input::Text(&k));
                     }
-                    doc.input(User::FIRST, Input::Key(KeyEvent::up(&k, &code).with_mods(mods)));
+                    self.inspect
+                        .send(doc, Input::Key(KeyEvent::up(&k, &code).with_mods(mods)));
                     self.ends = start + KEY;
                 }
                 Step::Scroll(dy, s) => {
@@ -586,7 +568,7 @@ impl Player {
                 }
                 Step::Leave => {
                     self.shown = false;
-                    doc.input(User::FIRST, Input::PointerLeave(self.pointer()));
+                    self.inspect.send(doc, Input::PointerLeave(self.pointer()));
                 }
             }
         }
@@ -604,6 +586,42 @@ impl Player {
                 Step::Down | Step::Up | Step::Leave => 0.0,
             })
             .sum()
+    }
+}
+
+/// Where `target` is on `doc`: a point, or the middle of an element.
+fn find(doc: &Document, target: &Target) -> Result<(f32, f32), String> {
+    match target {
+        Target::Point(x, y) => Ok((*x, *y)),
+        Target::Element(id) => {
+            let node = doc
+                .element_by_id(id)
+                .ok_or_else(|| format!("no element with id `{id}` to move to"))?;
+            let r = doc
+                .drawn_rect(node)
+                .ok_or_else(|| format!("`#{id}` isn't drawn, so there's nowhere to move to"))?;
+            Ok((r.x + r.w / 2.0, r.y + r.h / 2.0))
+        }
+        Target::Text(text, n) => {
+            let want: Vec<&str> = text.split_whitespace().collect();
+            let tree = doc.tree();
+            let found = tree
+                .descendants(tree.root())
+                .filter(|&t| {
+                    tree.get(t)
+                        .and_then(|t| t.text())
+                        .is_some_and(|s| s.split_whitespace().eq(want.iter().copied()))
+                })
+                .filter_map(|t| tree.get(t)?.parent())
+                .filter_map(|e| doc.drawn_rect(e))
+                .filter(|r| r.w > 0.0 && r.h > 0.0)
+                .nth(n - 1);
+            let r = found.ok_or_else(|| match n {
+                1 => format!("no element drawn with the text `{text}` to move to"),
+                _ => format!("fewer than {n} elements drawn with the text `{text}`"),
+            })?;
+            Ok((r.x + r.w / 2.0, r.y + r.h / 2.0))
+        }
     }
 }
 
@@ -663,11 +681,12 @@ pub fn run(o: &Options) -> Result<(), String> {
     };
     let mut gpu = if o.gpu {
         let (device, queue) = sprig::gpu::headless_device().ok_or("no GPU adapter for --gpu")?;
-        let renderer = sprig::gpu::Renderer::new(&device, sprig::gpu::wgpu::TextureFormat::Rgba8Unorm);
-        Some((device, queue, renderer))
+        Some((device, queue))
     } else {
         None
     };
+    // The page's renderer, and the inspector panel's: each document has its own glyphs.
+    let (mut page_renderer, mut panel_renderer) = (None, None);
     let mut reported = false;
     for i in 0..frames {
         let t = i as f64 / f64::from(o.fps);
@@ -684,11 +703,11 @@ pub fn run(o: &Options) -> Result<(), String> {
             height: player.size.1,
             auto_height: false,
         };
-        doc.update(viewport);
+        let mut changed = doc.update(viewport) != Damage::None;
         if i == 0 {
             // The first frame lays out what the first steps aim at.
             player.advance(&mut doc, t)?;
-            doc.update(viewport);
+            changed |= doc.update(viewport) != Damage::None;
         }
         if !reported {
             let diagnostics = doc.diagnostics();
@@ -697,22 +716,12 @@ pub fn run(o: &Options) -> Result<(), String> {
             }
             reported = true;
         }
-        let mut image = if let Some((device, queue, renderer)) = &mut gpu {
-            let list = doc
-                .current()
-                .ok_or("the page drew no frame")?
-                .display_list
-                .scaled(o.scale);
-            renderer.render_image(device, queue, &list, doc.engine_mut())
-        } else {
-            let (frame, engine) = doc.current_with_engine().ok_or("the page drew no frame")?;
-            if o.scale == 1.0 {
-                sprig::paint::cpu::render(&frame.display_list, engine)
-            } else {
-                sprig::paint::cpu::render(&frame.display_list.scaled(o.scale), engine)
-            }
-        };
+        let mut image = paint(&mut doc, &mut gpu, &mut page_renderer, o.scale)?;
         image.over(sprig::style::values::Color::WHITE);
+        if let Some(panel) = player.inspect.update(&doc, changed, viewport) {
+            let panel = paint(panel, &mut gpu, &mut panel_renderer, o.scale)?;
+            layer(&mut image, &panel);
+        }
         if (image.width, image.height) != (width, height) && player.size != full {
             image = framed(&image, width, height, o.scale);
         }
@@ -762,6 +771,45 @@ pub fn run(o: &Options) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+type Gpu = (sprig::gpu::wgpu::Device, sprig::gpu::wgpu::Queue);
+
+/// `doc`'s current frame drawn at `scale`: on the GPU with `renderer` (made at the first frame) when there's one,
+/// else on the CPU.
+fn paint(
+    doc: &mut Document,
+    gpu: &mut Option<Gpu>,
+    renderer: &mut Option<sprig::gpu::Renderer>,
+    scale: f32,
+) -> Result<sprig::paint::cpu::Image, String> {
+    if let Some((device, queue)) = gpu {
+        let list = doc
+            .current()
+            .ok_or("the page drew no frame")?
+            .display_list
+            .scaled(scale);
+        let renderer = renderer
+            .get_or_insert_with(|| sprig::gpu::Renderer::new(device, sprig::gpu::wgpu::TextureFormat::Rgba8Unorm));
+        return Ok(renderer.render_image(device, queue, &list, doc.engine_mut()));
+    }
+    let (frame, engine) = doc.current_with_engine().ok_or("the page drew no frame")?;
+    Ok(if scale == 1.0 {
+        sprig::paint::cpu::render(&frame.display_list, engine)
+    } else {
+        sprig::paint::cpu::render(&frame.display_list.scaled(scale), engine)
+    })
+}
+
+/// `top`, straight alpha, drawn over the opaque `under` (the inspector's panel over the page).
+fn layer(under: &mut sprig::paint::cpu::Image, top: &sprig::paint::cpu::Image) {
+    let (under, top) = (under.pixels.as_chunks_mut::<4>().0, top.pixels.as_chunks::<4>().0);
+    for (u, t) in under.iter_mut().zip(top) {
+        let a = u32::from(t[3]);
+        for k in 0..3 {
+            u[k] = ((u32::from(t[k]) * a + u32::from(u[k]) * (255 - a) + 127) / 255) as u8;
+        }
+    }
 }
 
 /// The backdrop around a page made smaller than the clip by `resize`.

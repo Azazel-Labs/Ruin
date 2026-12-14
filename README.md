@@ -90,7 +90,8 @@ sprig record page.html -o clip.webp [--do "move #play; click"]         play the 
                                                                        (--script FILE: steps a line; --gpu;
                                                                        targets: #id, x y or "Button text";
                                                                        resize W H S lays the page out again
-                                                                       at a new size inside the clip)
+                                                                       at a new size inside the clip;
+                                                                       key Ctrl+Shift+W opens the inspector)
 sprig check  page.html [--json]                                        report every problem; exit 1 on errors
                                                                        (--browser on render, check and dump, experimental: read a
                                                                        page written for browsers, as the Browser component does)
