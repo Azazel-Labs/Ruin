@@ -5,6 +5,7 @@ use std::sync::LazyLock;
 
 /// These copies resolve lengths that ordinary computed styles leave relative until layout or paint.
 pub(super) fn freezes_lengths(name: &str) -> bool {
+    let name = logical::physical(name, false).unwrap_or(name);
     matches!(
         name,
         "top"
@@ -67,7 +68,11 @@ fn all_longhands() -> &'static [&'static str] {
                     unreachable!("wide expansion produces longhand resets")
                 };
                 let name = identity::canonical(name);
-                (!matches!(name, "direction" | "unicode-bidi") && !name.starts_with("--")).then_some(name)
+                // A logical longhand repeats a physical one.
+                (!matches!(name, "direction" | "unicode-bidi")
+                    && !name.starts_with("--")
+                    && logical::physical(name, false).is_none())
+                .then_some(name)
             })
             .collect();
         names.sort_unstable();
@@ -80,6 +85,12 @@ fn all_longhands() -> &'static [&'static str] {
 pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) {
     if name == "all" {
         out.extend(all_longhands().iter().map(|&name| Decl::Wide(name, keyword)));
+        return;
+    }
+    if let Some(names) = logical::expand(name) {
+        for &name in names {
+            expand(name, keyword, out);
+        }
         return;
     }
     let names: &[&'static str] = match name {
@@ -202,6 +213,9 @@ pub(super) fn apply(
     root: Root,
     viewport: (f32, f32),
 ) {
+    if let Some(physical) = logical::physical(name, s.direction == TextDirection::Rtl) {
+        return apply(s, physical, keyword, parent, root, viewport);
+    }
     static INITIAL: LazyLock<ComputedStyle> = LazyLock::new(ComputedStyle::initial);
     let inherit = inherits(name, keyword);
     let p = if inherit { parent } else { &INITIAL };

@@ -11,6 +11,7 @@ mod important;
 mod language;
 mod layers;
 mod logical;
+mod logical_props;
 mod navigation;
 mod revert;
 mod siblings;

@@ -60,6 +60,8 @@ would, gliding the pointer, clicking, dragging and typing, and writes what Sprig
 <b>Drag and drop</b> with no code: <code>draggable</code>, <code>dropzone</code> and <code>drop-action="move"</code> (<a href="examples/drag.html"><code>drag.html</code></a>).</td>
 <td width="50%"><img src="docs/readme/gallery.webp" width="100%" alt="A gallery of every control: a button counts clicks, a checkbox, toggle and radio buttons flip, a slider is dragged, tabs switch, a name is typed, a tree folds"><br>
 <b>Every control</b>, one style sheet of tokens (<code>sprig view gallery.rs</code>).</td></tr>
+<tr><td colspan="2"><img src="docs/readme/directions.webp" width="100%" alt="A messages app with a sidebar, a chat and Archive and Reply buttons; a checkbox is clicked and the whole page turns to Arabic, right to left, the sidebar moving to the right, avatars and times swapping sides and the buttons moving left; clicking it again turns it back to English"><br>
+<b>Right to left</b> from the same style sheet: logical properties (<code>margin-inline</code>, <code>border-inline-start</code>, <code>border-start-end-radius</code>) follow <code>direction</code>, and Arabic text is shaped and reordered (<a href="examples/directions.html"><code>directions.html</code></a>).</td></tr>
 <tr><td width="50%"><img src="docs/readme/im.webp" width="100%" alt="A party panel: Heal and Cast buttons move health and mana bars, a potion is bought, the log fills, a volume slider is dragged and a name is typed into a settings window"><br>
 <b>Immediate mode</b>, written as ImGui is (<code>sprig view im.rs</code>).</td>
 <td width="50%"><img src="docs/readme/widgets.webp" width="100%" alt="A quest board: quests are completed and struck through, gold and the progress bar rise, a new quest is typed and posted, finished ones are hidden and cleared, and the accent color is picked from a color picker"><br>
@@ -238,6 +240,8 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   flex and alignment property (with `safe` and `unsafe`, and `flex-wrap: balance` with `flex-line-count`), `order` for flex and grid items, grid templates with `repeat()`, `minmax()` and `fr`, named lines and areas (`grid-template-areas`, `grid-template`,
   `grid-area`), implicit track sizes, line placement and spans, `direction: ltr | rtl` (and the `dir` attribute: rows,
   grid columns and start/end alignment mirror; the containing block sets the paragraph's base direction for Unicode bidi reordering),
+  logical properties (`margin-inline`, `padding-block`, `inset-inline-start`, `border-inline-end`, `inline-size`,
+  `border-start-end-radius` and the rest), whose inline sides follow `direction`,
   `position: static | relative | absolute | fixed` (an absolute box against its nearest positioned ancestor, a fixed
   one against the viewport, unless a transform holds it) with `z-index` and stacking contexts, `overflow`, `float: left | right` and `clear` (blocks and formatting contexts
   go around floats, and text wraps around them), `contain: layout | paint | style | content`. A change inside an absolutely positioned box with a set width and

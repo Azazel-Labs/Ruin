@@ -51,6 +51,9 @@ pub enum LineHeightValue {
 pub enum Decl {
     /// A CSS-wide keyword, with shorthands expanded to supported longhand names.
     Wide(&'static str, CssWide),
+    /// An inline-side logical property (named first), as its left-to-right physical declaration: mirrored when
+    /// it applies to a right-to-left box.
+    Logical(&'static str, Box<Decl>),
     Display(Display),
     Position(Position),
     /// `z-index`: `None` is `auto`.

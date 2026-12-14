@@ -24,5 +24,10 @@ impl Important {
 }
 
 fn target(decl: &Decl) -> Option<u32> {
+    if let Decl::Logical(_, d) = decl {
+        // Both sides an inline-side property can write, whichever the box's direction picks.
+        let sides = [target(d), target(&crate::props::mirrored(d))];
+        return sides.into_iter().flatten().reduce(|a, b| a | b);
+    }
     Animatable::of_decl(decl).map(|property| 1 << property as u32)
 }

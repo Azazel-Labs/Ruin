@@ -5,12 +5,14 @@ mod counters;
 mod decl;
 mod identity;
 mod lists;
+mod logical;
 mod parse;
 mod table;
 mod values;
 mod wide;
 mod wide_values;
 
+pub(crate) use logical::mirrored;
 pub(crate) use wide::inherits;
 #[cfg(feature = "inspect")]
 pub(crate) use wide::inspect_longhand;

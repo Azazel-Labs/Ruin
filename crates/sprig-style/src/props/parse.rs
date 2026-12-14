@@ -54,6 +54,9 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         }};
     }
     let push = |out: &mut Vec<Decl>, d: Decl| out.push(d);
+    if logical::parse(name, i, out)? {
+        return Ok(());
+    }
     if name.starts_with("border-image") && crate::border_image::parse(name, i, out)? {
         return Ok(());
     }

@@ -5,7 +5,10 @@ use super::*;
 /// Whether a declaration resolves before the others: font size (other lengths' `em` depends on it) and custom
 /// properties.
 pub fn is_early(d: &Decl) -> bool {
-    matches!(d, Decl::FontSize(_) | Decl::Wide("font-size", _) | Decl::Custom(..))
+    matches!(
+        d,
+        Decl::FontSize(_) | Decl::Wide("font-size" | "direction", _) | Decl::Direction(_) | Decl::Custom(..)
+    )
 }
 
 /// Whether a declaration's computed value depends on the viewport's size: a font size or line height in a
@@ -50,6 +53,8 @@ pub(crate) fn transitions(s: &mut ComputedStyle) -> &mut Transitions {
 pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root, viewport: (f32, f32)) {
     match d {
         Decl::Wide(name, keyword) => wide::apply(s, name, *keyword, parent, root, viewport),
+        Decl::Logical(_, d) if s.direction == TextDirection::Rtl => apply(s, &mirrored(d), parent, root, viewport),
+        Decl::Logical(_, d) => apply(s, d, parent, root, viewport),
         Decl::Display(v) => s.display = *v,
         Decl::Position(v) => s.position = *v,
         Decl::ZIndex(v) => s.z_index = *v,

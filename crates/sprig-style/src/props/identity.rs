@@ -6,6 +6,7 @@ impl Decl {
     pub fn longhand_name(&self) -> &str {
         match self {
             Self::Wide(name, _) | Self::Pending { name, .. } => canonical(name),
+            Self::Logical(name, _) => name,
             Self::Custom(name, _) | Self::CustomWide(name, _) => name,
             Self::Display(..) => "display",
             Self::Position(..) => "position",

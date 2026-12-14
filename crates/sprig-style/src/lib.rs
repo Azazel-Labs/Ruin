@@ -50,7 +50,7 @@ html, button, input, select, textarea { user-select: none }
 p, pre, h1, h2, h3, h4, h5, h6, li, label { user-select: text }
 p, pre, ul, ol { margin: 1em 0 }
 pre { white-space: pre }
-ul, ol { padding-left: 40px; counter-reset: list-item }
+ul, ol { padding-inline-start: 40px; counter-reset: list-item }
 li { display: list-item }
 ol { list-style-type: decimal }
 ul { list-style-type: disc }
@@ -76,7 +76,7 @@ u, ins { text-decoration: underline }
 abbr[title] { text-decoration: underline dotted }
 blockquote, figure { margin: 1em 40px }
 dl { margin: 1em 0 }
-dd { margin-left: 40px }
+dd { margin-inline-start: 40px }
 hr { margin: 0.5em 0; border-top: 1px solid #c0c0c0 }
 canvas { display: block; width: 300px; height: 150px }
 svg, lottie { display: block; overflow: hidden }

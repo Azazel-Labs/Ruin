@@ -657,3 +657,23 @@ fn order_changes_lay_out_as_fresh_frames() {
     step(&mut doc, |d| _ = d.set_class(b, "first", false));
     assert_eq!((x(&doc, a), x(&doc, b)), (0.0, 20.0));
 }
+
+#[test]
+fn a_direction_change_moves_logical_margins_as_a_fresh_frame() {
+    let html = r#"<html><head><style>
+        body { margin: 0 }
+        #box { width: 20px; height: 20px; margin-inline: 30px 5px; border-inline-start: 4px solid #00f }
+        .rtl { direction: rtl }
+    </style></head><body><div id="wrap" style="width:100px"><div id="box"></div></div></body></html>"#;
+    let mut doc = Document::from_html("logical.html", html);
+    doc.update(viewport());
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let [wrap, b] = ["wrap", "box"].map(|id| doc.element_by_id(id).unwrap());
+    let x = |doc: &Document| doc.element_rect(b).unwrap().x;
+    assert_eq!(x(&doc), 30.0);
+    // Right to left, the start margin is on the right: 100 - 30 - 24.
+    step(&mut doc, |d| _ = d.set_class(wrap, "rtl", true));
+    assert_eq!(x(&doc), 46.0);
+    step(&mut doc, |d| _ = d.set_class(wrap, "rtl", false));
+    assert_eq!(x(&doc), 30.0);
+}

@@ -147,6 +147,8 @@ impl Animatable {
             Decl::Pending { name, .. } | Decl::Wide(name, _) => {
                 Self::shorthand(name).contains(&self) || Self::from_name(name) == Some(self)
             }
+            // Either side: the box's direction picks one.
+            Decl::Logical(_, d) => [Self::of_decl(d), Self::of_decl(&crate::props::mirrored(d))].contains(&Some(self)),
             _ => Self::of_decl(d) == Some(self),
         }
     }

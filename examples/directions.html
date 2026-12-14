@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html><head><title>Both directions</title>
+<!-- One stylesheet for left-to-right and right-to-left: every side is logical (margin-inline, padding-block,
+     border-inline-start, border-start-end-radius...), so checking the box mirrors the whole layout. The Arabic text
+     comes from the platform's fonts: view it with --system-fonts. -->
+<style>
+html { background: #eef1f6 }
+body { position: relative; margin: 0; padding: 18px 22px; font: 14px/1.4 system-ui, sans-serif; color: #1d2433 }
+.top { display: flex; align-items: center; gap: 10px; margin-block-end: 14px }
+.top h1 { margin: 0; font-size: 17px; inline-size: 120px }
+.switch { display: flex; align-items: center; gap: 8px; padding-block: 5px; padding-inline: 34px 14px;
+  border-radius: 999px; background: #fff; border: 1px solid #d5dbe6 }
+.switch:hover { border-color: #9fb3d9 }
+#rtl { position: absolute; left: 164px; top: 25px; margin: 0; width: 16px; height: 16px; border-radius: 4px }
+.ar { display: none }
+#rtl:checked ~ .app { direction: rtl }
+#rtl:checked ~ * .ar { display: inline }
+#rtl:checked ~ * .en { display: none }
+.app { display: flex; height: 330px; border-radius: 12px; overflow: hidden; background: #fff;
+  border: 1px solid #d5dbe6; box-shadow: 0 6px 18px #1d243318 }
+nav { width: 168px; padding-block: 14px; background: #f6f8fb; border-inline-end: 1px solid #e2e7ef }
+nav a { display: flex; align-items: center; gap: 9px; padding-block: 7px; padding-inline: 16px 10px;
+  margin-inline-end: 10px; border-start-end-radius: 999px; border-end-end-radius: 999px; color: #3a4459 }
+nav a:hover { background: #e9eef7 }
+nav a.on { background: #dfe8fb; color: #1f4fb8; font-weight: 600; border-inline-start: 3px solid #2f6fdf;
+  padding-inline-start: 13px }
+.dot { width: 9px; height: 9px; border-radius: 3px; background: currentColor; opacity: 0.55 }
+.count { margin-inline-start: auto; font-size: 12px; padding-inline: 7px; border-radius: 999px;
+  background: #2f6fdf; color: #fff }
+main { flex: 1; display: flex; flex-direction: column; padding-block: 14px; padding-inline: 18px }
+.search { display: flex; align-items: center; gap: 8px; padding-block: 7px; padding-inline: 10px 14px;
+  border: 1px solid #d5dbe6; border-radius: 8px; color: #8a93a6; margin-block-end: 12px }
+.glass { width: 11px; height: 11px; border: 2px solid #8a93a6; border-radius: 50% }
+.msg { display: flex; gap: 10px; align-items: flex-start; margin-block-end: 10px }
+.msg:hover .bubble { background: #eef3fc }
+.avatar { width: 30px; height: 30px; border-radius: 50%; flex: none }
+.bubble { max-inline-size: 62%; padding-block: 7px; padding-inline: 12px; background: #f2f4f8;
+  border-radius: 14px; border-start-start-radius: 4px }
+.time { margin-inline-start: auto; font-size: 12px; color: #8a93a6; padding-block-start: 6px }
+.mine { flex-direction: row-reverse }
+.mine .bubble { background: #2f6fdf; color: #fff; border-start-start-radius: 14px; border-start-end-radius: 4px }
+.mine:hover .bubble { background: #2a62c6 }
+.mine .time { margin-inline-start: 0; margin-inline-end: auto }
+.bar { margin-block-start: auto; display: flex; gap: 8px; justify-content: flex-end }
+button { padding-block: 7px; padding-inline: 16px; border-radius: 8px; border: 1px solid #c9d1df; background: #fff;
+  font: inherit; color: inherit }
+button.go { background: #2f6fdf; border-color: #2f6fdf; color: #fff }
+button:hover { border-color: #2f6fdf }
+</style></head><body>
+<input type="checkbox" id="rtl">
+<div class="top"><h1><span class="en">Messages</span><span class="ar">الرسائل</span></h1>
+  <span class="switch">English · العربية</span></div>
+<div class="app">
+  <nav>
+    <a class="on"><span class="dot"></span><span class="en">Inbox</span><span class="ar">الوارد</span><span class="count">4</span></a>
+    <a><span class="dot"></span><span class="en">Starred</span><span class="ar">المميزة</span></a>
+    <a><span class="dot"></span><span class="en">Sent</span><span class="ar">المرسلة</span></a>
+    <a><span class="dot"></span><span class="en">Archive</span><span class="ar">الأرشيف</span></a>
+  </nav>
+  <main>
+    <div class="search"><span class="glass"></span><span class="en">Search messages</span><span class="ar">ابحث في الرسائل</span></div>
+    <div class="msg"><div class="avatar" style="background:#f0a35e"></div>
+      <div class="bubble"><span class="en">Are the new party frames ready to test?</span><span class="ar">هل إطارات الفريق الجديدة جاهزة للاختبار؟</span></div>
+      <div class="time">9:41</div></div>
+    <div class="msg mine"><div class="avatar" style="background:#6b8fe8"></div>
+      <div class="bubble"><span class="en">Yes, and they mirror for right-to-left too.</span><span class="ar">نعم، وتنعكس أيضًا من اليمين إلى اليسار.</span></div>
+      <div class="time">9:42</div></div>
+    <div class="msg"><div class="avatar" style="background:#5fbf8f"></div>
+      <div class="bubble"><span class="en">Same stylesheet?</span><span class="ar">بنفس ملف الأنماط؟</span></div>
+      <div class="time">9:43</div></div>
+    <div class="bar"><button><span class="en">Archive</span><span class="ar">أرشفة</span></button><button class="go"><span class="en">Reply</span><span class="ar">رد</span></button></div>
+  </main>
+</div>
+</body></html>
