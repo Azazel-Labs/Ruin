@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.99.7 — An experimental Browser component
+
+- **Browser, experimental and opt-in (feature `browser`).** `sprig::components::browser::Browser` shows pages
+  written for browsers: it loads the style sheets and images they link to, follows clicked links with a history
+  to go back and forward through, and runs no scripts unless the host plugs in an engine of its own
+  (`Browser::set_scripting`). What Sprig can't show is left out of the page and kept in `Browser::diagnostics`.
+  Its API may change in any release.
+- **The host fetches.** `Files` reads this machine's files and `Web` (feature `web`, with ureq) reads `http:` and
+  `https:` pages, following redirects. A host with an HTTP stack of its own makes `Browser::queued()`, takes
+  its `Request`s and answers each in its own time, from any thread, through a `Responder`.
+  `Document::wanted_images` and `wanted_stylesheets` say what a page still waits for.
+- **From C:** `sprig_browser_*` and `sprig_responder_*`, in a sprig-capi built with `--features browser`;
+  sprig.h declares them when `SPRIG_FEATURE_BROWSER` is defined. The browser's page is a `SprigDocument` that
+  keeps its pointer whichever page is shown, and the host's fonts and settings carry from page to page.
+- `sprig render`, `check` and `dump` take `--browser` to read a page written for browsers, or an http(s) address.
+
 ## 0.99.6 — Hover decorations spliced in
 
 - **A hover that shows or hides a background, border or shadow is spliced into the display list**, rather than
