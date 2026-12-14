@@ -1026,11 +1026,12 @@ impl<'a> Builder<'a> {
     }
 
     pub(crate) fn animated_stroke(&self, text: &TextLayout) -> bool {
-        text.content.run_styles.iter().any(|r| {
-            self.media
-                .text_stroke_width_track(self.tree, self.styles, r.node)
-                .is_some()
-        })
+        self.strokes
+            && text.content.run_styles.iter().any(|r| {
+                self.media
+                    .text_stroke_width_track(self.tree, self.styles, r.node)
+                    .is_some()
+            })
     }
 
     /// The style a text's glyph run of style `style` is drawn in, if it's drawn: visible, and not transparent.

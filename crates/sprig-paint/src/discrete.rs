@@ -52,3 +52,9 @@ impl Media {
         }
     }
 }
+
+/// Whether any of `media`'s tracks animates `-webkit-text-stroke-width`: once a build, so that texts look for their
+/// own only when one does.
+pub(crate) fn strokes(media: &Media) -> bool {
+    media.tracks.iter().any(|t| t.property == Animatable::TextStrokeWidth)
+}

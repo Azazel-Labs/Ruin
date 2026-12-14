@@ -42,6 +42,7 @@ pub fn patch(
         canvas_tag: atoms.get("canvas"),
         svg_tag: atoms.get("svg"),
         media,
+        strokes: strokes(media),
         glyphs: std::mem::take(&mut index.patch_glyphs),
         prev: None,
         text_runs: std::mem::take(&mut index.work.text_runs),
