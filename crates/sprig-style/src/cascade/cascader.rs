@@ -574,6 +574,11 @@ impl<'a> Cascader<'a> {
                 if !marker && !matched.iter().any(|&(_, r)| r >> KIND_SHIFT == kind) {
                     return None;
                 }
+                // Only a list item has a marker: the user agent's `::marker` rule matches every element, and
+                // cascading it for each was a second cascade per element.
+                if marker && !parent.display.is_list_item() {
+                    return None;
+                }
                 let mut pseudo = ComputedStyle::inherit(parent);
                 #[cfg(feature = "inspect")]
                 if let Some(trace) = work.trace.as_mut() {
@@ -588,9 +593,6 @@ impl<'a> Cascader<'a> {
                     &mut work,
                 );
                 if marker {
-                    if !parent.display.is_list_item() {
-                        return None;
-                    }
                     let image = matches!(pseudo.content, Content::Normal)
                         .then(|| parent.list_style_image.clone())
                         .flatten();
