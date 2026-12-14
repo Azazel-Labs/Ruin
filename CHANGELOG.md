@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.99.11 — Drop to move
+
+- **`drop-action="move"` on a `dropzone`** takes in a page element dropped on it, placed where it was let go:
+  before the first of the target's draggable children after the drop point (read across a row of them, or down
+  a column), or after the last of them. Boards of cards, lists to reorder and inventories work from markup, with
+  no code. The drop is still reported, after the move; any other value is an `unknown-drop-action` error.
+- The drag example's cards now move between its columns.
+
 ## 0.99.10 — Measured against ThorVG
 
 - **The bench compares Sprig with ThorVG**, the vector graphics engine, through its CPU engine (partial rendering,
