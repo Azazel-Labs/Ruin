@@ -81,12 +81,12 @@ impl Builder<'_> {
             let Some(child) = grown_child(RRect::new(rect, radii(cs, rect, &ctx)), pad, clips) else {
                 continue;
             };
-            self.cmds.push(Cmd::SeamUnderlay(SeamUnderlay {
+            self.cmds.push(Cmd::SeamUnderlay(Arc::new(SeamUnderlay {
                 child,
                 bound,
                 hole,
                 color: colors[0],
-            }));
+            })));
         }
         true
     }

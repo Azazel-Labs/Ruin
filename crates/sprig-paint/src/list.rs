@@ -337,8 +337,9 @@ impl ClipOp {
     }
 }
 
-// Commands are pushed, moved and compared on every rebuild, and past 128 bytes each copy is a call to `memcpy`.
-const _: () = assert!(size_of::<Cmd>() <= 128);
+// Commands are pushed, moved and compared on every rebuild, so every byte is copied many times a frame. The
+// largest is a fill: a 32-byte shape, a 64-byte paint and its seam joins.
+const _: () = assert!(size_of::<Cmd>() <= 104);
 
 /// One drawing command.
 #[derive(Clone, Debug, PartialEq)]
@@ -373,8 +374,9 @@ pub enum Cmd {
     },
     /// A persistent slot of a box-shadow animation, including its maximum drawing bounds.
     AnimatedShadow(Arc<AnimatedShadow>),
-    /// Fills a seam between a parent's opaque border and a touching child.
-    SeamUnderlay(SeamUnderlay),
+    /// Fills a seam between a parent's opaque border and a touching child. Shared, as it's three rounded
+    /// rectangles: inline, it made every command a quarter bigger.
+    SeamUnderlay(Arc<SeamUnderlay>),
     Glyphs {
         font: FontId,
         size: f32,
@@ -856,7 +858,10 @@ impl Cmd {
             Cmd::Shadow { shape, clip_out, .. } => (*shape, *clip_out) = (rr(*shape), rr(*clip_out)),
             Cmd::InsetShadow { shape, hole, .. } => (*shape, *hole) = (rr(*shape), rr(*hole)),
             Cmd::AnimatedShadow(s) => *s = Arc::new(s.translated(by[0], by[1])),
-            Cmd::SeamUnderlay(s) => (s.child, s.bound, s.hole) = (rr(s.child), rr(s.bound), rr(s.hole)),
+            Cmd::SeamUnderlay(s) => {
+                let s = Arc::make_mut(s);
+                (s.child, s.bound, s.hole) = (rr(s.child), rr(s.bound), rr(s.hole));
+            }
             Cmd::Glyphs { origin, .. } => *origin = p(*origin),
             Cmd::PushClip(q) => *q = rr(*q),
             Cmd::PushClipPath(c) => c.transform = xf(&c.transform),
@@ -964,12 +969,12 @@ impl Cmd {
                 colors: *colors,
                 dash: *dash,
             },
-            Cmd::SeamUnderlay(seam) => Cmd::SeamUnderlay(SeamUnderlay {
+            Cmd::SeamUnderlay(seam) => Cmd::SeamUnderlay(Arc::new(SeamUnderlay {
                 child: rr(seam.child),
                 bound: rr(seam.bound),
                 hole: rr(seam.hole),
-                ..*seam
-            }),
+                ..**seam
+            })),
             Cmd::Shadow {
                 shape,
                 color,

@@ -98,6 +98,7 @@ fn apply_animated(cmd: &Cmd, track: &Track, value: AnimatedValue) -> Cmd {
             hole.radii = shape.outset((hole.rect.w - shape.rect.w) * 0.5).radii;
         }
         (Cmd::SeamUnderlay(seam), V::Radii(r)) => {
+            let seam = Arc::make_mut(seam);
             seam.bound.radii = radius(r, seam.bound.rect);
             seam.hole.radii = radius(r, seam.hole.rect);
         }
