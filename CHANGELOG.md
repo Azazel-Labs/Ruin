@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.99.3 — Back toward 0.98's frame times, and the bench on every old release
+
+- **The bench measures old releases.** Today's bench builds and runs against every release back to 0.12, adapting
+  to what each one had: a scene a release can't run is recorded as unavailable, with the reason, rather than
+  failing the build, and one it runs in an older form is marked adapted. The performance history can now be
+  filled in for any hardware from today's scenes.
+- **Restyling is cheaper again.** Restyling an element no longer builds its shadow and filter lists just to see
+  that they're unchanged: switching theme in the bench's immediate-mode dashboard makes 10,063 allocations a
+  frame instead of 22,063. Elements that aren't list items no longer cascade a marker style that was thrown away
+  (the built-in `::marker` rule matches every element). Whether an element takes part in counters or quotes is
+  worked out once per style rather than per element, and most elements no longer touch the set of those that do.
+- **Painting and layout do less per frame.** Display-list commands are 104 bytes instead of 120, as seam
+  underlays are shared rather than stored in each command. Repainting restyled text skips the search for a
+  `-webkit-text-stroke-width` transition when none runs, and layout finds outside list markers from a short list
+  instead of reading every element.
+- **An idle update skips directional focus.** Which users a `nav-*` route focused is now one mask, checked once,
+  instead of a look through every user.
+
 ## 0.99.2 — Update timings, and fast theme switches again
 
 - **Switching a theme while many elements transition is fast again.** Since 0.99.0 each border side transitions
