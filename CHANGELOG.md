@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.99.8 — SVG files as images
+
+- **An `img`, background or list marker that names an SVG file draws its shapes**, sharp at any size and scale,
+  instead of failing as an image Sprig couldn't decode. The file is built once and replayed wherever it's shown.
+- Its `width`, `height` and `viewBox` size it as CSS does: one without a size of its own is 300 by 150 in an
+  `img`, fits the area as a background and fits 1em as a list marker. `preserveAspectRatio="none"` stretches it.
+- What the file has that Sprig doesn't draw, and a border image that names one (not drawn yet), are `svg-image`
+  warnings where the page names the file. See the new SVG images example.
+
 ## 0.99.7 — An experimental Browser component
 
 - **Browser, experimental and opt-in (feature `browser`).** `sprig::components::browser::Browser` shows pages
