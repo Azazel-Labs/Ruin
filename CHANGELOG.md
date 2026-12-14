@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.99.5 — Cheaper recoloring
+
+- **Recoloring a box does less.** It no longer looks up its border's color transitions when the border is too
+  thin, or not solid, to hide its fill.
+
 ## 0.99.4 — Display-list commands back to 96 bytes
 
 - **Display-list commands are 96 bytes again, as in 0.98.** A gradient's tile, which only gradients that don't
