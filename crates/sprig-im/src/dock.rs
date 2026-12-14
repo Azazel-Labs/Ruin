@@ -1,21 +1,9 @@
 //! Docked panels: [`Ui::dock`] draws a [`DockLayout`] and changes it as the user drags tabs and splitters.
 
 use sprig_components::DRAG_THRESHOLD;
-use sprig_components::dock::{Dock, DockLayout, DropZone};
-use sprig_document::{NodeId, Translate};
+use sprig_components::dock::{Dock, DockLayout, StackAt, drop_target, show_drop, show_ghost};
 
 use crate::{Kind, Response, Ui, hash_str, mix, shown_part};
-
-/// A stack drawn this frame: its element, its tab strip's and its hint's, and which panels are in it (counted as
-/// [`DockLayout::panel`] counts them).
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct StackAt {
-    node: NodeId,
-    tabs: NodeId,
-    hint: NodeId,
-    first: usize,
-    len: usize,
-}
 
 /// The tab being dragged: its panel's number, where the pointer is, and whether it was let go this frame.
 #[derive(Clone, Copy, Debug)]
@@ -24,19 +12,6 @@ struct Dragging {
     at: (f32, f32),
     dropped: bool,
 }
-
-/// Where a dragged tab would go if let go now.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Drop {
-    /// By stack `k` (its index in the context's stacks), as the zone says.
-    Zone(usize, DropZone),
-    /// Among stack `k`'s tabs, at `index` (counted without the dragged tab): the bar that shows where is `x`
-    /// pixels across the stack.
-    Tab(usize, usize, f32),
-}
-
-/// How far from the pointer the ghost of a dragged tab is drawn, right and down.
-const GHOST_OFFSET: (f32, f32) = (12.0, 10.0);
 
 /// What a dock walk carries down: the panels counted so far, the tab being dragged, whether anything changed,
 /// and what builds a panel.
@@ -88,47 +63,16 @@ impl<'d> Ui<'d> {
         let drag = walk.drag;
         let mut changed = walk.changed;
 
-        // The ghost follows the pointer, from the dock's corner.
-        self.doc.set_class(ghost, "on", drag.is_some_and(|d| !d.dropped));
-        if let Some(d) = drag
-            && let Some(r) = self.doc.element_rect(dock)
-        {
-            let at = Translate::px(d.at.0 - r.x + GHOST_OFFSET.0, d.at.1 - r.y + GHOST_OFFSET.1);
-            self.doc.set_offset(ghost, Some(at));
-        }
-
-        // Where it would go, hinted on the stack under the pointer, and docked there when let go.
-        let target = drag.and_then(|d| self.dock_target(start, d));
-        let shown = target.filter(|_| drag.is_some_and(|d| !d.dropped));
-        for k in start..self.cx.dock_stacks.len() {
-            let hint = self.cx.dock_stacks[k].hint;
-            let (zone, bar) = match shown {
-                Some(Drop::Zone(j, z)) if j == k => (Some(z), None),
-                Some(Drop::Tab(j, _, x)) if j == k => (None, Some(x)),
-                _ => (None, None),
-            };
-            self.doc.set_class(hint, "on", zone.is_some() || bar.is_some());
-            for z in DropZone::ALL {
-                self.doc.set_class(hint, z.class(), zone == Some(z));
-            }
-            self.doc.set_class(hint, "tab", bar.is_some());
-            self.doc.set_offset(hint, bar.map(|x| Translate::px(x, 0.0)));
-        }
+        // The ghost follows the pointer; where the tab would go is hinted on the stack under it, and it's docked
+        // there when let go.
+        show_ghost(self.doc, dock, ghost, drag.filter(|d| !d.dropped).map(|d| d.at));
+        let stacks = &self.cx.dock_stacks[start..];
+        let target = drag.and_then(|d| drop_target(self.doc, stacks, d.panel, d.at));
+        show_drop(self.doc, stacks, target.filter(|_| drag.is_some_and(|d| !d.dropped)));
         if let (Some(d), Some(target)) = (drag, target)
             && d.dropped
         {
-            let k = match target {
-                Drop::Zone(k, _) | Drop::Tab(k, ..) => k,
-            };
-            let at = self.cx.dock_stacks[k];
-            let beside = if at.first == d.panel { at.first + 1 } else { at.first };
-            if let (Some(panel), Some(beside)) = (layout.panel(d.panel), layout.panel(beside)) {
-                let (panel, beside) = (panel.to_owned(), beside.to_owned());
-                changed |= match target {
-                    Drop::Zone(_, zone) => layout.dock(&panel, &beside, zone),
-                    Drop::Tab(_, index, _) => layout.dock_at(&panel, &beside, index),
-                };
-            }
+            changed |= layout.drop_at(stacks, d.panel, target);
         }
         self.cx.dock_stacks.truncate(start);
         self.response(s, false, changed)
@@ -216,46 +160,5 @@ impl<'d> Ui<'d> {
         }
         self.doc.set_class(node, "dragging", moved && !dropped);
         input.clicks > 0 && !moved
-    }
-
-    /// Where a dragged tab is over, if it would dock there: a stack's middle or edge (not its own stack's
-    /// middle, nor its own stack's edge when it's alone there), or a place among a stack's tabs (not where it is).
-    fn dock_target(&self, start: usize, d: Dragging) -> Option<Drop> {
-        let (x, y) = d.at;
-        let stacks = &self.cx.dock_stacks;
-        let k =
-            (start..stacks.len()).find(|&k| self.doc.element_rect(stacks[k].node).is_some_and(|r| r.contains(x, y)))?;
-        let s = stacks[k];
-        let own = (s.first..s.first + s.len).contains(&d.panel);
-        if s.len == 0 || (own && s.len == 1) {
-            return None;
-        }
-        if self.doc.element_rect(s.tabs).is_some_and(|r| r.contains(x, y)) {
-            // Among the tabs: before the first whose middle is right of the pointer, the dragged one not counted.
-            let (mut index, mut left_of, mut right_of) = (0, None, None);
-            for (i, tab) in self.doc.tree().children(s.tabs).enumerate() {
-                let Some(r) = self.doc.element_rect(tab).filter(|_| s.first + i != d.panel) else {
-                    continue;
-                };
-                if x > r.x + r.w / 2.0 {
-                    index += 1;
-                    right_of = Some(r.x + r.w);
-                } else if left_of.is_none() {
-                    left_of = Some(r.x);
-                }
-            }
-            if own && index == d.panel - s.first {
-                return None;
-            }
-            let stack = self.doc.element_rect(s.node)?;
-            let bar = right_of
-                .map(|r| r + 1.0)
-                .or(left_of.map(|l| l - 1.0))
-                .unwrap_or(stack.x);
-            return Some(Drop::Tab(k, index, bar - stack.x));
-        }
-        let (across, down) = self.doc.fraction_in(s.node, x, y)?;
-        let zone = DropZone::at(across, down);
-        (!own || zone != DropZone::Center).then_some(Drop::Zone(k, zone))
     }
 }

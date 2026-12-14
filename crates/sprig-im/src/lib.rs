@@ -332,7 +332,7 @@ pub struct Context {
     /// The splits being built, innermost last.
     splits: Vec<SplitAt>,
     /// The stacks of the docks being built, outermost first.
-    dock_stacks: Vec<dock::StackAt>,
+    dock_stacks: Vec<sprig_components::dock::StackAt>,
 }
 
 impl Context {

@@ -24,6 +24,8 @@ pub(crate) struct Scope {
     pub(crate) extras: bool,
     /// What to run when it goes.
     pub(crate) drops: Vec<Box<dyn FnOnce()>>,
+    /// Scopes built on their own that go with it ([`Ui::adopt`]).
+    pub(crate) children: Vec<u32>,
 }
 
 /// A part being built: what it makes is its scope's, and what it puts into `parent` goes before `anchor`.
@@ -326,7 +328,17 @@ impl Ui {
         for done in scope.drops {
             done();
         }
+        for c in scope.children {
+            self.drop_scope(doc, c);
+        }
         self.free_scopes.push(s);
+    }
+
+    /// Makes scope `child` (built on its own, by [`Ui::build_in`]) go when scope `owner` goes.
+    pub(crate) fn adopt(&mut self, owner: u32, child: u32) {
+        if let Some(o) = self.scopes.get_mut(owner as usize).and_then(Option::as_mut) {
+            o.children.push(child);
+        }
     }
 
     /// How many bindings are kept, handlers' elements are, and scopes are alive: to check that what's taken away

@@ -170,6 +170,7 @@ macro_rules! ui {
 mod basic;
 mod blocks;
 mod color;
+mod dock;
 mod frame;
 mod lists;
 mod log;
@@ -180,6 +181,8 @@ mod spin;
 mod spin_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_dock;
 #[cfg(test)]
 mod tests_lists;
 #[cfg(test)]
@@ -192,6 +195,7 @@ mod tools;
 mod tree;
 
 pub use lists::TableVars;
+pub use sprig_components::dock::{Dock, DockLayout, DropZone};
 pub use sprig_components::{Column, DragSpec, Level, Sort, SpinSpec, icons};
 pub use tree::TreeView;
 

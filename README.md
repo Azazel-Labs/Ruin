@@ -650,7 +650,7 @@ tabs to go there; the layout a `DockLayout` the app keeps and saves as a line of
 property grids (`props`, `prop`, `prop_group`, and `inspect` for any value that implements `Inspect`), color pickers
 (`color`, `color3`: a square of saturation and value, hue and opacity strips, the channels and the hex code), list
 boxes with one or many chosen (`list_box`, `list_box_multi`), and tables whose headings sort and size their columns
-and which build only the rows in view (`table`). The retained widgets (`sprig::widgets`) have the same controls but docking, their
+and which build only the rows in view (`table`). The retained widgets (`sprig::widgets`) have the same controls (`dock` takes the layout as a `Var<DockLayout>`, builds each panel's content once and moves it with its panel), their
 tables on `VirtualList`. Multiline text uses `ui.input_text_multiline("Notes", &mut notes)` in immediate mode
 or `ui.textarea(doc, parent, "Notes", &notes)` with a retained `Var<String>` (also `textarea("Notes", notes)` in
 `ui!`). C has `sprig_ui_input_text_multiline`; markup uses `<textarea>`. These share the core's editing,

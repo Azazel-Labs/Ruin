@@ -411,6 +411,7 @@ body.sp-root {
   overflow: auto;
   scrollbar-width: thin;
 }
+.sp-dock-shelf, .sp-dock-body.off { display: none; }
 .sp-dock-tab { cursor: grab; }
 .sp-dock-tab.dragging { opacity: 0.4; }
 .sp-dock-hint {

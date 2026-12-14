@@ -18,6 +18,9 @@
 use std::fmt;
 use std::str::FromStr;
 
+mod drag;
+pub use drag::{DockDrop, GHOST_OFFSET, StackAt, drop_target, show_drop, show_ghost};
+
 /// One part of a [`DockLayout`]: a stack of panels behind tabs, or two parts split.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Dock {

@@ -29,7 +29,13 @@ impl Ui {
         self.split(doc, parent, true, fraction)
     }
 
-    fn split(&mut self, doc: &mut Document, parent: NodeId, vertical: bool, fraction: &Var<f32>) -> (NodeId, NodeId) {
+    pub(crate) fn split(
+        &mut self,
+        doc: &mut Document,
+        parent: NodeId,
+        vertical: bool,
+        fraction: &Var<f32>,
+    ) -> (NodeId, NodeId) {
         let split = self.component(doc, parent, &c::SPLIT).node;
         if vertical {
             doc.set_class(split, "v", true);
