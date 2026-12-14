@@ -392,6 +392,7 @@ pub(crate) fn to_flow(s: &ComputedStyle, ctx: &LengthCtx, owner: NodeId, out: &m
         flex_basis: l.dimension(s.flex_basis),
         flex_grow: s.flex_grow,
         flex_shrink: s.flex_shrink,
+        order: s.order,
         grid_template_columns,
         grid_template_rows,
         grid_template_column_names,

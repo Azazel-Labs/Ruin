@@ -381,6 +381,19 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
         ));
     }
 
+    // `order` moves items among their siblings for placement; the sort is stable, so equals keep document order.
+    if items
+        .iter()
+        .any(|item| tree.get_grid_child_style(item.node).order() != 0)
+    {
+        let mut paired: Vec<_> = items.drain(..).zip(placements.drain(..)).collect();
+        paired.sort_by_key(|(item, _)| tree.get_grid_child_style(item.node).order());
+        for (item, placement) in paired {
+            items.push(item);
+            placements.push(placement);
+        }
+    }
+
     // 4. Implicit Grid: Estimate Track Counts
     // Estimate the number of rows and columns in the implicit grid (= the entire grid)
     // This is necessary as part of placement. Doing it early here is a perf optimisation to reduce allocations.
@@ -390,7 +403,7 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
     // 5. Grid Item Placement
     // Match items (children) to a definite grid position (row start/end and column start/end position)
     let mut cell_occupancy_matrix = CellOccupancyMatrix::with_track_counts(est_col_counts, est_row_counts);
-    // `items` is in document order from here on (placement only fills in each item's grid area). The track
+    // `items` is in `order`-modified document order from here on (placement only fills in each item's grid area). The track
     // sizing and baseline passes sort references to the items rather than the items themselves.
     place_grid_items(
         &mut cell_occupancy_matrix,

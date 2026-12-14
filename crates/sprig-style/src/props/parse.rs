@@ -92,6 +92,10 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             };
             push(out, Decl::ZIndex(z));
         }
+        "order" => {
+            let n = i.number().filter(|v| v.fract() == 0.0).ok_or(None)?;
+            push(out, Decl::Order(n.clamp(i32::MIN as f32, i32::MAX as f32) as i32));
+        }
         "inset" => four(i, Input::length_auto)?
             .into_iter()
             .enumerate()

@@ -637,3 +637,23 @@ fn set_text_on_an_element_sets_its_text() {
     let text = doc.tree().children(h1).next().unwrap();
     assert!(matches!(&doc.tree().get(text).unwrap().kind, NodeKind::Text(t) if &**t == "New title"));
 }
+
+/// Changing an item's `order` lays its container out again, as a fresh frame does.
+#[test]
+fn order_changes_lay_out_as_fresh_frames() {
+    let html = r#"<html><head><style>
+        body { margin: 0 }
+        #row { display: flex } #row > div { width: 20px; height: 20px; background: #00f }
+        .first { order: -1 }
+    </style></head><body><div id="row"><div id="a"></div><div id="b"></div></div></body></html>"#;
+    let mut doc = Document::from_html("order.html", html);
+    doc.update(viewport());
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let [a, b] = ["a", "b"].map(|id| doc.element_by_id(id).unwrap());
+    let x = |doc: &Document, n| doc.element_rect(n).unwrap().x;
+    assert_eq!((x(&doc, a), x(&doc, b)), (0.0, 20.0));
+    step(&mut doc, |d| _ = d.set_class(b, "first", true));
+    assert_eq!((x(&doc, a), x(&doc, b)), (20.0, 0.0));
+    step(&mut doc, |d| _ = d.set_class(b, "first", false));
+    assert_eq!((x(&doc, a), x(&doc, b)), (0.0, 20.0));
+}

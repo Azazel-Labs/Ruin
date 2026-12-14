@@ -36,6 +36,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         flex_grow,
         flex_shrink,
         flex_basis,
+        order,
         justify_content,
         align_content,
         align_items,
@@ -163,6 +164,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *flex_grow == b.flex_grow
         && *flex_shrink == b.flex_shrink
         && *flex_basis == b.flex_basis
+        && *order == b.order
         && *justify_content == b.justify_content
         && *align_content == b.align_content
         && *align_items == b.align_items

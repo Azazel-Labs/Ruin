@@ -122,6 +122,8 @@ pub struct Style<S: CheapCloneStr = DefaultCheapStr> {
     ///
     /// 1.0 is the default value, and this value must be positive.
     pub flex_shrink: f32,
+    /// Where it's placed among its siblings in a flex or grid container: lower first, equals in document order.
+    pub order: i32,
 
     // Grid container properies
     /// Defines the track sizing functions (heights) of the grid rows
@@ -193,6 +195,7 @@ impl<S: CheapCloneStr> Style<S> {
         flex_line_count: 1,
         flex_grow: 0.0,
         flex_shrink: 1.0,
+        order: 0,
         flex_basis: Dimension::AUTO,
         // Grid
         grid_template_rows: GridTrackVec::new(),
@@ -245,6 +248,10 @@ impl<S: CheapCloneStr> CoreStyle for Style<S> {
     #[inline(always)]
     fn box_sizing(&self) -> BoxSizing {
         self.box_sizing
+    }
+    #[inline(always)]
+    fn order(&self) -> i32 {
+        self.order
     }
     #[inline(always)]
     fn direction(&self) -> Direction {
@@ -358,6 +365,10 @@ impl<T: CoreStyle> CoreStyle for &'_ T {
     #[inline(always)]
     fn box_sizing(&self) -> BoxSizing {
         (*self).box_sizing()
+    }
+    #[inline(always)]
+    fn order(&self) -> i32 {
+        (*self).order()
     }
     #[inline(always)]
     fn direction(&self) -> Direction {

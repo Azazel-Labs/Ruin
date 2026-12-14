@@ -39,6 +39,7 @@ fn defaults_match() {
         clear: Default::default(),
         flex_grow: 0.0,
         flex_shrink: 1.0,
+        order: 0,
         flex_basis: super::Dimension::AUTO,
         size: Size::auto(),
         min_size: Size::auto(),

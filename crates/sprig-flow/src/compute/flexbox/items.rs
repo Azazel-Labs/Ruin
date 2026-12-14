@@ -254,6 +254,7 @@ pub(crate) fn generate_anonymous_flex_items(
 
     // Room for every child, once (some may not generate an item); a pooled vector usually has it already.
     flex_items.reserve(tree.child_count(node));
+    let start = flex_items.len();
     tree.child_ids(node)
         .enumerate()
         .map(|(index, child)| (index, child, tree.get_flexbox_child_style(child)))
@@ -333,6 +334,14 @@ pub(crate) fn generate_anonymous_flex_items(
             }
         })
         .for_each(|item| flex_items.push(item));
+    // `order` moves items among their siblings; the sort is stable, so equals keep document order.
+    let items = &mut flex_items[start..];
+    if items
+        .iter()
+        .any(|item| tree.get_flexbox_child_style(item.node).order() != 0)
+    {
+        items.sort_by_key(|item| tree.get_flexbox_child_style(item.node).order());
+    }
 }
 
 /// Determine the available main and cross space for the flex items.

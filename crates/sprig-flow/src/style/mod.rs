@@ -104,6 +104,11 @@ pub trait CoreStyle {
     fn box_sizing(&self) -> BoxSizing {
         BoxSizing::BorderBox
     }
+    /// Where a flex or grid item is placed among its siblings (`order`): lower first, equals in document order.
+    #[inline(always)]
+    fn order(&self) -> i32 {
+        0
+    }
 
     /// The direction of text, table and grid columns, and horizontal overflow.
     #[inline(always)]

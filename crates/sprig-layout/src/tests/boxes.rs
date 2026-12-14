@@ -125,6 +125,38 @@ fn grid_columns_share_free_space() {
     assert_eq!(p.by_id("d").rect, Rect::new(0.0, 10.0, 202.0, 10.0));
 }
 
+/// `order` places flex items among their siblings, lower first, equals in document order: here c, a, b, then d
+/// (order 0, 1, 1, 2), and reversed by `row-reverse`.
+#[test]
+fn order_places_flex_items_among_their_siblings() {
+    let html = r#"<div id="row"><div id="a"></div><div id="b"></div><div id="c"></div><div id="d"></div></div>"#;
+    let css = "body { margin: 0 } #row { display: flex } #row > div { width: 10px; height: 10px }
+         #a, #b { order: 1 } #d { order: 2 } #c { order: -1 }";
+    let p = page(html, css, fixed(400.0, 300.0));
+    let x = |id| p.by_id(id).rect.x;
+    assert_eq!([x("c"), x("a"), x("b"), x("d")], [0.0, 10.0, 20.0, 30.0]);
+    let p = page(
+        html,
+        &format!("{css} #row {{ flex-direction: row-reverse }}"),
+        fixed(400.0, 300.0),
+    );
+    let x = |id| p.by_id(id).rect.x;
+    assert_eq!([x("c"), x("a"), x("b"), x("d")], [390.0, 380.0, 370.0, 360.0]);
+}
+
+/// Grid auto-placement takes items in `order`-modified document order.
+#[test]
+fn order_places_grid_items_among_their_siblings() {
+    let p = page(
+        r#"<div id="g"><div id="a"></div><div id="b"></div><div id="c"></div></div>"#,
+        "body { margin: 0 } #g { display: grid; grid-template-columns: 50px 50px } #g > div { height: 10px }
+         #c { order: -1 } #a { order: 3 }",
+        fixed(400.0, 300.0),
+    );
+    let at = |id| (p.by_id(id).rect.x, p.by_id(id).rect.y);
+    assert_eq!([at("c"), at("b"), at("a")], [(0.0, 0.0), (50.0, 0.0), (0.0, 10.0)]);
+}
+
 #[test]
 fn text_wraps_and_sizes_its_container() {
     let words = "word ".repeat(40);

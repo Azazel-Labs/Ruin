@@ -775,6 +775,8 @@ pub struct ComputedStyle {
     pub flex_grow: f32,
     pub flex_shrink: f32,
     pub flex_basis: Size,
+    /// `order`: where a flex or grid item is placed among its siblings, lower first.
+    pub order: i32,
     pub justify_content: Option<Aligned<ContentAlign>>,
     pub align_content: Option<Aligned<ContentAlign>>,
     pub align_items: Option<Aligned<ItemAlign>>,
@@ -985,6 +987,7 @@ impl ComputedStyle {
             flex_grow: 0.0,
             flex_shrink: 1.0,
             flex_basis: Size::Auto,
+            order: 0,
             justify_content: None,
             align_content: None,
             align_items: None,
@@ -1285,6 +1288,7 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.flex_grow != b.flex_grow
         || a.flex_shrink != b.flex_shrink
         || a.flex_basis != b.flex_basis
+        || a.order != b.order
         || a.justify_content != b.justify_content
         || a.align_content != b.align_content
         || a.align_items != b.align_items

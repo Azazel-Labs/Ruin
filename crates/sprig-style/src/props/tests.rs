@@ -1107,6 +1107,9 @@ fn explains_what_it_refuses() {
     assert_eq!(parse_str("z-index", "-3").unwrap(), [Decl::ZIndex(Some(-3))]);
     assert_eq!(parse_str("z-index", "auto").unwrap(), [Decl::ZIndex(None)]);
     assert!(parse_str("z-index", "1.5").is_err());
+    assert_eq!(parse_str("order", "-2").unwrap(), [Decl::Order(-2)]);
+    assert!(parse_str("order", "1.5").is_err());
+    assert!(parse_str("order", "auto").is_err());
     assert_eq!(
         parse_str("position", "fixed").unwrap(),
         [Decl::Position(Position::Fixed)]

@@ -34,6 +34,7 @@ impl Decl {
             Self::FlexGrow(..) => "flex-grow",
             Self::FlexShrink(..) => "flex-shrink",
             Self::FlexBasis(..) => "flex-basis",
+            Self::Order(..) => "order",
             Self::JustifyContent(..) => "justify-content",
             Self::AlignContent(..) => "align-content",
             Self::AlignItems(..) => "align-items",

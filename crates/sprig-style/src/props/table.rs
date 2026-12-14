@@ -109,6 +109,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("flex-line-count", "flex", "<integer [1,inf]>"),
     p("flex-grow", "flex", "<number>"),
     p("flex-shrink", "flex", "<number>"),
+    p("order", "flex", "<integer>"),
     p(
         "flex-basis",
         "flex",

@@ -46,6 +46,8 @@ would, gliding the pointer, clicking, dragging and typing, and writes what Sprig
 <table>
 <tr><td colspan="2"><img src="docs/readme/layout.webp" width="100%" alt="Three profile cards side by side; the page narrows and they wrap to two in a row, then stack one above another at a phone's width, and widen back into a row, their text wrapping again at each width"><br>
 <b>Layout that matches the browser</b>: flex wrapping, grids and text laid out again at every width, checked box by box against Chrome (<a href="examples/flex-cards.html"><code>flex-cards.html</code></a>).</td></tr>
+<tr><td colspan="2"><img src="docs/readme/dashboard.webp" width="100%" alt="A dark dashboard of stat tiles, a page list and a bar chart whose bars rise and fall live; the window narrows and the grid goes from four columns to two, then to one at a phone's width with the chart moved to the top, and widens back"><br>
+<b>Responsive grids</b>: media queries, spans and <code>order</code> move a live dashboard from four columns to one, its bars animating on the GPU throughout (<a href="examples/grid-dashboard.html"><code>grid-dashboard.html</code></a>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/table.webp" width="100%" alt="A table of 100,000 assets: the rows fling past and back, a click on Size sorts them ascending and another descending, the Name column is dragged wider, typing glacier_peak filters them to 761 rows, and a row is picked; the status bar counts the rows and names the sort and the pick"><br>
 <b>100,000 rows</b> in immediate mode, built a screenful at a time: sort, size columns, filter and pick (<code>sprig view table.rs</code>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/stress.webp" width="100%" alt="A field of 4,800 small tiles, each turning, scaling, changing color and fading in waves across the grid"><br>
@@ -233,7 +235,7 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   URL images fall back to text until loaded; gradients use the CSS Lists draft's one-em default size.
   Marker text paint transitions/keyframes and nested `::before::marker` / `::after::marker` work. See [status and browser differences](docs/lists.md).
 - **Layout:** `display: block | flow-root | flex | grid | inline-block | inline-flex | inline-grid | none` (inline boxes sit on their line's baseline), sizes (with `fit-content` and `stretch`) and limits, `box-sizing`, margins, padding, gaps, every
-  flex and alignment property (with `safe` and `unsafe`, and `flex-wrap: balance` with `flex-line-count`), grid templates with `repeat()`, `minmax()` and `fr`, named lines and areas (`grid-template-areas`, `grid-template`,
+  flex and alignment property (with `safe` and `unsafe`, and `flex-wrap: balance` with `flex-line-count`), `order` for flex and grid items, grid templates with `repeat()`, `minmax()` and `fr`, named lines and areas (`grid-template-areas`, `grid-template`,
   `grid-area`), implicit track sizes, line placement and spans, `direction: ltr | rtl` (and the `dir` attribute: rows,
   grid columns and start/end alignment mirror; the containing block sets the paragraph's base direction for Unicode bidi reordering),
   `position: static | relative | absolute | fixed` (an absolute box against its nearest positioned ancestor, a fixed

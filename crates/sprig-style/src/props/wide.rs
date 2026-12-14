@@ -268,6 +268,7 @@ pub(super) fn apply(
         "flex-grow" => copy!(flex_grow),
         "flex-shrink" => copy!(flex_shrink),
         "flex-basis" => resolved!(flex_basis),
+        "order" => copy!(order),
         "justify-content" => copy!(justify_content),
         "align-content" => copy!(align_content),
         "align-items" => copy!(align_items),

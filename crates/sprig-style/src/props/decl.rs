@@ -79,6 +79,7 @@ pub enum Decl {
     FlexGrow(f32),
     FlexShrink(f32),
     FlexBasis(Size),
+    Order(i32),
     JustifyContent(Option<Aligned<ContentAlign>>),
     AlignContent(Option<Aligned<ContentAlign>>),
     AlignItems(Option<Aligned<ItemAlign>>),

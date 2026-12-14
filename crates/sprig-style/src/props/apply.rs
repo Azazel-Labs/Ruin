@@ -77,6 +77,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::FlexGrow(v) => s.flex_grow = *v,
         Decl::FlexShrink(v) => s.flex_shrink = *v,
         Decl::FlexBasis(v) => s.flex_basis = *v,
+        Decl::Order(v) => s.order = *v,
         Decl::JustifyContent(v) => s.justify_content = *v,
         Decl::AlignContent(v) => s.align_content = *v,
         Decl::AlignItems(v) => s.align_items = *v,

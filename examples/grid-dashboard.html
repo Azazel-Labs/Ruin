@@ -15,7 +15,27 @@ h1 { font-size: 20px; margin: 0 0 16px }
 .wide { grid-column: span 3 }
 .tall { grid-row: span 2 }
 .chart { display: flex; align-items: flex-end; gap: 6px; height: 140px; margin-top: 12px }
-.chart div { flex: 1; border-radius: 4px 4px 0 0; background: linear-gradient(to top, #3d6fd8, var(--accent)) }
+.chart div { flex: 1; border-radius: 4px 4px 0 0; background: linear-gradient(to top, #3d6fd8, var(--accent));
+  transform-origin: bottom; animation: live 2.4s ease-in-out infinite alternate }
+.chart div:nth-child(3n+1) { animation-delay: -0.8s }
+.chart div:nth-child(3n+2) { animation-delay: -1.6s }
+.chart div:nth-child(4n) { animation-duration: 1.6s }
+@keyframes live { from { transform: scaleY(0.6) } to { transform: scaleY(1) } }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #4fd18b; margin-left: 8px;
+  animation: pulse 1.2s ease-in-out infinite alternate }
+@keyframes pulse { from { opacity: 0.25 } to { opacity: 1 } }
+/* Two columns on a tablet's width, one on a phone's. */
+@media (max-width: 760px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .wide { grid-column: span 2 }
+  .tall { grid-row: auto }
+}
+@media (max-width: 480px) {
+  .grid { grid-template-columns: minmax(0, 1fr) }
+  .wide { grid-column: auto; order: -1 }
+  .chart { height: 100px }
+}
+@media (prefers-reduced-motion: reduce) { .chart div, .dot { animation: none } }
 .list { display: grid; grid-template-columns: 1fr auto; row-gap: 8px; margin-top: 10px }
 .share { color: var(--muted); text-align: right }
 </style>
@@ -38,7 +58,7 @@ h1 { font-size: 20px; margin: 0 0 16px }
     </div>
   </div>
   <div class="tile wide">
-    <div class="label">Frame time by hour</div>
+    <div class="label">Frame time by hour<span class="dot"></span></div>
     <div class="chart">
       <div style="height: 40%"></div><div style="height: 55%"></div><div style="height: 35%"></div>
       <div style="height: 70%"></div><div style="height: 90%"></div><div style="height: 60%"></div>
