@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.100.0 — Docking
+
+- `ui.dock(id, &mut layout, |ui, panel| ...)` in immediate mode draws panels in stacks of tabs inside splits. A tab's
+  click shows its panel; dragged onto another panel's edge it splits it, onto its middle or between its tabs it
+  joins the stack there, and along its own strip it moves. While it's dragged a hint shows where it would land and
+  a ghost of the tab follows the pointer. Splitters share the room out as before.
+- The layout is a `DockLayout` the app owns: `dock`, `dock_at`, `select`, `add` and `remove` change it from code,
+  and it saves as one line of text (`v0.74(h0.2([Hierarchy],[Viewport]),[Log|Stats])`) that `parse` reads back.
+- A panel keeps its widgets' state (open sections, typed text) when it moves to another stack.
+- The editor sample is docked, with View → Reset layout, and the README has a clip of it.
+- Retained widgets and the C API don't dock yet.
+
 ## 0.99.14 — Clean lossy recordings
 
 - `sprig record --encoder builtin --quality N` encodes what changed as whole 16-pixel blocks. A frame that changed
