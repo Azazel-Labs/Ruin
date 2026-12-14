@@ -24,6 +24,8 @@ pub struct InspectorPanel {
     highlight: NodeId,
     highlight_rect: Option<Rect>,
     dirty: bool,
+    /// The picked element whose outline line was last scrolled into view.
+    revealed: Option<NodeId>,
 }
 
 impl InspectorPanel {
@@ -37,6 +39,7 @@ impl InspectorPanel {
             highlight: doc.element_by_id("highlight").unwrap(),
             highlight_rect: None,
             dirty: true,
+            revealed: None,
         };
         panel.reflector.observe_events(page);
         (doc, panel)
@@ -93,6 +96,11 @@ impl InspectorPanel {
             self.dirty = false;
         } else if self.reflector.refresh_events(page) {
             self.reflector.update(overlay);
+        }
+        // A new pick shows its line in the outline, once the line is laid out.
+        let picked = self.reflector.selected();
+        if picked != self.revealed && self.reflector.reveal(overlay) {
+            self.revealed = picked;
         }
         let rect = self.reflector.highlight(page).map(|mut r| {
             r.y -= scroll;

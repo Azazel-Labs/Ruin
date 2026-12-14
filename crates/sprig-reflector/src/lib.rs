@@ -42,6 +42,7 @@ mod panel;
 pub use panel::InspectorPanel;
 
 mod cascade;
+mod css;
 mod motion;
 mod trace;
 
@@ -153,28 +154,38 @@ pub fn details(page: &Document, node: NodeId) -> Details {
         .current()
         .and_then(|f| f.styles.get(node))
         .map(|s| {
-            let px = |l: &dyn std::fmt::Debug| format!("{l:?}");
             vec![
-                ("display", px(&s.display)),
-                ("position", px(&s.position)),
-                ("width", px(&s.width)),
-                ("height", px(&s.height)),
-                ("margin", px(&s.margin)),
-                ("padding", px(&s.padding)),
-                ("border-width", px(&s.border_width)),
-                ("flex-direction", px(&s.flex_direction)),
-                ("gap", format!("{:?} {:?}", s.row_gap, s.column_gap)),
-                ("overflow", format!("{:?} {:?}", s.overflow_x, s.overflow_y)),
-                ("color", px(&s.color)),
-                ("background-color", px(&s.background_color)),
+                ("display", css::keyword(&s.display)),
+                ("position", css::keyword(&s.position)),
+                ("width", css::size(&s.width)),
+                ("height", css::size(&s.height)),
+                ("margin", css::sides(&s.margin, css::length_auto)),
+                ("padding", css::sides(&s.padding, css::length)),
+                ("border-width", css::sides(&css::border_widths(s), css::length)),
+                ("flex-direction", css::keyword(&s.flex_direction)),
+                (
+                    "gap",
+                    format!("{} {}", css::length(&s.row_gap), css::length(&s.column_gap)),
+                ),
+                (
+                    "overflow",
+                    format!("{} {}", css::keyword(&s.overflow_x), css::keyword(&s.overflow_y)),
+                ),
+                ("color", css::color(&s.color)),
+                ("background-color", css::color_value(&s.background_color)),
                 (
                     "font",
-                    format!("{} {}px {:?}", s.font_weight, s.font_size, s.font_family),
+                    format!(
+                        "{} {}px {}",
+                        s.font_weight,
+                        css::num(s.font_size),
+                        css::families(&s.font_family)
+                    ),
                 ),
-                ("opacity", s.opacity.to_string()),
-                ("transform", px(&s.transform)),
-                ("visibility", px(&s.visibility)),
-                ("pointer-events", px(&s.pointer_events)),
+                ("opacity", css::num(s.opacity)),
+                ("transform", css::transform(&s.transform)),
+                ("visibility", css::keyword(&s.visibility)),
+                ("pointer-events", css::keyword(&s.pointer_events)),
             ]
         })
         .unwrap_or_default();
@@ -185,6 +196,16 @@ pub fn details(page: &Document, node: NodeId) -> Details {
         attrs,
         style,
         text: clip(text.trim(), TEXT_SHOWN),
+    }
+}
+
+/// `v` CSS pixels as the panel shows them: to a tenth, without a trailing `.0`.
+fn px(v: f32) -> String {
+    let tenths = (v * 10.0).round() / 10.0;
+    if tenths == tenths.trunc() {
+        format!("{}", tenths as i64)
+    } else {
+        format!("{tenths:.1}")
     }
 }
 
@@ -243,7 +264,7 @@ impl Reflector {
             div.rf-details {
                 text("{}", shown.with(|d| d.selector.clone()))
                 text("{}", shown.with(|d| match d.rect {
-                    Some(r) => format!("{} \u{d7} {} at {}, {}", r.w, r.h, r.x, r.y),
+                    Some(r) => format!("{} \u{d7} {} at {}, {}", px(r.w), px(r.h), px(r.x), px(r.y)),
                     None => "not drawn".to_owned(),
                 }))
                 text("{}", shown.with(|d| d.text.clone()))
@@ -359,5 +380,28 @@ impl Reflector {
     /// Where the picked element is drawn on the page, for the host to outline.
     pub fn highlight(&self, page: &Document) -> Option<Rect> {
         self.selected.peek().and_then(|n| page.element_rect(n))
+    }
+
+    /// Scrolls the outline of panel document `panel` to show the picked element's line. False when the line
+    /// is there but not laid out yet, so it's worth asking again after the panel's next update.
+    pub fn reveal(&self, panel: &mut Document) -> bool {
+        let Some(picked) = self.selected.peek() else {
+            return true;
+        };
+        let Some(i) = self.lines.with(|lines| lines.iter().position(|l| l.node == picked)) else {
+            return true;
+        };
+        let Some(class) = panel.atoms().get("rf-outline") else {
+            return true;
+        };
+        let tree = panel.tree();
+        let row = tree
+            .descendants(tree.root())
+            .find(|&n| tree.element(n).is_some_and(|e| e.has_class(class)))
+            .and_then(|outline| tree.children(outline).filter(|&c| tree.element(c).is_some()).nth(i));
+        match row {
+            Some(row) => panel.scroll_into_view(row).is_some(),
+            None => true,
+        }
     }
 }

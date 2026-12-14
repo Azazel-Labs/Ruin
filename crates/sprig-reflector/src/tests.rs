@@ -56,8 +56,13 @@ fn details_of_an_element() {
     assert_eq!(d.attrs, [("class".to_owned(), "card".to_owned())]);
     let r = d.rect.unwrap();
     assert!(r.w > 700.0 && r.h > 0.0, "{r:?}");
-    let padding = d.style.iter().find(|(k, _)| *k == "padding").unwrap();
-    assert!(padding.1.contains('4'), "{padding:?}");
+    // Computed values read as CSS: borders without a style are zero wide.
+    let value = |name: &str| d.style.iter().find(|(k, _)| *k == name).unwrap().1.as_str();
+    assert_eq!(value("padding"), "4px");
+    assert_eq!(value("display"), "block");
+    assert_eq!(value("margin"), "0");
+    assert_eq!(value("border-width"), "0");
+    assert_eq!(value("color"), "#000000");
     assert!(d.text.starts_with("A long paragraph"));
 }
 
@@ -132,4 +137,50 @@ fn a_picked_element_that_goes_is_let_go() {
     r.update(&mut panel);
     assert_eq!(r.selected(), None);
     assert_eq!(r.highlight(&page), None);
+}
+
+/// A pick from the page scrolls the outline to the picked element's line, and its box reads to a tenth of a pixel.
+#[test]
+fn a_pick_shows_its_line_in_the_outline() {
+    let rows: String = (0..80).map(|i| format!("<p>row {i}</p>")).collect();
+    let html = format!(
+        "<style>body{{margin:0}}p{{margin:0;height:10px}}#last{{width:33.333px;height:12.25px}}</style>{rows}<div id=last></div>"
+    );
+    let mut page = Document::from_html("long.html", &html);
+    page.update(viewport());
+    let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
+    let frame = |overlay: &mut Document, panel: &mut InspectorPanel, page: &Document| {
+        panel.sync(overlay, page, false, 0.0);
+        overlay.update(viewport());
+    };
+    frame(&mut overlay, &mut panel, &page);
+    frame(&mut overlay, &mut panel, &page);
+    let last = page.element_by_id("last").unwrap();
+    let at = page.element_rect(last).unwrap();
+    panel.pick(&page, at.x + 1.0, at.y + 1.0);
+    assert_eq!(panel.selected(), Some(last));
+    for _ in 0..3 {
+        frame(&mut overlay, &mut panel, &page);
+    }
+    let tree = overlay.tree();
+    let find = |class: &str| {
+        tree.descendants(tree.root())
+            .find(|&n| overlay.selector(n).contains(class))
+            .unwrap()
+    };
+    let (outline, line) = (find("rf-outline"), find("rf-line.on"));
+    let (view, row) = (
+        overlay.element_rect(outline).unwrap(),
+        overlay.element_rect(line).unwrap(),
+    );
+    assert!(
+        row.y >= view.y && row.bottom() <= view.bottom() + 0.5,
+        "the picked line {row:?} is inside the outline {view:?}"
+    );
+    let shown = tree.descendants(tree.root()).any(|n| {
+        tree.get(n)
+            .and_then(|n| n.text())
+            .is_some_and(|t| t == "33.3 \u{d7} 12.3 at 0, 800")
+    });
+    assert!(shown, "the box reads to a tenth");
 }
