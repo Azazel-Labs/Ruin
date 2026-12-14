@@ -223,6 +223,9 @@ pub struct Styles {
     /// last took them: what makes the boxes takes them and gives each its style with [`Styles::set_own`].
     pub generated: Vec<NodeId>,
     contextual: FastSet<NodeId>,
+    /// Which node slots may have a node in `contextual` (bit `slot % 64` of word `slot / 64`): almost no element
+    /// is, and every restyle sets thousands, so most never touch the set.
+    contextual_slots: Vec<u64>,
     /// Diagnostics already reported, so restyling doesn't report them again.
     seen: FastSet<(SourceId, u32, &'static str)>,
     /// What a restyle keeps for the next.
@@ -423,7 +426,7 @@ impl Styles {
     /// Lets go of the style of node slot `node`, whose node was removed, so the slot has none when it's used
     /// again.
     pub fn forget(&mut self, node: NodeId) {
-        self.contextual.remove(&node);
+        self.not_contextual(node);
         if let Some(old) = self.take(node) {
             self.release(old);
         }
@@ -443,12 +446,12 @@ impl Styles {
             let recolor = !layout && crate::only_colors_differ(o, style);
             let id = self.replace(old, style.clone());
             self.set(node, Some(id));
-            self.contextual.remove(&node);
+            self.not_contextual(node);
             return (true, layout, recolor);
         }
         let id = self.add(style.clone());
         self.set(node, Some(id));
-        self.contextual.remove(&node);
+        self.not_contextual(node);
         (true, true, false)
     }
 
@@ -456,6 +459,17 @@ impl Styles {
         let slot = self.by_slot.get_mut(node.index())?;
         let i = std::mem::replace(slot, NO_STYLE);
         (i != NO_STYLE).then_some(StyleId(i))
+    }
+
+    /// Takes `node` out of the elements in counters and quotes, looking in the set only when its slot may be there.
+    fn not_contextual(&mut self, node: NodeId) {
+        let (word, bit) = (node.index() / 64, 1u64 << (node.index() % 64));
+        if let Some(w) = self.contextual_slots.get_mut(word)
+            && *w & bit != 0
+        {
+            *w &= !bit;
+            self.contextual.remove(&node);
+        }
     }
 
     /// Elements that participate in generated counter or quotation evaluation.
@@ -486,9 +500,14 @@ impl Styles {
             })
         });
         if contextual {
+            let (word, bit) = (node.index() / 64, 1u64 << (node.index() % 64));
+            if word >= self.contextual_slots.len() {
+                self.contextual_slots.resize(word + 1, 0);
+            }
+            self.contextual_slots[word] |= bit;
             self.contextual.insert(node);
         } else {
-            self.contextual.remove(&node);
+            self.not_contextual(node);
         }
         let i = node.index();
         if i >= self.by_slot.len() {

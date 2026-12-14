@@ -5,6 +5,7 @@ use crate::values::{Color, ColorValue, Length, LengthAuto, Size};
 use sprig_dom::parse;
 
 mod all;
+mod contextual;
 mod escapes;
 mod important;
 mod language;
