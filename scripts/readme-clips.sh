@@ -16,6 +16,7 @@ command -v ffmpeg >/dev/null || echo "warning: no ffmpeg on the path; the built-
 clips=(
   "effects|examples/effects.html|960x600|--quality 75"
   "editor|editor.rs|960x600|"
+  "dock|editor.rs|960x600|"
   "gallery|gallery.rs|960x600|"
   "im|im.rs|960x600|"
   "widgets|widgets.rs|960x600|"

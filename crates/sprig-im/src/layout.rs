@@ -39,7 +39,13 @@ impl Ui<'_> {
     }
 
     #[track_caller]
-    fn split<R>(&mut self, id: &str, vertical: bool, fraction: &mut f32, build: impl FnOnce(&mut Self) -> R) -> R {
+    pub(crate) fn split<R>(
+        &mut self,
+        id: &str,
+        vertical: bool,
+        fraction: &mut f32,
+        build: impl FnOnce(&mut Self) -> R,
+    ) -> R {
         let s = self.widget(Kind::Split, Some(id));
         let node = self.slot(s).node;
         self.doc.set_class(node, "v", vertical);

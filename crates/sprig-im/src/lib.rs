@@ -61,6 +61,7 @@ use sprig_hash::{FastHasher, FastMap, Packed};
 mod basic;
 mod classes;
 mod color;
+mod dock;
 mod fields;
 mod kinds;
 mod layout;
@@ -74,6 +75,8 @@ mod spin_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_dock;
+#[cfg(test)]
 mod tests_lists;
 #[cfg(test)]
 mod tests_menus;
@@ -84,6 +87,7 @@ mod tree;
 use classes::ClassSets;
 use kinds::{KINDS, Kind, component_of, kind_name};
 pub use props::Inspect;
+pub use sprig_components::dock::{Dock, DockLayout, DropZone};
 pub use sprig_components::{Column, DragSpec, Flavor, Level, SEARCH_FROM, Sort, SpinSpec, set_flavor};
 
 /// The default theme: dark, with rounded corners and quick hover transitions. [`Context::mount`] adds it to the
@@ -327,6 +331,8 @@ pub struct Context {
     menu_owners: Vec<(u64, bool)>,
     /// The splits being built, innermost last.
     splits: Vec<SplitAt>,
+    /// The stacks of the docks being built, outermost first.
+    dock_stacks: Vec<dock::StackAt>,
 }
 
 impl Context {
@@ -402,6 +408,7 @@ impl Context {
             windows: 0,
             problems: Vec::new(),
             scratch: String::new(),
+            dock_stacks: Vec::new(),
             class_sets: ClassSets::default(),
             pending_classes: String::new(),
             pending_id: None,

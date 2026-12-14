@@ -31,6 +31,7 @@ mod behavior;
 pub mod browser;
 mod color;
 mod controls;
+pub mod dock;
 mod flavor;
 pub mod icons;
 mod lists;

@@ -1568,7 +1568,7 @@ means no dedicated wrapper is built. Core markup may already provide the underly
 | Table (resizable, sortable, virtual rows) | `table`: a heading's click sorts, its edge sizes its column, a press selects a row; only the rows in view built, and a cell holds any widgets | `table` with `TableVars`, on `VirtualList`: text cells, the rows shown in the order a compare function puts them | keys through rows; widgets' cells holding widgets |
 | Tabs | `tabs` | `tabs` |  |
 | Splitters | `split_h`, `split_v`, `pane` | `split_h`, `split_v`, `pane` |  |
-| Docking | splits and tabs only | — | later: panels dragged between splits |
+| Docking | `dock` draws a `DockLayout` (stacks of tabs in splits): a tab dragged to a stack's middle joins it, to an edge splits it, along tabs goes between them, with a hint of where; panels keep their widgets' state when moved; the layout saves as a line of text | — | next: retained `dock`, C; floating panels |
 | Menu bar, menus, submenus | `menu_bar`, `menu`, `menu_item`, `menu_check`; arrows, Home/End, Enter, nested Escape, Tab exit, per-user label type-ahead | same shared navigation |  |
 | Context menu | `context_menu`, Context Menu / Shift+F10 invocation, keyboard navigation and focus restoration | same |  |
 | Toolbar, icon buttons | `toolbar`, `tool` with `icon` (inline SVG), `tool_separator` | `toolbar`, `tool` with `icon`, `tool_separator` |  |

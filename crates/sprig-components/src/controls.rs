@@ -203,6 +203,69 @@ pub const SPLITTER: Component = Component {
     },
 };
 
+/// Docked panels ([`crate::dock::DockLayout`]): [`SPLIT`]s and [`DOCK_STACK`]s fill it, and its
+/// [`DOCK_GHOST`] follows a dragged tab.
+pub const DOCK: Component = Component {
+    name: "dock",
+    markup: r#"<div class="sp-dock"></div>"#,
+    parts: Parts {
+        body: Some(SELF),
+        ..NONE
+    },
+};
+
+/// A stack of docked panels: a [`TABS`] strip of [`DOCK_TAB`]s, the shown panel's [`DOCK_BODY`] and the
+/// [`DOCK_HINT`] of where a tab dragged over it would go.
+pub const DOCK_STACK: Component = Component {
+    name: "dock stack",
+    markup: r#"<section class="sp-dock-stack"></section>"#,
+    parts: Parts {
+        body: Some(SELF),
+        ..NONE
+    },
+};
+
+/// A docked panel's tab: chosen with a click, dragged to another stack by its handle (itself). The shown one has
+/// the class `on`, and the one being dragged `dragging`.
+pub const DOCK_TAB: Component = Component {
+    name: "dock tab",
+    markup: r#"<button class="sp-tab sp-dock-tab">_</button>"#,
+    parts: Parts {
+        label: Some(&[0]),
+        handle: Some(SELF),
+        ..NONE
+    },
+};
+
+/// What a docked panel shows: it scrolls.
+pub const DOCK_BODY: Component = Component {
+    name: "dock body",
+    markup: r#"<div class="sp-dock-body"></div>"#,
+    parts: Parts {
+        body: Some(SELF),
+        ..NONE
+    },
+};
+
+/// Where a tab dragged over a [`DOCK_STACK`] would go, drawn over it while it would: the class `on` and the
+/// [`crate::dock::DropZone`]'s class (`center`, `left`, `right`, `top`, `bottom`), or `tab` for a bar between two
+/// tabs, moved across by its translate.
+pub const DOCK_HINT: Component = Component {
+    name: "dock hint",
+    markup: r#"<div class="sp-dock-hint"></div>"#,
+    parts: NONE,
+};
+
+/// The tab being dragged, following the pointer: the class `on` while there's one, moved by its translate.
+pub const DOCK_GHOST: Component = Component {
+    name: "dock ghost",
+    markup: r#"<div class="sp-dock-ghost">_</div>"#,
+    parts: Parts {
+        label: Some(&[0]),
+        ..NONE
+    },
+};
+
 /// A docked panel: a title strip and a body that scrolls.
 pub const PANEL: Component = Component {
     name: "panel",

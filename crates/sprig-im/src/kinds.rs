@@ -69,6 +69,12 @@ kinds! {
     Pane => c::PANE, "pane";
     Splitter => c::SPLITTER, "splitter";
     Panel => c::PANEL, "panel";
+    Dock => c::DOCK, "dock";
+    DockStack => c::DOCK_STACK, "dock stack";
+    DockTab => c::DOCK_TAB, "dock tab";
+    DockBody => c::DOCK_BODY, "dock body";
+    DockHint => c::DOCK_HINT, "dock hint";
+    DockGhost => c::DOCK_GHOST, "dock ghost";
     App => c::APP, "app";
     Props => c::PROPS, "property grid";
     Prop => c::PROP, "property";

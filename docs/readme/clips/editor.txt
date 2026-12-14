@@ -15,5 +15,5 @@ wait 0.4
 click "File" 0.7
 wait 0.8
 key Escape
-click 74 484 0.6
+click "Stats" 0.6
 wait 1.0

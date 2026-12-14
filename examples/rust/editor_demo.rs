@@ -1,6 +1,7 @@
 //! A game editor built with immediate mode: a menu bar, a toolbar, the scene's hierarchy on the left, an
-//! inspector on the right, the viewport between them, a log under them and a status bar. The panes split by bars
-//! that drag. Pick a flavor (the look: dark editor, light editor, app, HUD...) from the toolbar or the View menu;
+//! inspector on the right, the viewport between them, a log under them and a status bar. The panels are docked:
+//! drag a tab onto another panel's middle to stack it there, or onto an edge to split it, and the bars between
+//! them to share the room out (View → Reset layout puts them back). Pick a flavor (the look: dark editor, light editor, app, HUD...) from the toolbar or the View menu;
 //! a flavor is one style sheet of tokens, swapped.
 //!
 //! The scene is plain Rust data. The hierarchy's arrow keys move through it, a right click on an entity opens its
@@ -8,7 +9,7 @@
 
 use sprig::Document;
 use sprig::components::icons;
-use sprig::im::{Context, DragSpec, Flavor, Level, Ui, set_flavor};
+use sprig::im::{Context, DockLayout, DragSpec, Flavor, Level, Ui, set_flavor};
 
 /// The demo's own styles: the viewport and what's drawn in it. Everything else is the components' theme.
 const CSS: &str = "
@@ -34,6 +35,13 @@ const CSS: &str = "
 .entity.hidden { opacity: 0.35; }
 .gizmo { position: absolute; left: 8px; bottom: 8px; color: var(--sp-muted); font-size: var(--sp-font-small); }
 ";
+
+/// Where the panels are docked at first: the hierarchy, viewport and inspector side by side over the log and stats.
+fn default_layout() -> DockLayout {
+    "v0.74(h0.2([Hierarchy],h0.7([Viewport],[Inspector])),[Log|Stats])"
+        .parse()
+        .expect("the editor's layout parses")
+}
 
 /// What an entity is: its icon in the hierarchy.
 #[derive(Clone, Copy, PartialEq)]
@@ -115,10 +123,7 @@ struct Editor {
     playing: bool,
     grid: bool,
     snap: bool,
-    left: f32,
-    right: f32,
-    bottom: f32,
-    tab: usize,
+    layout: DockLayout,
     log: Vec<(Level, String)>,
     frames: u64,
     last: f64,
@@ -178,10 +183,7 @@ impl EditorDemo {
             playing: false,
             grid: true,
             snap: false,
-            left: 0.2,
-            right: 0.7,
-            bottom: 0.74,
-            tab: 0,
+            layout: default_layout(),
             log,
             frames: 0,
             last: 0.0,
@@ -217,22 +219,15 @@ impl Editor {
         ui.app(|ui| {
             self.menus(ui);
             self.toolbar(ui);
-            let (mut left, mut right, mut bottom) = (self.left, self.right, self.bottom);
-            ui.split_v("main", &mut bottom, |ui| {
-                ui.pane(|ui| {
-                    ui.split_h("left", &mut left, |ui| {
-                        ui.pane(|ui| self.hierarchy(ui));
-                        ui.pane(|ui| {
-                            ui.split_h("right", &mut right, |ui| {
-                                ui.pane(|ui| self.viewport(ui));
-                                ui.pane(|ui| self.inspector(ui));
-                            })
-                        });
-                    })
-                });
-                ui.pane(|ui| self.console(ui));
+            let mut layout = std::mem::take(&mut self.layout);
+            ui.dock("editor", &mut layout, |ui, panel| match panel {
+                "Hierarchy" => self.hierarchy(ui),
+                "Viewport" => self.viewport(ui),
+                "Inspector" => self.inspector(ui),
+                "Log" => ui.log("log", &self.log, |(level, text)| (*level, text.as_str())),
+                _ => self.stats(ui),
             });
-            (self.left, self.right, self.bottom) = (left, right, bottom);
+            self.layout = layout;
             ui.status_bar(|ui| {
                 let state = if self.playing { "Playing" } else { "Editing" };
                 ui.text(format_args!("{state} · {} entities", self.scene.len()));
@@ -276,6 +271,9 @@ impl Editor {
             ui.menu("View", |ui| {
                 ui.menu_check("Grid", "G", &mut self.grid);
                 ui.menu_check("Snap to grid", "", &mut self.snap);
+                if ui.menu_item("Reset layout", "").clicked() {
+                    self.layout = default_layout();
+                }
                 ui.menu("Flavor", |ui| {
                     for &(flavor, name) in FLAVORS {
                         let mut on = self.flavor == flavor;
@@ -321,15 +319,13 @@ impl Editor {
     }
 
     fn hierarchy(&mut self, ui: &mut Ui<'_>) {
-        ui.panel("Hierarchy", |ui| {
-            ui.search("Filter", &mut self.filter);
-            ui.tree_view("scene", |ui| {
-                for i in 0..self.scene.len() {
-                    if self.scene[i].parent.is_none() {
-                        self.entity_row(ui, i);
-                    }
+        ui.search("Filter", &mut self.filter);
+        ui.tree_view("scene", |ui| {
+            for i in 0..self.scene.len() {
+                if self.scene[i].parent.is_none() {
+                    self.entity_row(ui, i);
                 }
-            });
+            }
         });
     }
 
@@ -380,86 +376,79 @@ impl Editor {
     }
 
     fn viewport(&mut self, ui: &mut Ui<'_>) {
-        ui.panel("Viewport", |ui| {
-            let mut markup = String::new();
-            for (i, e) in self.scene.iter().enumerate() {
-                if e.shape == Shape::Group {
-                    continue;
-                }
-                let on = if self.selected == Some(i) { " on" } else { "" };
-                let hidden = if e.visible { "" } else { " hidden" };
-                let [x, y, _] = e.position;
-                markup.push_str(&format!(
-                    r#"<div class="entity{on}{hidden}" style="left: {x:.0}px; top: {y:.0}px; transform: rotate({:.0}deg)">{} {}</div>"#,
-                    e.rotation[1],
-                    e.shape.glyph(),
-                    escape(&e.name)
-                ));
+        let mut markup = String::new();
+        for (i, e) in self.scene.iter().enumerate() {
+            if e.shape == Shape::Group {
+                continue;
             }
-            let tool = match self.tool {
-                Tool::Move => "Move",
-                Tool::Rotate => "Rotate",
-                Tool::Scale => "Scale",
-            };
-            markup.push_str(&format!(r#"<div class="gizmo">{tool} · {} fps</div>"#, if self.playing { 60 } else { 0 }));
-            ui.class(if self.grid { "viewport" } else { "viewport nogrid" }).html(&markup);
-        });
+            let on = if self.selected == Some(i) { " on" } else { "" };
+            let hidden = if e.visible { "" } else { " hidden" };
+            let [x, y, _] = e.position;
+            markup.push_str(&format!(
+                r#"<div class="entity{on}{hidden}" style="left: {x:.0}px; top: {y:.0}px; transform: rotate({:.0}deg)">{} {}</div>"#,
+                e.rotation[1],
+                e.shape.glyph(),
+                escape(&e.name)
+            ));
+        }
+        let tool = match self.tool {
+            Tool::Move => "Move",
+            Tool::Rotate => "Rotate",
+            Tool::Scale => "Scale",
+        };
+        markup.push_str(&format!(
+            r#"<div class="gizmo">{tool} · {} fps</div>"#,
+            if self.playing { 60 } else { 0 }
+        ));
+        ui.class(if self.grid { "viewport" } else { "viewport nogrid" })
+            .html(&markup);
     }
 
     fn inspector(&mut self, ui: &mut Ui<'_>) {
-        ui.panel("Inspector", |ui| {
-            let Some(i) = self.selected else {
-                ui.text("Nothing selected.");
-                return;
-            };
-            let snap = self.snap;
-            let e = &mut self.scene[i];
-            ui.scope(i, |ui| {
-                ui.props(|ui| {
-                    ui.prop("Name", |ui| ui.input_text("##name", &mut e.name));
-                    ui.prop("Visible", |ui| ui.toggle("##visible", &mut e.visible));
-                    ui.prop_group("Transform", |ui| {
-                        let step = if snap {
-                            DragSpec::default().speed(1.0).decimals(0)
-                        } else {
-                            DragSpec::default().speed(0.5).decimals(1)
-                        };
-                        ui.prop("Position", |ui| ui.vec3("##position", &mut e.position, step));
-                        ui.prop("Rotation", |ui| {
-                            ui.vec3(
-                                "##rotation",
-                                &mut e.rotation,
-                                DragSpec::default().speed(0.5).decimals(1),
-                            )
-                        });
-                        ui.prop("Scale", |ui| {
-                            ui.vec3("##scale", &mut e.scale, DragSpec::default().range(0.0, 100.0))
-                        });
+        let Some(i) = self.selected else {
+            ui.text("Nothing selected.");
+            return;
+        };
+        let snap = self.snap;
+        let e = &mut self.scene[i];
+        ui.scope(i, |ui| {
+            ui.props(|ui| {
+                ui.prop("Name", |ui| ui.input_text("##name", &mut e.name));
+                ui.prop("Visible", |ui| ui.toggle("##visible", &mut e.visible));
+                ui.prop_group("Transform", |ui| {
+                    let step = if snap {
+                        DragSpec::default().speed(1.0).decimals(0)
+                    } else {
+                        DragSpec::default().speed(0.5).decimals(1)
+                    };
+                    ui.prop("Position", |ui| ui.vec3("##position", &mut e.position, step));
+                    ui.prop("Rotation", |ui| {
+                        ui.vec3(
+                            "##rotation",
+                            &mut e.rotation,
+                            DragSpec::default().speed(0.5).decimals(1),
+                        )
                     });
-                    ui.prop_group("Rendering", |ui| {
-                        ui.prop("Shadows", |ui| ui.combo_enum("##shadows", &mut e.shadows, SHADOWS));
-                        ui.prop("Tint", |ui| {
-                            ui.vec4("##tint", &mut e.tint, DragSpec::default().range(0.0, 1.0))
-                        });
-                        ui.inspect("Layer", &mut e.layer);
+                    ui.prop("Scale", |ui| {
+                        ui.vec3("##scale", &mut e.scale, DragSpec::default().range(0.0, 100.0))
                     });
+                });
+                ui.prop_group("Rendering", |ui| {
+                    ui.prop("Shadows", |ui| ui.combo_enum("##shadows", &mut e.shadows, SHADOWS));
+                    ui.prop("Tint", |ui| {
+                        ui.vec4("##tint", &mut e.tint, DragSpec::default().range(0.0, 1.0))
+                    });
+                    ui.inspect("Layer", &mut e.layer);
                 });
             });
         });
     }
 
-    fn console(&mut self, ui: &mut Ui<'_>) {
-        ui.panel("Console", |ui| {
-            ui.tabs("console", &["Log", "Stats"], &mut self.tab);
-            if self.tab == 0 {
-                ui.log("log", &self.log, |(level, text)| (*level, text.as_str()));
-            } else {
-                ui.props(|ui| {
-                    ui.prop("Frames", |ui| ui.text(self.frames));
-                    ui.prop("Entities", |ui| ui.text(self.scene.len()));
-                    ui.prop("Log lines", |ui| ui.text(self.log.len()));
-                });
-            }
+    fn stats(&mut self, ui: &mut Ui<'_>) {
+        ui.props(|ui| {
+            ui.prop("Frames", |ui| ui.text(self.frames));
+            ui.prop("Entities", |ui| ui.text(self.scene.len()));
+            ui.prop("Log lines", |ui| ui.text(self.log.len()));
         });
     }
 

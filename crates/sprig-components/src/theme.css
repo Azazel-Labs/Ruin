@@ -388,6 +388,65 @@ body.sp-root {
 .sp-split.v > .sp-splitter { width: auto; height: 4px; cursor: row-resize; }
 .sp-splitter:hover, .sp-splitter.held { background: var(--sp-accent); }
 
+/* Docking: stacks of tabbed panels in splits. A tab is dragged to another stack: its hint shows where it would
+   go, the middle (a tab there) or an edge (splitting it), and the ghost follows the pointer. */
+.sp-dock { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+.sp-dock > .sp-split, .sp-pane > .sp-dock-stack { flex: 1; min-height: 0; }
+.sp-dock-stack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--sp-panel);
+}
+.sp-dock-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: 2px;
+  padding: 4px 6px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.sp-dock-tab { cursor: grab; }
+.sp-dock-tab.dragging { opacity: 0.4; }
+.sp-dock-hint {
+  display: none;
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--sp-accent);
+  border-radius: var(--sp-radius-small);
+  background: var(--sp-accent-soft);
+  pointer-events: none;
+}
+.sp-dock-hint.on { display: block; }
+.sp-dock-hint.center { inset: 0; }
+.sp-dock-hint.left { top: 0; bottom: 0; left: 0; width: 50%; }
+.sp-dock-hint.right { top: 0; bottom: 0; right: 0; width: 50%; }
+.sp-dock-hint.top { top: 0; left: 0; right: 0; height: 50%; }
+.sp-dock-hint.bottom { bottom: 0; left: 0; right: 0; height: 50%; }
+.sp-dock-hint.tab { top: 2px; left: 0; width: 2px; height: var(--sp-row); border: 0; border-radius: 1px; background: var(--sp-accent); }
+.sp-dock-ghost {
+  display: none;
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 0 var(--sp-pad-x);
+  line-height: var(--sp-row);
+  border: 1px solid var(--sp-accent);
+  border-radius: var(--sp-radius-small);
+  background: var(--sp-raised);
+  color: var(--sp-strong);
+  font-size: var(--sp-font-size);
+  box-shadow: 0 4px 12px var(--sp-shadow);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.sp-dock-ghost.on { display: block; }
+
 /* A docked panel: a title strip and what's in it, filling its pane. */
 .sp-panel { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--sp-panel); }
 .sp-panel-title {

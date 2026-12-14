@@ -1,0 +1,23 @@
+# Docking in the game editor: a tab dragged to a panel's edge splits it, onto its tabs stacks it there; splitters share the room.
+wait 0.5
+move "Stats" 0.6
+drag 850 380 1.1
+wait 0.6
+move "Inspector" 0.6
+drag 96 390 1.1
+wait 0.6
+move "Log" 0.6
+drag 330 64 1.1
+wait 0.5
+move "Log" 0.4
+drag 204 64 0.7
+wait 0.5
+click "Viewport" 0.5
+wait 0.4
+move 194 250 0.5
+drag 280 250 0.7
+wait 0.6
+click "View" 0.6
+wait 0.3
+click "Reset layout" 0.5
+wait 1.0
