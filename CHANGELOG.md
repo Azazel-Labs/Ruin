@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.101.5 — Flavors in the README
+
+- `sprig view gallery.rs` paints a dusky game scene behind the HUD flavor. The flavor leaves the page see-through
+  for the game to show behind, so over the window's white its menu and status bars read as pale bars.
+- The README shows the gallery going through every flavor from its Flavor menu.
+
 ## 0.101.4 — A table of 100,000 rows
 
 - `sprig view table.rs` opens a new sample built in immediate mode: a table of 100,000 assets, built a screenful
