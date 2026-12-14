@@ -70,6 +70,8 @@ would, gliding the pointer, clicking, dragging and typing, and writes what Sprig
 <b>Lottie</b> animations, as an element (<a href="examples/loader.html"><code>loader.html</code></a>).</td>
 <td><img src="docs/readme/glass.webp" width="100%" alt="A frosted glass panel over animated diagonal stripes; the blur and saturation behind it animate while its text stays sharp"><br>
 <b>Backdrop filters</b>: blur and saturation that animate (<a href="examples/backdrop-animation.html"><code>backdrop-animation.html</code></a>).</td></tr>
+<tr><td colspan="2"><img src="docs/readme/stress.webp" width="100%" alt="A field of 4,800 small tiles, each turning, scaling, changing color and fading in waves across the grid"><br>
+<b>14,400 animations at once</b>: 4,800 tiles turning, changing color and fading on the GPU's clock, with nothing laid out again while they play (<a href="examples/stress.html"><code>stress.html</code></a>).</td></tr>
 </table>
 
 ## The `sprig` command

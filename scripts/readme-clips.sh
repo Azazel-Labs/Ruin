@@ -25,6 +25,7 @@ clips=(
   "input|examples/input.html|860x560|"
   "menu|examples/menu.html|760x440|"
   "animation|examples/animation.html|820x520|--seconds 4 --no-cursor"
+  "stress|examples/stress.html|800x380|--seconds 2.4 --fps 20 --no-cursor --quality 50"
   "lottie|examples/loader.html|560x300|--seconds 3 --no-cursor --quality 80"
   "glass|examples/backdrop-animation.html|800x320|--seconds 4 --no-cursor --quality 80"
 )
