@@ -58,6 +58,8 @@ would, gliding the pointer, clicking, dragging and typing, and writes what Sprig
 <b>A game editor</b> in immediate mode: tree, inspector, dropdowns, menus (<code>sprig view editor.rs</code>).</td>
 <td width="50%"><img src="docs/readme/gallery.webp" width="100%" alt="A gallery of every control: a button counts clicks, a checkbox, toggle and radio buttons flip, a slider is dragged, tabs switch, a name is typed, a tree folds"><br>
 <b>Every control</b>, one style sheet of tokens (<code>sprig view gallery.rs</code>).</td></tr>
+<tr><td colspan="2"><img src="docs/readme/flavors.webp" width="100%" alt="The control gallery restyled from its Flavor menu: Editor light, App, App dark, then HUD with large bold type, square corners and amber accents over a dusky game scene, and back to the dense dark Editor flavor"><br>
+<b>Flavors</b>: one call restyles every control, from a dense editor to a game HUD over the scene (<code>set_flavor</code>, <code>sprig view gallery.rs</code>).</td></tr>
 <tr><td><img src="docs/readme/im.webp" width="100%" alt="A party panel: Heal and Cast buttons move health and mana bars, a potion is bought, the log fills, a volume slider is dragged and a name is typed into a settings window"><br>
 <b>Immediate mode</b>, written as ImGui is (<code>sprig view im.rs</code>).</td>
 <td><img src="docs/readme/widgets.webp" width="100%" alt="A quest board: quests are completed and struck through, gold and the progress bar rise, a new quest is typed and posted, finished ones are hidden and cleared, and the accent color is picked from a color picker"><br>

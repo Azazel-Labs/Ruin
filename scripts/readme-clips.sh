@@ -18,6 +18,7 @@ clips=(
   "editor|editor.rs|960x600|"
   "dock|editor.rs|960x600|"
   "gallery|gallery.rs|960x600|"
+  "flavors|gallery.rs|960x600|"
   "inspector|examples/flex-cards.html|960x600|"
   "table|table.rs|960x600|"
   "im|im.rs|960x600|"

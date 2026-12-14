@@ -28,6 +28,16 @@ const CSS: &str = "
 .gallery > .sp-panel { height: 240px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius); }
 ";
 
+/// What a game would draw behind the HUD flavor, which leaves the page see-through: a dusky sky.
+const SCENE: &str = "
+html {
+  background:
+    radial-gradient(circle at 78% 22%, rgba(255, 176, 92, 0.55), transparent 38%),
+    radial-gradient(circle at 18% 85%, rgba(98, 72, 160, 0.6), transparent 45%),
+    linear-gradient(165deg, #23395d, #121a2e 55%, #2b1c33);
+}
+";
+
 #[derive(Clone, Copy, PartialEq)]
 enum Quality {
     Low,
@@ -155,6 +165,7 @@ impl GalleryDemo {
         self.im.frame(doc, |ui| self.g.build(ui));
         if self.g.flavor != flavor {
             set_flavor(doc, self.g.flavor);
+            doc.set_stylesheet("gallery-scene", if self.g.flavor == Flavor::Hud { SCENE } else { "" });
         }
     }
 }
