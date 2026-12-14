@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.99.14 — Clean lossy recordings
+
+- `sprig record --encoder builtin --quality N` encodes what changed as whole 16-pixel blocks. A frame that changed
+  a line of a pixel or two (a counter's digit, a moving edge) had come out as green streaks.
+
 ## 0.99.13 — Record by what a page says
 
 - A `sprig record` step can aim at an element by its text: `click "Post quest"`, `move "Complete":2` for the second
