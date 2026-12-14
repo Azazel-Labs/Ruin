@@ -4,7 +4,7 @@ use super::*;
 fn a_script_reads_one_step_a_line_or_steps_between_semicolons() {
     let steps = parse(
         "# a comment; not a step\nwait 0.5\nmove #play 0.4; move 10 20\nclick\nclick #save\ndrag 5 6 1\n\
-         type \"Hi; there\" 0.05\nkey Ctrl+A\nscroll -120\nleave",
+         type \"Hi; there\" 0.05\nkey Ctrl+A\nscroll -120\nleave\nclick \"Post  quest\":2 0.5",
     )
     .unwrap();
     assert_eq!(
@@ -20,9 +20,18 @@ fn a_script_reads_one_step_a_line_or_steps_between_semicolons() {
             Step::Key("Ctrl+A".into()),
             Step::Scroll(-120.0, SCROLL),
             Step::Leave,
+            Step::Click(Some(Target::Text("Post  quest".into(), 2)), 0.5),
         ]
     );
-    for bad in ["jump 1", "move", "wait x", "type \"open", "wait -1"] {
+    for bad in [
+        "jump 1",
+        "move",
+        "wait x",
+        "type \"open",
+        "wait -1",
+        "click \"Go\":0",
+        "move \"Go\":x",
+    ] {
         assert!(parse(bad).is_err(), "`{bad}` should be refused");
     }
 }
@@ -130,4 +139,22 @@ fn a_click_presses_where_its_glide_ends() {
         doc.update(vp);
     }
     assert_eq!(presses, [(30.0, 12.0)], "pressed once, where it arrived");
+}
+
+#[test]
+fn text_on_the_page_is_a_target() {
+    let mut doc = Document::from_html(
+        "page.html",
+        "<style>body{margin:0}p{margin:0;height:20px;width:100px}</style>\
+         <p>Go</p><p style=\"display:none\">Go</p><p>Stay</p><p>  Go  </p>",
+    );
+    let vp = crate::parse_size("300x200").unwrap();
+    doc.update(vp);
+    let player = Player::new(Vec::new(), vp);
+    let at = |t: Target| player.resolve(&doc, &t);
+    assert_eq!(at(Target::Text("Go".into(), 1)), Ok((50.0, 10.0)));
+    // What isn't drawn doesn't count, and spaces are collapsed.
+    assert_eq!(at(Target::Text("Go".into(), 2)), Ok((50.0, 50.0)));
+    assert!(at(Target::Text("Go".into(), 3)).unwrap_err().contains("fewer than 3"));
+    assert!(at(Target::Text("Leave".into(), 1)).unwrap_err().contains("Leave"));
 }

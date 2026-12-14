@@ -9,6 +9,7 @@
 //! wait 0.5                 # nothing for half a second
 //! move #play 0.4           # glide to the middle of the element with id `play`, over 0.4 s
 //! move 320 200             # glide to a point of the page (CSS pixels), over 0.3 s
+//! move "Complete":2        # glide to the second element drawn whose text is `Complete`
 //! click                    # press and let go where the pointer is
 //! click #save 0.5          # glide there, then click
 //! drag 500 200 0.6         # press, glide, let go
@@ -81,6 +82,16 @@ enum Step {
 enum Target {
     Point(f32, f32),
     Element(String),
+    /// The `n`th element drawn (from 1, in page order) whose text, its spaces collapsed, is this.
+    Text(String, usize),
+}
+
+/// A word of a step. A quoted one is a string, for typing or for text to find on the page; `"Save":2` is its
+/// second place.
+#[derive(Clone, Debug)]
+struct Word {
+    text: String,
+    quoted: Option<usize>,
 }
 
 /// How long a step takes, when the script doesn't say.
@@ -93,7 +104,7 @@ const SCROLL: f64 = 0.6;
 const TAIL: f64 = 0.8;
 
 /// Splits a line into words, a quoted string being one.
-fn words(line: &str) -> Result<Vec<String>, String> {
+fn words(line: &str) -> Result<Vec<Word>, String> {
     let mut out = Vec::new();
     let mut chars = line.chars().peekable();
     while let Some(&c) = chars.peek() {
@@ -110,7 +121,25 @@ fn words(line: &str) -> Result<Vec<String>, String> {
                     None => return Err(format!("`{line}`: a quote that isn't closed")),
                 }
             }
-            out.push(s);
+            // `"text":n`, the nth place the text is.
+            let mut nth = 1;
+            if chars.peek() == Some(&':') {
+                chars.next();
+                let mut digits = String::new();
+                while let Some(&d) = chars.peek().filter(|d| d.is_ascii_digit()) {
+                    digits.push(d);
+                    chars.next();
+                }
+                nth = digits
+                    .parse()
+                    .ok()
+                    .filter(|&n| n > 0)
+                    .ok_or_else(|| format!("`{line}`: expected a count from 1 after `\"{s}\":`"))?;
+            }
+            out.push(Word {
+                text: s,
+                quoted: Some(nth),
+            });
         } else {
             let mut s = String::new();
             while let Some(&c) = chars.peek() {
@@ -120,7 +149,7 @@ fn words(line: &str) -> Result<Vec<String>, String> {
                 s.push(c);
                 chars.next();
             }
-            out.push(s);
+            out.push(Word { text: s, quoted: None });
         }
     }
     Ok(out)
@@ -158,27 +187,32 @@ fn parse(script: &str) -> Result<Vec<Step>, String> {
         }
         let w = words(line)?;
         let bad = |why: &str| format!("step {} `{line}`: {why}", n + 1);
-        let num = |s: &String| {
-            s.parse::<f64>()
+        let num = |s: &Word| {
+            s.text
+                .parse::<f64>()
                 .ok()
                 .filter(|v| v.is_finite())
                 .ok_or_else(|| bad("expected a number"))
         };
-        // A target and the seconds after it: `#id [s]` or `x y [s]`.
-        let target = |rest: &[String], default: f64| -> Result<(Target, f64), String> {
+        // A target and the seconds after it: `#id [s]`, `"text"[:n] [s]` or `x y [s]`.
+        let target = |rest: &[Word], default: f64| -> Result<(Target, f64), String> {
             match rest {
-                [id, more @ ..] if id.starts_with('#') => {
+                [w, more @ ..] if w.quoted.is_some() || w.text.starts_with('#') => {
                     let s = more.first().map(num).transpose()?.unwrap_or(default);
-                    Ok((Target::Element(id[1..].to_string()), s))
+                    let t = match w.quoted {
+                        Some(n) => Target::Text(w.text.clone(), n),
+                        None => Target::Element(w.text[1..].to_string()),
+                    };
+                    Ok((t, s))
                 }
                 [x, y, more @ ..] => {
                     let s = more.first().map(num).transpose()?.unwrap_or(default);
                     Ok((Target::Point(num(x)? as f32, num(y)? as f32), s))
                 }
-                _ => Err(bad("expected #id or x y")),
+                _ => Err(bad("expected #id, \"text\" or x y")),
             }
         };
-        let step = match (w[0].as_str(), &w[1..]) {
+        let step = match (w[0].text.as_str(), &w[1..]) {
             ("wait", [s]) => Step::Wait(num(s)?),
             ("move", rest) => {
                 let (t, s) = target(rest, GLIDE)?;
@@ -195,9 +229,9 @@ fn parse(script: &str) -> Result<Vec<Step>, String> {
                 let (t, s) = target(rest, GLIDE * 2.0)?;
                 Step::Drag(t, s)
             }
-            ("type", [text]) => Step::Type(text.clone(), PER_CHARACTER),
-            ("type", [text, s]) => Step::Type(text.clone(), num(s)?),
-            ("key", [k]) => Step::Key(k.clone()),
+            ("type", [text]) => Step::Type(text.text.clone(), PER_CHARACTER),
+            ("type", [text, s]) => Step::Type(text.text.clone(), num(s)?),
+            ("key", [k]) => Step::Key(k.text.clone()),
             ("scroll", [dy]) => Step::Scroll(num(dy)? as f32, SCROLL),
             ("scroll", [dy, s]) => Step::Scroll(num(dy)? as f32, num(s)?),
             ("leave", []) => Step::Leave,
@@ -331,6 +365,26 @@ impl Player {
                 let r = doc
                     .drawn_rect(node)
                     .ok_or_else(|| format!("`#{id}` isn't drawn, so there's nowhere to move to"))?;
+                Ok((r.x + r.w / 2.0, r.y + r.h / 2.0))
+            }
+            Target::Text(text, n) => {
+                let want: Vec<&str> = text.split_whitespace().collect();
+                let tree = doc.tree();
+                let found = tree
+                    .descendants(tree.root())
+                    .filter(|&t| {
+                        tree.get(t)
+                            .and_then(|t| t.text())
+                            .is_some_and(|s| s.split_whitespace().eq(want.iter().copied()))
+                    })
+                    .filter_map(|t| tree.get(t)?.parent())
+                    .filter_map(|e| doc.drawn_rect(e))
+                    .filter(|r| r.w > 0.0 && r.h > 0.0)
+                    .nth(n - 1);
+                let r = found.ok_or_else(|| match n {
+                    1 => format!("no element drawn with the text `{text}` to move to"),
+                    _ => format!("fewer than {n} elements drawn with the text `{text}`"),
+                })?;
                 Ok((r.x + r.w / 2.0, r.y + r.h / 2.0))
             }
         }

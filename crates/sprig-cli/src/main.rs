@@ -32,8 +32,9 @@ view     opens the page in a window, drawn on the GPU, and reloads it when its f
 record   plays the page over time, doing what a script says (glide the pointer to an element or a point,
          click, drag, type, press keys, scroll), and writes an animated WebP of it with the pointer drawn, or
          numbered PNGs when -o names a folder. A script is a step a line, or steps separated by `;` in --do:
-           wait S | move #id|X Y [S] | click [#id|X Y [S]] | down | up | drag #id|X Y [S]
+           wait S | move AT [S] | click [AT [S]] | down | up | drag AT [S]
            type \"text\" [S a character] | key [Ctrl+|Shift+|Alt+|Meta+]Name | scroll DY [S] | leave
+         where AT is #id, X Y, or \"text\" an element shows (\"text\":2 for the second one drawn)
 check    reports every problem in the markup and styles; exits 1 if any is an error
 dump     prints the laid-out boxes and text with their positions
 playground  serves a page on this machine to edit markup in and see Sprig draw it as you type

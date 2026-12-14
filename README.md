@@ -81,7 +81,8 @@ sprig view   im.rs | widgets.rs | both.rs | editor.rs | gallery.rs     the sampl
 sprig record page.html -o clip.webp [--do "move #play; click"]         play the page as a user would (glide the
                                                                        pointer, click, drag, type, keys, scroll)
                                                                        and write an animated WebP of it
-                                                                       (--script FILE: steps a line; --gpu)
+                                                                       (--script FILE: steps a line; --gpu;
+                                                                       targets: #id, x y or "Button text")
 sprig check  page.html [--json]                                        report every problem; exit 1 on errors
                                                                        (--browser on render, check and dump, experimental: read a
                                                                        page written for browsers, as the Browser component does)
