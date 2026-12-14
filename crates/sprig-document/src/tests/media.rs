@@ -779,6 +779,25 @@ fn sprites_tints_and_border_images_draw_from_one_file() {
     assert_eq!(image.pixel(tx, ty), [127, 127, 127, 255], "blue under half green");
 }
 
+/// A host that reads files in its own time asks what's still wanted, and loads each as it comes.
+#[test]
+fn what_a_page_still_wants() {
+    let html = r#"<html><head><link rel="stylesheet" href="a.css"><link rel="stylesheet" href="b.css">
+        <style>#f { background-image: url("bg.png") }</style></head>
+        <body><img src="dot.png"><img src="dot.png"><div id="f" style="border-image: url(art.png#xywh=0,0,1,1) 1"></div></body></html>"#;
+    let mut doc = Document::from_html("page.html", html);
+    assert_eq!(doc.wanted_stylesheets(), ["a.css", "b.css"]);
+    let mut wanted = doc.wanted_images();
+    wanted.sort();
+    assert_eq!(wanted, ["art.png", "bg.png", "dot.png"]);
+    doc.set_image("dot.png", halves());
+    assert!(!doc.wanted_images().contains(&"dot.png".to_string()));
+    // Asking reports nothing missing.
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    doc.load_links_with(|href| Ok((href.into(), String::new())));
+    assert!(doc.wanted_stylesheets().is_empty());
+}
+
 /// A border image whose widths are lengths draws on a box with no border, background or shadow of its own.
 #[test]
 fn border_images_draw_without_a_border() {

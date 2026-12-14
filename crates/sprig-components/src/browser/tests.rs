@@ -389,3 +389,137 @@ fn a_redirected_page_links_from_where_it_landed() {
     b.back().unwrap().unwrap();
     assert_eq!(b.url(), "https://x.org/docs/#start");
 }
+
+/// Takes every request the browser has, by address.
+fn requests(b: &mut Browser) -> Vec<Request> {
+    std::iter::from_fn(|| b.next_request()).collect()
+}
+
+#[test]
+fn a_host_answers_in_its_own_time() {
+    let mut b = Browser::queued();
+    b.show_html("https://x.org/old", "<title>Old</title>");
+    assert_eq!(b.title().as_deref(), Some("Old"));
+
+    b.navigate("https://x.org/new#end").unwrap();
+    assert!(b.is_loading());
+    assert_eq!(b.loading_url(), Some("https://x.org/new#end"));
+    let page = requests(&mut b);
+    assert_eq!(page.len(), 1);
+    assert_eq!(
+        (page[0].url.as_str(), page[0].kind),
+        ("https://x.org/new", RequestKind::Page)
+    );
+    assert_eq!(b.poll(), None);
+
+    b.respond(
+        page[0].id,
+        Ok(Response::new(
+            "<title>New</title><link rel=stylesheet href=a.css><img src=dot.qoi><p id=end>end</p>",
+        )),
+    );
+    // The old page stays until the new one's style sheets are in.
+    assert_eq!(b.title().as_deref(), Some("Old"));
+    let sheets = requests(&mut b);
+    assert_eq!(sheets.len(), 1);
+    assert_eq!(
+        (sheets[0].url.as_str(), sheets[0].kind),
+        ("https://x.org/a.css", RequestKind::StyleSheet)
+    );
+
+    // From another thread, taken at the next poll.
+    let responder = b.responder();
+    let id = sheets[0].id;
+    std::thread::spawn(move || responder.respond(id, Ok(Response::new("p { color: red }"))))
+        .join()
+        .unwrap();
+    assert_eq!(b.title().as_deref(), Some("Old"));
+    assert_eq!(b.poll(), Some(Navigation::Loaded("https://x.org/new#end".into())));
+    assert_eq!(b.title().as_deref(), Some("New"));
+    assert!(!b.is_loading());
+    assert_eq!(b.url(), "https://x.org/new#end");
+
+    // Images are asked for once the page is shown.
+    let images = requests(&mut b);
+    assert_eq!(images.len(), 1);
+    assert_eq!(
+        (images[0].url.as_str(), images[0].kind),
+        ("https://x.org/dot.qoi", RequestKind::Image)
+    );
+    b.respond(images[0].id, Ok(Response::new(qoi())));
+    assert!(b.document().wanted_images().is_empty());
+    assert!(b.diagnostics().iter().all(|d| d.severity != Severity::Error));
+}
+
+#[test]
+fn answers_for_a_page_left_are_dropped() {
+    let mut b = Browser::queued();
+    b.navigate("https://x.org/a").unwrap();
+    let a = requests(&mut b);
+    b.navigate("https://x.org/b").unwrap();
+    let bs = requests(&mut b);
+    assert!(!b.wants(a[0].id));
+    assert!(b.wants(bs[0].id));
+    b.respond(a[0].id, Ok(Response::new("<title>A</title>")));
+    assert!(b.is_loading());
+    b.respond(bs[0].id, Ok(Response::new("<title>B</title>")));
+    assert_eq!(b.title().as_deref(), Some("B"));
+    assert_eq!(b.poll(), Some(Navigation::Loaded("https://x.org/b".into())));
+}
+
+#[test]
+fn a_failure_the_host_reports_shows_why() {
+    let mut b = Browser::queued();
+    assert_eq!(
+        b.follow("https://x.org/a"),
+        Some(Navigation::Requested("https://x.org/a".into()))
+    );
+    let r = requests(&mut b);
+    b.respond(r[0].id, Err("offline".into()));
+    assert_eq!(
+        b.poll(),
+        Some(Navigation::Failed {
+            url: "https://x.org/a".into(),
+            error: "offline".into()
+        })
+    );
+    assert_eq!(b.title().as_deref(), Some("Can't open the page"));
+}
+
+#[test]
+fn data_addresses_are_never_requests() {
+    let mut b = Browser::queued();
+    b.show_html(
+        "https://x.org/",
+        "<link rel=stylesheet href=\"data:text/css,p%7Bcolor:red%7D\"><title>Here</title>",
+    );
+    assert!(requests(&mut b).is_empty());
+    assert_eq!(b.title().as_deref(), Some("Here"));
+}
+
+#[test]
+fn scripts_wait_their_turn() {
+    let recorder = Recorder::default();
+    let mut b = Browser::queued();
+    b.set_scripting(Some(Box::new(recorder.clone())));
+    b.show_html(
+        "https://x.org/",
+        "<script src=first.js></script><script>second()</script>",
+    );
+    let r = requests(&mut b);
+    assert_eq!(
+        (r[0].url.as_str(), r[0].kind),
+        ("https://x.org/first.js", RequestKind::Script)
+    );
+    // The inline script after it waits for it.
+    assert!(recorder.0.lock().unwrap().is_empty());
+    b.respond(r[0].id, Ok(Response::new("first()")));
+    let ran: Vec<String> = recorder
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(_, text, _)| text.clone())
+        .collect();
+    assert_eq!(ran, ["first()", "second()"]);
+}

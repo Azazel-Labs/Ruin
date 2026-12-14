@@ -227,6 +227,38 @@ impl Document {
     /// `read`, which returns an image file's bytes from its `src` or why it can't: for a host that keeps its files
     /// somewhere other than a directory.
     pub fn load_images_with(&mut self, mut read: impl FnMut(&str) -> Result<Vec<u8>, String>) {
+        for (src, source, span) in self.image_sites() {
+            let result = read(&src).and_then(|bytes| self.load_image(&src, &bytes).map_err(|e| e.to_string()));
+            if let Err(e) = result {
+                self.parse_diagnostics.push(Diagnostic::error(
+                    "missing-image",
+                    source,
+                    span,
+                    format!("can't load the image `{src}`: {e}"),
+                ));
+            }
+        }
+    }
+
+    /// The images [`Document::load_images_with`] would read now: those `img` elements' `src` and the sheets'
+    /// and inline styles' `url()` name that aren't loaded yet, each once, without the `#xywh=` fragments. For a
+    /// host that reads them in its own time and hands each to [`Document::load_image`] as it comes.
+    pub fn wanted_images(&self) -> Vec<String> {
+        self.image_sites().into_iter().map(|(src, ..)| src).collect()
+    }
+
+    /// The `href`s of the `link` elements whose style sheets [`Document::load_links_with`] would read now: those
+    /// not loaded yet, in page order.
+    pub fn wanted_stylesheets(&self) -> Vec<String> {
+        self.pending_links
+            .iter()
+            .filter(|l| self.tree.get(l.node).is_some())
+            .map(|l| l.href.clone())
+            .collect()
+    }
+
+    /// Each image not loaded yet, with where it's first named.
+    fn image_sites(&self) -> Vec<(String, SourceId, Span)> {
         let mut srcs: Vec<(String, SourceId, Span)> = Vec::new();
         let mut want = |src: &str, source, span| {
             let src = src.split_once('#').map_or(src, |(file, _)| file);
@@ -278,17 +310,7 @@ impl Document {
                 }
             }
         }
-        for (src, source, span) in srcs {
-            let result = read(&src).and_then(|bytes| self.load_image(&src, &bytes).map_err(|e| e.to_string()));
-            if let Err(e) = result {
-                self.parse_diagnostics.push(Diagnostic::error(
-                    "missing-image",
-                    source,
-                    span,
-                    format!("can't load the image `{src}`: {e}"),
-                ));
-            }
-        }
+        srcs
     }
 
     /// Loads (or replaces) the image that `img` elements with `src`, and backgrounds with `url(src)`, show, from an

@@ -531,6 +531,21 @@ if let Some(Navigation::External(url)) = browser.poll() { /* a mailto: link, say
 browser.document_mut().update(viewport);
 ```
 
+A host with an HTTP stack of its own (an engine's, an async runtime's) makes the browser with `Browser::queued()`
+instead: it hands out each page, style sheet, image and script it needs as a `Request`, and the host answers
+whenever it has the bytes, from any thread, through a `Responder`. A new page is shown once its style sheets are
+in; images appear as they arrive, and answers for a page that was left are dropped.
+
+```rust
+let mut browser = Browser::queued();
+browser.navigate("https://example.com/")?; // Navigation::Requested until it's in
+while let Some(request) = browser.next_request() {
+    let answers = browser.responder(); // a handle: send it to callbacks or other threads
+    my_http.get(&request.url, move |result| answers.respond(request.id, result.map(Response::new)));
+}
+// Each frame, poll() takes the answers that came in and shows what they make.
+```
+
 The page is a `Document` of its own, so its style sheets can't restyle the host's UI. Draw it in a `canvas` of
 the host's page (`browser::BROWSER`) with `Renderer::render_with`. Tables, frames and video get stand-ins of
 about the right size until Sprig lays them out or plays them.

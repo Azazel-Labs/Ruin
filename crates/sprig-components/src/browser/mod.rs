@@ -1,15 +1,29 @@
 //! The browser that isn't one: a [`Browser`] shows web pages, HTML and CSS written for browsers, with Sprig.
 //!
-//! It reads a page and the style sheets and images it links to through a [`Fetch`] the host gives it, lays
-//! them out and draws them as Sprig draws any page, and follows the links that are clicked, with a history to
-//! go back and forward through. What Sprig can't show, it leaves out and goes on: an element it doesn't know is
-//! a run of text, a property it doesn't support is skipped, an image it can't read is empty. None of that is
-//! hidden from the developer, though: [`Browser::diagnostics`] has every one, as the `sprig check` of a page
-//! written for Sprig would. It just isn't the page's reader's problem.
+//! It shows a page and the style sheets and images it links to, laid out and drawn as Sprig draws any page, and
+//! follows the links that are clicked, with a history to go back and forward through. What Sprig can't show, it
+//! leaves out and goes on: an element it doesn't know is a run of text, a property it doesn't support is
+//! skipped, an image it can't read is empty. None of that is hidden from the developer, though:
+//! [`Browser::diagnostics`] has every one, as the `sprig check` of a page written for Sprig would. It just isn't
+//! the page's reader's problem.
 //!
-//! It runs no scripts. A page shows what its markup and style sheets say, as a browser with scripts turned off
-//! shows it (`<noscript>` included). A host with a scripting engine of its own plugs it in with
+//! # Where pages come from
+//!
+//! Sprig fetches nothing itself: the browser asks for what it needs, as [`Request`]s, and the host answers them.
+//! A host with an HTTP stack of its own (an engine's, an async runtime's) makes a [`Browser::queued`], takes
+//! its requests with [`Browser::next_request`], and answers each when it can, from any thread, through a
+//! [`Responder`]; the browser takes the answers at its next [`Browser::poll`], and shows a new page once it and
+//! its style sheets are in, as a browser does. A host that reads things where it stands passes a [`Fetch`]
+//! instead, which answers each request as it's made: [`Files`] for this machine's files, [`Web`] for the web
+//! (feature `web`), or a closure. `data:` addresses are read by the browser itself.
+//!
+//! # Scripts
+//!
+//! It runs none. A page shows what its markup and style sheets say, as a browser with scripts turned off shows
+//! it (`<noscript>` included). A host with a scripting engine of its own plugs it in with
 //! [`Browser::set_scripting`]: it gets the page's scripts in order, and the page's [`Document`] to change.
+//!
+//! # Drawing it
 //!
 //! Its page is a [`Document`] of its own, apart from the host's UI, so its style sheets can't restyle the
 //! host's, and it has its own focus. The host draws it in a box of its UI, a `canvas` ([`BROWSER`]), sized to
@@ -23,7 +37,7 @@
 //!     ("https://example.org/about.html", "<h1>About</h1>"),
 //! ]);
 //! let mut browser = Browser::new(move |url: &str| {
-//!     site.remove(url).map(|page| page.as_bytes().to_vec()).ok_or_else(|| format!("{url} isn't here"))
+//!     site.get(url).map(|page| page.as_bytes().to_vec()).ok_or_else(|| format!("{url} isn't here"))
 //! });
 //! browser.navigate("https://example.org/").unwrap();
 //! assert_eq!(browser.scripts_skipped(), 1);
@@ -32,18 +46,40 @@
 //! browser.back();
 //! assert_eq!(browser.url(), "https://example.org/");
 //! ```
+//!
+//! The same, with the host answering in its own time:
+//!
+//! ```
+//! use sprig_components::browser::{Browser, Navigation, Response};
+//!
+//! let mut browser = Browser::queued();
+//! browser.navigate("https://example.org/").unwrap();
+//! assert!(browser.is_loading());
+//! let request = browser.next_request().unwrap();
+//! // Later, from the network's thread:
+//! let responder = browser.responder();
+//! responder.respond(request.id, Ok(Response::new("<title>Home</title>")));
+//! // Next frame:
+//! assert_eq!(browser.poll(), Some(Navigation::Loaded("https://example.org/".into())));
+//! assert_eq!(browser.title().as_deref(), Some("Home"));
+//! ```
 
-use sprig_document::{Diagnostic, Document, EventCursor, EventKind, NodeId, Origin};
+use std::collections::VecDeque;
+
+use sprig_document::{Diagnostic, Document, EventCursor, EventKind, NodeId};
 
 use crate::{Component, NONE};
 
 mod fetch;
+mod load;
+mod request;
 mod script;
 pub mod url;
 
 #[cfg(feature = "web")]
 pub use fetch::Web;
 pub use fetch::{Fetch, Files};
+pub use request::{Request, RequestId, RequestKind, Responder, Response};
 pub use script::{Script, Scripting};
 
 /// What a [`Browser`] adds to Sprig's user-agent style sheet for pages written for browsers, under
@@ -65,11 +101,13 @@ pub const BROWSER: Component = Component {
 /// The address a [`Browser`] starts at, showing an empty page.
 pub const BLANK: &str = "about:blank";
 
-/// What following a link did: see [`Browser::poll`].
+/// What a navigation did: see [`Browser::poll`] and [`Browser::follow`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Navigation {
-    /// A page was loaded from this address.
+    /// A page is shown, from this address.
     Loaded(String),
+    /// A page was asked for, from this address: it's shown once the host answers ([`Browser::queued`]).
+    Requested(String),
     /// The page scrolled to the place this address names (`#fragment`) on it.
     Scrolled(String),
     /// The link is to something other than a page (`mailto:`, `tel:`, another app): the host's to open, or not.
@@ -87,7 +125,6 @@ pub struct Browser {
     history: Vec<String>,
     /// Where in `history` the page is.
     at: usize,
-    fetch: Box<dyn Fetch>,
     scripting: Option<Box<dyn Scripting>>,
     events: EventCursor,
     /// Scripts the page has that weren't run, for want of an engine.
@@ -96,26 +133,22 @@ pub struct Browser {
     problems: Vec<Diagnostic>,
     /// The place a `#fragment` names, to scroll to once the page is laid out.
     fragment: Option<String>,
+    loader: load::Loader,
+    /// What loads did that no call returned: a page the host's answer finished loading.
+    outcomes: VecDeque<Navigation>,
 }
 
 impl Browser {
-    /// A browser showing an empty page, which reads pages and what they link to with `fetch`.
+    /// A browser showing an empty page, which reads pages and what they link to with `fetch`, as it asks for
+    /// them.
     pub fn new(fetch: impl Fetch + 'static) -> Browser {
-        let mut browser = Browser {
-            doc: Document::new(),
-            url: BLANK.into(),
-            base: BLANK.into(),
-            history: vec![BLANK.into()],
-            at: 0,
-            fetch: Box::new(fetch),
-            scripting: None,
-            events: EventCursor::default(),
-            skipped: 0,
-            problems: Vec::new(),
-            fragment: None,
-        };
-        browser.show(BLANK.into(), "");
-        browser
+        Browser::with_loader(load::Loader::new(Some(Box::new(fetch))))
+    }
+
+    /// A browser showing an empty page, whose requests the host answers in its own time: see
+    /// [`Browser::next_request`].
+    pub fn queued() -> Browser {
+        Browser::with_loader(load::Loader::new(None))
     }
 
     /// A browser that reads pages from this machine's files: see [`Files`].
@@ -127,6 +160,26 @@ impl Browser {
     #[cfg(feature = "web")]
     pub fn web() -> Browser {
         Browser::new(Web::new())
+    }
+
+    fn with_loader(loader: load::Loader) -> Browser {
+        let mut browser = Browser {
+            doc: Document::new(),
+            url: BLANK.into(),
+            base: BLANK.into(),
+            history: vec![BLANK.into()],
+            at: 0,
+            scripting: None,
+            events: EventCursor::default(),
+            skipped: 0,
+            problems: Vec::new(),
+            fragment: None,
+            loader,
+            outcomes: VecDeque::new(),
+        };
+        browser.show_markup(BLANK.into(), "");
+        browser.outcomes.clear();
+        browser
     }
 
     /// Runs pages' scripts with `engine`, from the next page loaded on; `None` runs none.
@@ -174,9 +227,45 @@ impl Browser {
         self.skipped
     }
 
+    /// Whether a page is on its way: asked for, or in with its style sheets still to come. The page shown stays
+    /// until it's in.
+    pub fn is_loading(&self) -> bool {
+        self.loader.is_loading()
+    }
+
+    /// The address of the page on its way, if one is.
+    pub fn loading_url(&self) -> Option<&str> {
+        self.loader.loading_url()
+    }
+
+    /// The next thing the browser needs the host to fetch, for a [`Browser::queued`] browser (one with a
+    /// [`Fetch`] asks it instead). Answer it with [`Browser::respond`], or from anywhere with a
+    /// [`Browser::responder`].
+    pub fn next_request(&mut self) -> Option<Request> {
+        self.loader.next_request()
+    }
+
+    /// Whether the browser still wants an answer to request `id`: one for a page it has left isn't, and a host
+    /// can drop work on it.
+    pub fn wants(&self, id: RequestId) -> bool {
+        self.loader.wants(id)
+    }
+
+    /// Answers request `id` now: its bytes, or why there are none.
+    pub fn respond(&mut self, id: RequestId, result: Result<Response, String>) {
+        self.loader.responder().respond(id, result);
+        self.pump();
+    }
+
+    /// Answers this browser's requests from anywhere: they're taken at its next [`Browser::poll`].
+    pub fn responder(&self) -> Responder {
+        self.loader.responder()
+    }
+
     /// Loads the page at `address`, resolved against the page's (so a relative one works as a link's `href`
-    /// does), after the page in the history, dropping any ahead of it. A failure shows why in its place, and is
-    /// returned.
+    /// does), after the page in the history, dropping any ahead of it. With a [`Fetch`], it's loaded before
+    /// this returns, and a failure shows why in its place and is returned. A [`Browser::queued`] browser asks
+    /// for it and returns: [`Browser::poll`] reports it once it's in.
     pub fn navigate(&mut self, address: &str) -> Result<(), String> {
         let url = url::resolve(&self.base, address);
         self.history.truncate(self.at + 1);
@@ -186,18 +275,20 @@ impl Browser {
     }
 
     /// Shows `html` as the page at `address`, after the page in the history: for markup the host has already,
-    /// or made itself. What it links to is fetched as a page's would be.
+    /// or made itself. What it links to is asked for as a page's would be.
     pub fn show_html(&mut self, address: &str, html: &str) {
         let url = url::resolve(&self.base, address);
         self.history.truncate(self.at + 1);
         self.history.push(url.clone());
         self.at += 1;
-        self.show(url, html);
+        let before = self.outcomes.len();
+        self.show_markup(url, html);
+        self.outcomes.truncate(before);
     }
 
     /// Loads the page again.
     pub fn reload(&mut self) -> Result<(), String> {
-        self.load(self.url.clone())
+        self.load(self.history[self.at].clone())
     }
 
     pub fn can_go_back(&self) -> bool {
@@ -224,10 +315,12 @@ impl Browser {
         })
     }
 
-    /// Acts on the frame's input to the page: follows a link that was clicked, scrolls to a `#fragment` once the
-    /// page is laid out, and lets the scripting engine run. Call it each frame, after giving the page its input
-    /// and before updating it. Returns what following a link did.
+    /// Acts on what came in since the last call: takes the host's answers to requests (showing a page whose
+    /// answers are all in), follows a link that was clicked, scrolls to a `#fragment` once the page is laid out,
+    /// and lets the scripting engine run. Call it each frame, after giving the page its input and before
+    /// updating it. Returns what a navigation did, one each call.
     pub fn poll(&mut self) -> Option<Navigation> {
+        self.pump();
         let activated: Vec<NodeId> = (self.events.read(&self.doc).iter())
             .filter(|e| e.kind == EventKind::Activated)
             .map(|e| e.node)
@@ -242,7 +335,7 @@ impl Browser {
         {
             self.fragment = Some(fragment);
         }
-        went
+        went.or_else(|| self.outcomes.pop_front())
     }
 
     /// Follows a link to `href`, as clicking it does.
@@ -264,11 +357,23 @@ impl Browser {
                     return Some(Navigation::Scrolled(url));
                 }
                 Some(match self.navigate(&url) {
+                    Ok(()) if self.is_loading() => Navigation::Requested(url),
                     Ok(()) => Navigation::Loaded(url),
                     Err(error) => Navigation::Failed { url, error },
                 })
             }
             Some(_) => Some(Navigation::External(url)),
+        }
+    }
+
+    /// Starts loading `url`, and returns how it went when it finished before returning.
+    fn load(&mut self, url: String) -> Result<(), String> {
+        let before = self.outcomes.len();
+        self.start(url);
+        let done: Vec<Navigation> = self.outcomes.drain(before..).collect();
+        match done.into_iter().last() {
+            Some(Navigation::Failed { error, .. }) => Err(error),
+            _ => Ok(()),
         }
     }
 
@@ -305,240 +410,12 @@ impl Browser {
         match target {
             Some(n) => self.doc.scroll_into_view(n).is_some(),
             None => {
-                let html = self.root_element();
+                let tree = self.doc.tree();
+                let html = tree.children(tree.root()).find(|&n| tree.element(n).is_some());
                 html.is_none_or(|h| self.doc.scroll_to(h, (0.0, 0.0)))
             }
         }
     }
-
-    fn root_element(&self) -> Option<NodeId> {
-        let tree = self.doc.tree();
-        tree.children(tree.root()).find(|&n| tree.element(n).is_some())
-    }
-
-    /// Fetches the page at `url` and shows it, or shows why it can't.
-    fn load(&mut self, url: String) -> Result<(), String> {
-        if url == BLANK {
-            self.show(url, "");
-            return Ok(());
-        }
-        let (page, fragment) = url::split_fragment(&url);
-        let fetched = match url::data(page) {
-            Some(data) => data.map(|bytes| (bytes, None)),
-            None => self.fetch.fetch_followed(page),
-        };
-        match fetched {
-            Ok((bytes, landed)) => {
-                // Moved by a redirect: the page is where it landed, with the fragment it was asked for.
-                let url = match landed {
-                    Some(landed) => {
-                        let landed = match fragment {
-                            Some(f) if url::split_fragment(&landed).1.is_none() => format!("{landed}#{f}"),
-                            _ => landed,
-                        };
-                        self.history[self.at] = landed.clone();
-                        landed
-                    }
-                    None => url,
-                };
-                self.show(url, &decode(&bytes));
-                Ok(())
-            }
-            Err(error) => {
-                let page = format!(
-                    "<html><head><title>Can't open the page</title></head><body>\
-                     <h1>Can't open the page</h1><p>{}</p><p>{}</p></body></html>",
-                    escape(&url),
-                    escape(&error)
-                );
-                self.show(url, &page);
-                Err(error)
-            }
-        }
-    }
-
-    /// Shows `html` as the page at `url`: loads what it links to and runs its scripts, if there's an engine.
-    fn show(&mut self, url: String, html: &str) {
-        if let Some(engine) = &mut self.scripting {
-            engine.unload(&mut self.doc);
-        }
-        let mut doc = Document::from_html(&url, html);
-        complete(&mut doc);
-        doc.set_stylesheet_with_origin(BROWSER_CSS_NAME, BROWSER_CSS, Origin::UserAgent);
-        if self.scripting.is_some() {
-            // A browser running scripts hides what's for those that don't.
-            doc.set_stylesheet_with_origin(
-                "<sprig-browser-scripting>",
-                "noscript { display: none }",
-                Origin::UserAgent,
-            );
-        }
-        doc.set_event_log(true);
-        self.doc = doc;
-        self.base = self.base_href().map_or_else(|| url.clone(), |h| url::resolve(&url, &h));
-        self.url = url;
-        self.problems.clear();
-        self.events = EventCursor::default();
-        self.fragment = url::split_fragment(&self.url).1.map(str::to_string);
-
-        let (base, fetch) = (&self.base, &mut self.fetch);
-        self.doc.load_links_with(|href| {
-            let url = url::resolve(base, href);
-            let bytes = get(&mut **fetch, &url)?;
-            Ok((url, decode(&bytes)))
-        });
-        self.doc
-            .load_images_with(|src| get(&mut **fetch, &url::resolve(base, src)));
-        self.run_scripts();
-    }
-
-    /// The page's `<base href>`, if it has one.
-    fn base_href(&self) -> Option<String> {
-        let tree = self.doc.tree();
-        let base = self.doc.atoms().get("base")?;
-        let href = self.doc.atoms().get("href")?;
-        tree.descendants(tree.root())
-            .find_map(|n| Some(tree.element(n).filter(|e| e.tag == base)?.attr(href)?.value.to_string()))
-    }
-
-    /// Hands the page's scripts to the engine in page order, or counts them as skipped without one.
-    fn run_scripts(&mut self) {
-        let scripts = self.scripts();
-        let Some(engine) = &mut self.scripting else {
-            self.skipped = scripts.len();
-            return;
-        };
-        self.skipped = 0;
-        for (node, src, kind) in scripts {
-            let tree = self.doc.tree();
-            let (url, text) = match src {
-                Some(src) => {
-                    let url = url::resolve(&self.base, &src);
-                    match get(&mut *self.fetch, &url) {
-                        Ok(bytes) => (Some(url), decode(&bytes)),
-                        Err(e) => {
-                            if let Some(n) = tree.get(node)
-                                && let Some(source) = n.source
-                            {
-                                self.problems.push(Diagnostic::error(
-                                    "missing-script",
-                                    source,
-                                    n.span,
-                                    format!("can't load the script `{url}`: {e}"),
-                                ));
-                            }
-                            continue;
-                        }
-                    }
-                }
-                None => (None, inline_text(&self.doc, node)),
-            };
-            engine.run(&mut self.doc, &Script { node, url, text, kind });
-        }
-    }
-
-    /// The page's `script` elements in page order, with their `src` and `type`.
-    fn scripts(&self) -> Vec<(NodeId, Option<String>, String)> {
-        let tree = self.doc.tree();
-        let atoms = self.doc.atoms();
-        let Some(script) = atoms.get("script") else {
-            return Vec::new();
-        };
-        let attr = |n: NodeId, name: &str| {
-            let name = atoms.get(name)?;
-            Some(tree.element(n)?.attr(name)?.value.to_string())
-        };
-        tree.descendants(tree.root())
-            .filter(|&n| tree.element(n).is_some_and(|e| e.tag == script))
-            .map(|n| {
-                let kind = attr(n, "type").unwrap_or_default().trim().to_ascii_lowercase();
-                (n, attr(n, "src"), kind)
-            })
-            .collect()
-    }
-}
-
-/// The bytes at `url`: what a `data:` address holds, or what `fetch` gets.
-fn get(fetch: &mut dyn Fetch, url: &str) -> Result<Vec<u8>, String> {
-    url::data(url).unwrap_or_else(|| fetch.fetch(url))
-}
-
-/// The code of an inline `script`: its source text, between its start tag and its end tag, which Sprig's tree
-/// doesn't keep.
-fn inline_text(doc: &Document, node: NodeId) -> String {
-    let Some(n) = doc.tree().get(node) else {
-        return String::new();
-    };
-    let Some(source) = n.source else {
-        return String::new();
-    };
-    let text = &doc.sources().get(source).text;
-    let start = (n.span.end as usize).min(text.len());
-    let rest = &text[start..];
-    let end = rest
-        .as_bytes()
-        .windows(8)
-        .position(|w| w.eq_ignore_ascii_case(b"</script"))
-        .unwrap_or(rest.len());
-    rest[..end].to_string()
-}
-/// Gives a page the `html` and `body` elements a browser makes when its markup leaves them out, so its style
-/// sheets' (and [`BROWSER_CSS`]'s) `html` and `body` rules have them to match: what isn't metadata goes in the
-/// body, in its order.
-fn complete(doc: &mut Document) {
-    const HEAD: &[&str] = &["head", "title", "meta", "link", "style", "script", "base", "template"];
-    let tag = |doc: &Document, n: NodeId| {
-        let e = doc.tree().element(n)?;
-        let name = ["html", "body"].into_iter().chain(HEAD.iter().copied());
-        name.into_iter().find(|&name| doc.atoms().get(name) == Some(e.tag))
-    };
-    let root = doc.tree().root();
-    let top: Vec<NodeId> = doc.tree().children(root).collect();
-    let html = match top.iter().find(|&&n| tag(doc, n) == Some("html")) {
-        Some(&html) => html,
-        None => {
-            let Ok(html) = doc.create_element(root, None, "html", &[]) else {
-                return;
-            };
-            for n in top {
-                let _ = doc.move_node(n, html, None);
-            }
-            html
-        }
-    };
-    if doc.body().is_some() {
-        return;
-    }
-    let inside: Vec<NodeId> = doc.tree().children(html).collect();
-    let Ok(body) = doc.create_element(html, None, "body", &[]) else {
-        return;
-    };
-    // Metadata before the content stays out of the body, as a browser leaves it in the head.
-    let mut content = false;
-    for n in inside {
-        let meta = tag(doc, n).is_some_and(|t| HEAD.contains(&t));
-        let blank = doc
-            .tree()
-            .get(n)
-            .and_then(|n| n.text())
-            .is_some_and(|t| t.trim().is_empty());
-        content |= !meta && !blank;
-        if content {
-            let _ = doc.move_node(n, body, None);
-        }
-    }
-}
-
-/// A page's or style sheet's bytes as text: UTF-8 (without its byte-order mark), with what isn't UTF-8 shown as
-/// `�`.
-fn decode(bytes: &[u8]) -> String {
-    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
-    String::from_utf8_lossy(bytes).into_owned()
-}
-
-/// `text` safe to put in markup.
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
 #[cfg(test)]
