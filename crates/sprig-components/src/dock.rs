@@ -3,7 +3,7 @@
 //!
 //! A [`DockLayout`] is data the app owns, as it owns a split's fraction: `sprig-im`'s `Ui::dock` and the widget
 //! toolkit's `dock` draw it and change it as the user drags tabs and splitters, and the app saves
-//! [`DockLayout::to_string`] to open the same layout next time ([`str::parse`] reads it back).
+//! its text (`layout.to_string()`) to open the same layout next time ([`str::parse`] reads it back).
 //!
 //! ```
 //! use sprig_components::dock::{Dock, DockLayout, DropZone};
