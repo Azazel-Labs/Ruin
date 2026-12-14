@@ -2034,6 +2034,7 @@ dependencies = [
 name = "sprig-cli"
 version = "0.99.11"
 dependencies = [
+ "image-webp",
  "png",
  "sprig-ui",
 ]

@@ -6,6 +6,7 @@ use std::process::ExitCode;
 use sprig::{Document, Severity, Viewport};
 
 mod playground;
+mod record;
 mod samples;
 
 const USAGE: &str = "\
@@ -15,6 +16,9 @@ usage:
   sprig render <page.html | editor.rs | ...> [-o out.png] [--size WxH|Wxauto] [--scale N] [--time S] [--gpu] [--system-fonts] [--browser]
   sprig view   <page.html | im.rs | widgets.rs | both.rs | editor.rs | gallery.rs> [--size WxH] [--system-fonts] [--on-screen-keyboard]
                [--one-thread] [--event-driven] [--renderer auto|gpu|software] [--fps] [--no-vsync]
+  sprig record <page.html | im.rs | ...> [-o clip.webp | -o frames/] [--size WxH] [--scale N] [--fps N] [--seconds S]
+               [--script steps.txt] [--do \"move #play; click\"] [--quality N] [--no-cursor] [--gpu]
+               [--encoder auto|ffmpeg|builtin] [--system-fonts]
   sprig check  <page.html> [--json] [--size WxH|Wxauto] [--system-fonts] [--browser]
   sprig dump   <page.html> [--json] [--size WxH|Wxauto] [--system-fonts] [--browser]
   sprig playground [--port N] [--no-open] [--export DIR]
@@ -25,6 +29,11 @@ render   draws the page with the CPU reference renderer and writes a PNG (defaul
          sample built from Rust runs a few frames first
 view     opens the page in a window, drawn on the GPU, and reloads it when its files change; im.rs,
          widgets.rs, both.rs, editor.rs and gallery.rs run the samples built from Rust, as an app would run them
+record   plays the page over time, doing what a script says (glide the pointer to an element or a point,
+         click, drag, type, press keys, scroll), and writes an animated WebP of it with the pointer drawn, or
+         numbered PNGs when -o names a folder. A script is a step a line, or steps separated by `;` in --do:
+           wait S | move #id|X Y [S] | click [#id|X Y [S]] | down | up | drag #id|X Y [S]
+           type \"text\" [S a character] | key [Ctrl+|Shift+|Alt+|Meta+]Name | scroll DY [S] | leave
 check    reports every problem in the markup and styles; exits 1 if any is an error
 dump     prints the laid-out boxes and text with their positions
 playground  serves a page on this machine to edit markup in and see Sprig draw it as you type
@@ -33,7 +42,7 @@ spec     prints the supported HTML and CSS subset as JSON
 --size   viewport in CSS pixels; `auto` height grows the page to fit (default 800xauto)
 --scale  device pixels per CSS pixel (default 1)
 --time   seconds into the page's animations to draw (default 0)
---gpu    render with the GPU renderer instead (the same pixels, to within rounding)
+--gpu    render and record with the GPU renderer instead (the same pixels, to within rounding)
 --system-fonts  find font families among the fonts installed here, as a browser does, and draw characters
          the chosen font lacks from the platform's fallback fonts; without it every machine draws the
          page the same way, with the built-in Inter
@@ -45,8 +54,15 @@ spec     prints the supported HTML and CSS subset as JSON
 --event-driven  sleep when idle; wake for input, repaint, live reload and document animations
 --renderer  native window backend: auto (the GPU, else the CPU, also when the only GPU is the CPU standing
          in for one), gpu (any GPU adapter, a CPU stand-in included), or software (no GPU initialization)
---fps    show frames a second and frame times in the window's title
+--fps    view shows frames a second and frame times in the window's title; record takes a number, its
+         frames a second (default 30)
 --no-vsync  present GPU frames uncapped (--vsync is the default); software follows the platform compositor
+--seconds  how long record's clip runs (default: the script, and a moment after)
+--script, --do  record's steps, from a file or the command line (both: the file's first)
+--quality  record lossy at this quality, 1 to 100; without it every pixel is kept exactly
+--no-cursor  record without drawing the pointer
+--encoder  what writes record's WebP: ffmpeg (its libwebp, a clip a fraction of the size), builtin (Sprig's
+         own, no other program needed), or auto, ffmpeg when it's on the path (default)
 --port   the playground's port on 127.0.0.1; 0 picks a free one (default 8642)
 --no-open  don't open the playground in a browser
 --export   write the playground as a static site to DIR instead, drawing in the browser with sprig-web
@@ -73,6 +89,13 @@ struct Args {
     renderer: sprig::window::Renderer,
     fps: bool,
     vsync: bool,
+    record_fps: u32,
+    seconds: Option<f64>,
+    script: String,
+    steps: String,
+    quality: record::webp::Quality,
+    cursor: bool,
+    encoder: record::Encoder,
 }
 
 fn parse_size(s: &str) -> Option<Viewport> {
@@ -117,6 +140,13 @@ fn parse_args() -> Result<Args, String> {
         renderer: sprig::window::Renderer::Auto,
         fps: false,
         vsync: true,
+        record_fps: 30,
+        seconds: None,
+        script: String::new(),
+        steps: String::new(),
+        quality: record::webp::Quality::Lossless,
+        encoder: record::Encoder::Auto,
+        cursor: true,
     };
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -147,6 +177,46 @@ fn parse_args() -> Result<Args, String> {
                 args.port = v
                     .parse()
                     .map_err(|_| format!("bad --port `{v}`: expected a number from 0 to 65535"))?;
+            }
+            "--fps" if args.command == "record" => {
+                let v = it.next().ok_or("--fps needs a number")?;
+                args.record_fps = v
+                    .parse()
+                    .ok()
+                    .filter(|f: &u32| (1..=120).contains(f))
+                    .ok_or_else(|| format!("bad --fps `{v}`: expected 1 to 120"))?;
+            }
+            "--seconds" => {
+                let v = it.next().ok_or("--seconds needs a number")?;
+                args.seconds = Some(
+                    v.parse()
+                        .ok()
+                        .filter(|t: &f64| t.is_finite() && *t > 0.0 && *t <= 600.0)
+                        .ok_or_else(|| format!("bad --seconds `{v}`: expected more than 0, up to 600"))?,
+                );
+            }
+            "--script" => {
+                let path = it.next().ok_or("--script needs a file")?;
+                args.script = std::fs::read_to_string(&path).map_err(|e| format!("can't read {path}: {e}"))?;
+            }
+            "--do" => args.steps = it.next().ok_or("--do needs steps")?,
+            "--quality" => {
+                let v = it.next().ok_or("--quality needs a number")?;
+                let q = v
+                    .parse()
+                    .ok()
+                    .filter(|q: &u8| (1..=100).contains(q))
+                    .ok_or_else(|| format!("bad --quality `{v}`: expected 1 to 100"))?;
+                args.quality = record::webp::Quality::Lossy(q);
+            }
+            "--no-cursor" => args.cursor = false,
+            "--encoder" => {
+                args.encoder = match it.next().as_deref() {
+                    Some("auto") => record::Encoder::Auto,
+                    Some("ffmpeg") => record::Encoder::Ffmpeg,
+                    Some("builtin") => record::Encoder::Builtin,
+                    _ => return Err("--encoder needs auto, ffmpeg or builtin".into()),
+                }
             }
             "--no-open" => args.open = false,
             "--export" => args.export = Some(it.next().ok_or("--export needs a directory")?.into()),
@@ -256,6 +326,32 @@ fn run(args: Args) -> Result<ExitCode, String> {
             }
             Ok(ExitCode::SUCCESS)
         }
+        "record" => {
+            let page = args
+                .page
+                .clone()
+                .ok_or_else(|| format!("record needs a page\n\n{USAGE}"))?;
+            let viewport = if args.size_given {
+                args.viewport
+            } else {
+                parse_size("960x600").expect("record's size")
+            };
+            record::run(&record::Options {
+                page,
+                out: args.out.clone(),
+                viewport,
+                scale: args.scale,
+                fps: args.record_fps,
+                seconds: args.seconds,
+                script: format!("{}\n{}", args.script, args.steps),
+                quality: args.quality,
+                cursor: args.cursor,
+                system_fonts: args.system_fonts,
+                gpu: args.gpu,
+                encoder: args.encoder,
+            })?;
+            Ok(ExitCode::SUCCESS)
+        }
         "render" | "check" | "dump" => {
             let page = args
                 .page
@@ -361,7 +457,7 @@ fn s(n: usize) -> &'static str {
     if n == 1 { "" } else { "s" }
 }
 
-fn write_png(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<(), String> {
+pub(crate) fn write_png(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<(), String> {
     let file = std::fs::File::create(path).map_err(|e| format!("can't create {}: {e}", path.display()))?;
     encode_png(
         std::io::BufWriter::new(file),

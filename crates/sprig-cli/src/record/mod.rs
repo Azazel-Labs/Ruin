@@ -1,0 +1,666 @@
+//! `sprig record`: a page over time, driven by a script of what a user does (glide the pointer, click, drag, type,
+//! scroll), drawn frame by frame (on the CPU, or the GPU with `--gpu`) with a pointer on top, and written as an
+//! animated WebP (through ffmpeg's libwebp when it's installed, else Sprig's own encoder) or as PNGs.
+//!
+//! A script is one step a line (or steps separated by `;` with `--do`):
+//!
+//! ```text
+//! # Lines starting with "# " are comments.
+//! wait 0.5                 # nothing for half a second
+//! move #play 0.4           # glide to the middle of the element with id `play`, over 0.4 s
+//! move 320 200             # glide to a point of the page (CSS pixels), over 0.3 s
+//! click                    # press and let go where the pointer is
+//! click #save 0.5          # glide there, then click
+//! drag 500 200 0.6         # press, glide, let go
+//! type "Hello there" 0.06  # type it, 0.06 s a character
+//! key Enter                # a key, with modifiers like Ctrl+A
+//! scroll 400 0.8           # the wheel, 400 px down, eased over 0.8 s
+//! leave                    # the pointer leaves the page
+//! ```
+
+mod cursor;
+mod ffmpeg;
+pub mod webp;
+
+use std::path::{Path, PathBuf};
+
+use sprig::{Button, Document, Input, KeyEvent, Modifiers, Pointer, User, Viewport};
+
+use crate::samples;
+
+/// What `sprig record` was asked for.
+pub struct Options {
+    pub page: PathBuf,
+    pub out: Option<PathBuf>,
+    pub viewport: Viewport,
+    pub scale: f32,
+    pub fps: u32,
+    pub seconds: Option<f64>,
+    pub script: String,
+    pub quality: webp::Quality,
+    pub cursor: bool,
+    pub system_fonts: bool,
+    /// Draw with the GPU renderer instead of the CPU's.
+    pub gpu: bool,
+    pub encoder: Encoder,
+}
+
+/// What writes an animated WebP.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Encoder {
+    /// ffmpeg if it's installed with libwebp, else the built-in one.
+    Auto,
+    Ffmpeg,
+    Builtin,
+}
+
+/// Where the frames go.
+enum Sink {
+    Pngs(PathBuf),
+    Builtin(webp::AnimatedWebp),
+    Ffmpeg(ffmpeg::Ffmpeg),
+}
+
+/// One step of a script.
+#[derive(Clone, Debug, PartialEq)]
+enum Step {
+    Wait(f64),
+    Move(Target, f64),
+    Click(Option<Target>, f64),
+    Down,
+    Up,
+    Drag(Target, f64),
+    Type(String, f64),
+    Key(String),
+    Scroll(f32, f64),
+    Leave,
+}
+
+/// Where the pointer goes: a point of the page, or the middle of an element.
+#[derive(Clone, Debug, PartialEq)]
+enum Target {
+    Point(f32, f32),
+    Element(String),
+}
+
+/// How long a step takes, when the script doesn't say.
+const GLIDE: f64 = 0.35;
+const HOLD: f64 = 0.12;
+const PER_CHARACTER: f64 = 0.07;
+const KEY: f64 = 0.15;
+const SCROLL: f64 = 0.6;
+/// How long the clip runs past its script's last step, for what that started to finish.
+const TAIL: f64 = 0.8;
+
+/// Splits a line into words, a quoted string being one.
+fn words(line: &str) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    let mut chars = line.chars().peekable();
+    while let Some(&c) = chars.peek() {
+        if c.is_whitespace() {
+            chars.next();
+        } else if c == '"' {
+            chars.next();
+            let mut s = String::new();
+            loop {
+                match chars.next() {
+                    Some('"') => break,
+                    Some('\\') => s.extend(chars.next()),
+                    Some(c) => s.push(c),
+                    None => return Err(format!("`{line}`: a quote that isn't closed")),
+                }
+            }
+            out.push(s);
+        } else {
+            let mut s = String::new();
+            while let Some(&c) = chars.peek() {
+                if c.is_whitespace() {
+                    break;
+                }
+                s.push(c);
+                chars.next();
+            }
+            out.push(s);
+        }
+    }
+    Ok(out)
+}
+
+/// Reads a script.
+/// A line's steps: split at each `;` that isn't inside quotes.
+fn split_steps(line: &str) -> Vec<&str> {
+    let (mut parts, mut start, mut quoted) = (Vec::new(), 0, false);
+    for (i, c) in line.char_indices() {
+        match c {
+            '"' => quoted = !quoted,
+            ';' if !quoted => {
+                parts.push(&line[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&line[start..]);
+    parts
+}
+
+fn parse(script: &str) -> Result<Vec<Step>, String> {
+    let mut steps = Vec::new();
+    // A comment is a whole line; steps on a line are split at semicolons outside quotes.
+    let lines = script
+        .lines()
+        .map(str::trim)
+        .filter(|l| *l != "#" && !l.starts_with("# "));
+    for (n, line) in lines.flat_map(split_steps).enumerate() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let w = words(line)?;
+        let bad = |why: &str| format!("step {} `{line}`: {why}", n + 1);
+        let num = |s: &String| {
+            s.parse::<f64>()
+                .ok()
+                .filter(|v| v.is_finite())
+                .ok_or_else(|| bad("expected a number"))
+        };
+        // A target and the seconds after it: `#id [s]` or `x y [s]`.
+        let target = |rest: &[String], default: f64| -> Result<(Target, f64), String> {
+            match rest {
+                [id, more @ ..] if id.starts_with('#') => {
+                    let s = more.first().map(num).transpose()?.unwrap_or(default);
+                    Ok((Target::Element(id[1..].to_string()), s))
+                }
+                [x, y, more @ ..] => {
+                    let s = more.first().map(num).transpose()?.unwrap_or(default);
+                    Ok((Target::Point(num(x)? as f32, num(y)? as f32), s))
+                }
+                _ => Err(bad("expected #id or x y")),
+            }
+        };
+        let step = match (w[0].as_str(), &w[1..]) {
+            ("wait", [s]) => Step::Wait(num(s)?),
+            ("move", rest) => {
+                let (t, s) = target(rest, GLIDE)?;
+                Step::Move(t, s)
+            }
+            ("click", []) => Step::Click(None, 0.0),
+            ("click", rest) => {
+                let (t, s) = target(rest, GLIDE)?;
+                Step::Click(Some(t), s)
+            }
+            ("down", []) => Step::Down,
+            ("up", []) => Step::Up,
+            ("drag", rest) => {
+                let (t, s) = target(rest, GLIDE * 2.0)?;
+                Step::Drag(t, s)
+            }
+            ("type", [text]) => Step::Type(text.clone(), PER_CHARACTER),
+            ("type", [text, s]) => Step::Type(text.clone(), num(s)?),
+            ("key", [k]) => Step::Key(k.clone()),
+            ("scroll", [dy]) => Step::Scroll(num(dy)? as f32, SCROLL),
+            ("scroll", [dy, s]) => Step::Scroll(num(dy)? as f32, num(s)?),
+            ("leave", []) => Step::Leave,
+            _ => {
+                return Err(bad(
+                    "expected wait, move, click, down, up, drag, type, key, scroll or leave",
+                ));
+            }
+        };
+        if let Step::Wait(s) | Step::Move(_, s) | Step::Drag(_, s) | Step::Scroll(_, s) | Step::Type(_, s) = &step
+            && *s < 0.0
+        {
+            return Err(bad("seconds can't be negative"));
+        }
+        steps.push(step);
+    }
+    Ok(steps)
+}
+
+/// A key as `Ctrl+Shift+A`: its DOM key value and code, and modifiers.
+fn key(name: &str) -> (String, String, Modifiers) {
+    let mut mods = Modifiers::NONE;
+    let mut parts: Vec<&str> = name.split('+').collect();
+    let last = parts.pop().unwrap_or_default();
+    for m in parts {
+        match m.to_ascii_lowercase().as_str() {
+            "ctrl" | "control" => mods.ctrl = true,
+            "shift" => mods.shift = true,
+            "alt" => mods.alt = true,
+            "meta" | "cmd" | "super" => mods.meta = true,
+            _ => {}
+        }
+    }
+    let (key, code) = match last.chars().count() {
+        1 => {
+            let c = last.chars().next().unwrap();
+            let key = if mods.shift {
+                c.to_uppercase().to_string()
+            } else {
+                c.to_lowercase().to_string()
+            };
+            let code = if c.is_ascii_alphabetic() {
+                format!("Key{}", c.to_ascii_uppercase())
+            } else if c.is_ascii_digit() {
+                format!("Digit{c}")
+            } else if c == ' ' {
+                "Space".into()
+            } else {
+                String::new()
+            };
+            (key, code)
+        }
+        _ => (last.to_string(), last.to_string()),
+    };
+    (key, code, mods)
+}
+
+fn ease(t: f64) -> f64 {
+    let t = t.clamp(0.0, 1.0);
+    if t < 0.5 {
+        4.0 * t * t * t
+    } else {
+        1.0 - (-2.0 * t + 2.0).powi(3) / 2.0
+    }
+}
+
+/// The pointer going from one point to another: it starts with its step, and ends before a click's hold.
+#[derive(Clone, Copy)]
+struct Glide {
+    from: (f32, f32),
+    to: (f32, f32),
+    ends: f64,
+}
+
+/// The pointer, and what's under way.
+struct Player {
+    steps: Vec<Step>,
+    next: usize,
+    /// When the step under way started, and when it ends.
+    started: f64,
+    ends: f64,
+    /// The pointer: where it is, whether it's on the page and pressed.
+    x: f32,
+    y: f32,
+    shown: bool,
+    pressed: bool,
+    /// A glide under way.
+    glide: Option<Glide>,
+    /// A press planned at the end of a glide (`click #id`), and a release after its hold.
+    click_at: Option<f64>,
+    release_at: Option<f64>,
+    /// Text being typed: its characters, how many are typed, and the seconds a character.
+    typing: Option<(Vec<char>, usize, f64)>,
+    /// A scroll under way: pixels in all, and how many have gone.
+    scroll: Option<(f32, f32)>,
+    /// Where and when clicks happened, for the ripples.
+    clicks: Vec<(f32, f32, f64)>,
+}
+
+impl Player {
+    fn new(steps: Vec<Step>, viewport: Viewport) -> Player {
+        Player {
+            steps,
+            next: 0,
+            started: 0.0,
+            ends: 0.0,
+            x: viewport.width * 0.62,
+            y: viewport.height * 0.86,
+            shown: false,
+            pressed: false,
+            glide: None,
+            click_at: None,
+            release_at: None,
+            typing: None,
+            scroll: None,
+            clicks: Vec::new(),
+        }
+    }
+
+    fn pointer(&self) -> Pointer {
+        Pointer::mouse(self.x, self.y)
+    }
+
+    fn resolve(&self, doc: &Document, target: &Target) -> Result<(f32, f32), String> {
+        match target {
+            Target::Point(x, y) => Ok((*x, *y)),
+            Target::Element(id) => {
+                let node = doc
+                    .element_by_id(id)
+                    .ok_or_else(|| format!("no element with id `{id}` to move to"))?;
+                let r = doc
+                    .drawn_rect(node)
+                    .ok_or_else(|| format!("`#{id}` isn't drawn, so there's nowhere to move to"))?;
+                Ok((r.x + r.w / 2.0, r.y + r.h / 2.0))
+            }
+        }
+    }
+
+    fn press(&mut self, doc: &mut Document, t: f64) {
+        self.pressed = true;
+        self.clicks.push((self.x, self.y, t));
+        doc.input(
+            User::FIRST,
+            Input::PointerDown {
+                pointer: self.pointer(),
+                button: Button::Primary,
+            },
+        );
+    }
+
+    fn release(&mut self, doc: &mut Document) {
+        self.pressed = false;
+        doc.input(
+            User::FIRST,
+            Input::PointerUp {
+                pointer: self.pointer(),
+                button: Button::Primary,
+            },
+        );
+    }
+
+    /// Moves everything under way to time `t`, sending the page what happens, and starts the steps due.
+    fn advance(&mut self, doc: &mut Document, t: f64) -> Result<(), String> {
+        loop {
+            // What's under way.
+            if let Some(Glide { from, to, ends }) = self.glide {
+                let k = if ends > self.started {
+                    ease((t - self.started) / (ends - self.started))
+                } else {
+                    1.0
+                };
+                self.x = from.0 + (to.0 - from.0) * k as f32;
+                self.y = from.1 + (to.1 - from.1) * k as f32;
+                doc.input(User::FIRST, Input::PointerMove(self.pointer()));
+                if t >= ends {
+                    self.glide = None;
+                }
+            }
+            if let Some((total, gone)) = &mut self.scroll {
+                let k = if self.ends > self.started {
+                    ease((t - self.started) / (self.ends - self.started))
+                } else {
+                    1.0
+                };
+                let now = *total * k as f32;
+                let dy = now - *gone;
+                *gone = now;
+                if dy != 0.0 {
+                    doc.input(User::FIRST, Input::Wheel { dx: 0.0, dy });
+                }
+                if t >= self.ends {
+                    self.scroll = None;
+                }
+            }
+            if let Some((chars, done, per)) = &mut self.typing {
+                // The first character as the step starts, then one every `per` seconds.
+                let due = (((t - self.started) / per.max(1e-6)).floor() as usize + 1).min(chars.len());
+                while *done < due {
+                    let c = chars[*done];
+                    *done += 1;
+                    let typed = c.to_string();
+                    let (_, code, _) = key(&typed);
+                    let mut mods = Modifiers::NONE;
+                    mods.shift = c.is_uppercase();
+                    doc.input(User::FIRST, Input::Key(KeyEvent::down(&typed, &code).with_mods(mods)));
+                    doc.input(User::FIRST, Input::Text(&typed));
+                    doc.input(User::FIRST, Input::Key(KeyEvent::up(&typed, &code).with_mods(mods)));
+                }
+                if *done == chars.len() {
+                    self.typing = None;
+                }
+            }
+            if let Some(at) = self.click_at
+                && t >= at
+            {
+                self.click_at = None;
+                self.press(doc, at);
+                self.release_at = Some(at + HOLD);
+            }
+            if let Some(at) = self.release_at
+                && t >= at
+            {
+                self.release_at = None;
+                self.release(doc);
+            }
+            // The next step, once this one's done.
+            let busy = self.glide.is_some()
+                || self.scroll.is_some()
+                || self.typing.is_some()
+                || self.click_at.is_some()
+                || self.release_at.is_some();
+            if busy || t < self.ends || self.next >= self.steps.len() {
+                return Ok(());
+            }
+            let start = self.ends;
+            let step = self.steps[self.next].clone();
+            self.next += 1;
+            self.started = start;
+            self.ends = start;
+            let click = matches!(step, Step::Click(..));
+            match step {
+                Step::Wait(s) => self.ends = start + s,
+                Step::Move(target, s) | Step::Click(Some(target), s) => {
+                    let to = self.resolve(doc, &target)?;
+                    self.shown = true;
+                    self.glide = Some(Glide {
+                        from: (self.x, self.y),
+                        to,
+                        ends: start + s,
+                    });
+                    self.ends = start + s;
+                    if click {
+                        self.click_at = Some(self.ends);
+                        self.ends += HOLD;
+                    }
+                }
+                Step::Click(None, _) => {
+                    self.shown = true;
+                    self.click_at = Some(start);
+                    self.ends = start + HOLD;
+                }
+                Step::Down => {
+                    self.shown = true;
+                    self.press(doc, start);
+                }
+                Step::Up => self.release(doc),
+                Step::Drag(target, s) => {
+                    let to = self.resolve(doc, &target)?;
+                    self.shown = true;
+                    self.press(doc, start);
+                    self.glide = Some(Glide {
+                        from: (self.x, self.y),
+                        to,
+                        ends: start + s,
+                    });
+                    self.ends = start + s;
+                    self.release_at = Some(self.ends);
+                }
+                Step::Type(text, per) => {
+                    self.typing = Some((text.chars().collect(), 0, per));
+                    self.ends = start + per * text.chars().count() as f64;
+                }
+                Step::Key(name) => {
+                    let (k, code, mods) = key(&name);
+                    doc.input(User::FIRST, Input::Key(KeyEvent::down(&k, &code).with_mods(mods)));
+                    if k.chars().count() == 1 && !mods.ctrl && !mods.alt && !mods.meta {
+                        doc.input(User::FIRST, Input::Text(&k));
+                    }
+                    doc.input(User::FIRST, Input::Key(KeyEvent::up(&k, &code).with_mods(mods)));
+                    self.ends = start + KEY;
+                }
+                Step::Scroll(dy, s) => {
+                    self.scroll = Some((dy, 0.0));
+                    self.ends = start + s;
+                }
+                Step::Leave => {
+                    self.shown = false;
+                    doc.input(User::FIRST, Input::PointerLeave(self.pointer()));
+                }
+            }
+        }
+    }
+
+    /// How long the script runs.
+    fn length(&self) -> f64 {
+        self.steps
+            .iter()
+            .map(|s| match s {
+                Step::Wait(s) | Step::Move(_, s) | Step::Drag(_, s) | Step::Scroll(_, s) => *s,
+                Step::Click(_, s) => s + HOLD,
+                Step::Type(text, per) => per * text.chars().count() as f64,
+                Step::Key(_) => KEY,
+                Step::Down | Step::Up | Step::Leave => 0.0,
+            })
+            .sum()
+    }
+}
+
+/// Runs `sprig record`.
+pub fn run(o: &Options) -> Result<(), String> {
+    let steps = parse(&o.script)?;
+    if o.viewport.auto_height {
+        return Err("record draws a fixed size: give --size WxH".into());
+    }
+    let name = o.page.to_string_lossy().into_owned();
+    let built = samples::SAMPLES.iter().any(|(n, html)| *n == name && html.is_empty()) && !o.page.exists();
+    let mut doc = if built {
+        samples::document(&name, "")
+    } else {
+        Document::open(&o.page).map_err(|e| format!("can't read {}: {e}", o.page.display()))?
+    };
+    doc.set_system_fonts(o.system_fonts);
+    doc.set_effects(samples::effects());
+    let mut app = built.then(|| samples::app(&name, &mut doc)).flatten();
+    let mut player = Player::new(steps, o.viewport);
+    let seconds = o.seconds.unwrap_or(player.length() + TAIL).max(1.0 / f64::from(o.fps));
+    let frames = (seconds * f64::from(o.fps)).round().max(1.0) as usize;
+
+    let out = o.out.clone().unwrap_or_else(|| o.page.with_extension("webp"));
+    let (width, height) = (
+        (o.viewport.width * o.scale).round() as u32,
+        (o.viewport.height * o.scale).round() as u32,
+    );
+    let mut sink = if out.extension().is_none() {
+        std::fs::create_dir_all(&out).map_err(|e| format!("can't make {}: {e}", out.display()))?;
+        Sink::Pngs(out.clone())
+    } else {
+        let ffmpeg = match o.encoder {
+            Encoder::Builtin => false,
+            Encoder::Ffmpeg if !ffmpeg::available() => {
+                return Err("--encoder ffmpeg needs ffmpeg on the path, built with libwebp".into());
+            }
+            Encoder::Ffmpeg => true,
+            Encoder::Auto => ffmpeg::available(),
+        };
+        if ffmpeg {
+            Sink::Ffmpeg(ffmpeg::Ffmpeg::start(&out, width, height, o.fps, o.quality)?)
+        } else {
+            Sink::Builtin(webp::AnimatedWebp::new(width, height, o.quality))
+        }
+    };
+    let mut gpu = if o.gpu {
+        let (device, queue) = sprig::gpu::headless_device().ok_or("no GPU adapter for --gpu")?;
+        let renderer = sprig::gpu::Renderer::new(&device, sprig::gpu::wgpu::TextureFormat::Rgba8Unorm);
+        Some((device, queue, renderer))
+    } else {
+        None
+    };
+    let mut reported = false;
+    for i in 0..frames {
+        let t = i as f64 / f64::from(o.fps);
+        doc.set_time(t);
+        // Input goes to the page as it was laid out last.
+        if i > 0 {
+            player.advance(&mut doc, t)?;
+        }
+        if let Some(app) = &mut app {
+            app.frame(&mut doc, t);
+        }
+        doc.update(o.viewport);
+        if i == 0 {
+            // The first frame lays out what the first steps aim at.
+            player.advance(&mut doc, t)?;
+            doc.update(o.viewport);
+        }
+        if !reported {
+            let diagnostics = doc.diagnostics();
+            if !diagnostics.is_empty() {
+                eprint!("{}", doc.render_diagnostics(&diagnostics));
+            }
+            reported = true;
+        }
+        let mut image = if let Some((device, queue, renderer)) = &mut gpu {
+            let list = doc
+                .current()
+                .ok_or("the page drew no frame")?
+                .display_list
+                .scaled(o.scale);
+            renderer.render_image(device, queue, &list, doc.engine_mut())
+        } else {
+            let (frame, engine) = doc.current_with_engine().ok_or("the page drew no frame")?;
+            if o.scale == 1.0 {
+                sprig::paint::cpu::render(&frame.display_list, engine)
+            } else {
+                sprig::paint::cpu::render(&frame.display_list.scaled(o.scale), engine)
+            }
+        };
+        image.over(sprig::style::values::Color::WHITE);
+        if o.cursor {
+            cursor::draw(&mut image, &player, t, o.scale);
+        }
+        if (image.width, image.height) != (width, height) {
+            return Err(format!(
+                "frame {i} is {}x{}, not {width}x{height}",
+                image.width, image.height
+            ));
+        }
+        match &mut sink {
+            Sink::Pngs(dir) => {
+                let path = dir.join(format!("{i:05}.png"));
+                crate::write_png(&path, image.width, image.height, &image.pixels)?;
+            }
+            Sink::Builtin(clip) => clip.frame(&image.pixels, ms(t))?,
+            Sink::Ffmpeg(ffmpeg) => ffmpeg.frame(&image.pixels)?,
+        }
+    }
+    let size = |path: &Path| std::fs::metadata(path).map_or(0, |m| m.len()).div_ceil(1024);
+    match sink {
+        Sink::Pngs(dir) => eprintln!(
+            "wrote {frames} frames to {} ({width}x{height}, {} fps)",
+            dir.display(),
+            o.fps
+        ),
+        Sink::Builtin(clip) => {
+            let (file, stored) = clip.finish(ms(seconds));
+            write(&out, &file)?;
+            eprintln!(
+                "wrote {} ({width}x{height}, {seconds:.1} s, {frames} frames at {} fps, {stored} stored, {} KB)",
+                out.display(),
+                o.fps,
+                size(&out)
+            );
+        }
+        Sink::Ffmpeg(ffmpeg) => {
+            ffmpeg.finish()?;
+            eprintln!(
+                "wrote {} with ffmpeg ({width}x{height}, {seconds:.1} s, {frames} frames at {} fps, {} KB)",
+                out.display(),
+                o.fps,
+                size(&out)
+            );
+        }
+    }
+    Ok(())
+}
+
+fn ms(seconds: f64) -> u64 {
+    (seconds * 1000.0).round() as u64
+}
+
+fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    std::fs::write(path, bytes).map_err(|e| format!("can't write {}: {e}", path.display()))
+}
+
+#[cfg(test)]
+mod tests;

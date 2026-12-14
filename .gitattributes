@@ -3,6 +3,7 @@
 
 # Fixtures and rendered output stay byte-for-byte.
 *.png binary
+*.webp binary
 *.ttf binary
 *.otf binary
 *.pvs binary

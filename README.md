@@ -33,8 +33,40 @@ page, one draws (`--one-thread` puts them all on one). A live document updates i
 only what it reaches, layout keeps its tree and its shaped text between frames, and paint rewrites only the GPU
 instances of what changed or moved. Transitions of colors, opacity and transforms run from the clock alone, with
 nothing repainted.
-Scripting comes next; see [`docs/design.md`](docs/design.md)
+What a page does is written in Rust (there is no scripting language); see [`docs/design.md`](docs/design.md)
 for the plan and for what differs from a browser today. Rust 1.93 or later.
+
+## In action
+
+Each clip is Sprig drawing itself: [`sprig record`](#the-sprig-command) plays a page or a Rust sample as a user
+would, gliding the pointer, clicking, dragging and typing, and writes what Sprig drew as an animated WebP.
+[`scripts/readme-clips.sh`](scripts/readme-clips.sh) records them all again from the steps in
+[`docs/readme/clips/`](docs/readme/clips/).
+
+<table>
+<tr><td colspan="2"><img src="docs/readme/effects.webp" width="100%" alt="Cards ringed by animated lightning in blue, amber, green and violet, and cards circled by orbiting comets; the pointer hovers a card and its lightning eases in"><br>
+<b>Effects written in Rust</b>, registered by name and set from CSS: <code>effect: lightning</code>, with custom properties for color, count and reach that transitions ease (<a href="examples/effects.html"><code>effects.html</code></a>).</td></tr>
+<tr><td width="50%"><img src="docs/readme/editor.webp" width="100%" alt="A dark game editor with a hierarchy, viewport, inspector and console; entities are picked in the hierarchy, a visibility toggle flips, a shadows dropdown opens and Hard is chosen, the File menu opens"><br>
+<b>A game editor</b> in immediate mode: tree, inspector, dropdowns, menus (<code>sprig view editor.rs</code>).</td>
+<td width="50%"><img src="docs/readme/gallery.webp" width="100%" alt="A gallery of every control: a button counts clicks, a checkbox, toggle and radio buttons flip, a slider is dragged, tabs switch, a name is typed, a tree folds"><br>
+<b>Every control</b>, one style sheet of tokens (<code>sprig view gallery.rs</code>).</td></tr>
+<tr><td><img src="docs/readme/im.webp" width="100%" alt="A party panel: Heal and Cast buttons move health and mana bars, a potion is bought, the log fills, a volume slider is dragged and a name is typed into a settings window"><br>
+<b>Immediate mode</b>, written as ImGui is (<code>sprig view im.rs</code>).</td>
+<td><img src="docs/readme/widgets.webp" width="100%" alt="A quest board: quests are completed and struck through, gold and the progress bar rise, a new quest is typed and posted, finished ones are hidden and cleared, and the accent color is picked from a color picker"><br>
+<b>Retained widgets</b> with the <code>ui!</code> macro and data binding (<code>sprig view widgets.rs</code>).</td></tr>
+<tr><td><img src="docs/readme/drag.webp" width="100%" alt="A board of To do, Doing and Done columns: a card is dragged to Done, an urgent card is refused by Done and dropped in Doing, and a card is reordered"><br>
+<b>Drag and drop</b> with no code: <code>draggable</code>, <code>dropzone</code> and <code>drop-action="move"</code> (<a href="examples/drag.html"><code>drag.html</code></a>).</td>
+<td><img src="docs/readme/input.webp" width="100%" alt="Buttons light up under the pointer and press, a name and an email address are typed into fields, Tab moves between them"><br>
+<b>Fields and focus</b>: hover, press, type, Tab (<a href="examples/input.html"><code>input.html</code></a>).</td></tr>
+<tr><td><img src="docs/readme/menu.webp" width="100%" alt="A game's main menu: the pointer moves over Continue, New game and Quit, then the arrow keys move the focus into the settings"><br>
+<b>A game menu</b>, by mouse and by keys, as a gamepad's d-pad would (<a href="examples/menu.html"><code>menu.html</code></a>).</td>
+<td><img src="docs/readme/animation.webp" width="100%" alt="Keyframe animations: a spinner, a sliding bar, a bouncing ball, a pulsing dot, a ticking clock hand and color-changing squares"><br>
+<b>Keyframes and transitions</b> on the GPU's clock, nothing laid out again (<a href="examples/animation.html"><code>animation.html</code></a>).</td></tr>
+<tr><td><img src="docs/readme/lottie.webp" width="100%" alt="A Lottie animation of a glowing orb with a ring, drawn at three sizes"><br>
+<b>Lottie</b> animations, as an element (<a href="examples/loader.html"><code>loader.html</code></a>).</td>
+<td><img src="docs/readme/glass.webp" width="100%" alt="A frosted glass panel over animated diagonal stripes; the blur and saturation behind it animate while its text stays sharp"><br>
+<b>Backdrop filters</b>: blur and saturation that animate (<a href="examples/backdrop-animation.html"><code>backdrop-animation.html</code></a>).</td></tr>
+</table>
 
 ## The `sprig` command
 
@@ -46,6 +78,10 @@ sprig view   page.html [--size WxH] [--renderer auto|gpu|software]              
 sprig view   im.rs | widgets.rs | both.rs | editor.rs | gallery.rs     the samples built from Rust, in a window as an
                                                                        app runs them (--fps: rate in the title,
                                                                        --no-vsync: uncapped)
+sprig record page.html -o clip.webp [--do "move #play; click"]         play the page as a user would (glide the
+                                                                       pointer, click, drag, type, keys, scroll)
+                                                                       and write an animated WebP of it
+                                                                       (--script FILE: steps a line; --gpu)
 sprig check  page.html [--json]                                        report every problem; exit 1 on errors
                                                                        (--browser on render, check and dump, experimental: read a
                                                                        page written for browsers, as the Browser component does)
