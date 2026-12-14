@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.101.4 — A table of 100,000 rows
+
+- `sprig view table.rs` opens a new sample built in immediate mode: a table of 100,000 assets, built a screenful
+  at a time, to sort by any column (again to turn it around), size by its headings' edges, filter by name or kind,
+  and pick from, with a status bar counting the rows and naming the sort and the pick. It's in the playground's
+  samples and the README shows it.
+- VS Code's "Sprig: run a sample" task offers `editor.rs`, `gallery.rs` and `table.rs` too.
+
 ## 0.101.3 — A clearer inspector
 
 - The inspector's style list writes computed values as CSS: `padding: 6px 14px`, `color: #3b6cf6`,
