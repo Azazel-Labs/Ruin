@@ -17,11 +17,14 @@ if [ "$(git -C "$harness" rev-parse HEAD)" != "$(git -C "$sources" rev-parse HEA
   echo "Measuring $ref ($(git -C "$sources" rev-parse --short HEAD)) with the harness at $(git -C "$harness" rev-parse --short HEAD)"
 fi
 
-# What defines the scenes and how they're measured: the bench's code, manifest and RmlUi runner. Its docs and these
-# history scripts aren't part of it, so changing them doesn't mark the numbers as incomparable.
+# What defines the scenes and how they're measured: the bench's code, manifest and assets, and the RmlUi and ThorVG
+# runners. Its docs and these history scripts aren't part of it, so changing them doesn't mark the numbers as
+# incomparable. (A harness from before a directory existed hashes without it.)
 harness_tree() {
-  git -C "$harness" rev-parse HEAD:bench/src HEAD:bench/build.rs HEAD:bench/Cargo.toml HEAD:bench/rmlui \
-    | git hash-object --stdin
+  local paths=(src build.rs Cargo.toml rmlui assets thorvg) path
+  for path in "${paths[@]}"; do
+    git -C "$harness" rev-parse --verify --quiet "HEAD:bench/$path" || true
+  done | git hash-object --stdin
 }
 
 version="$(sed -n '/^\[workspace.package\]/,/^\[/ s/^version = "\([^"]*\)".*/\1/p' "$sources/Cargo.toml" | head -1)"

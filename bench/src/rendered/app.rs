@@ -1,10 +1,13 @@
 use std::fmt::Write as _;
 
-use egui::{Color32, FontId, Pos2, Rect, vec2};
+use egui::{Color32, FontId, Pos2, Rect, Shape, Stroke, pos2, vec2};
 use sprig::{Damage, Document, NodeId, Viewport};
 
 use super::gpu::{Device, Target};
 use crate::compat;
+use crate::scenes::{
+    ARC_RADIUS, ARC_WIDTH, SPINNER, SPINNER_COLUMNS, SPINNER_GAP, SPINNER_JSON, SPINNERS, spinner, spinner_center,
+};
 
 pub(super) const COUNT: usize = 128;
 pub(super) const COLS: usize = 8;
@@ -20,16 +23,19 @@ pub(super) enum Scene {
     Numbers,
     Scroll,
     Resize,
+    /// A grid of Lottie spinners, all turning.
+    Spinners,
 }
 
 impl Scene {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Idle,
         Self::Redraw,
         Self::Hover,
         Self::Numbers,
         Self::Scroll,
         Self::Resize,
+        Self::Spinners,
     ];
     pub fn name(self) -> &'static str {
         match self {
@@ -39,6 +45,7 @@ impl Scene {
             Self::Numbers => "numbers",
             Self::Scroll => "scroll",
             Self::Resize => "resize",
+            Self::Spinners => "spinners",
         }
     }
     pub fn title(self) -> &'static str {
@@ -49,6 +56,7 @@ impl Scene {
             Self::Numbers => "Numbers",
             Self::Scroll => "Scroll",
             Self::Resize => "Resize",
+            Self::Spinners => "Spinners",
         }
     }
     pub(super) fn width(self, frame: usize) -> f32 {
@@ -58,6 +66,16 @@ impl Scene {
             1280.0
         }
     }
+}
+
+/// Where frame `frame` is in time: the spinners turn once a second at 60 frames a second.
+pub(super) fn seconds(frame: usize) -> f64 {
+    frame as f64 / 60.0
+}
+
+/// The spinner at `frame`: its arc's start angle, sweep in turns and dot radius (see [`spinner`]).
+pub(super) fn spinner_at(frame: usize) -> (f32, f32, f32) {
+    spinner(seconds(frame))
 }
 
 pub(super) fn labels() -> Vec<String> {
@@ -115,6 +133,17 @@ button:hover{background:#dce6fa}
     let labels = labels();
     if scene == Scene::Scroll {
         html.push_str("<div id=\"list\"><div class=\"row\"><span>Row</span></div></div>");
+    } else if scene == Scene::Spinners {
+        // The page's padding is the gap, so spinner k is at `spinner_center(k)`.
+        write!(
+            html,
+            "<style>body{{padding:{SPINNER_GAP}px}} #spinners{{display:grid;grid-template-columns:repeat({SPINNER_COLUMNS},{SPINNER}px);gap:{SPINNER_GAP}px}} lottie{{width:{SPINNER}px;height:{SPINNER}px}}</style><div id=\"spinners\">"
+        )
+        .unwrap();
+        for _ in 0..SPINNERS {
+            html.push_str(r#"<lottie src="spinner.json" loop></lottie>"#);
+        }
+        html.push_str("</div>");
     } else {
         html.push_str("<div id=\"grid\">");
         for (i, text) in labels.iter().enumerate() {
@@ -126,20 +155,33 @@ button:hover{background:#dce6fa}
     html
 }
 
+/// The scene's document, with the spinner it names.
+fn open(scene: Scene) -> Result<Document, String> {
+    let mut doc = Document::from_html("rendered-bench.html", &page(scene));
+    if scene == Scene::Spinners {
+        doc.set_animation("spinner.json", SPINNER_JSON)
+            .map_err(|e| format!("the spinner doesn't parse: {e}"))?;
+    }
+    Ok(doc)
+}
+
 impl SprigApp {
     /// Why Sprig can't run `scene` in this version, if it can't: an API it lacks, or a page it doesn't read whole.
     pub fn unavailable(scene: Scene) -> Option<String> {
         if scene == Scene::Scroll && !cfg!(all(sprig_virtual_list, sprig_scroll)) {
             return Some("no virtual lists (VirtualList) or scroll containers".into());
         }
-        let mut doc = Document::from_html("rendered-bench.html", &page(scene));
+        let mut doc = match open(scene) {
+            Ok(doc) => doc,
+            Err(why) => return Some(why),
+        };
         doc.update(viewport(1280.0));
         compat::problems(&doc)
     }
 
     pub fn new(scene: Scene, scale: f32, device: Option<&Device>) -> Self {
         let labels = labels();
-        let mut doc = Document::from_html("rendered-bench.html", &page(scene));
+        let mut doc = open(scene).expect("the scene's page");
         doc.update(viewport(1280.0));
         let buttons = (0..COUNT).filter_map(|i| doc.element_by_id(&format!("b{i}"))).collect();
         let scroller = doc.element_by_id("list").unwrap_or(doc.tree().root());
@@ -175,6 +217,9 @@ impl SprigApp {
             return false;
         }
         self.width = self.scene.width(frame);
+        if self.scene == Scene::Spinners {
+            self.doc.set_time(seconds(frame));
+        }
         if self.scene == Scene::Numbers {
             numbers(&mut self.labels, frame);
             for (&button, text) in self.buttons.iter().zip(&self.labels) {
@@ -255,7 +300,7 @@ impl SprigApp {
     }
 
     pub fn verify_layout(&self) {
-        if self.scene != Scene::Scroll {
+        if !matches!(self.scene, Scene::Scroll | Scene::Spinners) {
             assert_eq!(self.buttons.len(), COUNT);
             let cell = (self.width - 32.0 - 6.0 * (COLS - 1) as f32) / COLS as f32;
             for &button in &self.buttons {
@@ -379,6 +424,10 @@ impl EguiApp {
         };
         self.visible_rows = 0;
         let out = self.ctx.run_ui(input, |ui| {
+            if self.scene == Scene::Spinners {
+                paint_spinners(ui.painter(), frame);
+                return;
+            }
             ui.add_space(16.0);
             ui.horizontal(|ui| {
                 ui.add_space(16.0);
@@ -493,6 +542,9 @@ impl EguiApp {
     }
 
     pub fn verify(&self) {
+        if self.scene == Scene::Spinners {
+            return;
+        }
         if self.scene == Scene::Scroll {
             assert!(
                 (21..=24).contains(&self.visible_rows),
@@ -507,5 +559,23 @@ impl EguiApp {
                 "all 128 buttons must be visible"
             );
         }
+    }
+}
+
+/// egui's spinners: its arcs are polylines, a segment for each 1/48 turn, as in the preparation suite.
+fn paint_spinners(painter: &egui::Painter, frame: usize) {
+    let color = Color32::from_rgb(92, 92, 214);
+    let (start, sweep, dot) = spinner_at(frame);
+    let n = (sweep * 48.0).ceil().max(2.0) as usize;
+    for k in 0..SPINNERS {
+        let (x, y) = spinner_center(k);
+        let points: Vec<Pos2> = (0..=n)
+            .map(|j| {
+                let a = start + sweep * std::f32::consts::TAU * j as f32 / n as f32;
+                pos2(x + ARC_RADIUS * a.cos(), y + ARC_RADIUS * a.sin())
+            })
+            .collect();
+        painter.add(Shape::line(points, Stroke::new(ARC_WIDTH, color)));
+        painter.add(Shape::circle_filled(pos2(x, y), dot, color));
     }
 }

@@ -1455,6 +1455,8 @@ The completed-frame harness also includes Dear ImGui's maintained wgpu renderer 
 [RmlUi 6.3 runner](../bench/rmlui/README.md), using RmlUi's supplied GL3 backend. It records 2x MSAA, FreeType,
 hidden-backbuffer rendering and absent allocator instrumentation as differences. Linux CI compares llvmpipe
 with the native CPU/wgpu workloads on the same runner; no new timing result is established by adding the harness.
+A pinned [ThorVG 1.1.4 runner](../bench/thorvg/README.md) draws the same scenes, placed by hand, and 100 Lottie
+spinners from the same file through ThorVG's CPU engine, as the comparison for Sprig's CPU renderer.
 [The CI workflow](../.github/workflows/bench.yml) runs scenes on Ubuntu with lavapipe and publishes CPU frame
 measurements, upload/allocation counters, a memory table and a JSON artifact. It does not currently collect GPU
 timestamp durations or enforce a historical timing-regression threshold. The startup budget is reported, not

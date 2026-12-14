@@ -9,13 +9,13 @@
     color-scheme: light dark;
     --plane: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
     --grid: #e7e7e7; --axis: #c2c2c2; --accent: #257de0;
-    --s-blue: #257de0; --s-orange: #f47230; --s-aqua: #00b894; --s-yellow: #f2a600; --s-magenta: #ee7fac;
+    --s-blue: #257de0; --s-orange: #f47230; --s-aqua: #00b894; --s-yellow: #f2a600; --s-magenta: #ee7fac; --s-violet: #9a7be6;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --plane: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
       --grid: #303030; --axis: #474747; --accent: #338ced;
-      --s-blue: #338ced; --s-orange: #e76624; --s-aqua: #00a888; --s-yellow: #d28e05; --s-magenta: #e24d8b;
+      --s-blue: #338ced; --s-orange: #e76624; --s-aqua: #00a888; --s-yellow: #d28e05; --s-magenta: #e24d8b; --s-violet: #7f5fd6;
     }
   }
   * { box-sizing: border-box; }
@@ -77,7 +77,7 @@
 <body>
 <main>
   <h1>Sprig performance history</h1>
-  <p class="sub">Every release measured by the same harness on GitHub's runners, next to Dear ImGui, egui and RmlUi measured in
+  <p class="sub">Every release measured by the same harness on GitHub's runners, next to Dear ImGui, egui, RmlUi and ThorVG measured in
     the same run. <a href="../">Playground</a> · <a href="https://github.com/Azazel-Labs/Sprig/tree/main/bench">The bench</a> ·
     <a id="data-link" href="#">The data</a></p>
 
@@ -165,6 +165,7 @@ const LIBRARIES = {
   "egui-wgpu": { name: "egui (wgpu)", color: "--s-aqua" },
   "sprig-gpu": { name: "Sprig (GPU)", color: "--s-yellow" },
   "rmlui-gl3": { name: "RmlUi (GL3)", color: "--s-magenta" },
+  "thorvg-sw": { name: "ThorVG (CPU)", color: "--s-violet" },
 };
 const SUITES = {
   prepare: {
@@ -180,10 +181,11 @@ const SUITES = {
 for (const scale of ["1x", "2x"]) {
   SUITES["software-" + scale] = {
     name: `Completed frames, software adapter, ${scale}`, key: "backend", sprig: ["sprig-cpu", "sprig-gpu"],
-    others: ["imgui-wgpu", "egui-wgpu", "rmlui-gl3"], rows: r => r.software?.[scale]?.results,
+    others: ["imgui-wgpu", "egui-wgpu", "rmlui-gl3", "thorvg-sw"], rows: r => r.software?.[scale]?.results,
     missing: r => r.software?.[scale]?.unavailable, video: "software",
     measures: [
       ["ratio:imgui-wgpu", "Time ÷ Dear ImGui's"], ["ratio:egui-wgpu", "Time ÷ egui's"], ["ratio:rmlui-gl3", "Time ÷ RmlUi's"],
+      ["ratio:thorvg-sw", "Time ÷ ThorVG's"],
       ["complete_us", "Median completed frame (µs)"], ["p99_us", "p99 frame (µs)"], ["allocations", "Allocations per frame"],
     ],
   };

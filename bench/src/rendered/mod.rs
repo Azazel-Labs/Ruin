@@ -290,7 +290,7 @@ pub(super) fn record_video() {
             Scene::Idle | Scene::Redraw => (1, 1),
             Scene::Resize => (4, 2),
             Scene::Numbers => (6, 3),
-            Scene::Hover | Scene::Scroll => (60, 30),
+            Scene::Hover | Scene::Scroll | Scene::Spinners => (60, 30),
         };
         if SprigApp::unavailable(scene).is_some() {
             continue;

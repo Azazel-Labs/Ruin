@@ -2,7 +2,7 @@
 
 Every release of Sprig is measured by the bench on GitHub's runners, and the results are kept on the
 `bench-data` branch. The [history page](https://azazel-labs.github.io/Sprig/history/) charts them: each scene
-over versions, Sprig against Dear ImGui, egui and RmlUi, as ratios, times, allocations and memory, under a video
+over versions, Sprig against Dear ImGui, egui, RmlUi and ThorVG, as ratios, times, allocations and memory, under a video
 of what every scene draws, so each number can be tied to the picture that cost it.
 
 ## How a release gets measured
@@ -115,7 +115,7 @@ per **hardware setup**: the CPU model plus the graphics device the completed-fra
   key like `amd-ryzen-9-7950x+nvidia-geforce-rtx-4090`, a setup of its own, with no change to the schema. The
   device's type (`Cpu`, `DiscreteGpu`, `IntegratedGpu`...), backend (Vulkan, Dx12, Metal, Gl), driver and driver
   info are recorded with it, and `software.<scale>.devices` says which device each library drew through
-  (Sprig's CPU renderer none, the wgpu renderers the adapter, RmlUi its GL renderer). Driver versions don't
+  (Sprig's CPU renderer and ThorVG none, the wgpu renderers the adapter, RmlUi its GL renderer). Driver versions don't
   split a setup.
 - **Storing**: a record goes to `runs/<version>/<platform>@<key>.json`. Measuring a release again on a setup it
   has replaces that file; on another setup it adds one, so a release can be a point in several setups' histories.
@@ -154,7 +154,8 @@ gh workflow run bench.yml -f ref=v0.99.0 -f store=true -f runner=linux-x64=self-
 Nothing assumes a GitHub-hosted runner: its record gets its own key from its CPU and device, and
 `machine.runner_environment` says it's self-hosted. On such a runner the workflow doesn't install packages
 (lavapipe, RmlUi's GL and X libraries, xvfb), so the machine brings what it should measure with: Rust (rustup),
-Python 3, CMake for RmlUi. The software-adapter suite and RmlUi are kept if they run and skipped if they can't;
+Python 3, CMake for RmlUi, Meson and Ninja for ThorVG. The software-adapter suite, RmlUi and ThorVG are kept if they
+run and skipped if they can't;
 the hardware adapter's frames (`--rendered`) are measured too, at 1x and 2x and stage by stage, and stored as
 `rendered`. The bench refuses a CPU adapter for `--rendered`, so a machine without a GPU just has none.
 
@@ -177,7 +178,7 @@ timed stages have none, and releases from before `Document::update_timings` have
   first; and `batches`.
 - `runs/<version>/<platform>@<hardware>.json`: one record (schema 1):
   - `version`, `tag`, `commit`, `date` (the commit's), `measured`, `run` (the workflow run);
-  - `harness`: the harness commit, `tree` (the identity of the bench's code, manifest and RmlUi runner),
+  - `harness`: the harness commit, `tree` (the identity of the bench's code, manifest, assets and RmlUi and ThorVG runners),
     `lock_adjusted`, and `build_fixes` (each fix from [fixes.py](fixes.py) the release needed to build, as `name`
     and `why`), where there were any;
   - `machine`: CPU model, cores, memory, OS, runner image, `runner_environment` (`github-hosted` or

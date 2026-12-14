@@ -5,10 +5,10 @@ same run. Run it on the runner that measured, so the machine it describes is the
 
     python bench/history/record.py --out linux-x64.json --platform linux-x64 --version 0.99.0 --tag v0.99.0 \\
         --commit SHA --date ISO --harness-commit SHA --harness-tree SHA --lock bench/Cargo.lock \\
-        [--prepare DIR] [--software DIR ...] [--rmlui DIR ...] [--run-url URL] [--build-fix NAME ...]
+        [--prepare DIR] [--software DIR ...] [--rmlui DIR ...] [--thorvg DIR ...] [--run-url URL] [--build-fix NAME ...]
 
-`--prepare DIR` holds the preparation suite's `round-N.json` files and `memory.json`; `--software` and `--rmlui`
-take `SCALE=DIR` pairs (such as `1x=rendered/1x`), each holding a `results.json` and an `environment.txt`.
+`--prepare DIR` holds the preparation suite's `round-N.json` files and `memory.json`; `--software`, `--rmlui` and
+`--thorvg` take `SCALE=DIR` pairs (such as `1x=rendered/1x`), each holding a `results.json` and an `environment.txt`.
 Prints a markdown summary of the ratios for the run's summary page.
 
 A release older than the harness may lack what a scene needs: the bench writes a row saying why instead of its
@@ -39,7 +39,7 @@ SCHEMA = 1
 PREPARE_SPRIG = ["sprig", "sprig-im"]
 PREPARE_OTHERS = ["dear-imgui", "egui"]
 SOFTWARE_SPRIG = ["sprig-cpu", "sprig-gpu"]
-SOFTWARE_OTHERS = ["imgui-wgpu", "egui-wgpu", "rmlui-gl3"]
+SOFTWARE_OTHERS = ["imgui-wgpu", "egui-wgpu", "rmlui-gl3", "thorvg-sw"]
 
 # The bench's dependencies whose versions are worth keeping with the numbers.
 LIBRARIES = ["egui", "egui-wgpu", "dear-imgui-rs", "dear-imgui-wgpu", "wgpu", "glyphux", "glyphux-gpu"]
@@ -161,16 +161,18 @@ def hardware_of(record: dict) -> dict:
 
 def devices(suite: dict) -> list[dict]:
     """Which device each library of a completed-frame suite drew through: Sprig's CPU renderer none, the wgpu
-    renderers the suite's adapter, RmlUi its GL renderer."""
+    renderers the suite's adapter, RmlUi its GL renderer, ThorVG none (its CPU engine)."""
     libraries = list(dict.fromkeys(r["backend"] for r in suite.get("results", [])))
     out = []
     if "sprig-cpu" in libraries:
         out.append({"libraries": ["sprig-cpu"], "name": "none: Sprig's CPU renderer draws on the CPU"})
-    wgpu = [lib for lib in libraries if lib not in ("sprig-cpu", "rmlui-gl3")]
+    wgpu = [lib for lib in libraries if lib not in ("sprig-cpu", "rmlui-gl3", "thorvg-sw")]
     if wgpu and (found := device(suite.get("environment") or {})):
         out.append({"libraries": wgpu, **found})
     if "rmlui-gl3" in libraries and (found := device(suite.get("rmlui_environment") or {})):
         out.append({"libraries": ["rmlui-gl3"], **found})
+    if "thorvg-sw" in libraries:
+        out.append({"libraries": ["thorvg-sw"], "name": "none: ThorVG's CPU engine draws on the CPU"})
     return out
 
 
@@ -284,12 +286,14 @@ def completed(pairs: list[str]) -> dict:
     return out
 
 
-def merge(software: dict, rmlui: dict) -> dict:
-    """RmlUi's results join the software suite's at the same scale, as one more library, for the ratios."""
-    for scale, suite in rmlui.items():
-        target = software.setdefault(scale, {"environment": {}, "results": []})
-        target["results"] = target["results"] + suite["results"]
-        target["rmlui_environment"] = suite["environment"]
+def merge(software: dict, rmlui: dict, thorvg: dict | None = None) -> dict:
+    """RmlUi's and ThorVG's results join the software suite's at the same scale, each as one more library, for the
+    ratios."""
+    for name, runs in (("rmlui", rmlui), ("thorvg", thorvg or {})):
+        for scale, suite in runs.items():
+            target = software.setdefault(scale, {"environment": {}, "results": []})
+            target["results"] = target["results"] + suite["results"]
+            target[f"{name}_environment"] = suite["environment"]
     for suite in software.values():
         suite["ratios"] = ratios(suite["results"], "backend", SOFTWARE_SPRIG, SOFTWARE_OTHERS, "complete_us")
         suite["devices"] = devices(suite)
@@ -309,9 +313,10 @@ def summary(record: dict) -> str:
             lines.append(f"| {scene} | " + " | ".join("" if c is None else f"{c:.2f}" for c in cells) + " |")
     for scale, suite in record.get("software", {}).items():
         lines += ["", f"Completed software frames at {scale}:", "",
-                  "| Scene | sprig-cpu / imgui-wgpu | sprig-cpu / egui-wgpu | sprig-cpu / rmlui-gl3 |", "|---|--:|--:|--:|"]
+                  "| Scene | sprig-cpu / imgui-wgpu | sprig-cpu / egui-wgpu | sprig-cpu / rmlui-gl3 | sprig-cpu / thorvg-sw |",
+                  "|---|--:|--:|--:|--:|"]
         for scene, r in suite["ratios"].items():
-            cells = [r.get(f"sprig-cpu/{o}") for o in ("imgui-wgpu", "egui-wgpu", "rmlui-gl3")]
+            cells = [r.get(f"sprig-cpu/{o}") for o in ("imgui-wgpu", "egui-wgpu", "rmlui-gl3", "thorvg-sw")]
             lines.append(f"| {scene} | " + " | ".join("" if c is None else f"{c:.2f}" for c in cells) + " |")
     missing = [(f"{m['scene']} / {m['library']}", m["why"]) for m in record.get("prepare", {}).get("unavailable", [])]
     for scale, suite in record.get("software", {}).items():
@@ -339,6 +344,8 @@ def main() -> None:
     p.add_argument("--prepare", type=Path)
     p.add_argument("--software", action="append", default=[])
     p.add_argument("--rmlui", action="append", default=[])
+    p.add_argument("--thorvg", action="append", default=[],
+                   help="SCALE=DIR of ThorVG's runner (bench/thorvg), on its CPU engine")
     p.add_argument("--rendered", action="append", default=[],
                    help="SCALE=DIR of a completed-frame run on a hardware adapter (--rendered), such as a GPU's")
     p.add_argument("--run-url", default="")
@@ -363,7 +370,7 @@ def main() -> None:
         record["harness"]["build_fixes"] = [fixes.describe(name) for name in args.build_fix]
     if args.prepare:
         record["prepare"] = prepare(args.prepare)
-    software = merge(completed(args.software), completed(args.rmlui))
+    software = merge(completed(args.software), completed(args.rmlui), completed(args.thorvg))
     if software:
         record["software"] = software
     rendered = merge(completed(args.rendered), {})

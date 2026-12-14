@@ -2,12 +2,15 @@
 
 use std::fmt::Write as _;
 
-use dear_imgui_rs::{Condition, Context, FontSource, ListClipper, StyleColor, StyleVar, WindowFlags};
+use dear_imgui_rs::{
+    Condition, Context, DrawFlags, DrawSegmentCount, FontSource, ListClipper, StyleColor, StyleVar, WindowFlags,
+};
 use dear_imgui_wgpu::{FramebufferExtent, WgpuInitInfo, WgpuRenderer};
 use sprig_wgpu::wgpu;
 
-use super::app::{COLS, COUNT, HEIGHT, ROWS, Scene, labels, numbers, pixels};
+use super::app::{COLS, COUNT, HEIGHT, ROWS, Scene, labels, numbers, pixels, spinner_at};
 use super::gpu::{Device, Target};
+use crate::scenes::{ARC_RADIUS, ARC_WIDTH, SPINNERS, spinner_center};
 
 pub(super) struct ImguiApp {
     renderer: WgpuRenderer,
@@ -99,7 +102,25 @@ impl ImguiApp {
             .size([self.width, HEIGHT], Condition::Always)
             .flags(WindowFlags::NO_DECORATION | WindowFlags::NO_SAVED_SETTINGS | WindowFlags::NO_SCROLLBAR)
             .build(|| {
-                if self.scene == Scene::Scroll {
+                if self.scene == Scene::Spinners {
+                    // Arcs and dots on the window's draw list, as in the preparation suite.
+                    let list = ui.get_window_draw_list();
+                    let color = [0.36, 0.36, 0.84, 1.0];
+                    let (start, sweep, dot) = spinner_at(frame);
+                    for k in 0..SPINNERS {
+                        let (x, y) = spinner_center(k);
+                        list.path_clear();
+                        list.path_arc_to(
+                            [x, y],
+                            ARC_RADIUS,
+                            start,
+                            start + sweep * std::f32::consts::TAU,
+                            DrawSegmentCount::AUTO,
+                        );
+                        list.path_stroke(color, ARC_WIDTH, DrawFlags::NONE);
+                        list.add_circle([x, y], dot, color).filled(true).build();
+                    }
+                } else if self.scene == Scene::Scroll {
                     ui.child_window("list").size([self.width - 32.0, 660.0]).build(ui, || {
                         ui.set_scroll_y((frame * 17 % 200_000) as f32);
                         let _spacing = ui.push_style_var(StyleVar::ItemSpacing([0.0, 0.0]));
@@ -163,6 +184,9 @@ impl ImguiApp {
     }
 
     pub fn verify(&self) {
+        if self.scene == Scene::Spinners {
+            return;
+        }
         if self.scene == Scene::Scroll {
             assert!(
                 (21..=25).contains(&self.visible_rows),

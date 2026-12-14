@@ -355,6 +355,27 @@ jobs:
             cat "$OUT/rendered/rmlui-${scale}x/environment.txt" >> "$GITHUB_STEP_SUMMARY"
             cat "$OUT/rendered/rmlui-${scale}x/results.md" >> "$GITHUB_STEP_SUMMARY"
           done
+      # ThorVG draws on the CPU, so it needs no adapter; a harness from before it existed has no runner to build.
+      - name: Build pinned ThorVG comparison
+        if: runner.os == 'Linux' && hashFiles('sprig/bench/thorvg/meson.build') != ''
+        continue-on-error: ${{ runner.environment == 'self-hosted' }}
+        working-directory: sprig
+        run: |
+          command -v meson >/dev/null || sudo apt-get install -y meson ninja-build
+          meson setup bench/target/thorvg bench/thorvg
+          meson compile -C bench/target/thorvg sprig-thorvg
+      - name: Validate and measure ThorVG on the CPU
+        if: runner.os == 'Linux' && hashFiles('sprig/bench/thorvg/meson.build') != ''
+        continue-on-error: ${{ runner.environment == 'self-hosted' }}
+        working-directory: sprig
+        run: |
+          files=(--font crates/sprig-text/fonts/InterVariable.ttf --spinner bench/assets/spinner.json)
+          for scale in 1 2; do
+            bench/target/thorvg/sprig-thorvg --smoke --scale "$scale" "${files[@]}" --out "$OUT/rendered/thorvg-check-${scale}x"
+            bench/target/thorvg/sprig-thorvg --scale "$scale" "${files[@]}" --out "$OUT/rendered/thorvg-${scale}x"
+            cat "$OUT/rendered/thorvg-${scale}x/environment.txt" >> "$GITHUB_STEP_SUMMARY"
+            cat "$OUT/rendered/thorvg-${scale}x/results.md" >> "$GITHUB_STEP_SUMMARY"
+          done
       - name: Make the history record
         env:
           PLATFORM: ${{ matrix.platform }}
@@ -362,15 +383,16 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           python="python3"; [ "$RUNNER_OS" = Windows ] && python="python"
-          prepare=(); rmlui=(); gpu=()
+          prepare=(); rmlui=(); thorvg=(); gpu=()
           [ -d "$OUT/prepare" ] && prepare=(--prepare "$OUT/prepare")
           [ -d "$OUT/rendered/rmlui-1x" ] && rmlui=(--rmlui "1x=$OUT/rendered/rmlui-1x" --rmlui "2x=$OUT/rendered/rmlui-2x")
+          [ -d "$OUT/rendered/thorvg-1x" ] && thorvg=(--thorvg "1x=$OUT/rendered/thorvg-1x" --thorvg "2x=$OUT/rendered/thorvg-2x")
           [ -d "$OUT/gpu/1x" ] && gpu=(--rendered "1x=$OUT/gpu/1x" --rendered "2x=$OUT/gpu/2x")
           read -ra source < sprig/.bench-source
           lock=(); [ -n "${LOCK_ADJUSTED:-}" ] && lock=("$LOCK_ADJUSTED")
           "$python" harness/bench/history/record.py --out "$OUT/record/${REF//\//-}-$PLATFORM.json" --platform "$PLATFORM" \
             "${source[@]}" --lock sprig/bench/Cargo.lock "${lock[@]}" --run-url "$RUN_URL" \
-            "${prepare[@]}" --software "1x=$OUT/rendered/1x" --software "2x=$OUT/rendered/2x" "${rmlui[@]}" "${gpu[@]}" \
+            "${prepare[@]}" --software "1x=$OUT/rendered/1x" --software "2x=$OUT/rendered/2x" "${rmlui[@]}" "${thorvg[@]}" "${gpu[@]}" \
             >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always()

@@ -108,11 +108,14 @@ The separate completed-frame suite runs actual renderers:
   ImGui's native allocations are routed through the counting allocator before any context is created.
 - [RmlUi](rmlui/README.md): a separate pinned C++ runner using its supplied GL3 backend, 2x MSAA and FreeType.
   Linux CI runs it on llvmpipe. Its hidden backbuffer, AA and uninstrumented allocations are labeled separately.
+- [ThorVG](thorvg/README.md) (`thorvg-sw`): a separate pinned C++ runner drawing through ThorVG's CPU engine with
+  partial rendering and its worker threads. ThorVG has no layout, so the runner places each shape and label by hand.
 
 The scene is 1280x720 logical pixels (resize alternates 960/1280 wide), using the same Inter font at 14 points.
 It draws 128 native buttons in an eight-column grid, or a virtualized 10,000-row list in a 660-pixel viewport.
 Scenes cover settled event-driven idle, forced redraw, pointer hover, all button labels changing, scrolling and
-resize. The libraries retain their own layout, text rasterization, AA and control implementations; this is a
+resize, and 100 Lottie spinners turning (`spinners`, the same `assets/spinner.json` in Sprig and ThorVG; egui and
+Dear ImGui stroke the same arcs). The libraries retain their own layout, text rasterization, AA and control implementations; this is a
 shared-task comparison, not pixel-identical rendering between libraries. BMP captures make those differences
 reviewable. Neither screenshot similarity nor these workloads proves parity for every desktop application.
 Editing/IME, selection, menus, trees, images, charts and startup-to-first-pixel need additional scenarios.
@@ -126,13 +129,13 @@ Each sample includes UI update and rendering through completion. Report update, 
 median/p99, allocations and completed-frame count. Rendering includes preparation, uploads, submission and
 waiting for completion; it is **not** isolated GPU execution time. Targets are retained between frames except
 when their size changes. Readback, verification and image writing occur outside the measured interval. Window
-presentation, compositor copies and v-sync are excluded for every backend. Threaded software drivers may use
-more cores than native Sprig; record the adapter and measure total process CPU separately before drawing power
+presentation, compositor copies and v-sync are excluded for every backend. Threaded software drivers and ThorVG's
+worker threads may use more cores than native Sprig; record the adapter and measure total process CPU separately before drawing power
 or CPU-budget conclusions. Native allocations inside drivers are not counted by the Rust allocator.
 
 Local functional checks never sample a clock:
 
-Both completed-frame runners reject timing runs without the `CI` environment. Do not set it locally to
+Every completed-frame runner rejects timing runs without the `CI` environment. Do not set it locally to
 bypass the cloud-only timing policy. Allocation-only `--smoke`/`--memory` checks remain available locally.
 
 ```sh
@@ -199,7 +202,8 @@ cargo run --release --locked -- --software --scale 2 --out ../../results/softwar
 ```
 
 For hardware results use `--rendered` on a GPU-equipped cloud runner; it rejects CPU adapters. Follow the
-[RmlUi runner instructions](rmlui/README.md) on the same runner for the separately labeled GL3 comparison.
+[RmlUi runner instructions](rmlui/README.md) on the same runner for the separately labeled GL3 comparison, and the
+[ThorVG runner's](thorvg/README.md) for its CPU engine.
 Archive the entire results directory, including source/toolchain/dependency records, adapter metadata,
 captures and tables. These steps prepare a reproducible measurement; an exported bundle is not a benchmark
 result. The exporter itself is tested with `python -B -m unittest discover -s bench -p test_export_cloud.py`.

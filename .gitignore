@@ -5,3 +5,5 @@
 /.worktrees
 /examples/godot/target
 /examples/godot/project/.godot
+/bench/thorvg/subprojects/*/
+/bench/thorvg/subprojects/.wraplock
