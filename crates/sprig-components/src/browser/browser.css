@@ -1,0 +1,28 @@
+/* What a Browser adds to Sprig's user-agent sheet for pages written for browsers. */
+
+/* The page scrolls in the browser's box, as a browser's viewport scrolls it. */
+html { height: 100%; overflow-y: auto }
+
+/* Elements a browser keeps out of sight. */
+template, datalist, area, map, param, source, track, base, noembed, noframes, rp { display: none }
+audio:not([controls]) { display: none }
+
+/* Embedded content Sprig doesn't play: a box the size a browser gives it, so the page around it keeps its shape. */
+iframe, video, embed, object {
+  display: inline-block; width: 300px; height: 150px; background-color: rgba(128, 128, 128, 0.15);
+}
+audio { display: inline-block; width: 300px; height: 54px; background-color: rgba(128, 128, 128, 0.15) }
+
+/* Tables, until Sprig lays them out: each row is a line of cells sharing its width. */
+table, thead, tbody, tfoot, caption { display: block }
+tr { display: flex }
+td, th { display: block; flex: 1 1 0; padding: 1px }
+th { font-weight: bold; text-align: center }
+caption { text-align: center }
+
+center { display: block; text-align: center }
+details, summary, menu, legend, fieldset, hgroup, search { display: block }
+fieldset { margin: 0 2px; padding: 0.35em 0.75em 0.625em; border: 2px groove #c0c0c0 }
+big { font-size: larger }
+tt { font-family: monospace }
+strike { text-decoration: line-through }

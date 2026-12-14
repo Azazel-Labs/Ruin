@@ -27,6 +27,7 @@
 use sprig_document::{Document, EditError, NodeId, Template};
 
 mod behavior;
+pub mod browser;
 mod color;
 mod controls;
 mod flavor;

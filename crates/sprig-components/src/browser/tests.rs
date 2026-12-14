@@ -1,0 +1,357 @@
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use sprig_document::{Button, Input, Pointer, Severity, User, Viewport};
+
+use super::*;
+
+const VIEW: Viewport = Viewport {
+    width: 400.0,
+    height: 300.0,
+    auto_height: false,
+};
+
+/// A made-up site: its files by address, and every address fetched, in order.
+#[derive(Clone, Default)]
+struct Site {
+    files: Arc<Mutex<HashMap<String, Vec<u8>>>>,
+    fetched: Arc<Mutex<Vec<String>>>,
+}
+
+impl Site {
+    fn with(files: &[(&str, &str)]) -> Site {
+        let site = Site::default();
+        for (url, text) in files {
+            site.put(url, text.as_bytes());
+        }
+        site
+    }
+
+    fn put(&self, url: &str, bytes: &[u8]) {
+        self.files.lock().unwrap().insert(url.into(), bytes.to_vec());
+    }
+
+    fn fetched(&self) -> Vec<String> {
+        self.fetched.lock().unwrap().clone()
+    }
+
+    fn browser(&self) -> Browser {
+        let site = self.clone();
+        Browser::new(move |url: &str| {
+            site.fetched.lock().unwrap().push(url.into());
+            site.files
+                .lock()
+                .unwrap()
+                .get(url)
+                .cloned()
+                .ok_or_else(|| "not found".to_string())
+        })
+    }
+}
+
+/// A 1×1 red QOI image.
+fn qoi() -> Vec<u8> {
+    let mut bytes = b"qoif\0\0\0\x01\0\0\0\x01\x04\0".to_vec();
+    bytes.extend([0xFF, 255, 0, 0, 255]);
+    bytes.extend([0, 0, 0, 0, 0, 0, 0, 1]);
+    bytes
+}
+
+#[test]
+fn its_style_sheet_is_clean() {
+    let browser = Site::default().browser();
+    assert_eq!(browser.url(), BLANK);
+    let problems = browser.diagnostics();
+    assert!(
+        problems.is_empty(),
+        "{}",
+        browser.document().render_diagnostics(&problems)
+    );
+}
+
+#[test]
+fn loads_what_a_page_links_to() {
+    let site = Site::with(&[
+        (
+            "https://x.org/docs/a.html",
+            "<html><head><title> The\n  page </title><link rel=stylesheet href=../css/site.css></head>\
+             <body><img src=img/dot.qoi><p class=lead>Hi</p></body></html>",
+        ),
+        ("https://x.org/css/site.css", ".lead { color: red }"),
+    ]);
+    site.put("https://x.org/docs/img/dot.qoi", &qoi());
+    let mut b = site.browser();
+    b.navigate("https://x.org/docs/a.html").unwrap();
+    assert_eq!(
+        site.fetched(),
+        [
+            "https://x.org/docs/a.html",
+            "https://x.org/css/site.css",
+            "https://x.org/docs/img/dot.qoi"
+        ]
+    );
+    assert_eq!(b.title().as_deref(), Some("The page"));
+    let errors: Vec<_> = b
+        .diagnostics()
+        .into_iter()
+        .filter(|d| d.severity == Severity::Error)
+        .collect();
+    assert!(errors.is_empty(), "{}", b.document().render_diagnostics(&errors));
+    let frame = b.document_mut().frame(VIEW);
+    let p = b.document().tree().descendants(b.document().tree().root()).find(|&n| {
+        b.document()
+            .tree()
+            .element(n)
+            .is_some_and(|e| b.document().atoms().get("p") == Some(e.tag))
+    });
+    let color = frame.styles.get(p.unwrap()).unwrap().color;
+    assert!(color.r > 0.99 && color.g < 0.01 && color.b < 0.01, "{color:?}");
+}
+
+#[test]
+fn data_addresses_need_no_fetch() {
+    let site = Site::with(&[(
+        "https://x.org/",
+        "<link rel=stylesheet href=\"data:text/css,p%7Bcolor:red%7D\"><p>red</p>",
+    )]);
+    let mut b = site.browser();
+    b.navigate("https://x.org/").unwrap();
+    assert_eq!(site.fetched(), ["https://x.org/"]);
+    assert!(!b.diagnostics().iter().any(|d| d.code == "missing-stylesheet"));
+    b.navigate("data:text/html,%3Ctitle%3EInline%3C/title%3E").unwrap();
+    assert_eq!(b.title().as_deref(), Some("Inline"));
+}
+
+#[test]
+fn a_base_href_moves_relative_links() {
+    let site = Site::with(&[
+        (
+            "https://x.org/a/page.html",
+            "<head><base href=https://cdn.x.org/v2/><link rel=stylesheet href=s.css></head>",
+        ),
+        ("https://cdn.x.org/v2/s.css", ""),
+    ]);
+    let mut b = site.browser();
+    b.navigate("https://x.org/a/page.html").unwrap();
+    assert_eq!(site.fetched()[1], "https://cdn.x.org/v2/s.css");
+}
+
+#[test]
+fn what_it_cant_load_is_reported_not_fatal() {
+    let site = Site::with(&[(
+        "https://x.org/",
+        "<link rel=stylesheet href=gone.css><img src=gone.png><blink>old</blink><p style=\"zoom: 2\">text</p>",
+    )]);
+    let mut b = site.browser();
+    b.navigate("https://x.org/").unwrap();
+    let codes: Vec<&str> = b.diagnostics().iter().map(|d| d.code).collect();
+    for code in ["missing-stylesheet", "missing-image", "unknown-element"] {
+        assert!(codes.contains(&code), "{code} in {codes:?}");
+    }
+    // It's still drawn.
+    let frame = b.document_mut().frame(VIEW);
+    assert!(!frame.display_list.cmds.is_empty());
+}
+
+#[test]
+fn a_page_that_cant_be_had_says_why() {
+    let mut b = Site::default().browser();
+    let error = b.navigate("https://x.org/missing").unwrap_err();
+    assert_eq!(error, "not found");
+    assert_eq!(b.url(), "https://x.org/missing");
+    assert_eq!(b.title().as_deref(), Some("Can't open the page"));
+}
+
+#[test]
+fn history_goes_back_and_forward() {
+    let site = Site::with(&[
+        ("https://x.org/1", "one"),
+        ("https://x.org/2", "two"),
+        ("https://x.org/3", "three"),
+    ]);
+    let mut b = site.browser();
+    assert!(!b.can_go_back());
+    b.navigate("https://x.org/1").unwrap();
+    b.navigate("2").unwrap();
+    b.navigate("/3").unwrap();
+    assert_eq!(b.url(), "https://x.org/3");
+    b.back().unwrap().unwrap();
+    b.back().unwrap().unwrap();
+    assert_eq!(b.url(), "https://x.org/1");
+    assert!(b.can_go_forward());
+    b.forward().unwrap().unwrap();
+    assert_eq!(b.url(), "https://x.org/2");
+    // Going somewhere new drops what was ahead.
+    b.navigate("1").unwrap();
+    assert!(!b.can_go_forward());
+    b.back().unwrap().unwrap();
+    b.back().unwrap().unwrap();
+    b.back().unwrap().unwrap();
+    assert_eq!(b.url(), BLANK);
+    assert!(b.back().is_none());
+}
+
+#[test]
+fn links_go_where_they_say() {
+    let site = Site::with(&[("https://x.org/a", "<p id=end>a</p>"), ("https://x.org/b", "b")]);
+    let mut b = site.browser();
+    b.navigate("https://x.org/a").unwrap();
+    assert_eq!(
+        b.follow("mailto:me@x.org"),
+        Some(Navigation::External("mailto:me@x.org".into()))
+    );
+    assert_eq!(b.follow("javascript:void(0)"), None);
+    assert_eq!(
+        b.follow("#end"),
+        Some(Navigation::Scrolled("https://x.org/a#end".into()))
+    );
+    assert_eq!(b.url(), "https://x.org/a#end");
+    assert_eq!(b.follow("b"), Some(Navigation::Loaded("https://x.org/b".into())));
+    assert_eq!(
+        b.follow("c"),
+        Some(Navigation::Failed {
+            url: "https://x.org/c".into(),
+            error: "not found".into()
+        })
+    );
+    assert_eq!(b.url(), "https://x.org/c");
+}
+
+#[test]
+fn clicking_a_link_follows_it() {
+    let site = Site::with(&[
+        (
+            "https://x.org/",
+            "<body style=\"margin: 0\"><a id=go href=next.html><span>Next</span></a></body>",
+        ),
+        ("https://x.org/next.html", "<title>Next</title>"),
+    ]);
+    let mut b = site.browser();
+    b.navigate("https://x.org/").unwrap();
+    let doc = b.document_mut();
+    doc.update(VIEW);
+    let link = doc.element_by_id("go").unwrap();
+    let r = doc.drawn_rect(link).unwrap();
+    let p = Pointer::mouse(r.x + r.w / 2.0, r.y + r.h / 2.0);
+    let user = User::FIRST;
+    doc.input(user, Input::PointerMove(p));
+    doc.input(
+        user,
+        Input::PointerDown {
+            pointer: p,
+            button: Button::Primary,
+        },
+    );
+    doc.input(
+        user,
+        Input::PointerUp {
+            pointer: p,
+            button: Button::Primary,
+        },
+    );
+    assert_eq!(b.poll(), Some(Navigation::Loaded("https://x.org/next.html".into())));
+    assert_eq!(b.title().as_deref(), Some("Next"));
+    // Read once.
+    assert_eq!(b.poll(), None);
+}
+
+#[test]
+fn a_fragment_scrolls_the_page_once_its_laid_out() {
+    let site = Site::with(&[(
+        "https://x.org/long",
+        "<body style=\"margin: 0\"><div style=\"height: 2000px\"></div><h2 id=part>Part</h2></body>",
+    )]);
+    let mut b = site.browser();
+    b.navigate("https://x.org/long#part").unwrap();
+    b.document_mut().update(VIEW);
+    assert_eq!(b.poll(), None);
+    b.document_mut().update(VIEW);
+    let part = b.document().element_by_id("part").unwrap();
+    let r = b.document().drawn_rect(part).unwrap();
+    assert!(r.y >= 0.0 && r.y < VIEW.height, "{r:?}");
+}
+
+/// An engine that keeps what it's given.
+#[derive(Clone, Default)]
+struct Recorder(Arc<Mutex<Vec<Ran>>>);
+
+/// A script's address, code and type.
+type Ran = (Option<String>, String, String);
+
+impl Scripting for Recorder {
+    fn run(&mut self, doc: &mut Document, script: &Script) {
+        self.0
+            .lock()
+            .unwrap()
+            .push((script.url.clone(), script.text.clone(), script.kind.clone()));
+        // An engine changes the page as any code does.
+        if script.text.contains("greet") {
+            let body = doc.body().unwrap();
+            doc.create_text(body, None, "hello").unwrap();
+        }
+    }
+}
+
+#[test]
+fn scripts_go_to_the_engine_in_order() {
+    let page = "<head><script src=lib.js></script><script type=Module>greet()</script></head>\
+                <body><noscript>Turn scripts on</noscript><script type=application/ld+json>{}</script></body>";
+    let site = Site::with(&[("https://x.org/", page), ("https://x.org/lib.js", "lib()")]);
+    let mut b = site.browser();
+    b.navigate("https://x.org/").unwrap();
+    assert_eq!(b.scripts_skipped(), 3);
+
+    let recorder = Recorder::default();
+    b.set_scripting(Some(Box::new(recorder.clone())));
+    b.reload().unwrap();
+    assert_eq!(b.scripts_skipped(), 0);
+    assert_eq!(
+        *recorder.0.lock().unwrap(),
+        [
+            (Some("https://x.org/lib.js".into()), "lib()".into(), String::new()),
+            (None, "greet()".into(), "module".into()),
+            (None, "{}".into(), "application/ld+json".into()),
+        ]
+    );
+    let text: String = {
+        let tree = b.document().tree();
+        let body = b.document().body().unwrap();
+        tree.children(body).filter_map(|n| tree.get(n)?.text()).collect()
+    };
+    assert!(text.contains("hello"), "{text}");
+}
+
+#[test]
+fn a_script_that_cant_be_fetched_is_reported() {
+    let site = Site::with(&[("https://x.org/", "<script src=gone.js></script>")]);
+    let mut b = site.browser();
+    b.set_scripting(Some(Box::new(Recorder::default())));
+    b.navigate("https://x.org/").unwrap();
+    assert!(b.diagnostics().iter().any(|d| d.code == "missing-script"));
+}
+
+#[test]
+fn shown_markup_links_like_a_fetched_page() {
+    let site = Site::with(&[("https://x.org/s.css", "")]);
+    let mut b = site.browser();
+    b.show_html("https://x.org/made.html", "<link rel=stylesheet href=s.css><p>made</p>");
+    assert_eq!(site.fetched(), ["https://x.org/s.css"]);
+    assert_eq!(b.url(), "https://x.org/made.html");
+}
+
+#[test]
+fn files_reads_only_under_its_root() {
+    let dir = std::env::temp_dir().join(format!("sprig-browser-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("site")).unwrap();
+    std::fs::write(
+        dir.join("site/index.html"),
+        "<title>Local</title><a href=../secret.txt>x</a>",
+    )
+    .unwrap();
+    std::fs::write(dir.join("secret.txt"), "no").unwrap();
+    let mut b = Browser::new(Files::under(dir.join("site")));
+    b.navigate(&url::file_url(&dir.join("site/index.html"))).unwrap();
+    assert_eq!(b.title().as_deref(), Some("Local"));
+    assert!(matches!(b.follow("../secret.txt"), Some(Navigation::Failed { .. })));
+    std::fs::remove_dir_all(&dir).unwrap();
+}

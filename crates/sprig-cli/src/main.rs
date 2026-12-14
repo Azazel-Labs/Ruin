@@ -12,11 +12,11 @@ const USAGE: &str = "\
 sprig: render, check and inspect Sprig pages
 
 usage:
-  sprig render <page.html | editor.rs | ...> [-o out.png] [--size WxH|Wxauto] [--scale N] [--time S] [--gpu] [--system-fonts]
+  sprig render <page.html | editor.rs | ...> [-o out.png] [--size WxH|Wxauto] [--scale N] [--time S] [--gpu] [--system-fonts] [--browser]
   sprig view   <page.html | im.rs | widgets.rs | both.rs | editor.rs | gallery.rs> [--size WxH] [--system-fonts] [--on-screen-keyboard]
                [--one-thread] [--event-driven] [--renderer auto|gpu|software] [--fps] [--no-vsync]
-  sprig check  <page.html> [--json] [--size WxH|Wxauto] [--system-fonts]
-  sprig dump   <page.html> [--json] [--size WxH|Wxauto] [--system-fonts]
+  sprig check  <page.html> [--json] [--size WxH|Wxauto] [--system-fonts] [--browser]
+  sprig dump   <page.html> [--json] [--size WxH|Wxauto] [--system-fonts] [--browser]
   sprig playground [--port N] [--no-open] [--export DIR]
   sprig spec
   sprig --version
@@ -37,6 +37,8 @@ spec     prints the supported HTML and CSS subset as JSON
 --system-fonts  find font families among the fonts installed here, as a browser does, and draw characters
          the chosen font lacks from the platform's fallback fonts; without it every machine draws the
          page the same way, with the built-in Inter
+--browser  read a page written for browsers as sprig_components::browser::Browser does: with what it links
+         to from its folder, its scripts not run, and the page scrolling in the viewport
 --on-screen-keyboard  type into text fields on Sprig's own on-screen keyboard, opened by Enter or a click
          on a field, instead of this machine's keyboard
 --one-thread  run the page and draw it on the window's thread, rather than each on a thread of its own
@@ -58,6 +60,7 @@ struct Args {
     scale: f32,
     json: bool,
     gpu: bool,
+    browser: bool,
     size_given: bool,
     time: f64,
     port: u16,
@@ -101,6 +104,7 @@ fn parse_args() -> Result<Args, String> {
         scale: 1.0,
         json: false,
         gpu: false,
+        browser: false,
         size_given: false,
         time: 0.0,
         port: 8642,
@@ -148,6 +152,7 @@ fn parse_args() -> Result<Args, String> {
             "--export" => args.export = Some(it.next().ok_or("--export needs a directory")?.into()),
             "--json" => args.json = true,
             "--gpu" => args.gpu = true,
+            "--browser" => args.browser = true,
             "--system-fonts" => args.system_fonts = true,
             "--on-screen-keyboard" => args.on_screen_keyboard = true,
             "--one-thread" => args.one_thread = true,
@@ -258,18 +263,31 @@ fn run(args: Args) -> Result<ExitCode, String> {
                 .ok_or_else(|| format!("{} needs a page\n\n{USAGE}", args.command))?;
             let name = page.to_string_lossy().into_owned();
             let built = samples::SAMPLES.iter().any(|(n, html)| *n == name && html.is_empty()) && !page.exists();
-            let mut doc = if built {
-                samples::document(&name, "")
+            let mut browser = None;
+            let mut own = if args.browser {
+                let full = std::path::absolute(&page).map_err(|e| format!("can't find {}: {e}", page.display()))?;
+                let mut b = sprig::components::browser::Browser::files();
+                b.navigate(&sprig::components::browser::url::file_url(&full))
+                    .map_err(|e| format!("can't read {}: {e}", page.display()))?;
+                browser = Some(b);
+                None
+            } else if built {
+                Some(samples::document(&name, ""))
             } else {
-                Document::open(&page).map_err(|e| format!("can't read {}: {e}", page.display()))?
+                Some(Document::open(&page).map_err(|e| format!("can't read {}: {e}", page.display()))?)
+            };
+            let doc = match (&mut own, &mut browser) {
+                (Some(doc), _) => doc,
+                (None, Some(b)) => b.document_mut(),
+                (None, None) => unreachable!("a page or a browser"),
             };
             doc.set_system_fonts(args.system_fonts);
             doc.set_effects(samples::effects());
             // A sample built from Rust runs a few frames first, as in a window: what it lays out one frame (a
             // popup's place, a log's lines in view) it reads back the next.
-            if let Some(mut app) = built.then(|| samples::app(&name, &mut doc)).flatten() {
+            if let Some(mut app) = built.then(|| samples::app(&name, doc)).flatten() {
                 for _ in 0..4 {
-                    app.frame(&mut doc, args.time);
+                    app.frame(doc, args.time);
                     doc.update(args.viewport);
                 }
             }

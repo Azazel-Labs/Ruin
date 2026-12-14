@@ -47,6 +47,8 @@ sprig view   im.rs | widgets.rs | both.rs | editor.rs | gallery.rs     the sampl
                                                                        app runs them (--fps: rate in the title,
                                                                        --no-vsync: uncapped)
 sprig check  page.html [--json]                                        report every problem; exit 1 on errors
+                                                                       (--browser on render, check and dump: read a page
+                                                                       written for browsers, as the Browser component does)
 sprig dump   page.html [--json]                                        the laid-out boxes and text
 sprig playground [--port N] [--no-open]                                edit a page in a browser and see it drawn as you type
                                                                        (--export DIR: as a static site, drawn in the browser)
@@ -509,6 +511,29 @@ doc.transition_events(); // TransitionEvent { node, pseudo, property, kind: Run 
 
 Transition notifications include delays, cancellation and interrupted reversals, and also appear in the
 optional inspector history. Rust and C readers share the same state; see [contracts and differences](docs/transition-events.md).
+
+### Showing web pages
+
+`sprig::components::browser::Browser` shows pages written for browsers: it reads a page and the style sheets and
+images it links to through a `Fetch` the host gives it (`Files` reads this machine's files; an HTTP client of
+your own reaches the web), follows the links that are clicked, and keeps a history to go back and forward
+through. What Sprig can't show it leaves out and goes on drawing, and `Browser::diagnostics` lists every such
+thing for the developer. It runs no scripts: a page shows what its markup and style sheets say, as a browser
+with scripts turned off shows it, and a host with an engine of its own plugs it in with `Browser::set_scripting`.
+
+```rust
+use sprig::components::browser::{Browser, Navigation};
+
+let mut browser = Browser::files();
+browser.navigate("file:///D:/site/index.html")?;
+// Each frame: give browser.document_mut() its input, then
+if let Some(Navigation::External(url)) = browser.poll() { /* a mailto: link, say: the host's to open */ }
+browser.document_mut().update(viewport);
+```
+
+The page is a `Document` of its own, so its style sheets can't restyle the host's UI. Draw it in a `canvas` of
+the host's page (`browser::BROWSER`) with `Renderer::render_with`. Tables, frames and video get stand-ins of
+about the right size until Sprig lays them out or plays them.
 
 ### Immediate mode
 
