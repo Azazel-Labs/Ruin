@@ -204,6 +204,9 @@ pub struct Styles {
     /// How many hold each style in `slab`: elements, and what a restyle keeps to share or compare. Counted
     /// plainly: a restyle of thousands of elements takes and lets go of a style for each.
     refs: Vec<u32>,
+    /// Whether each style in `slab` makes an element take part in counters or quotes (see [`counted`]), worked
+    /// out once as it's added rather than read from the style for every element that holds it.
+    counted: Vec<bool>,
     free: Vec<u32>,
     /// The style the outermost elements inherit from, made once.
     document: Option<StyleId>,
@@ -395,11 +398,13 @@ impl Styles {
     fn add(&mut self, style: ComputedStyle) -> StyleId {
         match self.free.pop() {
             Some(i) => {
+                self.counted[i as usize] = counted(&style);
                 self.slab[i as usize] = style;
                 self.refs[i as usize] = 1;
                 StyleId(i)
             }
             None => {
+                self.counted.push(counted(&style));
                 self.slab.push(style);
                 self.refs.push(1);
                 StyleId(self.slab.len() as u32 - 1)
@@ -412,6 +417,7 @@ impl Styles {
     fn replace(&mut self, old: Option<StyleId>, style: ComputedStyle) -> StyleId {
         match old {
             Some(id) if self.refs[id.0 as usize] == 1 => {
+                self.counted[id.0 as usize] = counted(&style);
                 self.slab[id.0 as usize] = style;
                 id
             }
@@ -478,28 +484,7 @@ impl Styles {
     }
 
     fn set(&mut self, node: NodeId, style: Option<StyleId>) {
-        let contextual = style.map(|s| self.style(s)).is_some_and(|s| {
-            if s.counters.is_some() || s.display.is_list_item() {
-                return true;
-            }
-            s.generated.as_deref().is_some_and(|g| {
-                g.before.iter().chain(g.after.iter()).chain(g.marker.iter()).any(|p| {
-                    if p.counters.is_some() || p.display.is_list_item() {
-                        return true;
-                    }
-                    let Content::Parts(parts) = &p.content else {
-                        return false;
-                    };
-                    parts.iter().any(|p| {
-                        matches!(
-                            p,
-                            crate::computed::ContentPart::Quote(_) | crate::computed::ContentPart::Counter(_)
-                        )
-                    })
-                })
-            })
-        });
-        if contextual {
+        if style.is_some_and(|s| self.counted[s.0 as usize]) {
             let (word, bit) = (node.index() / 64, 1u64 << (node.index() % 64));
             if word >= self.contextual_slots.len() {
                 self.contextual_slots.resize(word + 1, 0);
@@ -527,6 +512,30 @@ impl Styles {
             }
         }
     }
+}
+
+/// Whether an element with this style takes part in counters or quotes: it changes a counter, is a list item, or
+/// has generated boxes that do or that show one.
+fn counted(s: &ComputedStyle) -> bool {
+    if s.counters.is_some() || s.display.is_list_item() {
+        return true;
+    }
+    s.generated.as_deref().is_some_and(|g| {
+        g.before.iter().chain(g.after.iter()).chain(g.marker.iter()).any(|p| {
+            if p.counters.is_some() || p.display.is_list_item() {
+                return true;
+            }
+            let Content::Parts(parts) = &p.content else {
+                return false;
+            };
+            parts.iter().any(|p| {
+                matches!(
+                    p,
+                    crate::computed::ContentPart::Quote(_) | crate::computed::ContentPart::Counter(_)
+                )
+            })
+        })
+    })
 }
 
 /// Everything the cascade reads.
