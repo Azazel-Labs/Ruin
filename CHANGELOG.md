@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.99.4 — Display-list commands back to 96 bytes
+
+- **Display-list commands are 96 bytes again, as in 0.98.** A gradient's tile, which only gradients that don't
+  fill their box have, is shared rather than stored in every command, so building and patching a frame copies
+  less.
+
 ## 0.99.3 — Back toward 0.98's frame times, and the bench on every old release
 
 - **The bench measures old releases.** Today's bench builds and runs against every release back to 0.12, adapting
