@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.99.9 — JPEG, GIF and WebP images
+
+- **JPEG, GIF and WebP files show** wherever an image can: JPEG baseline or progressive, in grayscale, color or
+  CMYK; GIF; WebP lossy or lossless, with alpha. They're decoded with zune-jpeg, gif and image-webp.
+- **Photos are turned upright** by their EXIF orientation (JPEG, WebP and PNG), as CSS's default
+  `image-orientation: from-image` shows them.
+- **An animation shows its first frame**, and `Image::is_animated` says it was one: a page that loads an animated
+  GIF, WebP or PNG gets an `animated-image` warning where it names the file.
+
 ## 0.99.8 — SVG files as images
 
 - **An `img`, background or list marker that names an SVG file draws its shapes**, sharp at any size and scale,
