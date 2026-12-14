@@ -191,7 +191,7 @@ mod tests {
                     end: [10.0, 0.0],
                     stops: vec![].into(),
                     repeat: false,
-                    tile: Some(tile),
+                    tile: Some(std::sync::Arc::new(tile)),
                 },
             }],
             ..Default::default()

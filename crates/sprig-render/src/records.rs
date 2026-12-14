@@ -24,7 +24,7 @@ pub(crate) struct Instance {
 
 /// A gradient's flags, in aux1.x, and its tile: the origin in aux1.yz, the width in aux1.w and the height in
 /// `param` (paint.wgsl `tiled`).
-pub(crate) fn gradient_tile(inst: &mut Instance, repeat: bool, tile: &Option<Tile>) {
+pub(crate) fn gradient_tile(inst: &mut Instance, repeat: bool, tile: Option<&Tile>) {
     inst.aux1[0] = if repeat { REPEATING } else { 0 };
     if let Some(t) = tile {
         inst.aux1[0] |= TILED | [0, TILE_X][usize::from(t.repeat[0])] | [0, TILE_Y][usize::from(t.repeat[1])];

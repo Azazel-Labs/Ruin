@@ -33,7 +33,7 @@ fn changing_only_gaps_uploads_the_extra_record() {
     else {
         unreachable!()
     };
-    tile.gap = [3.25, 1.5];
+    Arc::make_mut(tile).gap = [3.25, 1.5];
     let changed = index..index + 1;
     assert!(core.patch(&list, std::slice::from_ref(&changed), doc.engine_mut()));
     assert_ne!(

@@ -43,7 +43,7 @@ impl Build {
                     } => {
                         inst.kind = LINEAR;
                         inst.aux0 = [start[0], start[1], end[0], end[1]];
-                        gradient_tile(&mut inst, *repeat, tile);
+                        gradient_tile(&mut inst, *repeat, tile.as_deref());
                         (inst.stops, inst.flags) = self.stops(stops);
                     }
                     Paint::Radial {
@@ -55,7 +55,7 @@ impl Build {
                     } => {
                         inst.kind = RADIAL;
                         inst.aux0 = [center[0], center[1], radius[0], radius[1]];
-                        gradient_tile(&mut inst, *repeat, tile);
+                        gradient_tile(&mut inst, *repeat, tile.as_deref());
                         (inst.stops, inst.flags) = self.stops(stops);
                     }
                     Paint::Conic {
@@ -68,7 +68,7 @@ impl Build {
                     } => {
                         inst.kind = CONIC;
                         inst.aux0 = [center[0], center[1], *from, *aspect];
-                        gradient_tile(&mut inst, *repeat, tile);
+                        gradient_tile(&mut inst, *repeat, tile.as_deref());
                         (inst.stops, inst.flags) = self.stops(stops);
                     }
                 }

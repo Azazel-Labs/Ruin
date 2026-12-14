@@ -256,7 +256,7 @@ pub(crate) fn gradient(g: &Gradient, rect: Rect, current: Color, ctx: &LengthCtx
                 end: [cx + dx * half, cy + dy * half],
                 stops,
                 repeat,
-                tile,
+                tile: tile.map(Arc::new),
             }
         }
         GradientKind::Radial { circle, size, center } => {
@@ -295,7 +295,7 @@ pub(crate) fn gradient(g: &Gradient, rect: Rect, current: Color, ctx: &LengthCtx
                 radius: [len, radius[1].max(1e-3)],
                 stops,
                 repeat,
-                tile,
+                tile: tile.map(Arc::new),
             }
         }
         GradientKind::Conic { from, center } => Paint::Conic {
@@ -308,7 +308,7 @@ pub(crate) fn gradient(g: &Gradient, rect: Rect, current: Color, ctx: &LengthCtx
             // Its stops are percentages of a turn.
             stops: stops(g, 1.0, current, ctx),
             repeat,
-            tile,
+            tile: tile.map(Arc::new),
         },
     }
 }

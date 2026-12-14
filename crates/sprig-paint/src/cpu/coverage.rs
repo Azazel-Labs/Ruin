@@ -342,7 +342,7 @@ pub(crate) fn rounded_box_shadow(lower: [f32; 2], upper: [f32; 2], point: [f32; 
 pub(crate) fn paint_at(paint: &Paint, x: f32, y: f32, width: f32) -> [f32; 4] {
     let tile = match paint {
         Paint::Solid(_) => None,
-        Paint::Linear { tile, .. } | Paint::Radial { tile, .. } | Paint::Conic { tile, .. } => *tile,
+        Paint::Linear { tile, .. } | Paint::Radial { tile, .. } | Paint::Conic { tile, .. } => tile.as_deref().copied(),
     };
     let [x, y] = tile.map_or([x, y], |t| t.place([x, y]));
     paint_point(paint, x, y, width)

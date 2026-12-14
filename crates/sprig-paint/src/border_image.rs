@@ -330,21 +330,21 @@ impl Builder<'_> {
                     let factor = if n > 0.0 { (d[0] * d[0] + d[1] * d[1]) / n } else { 0.0 };
                     *start = point(*start);
                     *end = [start[0] + q[0] * factor, start[1] + q[1] * factor];
-                    *tile = Some(p.tile);
+                    *tile = Some(Arc::new(p.tile));
                 }
                 Paint::Radial {
                     center, radius, tile, ..
                 } => {
                     *center = point(*center);
                     *radius = [radius[0] * scale[0], radius[1] * scale[1]];
-                    *tile = Some(p.tile);
+                    *tile = Some(Arc::new(p.tile));
                 }
                 Paint::Conic {
                     center, aspect, tile, ..
                 } => {
                     *center = point(*center);
                     *aspect *= scale[0] / scale[1];
-                    *tile = Some(p.tile);
+                    *tile = Some(Arc::new(p.tile));
                 }
             }
             self.cmds.push(Cmd::Fill {

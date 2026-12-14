@@ -289,7 +289,7 @@ fn spaced_gradient_pixels_integrate_both_tile_edges() {
             start: [0.0; 2],
             end: [size, 0.0],
             repeat: false,
-            tile: Some(tile),
+            tile: Some(Arc::new(tile)),
             stops: vec![
                 Stop {
                     offset: 0.0,

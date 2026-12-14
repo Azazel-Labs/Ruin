@@ -216,14 +216,14 @@ pub enum Paint {
         /// The stops, from the first to the last, repeat along the gradient both ways.
         repeat: bool,
         /// The gradient is drawn in this tile, `start` and `end` placed in its first.
-        tile: Option<Tile>,
+        tile: Option<Arc<Tile>>,
     },
     Radial {
         center: [f32; 2],
         radius: [f32; 2],
         stops: Arc<[Stop]>,
         repeat: bool,
-        tile: Option<Tile>,
+        tile: Option<Arc<Tile>>,
     },
     /// Around `center` clockwise, from `from` radians (0 points up), its stops at fractions of a turn.
     Conic {
@@ -233,7 +233,7 @@ pub enum Paint {
         aspect: f32,
         stops: Arc<[Stop]>,
         repeat: bool,
-        tile: Option<Tile>,
+        tile: Option<Arc<Tile>>,
     },
 }
 
@@ -337,9 +337,9 @@ impl ClipOp {
     }
 }
 
-// Commands are pushed, moved and compared on every rebuild, so every byte is copied many times a frame. The
-// largest is a fill: a 32-byte shape, a 64-byte paint and its seam joins.
-const _: () = assert!(size_of::<Cmd>() <= 104);
+// Commands are pushed, moved and compared on every rebuild, so every byte is copied many times a frame: what's
+// big and rare (a seam underlay, a gradient's tile) is shared rather than stored in each.
+const _: () = assert!(size_of::<Cmd>() <= 96);
 
 /// One drawing command.
 #[derive(Clone, Debug, PartialEq)]
@@ -831,10 +831,12 @@ impl Cmd {
         let r = |r: Rect| Rect::new(r.x + by[0], r.y + by[1], r.w, r.h);
         let rr = |q: RRect| RRect::new(r(q.rect), q.radii);
         let p = |v: [f32; 2]| [v[0] + by[0], v[1] + by[1]];
-        let tile = |t: &Option<Tile>| {
-            t.map(|t| Tile {
-                origin: p(t.origin),
-                ..t
+        let tile = |t: &Option<Arc<Tile>>| {
+            t.as_deref().map(|t| {
+                Arc::new(Tile {
+                    origin: p(t.origin),
+                    ..*t
+                })
             })
         };
         let xf = |t: &vector::Transform| vector::concat(&[1.0, 0.0, 0.0, 1.0, by[0], by[1]], t);
@@ -911,11 +913,13 @@ impl Cmd {
                         end: p(*end),
                         stops: stops.clone(),
                         repeat: *repeat,
-                        tile: tile.map(|t| Tile {
-                            origin: p(t.origin),
-                            size: p(t.size),
-                            gap: p(t.gap),
-                            ..t
+                        tile: tile.as_deref().map(|t| {
+                            Arc::new(Tile {
+                                origin: p(t.origin),
+                                size: p(t.size),
+                                gap: p(t.gap),
+                                ..*t
+                            })
                         }),
                     },
                     Paint::Radial {
@@ -929,11 +933,13 @@ impl Cmd {
                         radius: p(*radius),
                         stops: stops.clone(),
                         repeat: *repeat,
-                        tile: tile.map(|t| Tile {
-                            origin: p(t.origin),
-                            size: p(t.size),
-                            gap: p(t.gap),
-                            ..t
+                        tile: tile.as_deref().map(|t| {
+                            Arc::new(Tile {
+                                origin: p(t.origin),
+                                size: p(t.size),
+                                gap: p(t.gap),
+                                ..*t
+                            })
                         }),
                     },
                     Paint::Conic {
@@ -949,11 +955,13 @@ impl Cmd {
                         aspect: *aspect,
                         stops: stops.clone(),
                         repeat: *repeat,
-                        tile: tile.map(|t| Tile {
-                            origin: p(t.origin),
-                            size: p(t.size),
-                            gap: p(t.gap),
-                            ..t
+                        tile: tile.as_deref().map(|t| {
+                            Arc::new(Tile {
+                                origin: p(t.origin),
+                                size: p(t.size),
+                                gap: p(t.gap),
+                                ..*t
+                            })
                         }),
                     },
                 },

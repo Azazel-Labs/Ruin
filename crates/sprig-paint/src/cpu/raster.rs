@@ -640,7 +640,9 @@ impl Raster {
         };
         // A gradient's tile, where it ends inside the shape: an edge of its own (paint.wgsl `tile_cut`).
         let tile = match paint {
-            Paint::Linear { tile, .. } | Paint::Radial { tile, .. } | Paint::Conic { tile, .. } => *tile,
+            Paint::Linear { tile, .. } | Paint::Radial { tile, .. } | Paint::Conic { tile, .. } => {
+                tile.as_deref().copied()
+            }
             Paint::Solid(_) => None,
         };
         let cut = tile.and_then(|t| t.cut(r)).map(|c| RRect::new(c, [0.0; 4]));
