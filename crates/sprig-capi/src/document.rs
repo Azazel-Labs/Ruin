@@ -105,6 +105,21 @@ impl SprigDocument {
         kind
     }
 
+    /// Makes this a new document for the page `doc` now holds, which replaced the one it held: a core draws it
+    /// from scratch once it's updated, and what was made for the old page (templates, classes) is gone.
+    pub(crate) fn new_page(&mut self) {
+        self.id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+        self.seq = 0;
+        self.damage = None;
+        self.templates.clear();
+        self.classes.clear();
+        self.item_out = Default::default();
+        #[cfg(feature = "inspector")]
+        {
+            self.inspector = None;
+        }
+    }
+
     /// The live node handle `h` stands for.
     pub(crate) fn node(&self, h: SprigNode) -> Result<NodeId, Fail> {
         NodeId::from_bits(h)

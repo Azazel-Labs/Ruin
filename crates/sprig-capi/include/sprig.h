@@ -3111,6 +3111,299 @@ SprigStatus sprig_document_scroll_offset(SprigDocument *doc, SprigNode node, flo
 // `doc` is null or a live document exclusively used during this call.
 SprigNode sprig_document_hit_test(SprigDocument *doc, float x, float y);
 
+// browser -------------------------------------------------------------------------------------------------------------
+//
+// The browser that isn't one: web pages, HTML and CSS written for browsers, shown with Sprig, fetched by the
+// host's own HTTP code.
+//
+// A browser asks for what it needs (a page, its style sheets, images and scripts) as requests, and the host
+// answers each whenever it has the bytes, from any thread. It shows a new page once the page and its style sheets
+// are in. Its page is a document of its own (`sprig_browser_document`), updated, drawn and given input as any
+// is. It runs no scripts: a page shows what its markup and style sheets say.
+//
+//     SprigBrowser *browser = sprig_browser_new();
+//     SprigDocument *page = sprig_browser_document(browser); // the same pointer whatever page is shown
+//     sprig_browser_navigate(browser, "https://example.org/", SPRIG_NUL);
+//     for (;;) {
+//         SprigRequest request;
+//         while (sprig_browser_next_request(browser, &request)) {
+//             my_http_get(request.url, request.id); // answers later with sprig_responder_respond
+//         }
+//         sprig_document_pointer_move(page, mouse_x, mouse_y); // input, as for any document
+//         SprigNavigation went;
+//         if (sprig_browser_poll(browser, &went) && went.kind == SPRIG_NAVIGATION_EXTERNAL) {
+//             my_open_url(went.url); // a mailto: link, say
+//         }
+//         sprig_document_update(page, width, height, scale);
+//         sprig_core_update(core, page);
+//     }
+
+// A browser: the pages it has shown and is loading, and its page's document. Make one with
+// `sprig_browser_new` and free it with `sprig_browser_free`.
+typedef struct SprigBrowser SprigBrowser;
+
+// What a request is for: `SPRIG_REQUEST_PAGE`, `SPRIG_REQUEST_STYLE_SHEET`, `SPRIG_REQUEST_IMAGE` or
+// `SPRIG_REQUEST_SCRIPT`.
+typedef uint32_t SprigRequestKind;
+
+// A page to show.
+#define SPRIG_REQUEST_PAGE 0u
+
+// A style sheet a page links to. The page is shown once all of its are answered.
+#define SPRIG_REQUEST_STYLE_SHEET 1u
+
+// An image a page or its style sheets name.
+#define SPRIG_REQUEST_IMAGE 2u
+
+// A script a page names. A browser with no scripting engine never asks for one.
+#define SPRIG_REQUEST_SCRIPT 3u
+
+// Something a browser needs: the bytes at `url`, an absolute address without a `#fragment`. Answer it by its
+// `id` (never 0).
+typedef struct SprigRequest {
+    uint64_t id;
+    SprigRequestKind kind;
+    SprigStr url;
+} SprigRequest;
+
+// What a navigation did: one of the `SPRIG_NAVIGATION_` values.
+typedef uint32_t SprigNavigationKind;
+
+// A page is shown, from `url`.
+#define SPRIG_NAVIGATION_LOADED 0u
+
+// A page was asked for, from `url`: it's shown once its answers are in.
+#define SPRIG_NAVIGATION_REQUESTED 1u
+
+// The page scrolled to the place `url` names (`#fragment`) on it.
+#define SPRIG_NAVIGATION_SCROLLED 2u
+
+// A link to something other than a page (`mailto:`, `tel:`, another app): the host's to open, or not.
+#define SPRIG_NAVIGATION_EXTERNAL 3u
+
+// The page at `url` couldn't be loaded, for the reason in `error`: the browser shows why, in its place.
+#define SPRIG_NAVIGATION_FAILED 4u
+
+// What a navigation did, and where to. `error` is empty unless it failed.
+typedef struct SprigNavigation {
+    SprigNavigationKind kind;
+    SprigStr url;
+    SprigStr error;
+} SprigNavigation;
+
+// Makes a browser showing an empty page (`about:blank`), whose requests the host answers. Returns null on a
+// failure.
+SprigBrowser *sprig_browser_new(void);
+
+// Frees a browser and its page's document. Null does nothing. Answers its responders give after are dropped.
+//
+// Safety:
+// `browser` is null or a browser from this library that isn't used again, and its document isn't either.
+void sprig_browser_free(SprigBrowser *browser);
+
+// The page the browser shows, as a document to update, draw and give input to as any document is: the same
+// pointer whatever page is shown, valid until the browser is freed. Don't free it, and don't use it during a
+// call on its browser. When the browser shows another page, the document is a new one from then on: its node
+// handles, templates and classes are gone, a core draws it from scratch, and it needs an update before a core
+// can draw it (poll the browser before updating its page each frame). Null on a failure.
+//
+// Safety:
+// `browser` is null or a live browser.
+SprigDocument *sprig_browser_document(SprigBrowser *browser);
+
+// Loads the page at `address` (resolved against the page's, so a relative one works as a link does), after the
+// page in the history. The browser asks for it, and shows it once it's in (`sprig_browser_poll` says when);
+// the page shown stays until then. Fails with `SPRIG_ERROR_IO` when the address can't be loaded at all (a
+// `data:` address that doesn't decode): an error page shows why.
+//
+// Safety:
+// `browser` is null or a live browser; `address` points to `len` readable bytes (to a NUL byte, for
+// `SPRIG_NUL`).
+SprigStatus sprig_browser_navigate(SprigBrowser *browser, const char *address, size_t len);
+
+// Shows `html` as the page at `address`, after the page in the history: markup the host has already, or made
+// itself. What it links to is asked for as a page's would be.
+//
+// Safety:
+// `browser` is null or a live browser; `address` and `html` point to as many readable bytes as their lengths say.
+SprigStatus sprig_browser_show_html(
+    SprigBrowser *browser,
+    const char *address,
+    size_t address_len,
+    const char *html,
+    size_t html_len);
+
+// Loads the page again. Fails as `sprig_browser_navigate` does.
+//
+// Safety:
+// `browser` is null or a live browser.
+SprigStatus sprig_browser_reload(SprigBrowser *browser);
+
+// Loads the page before this one in the history. Fails with
+// `SPRIG_ERROR_RANGE` when there's none, and as `sprig_browser_navigate` does.
+//
+// Safety:
+// `browser` is null or a live browser.
+SprigStatus sprig_browser_back(SprigBrowser *browser);
+
+// Loads the page after this one in the history. Fails with
+// `SPRIG_ERROR_RANGE` when there's none, and as `sprig_browser_navigate` does.
+//
+// Safety:
+// `browser` is null or a live browser.
+SprigStatus sprig_browser_forward(SprigBrowser *browser);
+
+// Whether there's a page before this one in the history.
+//
+// Safety:
+// `browser` is null or a live browser.
+bool sprig_browser_can_go_back(SprigBrowser *browser);
+
+// Whether there's a page after this one in the history.
+//
+// Safety:
+// `browser` is null or a live browser.
+bool sprig_browser_can_go_forward(SprigBrowser *browser);
+
+// Takes what came in since the last call and acts on it: the host's answers (showing a page whose answers are
+// all in), a link that was clicked, a `#fragment` to scroll to once the page is laid out. Call it each frame,
+// after giving the page its input and before updating it. Returns whether a navigation happened, and writes
+// what it did to `out` (unless null): one each call. Its strings are valid until the next call on the browser.
+//
+// Safety:
+// `browser` is null or a live browser; `out` is null or writable.
+bool sprig_browser_poll(SprigBrowser *browser, SprigNavigation *out);
+
+// The next thing the browser needs fetched: returns whether there is one, and writes it to `out` (unless null).
+// Its `url` is valid until the next call on the browser. Each request is handed out once.
+//
+// Safety:
+// `browser` is null or a live browser; `out` is null or writable.
+bool sprig_browser_next_request(SprigBrowser *browser, SprigRequest *out);
+
+// Whether the browser still wants an answer to request `id`: one for a page it has left isn't, and the host can
+// drop work on it.
+//
+// Safety:
+// `browser` is null or a live browser.
+bool sprig_browser_wants(SprigBrowser *browser, uint64_t id);
+
+// Answers request `id` with its bytes, now: `len` of them from `bytes` (copied), and `url`, where they came from
+// when a redirect moved the request (null or empty for the address asked for: a page's relative links resolve
+// against it). An answer the browser no longer wants is dropped.
+//
+// Safety:
+// `browser` is null or a live browser; `bytes` points to `len` readable bytes (or is null, with `len` 0); `url`
+// to `url_len` (to a NUL byte, for `SPRIG_NUL`).
+SprigStatus sprig_browser_respond(
+    SprigBrowser *browser,
+    uint64_t id,
+    const uint8_t *bytes,
+    size_t len,
+    const char *url,
+    size_t url_len);
+
+// Answers request `id` with why there are no bytes for it (not found, no network): the browser shows an error
+// page in place of a page, and goes on without a style sheet, image or script, listing it in its diagnostics.
+//
+// Safety:
+// `browser` is null or a live browser; `reason` points to `len` readable bytes (to a NUL byte, for `SPRIG_NUL`).
+SprigStatus sprig_browser_fail(SprigBrowser *browser, uint64_t id, const char *reason, size_t len);
+
+// Answers a browser's requests from any thread, and from several at once: a network callback, a worker. The
+// browser takes the answers at its next `sprig_browser_poll`. Make one with `sprig_browser_responder`, and
+// free it with `sprig_responder_free`; it may outlive its browser, whose answers are then dropped.
+typedef struct SprigResponder SprigResponder;
+
+// A responder for the browser's requests. Returns null on a failure.
+//
+// Safety:
+// `browser` is null or a live browser.
+SprigResponder *sprig_browser_responder(SprigBrowser *browser);
+
+// `sprig_browser_respond` from any thread: the browser takes the answer at its next poll.
+//
+// Safety:
+// `r` is null or a live responder; `bytes` points to `len` readable bytes (or is null, with `len` 0); `url` to
+// `url_len` (to a NUL byte, for `SPRIG_NUL`).
+SprigStatus sprig_responder_respond(
+    const SprigResponder *r,
+    uint64_t id,
+    const uint8_t *bytes,
+    size_t len,
+    const char *url,
+    size_t url_len);
+
+// `sprig_browser_fail` from any thread: the browser takes the answer at its next poll.
+//
+// Safety:
+// `r` is null or a live responder; `reason` points to `len` readable bytes (to a NUL byte, for `SPRIG_NUL`).
+SprigStatus sprig_responder_fail(const SprigResponder *r, uint64_t id, const char *reason, size_t len);
+
+// Frees a responder. Null does nothing.
+//
+// Safety:
+// `r` is null or a responder from this library that no thread uses again.
+void sprig_responder_free(SprigResponder *r);
+
+// The page's address. Valid until the next call on the browser.
+//
+// Safety:
+// `browser` is null or a live browser.
+SprigStr sprig_browser_url(SprigBrowser *browser);
+
+// The page's `<title>`, its whitespace collapsed: empty when it has none. Valid until the next call on the
+// browser.
+//
+// Safety:
+// `browser` is null or a live browser.
+SprigStr sprig_browser_title(SprigBrowser *browser);
+
+// Whether a page is on its way: asked for, or in with its style sheets still to come. The page shown stays
+// until it's in.
+//
+// Safety:
+// `browser` is null or a live browser.
+bool sprig_browser_is_loading(SprigBrowser *browser);
+
+// The address of the page on its way: empty when none is. Valid until the next call on the browser.
+//
+// Safety:
+// `browser` is null or a live browser.
+SprigStr sprig_browser_loading_url(SprigBrowser *browser);
+
+// How many of the page's scripts weren't run.
+//
+// Safety:
+// `browser` is null or a live browser.
+size_t sprig_browser_scripts_skipped(SprigBrowser *browser);
+
+// Everything about the page Sprig didn't show as a browser would, or couldn't load, as text with source lines:
+// its markup's and style sheets' diagnostics, missing images and style sheets, scripts that weren't run. Empty
+// when there's nothing. For the developer: the page's reader isn't shown any of it. Valid until the next call on
+// the browser.
+//
+// Safety:
+// `browser` is null or a live browser.
+SprigStr sprig_browser_diagnostics(SprigBrowser *browser);
+
+// Adds a font face for `font-family: <family>` to the page and every page after it, as
+// `sprig_document_add_font` does for one document (whose fonts are that
+// page's alone). The host's other settings of the page (media input and resolution, preferences, effects, the
+// job pool, system fonts) carry on to the next page by themselves.
+//
+// Safety:
+// `browser` is null or a live browser; `family` points to `family_len` readable bytes; `data` to `data_len`.
+SprigStatus sprig_browser_add_font(
+    SprigBrowser *browser,
+    const char *family,
+    size_t family_len,
+    const uint8_t *data,
+    size_t data_len,
+    uint16_t weight,
+    uint16_t max_weight,
+    bool italic);
+
 // model ---------------------------------------------------------------------------------------------------------------
 //
 // Reactive markup values and translations. A model belongs to one document and the thread that creates it.

@@ -523,3 +523,36 @@ fn scripts_wait_their_turn() {
         .collect();
     assert_eq!(ran, ["first()", "second()"]);
 }
+
+/// What the host set on a page, and the fonts it gave the browser, carry on to the pages after it.
+#[test]
+fn a_new_page_keeps_the_hosts_settings() {
+    let site = Site::with(&[("https://a.test/", "<p>One"), ("https://a.test/two", "<p>Two")]);
+    let mut b = site.browser();
+    assert_eq!(b.pages_shown(), 1);
+    b.navigate("https://a.test/").unwrap();
+    let input = sprig_document::MediaInput {
+        pointer: sprig_document::PointerAccuracy::Fine,
+        hover: true,
+        any_coarse: false,
+        any_fine: true,
+        any_hover: true,
+    };
+    b.document_mut().set_media_input(input);
+    let font = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../sprig-text/fonts/InterVariable.ttf"
+    ))
+    .unwrap();
+    let info = FaceInfo {
+        weight: 100,
+        italic: false,
+        variable_weight: Some((100, 900)),
+    };
+    assert!(!b.add_font("Mine", b"not a font".to_vec(), info));
+    assert!(b.add_font("Mine", font, info));
+    b.navigate("two").unwrap();
+    assert_eq!(b.pages_shown(), 3);
+    assert_eq!(b.document().media_input(), input);
+    assert_eq!(b.fonts.len(), 1);
+}

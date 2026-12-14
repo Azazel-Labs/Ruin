@@ -546,6 +546,12 @@ while let Some(request) = browser.next_request() {
 // Each frame, poll() takes the answers that came in and shows what they make.
 ```
 
+From C, C++ or an engine's plugin it works the same way: `sprig_browser_new`, `sprig_browser_next_request`, then
+`sprig_browser_respond` (or `sprig_responder_respond` from any thread), and `sprig_browser_poll` each frame.
+`sprig_browser_document` is the page, a `SprigDocument` that updates and draws as any does and keeps its pointer
+whichever page is shown. Fonts given with `sprig_browser_add_font` (`Browser::add_font`) are every page's, and the
+host's media and job settings carry from page to page.
+
 The page is a `Document` of its own, so its style sheets can't restyle the host's UI. Draw it in a `canvas` of
 the host's page (`browser::BROWSER`) with `Renderer::render_with`. Tables, frames and video get stand-ins of
 about the right size until Sprig lays them out or plays them.

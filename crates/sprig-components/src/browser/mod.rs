@@ -66,7 +66,7 @@
 
 use std::collections::VecDeque;
 
-use sprig_document::{Diagnostic, Document, EventCursor, EventKind, NodeId};
+use sprig_document::{Diagnostic, Document, EventCursor, EventKind, FaceInfo, NodeId};
 
 use crate::{Component, NONE};
 
@@ -136,6 +136,10 @@ pub struct Browser {
     loader: load::Loader,
     /// What loads did that no call returned: a page the host's answer finished loading.
     outcomes: VecDeque<Navigation>,
+    /// The fonts the host added, for every page.
+    fonts: Vec<(String, Vec<u8>, FaceInfo)>,
+    /// How many pages have been shown.
+    shown: u64,
 }
 
 impl Browser {
@@ -176,6 +180,8 @@ impl Browser {
             fragment: None,
             loader,
             outcomes: VecDeque::new(),
+            fonts: Vec::new(),
+            shown: 0,
         };
         browser.show_markup(BLANK.into(), "");
         browser.outcomes.clear();
@@ -195,6 +201,24 @@ impl Browser {
     /// The page shown, to update, draw and give input to as any page is.
     pub fn document_mut(&mut self) -> &mut Document {
         &mut self.doc
+    }
+
+    /// Adds a font face for `font-family: <family>` to this page and every page after it; whether it's a font.
+    /// (A font added to [`Browser::document_mut`] is that page's alone.) The host's other settings of the page
+    /// carry on to the next by themselves: its job pool, registered effects, media preferences, input and resolution, and whether
+    /// installed fonts are used.
+    pub fn add_font(&mut self, family: &str, data: Vec<u8>, info: FaceInfo) -> bool {
+        let read = self.doc.add_font(family, data.clone(), info);
+        if read {
+            self.fonts.push((family.into(), data, info));
+        }
+        read
+    }
+
+    /// How many pages the browser has shown, counting the empty one it starts with: a host that keeps things
+    /// about the page (node handles, its renderer's state) knows from a change that the page isn't the same.
+    pub fn pages_shown(&self) -> u64 {
+        self.shown
     }
 
     /// The page's address.

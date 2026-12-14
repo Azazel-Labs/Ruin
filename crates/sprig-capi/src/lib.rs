@@ -87,6 +87,8 @@ pub mod immediate_collections;
 
 pub mod markup;
 
+pub mod browser;
+
 pub mod model;
 
 pub mod translation;

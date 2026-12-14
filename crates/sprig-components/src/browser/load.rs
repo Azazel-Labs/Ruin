@@ -287,6 +287,20 @@ impl Browser {
     }
 
     /// Shows the page on its way once it and its style sheets are in, and asks for its images and scripts.
+    /// Gives the page `doc` what the host set on the page shown, and its fonts.
+    fn carry_settings(&mut self, doc: &mut Document) {
+        let old = &mut self.doc;
+        doc.set_jobs(old.jobs().clone());
+        doc.set_effects(old.effects().clone());
+        doc.set_media_preferences(old.media_preferences());
+        doc.set_media_input(old.media_input());
+        doc.set_media_resolution(old.media_resolution());
+        doc.set_system_fonts(old.engine_mut().system_fonts());
+        for (family, data, info) in &self.fonts {
+            doc.add_font(family, data.clone(), *info);
+        }
+    }
+
     fn show_if_ready(&mut self) {
         let ready = self
             .loader
@@ -309,7 +323,9 @@ impl Browser {
             engine.unload(&mut self.doc);
         }
         self.loader.forget_shown();
+        self.carry_settings(&mut doc);
         self.doc = doc;
+        self.shown += 1;
         self.base = page.base;
         self.url = page.url;
         self.problems.clear();
