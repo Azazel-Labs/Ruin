@@ -10,8 +10,10 @@ keywords = ["ui", "gui", "components", "widgets", "gamedev"]
 categories = ["gui", "game-development"]
 
 [features]
+# Experimental: the `browser` module, which shows web pages written for browsers. Its API may change in any release.
+browser = []
 # The browser's `Web` fetcher, which reads `http:` and `https:` pages with ureq.
-web = ["dep:ureq"]
+web = ["browser", "dep:ureq"]
 
 [dependencies]
 sprig-document.workspace = true

@@ -12,6 +12,9 @@
 //! - every `#[unsafe(no_mangle)] pub extern "C" fn` as a prototype;
 //! - the `///` docs of each, as comments, with rustdoc's links turned into plain code spans.
 //!
+//! A module declared under `#[cfg(feature = "name")]` is declared only when `SPRIG_FEATURE_NAME` is defined, as
+//! its functions are only in a library built with that feature.
+//!
 //! Anything else (private items, impls, statics, other assertions) is Rust's alone. A type it doesn't know how to
 //! write in C is an error, not a guess.
 
@@ -89,11 +92,44 @@ pub fn header(src: &Path) -> Result<String, String> {
         {
             let name = m.ident.to_string();
             let file = parse(&src.join(format!("{name}.rs")))?;
+            let feature = feature(&m.attrs)?;
             h.section(&name, &docs(&file.attrs));
+            if let Some(f) = &feature {
+                let _ = writeln!(h.out, "\n#ifdef SPRIG_FEATURE_{}", f.to_uppercase().replace('-', "_"));
+            }
             h.items(&name, &file.items)?;
+            if let Some(f) = &feature {
+                let _ = writeln!(
+                    h.out,
+                    "\n#endif // SPRIG_FEATURE_{}",
+                    f.to_uppercase().replace('-', "_")
+                );
+            }
         }
     }
     Ok(h.finish())
+}
+
+/// The feature a module is declared under (`#[cfg(feature = "name")]`), if any; any other `cfg` is an error.
+fn feature(attrs: &[Attribute]) -> Result<Option<String>, String> {
+    let mut found = None;
+    for a in attrs.iter().filter(|a| a.path().is_ident("cfg")) {
+        let Meta::List(list) = &a.meta else {
+            return Err("a cfg without a condition".into());
+        };
+        let cond: syn::MetaNameValue = syn::parse2(list.tokens.clone())
+            .map_err(|_| format!("only cfg(feature = \"name\") is written in C, not cfg({})", list.tokens))?;
+        match (&cond.value, cond.path.is_ident("feature")) {
+            (Expr::Lit(ExprLit { lit: Lit::Str(s), .. }), true) if found.is_none() => found = Some(s.value()),
+            _ => {
+                return Err(format!(
+                    "only one cfg(feature = \"name\") is written in C, not cfg({})",
+                    list.tokens
+                ));
+            }
+        }
+    }
+    Ok(found)
 }
 
 fn parse(path: &Path) -> Result<syn::File, String> {

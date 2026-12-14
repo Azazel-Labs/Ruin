@@ -1,5 +1,7 @@
 //! The browser that isn't one: a [`Browser`] shows web pages, HTML and CSS written for browsers, with Sprig.
 //!
+//! **Experimental**, behind the `browser` feature: what it shows and its API may change in any release.
+//!
 //! It shows a page and the style sheets and images it links to, laid out and drawn as Sprig draws any page, and
 //! follows the links that are clicked, with a history to go back and forward through. What Sprig can't show, it
 //! leaves out and goes on: an element it doesn't know is a run of text, a property it doesn't support is

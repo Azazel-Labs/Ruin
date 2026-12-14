@@ -107,6 +107,7 @@ impl SprigDocument {
 
     /// Makes this a new document for the page `doc` now holds, which replaced the one it held: a core draws it
     /// from scratch once it's updated, and what was made for the old page (templates, classes) is gone.
+    #[cfg(feature = "browser")]
     pub(crate) fn new_page(&mut self) {
         self.id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
         self.seq = 0;

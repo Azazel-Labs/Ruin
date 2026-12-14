@@ -37,7 +37,7 @@ spec     prints the supported HTML and CSS subset as JSON
 --system-fonts  find font families among the fonts installed here, as a browser does, and draw characters
          the chosen font lacks from the platform's fallback fonts; without it every machine draws the
          page the same way, with the built-in Inter
---browser  read a page written for browsers, or an http(s) address, as sprig_components::browser::Browser does:
+--browser  (experimental) read a page written for browsers, or an http(s) address, as sprig_components::browser::Browser does:
          with what it links to, its scripts not run, and the page scrolling in the viewport
 --on-screen-keyboard  type into text fields on Sprig's own on-screen keyboard, opened by Enter or a click
          on a field, instead of this machine's keyboard

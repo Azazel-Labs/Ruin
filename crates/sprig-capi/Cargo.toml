@@ -15,6 +15,9 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 default = []
 # Development-only overlay and Ctrl+Shift+W routing; omit from shipping builds.
 inspector = ["sprig-ui/reflector"]
+# Experimental: the browser (sprig_browser_*), which shows web pages written for browsers. Its functions may change
+# in any release; sprig.h declares them when SPRIG_FEATURE_BROWSER is defined.
+browser = ["sprig-ui/browser"]
 
 [dependencies]
 # Threads on, as a Rust user of Sprig gets them: big batches of work split across rayon's pool.

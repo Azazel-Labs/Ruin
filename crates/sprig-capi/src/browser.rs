@@ -1,6 +1,9 @@
 //! The browser that isn't one: web pages, HTML and CSS written for browsers, shown with Sprig, fetched by the
 //! host's own HTTP code.
 //!
+//! Experimental: only in a library built with the `browser` feature, and declared when `SPRIG_FEATURE_BROWSER` is
+//! defined before this header is included. Its functions may change in any release.
+//!
 //! A browser asks for what it needs (a page, its style sheets, images and scripts) as requests, and the host
 //! answers each whenever it has the bytes, from any thread. It shows a new page once the page and its style sheets
 //! are in. Its page is a document of its own ([`sprig_browser_document`]), updated, drawn and given input as any

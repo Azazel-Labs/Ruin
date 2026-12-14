@@ -1,5 +1,6 @@
 //! The browser through C: requests the host answers, from its own thread too, and a page document that stays
 //! the same pointer while the pages it shows change.
+#![cfg(feature = "browser")]
 #![allow(unsafe_code)]
 
 use sprig_capi::{browser::*, document::*, ffi::*, render::*};

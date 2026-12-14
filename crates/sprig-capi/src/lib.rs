@@ -87,6 +87,7 @@ pub mod immediate_collections;
 
 pub mod markup;
 
+#[cfg(feature = "browser")]
 pub mod browser;
 
 pub mod model;

@@ -47,8 +47,8 @@ sprig view   im.rs | widgets.rs | both.rs | editor.rs | gallery.rs     the sampl
                                                                        app runs them (--fps: rate in the title,
                                                                        --no-vsync: uncapped)
 sprig check  page.html [--json]                                        report every problem; exit 1 on errors
-                                                                       (--browser on render, check and dump: read a page
-                                                                       written for browsers, as the Browser component does)
+                                                                       (--browser on render, check and dump, experimental: read a
+                                                                       page written for browsers, as the Browser component does)
 sprig dump   page.html [--json]                                        the laid-out boxes and text
 sprig playground [--port N] [--no-open]                                edit a page in a browser and see it drawn as you type
                                                                        (--export DIR: as a static site, drawn in the browser)
@@ -512,7 +512,11 @@ doc.transition_events(); // TransitionEvent { node, pseudo, property, kind: Run 
 Transition notifications include delays, cancellation and interrupted reversals, and also appear in the
 optional inspector history. Rust and C readers share the same state; see [contracts and differences](docs/transition-events.md).
 
-### Showing web pages
+### Showing web pages (experimental)
+
+**Experimental:** the browser is behind the `browser` feature (`web` turns it on too), and what it shows and its
+API may change in any release; from C, build sprig-capi with `--features browser` and define
+`SPRIG_FEATURE_BROWSER` before including sprig.h.
 
 `sprig::components::browser::Browser` shows pages written for browsers: it reads a page and the style sheets and
 images it links to through a `Fetch` the host gives it (`Files` reads this machine's files; `Web`, with feature
