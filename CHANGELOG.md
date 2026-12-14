@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.103.0 — Logical properties
+
+- The logical box properties: `margin-block`/`-inline`, `padding-block`/`-inline`, `inset-block`/`-inline` and their
+  `-start`/`-end` sides, `border-block`/`-inline` with their sides and `-width`/`-style`/`-color`, the four
+  `border-*-*-radius` corners, and `inline-size`, `block-size` with their `min-`/`max-` forms. Block sides are top and
+  bottom; inline sides are left and right, swapped by `direction: rtl`, which applies before them. Changing a box's
+  direction moves them like a fresh frame. Writing modes other than horizontal aren't laid out (design.md's Status).
+- The default style sheet indents lists with `padding-inline-start` and `dd` with `margin-inline-start`, as browsers
+  do, so right-to-left lists indent on the right with no extra rule.
+- `examples/directions.html`: a messages app that turns into Arabic, right to left, from one checkbox and one style
+  sheet. The README shows it.
+
 ## 0.102.1 — `order`, and a live dashboard clip
 
 - Flex and grid items take `order`: lower first, equals in document order, for flex lines (`row-reverse` too) and
