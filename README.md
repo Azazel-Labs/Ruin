@@ -47,7 +47,7 @@ would, gliding the pointer, clicking, dragging and typing, and writes what Sprig
 <tr><td colspan="2"><img src="docs/readme/effects.webp" width="100%" alt="Cards ringed by animated lightning in blue, amber, green and violet, and cards circled by orbiting comets; the pointer hovers a card and its lightning eases in"><br>
 <b>Effects written in Rust</b>, registered by name and set from CSS: <code>effect: lightning</code>, with custom properties for color, count and reach that transitions ease (<a href="examples/effects.html"><code>effects.html</code></a>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/dock.webp" width="100%" alt="The game editor's panels rearranged by dragging their tabs: Stats dropped on the inspector's bottom edge goes under it, the inspector dropped under the hierarchy, the log dropped on the viewport's tabs joins them and is dragged in front, a splitter is dragged wider, and View, Reset layout puts everything back; a hint shows where each tab will land"><br>
-<b>Docking</b>: drag a tab to a panel's edge to split it, or between its tabs to stack it there; the layout is a value the app keeps and saves as a line of text (<code>sprig view editor.rs</code>).</td></tr>
+<b>Docking</b>: drag a tab to a panel's edge to split it, between its tabs to stack it there, or into its own panel to float it in a window you move and size; the layout is a value the app keeps and saves as a line of text (<code>sprig view editor.rs</code>).</td></tr>
 <tr><td width="50%"><img src="docs/readme/editor.webp" width="100%" alt="A dark game editor with a hierarchy, viewport, inspector and console; entities are picked in the hierarchy, a visibility toggle flips, a shadows dropdown opens and Hard is chosen, the File menu opens"><br>
 <b>A game editor</b> in immediate mode: tree, inspector, dropdowns, menus (<code>sprig view editor.rs</code>).</td>
 <td width="50%"><img src="docs/readme/gallery.webp" width="100%" alt="A gallery of every control: a button counts clicks, a checkbox, toggle and radio buttons flip, a slider is dragged, tabs switch, a name is typed, a tree folds"><br>
@@ -646,7 +646,7 @@ axes; drag to scrub, click to type), [numeric spin boxes](docs/spin.md) (`spin`,
 and C's `sprig_ui_spin`), toggles, searchable pickers (`combo`, `combo_enum`), a menu bar with menus,
 submenus and check items, context menus, tabs, splitters (`split_h`, `split_v` with `pane`), docking (`dock`:
 panels in stacks of tabs, a tab dragged onto another stack's middle to join it, an edge to split it, or between
-tabs to go there; the layout a `DockLayout` the app keeps and saves as a line of text, and C's `sprig_ui_dock` keeps that line in a `SprigString`), panels, a toolbar with icon buttons, a status bar, tooltips, tree views that follow the arrow keys, logs that build only the lines in view,
+tabs to go there, or let go over its own panel to float it in a window moved by its bar and sized by its corner; the layout a `DockLayout` the app keeps and saves as a line of text, and C's `sprig_ui_dock` keeps that line in a `SprigString`), panels, a toolbar with icon buttons, a status bar, tooltips, tree views that follow the arrow keys, logs that build only the lines in view,
 property grids (`props`, `prop`, `prop_group`, and `inspect` for any value that implements `Inspect`), color pickers
 (`color`, `color3`: a square of saturation and value, hue and opacity strips, the channels and the hex code), list
 boxes with one or many chosen (`list_box`, `list_box_multi`), and tables whose headings sort and size their columns

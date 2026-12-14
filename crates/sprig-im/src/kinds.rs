@@ -75,6 +75,9 @@ kinds! {
     DockBody => c::DOCK_BODY, "dock body";
     DockHint => c::DOCK_HINT, "dock hint";
     DockGhost => c::DOCK_GHOST, "dock ghost";
+    DockFloat => c::DOCK_FLOAT, "dock float";
+    DockFloatBar => c::DOCK_FLOAT_BAR, "dock float bar";
+    DockGrip => c::DOCK_GRIP, "dock grip";
     App => c::APP, "app";
     Props => c::PROPS, "property grid";
     Prop => c::PROP, "property";

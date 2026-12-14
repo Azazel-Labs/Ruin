@@ -1,7 +1,11 @@
 //! Docked panels: [`Ui::dock`] draws a [`DockLayout`] and changes it as the user drags tabs and splitters.
 
+use std::fmt::Write;
+
 use sprig_components::DRAG_THRESHOLD;
-use sprig_components::dock::{Dock, DockLayout, StackAt, drop_target, show_drop, show_ghost};
+use sprig_components::dock::{
+    Dock, DockDrop, DockLayout, FLOAT_MIN, Floating, StackAt, drop_target, float_at, show_drop, show_ghost,
+};
 
 use crate::{Kind, Response, Ui, hash_str, mix, shown_part};
 
@@ -26,12 +30,13 @@ struct Walk<'f, 'd> {
 }
 
 impl<'d> Ui<'d> {
-    /// Panels docked as `layout` says, filling the room it's given: stacks of tabs in splits. `build` builds the
-    /// shown panel of each stack, given its name (a label: `"Scene##2"` shows "Scene"). A tab's click shows its
-    /// panel; dragged onto another stack, it joins it as a tab (let go over its middle or tabs) or splits it
-    /// (over an edge), with a hint of where while it's dragged; dragging a splitter shares the room out. The
-    /// changes are made to `layout`, which the app keeps (and saves, as [`DockLayout`]'s text): the response is
-    /// `changed` when it changed.
+    /// Panels docked as `layout` says, filling the room it's given: stacks of tabs in splits, and floating
+    /// windows over them. `build` builds the shown panel of each stack, given its name (a label: `"Scene##2"`
+    /// shows "Scene"). A tab's click shows its panel; dragged onto another stack, it joins it as a tab (let go
+    /// over its middle or tabs) or splits it (over an edge), with a hint of where while it's dragged; let go over
+    /// its own panel's middle, or off the dock, it floats in a window of its own, moved by the bar on its top and
+    /// sized by its corner. Dragging a splitter shares the room out. The changes are made to `layout`, which the
+    /// app keeps (and saves, as [`DockLayout`]'s text): the response is `changed` when it changed.
     ///
     /// ```ignore
     /// ui.dock("editor", &mut app.layout, |ui, panel| match panel {
@@ -51,23 +56,34 @@ impl<'d> Ui<'d> {
             changed: false,
             build: &mut build,
         };
+        let dock = self.slot(s).node;
+        let area = self.doc.element_rect(dock).map(|r| (r.w, r.h));
         let ghost = self.inside(s, |ui| {
             ui.dock_part(layout.root_mut(), &mut walk);
+            let mut raise = None;
+            for (i, f) in layout.floating_mut().iter_mut().enumerate() {
+                if ui.dock_float(f, area, &mut walk) {
+                    raise = Some(i);
+                }
+            }
+            if let Some(i) = raise {
+                walk.changed |= layout.raise(i);
+            }
             let g = ui.widget(Kind::DockGhost, None);
             if let Some(d) = walk.drag {
                 ui.set_label(g, shown_part(layout.panel(d.panel).unwrap_or_default()));
             }
             ui.slot(g).node
         });
-        let dock = self.slot(s).node;
         let drag = walk.drag;
         let mut changed = walk.changed;
 
         // The ghost follows the pointer; where the tab would go is hinted on the stack under it, and it's docked
         // there when let go.
-        show_ghost(self.doc, dock, ghost, drag.filter(|d| !d.dropped).map(|d| d.at));
         let stacks = &self.cx.dock_stacks[start..];
-        let target = drag.and_then(|d| drop_target(self.doc, stacks, d.panel, d.at));
+        let target = drag.and_then(|d| drop_target(self.doc, dock, stacks, d.panel, d.at));
+        let floats = matches!(target, Some(DockDrop::Float { .. }));
+        show_ghost(self.doc, dock, ghost, drag.filter(|d| !d.dropped).map(|d| d.at), floats);
         show_drop(self.doc, stacks, target.filter(|_| drag.is_some_and(|d| !d.dropped)));
         if let (Some(d), Some(target)) = (drag, target)
             && d.dropped
@@ -130,6 +146,67 @@ impl<'d> Ui<'d> {
                 walk.count += panels.len();
             }
         }
+    }
+
+    /// A floating window, `f`, in a dock `area` wide and high: its bar moves it and its corner sizes it. True
+    /// when its bar was let go, to put it on top.
+    fn dock_float(&mut self, f: &mut Floating, area: Option<(f32, f32)>, walk: &mut Walk<'_, 'd>) -> bool {
+        let w = self.widget(Kind::DockFloat, None);
+        let node = self.slot(w).node;
+        let before = (f.x, f.y, f.w, f.h);
+        let released = self.inside(w, |ui| {
+            let bar = ui.widget(Kind::DockFloatBar, None);
+            let slot = ui.slot(bar);
+            let (bar_node, held, input) = (slot.node, slot.held, slot.input);
+            let st = ui.stored(bar);
+            if let Some(at) = input.press {
+                st.grab = Some((at, (f.x, f.y)));
+            }
+            if let (Some((from, pos)), Some(at)) = (st.grab, input.drag) {
+                let (x, y) = (pos.0 + at.0 - from.0, pos.1 + at.1 - from.1);
+                (f.x, f.y) = area.map_or((x, y), |(aw, ah)| float_at(aw, ah, x, y, f.w));
+            }
+            if input.released {
+                st.grab = None;
+            }
+            ui.doc.set_class(bar_node, "held", held);
+            ui.dock_part(&mut f.dock, walk);
+            let grip = ui.widget(Kind::DockGrip, None);
+            let input = ui.slot(grip).input;
+            let st = ui.stored(grip);
+            if let Some(at) = input.press {
+                st.grab = Some((at, (f.w, f.h)));
+            }
+            if let (Some((from, size)), Some(at)) = (st.grab, input.drag) {
+                let (most_w, most_h) = area.unwrap_or((f32::INFINITY, f32::INFINITY));
+                f.w = (size.0 + at.0 - from.0)
+                    .round()
+                    .clamp(FLOAT_MIN.0, most_w.max(FLOAT_MIN.0));
+                f.h = (size.1 + at.1 - from.1)
+                    .round()
+                    .clamp(FLOAT_MIN.1, most_h.max(FLOAT_MIN.1));
+            }
+            if input.released {
+                st.grab = None;
+            }
+            input.released
+        });
+        walk.changed |= before != (f.x, f.y, f.w, f.h);
+        let rect = [f.x, f.y, f.w, f.h];
+        let st = self.stored(w);
+        if st.rect != rect {
+            st.rect = rect;
+            let mut buf = std::mem::take(&mut self.cx.scratch);
+            buf.clear();
+            _ = write!(
+                buf,
+                "left: {}px; top: {}px; width: {}px; height: {}px",
+                f.x, f.y, f.w, f.h
+            );
+            self.doc.set_attr(node, "style", Some(&buf));
+            self.cx.scratch = buf;
+        }
+        released
     }
 
     /// A dock's tab, panel number `n`: true when it's clicked. A press on it that moves past

@@ -82,6 +82,16 @@ impl Docked {
         self.doc.tree().node(tabs).parent().unwrap()
     }
 
+    /// Presses `from`, drags to `to` and lets go there, running the UI at each step.
+    fn press_drag(&mut self, from: (f32, f32), to: (f32, f32)) {
+        down(&mut self.doc, from, Button::Primary);
+        self.run();
+        self.hover(to);
+        self.run();
+        up(&mut self.doc, to, Button::Primary);
+        self.run();
+    }
+
     fn hover(&mut self, (x, y): (f32, f32)) {
         self.doc.input(User::FIRST, Input::PointerMove(Pointer::mouse(x, y)));
     }
@@ -185,9 +195,70 @@ fn tabs_dragged_between_stacks_dock_where_they_are_let_go() {
 #[test]
 fn a_tab_let_go_where_it_was_changes_nothing() {
     let mut d = docked(START);
-    let to = inside(&d.doc, d.stack_of("A"), 0.5, 0.6);
-    d.drag("A", to);
+    let tab = d.tab("A");
+    let to = inside(&d.doc, tab, 0.3, 0.5);
+    d.drag("A", (to.0 - 4.0, to.1));
     assert_eq!(d.layout.peek().to_string(), START);
+    d.same_as_fresh();
+}
+
+#[test]
+fn a_tab_let_go_over_its_own_panel_floats_and_docks_back() {
+    let mut d = docked(START);
+    let counts = d.ui.counts();
+    let (stack, a) = (d.stack_of("A"), d.body("A"));
+    let to = inside(&d.doc, stack, 0.5, 0.6);
+    d.drag("A", to);
+    let f = d.layout.peek().floating()[0].clone();
+    assert_eq!(d.layout.peek().to_string().split(';').next(), Some("h0.5([B],[C])"));
+    let float = d.all("sp-dock-float")[0];
+    let (dock, r) = (d.doc.drawn_rect(d.dock).unwrap(), d.doc.drawn_rect(float).unwrap());
+    assert_eq!((r.x, r.y, r.w, r.h), (dock.x + f.x, dock.y + f.y, f.w, f.h));
+    assert_eq!(d.body("A"), a, "the panel keeps its content");
+    assert_eq!(d.built.get(), 3);
+    d.same_as_fresh();
+
+    // Its bar moves it, and its corner sizes it, without building anything again.
+    let bar = d.all("sp-dock-float-bar")[0];
+    let from = center(&d.doc, bar);
+    d.press_drag(from, (from.0 - 30.0, from.1 - 20.0));
+    let grip = d.all("sp-dock-grip")[0];
+    let from = center(&d.doc, grip);
+    d.press_drag(from, (from.0 - 50.0, from.1 - 40.0));
+    let moved = d.layout.peek().floating()[0].clone();
+    assert_eq!(
+        (moved.x, moved.y, moved.w, moved.h),
+        (f.x - 30.0, f.y - 20.0, f.w - 50.0, f.h - 40.0)
+    );
+    assert_eq!(d.all("sp-dock-float")[0], float);
+    let r = d.doc.drawn_rect(float).unwrap();
+    assert_eq!(
+        (r.x, r.y, r.w, r.h),
+        (dock.x + moved.x, dock.y + moved.y, moved.w, moved.h)
+    );
+    d.same_as_fresh();
+
+    // Docked back onto C's tabs, and the window goes.
+    let c = d.doc.drawn_rect(d.tab("C")).unwrap();
+    d.drag("A", (c.x + c.w + 20.0, c.y + c.h / 2.0));
+    assert_eq!(d.layout.peek().to_string(), "h0.5([B],[C|*A])");
+    assert!(d.all("sp-dock-float").is_empty());
+    assert_eq!((d.body("A"), d.built.get()), (a, 3));
+    d.same_as_fresh();
+    assert_eq!(d.ui.counts(), counts, "nothing left behind");
+}
+
+#[test]
+fn floating_windows_come_to_the_top_when_their_bar_is_let_go() {
+    let mut d = docked("[A];f10,10,200,150[B];f60,40,200,150[C]");
+    let bars = d.all("sp-dock-float-bar");
+    assert_eq!(bars.len(), 2);
+    // B's bar, where C doesn't cover it.
+    let r = d.doc.drawn_rect(bars[0]).unwrap();
+    let at = (r.x + 20.0, r.y + r.h / 2.0);
+    d.press_drag(at, at);
+    assert_eq!(d.layout.peek().to_string(), "[A];f60,40,200,150[C];f10,10,200,150[B]");
+    assert_eq!(d.built.get(), 3);
     d.same_as_fresh();
 }
 

@@ -203,8 +203,8 @@ pub const SPLITTER: Component = Component {
     },
 };
 
-/// Docked panels ([`crate::dock::DockLayout`]): [`SPLIT`]s and [`DOCK_STACK`]s fill it, and its
-/// [`DOCK_GHOST`] follows a dragged tab.
+/// Docked panels ([`crate::dock::DockLayout`]): [`SPLIT`]s and [`DOCK_STACK`]s fill it, [`DOCK_FLOAT`]s float over
+/// them, and its [`DOCK_GHOST`] follows a dragged tab.
 pub const DOCK: Component = Component {
     name: "dock",
     markup: r#"<div class="sp-dock"></div>"#,
@@ -256,7 +256,40 @@ pub const DOCK_HINT: Component = Component {
     parts: NONE,
 };
 
-/// The tab being dragged, following the pointer: the class `on` while there's one, moved by its translate.
+/// A floating window of docked panels ([`crate::dock::Floating`]), over the dock: placed and sized by its style.
+/// Its [`DOCK_FLOAT_BAR`] goes first, what's docked in it (a [`DOCK_STACK`] or a [`SPLIT`]) next, and its
+/// [`DOCK_GRIP`] last.
+pub const DOCK_FLOAT: Component = Component {
+    name: "dock float",
+    markup: r#"<div class="sp-dock-float"></div>"#,
+    parts: Parts {
+        body: Some(SELF),
+        ..NONE
+    },
+};
+
+/// The bar a [`DOCK_FLOAT`] is moved by: dragged, it moves its window. The class `held` while it's dragged.
+pub const DOCK_FLOAT_BAR: Component = Component {
+    name: "dock float bar",
+    markup: r#"<div class="sp-dock-float-bar"></div>"#,
+    parts: Parts {
+        handle: Some(SELF),
+        ..NONE
+    },
+};
+
+/// The corner a [`DOCK_FLOAT`] is sized by: dragged, it sizes its window.
+pub const DOCK_GRIP: Component = Component {
+    name: "dock grip",
+    markup: r#"<div class="sp-dock-grip"></div>"#,
+    parts: Parts {
+        handle: Some(SELF),
+        ..NONE
+    },
+};
+
+/// The tab being dragged, following the pointer: the class `on` while there's one, moved by its translate, and
+/// `float` while letting it go would float it.
 pub const DOCK_GHOST: Component = Component {
     name: "dock ghost",
     markup: r#"<div class="sp-dock-ghost">_</div>"#,
@@ -455,6 +488,15 @@ pub const CONTROLS: &[Component] = &[
     TABLE_BODY,
     TABLE_ROW,
     TABLE_CELL,
+    DOCK,
+    DOCK_STACK,
+    DOCK_TAB,
+    DOCK_BODY,
+    DOCK_HINT,
+    DOCK_GHOST,
+    DOCK_FLOAT,
+    DOCK_FLOAT_BAR,
+    DOCK_GRIP,
 ];
 
 /// A color: a button (its handle) showing a chip of the color (its fill) and its hex code (its value), and a popup

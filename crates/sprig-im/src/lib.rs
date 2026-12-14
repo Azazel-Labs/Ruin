@@ -188,6 +188,8 @@ struct Stored {
     since: u64,
     /// A color picker's hue, saturation and value, kept where its color has none of its own (a gray's hue).
     hsv: [f32; 3],
+    /// A floating dock window's place and size as its style last set them.
+    rect: [f32; 4],
 }
 
 /// A split being built: its slot, its first pane's once built, which way it splits and the first pane's share.

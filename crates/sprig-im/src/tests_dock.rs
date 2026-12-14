@@ -1,7 +1,7 @@
 //! Tests of docking: tabs chosen and dragged between stacks, the hint while dragging, and that a layout changed
 //! live draws as the same layout built from scratch.
 
-use sprig_components::dock::DockLayout;
+use sprig_components::dock::{DockLayout, FLOAT_MIN};
 use sprig_document::Button;
 
 use super::tests_tools::{center, click_on, down, has_class, hover, mounted, same, up, update, viewport};
@@ -129,29 +129,22 @@ fn a_tab_dropped_where_it_is_changes_nothing() {
     run(&mut doc, &mut cx, &mut layout);
     run(&mut doc, &mut cx, &mut layout);
     let before = layout.clone();
-    // Alone in its stack, it can't split it.
-    let r = doc.drawn_rect(stack_of(&cx, &doc, "Hierarchy")).unwrap();
-    let edge = (r.x + 10.0, r.y + r.h / 2.0);
+    // Alone in its stack, let go on its own tab strip.
+    let strip = doc.tree().node(stack_of(&cx, &doc, "Hierarchy")).first_child().unwrap();
+    let r = doc.drawn_rect(strip).unwrap();
+    let to = (r.x + r.w - 10.0, r.y + r.h / 2.0);
     let tab = node(&cx, &doc, Kind::DockTab, "Hierarchy");
     let at = center(&doc, tab);
     down(&mut doc, at, Button::Primary);
     run(&mut doc, &mut cx, &mut layout);
-    hover(&mut doc, edge);
+    hover(&mut doc, to);
     run(&mut doc, &mut cx, &mut layout);
     assert!(!has_class(&doc, hint_of(&doc, stack_of(&cx, &doc, "Hierarchy")), "on"));
-    up(&mut doc, edge);
+    up(&mut doc, to);
     assert!(!run(&mut doc, &mut cx, &mut layout));
-    // Its own stack's middle neither.
-    let r = doc.drawn_rect(stack_of(&cx, &doc, "Scene")).unwrap();
-    assert!(!drag(
-        &mut doc,
-        &mut cx,
-        &mut layout,
-        "Log",
-        (r.x + r.w / 2.0, r.y + r.h / 2.0)
-    ));
     assert_eq!(layout, before);
-    // But its own stack's edge splits it.
+    // Its own stack's edge splits it.
+    let r = doc.drawn_rect(stack_of(&cx, &doc, "Scene")).unwrap();
     assert!(drag(
         &mut doc,
         &mut cx,
@@ -161,6 +154,129 @@ fn a_tab_dropped_where_it_is_changes_nothing() {
     ));
     assert_eq!(layout.to_string(), "h0.3([Hierarchy],h0.5([Scene],[Log]))");
     same(&doc.current().unwrap().display_list, &fresh(&layout));
+}
+
+fn float_node(cx: &Context) -> NodeId {
+    cx.slots
+        .iter()
+        .find(|s| s.kind == Kind::DockFloat && s.seen == cx.frame)
+        .expect("a floating window")
+        .node
+}
+
+/// Presses `from`, drags to `to` and lets go, a frame for each.
+fn press_drag(doc: &mut Document, cx: &mut Context, layout: &mut DockLayout, from: (f32, f32), to: (f32, f32)) {
+    down(doc, from, Button::Primary);
+    run(doc, cx, layout);
+    hover(doc, to);
+    run(doc, cx, layout);
+    up(doc, to);
+    run(doc, cx, layout);
+    hover(doc, (-10.0, -10.0));
+    run(doc, cx, layout);
+}
+
+#[test]
+fn a_tab_let_go_over_its_own_panel_floats_and_docks_back() {
+    let (mut doc, mut cx) = mounted();
+    let mut layout: DockLayout = "h0.3([Hierarchy],[Scene|Log])".parse().unwrap();
+    run(&mut doc, &mut cx, &mut layout);
+    run(&mut doc, &mut cx, &mut layout);
+    let dock = doc
+        .drawn_rect(cx.slots.iter().find(|s| s.kind == Kind::Dock).unwrap().node)
+        .unwrap();
+
+    // Over its own panel's middle, the ghost is a window; let go, the panel floats there.
+    let scene = doc.drawn_rect(stack_of(&cx, &doc, "Scene")).unwrap();
+    let to = (scene.x + scene.w / 2.0, scene.y + scene.h / 2.0);
+    let tab = node(&cx, &doc, Kind::DockTab, "Log");
+    let at = center(&doc, tab);
+    down(&mut doc, at, Button::Primary);
+    run(&mut doc, &mut cx, &mut layout);
+    hover(&mut doc, to);
+    run(&mut doc, &mut cx, &mut layout);
+    assert!(has_class(&doc, ghost(&cx), "float"));
+    up(&mut doc, to);
+    assert!(run(&mut doc, &mut cx, &mut layout));
+    let f = layout.floating()[0].clone();
+    assert_eq!(layout.to_string().split(';').next(), Some("h0.3([Hierarchy],[Scene])"));
+    // By the pointer, as far as it can be with all of it in the dock.
+    assert_eq!(f.x, (to.0 - dock.x - 24.0).min(dock.w - f.w).round());
+    assert_eq!(f.y, (to.1 - dock.y - 16.0).min(dock.h - f.h).round());
+    hover(&mut doc, (-10.0, -10.0));
+    run(&mut doc, &mut cx, &mut layout);
+    let r = doc.drawn_rect(float_node(&cx)).unwrap();
+    assert_eq!((r.x, r.y, r.w, r.h), (dock.x + f.x, dock.y + f.y, f.w, f.h));
+    same(&doc.current().unwrap().display_list, &fresh(&layout));
+
+    // Its bar moves it, kept in the dock; its corner sizes it.
+    let bar = doc
+        .drawn_rect(doc.tree().node(float_node(&cx)).first_child().unwrap())
+        .unwrap();
+    let from = (bar.x + 30.0, bar.y + bar.h / 2.0);
+    press_drag(&mut doc, &mut cx, &mut layout, from, (from.0 - 40.0, from.1 + 25.0));
+    assert_eq!(
+        (layout.floating()[0].x, layout.floating()[0].y),
+        (f.x - 40.0, f.y + 25.0)
+    );
+    press_drag(
+        &mut doc,
+        &mut cx,
+        &mut layout,
+        (from.0 - 40.0, from.1 + 25.0),
+        (from.0, -500.0),
+    );
+    assert_eq!(layout.floating()[0].y, 0.0);
+    let grip = doc
+        .drawn_rect(doc.tree().node(float_node(&cx)).last_child().unwrap())
+        .unwrap();
+    let from = (grip.x + 6.0, grip.y + 6.0);
+    press_drag(&mut doc, &mut cx, &mut layout, from, (from.0 - 30.0, from.1 - 1000.0));
+    let moved = layout.floating()[0].clone();
+    assert_eq!((moved.w, moved.h), (f.w - 30.0, FLOAT_MIN.1));
+    let r = doc.drawn_rect(float_node(&cx)).unwrap();
+    assert_eq!((r.x, r.y, r.w, r.h), (dock.x + moved.x, dock.y, moved.w, moved.h));
+    same(&doc.current().unwrap().display_list, &fresh(&layout));
+
+    // Its tab, dragged onto the hierarchy's tabs, docks it back, and the window goes.
+    let h = doc.drawn_rect(node(&cx, &doc, Kind::DockTab, "Hierarchy")).unwrap();
+    assert!(drag(
+        &mut doc,
+        &mut cx,
+        &mut layout,
+        "Log",
+        (h.x + h.w + 20.0, h.y + h.h / 2.0)
+    ));
+    assert_eq!(layout.to_string(), "h0.3([Hierarchy|*Log],[Scene])");
+    assert!(!cx.slots.iter().any(|s| s.kind == Kind::DockFloat && s.seen == cx.frame));
+    same(&doc.current().unwrap().display_list, &fresh(&layout));
+}
+
+#[test]
+fn a_dock_with_every_panel_floating_takes_one_back() {
+    let (mut doc, mut cx) = mounted();
+    let mut layout: DockLayout = "[];f40,40,200,150[A]".parse().unwrap();
+    run(&mut doc, &mut cx, &mut layout);
+    run(&mut doc, &mut cx, &mut layout);
+    let empty = stack_of_empty(&cx);
+    let r = doc.drawn_rect(empty).unwrap();
+    assert!(drag(
+        &mut doc,
+        &mut cx,
+        &mut layout,
+        "A",
+        (r.x + r.w - 40.0, r.y + r.h - 40.0)
+    ));
+    assert_eq!(layout.to_string(), "[A]");
+    same(&doc.current().unwrap().display_list, &fresh(&layout));
+}
+
+fn stack_of_empty(cx: &Context) -> NodeId {
+    cx.slots
+        .iter()
+        .find(|s| s.kind == Kind::DockStack && s.seen == cx.frame)
+        .unwrap()
+        .node
 }
 
 #[test]

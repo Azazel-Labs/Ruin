@@ -447,6 +447,36 @@ body.sp-root {
   white-space: nowrap;
 }
 .sp-dock-ghost.on { display: block; }
+.sp-dock-ghost.float {
+  width: 160px;
+  height: 100px;
+  border-style: dashed;
+  background: var(--sp-accent-soft);
+}
+/* A floating window of panels: a bar to move it by, what's in it, and a corner to size it by. */
+.sp-dock-float {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  border: 1px solid var(--sp-line-strong);
+  border-radius: var(--sp-radius-small);
+  background: var(--sp-panel);
+  box-shadow: 0 6px 18px var(--sp-shadow);
+  overflow: hidden;
+}
+.sp-dock-float > .sp-split { flex: 1; min-height: 0; }
+.sp-dock-float-bar { flex: none; height: 8px; background: var(--sp-raised); cursor: move; }
+.sp-dock-float-bar:hover, .sp-dock-float-bar.held { background: var(--sp-accent); }
+.sp-dock-grip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 12px;
+  height: 12px;
+  cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 55%, var(--sp-line-strong) 55%, var(--sp-line-strong) 65%, transparent 65%, transparent 75%, var(--sp-line-strong) 75%, var(--sp-line-strong) 85%, transparent 85%);
+}
 
 /* A docked panel: a title strip and what's in it, filling its pane. */
 .sp-panel { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--sp-panel); }

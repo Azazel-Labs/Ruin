@@ -3,10 +3,13 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::fmt::Write;
 use std::rc::Rc;
 
 use sprig_bind::Var;
-use sprig_components::dock::{Dock, DockLayout, StackAt, drop_target, show_drop, show_ghost};
+use sprig_components::dock::{
+    Dock, DockDrop, DockLayout, FLOAT_MIN, StackAt, drop_target, float_at, show_drop, show_ghost,
+};
 use sprig_components::{self as c, DRAG_THRESHOLD};
 use sprig_document::{Document, EventKind, NodeId};
 
@@ -37,12 +40,14 @@ struct Grab {
 }
 
 impl Ui {
-    /// Panels docked as `layout` says, filling the room they're given: stacks of tabs in splits. `panel` builds a
-    /// panel's content into its body the first time it's docked, given its name (a label: `"Scene##2"` shows
-    /// "Scene"); the content moves with the panel and is kept while it's closed. A tab's click shows its panel;
-    /// dragged onto another stack, it joins it (let go over its middle or between its tabs) or splits it (over an
-    /// edge), with a hint of where while it's dragged; dragging a splitter shares the room out. `layout` follows
-    /// every change, for the app to keep and save ([`DockLayout`]'s text), and the dock follows `layout`.
+    /// Panels docked as `layout` says, filling the room they're given: stacks of tabs in splits, and floating
+    /// windows over them. `panel` builds a panel's content into its body the first time it's docked, given its
+    /// name (a label: `"Scene##2"` shows "Scene"); the content moves with the panel and is kept while it's closed.
+    /// A tab's click shows its panel; dragged onto another stack, it joins it (let go over its middle or between
+    /// its tabs) or splits it (over an edge), with a hint of where while it's dragged; let go over its own panel's
+    /// middle, or off the dock, it floats in a window of its own, moved by the bar on its top and sized by its
+    /// corner. Dragging a splitter shares the room out. `layout` follows every change, for the app to keep and
+    /// save ([`DockLayout`]'s text), and the dock follows `layout`.
     pub fn dock(
         &mut self,
         doc: &mut Document,
@@ -85,8 +90,11 @@ impl Ui {
                 _ = doc.move_node(b, sh.node, None);
             }
             drop(sh);
-            let root = l.peek().root().clone();
-            at.part(ui, doc, dock, &root, &mut Vec::new());
+            let now = l.peek();
+            at.part(ui, doc, dock, now.root(), &mut Place::default());
+            for (i, f) in now.floating().iter().enumerate() {
+                at.float(ui, doc, i, &f.dock);
+            }
         });
         // The ghost goes last, over the frame.
         _ = doc.move_node(ghost.node, dock, None);
@@ -120,10 +128,40 @@ fn shape_of(layout: &DockLayout) -> String {
     }
     let mut out = String::new();
     write(layout.root(), &mut out);
+    for f in layout.floating() {
+        out.push(';');
+        write(&f.dock, &mut out);
+    }
     out
 }
 
-/// The part of the layout at `path` (false: a split's first part, true: its second).
+/// Where a part of a layout is: in the dock or floating window `float`, down `path` (false: a split's first
+/// part, true: its second).
+#[derive(Clone, Default)]
+struct Place {
+    float: Option<usize>,
+    path: Vec<bool>,
+}
+
+impl Place {
+    fn get<'a>(&self, l: &'a DockLayout) -> Option<&'a Dock> {
+        let d = match self.float {
+            None => l.root(),
+            Some(i) => &l.floating().get(i)?.dock,
+        };
+        at_path_ref(d, &self.path)
+    }
+
+    fn get_mut<'a>(&self, l: &'a mut DockLayout) -> Option<&'a mut Dock> {
+        let d = match self.float {
+            None => l.root_mut(),
+            Some(i) => &mut l.floating_mut().get_mut(i)?.dock,
+        };
+        at_path(d, &self.path)
+    }
+}
+
+/// The part of `d` at `path`.
 fn at_path<'a>(mut d: &'a mut Dock, path: &[bool]) -> Option<&'a mut Dock> {
     for &second in path {
         let Dock::Split { first, second: s, .. } = d else {
@@ -145,7 +183,86 @@ struct Frame {
 }
 
 impl Frame {
-    fn part(&self, ui: &mut Ui, doc: &mut Document, parent: NodeId, d: &Dock, path: &mut Vec<bool>) {
+    /// Floating window `i`, holding `d`: placed and sized as the layout says, moved by its bar and sized by its
+    /// corner. Let go, its bar puts it on top.
+    fn float(&self, ui: &mut Ui, doc: &mut Document, i: usize, d: &Dock) {
+        let w = ui.component(doc, self.dock, &c::DOCK_FLOAT).node;
+        let bar = ui.component(doc, w, &c::DOCK_FLOAT_BAR).node;
+        let (l, mut buf) = (self.layout.clone(), String::new());
+        ui.effect(doc, move |doc| {
+            let Some((x, y, fw, fh)) = l.with(|l| l.floating().get(i).map(|f| (f.x, f.y, f.w, f.h))) else {
+                return;
+            };
+            buf.clear();
+            _ = write!(buf, "left: {x}px; top: {y}px; width: {fw}px; height: {fh}px");
+            doc.set_attr(w, "style", Some(&buf));
+        });
+        let held = ui.var(false);
+        let h = held.clone();
+        ui.bind_class(doc, bar, "held", move || h.get());
+        let (l, dock) = (self.layout.clone(), self.dock);
+        drag_float(ui, bar, move |doc, grab, at| {
+            match (grab, at) {
+                // Pressed: where it is now.
+                (None, _) => {
+                    held.set(true);
+                    l.with(|l| l.floating().get(i).map(|f| (f.x, f.y)))
+                }
+                (Some((from, pos)), Some(at)) => {
+                    let (x, y) = (pos.0 + at.0 - from.0, pos.1 + at.1 - from.1);
+                    let area = doc.element_rect(dock).map(|r| (r.w, r.h));
+                    l.update(|l| {
+                        if let Some(f) = l.floating_mut().get_mut(i) {
+                            (f.x, f.y) = area.map_or((x, y), |(aw, ah)| float_at(aw, ah, x, y, f.w));
+                        }
+                    });
+                    None
+                }
+                // Let go: on top.
+                (Some(_), None) => {
+                    held.set(false);
+                    if l.with(|l| i + 1 < l.floating().len()) {
+                        l.update(|l| _ = l.raise(i));
+                    }
+                    None
+                }
+            }
+        });
+        self.part(
+            ui,
+            doc,
+            w,
+            d,
+            &mut Place {
+                float: Some(i),
+                path: Vec::new(),
+            },
+        );
+        let grip = ui.component(doc, w, &c::DOCK_GRIP).node;
+        let l = self.layout.clone();
+        drag_float(ui, grip, move |doc, grab, at| match (grab, at) {
+            (None, _) => l.with(|l| l.floating().get(i).map(|f| (f.w, f.h))),
+            (Some((from, size)), Some(at)) => {
+                let (most_w, most_h) = doc
+                    .element_rect(dock)
+                    .map_or((f32::INFINITY, f32::INFINITY), |r| (r.w, r.h));
+                l.update(|l| {
+                    if let Some(f) = l.floating_mut().get_mut(i) {
+                        f.w = (size.0 + at.0 - from.0)
+                            .round()
+                            .clamp(FLOAT_MIN.0, most_w.max(FLOAT_MIN.0));
+                        f.h = (size.1 + at.1 - from.1)
+                            .round()
+                            .clamp(FLOAT_MIN.1, most_h.max(FLOAT_MIN.1));
+                    }
+                });
+                None
+            }
+            (Some(_), None) => None,
+        });
+    }
+
+    fn part(&self, ui: &mut Ui, doc: &mut Document, parent: NodeId, d: &Dock, path: &mut Place) {
         match d {
             Dock::Split {
                 vertical,
@@ -159,37 +276,36 @@ impl Frame {
                 let (l, at) = (self.layout.clone(), path.clone());
                 ui.effect(doc, move |_| {
                     let share = f.get();
-                    let same = l.with(|l| matches!(at_path_ref(l.root(), &at), Some(Dock::Split { fraction, .. }) if *fraction == share));
+                    let same =
+                        l.with(|l| matches!(at.get(l), Some(Dock::Split { fraction, .. }) if *fraction == share));
                     if !same {
                         l.update(|l| {
-                            if let Some(Dock::Split { fraction, .. }) = at_path(l.root_mut(), &at) {
+                            if let Some(Dock::Split { fraction, .. }) = at.get_mut(l) {
                                 *fraction = share;
                             }
                         });
                     }
                 });
-                path.push(false);
+                path.path.push(false);
                 self.part(ui, doc, a, first, path);
-                path.pop();
-                path.push(true);
+                path.path.pop();
+                path.path.push(true);
                 self.part(ui, doc, b, second, path);
-                path.pop();
+                path.path.pop();
             }
             Dock::Stack { panels, .. } => self.stack(ui, doc, parent, panels, path),
         }
     }
 
-    fn stack(&self, ui: &mut Ui, doc: &mut Document, parent: NodeId, panels: &[String], path: &[bool]) {
+    fn stack(&self, ui: &mut Ui, doc: &mut Document, parent: NodeId, panels: &[String], path: &Place) {
         let stack = ui.component(doc, parent, &c::DOCK_STACK).node;
         let tabs = ui.component(doc, stack, &c::TABS).node;
         let first = self.count.get();
         self.count.set(first + panels.len());
         for (i, name) in panels.iter().enumerate() {
             let shown = {
-                let (l, at) = (self.layout.clone(), path.to_vec());
-                move || {
-                    l.with(|l| matches!(at_path_ref(l.root(), &at), Some(Dock::Stack { current, .. }) if *current == i))
-                }
+                let (l, at) = (self.layout.clone(), path.clone());
+                move || l.with(|l| matches!(at.get(l), Some(Dock::Stack { current, .. }) if *current == i))
             };
             let tab = ui.component(doc, tabs, &c::DOCK_TAB);
             set_label(doc, &tab, shown_part(name));
@@ -272,8 +388,15 @@ impl Frame {
                     grab.set(Some(g));
                     if g.moved {
                         let stacks = stacks.borrow();
-                        show_ghost(doc, dock, ghost, Some(g.at));
-                        show_drop(doc, &stacks, drop_target(doc, &stacks, n, g.at));
+                        let target = drop_target(doc, dock, &stacks, n, g.at);
+                        show_ghost(
+                            doc,
+                            dock,
+                            ghost,
+                            Some(g.at),
+                            matches!(target, Some(DockDrop::Float { .. })),
+                        );
+                        show_drop(doc, &stacks, target);
                     }
                     Reply::Handled
                 }
@@ -285,10 +408,10 @@ impl Frame {
                         return Reply::Unhandled;
                     }
                     let stacks = stacks.borrow().clone();
-                    show_ghost(doc, dock, ghost, None);
+                    show_ghost(doc, dock, ghost, None, false);
                     show_drop(doc, &stacks, None);
                     doc.set_class(tab, "dragging", false);
-                    if let Some(target) = drop_target(doc, &stacks, n, g.at) {
+                    if let Some(target) = drop_target(doc, dock, &stacks, n, g.at) {
                         // Taken out of the layout to change, so no binding reads it while it changes.
                         let mut now = l.peek();
                         if now.drop_at(&stacks, n, target) {
@@ -303,7 +426,41 @@ impl Frame {
     }
 }
 
-/// [`at_path`] on a layout that isn't being changed.
+/// A floating window's drag: where the press went down, and what it held then (its place, or its size).
+type Held = ((f32, f32), (f32, f32));
+
+/// Lets `node` be dragged: `step` is given the page, where the press went down and what it held then (`None` on
+/// the press itself, when `step` returns what to hold), and where the pointer is (`None` when it's let go).
+fn drag_float(
+    ui: &mut Ui,
+    node: NodeId,
+    mut step: impl FnMut(&mut Document, Option<Held>, Option<(f32, f32)>) -> Option<(f32, f32)> + 'static,
+) {
+    let grab: Rc<Cell<Option<Held>>> = Rc::default();
+    ui.on(node, move |doc, e| match e.kind {
+        EventKind::Press { x, y } => {
+            grab.set(step(doc, None, None).map(|held| ((x, y), held)));
+            Reply::Handled
+        }
+        EventKind::Drag { x, y } => match grab.get() {
+            Some(g) => {
+                step(doc, Some(g), Some((x, y)));
+                Reply::Handled
+            }
+            None => Reply::Unhandled,
+        },
+        EventKind::Release => match grab.take() {
+            Some(g) => {
+                step(doc, Some(g), None);
+                Reply::Handled
+            }
+            None => Reply::Unhandled,
+        },
+        _ => Reply::Unhandled,
+    });
+}
+
+/// [`at_path`] on a part of a layout that isn't being changed.
 fn at_path_ref<'a>(mut d: &'a Dock, path: &[bool]) -> Option<&'a Dock> {
     for &second in path {
         let Dock::Split { first, second: s, .. } = d else {
