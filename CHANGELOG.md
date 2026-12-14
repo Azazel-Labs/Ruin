@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.101.7 — Clean glass clip, record to any folder
+
+- The backdrop-filter example now slides its glass over hard-edged stripes and labels, so only what's behind the
+  glass softens; its old soft gradient made the whole clip look blurred.
+- The README's lossy clips (glass, effects, Lottie) are encoded by libwebp's own animation encoder
+  (`scripts/webp-anim.py`): ffmpeg's lossy animated WebP left blocks of earlier frames behind wherever fine detail
+  changed. `sprig record --help` notes this under `--quality`.
+- `sprig record -o` writes PNG frames into a folder named with a trailing slash or one that already exists, even
+  when its name has a dot in it.
+
 ## 0.101.6 — README clips: basics first, sharper encoding
 
 - The README's clips open with layout matching the browser, 100,000 rows, 14,400 animations and everyday
