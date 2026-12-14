@@ -57,6 +57,8 @@ pub struct Media {
     /// Loaded images by the address that names them: what an `img`'s `src` and a `background-image`'s `url()`
     /// name, without a fragment (see [`Media::sprite`]). Backgrounds whose image is missing draw nothing.
     pub sources: FastMap<String, Arc<sprig_image::Image>>,
+    /// Loaded vector images (SVG files) by the address that names them, as `sources` has images.
+    pub pictures: FastMap<String, Arc<Picture>>,
     /// Seconds since the animations started.
     pub time: f64,
     /// Each scrolled scroll container's offset, `(x, y)`: how far its content is moved left and up. Those
@@ -119,15 +121,48 @@ pub struct Sprite {
     pub image: Arc<sprig_image::Image>,
     /// The region in the image's pixels: x, y, width, height, inside the image and not empty.
     pub region: [u32; 4],
+    /// A vector image, drawn in place of `image` (an empty one, then), with `region` its natural size rounded
+    /// to pixels.
+    pub picture: Option<Arc<Picture>>,
 }
 
 impl Sprite {
+    /// A vector image.
+    pub fn picture(picture: Arc<Picture>) -> Sprite {
+        static EMPTY: std::sync::OnceLock<Arc<sprig_image::Image>> = std::sync::OnceLock::new();
+        let image = EMPTY.get_or_init(|| Arc::new(sprig_image::Image::from_rgba8(1, 1, vec![0; 4]).expect("a pixel")));
+        let side = |v: f32| (v.round() as u32).max(1);
+        Sprite {
+            image: Arc::clone(image),
+            region: [0, 0, side(picture.size.0), side(picture.size.1)],
+            picture: Some(picture),
+        }
+    }
+
+    /// Its natural size in CSS pixels: a picture's own, or its region's.
+    pub fn natural_size(&self) -> (f32, f32) {
+        match &self.picture {
+            Some(p) => p.size,
+            None => (self.region[2] as f32, self.region[3] as f32),
+        }
+    }
+
+    /// Its natural size in CSS pixels where `room` stands in for what a picture doesn't give: see
+    /// [`Picture::size_in`].
+    pub fn natural_size_in(&self, room: (f32, f32)) -> Option<(f32, f32)> {
+        match &self.picture {
+            Some(p) => p.size_in(room),
+            None => Some(self.natural_size()),
+        }
+    }
+
     /// All of `image`.
     pub fn whole(image: Arc<sprig_image::Image>) -> Sprite {
         let (w, h) = image.size();
         Sprite {
             image,
             region: [0, 0, w, h],
+            picture: None,
         }
     }
 
@@ -158,6 +193,7 @@ impl Sprite {
         (x1 > x0 && y1 > y0).then(|| Sprite {
             image: Arc::clone(&self.image),
             region: [x + x0, y + y0, x1 - x0, y1 - y0],
+            picture: None,
         })
     }
 }
@@ -223,10 +259,17 @@ impl Media {
     }
 
     /// The sprite an address names: a loaded image's whole, or with a `#xywh=` fragment, the region of the image
-    /// its address before the `#` names (an image loaded under the whole address, `#` and all, comes first).
+    /// its address before the `#` names (an image loaded under the whole address, `#` and all, comes first); or
+    /// a loaded picture.
     pub fn sprite(&self, src: &str) -> Option<Sprite> {
         if let Some(image) = self.sources.get(src) {
             return Some(Sprite::whole(Arc::clone(image)));
+        }
+        if !self.pictures.is_empty()
+            && let Some(picture) = (self.pictures.get(src)).or_else(|| self.pictures.get(src.split_once('#')?.0))
+        {
+            // A fragment names a view of an SVG, which isn't drawn apart: the whole is.
+            return Some(Sprite::picture(Arc::clone(picture)));
         }
         let (base, _) = src.split_once('#')?;
         Sprite::of(Arc::clone(self.sources.get(base)?), src)

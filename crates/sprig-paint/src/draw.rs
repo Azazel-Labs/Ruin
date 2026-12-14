@@ -275,7 +275,7 @@ impl<'a> Builder<'a> {
             .inset(b.border)
             .inset(b.padding);
         let c = content.rect;
-        let (iw, ih) = (sprite.size().0 as f32, sprite.size().1 as f32);
+        let (iw, ih) = sprite.natural_size();
         if !(c.w > 0.0 && c.h > 0.0) {
             return;
         }
@@ -302,6 +302,10 @@ impl<'a> Builder<'a> {
         let (image, region, tint) = (sprite.image.clone(), sprite.region, border_image::tint(style));
         let bounds = tile.bounds(c);
         if bounds.w <= 0.0 || bounds.h <= 0.0 {
+            return;
+        }
+        if let Some(picture) = &sprite.picture {
+            picture.draw(tile, content, &mut self.cmds);
             return;
         }
         self.cmds.push(Cmd::Image {
@@ -1033,17 +1037,21 @@ impl<'a> Builder<'a> {
                         let Some(sprite) = self.media.sprite(src) else {
                             continue;
                         };
-                        let natural = (sprite.size().0 as f32, sprite.size().1 as f32);
-                        let Some((_, tile)) = layer_tile(style, k, area, ctx, Some(natural)) else {
+                        let natural = sprite.natural_size_in((area.w, area.h));
+                        let Some((_, tile)) = layer_tile(style, k, area, ctx, natural) else {
                             continue;
                         };
-                        let (image, region) = (sprite.image, sprite.region);
-                        let tint = border_image::tint(style);
-                        let smooth = style.image_rendering == ImageRendering::Auto;
                         let bounds = tile.bounds(shape.rect);
                         if bounds.w <= 0.0 || bounds.h <= 0.0 {
                             continue;
                         }
+                        if let Some(picture) = &sprite.picture {
+                            picture.draw(tile, shape, &mut self.cmds);
+                            continue;
+                        }
+                        let (image, region) = (sprite.image, sprite.region);
+                        let tint = border_image::tint(style);
+                        let smooth = style.image_rendering == ImageRendering::Auto;
                         self.cmds.push(Cmd::Image {
                             image,
                             region,

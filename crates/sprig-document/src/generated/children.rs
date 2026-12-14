@@ -6,7 +6,10 @@ use sprig_style::values::{BgImage, BgRepeat, Length, Size};
 pub(super) fn image(style: &ComputedStyle, media: &Media, old: Option<&ComputedStyle>) -> Option<ComputedStyle> {
     let image = style.marker_image.as_deref()?;
     let (w, h) = match image {
-        BgImage::Url(src) => natural_size(&media.sprite(src)?),
+        // An image without a size of its own fits in a 1em square.
+        BgImage::Url(src) => (media.sprite(src)?)
+            .natural_size_in((style.font_size, style.font_size))
+            .unwrap_or((style.font_size, style.font_size)),
         BgImage::Gradient(_) => (style.font_size, style.font_size),
     };
     let mut s = ComputedStyle::inherit(style);

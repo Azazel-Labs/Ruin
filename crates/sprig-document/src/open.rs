@@ -260,37 +260,50 @@ impl Document {
     /// Each image not loaded yet, with where it's first named.
     fn image_sites(&self) -> Vec<(String, SourceId, Span)> {
         let mut srcs: Vec<(String, SourceId, Span)> = Vec::new();
-        let mut want = |src: &str, source, span| {
-            let src = src.split_once('#').map_or(src, |(file, _)| file);
-            if !self.media.sources.contains_key(src) && !srcs.iter().any(|(s, ..)| s == src) {
+        self.image_uses(&mut |src, source, span, _| {
+            if !self.media.sources.contains_key(src)
+                && !self.media.pictures.contains_key(src)
+                && !srcs.iter().any(|(s, ..)| s == src)
+            {
                 srcs.push((src.to_string(), source, span));
             }
+        });
+        srcs
+    }
+
+    /// Calls `f` with every image file the page names (without its `#` fragment), where, and whether a border image
+    /// names it.
+    fn image_uses(&self, f: &mut dyn FnMut(&str, SourceId, Span, bool)) {
+        let mut want = |src: &str, source, span, border| {
+            f(src.split_once('#').map_or(src, |(file, _)| file), source, span, border)
         };
         for &n in &self.imgs {
             if let Some(src) = self.attr(n, "src") {
-                want(src, self.page, self.tree.node(n).span);
+                want(src, self.page, self.tree.node(n).span, false);
             }
         }
         // Background, border and list marker images, in the sheets (whether a rule matches yet or not) and in inline styles.
-        let urls = |decls: &[sprig_style::sheet::Declaration], want: &mut dyn FnMut(&str, Span)| {
+        let urls = |decls: &[sprig_style::sheet::Declaration], want: &mut dyn FnMut(&str, Span, bool)| {
             for d in decls {
                 match &d.decl {
                     Decl::BackgroundImage(Some(layers)) => {
                         for layer in layers.iter() {
                             if let BgImage::Url(src) = layer {
-                                want(src, d.span);
+                                want(src, d.span, false);
                             }
                         }
                     }
-                    Decl::BorderImageSource(Some(BgImage::Url(src)))
-                    | Decl::ListStyleImage(Some(BgImage::Url(src))) => want(src, d.span),
+                    Decl::BorderImageSource(Some(BgImage::Url(src))) => want(src, d.span, true),
+                    Decl::ListStyleImage(Some(BgImage::Url(src))) => want(src, d.span, false),
                     _ => {}
                 }
             }
         };
         for sheet in &self.sheets {
             for rule in &sheet.rules {
-                urls(&rule.declarations, &mut |src, span| want(src, sheet.source, span));
+                urls(&rule.declarations, &mut |src, span, border| {
+                    want(src, sheet.source, span, border)
+                });
             }
         }
         if let Some(style) = self.atoms.get("style") {
@@ -306,16 +319,53 @@ impl Document {
                 if text.contains("url(") {
                     let decls = sprig_style::parse_inline(text, self.page, 0, &mut Vec::new());
                     let span = self.tree.node(n).span;
-                    urls(&decls, &mut |src, _| want(src, self.page, span));
+                    urls(&decls, &mut |src, _, border| want(src, self.page, span, border));
                 }
             }
         }
-        srcs
     }
 
     /// Loads (or replaces) the image that `img` elements with `src`, and backgrounds with `url(src)`, show, from an
-    /// image file's bytes, in any format [`sprig_image::Image::decode`] reads.
+    /// image file's bytes, in any format [`sprig_image::Image::decode`] reads, or an SVG file, drawn as the shapes
+    /// it is at whatever size it's shown. What an SVG file has that Sprig doesn't draw is a warning where it's
+    /// named.
     pub fn load_image(&mut self, src: &str, bytes: &[u8]) -> Result<(), sprig_image::Error> {
+        if svg_image::is_svg(bytes) {
+            let text = String::from_utf8_lossy(bytes);
+            let picture = svg_image::picture(src, &text)?;
+            let (mut first, mut borders) = (None, Vec::new());
+            self.image_uses(&mut |s, source, span, border| {
+                if s == src {
+                    first.get_or_insert((source, span));
+                    if border {
+                        borders.push((source, span));
+                    }
+                }
+            });
+            let (source, span) = first.unwrap_or((self.page, Span::new(0, 0)));
+            let found = (picture.warnings.iter())
+                .map(|w| {
+                    (
+                        source,
+                        span,
+                        format!("the SVG image `{src}` has what Sprig doesn't draw: {w}"),
+                    )
+                })
+                .chain(borders.into_iter().map(|(source, span)| {
+                    let message =
+                        format!("a border image doesn't draw the SVG file `{src}` yet; use a PNG, or a gradient");
+                    (source, span, message)
+                }));
+            for (source, span, message) in found.collect::<Vec<_>>() {
+                // Loading the file again says it once.
+                let d = Diagnostic::warning("svg-image", source, span, message);
+                if !self.parse_diagnostics.contains(&d) {
+                    self.parse_diagnostics.push(d);
+                }
+            }
+            self.set_picture(src, Arc::new(picture));
+            return Ok(());
+        }
         let image = sprig_image::Image::decode(bytes)?;
         self.set_image(src, Arc::new(image));
         Ok(())
@@ -325,8 +375,9 @@ impl Document {
     /// `url(src)`, show: one decoded already, or made from pixels ([`sprig_image::Image::from_rgba8`]), or shared
     /// with other documents. Addresses that add a `#xywh=` fragment to `src` show regions of it.
     pub fn set_image(&mut self, src: &str, image: Arc<sprig_image::Image>) {
+        let picture = self.media.pictures.remove(src);
         let before = self.media.sources.insert(src.to_string(), image);
-        if before.is_none_or(|b| !Arc::ptr_eq(&b, &self.media.sources[src])) {
+        if picture.is_some() || before.is_none_or(|b| !Arc::ptr_eq(&b, &self.media.sources[src])) {
             self.find_shown();
             self.repaint_backgrounds(src);
         }
@@ -335,7 +386,8 @@ impl Document {
     /// Forgets the image `img` elements with `src`, and backgrounds with `url(src)`, show: they're empty until
     /// it's set again.
     pub fn remove_image(&mut self, src: &str) {
-        if self.media.sources.remove(src).is_some() {
+        let picture = self.media.pictures.remove(src);
+        if self.media.sources.remove(src).is_some() || picture.is_some() {
             self.find_shown();
             self.repaint_backgrounds(src);
         }

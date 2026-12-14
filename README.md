@@ -297,7 +297,8 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   keeping the image's shape when only one is given. `object-fit` (`fill`, `contain`, `cover`, `none`,
   `scale-down`), `object-position` (including `right 10px bottom 5px` edge offsets), `border-radius` and
   `image-rendering: pixelated` work; an image drawn smaller
-  draws from a smaller mip level. `background-image: url(tile.png)` draws one as a background layer, with
+  draws from a smaller mip level. An SVG file draws as shapes, not pixels, sharp at any size: its `width` and `height`, or
+  its `viewBox` fitted in 300 by 150, give its own size (see [the SVG images example](examples/vector-images.html)). `background-image: url(tile.png)` draws one as a background layer, with
   `background-size` (`auto` is the image's size), `-position` (one to four values) and `-repeat`. The same
   standard positions place radial/conic gradient centers and circle/ellipse clip centers. See
   [the positions example](examples/positions.html). `Document::open` loads what a page

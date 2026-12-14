@@ -246,7 +246,12 @@ impl Builder<'_> {
             self.gradient_border(bi, g, style, ctx, border_box, border);
             return true;
         }
-        let Some(sprite) = bi.url().and_then(|u| self.media.sprite(u)) else {
+        // A vector image isn't cut into a border's pieces (yet): the box draws as if it weren't loaded.
+        let Some(sprite) = bi
+            .url()
+            .and_then(|u| self.media.sprite(u))
+            .filter(|s| s.picture.is_none())
+        else {
             return false;
         };
         let (tint, smooth) = (tint(style), style.image_rendering == ImageRendering::Auto);

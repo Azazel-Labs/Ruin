@@ -1926,6 +1926,13 @@ differences, not a claim of complete browser compatibility. The
   Spaced gradients weight the painted intervals inside the projected pixel footprint, using at most three
   centroid samples per axis independent of repeat count. This is exact for affine color ramps, but approximates
   nonlinear gradients and footprints crossing color stops; it is not full gradient supersampling.
+- **SVG files as images:** an `<img>` or `url()` naming an SVG file draws its shapes, built once at load as a
+  standalone page and replayed at each place it's shown, so it stays sharp at any size and scale. One
+  without a width and height of its own is 300 by 150 in an `img` (its `viewBox` fitted in that), fits the area
+  as a background and fits 1em as a list marker, as CSS's default sizing says. Only `preserveAspectRatio` `none` or the default (`xMidYMid meet`) is honored; other alignments center. Fragment
+  identifiers (`#id` views) are ignored, its text is drawn as outlines without text blur, and a border image
+  doesn't use an SVG file yet (it draws the border's own style). What the file has that Sprig doesn't draw is an
+  `svg-image` warning on the element or rule that names it.
 - **Host drawing:** a transformed canvas receives a rectangular drawing region rather than an automatically
   rotated host viewport. The host supplies its own AA/depth behavior. Clips, masks and canvases can force a
   transform animation to repaint instead of taking the retained-transform path.

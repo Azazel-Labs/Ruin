@@ -115,6 +115,7 @@ mod scaled;
 mod select;
 mod stylesheet;
 mod svg;
+mod svg_image;
 mod timing;
 mod transition;
 mod tree;
@@ -310,7 +311,7 @@ fn find_tagged(tree: &Tree, atoms: &Atoms, name: &str) -> Vec<NodeId> {
 
 /// An image's natural size in CSS pixels: a pixel of it to a pixel.
 fn natural_size(sprite: &sprig_paint::Sprite) -> (f32, f32) {
-    (sprite.size().0 as f32, sprite.size().1 as f32)
+    sprite.natural_size()
 }
 
 /// [`Document::scroll_range`] in a layout.
