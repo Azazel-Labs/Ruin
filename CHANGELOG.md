@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.99.6 — Hover decorations spliced in
+
+- **A hover that shows or hides a background, border or shadow is spliced into the display list**, rather than
+  the whole list being built again.
+- Rows slid in a scroll container no longer move the empty places at the end of the row before them.
+
 ## 0.99.5 — Cheaper recoloring
 
 - **Recoloring a box does less.** It no longer looks up its border's color transitions when the border is too
