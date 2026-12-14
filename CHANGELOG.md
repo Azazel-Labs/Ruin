@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.99.13 — Record by what a page says
+
+- A `sprig record` step can aim at an element by its text: `click "Post quest"`, `move "Complete":2` for the second
+  one drawn. Hidden elements don't count, and a missing or short match is an error naming the text. The README's
+  widgets and editor clips use it, so they don't depend on where a button happens to be drawn.
+
 ## 0.99.12 — Sprig in action
 
 - **`sprig record`** plays a page or a Rust sample as a user would and writes an animated WebP of it: a script
