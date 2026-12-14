@@ -1,0 +1,19 @@
+# The widget inspector: open it, pick a button on the page, read its box, source and styles, pick a card from
+# the outline, then close it.
+wait 0.5
+key Ctrl+Shift+W
+wait 0.6
+click "Pick" 0.7
+move "Review" 0.8
+wait 0.3
+click
+wait 1.2
+move 760 450 0.6
+scroll 260 1.0
+wait 1.2
+scroll -260 0.8
+wait 0.3
+click "div.card" 0.7
+wait 1.2
+key Escape
+wait 0.6
