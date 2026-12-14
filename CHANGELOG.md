@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.101.3 — A clearer inspector
+
+- The inspector's style list writes computed values as CSS: `padding: 6px 14px`, `color: #3b6cf6`,
+  `flex-direction: row`, `transform: rotate(15deg) scale(0.7)`, where it wrote Rust's debug text before. A border
+  whose style is `none` reads `0`, as CSS computes it.
+- An element's box reads to a tenth of a pixel (`73.2 × 27.7 at 228.1, 242`).
+- Picking an element on the page scrolls the outline to its line.
+- The README shows the inspector at work.
+
 ## 0.101.2 — The inspector in clips
 
 - `sprig record` opens the widget inspector with `key Ctrl+Shift+W`, over the page as `sprig view` does. Its
