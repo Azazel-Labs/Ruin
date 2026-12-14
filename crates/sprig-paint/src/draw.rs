@@ -958,8 +958,12 @@ impl<'a> Builder<'a> {
     /// Whether the box's border is solid, opaque, still and 2px wide or more all round, so its background is
     /// filled a pixel inside it (see [`Builder::edge_shapes`]).
     pub(crate) fn ring_hides_fill(&self, node: NodeId, style: &ComputedStyle, border: [f32; 4]) -> bool {
+        // Widths and styles first: most borders are thinner, and the colors look for transitions.
+        if !(0..4).all(|k| border[k] >= 2.0 && style.border_style[k] == BorderStyle::Solid) {
+            return false;
+        }
         let (colors, moving) = self.border_colors(node, style);
-        !moving && (0..4).all(|k| border[k] >= 2.0 && colors[k].a >= 1.0 && style.border_style[k] == BorderStyle::Solid)
+        !moving && colors.iter().all(|c| c.a >= 1.0)
     }
 
     /// Shadows, background and border of one box (or one line fragment of an inline element).
