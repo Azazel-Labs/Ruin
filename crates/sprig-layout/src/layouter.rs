@@ -173,6 +173,9 @@ pub(crate) struct Built {
     /// Elements whose sprig-flow styles have had lengths in viewport units, which are pixels there, for a resize to
     /// work out again.
     pub(crate) viewport_boxes: Vec<NodeId>,
+    /// The elements given an outside marker (see [`NodeInfo::marker`]) since the last layout, with some that may have
+    /// lost it since, more than once: a layout looks at these rather than at every element.
+    pub(crate) marked: Vec<u32>,
     /// The buffers an update gathers leaves' new text in, kept for the next.
     pub(crate) inline: InlineBuilder,
     /// How many boxes and leaves [`Built::splice`] left behind: nothing reaches them, and they're let go of when

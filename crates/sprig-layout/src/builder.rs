@@ -235,6 +235,7 @@ impl Builder<'_> {
             && let Kind::TextBox(_, leaf) = self.built.boxes.kind(flow)
         {
             self.built.info[node.index()].marker = Some(leaf);
+            self.built.marked.push(node.index() as u32);
         }
         let inline_runs = matches!(
             style.display.inner(),

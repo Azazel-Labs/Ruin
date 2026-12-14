@@ -21,6 +21,7 @@ impl Built {
             dirty,
             replay,
             mut viewport_boxes,
+            mut marked,
             splice_kids,
             splice_parents,
             splice_built,
@@ -33,6 +34,7 @@ impl Built {
                 b.dirty,
                 b.replay,
                 b.viewport_boxes,
+                b.marked,
                 b.splice_kids,
                 b.splice_parents,
                 b.splice_built,
@@ -41,6 +43,7 @@ impl Built {
         };
         boxes.clear();
         viewport_boxes.clear();
+        marked.clear();
         // But for the shared content of the leaves a splice let go of.
         for leaf in leaves.drain(..) {
             if !leaf.dead && spare.len() < SPARE_TEXTS {
@@ -78,6 +81,7 @@ impl Built {
             moved: true,
             restyled: true,
             viewport_boxes,
+            marked,
             inline: InlineBuilder::default(),
             dead: 0,
             splice_kids,
@@ -544,7 +548,15 @@ impl Built {
             engine,
         };
         self.boxes.compute(self.doc, avail, measure);
-        for leaf in self.info.iter().filter_map(|info| info.marker) {
+        // In document order, as before, each once.
+        let mut marked = std::mem::take(&mut self.marked);
+        marked.retain(|&n| self.info.get(n as usize).is_some_and(|info| info.marker.is_some()));
+        marked.sort_unstable();
+        marked.dedup();
+        for &n in &marked {
+            let Some(leaf) = self.info[n as usize].marker else {
+                continue;
+            };
             let node = self.leaves[leaf as usize].node;
             if !self.boxes.kids_of(node).is_empty() {
                 self.boxes.compute_detached(
@@ -570,6 +582,7 @@ impl Built {
                 }
             }
         }
+        self.marked = marked;
     }
 
     /// Computes the layout and reads it out.
