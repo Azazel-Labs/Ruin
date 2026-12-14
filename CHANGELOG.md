@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.101.0 — Floating panels
+
+- Docked panels float: let a tab go over its own panel's middle, or off the dock, and it floats in a window of its
+  own over the dock, the ghost showing a window while it would. A floating window's bar moves it (enough of it
+  kept in the dock to grab), its corner sizes it, and letting go of its bar puts it on top. Its tabs dock back
+  like any other's, into a stack's middle, edge or tabs, and a window left empty goes. With every panel floating,
+  the empty dock takes one back.
+- Immediate mode, retained widgets and C all float panels. `DockLayout` keeps the windows (`floating`,
+  `floating_mut`, `float`, `raise`, `dock_alone`), and its text writes each after the dock as
+  `;f<left>,<top>,<width>,<height>[panels]`, so saved layouts with floating windows read back.
+- **Changed:** a tab let go over its own stack's middle used to change nothing; it now floats the panel. Letting
+  go on its own tab still changes nothing. `drop_target` takes the dock's element, `show_ghost` whether the drop
+  would float, and `DockDrop::stack` returns an `Option`.
+- The dock's components are in `CONTROLS`, so their parts and theme are checked with the rest.
+
+
 ## 0.100.2 — Docking from C
 
 - `sprig_ui_dock(ui, id, layout, panel, data)` docks panels in C's immediate mode. The layout is its saved
