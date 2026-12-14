@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.101.1 — Clips that resize
+
+- `sprig record` takes a `resize W H [S]` step: the page narrows or widens to W by H over S seconds, laid out
+  again at every frame's size, drawn at the clip's top left over a dark backdrop with an edge where it ends. The
+  clip keeps `--size`, and a resize bigger than it is an error.
+- A new README clip shows cards wrapping as a page narrows to a phone's width and widens again
+  (`flex-cards.html`).
+
 ## 0.101.0 — Floating panels
 
 - Docked panels float: let a tab go over its own panel's middle, or off the dock, and it floats in a window of its
