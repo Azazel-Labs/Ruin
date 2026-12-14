@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.101.2 — The inspector in clips
+
+- `sprig record` opens the widget inspector with `key Ctrl+Shift+W`, over the page as `sprig view` does. Its
+  input goes to the panel or the page by the inspector's own routing (Pick, then a click on the page, selects
+  what's there), each frame draws the panel over the page, and steps aim into the panel first, so
+  `click "Pick"` presses its button. Escape closes it.
+- The README shows the stress page's 14,400 animations playing at once.
+
 ## 0.101.1 — Clips that resize
 
 - `sprig record` takes a `resize W H [S]` step: the page narrows or widens to W by H over S seconds, laid out
