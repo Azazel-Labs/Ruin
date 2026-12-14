@@ -66,6 +66,16 @@ impl AnimatedWebp {
             // The same picture: the frame before lasts longer.
             return Ok(());
         };
+        // Lossy frames are whole 16-pixel blocks of the picture: the encoder's blocks, which go wrong (green
+        // streaks) when a frame is a sliver of a pixel or two.
+        let (x0, y0, x1, y1) = match self.quality {
+            Quality::Lossless => (x0, y0, x1, y1),
+            Quality::Lossy(_) => {
+                let (x0, x1) = blocks(x0, x1, w);
+                let (y0, y1) = blocks(y0, y1, h);
+                (x0, y0, x1, y1)
+            }
+        };
         // Frames start at even offsets.
         let (x0, y0) = (x0 & !1, y0 & !1);
         let (cw, ch) = (x1 - x0, y1 - y0);
@@ -135,6 +145,16 @@ fn changed_rect(a: &[u8], b: &[u8], w: usize, h: usize) -> Option<(usize, usize,
     let x0 = (0..w).find(|&x| column(x)).unwrap();
     let x1 = (x0..w).rev().find(|&x| column(x)).unwrap() + 1;
     Some((x0, y0, x1, y1))
+}
+
+/// The span `start..end` grown to a whole number of 16-pixel blocks, kept inside `0..len`.
+fn blocks(start: usize, end: usize, len: usize) -> (usize, usize) {
+    let size = (end - start).div_ceil(16) * 16;
+    if size >= len {
+        return (0, len);
+    }
+    let start = start.min(len - size);
+    (start, start + size)
 }
 
 /// One still image's chunks (`VP8 ` or `VP8L`), as image-webp writes them, without the RIFF header around them.
@@ -219,6 +239,43 @@ mod tests {
                 at(&buf, 12, 16)
             );
             assert!(near(at(&buf, 50, 40), [255, 255, 255]), "what didn't change stays");
+        }
+    }
+
+    #[test]
+    fn lossy_frames_are_whole_blocks_inside_the_picture() {
+        assert_eq!(blocks(5, 6, 100), (5, 21));
+        assert_eq!(blocks(95, 99, 100), (84, 100));
+        assert_eq!(blocks(0, 17, 100), (0, 32));
+        assert_eq!(blocks(3, 90, 100), (3, 99));
+        assert_eq!(blocks(5, 99, 100), (4, 100));
+        assert_eq!(blocks(1, 99, 100), (0, 100));
+        // A pixel-high line changed in a picture keeps its color, not a green streak.
+        let (w, h) = (64, 48);
+        let mut clip = AnimatedWebp::new(w as u32, h as u32, Quality::Lossy(80));
+        let first = solid(w, h, [26, 29, 37]);
+        let mut second = first.clone();
+        for x in 4..60 {
+            second[(20 * w + x) * 4..][..3].copy_from_slice(&[230, 233, 239]);
+        }
+        clip.frame(&first, 0).unwrap();
+        clip.frame(&second, 33).unwrap();
+        let (file, _) = clip.finish(100);
+        let mut decoder = image_webp::WebPDecoder::new(std::io::Cursor::new(&file)).unwrap();
+        let mut buf = vec![0; decoder.output_buffer_size().unwrap()];
+        decoder.read_frame(&mut buf).unwrap();
+        decoder.read_frame(&mut buf).unwrap();
+        let c = buf.len() / (w * h);
+        for (x, y, want) in [
+            (30, 20, [230, 233, 239]),
+            (30, 24, [26, 29, 37]),
+            (30, 17, [26, 29, 37]),
+        ] {
+            let got = &buf[(y * w + x) * c..][..3];
+            assert!(
+                got.iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 40),
+                "({x}, {y}): {got:?}"
+            );
         }
     }
 
