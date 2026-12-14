@@ -44,40 +44,40 @@ would, gliding the pointer, clicking, dragging and typing, and writes what Sprig
 [`docs/readme/clips/`](docs/readme/clips/).
 
 <table>
-<tr><td colspan="2"><img src="docs/readme/effects.webp" width="100%" alt="Cards ringed by animated lightning in blue, amber, green and violet, and cards circled by orbiting comets; the pointer hovers a card and its lightning eases in"><br>
-<b>Effects written in Rust</b>, registered by name and set from CSS: <code>effect: lightning</code>, with custom properties for color, count and reach that transitions ease (<a href="examples/effects.html"><code>effects.html</code></a>).</td></tr>
-<tr><td colspan="2"><img src="docs/readme/dock.webp" width="100%" alt="The game editor's panels rearranged by dragging their tabs: Stats dropped on the inspector's bottom edge goes under it, the inspector dropped under the hierarchy, the log dropped on the viewport's tabs joins them and is dragged in front, a splitter is dragged wider, and View, Reset layout puts everything back; a hint shows where each tab will land"><br>
-<b>Docking</b>: drag a tab to a panel's edge to split it, between its tabs to stack it there, or into its own panel to float it in a window you move and size; the layout is a value the app keeps and saves as a line of text (<code>sprig view editor.rs</code>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/layout.webp" width="100%" alt="Three profile cards side by side; the page narrows and they wrap to two in a row, then stack one above another at a phone's width, and widen back into a row, their text wrapping again at each width"><br>
 <b>Layout that matches the browser</b>: flex wrapping, grids and text laid out again at every width, checked box by box against Chrome (<a href="examples/flex-cards.html"><code>flex-cards.html</code></a>).</td></tr>
-<tr><td colspan="2"><img src="docs/readme/inspector.webp" width="100%" alt="Ctrl+Shift+W opens the widget inspector beside a page of cards; Pick is pressed and a Review button clicked, which outlines it on the page and scrolls the element tree to its line; its box, source location, markup and computed styles show, the panel scrolls through them, a card is picked from the tree and outlined, and Escape closes it"><br>
-<b>The widget inspector</b>: Ctrl+Shift+W in any Sprig window, or a game's, through the C API. Pick an element to see its box, where it was written, its styles, cascade and animations (<a href="docs/inspector.md">inspection</a>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/table.webp" width="100%" alt="A table of 100,000 assets: the rows fling past and back, a click on Size sorts them ascending and another descending, the Name column is dragged wider, typing glacier_peak filters them to 761 rows, and a row is picked; the status bar counts the rows and names the sort and the pick"><br>
 <b>100,000 rows</b> in immediate mode, built a screenful at a time: sort, size columns, filter and pick (<code>sprig view table.rs</code>).</td></tr>
-<tr><td width="50%"><img src="docs/readme/editor.webp" width="100%" alt="A dark game editor with a hierarchy, viewport, inspector and console; entities are picked in the hierarchy, a visibility toggle flips, a shadows dropdown opens and Hard is chosen, the File menu opens"><br>
-<b>A game editor</b> in immediate mode: tree, inspector, dropdowns, menus (<code>sprig view editor.rs</code>).</td>
-<td width="50%"><img src="docs/readme/gallery.webp" width="100%" alt="A gallery of every control: a button counts clicks, a checkbox, toggle and radio buttons flip, a slider is dragged, tabs switch, a name is typed, a tree folds"><br>
-<b>Every control</b>, one style sheet of tokens (<code>sprig view gallery.rs</code>).</td></tr>
-<tr><td colspan="2"><img src="docs/readme/flavors.webp" width="100%" alt="The control gallery restyled from its Flavor menu: Editor light, App, App dark, then HUD with large bold type, square corners and amber accents over a dusky game scene, and back to the dense dark Editor flavor"><br>
-<b>Flavors</b>: one call restyles every control, from a dense editor to a game HUD over the scene (<code>set_flavor</code>, <code>sprig view gallery.rs</code>).</td></tr>
-<tr><td><img src="docs/readme/im.webp" width="100%" alt="A party panel: Heal and Cast buttons move health and mana bars, a potion is bought, the log fills, a volume slider is dragged and a name is typed into a settings window"><br>
-<b>Immediate mode</b>, written as ImGui is (<code>sprig view im.rs</code>).</td>
-<td><img src="docs/readme/widgets.webp" width="100%" alt="A quest board: quests are completed and struck through, gold and the progress bar rise, a new quest is typed and posted, finished ones are hidden and cleared, and the accent color is picked from a color picker"><br>
-<b>Retained widgets</b> with the <code>ui!</code> macro and data binding (<code>sprig view widgets.rs</code>).</td></tr>
-<tr><td><img src="docs/readme/drag.webp" width="100%" alt="A board of To do, Doing and Done columns: a card is dragged to Done, an urgent card is refused by Done and dropped in Doing, and a card is reordered"><br>
-<b>Drag and drop</b> with no code: <code>draggable</code>, <code>dropzone</code> and <code>drop-action="move"</code> (<a href="examples/drag.html"><code>drag.html</code></a>).</td>
-<td><img src="docs/readme/input.webp" width="100%" alt="Buttons light up under the pointer and press, a name and an email address are typed into fields, Tab moves between them"><br>
-<b>Fields and focus</b>: hover, press, type, Tab (<a href="examples/input.html"><code>input.html</code></a>).</td></tr>
-<tr><td><img src="docs/readme/menu.webp" width="100%" alt="A game's main menu: the pointer moves over Continue, New game and Quit, then the arrow keys move the focus into the settings"><br>
-<b>A game menu</b>, by mouse and by keys, as a gamepad's d-pad would (<a href="examples/menu.html"><code>menu.html</code></a>).</td>
-<td><img src="docs/readme/animation.webp" width="100%" alt="Keyframe animations: a spinner, a sliding bar, a bouncing ball, a pulsing dot, a ticking clock hand and color-changing squares"><br>
-<b>Keyframes and transitions</b> on the GPU's clock, nothing laid out again (<a href="examples/animation.html"><code>animation.html</code></a>).</td></tr>
-<tr><td><img src="docs/readme/lottie.webp" width="100%" alt="A Lottie animation of a glowing orb with a ring, drawn at three sizes"><br>
-<b>Lottie</b> animations, as an element (<a href="examples/loader.html"><code>loader.html</code></a>).</td>
-<td><img src="docs/readme/glass.webp" width="100%" alt="A frosted glass panel over animated diagonal stripes; the blur and saturation behind it animate while its text stays sharp"><br>
-<b>Backdrop filters</b>: blur and saturation that animate (<a href="examples/backdrop-animation.html"><code>backdrop-animation.html</code></a>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/stress.webp" width="100%" alt="A field of 4,800 small tiles, each turning, scaling, changing color and fading in waves across the grid"><br>
 <b>14,400 animations at once</b>: 4,800 tiles turning, changing color and fading on the GPU's clock, with nothing laid out again while they play (<a href="examples/stress.html"><code>stress.html</code></a>).</td></tr>
+<tr><td width="50%"><img src="docs/readme/input.webp" width="100%" alt="Buttons light up under the pointer and press, a name and an email address are typed into fields, Tab moves between them"><br>
+<b>Fields and focus</b>: hover, press, type, Tab (<a href="examples/input.html"><code>input.html</code></a>).</td>
+<td width="50%"><img src="docs/readme/menu.webp" width="100%" alt="A game's main menu: the pointer moves over Continue, New game and Quit, then the arrow keys move the focus into the settings"><br>
+<b>A game menu</b>, by mouse and by keys, as a gamepad's d-pad would (<a href="examples/menu.html"><code>menu.html</code></a>).</td></tr>
+<tr><td width="50%"><img src="docs/readme/drag.webp" width="100%" alt="A board of To do, Doing and Done columns: a card is dragged to Done, an urgent card is refused by Done and dropped in Doing, and a card is reordered"><br>
+<b>Drag and drop</b> with no code: <code>draggable</code>, <code>dropzone</code> and <code>drop-action="move"</code> (<a href="examples/drag.html"><code>drag.html</code></a>).</td>
+<td width="50%"><img src="docs/readme/gallery.webp" width="100%" alt="A gallery of every control: a button counts clicks, a checkbox, toggle and radio buttons flip, a slider is dragged, tabs switch, a name is typed, a tree folds"><br>
+<b>Every control</b>, one style sheet of tokens (<code>sprig view gallery.rs</code>).</td></tr>
+<tr><td width="50%"><img src="docs/readme/im.webp" width="100%" alt="A party panel: Heal and Cast buttons move health and mana bars, a potion is bought, the log fills, a volume slider is dragged and a name is typed into a settings window"><br>
+<b>Immediate mode</b>, written as ImGui is (<code>sprig view im.rs</code>).</td>
+<td width="50%"><img src="docs/readme/widgets.webp" width="100%" alt="A quest board: quests are completed and struck through, gold and the progress bar rise, a new quest is typed and posted, finished ones are hidden and cleared, and the accent color is picked from a color picker"><br>
+<b>Retained widgets</b> with the <code>ui!</code> macro and data binding (<code>sprig view widgets.rs</code>).</td></tr>
+<tr><td width="50%"><img src="docs/readme/editor.webp" width="100%" alt="A dark game editor with a hierarchy, viewport, inspector and console; entities are picked in the hierarchy, a visibility toggle flips, a shadows dropdown opens and Hard is chosen, the File menu opens"><br>
+<b>A game editor</b> in immediate mode: tree, inspector, dropdowns, menus (<code>sprig view editor.rs</code>).</td>
+<td width="50%"><img src="docs/readme/animation.webp" width="100%" alt="Keyframe animations: a spinner, a sliding bar, a bouncing ball, a pulsing dot, a ticking clock hand and color-changing squares"><br>
+<b>Keyframes and transitions</b> on the GPU's clock, nothing laid out again (<a href="examples/animation.html"><code>animation.html</code></a>).</td></tr>
+<tr><td colspan="2"><img src="docs/readme/dock.webp" width="100%" alt="The game editor's panels rearranged by dragging their tabs: Stats dropped on the inspector's bottom edge goes under it, the inspector dropped under the hierarchy, the log dropped on the viewport's tabs joins them and is dragged in front, a splitter is dragged wider, and View, Reset layout puts everything back; a hint shows where each tab will land"><br>
+<b>Docking</b>: drag a tab to a panel's edge to split it, between its tabs to stack it there, or into its own panel to float it in a window you move and size; the layout is a value the app keeps and saves as a line of text (<code>sprig view editor.rs</code>).</td></tr>
+<tr><td colspan="2"><img src="docs/readme/inspector.webp" width="100%" alt="Ctrl+Shift+W opens the widget inspector beside a page of cards; Pick is pressed and a Review button clicked, which outlines it on the page and scrolls the element tree to its line; its box, source location, markup and computed styles show, the panel scrolls through them, a card is picked from the tree and outlined, and Escape closes it"><br>
+<b>The widget inspector</b>: Ctrl+Shift+W in any Sprig window, or a game's, through the C API. Pick an element to see its box, where it was written, its styles, cascade and animations (<a href="docs/inspector.md">inspection</a>).</td></tr>
+<tr><td colspan="2"><img src="docs/readme/flavors.webp" width="100%" alt="The control gallery restyled from its Flavor menu: Editor light, App, App dark, then HUD with large bold type, square corners and amber accents over a dusky game scene, and back to the dense dark Editor flavor"><br>
+<b>Flavors</b>: one call restyles every control, from a dense editor to a game HUD over the scene (<code>set_flavor</code>, <code>sprig view gallery.rs</code>).</td></tr>
+<tr><td width="50%"><img src="docs/readme/lottie.webp" width="100%" alt="A Lottie animation of a glowing orb with a ring, drawn at three sizes"><br>
+<b>Lottie</b> animations, as an element (<a href="examples/loader.html"><code>loader.html</code></a>).</td>
+<td width="50%"><img src="docs/readme/glass.webp" width="100%" alt="A frosted glass panel over animated diagonal stripes; the blur and saturation behind it animate while its text stays sharp"><br>
+<b>Backdrop filters</b>: blur and saturation that animate (<a href="examples/backdrop-animation.html"><code>backdrop-animation.html</code></a>).</td></tr>
+<tr><td colspan="2"><img src="docs/readme/effects.webp" width="100%" alt="Cards ringed by animated lightning in blue, amber, green and violet, and cards circled by orbiting comets; the pointer hovers a card and its lightning eases in"><br>
+<b>Effects written in Rust</b>, registered by name and set from CSS: <code>effect: lightning</code>, with custom properties for color, count and reach that transitions ease (<a href="examples/effects.html"><code>effects.html</code></a>).</td></tr>
 </table>
 
 ## The `sprig` command

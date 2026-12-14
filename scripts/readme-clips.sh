@@ -12,9 +12,10 @@ sprig=target/release/sprig
 command -v ffmpeg >/dev/null || echo "warning: no ffmpeg on the path; the built-in encoder's clips are several times larger" >&2
 
 # name | page | size | extra options (steps come from docs/readme/clips/<name>.txt when it exists). Lossless
-# keeps flat UI exact and small; glow, gradients and blur are lossy (--quality), or they run to megabytes.
+# keeps flat UI exact and small. Glow, gradients and blur would run to megabytes lossless, so they're lossy, but
+# at quality 90 or more: below that, text softens and edges smear, which reads as Sprig drawing them badly.
 clips=(
-  "effects|examples/effects.html|960x600|--quality 75"
+  "effects|examples/effects.html|960x600|--quality 90"
   "editor|editor.rs|960x600|"
   "dock|editor.rs|960x600|"
   "gallery|gallery.rs|960x600|"
@@ -28,9 +29,9 @@ clips=(
   "input|examples/input.html|860x560|"
   "menu|examples/menu.html|760x440|"
   "animation|examples/animation.html|820x520|--seconds 4 --no-cursor"
-  "stress|examples/stress.html|800x380|--seconds 2.4 --fps 20 --no-cursor --quality 50"
-  "lottie|examples/loader.html|560x300|--seconds 3 --no-cursor --quality 80"
-  "glass|examples/backdrop-animation.html|800x320|--seconds 4 --no-cursor --quality 80"
+  "stress|examples/stress.html|800x380|--seconds 2.4 --fps 20 --no-cursor"
+  "lottie|examples/loader.html|560x300|--seconds 3 --no-cursor --quality 90"
+  "glass|examples/backdrop-animation.html|800x320|--seconds 4 --no-cursor --quality 90"
 )
 
 want=" $* "
