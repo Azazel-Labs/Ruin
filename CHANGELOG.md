@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.99.10 — Measured against ThorVG
+
+- **The bench compares Sprig with ThorVG**, the vector graphics engine, through its CPU engine (partial rendering,
+  worker threads) against Sprig's CPU renderer: the same buttons, hover, changing labels, scrolling list and
+  resize, placed by hand since ThorVG has no layout. The [history page](https://azazel-labs.github.io/Sprig/history/)
+  shows it as ThorVG (CPU). See [bench/thorvg](bench/thorvg/README.md).
+- **A spinners scene in completed frames**: 100 Lottie spinners turning, from the same file in Sprig and ThorVG,
+  with egui and Dear ImGui stroking the same arcs.
+
 ## 0.99.9 — JPEG, GIF and WebP images
 
 - **JPEG, GIF and WebP files show** wherever an image can: JPEG baseline or progressive, in grayscale, color or
