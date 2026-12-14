@@ -292,8 +292,9 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   easing, holds and motion paths. It draws through the same vector paths as svg, between the page's own boxes
   and text, and each clock tick repaints just its commands. `sprig check` names what a file uses that
   isn't drawn.
-- **Images:** `<img src="logo.png">` draws a PNG, QOI, BMP, TGA, DDS or KTX2 file (block-compressed BC1â€“BC5
-  and BC7 included, decoded on load), sized by its `width` and `height` attributes, its CSS size or the image's own,
+- **Images:** `<img src="logo.png">` draws a PNG, JPEG, GIF, WebP, QOI, BMP, TGA, DDS or KTX2 file (block-compressed BC1â€“BC5
+  and BC7 included, decoded on load; a camera's EXIF orientation turned upright, as browsers show it; an
+  animation's first frame, with an `animated-image` warning), sized by its `width` and `height` attributes, its CSS size or the image's own,
   keeping the image's shape when only one is given. `object-fit` (`fill`, `contain`, `cover`, `none`,
   `scale-down`), `object-position` (including `right 10px bottom 5px` edge offsets), `border-radius` and
   `image-rendering: pixelated` work; an image drawn smaller
@@ -856,7 +857,7 @@ on `sprig-ui`, which re-exports each as a module (`sprig::style`, `sprig::paint`
 | `sprig-text` | Fonts, shaping and paragraph layout through Glyphux |
 | `sprig-flow` | Box layout: CSS block, flexbox and grid, grown from taffy (MIT) |
 | `sprig-layout` | Styles and text into boxes, laid out by `sprig-flow` |
-| `sprig-image` | Images: PNG, QOI, BMP, TGA, DDS and KTX2 decoded, block-compressed textures included, with lazy mip levels |
+| `sprig-image` | Images: PNG, JPEG, GIF, WebP, QOI, BMP, TGA, DDS and KTX2 decoded, block-compressed textures included, with lazy mip levels |
 | `sprig-paint` | The display list and the CPU reference renderer |
 | `sprig-render` | The GPU renderer's core: draw data and one shader, for any GPU API |
 | `sprig-wgpu` | The GPU renderer on wgpu (native and WebGPU): a thin backend over `sprig-render` |

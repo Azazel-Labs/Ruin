@@ -1,7 +1,7 @@
 //! Sprig's images: pixels from an image file, or from the host, ready to draw.
 //!
-//! An [`Image`] is made once, from a file's bytes ([`Image::decode`]: PNG, QOI, BMP, TGA, DDS or KTX2, told
-//! apart by their first bytes), from RGBA8 pixels ([`Image::from_rgba8`]), or from GPU blocks
+//! An [`Image`] is made once, from a file's bytes ([`Image::decode`]: PNG, JPEG, GIF, WebP, QOI, BMP, TGA, DDS or
+//! KTX2, told apart by their first bytes), from RGBA8 pixels ([`Image::from_rgba8`]), or from GPU blocks
 //! ([`Image::from_blocks`]: BC1 to BC7, as DDS and KTX2 files hold them), and shared as an `Arc<Image>`. What
 //! draws it asks for the mip level that suits the size it's drawn at ([`Image::level_for`]) as premultiplied
 //! RGBA8 ([`Image::rgba`]): each level is made the first time it's asked for (decoded from its blocks, or halved
@@ -25,9 +25,13 @@
 mod bc;
 mod bmp;
 mod dds;
+mod gif;
+mod jpeg;
 mod ktx2;
+mod orient;
 mod qoi;
 mod tga;
+mod webp;
 
 use std::fmt;
 use std::hash::{Hash, Hasher};
@@ -120,6 +124,8 @@ pub struct Image {
     height: u32,
     source: Source,
     texture: Option<u64>,
+    /// Whether it's the first frame of an animated file.
+    animated: bool,
     /// Each mip level's premultiplied RGBA8, made the first time it's asked for.
     cache: Box<[OnceLock<Box<[u8]>>]>,
 }
@@ -147,6 +153,7 @@ impl Image {
             height,
             source,
             texture: None,
+            animated: false,
             cache: (0..chain(width, height)).map(|_| OnceLock::new()).collect(),
         }
     }
@@ -250,9 +257,11 @@ impl Image {
         ))
     }
 
-    /// An image from a file's bytes: PNG (its first frame), QOI, BMP, TGA, DDS (its first image) or KTX2 (its
-    /// first image, uncompressed or in BC blocks, not supercompressed), by its first bytes; TGA, which has
-    /// none to tell it by, when nothing else matches.
+    /// An image from a file's bytes: PNG, JPEG (baseline or progressive), GIF or WebP (lossy or lossless), each
+    /// an animation's first frame ([`Image::is_animated`] says it was one) and turned upright by its EXIF
+    /// orientation, as CSS's default `image-orientation: from-image` shows it; QOI, BMP, TGA, DDS (its first
+    /// image) or KTX2 (its first image, uncompressed or in BC blocks, not supercompressed), by its first bytes;
+    /// TGA, which has none to tell it by, when nothing else matches.
     pub fn decode(bytes: &[u8]) -> Result<Image, Error> {
         match bytes {
             [0x89, b'P', b'N', b'G', ..] => decode_png(bytes),
@@ -260,12 +269,23 @@ impl Image {
             [b'B', b'M', ..] => bmp::decode(bytes),
             [b'D', b'D', b'S', b' ', ..] => dds::decode(bytes),
             [0xab, b'K', b'T', b'X', b' ', b'2', b'0', ..] => ktx2::decode(bytes),
-            [0xff, 0xd8, 0xff, ..] => Err(Error::Unsupported("JPEG")),
-            [b'G', b'I', b'F', b'8', ..] => Err(Error::Unsupported("GIF")),
-            [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Err(Error::Unsupported("WebP")),
+            [0xff, 0xd8, 0xff, ..] => jpeg::decode(bytes),
+            [b'G', b'I', b'F', b'8', ..] => gif::decode(bytes),
+            [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => webp::decode(bytes),
             [0xab, b'K', b'T', b'X', b' ', b'1', b'1', ..] => Err(Error::Unsupported("KTX 1")),
             _ => tga::decode(bytes),
         }
+    }
+
+    /// Whether it's the first frame of an animation (a GIF, WebP or PNG of several frames): Sprig shows only that
+    /// one.
+    pub fn is_animated(&self) -> bool {
+        self.animated
+    }
+
+    fn with_animated(mut self, animated: bool) -> Image {
+        self.animated = animated;
+        self
     }
 
     /// What tells this image apart from every other: equal images have equal ids, and only they do.
@@ -470,7 +490,10 @@ fn decode_png(bytes: &[u8]) -> Result<Image, Error> {
             png::ColorType::Indexed => return Err(Error::Unsupported("PNG palette left unexpanded")),
         }
     }
-    Image::from_rgba8(frame.width, frame.height, out)
+    let info = reader.info();
+    let animated = info.animation_control.is_some_and(|a| a.num_frames > 1);
+    let (w, h, out) = orient::upright(info.exif_metadata.as_deref(), frame.width, frame.height, out);
+    Ok(Image::from_rgba8(w, h, out)?.with_animated(animated))
 }
 
 impl PartialEq for Image {

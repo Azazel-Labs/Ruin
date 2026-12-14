@@ -1,6 +1,6 @@
 [package]
 name = "sprig-image"
-description = "Part of Sprig, a fast UI system styled with HTML and CSS conventions: images from PNG, QOI, BMP, TGA, DDS and KTX2 files, or pixels of your own, uncompressed or in BC1 to BC7 blocks, with their mip levels in premultiplied RGBA8 made when first drawn. Depend on sprig-ui, which brings in all of Sprig."
+description = "Part of Sprig, a fast UI system styled with HTML and CSS conventions: images from PNG, JPEG, GIF, WebP, QOI, BMP, TGA, DDS and KTX2 files, or pixels of your own, uncompressed or in BC1 to BC7 blocks, with their mip levels in premultiplied RGBA8 made when first drawn. Depend on sprig-ui, which brings in all of Sprig."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,6 +11,9 @@ categories = ["gui", "game-development", "graphics", "multimedia::images"]
 
 [dependencies]
 png.workspace = true
+gif.workspace = true
+image-webp.workspace = true
+zune-jpeg.workspace = true
 
 [lints]
 workspace = true

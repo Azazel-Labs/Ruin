@@ -109,3 +109,65 @@ def ktx2(name, vk_format, w, h, level, transfer=2):
 
 ktx2("rgba.ktx2", 43, W, H, base.tobytes())
 ktx2("bc7.ktx2", 145, 64, 32, bytes(bc7))
+
+# JPEG, GIF and WebP. Lossy files are checked within a few levels of Pillow's decoding, the rest exactly.
+smooth = Image.new("RGB", (37, 29))
+for y in range(29):
+    for x in range(37):
+        smooth.putpixel((x, y), (x * 6, y * 8, 255 - x * 3 - y * 2))
+lossy = {
+    "baseline.jpg": (smooth, {"quality": 95}),
+    "progressive.jpg": (smooth, {"quality": 95, "progressive": True}),
+    "gray.jpg": (smooth.convert("L"), {"quality": 95}),
+    "full.jpg": (smooth, {"quality": 95, "subsampling": 0}),
+    "cmyk.jpg": (smooth.convert("CMYK"), {"quality": 95}),
+    "lossy.webp": (smooth, {"quality": 95}),
+    "lossy_alpha.webp": (base, {"quality": 95}),
+}
+exact = {
+    "lossless.webp": (base, {"lossless": True}),
+    "lossless_rgb.webp": (base.convert("RGB"), {"lossless": True}),
+    "palette.gif": (base.convert("RGB").convert("P", palette=Image.ADAPTIVE, colors=16), {"transparency": 3}),
+}
+for name, (image, options) in {**lossy, **exact}.items():
+    image.save(out(name), **options)
+    expect(name, Image.open(out(name)))
+
+# An animation: the first frame is what's shown. The second differs, so showing it would fail.
+frames = [Image.new("RGB", (W, H), c).convert("P") for c in ((200, 30, 40), (20, 30, 200))]
+frames[0].save(out("animated.gif"), save_all=True, append_images=frames[1:], duration=100, loop=0)
+expect("animated.gif", Image.open(out("animated.gif")))
+frames = [Image.new("RGBA", (W, H), c) for c in ((200, 30, 40, 255), (20, 30, 200, 255))]
+frames[0].save(out("animated.webp"), save_all=True, append_images=frames[1:], duration=100, lossless=True)
+expect("animated.webp", Image.open(out("animated.webp")))
+
+# A GIF whose one frame covers part of its screen: the rest is clear, as browsers show it (Pillow paints it the
+# background color instead, so the test checks this one itself).
+part = Image.new("RGB", (5, 4), (10, 200, 30)).convert("P")
+with open(out("offset.gif"), "wb") as f:
+    screen = struct.pack("<6sHHBBB", b"GIF89a", W, H, 0x80, 0, 0) + bytes([10, 200, 30, 0, 0, 0])
+    image = struct.pack("<BHHHHB", 0x2C, 3, 2, 5, 4, 0)
+    # LZW, minimum code size 2: clear, then 20 pixels of index 0 as single codes, then end.
+    codes, bits = [4] + [0] * 20 + [5], []
+    width, next_code = 3, 6
+    for k, code in enumerate(codes):
+        bits += [(code >> b) & 1 for b in range(width)]
+        if 0 < k < len(codes) - 1:
+            next_code += 1
+            if next_code == (1 << width) + 1 and width < 12:
+                width += 1
+    data = bytes(sum(bit << i for i, bit in enumerate(bits[n : n + 8])) for n in range(0, len(bits), 8))
+    f.write(screen + image + bytes([2, len(data)]) + data + b"\0;")
+
+# Each EXIF orientation, which a browser applies: what Pillow's exif_transpose shows.
+from PIL import ImageOps  # noqa: E402
+
+for o in range(1, 9):
+    exif = Image.Exif()
+    exif[0x0112] = o
+    base.save(out(f"orient{o}.png"), exif=exif.tobytes())
+    expect(f"orient{o}.png", ImageOps.exif_transpose(Image.open(out(f"orient{o}.png"))))
+exif = Image.Exif()
+exif[0x0112] = 6
+smooth.save(out("orient6.jpg"), quality=95, exif=exif.tobytes())
+expect("orient6.jpg", ImageOps.exif_transpose(Image.open(out("orient6.jpg"))))

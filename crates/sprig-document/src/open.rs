@@ -327,48 +327,52 @@ impl Document {
 
     /// Loads (or replaces) the image that `img` elements with `src`, and backgrounds with `url(src)`, show, from an
     /// image file's bytes, in any format [`sprig_image::Image::decode`] reads, or an SVG file, drawn as the shapes
-    /// it is at whatever size it's shown. What an SVG file has that Sprig doesn't draw is a warning where it's
-    /// named.
+    /// it is at whatever size it's shown. What an SVG file has that Sprig doesn't draw, and an animation's frames
+    /// after its first, are warnings where it's named.
     pub fn load_image(&mut self, src: &str, bytes: &[u8]) -> Result<(), sprig_image::Error> {
         if svg_image::is_svg(bytes) {
             let text = String::from_utf8_lossy(bytes);
             let picture = svg_image::picture(src, &text)?;
-            let (mut first, mut borders) = (None, Vec::new());
-            self.image_uses(&mut |s, source, span, border| {
-                if s == src {
-                    first.get_or_insert((source, span));
-                    if border {
-                        borders.push((source, span));
-                    }
-                }
-            });
-            let (source, span) = first.unwrap_or((self.page, Span::new(0, 0)));
-            let found = (picture.warnings.iter())
-                .map(|w| {
-                    (
-                        source,
-                        span,
-                        format!("the SVG image `{src}` has what Sprig doesn't draw: {w}"),
-                    )
-                })
-                .chain(borders.into_iter().map(|(source, span)| {
-                    let message =
-                        format!("a border image doesn't draw the SVG file `{src}` yet; use a PNG, or a gradient");
-                    (source, span, message)
-                }));
-            for (source, span, message) in found.collect::<Vec<_>>() {
-                // Loading the file again says it once.
-                let d = Diagnostic::warning("svg-image", source, span, message);
-                if !self.parse_diagnostics.contains(&d) {
-                    self.parse_diagnostics.push(d);
-                }
+            for w in &picture.warnings {
+                self.warn_where_named(
+                    src,
+                    false,
+                    "svg-image",
+                    format!("the SVG image `{src}` has what Sprig doesn't draw: {w}"),
+                );
             }
+            let message = format!("a border image doesn't draw the SVG file `{src}` yet; use a PNG, or a gradient");
+            self.warn_where_named(src, true, "svg-image", message);
             self.set_picture(src, Arc::new(picture));
             return Ok(());
         }
         let image = sprig_image::Image::decode(bytes)?;
+        if image.is_animated() {
+            let message = format!("`{src}` is an animation; Sprig shows its first frame");
+            self.warn_where_named(src, false, "animated-image", message);
+        }
         self.set_image(src, Arc::new(image));
         Ok(())
+    }
+
+    /// Warns, once however often the file is loaded, where the page first names image file `src`, or with
+    /// `borders`, at each border image that names it.
+    fn warn_where_named(&mut self, src: &str, borders: bool, code: &'static str, message: String) {
+        let mut sites = Vec::new();
+        self.image_uses(&mut |s, source, span, border| {
+            if s == src && (border || !borders) && (borders || sites.is_empty()) {
+                sites.push((source, span));
+            }
+        });
+        if sites.is_empty() && !borders {
+            sites.push((self.page, Span::new(0, 0)));
+        }
+        for (source, span) in sites {
+            let d = Diagnostic::warning(code, source, span, message.clone());
+            if !self.parse_diagnostics.contains(&d) {
+                self.parse_diagnostics.push(d);
+            }
+        }
     }
 
     /// Sets (or replaces) the image that `img` elements with `src`, and backgrounds, border images and list markers with

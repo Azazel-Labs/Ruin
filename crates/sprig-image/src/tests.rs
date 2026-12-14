@@ -44,6 +44,19 @@ fn every_format_decodes_as_pillow_does() {
         ("bc7_cut.dds", "bc7_cut.dds"),
         ("rgba.ktx2", "rgba.png"),
         ("bc7.ktx2", "bc7.dds"),
+        ("lossless.webp", "lossless.webp"),
+        ("lossless_rgb.webp", "lossless_rgb.webp"),
+        ("palette.gif", "palette.gif"),
+        ("animated.gif", "animated.gif"),
+        ("animated.webp", "animated.webp"),
+        ("orient1.png", "orient1.png"),
+        ("orient2.png", "orient2.png"),
+        ("orient3.png", "orient3.png"),
+        ("orient4.png", "orient4.png"),
+        ("orient5.png", "orient5.png"),
+        ("orient6.png", "orient6.png"),
+        ("orient7.png", "orient7.png"),
+        ("orient8.png", "orient8.png"),
     ];
     let mut wrong = Vec::new();
     for (name, expected) in cases {
@@ -119,7 +132,7 @@ fn images_are_equal_only_to_themselves() {
 fn what_is_not_an_image_says_why() {
     assert_eq!(
         Image::decode(&[0xff, 0xd8, 0xff, 0xe0]).unwrap_err(),
-        Error::Unsupported("JPEG")
+        Error::Malformed("JPEG")
     );
     assert!(matches!(
         Image::decode(b"hello there, not an image"),
@@ -152,4 +165,74 @@ fn what_is_not_an_image_says_why() {
             let _ = Image::decode(&bytes[..cut]);
         }
     }
+}
+
+#[test]
+fn lossy_files_decode_within_a_few_levels_of_pillow() {
+    let cases = [
+        "baseline.jpg",
+        "progressive.jpg",
+        "gray.jpg",
+        "full.jpg",
+        "cmyk.jpg",
+        "orient6.jpg",
+        "lossy.webp",
+        "lossy_alpha.webp",
+    ];
+    let mut wrong = Vec::new();
+    for name in cases {
+        let (bytes, want) = fixture(name, name);
+        let image = match Image::decode(&bytes) {
+            Ok(image) => image,
+            Err(e) => {
+                wrong.push(format!("{name}: {e}"));
+                continue;
+            }
+        };
+        let got = image.rgba(0);
+        if got.len() != want.len() {
+            wrong.push(format!(
+                "{name}: {:?}, {} bytes for {}",
+                image.size(),
+                got.len(),
+                want.len()
+            ));
+            continue;
+        }
+        let far = got.iter().zip(&want).map(|(&a, &b)| a.abs_diff(b)).max().unwrap_or(0);
+        if far > 3 {
+            let at = got.iter().zip(&want).position(|(&a, &b)| a.abs_diff(b) == far).unwrap() / 4;
+            let w = image.width() as usize;
+            wrong.push(format!("{name}: {far} levels off at {}, {}", at % w, at / w));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn animations_show_their_first_frame_and_say_so() {
+    for (name, animated) in [
+        ("animated.gif", true),
+        ("animated.webp", true),
+        ("palette.gif", false),
+        ("lossless.webp", false),
+        ("rgba.png", false),
+    ] {
+        let (bytes, _) = fixture(name, name);
+        assert_eq!(Image::decode(&bytes).unwrap().is_animated(), animated, "{name}");
+    }
+}
+
+#[test]
+fn a_gif_frame_smaller_than_its_screen_leaves_the_rest_clear() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/");
+    let image = Image::decode(&std::fs::read(format!("{dir}offset.gif")).unwrap()).unwrap();
+    assert_eq!(image.size(), (13, 11));
+    let px = |x: usize, y: usize| -> [u8; 4] { image.rgba(0)[(y * 13 + x) * 4..][..4].try_into().unwrap() };
+    // The frame is 5 by 4 at (3, 2).
+    assert_eq!(px(3, 2), [10, 200, 30, 255]);
+    assert_eq!(px(7, 5), [10, 200, 30, 255]);
+    assert_eq!(px(2, 2), [0; 4]);
+    assert_eq!(px(8, 5), [0; 4]);
+    assert_eq!(px(7, 6), [0; 4]);
 }

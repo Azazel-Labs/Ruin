@@ -860,3 +860,41 @@ fn border_image_pieces_meet_without_seams() {
         assert!(inside > 200, "{inside}");
     }
 }
+
+#[test]
+fn jpeg_gif_and_webp_files_show_and_an_animation_says_it_shows_one_frame() {
+    let page = r#"<html><head><style>div { width: 20px; height: 20px; background: url(anim.gif) }</style></head>
+        <body><img src="photo.jpg"><img src="art.webp"><div></div></body></html>"#;
+    let mut doc = Document::from_html("formats.html", page);
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../sprig-image/tests/fixtures/");
+    let files = [
+        ("photo.jpg", "progressive.jpg"),
+        ("art.webp", "lossless.webp"),
+        ("anim.gif", "animated.gif"),
+    ];
+    for (src, file) in files {
+        let bytes = std::fs::read(format!("{dir}{file}")).unwrap();
+        step(&mut doc, |d| d.load_image(src, &bytes).unwrap());
+    }
+    assert!(doc.wanted_images().is_empty());
+    let frame = doc.current().unwrap();
+    assert_eq!(
+        frame
+            .display_list
+            .cmds
+            .iter()
+            .filter(|c| matches!(c, Cmd::Image { .. }))
+            .count(),
+        3
+    );
+    let warnings: Vec<_> = doc
+        .diagnostics()
+        .into_iter()
+        .filter(|d| d.code == "animated-image")
+        .collect();
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(warnings[0].message.contains("anim.gif"));
+    // Where the page names it: the background declaration, in the page's sheet.
+    let rendered = doc.render_diagnostics(&warnings);
+    assert!(rendered.contains("background: url(anim.gif)"), "{rendered}");
+}

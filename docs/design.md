@@ -1926,6 +1926,11 @@ differences, not a claim of complete browser compatibility. The
   Spaced gradients weight the painted intervals inside the projected pixel footprint, using at most three
   centroid samples per axis independent of repeat count. This is exact for affine color ramps, but approximates
   nonlinear gradients and footprints crossing color stops; it is not full gradient supersampling.
+- **Image files:** an animated GIF, WebP or PNG shows its first frame (an `animated-image` warning says so).
+  Colors are taken as sRGB: embedded ICC profiles aren't applied, so a wide-gamut photo looks duller than in a
+  color-managed browser. EXIF orientation is always applied, as `image-orientation: from-image`, the default,
+  does; the property itself isn't supported. JPEG and lossy WebP pixels can differ from a browser's decoder by
+  a few levels of rounding.
 - **SVG files as images:** an `<img>` or `url()` naming an SVG file draws its shapes, built once at load as a
   standalone page and replayed at each place it's shown, so it stays sharp at any size and scale. One
   without a width and height of its own is 300 by 150 in an `img` (its `viewBox` fitted in that), fits the area

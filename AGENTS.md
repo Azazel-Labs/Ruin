@@ -21,7 +21,7 @@ has the plan, the subset and the milestones; read it before changing what Sprig 
 
 ## Code
 
-- The dependencies are glyphux-gpu, png, wgpu, bytemuck, winit (the host), smallvec (`sprig-flow`'s grids), rayon
+- The dependencies are glyphux-gpu, png, zune-jpeg, gif and image-webp (`sprig-image`'s decoders), wgpu, bytemuck, winit (the host), smallvec (`sprig-flow`'s grids), rayon
   (`sprig-jobs`' default pool, feature `threads`) and ureq (the browser component's web fetcher, feature `web`). Ask before adding another. Work split across threads goes through
   `sprig_jobs::split`, and its results are applied in order, so the frame is the same on one thread or many: test
   it on a pool of several threads against a fresh frame. `sprig-flow`, the box layout, is Sprig's own: it began as a copy of taffy and keeps
