@@ -74,7 +74,7 @@ would, gliding the pointer, clicking, dragging and typing, and writes what Sprig
 <b>Flavors</b>: one call restyles every control, from a dense editor to a game HUD over the scene (<code>set_flavor</code>, <code>sprig view gallery.rs</code>).</td></tr>
 <tr><td width="50%"><img src="docs/readme/lottie.webp" width="100%" alt="A Lottie animation of a glowing orb with a ring, drawn at three sizes"><br>
 <b>Lottie</b> animations, as an element (<a href="examples/loader.html"><code>loader.html</code></a>).</td>
-<td width="50%"><img src="docs/readme/glass.webp" width="100%" alt="A frosted glass panel over animated diagonal stripes; the blur and saturation behind it animate while its text stays sharp"><br>
+<td width="50%"><img src="docs/readme/glass.webp" width="100%" alt="A frosted glass panel slides back and forth over sharp diagonal stripes and labels; only what is behind it blurs and fades, more as it goes, while its own text stays sharp"><br>
 <b>Backdrop filters</b>: blur and saturation that animate (<a href="examples/backdrop-animation.html"><code>backdrop-animation.html</code></a>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/effects.webp" width="100%" alt="Cards ringed by animated lightning in blue, amber, green and violet, and cards circled by orbiting comets; the pointer hovers a card and its lightning eases in"><br>
 <b>Effects written in Rust</b>, registered by name and set from CSS: <code>effect: lightning</code>, with custom properties for color, count and reach that transitions ease (<a href="examples/effects.html"><code>effects.html</code></a>).</td></tr>

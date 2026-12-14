@@ -63,7 +63,9 @@ spec     prints the supported HTML and CSS subset as JSON
 --no-vsync  present GPU frames uncapped (--vsync is the default); software follows the platform compositor
 --seconds  how long record's clip runs (default: the script, and a moment after)
 --script, --do  record's steps, from a file or the command line (both: the file's first)
---quality  record lossy at this quality, 1 to 100; without it every pixel is kept exactly
+--quality  record lossy at this quality, 1 to 100; without it every pixel is kept exactly. ffmpeg's lossy
+         animated WebP can leave blocks of earlier frames where fine detail changes (blur, glow); for those,
+         record to a folder and encode with libwebp itself (scripts/webp-anim.py)
 --no-cursor  record without drawing the pointer
 --encoder  what writes record's WebP: ffmpeg (its libwebp, a clip a fraction of the size), builtin (Sprig's
          own, no other program needed), or auto, ffmpeg when it's on the path (default)

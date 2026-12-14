@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Records the README's clips (docs/readme/*.webp) with `sprig record`, from the examples and the steps in
-# docs/readme/clips/. Needs ffmpeg with libwebp on the path for clips of a sensible size.
+# docs/readme/clips/. Needs ffmpeg with libwebp on the path for clips of a sensible size, and Python with Pillow
+# for the lossy ones.
 #
 #   scripts/readme-clips.sh            every clip
 #   scripts/readme-clips.sh drag menu  only these
@@ -13,7 +14,9 @@ command -v ffmpeg >/dev/null || echo "warning: no ffmpeg on the path; the built-
 
 # name | page | size | extra options (steps come from docs/readme/clips/<name>.txt when it exists). Lossless
 # keeps flat UI exact and small. Glow, gradients and blur would run to megabytes lossless, so they're lossy, but
-# at quality 90 or more: below that, text softens and edges smear, which reads as Sprig drawing them badly.
+# at quality 90 or more: below that, text softens and edges smear, which reads as Sprig drawing them badly. Lossy
+# clips are recorded as frames and encoded by scripts/webp-anim.py: ffmpeg's lossy animated WebP leaves blocks of
+# earlier frames behind wherever fine detail changes.
 clips=(
   "effects|examples/effects.html|960x600|--quality 90"
   "editor|editor.rs|960x600|"
@@ -31,7 +34,7 @@ clips=(
   "animation|examples/animation.html|820x520|--seconds 4 --no-cursor"
   "stress|examples/stress.html|800x380|--seconds 2.4 --fps 20 --no-cursor"
   "lottie|examples/loader.html|560x300|--seconds 3 --no-cursor --quality 90"
-  "glass|examples/backdrop-animation.html|800x320|--seconds 4 --no-cursor --quality 90"
+  "glass|examples/backdrop-animation.html|720x320|--seconds 6 --no-cursor --quality 90"
 )
 
 want=" $* "
@@ -44,6 +47,17 @@ for clip in "${clips[@]}"; do
   if [ -f "docs/readme/clips/$name.txt" ]; then
     steps=(--script "docs/readme/clips/$name.txt")
   fi
-  # shellcheck disable=SC2086 # extra is a list of options
-  "$sprig" record "$page" -o "docs/readme/$name.webp" --size "$size" --gpu "${steps[@]}" $extra
+  if [[ "$extra" =~ --quality\ ([0-9]+) ]]; then
+    quality=${BASH_REMATCH[1]}
+    fps=30
+    if [[ "$extra" =~ --fps\ ([0-9]+) ]]; then fps=${BASH_REMATCH[1]}; fi
+    frames=$(mktemp -d)
+    # shellcheck disable=SC2086 # extra is a list of options
+    "$sprig" record "$page" -o "$frames/" --size "$size" --gpu "${steps[@]}" ${extra/--quality $quality/}
+    python scripts/webp-anim.py "$frames" "docs/readme/$name.webp" --fps "$fps" --quality "$quality"
+    rm -rf "$frames"
+  else
+    # shellcheck disable=SC2086 # extra is a list of options
+    "$sprig" record "$page" -o "docs/readme/$name.webp" --size "$size" --gpu "${steps[@]}" $extra
+  fi
 done

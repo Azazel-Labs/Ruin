@@ -2,19 +2,31 @@
 body { margin:0; background:#13233c; color:white; font-family:inter; padding:28px }
 h1 { font-size:25px; margin:0 0 12px }
 p { margin:0 0 18px; color:#c7d6ee }
-.scene { position:relative; width:540px; height:220px; border-radius:16px; overflow:hidden;
-    background:repeating-linear-gradient(115deg,#e67a44 0px,#548cdd 36px,#e67a44 72px) }
-.glass { position:absolute; left:45px; top:35px; width:280px; height:110px; padding:20px;
-    border:1px solid #fff8; border-radius:18px; background:#fff2; animation:glass 4s ease-in-out infinite alternate }
-.glass p { color:white }
-.glass:hover { background:#fff4 }
+.scene { position:relative; width:640px; height:220px; border-radius:16px; overflow:hidden; background:#f4efe6 }
+.track { position:absolute; left:0; top:0; width:640px; height:220px;
+    background:repeating-linear-gradient(115deg,#e67a44 0px,#e67a44 18px,#548cdd 18px,#548cdd 36px,#f4efe6 36px,#f4efe6 54px); }
+.chip { position:absolute; padding:6px 12px; border-radius:8px; background:#13233c; color:white; font-size:18px; font-weight:bold }
+.glass { position:absolute; left:40px; top:30px; width:260px; height:120px; padding:20px;
+    border:1px solid #fff9; border-radius:18px; background:#ffffff2a; animation:glass 3s ease-in-out infinite alternate }
+.chip:hover { background:#e67a44 }
+.glass:hover { background:#ffffff44 }
+.glass h1 { color:#13233c }
+.glass p { color:#13233c; font-weight:bold }
 @keyframes glass {
-    from { backdrop-filter:blur(0px) saturate(1) }
-    to { backdrop-filter:blur(8px) saturate(0.25) }
+    from { transform:translateX(0px); backdrop-filter:blur(2px) saturate(1) }
+    to { transform:translateX(260px); backdrop-filter:blur(10px) saturate(0.3) }
 }
-@media (prefers-reduced-motion:reduce) { .glass {animation:none;backdrop-filter:blur(4px)} }
+@media (prefers-reduced-motion:reduce) { .glass {animation:none;backdrop-filter:blur(6px)} }
 </style></head><body>
 <h1>Animated glass</h1>
-<p>The background softens while the foreground text stays sharp.</p>
-<div class="scene"><div class="glass"><h1>Backdrop filters</h1><p>Blur and saturation animate together.</p></div></div>
+<p>The glass slides over sharp stripes and labels; only what is behind it softens.</p>
+<div class="scene">
+<div class="track">
+<span class="chip" style="left:40px;top:24px">Inventory</span>
+<span class="chip" style="left:250px;top:150px">Quests 12</span>
+<span class="chip" style="left:420px;top:60px">Map</span>
+<span class="chip" style="left:560px;top:120px">Party</span>
+</div>
+<div class="glass"><h1>Backdrop filters</h1><p>Blur and saturation animate together.</p></div>
+</div>
 </body></html>

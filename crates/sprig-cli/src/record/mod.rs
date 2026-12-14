@@ -661,7 +661,12 @@ pub fn run(o: &Options) -> Result<(), String> {
         (o.viewport.width * o.scale).round() as u32,
         (o.viewport.height * o.scale).round() as u32,
     );
-    let mut sink = if out.extension().is_none() {
+    // A folder: named with no extension, with a trailing slash, or one that's already there.
+    let named_folder = o.out.as_ref().is_some_and(|p| {
+        let text = p.as_os_str().to_string_lossy();
+        text.ends_with('/') || text.ends_with('\\') || p.is_dir()
+    });
+    let mut sink = if out.extension().is_none() || named_folder {
         std::fs::create_dir_all(&out).map_err(|e| format!("can't make {}: {e}", out.display()))?;
         Sink::Pngs(out.clone())
     } else {
