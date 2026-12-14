@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.100.2 — Docking from C
+
+- `sprig_ui_dock(ui, id, layout, panel, data)` docks panels in C's immediate mode. The layout is its saved
+  text in a `SprigString` the host keeps (`h0.25([Hierarchy],v0.7([Scene|Game],[*Log]))`); the dock rewrites it
+  when a tab is clicked or dragged or a splitter moves, and sets the response's `changed`. `panel` builds each
+  shown panel, given its name. Text that isn't a layout fails with `SPRIG_ERROR_FORMAT`, saying where. These are
+  new functions; the ABI is unchanged.
+
 ## 0.100.1 — Retained docking
 
 - Retained widgets dock: `ui.dock(doc, parent, &layout, |ui, doc, body, name| ...)` draws a `Var<DockLayout>` with
