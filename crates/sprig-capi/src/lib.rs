@@ -85,6 +85,8 @@ pub mod immediate_layout;
 
 pub mod immediate_collections;
 
+pub mod immediate_dock;
+
 pub mod markup;
 
 #[cfg(feature = "browser")]

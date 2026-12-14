@@ -3058,6 +3058,28 @@ typedef struct SprigLogLine {
 // `ui` is the current callback's builder; lines has count readable records with readable string views.
 SprigStatus sprig_ui_log(SprigUi *ui, SprigStr id, const SprigLogLine *lines, size_t count);
 
+// immediate_dock ------------------------------------------------------------------------------------------------------
+//
+// Docked panels in immediate mode: the layout is its saved text, in a string the host keeps.
+
+// Builds one docked panel's content, with SprigBuild's scoped-builder contract. `name` is the panel's name, valid
+// only during the call.
+typedef void (*SprigDockPanel)(SprigUi *ui, SprigStr name, void *data);
+
+// Panels docked as `layout` says, filling the room they're given: stacks of tabs in splits. `layout` is the
+// layout's text, such as `h0.25([Hierarchy],v0.7([Scene|Game],[*Log]))`: `h` and `v` split side by side or one
+// over the other, giving the first part's share; brackets hold a stack's panels, separated by `|`, with `*` on
+// the one shown when it isn't the first; `\` escapes `[]|*\` in a name. `panel` builds the shown panels' content,
+// each in a scope of its own, so a panel's widgets keep their state when it moves. A tab's click shows its panel,
+// dragging it onto another stack joins it (let go over its middle or between its tabs) or splits it (over an
+// edge), and dragging a splitter shares the room out: the string is rewritten then, and the response's `changed`
+// is set, for the host to save it. A string that isn't a layout fails with SPRIG_ERROR_FORMAT, saying where.
+//
+// Safety:
+// `ui` is the current callback's builder; `id` is readable for its length; `layout` is a live string handle the
+// callback doesn't use. The callback follows SprigBuild's rules and retains no pointers.
+SprigUiResponse sprig_ui_dock(SprigUi *ui, SprigStr id, SprigString *layout, SprigDockPanel panel, void *data);
+
 // markup --------------------------------------------------------------------------------------------------------------
 //
 // Reading and driving markup from a C host: values, attributes, text, scrolling and component themes.
