@@ -1081,6 +1081,33 @@ impl AnimatedValues {
         })
     }
 
+    /// Whether property `p` is surely the same in `self` and `to`, both resolved with one [`LengthCtx`] (and, for
+    /// a transform, one box): as [`AnimatedValues::resolved`] would find them, without building their lists.
+    /// `false` says only that it may differ.
+    pub fn unchanged(&self, to: &AnimatedValues, p: Animatable) -> bool {
+        // A list resolves the same from the same functions, and from none at all; only `currentColor` in them
+        // reads anything else.
+        fn same<T: PartialEq>(a: &Arc<[T]>, b: &Arc<[T]>, color: bool) -> bool {
+            a.is_empty() && b.is_empty() || (Arc::ptr_eq(a, b) || a == b) && color
+        }
+        let color = self.color == to.color;
+        match p {
+            Animatable::Transform => Arc::ptr_eq(&self.transform, &to.transform) || self.transform == to.transform,
+            Animatable::BorderTopLeftRadius
+            | Animatable::BorderTopRightRadius
+            | Animatable::BorderBottomRightRadius
+            | Animatable::BorderBottomLeftRadius => {
+                let c = p.radius_corner().unwrap();
+                self.border_radius[c] == to.border_radius[c]
+            }
+            Animatable::BoxShadow => same(&self.box_shadow, &to.box_shadow, color),
+            Animatable::TextShadow => same(&self.text_shadow, &to.text_shadow, color),
+            Animatable::Filter => same(&self.filter, &to.filter, color),
+            Animatable::BackdropFilter => same(&self.backdrop_filter, &to.backdrop_filter, color),
+            _ => self.get(p) == to.get(p),
+        }
+    }
+
     /// A property's computed value. Corner percentages remain unresolved until paint knows each fragment;
     /// other lengths resolve here. Transforms are paired separately against `size`.
     pub fn resolved(&self, p: Animatable, _size: (f32, f32), ctx: &LengthCtx) -> Option<AnimatedValue> {

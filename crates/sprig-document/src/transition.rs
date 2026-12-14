@@ -114,6 +114,10 @@ pub(crate) fn transition(
         let ctx = style.length_ctx(styles.root, viewport);
         let size = size(node);
         for p in Animatable::ALL.into_iter().filter(|p| p.applies_to(style)) {
+            // Most of a restyled element's properties stay as they were: nothing starts, turns or stops.
+            if was.unchanged(&now, p) {
+                continue;
+            }
             let running = added
                 .iter()
                 .rev()

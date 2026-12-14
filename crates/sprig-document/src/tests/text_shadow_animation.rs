@@ -117,3 +117,43 @@ fn text_shadows_inherit_live_tracks_and_respect_explicit_overrides() {
         assert_eq!(actual, still.render(&expected, 1.0), "static at {time}");
     }
 }
+
+#[test]
+fn shadows_and_filters_in_current_color_transition_when_only_the_color_changes() {
+    let html = r#"<html><head><style>
+        #p { color: red; box-shadow: 2px 2px 4px currentColor; text-shadow: 1px 1px currentColor;
+             filter: drop-shadow(2px 2px 2px currentColor); width: 40px; height: 20px;
+             transition: color 1s, box-shadow 1s, text-shadow 1s, filter 1s, backdrop-filter 1s }
+        #p.on { color: blue }
+        #q { color: red; box-shadow: 2px 2px 4px green; filter: blur(2px); backdrop-filter: blur(1px);
+             transition: color 1s, box-shadow 1s, text-shadow 1s, filter 1s, backdrop-filter 1s }
+        #q.on { color: blue }
+    </style></head><body><div id="p">P</div><div id="q">Q</div></body></html>"#;
+    let mut doc = Document::from_html("current.html", html);
+    let vp = viewport();
+    doc.update(vp);
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    for id in ["p", "q"] {
+        doc.set_class(doc.element_by_id(id).unwrap(), "on", true);
+    }
+    doc.update(vp);
+    let of = |doc: &Document, id| {
+        let node = doc.element_by_id(id).unwrap();
+        doc.transitions()
+            .iter()
+            .filter(|t| t.node == node)
+            .map(|t| t.property)
+            .collect::<Vec<_>>()
+    };
+    // What reads currentColor changes with it; lists without it, and no lists at all, start nothing.
+    assert_eq!(
+        of(&doc, "p"),
+        [
+            Animatable::Color,
+            Animatable::BoxShadow,
+            Animatable::TextShadow,
+            Animatable::Filter
+        ]
+    );
+    assert_eq!(of(&doc, "q"), [Animatable::Color]);
+}
