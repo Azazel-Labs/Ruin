@@ -112,6 +112,8 @@ pub(crate) struct Place {
     cmds: u32,
     boxes: u32,
     texts: u32,
+    /// The drawn child of its window it goes right after, or [`NO_CMD`] at the start of the window.
+    after: u32,
 }
 
 /// Brings `list` and `index`, built (and maybe patched) from `old`, to the shape of `layout`, a layout of the
@@ -396,7 +398,7 @@ pub fn slide(
 }
 
 /// Joins ranges, in order, that touch.
-fn merge_touching(ranges: &mut Vec<Range<usize>>) {
+pub(crate) fn merge_touching(ranges: &mut Vec<Range<usize>>) {
     let mut n = 0;
     for k in 0..ranges.len() {
         let r = ranges[k].clone();
@@ -831,7 +833,9 @@ fn clips(l: &LayoutResult, styles: &Styles, item: Item) -> bool {
 /// Moves every command place in the index's drawn boxes (the first `boxes` of them) and texts (the first
 /// `texts`), the drawn `units` (those that may be, in `windows`) and the list's `animated` commands, by `f`, and the
 /// ends of their ranges by `end` (which tells a range that ends where commands go in, and so doesn't take them,
-/// from one after it); an empty range is a place, moved by `f`.
+/// from one after it); an empty range is a place, moved by `f`. Each is given the unit the place is in (that of a
+/// box or a text, or the unit itself; [`NO_CMD`] for one in none, and for a command), so that the places at the end
+/// of a unit can stay before what goes in after it.
 #[allow(clippy::too_many_arguments)]
 fn shift(
     index: &mut PaintIndex,
@@ -840,34 +844,44 @@ fn shift(
     units: &mut [Unit],
     windows: &[Window],
     animated: &mut [(u32, u32)],
-    f: impl Fn(u32) -> u32,
-    end: impl Fn(u32) -> u32,
+    f: impl Fn(u32, u32) -> u32,
+    end: impl Fn(u32, u32) -> u32,
 ) {
-    let span = |s: &mut Span| {
-        if s.start != NO_CMD {
-            (s.start, s.end) = (f(s.start), if s.end == s.start { f(s.end) } else { end(s.end) });
-        }
-    };
-    for &i in &index.drawn_boxes[..boxes] {
-        index.boxes[i as usize].shift(&f, &end);
+    let PaintIndex {
+        boxes: box_cmds,
+        box_units,
+        drawn_boxes,
+        texts: text_cmds,
+        text_units,
+        drawn_texts,
+        ..
+    } = index;
+    for &i in &drawn_boxes[..boxes] {
+        let u = box_units[i as usize];
+        box_cmds[i as usize].shift(|v| f(v, u), |v| end(v, u));
     }
-    for &t in &index.drawn_texts[..texts] {
-        let r = &mut index.texts[t as usize];
-        let e = if r.start == r.end { f(r.end) } else { end(r.end) };
-        *r = f(r.start)..e;
+    for &t in &drawn_texts[..texts] {
+        let u = text_units[t as usize];
+        let r = &mut text_cmds[t as usize];
+        let e = if r.start == r.end { f(r.end, u) } else { end(r.end, u) };
+        *r = f(r.start, u)..e;
     }
     // Of a sorted window, only the children in its span may be drawn: a long list's others aren't looked at.
     for w in windows {
         let (a, b) = if w.sorted { w.span } else { (0, w.count) };
-        for unit in units[(w.first + a) as usize..(w.first + b) as usize]
-            .iter_mut()
-            .filter(|u| u.drawn)
-        {
-            span(&mut unit.cmds);
+        let first = w.first + a;
+        for (k, unit) in units[first as usize..(w.first + b) as usize].iter_mut().enumerate() {
+            let (u, s) = (first + k as u32, &mut unit.cmds);
+            if unit.drawn && s.start != NO_CMD {
+                (s.start, s.end) = (
+                    f(s.start, u),
+                    if s.end == s.start { f(s.end, u) } else { end(s.end, u) },
+                );
+            }
         }
     }
     for (c, _) in animated {
-        *c = f(*c);
+        *c = f(*c, NO_CMD);
     }
 }
 
@@ -971,7 +985,16 @@ fn cut(
         v - before - (end.min(v) - r.start)
     };
     let (nb, nt) = (index.drawn_boxes.len(), index.drawn_texts.len());
-    shift(index, nb, nt, units, windows, &mut list.animated, f, f);
+    shift(
+        index,
+        nb,
+        nt,
+        units,
+        windows,
+        &mut list.animated,
+        |v, _| f(v),
+        |v, _| f(v),
+    );
     dead
 }
 
@@ -997,17 +1020,21 @@ fn draw_units(
         let s = window.scroller as usize;
         let bc = index.boxes[s];
         let from = window.first + if window.sorted { window.span.0 } else { 0 };
-        let at = (from.min(k)..k)
+        let after = (from.min(k)..k)
             .rev()
-            .map(|u| index.units[u as usize])
-            .find(|u| u.drawn)
-            .map_or(bc.content_end + 1, |u| u.cmds.end);
+            .find(|&u| index.units[u as usize].drawn)
+            .unwrap_or(NO_CMD);
+        let at = match after {
+            NO_CMD => bc.content_end + 1,
+            u => index.units[u as usize].cmds.end,
+        };
         let space = if bc.group().is_some() { s as u32 } else { bc.space };
         mark_culled(layout, index, unit.item, NO_CMD);
         places.push(Place {
             at,
             unit: k,
             space,
+            after,
             ..Place::default()
         });
     }
@@ -1032,14 +1059,21 @@ fn draw_units(
     *index = b.index.take().expect("the index lent to the builder");
     list.glyphs = std::mem::take(&mut b.glyphs);
     // Those already there move past what went in before them; a range that ends where commands go in
-    // doesn't take them.
+    // doesn't take them, and neither does a place at the end of the child they go in after (a row's empty
+    // outline), which is before them.
     let (mut units, windows) = (std::mem::take(&mut index.units), std::mem::take(&mut index.windows));
     {
         let places = &places[..];
-        let before = |v: u32, end: bool| {
+        let before = |v: u32, end: bool, unit: u32| {
             places
                 .iter()
-                .take_while(|p| if end { p.at < v } else { p.at <= v })
+                .take_while(|p| {
+                    if end || (unit != NO_CMD && p.after == unit) {
+                        p.at < v
+                    } else {
+                        p.at <= v
+                    }
+                })
                 .last()
                 .map_or(0, |p| p.cmds)
         };
@@ -1050,8 +1084,8 @@ fn draw_units(
             &mut units,
             &windows,
             &mut list.animated,
-            |v| v + before(v, false),
-            |v| v + before(v, true),
+            |v, u| v + before(v, false, u),
+            |v, u| v + before(v, true, u),
         );
     }
     (index.units, index.windows) = (units, windows);

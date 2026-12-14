@@ -275,9 +275,16 @@ impl PaintIndex {
         }
     }
 
-    /// What the [`slide`] just made did to the list, with `changed` (what the [`scroll`] after it changed in
-    /// place), when a renderer can splice it in: `None` (taking `changed` back) when the slide cut or added a
-    /// command that doesn't only draw.
+    /// Whether the last [`patch`] spliced the list, putting commands in or taking them out (a background that
+    /// shows on hover), or the last [`slide`] did and a renderer can splice it in: [`PaintIndex::take_splice`]
+    /// hands it out.
+    pub fn spliced(&self) -> bool {
+        self.edit_ok
+    }
+
+    /// What the [`slide`] or [`patch`] just made did to the list, with `changed` (what the [`scroll`] after it, or
+    /// the patch, changed in place), when a renderer can splice it in: `None` (taking `changed` back) when the
+    /// slide cut or added a command that doesn't only draw.
     pub fn take_splice(&mut self, changed: Vec<Range<usize>>) -> Option<Splice> {
         if !std::mem::take(&mut self.edit_ok) {
             self.give_back(changed);
@@ -343,6 +350,9 @@ pub(crate) struct PatchWork {
     pub(crate) spare: Vec<Range<usize>>,
     /// The scrollbars a scroll draws, before they replace those in the list.
     pub(crate) bars: Vec<Cmd>,
+    /// The boxes whose decor a patch draws in another number of commands, and what's drawn where one had none.
+    pub(crate) resizes: Vec<resize::Resize>,
+    pub(crate) near: resize::Near,
 }
 
 /// One thing a text drew from (see `PaintIndex::text_runs`).
@@ -573,6 +583,12 @@ impl BoxCmds {
         self.has(Self::OPENS)
     }
 
+    /// Whether it opens something before its decor: a transform, a layer, a clip path, a mask, a filter or a
+    /// group.
+    pub(crate) fn opens_before_decor(&self) -> bool {
+        self.has(Self::TRANSFORM | Self::LAYER | Self::CLIP_PATH | Self::MASK | Self::FILTER | Self::GROUP)
+    }
+
     /// Whether the box was painted at all.
     #[inline]
     pub(crate) fn is_painted(&self) -> bool {
@@ -744,6 +760,57 @@ impl PaintIndex {
                 && is(bc.clip(), |c| matches!(c, Cmd::PushClip(_)))
                 && is(bc.scroll(), transform)
         })
+    }
+
+    /// Where `self` puts a drawn box's, text's or scroll container child's commands other than `fresh` does,
+    /// each said: a test's check that an index a patch moved has every place where a build puts it, empty ones
+    /// too (where a later patch would put commands in).
+    #[doc(hidden)]
+    pub fn place_differences(&self, fresh: &PaintIndex) -> Vec<String> {
+        let mut out = Vec::new();
+        let sorted = |v: &[u32]| {
+            let mut v = v.to_vec();
+            v.sort_unstable();
+            v
+        };
+        let (boxes, texts) = (sorted(&self.drawn_boxes), sorted(&self.drawn_texts));
+        if boxes != sorted(&fresh.drawn_boxes) || texts != sorted(&fresh.drawn_texts) {
+            out.push("other boxes or texts drawn".into());
+            return out;
+        }
+        let places = |bc: &BoxCmds| {
+            (
+                bc.decor.range(),
+                bc.radius_len,
+                bc.content_end,
+                bc.bars,
+                bc.outline.range(),
+                bc.flags,
+            )
+        };
+        for &i in &boxes {
+            let (a, b) = (places(&self.boxes[i as usize]), places(&fresh.boxes[i as usize]));
+            if a != b {
+                out.push(format!("box {i}: {a:?}, fresh {b:?}"));
+            }
+        }
+        for &t in &texts {
+            let (a, b) = (&self.texts[t as usize], &fresh.texts[t as usize]);
+            if a != b {
+                out.push(format!("text {t}: {a:?}, fresh {b:?}"));
+            }
+        }
+        let drawn = |ix: &PaintIndex| -> Vec<(Item, Range<usize>)> {
+            ix.units
+                .iter()
+                .filter(|u| u.drawn)
+                .map(|u| (u.item, u.cmds.range()))
+                .collect()
+        };
+        if drawn(self) != drawn(fresh) {
+            out.push(format!("units {:?}, fresh {:?}", drawn(self), drawn(fresh)));
+        }
+        out
     }
 
     /// Text `t`'s commands' place in the list, if the index has it.

@@ -400,9 +400,10 @@ fn updates_match_a_fresh_frame() {
     step(&mut doc, |d| _ = d.set_class(a, "wide", true));
     let long = "Goodbye and so long, it has been a pleasure to know you all this time ";
     assert_eq!(step(&mut doc, |d| _ = d.set_text(text, long)), Damage::Full);
-    // A new layer and a new shadow change the list's shape: it's built again.
+    // A new layer changes the list's shape: it's built again. A new shadow is spliced into the box's decor.
     assert_eq!(step(&mut doc, |d| _ = d.set_class(c, "faded", true)), Damage::Full);
-    assert_eq!(step(&mut doc, |d| _ = d.set_class(a, "shadow", true)), Damage::Full);
+    let d = step(&mut doc, |d| _ = d.set_class(a, "shadow", true));
+    assert!(matches!(d, Damage::Splice(_)), "{d:?}");
     // Changes that cancel out cost nothing.
     assert_eq!(
         step(&mut doc, |d| {

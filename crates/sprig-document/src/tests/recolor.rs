@@ -136,9 +136,10 @@ fn colors_changed_with_more_are_patched_whole() {
     step(&mut doc, |d| _ = d.set_class(a, "fade", true));
     step(&mut doc, |d| _ = d.set_class(a, "fade", false));
     step(&mut doc, |d| _ = d.set_class(b, "on", true));
-    // A border and background gone transparent are commands fewer: built again.
-    assert_eq!(step(&mut doc, |d| _ = d.set_class(a, "clear", true)), Damage::Full);
-    assert_eq!(step(&mut doc, |d| _ = d.set_class(a, "clear", false)), Damage::Full);
+    // A border and background gone transparent are commands fewer, cut from the list; back, spliced in again.
+    let spliced = |d: Damage| matches!(d, Damage::Splice(_));
+    assert!(spliced(step(&mut doc, |d| _ = d.set_class(a, "clear", true))));
+    assert!(spliced(step(&mut doc, |d| _ = d.set_class(a, "clear", false))));
     // An outline that shows is a command more.
     assert_eq!(step(&mut doc, |d| _ = d.set_class(c, "on", true)), Damage::Full);
     // One recolored box with one changed in more, in the same update.

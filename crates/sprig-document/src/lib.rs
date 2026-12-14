@@ -390,7 +390,7 @@ pub enum Damage {
     /// changed (the end of one group and the start of the next), to join them.
     Paint(Vec<Range<usize>>),
     /// Commands were taken out of the list and others put in (a scroll container's children sliding into and out
-    /// of view), and some changed in place: a renderer that kept the list before draws only what was added (see
+    /// of view, a background that shows on hover), and some changed in place: a renderer that kept the list before draws only what was added (see
     /// [`Splice`]). Drawn as [`Damage::Full`] is, it's right too.
     Splice(Splice),
     /// The whole list is new.

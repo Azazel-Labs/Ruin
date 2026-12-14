@@ -550,8 +550,14 @@ impl Document {
                 &self.media,
             ) {
                 if reshaped {
-                    paint_index.give_back(ranges);
+                    if let Some(edit) = paint_index.take_splice(ranges) {
+                        paint_index.give_back_splice(edit);
+                    }
                     return Damage::Full;
+                }
+                // A box's decor that took more commands or fewer (a background that shows on hover) was spliced.
+                if paint_index.spliced() {
+                    return paint_index.take_splice(ranges).map_or(Damage::Full, Damage::Splice);
                 }
                 // A canvas color that changed alone is a patch of no commands.
                 return if ranges.is_empty() && frame.display_list.canvas == canvas {

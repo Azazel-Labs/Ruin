@@ -27,6 +27,8 @@ pub fn patch(
     media: &Media,
 ) -> Option<Vec<Range<usize>>> {
     let (canvas, propagated) = canvas_background(tree, atoms, styles);
+    // A splice is this patch's, if it makes one.
+    index.edit_ok = false;
     // A scroll container scrolled into a chunk that draws other children: built again, from its reaches.
     if index.reaches_hold
         || propagated != index.propagated
@@ -243,9 +245,12 @@ pub(crate) fn patch_with(
         marks,
         spare,
         lotties,
+        resizes,
+        near,
         ..
     } = work;
     edits.clear();
+    resizes.clear();
     lotties.clear();
     redraw.clear();
     recolors.clear();
@@ -387,10 +392,24 @@ pub(crate) fn patch_with(
             index.seamed.push(node);
         }
         let bc = &index.boxes[i];
-        if b.cmds.len() - at != bc.decor.len() || radius_len != bc.radius_len as usize {
-            return None;
+        // A decor that takes more commands or fewer now (a background that shows on hover) is spliced in.
+        let decor_len = b.cmds.len() - at;
+        if decor_len != bc.decor.len() || radius_len != bc.radius_len as usize {
+            if !resize::fits(list, index, near, layout, b.tree, styles, i, &b.cmds[at..]) {
+                return None;
+            }
+            resizes.push(resize::Resize {
+                i: i as u32,
+                at: bc.decor.start,
+                was: bc.decor.len() as u32,
+                from: at as u32,
+                len: decor_len as u32,
+                radius_len: radius_len as u32,
+            });
+        } else {
+            edits.push(Edit::new(bc.decor.range(), at));
         }
-        edits.push(Edit::new(bc.decor.range(), at));
+        let bc = &index.boxes[i];
         let at = b.cmds.len();
         b.content(&inner, style);
         if b.cmds.len() - at != bc.content().len() {
@@ -421,7 +440,7 @@ pub(crate) fn patch_with(
         edits.push(Edit::new(bc.outline.range(), at));
         // Restyled, it may draw something somewhere else (a lottie that started), or nothing anywhere now. One
         // that draws something here, or opens something, isn't.
-        let drew = bc.decor.len() + bc.content().len() + bc.outline.len() > 0;
+        let drew = decor_len + bc.content().len() + bc.outline.len() > 0;
         let inert = !drew && !bc.opens() && b.draws_nothing(node, style, bc.by_kind());
         index.boxes[i].set(BoxCmds::INERT, inert);
     }
@@ -609,6 +628,10 @@ pub(crate) fn patch_with(
             *c = color;
             changed.push(at..at + 1);
         }
+    }
+    // Decors that changed in length last, everything else having been written where it was.
+    if !resizes.is_empty() {
+        resize::apply(list, index, near, layout, b.tree, styles, resizes, &mut b.cmds, changed);
     }
     Some(merge_changes(changed, marks, &list.cmds, std::mem::take(spare)))
 }
