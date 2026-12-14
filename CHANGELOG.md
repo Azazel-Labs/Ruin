@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.103.1 — `translate`, `rotate` and `scale`
+
+- The individual transform properties: `translate` (up to three lengths), `rotate` (an angle, about `x`, `y`, `z` or
+  any axis) and `scale` (up to three factors). They apply in that order before `transform`, draw and hit test as
+  one transform with it, and transition and animate in keyframes (together with `transform`, as design.md's
+  Status says).
+
 ## 0.103.0 — Logical properties
 
 - The logical box properties: `margin-block`/`-inline`, `padding-block`/`-inline`, `inset-block`/`-inline` and their
