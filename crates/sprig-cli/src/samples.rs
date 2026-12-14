@@ -19,6 +19,8 @@ mod menu_demo;
 mod orbit;
 #[path = "../../../examples/rust/sparkle.rs"]
 mod sparkle;
+#[path = "../../../examples/rust/table_demo.rs"]
+mod table_demo;
 #[path = "../../../examples/rust/widgets_demo.rs"]
 mod widgets_demo;
 
@@ -29,6 +31,7 @@ pub const SAMPLES: &[(&str, &str)] = &[
     ("both.rs", ""),
     ("editor.rs", ""),
     ("gallery.rs", ""),
+    ("table.rs", ""),
     ("effects.html", include_str!("../../../examples/effects.html")),
     ("flex-cards.html", include_str!("../../../examples/flex-cards.html")),
     (
@@ -63,6 +66,7 @@ pub fn sources(name: &str) -> &'static [(&'static str, &'static str)] {
             "gallery_demo.rs",
             include_str!("../../../examples/rust/gallery_demo.rs"),
         )],
+        "table.rs" => &[("table_demo.rs", include_str!("../../../examples/rust/table_demo.rs"))],
         "effects.html" => &[
             ("lightning.rs", include_str!("../../sprig-fx/src/lightning.rs")),
             ("orbit.rs", include_str!("../../../examples/rust/orbit.rs")),
@@ -86,7 +90,7 @@ doc.set_effects(effects);
 /// Which heading of the sample menu a page is under.
 pub fn group(name: &str) -> &'static str {
     match name {
-        "im.rs" | "widgets.rs" | "both.rs" | "editor.rs" | "gallery.rs" => "Built from Rust",
+        "im.rs" | "widgets.rs" | "both.rs" | "editor.rs" | "gallery.rs" | "table.rs" => "Built from Rust",
         "effects.html" => "Effects",
         _ => "Pages",
     }
@@ -116,6 +120,7 @@ pub fn app(name: &str, doc: &mut Document) -> Option<Box<dyn App>> {
         "both.rs" => Some(Box::new(menu_demo::MenuDemo::new(doc))),
         "editor.rs" => Some(Box::new(editor_demo::EditorDemo::new(doc))),
         "gallery.rs" => Some(Box::new(gallery_demo::GalleryDemo::new(doc))),
+        "table.rs" => Some(Box::new(table_demo::TableDemo::new(doc))),
         _ => None,
     }
 }

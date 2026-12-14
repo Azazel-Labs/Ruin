@@ -14,7 +14,7 @@ sprig: render, check and inspect Sprig pages
 
 usage:
   sprig render <page.html | editor.rs | ...> [-o out.png] [--size WxH|Wxauto] [--scale N] [--time S] [--gpu] [--system-fonts] [--browser]
-  sprig view   <page.html | im.rs | widgets.rs | both.rs | editor.rs | gallery.rs> [--size WxH] [--system-fonts] [--on-screen-keyboard]
+  sprig view   <page.html | im.rs | widgets.rs | both.rs | editor.rs | gallery.rs | table.rs> [--size WxH] [--system-fonts] [--on-screen-keyboard]
                [--one-thread] [--event-driven] [--renderer auto|gpu|software] [--fps] [--no-vsync]
   sprig record <page.html | im.rs | ...> [-o clip.webp | -o frames/] [--size WxH] [--scale N] [--fps N] [--seconds S]
                [--script steps.txt] [--do \"move #play; click\"] [--quality N] [--no-cursor] [--gpu]
@@ -28,7 +28,8 @@ usage:
 render   draws the page with the CPU reference renderer and writes a PNG (default: next to the page); a
          sample built from Rust runs a few frames first
 view     opens the page in a window, drawn on the GPU, and reloads it when its files change; im.rs,
-         widgets.rs, both.rs, editor.rs and gallery.rs run the samples built from Rust, as an app would run them
+         widgets.rs, both.rs, editor.rs, gallery.rs and table.rs run the samples built from Rust, as an app
+         would run them
 record   plays the page over time, doing what a script says (glide the pointer to an element or a point,
          click, drag, type, press keys, scroll), and writes an animated WebP of it with the pointer drawn, or
          numbered PNGs when -o names a folder. A script is a step a line, or steps separated by `;` in --do:

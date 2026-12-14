@@ -52,6 +52,8 @@ would, gliding the pointer, clicking, dragging and typing, and writes what Sprig
 <b>Layout that matches the browser</b>: flex wrapping, grids and text laid out again at every width, checked box by box against Chrome (<a href="examples/flex-cards.html"><code>flex-cards.html</code></a>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/inspector.webp" width="100%" alt="Ctrl+Shift+W opens the widget inspector beside a page of cards; Pick is pressed and a Review button clicked, which outlines it on the page and scrolls the element tree to its line; its box, source location, markup and computed styles show, the panel scrolls through them, a card is picked from the tree and outlined, and Escape closes it"><br>
 <b>The widget inspector</b>: Ctrl+Shift+W in any Sprig window, or a game's, through the C API. Pick an element to see its box, where it was written, its styles, cascade and animations (<a href="docs/inspector.md">inspection</a>).</td></tr>
+<tr><td colspan="2"><img src="docs/readme/table.webp" width="100%" alt="A table of 100,000 assets: the rows fling past and back, a click on Size sorts them ascending and another descending, the Name column is dragged wider, typing glacier_peak filters them to 761 rows, and a row is picked; the status bar counts the rows and names the sort and the pick"><br>
+<b>100,000 rows</b> in immediate mode, built a screenful at a time: sort, size columns, filter and pick (<code>sprig view table.rs</code>).</td></tr>
 <tr><td width="50%"><img src="docs/readme/editor.webp" width="100%" alt="A dark game editor with a hierarchy, viewport, inspector and console; entities are picked in the hierarchy, a visibility toggle flips, a shadows dropdown opens and Hard is chosen, the File menu opens"><br>
 <b>A game editor</b> in immediate mode: tree, inspector, dropdowns, menus (<code>sprig view editor.rs</code>).</td>
 <td width="50%"><img src="docs/readme/gallery.webp" width="100%" alt="A gallery of every control: a button counts clicks, a checkbox, toggle and radio buttons flip, a slider is dragged, tabs switch, a name is typed, a tree folds"><br>
@@ -83,7 +85,8 @@ sprig render page.html [-o page.png] [--size WxH|Wxauto] [--scale N]   draw the 
                                                                        --time S: S seconds into its animations;
                                                                        editor.rs and the other Rust samples too)
 sprig view   page.html [--size WxH] [--renderer auto|gpu|software]                                    a live window that reloads as you edit
-sprig view   im.rs | widgets.rs | both.rs | editor.rs | gallery.rs     the samples built from Rust, in a window as an
+sprig view   im.rs | widgets.rs | both.rs | editor.rs | gallery.rs |  the samples built from Rust, in a window as an
+             table.rs
                                                                        app runs them (--fps: rate in the title,
                                                                        --no-vsync: uncapped)
 sprig record page.html -o clip.webp [--do "move #play; click"]         play the page as a user would (glide the
@@ -668,7 +671,8 @@ Menus in both Rust front ends and the C immediate API support arrows, Home/End, 
 Tab exit and per-user Unicode label type-ahead. Context Menu and Shift+F10 open context menus from focus. [Menu input](docs/menus.md) describes the controls and remaining gaps.
 `components::set_flavor` restyles every control at once: `Editor` (dark and dense),
 `EditorLight`, `App` (light and roomy), `AppDark`, `Hud` (for game overlays) and `Base`. `sprig view editor.rs` opens
-an editor built this way, and `sprig view gallery.rs` shows every control.
+an editor built this way, `sprig view gallery.rs` shows every control, and `sprig view table.rs` a table of
+100,000 rows.
 
 Data binding (feature `bind`) keeps any page's text, classes and attributes in step with values in Rust, markup
 written by hand included. A binding runs again only when a value it read changes, and a frame where nothing was
