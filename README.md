@@ -264,7 +264,8 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   wheel and touchpad gestures, keys named as the web names them, on any layout, input methods, the clipboard,
   gamepads (d-pad and stick navigation with repeat, the right stick scrolling) and selecting text on the page where
   `user-select` allows, for up to eight users at once.
-- **Drag and drop:** `draggable="true"` elements dragged onto `dropzone` targets, and the system's drags (files
+- **Drag and drop:** `draggable="true"` elements dragged onto `dropzone` targets (with `drop-action="move"` the
+  target takes them in, where they were let go: boards and lists to reorder, with no code), and the system's drags (files
   from the desktop, text, links) dropped on the same targets, with `:dragging`, `:drop` and `:drop(active)` to
   style them. `Document::drag` lets an app inspect what's being dragged, a file's name, type and path, before it
   lands. The window and the playground pass the system's drags in; `examples/drag.html` shows it.

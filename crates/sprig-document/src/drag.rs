@@ -14,7 +14,9 @@
 //! the pointer (moved with [`Document::set_offset`], so nothing is laid out again) until it's let go, or Escape
 //! takes it back. It carries one item of its `drag-type` (`element` when it has none) with its `drag-value`, or
 //! its id; a host replaces that with [`Document::set_drag_data`] as the drag starts (a selection of several, say).
-//! `drag-image="none"` keeps it in place.
+//! `drag-image="none"` keeps it in place. A target with `drop-action="move"` takes such an element in itself when
+//! it's dropped there, placed among the target's draggable children where it was let go: a board of cards or a
+//! list to reorder, with no code.
 //!
 //! CSS sees it all: `:dragging` is the element being dragged, `:drop` every target that takes the drag going on,
 //! and `:drop(active)` the one it would land on now. The event log has [`EventKind::DragStart`] and
@@ -25,7 +27,7 @@
 //! [`Input::Drop`], and the [`Response`] says whether the page takes it, for the host to show the system's
 //! cursor for a drop or for none.
 
-use sprig_dom::{ElementState, NodeId, USERS};
+use sprig_dom::{Diagnostic, ElementState, NodeId, USERS};
 
 use crate::events::{Event, EventKind};
 use crate::focus::{KeyOutcome, User};
@@ -506,10 +508,70 @@ impl Document {
                 },
             );
         }
+        if let (Some(t), DragSource::Element(n)) = (target, s.drag.source)
+            && self
+                .attr(t, "drop-action")
+                .is_some_and(|a| a.trim().eq_ignore_ascii_case("move"))
+        {
+            let before = self.drop_place(t, n, s.drag.at);
+            // The target was found under the pointer with what's dragged left out, so it isn't inside it.
+            let moved = self.move_node(n, t, before);
+            debug_assert!(moved.is_ok(), "{moved:?}");
+        }
         if let Some(n) = target {
             self.drags.dropped[u] = Some((n, s.drag.data));
         }
         self.mark_drags();
+    }
+
+    /// Reports each `drop-action` in `root`'s subtree that isn't one Sprig knows, as the page is read. Nothing
+    /// to look for on a page that never names it.
+    pub(crate) fn check_drop_actions(&mut self, root: NodeId) {
+        let Some(name) = self.atoms.get("drop-action") else {
+            return;
+        };
+        let bad: Vec<Diagnostic> = self
+            .tree
+            .descendants(root)
+            .filter_map(|n| self.tree.element(n)?.attr(name))
+            .filter(|a| !a.value.trim().eq_ignore_ascii_case("move"))
+            .map(|a| {
+                Diagnostic::error(
+                    "unknown-drop-action",
+                    self.page,
+                    a.value_span,
+                    format!("`drop-action=\"{}\"` isn't an action Sprig knows", a.value.as_str()),
+                )
+                .with_help("`move` moves what's dropped into the target; leave it out to only report the drop")
+            })
+            .collect();
+        self.parse_diagnostics.extend(bad);
+    }
+
+    /// Where `dragged`, dropped at `at` on a `drop-action="move"` target, goes in it: before the first of the
+    /// target's draggable children that comes after the drop point in reading order, else just after the last of
+    /// them, else after everything. Draggable children side by side are a row, read across; else a column, read
+    /// down from each one's middle.
+    fn drop_place(&self, target: NodeId, dragged: NodeId, at: (f32, f32)) -> Option<NodeId> {
+        let items: Vec<(NodeId, sprig_layout::Rect)> = self
+            .tree
+            .children(target)
+            .filter(|&c| c != dragged && self.attr(c, "draggable") == Some("true"))
+            .filter_map(|c| Some((c, self.drawn_rect(c)?)))
+            .collect();
+        let row = items.windows(2).any(|w| w[1].1.y < w[0].1.bottom() - 0.5);
+        let (x, y) = at;
+        let after = |r: &sprig_layout::Rect| {
+            if row {
+                y < r.y || (y < r.bottom() && x < r.x + r.w / 2.0)
+            } else {
+                y < r.y + r.h / 2.0
+            }
+        };
+        match items.iter().find(|(_, r)| after(r)) {
+            Some(&(c, _)) => Some(c),
+            None => items.last().and_then(|&(c, _)| self.tree.node(c).next_sibling()),
+        }
     }
 
     /// Finds the targets that take `user`'s drag, for `:drop`: one walk of the page as the drag starts, or its
@@ -708,6 +770,80 @@ mod tests {
 
     fn kinds(doc: &Document) -> Vec<(NodeId, EventKind)> {
         doc.events().iter().map(|e| (e.node, e.kind.clone())).collect()
+    }
+
+    /// The ids of `name`'s element children, in order.
+    fn order(doc: &Document, name: &str) -> Vec<String> {
+        doc.tree
+            .children(id(doc, name))
+            .filter_map(|c| doc.attr(c, "id").map(str::to_string))
+            .collect()
+    }
+
+    /// Drags element `what` from its middle and lets go at `to`, stepping frames between.
+    fn drag_to(doc: &mut Document, what: &str, to: (f32, f32)) {
+        let from = center(doc, what);
+        mouse(doc, Input::PointerMove, from);
+        mouse(doc, down, from);
+        mouse(doc, Input::PointerMove, (from.0, from.1 + 8.0));
+        step(doc);
+        mouse(doc, Input::PointerMove, to);
+        step(doc);
+        mouse(doc, up, to);
+    }
+
+    #[test]
+    fn a_move_target_takes_what_is_dropped_where_it_was_let_go() {
+        let mut doc = Document::from_html(
+            "move.html",
+            r#"<style>body { margin: 0 } .list { width: 200px; min-height: 30px } .list div { height: 20px }
+            .row { display: flex } .row div { width: 40px; height: 20px }</style>
+            <div class="list" id="a" dropzone="t" drop-action="move"><p id="title">A</p>
+              <div id="one" draggable="true" drag-type="t"></div><div id="two" draggable="true" drag-type="t"></div></div>
+            <div class="list" id="b" dropzone="t" drop-action="move"><div id="three" draggable="true" drag-type="t"></div></div>
+            <div class="row" id="r" dropzone="t" drop-action="move"><div id="four" draggable="true" drag-type="t"></div><div id="five" draggable="true" drag-type="t"></div></div>
+            <div id="plain" dropzone="t" style="height: 30px"></div>"#,
+        );
+        doc.update(viewport());
+        assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+        // Into another list, above the middle of the first card there: before it.
+        let three = doc.drawn_rect(id(&doc, "three")).unwrap();
+        drag_to(&mut doc, "two", (three.x + 10.0, three.y + 4.0));
+        assert_eq!(order(&doc, "b"), ["two", "three"]);
+        assert_eq!(doc.offset(id(&doc, "two")), None);
+        step(&mut doc);
+        // Below every card: after the last.
+        let b = doc.drawn_rect(id(&doc, "b")).unwrap();
+        drag_to(&mut doc, "three", (b.x + 10.0, b.bottom() - 1.0));
+        step(&mut doc);
+        drag_to(&mut doc, "one", (b.x + 10.0, b.bottom() - 1.0));
+        assert_eq!(order(&doc, "b"), ["two", "three", "one"]);
+        assert_eq!(order(&doc, "a"), ["title"], "the heading stays");
+        step(&mut doc);
+        // A list emptied of cards takes one after what else it holds.
+        let a = doc.drawn_rect(id(&doc, "a")).unwrap();
+        drag_to(&mut doc, "one", (a.x + 10.0, a.y + 2.0));
+        assert_eq!(order(&doc, "a"), ["title", "one"]);
+        step(&mut doc);
+        // A row reads across: left of the second's middle, before it.
+        let five = doc.drawn_rect(id(&doc, "five")).unwrap();
+        drag_to(&mut doc, "one", (five.x + 5.0, five.y + 10.0));
+        assert_eq!(order(&doc, "r"), ["four", "one", "five"]);
+        step(&mut doc);
+        // A target without the action only reports the drop.
+        let plain = center(&doc, "plain");
+        drag_to(&mut doc, "four", plain);
+        assert_eq!(doc.dropped(User::FIRST).map(|(n, _)| n), Some(id(&doc, "plain")));
+        assert_eq!(order(&doc, "r"), ["four", "one", "five"]);
+        step(&mut doc);
+    }
+
+    #[test]
+    fn an_unknown_drop_action_is_an_error() {
+        let doc = Document::from_html("bad.html", r#"<div dropzone="" drop-action="copy"></div>"#);
+        let d = doc.diagnostics();
+        assert_eq!(d.len(), 1, "{d:?}");
+        assert_eq!(d[0].code, "unknown-drop-action");
     }
 
     #[test]

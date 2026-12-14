@@ -308,7 +308,7 @@ text or a link from another program) coming over the window. Either way the page
 
 ```html
 <div class="task" draggable="true" drag-type="task" id="t1">Write the docs</div>
-<div class="column" dropzone="task">...</div>
+<div class="column" dropzone="task" drop-action="move">...</div>
 <div class="photos" dropzone="files image/*">Drop images here</div>
 ```
 
@@ -320,6 +320,10 @@ text or a link from another program) coming over the window. Either way the page
 - `dropzone` makes an element a drop target for what its list names: `files`, `text`, `url`, a MIME type
   (`image/*`), an extension (`.png`), or a `drag-type`. Every item dragged has to match something on the list;
   an empty list takes anything. The innermost target under the pointer that takes it is where it would land.
+- `drop-action="move"` on a target moves a page element dropped there into it: before the first of its draggable
+  children that comes after the point it was let go, read across a row of them or down a column, or after the
+  last of them. A board of cards, a list to reorder or an inventory works with no code; the drop is still
+  reported, after the move. Any other value is an error.
 - CSS shows it: `:dragging` on the element dragged, `:drop` (or `:drop(valid)`) on every target that takes
   what's dragged, while it's dragged, and `:drop(active)` on the one it would land on now.
 - Events, in the log: `DragStart` and `DragEnd { dropped }` on the element dragged, `DragEnter` and `DragLeave`

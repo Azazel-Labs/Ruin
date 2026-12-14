@@ -134,6 +134,7 @@ impl Document {
         if read_fields {
             doc.find_fields(doc.tree.root(), true);
         }
+        doc.check_drop_actions(doc.tree.root());
         doc
     }
 

@@ -363,6 +363,10 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "Makes the element a drop target for what its list names: `files`, `text`, `url`, a MIME type, `.ext`, or a          `drag-type`; empty takes anything. Matches `:drop`, and `:drop(active)` under the drag",
     ),
     (
+        "drop-action",
+        "`move` moves a page element dropped on this `dropzone` into it, placed where it was let go among the draggable children",
+    ),
+    (
         "navkeys",
         "`app` keeps arrows, Home/End and PageUp/PageDown inside the element for the app: they don't move focus or scroll, and come as key events; native fields and controls handle their own keys first",
     ),
