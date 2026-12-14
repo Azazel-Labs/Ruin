@@ -188,6 +188,7 @@ impl Raster {
                 opacity: 1.0,
                 mask: LayerMask::None,
                 filter: None,
+                projection: None,
             });
         }
         let c = premul(canvas);
@@ -285,7 +286,9 @@ impl Raster {
                 | Cmd::MaskContent
                 | Cmd::PopMask
                 | Cmd::PushFilter(_)
-                | Cmd::PopFilter => {}
+                | Cmd::PopFilter
+                | Cmd::PushProjection(_)
+                | Cmd::PopProjection => {}
                 _ => return,
             }
         }
@@ -365,6 +368,7 @@ impl Raster {
                     opacity: *opacity,
                     mask: LayerMask::None,
                     filter: None,
+                    projection: None,
                 });
             }
             Cmd::PushOpacity { opacity } => {
@@ -387,6 +391,7 @@ impl Raster {
                         inverted: *inverted,
                     },
                     filter: None,
+                    projection: None,
                 });
             }
             Cmd::MaskContent => {
@@ -408,6 +413,7 @@ impl Raster {
                             inverted,
                         },
                         filter: None,
+                        projection: None,
                     });
                 }
             }
@@ -418,7 +424,9 @@ impl Raster {
                 }
             }
             Cmd::PopLayer => {
-                if self.layers.len() > 1 && matches!(self.layers.last(), Some(l) if l.filter.is_none()) {
+                if self.layers.len() > 1
+                    && matches!(self.layers.last(), Some(l) if l.filter.is_none() && l.projection.is_none())
+                {
                     self.pop_layer();
                 }
             }
@@ -434,6 +442,8 @@ impl Raster {
                     self.xfs.pop();
                 }
             }
+            Cmd::PushProjection(h) => self.push_projection(h),
+            Cmd::PopProjection => self.pop_projection(),
             Cmd::Image {
                 image,
                 region,

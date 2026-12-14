@@ -301,16 +301,36 @@ pub(crate) fn patch_with(
         {
             continue;
         }
-        let ctx = b.ctx(style);
         b.origin = origins.of(layout, bc.space);
         let outer = b.local(&layout.boxes[i]);
-        let transform = drawn_transform(style, outer.rect, &ctx, b.media, node);
-        if transform.is_some() != bc.transform().is_some() {
+        let transform = b.placement(style, &outer);
+        let projected = matches!(transform, Some(Placement::Projected(_)));
+        // One turned away now is drawn no more, and a perspective its children are seen through (or were) is
+        // theirs too: a rebuild.
+        let holds_projected = || {
+            layout.children(&layout.boxes[i]).iter().any(|c| match c {
+                Item::Box(j) => index.boxes.get(*j).is_some_and(BoxCmds::projected),
+                _ => false,
+            })
+        };
+        if transform == Some(Placement::Hidden)
+            || transform.is_some() != bc.transform().is_some()
+            || projected != bc.projected()
+            || style.perspective.is_some()
+            || holds_projected()
+        {
             return None;
         }
-        if let (Some(at), Some(t)) = (bc.transform(), transform) {
-            edits.push(Edit::new(at..at + 1, b.cmds.len()));
-            b.cmds.push(Cmd::PushTransform(t));
+        match (bc.transform(), transform) {
+            (Some(at), Some(Placement::Flat(t))) => {
+                edits.push(Edit::new(at..at + 1, b.cmds.len()));
+                b.cmds.push(Cmd::PushTransform(t));
+            }
+            (Some(at), Some(Placement::Projected(p))) => {
+                edits.push(Edit::new(at..at + 1, b.cmds.len()));
+                b.cmds.push(Cmd::PushProjection(p));
+            }
+            _ => {}
         }
         if let Some(l) = bc.layer() {
             // One that became isolated, or stopped being, is a pass more or less: a rebuild.

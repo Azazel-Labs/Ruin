@@ -1,0 +1,74 @@
+<!doctype html>
+<html>
+<head>
+<title>3D transforms</title>
+<style>
+body { margin: 0; padding: 24px; background: #101423; font-family: inter; color: #e9ecf5 }
+h1 { font-size: 22px; margin: 0 0 6px }
+p { margin: 0 0 22px; color: #8f98b8; font-size: 14px }
+.scene { display: flex; gap: 28px; align-items: center }
+.hand { display: flex; gap: 18px }
+/* Each card's faces turn on their own: the front away, the back toward the viewer, each hidden while it faces
+   away. The parent's perspective is the eye they're seen from. */
+.card { position: relative; width: 120px; height: 168px; perspective: 700px }
+.face { position: absolute; inset: 0; border-radius: 12px; backface-visibility: hidden; display: flex;
+  flex-direction: column; align-items: center; justify-content: center; gap: 8px; border: 2px solid #f4c46b;
+  animation-duration: 3.2s; animation-timing-function: ease-in-out; animation-iteration-count: infinite;
+  animation-direction: alternate }
+.front { background: linear-gradient(160deg, #2b3b6e, #1a2242); animation-name: front }
+.back { background: linear-gradient(160deg, #f4efe6, #e2cfa9); color: #1a2242; animation-name: back }
+.card:nth-child(2) .face { animation-delay: -0.4s }
+.card:nth-child(3) .face { animation-delay: -0.8s }
+.card:nth-child(4) .face { animation-delay: -1.2s }
+.card:hover .face { border-color: #ffffff }
+.sigil { width: 46px; height: 46px; border-radius: 50%; border: 3px solid #f4c46b; background: #f4c46b33 }
+.name { font-weight: 700; font-size: 15px }
+.stat { font-size: 12px; color: #4a4f66 }
+.back .name { font-size: 17px }
+@keyframes front {
+  0%, 30% { transform: rotateY(0deg) }
+  70%, 100% { transform: rotateY(180deg) }
+}
+@keyframes back {
+  0%, 30% { transform: rotateY(-180deg) }
+  70%, 100% { transform: rotateY(0deg) }
+}
+/* A side panel turned toward the hand, swaying a little, as a game's HUD might hold it. */
+.side { perspective: 600px }
+.panel { width: 200px; padding: 16px; border-radius: 14px; background: #1d2645; border: 1px solid #3a4a80;
+  transform-origin: left center; animation: sway 3.2s ease-in-out infinite alternate }
+.panel h2 { font-size: 15px; margin: 0 0 10px; color: #f4c46b }
+.row { display: flex; justify-content: space-between; font-size: 13px; padding: 6px 0; border-top: 1px solid #2c3866 }
+.row:hover { color: #f4c46b }
+@keyframes sway {
+  from { transform: rotateY(-28deg) }
+  to { transform: rotateY(-8deg) }
+}
+@media (prefers-reduced-motion: reduce) { .face, .panel { animation: none } .back { transform: rotateY(-180deg) } }
+</style>
+</head>
+<body>
+<h1>3D transforms</h1>
+<p>Cards flip in perspective; each face hides while it is turned away.</p>
+<div class="scene">
+  <div class="hand">
+    <div class="card"><div class="face front"><div class="sigil"></div><div class="name">Ember</div></div>
+      <div class="face back"><div class="name">Ember</div><div class="stat">Attack 7</div><div class="stat">Cost 3</div></div></div>
+    <div class="card"><div class="face front"><div class="sigil"></div><div class="name">Tide</div></div>
+      <div class="face back"><div class="name">Tide</div><div class="stat">Shield 5</div><div class="stat">Cost 2</div></div></div>
+    <div class="card"><div class="face front"><div class="sigil"></div><div class="name">Gale</div></div>
+      <div class="face back"><div class="name">Gale</div><div class="stat">Draw 2</div><div class="stat">Cost 1</div></div></div>
+    <div class="card"><div class="face front"><div class="sigil"></div><div class="name">Stone</div></div>
+      <div class="face back"><div class="name">Stone</div><div class="stat">Armor 9</div><div class="stat">Cost 4</div></div></div>
+  </div>
+  <div class="side">
+    <div class="panel">
+      <h2>Quest log</h2>
+      <div class="row"><span>Light the beacons</span><span>2/3</span></div>
+      <div class="row"><span>Find the ferryman</span><span>0/1</span></div>
+      <div class="row"><span>Gather moonmoss</span><span>5/8</span></div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

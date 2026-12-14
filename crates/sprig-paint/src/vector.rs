@@ -73,6 +73,107 @@ pub fn max_scale(t: &Transform) -> f32 {
     ((s + disc) / 2.0).sqrt()
 }
 
+/// A projective map of the plane (a 3D transform seen through a perspective): see
+/// [`sprig_style::transform3d::Projective`].
+pub type Projective = sprig_style::transform3d::Projective;
+
+/// How near the eye a point may come before it's taken as behind it: what a projective map would put at
+/// w <= this isn't drawn.
+pub const NEAR_W: f32 = 1e-4;
+
+/// Where a page pixel reads what a projection `h` holds ([`crate::Cmd::PushProjection`]), drawn through transform
+/// `fwd` (whose inverse is `inv`): page to the projection's outside coordinates, back through `h`, and to the
+/// page again. `None` for one that shows nothing (flattened). Both renderers composite through it.
+pub fn projection_from_page(fwd: &Transform, inv: &Transform, h: &Projective) -> Option<Projective> {
+    let back = invert_projective(h)?;
+    let m = concat_projective(&projective_of(fwd), &concat_projective(&back, &projective_of(inv)));
+    m.iter().all(|v| v.is_finite()).then_some(m)
+}
+
+/// `p` through projective map `m`: `None` when it lands at or behind the eye.
+pub fn project(m: &Projective, p: Point) -> Option<Point> {
+    let [a, b, c, d, e, f, g, h, i] = *m;
+    let w = g * p[0] + h * p[1] + i;
+    (w > NEAR_W).then(|| [(a * p[0] + c * p[1] + e) / w, (b * p[0] + d * p[1] + f) / w])
+}
+
+/// `inner`, then `outer`.
+pub fn concat_projective(outer: &Projective, inner: &Projective) -> Projective {
+    // Rows (a c e), (b d f), (g h i).
+    let row = |m: &Projective, r: usize| match r {
+        0 => [m[0], m[2], m[4]],
+        1 => [m[1], m[3], m[5]],
+        _ => [m[6], m[7], m[8]],
+    };
+    let col = |m: &Projective, c: usize| match c {
+        0 => [m[0], m[1], m[6]],
+        1 => [m[2], m[3], m[7]],
+        _ => [m[4], m[5], m[8]],
+    };
+    let dot = |r: [f32; 3], c: [f32; 3]| r[0] * c[0] + r[1] * c[1] + r[2] * c[2];
+    let e = |r: usize, c: usize| dot(row(outer, r), col(inner, c));
+    [
+        e(0, 0),
+        e(1, 0),
+        e(0, 1),
+        e(1, 1),
+        e(0, 2),
+        e(1, 2),
+        e(2, 0),
+        e(2, 1),
+        e(2, 2),
+    ]
+}
+
+/// The 2D matrix `t` as a projective map.
+pub fn projective_of(t: &Transform) -> Projective {
+    let [a, b, c, d, e, f] = *t;
+    [a, b, c, d, e, f, 0.0, 0.0, 1.0]
+}
+
+/// The map that undoes `m`, if it has one, scaled so its largest entry is 1 (a projective map is the same at
+/// any positive scale: a point in front of the eye, w > 0, comes back with w > 0 too).
+pub fn invert_projective(m: &Projective) -> Option<Projective> {
+    let [a, b, c, d, e, f, g, h, i] = *m;
+    // The adjugate of rows (a c e), (b d f), (g h i).
+    let r0 = [d * i - f * h, e * h - c * i, c * f - e * d];
+    let r1 = [f * g - b * i, a * i - e * g, e * b - a * f];
+    let r2 = [b * h - d * g, c * g - a * h, a * d - c * b];
+    let det = a * r0[0] + c * r1[0] + e * r2[0];
+    if det.abs() < 1e-20 || !det.is_finite() {
+        return None;
+    }
+    let inv = [r0[0], r1[0], r0[1], r1[1], r0[2], r1[2], r2[0], r2[1], r2[2]];
+    let big = inv.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+    let k = big * det.signum();
+    (big > 0.0 && big.is_finite()).then(|| inv.map(|v| v / k))
+}
+
+/// The bounds of the rectangle `x0, y0, x1, y1` through `m`, of the part of it in front of the eye (its edges
+/// cut where they cross [`NEAR_W`]): `None` when none of it is.
+pub fn projective_bounds(m: &Projective, r: [f32; 4]) -> Option<[f32; 4]> {
+    let [a, b, c, d, e, f, g, h, i] = *m;
+    let corners = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
+    let w = |p: Point| g * p[0] + h * p[1] + i;
+    let to = |p: Point, w: f32| [(a * p[0] + c * p[1] + e) / w, (b * p[0] + d * p[1] + f) / w];
+    let mut out = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+    let mut add = |q: Point| out = [out[0].min(q[0]), out[1].min(q[1]), out[2].max(q[0]), out[3].max(q[1])];
+    for k in 0..4 {
+        let (p, q) = (corners[k], corners[(k + 1) % 4]);
+        let (wp, wq) = (w(p), w(q));
+        if wp > NEAR_W {
+            add(to(p, wp));
+        }
+        // An edge crossing the near limit adds where it crosses.
+        if (wp > NEAR_W) != (wq > NEAR_W) {
+            let t = (NEAR_W - wp) / (wq - wp);
+            let x = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+            add(to(x, NEAR_W));
+        }
+    }
+    (out[0] <= out[2] && out[1] <= out[3]).then_some(out)
+}
+
 /// One step of a path. `Move` starts a subpath, `Close` ends one with a line back to its start.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Seg {

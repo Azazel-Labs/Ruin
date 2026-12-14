@@ -53,6 +53,7 @@ impl Raster {
                 alpha,
                 drawn,
             })),
+            projection: None,
         });
     }
 

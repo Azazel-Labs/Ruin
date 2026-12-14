@@ -148,6 +148,9 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::AnimationPlayState(v) => animations(s).paused = v.clone(),
         Decl::Transform(v) => s.transform = v.clone(),
         Decl::TransformOrigin(x, y) => s.transform_origin = (*x, *y),
+        Decl::Perspective(v) => s.perspective = *v,
+        Decl::PerspectiveOrigin(x, y) => s.perspective_origin = (*x, *y),
+        Decl::BackfaceVisibility(v) => s.backface_visibility = *v,
         Decl::TextStrokeWidth(v) => {
             s.text_stroke_width_set = true;
             s.text_stroke_width = v.resolve(0.0, &s.length_ctx(root, viewport)).max(0.0);

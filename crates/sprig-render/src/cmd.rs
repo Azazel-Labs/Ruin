@@ -404,6 +404,8 @@ impl Build {
             }
             Cmd::PushFilter(steps) => self.push_filter(steps),
             Cmd::PopFilter => self.pop_filter(),
+            Cmd::PushProjection(h) => self.push_projection(h),
+            Cmd::PopProjection => self.pop_projection(),
             Cmd::Backdrop { steps, .. } => self.backdrop(steps, None),
             Cmd::PushOpacity { opacity } => {
                 // A record of its own, that the shader multiplies the alpha of what's inside by (`fade_of` in

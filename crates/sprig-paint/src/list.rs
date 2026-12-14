@@ -442,6 +442,12 @@ pub enum Cmd {
     /// coordinates too; layers stay in the page's.
     PushTransform(vector::Transform),
     PopTransform,
+    /// What comes until the matching [`Cmd::PopProjection`] is drawn as it would be without it, into a layer,
+    /// and that layer is shown through this projective map (a 3D transform seen in perspective), from its own
+    /// coordinates to those of the enclosing transform, inside the clips and fades around. Its rows are
+    /// `(a c e)`, `(b d f)`, `(g h i)` (see [`vector::project`]); only what lands in front of the eye shows.
+    PushProjection(vector::Projective),
+    PopProjection,
     /// A vector path, filled or stroked with a color or a gradient, drawn through `transform` (from the path's
     /// units to the page's).
     Path {
@@ -764,6 +770,16 @@ impl DisplayList {
                     }
                     by = outside;
                 }
+                Cmd::PushProjection(h) => {
+                    open.push((false, by));
+                    let moved = vector::projective_of(&[1.0, 0.0, 0.0, 1.0, by[0], by[1]]);
+                    cmds.push(Cmd::PushProjection(vector::concat_projective(&moved, h)));
+                    by = [0.0; 2];
+                }
+                Cmd::PopProjection => {
+                    by = open.pop().map_or([0.0; 2], |(_, outside)| outside);
+                    cmds.push(Cmd::PopProjection);
+                }
                 c => cmds.push(c.moved(by)),
             }
         }
@@ -884,7 +900,9 @@ impl Cmd {
             | Cmd::PushFilter(_)
             | Cmd::PopFilter
             | Cmd::PushTransform(_)
-            | Cmd::PopTransform => {}
+            | Cmd::PopTransform
+            | Cmd::PushProjection(_)
+            | Cmd::PopProjection => {}
         }
         c
     }
@@ -1087,6 +1105,10 @@ impl Cmd {
                 call: call.clone(),
             },
             Cmd::PushFilter(steps) => Cmd::PushFilter(steps.iter().map(|f| f.scaled(s)).collect()),
+            // Its rows (a c e·s), (b d f·s), (g/s h/s i): the same map between device pixels.
+            Cmd::PushProjection([a, b, c, d, e, f, g, h, i]) => {
+                Cmd::PushProjection([*a, *b, *c, *d, e * s, f * s, g / s, h / s, *i])
+            }
             Cmd::Backdrop { rect, steps } => Cmd::Backdrop {
                 rect: r(*rect),
                 steps: steps.iter().map(|f| f.scaled(s)).collect(),

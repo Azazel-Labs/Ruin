@@ -116,6 +116,12 @@ pub(crate) fn transform(list: &[TransformFn]) -> String {
         TransformFn::Rotate(d) => format!("rotate({}deg)", num(*d)),
         TransformFn::Skew(x, y) => format!("skew({}deg, {}deg)", num(*x), num(*y)),
         TransformFn::Matrix(m) => format!("matrix({})", m.map(num).join(", ")),
+        TransformFn::TranslateZ(z) => format!("translateZ({})", length(z)),
+        TransformFn::ScaleZ(z) => format!("scaleZ({})", num(*z)),
+        TransformFn::Rotate3d(x, y, z, d) => format!("rotate3d({}, {}, {}, {}deg)", num(*x), num(*y), num(*z), num(*d)),
+        TransformFn::Perspective(None) => "perspective(none)".to_owned(),
+        TransformFn::Perspective(Some(d)) => format!("perspective({})", length(d)),
+        TransformFn::Matrix3d(m) => format!("matrix3d({})", m.map(num).join(", ")),
     };
     list.iter().map(one).collect::<Vec<_>>().join(" ")
 }

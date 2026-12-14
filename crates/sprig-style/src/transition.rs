@@ -16,6 +16,9 @@ mod border;
 pub mod filter;
 pub mod radius;
 pub mod shadow;
+mod transform;
+
+pub use transform::{MAX_PRIMS, Op, Ops, Prim, TransformValue, concat, decompose, transform_pair, transform_stops};
 
 /// A supported animated property. Discrete document properties are sampled before paint/input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -579,6 +582,10 @@ pub struct Track {
     /// lands on `(x, y)` (they differ by a translate the host added before the transform). It's in the
     /// coordinates its command is drawn in, so paint sets it in a display list's copy; zeros elsewhere.
     pub pivot: [f32; 4],
+    /// The perspective a transform is seen through, its holder's `perspective` (see paint's
+    /// `holder_perspective`): `[x, y, d]`, the eye `d` pixels in front of `(x, y)`, in the same coordinates as
+    /// [`Track::pivot`]; `d` is 0 for none. Paint sets it with the pivot.
+    pub perspective: [f32; 3],
     /// Corner bits retained after overlap reduction: TL, TR, BR, BL. Normally all four (15).
     pub radii_mask: u8,
     /// Device pixels per CSS pixel its keyframes' moves are drawn at: 1 until [`Track::scaled`] (`from` and `to`
@@ -632,6 +639,21 @@ impl Track {
         }
     }
 
+    /// A transform's 4×4 matrix at `time`, about its [`Track::pivot`] and seen through its
+    /// [`Track::perspective`]: what its command draws through then, before it's flattened. `None` for any other
+    /// property.
+    pub fn transform4_at(&self, time: f64) -> Option<crate::transform3d::M4> {
+        match self.at(time) {
+            AnimatedValue::Transform(v) => Some(self.placed(&v.matrix4())),
+            _ => None,
+        }
+    }
+
+    /// `m` about the pivot, seen through the perspective ([`placed`]).
+    pub fn placed(&self, m: &crate::transform3d::M4) -> crate::transform3d::M4 {
+        placed(self.pivot, self.perspective, m)
+    }
+
     /// `m` about the pivot.
     pub fn pivoted(&self, m: &[f32; 6]) -> [f32; 6] {
         let [x, y, ox, oy] = self.pivot;
@@ -645,360 +667,11 @@ impl Track {
             from: self.from.scaled(s),
             to: self.to.scaled(s),
             pivot: self.pivot.map(|v| v * s),
+            perspective: self.perspective.map(|v| v * s),
             scale: self.scale * s,
             ..self.clone()
         }
     }
-}
-
-/// `a` after `b`: x' = a(b(x)). Matrices are `[a, b, c, d, e, f]`: x' = a x + c y + e, y' = b x + d y + f.
-pub fn concat(a: &[f32; 6], b: &[f32; 6]) -> [f32; 6] {
-    [
-        a[0] * b[0] + a[2] * b[1],
-        a[1] * b[0] + a[3] * b[1],
-        a[0] * b[2] + a[2] * b[3],
-        a[1] * b[2] + a[3] * b[3],
-        a[0] * b[4] + a[2] * b[5] + a[4],
-        a[1] * b[4] + a[3] * b[5] + a[5],
-    ]
-}
-
-const IDENTITY: [f32; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
-
-/// One function of a transform as a transition mixes it, its lengths in pixels: its arguments mix one by one.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Prim {
-    Translate(f32, f32),
-    Scale(f32, f32),
-    /// Degrees, clockwise.
-    Rotate(f32),
-    /// Degrees.
-    Skew(f32, f32),
-}
-
-impl Prim {
-    /// Its kind: 0 a translate, 1 a scale, 2 a rotate, 3 a skew.
-    pub fn kind(self) -> u32 {
-        match self {
-            Prim::Translate(..) => 0,
-            Prim::Scale(..) => 1,
-            Prim::Rotate(_) => 2,
-            Prim::Skew(..) => 3,
-        }
-    }
-
-    /// Its arguments (a rotate's angle, then 0).
-    pub fn args(self) -> [f32; 2] {
-        match self {
-            Prim::Translate(x, y) | Prim::Scale(x, y) | Prim::Skew(x, y) => [x, y],
-            Prim::Rotate(a) => [a, 0.0],
-        }
-    }
-
-    /// The function of its kind that does nothing.
-    fn identity(self) -> Prim {
-        match self {
-            Prim::Translate(..) => Prim::Translate(0.0, 0.0),
-            Prim::Scale(..) => Prim::Scale(1.0, 1.0),
-            Prim::Rotate(_) => Prim::Rotate(0.0),
-            Prim::Skew(..) => Prim::Skew(0.0, 0.0),
-        }
-    }
-
-    /// Its matrix (paint `box_transform`'s).
-    pub fn matrix(self) -> [f32; 6] {
-        match self {
-            Prim::Translate(x, y) => [1.0, 0.0, 0.0, 1.0, x, y],
-            Prim::Scale(x, y) => [x, 0.0, 0.0, y, 0.0, 0.0],
-            Prim::Rotate(deg) => {
-                let (s, c) = deg.to_radians().sin_cos();
-                [c, s, -s, c, 0.0, 0.0]
-            }
-            Prim::Skew(x, y) => [1.0, y.to_radians().tan(), x.to_radians().tan(), 1.0, 0.0, 0.0],
-        }
-    }
-
-    /// `e` of the way to `to`, of the same kind (`to` otherwise).
-    fn mix(self, to: Prim, e: f32) -> Prim {
-        let m = |a: f32, b: f32| a + (b - a) * e;
-        match (self, to) {
-            (Prim::Translate(a, b), Prim::Translate(c, d)) => Prim::Translate(m(a, c), m(b, d)),
-            (Prim::Scale(a, b), Prim::Scale(c, d)) => Prim::Scale(m(a, c), m(b, d)),
-            (Prim::Rotate(a), Prim::Rotate(b)) => Prim::Rotate(m(a, b)),
-            (Prim::Skew(a, b), Prim::Skew(c, d)) => Prim::Skew(m(a, c), m(b, d)),
-            _ => to,
-        }
-    }
-}
-
-/// How many functions a transform transition mixes one by one: lists that pair up into more mix as matrices.
-pub const MAX_PRIMS: usize = 4;
-
-/// A transform as a transition animates it: at most [`MAX_PRIMS`] functions, applied left to right (the first
-/// outermost), the two ends of a track of the same kinds.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct TransformValue {
-    len: u8,
-    prims: [Prim; MAX_PRIMS],
-}
-
-impl TransformValue {
-    /// `none`.
-    pub const NONE: TransformValue = TransformValue {
-        len: 0,
-        prims: [Prim::Translate(0.0, 0.0); MAX_PRIMS],
-    };
-
-    fn of(prims: &[Prim]) -> TransformValue {
-        let mut v = TransformValue::NONE;
-        for (k, &p) in prims.iter().take(MAX_PRIMS).enumerate() {
-            v.prims[k] = p;
-            v.len = k as u8 + 1;
-        }
-        v
-    }
-
-    pub fn prims(&self) -> &[Prim] {
-        &self.prims[..usize::from(self.len)]
-    }
-
-    /// The functions composed.
-    pub fn matrix(&self) -> [f32; 6] {
-        self.prims().iter().fold(IDENTITY, |m, p| concat(&m, &p.matrix()))
-    }
-
-    /// `e` of the way to `to`, function by function: `to` unless their kinds match, as a track's ends do.
-    pub fn mix(self, to: TransformValue, e: f32) -> TransformValue {
-        let same = self.len == to.len && self.prims().iter().zip(to.prims()).all(|(a, b)| a.kind() == b.kind());
-        if !same {
-            return to;
-        }
-        let mut v = to;
-        for k in 0..usize::from(self.len) {
-            v.prims[k] = self.prims[k].mix(to.prims[k], e);
-        }
-        v
-    }
-
-    /// The same at `s` device pixels per CSS pixel: its moves scaled (the rest scale the same either way).
-    pub fn scaled(self, s: f32) -> TransformValue {
-        let mut v = self;
-        for p in &mut v.prims {
-            if let Prim::Translate(x, y) = p {
-                *p = Prim::Translate(*x * s, *y * s);
-            }
-        }
-        v
-    }
-}
-
-/// One function of a transform with its lengths in pixels.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Op {
-    Prim(Prim),
-    Matrix([f32; 6]),
-}
-
-impl Op {
-    fn prim(self) -> Option<Prim> {
-        match self {
-            Op::Prim(p) => Some(p),
-            Op::Matrix(_) => None,
-        }
-    }
-
-    fn matrix(self) -> [f32; 6] {
-        match self {
-            Op::Prim(p) => p.matrix(),
-            Op::Matrix(m) => m,
-        }
-    }
-}
-
-/// How many functions [`Ops`] keeps: a longer list is kept as its matrix.
-const MAX_OPS: usize = 8;
-
-/// A transform list with its lengths in pixels, as a transition starts from it or goes to it.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Ops {
-    len: usize,
-    ops: [Op; MAX_OPS],
-}
-
-impl Ops {
-    /// `list`, its percentages of a border box `size` big, its other lengths in `ctx`.
-    pub fn of(list: &[TransformFn], size: (f32, f32), ctx: &LengthCtx) -> Ops {
-        let op = |f: &TransformFn| match *f {
-            TransformFn::Translate(x, y) => Op::Prim(Prim::Translate(x.resolve(size.0, ctx), y.resolve(size.1, ctx))),
-            TransformFn::Scale(x, y) => Op::Prim(Prim::Scale(x, y)),
-            TransformFn::Rotate(a) => Op::Prim(Prim::Rotate(a)),
-            TransformFn::Skew(x, y) => Op::Prim(Prim::Skew(x, y)),
-            TransformFn::Matrix(m) => Op::Matrix(m),
-        };
-        let mut ops = Ops {
-            len: 0,
-            ops: [Op::Matrix(IDENTITY); MAX_OPS],
-        };
-        if list.len() > MAX_OPS {
-            ops.ops[0] = Op::Matrix(list.iter().fold(IDENTITY, |m, f| concat(&m, &op(f).matrix())));
-            ops.len = 1;
-            return ops;
-        }
-        for (k, f) in list.iter().enumerate() {
-            ops.ops[k] = op(f);
-        }
-        ops.len = list.len();
-        ops
-    }
-
-    /// A transition's value, to start another from.
-    pub fn from_value(v: &TransformValue) -> Ops {
-        let mut ops = Ops {
-            len: v.prims().len(),
-            ops: [Op::Matrix(IDENTITY); MAX_OPS],
-        };
-        for (k, &p) in v.prims().iter().enumerate() {
-            ops.ops[k] = Op::Prim(p);
-        }
-        ops
-    }
-
-    fn as_slice(&self) -> &[Op] {
-        &self.ops[..self.len]
-    }
-
-    /// As a value on its own, drawn without mixing: its functions, or for a list a value can't hold (longer
-    /// than [`MAX_PRIMS`], or with a `matrix()`), its matrix taken apart.
-    pub fn value(&self) -> TransformValue {
-        let prims: Option<Vec<Prim>> = self.as_slice().iter().map(|o| o.prim()).collect();
-        match prims {
-            Some(p) if p.len() <= MAX_PRIMS => TransformValue::of(&p),
-            _ => TransformValue::of(&decompose(&self.matrix())),
-        }
-    }
-
-    /// The functions composed.
-    pub fn matrix(&self) -> [f32; 6] {
-        self.as_slice().iter().fold(IDENTITY, |m, o| concat(&m, &o.matrix()))
-    }
-}
-
-/// The ends of a transition from `from` to `to`, as CSS pairs them: `none` is the other's functions doing
-/// nothing; lists whose functions are of the same kinds, the shorter one padded with ones doing nothing, mix
-/// function by function; any others (or a pair longer than [`MAX_PRIMS`], or one with a `matrix()`) mix as
-/// matrices, each taken apart into a translate, a rotate (turning the short way), a skew and a scale.
-pub fn transform_pair(from: &Ops, to: &Ops) -> (TransformValue, TransformValue) {
-    let (a, b) = (from.as_slice(), to.as_slice());
-    let n = a.len().max(b.len());
-    let prim = |o: &Op| match o {
-        Op::Prim(p) => Some(*p),
-        Op::Matrix(_) => None,
-    };
-    let paired = n <= MAX_PRIMS
-        && a.iter().chain(b).all(|o| prim(o).is_some())
-        && a.iter()
-            .zip(b)
-            .all(|(x, y)| prim(x).map(Prim::kind) == prim(y).map(Prim::kind));
-    if paired {
-        let mut pa = [Prim::Translate(0.0, 0.0); MAX_PRIMS];
-        let mut pb = pa;
-        for k in 0..n {
-            let (x, y) = (a.get(k).and_then(prim), b.get(k).and_then(prim));
-            pa[k] = x.or(y.map(Prim::identity)).unwrap_or(Prim::Translate(0.0, 0.0));
-            pb[k] = y.or(x.map(Prim::identity)).unwrap_or(Prim::Translate(0.0, 0.0));
-        }
-        return (TransformValue::of(&pa[..n]), TransformValue::of(&pb[..n]));
-    }
-    let pa = decompose(&from.matrix());
-    let mut pb = decompose(&to.matrix());
-    // The short way round.
-    if let (Prim::Rotate(ra), Prim::Rotate(rb)) = (pa[1], &mut pb[1]) {
-        while *rb - ra > 180.0 {
-            *rb -= 360.0;
-        }
-        while *rb - ra < -180.0 {
-            *rb += 360.0;
-        }
-    }
-    (TransformValue::of(&pa), TransformValue::of(&pb))
-}
-
-/// A transform's keyframes, `lists`, as values an animation mixes from one to the next: all of the same kinds, so
-/// each mixes with the next function by function. Lists whose functions line up (each one's kinds the first of
-/// the longest's, as CSS pairs two, padded with ones doing nothing; `none` lines up with any) keep their
-/// functions; any others (or ones longer than [`MAX_PRIMS`], or with a `matrix()`) are taken apart as matrices,
-/// each turning the short way from the one before.
-pub fn transform_stops(lists: &[Ops]) -> Vec<TransformValue> {
-    let longest = lists.iter().max_by_key(|o| o.len).map_or(&[][..], Ops::as_slice);
-    let lined = longest.len() <= MAX_PRIMS
-        && lists.iter().all(|o| {
-            o.as_slice()
-                .iter()
-                .zip(longest)
-                .all(|(x, y)| x.prim().is_some() && x.prim().map(Prim::kind) == y.prim().map(Prim::kind))
-        });
-    if lined {
-        let none: Vec<Prim> = longest.iter().filter_map(|o| o.prim()).map(Prim::identity).collect();
-        return lists
-            .iter()
-            .map(|o| {
-                let mut p = none.clone();
-                for (k, op) in o.as_slice().iter().enumerate() {
-                    p[k] = op.prim().unwrap_or(p[k]);
-                }
-                TransformValue::of(&p)
-            })
-            .collect();
-    }
-    let mut turned: Option<f32> = None;
-    lists
-        .iter()
-        .map(|o| {
-            let mut p = decompose(&o.matrix());
-            if let Prim::Rotate(r) = &mut p[1] {
-                if let Some(before) = turned {
-                    while *r - before > 180.0 {
-                        *r -= 360.0;
-                    }
-                    while *r - before < -180.0 {
-                        *r += 360.0;
-                    }
-                }
-                turned = Some(*r);
-            }
-            TransformValue::of(&p)
-        })
-        .collect()
-}
-
-/// `m` taken apart: a translate, a rotate, a skew along x and a scale, which composed make it again (a matrix
-/// that flattens everything, as `scale(0)` does, keeps its translate and as much of the rest as it has).
-pub fn decompose(m: &[f32; 6]) -> [Prim; 4] {
-    let [a, b, c, d, e, f] = *m;
-    let sx = a.hypot(b);
-    if sx <= f32::EPSILON {
-        return [
-            Prim::Translate(e, f),
-            Prim::Rotate(0.0),
-            Prim::Skew(0.0, 0.0),
-            Prim::Scale(0.0, c.hypot(d)),
-        ];
-    }
-    let angle = b.atan2(a);
-    // What's left once the rotate is undone: [sx, c'; 0, sy], a skew along x after a scale.
-    let shear = (a * c + b * d) / sx;
-    let sy = (a * d - b * c) / sx;
-    let skew = if sy.abs() <= f32::EPSILON {
-        0.0
-    } else {
-        (shear / sy).atan().to_degrees()
-    };
-    [
-        Prim::Translate(e, f),
-        Prim::Rotate(angle.to_degrees()),
-        Prim::Skew(skew, 0.0),
-        Prim::Scale(sx, sy),
-    ]
 }
 
 /// The values of an element's animatable properties, as [`AnimatedValue`]s of them: what a transition starts
@@ -1141,6 +814,22 @@ impl AnimatedValues {
             self.get(p)
         }
     }
+}
+
+/// `m` about `pivot` (`[x, y, x', y']`, as [`Track::pivot`]), seen through `perspective` (`[x, y, d]`, as
+/// [`Track::perspective`]; none for a `d` of 0): what a box is drawn through, before it's flattened.
+pub fn placed(pivot: [f32; 4], perspective: [f32; 3], m: &crate::transform3d::M4) -> crate::transform3d::M4 {
+    use crate::transform3d::{mul, perspective as eye, translate};
+    let [x, y, ox, oy] = pivot;
+    let m = mul(&mul(&translate(x, y, 0.0), m), &translate(-ox, -oy, 0.0));
+    let [px, py, d] = perspective;
+    if d <= 0.0 {
+        return m;
+    }
+    mul(
+        &mul(&mul(&translate(px, py, 0.0), &eye(Some(d))), &translate(-px, -py, 0.0)),
+        &m,
+    )
 }
 
 #[cfg(test)]
@@ -1287,8 +976,11 @@ mod tests {
         };
         let (from, to) = (Ops::of(&ends[0], (1.0, 1.0), &ctx), Ops::of(&ends[1], (1.0, 1.0), &ctx));
         let (a, b) = transform_pair(&from, &to);
-        assert!(near(a.mix(b, 0.0).matrix(), from.matrix()) && near(a.mix(b, 1.0).matrix(), to.matrix()));
-        let (m, back) = (from.matrix(), TransformValue::of(&decompose(&from.matrix())).matrix());
+        assert!(near(a.mix(b, 0.0).matrix(), from.matrix_2d()) && near(a.mix(b, 1.0).matrix(), to.matrix_2d()));
+        let (m, back) = (
+            from.matrix_2d(),
+            TransformValue::of(&decompose(&from.matrix_2d())).matrix(),
+        );
         assert!(near(m, back), "{m:?} {back:?}");
     }
 

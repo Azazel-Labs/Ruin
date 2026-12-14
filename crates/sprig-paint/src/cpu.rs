@@ -9,6 +9,7 @@ mod filter;
 mod glyph_stroke;
 mod gradient;
 mod masks;
+mod projection;
 mod raster;
 mod viewport;
 
@@ -288,6 +289,9 @@ impl Renderer {
                 let mut inside = 0;
                 let mut dirty: Option<Region> = None;
                 let (mut filters, mut spread, mut reach) = (Vec::new(), 0.0f32, 0.0f32);
+                // Inside a projection, what's drawn is where its layer has it, not where it shows: a change there
+                // may show anywhere.
+                let mut projected = 0usize;
                 // With backdrops, which read what filters drew and filters read, all they reach adds up.
                 let (mut backdrops, mut total) = (false, 0.0f32);
                 for_each_drawn(list, |i, cmd| {
@@ -305,6 +309,8 @@ impl Renderer {
                             total += by;
                         }
                         Cmd::PopFilter => spread -= filters.pop().unwrap_or(0.0),
+                        Cmd::PushProjection(_) => projected += 1,
+                        Cmd::PopProjection => projected = projected.saturating_sub(1),
                         _ => {}
                     }
                     let grow = |b: Option<Region>| b.map(|b| if spread > 0.0 { b.grown(spread, w, h) } else { b });
@@ -325,6 +331,8 @@ impl Renderer {
                         if self.open.pop() == Some(true) {
                             inside -= 1;
                         }
+                    } else if changed && draws(cmd) && projected > 0 {
+                        dirty = Some(Region::all(w, h));
                     } else if changed && draws(cmd) {
                         dirty = Region::union(dirty, grow(self.bounds[i]));
                         r.touched.set(None);
@@ -343,8 +351,14 @@ impl Renderer {
                     let around = if reach > 0.0 { dirty.grown(reach, w, h) } else { dirty };
                     r.start(w, h, base, around);
                     viewport::set_origin(r, 0, origin);
+                    let mut projected = 0usize;
                     for_each_drawn(list, |i, cmd| {
-                        if !draws(cmd) || self.bounds[i].is_some_and(|b| b.meets(around)) {
+                        match cmd {
+                            Cmd::PushProjection(_) => projected += 1,
+                            Cmd::PopProjection => projected = projected.saturating_sub(1),
+                            _ => {}
+                        }
+                        if !draws(cmd) || projected > 0 || self.bounds[i].is_some_and(|b| b.meets(around)) {
                             r.cmd(cmd, &list.glyphs, engine);
                         }
                     });
@@ -391,13 +405,20 @@ fn opens(cmd: &Cmd) -> bool {
             | Cmd::PushMask { .. }
             | Cmd::PushFilter(_)
             | Cmd::PushTransform(_)
+            | Cmd::PushProjection(_)
     )
 }
 
 fn closes(cmd: &Cmd) -> bool {
     matches!(
         cmd,
-        Cmd::PopClip | Cmd::PopLayer | Cmd::PopOpacity | Cmd::PopMask | Cmd::PopFilter | Cmd::PopTransform
+        Cmd::PopClip
+            | Cmd::PopLayer
+            | Cmd::PopOpacity
+            | Cmd::PopMask
+            | Cmd::PopFilter
+            | Cmd::PopTransform
+            | Cmd::PopProjection
     )
 }
 
@@ -415,6 +436,8 @@ pub(crate) struct Layer {
     mask: LayerMask,
     /// A filter's, when it's one ([`Cmd::PushFilter`]).
     filter: Option<Box<filter::FilterLayer>>,
+    /// A projection's, when it's one ([`Cmd::PushProjection`]).
+    projection: Option<Box<projection::ProjectionLayer>>,
 }
 
 /// What a layer is to a mask ([`Cmd::PushMask`]).

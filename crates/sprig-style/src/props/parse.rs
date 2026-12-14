@@ -715,7 +715,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             ]);
         }
         "transform" => push(out, Decl::Transform(transform_list(i).ok_or(None)?)),
-        "transform-origin" => {
+        "transform-origin" | "perspective-origin" => {
             let axis = |i: &mut Input<'_, '_>| -> Option<(Length, Option<bool>)> {
                 // The keyword's axis: `Some(true)` for x only, `Some(false)` for y only.
                 let kw = |v: f32, x: Option<bool>| Some((Length::Percent(v), x));
@@ -743,8 +743,33 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             } else {
                 (a, b)
             };
-            push(out, Decl::TransformOrigin(x, y));
+            push(
+                out,
+                match name {
+                    "transform-origin" => Decl::TransformOrigin(x, y),
+                    _ => Decl::PerspectiveOrigin(x, y),
+                },
+            );
         }
+        "perspective" => {
+            let v = if i.eat_ident("none") {
+                None
+            } else {
+                match i.length().ok_or(None)? {
+                    Length::Percent(_) => return Err(None),
+                    Length::Px(v) if v < 0.0 => return Err(None),
+                    l => Some(l),
+                }
+            };
+            push(out, Decl::Perspective(v));
+        }
+        "backface-visibility" => push(
+            out,
+            Decl::BackfaceVisibility(kw!(
+                "visible" => BackfaceVisibility::Visible,
+                "hidden" => BackfaceVisibility::Hidden
+            )),
+        ),
         "fill" | "stroke" => {
             let paint = if i.eat_ident("none") {
                 SvgFill::None

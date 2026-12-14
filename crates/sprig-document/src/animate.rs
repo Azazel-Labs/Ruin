@@ -289,6 +289,7 @@ impl Animating {
                         duration: timing.duration,
                         easing: timing.easing.clone(),
                         pivot: [0.0; 4],
+                        perspective: [0.0; 3],
                         radii_mask: 15,
                         scale: 1.0,
                         animation: Some(Arc::new(Animation {

@@ -21,6 +21,7 @@ mod recolor;
 pub mod selector;
 pub mod sheet;
 pub mod token;
+pub mod transform3d;
 pub mod transition;
 pub mod values;
 

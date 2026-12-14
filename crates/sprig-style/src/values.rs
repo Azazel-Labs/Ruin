@@ -234,6 +234,30 @@ pub enum TransformFn {
     Skew(f32, f32),
     /// `[a, b, c, d, e, f]`: x' = a x + c y + e, y' = b x + d y + f.
     Matrix([f32; 6]),
+    /// A move toward the viewer (`translateZ()`, and `translate3d()`'s third length, after its
+    /// [`TransformFn::Translate`]). No percentages.
+    TranslateZ(Length),
+    /// `scaleZ()`, and `scale3d()`'s third factor, after its [`TransformFn::Scale`].
+    ScaleZ(f32),
+    /// A turn of the last value's degrees about the axis of the first three (`rotate3d()`, `rotateX()`,
+    /// `rotateY()`), clockwise looking toward the origin along it.
+    Rotate3d(f32, f32, f32, f32),
+    /// `perspective()`: the eye this far in front of the plane; `None` for `perspective(none)`.
+    Perspective(Option<Length>),
+    /// `matrix3d()`, column by column ([`crate::transform3d::M4`]).
+    Matrix3d([f32; 16]),
+}
+
+impl TransformFn {
+    /// Whether it moves anything off the plane or looks at it from a point: a list without one is a 2D matrix.
+    pub fn is_3d(&self) -> bool {
+        match self {
+            TransformFn::TranslateZ(_) | TransformFn::ScaleZ(_) | TransformFn::Perspective(_) => true,
+            TransformFn::Rotate3d(x, y, ..) => *x != 0.0 || *y != 0.0,
+            TransformFn::Matrix3d(_) => true,
+            _ => false,
+        }
+    }
 }
 
 /// A `transform` value: `none`, or functions applied left to right as written (the first is outermost).
@@ -248,8 +272,8 @@ pub fn transform_list<'t, 'a>(i: &mut Input<'t, 'a>) -> Option<Arc<[TransformFn]
     while let Some(Tok::Function(name)) = i.peek() {
         i.next();
         let mut a = i.args()?;
-        // No function takes more than six arguments.
-        let mut all = [const { Input::new(&[]) }; 6];
+        // No function takes more than sixteen arguments (`matrix3d()`).
+        let mut all = [const { Input::new(&[]) }; 16];
         let mut count = 0;
         while !a.at_end() {
             *all.get_mut(count)? = a.until_comma();
@@ -264,6 +288,15 @@ pub fn transform_list<'t, 'a>(i: &mut Input<'t, 'a>) -> Option<Arc<[TransformFn]
         let num = |i: &Input<'t, 'a>| whole(i.clone(), Input::number);
         let len = |i: &Input<'t, 'a>| whole(i.clone(), Input::length);
         let angle = |i: &Input<'t, 'a>| whole(i.clone(), Input::angle);
+        // A length along z, which has no box to be a percentage of.
+        let z_len = |i: &Input<'t, 'a>| len(i).filter(|l| !matches!(l, Length::Percent(_)));
+        let mut push = |f: TransformFn| {
+            match few.get_mut(n) {
+                Some(slot) => *slot = f,
+                None => more.push(f),
+            }
+            n += 1;
+        };
         let scale = |i: &Input<'t, 'a>| {
             whole(i.clone(), |i| match i.peek()? {
                 Tok::Percentage(p) => {
@@ -290,13 +323,45 @@ pub fn transform_list<'t, 'a>(i: &mut Input<'t, 'a>) -> Option<Arc<[TransformFn]
             ("matrix", [a, b, c, d, e, f]) => {
                 TransformFn::Matrix([num(a)?, num(b)?, num(c)?, num(d)?, num(e)?, num(f)?])
             }
+            ("translatez", [z]) => TransformFn::TranslateZ(z_len(z)?),
+            ("translate3d", [x, y, z]) => {
+                push(TransformFn::Translate(len(x)?, len(y)?));
+                TransformFn::TranslateZ(z_len(z)?)
+            }
+            ("scalez", [z]) => TransformFn::ScaleZ(scale(z)?),
+            ("scale3d", [x, y, z]) => {
+                push(TransformFn::Scale(scale(x)?, scale(y)?));
+                TransformFn::ScaleZ(scale(z)?)
+            }
+            ("rotatex", [a]) => TransformFn::Rotate3d(1.0, 0.0, 0.0, angle(a)?),
+            ("rotatey", [a]) => TransformFn::Rotate3d(0.0, 1.0, 0.0, angle(a)?),
+            ("rotatez", [a]) => TransformFn::Rotate(angle(a)?),
+            ("rotate3d", [x, y, z, a]) => match (num(x)?, num(y)?, num(z)?, angle(a)?) {
+                // About z alone, it's a turn in the plane.
+                (0.0, 0.0, z, a) if z != 0.0 => TransformFn::Rotate(if z > 0.0 { a } else { -a }),
+                (x, y, z, a) => TransformFn::Rotate3d(x, y, z, a),
+            },
+            ("perspective", [d]) => {
+                if whole(d.clone(), |i| i.eat_ident("none").then_some(())).is_some() {
+                    TransformFn::Perspective(None)
+                } else {
+                    let d = z_len(d)?;
+                    if matches!(d, Length::Px(v) if v < 0.0) {
+                        return None;
+                    }
+                    TransformFn::Perspective(Some(d))
+                }
+            }
+            ("matrix3d", m) if m.len() == 16 => {
+                let mut v = [0.0; 16];
+                for (k, a) in m.iter().enumerate() {
+                    v[k] = num(a)?;
+                }
+                TransformFn::Matrix3d(v)
+            }
             _ => return None,
         };
-        match few.get_mut(n) {
-            Some(slot) => *slot = f,
-            None => more.push(f),
-        }
-        n += 1;
+        push(f);
     }
     match n {
         0 => None,

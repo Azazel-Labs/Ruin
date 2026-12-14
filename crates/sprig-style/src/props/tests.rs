@@ -84,6 +84,9 @@ fn every_supported_property_parses_something() {
         ("stroke-linejoin", "bevel"),
         ("transform", "rotate(45deg)"),
         ("transform-origin", "left top"),
+        ("perspective", "800px"),
+        ("perspective-origin", "left top"),
+        ("backface-visibility", "hidden"),
         ("text-overflow", "ellipsis"),
         ("background-repeat", "no-repeat"),
     ];
@@ -772,10 +775,40 @@ fn transforms_parse_in_order() {
         "translate(1px, 2px, 3px)",
         "scale()",
         "rotate(10deg) red",
-        "perspective(10px)",
+        "translateZ(10%)",
+        "perspective(-10px)",
+        "rotate3d(1, 0, 0)",
+        "matrix3d(1, 0, 0, 1)",
     ] {
         assert!(parse_str("transform", bad).is_err(), "{bad}");
     }
+    let d = parse_str(
+        "transform",
+        "perspective(500px) rotateY(30deg) translate3d(1px, 2px, 3px) rotate3d(0, 0, -1, 10deg) scaleZ(2) perspective(none)",
+    )
+    .unwrap();
+    let Decl::Transform(t) = &d[0] else { panic!() };
+    assert_eq!(
+        t[..],
+        [
+            Perspective(Some(Length::Px(500.0))),
+            Rotate3d(0.0, 1.0, 0.0, 30.0),
+            Translate(Length::Px(1.0), Length::Px(2.0)),
+            TranslateZ(Length::Px(3.0)),
+            Rotate(-10.0),
+            ScaleZ(2.0),
+            Perspective(None),
+        ]
+    );
+    let d = parse_str("transform", "matrix3d(1,0,0,0, 0,1,0,0, 0,0,1,-0.002, 0,0,0,1)").unwrap();
+    let Decl::Transform(t) = &d[0] else { panic!() };
+    assert!(matches!(t[0], Matrix3d(m) if m[11] == -0.002));
+    assert_eq!(parse_str("perspective", "none").unwrap(), [Decl::Perspective(None)]);
+    assert!(parse_str("perspective", "50%").is_err() && parse_str("perspective", "-1px").is_err());
+    assert_eq!(
+        parse_str("perspective-origin", "right 10px").unwrap(),
+        [Decl::PerspectiveOrigin(Length::Percent(100.0), Length::Px(10.0))]
+    );
     let origin = |v| parse_str("transform-origin", v).unwrap();
     assert_eq!(
         origin("top left"),

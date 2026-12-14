@@ -503,6 +503,14 @@ pub enum Isolation {
     Isolate,
 }
 
+/// `backface-visibility`: whether an element turned to show its back (by a 3D transform) is drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BackfaceVisibility {
+    #[default]
+    Visible,
+    Hidden,
+}
+
 /// `scrollbar-width`: how wide a scroll container's scrollbars are drawn, or that they aren't (it still scrolls).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ScrollbarWidth {
@@ -815,6 +823,12 @@ pub struct ComputedStyle {
     /// Empty for `none`.
     pub transform: Arc<[TransformFn]>,
     pub transform_origin: (Length, Length),
+    /// `perspective`: how far in front of the box the eye its transformed children are seen from is; `None` for
+    /// `none`. No percentages.
+    pub perspective: Option<Length>,
+    /// `perspective-origin`: where, over its border box, that eye is.
+    pub perspective_origin: (Length, Length),
+    pub backface_visibility: BackfaceVisibility,
     pub clip_path: ClipPathValue,
     pub mask: MaskValue,
     pub mask_type: MaskType,
@@ -1006,6 +1020,9 @@ impl ComputedStyle {
             effect: None,
             transform: Arc::from([]),
             transform_origin: (Length::Percent(50.0), Length::Percent(50.0)),
+            perspective: None,
+            perspective_origin: (Length::Percent(50.0), Length::Percent(50.0)),
+            backface_visibility: BackfaceVisibility::Visible,
             clip_path: ClipPathValue::None,
             mask: MaskValue::None,
             mask_type: MaskType::Luminance,
@@ -1221,6 +1238,7 @@ pub fn stacks(s: &ComputedStyle) -> bool {
         || !s.filter.is_empty()
         || !s.backdrop_filter.is_empty()
         || !s.transform.is_empty()
+        || s.perspective.is_some()
         || s.effect.is_some()
         || s.clip_path != ClipPathValue::None
         || !matches!(s.mask, MaskValue::None)

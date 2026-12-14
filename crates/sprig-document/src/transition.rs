@@ -163,7 +163,7 @@ pub(crate) fn transition(
                     };
                     let (a, b) = transform_pair(&start, &to);
                     let back = old.is_some_and(
-                        |t| matches!(t.from, AnimatedValue::Transform(f) if same_matrix(&f.matrix(), &to.matrix())),
+                        |t| matches!(t.from, AnimatedValue::Transform(f) if same_matrix(&f.matrix4(), &to.matrix())),
                     );
                     (a != b).then_some((AnimatedValue::Transform(a), AnimatedValue::Transform(b), back))
                 }
@@ -203,6 +203,7 @@ pub(crate) fn transition(
                     duration: tm.duration * factor,
                     easing: tm.easing,
                     pivot: [0.0; 4],
+                    perspective: [0.0; 3],
                     radii_mask: 15,
                     scale: 1.0,
                     animation: None,
@@ -249,7 +250,7 @@ pub(crate) fn transition(
                             Some(v) => v == t.to,
                             None => match t.to {
                                 AnimatedValue::Transform(to) => {
-                                    same_matrix(&Ops::of(&s.transform, size(t.node), &ctx).matrix(), &to.matrix())
+                                    same_matrix(&Ops::of(&s.transform, size(t.node), &ctx).matrix(), &to.matrix4())
                                 }
                                 _ => false,
                             },
@@ -386,10 +387,11 @@ pub(crate) fn input_target(
 }
 
 /// Whether two transforms are the same but for rounding.
-pub(crate) fn same_matrix(a: &[f32; 6], b: &[f32; 6]) -> bool {
-    a.iter()
-        .zip(b)
-        .all(|(x, y)| (x - y).abs() <= 1e-4 * x.abs().max(y.abs()).max(1.0))
+pub(crate) fn same_matrix(a: &[f32], b: &[f32]) -> bool {
+    a.len() == b.len()
+        && a.iter()
+            .zip(b)
+            .all(|(x, y)| (x - y).abs() <= 1e-4 * x.abs().max(y.abs()).max(1.0))
 }
 
 // A document runs on a thread of its own (a window's page thread): whatever it holds has to let it move there.

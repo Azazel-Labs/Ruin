@@ -64,7 +64,8 @@ mod tests {
             ("list-style", "subset"),
             ("table-layout", "excluded"),
             ("-webkit-align-items", "excluded"),
-            ("perspective", "planned"),
+            ("perspective", "subset"),
+            ("transform-style", "planned"),
         ] {
             assert_eq!(properties.at(name).at("status").as_str(), Some(status), "{name}");
         }

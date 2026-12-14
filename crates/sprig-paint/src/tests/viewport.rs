@@ -144,6 +144,7 @@ fn viewport_clock_updates_match_a_fresh_drawing() {
         duration: 1.0,
         easing: Easing::LINEAR,
         pivot: [0.0; 4],
+        perspective: [0.0; 3],
         radii_mask: 15,
         scale: 1.0,
         animation: None,

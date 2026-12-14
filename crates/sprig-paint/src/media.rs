@@ -471,7 +471,11 @@ pub(crate) fn attach_tracks(
                 let ctx = style.length_ctx(styles.root, viewport);
                 list.tracks[k].pivot = transform_pivot(style, rect, &ctx, media.translate(t.node, rect.w, rect.h));
                 // What a renderer can't move by rewriting the transform alone is drawn at the value now, and
-                // painted again each time the clock moves (see `Document::set_time`).
+                // painted again each time the clock moves (see `Document::set_time`): one seen in perspective
+                // is, as it's drawn at the value now already (see `drawn_placement`).
+                if bc.is_some_and(BoxCmds::projected) {
+                    continue;
+                }
                 if pins_transform(cmds, at) {
                     if let Some(m) = list.tracks[k].transform_at(media.time) {
                         pinned.push((at, m));

@@ -41,11 +41,21 @@ impl<'a> Builder<'a> {
         }
         let outer = self.local(&layout.boxes[i]);
         let b = &outer;
-        let transform = drawn_transform(style, b.rect, &self.ctx(style), self.media, b.node);
+        let transform = self.placement(style, b);
         let transform_at = self.cmds.len();
-        if let Some(t) = transform {
-            self.cmds.push(Cmd::PushTransform(t));
-        }
+        let projected = match transform {
+            // Turned away with `backface-visibility: hidden`: nothing of it or in it shows.
+            Some(Placement::Hidden) => return,
+            Some(Placement::Flat(t)) => {
+                self.cmds.push(Cmd::PushTransform(t));
+                false
+            }
+            Some(Placement::Projected(p)) => {
+                self.cmds.push(Cmd::PushProjection(p));
+                true
+            }
+            None => false,
+        };
         // Below full opacity, it multiplies the alpha of what it draws, unless it's isolated in a layer of its own.
         let layer = style.opacity < 1.0 || fades;
         let isolated = style.isolation == Isolation::Isolate;
@@ -97,7 +107,8 @@ impl<'a> Builder<'a> {
                 | flag(clipped, BoxCmds::CLIP_PATH)
                 | flag(masked, BoxCmds::MASK)
                 | flag(filtered, BoxCmds::FILTER)
-                | flag(group, BoxCmds::GROUP);
+                | flag(group, BoxCmds::GROUP)
+                | flag(projected, BoxCmds::PROJECTED);
             let mut bc = BoxCmds::painted(flags, mask.as_ref().map_or(0, |m| m.len()), start..end, space);
             bc.radius_len = cmd_index(radius_len);
             // Its places before its decor are found back from it.
@@ -249,7 +260,9 @@ impl<'a> Builder<'a> {
         if layer {
             self.cmds.push(if isolated { Cmd::PopLayer } else { Cmd::PopOpacity });
         }
-        if transform.is_some() {
+        if projected {
+            self.cmds.push(Cmd::PopProjection);
+        } else if transform.is_some() {
             self.cmds.push(Cmd::PopTransform);
         }
     }

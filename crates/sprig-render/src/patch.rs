@@ -202,6 +202,7 @@ impl RenderCore {
             layer_texels: 0,
             faded: Vec::new(),
             filters: Vec::new(),
+            projections: Vec::new(),
             animated_filters: Vec::new(),
             backdrops: Vec::new(),
         };
@@ -471,6 +472,7 @@ impl RenderCore {
             layer_texels: 0,
             faded: Vec::new(),
             filters: Vec::new(),
+            projections: Vec::new(),
             animated_filters: Vec::new(),
             backdrops: Vec::new(),
         };
@@ -526,6 +528,7 @@ impl RenderCore {
                                 | Cmd::PushFilter(_)
                                 | Cmd::Backdrop { .. }
                                 | Cmd::PushTransform(_)
+                                | Cmd::PushProjection(_)
                                 | Cmd::Host { .. }
                                 | Cmd::Effect { .. }
                         )
@@ -635,6 +638,8 @@ impl RenderCore {
                 | Cmd::PopMask
                 | Cmd::PushFilter(_)
                 | Cmd::PopFilter
+                | Cmd::PushProjection(_)
+                | Cmd::PopProjection
                 | Cmd::Backdrop { .. } => {
                     ok = false;
                     break;

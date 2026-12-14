@@ -58,6 +58,7 @@ pub(crate) struct Build {
     pub(crate) faded: Vec<bool>,
     /// The filters open, innermost last.
     pub(crate) filters: Vec<FilterOpen>,
+    pub(crate) projections: Vec<projection::ProjectionOpen>,
     pub(crate) animated_filters: Vec<AnimatedFilter>,
     /// The backdrops drawn, for [`PassItem::Backdrop`].
     pub(crate) backdrops: Vec<BackdropPasses>,
@@ -317,6 +318,7 @@ impl Build {
             layer_texels: 0,
             faded,
             filters: Vec::new(),
+            projections: Vec::new(),
             animated_filters: Vec::new(),
             backdrops: Vec::new(),
         };

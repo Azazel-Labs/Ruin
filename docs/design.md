@@ -896,7 +896,7 @@ resolving it is a multiply-add; any other names an entry in a per-element list t
 Viewport units are pixels in layout's styles, so a resize converts again the styles of the elements that have
 them, and nothing else.
 
-Not implemented: 3D transforms and container queries; media queries support the responsive screen subset above. `display: table`
+Not implemented: `transform-style: preserve-3d` and container queries; media queries support the responsive screen subset above. `display: table`
 is deliberately unsupported. The milestones below distinguish planned features from the implemented subset.
 
 ## Performance rules
@@ -1638,7 +1638,7 @@ in [Status](#status).
 | M3 | Partial | CPU-culled scrolling, transitions, keyframes, animation/transition notifications, text entry and IME work. Compute culling, DOM event dispatch and Web Animations objects are not implemented. Remaining animation syntax may still report M3. |
 | M4 | Partial | C API, native window host, browser renderer and engine samples exist. Production mobile/console hosts and complete engine adapters remain; sharing an engine's GPU requires its backend integration. |
 | M5 | Superseded proposal | The original Speedline `<scene>` integration is no longer the target. Follow [Unified content and rendering direction](#unified-content-and-rendering-direction) and its delivery gates; useful animated/vector content belongs in the shared core. The element is still recognized but not executed. |
-| M6 | Partial | Floats, inline boxes/spacing, vertical alignment, generated text, filters and backdrop filters work within the limits below. 3D transforms remain G19. An optional vello path was proposed, but is not implemented or a current dependency. |
+| M6 | Partial | Floats, inline boxes/spacing, vertical alignment, generated text, filters, backdrop filters and flat 3D transforms work within the limits below. `preserve-3d` remains G19. An optional vello path was proposed, but is not implemented or a current dependency. |
 
 ### Unified content, HDR and emission roadmap
 
@@ -1697,7 +1697,7 @@ incremental path must match a fresh frame.
 | G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Static feature queries, viewport, color-scheme/reduced-motion, pointer/hover and resolution media queries work; container queries and other media features remain gaps. |
 | G17 | Implemented subset | Nested complex-selector lists in `:not()`, `:is()` and `:where()` work with descendant, child and sibling combinators. Filtered `:nth-child()` and `:nth-last-child()` accept complex `of S` lists. `:lang()` supports inherited extended language ranges and registry normalization. `:has()` and column combinators remain unsupported. |
 | G18 | Partial | Shadow, radius, filter/backdrop-filter and generated-content animations work. Gradient/image interpolation remains. Layout animation/FLIP is still a proposal. |
-| G19 | Planned | 3D transforms, perspective, preserve-3d and backface visibility, including projection-aware hit testing and clipping. No equal-cost-to-2D guarantee. |
+| G19 | Partial | 3D transform functions, `perspective`, `perspective-origin` and `backface-visibility` draw through a projection on the CPU and GPU, and hit testing follows it. `preserve-3d` (boxes sharing one 3D space, sorted by depth) remains. No equal-cost-to-2D guarantee. |
 | G20 | Partial | Text fill, centered text strokes with independent color/discrete-width animation, and animated local directional focus routes work. Escaped route IDs work; cross-document routing remains. |
 | G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina; Unreal draws registered effects and native RDG canvases. A reference D3D12 backend and Godot/Unreal texture hooks remain. Owned C frame handoffs, shared host job pools and serial execution are implemented. |
 
@@ -1896,6 +1896,12 @@ differences, not a claim of complete browser compatibility. The
 - **Opacity:** default fades multiply each draw's alpha. Overlapping children therefore differ from CSS group
   opacity; `isolation: isolate` requests grouped composition. Exhausting the layer budget falls back to plain
   fades, which changes overlap behavior. The default budget is 32 million texels, not unlimited layer storage.
+- **3D transforms:** each box is flattened into its parent, as `transform-style: flat`; `preserve-3d` is
+  planned. A box seen in perspective draws into a layer at its flat place and is resampled bilinearly through
+  the projection, so what lies outside the page before projecting is lost, and it costs a layer, not a GPU
+  transform record. A transition or animation with a 3D end repaints its box every frame and rebuilds its GPU
+  instances rather than patching them. 3D lists whose functions don't pair up, `matrix3d()` among them, aren't
+  decomposed: they change at once instead of interpolating.
 - **Filters:** consecutive compatible color/blur steps are combined and clamped once per run; browsers clamp
   between functions. Blur support is bounded to three sigmas and at most 512 pixels. Backdrop capture requires
   a copyable target and only sees the content already drawn there. Both filter properties support retained animation.

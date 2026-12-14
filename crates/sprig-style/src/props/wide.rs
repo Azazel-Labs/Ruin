@@ -321,6 +321,9 @@ pub(super) fn apply(
         "effect" => copy!(effect),
         "transform" => resolved!(transform),
         "transform-origin" => resolved!(transform_origin),
+        "perspective" => resolved!(perspective),
+        "perspective-origin" => resolved!(perspective_origin),
+        "backface-visibility" => copy!(backface_visibility),
         "-webkit-text-stroke-width" => {
             s.text_stroke_width = p.text_stroke_width;
             s.text_stroke_width_set = !inherit;

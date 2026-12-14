@@ -542,6 +542,8 @@ impl BoxCmds {
     pub(crate) const CLIP: u16 = 1 << 9;
     /// It's a scroll container, its content scrolled through a transform of its own.
     pub(crate) const SCROLL: u16 = 1 << 10;
+    /// Its transform's command is a [`Cmd::PushProjection`] (a 3D transform seen in perspective).
+    pub(crate) const PROJECTED: u16 = 1 << 11;
     /// Everything that makes it open something.
     const OPENS: u16 = Self::TRANSFORM
         | Self::LAYER
@@ -628,6 +630,11 @@ impl BoxCmds {
 
     pub(crate) fn transform(&self) -> Option<usize> {
         self.has(Self::TRANSFORM).then(|| self.before_decor()[0] as usize)
+    }
+
+    /// Whether its [`BoxCmds::transform`] is a projection.
+    pub(crate) fn projected(&self) -> bool {
+        self.has(Self::PROJECTED)
     }
 
     pub(crate) fn layer(&self) -> Option<usize> {
@@ -748,9 +755,10 @@ impl PaintIndex {
     pub(crate) fn places_hold(&self, cmds: &[Cmd]) -> bool {
         let is = |at: Option<usize>, ok: fn(&Cmd) -> bool| at.is_none_or(|a| cmds.get(a).is_some_and(ok));
         let transform = |c: &Cmd| matches!(c, Cmd::PushTransform(_));
+        let projection = |c: &Cmd| matches!(c, Cmd::PushProjection(_));
         self.drawn_boxes.iter().all(|&i| {
             let bc = &self.boxes[i as usize];
-            is(bc.transform(), transform)
+            is(bc.transform(), if bc.projected() { projection } else { transform })
                 && is(bc.layer(), |c| {
                     matches!(c, Cmd::PushLayer { .. } | Cmd::PushOpacity { .. })
                 })

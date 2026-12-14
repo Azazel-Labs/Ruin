@@ -66,6 +66,8 @@ would, gliding the pointer, clicking, dragging and typing, and writes what Sprig
 <b>A game editor</b> in immediate mode: tree, inspector, dropdowns, menus (<code>sprig view editor.rs</code>).</td>
 <td width="50%"><img src="docs/readme/animation.webp" width="100%" alt="Keyframe animations: a spinner, a sliding bar, a bouncing ball, a pulsing dot, a ticking clock hand and color-changing squares"><br>
 <b>Keyframes and transitions</b> on the GPU's clock, nothing laid out again (<a href="examples/animation.html"><code>animation.html</code></a>).</td></tr>
+<tr><td colspan="2"><img src="docs/readme/cards-3d.webp" width="100%" alt="Four game cards flip over in perspective one after another, each showing its name and stats on the back, beside a quest log panel turned toward them that sways a little"><br>
+<b>3D transforms</b> in perspective, with faces that hide when turned away (<a href="examples/cards-3d.html"><code>cards-3d.html</code></a>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/dock.webp" width="100%" alt="The game editor's panels rearranged by dragging their tabs: Stats dropped on the inspector's bottom edge goes under it, the inspector dropped under the hierarchy, the log dropped on the viewport's tabs joins them and is dragged in front, a splitter is dragged wider, and View, Reset layout puts everything back; a hint shows where each tab will land"><br>
 <b>Docking</b>: drag a tab to a panel's edge to split it, between its tabs to stack it there, or into its own panel to float it in a window you move and size; the layout is a value the app keeps and saves as a line of text (<code>sprig view editor.rs</code>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/inspector.webp" width="100%" alt="Ctrl+Shift+W opens the widget inspector beside a page of cards; Pick is pressed and a Review button clicked, which outlines it on the page and scrolls the element tree to its line; its box, source location, markup and computed styles show, the panel scrolls through them, a card is picked from the tree and outlined, and Escape closes it"><br>
@@ -255,6 +257,11 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   everything inside by rewriting one GPU record. `Document::set_translate` moves a box from the host, before its
   own `transform`, without restyling or laying out anything: what places or animates many boxes every frame
   moves them this way.
+- **3D transforms:** `translateZ`, `translate3d`, `scaleZ`, `scale3d`, `rotateX`, `rotateY`, `rotate3d`,
+  `perspective()` and `matrix3d()`, seen through the parent's `perspective` and `perspective-origin`, with
+  `backface-visibility`. A box turned off the page draws as it would flat, then lands where the projection puts
+  each pixel, so its corners match Chrome's; hit testing goes back through the same projection. Each box is
+  flattened into its parent (`transform-style: flat`); `preserve-3d` is planned.
 - **Transitions:** `transition` and its longhands (`-property`, `-duration`, `-delay`, `-timing-function` with
   the named easings, `cubic-bezier()`, `steps()` and `linear()`, `-behavior`) on `color` (text that inherits it follows),
   `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color`, `opacity`, `transform`,

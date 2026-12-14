@@ -230,13 +230,20 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "transform",
         "paint",
-        "none | [translate() | translateX() | translateY() | scale() | scaleX() | scaleY() | rotate() | skew() | skewX() | skewY() | matrix()]+",
+        "none | [translate() | translateX() | translateY() | translateZ() | translate3d() | scale() | scaleX() | scaleY() | scaleZ() | scale3d() | rotate() | rotateX() | rotateY() | rotateZ() | rotate3d() | skew() | skewX() | skewY() | perspective() | matrix() | matrix3d()]+",
     ),
     p(
         "transform-origin",
         "paint",
         "[left | center | right | <length>] [top | center | bottom | <length>]?",
     ),
+    p("perspective", "paint", "none | <length>"),
+    p(
+        "perspective-origin",
+        "paint",
+        "[left | center | right | <length>] [top | center | bottom | <length>]?",
+    ),
+    p("backface-visibility", "paint", "visible | hidden"),
     p(
         "clip-path",
         "paint",
@@ -460,10 +467,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     inh("-webkit-text-stroke-width", "text", "<line-width>"),
     inh("-webkit-text-stroke-color", "text", "<color>"),
     // Planned.
-    later("perspective", "paint", "none | <length>", "M6"),
-    later("perspective-origin", "paint", "<position>", "M6"),
-    later("transform-style", "paint", "flat | preserve-3d", "M6"),
-    later("backface-visibility", "paint", "visible | hidden", "M6"),
+    later("transform-style", "paint", "flat | preserve-3d", "G19"),
 ];
 
 /// Properties Sprig deliberately leaves out, and what to use instead.

@@ -47,6 +47,12 @@ const FIELD_RANGE: f32 = 8.0;
 // `LAYER_MATRIX`).
 const LAYER_MATRIX: u32 = 1u;
 const LAYER_TINT: u32 = 2u;
+// A layer composite that reads its pass through a projection (projection.rs): the cold record tail.y names
+// holds its map's rows (a c e), (b d f), (g h i) in radii, aux0 and aux1.x, and the page rectangle its pass
+// covers in aux1.yzw and the param word.
+const LAYER_PROJECT: u32 = 4u;
+// How near the eye a point may come before it's taken as behind it (vector.rs NEAR_W).
+const NEAR_W: f32 = 0.0001;
 // An image's flags (lib.rs `IMAGE_NEAREST`, `IMAGE_REPEAT_X`, `IMAGE_REPEAT_Y`).
 const IMAGE_NEAREST: u32 = 1u;
 const IMAGE_REPEAT_X: u32 = 2u;
@@ -878,6 +884,36 @@ fn image_texel(base: vec2<i32>, size: vec2<i32>, flags: u32, i: vec2<i32>, sourc
 
 // Premultiplied color c through a filter's matrix, its rows in m's radii, aux0, aux1 and tail (f32 bits), clamped
 // to a premultiplied color (paint `apply_matrix`).
+// What the page pixel centered on p shows of a projected layer (LAYER_PROJECT): the pass read where the projection
+// in cold record `record` takes p from, bilinearly between the four texels around, those outside the pass
+// transparent; nothing past the horizon. `corner` is the pass's corner in its texture. As paint's cpu/projection.rs `sample`.
+fn projected_layer(p: vec2<f32>, corner: vec2<f32>, record: u32, source: u32) -> vec4<f32> {
+    let c = sprig_cold(record);
+    let w = c.aux0.z * p.x + c.aux0.w * p.y + bitcast<f32>(c.aux1.x);
+    if w <= NEAR_W {
+        return vec4(0.0);
+    }
+    let q = vec2((c.radii.x * p.x + c.radii.z * p.y + c.aux0.x) / w, (c.radii.y * p.x + c.radii.w * p.y + c.aux0.y) / w);
+    let origin = vec2(bitcast<f32>(c.aux1.y), bitcast<f32>(c.aux1.z));
+    let size = vec2(bitcast<f32>(c.aux1.w), bitcast<f32>(c.tail.x));
+    let s = q - origin - vec2(0.5);
+    let i = floor(s);
+    let f = s - i;
+    let t00 = layer_texel(i, size, corner, source);
+    let t10 = layer_texel(i + vec2(1.0, 0.0), size, corner, source);
+    let t01 = layer_texel(i + vec2(0.0, 1.0), size, corner, source);
+    let t11 = layer_texel(i + vec2(1.0, 1.0), size, corner, source);
+    return mix(mix(t00, t10, f.x), mix(t01, t11, f.x), f.y);
+}
+
+// Texel i of a pass `size` texels big whose corner is at `corner` in its texture: transparent outside it.
+fn layer_texel(i: vec2<f32>, size: vec2<f32>, corner: vec2<f32>, source: u32) -> vec4<f32> {
+    if i.x < 0.0 || i.y < 0.0 || i.x >= size.x || i.y >= size.y {
+        return vec4(0.0);
+    }
+    return sprig_layer(vec2<i32>(i + corner), source);
+}
+
 fn color_matrix(m: Cold, c: vec4<f32>) -> vec4<f32> {
     let a = clamp(dot(bitcast<vec4<f32>>(m.tail), c), 0.0, 1.0);
     let rgb = vec3(dot(m.radii, c), dot(m.aux0, c), dot(bitcast<vec4<f32>>(m.aux1), c));
@@ -1402,7 +1438,11 @@ fn shade(v: Varyings) -> vec4<f32> {
             // share with others.
             let texel = vec2<i32>(p - v.rect.xy + v.radii.xy);
             cov = param;
-            src = sprig_layer(texel, v.tail.z);
+            if (v.tail.w & LAYER_PROJECT) != 0u {
+                src = projected_layer(center, v.radii.xy, v.tail.y, v.tail.z);
+            } else {
+                src = sprig_layer(texel, v.tail.z);
+            }
             if (v.tail.w & LAYER_TINT) != 0u {
                 src = premul(color) * src.a;
             } else if (v.tail.w & LAYER_MATRIX) != 0u {

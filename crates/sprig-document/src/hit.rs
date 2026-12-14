@@ -52,6 +52,7 @@ impl Document {
                 })
         }
         fn search(
+            tree: &Tree,
             frame: &Frame,
             media: &Media,
             items: &[Item],
@@ -75,22 +76,21 @@ impl Document {
                 let style = frame.styles.get(b.node);
                 // The point in the box's own coordinates.
                 let (mut x, mut y) = (x, y);
-                if let Some(t) = style.and_then(|s| {
-                    let ctx = s.length_ctx(frame.styles.root, viewport);
-                    sprig_paint::transform_now(s, b.rect, &ctx, media, b.node)
-                }) {
-                    // A transform that flattens it leaves nothing to hit.
-                    let Some(inv) = sprig_paint::vector::invert(&t) else {
+                if let Some(p) = sprig_paint::placement_now(tree, &frame.styles, &frame.layout, viewport, media, b.node)
+                {
+                    // A transform that flattens it or turns it away, or a point past its horizon, leaves nothing
+                    // to hit.
+                    let Some(q) = p.unproject([x, y]) else {
                         continue;
                     };
-                    [x, y] = sprig_paint::vector::apply(&inv, [x, y]);
+                    [x, y] = q;
                 }
                 // What its overflow clips is hit only inside its padding box, and a scroll container's content
                 // where it's scrolled to.
                 let clips = style.is_some_and(ComputedStyle::clips);
                 if !clips || b.padding_box().contains(x, y) {
                     let (sx, sy) = media.scroll_offset(b.node);
-                    if let Some(n) = search(frame, media, frame.layout.children(b), x + sx, y + sy, skip) {
+                    if let Some(n) = search(tree, frame, media, frame.layout.children(b), x + sx, y + sy, skip) {
                         return Some(n);
                     }
                 }
@@ -107,7 +107,7 @@ impl Document {
             None
         }
         // A generated box is hit as its element.
-        search(frame, &self.media, frame.layout.root(), x, y, skip).map(|n| self.tree.outside_generated(n))
+        search(&self.tree, frame, &self.media, frame.layout.root(), x, y, skip).map(|n| self.tree.outside_generated(n))
     }
 
     /// How far scroll container `node` is scrolled, `(x, y)`: how far its content is moved left and up.

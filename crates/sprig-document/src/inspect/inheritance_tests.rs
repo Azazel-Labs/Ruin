@@ -54,7 +54,7 @@ fn property_paths_follow_defaulting_and_stop_at_real_boundaries() {
         alias.steps.last().unwrap().target.node,
         page.element_by_id("outer").unwrap()
     );
-    for invalid in ["padding", "all", "perspective", "no-such-property", "", "--"] {
+    for invalid in ["padding", "all", "transform-style", "no-such-property", "", "--"] {
         assert!(r.property(invalid).is_none(), "{invalid}");
     }
     assert!(page.current().is_none());

@@ -47,14 +47,23 @@ impl Document {
                     c[1] -= sy;
                 }
             }
-            let (Some(b), Some(style)) = (frame.layout.box_of(a), frame.styles.get(a)) else {
-                continue;
-            };
-            let ctx = style.length_ctx(frame.styles.root, viewport);
-            if let Some(t) = sprig_paint::transform_now(style, b.rect, &ctx, &self.media, a) {
-                for c in &mut corners {
-                    *c = sprig_paint::vector::apply(&t, *c);
+            match sprig_paint::placement_now(&self.tree, &frame.styles, &frame.layout, viewport, &self.media, a) {
+                Some(sprig_paint::Placement::Flat(t)) => {
+                    for c in &mut corners {
+                        *c = sprig_paint::vector::apply(&t, *c);
+                    }
                 }
+                // Seen in perspective, the box around what its corners come to.
+                Some(p) => {
+                    let (mut x0, mut y0, mut x1, mut y1) =
+                        (f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY);
+                    for [x, y] in corners {
+                        (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+                    }
+                    let [x0, y0, x1, y1] = p.bounds([x0, y0, x1, y1])?;
+                    corners = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]];
+                }
+                None => {}
             }
         }
         let (mut x0, mut y0, mut x1, mut y1) = (f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY);
@@ -106,11 +115,10 @@ impl Document {
         let mut p = [x, y];
         // From the outside in, undoing what drawn_rect does from the inside out.
         for &a in chain.iter().rev() {
-            if let (Some(b), Some(style)) = (frame.layout.box_of(a), frame.styles.get(a)) {
-                let ctx = style.length_ctx(frame.styles.root, viewport);
-                if let Some(t) = sprig_paint::transform_now(style, b.rect, &ctx, &self.media, a) {
-                    p = sprig_paint::vector::apply(&sprig_paint::vector::invert(&t)?, p);
-                }
+            if let Some(placed) =
+                sprig_paint::placement_now(&self.tree, &frame.styles, &frame.layout, viewport, &self.media, a)
+            {
+                p = placed.unproject(p)?;
             }
             if a != node {
                 let (sx, sy) = self.media.scroll_offset(a);

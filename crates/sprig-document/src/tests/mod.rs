@@ -68,6 +68,7 @@ mod symbols;
 mod text_fill;
 mod text_shadow_animation;
 mod text_stroke;
+mod transforms3d;
 mod wide;
 
 fn viewport() -> Viewport {
