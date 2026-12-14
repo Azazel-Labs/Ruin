@@ -355,3 +355,37 @@ fn files_reads_only_under_its_root() {
     assert!(matches!(b.follow("../secret.txt"), Some(Navigation::Failed { .. })));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// Moves `/docs` to `/docs/`, as a web server does a folder.
+struct Redirects;
+
+impl Fetch for Redirects {
+    fn fetch(&mut self, url: &str) -> Result<Vec<u8>, String> {
+        self.fetch_followed(url).map(|(bytes, _)| bytes)
+    }
+
+    fn fetch_followed(&mut self, url: &str) -> Result<(Vec<u8>, Option<String>), String> {
+        match url {
+            "https://x.org/docs" => Ok((
+                b"<title>Docs</title><a href=intro.html>Intro</a>".to_vec(),
+                Some("https://x.org/docs/".into()),
+            )),
+            "https://x.org/docs/" => Ok((b"<title>Docs</title>".to_vec(), None)),
+            "https://x.org/docs/intro.html" => Ok((b"<title>Intro</title>".to_vec(), None)),
+            _ => Err("not found".into()),
+        }
+    }
+}
+
+#[test]
+fn a_redirected_page_links_from_where_it_landed() {
+    let mut b = Browser::new(Redirects);
+    b.navigate("https://x.org/docs#start").unwrap();
+    assert_eq!(b.url(), "https://x.org/docs/#start");
+    assert_eq!(
+        b.follow("intro.html"),
+        Some(Navigation::Loaded("https://x.org/docs/intro.html".into()))
+    );
+    b.back().unwrap().unwrap();
+    assert_eq!(b.url(), "https://x.org/docs/#start");
+}

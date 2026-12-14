@@ -9,8 +9,13 @@ repository.workspace = true
 keywords = ["ui", "gui", "components", "widgets", "gamedev"]
 categories = ["gui", "game-development"]
 
+[features]
+# The browser's `Web` fetcher, which reads `http:` and `https:` pages with ureq.
+web = ["dep:ureq"]
+
 [dependencies]
 sprig-document.workspace = true
+ureq = { workspace = true, optional = true }
 
 [lints]
 workspace = true

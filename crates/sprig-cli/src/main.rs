@@ -37,8 +37,8 @@ spec     prints the supported HTML and CSS subset as JSON
 --system-fonts  find font families among the fonts installed here, as a browser does, and draw characters
          the chosen font lacks from the platform's fallback fonts; without it every machine draws the
          page the same way, with the built-in Inter
---browser  read a page written for browsers as sprig_components::browser::Browser does: with what it links
-         to from its folder, its scripts not run, and the page scrolling in the viewport
+--browser  read a page written for browsers, or an http(s) address, as sprig_components::browser::Browser does:
+         with what it links to, its scripts not run, and the page scrolling in the viewport
 --on-screen-keyboard  type into text fields on Sprig's own on-screen keyboard, opened by Enter or a click
          on a field, instead of this machine's keyboard
 --one-thread  run the page and draw it on the window's thread, rather than each on a thread of its own
@@ -265,10 +265,15 @@ fn run(args: Args) -> Result<ExitCode, String> {
             let built = samples::SAMPLES.iter().any(|(n, html)| *n == name && html.is_empty()) && !page.exists();
             let mut browser = None;
             let mut own = if args.browser {
-                let full = std::path::absolute(&page).map_err(|e| format!("can't find {}: {e}", page.display()))?;
-                let mut b = sprig::components::browser::Browser::files();
-                b.navigate(&sprig::components::browser::url::file_url(&full))
-                    .map_err(|e| format!("can't read {}: {e}", page.display()))?;
+                use sprig::components::browser::{Browser, url};
+                let address = if url::scheme(&name).is_some_and(|s| s == "http" || s == "https") {
+                    name.clone()
+                } else {
+                    let full = std::path::absolute(&page).map_err(|e| format!("can't find {}: {e}", page.display()))?;
+                    url::file_url(&full)
+                };
+                let mut b = Browser::web();
+                b.navigate(&address).map_err(|e| format!("can't read {name}: {e}"))?;
                 browser = Some(b);
                 None
             } else if built {

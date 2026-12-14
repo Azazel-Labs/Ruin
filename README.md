@@ -515,8 +515,8 @@ optional inspector history. Rust and C readers share the same state; see [contra
 ### Showing web pages
 
 `sprig::components::browser::Browser` shows pages written for browsers: it reads a page and the style sheets and
-images it links to through a `Fetch` the host gives it (`Files` reads this machine's files; an HTTP client of
-your own reaches the web), follows the links that are clicked, and keeps a history to go back and forward
+images it links to through a `Fetch` the host gives it (`Files` reads this machine's files; `Web`, with feature
+`web`, reads `http:` and `https:` pages too, following redirects), follows the links that are clicked, and keeps a history to go back and forward
 through. What Sprig can't show it leaves out and goes on drawing, and `Browser::diagnostics` lists every such
 thing for the developer. It runs no scripts: a page shows what its markup and style sheets say, as a browser
 with scripts turned off shows it, and a host with an engine of its own plugs it in with `Browser::set_scripting`.

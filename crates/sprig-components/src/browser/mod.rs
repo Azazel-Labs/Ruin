@@ -41,6 +41,8 @@ mod fetch;
 mod script;
 pub mod url;
 
+#[cfg(feature = "web")]
+pub use fetch::Web;
 pub use fetch::{Fetch, Files};
 pub use script::{Script, Scripting};
 
@@ -119,6 +121,12 @@ impl Browser {
     /// A browser that reads pages from this machine's files: see [`Files`].
     pub fn files() -> Browser {
         Browser::new(Files::new())
+    }
+
+    /// A browser that reads pages from the web, and from this machine's files: see [`Web`] (feature `web`).
+    #[cfg(feature = "web")]
+    pub fn web() -> Browser {
+        Browser::new(Web::new())
     }
 
     /// Runs pages' scripts with `engine`, from the next page loaded on; `None` runs none.
@@ -314,8 +322,25 @@ impl Browser {
             self.show(url, "");
             return Ok(());
         }
-        match get(&mut *self.fetch, url::split_fragment(&url).0) {
-            Ok(bytes) => {
+        let (page, fragment) = url::split_fragment(&url);
+        let fetched = match url::data(page) {
+            Some(data) => data.map(|bytes| (bytes, None)),
+            None => self.fetch.fetch_followed(page),
+        };
+        match fetched {
+            Ok((bytes, landed)) => {
+                // Moved by a redirect: the page is where it landed, with the fragment it was asked for.
+                let url = match landed {
+                    Some(landed) => {
+                        let landed = match fragment {
+                            Some(f) if url::split_fragment(&landed).1.is_none() => format!("{landed}#{f}"),
+                            _ => landed,
+                        };
+                        self.history[self.at] = landed.clone();
+                        landed
+                    }
+                    None => url,
+                };
                 self.show(url, &decode(&bytes));
                 Ok(())
             }

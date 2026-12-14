@@ -69,6 +69,8 @@ smallvec = { version = "1.13", default-features = false }
 rayon = "1.11"
 glyphux-gpu = { version = "0.14.1", default-features = false, features = ["shaping"] }
 png = "0.18"
+# The Browser component's web fetcher (sprig-components, feature `web`).
+ureq = "3.6"
 softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
 # The version Glyphux's GPU crates use.
 wgpu = "30.0.1"
