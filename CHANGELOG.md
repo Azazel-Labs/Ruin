@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.100.1 — Retained docking
+
+- Retained widgets dock: `ui.dock(doc, parent, &layout, |ui, doc, body, name| ...)` draws a `Var<DockLayout>` with
+  the same tabs, drags, drop hints and splitters as immediate mode's `dock`. Each panel's content is built the
+  first time it's docked and moves with its panel, so its widgets keep their state; a closed panel's content is
+  kept for when it comes back. Clicking a tab or dragging a splitter changes the layout without building
+  anything again; the frame is rebuilt only when the layout's shape changes, and leaves nothing behind.
+- Immediate and retained docking share one drop-target and hint implementation in `sprig::components::dock`.
+
 ## 0.100.0 — Docking
 
 - `ui.dock(id, &mut layout, |ui, panel| ...)` in immediate mode draws panels in stacks of tabs inside splits. A tab's
