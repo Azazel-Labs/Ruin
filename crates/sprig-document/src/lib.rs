@@ -267,6 +267,8 @@ struct UpdateWork {
     nodes: Vec<NodeId>,
     /// Of `nodes`, those restyled in their colors alone, in order, when nothing else moved or changed them.
     recolored: Vec<NodeId>,
+    /// Of `nodes`, those only translated (or moved by a transform animation paint follows), in order.
+    only_moved: Vec<NodeId>,
     texts: Vec<usize>,
     changes: Vec<sprig_style::StyleChange>,
     /// For [`svg_roots`].
@@ -287,6 +289,7 @@ impl UpdateWork {
         self.moved.clear();
         self.nodes.clear();
         self.recolored.clear();
+        self.only_moved.clear();
         self.texts.clear();
     }
 }

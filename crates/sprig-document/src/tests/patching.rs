@@ -524,3 +524,43 @@ fn moves_inside_an_undrawn_box_patch_in_place() {
     });
     assert!(patched(&damage), "{damage:?}");
 }
+
+/// A box only translated has its transform rewritten and nothing else: the text, fills and borders inside it stay
+/// as they were. Translated and changed in the same frame, it's repainted whole.
+#[test]
+fn a_translate_alone_rewrites_the_transform_alone() {
+    let html = r#"<html><head><style>
+        body { margin: 0; font-size: 14px }
+        .tag { width: 120px; padding: 4px; background: #234; border: 2px solid #8af; box-shadow: 0 2px 6px #0008 }
+        .hot { background: #a42 }
+    </style></head><body><div class="tag" id="tag">Damage <b>128</b></div><p>Below</p></body></html>"#;
+    let mut doc = Document::from_html("translate.html", html);
+    assert_eq!(step(&mut doc, |_| {}), Damage::Full);
+    let tag = doc.element_by_id("tag").unwrap();
+    step(&mut doc, |d| {
+        d.set_translate(tag, Some((0.0, 0.0)));
+    });
+    for k in 1..4 {
+        let damage = step(&mut doc, |d| {
+            d.set_translate(tag, Some((k as f32 * 3.5, -(k as f32))));
+        });
+        let Damage::Paint(ranges) = &damage else {
+            panic!("frame {k}: {damage:?}")
+        };
+        assert_eq!(
+            ranges.iter().map(|r| r.len()).sum::<usize>(),
+            1,
+            "frame {k}: {ranges:?}"
+        );
+    }
+    // Moved and restyled, or moved with new text: drawn again, where it moved to.
+    step(&mut doc, |d| {
+        d.set_translate(tag, Some((20.0, 4.0)));
+        d.set_class(tag, "hot", true);
+    });
+    let b = doc.tree().children(tag).nth(1).unwrap();
+    step(&mut doc, |d| {
+        d.set_translate(tag, Some((24.0, 6.0)));
+        d.set_text(b, "64");
+    });
+}

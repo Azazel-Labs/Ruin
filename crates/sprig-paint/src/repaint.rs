@@ -6,8 +6,10 @@ use super::*;
 /// layout's texts), after changes to their styles or their layout; of the boxes of `redrawn`, none of them in
 /// `nodes`, it repaints only what they draw in their content box (an animation's frame, an svg's drawing), their
 /// style and box being as they were. Of `nodes`, those also in `recolored` (in order) changed only in their colors
-/// and were laid out where they were: their fills and borders are recolored in place. The layout must have the same boxes and texts in the same order as the one
-/// the list was built from. Returns the ranges of commands that changed, merged and
+/// and were laid out where they were: their fills and borders are recolored in place. Those also in `moved` (in
+/// order) changed only in where their transform puts them (a translate, a transform animation the renderer doesn't
+/// run), restyled no more than that and laid out where they were: their transforms alone are rewritten. The layout
+/// must have the same boxes and texts in the same order as the one the list was built from. Returns the ranges of commands that changed, merged and
 /// in order. `None` means the change altered the list's shape (a box gained or lost a shadow, a layer or its
 /// paint, a clip moved, text gained a line, say) and it must be built again; nothing is changed then.
 #[allow(clippy::too_many_arguments)]
@@ -16,6 +18,7 @@ pub fn patch(
     index: &mut PaintIndex,
     nodes: &[NodeId],
     recolored: &[NodeId],
+    moved: &[NodeId],
     redrawn: &[NodeId],
     texts: &[usize],
     tree: &Tree,
@@ -73,7 +76,14 @@ pub fn patch(
     let nodes = seam_nodes.as_deref().unwrap_or(nodes);
     // A change that would draw other children of a scroll container than it does is a rebuild.
     let mut result = if b.windows_hold(index, nodes, texts) {
-        patch_with(&mut b, &mut work, list, index, nodes, recolored, redrawn, texts, canvas)
+        let changed = Changed {
+            nodes,
+            recolored,
+            moved,
+            redrawn,
+            texts,
+        };
+        patch_with(&mut b, &mut work, list, index, changed, canvas)
     } else {
         None
     };
@@ -228,19 +238,32 @@ fn in_undrawn(tree: &Tree, layout: &LayoutResult, index: &PaintIndex, node: Node
         .is_some_and(|j| index.boxes.get(j).is_some_and(|bc| !bc.is_painted()))
 }
 
+/// What [`patch`] repaints: see it.
+#[derive(Clone, Copy)]
+pub(crate) struct Changed<'a> {
+    pub(crate) nodes: &'a [NodeId],
+    pub(crate) recolored: &'a [NodeId],
+    pub(crate) moved: &'a [NodeId],
+    pub(crate) redrawn: &'a [NodeId],
+    pub(crate) texts: &'a [usize],
+}
+
 /// [`patch`]'s work, with its builder.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn patch_with(
     b: &mut Builder<'_>,
     work: &mut PatchWork,
     list: &mut DisplayList,
     index: &mut PaintIndex,
-    nodes: &[NodeId],
-    recolored: &[NodeId],
-    redrawn: &[NodeId],
-    texts: &[usize],
+    changed_now: Changed<'_>,
     canvas: Color,
 ) -> Option<Vec<Range<usize>>> {
+    let Changed {
+        nodes,
+        recolored,
+        moved,
+        redrawn,
+        texts,
+    } = changed_now;
     let (layout, styles) = (b.layout, b.styles);
     // Build every replacement first, so a change that can't be patched leaves the list as it was. Each edit is
     // the range of the list it replaces and where its commands start in `b.cmds`.
@@ -272,21 +295,25 @@ pub(crate) fn patch_with(
     // next ones are in.
     let mut origins = Origins::default();
     for &node in nodes {
+        let only_moved = !moved.is_empty() && moved.binary_search(&node).is_ok();
         if last.is_some_and(|l| node < l) {
             from = 0;
         }
         last = Some(node);
-        let rest = &index.node_texts[from..];
-        from += match rest.iter().take(4).position(|&(n, _)| n >= node) {
-            Some(k) => k,
-            None => rest.partition_point(|&(n, _)| n < node),
-        };
-        texts.extend(
-            index.node_texts[from..]
-                .iter()
-                .take_while(|&&(n, _)| n == node)
-                .map(|&(_, t)| (t, false)),
-        );
+        // One only moved by its transform draws its texts as they were, inside it.
+        if !only_moved {
+            let rest = &index.node_texts[from..];
+            from += match rest.iter().take(4).position(|&(n, _)| n >= node) {
+                Some(k) => k,
+                None => rest.partition_point(|&(n, _)| n < node),
+            };
+            texts.extend(
+                index.node_texts[from..]
+                    .iter()
+                    .take_while(|&&(n, _)| n == node)
+                    .map(|&(_, t)| (t, false)),
+            );
+        }
         let Some(i) = layout.box_index(node) else { continue };
         // A scroll container's child that isn't drawn, and still doesn't reach into view, draws nothing.
         if index.culled(i, false) {
@@ -344,6 +371,10 @@ pub(crate) fn patch_with(
                 b.cmds.push(Cmd::PushProjection(p));
             }
             _ => {}
+        }
+        // Its style and box as they were, all else it draws is too.
+        if only_moved {
+            continue;
         }
         if let Some(l) = bc.layer() {
             // One that became isolated, or stopped being, is a pass more or less: a rebuild.

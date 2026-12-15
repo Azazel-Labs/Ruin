@@ -95,6 +95,7 @@ impl Document {
             moved,
             nodes,
             recolored,
+            only_moved,
             texts,
             changes,
             path,
@@ -284,6 +285,13 @@ impl Document {
         };
         media_nodes.sort_unstable();
         media_nodes.dedup();
+        // Of the boxes translated, or moved by a transform animation paint follows, those that only moved, unless
+        // something else changes them too (see below): what animations and transitions repaint goes with them.
+        only_moved.extend(
+            translated
+                .iter()
+                .filter(|&&n| self.media.track(n, Animatable::TextStrokeWidth).is_none()),
+        );
         let mut animated = (media_changed || !changes.is_empty() || !self.animating.idle(&self.media))
             && self.animating.sync(
                 &mut self.media,
@@ -647,6 +655,11 @@ impl Document {
         nodes.extend_from_slice(scrolled);
         if patchable {
             nodes.sort_unstable();
+            // A translated box nothing else changed only moved: just its transform is rewritten.
+            only_moved.retain(|n| {
+                let at = nodes.partition_point(|x| x < n);
+                nodes.get(at + 1) != Some(n)
+            });
             nodes.dedup();
             // Boxes that only draw something else in their content box (an animation's next frame, an svg's
             // drawing), unless they're repainted whole anyway.
@@ -659,6 +672,7 @@ impl Document {
                 paint_index,
                 nodes,
                 recolored,
+                only_moved,
                 svgs_changed,
                 texts,
                 &self.tree,
