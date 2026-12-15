@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.109.1
+
+- New example `examples/heroes.html` and README clip: a hero select screen where hovering a panel transitions
+  `flex-grow`, and each panel's name (`cqi` units), stats and lore (`@container`) follow its width while it
+  animates. Picking a hero is a radio and `:has()`, with no code.
+
 ## 0.109.0
 
 - Layout properties transition and animate: `width`, `height`, `min-`/`max-` sizes, `top`/`right`/`bottom`/`left`
