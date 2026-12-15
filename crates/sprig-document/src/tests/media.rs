@@ -452,7 +452,10 @@ fn many_animations_draw_as_fresh_frames() {
                 _ => {}
             }
         });
-        assert!(matches!(d, Damage::Paint(_) | Damage::Full), "{f}: {d:?}");
+        assert!(
+            matches!(d, Damage::Paint(_) | Damage::Splice(_) | Damage::Full),
+            "{f}: {d:?}"
+        );
         if [1, 2, 3, 8].contains(&f) {
             assert!(matches!(d, Damage::Paint(_)), "{f}: {d:?}");
         }

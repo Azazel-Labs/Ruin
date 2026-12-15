@@ -366,80 +366,94 @@ impl Build {
                 _ => cmd,
             };
             b.roomy = changing.get(i).copied().unwrap_or(false);
-            b.index = i;
-            b.run_whole = NOT_WHOLE;
-            let first = b.hot.len() as u32;
-            let (clip, xform) = (b.clip, b.xform);
-            let pass = b.open.last().expect("the root pass is open").0 as u32;
-            // A layer's composite is drawn when it closes, and follows its `PushLayer`'s transition.
-            let owner = match cmd {
-                Cmd::PopLayer => b.open.last().map_or(i, |o| o.3),
-                _ => i,
-            };
-            // A transform a transition moves is drawn through its value now (`set_time` moves it from there).
-            let motion = motion_of(list, i);
-            b.moving = motion.is_some();
-            b.rounding = matches!(cmd, Cmd::Host { .. }) && radius_of(list, i).is_some();
-            b.any_moving |= b.moving;
-            let filter = filter_of(list, i);
-            match (motion, filter) {
-                (_, Some(k)) => match cmd {
-                    Cmd::Backdrop { steps, .. } => {
-                        b.backdrop(steps, Some(FilterAnimationOpen::new(k, &list.tracks[k], list.time)))
-                    }
-                    _ => b.push_animated_filter(k, &list.tracks[k], list.time),
-                },
-                (Some(k), _) => b.cmd(
-                    &sprig_paint::animated(cmd, &list.tracks[k], list.time),
-                    &list.glyphs,
-                    atlas,
-                    engine,
-                ),
-                (None, _) => b.cmd(cmd, &list.glyphs, atlas, engine),
-            }
-            b.moving = false;
-            let track = if filter.is_some() { 0 } else { track_of(list, owner) };
-            if track != 0 {
-                let end = b.hot.len();
-                tag(&mut b.hot[first as usize..end], track);
-            }
-            // A `PushOpacity` fades by the transition tied to it.
-            if let (Cmd::PushOpacity { .. }, true) = (cmd, track != 0) {
-                let c = &mut b.clips[b.clip as usize];
-                c.flags = FADES | track << 16;
-            }
-            if matches!(cmd, Cmd::PushClip(_)) && track != 0 {
-                b.clips[b.clip as usize].flags = RADIUS_CLIP | track << 16;
-            }
-            // A `PopLayer`'s composite belongs to its `PushLayer` (see `pop_layer`); a `PushOpacity`'s record is
-            // its clip record.
-            let (first, count) = match cmd {
-                Cmd::PushLayer { .. } => (NO_COMPOSITE, 0),
-                Cmd::PopLayer | Cmd::PopOpacity => (first, 0),
-                Cmd::PushOpacity { .. } => (b.clip, 0),
-                Cmd::PushTransform(_) => (b.xform, 0),
-                _ => (first, b.hot.len() as u32 - first),
-            };
-            let (key, at) = match cmd {
-                Cmd::Glyphs { origin, .. } => (b.run_key, run_at(*origin)),
-                _ => (0, [0.0; 2]),
-            };
-            b.records.push(CmdRecord {
-                external: matches!(cmd, Cmd::Image { image, .. } if image.texture_key().is_some()),
-                first,
-                count,
-                clip,
-                pass,
-                xform,
-                key,
-                at,
-                whole: b.run_whole,
-            });
+            let record = b.step(list, i, cmd, atlas, engine);
+            b.records.push(record);
         }
         while b.open.len() > 1 {
             b.pop_layer();
         }
         b
+    }
+
+    /// Builds command `i` of `list`, `cmd` (itself, or what a layer past the budget is built as), and returns its
+    /// record: what a full build and a splice do for each command they draw.
+    pub(crate) fn step(
+        &mut self,
+        list: &DisplayList,
+        i: usize,
+        cmd: &Cmd,
+        atlas: &mut Atlas,
+        engine: &mut dyn GlyphSource,
+    ) -> CmdRecord {
+        self.index = i;
+        self.run_whole = NOT_WHOLE;
+        let first = self.hot.len() as u32;
+        let (clip, xform) = (self.clip, self.xform);
+        let pass = self.open.last().expect("the root pass is open").0 as u32;
+        // A layer's composite is drawn when it closes, and follows its `PushLayer`'s transition.
+        let owner = match cmd {
+            Cmd::PopLayer => self.open.last().map_or(i, |o| o.3),
+            _ => i,
+        };
+        // A transform a transition moves is drawn through its value now (`set_time` moves it from there).
+        let motion = motion_of(list, i);
+        self.moving = motion.is_some();
+        self.rounding = matches!(cmd, Cmd::Host { .. }) && radius_of(list, i).is_some();
+        self.any_moving |= self.moving;
+        let filter = filter_of(list, i);
+        match (motion, filter) {
+            (_, Some(k)) => match cmd {
+                Cmd::Backdrop { steps, .. } => {
+                    self.backdrop(steps, Some(FilterAnimationOpen::new(k, &list.tracks[k], list.time)))
+                }
+                _ => self.push_animated_filter(k, &list.tracks[k], list.time),
+            },
+            (Some(k), _) => self.cmd(
+                &sprig_paint::animated(cmd, &list.tracks[k], list.time),
+                &list.glyphs,
+                atlas,
+                engine,
+            ),
+            (None, _) => self.cmd(cmd, &list.glyphs, atlas, engine),
+        }
+        self.moving = false;
+        let track = if filter.is_some() { 0 } else { track_of(list, owner) };
+        if track != 0 {
+            let end = self.hot.len();
+            tag(&mut self.hot[first as usize..end], track);
+        }
+        // A `PushOpacity` fades by the transition tied to it.
+        if let (Cmd::PushOpacity { .. }, true) = (cmd, track != 0) {
+            let c = &mut self.clips[self.clip as usize];
+            c.flags = FADES | track << 16;
+        }
+        if matches!(cmd, Cmd::PushClip(_)) && track != 0 {
+            self.clips[self.clip as usize].flags = RADIUS_CLIP | track << 16;
+        }
+        // A `PopLayer`'s composite belongs to its `PushLayer` (see `pop_layer`); a `PushOpacity`'s record is
+        // its clip record.
+        let (first, count) = match cmd {
+            Cmd::PushLayer { .. } => (NO_COMPOSITE, 0),
+            Cmd::PopLayer | Cmd::PopOpacity => (first, 0),
+            Cmd::PushOpacity { .. } => (self.clip, 0),
+            Cmd::PushTransform(_) => (self.xform, 0),
+            _ => (first, self.hot.len() as u32 - first),
+        };
+        let (key, at) = match cmd {
+            Cmd::Glyphs { origin, .. } => (self.run_key, run_at(*origin)),
+            _ => (0, [0.0; 2]),
+        };
+        CmdRecord {
+            external: matches!(cmd, Cmd::Image { image, .. } if image.texture_key().is_some()),
+            first,
+            count,
+            clip,
+            pass,
+            xform,
+            key,
+            at,
+            whole: self.run_whole,
+        }
     }
 
     /// This build's vectors, for the next.

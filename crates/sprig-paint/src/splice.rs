@@ -354,7 +354,7 @@ pub fn slide(
     );
     edit.cut.sort_unstable_by_key(|r| r.start);
     merge_touching(&mut edit.cut);
-    let mut draws_only = edit.cut.iter().all(|r| Cmd::draw_in_groups(&list.cmds[r.clone()]));
+    let mut draws_only = edit.cut.iter().all(|r| Cmd::splice_in_groups(&list.cmds[r.clone()]));
     let windows = std::mem::take(&mut index.windows);
     let dead = cut(index, list, drop, cuts, &mut units, &windows);
     (index.units, index.windows) = (units, windows);
@@ -375,7 +375,7 @@ pub fn slide(
         let (start, end) = ((p.at + before) as usize, (p.at + p.cmds) as usize);
         before = p.cmds;
         if start < end {
-            draws_only &= Cmd::draw_in_groups(&list.cmds[start..end]);
+            draws_only &= Cmd::splice_in_groups(&list.cmds[start..end]);
             edit.added.push(start..end);
         }
     }

@@ -10,6 +10,7 @@ mod filters;
 mod host_radii;
 mod moved_clips;
 mod recolor;
+mod spliced_groups;
 mod text_stroke;
 
 /// A backend's buffers, in memory.
@@ -603,19 +604,46 @@ fn drawn_with(core: &RenderCore, atlas: Option<&AtlasReplay>) -> Vec<Vec<u32>> {
         let words: &[u32] = bytemuck::cast_slice(std::slice::from_ref(&x));
         [words, &by.map(f32::to_bits)].concat()
     };
+    // A clip as the shader reads it, wherever its records are (splices append theirs): each record from it out
+    // to the page's, without the records it names, its transform as it is, and how far out the fade it reads is.
+    let clip_words = |mut k: u32| {
+        let mut words = Vec::new();
+        loop {
+            let mut clip = core.cpu_clips[k as usize];
+            let fade = match clip.alpha {
+                0 => 0,
+                a => {
+                    let mut at = k;
+                    let mut steps = 1;
+                    while at != a && at != 0 {
+                        at = core.cpu_clips[at as usize].parent;
+                        steps += 1;
+                    }
+                    if at == a { steps } else { u32::MAX }
+                }
+            };
+            let (parent, xf) = (clip.parent, clip.xform);
+            (clip.parent, clip.xform, clip.alpha) = (0, 0, fade);
+            let clip_mask = (atlas.is_some() && clip.flags & FADES == 0 && clip.radii[3] < 0.0).then(|| {
+                // A mask kept at a lower resolution has radii.z pixels a side to a texel.
+                let k = clip.radii[2].max(1.0);
+                let m = mask(corner(clip.radii[0], clip.radii[1]), clip.rect[2] / k, clip.rect[3] / k);
+                clip.radii[..2].fill(0.0);
+                m
+            });
+            words.extend_from_slice(bytemuck::cast_slice(&[clip]));
+            words.extend(clip_mask.into_iter().flatten());
+            words.extend(xform(xf));
+            if k == 0 {
+                return words;
+            }
+            k = parent;
+        }
+    };
     let instance = |i: u32| {
         let h = core.cpu_hot[i as usize];
         let mut words = vec![h.kind, core.cpu_colors[i as usize]];
-        let mut clip = core.cpu_clips[h.clip as usize];
-        let clip_mask = (atlas.is_some() && clip.flags & FADES == 0 && clip.radii[3] < 0.0).then(|| {
-            // A mask kept at a lower resolution has radii.z pixels a side to a texel.
-            let k = clip.radii[2].max(1.0);
-            let m = mask(corner(clip.radii[0], clip.radii[1]), clip.rect[2] / k, clip.rect[3] / k);
-            clip.radii[..2].fill(0.0);
-            m
-        });
-        words.extend_from_slice(bytemuck::cast_slice(&[clip]));
-        words.extend(clip_mask.into_iter().flatten());
+        words.extend(clip_words(h.clip));
         words.extend(xform(h.transform));
         words.extend(h.rect.map(f32::to_bits));
         if h.kind & KIND == BARE_GLYPH {
@@ -758,8 +786,12 @@ fresh {:?}",
                 fresh.passes[0].items
             );
         }
+        // Clips added by splices are numbered after the others; until one is, they're a fresh build's.
         let clips = |c: &RenderCore| bytemuck::cast_slice::<_, u8>(&c.cpu_clips).to_vec();
-        assert!(clips(&core) == clips(&fresh), "at {y}: other clips");
+        assert!(
+            core.cpu_clips.len() != fresh.cpu_clips.len() || clips(&core) == clips(&fresh),
+            "at {y}: other clips"
+        );
         assert_eq!(core.records.len(), dl.cmds.len(), "at {y}");
         doc.give_back_damage(damage);
     }

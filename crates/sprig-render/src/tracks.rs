@@ -199,6 +199,16 @@ impl RenderCore {
         })
     }
 
+    /// Moves what's worked out here rather than in the shader (animated filters, rounded clips' corners and
+    /// transforms) to `seconds`, writing what moved.
+    pub(crate) fn move_with_clock(&mut self, seconds: f64) {
+        self.animate_filters(seconds);
+        self.animate_clips(seconds);
+        if !self.motions.is_empty() {
+            self.move_transforms(seconds);
+        }
+    }
+
     /// [`RenderCore::set_time`], adding what it writes to [`RenderCore::uploaded`].
     pub(crate) fn advance(&mut self, seconds: f64) {
         if seconds == self.track_time || self.cpu_tracks.is_empty() {
@@ -206,11 +216,7 @@ impl RenderCore {
             return;
         }
         self.track_time = seconds;
-        self.animate_filters(seconds);
-        self.animate_clips(seconds);
-        if !self.motions.is_empty() {
-            self.move_transforms(seconds);
-        }
+        self.move_with_clock(seconds);
         self.time = ((seconds - self.track_base) as f32).to_bits();
         self.uploaded += size_of::<u32>() as u64;
         if !matches!(self.writes.last(), Some(w) if matches!(w.src, Src::Time)) {

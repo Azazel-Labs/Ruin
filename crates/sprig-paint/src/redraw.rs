@@ -159,7 +159,7 @@ pub(crate) fn apply(
     let mut draws_only = true;
     for r in redraws.iter().filter(|r| r.end > r.at) {
         let run = r.at as usize..r.end as usize;
-        draws_only &= Cmd::draw_in_groups(&list.cmds[run.clone()]);
+        draws_only &= Cmd::splice_in_groups(&list.cmds[run.clone()]);
         edit.cut.push(run);
     }
     // The builder's own commands and glyphs (the patch's, written already) are kept aside while it draws into
@@ -232,7 +232,7 @@ pub(crate) fn apply(
         }
         if n > 0 {
             let run = s as usize..(s + n) as usize;
-            draws_only &= Cmd::draw_in_groups(&list.cmds[run.clone()]);
+            draws_only &= Cmd::splice_in_groups(&list.cmds[run.clone()]);
             edit.added.push(run);
         }
     }
@@ -242,7 +242,7 @@ pub(crate) fn apply(
     splice::merge_touching(&mut edit.cut);
     splice::merge_touching(&mut edit.added);
     index.edit = edit;
-    // A splice a renderer can't take (a layer, clip or mask cut or added) is a list built anew, to it.
+    // A splice a renderer can't take (a layer, mask or canvas cut or added) is a list built anew, to it.
     index.edit_ok = draws_only;
     index.edit_whole = !draws_only;
     debug_assert!(index.places_hold(&list.cmds), "a redraw keeps every box's places");

@@ -100,6 +100,8 @@ pub struct RenderCore {
     /// pass had after it: past a bound on either, a splice builds whole instead, which compacts them.
     pub(crate) dead: usize,
     pub(crate) items_built: usize,
+    /// How many clip and transform records the last full build made: splices append theirs, bounded by these.
+    pub(crate) records_built: (usize, usize),
     /// A splice's working lists, kept for the next.
     pub(crate) splice_work: SpliceWork,
 }
@@ -125,6 +127,10 @@ pub(crate) const SPLICE_ROOM: usize = 4096;
 
 /// How far a splice looks either side of a run it adds for a command that drew, to draw the run beside.
 pub(crate) const SPLICE_WALK: usize = 64;
+
+/// How many clip or transform records splices may append however few a build made: past both this and twice as
+/// many as it made, a splice builds whole instead.
+pub(crate) const SPLICE_RECORDS: usize = 1024;
 
 impl RenderCore {
     /// An empty core for a backend whose textures may be `max_texture` texels on a side.
@@ -185,6 +191,7 @@ impl RenderCore {
             time: 0,
             dead: 0,
             items_built: 0,
+            records_built: (0, 0),
             splice_work: SpliceWork::default(),
         }
     }
@@ -621,6 +628,7 @@ impl RenderCore {
         self.cpu_globals = globals;
         self.dead = 0;
         self.items_built = self.passes[0].items.len();
+        self.records_built = (self.cpu_clips.len(), self.cpu_xforms.len());
         self.find_motions(list);
     }
 

@@ -77,11 +77,11 @@ fn a_transform_that_comes_and_goes_draws_its_box_again() {
 
 #[test]
 fn a_fade_that_starts_and_ends_draws_its_box_again() {
-    // A layer opened or closed: the renderer takes the list whole, but it isn't built again.
+    // A fade opened or closed around the box: spliced in or out, as a transform is.
     let html = page(".box.on { opacity: 0.5 } .card.on { opacity: 0.8 }", ROWS);
     let (kinds, built) = toggle_through(&html, "on", &["a", "b", "d", "c"]);
     assert!(!built, "{kinds:?}");
-    assert!(kinds.iter().all(|k| *k == "full"), "{kinds:?}");
+    assert!(kinds.iter().all(|k| *k == "splice"), "{kinds:?}");
 }
 
 #[test]
@@ -92,6 +92,7 @@ fn a_clip_that_comes_and_goes_draws_its_box_again() {
     );
     let (kinds, built) = toggle_through(&html, "on", &["a", "b", "d", "c"]);
     assert!(!built, "{kinds:?}");
+    assert!(kinds.iter().all(|k| *k == "splice"), "{kinds:?}");
 }
 
 #[test]

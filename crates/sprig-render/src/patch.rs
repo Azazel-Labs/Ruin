@@ -19,10 +19,11 @@ impl RenderCore {
     }
 
     /// Draws `list`, the display list last drawn with `edit` spliced in ([`Damage::Splice`](Splice)): what was
-    /// cut stops drawing, only what was added is built (its instances after the others, drawn in its place among
-    /// them), and what changed in place is patched. One it can't splice (what's added is in a layer, or splices
-    /// left more behind than is drawn) falls back to [`RenderCore::prepare`], which compacts what they left;
-    /// returns whether it spliced.
+    /// cut stops drawing, only what was added is built (its instances, and the records of the transforms, fades and
+    /// clips it opens, after the others, drawn in its place among them), and what changed in place is patched,
+    /// transitions that started or ended with it included. One it can't splice (what's added is in a layer, or in a
+    /// transform a transition moves, or splices left more behind than is drawn) falls back to
+    /// [`RenderCore::prepare`], which compacts what they left; returns whether it spliced.
     pub fn splice(&mut self, list: &DisplayList, edit: &Splice, engine: &mut dyn GlyphSource) -> bool {
         let spliced = self
             .try_splice(list, edit, engine)
@@ -43,7 +44,7 @@ impl RenderCore {
 
     /// [`RenderCore::splice`] but for what changed in place: the bytes it wrote, or `None` when it can't. Until
     /// its records are spliced last, the instances it appends draw nothing and the core is as it was, for a
-    /// build to move runs from.
+    /// build to move runs from. Transitions that changed are left to the patch after it.
     pub(crate) fn try_splice(
         &mut self,
         list: &DisplayList,
@@ -52,15 +53,16 @@ impl RenderCore {
     ) -> Option<u64> {
         let (cut, added) = (edit.cut(), edit.added());
         let count = |r: &[Range<usize>]| r.iter().map(|r| r.len()).sum::<usize>();
+        // Splices leave the records of the clips and transforms they cut behind, as they do instances.
+        let (clips_built, xforms_built) = self.records_built;
         if !self.prepared
             || list.size != self.page
-            || self.cpu_tracks != list.tracks
-            || self.track_bindings != list.animated
             || list.cmds.len() + count(cut) != self.records.len() + count(added)
             || cut.last().is_some_and(|r| r.end > self.records.len())
             || added.last().is_some_and(|r| r.end > list.cmds.len())
             || self.passes[0].items.len() > 2 * self.items_built + 64
-            || self.xf_info.iter().any(|x| x.moving)
+            || self.cpu_clips.len() > 2 * clips_built + SPLICE_RECORDS
+            || self.cpu_xforms.len() > 2 * xforms_built + SPLICE_RECORDS
         {
             return None;
         }
@@ -113,8 +115,19 @@ impl RenderCore {
             Some(rec) if walks(&list.cmds[i]) => Some((rec.count > 0).then_some(rec)),
             _ => None,
         };
+        // Whether a transition moves transform `x` or one it's in.
+        let in_motion = |mut x: u32| {
+            while x != 0 {
+                if self.xf_info[x as usize].moving {
+                    return true;
+                }
+                x = self.xf_info[x as usize].parent;
+            }
+            false
+        };
         for r in added {
-            if !Cmd::draw_in_groups(&list.cmds[r.clone()]) {
+            let cmds = &list.cmds[r.clone()];
+            if !Cmd::splice_in_groups(cmds) {
                 self.splice_work = work;
                 return None;
             }
@@ -145,6 +158,12 @@ impl RenderCore {
                 self.splice_work = work;
                 return None;
             };
+            // A transform added inside one a transition moves is numbered after every other, not with those
+            // inside it, which are the ones `move_transforms` moves with it.
+            if open.1 != 0 && in_motion(open.1) && cmds.iter().any(|c| matches!(c, Cmd::PushTransform(_))) {
+                self.splice_work = work;
+                return None;
+            }
             work.opened.push(open);
             work.anchors.push(anchor);
         }
@@ -197,7 +216,7 @@ impl RenderCore {
             run_whole: NOT_WHOLE,
             moving: false,
             rounding: false,
-            any_moving: false,
+            any_moving: !self.motions.is_empty(),
             layer_budget: self.layer_budget,
             layer_texels: 0,
             faded: Vec::new(),
@@ -205,52 +224,31 @@ impl RenderCore {
             projections: Vec::new(),
             animated_filters: Vec::new(),
             backdrops: Vec::new(),
-            clips_through: Vec::new(),
+            clips_through: std::mem::take(&mut self.clips_through),
         };
+        let through_were = b.clips_through.len();
         work.records.clear();
         work.items.clear();
         for (k, r) in added.iter().enumerate() {
             (b.clip, b.xform) = work.opened[k];
             for i in r.clone() {
-                let cmd = &list.cmds[i];
-                (b.index, b.run_whole) = (i, NOT_WHOLE);
-                let first = b.hot.len() as u32;
-                let (clip, xform) = (b.clip, b.xform);
-                b.cmd(cmd, &list.glyphs, &mut self.atlas, engine);
-                let track = track_of(list, i);
-                if track != 0 {
-                    tag(&mut b.hot[first as usize..], track);
-                }
-                let (key, at) = match cmd {
-                    Cmd::Glyphs { origin, .. } => (b.run_key, run_at(*origin)),
-                    _ => (0, [0.0; 2]),
-                };
-                let (first, count) = match cmd {
-                    Cmd::PushTransform(_) => (b.xform, 0),
-                    _ => (first, b.hot.len() as u32 - first),
-                };
-                work.records.push(CmdRecord {
-                    external: false,
-                    first,
-                    count,
-                    clip,
-                    pass: 0,
-                    xform,
-                    key,
-                    at,
-                    whole: b.run_whole,
-                });
+                let record = b.step(list, i, &list.cmds[i], &mut self.atlas, engine);
+                work.records.push(record);
             }
             work.items.extend(b.passes[0].items.drain(..).map(|item| (k, item)));
         }
-        let failed = b.full || b.images_full || b.clips.len() != clips_were;
+        let failed = b.full || b.images_full;
         (self.cpu_hot, self.cpu_colors, self.cpu_colds) = (b.hot, b.colors, b.colds);
         (self.cpu_clips, self.cpu_stops, self.cpu_xforms, self.xf_info) = (b.clips, b.stops, b.xforms, b.xf_info);
         (work.passes, work.open) = (b.passes, b.open);
+        // The clips added inside transforms, after the others: a clip is still opened after those around it.
+        self.clips_through = b.clips_through;
         if failed {
             self.cpu_hot.truncate(hot_from);
             self.cpu_colors.truncate(hot_from);
             self.cpu_colds.truncate(colds_from);
+            self.cpu_clips.truncate(clips_were);
+            self.clips_through.truncate(through_were);
             self.cpu_stops.truncate(stops_from);
             self.cpu_xforms.truncate(xforms_were);
             self.xf_info.truncate(xforms_were);
@@ -261,6 +259,24 @@ impl RenderCore {
         debug_assert_eq!(self.xf_deep.len(), deep_were);
         self.xf_deep
             .extend((xforms_were as u32..self.xf_info.len() as u32).filter(|&k| !self.xf_info[k as usize].relative));
+        // One only moving from its parent that now has a transform inside isn't any more, as a build makes it: a
+        // patch that moves it then composes what's inside it again.
+        let mut bytes = 0;
+        for (k, r) in added.iter().enumerate() {
+            let x = work.opened[k].1 as usize;
+            if x != 0
+                && self.xf_info[x].relative
+                && list.cmds[r.clone()].iter().any(|c| matches!(c, Cmd::PushTransform(_)))
+            {
+                let xf = xf_at(&self.xf_info, x);
+                (self.xf_info[x].xf, self.xf_info[x].relative) = (xf, false);
+                self.cpu_xforms[x] = XformRecord::of(&xf);
+                self.write(Src::Xforms, x..x + 1);
+                bytes += size_of::<XformRecord>() as u64;
+                let at = self.xf_deep.partition_point(|&d| (d as usize) < x);
+                self.xf_deep.insert(at, x as u32);
+            }
+        }
         // What was cut stops drawing: its instances come out of the items that drew them.
         for i in cut.iter().flat_map(|r| r.clone()) {
             let rec = self.records[i];
@@ -318,11 +334,12 @@ impl RenderCore {
         self.dead = dead;
         self.splice_work = work;
         // What was appended is written, or the whole buffer when it grew (it starts empty).
-        let mut bytes = 0;
         let colds_len = self.cpu_colds.len();
         let tracks_moved = colds_len as u32 != self.track_at;
         self.track_at = colds_len as u32;
         let track_bytes = size_of_val(self.track_records.as_slice());
+        // Room for the transitions the patch after it makes, if they changed.
+        let track_room = track_bytes.max(tracks::track_bytes(list));
         let lens = [
             (
                 Buffer::Instances,
@@ -339,7 +356,15 @@ impl RenderCore {
                 colds_from,
                 colds_len,
                 size_of::<Cold>(),
-                track_bytes,
+                track_room,
+            ),
+            (
+                Buffer::Clips,
+                Src::Clips,
+                clips_were,
+                self.cpu_clips.len(),
+                size_of::<ClipRecord>(),
+                0,
             ),
             (
                 Buffer::Stops,
@@ -382,7 +407,9 @@ impl RenderCore {
             }
             self.write(Src::Globals, 0..self.cpu_globals.len());
             bytes += self.cpu_globals.len() as u64;
-            if !self.track_records.is_empty() {
+            // Unless the transitions changed: the patch after it makes them anew and writes them all.
+            if !self.track_records.is_empty() && self.cpu_tracks == list.tracks && self.track_bindings == list.animated
+            {
                 self.write(Src::Tracks, 0..self.track_records.len());
                 self.write(Src::Time, 0..4);
                 bytes += track_bytes as u64;
@@ -934,6 +961,8 @@ impl RenderCore {
         self.find_motions(list);
         if retrack {
             self.make_track_records(list);
+            // What moves with the clock is where it is at the list's time, as a build puts it.
+            self.move_with_clock(list.time);
         } else {
             self.advance(list.time);
         }

@@ -78,7 +78,7 @@ pub struct PaintIndex {
     pub(crate) edit: Splice,
     pub(crate) edit_ok: bool,
     /// Whether the last [`patch`] spliced the list in a way a renderer can't splice in (a box drawn again whole
-    /// that opens a layer or clip): it takes the list whole.
+    /// that opens a layer, mask or clip path): it takes the list whole.
     pub(crate) edit_whole: bool,
     /// How many times the list was built whole, and spliced.
     pub(crate) builds: u64,
@@ -288,7 +288,7 @@ impl PaintIndex {
 
     /// What the [`slide`] or [`patch`] just made did to the list, with `changed` (what the [`scroll`] after it, or
     /// the patch, changed in place), when a renderer can splice it in: `None` (taking `changed` back) when the
-    /// slide or patch cut or added a command that doesn't only draw.
+    /// slide or patch cut or added a layer, mask, filter, clip path or canvas.
     pub fn take_splice(&mut self, changed: Vec<Range<usize>>) -> Option<Splice> {
         if !std::mem::take(&mut self.edit_ok) | std::mem::take(&mut self.edit_whole) {
             self.give_back(changed);

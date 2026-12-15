@@ -624,8 +624,8 @@ impl DisplayList {
 /// commands taken out, others put in, and some changed in place, every other command the same. A renderer that
 /// kept what it drew of the list before can draw this one by dropping what was cut and drawing only what was
 /// added, rather than the whole list again. Every range cut or added only draws, or groups draws under
-/// transforms it opens and closes itself ([`Cmd::draw_in_groups`]): none opens or closes a clip, layer or mask,
-/// and none is a canvas.
+/// transforms, fades and (rounded) rectangle clips it opens and closes itself ([`Cmd::splice_in_groups`]): none
+/// opens or closes a layer, mask, filter or clip path, and none is a canvas.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Splice {
     pub(crate) cut: Vec<Range<usize>>,
@@ -834,6 +834,40 @@ impl Cmd {
                 },
                 c if c.draws_only() => {}
                 _ => return false,
+            }
+        }
+        depth == 0
+    }
+
+    /// Whether `cmds` only draw, or group draws under transforms, fades ([`Cmd::PushOpacity`]) and rounded rectangle
+    /// clips ([`Cmd::PushClip`]) that they open and close themselves, each closed within them in the order
+    /// opened: what a renderer can splice into a list it drew (see [`Splice`]). No layer, mask, filter, clip
+    /// path or canvas.
+    pub fn splice_in_groups(cmds: &[Cmd]) -> bool {
+        // The groups open, two bits each, innermost lowest: deeper than this many is turned away.
+        const DEEPEST: u32 = 64;
+        let (mut open, mut depth) = (0u128, 0u32);
+        for c in cmds {
+            let (push, kind) = match c {
+                Cmd::PushTransform(_) => (true, 1),
+                Cmd::PushOpacity { .. } => (true, 2),
+                Cmd::PushClip(_) => (true, 3),
+                Cmd::PopTransform => (false, 1),
+                Cmd::PopOpacity => (false, 2),
+                Cmd::PopClip => (false, 3),
+                c if c.draws_only() => continue,
+                _ => return false,
+            };
+            if push {
+                if depth == DEEPEST {
+                    return false;
+                }
+                (open, depth) = (open << 2 | kind, depth + 1);
+            } else {
+                if depth == 0 || open & 3 != kind {
+                    return false;
+                }
+                (open, depth) = (open >> 2, depth - 1);
             }
         }
         depth == 0

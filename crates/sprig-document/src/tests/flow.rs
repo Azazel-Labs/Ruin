@@ -402,8 +402,9 @@ fn updates_match_a_fresh_frame() {
     let long = "Goodbye and so long, it has been a pleasure to know you all this time ";
     let d = step(&mut doc, |d| _ = d.set_text(text, long));
     assert!(matches!(d, Damage::Paint(_)), "{d:?}");
-    // A new layer changes the list's shape: it's built again. A new shadow is spliced into the box's decor.
-    assert_eq!(step(&mut doc, |d| _ = d.set_class(c, "faded", true)), Damage::Full);
+    // A new fade is spliced in around the box, and a new shadow into the box's decor.
+    let d = step(&mut doc, |d| _ = d.set_class(c, "faded", true));
+    assert!(matches!(d, Damage::Splice(_)), "{d:?}");
     let d = step(&mut doc, |d| _ = d.set_class(a, "shadow", true));
     assert!(matches!(d, Damage::Splice(_)), "{d:?}");
     // Changes that cancel out cost nothing.
