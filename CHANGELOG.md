@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.113.0
+
+- Style sheets parse faster and with about a third fewer allocations: each at-rule's block is found once, rules share one scratch list for their declarations, selectors are built in place, short integers skip the float parser and property names are found by hash. A 540 KB application sheet parses about 23% faster.
+- Documents that use the same big style sheet (2 KB or more, such as an app's sheet linked from every panel) share one parse of it. Each still gets its own sheet, names, source and diagnostics, the same as parsing it alone, so opening 30 panels that link one big sheet takes about 62% less time.
+- The bench has three new Sprig-only scenes for big sheets: `parse-sheet` (the parse alone), `parse-frame` (a panel's first frame) and `parse-many` (30 panels).
+- API: `parse_sheet_shared` and `SharedSheet` are new in `sprig::style`, and `Atoms::adopt`, `Atoms::names` and `AtomMap` in `sprig::dom`. `Rule::declarations` is now an `Arc<[Declaration]>`.
+
 ## 0.112.1
 
 - Taking an element out of a page without a `<body>` (its elements directly in the document) left its drawing on screen when nothing else moved, such as an absolutely positioned box; elements added there were missed the same way. The layout is now made again for them.
