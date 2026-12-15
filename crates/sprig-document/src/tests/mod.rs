@@ -31,6 +31,7 @@ mod counters;
 mod decor;
 mod decor_splice;
 mod decoration_thickness;
+mod deferred_focus;
 mod device_media;
 mod effect_inputs;
 mod escapes;

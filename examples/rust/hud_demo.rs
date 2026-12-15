@@ -466,8 +466,6 @@ pub struct HudDemo {
     defeated_text: NodeId,
 
     menu: Menu,
-    /// What takes focus when it can: shown, and laid out.
-    focus_next: Option<NodeId>,
     hud_buttons: Vec<NodeId>,
     scale_buttons: [NodeId; 3],
 
@@ -760,7 +758,6 @@ impl HudDemo {
             played: id(doc, "played"),
             defeated_text: id(doc, "defeated"),
             menu,
-            focus_next: None,
             hud_buttons,
             scale_buttons,
             perf,
@@ -917,13 +914,8 @@ impl HudDemo {
         }
         self.input(doc);
         self.started |= doc.current().is_some();
-        // Keys reach the app through the focused element: the scene's, or the menu's. What the menu shows only
-        // takes focus once it's laid out, a frame after it opens.
-        if let Some(n) = self.focus_next {
-            if doc.focus(User::FIRST, Some(n), FocusFrom::Keyboard) {
-                self.focus_next = None;
-            }
-        } else if self.started && doc.focused(User::FIRST).is_none() {
+        // Keys reach the app through the focused element: the scene's, or the menu's.
+        if self.started && doc.focused(User::FIRST).is_none() {
             let n = if self.menu.open { self.menu.resume } else { self.game };
             doc.focus(User::FIRST, Some(n), FocusFrom::Script);
         }

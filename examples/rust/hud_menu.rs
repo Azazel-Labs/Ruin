@@ -217,7 +217,8 @@ impl HudDemo {
             doc.set_attr(b, "disabled", Some(""));
         }
         doc.set_attr(self.game, "tabindex", None);
-        self.focus_next = Some(self.menu.resume);
+        // Shown by the classes above, which the next update styles: it takes the focus now.
+        doc.focus(User::FIRST, Some(self.menu.resume), FocusFrom::Keyboard);
         self.text.clear();
         let t = self.clock as u32;
         let _ = write!(self.text, "{}:{:02}", t / 60, t % 60);
@@ -239,7 +240,6 @@ impl HudDemo {
             doc.set_attr(b, "disabled", None);
         }
         doc.set_attr(self.game, "tabindex", Some("-1"));
-        self.focus_next = None;
         doc.focus(User::FIRST, None, FocusFrom::Script);
     }
 

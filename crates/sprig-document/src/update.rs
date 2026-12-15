@@ -35,7 +35,7 @@ impl Document {
             }
             damage = field::join(damage, self.update_pass(viewport));
         }
-        if self.sync_navigation_focus() {
+        if self.sync_deferred_focus() | self.sync_navigation_focus() {
             damage = field::join(damage, self.update_pass(viewport));
         }
         // Carets and on-screen keyboards go where the text and fields were laid out, and an open select's list
@@ -702,6 +702,11 @@ impl Document {
                 }
             }
         }
+    }
+
+    /// Whether the next update has styles to compute: something restyled, added or moved since the last.
+    pub(crate) fn style_pending(&self) -> bool {
+        !self.restyle.is_empty() || !self.splices.is_empty() || self.restructured || self.index.is_none()
     }
 
     pub(crate) fn queue_restyle(&mut self, node: NodeId, deep: bool) {

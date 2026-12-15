@@ -152,6 +152,9 @@ pub(crate) struct UserInput {
     /// What the user's primary button went down on, while it's down: a click when it comes up there too.
     pub(crate) press_target: Option<NodeId>,
     pub(crate) button_down: bool,
+    /// A focus given to an element whose style was still to be updated, and where the focus was before: the next
+    /// update puts it back there if the element still isn't shown.
+    deferred: Option<(NodeId, Option<NodeId>)>,
 }
 
 /// Every user's input state.
@@ -343,11 +346,44 @@ impl Document {
     /// `:focus-visible-by(n)` when `from` says it's to be shown), and it and its ancestors match `:focus-within`
     /// and `:focus-within-by(n)`. Returns whether anything changed; an element that can't be focused (see
     /// [`Document::is_focusable`]) leaves the focus where it was.
+    ///
+    /// An element shown by a change the document hasn't styled yet (a class taken off a hidden menu, say) takes
+    /// the focus now, as a browser styles the page before it focuses: if the next [`Document::update`] finds it
+    /// still hidden, the focus goes back where it was.
     pub fn focus(&mut self, user: User, node: Option<NodeId>, from: FocusFrom) -> bool {
-        if node.is_some_and(|n| !self.is_focusable(n) || !self.may_focus(user, n)) {
+        let Some(n) = node else {
+            return self.move_focus(user, None, from);
+        };
+        if !self.may_focus(user, n) || !self.takes_focus(n) {
             return false;
         }
-        self.move_focus(user, node, from)
+        let deferred = !self.is_focusable(n);
+        if deferred && !self.style_pending() {
+            return false;
+        }
+        let old = self.users[user.index()].focused;
+        let changed = self.move_focus(user, node, from);
+        if deferred && changed {
+            self.users[user.index()].deferred = Some((n, old));
+        }
+        changed
+    }
+
+    /// Puts back each user's focus that [`Document::focus`] gave an element still unstyled, if the update
+    /// that styled it left it hidden. Returns whether any focus moved.
+    pub(crate) fn sync_deferred_focus(&mut self) -> bool {
+        let mut changed = false;
+        for i in 1..=USERS {
+            let user = User(i);
+            let Some((node, old)) = self.users[user.index()].deferred.take() else {
+                continue;
+            };
+            if self.users[user.index()].focused == Some(node) && !self.focus_shown(node) {
+                let old = old.filter(|&o| self.tree.element(o).is_some() && self.is_focusable(o));
+                changed |= self.move_focus(user, old, FocusFrom::Script);
+            }
+        }
+        changed
     }
 
     /// [`Document::focus`], to an element known to be focusable (or about to be: an on-screen key whose
