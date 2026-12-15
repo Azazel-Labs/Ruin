@@ -633,6 +633,17 @@ composing inner and outer relationships when both directions or descendant subtr
 See [Selectors 4 structural positions](https://www.w3.org/TR/selectors-4/#the-nth-child-pseudo) and
 [the filtered rows example](../examples/filtered-rows.html).
 
+[`:has()`](https://www.w3.org/TR/selectors-4/#relational) takes a list of relative selectors, each starting with
+a descendant relation, `>`, `+` or `~`: `.card:has(> img)`, `li:has(+ li.active)`. It's strict, like `:not()`;
+its specificity is its most specific argument's; it can't hold another `:has()` or a pseudo-element. Each argument
+is stored as a complex selector ending in the element it's written on, the anchor, and is matched from the elements
+it can find: the anchor's children, its descendants, its next sibling or its following siblings (and theirs, when
+the argument goes down from there). The rule index keeps the features arguments test and the compounds `:has()`
+is written on, with what their selectors style from them. A class, ID, attribute or state change on an element
+restyles the ancestors that could be anchors (and their siblings, for arguments starting with `+` or `~`), and an
+added, moved or removed element does the same from its parent up. An argument whose `:is()` or `:lang()` can read
+above the anchor also restyles the changed element's subtree.
+
 Attribute tests support `=`, `~=`, `|=`, `^=`, `$=` and `*=`. The [Selectors case flags](https://www.w3.org/TR/selectors-4/#attribute-case)
 `i` and `s` force ASCII-insensitive and exact value matching, respectively. Without a flag,
 [HTML's attribute list](https://html.spec.whatwg.org/multipage/semantics-other.html#case-sensitivity-of-selectors)
@@ -1717,7 +1728,7 @@ incremental path must match a fresh frame.
 | G14 | Implemented subset | Text around block floats; inline floats and inline boxes beside floats remain incomplete. |
 | G15 | Implemented | Requested line heights, including below font metrics, with ink overflow/damage. |
 | G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Static feature queries, viewport, color-scheme/reduced-motion, pointer/hover and resolution media queries work; container queries and other media features remain gaps. |
-| G17 | Implemented subset | Nested complex-selector lists in `:not()`, `:is()` and `:where()` work with descendant, child and sibling combinators. Filtered `:nth-child()` and `:nth-last-child()` accept complex `of S` lists. `:lang()` supports inherited extended language ranges and registry normalization. CSS nesting (`&`, relative selectors, nested `@media`/`@supports`/`@layer`) is flattened as sheets are read. `:has()` and column combinators remain unsupported. |
+| G17 | Implemented subset | Nested complex-selector lists in `:not()`, `:is()` and `:where()` work with descendant, child and sibling combinators. Filtered `:nth-child()` and `:nth-last-child()` accept complex `of S` lists. `:lang()` supports inherited extended language ranges and registry normalization. CSS nesting (`&`, relative selectors, nested `@media`/`@supports`/`@layer`) is flattened as sheets are read. `:has()` takes relative selector lists and restyles its anchors when what they find changes. Column combinators remain unsupported. |
 | G18 | Partial | Shadow, radius, filter/backdrop-filter and generated-content animations work. Gradient/image interpolation remains. Layout animation/FLIP is still a proposal. |
 | G19 | Partial | 3D transform functions, `perspective`, `perspective-origin` and `backface-visibility` draw through a projection on the CPU and GPU, and hit testing follows it. `preserve-3d` (boxes sharing one 3D space, sorted by depth) remains. No equal-cost-to-2D guarantee. |
 | G20 | Partial | Text fill, centered text strokes with independent color/discrete-width animation, and animated local directional focus routes work. Escaped route IDs work; cross-document routing remains. |
@@ -1842,6 +1853,10 @@ differences, not a claim of complete browser compatibility. The
   that physical side). `revert-layer` and `revert` on a physical side don't reach a logical declaration of the same
   side in a lower layer or origin, or the other way round, and the inspector lists both as selected. An
   `!important` inline-side declaration protects both of its possible sides from animations.
+- **`:has()`:** an argument is matched by walking what it can find, with no cache shared between anchors: a
+  `:has()` on an element with a large subtree (`body:has(.x)`) walks that subtree each time the element is
+  matched. Telling which ancestors could be anchors uses their tag, ID and classes only, so an anchor written
+  with attribute or state tests alone (`[open]:has(.x)`) is restyled on any change its arguments test below it.
 - **Order:** `order` moves flex and grid items for layout only; they still paint, hit test and take focus in
   document order, where browsers paint them in `order`-modified order (focus follows the document in both).
 - **Stacking:** a positioned box without z-index is above its in-flow siblings but not lifted out of its static

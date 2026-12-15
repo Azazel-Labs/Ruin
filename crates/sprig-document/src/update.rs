@@ -154,6 +154,15 @@ impl Document {
                     None => roots.push(RestyleRoot { node, deep: true }),
                 }
             }
+            // A `:has()` above what changed can find something else now.
+            for &p in &self.splices.parents {
+                index.restyle_has_children(&self.tree, p, |node, deep| {
+                    match roots.iter_mut().find(|r| r.node == node) {
+                        Some(r) => r.deep |= deep,
+                        None => roots.push(RestyleRoot { node, deep }),
+                    }
+                });
+            }
             self.splices.inserted.sort_unstable();
             if positional && !deep {
                 for &p in &self.splices.parents {
@@ -643,6 +652,14 @@ impl Document {
             }
         }
         self.queue_restyle(node, deep);
+        // What a `:has()` above (or before) it finds can change too.
+        if let Some(index) = &self.index {
+            let mut anchors = Vec::new();
+            index.restyle_has(&self.tree, node, features, |n, deep| anchors.push((n, deep)));
+            for (n, deep) in anchors {
+                self.queue_restyle(n, deep);
+            }
+        }
         for (forward, mut left) in [(true, siblings.following), (false, siblings.preceding)] {
             let next = |tree: &Tree, node| {
                 if forward {

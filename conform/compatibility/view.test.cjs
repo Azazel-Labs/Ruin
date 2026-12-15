@@ -34,7 +34,7 @@ test('every upstream feature survives the merge, including missing and duplicate
 
 test('selectors, units, extensions and semantics have independent status', () => {
   assert.equal(find('selector', ':hover').status, 'subset');
-  assert.equal(find('selector', ':has()').status, 'missing');
+  assert.equal(find('selector', ':has()').status, 'supported');
   assert.match(find('selector', ':lang()').note, /Inherited lang attributes/);
   for (const name of [':nth-child()', ':nth-last-child()']) {
     assert.match(find('selector', name).note, /strict complex-selector list \(of S\)/);
@@ -99,11 +99,13 @@ test('rows say whether every browser ships them, and the gaps can be narrowed to
   const {filterCompatibility, shipsText} = require('./view.js');
   assert.equal(find('property', 'width').ships, 'high');
   assert.equal(find('selector', ':has()').ships, 'high');
+  assert.equal(find('at-rule', '@container').ships, 'high');
   assert.equal(find('property', 'text-fit').ships, 'limited');
   assert.match(shipsText(find('property', 'width')).label, /^In every browser since \d{4}$/);
   assert.match(shipsText(find('property', 'text-fit')).versions, /Chrome \d+/);
   const modern = filterCompatibility(rows, {status: 'gaps', ships: 'everywhere'});
-  assert(modern.some(r => r.kind === 'selector' && r.name === ':has()'));
+  assert(modern.some(r => r.kind === 'at-rule' && r.name === '@container'));
+  assert(!modern.some(r => r.kind === 'selector' && r.name === ':has()'));
   assert(modern.every(r => ['high', 'low'].includes(r.ships) && r.status !== 'subset'));
   assert(filterCompatibility(rows, {ships: 'unknown'}).every(r => !r.ships));
   // Media features are rated as the audit has them, not as @media descriptors nobody implements.

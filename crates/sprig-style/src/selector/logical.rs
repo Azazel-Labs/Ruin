@@ -71,7 +71,7 @@ impl Compound {
         false
     }
 
-    /// Visits this compound and every compound in its logical and position-filter arguments.
+    /// Visits this compound and every compound in its logical, position-filter and `:has()` arguments.
     pub fn visit(&self, f: &mut impl FnMut(&Compound)) {
         f(self);
         for selectors in self
@@ -79,6 +79,7 @@ impl Compound {
             .iter()
             .map(Logical::arguments)
             .chain(self.filtered_nth.iter().map(|n| n.of.as_slice()))
+            .chain(self.has.iter().map(Has::arguments))
         {
             for s in selectors {
                 for (c, _) in &s.parts {

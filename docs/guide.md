@@ -141,7 +141,8 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   `:active-by(n)`, `:focus-by(n)`, `:focus-visible-by(n)` and `:focus-within-by(n)`. `:not()`, `:is()` and
   `:where()` take complex-selector lists, including nested functions and combinators; `:where()` adds no specificity.
   `:nth-child()` and `:nth-last-child()` accept `of S` complex-selector filters, for example
-  `:nth-child(even of :not([hidden]))` to stripe only visible rows.
+  `:nth-child(even of :not([hidden]))` to stripe only visible rows. `:has()` styles an element by what's inside or
+  after it: `.card:has(> img)`, `form:has(input:invalid)`, `li:has(+ li.active)`.
   All six attribute value operators accept ASCII-insensitive `i` and exact `s` flags. Unflagged values follow
   HTML defaults (including `dir`, `lang` and `type`); SVG defaults are case-sensitive.
   `::before` and `::after`

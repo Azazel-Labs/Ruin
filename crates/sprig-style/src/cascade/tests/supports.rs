@@ -101,12 +101,15 @@ fn selector_queries_reject_unsupported_forgiving_branches_recursively() {
         "selector(:is(.a, :where(.b, #c)))",
         "selector([data-x='X' i])",
         "selector(::before)",
+        "selector(:has(.a))",
+        "selector(.card:has(> img, + .x))",
         r"s\65 lector(.x\:y)",
     ] {
         assert!(query(condition), "{condition}");
     }
     for condition in [
-        "selector(:has(.a))",
+        "selector(:has(:has(.a)))",
+        "selector(:has(::before))",
         "selector(:nth-of-type(2 of .a))",
         "selector(:nth-child(2 of .a, :unknown))",
         "selector(:nth-child(2 of :is(.a,:unknown)))",
@@ -143,7 +146,7 @@ fn inactive_groups_cannot_register_layers_or_keyframes_or_emit_feature_errors() 
             @layer base, theme;
             @layer base {#c {width:20px}}
             @layer theme {
-                @supports not selector(:has(*)) {
+                @supports not selector(:nth-of-type(2 of *)) {
                     #c {width:40px;--value:17px}
                     #c.changed {width:revert-layer;height:var(--value)}
                     @keyframes present {from {opacity:0} to {opacity:1}}

@@ -1,5 +1,6 @@
 //! The cascade: which declarations apply to each element, in which order, and the computed styles they make.
 mod cascader;
+mod has;
 mod siblings;
 pub use siblings::SiblingRestyle;
 #[cfg(feature = "inspect")]
@@ -59,6 +60,8 @@ pub struct RuleIndex {
     /// whether one tests it of an element's ancestor (`li:nth-child(odd) span`) rather than of the element.
     positional: bool,
     positional_ancestors: bool,
+    /// What `:has()` arguments test and the compounds they're written on.
+    has: has::HasIndex,
 }
 impl Default for RuleIndex {
     fn default() -> Self {
@@ -79,6 +82,7 @@ impl Default for RuleIndex {
             sibling_features: FastMap::default(),
             positional: false,
             positional_ancestors: false,
+            has: has::HasIndex::default(),
         }
     }
 }

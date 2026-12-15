@@ -47,6 +47,7 @@ impl RuleIndex {
                 path.push(Relation::Combinator(comb));
             }
             let (siblings, descendants) = scope(path);
+            self.has.add(c, siblings, descendants);
             let structural = !c.filtered_nth.is_empty() || c.pseudos.iter().any(|p| p.is_structural());
             self.positional |= structural;
             self.positional_ancestors |= !path.is_empty() && structural;

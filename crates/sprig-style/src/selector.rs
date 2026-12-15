@@ -1,7 +1,7 @@
 //! Selectors with descendant, child and sibling combinators. The rule index records which mutations
 //! can affect descendants or following siblings. Structural edits invalidate affected sibling lists.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use sprig_dom::{Atom, Atoms, ElementState, NodeId, NodeKind, Span, Tree, USERS};
 
@@ -18,6 +18,8 @@ mod filtered;
 pub use filtered::FilteredNth;
 pub(crate) mod language;
 pub use language::Language;
+mod has;
+pub use has::{Has, leading as has_leading};
 mod logical;
 pub use logical::Logical;
 pub(crate) use logical::SubjectKey;
@@ -66,6 +68,9 @@ pub enum Pseudo {
     },
     OnlyOfType,
     Root,
+    /// The element a `:has()` is tested from: the stand-in that ends each of its relative selectors. Never
+    /// parsed from a sheet.
+    Scope,
 }
 
 const PSEUDOS: &[(&str, Pseudo)] = &[
@@ -141,6 +146,7 @@ pub fn pseudo_classes() -> impl Iterator<Item = &'static str> {
         "not()",
         "is()",
         "where()",
+        "has()",
     ])
 }
 
@@ -257,6 +263,8 @@ pub struct Compound {
     pub filtered_nth: Vec<FilteredNth>,
     /// Inherited content-language tests.
     pub languages: Vec<Language>,
+    /// `:has()` lists, tested from this element.
+    pub has: Vec<Has>,
     /// Two distinct IDs in one compound cannot both match.
     pub impossible: bool,
 }
@@ -481,6 +489,17 @@ fn parse_one(
                             cur_empty = false;
                             continue;
                         }
+                        if n == "has" {
+                            let close = logical::close(toks, i + 1)?;
+                            let (has, specificity) = has::parse(&toks[i + 2..close], *span, atoms, depth, warnings)?;
+                            ids += specificity >> 20;
+                            classes += (specificity >> 10) & 1023;
+                            types += specificity & 1023;
+                            cur.has.push(has);
+                            i = close + 1;
+                            cur_empty = false;
+                            continue;
+                        }
                         if n == "lang" {
                             let close = logical::close(toks, i + 1)?;
                             cur.languages.push(language::parse(&toks[i + 2..close], *span, atoms)?);
@@ -654,6 +673,8 @@ pub struct MatchAtoms {
     siblings: RefCell<sibling::Cache>,
     filtered: RefCell<filtered::Cache>,
     languages: RefCell<language::Cache>,
+    /// The anchor of the `:has()` being tested, which [`Pseudo::Scope`] matches.
+    scope: Cell<Option<NodeId>>,
 }
 
 impl MatchAtoms {
@@ -664,6 +685,7 @@ impl MatchAtoms {
             siblings: RefCell::default(),
             filtered: RefCell::default(),
             languages: RefCell::default(),
+            scope: Cell::new(None),
         }
     }
 }
@@ -832,6 +854,7 @@ fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms, ke
             Pseudo::Root => n
                 .parent()
                 .is_some_and(|p| matches!(tree.node(p).kind, NodeKind::Document)),
+            Pseudo::Scope => ma.scope.get() == Some(node),
         };
         if !ok {
             return false;
@@ -840,6 +863,7 @@ fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms, ke
     c.languages.iter().all(|language| language.matches(tree, node, ma))
         && c.logical.iter().all(|logic| logic.matches(tree, node, ma, key))
         && c.filtered_nth.iter().all(|nth| nth.matches(tree, node, ma, key))
+        && c.has.iter().all(|has| has.matches(tree, node, ma))
 }
 
 #[cfg(test)]

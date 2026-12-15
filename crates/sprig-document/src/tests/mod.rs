@@ -38,6 +38,7 @@ mod float_metrics;
 mod flow;
 mod generated;
 mod geometry;
+mod has;
 mod important;
 mod individual_transforms;
 mod language;

@@ -682,12 +682,21 @@
     {
       "kind": "selector",
       "names": [
+        ":has()"
+      ],
+      "status": "supported",
+      "note": "Relative selector lists starting with a descendant, >, + or ~ relation, with any complex selector after it; strict like :not(), with the most specific argument's specificity. Nested :has() and pseudo-elements inside it are refused, as Selectors 4 refuses them. Class, ID, attribute, state and structure changes below or after an anchor restyle the anchors that can see them and what their selectors style.",
+      "evidence": "crates/sprig-style/src/selector/has.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
         ":is()",
         ":where()",
         ":not()"
       ],
       "status": "subset",
-      "note": "Complex-selector lists with descendant, child and sibling combinators, including nested functions up to 32 levels. :is()/:where() discard invalid branches with diagnostics; :not() is strict. :where() has zero specificity; :is()/:not() use the maximum argument specificity. Pseudo-elements, :has(), namespaces and column combinators are unsupported in arguments.",
+      "note": "Complex-selector lists with descendant, child and sibling combinators, including nested functions up to 32 levels. :is()/:where() discard invalid branches with diagnostics; :not() is strict. :where() has zero specificity; :is()/:not() use the maximum argument specificity. Pseudo-elements, namespaces and column combinators are unsupported in arguments.",
       "evidence": "crates/sprig-style/src/selector/logical.rs"
     },
     {
@@ -707,7 +716,7 @@
         ":nth-last-child()"
       ],
       "status": "subset",
-      "note": "An+B positions optionally filtered by a strict complex-selector list (of S), with nested logical and filtered position functions up to 32 levels. Counts element siblings, including hidden elements unless the filter excludes them. Specificity adds the maximum filter specificity. Live membership changes update both sibling directions as required. :has(), namespaces and column combinators are not implemented inside filters or elsewhere.",
+      "note": "An+B positions optionally filtered by a strict complex-selector list (of S), with nested logical and filtered position functions up to 32 levels. Counts element siblings, including hidden elements unless the filter excludes them. Specificity adds the maximum filter specificity. Live membership changes update both sibling directions as required. Namespaces and column combinators are not implemented inside filters or elsewhere.",
       "evidence": "crates/sprig-style/src/selector/filtered.rs"
     },
     {
@@ -871,7 +880,7 @@
     },
     {
       "name": "Selector arguments",
-      "note": ":is(), :where(), :not(), and the strict of S filters in :nth-child()/:nth-last-child() accept complex-selector lists, including descendant/child/sibling combinators, with a shared nesting limit of 32. :nth-of-type()/:nth-last-of-type() do not accept of S. Pseudo-elements inside arguments, :has() and column combinators remain unsupported. Filter keywords are ASCII-insensitive and pseudo-elements are rejected per Selectors 4; Chrome 158 differs on uppercase OF and of ::before.",
+      "note": ":is(), :where(), :not(), and the strict of S filters in :nth-child()/:nth-last-child() accept complex-selector lists, including descendant/child/sibling combinators, with a shared nesting limit of 32. :nth-of-type()/:nth-last-of-type() do not accept of S. Pseudo-elements inside arguments and column combinators remain unsupported; :has() is listed separately. Filter keywords are ASCII-insensitive and pseudo-elements are rejected per Selectors 4; Chrome 158 differs on uppercase OF and of ::before.",
       "evidence": "crates/sprig-style/src/selector/logical.rs"
     },
     {
