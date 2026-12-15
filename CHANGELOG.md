@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.108.3
+
+- New sample, `hud.rs`, live in the playground (`#hud.rs`) and in `sprig view`: a game's HUD over a CSS
+  battlefield that the app writes every frame. It has health, shield and mana bars with damage trails, a boss
+  bar with phases and an enrage timer, and eight ability slots with cooldown sweeps. A radar turns with moving
+  blips, foes carry nameplates, and damage numbers and crits float up. A kill feed, a combat log in a
+  `VirtualList`, a party frame, objectives, a crosshair with hit markers and toasts fill out the screen.
+  ×1/×4/×16 buttons raise the load to thousands of elements changed a frame, and a performance panel graphs
+  what each frame costs, stage by stage.
+- Esc or the Menu button pauses into a settings menu over a backdrop blur: Graphics, Audio and Controls tabs of
+  sliders, toggles and dropdowns, walked row by row with the arrow keys or a d-pad, that change the HUD behind
+  it live.
+- `sprig_web::Page::report_timing` passes the host's measured update and draw times to the page's app, as
+  WebAssembly has no clock in `std` for it to read.
+- The playground labels non-Rust source tabs read-only and notes apps that ship markup. README clips are encoded
+  with libwebp's `minimize_size`, about a fifth smaller where most of the frame moves.
+
 ## 0.108.2
 
 - Container units: `cqw`, `cqh`, `cqi`, `cqb`, `cqmin` and `cqmax` are of the nearest query container's content
