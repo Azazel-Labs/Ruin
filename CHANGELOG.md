@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.104.3 — Open in editor
+
+- Click the inspector's **Built at** line, or the **Authored at** line of markup from a file, to open it in your
+  editor at that line and column. Sprig's window runs `SPRIG_EDITOR` (`{file}`, `{line}`, `{column}` filled in),
+  VS Code's `code -g` when it's unset.
+- Hosts of their own take the click with `InspectorPanel::take_open_request` and can open it with
+  `sprig::reflector::open_in_editor`; C hosts call `sprig_document_inspector_take_source` after each update.
+
 ## 0.104.2 — Outline tree
 
 - The inspector's outline is a tree: each row's arrow closes and opens what's in it, a pick opens the rows it's
