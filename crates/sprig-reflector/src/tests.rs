@@ -632,3 +632,20 @@ fn pointing_at_an_outline_row_shows_its_element_on_the_page() {
     assert_eq!(panel.highlight_rect(), page.element_rect(a), "the pick again");
     assert!(!overlay.selector(highlight).contains("pointed"));
 }
+
+/// With **Painted** on, a pick finds a label the pointer passes through; off, what's under it.
+#[test]
+fn painted_picks_find_what_the_pointer_passes_through() {
+    let mut page = Document::from_html(
+        "hud.html",
+        "<body style='margin:0'><div id=map style='height:200px'></div>\
+         <p id=label style='position:absolute;left:0;top:0;margin:0;width:80px;height:20px;pointer-events:none'>N</p></body>",
+    );
+    page.update(viewport());
+    let (mut panel, mut r) = panel();
+    r.inspect(&page);
+    r.update(&mut panel);
+    assert_eq!(r.pick(&page, 10.0, 10.0), page.element_by_id("map"));
+    r.set_pick_painted(true);
+    assert_eq!(r.pick(&page, 10.0, 10.0), page.element_by_id("label"));
+}

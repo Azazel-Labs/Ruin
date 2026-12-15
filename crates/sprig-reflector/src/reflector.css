@@ -1,8 +1,9 @@
 /* The reflector panel's own styles, on top of the components' theme. */
 .sp-root { display: flex; flex-direction: column; gap: 6px; padding: 6px; font-size: 12px; }
-.rf-bar { display: flex; gap: 8px; align-items: center; }
+.rf-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rf-mode { white-space: nowrap; }
 .rf-hint { color: var(--sp-muted); visibility: hidden; }
-.rf-mode.on { background: var(--sp-accent); color: white; }
+.rf-mode.on, .rf-mode.on:hover { background: var(--sp-accent); border-color: var(--sp-accent); color: white; }
 .rf-mode.none { display: none; }
 .rf-hint.on { visibility: visible; }
 .rf-outline { display: flex; flex-direction: column; max-height: 50vh; overflow-x: hidden; overflow-y: auto;

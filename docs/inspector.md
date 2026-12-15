@@ -6,6 +6,10 @@ outline shown, without the page seeing the hover. A click keeps it and stops pic
 what was last pointed at, and **Pick** starts again. Escape again, or the panel's **Close** button, closes the
 inspector.
 
+Picks find what takes the pointer, as a click would. **Painted** picks what's drawn instead, so labels, badges and
+overlays with `pointer-events: none` can be picked too (`Reflector::set_pick_painted`, and `Document::painted_at`
+for the point test itself).
+
 The outline is a tree. A row's arrow closes and opens what's in it, and picking an element opens the rows it's
 in. The arrow keys walk it: Up and Down move the selection, Left closes a row or goes out to the one it's in,
 and Right opens a row or goes into it. The filter box above it keeps the rows whose element or code line holds

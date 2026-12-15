@@ -300,6 +300,8 @@ pub struct Reflector {
     filter: Var<String>,
     /// Whether the outline shows only the widgets the app's code built.
     widgets: Var<bool>,
+    /// Whether picks find what's painted, `pointer-events: none` or not, instead of what takes the pointer.
+    painted: Var<bool>,
     shown: Var<Details>,
     found: Var<Vec<String>>,
     trace: trace::TraceView,
@@ -320,13 +322,15 @@ impl Reflector {
         let closed = ui.var(HashSet::<NodeId>::new());
         let filter = ui.var(String::new());
         let widgets = ui.var(false);
+        let painted = ui.var(false);
         let shown = ui.var(Details::default());
         let found = ui.var(Vec::<String>::new());
         let open = ui.var(true);
-        ui! { &mut ui, panel, root; [selected, picking, open_source, all, lines, closed, filter, widgets, shown, found, open]
+        ui! { &mut ui, panel, root; [selected, picking, open_source, all, lines, closed, filter, widgets, painted, shown, found, open]
             div.rf-bar {
                 button("Pick") => picking.update(|p| *p = !*p)
-                button.rf-mode(
+                button.sp-button.rf-mode(class:on = painted.get()) { "Painted" } => painted.update(|p| *p = !*p)
+                button.sp-button.rf-mode(
                     class:on = widgets.get(),
                     class:none = !all.with(|a| a.iter().any(|l| !l.site.is_empty())),
                 ) { "Widgets only" } => widgets.update(|w| *w = !*w)
@@ -451,6 +455,7 @@ impl Reflector {
             closed,
             filter,
             widgets,
+            painted,
             shown,
             found,
             trace,
@@ -504,7 +509,7 @@ impl Reflector {
 
     /// Picks the element of the page at `(x, y)`, in page pixels, and stops pointing. Returns it.
     pub fn pick(&mut self, page: &Document, x: f32, y: f32) -> Option<NodeId> {
-        let hit = self.pickable(page.hit_test(x, y));
+        let hit = self.at(page, x, y);
         if hit.is_some() {
             self.selected.set(hit);
             self.open_to(hit);
@@ -520,7 +525,7 @@ impl Reflector {
         if !self.picking.peek() {
             return false;
         }
-        let hit = self.pickable(page.hit_test(x, y));
+        let hit = self.at(page, x, y);
         if hit.is_none() || hit == self.selected.peek() {
             return false;
         }
@@ -539,10 +544,15 @@ impl Reflector {
         site
     }
 
-    /// What a pick of `hit` selects: with the outline showing only widgets, the widget it is or is part of (itself
-    /// when it's in none).
-    fn pickable(&self, hit: Option<NodeId>) -> Option<NodeId> {
-        let hit = hit?;
+    /// What a pick at `(x, y)` selects: the element that takes the pointer there or, with **Painted** on, the one
+    /// drawn there; with the outline showing only widgets, the widget it is or is part of (itself when it's in
+    /// none).
+    fn at(&self, page: &Document, x: f32, y: f32) -> Option<NodeId> {
+        let hit = if self.painted.peek() {
+            page.painted_at(x, y)
+        } else {
+            page.hit_test(x, y)
+        }?;
         if !self.widgets.peek() {
             return Some(hit);
         }
@@ -554,6 +564,13 @@ impl Reflector {
     /// of.
     pub fn set_widgets_only(&mut self, on: bool) {
         self.widgets.set(on);
+    }
+
+    /// Picks what's painted (`true`), as the panel's **Painted** button does: elements with `pointer-events:
+    /// none`, such as labels and overlays the pointer passes through, are picked too. Off, a pick finds what takes
+    /// the pointer, as a click on the page would.
+    pub fn set_pick_painted(&mut self, on: bool) {
+        self.painted.set(on);
     }
 
     /// Opens the outline's rows that `node` is in, so its row shows.

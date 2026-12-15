@@ -14,20 +14,41 @@ impl Document {
     /// [`Document::hit_test`] as if `skip`, and everything in it, weren't there: what's under an element being
     /// dragged.
     pub(crate) fn hit_test_without(&self, x: f32, y: f32, skip: Option<NodeId>) -> Option<NodeId> {
+        self.hit(x, y, skip, false)
+    }
+
+    /// The innermost element drawn at a point of the live frame, as [`Document::hit_test`] finds it but counting
+    /// those with `pointer-events: none` too: what an inspector picks when it picks what's painted, such as a
+    /// label or an overlay the pointer passes through.
+    pub fn painted_at(&self, x: f32, y: f32) -> Option<NodeId> {
+        self.hit(x, y, None, true)
+    }
+
+    /// [`Document::hit_test_without`], or with `painted`, [`Document::painted_at`].
+    fn hit(&self, x: f32, y: f32, skip: Option<NodeId>, painted: bool) -> Option<NodeId> {
         let (frame, _) = self.current.as_ref()?;
+        /// What a search passes over (`skip`, and everything in it) and whether it hits what's painted.
+        #[derive(Clone, Copy)]
+        struct Seek {
+            skip: Option<NodeId>,
+            painted: bool,
+        }
+        /// Whether style `s` is hit: visible, and taking the pointer unless what's painted is hit.
+        fn takes(s: &ComputedStyle, painted: bool) -> bool {
+            (painted || s.pointer_events != PointerEvents::None) && s.visibility == Visibility::Visible
+        }
         /// The innermost inline element of text `t` whose glyph is at the point.
-        fn inline_at(frame: &Frame, t: usize, x: f32, y: f32) -> Option<NodeId> {
+        fn inline_at(frame: &Frame, t: usize, x: f32, y: f32, painted: bool) -> Option<NodeId> {
             let t = &frame.layout.texts[t];
             let spans = &t.content.spans;
             if spans.is_empty() {
                 // An outside marker is a detached text leaf, without an inline span or a principal box.
                 // Its generated owner maps to the originating list item after the normal ancestor clips.
                 return (t.rect.contains(x, y)
-                    && frame.styles.get(t.owner).is_some_and(|s| {
-                        s.marker.is_some()
-                            && s.pointer_events != PointerEvents::None
-                            && s.visibility == Visibility::Visible
-                    }))
+                    && frame
+                        .styles
+                        .get(t.owner)
+                        .is_some_and(|s| s.marker.is_some() && takes(s, painted)))
                 .then_some(t.owner);
             }
             let p = &t.paragraph;
@@ -44,12 +65,7 @@ impl Document {
                 .filter(|s| s.range.contains(&at))
                 .min_by_key(|s| s.range.len())
                 .map(|s| s.node)
-                .filter(|&n| {
-                    frame
-                        .styles
-                        .get(n)
-                        .is_some_and(|s| s.pointer_events != PointerEvents::None && s.visibility == Visibility::Visible)
-                })
+                .filter(|&n| frame.styles.get(n).is_some_and(|s| takes(s, painted)))
         }
         fn search(
             tree: &Tree,
@@ -58,13 +74,14 @@ impl Document {
             items: &[Item],
             x: f32,
             y: f32,
-            skip: Option<NodeId>,
+            seek: Seek,
         ) -> Option<NodeId> {
+            let Seek { skip, painted } = seek;
             let viewport = (frame.viewport.width, frame.viewport.height);
             for &item in items.iter().rev() {
                 let i = match item {
                     Item::Box(i) => i,
-                    Item::Text(t) => match inline_at(frame, t, x, y) {
+                    Item::Text(t) => match inline_at(frame, t, x, y, painted) {
                         Some(n) => return Some(n),
                         None => continue,
                     },
@@ -90,24 +107,30 @@ impl Document {
                 let clips = style.is_some_and(ComputedStyle::clips);
                 if !clips || b.padding_box().contains(x, y) {
                     let (sx, sy) = media.scroll_offset(b.node);
-                    if let Some(n) = search(tree, frame, media, frame.layout.children(b), x + sx, y + sy, skip) {
+                    if let Some(n) = search(tree, frame, media, frame.layout.children(b), x + sx, y + sy, seek) {
                         return Some(n);
                     }
                 }
                 let Some(style) = style else {
                     continue;
                 };
-                if b.rect.contains(x, y)
-                    && style.pointer_events != PointerEvents::None
-                    && style.visibility == Visibility::Visible
-                {
+                if b.rect.contains(x, y) && takes(style, painted) {
                     return Some(b.node);
                 }
             }
             None
         }
         // A generated box is hit as its element.
-        search(&self.tree, frame, &self.media, frame.layout.root(), x, y, skip).map(|n| self.tree.outside_generated(n))
+        search(
+            &self.tree,
+            frame,
+            &self.media,
+            frame.layout.root(),
+            x,
+            y,
+            Seek { skip, painted },
+        )
+        .map(|n| self.tree.outside_generated(n))
     }
 
     /// How far scroll container `node` is scrolled, `(x, y)`: how far its content is moved left and up.

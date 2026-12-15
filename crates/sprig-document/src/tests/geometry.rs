@@ -59,3 +59,22 @@ fn points_in_boxes_go_where_hit_testing_goes() {
     assert_eq!(doc.hit_test(705.0, 505.0), Some(corner));
     assert_eq!(doc.fraction_in(corner, 715.0, 505.0), Some((0.75, 0.25)));
 }
+
+/// `painted_at` finds what's drawn at a point, `pointer-events: none` or not, where `hit_test` passes through it;
+/// neither finds what isn't visible.
+#[test]
+fn painted_at_counts_boxes_the_pointer_passes_through() {
+    let mut d = Document::from_html(
+        "painted.html",
+        r#"<style>body{margin:0}#under{width:100px;height:100px}
+#over{position:absolute;left:0;top:0;width:50px;height:50px;pointer-events:none}
+#ghost{position:absolute;left:50px;top:0;width:50px;height:50px;visibility:hidden}</style>
+<div id=under></div><div id=over></div><div id=ghost></div>"#,
+    );
+    step(&mut d, |_| {});
+    let id = |n: &str| d.element_by_id(n);
+    assert_eq!(d.hit_test(10.0, 10.0), id("under"));
+    assert_eq!(d.painted_at(10.0, 10.0), id("over"));
+    assert_eq!(d.hit_test(60.0, 10.0), id("under"));
+    assert_eq!(d.painted_at(60.0, 10.0), id("under"), "hidden isn't painted");
+}
