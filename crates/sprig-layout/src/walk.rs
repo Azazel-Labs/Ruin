@@ -12,7 +12,9 @@ pub(crate) struct Walk<'a> {
     pub(crate) out: &'a mut LayoutResult,
     /// In-flow and positioned children of the boxes being read, innermost last.
     pub(crate) flow: &'a mut Vec<Item>,
-    pub(crate) positioned: &'a mut Vec<Item>,
+    /// Positioned children, each with where it stands among its holder's children in the tree (see
+    /// [`tree_place`]): they're drawn in tree order, which isn't the order they're read in.
+    pub(crate) positioned: &'a mut Vec<(u32, Item)>,
     /// Boxes with a `z-index`, on their way up to the stacking context they're drawn in.
     pub(crate) lifted: &'a mut Vec<Lift>,
     /// The lowest margin edge seen, for automatic page heights.
@@ -106,6 +108,7 @@ impl Walk<'_> {
         };
         let in_flow = kids.iter().filter(|&&k| !boxes.out_of_flow(k));
         for &child in in_flow.chain(boxes.hoisted_of(node)) {
+            let place = || tree_place(boxes, node, kids, child);
             let l = boxes.layout(child);
             let rect = Rect::new(
                 origin.0 + l.location.x,
@@ -188,7 +191,7 @@ impl Walk<'_> {
                     let item = Item::Box(index);
                     match z {
                         Some(z) => self.lifted.push(Lift { z, item }),
-                        None if positioned => self.positioned.push(item),
+                        None if positioned => self.positioned.push((place(), item)),
                         None => self.flow.push(item),
                     }
                 }
@@ -230,7 +233,12 @@ impl Walk<'_> {
         } else {
             self.out.items.extend(self.flow.drain(flow..));
         }
-        self.out.items.extend(self.positioned.drain(positioned..));
+        // Positioned boxes with no `z-index` are drawn in tree order: an out-of-flow one is read after the in-flow
+        // children, but it may come before them (sorted stably, so those from inside one child keep their order).
+        self.positioned[positioned..].sort_by_key(|&(place, _)| place);
+        self.out
+            .items
+            .extend(self.positioned.drain(positioned..).map(|(_, item)| item));
         if keeps {
             self.out.items.extend(self.lifted[raised..].iter().map(|l| l.item));
             self.lifted.truncate(lifted);
@@ -515,4 +523,18 @@ pub fn same_nodes(a: &InlineText, b: &InlineText) -> bool {
 /// block-level whatever its display).
 pub(crate) fn joins_runs(s: &ComputedStyle) -> bool {
     (s.display.is_inline() || s.display.is_inline_box()) && s.float == Float::None && !s.position.out_of_flow()
+}
+
+/// Where `child`, read under `node`, stands among `node`'s children (`kids`) in the tree: twice the index of the
+/// child that is it or holds it, plus one when it's inside that child, so that it follows the child's own box.
+fn tree_place(boxes: &Boxes, node: sprig_flow::NodeId, kids: &[sprig_flow::NodeId], child: sprig_flow::NodeId) -> u32 {
+    let mut at = child;
+    while let Some(parent) = boxes.parent(at)
+        && parent != node
+    {
+        at = parent;
+    }
+    kids.iter()
+        .position(|&k| k == at)
+        .map_or(u32::MAX, |i| 2 * i as u32 + u32::from(at != child))
 }

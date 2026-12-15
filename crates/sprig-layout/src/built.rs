@@ -594,7 +594,7 @@ impl Built {
         engine: &mut TextEngine,
         viewport: Viewport,
         mut out: LayoutResult,
-        (flow, positioned, lifted): (&mut Vec<Item>, &mut Vec<Item>, &mut Vec<Lift>),
+        (flow, positioned, lifted): (&mut Vec<Item>, &mut Vec<(u32, Item)>, &mut Vec<Lift>),
         last: &mut [TextLayout],
     ) -> LayoutResult {
         self.lay_out_boxes(engine);

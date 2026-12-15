@@ -99,6 +99,24 @@ fn z_index_orders_and_lifts_boxes() {
     assert_eq!(p.ids(p.result.children(p.by_id("row"))), ["f2"]);
 }
 
+/// Positioned boxes with no `z-index` are drawn in tree order, out-of-flow or not: an absolutely positioned box
+/// before a relative sibling is under it, one after it over it, and one held from inside a child follows that
+/// child.
+#[test]
+fn positioned_boxes_are_drawn_in_tree_order() {
+    let p = page(
+        r#"<div id="w"><div id="abs"></div><div id="rel"></div><div id="flow"><div id="deep"></div></div>
+        <div id="late"></div><div id="rel2"></div></div>"#,
+        "#w { position: relative } #abs, #deep, #late { position: absolute; width: 10px; height: 10px }
+         #rel, #rel2 { position: relative; height: 10px }",
+        fixed(400.0, 300.0),
+    );
+    assert_eq!(
+        p.ids(p.result.children(p.by_id("w"))),
+        ["flow", "abs", "rel", "deep", "late", "rel2"]
+    );
+}
+
 #[test]
 fn flex_row_with_gap_and_grow() {
     let p = page(

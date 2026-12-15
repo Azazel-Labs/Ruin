@@ -1868,6 +1868,10 @@ differences, not a claim of complete browser compatibility. The
 
 ### Layout, paint order and incremental updates
 
+- **Paint order:** positioned boxes with no `z-index` are drawn in tree order among their holder's children, but
+  with the child they're in rather than over all of the stacking context's in-flow content, so a later in-flow
+  sibling of that child draws over them. Boxes lifted to a stacking context with the same `z-index` are ordered
+  by when they were read (an out-of-flow one after the in-flow ones), not strictly by tree order.
 - **Logical properties:** with no `writing-mode`, they map for horizontal text only. An inline-side declaration
   picks its physical side from the box's own `direction`, also for `inherit` (which copies the parent's value of
   that physical side). `revert-layer` and `revert` on a physical side don't reach a logical declaration of the same
