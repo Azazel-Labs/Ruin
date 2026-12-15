@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.114.0
+
+- Busy animated HUDs draw much faster. Boxes that come and go with their own fade, clip or transform, such as damage numbers and kill feed lines, are spliced into the renderer instead of every GPU buffer being rebuilt, and this still works while transitions move other transforms.
+- Text that outgrows the room it was drawn with is redrawn in its place, and gradients whose stops didn't change keep them, so those patches no longer rebuild every buffer either.
+- Laying out a box with thousands of positioned children no longer looks through all of them to place each one.
+- Together these cut the HUD x16 bench frame from 4.1 to 2.7 ms on CI, with upload 41% and layout 67% faster.
+
 ## 0.113.4
 
 - A page laid out to grow to fit (`auto_height`, as the web playground and `sprig render --size 800xauto` do) keeps the viewport's height for its initial containing block, as a browser's window does: `html, body { height: 100% }`, full-screen layouts and boxes positioned with `inset: 0` fill the pane instead of collapsing to nothing. The page itself still grows to fit taller content, and a short page is as tall as its content as before. The HUD sample now draws in the web playground, where it was a blank pane.
