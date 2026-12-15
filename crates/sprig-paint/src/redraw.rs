@@ -4,9 +4,10 @@
 //! moved, as a fresh build would have them, rather than the list being built again.
 //!
 //! A box draws itself and what it holds in one run of the list: one that was drawn is drawn again in place of
-//! that run. One that wasn't goes right after the drawn item before it among its parent's children, or else
-//! where its parent's children start; everything else drawn at that place must be told to be before it or after
-//! it (as [`resize`] tells them apart for a decor that had no commands), or else the list is built again.
+//! that run. One that wasn't goes right after the drawn item before it among the children of the box it's drawn
+//! in (its parent, or the box it's lifted to by a `z-index` or placed in out of flow), or else where those
+//! children start; everything else drawn at that place must be told to be before it or after it (as [`resize`]
+//! tells them apart for a decor that had no commands), or else the list is built again.
 
 use super::*;
 
@@ -102,7 +103,7 @@ pub(crate) fn plan(
             let Some((at, space, parent, order)) = place(index, layout, tree, i) else {
                 return false;
             };
-            near.find_placed(layout, tree, i);
+            near.find_placed(index, layout, tree, i, at);
             if !resize::told_apart(index, near, i, at) {
                 return false;
             }
@@ -111,8 +112,7 @@ pub(crate) fn plan(
     }
     // In the order they're drawn, and [`apply`] draws them from the last: of two at one place, the one that had
     // commands there first, then the one that goes in before it. Those that go in at one place are children of
-    // one parent with nothing drawn between them, drawn together in their order; others there can't be told
-    // apart.
+    // one box, in their order (with what's drawn between them drawing nothing); others there can't be told apart.
     redraws.sort_unstable_by_key(|r| (r.at, r.end, r.order));
     redraws.windows(2).all(|w| {
         let together = w[0].at == w[0].end && w[1].at == w[1].end && w[0].at == w[1].at;
@@ -120,25 +120,29 @@ pub(crate) fn plan(
     })
 }
 
-/// Where box `i`, which drew nothing, goes, the space it's drawn in, its parent, and which of its parent's
-/// children it is: right after the drawn item before it among them, or where they start. `None` when its parent
-/// isn't drawn, or draws its children in a scroll container's window, or doesn't hold it among its children (it's
-/// drawn somewhere else).
+/// Where box `i`, which drew nothing, goes, the space it's drawn in, the box it's drawn in (see
+/// [`resize::holder`], [`NO_CMD`] for a top-level item), and which of that box's children it is: right after the
+/// drawn item before it among them, or where they start. `None` when the box it's in isn't drawn, or draws its
+/// children in a scroll container's window.
 fn place(index: &PaintIndex, layout: &LayoutResult, tree: &Tree, i: usize) -> Option<(u32, u32, u32, u32)> {
-    let p = tree.ancestors(layout.boxes[i].node).find_map(|a| layout.box_index(a))?;
-    let pc = &index.boxes[p];
-    if !pc.is_painted() || index.box_units[p] != NO_CMD || index.window(p).is_some() {
-        return None;
-    }
-    let children = layout.children(&layout.boxes[p]);
-    let k = children.iter().position(|&c| c == Item::Box(i))?;
-    let before = children[..k].iter().rev().find_map(|&c| match c {
+    let (p, k) = resize::holder(layout, tree, Item::Box(i))?;
+    let (children, start, space) = if p == NO_CMD {
+        // The top-level items are drawn from the list's start, in the page's coordinates.
+        (layout.root(), 0, NO_CMD)
+    } else {
+        let pc = &index.boxes[p as usize];
+        if !pc.is_painted() || index.box_units[p as usize] != NO_CMD || index.window(p as usize).is_some() {
+            return None;
+        }
+        let start = pc.content_end + u32::from(pc.scroll().is_some());
+        let space = if pc.group().is_some() { p } else { pc.space };
+        (layout.children(&layout.boxes[p as usize]), start, space)
+    };
+    let before = children[..k as usize].iter().rev().find_map(|&c| match c {
         Item::Box(j) => index.boxes[j].is_painted().then(|| index.boxes[j].extent().end),
         Item::Text(t) => index.drawn_texts.contains(&(t as u32)).then(|| index.texts[t].end),
     });
-    let at = before.unwrap_or(pc.content_end + u32::from(pc.scroll().is_some()));
-    let space = if pc.group().is_some() { p as u32 } else { pc.space };
-    Some((at, space, p as u32, k as u32))
+    Some((before.unwrap_or(start), space, p, k))
 }
 
 /// Draws each of `redraws`, which [`plan`] placed, again: from the last, so the places before stay put. Records
@@ -165,31 +169,18 @@ pub(crate) fn apply(
     // The builder's own commands and glyphs (the patch's, written already) are kept aside while it draws into
     // the list's.
     let (cmds, glyphs) = (std::mem::take(&mut b.cmds), std::mem::take(&mut b.glyphs));
-    let mut k = redraws.len();
-    while k > 0 {
-        // The last, and those that go in at its place with it.
-        let r = redraws[k - 1];
+    // From the last: one that goes in where a later one went in already goes before it, which is after it then.
+    for r in redraws.iter().rev() {
         let (i, s, e) = (r.i as usize, r.at, r.end);
-        let mut first = k - 1;
-        while s == e && first > 0 && redraws[first - 1].at == s && redraws[first - 1].end == s {
-            first -= 1;
-        }
-        let together = &redraws[first..k];
-        k = first;
         if s == e {
-            near.find_placed(layout, tree, i);
+            near.find_placed(index, layout, tree, i, s);
         }
-        for r in together {
-            let i = r.i as usize;
-            forget(index, i..i + r.boxes as usize, r.texts.0 as usize..r.texts.1 as usize);
-        }
+        forget(index, i..i + r.boxes as usize, r.texts.0 as usize..r.texts.1 as usize);
         let (db, dt, sorted) = (index.drawn_boxes.len(), index.drawn_texts.len(), index.node_texts.len());
         b.glyphs = std::mem::take(&mut list.glyphs);
         b.index = Some(std::mem::take(index));
-        for r in together {
-            (b.origin, b.space, b.unit) = (PaintIndex::origin(layout, r.space), r.space, NO_CMD);
-            b.boxed(r.i as usize);
-        }
+        (b.origin, b.space, b.unit) = (PaintIndex::origin(layout, r.space), r.space, NO_CMD);
+        b.boxed(i);
         *index = b.index.take().expect("the index lent to the builder");
         list.glyphs = std::mem::take(&mut b.glyphs);
         let n = b.cmds.len() as u32;

@@ -743,22 +743,32 @@ fn rows_page(rows: usize, extra: &str) -> String {
 /// what a core that built the list afresh draws, and that its writes bring a backend's buffers in step. Returns
 /// how many it spliced and how many it built whole instead.
 fn splice_through(html: &str, ys: impl IntoIterator<Item = f32>) -> (usize, usize) {
+    let doc = Document::from_html("splice.html", html);
+    let list = doc.element_by_id("l").unwrap();
+    splice_steps(doc, ys, |doc, &y| _ = doc.scroll_to(list, (0.0, y)))
+}
+
+/// [`splice_through`] for any change: `change` makes each of `steps` in `doc`.
+fn splice_steps<T: std::fmt::Debug>(
+    mut doc: Document,
+    steps: impl IntoIterator<Item = T>,
+    mut change: impl FnMut(&mut Document, &T),
+) -> (usize, usize) {
     let viewport = Viewport {
         width: 240.0,
         height: 300.0,
         auto_height: false,
     };
-    let mut doc = Document::from_html("splice.html", html);
     doc.update(viewport);
-    let list = doc.element_by_id("l").unwrap();
     let mut core = RenderCore::new(4096);
     let mut replay = Replay::default();
     let dl = doc.current().unwrap().display_list.clone();
     core.prepare(&dl, doc.engine_mut());
     replay.apply(&mut core, "first");
     let (mut spliced, mut built) = (0, 0);
-    for y in ys {
-        doc.scroll_to(list, (0.0, y));
+    for y in steps {
+        change(&mut doc, &y);
+        let y = format!("{y:?}");
         let damage = doc.update(viewport);
         let dl = doc.current().unwrap().display_list.clone();
         match &damage {
@@ -820,6 +830,35 @@ fn a_spliced_core_draws_what_a_fresh_one_does() {
         .chain([3000.0, 2950.0, 0.0, 10.0, 5000.0]);
     let (spliced, built) = splice_through(&rows_page(400, ""), ys);
     assert!(spliced >= 20, "{spliced} spliced, {built} built");
+}
+
+#[test]
+fn boxes_shown_from_nothing_and_hidden_again_splice_as_a_fresh_core_draws() {
+    // A pool of numbers and a mark, out of flow and lifted, beside boxes that draw nothing: each shown and hidden
+    // in turn, in pairs and all together, again and again.
+    let html = r#"<html><head><style>body { margin: 0 } .field { position: relative; height: 200px; background: #223 }
+        .n { position: absolute; width: 30px; padding: 2px; background: #c44; color: #fff; opacity: 0 }
+        .n.on { opacity: 1 } .up { z-index: 1 } .clip { position: relative; overflow: hidden; height: 60px }
+        </style></head><body><div class="field"><div></div><div class="n" id="a" style="left: 4px">1</div><div></div>
+        <div><div class="n up" id="b" style="left: 40px">2</div></div><div class="clip"><div></div>
+        <div class="n" id="c" style="top: 8px">3</div></div><div class="n up" id="d" style="top: 90px">4</div><div></div>
+        </div><div class="n" id="e" style="top: 150px">5</div></body></html>"#;
+    let doc = Document::from_html("shown.html", html);
+    let ids = ["a", "b", "c", "d", "e"].map(|id| doc.element_by_id(id).unwrap());
+    let steps = (0..4)
+        .flat_map(|_| {
+            let one = (0..5).flat_map(|k| [(1 << k, true), (1 << k, false)]);
+            one.chain([(0b00101, true), (0b11010, true), (0b01111, false), (0b10000, false)])
+        })
+        .collect::<Vec<(u32, bool)>>();
+    let (spliced, built) = splice_steps(doc, steps, |doc, &(set, on)| {
+        for (k, &n) in ids.iter().enumerate() {
+            if set & 1 << k != 0 {
+                doc.set_class(n, "on", on);
+            }
+        }
+    });
+    assert!(spliced >= 40, "{spliced} spliced, {built} built");
 }
 
 #[test]

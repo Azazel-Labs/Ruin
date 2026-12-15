@@ -6,6 +6,10 @@
 //! A decor that had none is a place, and others may be there too: the boxes and texts drawn before it that end
 //! there, those it holds that start there, and the boxes it's drawn in, whose decor comes before it and whose
 //! outline comes after. Each is told apart, or else the list is built again.
+//!
+//! A box that drew nothing at all goes in whole at a place (see [`redraw`](crate::redraw)): every box it's drawn
+//! in is found in the layout's tree of items, so what else is there and draws nothing, an empty box or text that
+//! the place alone can't tell, is told by where it is in that tree.
 
 use super::*;
 use sprig_style::computed::Position;
@@ -34,7 +38,8 @@ enum Side {
     Around,
 }
 
-/// What's drawn at the place of a box's empty decor, found by [`Near::find`].
+/// What's drawn at the place of a box's empty decor, found by [`Near::find`], or of a box that drew nothing,
+/// found by [`Near::find_placed`].
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Near {
     /// The boxes it's drawn in that are sure to be, innermost first: the boxes of its element's ancestors, up to
@@ -45,6 +50,11 @@ pub(crate) struct Near {
     /// The boxes and texts it holds that are drawn at the place.
     boxes: Vec<u32>,
     texts: Vec<u32>,
+    /// For a box placed whole: which child it, or the box of `around` it's in, is of each box of `around`, and
+    /// last which of the top-level items.
+    branch: Vec<u32>,
+    /// What's at the place and draws nothing there, told by where it is among the layout's items.
+    told: Vec<(Item, Side)>,
 }
 
 impl Near {
@@ -66,6 +76,8 @@ impl Near {
         self.around.clear();
         self.boxes.clear();
         self.texts.clear();
+        self.branch.clear();
+        self.told.clear();
         let mut node = layout.boxes[i].node;
         self.whole = !lifted(node);
         while self.whole
@@ -81,22 +93,77 @@ impl Near {
     }
 
     /// Finds what's drawn at `s`, where box `i`, which drew nothing, goes whole: the boxes it's drawn in are those
-    /// that hold it among their children, from its parent up, all of them when each does (a box lifted by a
-    /// `z-index`, or out of flow, may be drawn in another). It holds nothing drawn.
-    pub(crate) fn find_placed(&mut self, layout: &LayoutResult, tree: &Tree, i: usize) {
+    /// that hold it among their children (see [`holder`]), up to one of the top-level items. It holds nothing
+    /// drawn. What else is at `s` and draws nothing there is told by where it is among the items.
+    pub(crate) fn find_placed(&mut self, index: &PaintIndex, layout: &LayoutResult, tree: &Tree, i: usize, s: u32) {
         self.around.clear();
         self.boxes.clear();
         self.texts.clear();
-        self.whole = true;
-        let mut at = i;
-        while let Some(p) = tree.ancestors(layout.boxes[at].node).find_map(|a| layout.box_index(a)) {
-            if !layout.children(&layout.boxes[p]).contains(&Item::Box(at)) {
-                self.whole = false;
-                return;
+        self.branch.clear();
+        self.told.clear();
+        self.whole = false;
+        let mut at = Item::Box(i);
+        while let Some((p, k)) = holder(layout, tree, at) {
+            self.branch.push(k);
+            if p == NO_CMD {
+                self.whole = true;
+                break;
             }
-            self.around.push(p as u32);
-            at = p;
+            self.around.push(p);
+            at = Item::Box(p as usize);
         }
+        if !self.whole {
+            return;
+        }
+        for &j in &index.drawn_boxes {
+            let bc = &index.boxes[j as usize];
+            if j as usize != i && touches(bc, s) && self.box_side(bc, j, s).is_none() {
+                self.tell(layout, tree, Item::Box(j as usize));
+            }
+        }
+        for &t in &index.drawn_texts {
+            let r = &index.texts[t as usize];
+            if (r.start == s || r.end == s) && self.text_side(r, t, s).is_none() {
+                self.tell(layout, tree, Item::Text(t as usize));
+            }
+        }
+        for run in drawn_units(&index.windows) {
+            for u in index.units[run].iter().filter(|u| u.drawn) {
+                if (u.cmds.start == s || u.cmds.end == s) && self.unit_side(u, i, s).is_none() {
+                    self.tell(layout, tree, u.item);
+                }
+            }
+        }
+    }
+
+    /// Tells where `item`, neither the box placed whole nor one it's drawn in, is against it in paint order:
+    /// before it or after it as the branch it's on among the children of the innermost box they're both in is.
+    fn tell(&mut self, layout: &LayoutResult, tree: &Tree, item: Item) {
+        let mut at = item;
+        while let Some((p, k)) = holder(layout, tree, at) {
+            let depth = if p == NO_CMD {
+                Some(self.around.len())
+            } else {
+                self.around.iter().position(|&a| a == p)
+            };
+            let Some(depth) = depth else {
+                at = Item::Box(p as usize);
+                continue;
+            };
+            let side = match k.cmp(&self.branch[depth]) {
+                std::cmp::Ordering::Less => Side::Before,
+                std::cmp::Ordering::Greater => Side::After,
+                // On its branch: it's the box placed, or one it's drawn in, which aren't told here.
+                std::cmp::Ordering::Equal => return,
+            };
+            self.told.push((item, side));
+            return;
+        }
+    }
+
+    /// Where `item` was told to be by [`Near::tell`].
+    fn told(&self, item: Item) -> Option<Side> {
+        self.told.iter().find(|t| t.0 == item).map(|t| t.1)
     }
 
     /// Adds the boxes and texts box `b` holds that are drawn at `s`, in order, up to the first that draws past
@@ -144,6 +211,9 @@ impl Near {
         if self.around.contains(&j) {
             return Some(Side::Around);
         }
+        if let Some(side) = self.told(Item::Box(j as usize)) {
+            return Some(side);
+        }
         // Neither in it nor holding it, a box is drawn wholly before or wholly after it.
         if !self.whole || (bc.decor.start == s && bc.opens_before_decor()) {
             None
@@ -158,7 +228,11 @@ impl Near {
     /// Where text `t`, its commands `r`, is against the place `s`, which it's at.
     fn text_side(&self, r: &Range<u32>, t: u32, s: u32) -> Option<Side> {
         if r.start == r.end {
-            self.texts.contains(&t).then_some(Side::After)
+            if self.texts.contains(&t) {
+                Some(Side::After)
+            } else {
+                self.told(Item::Text(t as usize))
+            }
         } else if r.start >= s {
             Some(Side::After)
         } else {
@@ -175,14 +249,37 @@ impl Near {
             _ => {}
         }
         let c = unit.cmds;
-        if !self.whole || c.start == c.end {
+        if !self.whole {
             None
+        } else if c.start == c.end {
+            self.told(unit.item)
         } else if c.start >= s {
             Some(Side::After)
         } else {
             Some(Side::Before)
         }
     }
+}
+
+/// Where `item` is among the layout's items, as a build draws them: the box it's a child of and which child it
+/// is, or [`NO_CMD`] and which of the top-level items it is. The box is that of the nearest of its element's
+/// ancestors (its text's block, for a text) that holds it among its children: its parent's, or that of the box it's
+/// lifted to by a `z-index` or placed in out of flow. `None` when none does.
+pub(crate) fn holder(layout: &LayoutResult, tree: &Tree, item: Item) -> Option<(u32, u32)> {
+    let find = |items: &[Item]| items.iter().position(|&c| c == item).map(|k| k as u32);
+    let (first, from) = match item {
+        Item::Box(b) => (None, layout.boxes[b].node),
+        Item::Text(t) => {
+            let owner = layout.texts[t].owner;
+            (Some(owner), owner)
+        }
+    };
+    first
+        .into_iter()
+        .chain(tree.ancestors(from))
+        .filter_map(|n| layout.box_index(n))
+        .find_map(|p| find(layout.children(&layout.boxes[p])).map(|k| (p as u32, k)))
+        .or_else(|| find(layout.root()).map(|k| (NO_CMD, k)))
 }
 
 /// Whether one of box `bc`'s places is `s`.
