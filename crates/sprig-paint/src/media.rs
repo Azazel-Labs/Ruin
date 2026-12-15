@@ -413,9 +413,8 @@ pub(crate) fn attach_tracks(
         list.tracks.clear();
         return;
     }
-    let old_track_count = list.tracks.len();
-    let old_tracks = list.tracks.clone();
-    list.tracks.clone_from(&media.tracks);
+    let old_tracks = std::mem::replace(&mut list.tracks, media.tracks.clone());
+    let old_track_count = old_tracks.len();
     let mut now: Vec<(u32, u32)> = Vec::with_capacity(list.animated.len());
     let mut pinned = Vec::new();
     let cmds = &list.cmds;
