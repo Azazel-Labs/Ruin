@@ -11,6 +11,8 @@ use sprig::Document;
 mod editor_demo;
 #[path = "../../../examples/rust/gallery_demo.rs"]
 mod gallery_demo;
+#[path = "../../../examples/rust/hud_demo.rs"]
+mod hud_demo;
 #[path = "../../../examples/rust/im_demo.rs"]
 mod im_demo;
 #[path = "../../../examples/rust/menu_demo.rs"]
@@ -32,6 +34,7 @@ pub const SAMPLES: &[(&str, &str)] = &[
     ("editor.rs", ""),
     ("gallery.rs", ""),
     ("table.rs", ""),
+    ("hud.rs", ""),
     ("effects.html", include_str!("../../../examples/effects.html")),
     ("flex-cards.html", include_str!("../../../examples/flex-cards.html")),
     (
@@ -67,6 +70,13 @@ pub fn sources(name: &str) -> &'static [(&'static str, &'static str)] {
             include_str!("../../../examples/rust/gallery_demo.rs"),
         )],
         "table.rs" => &[("table_demo.rs", include_str!("../../../examples/rust/table_demo.rs"))],
+        "hud.rs" => &[
+            ("hud_demo.rs", include_str!("../../../examples/rust/hud_demo.rs")),
+            ("hud_game.rs", include_str!("../../../examples/rust/hud_game.rs")),
+            ("hud_menu.rs", include_str!("../../../examples/rust/hud_menu.rs")),
+            ("hud.html", include_str!("../../../examples/hud.html")),
+            ("hud.css", include_str!("../../../examples/hud.css")),
+        ],
         "effects.html" => &[
             ("lightning.rs", include_str!("../../sprig-fx/src/lightning.rs")),
             ("orbit.rs", include_str!("../../../examples/rust/orbit.rs")),
@@ -90,7 +100,7 @@ doc.set_effects(effects);
 /// Which heading of the sample menu a page is under.
 pub fn group(name: &str) -> &'static str {
     match name {
-        "im.rs" | "widgets.rs" | "both.rs" | "editor.rs" | "gallery.rs" | "table.rs" => "Built from Rust",
+        "im.rs" | "widgets.rs" | "both.rs" | "editor.rs" | "gallery.rs" | "table.rs" | "hud.rs" => "Built from Rust",
         "effects.html" => "Effects",
         _ => "Pages",
     }
@@ -110,6 +120,15 @@ pub trait App {
     /// Called every frame before the page's update, with the page's time in seconds: handles what the user did
     /// since the last frame, and builds or changes the UI.
     fn frame(&mut self, doc: &mut Document, time: f64);
+
+    /// What the host measured the last frame to cost, in milliseconds: the app's frame and the page's update,
+    /// then drawing it. Hosts with no clock in the app's reach call it (the web playground: WebAssembly has none
+    /// in `std`); an app that shows its cost can take it, and the rest ignore it.
+    #[allow(
+        dead_code,
+        reason = "the command's own hosts leave apps to their clock; the web build calls it"
+    )]
+    fn timing(&mut self, _update_ms: f64, _draw_ms: f64) {}
 }
 
 /// Mounts the app that goes with page `name` on `doc`, if it has one. Those with no markup take the whole page.
@@ -121,6 +140,7 @@ pub fn app(name: &str, doc: &mut Document) -> Option<Box<dyn App>> {
         "editor.rs" => Some(Box::new(editor_demo::EditorDemo::new(doc))),
         "gallery.rs" => Some(Box::new(gallery_demo::GalleryDemo::new(doc))),
         "table.rs" => Some(Box::new(table_demo::TableDemo::new(doc))),
+        "hud.rs" => Some(Box::new(hud_demo::HudDemo::new(doc))),
         _ => None,
     }
 }

@@ -85,6 +85,14 @@ impl Page {
         damage
     }
 
+    /// Tells the page's app what the host measured its last frame to cost, in milliseconds: the app's frame and
+    /// the update, then drawing (the app's `timing`). WebAssembly has no clock in `std` for it to read.
+    pub fn report_timing(&mut self, update_ms: f64, draw_ms: f64) {
+        if let Some(app) = &mut self.app {
+            app.timing(update_ms, draw_ms);
+        }
+    }
+
     /// [`Page::animations`] as JSON: `[{"kind":"iteration","target":"#spin","name":"spin","elapsed":2}, ...]`,
     /// `kind` as the event's name in a browser without its `animation` (`start`, `iteration`, `end`, `cancel`).
     pub fn animations_json(&self) -> String {

@@ -1,0 +1,230 @@
+<!doctype html>
+<html>
+<head>
+<title>Emberfall HUD</title>
+<link rel="stylesheet" href="hud.css">
+</head>
+<body>
+<div id="app">
+  <div id="game" tabindex="-1" navkeys="app">
+    <div id="scene">
+      <div class="sky"></div>
+      <div class="stars"></div>
+      <div class="moon"></div>
+      <div class="haze"></div>
+      <div class="ridge far"></div>
+      <div class="ridge near"></div>
+      <div class="floor"></div>
+      <div class="floor-glow"></div>
+      <div class="rift" id="rift">
+        <div class="aura"></div><div class="ring3"></div><div class="ring1"></div><div class="ring2"></div>
+        <div class="core"></div><div class="eye"></div>
+      </div>
+      <div id="embers"></div>
+      <div id="foes"></div>
+      <div id="numbers"></div>
+    </div>
+    <div class="vignette"></div>
+    <div id="hurt"></div>
+
+    <div id="hud">
+      <div class="crosshair" id="crosshair">
+        <i class="u"></i><i class="d"></i><i class="l"></i><i class="r"></i><i class="dot"></i>
+        <div class="hitmark" id="hitmark"><i></i><i></i></div>
+      </div>
+
+      <div class="corner tl">
+        <div class="player panel">
+          <div class="portrait">
+            <svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.2 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.3 1.3-6.6L2.5 9.5l6.6-.8z"/></svg>
+            <div class="level" id="level">42</div>
+          </div>
+          <div class="vitals">
+            <div class="who"><b>KAELA VEX</b><span>Starblade</span></div>
+            <div class="bar hp-bar" id="p-hp"><div class="trail"></div><div class="fill hp"></div><div class="val">8,420 / 10,000</div></div>
+            <div class="bar thin seg" id="p-sh"><div class="trail"></div><div class="fill shield"></div></div>
+            <div class="bar thin" id="p-mp"><div class="trail"></div><div class="fill mana"></div></div>
+            <div class="buffs">
+              <div class="buff good"><svg viewBox="0 0 24 24"><path d="M12 2 20 5v6.5c0 5-3.4 8.8-8 10.5-4.6-1.7-8-5.5-8-10.5V5z"/></svg><div class="left" id="buff0">12</div></div>
+              <div class="buff good"><svg viewBox="0 0 24 24"><path d="M12 21s-8.5-5.3-8.5-11.2C3.5 6.9 5.7 5 8.2 5c1.6 0 3 .8 3.8 2.1C12.8 5.8 14.2 5 15.8 5c2.5 0 4.7 1.9 4.7 4.8C20.5 15.7 12 21 12 21z"/></svg><div class="left" id="buff1">8</div></div>
+              <div class="buff"><svg viewBox="0 0 24 24"><path d="M13.5 2 5 13.5h6L9.5 22 19 9.5h-6z"/></svg><div class="left" id="buff2">30</div></div>
+              <div class="buff bad"><svg viewBox="0 0 24 24"><path d="M12 2c.6 3.4 3 5.2 4.6 7.4C18 11.3 18.6 13 18.6 14.6 18.6 18.7 15.6 22 12 22s-6.6-3.3-6.6-7.4c0-2.6 1.3-4.6 3-6 .2 1.8.9 3 2.2 3.8C10.2 9 10.6 5 12 2z"/></svg><div class="left" id="buff3">5</div></div>
+            </div>
+          </div>
+        </div>
+        <div class="party">
+          <div class="member panel tank" id="m0">
+            <div class="icon"><svg viewBox="0 0 24 24"><path d="M12 2 20 5v6.5c0 5-3.4 8.8-8 10.5-4.6-1.7-8-5.5-8-10.5V5z"/></svg></div>
+            <div class="top">Bram<span>Warden</span></div>
+            <div class="bar"><div class="trail"></div><div class="fill ally"></div></div>
+            <div class="bar thin"><div class="trail"></div><div class="fill mana"></div></div>
+          </div>
+          <div class="member panel heal" id="m1">
+            <div class="icon"><svg viewBox="0 0 24 24"><path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z"/></svg></div>
+            <div class="top">Isolde<span>Cleric</span></div>
+            <div class="bar"><div class="trail"></div><div class="fill ally"></div></div>
+            <div class="bar thin"><div class="trail"></div><div class="fill mana"></div></div>
+          </div>
+          <div class="member panel dps" id="m2">
+            <div class="icon"><svg viewBox="0 0 24 24"><path d="M19.5 2.5 22 2l-.5 2.5L10.5 15.5l-2-2zM4.5 14.5l5 5-1.4 1.4-1.6-1.6L3.4 22 2 20.6l2.7-3.1-1.6-1.6z"/></svg></div>
+            <div class="top">Rook<span>Ranger</span></div>
+            <div class="bar"><div class="trail"></div><div class="fill ally"></div></div>
+            <div class="bar thin"><div class="trail"></div><div class="fill mana"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="corner tc">
+        <div class="boss" id="boss">
+          <div class="title"><b>THE HOLLOW STAR</b><span>Herald of the Rift</span></div>
+          <div class="bar" id="b-hp"><div class="trail"></div><div class="fill boss"></div><div class="tick p1"></div><div class="tick p2"></div><div class="val">100%</div></div>
+          <div class="meta"><span>Phase <b id="phase">I</b></span><span>Enrage <b id="enrage">5:00</b></span></div>
+        </div>
+        <div class="toast panel" id="toast">
+          <div class="medal"><svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.2 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.3 1.3-6.6L2.5 9.5l6.6-.8z"/></svg></div>
+          <div class="what"><span id="toast-kind">Objective</span><b id="toast-text">Seal the Rift</b></div>
+        </div>
+      </div>
+
+      <div class="corner tr">
+        <div class="radar-wrap">
+          <div class="radar">
+            <div class="sweep"></div>
+            <div class="blips" id="blips"></div>
+            <div class="compass" id="compass"><b class="n">N</b><b>E</b><b>S</b><b>W</b></div>
+            <div class="blips"><div class="cone"></div><div class="me"></div></div>
+          </div>
+          <div class="zone"><b>EMBERFALL RIFT</b><span id="clock">Dusk · 21:47 · 412, 88</span></div>
+        </div>
+        <div class="feed" id="feed"></div>
+        <div class="quest panel">
+          <div class="head"><b>Seal the Rift</b><span class="caption">Main</span></div>
+          <div class="goal" id="g0"><div class="box"></div><span>Destroy rift anchors</span><span class="count">0/4</span><div class="bar"><div class="trail"></div><div class="fill quest-fill"></div></div></div>
+          <div class="goal" id="g1"><div class="box"></div><span>Collect ember shards</span><span class="count">0/20</span><div class="bar"><div class="trail"></div><div class="fill quest-fill"></div></div></div>
+          <div class="goal" id="g2"><div class="box"></div><span>Defeat the Hollow Star</span><span class="count">0%</span><div class="bar"><div class="trail"></div><div class="fill quest-fill"></div></div></div>
+        </div>
+      </div>
+
+      <div class="corner bl">
+        <div class="chat panel">
+          <div class="tabs"><span class="on">Combat</span><span>Party</span><span>System</span></div>
+          <div class="log" id="log">
+            <div class="line"><span class="t">00:00</span><span class="w">System</span><span class="m">Entered</span><span class="n">Emberfall Rift</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="corner bc">
+        <div class="actions">
+          <div class="cast" id="cast">
+            <div class="label"><b id="cast-name">Starfall</b><span id="cast-time">1.2 s</span></div>
+            <div class="bar"><div class="trail"></div><div class="fill cast"></div></div>
+          </div>
+          <div class="orbs">
+            <div class="orb hp" id="orb-hp"><div class="liquid"></div><div class="amount">84%</div></div>
+            <div class="slots panel" id="slots">
+              <button class="slot s1"><span class="key">1</span><svg viewBox="0 0 24 24"><path d="M19.5 2.5 22 2l-.5 2.5L10.5 15.5l-2-2zM4.5 14.5l5 5-1.4 1.4-1.6-1.6L3.4 22 2 20.6l2.7-3.1-1.6-1.6z"/></svg><div class="cd"></div><div class="cdt"></div><span class="charges"></span></button>
+              <button class="slot s2"><span class="key">2</span><svg viewBox="0 0 24 24"><path d="M12 2 20 5v6.5c0 5-3.4 8.8-8 10.5-4.6-1.7-8-5.5-8-10.5V5z"/></svg><div class="cd"></div><div class="cdt"></div><span class="charges"></span></button>
+              <button class="slot s3"><span class="key">3</span><svg viewBox="0 0 24 24"><path d="M12 2c.6 3.4 3 5.2 4.6 7.4C18 11.3 18.6 13 18.6 14.6 18.6 18.7 15.6 22 12 22s-6.6-3.3-6.6-7.4c0-2.6 1.3-4.6 3-6 .2 1.8.9 3 2.2 3.8C10.2 9 10.6 5 12 2z"/></svg><div class="cd"></div><div class="cdt"></div><span class="charges"></span></button>
+              <button class="slot s4"><span class="key">4</span><svg viewBox="0 0 24 24"><path d="M13.5 2 5 13.5h6L9.5 22 19 9.5h-6z"/></svg><div class="cd"></div><div class="cdt"></div><span class="charges"></span></button>
+              <button class="slot s5"><span class="key">Q</span><svg viewBox="0 0 24 24"><path d="M12 21s-8.5-5.3-8.5-11.2C3.5 6.9 5.7 5 8.2 5c1.6 0 3 .8 3.8 2.1C12.8 5.8 14.2 5 15.8 5c2.5 0 4.7 1.9 4.7 4.8C20.5 15.7 12 21 12 21z"/></svg><div class="cd"></div><div class="cdt"></div><span class="charges"></span></button>
+              <button class="slot s6"><span class="key">E</span><svg viewBox="0 0 24 24"><path d="M3 6.5h11.5a2.5 2.5 0 1 0-2.5-2.5h-2a4.5 4.5 0 1 1 4.5 4.5H3zm0 5h15.5a4.5 4.5 0 1 1-4.5 4.5h2a2.5 2.5 0 1 0 2.5-2.5H3zm0 5h7v2H3z"/></svg><div class="cd"></div><div class="cdt"></div><span class="charges"></span></button>
+              <button class="slot s7"><span class="key">R</span><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 5C6.5 5 2.5 12 2.5 12S6.5 19 12 19s9.5-7 9.5-7S17.5 5 12 5zm0 3.2a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 0 1 0-7.6z"/></svg><div class="cd"></div><div class="cdt"></div><span class="charges"></span></button>
+              <button class="slot s8"><span class="key">F</span><svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.2 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.3 1.3-6.6L2.5 9.5l6.6-.8z"/></svg><div class="cd"></div><div class="cdt"></div><span class="charges"></span></button>
+            </div>
+            <div class="orb mp" id="orb-mp"><div class="liquid"></div><div class="amount">72%</div></div>
+          </div>
+          <div class="xp">
+            <div class="bar" id="xp"><div class="trail"></div><div class="fill xp"></div></div>
+            <div class="label"><span>Level 42</span><span id="xp-text">68,240 / 100,000 XP</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="corner br">
+        <button class="menu-button" id="open-menu"><span class="cap">Esc</span>Menu</button>
+        <div class="perf panel">
+          <div class="head">
+            <span class="caption">Performance</span>
+            <div class="scale"><button id="x1" class="on">×1</button><button id="x4">×4</button><button id="x16">×16</button></div>
+          </div>
+          <div class="big"><b id="ms">0.00</b><span id="ms-label">ms of UI work a frame</span></div>
+          <div class="graph" id="graph"></div>
+          <div class="split" id="split">app · style · layout · paint</div>
+          <div class="stats">
+            <span>Elements</span><b id="elements">0</b>
+            <span>Changed</span><b id="changed">0</b>
+            <span>Animated</span><b id="animated">0</b>
+            <span>Frame</span><b id="fps">0 fps</b>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="menu" class="gone">
+    <div class="shade"></div>
+    <div class="sheet">
+      <div class="side">
+        <div class="title">PAUSED</div>
+        <div class="where">Emberfall Rift · Act II</div>
+        <button class="nav" id="resume">Resume</button>
+        <button class="nav" id="go-settings">Settings</button>
+        <button class="nav" id="photo" disabled>Photo mode</button>
+        <button class="nav" id="quit">Restart encounter</button>
+        <div class="spacer"></div>
+        <div class="played">Play time <b id="played">0:00</b><br>Foes defeated <b id="defeated">0</b></div>
+      </div>
+      <div class="main" navkeys="app">
+        <div class="tabs-row">
+          <button class="tab on" id="tab-graphics">Graphics</button>
+          <button class="tab" id="tab-audio">Audio</button>
+          <button class="tab" id="tab-controls">Controls</button>
+        </div>
+        <div class="pane on" id="pane-graphics">
+          <div class="group">Display</div>
+          <label class="row" tabindex="0"><span class="label">Display mode</span><select id="display" tabindex="-1"><option>Fullscreen</option><option selected>Borderless</option><option>Windowed</option></select></label>
+          <label class="row" tabindex="0"><span class="label">Quality preset</span><select id="quality" tabindex="-1"><option>Low</option><option>Medium</option><option selected>High</option><option>Ultra</option></select></label>
+          <label class="row" tabindex="0"><span class="label">Field of view</span><input type="range" id="fov" tabindex="-1" min="60" max="110" step="1" value="90"><span class="value" id="fov-value">90°</span></label>
+          <label class="row" tabindex="0"><span class="label">V-Sync</span><input type="checkbox" class="switch" id="vsync" tabindex="-1" checked></label>
+          <div class="group">Interface</div>
+          <label class="row" tabindex="0"><span class="label">HUD scale</span><input type="range" id="hud-scale" tabindex="-1" min="80" max="120" step="5" value="100"><span class="value" id="hud-scale-value">100%</span></label>
+          <label class="row" tabindex="0"><span class="label">Damage numbers</span><input type="checkbox" class="switch" id="numbers-on" tabindex="-1" checked></label>
+          <label class="row" tabindex="0"><span class="label">Rotate minimap</span><input type="checkbox" class="switch" id="rotate" tabindex="-1" checked></label>
+          <label class="row" tabindex="0"><span class="label">Color-safe foes</span><input type="checkbox" class="switch" id="safe-colors" tabindex="-1"></label>
+          <label class="row" tabindex="0"><span class="label">Stress test</span><select id="stress" tabindex="-1"><option selected>Off</option><option>×4</option><option>×16</option></select></label>
+        </div>
+        <div class="pane" id="pane-audio">
+          <div class="group">Volume</div>
+          <label class="row" tabindex="0"><span class="label">Master</span><input type="range" id="vol-master" tabindex="-1" min="0" max="100" value="80"><span class="value" id="vol-master-value">80</span></label>
+          <label class="row" tabindex="0"><span class="label">Music</span><input type="range" id="vol-music" tabindex="-1" min="0" max="100" value="60"><span class="value" id="vol-music-value">60</span></label>
+          <label class="row" tabindex="0"><span class="label">Effects</span><input type="range" id="vol-effects" tabindex="-1" min="0" max="100" value="90"><span class="value" id="vol-effects-value">90</span></label>
+          <label class="row" tabindex="0"><span class="label">Dialogue</span><input type="range" id="vol-dialogue" tabindex="-1" min="0" max="100" value="100"><span class="value" id="vol-dialogue-value">100</span></label>
+          <div class="group">Output</div>
+          <label class="row" tabindex="0"><span class="label">Speakers</span><select id="speakers" tabindex="-1"><option>Stereo</option><option selected>Headphones</option><option>5.1 Surround</option><option>7.1 Surround</option></select></label>
+          <label class="row" tabindex="0"><span class="label">Subtitles</span><input type="checkbox" class="switch" id="subtitles" tabindex="-1" checked></label>
+          <label class="row" tabindex="0"><span class="label">Mute when unfocused</span><input type="checkbox" class="switch" id="mute" tabindex="-1"></label>
+        </div>
+        <div class="pane" id="pane-controls">
+          <div class="group">Aim</div>
+          <label class="row" tabindex="0"><span class="label">Look sensitivity</span><input type="range" id="sens" tabindex="-1" min="1" max="20" value="8"><span class="value" id="sens-value">8</span></label>
+          <label class="row" tabindex="0"><span class="label">Invert vertical look</span><input type="checkbox" class="switch" id="invert" tabindex="-1"></label>
+          <label class="row" tabindex="0"><span class="label">Controller vibration</span><input type="checkbox" class="switch" id="rumble" tabindex="-1" checked></label>
+          <div class="group">Bindings</div>
+          <div class="row" tabindex="0"><span class="label">Move</span><span class="bind"><span class="cap">W</span><span class="cap">A</span><span class="cap">S</span><span class="cap">D</span></span></div>
+          <div class="row" tabindex="0"><span class="label">Abilities</span><span class="bind"><span class="cap">1</span><span class="cap">2</span><span class="cap">3</span><span class="cap">4</span></span></div>
+          <div class="row" tabindex="0"><span class="label">Signature skills</span><span class="bind"><span class="cap">Q</span><span class="cap">E</span><span class="cap">R</span><span class="cap">F</span></span></div>
+          <div class="row" tabindex="0"><span class="label">Pause</span><span class="bind"><span class="cap">Esc</span></span></div>
+        </div>
+        <div class="hints">
+          <span><span class="cap">Esc</span>Resume</span>
+          <span><span class="cap">↑</span><span class="cap">↓</span>Move</span>
+          <span><span class="cap">←</span><span class="cap">→</span>Adjust</span>
+          <span><span class="cap">Enter</span>Choose</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

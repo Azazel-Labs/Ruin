@@ -237,7 +237,7 @@ function showTabs(name, open) {
     b.setAttribute("role", "tab");
     b.textContent = file === "page.html" ? name : file;
     b.title = text === null ? "The page's markup and styles: edit them and Sprig draws them as you type"
-      : "Rust source, read only";
+      : file.endsWith(".rs") ? "Rust source, read only" : "The markup or styles the Rust puts on the page, read only";
     b.dataset.file = text === null ? "" : file;
     b.addEventListener("click", () => showTab(b, text));
     tabs.append(b);
@@ -247,10 +247,13 @@ function showTabs(name, open) {
     const note = document.createElement("span");
     note.className = "note";
     const app = !files.some(([file]) => file === "register.rs");
-    note.textContent = app
-      ? (BACKEND === "wasm" ? "Rust builds this UI, no HTML needed: click, type, drag the windows"
-        : "Rust builds this UI, no HTML needed; drawn once here, live in the web playground")
-      : "Effects written in Rust, named by the page's CSS";
+    // An app that puts its own markup on the page (the HUD) updates it, rather than building it.
+    const markup = files.some(([file]) => !file.endsWith(".rs"));
+    note.textContent = !app ? "Effects written in Rust, named by the page's CSS"
+      : markup ? (BACKEND === "wasm" ? "Rust plays this page's HTML and CSS every frame: click, press Esc"
+        : "Rust plays this page's HTML and CSS every frame; drawn once here, live in the web playground")
+      : (BACKEND === "wasm" ? "Rust builds this UI, no HTML needed: click, type, drag the windows"
+        : "Rust builds this UI, no HTML needed; drawn once here, live in the web playground");
     tabs.append(note);
   }
   let at = files.findIndex(([file]) => file === open);
@@ -264,7 +267,7 @@ function showTab(button, text) {
   markupPane.hidden = text !== null;
   source.hidden = text === null;
   if (text !== null) {
-    source.replaceChildren(...highlightRust(text));
+    source.replaceChildren(...(button.dataset.file.endsWith(".rs") ? highlightRust(text) : [document.createTextNode(text)]));
     source.scrollTop = 0;
   }
 }

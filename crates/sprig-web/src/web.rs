@@ -110,6 +110,7 @@ impl Playground {
             }
         };
         let draw_ms = now() - start;
+        page.report_timing(layout_ms, draw_ms);
         Ok(drawn_json(&canvas, renderer, changed, layout_ms, draw_ms, page))
     }
 
