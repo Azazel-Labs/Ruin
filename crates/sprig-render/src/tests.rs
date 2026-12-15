@@ -6,6 +6,7 @@ use sprig_document::{Damage, Document, User, Viewport};
 mod background_space;
 
 mod animation_buffers;
+mod exact_clips;
 mod filters;
 mod host_radii;
 mod moved_clips;
@@ -624,7 +625,17 @@ fn drawn_with(core: &RenderCore, atlas: Option<&AtlasReplay>) -> Vec<Vec<u32>> {
             };
             let (parent, xf) = (clip.parent, clip.xform);
             (clip.parent, clip.xform, clip.alpha) = (0, 0, fade);
-            let clip_mask = (atlas.is_some() && clip.flags & FADES == 0 && clip.radii[3] < 0.0).then(|| {
+            // A clip program as it is, not where.
+            let program = (clip.flags & FADES == 0 && clip.radii[3] == EXACT_CLIP).then(|| {
+                let at = clip.radii[0] as usize;
+                clip.radii[0] = 0.0;
+                let stops = &core.cpu_stops[at..at + clip.radii[2] as usize];
+                stops
+                    .iter()
+                    .flat_map(|s| [s.offset.to_bits(), s.color])
+                    .collect::<Vec<_>>()
+            });
+            let clip_mask = (atlas.is_some() && clip.flags & FADES == 0 && clip.radii[3] == MASK_CLIP).then(|| {
                 // A mask kept at a lower resolution has radii.z pixels a side to a texel.
                 let k = clip.radii[2].max(1.0);
                 let m = mask(corner(clip.radii[0], clip.radii[1]), clip.rect[2] / k, clip.rect[3] / k);
@@ -633,6 +644,7 @@ fn drawn_with(core: &RenderCore, atlas: Option<&AtlasReplay>) -> Vec<Vec<u32>> {
             });
             words.extend_from_slice(bytemuck::cast_slice(&[clip]));
             words.extend(clip_mask.into_iter().flatten());
+            words.extend(program.into_iter().flatten());
             words.extend(xform(xf));
             if k == 0 {
                 return words;
@@ -957,7 +969,7 @@ fn examples_through_one_core_on_a_small_budget_draw_what_fresh_cores_do() {
             let shrunk = core
                 .cpu_clips
                 .iter()
-                .any(|c| c.flags & FADES == 0 && c.radii[3] < 0.0 && c.radii[2] > 0.0);
+                .any(|c| c.flags & FADES == 0 && c.radii[3] == MASK_CLIP && c.radii[2] > 0.0);
             if !shrunk && fresh.atlas_stats().used_pages <= core.atlas_stats().pages {
                 compared += 1;
                 assert!(

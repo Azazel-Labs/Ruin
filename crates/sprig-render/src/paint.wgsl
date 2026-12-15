@@ -787,6 +787,8 @@ fn clip_coverage(clip: u32, p: vec2<f32>) -> f32 {
         let k = sprig_clip(i);
         if (k.flags & FADES) != 0u {
             // A fade, which doesn't clip.
+        } else if k.radii.w < -1.5 {
+            c *= exact_clip(k, p);
         } else if k.radii.w < 0.0 {
             c *= clip_mask(k, p);
         } else {
@@ -810,6 +812,190 @@ fn clip_mask(k: Clip, p: vec2<f32>) -> f32 {
     let top = mix(mask_texel(base, size, i), mask_texel(base, size, i + vec2(1.0, 0.0)), f.x);
     let bottom = mix(mask_texel(base, size, i + vec2(0.0, 1.0)), mask_texel(base, size, i + 1.0), f.x);
     return mix(top, bottom, f.y);
+}
+
+// A clip path's part kinds in its program (exact.rs `PART_POLYGON`, ...), in bits 0 and 1 of its first stop's
+// word, and its flags: the even-odd rule in bit 2, the op in bits 5 and 6 (union, subtract, intersect, difference),
+// inverted in bit 7, and in bit 8 a transform to the shape's coordinates after its shape; a polygon's point count
+// from bit 16.
+const PART_POLYGON: u32 = 1u;
+const PART_ROUNDED: u32 = 3u;
+const PART_EVEN_ODD: u32 = 4u;
+const PART_INVERTED: u32 = 128u;
+const PART_MATRIX: u32 = 256u;
+
+// The two floats stop i holds: one in its offset, the other's bits in its color (exact.rs `pair`).
+fn stop_pair(i: u32) -> vec2<f32> {
+    let s = sprig_stop(i);
+    return vec2(s.offset, bitcast<f32>(s.color));
+}
+
+// A clip path covered exactly (cpu.rs `ClipShape::Exact`, exact.rs `exact_coverage`): the radii.y parts of its
+// program, from stop radii.x, each covering the pixel exactly and combined with those before it in order, from 0.
+fn exact_clip(k: Clip, p: vec2<f32>) -> f32 {
+    var at = u32(k.radii.x);
+    let parts = u32(k.radii.y);
+    var c = 0.0;
+    for (var i = 0u; i < parts; i++) {
+        let head = sprig_stop(at);
+        let word = head.color;
+        let kind = word & 3u;
+        let matrix = (word & PART_MATRIX) != 0u;
+        var v = 0.0;
+        var next = at + 1u;
+        if kind == PART_POLYGON {
+            let count = word >> 16u;
+            v = polygon_coverage(at + 1u, count, (word & PART_EVEN_ODD) != 0u, k.xform, p);
+            next = at + 1u + count;
+        } else if kind != 0u {
+            v = shape_coverage(kind, at + 1u, matrix, k.xform, p);
+            next = at + select(3u, 5u, kind == PART_ROUNDED) + select(0u, 3u, matrix);
+        }
+        if (word & PART_INVERTED) != 0u {
+            v = 1.0 - v;
+        }
+        v *= head.offset;
+        let op = (word >> 5u) & 3u;
+        if op == 0u {
+            c = max(c, v);
+        } else if op == 1u {
+            c = c * (1.0 - v);
+        } else if op == 2u {
+            c = min(c, v);
+        } else {
+            c = abs(c - v);
+        }
+        at = next;
+    }
+    return c;
+}
+
+// How much of the pixel whose top-left corner is p a polygon covers, its n points from stop at in its transform
+// x's coordinates (exact.rs `polygon_coverage`): each edge's signed area to its right within the pixel, in device
+// pixels, summed and taken by the fill rule.
+fn polygon_coverage(at: u32, n: u32, even_odd: bool, x: u32, p: vec2<f32>) -> f32 {
+    if n == 0u {
+        return 0.0;
+    }
+    let f = xform(x);
+    var prev = to_device(f, stop_pair(at + n - 1u));
+    var a = 0.0;
+    for (var i = 0u; i < n; i++) {
+        let q = to_device(f, stop_pair(at + i));
+        a += edge_area(prev, q, p);
+        prev = q;
+    }
+    if !even_odd {
+        return min(abs(a), 1.0);
+    }
+    let s = abs(a) % 2.0;
+    return select(s, 2.0 - s, s > 1.0);
+}
+
+// The signed area of the pixel whose top-left corner is p to the right of the edge from p0 to p1, within the rows
+// the edge spans: positive going down (exact.rs `edge_area`).
+fn edge_area(p0: vec2<f32>, p1: vec2<f32>, p: vec2<f32>) -> f32 {
+    if p0.y == p1.y {
+        return 0.0;
+    }
+    var dir = 1.0;
+    var a = p0;
+    var b = p1;
+    if p0.y > p1.y {
+        dir = -1.0;
+        a = p1;
+        b = p0;
+    }
+    let y0 = max(a.y, p.y);
+    let y1 = min(b.y, p.y + 1.0);
+    if y1 <= y0 {
+        return 0.0;
+    }
+    let d = b - a;
+    let x0 = a.x + (y0 - a.y) / d.y * d.x;
+    let x1 = a.x + (y1 - a.y) / d.y * d.x;
+    return dir * (y1 - y0) * mean_clamped(p.x + 1.0 - x0, p.x + 1.0 - x1);
+}
+
+// The mean of u clamped to 0..1 as u goes evenly from u0 to u1 (exact.rs `mean_clamped`).
+fn mean_clamped(u0: f32, u1: f32) -> f32 {
+    let lo = min(u0, u1);
+    let hi = max(u0, u1);
+    if hi <= 0.0 {
+        return 0.0;
+    }
+    if lo >= 1.0 {
+        return 1.0;
+    }
+    let span = hi - lo;
+    if span < 1e-6 {
+        return clamp(0.5 * (lo + hi), 0.0, 1.0);
+    }
+    let t0 = clamp(-lo / span, 0.0, 1.0);
+    let t1 = clamp((1.0 - lo) / span, 0.0, 1.0);
+    return (t1 - t0) * 0.5 * (max(lo, 0.0) + min(hi, 1.0)) + (1.0 - t1);
+}
+
+// How much of device pixel p an ellipse or rounded rectangle covers, its shape from stop at in transform x's
+// coordinates, or in those the transform after it takes them to (exact.rs `shape_coverage`).
+fn shape_coverage(kind: u32, at: u32, matrix: bool, x: u32, p: vec2<f32>) -> f32 {
+    let a = stop_pair(at);
+    let b = stop_pair(at + 1u);
+    let rect = vec4(a, b);
+    var radii = vec4(0.0);
+    var m = at + 2u;
+    if kind == PART_ROUNDED {
+        radii = vec4(stop_pair(at + 2u), stop_pair(at + 3u));
+        m = at + 4u;
+        if !matrix {
+            return coverage_x(rect, radii, x, p);
+        }
+    }
+    let f = xform(x);
+    let moves = f.t.w == 0.0;
+    var l = local(x, p + 0.5);
+    if moves {
+        l = p - f.t.xy + 0.5;
+    }
+    var s = vec4(1.0, 0.0, 0.0, 1.0);
+    if matrix {
+        s = vec4(stop_pair(m), stop_pair(m + 1u));
+        let st = stop_pair(m + 2u);
+        l = vec2(s.x * l.x + s.z * l.y + st.x, s.y * l.x + s.w * l.y + st.y);
+    }
+    var e: vec3<f32>;
+    if kind == PART_ROUNDED {
+        e = edge(rect, radii, l);
+    } else {
+        e = ellipse_edge(a, b, l);
+    }
+    if !matrix && moves {
+        return edge_coverage(e.x, e.yz);
+    }
+    // The normal back through the shape's transform, then the page's: each inverse's transpose.
+    let n = vec2(s.x * e.y + s.y * e.z, s.z * e.y + s.w * e.z);
+    var g = n;
+    if !moves {
+        g = vec2(f.im.x * n.x + f.im.y * n.y, f.im.z * n.x + f.im.w * n.y);
+    }
+    let len = sqrt(g.x * g.x + g.y * g.y);
+    if len <= 0.0 {
+        return 0.0;
+    }
+    return edge_coverage(e.x * len, g / len);
+}
+
+// Distance from p to the edge of the ellipse centered at c with radii r (negative inside), to first order (exact
+// for a circle), in x, and the edge's outward normal there in yz (exact.rs `ellipse_edge`).
+fn ellipse_edge(c: vec2<f32>, r: vec2<f32>, p: vec2<f32>) -> vec3<f32> {
+    let u = (p - c) / r;
+    let g = u / r;
+    let k1 = sqrt(u.x * u.x + u.y * u.y);
+    let k2 = sqrt(g.x * g.x + g.y * g.y);
+    if k2 <= 0.0 {
+        return vec3(-min(r.x, r.y), 1.0, 0.0);
+    }
+    return vec3(k1 * (k1 - 1.0) / k2, g / k2);
 }
 
 // Shrinks by [top, right, bottom, left], shrinking each radius by its larger neighboring side.

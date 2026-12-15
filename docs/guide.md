@@ -287,7 +287,9 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   `stroke` and the rest are CSS properties too, so `.icon:hover path { stroke: red }` works. The CPU and GPU
   draw the same pixels, and a path costs the GPU what a glyph does.
 - **Clip paths:** `clip-path` on boxes and svg elements, with `inset()`, `circle()`, `ellipse()`, `polygon()`,
-  `path()` and `url(#id)` of an svg `clipPath`, rotated with whatever they clip.
+  `path()` and `url(#id)` of an svg `clipPath`, rotated with whatever they clip. Basic shapes are
+  evaluated exactly per pixel, sharp at any zoom, with no atlas memory; `path()` and an svg `clipPath`'s
+  children are drawn as masks.
 - **Masks:** `mask` or `mask-image` on boxes, with a gradient (its alpha) or `url(#id)` of an svg `mask`, and
   `mask="url(#id)"` on svg elements: by luminance or alpha (`mask-type`), in a region (`maskUnits`, `x`, `y`,
   `width`, `height`), with `maskContentUnits`. What a mask draws, and what it masks, repaint in place.

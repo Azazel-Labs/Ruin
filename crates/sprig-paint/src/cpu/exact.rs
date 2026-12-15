@@ -1,0 +1,348 @@
+//! Clip paths of basic shapes ([`ExactShape`]): covered exactly, per pixel, from their geometry, rather than from a
+//! mask. paint.wgsl's `exact_clip` evaluates the same parts, from the program sprig-render encodes them as.
+
+use super::*;
+use crate::{ClipOp, ClipPart, ExactShape};
+
+/// The most edges a polygon covered exactly has: one with more is drawn from its mask.
+pub const MAX_EXACT_EDGES: usize = 16;
+/// The most parts a clip path covered exactly has: one with more is drawn from its mask.
+pub const MAX_EXACT_PARTS: usize = 8;
+
+/// A clip path's part as renderers cover it exactly ([`exact_clip`]): its shape in the page's coordinates (those
+/// its clip's transform takes its own to), and how it combines with the parts before it, as [`ClipPart`]'s.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ExactPart {
+    pub geom: ExactGeom,
+    pub rule: FillRule,
+    pub op: ClipOp,
+    pub inverted: bool,
+    pub alpha: f32,
+}
+
+/// An [`ExactPart`]'s shape.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ExactGeom {
+    /// A shape with no area: an ellipse with a radius of 0, an empty rectangle.
+    Empty,
+    /// A polygon through the first `len` points, closed: in the page's coordinates, or in device pixels once
+    /// [`ExactPart::placed`].
+    Polygon {
+        points: [vector::Point; MAX_EXACT_EDGES],
+        len: usize,
+    },
+    /// An ellipse, in the coordinates `to_shape` takes the page's to (the page's own for `None`).
+    Ellipse {
+        center: vector::Point,
+        radii: [f32; 2],
+        to_shape: Option<Transform>,
+    },
+    /// A rectangle with circular corners, in the coordinates `to_shape` takes the page's to.
+    Rounded { shape: RRect, to_shape: Option<Transform> },
+}
+
+impl ExactPart {
+    /// It with a polygon's points in device pixels, through `xf` (paint.wgsl places them per pixel).
+    pub fn placed(mut self, xf: &Xf) -> ExactPart {
+        if let ExactGeom::Polygon { points, len } = &mut self.geom {
+            for p in &mut points[..*len] {
+                *p = vector::apply(&xf.fwd, *p);
+            }
+        }
+        self
+    }
+}
+
+/// A clip path whose parts renderers cover exactly (see [`exact_clip`]).
+#[derive(Clone, Copy, Debug)]
+pub struct ExactClip<'a> {
+    parts: &'a [ClipPart],
+    t: Transform,
+    inv: Transform,
+}
+
+/// A clip path renderers cover exactly, from its parts' geometry: one whose parts are all [`ExactShape`]s, at most
+/// [`MAX_EXACT_PARTS`] of them, its polygons of at most [`MAX_EXACT_EDGES`] edges, through a transform that doesn't
+/// flatten them. `None` for any other, which is drawn from its mask ([`clip_mask`]).
+pub fn exact_clip(c: &ClipPath) -> Option<ExactClip<'_>> {
+    if c.parts.len() > MAX_EXACT_PARTS {
+        return None;
+    }
+    let fits = c.parts.iter().all(|p| match &p.exact {
+        Some(ExactShape::Polygon(points)) => points.len() <= MAX_EXACT_EDGES,
+        Some(_) => true,
+        None => false,
+    });
+    if !fits {
+        return None;
+    }
+    let inv = vector::invert(&c.transform)?;
+    Some(ExactClip {
+        parts: &c.parts,
+        t: c.transform,
+        inv,
+    })
+}
+
+impl ExactClip<'_> {
+    /// Its parts, in order, in the page's coordinates.
+    pub fn parts(&self) -> impl Iterator<Item = ExactPart> + '_ {
+        self.parts.iter().map(|p| ExactPart {
+            geom: self.geom(p.exact.as_ref().expect("exact_clip takes exact shapes only")),
+            rule: p.rule,
+            op: p.op,
+            inverted: p.inverted,
+            alpha: p.alpha,
+        })
+    }
+
+    /// A shape in the page's coordinates: in its own, moved and scaled there, where that keeps it the shape it is
+    /// (an ellipse scaled along its axes, a rounded rectangle scaled evenly); otherwise with the transform back.
+    fn geom(&self, shape: &ExactShape) -> ExactGeom {
+        let t = &self.t;
+        let along_axes = t[1] == 0.0 && t[2] == 0.0;
+        match shape {
+            ExactShape::Polygon(ps) => {
+                let mut points = [[0.0; 2]; MAX_EXACT_EDGES];
+                for (q, p) in points.iter_mut().zip(ps.iter()) {
+                    *q = vector::apply(t, *p);
+                }
+                ExactGeom::Polygon { points, len: ps.len() }
+            }
+            ExactShape::Ellipse { center, radii } => {
+                if !(radii[0] > 0.0 && radii[1] > 0.0) {
+                    ExactGeom::Empty
+                } else if along_axes {
+                    ExactGeom::Ellipse {
+                        center: vector::apply(t, *center),
+                        radii: [radii[0] * t[0].abs(), radii[1] * t[3].abs()],
+                        to_shape: None,
+                    }
+                } else {
+                    ExactGeom::Ellipse {
+                        center: *center,
+                        radii: *radii,
+                        to_shape: Some(self.inv),
+                    }
+                }
+            }
+            ExactShape::Rounded(s) => {
+                let r = s.rect;
+                if !(r.w > 0.0 && r.h > 0.0) {
+                    return ExactGeom::Empty;
+                }
+                let radii = s.radii.map(|v| v.max(0.0));
+                if !(along_axes && (s.is_rect() || t[0].abs() == t[3].abs())) {
+                    return ExactGeom::Rounded {
+                        shape: RRect::new(r, radii),
+                        to_shape: Some(self.inv),
+                    };
+                }
+                let [x0, y0] = vector::apply(t, [r.x, r.y]);
+                let [x1, y1] = vector::apply(t, [r.right(), r.bottom()]);
+                let mut radii = radii.map(|v| v * t[0].abs());
+                // Mirrored, the corners trade places.
+                if t[0] < 0.0 {
+                    radii = [radii[1], radii[0], radii[3], radii[2]];
+                }
+                if t[3] < 0.0 {
+                    radii = [radii[3], radii[2], radii[1], radii[0]];
+                }
+                let rect = crate::Rect::new(x0.min(x1), y0.min(y1), (x1 - x0).abs(), (y1 - y0).abs());
+                ExactGeom::Rounded {
+                    shape: RRect::new(rect, radii),
+                    to_shape: None,
+                }
+            }
+        }
+    }
+
+    /// Where it reaches in the page's coordinates, x0, y0, x1, y1: the union of its parts' bounds, a unit wider on
+    /// each side (as a mask is a pixel wider), within which an inverted part covers what its shape doesn't. Empty
+    /// (all 0) when no part has any area.
+    pub fn bounds(&self) -> [f32; 4] {
+        let t = &self.t;
+        let mut b: Option<[f32; 4]> = None;
+        for p in self.parts() {
+            let r = match p.geom {
+                ExactGeom::Empty => continue,
+                ExactGeom::Polygon { points, len } => {
+                    let mut r = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+                    for q in &points[..len] {
+                        r = [r[0].min(q[0]), r[1].min(q[1]), r[2].max(q[0]), r[3].max(q[1])];
+                    }
+                    // A polygon with no area has no mask, nor bounds.
+                    if !(r[0] < r[2] && r[1] < r[3]) {
+                        continue;
+                    }
+                    r
+                }
+                ExactGeom::Ellipse {
+                    center: c,
+                    radii: [rx, ry],
+                    to_shape,
+                } => {
+                    let r = [c[0] - rx, c[1] - ry, c[0] + rx, c[1] + ry];
+                    if to_shape.is_some() { vector::bounds(t, r) } else { r }
+                }
+                ExactGeom::Rounded { shape, to_shape } => {
+                    let s = shape.rect;
+                    let r = [s.x, s.y, s.right(), s.bottom()];
+                    if to_shape.is_some() { vector::bounds(t, r) } else { r }
+                }
+            };
+            b = Some(match b {
+                Some(b) => [b[0].min(r[0]), b[1].min(r[1]), b[2].max(r[2]), b[3].max(r[3])],
+                None => r,
+            });
+        }
+        b.map_or([0.0; 4], |b| [b[0] - 1.0, b[1] - 1.0, b[2] + 1.0, b[3] + 1.0])
+    }
+}
+
+/// How much of device pixel (x, y) a clip's exact parts cover, combined in order from 0, as [`clip_mask`] combines
+/// parts' masks: polygons [`ExactPart::placed`] in device pixels, the other shapes through `xf`. As paint.wgsl's
+/// `exact_clip`.
+pub fn exact_coverage(parts: &[ExactPart], xf: &Xf, x: usize, y: usize) -> f32 {
+    let mut c = 0.0;
+    for p in parts {
+        let v = match &p.geom {
+            ExactGeom::Empty => 0.0,
+            ExactGeom::Polygon { points, len } => polygon_coverage(&points[..*len], p.rule, x as f32, y as f32),
+            ExactGeom::Ellipse {
+                center,
+                radii,
+                to_shape,
+            } => shape_coverage(xf, to_shape.as_ref(), x, y, |q| ellipse_edge(*center, *radii, q)),
+            ExactGeom::Rounded { shape, to_shape: None } => coverage(shape, xf, x, y),
+            ExactGeom::Rounded {
+                shape,
+                to_shape: Some(s),
+            } => shape_coverage(xf, Some(s), x, y, |q| edge(shape, q[0], q[1])),
+        };
+        let v = if p.inverted { 1.0 - v } else { v };
+        c = p.op.apply(c, v * p.alpha);
+    }
+    c
+}
+
+/// How much of device pixel (x, y) a shape covers whose edge nearest a point (in its coordinates) `edge` gives,
+/// as `coverage` covers a rounded rectangle: the shape in the coordinates `to_shape` takes `xf`'s local ones to,
+/// the distance and normal carried into device pixels through both. As paint.wgsl's `shape_coverage`.
+pub fn shape_coverage(
+    xf: &Xf,
+    to_shape: Option<&Transform>,
+    x: usize,
+    y: usize,
+    edge: impl Fn(vector::Point) -> (f32, [f32; 2]),
+) -> f32 {
+    let moves = xf.moves_only();
+    let l = if moves {
+        [x as f32 - xf.fwd[4] + 0.5, y as f32 - xf.fwd[5] + 0.5]
+    } else {
+        local(xf, x, y)
+    };
+    let (l, s) = match to_shape {
+        Some(s) => (vector::apply(s, l), s),
+        None if moves => {
+            let (d, n) = edge(l);
+            return edge_coverage(d, n);
+        }
+        None => (l, &vector::IDENTITY),
+    };
+    let (d, n) = edge(l);
+    // The normal back through the shape's transform, then the page's: each inverse's transpose.
+    let n = [s[0] * n[0] + s[1] * n[1], s[2] * n[0] + s[3] * n[1]];
+    let i = &xf.inv;
+    let g = if moves {
+        n
+    } else {
+        [i[0] * n[0] + i[1] * n[1], i[2] * n[0] + i[3] * n[1]]
+    };
+    let len = (g[0] * g[0] + g[1] * g[1]).sqrt();
+    if len <= 0.0 {
+        return 0.0;
+    }
+    edge_coverage(d * len, [g[0] / len, g[1] / len])
+}
+
+/// Distance from `p` to an ellipse's edge (negative inside), to first order (exact for a circle), and the edge's
+/// outward normal there. As paint.wgsl's `ellipse_edge`.
+pub fn ellipse_edge(center: vector::Point, radii: [f32; 2], p: vector::Point) -> (f32, [f32; 2]) {
+    let q = [p[0] - center[0], p[1] - center[1]];
+    let u = [q[0] / radii[0], q[1] / radii[1]];
+    let g = [u[0] / radii[0], u[1] / radii[1]];
+    let k1 = (u[0] * u[0] + u[1] * u[1]).sqrt();
+    let k2 = (g[0] * g[0] + g[1] * g[1]).sqrt();
+    if k2 <= 0.0 {
+        return (-radii[0].min(radii[1]), [1.0, 0.0]);
+    }
+    (k1 * (k1 - 1.0) / k2, [g[0] / k2, g[1] / k2])
+}
+
+/// How much of the pixel whose top-left corner is (px, py) a polygon (in device pixels) covers by `rule`: the area
+/// of each edge's trapezoid to its right within the pixel, signed by which way it goes, summed (the winding
+/// number's integral over the pixel, as [`path_mask`] accumulates it) and taken as `rule` takes a mask's sum. Exact
+/// for any polygon that doesn't cross itself within the pixel. As paint.wgsl's `polygon_coverage`.
+pub fn polygon_coverage(points: &[vector::Point], rule: FillRule, px: f32, py: f32) -> f32 {
+    let Some(&last) = points.last() else {
+        return 0.0;
+    };
+    let mut a = 0.0;
+    let mut prev = last;
+    for &p in points {
+        a += edge_area(prev, p, px, py);
+        prev = p;
+    }
+    fill_value(a, rule)
+}
+
+/// A winding number's integral over a pixel, as `rule` fills it (as [`path_mask`] takes its sums).
+pub(crate) fn fill_value(a: f32, rule: FillRule) -> f32 {
+    match rule {
+        FillRule::NonZero => a.abs().min(1.0),
+        FillRule::EvenOdd => {
+            let s = a.abs() % 2.0;
+            if s > 1.0 { 2.0 - s } else { s }
+        }
+    }
+}
+
+/// The signed area of the pixel whose top-left corner is (px, py) to the right of the edge from `p0` to `p1`, within
+/// the rows the edge spans: positive going down. As paint.wgsl's `edge_area`.
+pub fn edge_area(p0: vector::Point, p1: vector::Point, px: f32, py: f32) -> f32 {
+    if p0[1] == p1[1] {
+        return 0.0;
+    }
+    let (dir, a, b) = if p0[1] < p1[1] { (1.0, p0, p1) } else { (-1.0, p1, p0) };
+    let y0 = a[1].max(py);
+    let y1 = b[1].min(py + 1.0);
+    if y1 <= y0 {
+        return 0.0;
+    }
+    // Where along the edge those rows start and end, which stays within it however flat it is.
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let x0 = a[0] + (y0 - a[1]) / dy * dx;
+    let x1 = a[0] + (y1 - a[1]) / dy * dx;
+    dir * (y1 - y0) * mean_clamped(px + 1.0 - x0, px + 1.0 - x1)
+}
+
+/// The mean of `u` clamped to 0..1 as `u` goes evenly from `u0` to `u1`: the share of a pixel's row to the right
+/// of an edge that crosses it from `u0` to `u1` short of its right side. As paint.wgsl's `mean_clamped`.
+pub fn mean_clamped(u0: f32, u1: f32) -> f32 {
+    let (lo, hi) = (u0.min(u1), u0.max(u1));
+    if hi <= 0.0 {
+        return 0.0;
+    }
+    if lo >= 1.0 {
+        return 1.0;
+    }
+    let span = hi - lo;
+    if span < 1e-6 {
+        return (0.5 * (lo + hi)).clamp(0.0, 1.0);
+    }
+    // Where along it u passes 0 and 1: 0 before the first, rising evenly between, 1 after the second.
+    let t0 = (-lo / span).clamp(0.0, 1.0);
+    let t1 = ((1.0 - lo) / span).clamp(0.0, 1.0);
+    (t1 - t0) * 0.5 * (lo.max(0.0) + hi.min(1.0)) + (1.0 - t1)
+}

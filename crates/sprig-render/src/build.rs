@@ -488,7 +488,7 @@ impl Build {
 
     /// The record of a mask clip inside the current clip and transform: its rect is where the mask lies in its
     /// transform's coordinates, radii.xy its atlas corner, radii.z how many pixels a side each texel covers when
-    /// the mask was too big to keep whole (0 when it's whole), and radii.w is negative to mark it (`clip_mask` in
+    /// the mask was too big to keep whole (0 when it's whole), and radii.w [`MASK_CLIP`] to mark it (`clip_mask` in
     /// paint.wgsl). One that covers nothing is an empty rectangle; one the atlas has no room for sets `full`.
     pub(crate) fn mask_clip(&mut self, c: &ClipPath, atlas: &mut Atlas) -> ClipRecord {
         let (ox, oy, sub) = snap_path(&c.transform);
@@ -497,7 +497,7 @@ impl Build {
                 let (size, k) = ([s.w * k as f32, s.h * k as f32], if k > 1 { k as f32 } else { 0.0 });
                 (
                     [ox + s.x, oy + s.y, size[0], size[1]],
-                    [s.u() as f32, s.v() as f32, k, -1.0],
+                    [s.u() as f32, s.v() as f32, k, MASK_CLIP],
                 )
             }
             Ok(None) => ([0.0; 4], [0.0; 4]),
@@ -536,7 +536,7 @@ impl Build {
         let clips = self
             .clips
             .iter()
-            .filter(|c| c.flags & FADES == 0 && c.radii[3] < 0.0)
+            .filter(|c| c.flags & FADES == 0 && c.radii[3] == MASK_CLIP)
             .map(|c| corner(c.radii[0], c.radii[1]));
         if !atlas.evict(instances.chain(clips)) {
             atlas.may_evict = false;
@@ -848,6 +848,7 @@ impl Build {
             if clips
                 && (c.flags & RADIUS_CLIP != 0
                     || c.radii.iter().any(|&r| r > 0.0)
+                    || c.radii[3] < 0.0
                     || !moves_only_at(&self.xf_info, c.xform as usize))
             {
                 return true;

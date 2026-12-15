@@ -246,11 +246,13 @@ pub(crate) fn push_masks(masks: &[Mask], f: f32, world: &Transform, out: &mut Ve
         part.rule = FillRule::NonZero;
         part.op = ClipOp::Union;
         part.inverted = false;
+        part.exact = None;
         part.alpha = if full { 1.0 } else { 0.0 };
     }
     for (part, m) in rest.iter_mut().zip(masks) {
         rebuild(&mut part.path, &mut sc.work.paths, |b| m.shape.build(f, false, b));
         part.rule = FillRule::NonZero;
+        part.exact = None;
         part.op = m.op;
         part.inverted = m.inverted;
         part.alpha = (opt(&m.opacity, f, 100.0) / 100.0).clamp(0.0, 1.0);

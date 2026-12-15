@@ -1,0 +1,114 @@
+//! Clip paths of basic shapes, covered exactly: their programs in the stops, no masks in the atlas, and patches
+//! that change them rewrite their records in place, drawing what a fresh core does.
+
+use super::*;
+
+const VIEW: Viewport = Viewport {
+    width: 400.0,
+    height: 300.0,
+    auto_height: false,
+};
+
+/// Boxes clipped by basic shapes, one turned and one scaled, with no text or svg, so nothing needs the atlas.
+const SHAPES: &str = r##"<html><head><style>
+    body { margin: 0; background: white }
+    div { position: absolute; width: 80px; height: 60px; background: #c33 }
+    #e { left: 10px; top: 10px; clip-path: ellipse(40% 30% at 50% 50%) }
+    #p { left: 110px; top: 10px; clip-path: polygon(50% 0, 100% 40%, 80% 100%, 20% 100%, 0 40%) }
+    #q { left: 210px; top: 10px; clip-path: polygon(evenodd, 0 0, 100% 0, 0 100%, 100% 100%); transform: rotate(25deg) }
+    #c { left: 10px; top: 110px; clip-path: ellipse(25px 20px at 30px 30px); transform: scale(1.5, 0.75) }
+</style></head><body>
+    <div id="e"></div><div id="p"></div><div id="q"></div><div id="c"></div>
+</body></html>"##;
+
+/// Svg shapes clipped by basic shapes that classes change, in a viewport that scales them, one turned.
+const SVG_SHAPES: &str = r##"<html><head><style>
+    body { margin: 0; background: white }
+    #e { clip-path: ellipse(15px 10px at 20px 20px) }
+    #e.big { clip-path: ellipse(18px 14px at 21px 20px) }
+    #p { clip-path: polygon(50% 0, 100% 40%, 80% 100%, 20% 100%, 0 40%) }
+    #p.big { clip-path: polygon(50% 5%, 95% 40%, 80% 95%, 20% 95%, 5% 40%) }
+    #r { clip-path: inset(4px round 6px) }
+    #r.big { clip-path: inset(2px 3px round 3px 8px) }
+</style></head><body>
+    <svg width="240" height="80" viewBox="0 0 120 40">
+        <rect id="e" width="40" height="40" fill="#36c"/>
+        <rect id="p" x="40" width="40" height="40" fill="#c33"/>
+        <g transform="rotate(10 100 20)"><rect id="r" x="80" width="40" height="40" fill="#3c3"/></g>
+    </svg>
+</body></html>"##;
+
+fn exact_records(core: &RenderCore) -> usize {
+    core.cpu_clips
+        .iter()
+        .filter(|c| c.flags & FADES == 0 && c.radii[3] == EXACT_CLIP)
+        .count()
+}
+
+#[test]
+fn clip_paths_of_basic_shapes_take_no_atlas_pages() {
+    let mut doc = Document::from_html("exact-clips.html", SHAPES);
+    doc.update(VIEW);
+    for scale in [1.0, 2.0, 3.5] {
+        let list = doc.current().unwrap().display_list.scaled(scale);
+        let mut core = RenderCore::new(8192);
+        core.prepare(&list, doc.engine_mut());
+        assert_eq!(exact_records(&core), 4, "@{scale}x: every shape is exact");
+        assert_eq!(core.atlas_stats().used_pages, 0, "@{scale}x: {:?}", core.atlas_stats());
+        assert!(core.atlas.paths.is_empty(), "@{scale}x: no clip masks");
+    }
+    // A path() is a mask, in the atlas.
+    let html = SHAPES.replace("ellipse(40% 30% at 50% 50%)", "path('M 0 0 L 80 0 L 40 60 Z')");
+    let mut doc = Document::from_html("mask-clip.html", &html);
+    doc.update(VIEW);
+    let mut core = RenderCore::new(8192);
+    let list = doc.current().unwrap().display_list.clone();
+    core.prepare(&list, doc.engine_mut());
+    assert_eq!(exact_records(&core), 3);
+    assert!(core.atlas_stats().used_pages > 0, "{:?}", core.atlas_stats());
+}
+
+/// Each svg shape's clip changed by a class, on and off: each change is a patch that adds nothing to the atlas
+/// (whose only masks are the rects'), rewrites the programs where they were rather than growing the stops, and draws
+/// what a fresh core does.
+#[test]
+fn changed_basic_shape_clips_patch_their_programs_in_place() {
+    let mut doc = Document::from_html("exact-svg-clips.html", SVG_SHAPES);
+    doc.update(VIEW);
+    let ids: Vec<NodeId> = ["e", "p", "r"]
+        .iter()
+        .map(|id| doc.element_by_id(id).unwrap())
+        .collect();
+    let mut list = doc.current().unwrap().display_list.clone();
+    let mut core = RenderCore::new(8192);
+    let mut replay = Replay::default();
+    core.prepare(&list, doc.engine_mut());
+    replay.apply(&mut core, "first");
+    assert_eq!(exact_records(&core), 3, "each rect's clip");
+    let (stops, masks) = (core.cpu_stops.len(), core.atlas.paths.len());
+    let mut patched = 0;
+    for step in 0..6 {
+        let node = ids[step / 2];
+        doc.set_class(node, "big", step % 2 == 0);
+        let damage = doc.update(VIEW);
+        let Damage::Paint(ranges) = damage else {
+            panic!("step {step} repaints: {damage:?}");
+        };
+        list.patch_scaled(&doc.current().unwrap().display_list, &ranges, 1.0);
+        if core.patch(&list, &ranges, doc.engine_mut()) {
+            patched += 1;
+        }
+        doc.give_back(ranges);
+        replay.apply(&mut core, &format!("step {step}"));
+        let mut fresh = RenderCore::new(8192);
+        fresh.prepare(&list, doc.engine_mut());
+        assert_eq!(drawn(&core), drawn(&fresh), "step {step}");
+        assert_eq!(core.atlas.paths.len(), masks, "step {step}: no clip masks");
+        assert_eq!(
+            core.cpu_stops.len(),
+            stops,
+            "step {step}: the programs are rewritten where they were"
+        );
+    }
+    assert_eq!(patched, 6, "every change patched");
+}

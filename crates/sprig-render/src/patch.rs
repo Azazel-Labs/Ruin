@@ -526,6 +526,8 @@ impl RenderCore {
         visit.clear();
         let mut clip_writes = std::mem::take(&mut self.patch_clips);
         clip_writes.clear();
+        // The stops of clip programs written over their old ones.
+        let mut stop_writes: Vec<Range<usize>> = Vec::new();
         for r in ranges {
             let mut end = r.end;
             for i in r.clone() {
@@ -587,10 +589,15 @@ impl RenderCore {
                     let index = self.records[i + 1].clip as usize;
                     b.clip = rec.clip;
                     b.xform = rec.xform;
-                    let record = b.mask_clip(c, &mut self.atlas);
+                    let from = b.stops.len();
+                    let mut record = b.clip_path(c, &mut self.atlas);
                     if b.full || index >= b.clips.len() {
                         ok = false;
                         break;
+                    }
+                    // One covered exactly that keeps its program's length writes it over the old.
+                    if let Some(r) = reuse_program(&b.clips[index], &mut record, from, &mut b.stops) {
+                        stop_writes.push(r);
                     }
                     b.clips[index] = record;
                     clip_writes.push(index);
@@ -984,6 +991,11 @@ impl RenderCore {
             // Written whole, so a bigger buffer can start empty.
             self.fit(Buffer::Stops, size_of_val(self.cpu_stops.as_slice()));
             self.write(Src::Stops, 0..self.cpu_stops.len());
+        } else {
+            for r in stop_writes {
+                self.uploaded += (r.len() * size_of::<StopRecord>()) as u64;
+                self.write(Src::Stops, r);
+            }
         }
         self.find_motions(list);
         if retrack {

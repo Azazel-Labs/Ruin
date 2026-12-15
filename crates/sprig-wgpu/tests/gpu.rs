@@ -14,6 +14,7 @@ mod common;
 mod corner_radii;
 mod decoration_thickness;
 mod discrete;
+mod exact_clips;
 mod external;
 mod filters;
 mod float_metrics;

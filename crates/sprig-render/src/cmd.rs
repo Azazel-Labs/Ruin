@@ -346,10 +346,10 @@ impl Build {
             }
             Cmd::PushClipPath(c) => {
                 self.pin_motions();
-                let record = self.mask_clip(c, atlas);
+                let record = self.clip_path(c, atlas);
                 self.clips.push(record);
                 self.clip = self.clips.len() as u32 - 1;
-                // Its mask is in its transform's coordinates: a patch that moves that moves its bounds alone.
+                // It's in its transform's coordinates: a patch that moves that moves its bounds alone.
                 if self.xform != 0 {
                     self.clips_through.push((self.clip, true));
                 }

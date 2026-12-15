@@ -1,7 +1,8 @@
 //! `clip-path`: basic shapes and `clipPath` elements, as the clips around what an element draws.
 //!
 //! On a box, `inset()` and `circle()` are rounded-rectangle clips, exact and as cheap as `overflow: hidden`; the
-//! other shapes and `url(#id)` are masks ([`Cmd::PushClipPath`]). A box's `mask` opens here too.
+//! other shapes and `url(#id)` are [`Cmd::PushClipPath`]s. Basic shapes keep their [`ExactShape`], so renderers
+//! evaluate them per pixel; paths are masks. A box's `mask` opens here too.
 
 use std::sync::Arc;
 
@@ -9,11 +10,8 @@ use sprig_layout::{BoxLayout, Rect};
 use sprig_style::computed::{self, BasicShape, ClipPathValue, ComputedStyle, MaskValue, ShapeRadius};
 use sprig_style::values::{Length, LengthCtx};
 
-use crate::vector::{self, FillRule, IDENTITY, Path, PathBuilder, Point};
-use crate::{Builder, ClipPart, ClipPath, Cmd, RRect};
-
-/// How far along each side a cubic's control points reach to draw a quarter circle, as a fraction of its radius.
-const KAPPA: f32 = 0.552_284_8;
+use crate::vector::{self, FillRule, IDENTITY, Point};
+use crate::{Builder, ClipPart, ClipPath, Cmd, ExactShape, RRect};
 
 pub(crate) fn fill_rule(r: computed::FillRule) -> FillRule {
     match r {
@@ -68,62 +66,45 @@ fn ellipse(rx: ShapeRadius, ry: ShapeRadius, at: (Length, Length), r: Rect, ctx:
     (c, rx, ry)
 }
 
-/// A rectangle with each corner (top left on) rounded by its radius.
-fn rounded(b: &mut PathBuilder, [x0, y0, x1, y1]: [f32; 4], [tl, tr, br, bl]: [f32; 4]) {
-    let k = 1.0 - KAPPA;
-    b.move_to([x0 + tl, y0]);
-    b.line_to([x1 - tr, y0]);
-    if tr > 0.0 {
-        b.cubic_to([x1 - tr * k, y0], [x1, y0 + tr * k], [x1, y0 + tr]);
-    }
-    b.line_to([x1, y1 - br]);
-    if br > 0.0 {
-        b.cubic_to([x1, y1 - br * k], [x1 - br * k, y1], [x1 - br, y1]);
-    }
-    b.line_to([x0 + bl, y1]);
-    if bl > 0.0 {
-        b.cubic_to([x0 + bl * k, y1], [x0, y1 - bl * k], [x0, y1 - bl]);
-    }
-    b.line_to([x0, y0 + tl]);
-    if tl > 0.0 {
-        b.cubic_to([x0, y0 + tl * k], [x0 + tl * k, y0], [x0 + tl, y0]);
-    }
-    b.close();
-}
-
-/// A basic shape in the coordinates its reference box `r` is in, and its fill rule.
-pub(crate) fn shape_path(shape: &BasicShape, r: Rect, ctx: &LengthCtx) -> (Path, FillRule) {
-    let mut b = PathBuilder::new();
-    let rule = match shape {
+/// A basic shape in the coordinates its reference box `r` is in, as a clip's part: one renderers cover exactly
+/// (see [`ExactShape`]), or `path()`'s path.
+pub(crate) fn shape_part(shape: &BasicShape, r: Rect, ctx: &LengthCtx) -> ClipPart {
+    let exact = match shape {
         BasicShape::Inset { insets, radii } => {
-            let bx = inset_box(insets, r, ctx);
-            rounded(&mut b, bx, corner_radii(radii, bx[2] - bx[0], bx[3] - bx[1], ctx));
-            FillRule::NonZero
+            let [x0, y0, x1, y1] = inset_box(insets, r, ctx);
+            let (w, h) = (x1 - x0, y1 - y0);
+            ExactShape::Rounded(RRect::new(Rect::new(x0, y0, w, h), corner_radii(radii, w, h, ctx)))
         }
         BasicShape::Circle { radius, at } => {
-            let (c, radius) = circle(*radius, *at, r, ctx);
-            b.ellipse(c[0], c[1], radius, radius);
-            FillRule::NonZero
+            let (center, radius) = circle(*radius, *at, r, ctx);
+            ExactShape::Ellipse {
+                center,
+                radii: [radius; 2],
+            }
         }
         BasicShape::Ellipse { rx, ry, at } => {
-            let (c, rx, ry) = ellipse(*rx, *ry, *at, r, ctx);
-            b.ellipse(c[0], c[1], rx, ry);
-            FillRule::NonZero
+            let (center, rx, ry) = ellipse(*rx, *ry, *at, r, ctx);
+            ExactShape::Ellipse {
+                center,
+                radii: [rx, ry],
+            }
         }
         BasicShape::Polygon { rule, points } => {
             let pts: Vec<Point> = points
                 .iter()
                 .map(|(x, y)| [r.x + x.resolve(r.w, ctx), r.y + y.resolve(r.h, ctx)])
                 .collect();
-            b.polyline(&pts, true);
-            fill_rule(*rule)
+            return ClipPart::exact(ExactShape::Polygon(pts.into()), fill_rule(*rule));
         }
         BasicShape::Path { rule, d } => {
             let path = vector::parse_path_data(d).0;
-            return (path.transformed(&[1.0, 0.0, 0.0, 1.0, r.x, r.y]), fill_rule(*rule));
+            return ClipPart::new(
+                Arc::new(path.transformed(&[1.0, 0.0, 0.0, 1.0, r.x, r.y])),
+                fill_rule(*rule),
+            );
         }
     };
-    (b.finish(), rule)
+    ClipPart::exact(exact, FillRule::NonZero)
 }
 
 impl Builder<'_> {
@@ -183,13 +164,10 @@ impl Builder<'_> {
                         };
                         Cmd::PushClip(RRect::new(square, [radius; 4]))
                     }
-                    shape => {
-                        let (path, rule) = shape_path(shape, r, &ctx);
-                        Cmd::PushClipPath(ClipPath {
-                            parts: Arc::from([ClipPart::new(Arc::new(path), rule)]),
-                            transform: IDENTITY,
-                        })
-                    }
+                    shape => Cmd::PushClipPath(ClipPath {
+                        parts: Arc::from([shape_part(shape, r, &ctx)]),
+                        transform: IDENTITY,
+                    }),
                 })
             }
             ClipPathValue::Url(id) => {

@@ -5,6 +5,7 @@
 //! Evan Wallace's closed-form gaussian for rounded boxes. Glyph outlines are filled with a signed-area
 //! accumulation rasterizer and cached per glyph, size and quarter-pixel offset.
 mod coverage;
+mod exact;
 mod filter;
 mod glyph_stroke;
 mod gradient;
@@ -14,6 +15,7 @@ mod raster;
 mod viewport;
 
 pub use coverage::*;
+pub use exact::*;
 pub use glyph_stroke::*;
 pub use masks::*;
 pub use raster::*;

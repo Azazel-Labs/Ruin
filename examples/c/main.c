@@ -463,6 +463,8 @@ static float clip_coverage(uint32_t clip, float px, float py) {
         if (k.flags & SPRIG_CLIP_FADES) {
             /* A fade, which doesn't clip. */
         } else if (k.radii[3] < 0.0f) {
+            /* A clip path from its mask (-1). This page has none covered exactly by a clip program (-2, the
+             * shader's exact_clip), which this port leaves out. */
             float l[2];
             local(k.xform, px + 0.5f, py + 0.5f, l);
             c *= bilinear(k.radii, k.rect + 2, l[0] - k.rect[0] - 0.5f, l[1] - k.rect[1] - 0.5f);

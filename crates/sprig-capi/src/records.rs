@@ -432,10 +432,12 @@ pub struct SprigTrack {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SprigClip {
     /// The clip's rectangle in its transform's coordinates: x, y, width, height. A fade's opacity is in `rect[0]`;
-    /// a clip path's mask size is in z, w.
+    /// a masked clip path's mask size is in z, w; an exact clip path's rectangle is where it reaches, past which
+    /// its inverted parts cover nothing.
     pub rect: [f32; 4],
-    /// The clip's corner radii, as [`SprigCold::radii`]. `radii[3] < 0` marks a clip path: its mask is in the
-    /// atlas at corner x, y, filtered bilinearly.
+    /// The clip's corner radii, as [`SprigCold::radii`]. `radii[3] < 0` marks a clip path. -1: its mask is in the
+    /// atlas at corner x, y, filtered bilinearly. -2: it's covered exactly by its clip program, in
+    /// [`SPRIG_BUFFER_STOPS`] from stop `radii[0]`, of `radii[1]` parts and `radii[2]` stops (see [`SprigStop`]).
     pub radii: [f32; 4],
     /// The device pixels it and its parents let through: x0, y0, x1, y1. Instances are drawn only inside these.
     pub bounds: [f32; 4],
@@ -469,6 +471,15 @@ pub struct SprigXform {
 }
 
 /// A gradient stop, in [`SPRIG_BUFFER_STOPS`]: 8 bytes. Colors interpolate in premultiplied sRGB.
+///
+/// The buffer also holds exact clip paths' programs ([`SprigClip::radii`]), as pairs of numbers: `offset` and the
+/// f32 bits in `color`. Each part starts with its alpha and a word: its kind in bits 0 and 1 (0 nothing, 1 a polygon,
+/// 2 an ellipse, 3 a rounded rectangle), bit 2 for the even-odd rule, its operation in bits 5 and 6 (union,
+/// subtract, intersect, difference), bit 7 if it's inverted, bit 8 if a transform follows, and a polygon's point
+/// count from bit 16. Then its shape: a polygon's points; an ellipse's center and radii; a rounded rectangle's
+/// corner, size and corner radii (two stops); and, with bit 8, the transform from the clip's coordinates to the
+/// shape's (a b, c d, e f). Coverage starts at 0, and each part's (1 minus it, inverted, then times its alpha)
+/// combines into it by its operation: the larger, `c * (1 - m)`, the smaller, `|c - m|`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SprigStop {

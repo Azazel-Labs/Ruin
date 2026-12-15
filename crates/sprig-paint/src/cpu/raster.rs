@@ -72,6 +72,8 @@ pub(crate) struct Clip {
 #[derive(Clone, Debug)]
 pub(crate) enum ClipShape {
     Rect(RRect),
+    /// A clip path covered exactly ([`exact_clip`]), its polygons placed in device pixels.
+    Exact(Vec<ExactPart>),
     /// A clip path's mask, its top-left texel at `at`, and its key in the path cache it goes back to.
     Mask {
         mask: GlyphMask,
@@ -345,6 +347,17 @@ impl Raster {
                 self.push_clip(ClipShape::Rect(*c), [r.x, r.y, r.right(), r.bottom()]);
             }
             Cmd::PushClipPath(c) => {
+                if let Some(e) = exact_clip(c) {
+                    let xf = self.xf();
+                    let b = e.bounds();
+                    // One that reaches nowhere has no parts, and covers nothing (as sprig-render encodes it).
+                    let parts = match b == [0.0; 4] {
+                        true => Vec::new(),
+                        false => e.parts().map(|p| p.placed(&xf)).collect(),
+                    };
+                    self.push_clip(ClipShape::Exact(parts), b);
+                    return;
+                }
                 let (ox, oy, sub) = snap_path(&c.transform);
                 let key = clip_key(c, sub);
                 let mask = self.paths.remove(&key).unwrap_or_else(|| clip_mask(c, sub));
@@ -617,6 +630,7 @@ impl Raster {
         for clip in &self.clips {
             c *= match &clip.shape {
                 ClipShape::Rect(r) => coverage(r, &clip.xf, x, y),
+                ClipShape::Exact(parts) => exact_coverage(parts, &clip.xf, x, y),
                 ClipShape::Mask { mask, at, .. } => {
                     let [lx, ly] = local(&clip.xf, x, y);
                     bilinear(mask, lx - at[0] - 0.5, ly - at[1] - 0.5)

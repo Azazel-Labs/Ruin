@@ -292,6 +292,61 @@ pub struct ClipPart {
     pub inverted: bool,
     /// Its coverage's scale, from 0 to 1. A part at 0 only widens the clip's bounds.
     pub alpha: f32,
+    /// The shape `path` outlines, when it's one renderers cover exactly from its geometry (see
+    /// [`cpu::exact_clip`]); `None` draws `path`'s mask. [`ClipPart::exact`] makes the two agree.
+    pub exact: Option<ExactShape>,
+}
+
+/// A shape a [`ClipPart`] can be that renderers cover exactly, per pixel, from its geometry rather than from a
+/// mask of its path: sharp at any scale, and with no mask to make, keep or make again when it changes.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ExactShape {
+    /// An ellipse, by its center and radii.
+    Ellipse { center: vector::Point, radii: [f32; 2] },
+    /// A rectangle with circular corners.
+    Rounded(RRect),
+    /// A polygon through its points, closed. One with more than [`cpu::MAX_EXACT_EDGES`] edges is drawn from its
+    /// mask.
+    Polygon(Arc<[vector::Point]>),
+}
+
+/// How far along each side a cubic's control points reach to draw a quarter circle, as a fraction of its radius.
+const KAPPA: f32 = 0.552_284_8;
+
+impl ExactShape {
+    /// Its outline, as a path (a rounded corner as a cubic).
+    pub fn path(&self) -> vector::Path {
+        let mut b = vector::PathBuilder::new();
+        match self {
+            ExactShape::Ellipse { center, radii } => b.ellipse(center[0], center[1], radii[0], radii[1]),
+            ExactShape::Rounded(s) => {
+                let r = s.rect;
+                let (x0, y0, x1, y1) = (r.x, r.y, r.right(), r.bottom());
+                let [tl, tr, br, bl] = s.radii.map(|v| v.max(0.0));
+                let k = 1.0 - KAPPA;
+                b.move_to([x0 + tl, y0]);
+                b.line_to([x1 - tr, y0]);
+                if tr > 0.0 {
+                    b.cubic_to([x1 - tr * k, y0], [x1, y0 + tr * k], [x1, y0 + tr]);
+                }
+                b.line_to([x1, y1 - br]);
+                if br > 0.0 {
+                    b.cubic_to([x1, y1 - br * k], [x1 - br * k, y1], [x1 - br, y1]);
+                }
+                b.line_to([x0 + bl, y1]);
+                if bl > 0.0 {
+                    b.cubic_to([x0 + bl * k, y1], [x0, y1 - bl * k], [x0, y1 - bl]);
+                }
+                b.line_to([x0, y0 + tl]);
+                if tl > 0.0 {
+                    b.cubic_to([x0, y0 + tl * k], [x0 + tl * k, y0], [x0 + tl, y0]);
+                }
+                b.close();
+            }
+            ExactShape::Polygon(points) => b.polyline(points, true),
+        }
+        b.finish()
+    }
 }
 
 impl ClipPart {
@@ -303,6 +358,16 @@ impl ClipPart {
             op: ClipOp::Union,
             inverted: false,
             alpha: 1.0,
+            exact: None,
+        }
+    }
+
+    /// A shape renderers cover exactly that adds what it covers, filled by `rule` (which only a polygon that
+    /// crosses itself feels), its path made from it.
+    pub fn exact(shape: ExactShape, rule: vector::FillRule) -> ClipPart {
+        ClipPart {
+            exact: Some(shape.clone()),
+            ..ClipPart::new(Arc::new(shape.path()), rule)
         }
     }
 

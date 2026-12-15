@@ -1,6 +1,6 @@
-//! A clip path bigger than the atlas of masks can grow to, under a small atlas budget, is drawn from a mask kept
-//! at a lower resolution, where it used to be left out with what it clips: what the CPU reference draws, apart
-//! from its edges' antialiasing.
+//! A clip path drawn from a mask (a `path()`: basic shapes are covered exactly, with none) bigger than the atlas of
+//! masks can grow to, under a small atlas budget, is drawn from a mask kept at a lower resolution, where it used to
+//! be left out with what it clips: what the CPU reference draws, apart from its edges' antialiasing.
 //!
 //! Without a GPU the tests say so and pass.
 
@@ -11,7 +11,7 @@ use crate::common::*;
 const WIDE: &str = r##"<html><head><style>
 body { margin: 0; background: #f4f0e8 }
 .band { width: 1400px; height: 160px; background: linear-gradient(90deg, #c33, #36c);
-    clip-path: polygon(0 20%, 30% 0, 100% 35%, 90% 100%, 5% 80%) }
+    clip-path: path('M 0 32 L 420 0 L 1400 56 L 1260 160 L 70 128 Z') }
 </style></head><body><div class="band"></div></body></html>"##;
 
 #[test]

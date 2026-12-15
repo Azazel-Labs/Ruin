@@ -20,11 +20,13 @@ use sprig_style::computed::{
 use sprig_style::values::{Color, ColorValue, Length};
 use sprig_text::{FontId, OutlineSegment, ParagraphParams, TextAlign, TextRun};
 
-use crate::clip::{fill_rule, shape_path};
+use crate::clip::{fill_rule, shape_part};
 use crate::vector::{
     self, Dash, FillRule, Fnv, IDENTITY, LineCap, LineJoin, Path, PathBuilder, PathStyle, Point, Seg, Stroke, Transform,
 };
-use crate::{Brush, Builder, ClipPart, ClipPath, Cmd, GlyphPos, ITALIC_SKEW, PathGradient, Spread, Stop};
+use crate::{
+    Brush, Builder, ClipPart, ClipPath, Cmd, ExactShape, GlyphPos, ITALIC_SKEW, PathGradient, RRect, Spread, Stop,
+};
 
 /// How many gradients a `href` chain follows before it gives up (on a loop, say).
 const MAX_HREFS: usize = 8;
@@ -764,10 +766,11 @@ impl Builder<'_> {
         if rect.w <= 0.0 || rect.h <= 0.0 {
             return;
         }
-        let mut b = PathBuilder::new();
-        b.rect(rect.x, rect.y, rect.w, rect.h, 0.0, 0.0);
         self.cmds.push(Cmd::PushClipPath(ClipPath {
-            parts: Arc::from([ClipPart::new(Arc::new(b.finish()), FillRule::NonZero)]),
+            parts: Arc::from([ClipPart::exact(
+                ExactShape::Rounded(RRect::new(rect, [0.0; 4])),
+                FillRule::NonZero,
+            )]),
             transform: *t,
         }));
         let inner = vector::concat(t, &viewport_transform(rect, view_box, fit));
@@ -802,9 +805,8 @@ impl Builder<'_> {
                 let Some([x0, y0, x1, y1]) = self.svg_bbox(root, node, p, basis, depth) else {
                     return false;
                 };
-                let (path, rule) = shape_path(shape, Rect::new(x0, y0, x1 - x0, y1 - y0), &self.ctx(style));
                 ClipPath {
-                    parts: Arc::from([ClipPart::new(Arc::new(path), rule)]),
+                    parts: Arc::from([shape_part(shape, Rect::new(x0, y0, x1 - x0, y1 - y0), &self.ctx(style))]),
                     transform: *t,
                 }
             }
@@ -931,10 +933,11 @@ impl Builder<'_> {
         // An empty region (or bounds it needs and doesn't have) still opens the mask, which then shows nothing,
         // so the commands keep their shape when it changes.
         let [x, y, w, h] = region.filter(|r| r[2] > 0.0 && r[3] > 0.0).unwrap_or([0.0; 4]);
-        let mut b = PathBuilder::new();
-        b.rect(x, y, w, h, 0.0, 0.0);
         self.cmds.push(Cmd::PushClipPath(ClipPath {
-            parts: Arc::from([ClipPart::new(Arc::new(b.finish()), FillRule::NonZero)]),
+            parts: Arc::from([ClipPart::exact(
+                ExactShape::Rounded(RRect::new(Rect::new(x, y, w, h), [0.0; 4])),
+                FillRule::NonZero,
+            )]),
             transform: user,
         }));
         let luminance = self.styles.get(node).is_none_or(|s| s.mask_type == MaskType::Luminance);

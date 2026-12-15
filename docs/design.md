@@ -1193,8 +1193,18 @@ of the attributes, so a repaint doesn't parse again. This is the base Lottie ani
 
 **Clip paths and reuse.** `clip-path` clips a box, or an svg element, to a shape. On a box, `inset()` and
 `circle()` use rounded-rectangle clip records, as does `overflow: hidden`. `ellipse()`, `polygon()`,
-`path()` and `url(#id)` are a `PushClipPath`: the union of a few paths, each with its fill rule, and a transform
-to the page. The CPU rasterizes them into one coverage mask, cached by content like a shape's, and multiplies it
+`path()` and `url(#id)` are a `PushClipPath`: a few parts, each a path with its fill rule, combined in order
+(union, subtract, intersect or difference, inverted or not, at an opacity), and a transform to the page. A part
+made from a basic shape (an ellipse or circle, a rounded or plain rectangle, a polygon) keeps that shape too.
+When every part has one (at most 8 parts, polygons of at most 16 edges, a transform that inverts), the clip is
+exact: both renderers evaluate it per pixel. The GPU's clip record points at a small clip program in the stops
+buffer (a header per part with its kind, fill rule, operation and opacity, then its points or its ellipse or
+rounded rectangle and, under a rotation or skew, the matrix from the page to the shape), and the shader and the
+CPU run the same math: a polygon's exact area per pixel after its points go to the screen, and an ellipse's or a
+rounded rectangle's distance to its edge, antialiased the way rounded clips are. It needs no atlas page or upload
+and stays sharp at any scale or pixel ratio; a patch that changes it rewrites the record and its program in
+place. Anything else (`path()`, an svg `clipPath`'s children, a Lottie mask, more parts or edges) is a
+mask: the CPU rasterizes the parts into one coverage mask, cached by content like a shape's, and multiplies it
 into everything inside; the GPU puts the same mask in the atlas, and a clip record that points at it, sampled the
 way the CPU samples it. A `clipPath`'s shapes are in the user space of what it clips (a box's is its border box,
 in pixels from its corner), or in its bounds with `clipPathUnits="objectBoundingBox"`. `use` draws the element
