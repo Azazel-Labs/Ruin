@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.108.2
+
+- Container units: `cqw`, `cqh`, `cqi`, `cqb`, `cqmin` and `cqmax` are of the nearest query container's content
+  box, so `font-size: 6cqi` or `gap: 2cqw` scales with the panel rather than the window. An `inline-size`
+  container gives widths only (heights fall back to the viewport, as in CSS), a `size` one gives both, a
+  `::before` or `::after` reads its own element, and with no container they're the viewport's. They work in
+  `calc()` and `style` attributes too.
+- What uses them follows its container as it resizes, in the same frame, live as afresh. A page with no
+  container units pays nothing for them.
+
 ## 0.108.1
 
 - New example, `examples/squad.html`: a game's squad screen where one unit card takes three layouts, each
