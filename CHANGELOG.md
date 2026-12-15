@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.104.2 — Outline tree
+
+- The inspector's outline is a tree: each row's arrow closes and opens what's in it, a pick opens the rows it's
+  in, and the arrow keys walk it (Left and Right close, open, go out and go in).
+- A filter box keeps the rows whose element or code line holds what's typed, with the rows they're in dimmed
+  around them. `Reflector::set_open`, `set_filter` and `rows` do the same from code.
+- `sprig-widgets` re-exports `tree_key`, `TreeRow` and `TreeMove` for trees of your own.
+
 ## 0.104.1 — Live picking
 
 - The inspector's Pick follows the pointer: whatever is under it is selected, outlined and shown in the outline as
