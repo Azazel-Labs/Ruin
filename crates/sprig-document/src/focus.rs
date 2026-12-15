@@ -715,8 +715,8 @@ impl Document {
     /// Space presses a checkbox or radio button as it does a button, toggling it when let go. A slider's arrow
     /// keys, Page Up and Down, Home and End move it, and a radio button's arrow keys move the check (and the
     /// focus) through its group: [`KeyOutcome::Edited`]. Inside `navkeys="dpad"`, Up and Down pass over a
-    /// slider, a closed drop-down, a radio button or a one-line field to move the focus, and Enter toggles a
-    /// checkbox or radio button.
+    /// slider, a closed drop-down, a radio button or a one-line field to move the focus (into a radio group at
+    /// its checked button), and Enter toggles a checkbox or radio button.
     pub fn key_down(&mut self, user: User, key: Key, shift: bool) -> KeyOutcome {
         // Inside `navkeys="dpad"`, Up and Down leave a one-line field, a slider, a closed drop-down or a radio
         // button for the focus to move on; they keep Left and Right.
@@ -724,11 +724,7 @@ impl Document {
             && let Some(n) = self.focused(user)
             && self.dpad_passes(user, n)
         {
-            return match self.focus_toward(user, key) {
-                Some(to) if to == n => KeyOutcome::Pressed,
-                Some(to) => KeyOutcome::Focused(to),
-                None => KeyOutcome::Pressed,
-            };
+            return self.dpad_toward(user, n, key).unwrap_or(KeyOutcome::Pressed);
         }
         if let Some(out) = self.field_key(user, key, shift) {
             return out;
@@ -776,6 +772,15 @@ impl Document {
             Key::Tab => self
                 .focus_next(user, shift)
                 .map_or(KeyOutcome::Ignored, KeyOutcome::Focused),
+            Key::Up | Key::Down | Key::Left | Key::Right
+                if let Some(n) = focused
+                    && self.nav_keys(n) == NavKeys::Dpad =>
+            {
+                match self.dpad_toward(user, n, key) {
+                    Some(out) => out,
+                    None => self.scroll_key(user, key, shift),
+                }
+            }
             Key::Up | Key::Down | Key::Left | Key::Right => match self.focus_toward(user, key) {
                 Some(n) if focused == Some(n) => KeyOutcome::Pressed,
                 Some(n) => KeyOutcome::Focused(n),
@@ -839,6 +844,23 @@ impl Document {
             at = self.tree.node(n).parent();
         }
         NavKeys::Auto
+    }
+
+    /// Moves `user`'s focus from `from` toward `key` inside `navkeys="dpad"`, entering a radio group at its
+    /// checked button, as Tab does, for Left and Right to move the check from there. `None` when there's
+    /// nowhere to go.
+    fn dpad_toward(&mut self, user: User, from: NodeId, key: Key) -> Option<KeyOutcome> {
+        let to = self.focus_toward(user, key)?;
+        if to == from {
+            return Some(KeyOutcome::Pressed);
+        }
+        Some(match self.checked_radio(to) {
+            Some(c) if c != to && c != from && self.is_focusable(c) => {
+                self.move_focus(user, Some(c), FocusFrom::Keyboard);
+                KeyOutcome::Focused(c)
+            }
+            _ => KeyOutcome::Focused(to),
+        })
     }
 
     /// Whether Up and Down pass over `user`'s focused `node` to move the focus: it's in `navkeys="dpad"`, and

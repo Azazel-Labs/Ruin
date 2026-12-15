@@ -216,12 +216,12 @@ fn routes_respect_application_keys_and_replaced_content() {
 }
 
 const SETTINGS: &str = r#"<style>
-body {margin:0} .row {display:flex; height:30px} .row > * {margin-left:100px; width:120px}
+body {margin:0} .row {display:flex; height:30px} .row > * {margin-left:100px; width:120px} .row > [type=radio] {width:20px} .row > [type=radio] + [type=radio] {margin-left:10px}
 :focus {outline:2px solid red}
 </style><div id='menu' navkeys='dpad'>
 <div class='row'><input id='volume' type='range' min='0' max='10' value='5'></div>
 <div class='row'><select id='quality'><option>Low</option><option id='mid' selected>Mid</option><option id='high'>High</option></select></div>
-<div class='row'><input id='easy' type='radio' name='d' checked><input id='hard' type='radio' name='d'></div>
+<div class='row'><input id='easy' type='radio' name='d' checked><input id='hard' type='radio' name='d'><input id='nightmare' type='radio' name='d'></div>
 <div class='row'><input id='name' value='Wren'></div>
 <div class='row'><input id='vsync' type='checkbox'></div>
 <div class='row'><textarea id='notes'>a
@@ -247,10 +247,13 @@ fn a_dpad_menu_moves_up_and_down_past_its_controls() {
     assert_eq!(key(&mut doc, U, Key::Up), KeyOutcome::Focused(volume));
     assert_eq!(key(&mut doc, U, Key::Down), KeyOutcome::Focused(quality));
     assert_eq!(doc.selected_option(quality), Some(id(&doc, "high")));
-    // A radio group's check moves on Left and Right alone.
+    // A radio group is entered at its checked button, wherever the move lands; its check moves on Left and
+    // Right alone.
     assert_eq!(key(&mut doc, U, Key::Down), KeyOutcome::Focused(easy));
     assert_eq!(key(&mut doc, U, Key::Right), KeyOutcome::Edited(hard));
     assert_eq!(doc.checked(hard), Some(true));
+    assert_eq!(key(&mut doc, U, Key::Up), KeyOutcome::Focused(quality));
+    assert_eq!(key(&mut doc, U, Key::Down), KeyOutcome::Focused(hard));
     assert_eq!(key(&mut doc, U, Key::Down), KeyOutcome::Focused(name));
     assert_eq!(doc.checked(hard), Some(true));
     // A one-line field gives up Up and Down; a checkbox toggles on Enter, a pad's confirm.
@@ -270,4 +273,21 @@ fn a_dpad_menu_moves_up_and_down_past_its_controls() {
     focus(&mut doc, U, "outside");
     assert_eq!(key(&mut doc, U, Key::Up), KeyOutcome::Edited(outside));
     assert_eq!(doc.range(outside).unwrap().3, 6.0);
+}
+
+#[test]
+fn a_dpad_move_off_any_control_enters_a_radio_group_at_its_checked_button() {
+    let mut doc = Document::from_html(
+        "navigation",
+        r#"<style>body {margin:0} input {width:20px; height:20px; margin:4px}</style><div navkeys='dpad'>
+<div style='text-align:right'><input id='box' type='checkbox'></div>
+<div style='text-align:right'><input type='radio' name='s' id='s'><input type='radio' name='s' id='m' checked><input type='radio' name='s' id='l'></div></div>"#,
+    );
+    step(&mut doc, |_| {});
+    focus(&mut doc, U, "box");
+    let (m, l) = (id(&doc, "m"), id(&doc, "l"));
+    // The nearest radio button below the checkbox is L; the group is entered at M, which is checked.
+    assert_eq!(key(&mut doc, U, Key::Down), KeyOutcome::Focused(m));
+    assert_eq!(key(&mut doc, U, Key::Right), KeyOutcome::Edited(l));
+    assert_eq!(doc.checked(l), Some(true));
 }

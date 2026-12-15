@@ -262,6 +262,17 @@ impl Document {
 
     /// The radio buttons in `node`'s group, in document order, `node`'s own included: those with its `name` in
     /// its `form` (or none). A radio button with no name is a group of its own.
+    /// The checked radio button of `node`'s group, when `node` is a radio button and one of its group is.
+    pub(crate) fn checked_radio(&self, node: NodeId) -> Option<NodeId> {
+        if self.control_kind(node)? != Kind::Radio {
+            return None;
+        }
+        self.group_of(node)
+            .into_iter()
+            .map(|j| self.controls.list[j].node)
+            .find(|&n| self.checked(n) == Some(true))
+    }
+
     fn group_of(&self, node: NodeId) -> Vec<usize> {
         let name = self.attr(node, "name").filter(|n| !n.is_empty());
         let form = self.form_of(node);
