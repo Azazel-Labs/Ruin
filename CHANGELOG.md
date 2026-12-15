@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.112.1
+
+- Taking an element out of a page without a `<body>` (its elements directly in the document) left its drawing on screen when nothing else moved, such as an absolutely positioned box; elements added there were missed the same way. The layout is now made again for them.
+
 ## 0.112.0
 
 - Touch adjustment: a touch that lands on nothing tappable, just beside a small button, link, field, checkbox label, select option or element with a `tabindex` or `draggable`, presses the nearest one its contact covers, as browsers do for taps. The area is the size the host reports for the contact, or about 4 mm (12 CSS px when the screen's density is unknown), capped at twice that. A touch that lands squarely on something keeps it, and only targets hit testing can reach there count, so covered, clipped and `pointer-events: none` elements are passed over. The press, `:active`, focus, click and a slider's drag go to the adjusted target; scrolling, `touch-action` and gestures go by the real point. Mouse and pen are unchanged.
