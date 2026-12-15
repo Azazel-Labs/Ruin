@@ -4,8 +4,7 @@
 wait 0.5
 key Ctrl+Shift+W
 wait 0.6
-click "Pick" 0.6
-move "Main camera" 0.8
+move "Main camera" 1.0
 wait 0.5
 move "Crate A" 0.7
 wait 0.5

@@ -108,6 +108,8 @@ impl InspectorPanel {
             },
         };
         panel.reflector.observe_events(page);
+        // It opens pointing, as a widget reflector does: point at the page to see what's there.
+        panel.reflector.start_picking();
         (doc, panel)
     }
 
@@ -171,7 +173,7 @@ impl InspectorPanel {
     }
 
     /// Starts picking, as the panel's Pick button does: what's under the pointer is selected as it moves, until a
-    /// click keeps it or Escape stops.
+    /// click keeps it or Escape stops. The panel opens picking.
     pub fn start_picking(&mut self) {
         self.reflector.start_picking();
     }

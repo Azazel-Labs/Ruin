@@ -223,7 +223,7 @@ fn the_inspector_opens_over_the_page_and_steps_aim_into_it() {
     );
     let vp = crate::parse_size("900x600").unwrap();
     doc.update(vp);
-    let steps = parse("key Ctrl+Shift+W; wait 0.1; click \"Pick\"; click #go; wait 0.1; key Escape").unwrap();
+    let steps = parse("key Ctrl+Shift+W; wait 0.1; click #go; wait 0.1; key Escape").unwrap();
     let mut player = Player::new(steps, vp);
     let mut t = 0.0;
     let mut opened = false;
@@ -243,6 +243,9 @@ fn the_inspector_opens_over_the_page_and_steps_aim_into_it() {
         t += 0.05;
     }
     assert!(opened, "the panel opened");
-    assert!(picked, "the paragraph was picked through the panel's Pick button");
+    assert!(
+        picked,
+        "the inspector opens picking, and a click on the paragraph picked it"
+    );
     assert!(player.inspect.document().is_none(), "Escape closed it");
 }

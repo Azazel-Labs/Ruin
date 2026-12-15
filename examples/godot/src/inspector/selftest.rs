@@ -122,25 +122,7 @@ fn check(gpu: bool) {
     page.frame(size, scale, 0.1);
     parity(&mut page, scale);
     let target = page.doc.element_by_id("target").unwrap();
-    let pick = {
-        let doc = &page.inspector.overlay.as_ref().unwrap().page.doc;
-        let node = doc
-            .tree()
-            .descendants(doc.body().unwrap())
-            .find(|&n| {
-                doc.tree()
-                    .descendants(n)
-                    .any(|c| doc.tree().node(c).text() == Some("Pick"))
-                    && doc
-                        .tree()
-                        .element(n)
-                        .is_some_and(|e| doc.atoms().name(e.tag) == "button")
-            })
-            .expect("Pick button");
-        doc.element_rect(node).unwrap()
-    };
-    click(&mut page, pick.x + 4.0, pick.y + 4.0, scale);
-    page.frame(size, scale, 0.2);
+    // It opens picking: a click on the page picks.
     click(&mut page, 10.0, 10.0, scale);
     page.frame(size, scale, 0.3);
     assert_eq!(page.inspector.overlay.as_ref().unwrap().panel.selected(), Some(target));

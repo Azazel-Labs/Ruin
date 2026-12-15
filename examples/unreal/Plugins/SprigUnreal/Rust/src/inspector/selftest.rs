@@ -100,25 +100,7 @@ fn check(base: &impl ViewBase) -> Result<String, String> {
     )?;
     i.frame(base, &page, SIZE, SCALE, false);
     parity(&mut i, base, SCALE)?;
-    let pick = {
-        let doc = &i.overlay.as_ref().ok_or("shortcut did not open")?.doc;
-        let node = doc
-            .tree()
-            .descendants(doc.body().ok_or("overlay body")?)
-            .find(|&n| {
-                doc.tree()
-                    .element(n)
-                    .is_some_and(|e| doc.atoms().name(e.tag) == "button")
-                    && doc
-                        .tree()
-                        .descendants(n)
-                        .any(|c| doc.tree().node(c).text() == Some("Pick"))
-            })
-            .ok_or("missing Pick button")?;
-        doc.element_rect(node).ok_or("Pick button is not laid out")?
-    };
-    click(&mut i, base, &mut page, pick.x + 4.0, pick.y + 4.0)?;
-    i.frame(base, &page, SIZE, SCALE, false);
+    // It opens picking: a click on the page picks.
     click(&mut i, base, &mut page, 10.0, 10.0)?;
     i.frame(base, &page, SIZE, SCALE, false);
     require(

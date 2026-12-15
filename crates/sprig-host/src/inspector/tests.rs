@@ -38,6 +38,13 @@ fn toggle(page: &mut Page) {
     page.input(Input::Modifiers(ModifiersState::empty()));
 }
 
+/// Escape: the inspector opens picking, and the first Escape stops it.
+fn stop_picking(page: &mut Page) {
+    key(page, "Escape", "Escape", true, false);
+    key(page, "Escape", "Escape", false, false);
+    assert!(page.inspector.as_ref().is_some_and(|i| !i.panel.picking()));
+}
+
 fn frame(page: &mut Page, out: &mut InspectorFrame, mirror: &mut Mirror) {
     let damage = page.update(&mut None);
     page.record_inspector(&damage, out);
@@ -75,6 +82,8 @@ fn shortcut_is_latched_and_closing_does_not_close_the_app() {
     page.input(Input::Modifiers(ModifiersState::empty()));
     key(&mut page, "w", "KeyW", false, false);
     assert_eq!(page.doc.tree().descendants(page.doc.tree().root()).count(), nodes);
+    assert!(page.inspector.as_ref().unwrap().panel.picking(), "it opens picking");
+    stop_picking(&mut page);
     key(&mut page, "Escape", "Escape", true, false);
     assert!(page.inspector.is_none());
     assert!(!page.exit);
@@ -104,6 +113,7 @@ fn the_panel_floats_and_its_close_button_closes_it() {
         let doc = &page.inspector.as_ref().unwrap().doc;
         doc.element_rect(doc.element_by_id(id).unwrap()).unwrap()
     };
+    stop_picking(&mut page);
     let float = rect(&page, "inspector-place");
     click(&mut page, float.x + float.w / 2.0, float.y + float.h / 2.0);
     frame(&mut page, &mut packet, &mut mirror);
@@ -145,22 +155,7 @@ fn picking_is_isolated_and_overlay_deltas_survive_resize_close_and_reopen() {
         "{:?}",
         i.doc.current().unwrap().diagnostics
     );
-    let pick = i
-        .doc
-        .tree()
-        .descendants(i.doc.tree().root())
-        .find(|&n| {
-            i.doc.selector(n).starts_with("button")
-                && i.doc
-                    .tree()
-                    .descendants(n)
-                    .any(|t| i.doc.tree().get(t).and_then(|t| t.text()) == Some("Pick"))
-        })
-        .unwrap();
-    let r = i.doc.element_rect(pick).unwrap();
-    click(&mut page, r.x + r.w / 2.0, r.y + r.h / 2.0);
-    frame(&mut page, &mut packet, &mut mirror);
-    assert!(page.inspector.as_ref().unwrap().panel.picking());
+    assert!(i.panel.picking(), "it opens picking");
     click(&mut page, 20.0, 20.0);
     let target = page.doc.element_by_id("target").unwrap();
     assert_eq!(page.inspector.as_ref().unwrap().panel.selected(), Some(target));
@@ -229,14 +224,17 @@ fn inspector_frames_cross_the_page_thread_in_order() {
     }
     assert!(opened);
     assert!(!overlay.list.cmds.is_empty());
-    send.send(ToPage::Input(Input::Key {
-        key: "Escape".into(),
-        code: "Escape".into(),
-        text: None,
-        down: true,
-        repeat: false,
-    }))
-    .unwrap();
+    // It opens picking: the first Escape stops that, the second closes it.
+    for down in [true, false, true] {
+        send.send(ToPage::Input(Input::Key {
+            key: "Escape".into(),
+            code: "Escape".into(),
+            text: None,
+            down,
+            repeat: false,
+        }))
+        .unwrap();
+    }
     let mut closed = false;
     for _ in 0..8 {
         let frame = drawn.recv_timeout(Duration::from_secs(20)).unwrap();
@@ -413,22 +411,7 @@ fn picking_follows_the_pointer_and_escape_stops_it_without_closing() {
     let mut mirror = Mirror::new();
     frame(&mut page, &mut packet, &mut mirror);
     let i = page.inspector.as_ref().unwrap();
-    let pick = i
-        .doc
-        .tree()
-        .descendants(i.doc.tree().root())
-        .find(|&n| {
-            i.doc.selector(n).starts_with("button")
-                && i.doc
-                    .tree()
-                    .descendants(n)
-                    .any(|t| i.doc.tree().get(t).and_then(|t| t.text()) == Some("Pick"))
-        })
-        .unwrap();
-    let r = i.doc.element_rect(pick).unwrap();
-    click(&mut page, r.x + r.w / 2.0, r.y + r.h / 2.0);
-    frame(&mut page, &mut packet, &mut mirror);
-    assert!(page.inspector.as_ref().unwrap().panel.picking());
+    assert!(i.panel.picking(), "it opens picking");
     // Moving over the page selects what's under the pointer, and the page isn't hovered.
     let target = page.doc.element_by_id("target").unwrap();
     page.input(Input::Cursor(Some((20.0 * page.scale, 20.0 * page.scale))));

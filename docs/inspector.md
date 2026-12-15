@@ -1,9 +1,10 @@
 # Inspecting a Sprig page
 
-Development samples open the separate inspector document with **Ctrl+Shift+W**. Press **Pick** and point at the
-page: the element under the pointer is selected as the pointer moves, with its box outlined and its line in the
+Development samples open the separate inspector document with **Ctrl+Shift+W**. It opens picking: point at the
+page, and the element under the pointer is selected as the pointer moves, with its box outlined and its line in the
 outline shown, without the page seeing the hover. A click keeps it and stops picking; Escape stops picking and keeps
-what was last pointed at. Escape again, or the panel's **Close** button, closes the inspector.
+what was last pointed at, and **Pick** starts again. Escape again, or the panel's **Close** button, closes the
+inspector.
 
 The outline is a tree. A row's arrow closes and opens what's in it, and picking an element opens the rows it's
 in. The arrow keys walk it: Up and Down move the selection, Left closes a row or goes out to the one it's in,

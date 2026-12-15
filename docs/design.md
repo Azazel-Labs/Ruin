@@ -446,7 +446,7 @@ The CLI enables it by default; `cargo build -p sprig-cli --no-default-features` 
 workspace must not enable them through another dependency.
 
 The overlay owns a separate document and renderer. It shows the element tree, attributes, selected computed
-properties, original markup locations, diagnostics and a selected box; while picking, the element under the pointer is selected live (the page gets a pointer leave,
+properties, original markup locations, diagnostics and a selected box. It opens picking; while picking, the element under the pointer is selected live (the page gets a pointer leave,
 not the hover), a click keeps it and Escape stops picking before a second Escape closes. The outline is a tree: rows close and open, a pick
 opens the rows it's in, the arrow keys walk it, and a filter keeps the rows whose element or code line matches.
 Widgets only keeps the rows with code sites of their own, nested by those alone, and picks select the widget.

@@ -77,10 +77,7 @@ mod enabled {
             key(doc, c"w", true, false, SPRIG_MOD_CTRL | SPRIG_MOD_SHIFT);
             key(doc, c"w", false, false, 0);
             sprig_document_update(doc, 800, 2400, 1.0);
-            let rect = pick_rect(sprig_document_inspector(doc));
-            sprig_document_pointer_down(doc, rect.x + 4.0, rect.y + 4.0, SPRIG_BUTTON_PRIMARY);
-            sprig_document_pointer_up(doc, rect.x + 4.0, rect.y + 4.0, SPRIG_BUTTON_PRIMARY);
-            sprig_document_update(doc, 800, 2400, 1.0);
+            // It opens picking.
             sprig_document_pointer_down(doc, 10.0, 10.0, SPRIG_BUTTON_PRIMARY);
             sprig_document_pointer_up(doc, 10.0, 10.0, SPRIG_BUTTON_PRIMARY);
             sprig_document_update(doc, 800, 2400, 1.0);
@@ -142,12 +139,15 @@ mod enabled {
             let core = sprig_core_new(1024);
             assert_eq!(sprig_core_update(core, overlay), SPRIG_OK);
             assert!(sprig_core_instance_count(core) > 0);
-            let rect = pick_rect(overlay);
-            assert!(sprig_document_pointer_down(doc, rect.x + 4.0, rect.y + 4.0, SPRIG_BUTTON_PRIMARY).taken);
-            let result = sprig_document_pointer_up(doc, rect.x + 4.0, rect.y + 4.0, SPRIG_BUTTON_PRIMARY);
-            assert!(result.taken);
-            assert_eq!(result.node, SPRIG_NO_NODE, "overlay outcomes never name page nodes");
-            sprig_document_update(doc, 800, 600, 1.0);
+            // It opens picking: Pick turns it off and on again.
+            for _ in 0..2 {
+                let rect = pick_rect(sprig_document_inspector(doc));
+                assert!(sprig_document_pointer_down(doc, rect.x + 4.0, rect.y + 4.0, SPRIG_BUTTON_PRIMARY).taken);
+                let result = sprig_document_pointer_up(doc, rect.x + 4.0, rect.y + 4.0, SPRIG_BUTTON_PRIMARY);
+                assert!(result.taken);
+                assert_eq!(result.node, SPRIG_NO_NODE, "overlay outcomes never name page nodes");
+                sprig_document_update(doc, 800, 600, 1.0);
+            }
             assert!(sprig_document_pointer_down(doc, 10.0, 10.0, SPRIG_BUTTON_PRIMARY).taken);
             assert!(sprig_document_pointer_up(doc, 10.0, 10.0, SPRIG_BUTTON_PRIMARY).taken);
             assert_eq!(sprig_document_event_count(doc), 0, "picking never clicks the target");
@@ -219,8 +219,11 @@ mod enabled {
                 "a gesture begun before the overlay's first frame cannot leak to the page"
             );
             assert!(sprig_document_pointer_down(doc, 780.0, 200.0, SPRIG_BUTTON_PRIMARY).taken);
-            key(doc, c"Escape", true, false, 0);
-            key(doc, c"Escape", false, false, 0);
+            // It opens picking: the first Escape stops that, the second closes it.
+            for _ in 0..2 {
+                key(doc, c"Escape", true, false, 0);
+                key(doc, c"Escape", false, false, 0);
+            }
             assert!(sprig_document_inspector(doc).is_null());
             assert!(sprig_document_pointer_move(doc, 10.0, 20.0).taken);
             let result = sprig_document_pointer_up(doc, 10.0, 20.0, SPRIG_BUTTON_PRIMARY);
