@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.108.0
+
+- Container queries: `@container [name] (width > 400px) { ... }` styles an element by the size of the container
+  around it rather than the window's, so a card, a sidebar or a HUD panel lays itself out for the room it's
+  given. `container-type: inline-size | size` makes a box a container (with the size containment of 0.107.2),
+  `container-name` names it, and `container: name / type` sets both. Queries take `width`, `height`,
+  `inline-size`, `block-size`, `aspect-ratio` and `orientation`, with min/max, ranges and `not`/`and`/`or`, and
+  nest in each other and inside style rules. Each is answered by the nearest container with its name whose type
+  sizes the axes it reads; a `::before` or `::after` asks its own element.
+- Sizes come from layout: when a layout changes what a container answers, what's in it is styled and laid out
+  again in the same frame, as many times as containers inside containers need (at most eight), and live updates
+  match a fresh frame. A page with no `@container` rules does none of this.
+- `style()` and `scroll-state()` queries, comma-separated condition lists and an invalid prelude are reported;
+  `cq` units are still the viewport's for now.
+
 ## 0.107.2
 
 - `contain` takes `size`, `inline-size` and `strict`: a size-contained box is sized as if it had no content in
