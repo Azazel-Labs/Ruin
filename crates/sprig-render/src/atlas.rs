@@ -581,6 +581,9 @@ pub(crate) struct Atlas {
     /// for the same few masks in turn.
     pub(crate) recent_paths: [Option<(MaskKey, Option<AtlasSlot>)>; RECENT_PATHS],
     pub(crate) next_recent_path: usize,
+    /// Clip masks too big for the atlas at its limit, by key: how many pixels a side each of their texels covers
+    /// (see [`Atlas::clip`]).
+    pub(crate) shrunk: FastMap<MaskKey, u32>,
     /// Whether new paths' masks are [`Class::Stable`]: while a full build draws a page, rather than a patch an
     /// animation's next frame (see [`RenderCore::build`]).
     pub(crate) stable_paths: bool,
@@ -618,6 +621,7 @@ impl Atlas {
             paths: FastMap::default(),
             recent_paths: [None; RECENT_PATHS],
             next_recent_path: 0,
+            shrunk: FastMap::default(),
             stable_paths: true,
             may_evict: false,
             clears: 0,
@@ -689,6 +693,7 @@ impl Atlas {
         self.faces.clear();
         self.last_face = None;
         self.paths.clear();
+        self.shrunk.clear();
         self.recent_paths = [None; RECENT_PATHS];
         self.packer.clear();
     }
@@ -887,18 +892,31 @@ impl Atlas {
         Ok(slot)
     }
 
-    /// The slot of a clip path's mask, as [`Atlas::path`].
-    pub(crate) fn clip(&mut self, clip: &ClipPath, sub: [u8; 2]) -> Result<Option<AtlasSlot>, ()> {
+    /// The slot of a clip path's mask, as [`Atlas::path`], and how many pixels a side each of its texels covers.
+    /// A mask bigger than the atlas can grow to (with its texel of padding), such as a clip path across a wide
+    /// page at a high pixel ratio, is kept at a lower resolution, each texel the mean of a square of its pixels,
+    /// rather than left out: its slot's size is in texels, as its room in the atlas is.
+    pub(crate) fn clip(&mut self, clip: &ClipPath, sub: [u8; 2]) -> Result<Option<(AtlasSlot, u32)>, ()> {
         let key = clip_key(clip, sub);
         if let Some(slot) = self.paths.get(&key) {
-            return Ok(*slot);
+            let k = self.shrunk.get(&key).copied().unwrap_or(1);
+            return Ok(slot.map(|s| (s, k)));
         }
         let mut scratch = std::mem::take(&mut self.mask);
-        let slot = self.upload(clip_mask_with(clip, sub, &mut scratch), true);
+        let mask = clip_mask_with(clip, sub, &mut scratch);
+        let side = self.limit.saturating_sub(1).max(1) as usize;
+        let k = mask.w.max(mask.h).div_ceil(side).max(1);
+        let slot = if k > 1 {
+            self.shrunk.insert(key, k as u32);
+            self.upload(&shrunk(mask, k), true)
+        } else {
+            self.shrunk.remove(&key);
+            self.upload(mask, true)
+        };
         self.mask = scratch;
         let slot = slot?;
         self.paths.insert(key, slot);
-        Ok(slot)
+        Ok(slot.map(|s| (s, k as u32)))
     }
 
     /// Where glyph `glyph` of `font`, sheared by `skew`, has its distance field in the image atlas, made the first
@@ -953,5 +971,27 @@ impl Atlas {
             w: w as f32,
             h: h as f32,
         }))
+    }
+}
+
+/// `m` shrunk by `k` on each side, at its origin: each texel the mean of the `k` by `k` square of pixels it covers,
+/// those past its edge uncovered.
+fn shrunk(m: &GlyphMask, k: usize) -> GlyphMask {
+    let (w, h) = (m.w.div_ceil(k), m.h.div_ceil(k));
+    let mut cov = vec![0.0f32; w * h];
+    for (y, row) in m.cov.chunks_exact(m.w).enumerate() {
+        let to = &mut cov[y / k * w..][..w];
+        for (x, &c) in row.iter().enumerate() {
+            to[x / k] += c;
+        }
+    }
+    let n = 1.0 / (k * k) as f32;
+    cov.iter_mut().for_each(|c| *c *= n);
+    GlyphMask {
+        x: m.x,
+        y: m.y,
+        w,
+        h,
+        cov,
     }
 }

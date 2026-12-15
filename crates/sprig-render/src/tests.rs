@@ -608,7 +608,9 @@ fn drawn_with(core: &RenderCore, atlas: Option<&AtlasReplay>) -> Vec<Vec<u32>> {
         let mut words = vec![h.kind, core.cpu_colors[i as usize]];
         let mut clip = core.cpu_clips[h.clip as usize];
         let clip_mask = (atlas.is_some() && clip.flags & FADES == 0 && clip.radii[3] < 0.0).then(|| {
-            let m = mask(corner(clip.radii[0], clip.radii[1]), clip.rect[2], clip.rect[3]);
+            // A mask kept at a lower resolution has radii.z pixels a side to a texel.
+            let k = clip.radii[2].max(1.0);
+            let m = mask(corner(clip.radii[0], clip.radii[1]), clip.rect[2] / k, clip.rect[3] / k);
             clip.radii[..2].fill(0.0);
             m
         });
@@ -918,8 +920,13 @@ fn examples_through_one_core_on_a_small_budget_draw_what_fresh_cores_do() {
             let mut fresh_atlas = AtlasReplay::default();
             fresh.prepare(&list, doc.engine_mut());
             fresh_atlas.apply(&fresh);
-            // A frame whose own masks take more pages than the budget has leaves some out.
-            if fresh.atlas_stats().used_pages <= core.atlas_stats().pages {
+            // A frame whose own masks take more pages than the budget has leaves some out, and one with a clip mask
+            // too big for the budget keeps that at a lower resolution, where the fresh core keeps it whole.
+            let shrunk = core
+                .cpu_clips
+                .iter()
+                .any(|c| c.flags & FADES == 0 && c.radii[3] < 0.0 && c.radii[2] > 0.0);
+            if !shrunk && fresh.atlas_stats().used_pages <= core.atlas_stats().pages {
                 compared += 1;
                 assert!(
                     drawn_with(&core, Some(&atlas)) == drawn_with(&fresh, Some(&fresh_atlas)),

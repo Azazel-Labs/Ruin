@@ -165,7 +165,7 @@ pub fn png_encoder(file: std::fs::File, image: &Image) -> png::Writer<std::io::B
 /// Compare observable colour over both extreme backgrounds, plus alpha itself. Straight RGB
 /// magnifies an 8-bit premultiplied rounding error by 255/alpha near transparent edges.
 /// Black and white bound the error over every background without changing ROUNDING.
-fn composited_difference(a: &[u8], b: &[u8]) -> u8 {
+pub fn composited_difference(a: &[u8], b: &[u8]) -> u8 {
     let over = |p: &[u8], c: usize, background: u32| {
         ((u32::from(p[c]) * u32::from(p[3]) + background * (255 - u32::from(p[3])) + 127) / 255) as u8
     };

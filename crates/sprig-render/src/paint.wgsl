@@ -798,13 +798,15 @@ fn clip_coverage(clip: u32, p: vec2<f32>) -> f32 {
 }
 
 // A clip path's coverage (cpu.rs `ClipShape::Mask`): its mask lies at rect in its transform's coordinates, with its
-// atlas corner in radii.xy, filtered bilinearly (cpu.rs `bilinear`).
+// atlas corner in radii.xy, filtered bilinearly (cpu.rs `bilinear`). One too big for the atlas is kept at a lower
+// resolution, radii.z pixels a side to a texel (0 for one).
 fn clip_mask(k: Clip, p: vec2<f32>) -> f32 {
-    let u = local(k.xform, p + 0.5) - k.rect.xy - 0.5;
+    let s = max(k.radii.z, 1.0);
+    let u = (local(k.xform, p + 0.5) - k.rect.xy) / s - 0.5;
     let i = floor(u);
     let f = u - i;
     let base = k.radii.xy;
-    let size = k.rect.zw;
+    let size = k.rect.zw / s;
     let top = mix(mask_texel(base, size, i), mask_texel(base, size, i + vec2(1.0, 0.0)), f.x);
     let bottom = mix(mask_texel(base, size, i + vec2(0.0, 1.0)), mask_texel(base, size, i + 1.0), f.x);
     return mix(top, bottom, f.y);

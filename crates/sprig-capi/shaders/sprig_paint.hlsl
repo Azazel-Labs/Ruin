@@ -1459,18 +1459,19 @@ float mask_texel(float2 base_2, float2 size, float2 i_6)
 
 float clip_mask(Clip k_9, float2 p_7)
 {
-    const float2 _e6 = local(k_9.xform, (p_7 + (0.5).xx));
-    float2 u_1 = ((_e6 - k_9.rect.xy) - (0.5).xx);
+    float s_4 = max(k_9.radii.z, 1.0);
+    const float2 _e10 = local(k_9.xform, (p_7 + (0.5).xx));
+    float2 u_1 = (((_e10 - k_9.rect.xy) / (s_4).xx) - (0.5).xx);
     float2 i_18 = floor(u_1);
     float2 f_3 = (u_1 - i_18);
     float2 base_4 = k_9.radii.xy;
-    float2 size_7 = k_9.rect.zw;
-    const float _e19 = mask_texel(base_4, size_7, i_18);
-    const float _e24 = mask_texel(base_4, size_7, (i_18 + float2(1.0, 0.0)));
-    float top = lerp(_e19, _e24, f_3.x);
-    const float _e31 = mask_texel(base_4, size_7, (i_18 + float2(0.0, 1.0)));
-    const float _e35 = mask_texel(base_4, size_7, (i_18 + (1.0).xx));
-    float bottom = lerp(_e31, _e35, f_3.x);
+    float2 size_7 = (k_9.rect.zw / (s_4).xx);
+    const float _e27 = mask_texel(base_4, size_7, i_18);
+    const float _e32 = mask_texel(base_4, size_7, (i_18 + float2(1.0, 0.0)));
+    float top = lerp(_e27, _e32, f_3.x);
+    const float _e39 = mask_texel(base_4, size_7, (i_18 + float2(0.0, 1.0)));
+    const float _e43 = mask_texel(base_4, size_7, (i_18 + (1.0).xx));
+    float bottom = lerp(_e39, _e43, f_3.x);
     return lerp(top, bottom, f_3.y);
 }
 
@@ -1528,7 +1529,7 @@ float erf(float x_6)
 {
     float t_1 = (float)0;
 
-    float s_4 = sign(x_6);
+    float s_5 = sign(x_6);
     float a_9 = abs(x_6);
     t_1 = (1.0 + ((0.278393 + ((0.230389 + (0.078108 * (a_9 * a_9))) * a_9)) * a_9));
     float _e15 = t_1;
@@ -1536,7 +1537,7 @@ float erf(float x_6)
     t_1 = (_e15 * _e16);
     float _e18 = t_1;
     float _e19 = t_1;
-    return (s_4 - (s_4 / (_e18 * _e19)));
+    return (s_5 - (s_5 / (_e18 * _e19)));
 }
 
 float gaussian(float x_7, float sigma)
@@ -1662,9 +1663,9 @@ float4 projected_layer(float2 p_12, float2 corner_2, uint record, uint source_4)
     float2 q_5 = float2(((((_e4.radii.x * p_12.x) + (_e4.radii.z * p_12.y)) + _e4.aux0_.x) / w_2), ((((_e4.radii.y * p_12.x) + (_e4.radii.w * p_12.y)) + _e4.aux0_.y) / w_2));
     float2 origin_3 = float2(asfloat(_e4.aux1_.y), asfloat(_e4.aux1_.z));
     float2 size_8 = float2(asfloat(_e4.aux1_.w), asfloat(_e4.tail.x));
-    float2 s_5 = ((q_5 - origin_3) - (0.5).xx);
-    float2 i_19 = floor(s_5);
-    float2 f_4 = (s_5 - i_19);
+    float2 s_6 = ((q_5 - origin_3) - (0.5).xx);
+    float2 i_19 = floor(s_6);
+    float2 f_4 = (s_6 - i_19);
     const float4 _e69 = layer_texel(i_19, size_8, corner_2, source_4);
     const float4 _e74 = layer_texel((i_19 + float2(1.0, 0.0)), size_8, corner_2, source_4);
     const float4 _e79 = layer_texel((i_19 + float2(0.0, 1.0)), size_8, corner_2, source_4);
@@ -1797,14 +1798,14 @@ float4 path_paint(Varyings v_2, float2 c_6)
         float a_11 = dot(d_6, d_6);
         float b_6 = dot(f_7, d_6);
         float cc = (dot(f_7, f_7) - 1.0);
-        float s_6 = ((-(b_6) + sqrt(max(((b_6 * b_6) - (a_11 * cc)), 0.0))) / a_11);
+        float s_7 = ((-(b_6) + sqrt(max(((b_6 * b_6) - (a_11 * cc)), 0.0))) / a_11);
         if (a_11 > 0.0) {
-            local_38 = (s_6 > 0.0);
+            local_38 = (s_7 > 0.0);
         } else {
             local_38 = false;
         }
         bool _e57 = local_38;
-        t_3 = (_e57 ? (1.0 / s_6) : 0.0);
+        t_3 = (_e57 ? (1.0 / s_7) : 0.0);
     }
     switch(v_2.aux1_.w) {
         case 1u: {
@@ -1835,9 +1836,9 @@ float2 tiled(uint4 aux1_, float param, float2 gap, float2 lc_2)
         return lc_2;
     }
     float2 o_1 = asfloat(aux1_.yz);
-    float2 s_7 = float2(asfloat(aux1_.w), param);
+    float2 s_8 = float2(asfloat(aux1_.w), param);
     float2 d_7 = (lc_2 - o_1);
-    float2 period_2 = (s_7 + gap);
+    float2 period_2 = (s_8 + gap);
     float2 w_3 = ((o_1 + d_7) - (period_2 * floor(((d_7 + (gap * 0.5)) / period_2))));
     return float2((((aux1_.x & TILE_X) != 0u) ? w_3.x : lc_2.x), (((aux1_.x & TILE_Y) != 0u) ? w_3.y : lc_2.y));
 }
@@ -2660,8 +2661,8 @@ float4 shade(Varyings v_9)
             const float4 _e396 = image_texel(base_7, size_12, 0u, asint(asuint(k_13) + asuint(int2(int(0), int(1)))), v_9.tail.z);
             const float4 _e404 = image_texel(base_7, size_12, 0u, asint(asuint(k_13) + asuint(int2(int(1), int(1)))), v_9.tail.z);
             float4 bottom_3 = lerp(_e396, _e404, f_10.x);
-            float4 s_8 = lerp(top_3, bottom_3, f_10.y);
-            float d_14 = (max(min(s_8.x, s_8.y), min(max(s_8.x, s_8.y), s_8.z)) - 0.5);
+            float4 s_9 = lerp(top_3, bottom_3, f_10.y);
+            float d_14 = (max(min(s_9.x, s_9.y), min(max(s_9.x, s_9.y), s_9.z)) - 0.5);
             const Xform _e420 = xform(x_15);
             float scale = ((x_15 != 0u) ? _e420.t.z : 1.0);
             cov = clamp(((((d_14 * FIELD_RANGE) * scale) / v_9.aux0_.z) + 0.5), 0.0, 1.0);
