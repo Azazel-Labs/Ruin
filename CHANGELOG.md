@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.116.0
+
+- The playground's status line shows how long the GPU takes to draw a frame on WebGPU (`gpu X ms`), next to layout and draw, which are CPU time. It's measured with timestamp queries, from the start of the frame's first render pass to the end of its last. Browsers without timestamp queries show `gpu latency` instead: the time from submitting a frame until the GPU says it's done. The HUD sample's Performance panel shows the same GPU time, averaged since the panel last updated.
+- Native hosts can time frames on the GPU too: `Renderer::set_gpu_timing` turns timestamp queries on where the adapter has them, and `Renderer::gpu_time` gives the newest frame's time. The time is read back without waiting for the GPU.
+
 ## 0.115.1
 
 - Boxes that appear from nothing, such as damage numbers, hit markers and other faded-in elements, are drawn into the frame as it is instead of rebuilding the whole drawing, also when they're positioned absolutely, lifted by `z-index` or beside empty elements. Animated HUDs that pop elements in and out have fewer frame-time spikes: the HUD sample's whole rebuilds fall from 63 to 42 in 12 seconds.
