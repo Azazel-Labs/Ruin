@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.113.4
+
+- A page laid out to grow to fit (`auto_height`, as the web playground and `sprig render --size 800xauto` do) keeps the viewport's height for its initial containing block, as a browser's window does: `html, body { height: 100% }`, full-screen layouts and boxes positioned with `inset: 0` fill the pane instead of collapsing to nothing. The page itself still grows to fit taller content, and a short page is as tall as its content as before. The HUD sample now draws in the web playground, where it was a blank pane.
+- A clip path bigger than the atlas of masks can grow to, such as one across a wide page at a high pixel ratio or under a small `set_atlas_budget`, draws from a mask kept at a lower resolution, softer at its edges, instead of being left out with everything it clips.
+
 ## 0.113.3
 
 - In immediate mode, a field that opens for editing (a drag number typed into, a picker's search box) has the focus and its text selected on the frame it appears, instead of one frame later. The same goes for focus moved by keys in list boxes and tree views, and for focus going back to a menu's button as it closes.
