@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.107.2
+
+- `contain` takes `size`, `inline-size` and `strict`: a size-contained box is sized as if it had no content in
+  the axes it holds (its given size, else its padding and border, within its minimum and maximum), and its
+  content is laid out in that size. A contained flex item or float shrinks to its padding and an automatic
+  height collapses under `contain: size`, as in browsers. It was an unsupported value before; this is the
+  layout container queries are built on.
+
 ## 0.107.1
 
 - New example, `examples/loadout.html`: a game's loadout screen where `:has(input:checked)` styles each card,
