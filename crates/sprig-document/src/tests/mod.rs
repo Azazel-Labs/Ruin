@@ -25,6 +25,7 @@ mod attribute_case;
 mod backdrop_animation;
 mod bidi;
 mod classes;
+mod containment;
 mod counters;
 mod decor;
 mod decor_splice;

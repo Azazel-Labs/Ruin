@@ -32,6 +32,8 @@ pub(crate) mod flexbox;
 pub(crate) mod grid;
 
 pub use leaf::compute_leaf_layout;
+mod containment;
+pub use containment::size_contained;
 pub use oof::{OofLayoutResult, compute_oof_layout, compute_oof_layout_for_area, resolve_static_offset};
 
 pub use self::block::{

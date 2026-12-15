@@ -89,7 +89,11 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("box-sizing", "box", "content-box | border-box"),
     p("float", "box", "none | left | right"),
     p("clear", "box", "none | left | right | both"),
-    p("contain", "box", "none | content | [layout || paint || style]"),
+    p(
+        "contain",
+        "box",
+        "none | strict | content | [[size | inline-size] || layout || paint || style]",
+    ),
     p("overflow", "box", "[visible | hidden | clip | scroll | auto]{1,2}"),
     p("overflow-x", "box", "visible | hidden | clip | scroll | auto"),
     p("overflow-y", "box", "visible | hidden | clip | scroll | auto"),

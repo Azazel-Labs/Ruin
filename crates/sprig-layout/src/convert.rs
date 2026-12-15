@@ -422,6 +422,13 @@ pub(crate) fn to_flow(s: &ComputedStyle, ctx: &LengthCtx, owner: NodeId, out: &m
             if s.contain.paint {
                 c |= sprig_flow::Contain::PAINT;
             }
+            // Text is horizontal, so the inline axis is the width.
+            if s.contain.inline_size {
+                c |= sprig_flow::Contain::INLINE_SIZE;
+            }
+            if s.contain.block_size {
+                c |= sprig_flow::Contain::BLOCK_SIZE;
+            }
             // A transform, a filter or an effect holds out-of-flow descendants, as in CSS a transform or a filter does.
             if s.has_transform() || !s.filter.is_empty() || !s.backdrop_filter.is_empty() || s.effect.is_some() {
                 c |= sprig_flow::Contain::POSITIONED;

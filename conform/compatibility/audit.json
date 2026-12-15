@@ -777,7 +777,7 @@
     "counter-set": "Updates the innermost instance or instantiates zero when absent. Style containment scopes descendant mutations. No counter-property animation.",
     "content": "Strings, attr(name), quotation tokens, counter() and counters(); no content images or discrete content animation.",
     "flex-wrap": "balance follows the CSS Flexbox Level 2 editor draft; it is not a CSS3 baseline feature.",
-    "contain": "Style containment scopes descendant quotation depth and counter increment/set effects, while allowing reads of outer counters.",
+    "contain": "Style containment scopes descendant quotation depth and counter increment/set effects, while allowing reads of outer counters. Size and inline-size containment size the box as if it had no content in those axes (inline is horizontal, as text is), then lay its content out in that size; contain-intrinsic-size is missing.",
     "transition": "Only the listed animatable families animate; see Animation coverage below. Rust/C frame notifications and inspector history expose run/start/end/cancel, including delays and interruption. Border-color and corner-radius longhands have independent timing and event names; no DOM bubbling/composite ordering or Web Animations objects. See docs/transition-events.md.",
     "transition-behavior": "normal or allow-discrete, with list cycling and shorthand resets. Discrete transitions support text-stroke width, directional focus routes and incompatible shadow/filter pairs; other unsupported properties remain diagnosed.",
     "animation": "Only the listed animatable families interpolate; see Animation coverage below.",

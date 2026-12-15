@@ -204,6 +204,15 @@ where
         if inputs.run_mode == RunMode::PerformHiddenLayout {
             return sprig_flow::compute_hidden_layout(self, n);
         }
+        // A size-contained box is sized as if empty in the axes it holds, and its content laid out in that size.
+        let style = self.boxes.style_at(n);
+        if style
+            .contain
+            .intersects(sprig_flow::Contain::INLINE_SIZE.union(sprig_flow::Contain::BLOCK_SIZE))
+        {
+            inputs.known_dimensions =
+                sprig_flow::size_contained(&inputs, style, |val, basis| self.boxes.resolve_calc(val, basis));
+        }
         // Block layout never reads the height it has room for (its children get the room they would under any):
         // questions to a block that differ only there are one question to sprig-flow's cache. A grid asks its items
         // under a min-content height and a max-content one.

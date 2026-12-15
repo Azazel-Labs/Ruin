@@ -1079,9 +1079,9 @@ fn explains_what_it_refuses() {
     assert_eq!(
         parse_str("contain", "paint style"),
         Ok(vec![Decl::Contain(Contain {
-            layout: false,
             paint: true,
-            style: true
+            style: true,
+            ..Contain::default()
         })])
     );
     assert_eq!(
@@ -1089,12 +1089,44 @@ fn explains_what_it_refuses() {
         Ok(vec![Decl::Contain(Contain {
             layout: true,
             paint: true,
-            style: true
+            style: true,
+            ..Contain::default()
+        })])
+    );
+    assert_eq!(
+        parse_str("contain", "layout size"),
+        Ok(vec![Decl::Contain(Contain {
+            layout: true,
+            inline_size: true,
+            block_size: true,
+            ..Contain::default()
+        })])
+    );
+    assert_eq!(
+        parse_str("contain", "inline-size style"),
+        Ok(vec![Decl::Contain(Contain {
+            style: true,
+            inline_size: true,
+            ..Contain::default()
+        })])
+    );
+    assert_eq!(
+        parse_str("contain", "strict"),
+        Ok(vec![Decl::Contain(Contain {
+            layout: true,
+            paint: true,
+            style: true,
+            inline_size: true,
+            block_size: true,
         })])
     );
     assert!(matches!(
-        parse_str("contain", "layout size"),
-        Err(DeclError::UnsupportedValue { .. })
+        parse_str("contain", "size inline-size"),
+        Err(DeclError::Invalid { .. })
+    ));
+    assert!(matches!(
+        parse_str("contain", "strict paint"),
+        Err(DeclError::Invalid { .. })
     ));
     assert!(matches!(
         parse_str("contain", "layout layout"),

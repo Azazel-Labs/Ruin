@@ -107,12 +107,18 @@ pub enum Float {
 /// `contain`: the containment a box has. Layout and paint containment each make it a formatting context of its
 /// own (it holds its floats, and its margins don't collapse with its children's); layout containment also leaves
 /// it without a baseline, and paint containment clips what overflows its padding box. Style containment
-/// isolates changes to generated quotation depth inside the subtree.
+/// isolates changes to generated quotation depth inside the subtree. Size containment sizes the box as if it
+/// had no content in the axes it holds (`inline-size` the inline axis, `size` both), then lays its content out in
+/// that size.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Contain {
     pub layout: bool,
     pub paint: bool,
     pub style: bool,
+    /// Size containment in the inline axis: `inline-size`, or `size`.
+    pub inline_size: bool,
+    /// Size containment in the block axis: `size`.
+    pub block_size: bool,
 }
 
 /// `clear`: which earlier floats a block moves below.
@@ -1083,11 +1089,7 @@ impl ComputedStyle {
             box_sizing: BoxSizing::ContentBox,
             float: Float::None,
             clear: Clear::None,
-            contain: Contain {
-                layout: false,
-                paint: false,
-                style: false,
-            },
+            contain: Contain::default(),
             overflow_x: Overflow::Visible,
             overflow_y: Overflow::Visible,
             text_overflow: TextOverflow::Clip,

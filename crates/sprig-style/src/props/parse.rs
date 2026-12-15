@@ -162,29 +162,29 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         }
         "contain" => {
             let mut v = Contain::default();
-            let mut seen = (false, false, false);
+            let mut seen = (false, false, false, false);
             loop {
                 let Some(word) = i.ident().map(lowercase) else {
                     return Err(None);
                 };
                 match word.as_str() {
-                    "none" | "content" if !(seen.0 || seen.1 || seen.2) && i.at_end() => {
-                        let on = word == "content";
+                    "none" | "content" | "strict" if !(seen.0 || seen.1 || seen.2 || seen.3) && i.at_end() => {
+                        let on = word != "none";
+                        let size = word == "strict";
                         v = Contain {
                             layout: on,
                             paint: on,
                             style: on,
+                            inline_size: size,
+                            block_size: size,
                         };
                         break;
                     }
                     "layout" if !seen.0 => (v.layout, seen.0) = (true, true),
                     "paint" if !seen.1 => seen.1 = true,
                     "style" if !seen.2 => (v.style, seen.2) = (true, true),
-                    "size" | "inline-size" | "strict" => {
-                        return Err(Some(DeclError::UnsupportedValue {
-                            reason: "size containment isn't supported; give the box a width and height instead",
-                        }));
-                    }
+                    "size" if !seen.3 => (v.inline_size, v.block_size, seen.3) = (true, true, true),
+                    "inline-size" if !seen.3 => (v.inline_size, seen.3) = (true, true),
                     _ => return Err(None),
                 }
                 if word == "paint" {
