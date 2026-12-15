@@ -37,6 +37,8 @@ pub struct InspectorInput {
     keyboard: bool,
     over: bool,
     presses: Vec<Press>,
+    /// Where the overlay's top left is on the page: see [`InspectorInput::set_page_offset`].
+    offset: (f32, f32),
 }
 
 fn family(p: Pointer) -> u8 {
@@ -52,6 +54,13 @@ impl InspectorInput {
     /// Whether keyboard input belongs to the visible inspector.
     pub fn captures_keyboard(&self) -> bool {
         self.keyboard
+    }
+
+    /// Says where the overlay's top left corner is on the page, in the page's CSS pixels, for a host that scrolls
+    /// the page itself (the page's document lays out taller than the window): a pick at a pointer's position on
+    /// the overlay is at that position plus this on the page. Zero, the default, when they line up.
+    pub fn set_page_offset(&mut self, x: f32, y: f32) {
+        self.offset = (x, y);
     }
 
     /// Whether the visible inspector owns the pointer cursor.
@@ -170,7 +179,7 @@ impl InspectorInput {
                         page.input(User::FIRST, Input::Blur);
                     }
                     if owner == Owner::Pick && button == Button::Primary {
-                        o.panel.pick(page, p.x, p.y);
+                        o.panel.pick(page, p.x + self.offset.0, p.y + self.offset.1);
                     }
                 }
                 self.deliver(overlay, owner, input)
@@ -195,7 +204,7 @@ impl InspectorInput {
                 if owner == Owner::Pick {
                     // Picking: what's under the pointer is selected as it moves, and the page doesn't see it.
                     if let Some(o) = overlay.as_mut() {
-                        o.panel.hover(page, p.x, p.y);
+                        o.panel.hover(page, p.x + self.offset.0, p.y + self.offset.1);
                     }
                     page.input(User::FIRST, Input::PointerLeave(p));
                     self.over = false;

@@ -517,8 +517,9 @@ sample adapter and reflector widgets. Capability stubs remain in the C ABI. CI c
 graph as well as the enabled tests. Godot also exposes Ctrl+Shift+W through its optional `inspector` feature,
 enabled by default in the sample. Its overlay uses a separate RenderingDevice surface or CPU texture, follows
 the view's zoom, and releases resources on close. Build that extension with `--no-default-features` to omit it.
-Godot, Unreal and the C adapter share gesture ownership and shortcut handling in
-`sprig-reflector::InspectorInput`; the Godot runtime test checks both rendering paths and input conversion.
+Sprig's window, `sprig record`, Godot, Unreal and the C adapter share gesture ownership, shortcut handling and
+picking in `sprig-reflector::InspectorInput` (a host that scrolls the page itself says how far with
+`set_page_offset`); the Godot runtime test checks both rendering paths and input conversion.
 Unreal draws the overlay through a separate render-target slot above the page in Slate, at the view's DPI scale.
 Ctrl+Shift+W works while the view has keyboard focus; Escape closes it, and closing or loading a new page
 retires the overlay's resources. The Unreal self-test exercises the native input bridge, picking, resizing,

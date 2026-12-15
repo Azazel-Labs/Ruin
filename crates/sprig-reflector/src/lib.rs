@@ -583,6 +583,11 @@ impl Reflector {
         self.lines.peek()
     }
 
+    /// Starts pointing, as the panel's Pick button does.
+    pub fn start_picking(&mut self) {
+        self.picking.set(true);
+    }
+
     /// Stops pointing, keeping what's picked: Escape while picking.
     pub fn stop_picking(&mut self) {
         self.picking.set(false);

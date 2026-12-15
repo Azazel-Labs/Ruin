@@ -170,6 +170,12 @@ impl InspectorPanel {
         }
     }
 
+    /// Starts picking, as the panel's Pick button does: what's under the pointer is selected as it moves, until a
+    /// click keeps it or Escape stops.
+    pub fn start_picking(&mut self) {
+        self.reflector.start_picking();
+    }
+
     /// Stops picking and keeps what's picked: the host's Escape while [`InspectorPanel::picking`].
     pub fn stop_picking(&mut self) {
         self.reflector.stop_picking();

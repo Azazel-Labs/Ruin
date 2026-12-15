@@ -317,10 +317,10 @@ struct Page {
     make: Option<MakeApp>,
     #[cfg(feature = "inspector")]
     inspector: Option<inspector::Inspector>,
+    /// Routes input between the page and the inspector, and remembers what it's doing (a press, the shortcut
+    /// held) while the inspector is closed too.
     #[cfg(feature = "inspector")]
-    inspector_shortcut: bool,
-    #[cfg(feature = "inspector")]
-    inspector_escape: bool,
+    inspector_input: sprig_reflector::InspectorInput,
 }
 
 impl Page {
@@ -370,9 +370,7 @@ impl Page {
             #[cfg(feature = "inspector")]
             inspector: None,
             #[cfg(feature = "inspector")]
-            inspector_shortcut: false,
-            #[cfg(feature = "inspector")]
-            inspector_escape: false,
+            inspector_input: Default::default(),
         }
     }
 
@@ -786,7 +784,7 @@ impl Page {
         let (doc, scroll) = self
             .inspector
             .as_ref()
-            .and_then(inspector::Inspector::keyboard_document)
+            .and_then(|i| i.keyboard_document(&self.inspector_input))
             .map_or((doc, scroll), |doc| (doc, 0.0));
         let typing = doc.text_input(User::FIRST).map(|t| {
             let s = self.scale;
@@ -804,7 +802,7 @@ impl Page {
         let cursor = self
             .inspector
             .as_ref()
-            .and_then(inspector::Inspector::cursor)
+            .and_then(|i| i.cursor(&self.inspector_input))
             .unwrap_or(cursor);
         let Some(window) = &self.window else { return };
         if typing != self.asked_ime {

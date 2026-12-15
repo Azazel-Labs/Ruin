@@ -74,7 +74,6 @@ fn shortcut_is_latched_and_closing_does_not_close_the_app() {
     // The shortcut's release remains consumed after releasing the modifier keys first.
     page.input(Input::Modifiers(ModifiersState::empty()));
     key(&mut page, "w", "KeyW", false, false);
-    assert!(!page.inspector_shortcut);
     assert_eq!(page.doc.tree().descendants(page.doc.tree().root()).count(), nodes);
     key(&mut page, "Escape", "Escape", true, false);
     assert!(page.inspector.is_none());
@@ -277,14 +276,14 @@ fn pointer_presses_keep_their_owner_when_crossing_the_panel() {
         assert!(page.doc.pointers(User::FIRST).all(|(_, down)| !down));
         let i = page.inspector.as_ref().unwrap();
         assert!(i.doc.pointers(User::FIRST).all(|(_, down)| !down));
-        assert!(i.mouse_owner.is_none());
     }
     // A release outside the native window still ends the inspector's captured press.
     page.input(Input::Cursor(Some((700.0 * page.scale, 40.0 * page.scale))));
     page.input(Input::Button { button, down: true });
     page.input(Input::Cursor(None));
     page.input(Input::Button { button, down: false });
-    assert!(page.inspector.as_ref().unwrap().mouse_owner.is_none());
+    let i = page.inspector.as_ref().unwrap();
+    assert!(i.doc.pointers(User::FIRST).all(|(_, down)| !down));
     click(&mut page, 20.0, 20.0);
     assert!(page.doc.events().iter().any(|e| e.kind == EventKind::Activated));
 }

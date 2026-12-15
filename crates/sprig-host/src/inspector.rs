@@ -18,19 +18,6 @@ pub(crate) struct Inspector {
     panel: InspectorPanel,
     fresh: bool,
     scale: Option<f32>,
-    keyboard: bool,
-    over: bool,
-    // A press stays with the document where it began, including when it crosses the panel edge.
-    mouse_owner: Option<Owner>,
-    mouse_buttons: Vec<Button>,
-    touches: std::collections::BTreeMap<u64, Owner>,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Owner {
-    Page,
-    Panel,
-    Pick,
 }
 
 #[derive(Default)]
@@ -45,12 +32,14 @@ impl Inspector {
         self.doc.is_animating()
     }
 
-    pub(crate) fn keyboard_document(&self) -> Option<&Document> {
-        self.keyboard.then_some(&self.doc)
+    /// The inspector's document, when it has the keyboard (`input` says whether it does).
+    pub(crate) fn keyboard_document<'a>(&'a self, input: &sprig_reflector::InspectorInput) -> Option<&'a Document> {
+        input.captures_keyboard().then_some(&self.doc)
     }
 
-    pub(crate) fn cursor(&self) -> Option<&str> {
-        (self.over || self.mouse_owner == Some(Owner::Panel)).then(|| self.doc.cursor(User::FIRST))
+    /// The panel's pointer cursor, when it has the pointer (`input` says whether it does).
+    pub(crate) fn cursor<'a>(&'a self, input: &sprig_reflector::InspectorInput) -> Option<&'a str> {
+        input.captures_pointer().then(|| self.doc.cursor(User::FIRST))
     }
 
     fn new(page: &mut Document) -> Self {
@@ -60,21 +49,12 @@ impl Inspector {
             panel,
             fresh: true,
             scale: None,
-            keyboard: true,
-            over: false,
-            mouse_owner: None,
-            mouse_buttons: Vec::new(),
-            touches: Default::default(),
         }
     }
 
     pub(crate) fn reset_selection(&mut self, page: &mut Document) {
         // A reloaded document can reuse node indices; they do not name the same elements.
         self.panel.observe(page);
-    }
-
-    fn contains(&self, x: f32, y: f32) -> bool {
-        self.panel.contains(&self.doc, x, y)
     }
 
     fn record(

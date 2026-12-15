@@ -535,3 +535,59 @@ fn widgets_only_shows_the_code_built_widgets_and_picks_them_whole() {
     r.update(&mut panel);
     assert!(r.rows().len() > 3, "every element again");
 }
+
+/// A host that scrolls the page itself says how far, and picks land on what's drawn under the pointer.
+#[test]
+fn picks_add_the_page_offset_the_host_scrolls_by() {
+    let mut page = Document::from_html(
+        "tall.html",
+        "<body style='margin:0'><div id=a style='height:100px'></div><div id=b style='height:100px'></div></body>",
+    );
+    page.update(viewport());
+    let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
+    panel.sync(&mut overlay, &page, true, 0.0);
+    overlay.update(viewport());
+    let mut input = InspectorInput::default();
+    input.set_page_offset(0.0, 100.0);
+    panel.start_picking();
+    let p = Pointer::mouse(20.0, 20.0);
+    let route =
+        |input: &mut InspectorInput, page: &mut Document, overlay: &mut Document, panel: &mut InspectorPanel, e| {
+            input.route(
+                page,
+                Some(InspectorOverlay {
+                    document: overlay,
+                    panel,
+                }),
+                e,
+            )
+        };
+    route(&mut input, &mut page, &mut overlay, &mut panel, Input::PointerMove(p));
+    assert_eq!(
+        panel.selected(),
+        page.element_by_id("b"),
+        "hovering picks what's 100 px further down"
+    );
+    route(
+        &mut input,
+        &mut page,
+        &mut overlay,
+        &mut panel,
+        Input::PointerDown {
+            pointer: p,
+            button: Button::Primary,
+        },
+    );
+    route(
+        &mut input,
+        &mut page,
+        &mut overlay,
+        &mut panel,
+        Input::PointerUp {
+            pointer: p,
+            button: Button::Primary,
+        },
+    );
+    assert_eq!(panel.selected(), page.element_by_id("b"));
+    assert!(!panel.picking());
+}
