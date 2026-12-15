@@ -156,11 +156,11 @@ impl Ui<'_> {
         }
         if start {
             self.doc.set_value(field, &buf);
-            self.focus_next(field, FocusFrom::Script, true);
+            self.focus_now(field, FocusFrom::Script, true);
         }
         self.cx.scratch = buf;
         if let Some(from) = refocus {
-            self.focus_next(handle, from, false);
+            self.focus_now(handle, from, false);
         }
         (self.response(s, false, changed), v)
     }
@@ -213,7 +213,7 @@ impl Ui<'_> {
                     if !st.open {
                         st.open = true;
                         if let Some(field) = ui.slot(search).body {
-                            ui.focus_next(field, FocusFrom::Script, false);
+                            ui.focus_now(field, FocusFrom::Script, false);
                         }
                     }
                 }
@@ -287,7 +287,7 @@ impl Ui<'_> {
         self.cx.popups -= 1;
         if open && self.cx.closing {
             self.stored(s).open = false;
-            self.focus_next(handle, FocusFrom::Keyboard, false);
+            self.focus_now(handle, FocusFrom::Keyboard, false);
             if self.cx.popups == 0 {
                 self.cx.closing = false;
             }

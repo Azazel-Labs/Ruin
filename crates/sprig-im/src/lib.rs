@@ -323,9 +323,6 @@ pub struct Context {
     escape: bool,
     /// The user whose input came last: the one a widget moves the focus of.
     user: User,
-    /// What to focus at the start of the next frame, once the page has drawn it (an element just shown can't
-    /// take the focus until then), and whether to select its text.
-    focus_next: Option<(User, NodeId, FocusFrom, bool)>,
     /// A menu's item or a picker's option was chosen: the popups it's in close as they end.
     closing: bool,
     /// How many popups (menus, pickers, context menus) are being built inside one another.
@@ -437,7 +434,6 @@ impl Context {
             menu_hover: true,
             escape: false,
             user: User::FIRST,
-            focus_next: None,
             closing: false,
             popups: 0,
             tree_depth: 0,
@@ -458,12 +454,6 @@ impl Context {
         self.take_input(doc);
         self.menu_nav.begin(doc);
         self.menu_keys(doc);
-        if let Some((user, node, from, select)) = self.focus_next.take()
-            && doc.focus(user, Some(node), from)
-            && select
-        {
-            doc.select_all(user);
-        }
         self.open(ROOT);
         let mut ui = Ui { cx: self, doc };
         let r = build(&mut ui);
@@ -993,10 +983,13 @@ impl Ui<'_> {
         self.cx.state.entry(id).or_default()
     }
 
-    /// Focuses `node` at the start of the next frame, once the page has drawn it, and selects its text when
-    /// `select`.
-    fn focus_next(&mut self, node: NodeId, from: FocusFrom, select: bool) {
-        self.cx.focus_next = Some((self.cx.user, node, from, select));
+    /// Focuses `node` now, even one shown this frame (the page styles it before it draws), and selects its text
+    /// when `select`.
+    fn focus_now(&mut self, node: NodeId, from: FocusFrom, select: bool) {
+        let user = self.cx.user;
+        if self.doc.focus(user, Some(node), from) && select {
+            self.doc.select_all(user);
+        }
     }
 
     /// Whether a press this frame went down outside element `node` (and what's in it).

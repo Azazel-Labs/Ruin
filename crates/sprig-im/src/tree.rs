@@ -38,7 +38,7 @@ impl Ui<'_> {
                 TreeMove::Focus(i) => {
                     let to = row(i);
                     let (id, node) = (self.slot(to).id, self.slot(to).node);
-                    self.cx.focus_next = Some((key.user, node, FocusFrom::Keyboard, false));
+                    self.doc.focus(key.user, Some(node), FocusFrom::Keyboard);
                     self.cx.pending_select = Some(id);
                 }
                 TreeMove::Open(i) => self.stored(row(i)).open = true,

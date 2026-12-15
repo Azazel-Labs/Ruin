@@ -197,7 +197,7 @@ impl Ui<'_> {
         if open && self.cx.closing {
             self.cx.state.entry(id).or_default().open = false;
             self.doc.set_class(popup, "open", false);
-            self.focus_next(on, FocusFrom::Script, false);
+            self.focus_now(on, FocusFrom::Script, false);
             if self.cx.popups == 0 {
                 self.cx.closing = false;
             }

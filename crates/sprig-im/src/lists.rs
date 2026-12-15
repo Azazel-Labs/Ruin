@@ -95,7 +95,7 @@ impl Ui<'_> {
     fn focus_row(&mut self, s: u32, i: usize) {
         if let Some(&r) = self.slot(s).children.get(i) {
             let node = self.slot(r).node;
-            self.focus_next(node, FocusFrom::Keyboard, false);
+            self.focus_now(node, FocusFrom::Keyboard, false);
         }
     }
 
