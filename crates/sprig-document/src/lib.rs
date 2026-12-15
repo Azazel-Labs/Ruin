@@ -140,7 +140,9 @@ use sprig_style::computed::{PointerEvents, Visibility};
 use sprig_style::props::Decl;
 use sprig_style::transition::{Animatable, AnimatedValue, AnimatedValues, Ops, Track, transform_pair};
 use sprig_style::values::BgImage;
-use sprig_style::{CascadeInput, Feature, RestyleRoot, RuleIndex, StyleSheet, USER_AGENT_CSS, parse_sheet};
+use sprig_style::{
+    CascadeInput, Feature, RestyleRoot, RuleIndex, SharedSheet, StyleSheet, USER_AGENT_CSS, parse_sheet_shared,
+};
 
 /// A style sheet's name and the diagnostics parsing it produced.
 struct SheetInfo {
@@ -148,6 +150,8 @@ struct SheetInfo {
     owner: Option<NodeId>,
     diagnostics: Vec<Diagnostic>,
     media_diagnostics: Vec<Diagnostic>,
+    /// The parse other documents with the same sheet share, kept while the sheet is in use.
+    shared: Option<Arc<SharedSheet>>,
 }
 
 /// A page: markup, style sheets and fonts.

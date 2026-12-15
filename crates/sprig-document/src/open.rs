@@ -15,7 +15,7 @@ impl Document {
         let mut atoms = Atoms::default();
         let ua_source = sources.add("<user-agent>", USER_AGENT_CSS);
         let mut ua_diags = Vec::new();
-        let ua = parse_sheet(
+        let (ua, ua_shared) = parse_sheet_shared(
             USER_AGENT_CSS,
             ua_source,
             0,
@@ -33,10 +33,11 @@ impl Document {
             owner: None,
             diagnostics: Vec::new(),
             media_diagnostics: Vec::new(),
+            shared: ua_shared,
         }];
         for (i, block) in markup.style_blocks.iter().enumerate() {
             let mut diagnostics = Vec::new();
-            let mut sheet = parse_sheet(
+            let (mut sheet, shared) = parse_sheet_shared(
                 &block.text,
                 page,
                 block.offset,
@@ -52,6 +53,7 @@ impl Document {
                 owner: Some(block.node),
                 diagnostics,
                 media_diagnostics,
+                shared,
             });
         }
         // Searched for only when the page has their tags.

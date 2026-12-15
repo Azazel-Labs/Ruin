@@ -32,7 +32,7 @@ pub use cascade::{
 };
 pub use computed::ComputedStyle;
 pub use recolor::only_colors_differ;
-pub use sheet::{Origin, StyleSheet, parse_inline, parse_sheet};
+pub use sheet::{Origin, SharedSheet, StyleSheet, parse_inline, parse_sheet, parse_sheet_shared};
 
 use sprig_dom::Status;
 use sprig_dom::json;

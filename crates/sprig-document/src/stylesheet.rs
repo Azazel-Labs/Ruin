@@ -21,7 +21,7 @@ impl Document {
     pub(crate) fn put_stylesheet(&mut self, name: &str, css: &str, linked: Option<NodeId>, origin: Origin) {
         let source = self.sources.add(name, css);
         let mut diagnostics = Vec::new();
-        let sheet = parse_sheet(css, source, 0, origin, &mut self.atoms, &mut diagnostics);
+        let (sheet, shared) = parse_sheet_shared(css, source, 0, origin, &mut self.atoms, &mut diagnostics);
         if let Some(owner) = linked {
             let order: FastMap<_, _> = self
                 .tree
@@ -52,6 +52,7 @@ impl Document {
                     owner: Some(owner),
                     diagnostics,
                     media_diagnostics,
+                    shared,
                 },
             );
         } else {
@@ -66,6 +67,7 @@ impl Document {
                 replacement.condition = old.condition.clone();
                 *old = replacement;
                 info.diagnostics = diagnostics.clone();
+                info.shared = shared.clone();
                 replaced = true;
             }
             if !replaced {
@@ -75,6 +77,7 @@ impl Document {
                     owner: None,
                     diagnostics,
                     media_diagnostics: Vec::new(),
+                    shared,
                 });
             }
         }

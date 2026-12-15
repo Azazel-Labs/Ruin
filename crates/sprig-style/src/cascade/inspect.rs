@@ -87,7 +87,7 @@ impl Trace {
                     current = entry.parent;
                 }
                 layer.reverse();
-                for d in &rule.declarations {
+                for d in rule.declarations.iter() {
                     sites.insert(
                         d as *const Declaration as usize,
                         (

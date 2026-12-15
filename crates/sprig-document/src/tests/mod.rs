@@ -71,6 +71,7 @@ mod redraw;
 mod registered;
 mod restyle;
 mod scrolling;
+mod shared_sheets;
 mod siblings;
 mod source_locations;
 mod stylesheet_media;

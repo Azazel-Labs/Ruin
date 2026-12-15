@@ -45,14 +45,39 @@ impl Atoms {
         if let Some(&a) = self.map.get(s) {
             return a;
         }
+        self.add(Arc::from(s))
+    }
+
+    /// Interns a name that isn't in the table yet.
+    fn add(&mut self, name: Arc<str>) -> Atom {
         let a = Atom::at(self.names.len());
-        let name: Arc<str> = Arc::from(s);
-        self.names.push(name.clone());
-        self.map.insert(name, a);
+        let s = &*name;
         if s == "svg" {
             self.svg = Some(a);
         }
+        self.names.push(name.clone());
+        self.map.insert(name, a);
         a
+    }
+
+    /// Interns every name of `other`, in `other`'s order, and says where each of its atoms is here. This table
+    /// ends up as interning those names one by one would leave it; the names themselves are shared, not copied.
+    pub fn adopt(&mut self, other: &Atoms) -> AtomMap {
+        AtomMap(
+            other
+                .names
+                .iter()
+                .map(|name| match self.map.get(&**name) {
+                    Some(&a) => a,
+                    None => self.add(name.clone()),
+                })
+                .collect(),
+        )
+    }
+
+    /// The names in the order they were interned: `Atom(0)`'s first.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.names.iter().map(|n| &**n)
     }
 
     /// [`Atoms::get`] of `svg`, without looking it up.
@@ -72,5 +97,21 @@ impl Atoms {
 
     pub fn name(&self, a: Atom) -> &str {
         &self.names[a.index()]
+    }
+}
+
+/// Where one table's atoms are in another, from [`Atoms::adopt`].
+#[derive(Clone, Debug)]
+pub struct AtomMap(Vec<Atom>);
+
+impl AtomMap {
+    /// The atom here for `a`, an atom of the table adopted.
+    pub fn get(&self, a: Atom) -> Atom {
+        self.0[a.index()]
+    }
+
+    /// Whether every atom is the same in both tables, so nothing needs translating.
+    pub fn is_identity(&self) -> bool {
+        self.0.iter().enumerate().all(|(i, a)| a.index() == i)
     }
 }

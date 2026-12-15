@@ -5,7 +5,10 @@ use std::sync::Arc;
 pub(crate) mod components;
 mod layers;
 mod nesting;
+mod shared;
 mod supports;
+
+pub use shared::{SharedSheet, parse_sheet_shared};
 
 use sprig_dom::{Atoms, Diagnostic, SourceId, Span};
 
@@ -40,7 +43,9 @@ pub struct Rule {
     /// Index into the sheet's layers, or its unlayered rules.
     pub layer: Option<u32>,
     pub selectors: Vec<Selector>,
-    pub declarations: Vec<Declaration>,
+    /// Shared with the copies of this rule other documents have of a sheet they share (see
+    /// [`parse_sheet_shared`]).
+    pub declarations: Arc<[Declaration]>,
     pub span: Span,
 }
 
@@ -95,7 +100,7 @@ pub fn parse_sheet(
 ) -> StyleSheet {
     let toks = nesting::flatten(tokenize(text), source, base, diags);
     let container_units = crate::values::has_container_units(&toks);
-    // One declaration list's worth of memory, reused by every rule; each rule keeps an exact-size copy.
+    // One declaration list's worth of memory, reused by every rule; each rule keeps an exact-size list.
     let mut decls = Vec::new();
     let mut block = Vec::new();
     let mut rules = Vec::new();
@@ -405,8 +410,7 @@ pub fn parse_sheet(
                     Ok(selectors) => {
                         parse_block_into(text, body, source, base, diags, &mut decls, &mut block);
                         // Moved into a list of their exact size; `block` keeps its memory for the next rule.
-                        let mut declarations = Vec::with_capacity(block.len());
-                        declarations.append(&mut block);
+                        let declarations = block.drain(..).collect();
                         rules.push(Rule {
                             media,
                             container,
