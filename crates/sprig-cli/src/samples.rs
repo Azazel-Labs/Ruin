@@ -122,13 +122,14 @@ pub trait App {
     fn frame(&mut self, doc: &mut Document, time: f64);
 
     /// What the host measured the last frame to cost, in milliseconds: the app's frame and the page's update,
-    /// then drawing it. Hosts with no clock in the app's reach call it (the web playground: WebAssembly has none
-    /// in `std`); an app that shows its cost can take it, and the rest ignore it.
+    /// then drawing it, and what the GPU took for the newest frame it timed, where the host times the GPU. Hosts
+    /// with no clock in the app's reach call it (the web playground: WebAssembly has none in `std`); an app that
+    /// shows its cost can take it, and the rest ignore it.
     #[allow(
         dead_code,
         reason = "the command's own hosts leave apps to their clock; the web build calls it"
     )]
-    fn timing(&mut self, _update_ms: f64, _draw_ms: f64) {}
+    fn timing(&mut self, _update_ms: f64, _draw_ms: f64, _gpu_ms: Option<f64>) {}
 }
 
 /// Mounts the app that goes with page `name` on `doc`, if it has one. Those with no markup take the whole page.

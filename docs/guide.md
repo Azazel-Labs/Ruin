@@ -107,7 +107,14 @@ Tick **System fonts** to have both draw with the fonts installed on your machine
 [published playground](https://azazel-labs.github.io/Sprig/), which [`pages.yml`](../.github/workflows/pages.yml)
 builds and deploys on every push to main. It runs Sprig as a game or an app would: one page kept between frames
 and brought up to date with what changed, drawn by the GPU renderer with WebGPU where the browser has it (on the
-CPU where not).
+CPU where not). Its status line shows layout and draw, the page's time on the CPU (draw records and submits the
+GPU's work), and with WebGPU `gpu`, what the GPU itself took for a frame, from the start of its first render pass
+to the end of its last, by timestamp queries (Chrome rounds them to 0.1 ms). It's read back without waiting, so
+it's a frame or a few behind. Where the browser has no timestamp queries it shows `gpu latency` instead: from
+submitting a frame to the GPU saying it's done, which takes in whatever waited ahead of it. The HUD sample's
+Performance panel shows the same GPU time. A host that draws with `sprig::gpu::Renderer` itself can time its
+frames the same way, with `Renderer::set_gpu_timing` and `Renderer::gpu_time`, on a device made with
+`wgpu::Features::TIMESTAMP_QUERY`.
 
 `check` is made for the edit loop:
 

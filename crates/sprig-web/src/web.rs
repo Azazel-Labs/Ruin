@@ -1,13 +1,16 @@
 //! The browser side: the playground page makes a [`Playground`] on its canvas with [`playground`], loads a page
 //! into it, and draws a frame each time the markup, the pane or the clock changes.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use sprig::gpu::wgpu;
 use sprig::{Button, Gesture, Input, KeyEvent, PadAxis, PadButton};
 use wasm_bindgen::prelude::*;
 use web_sys::HtmlCanvasElement;
 
 use crate::{
-    CPU_MAX_SIDE, Canvas, Page, Screen, drag_data, drag_json, draw_on_cpu, drawn_json, modifiers, pointer,
+    CPU_MAX_SIDE, Canvas, GpuTime, Page, Screen, drag_data, drag_json, draw_on_cpu, drawn_json, modifiers, pointer,
     screen_density,
 };
 
@@ -82,6 +85,7 @@ impl Playground {
     /// Brings the page up to date at `time` seconds, laid out `width` CSS pixels wide in a pane `height` tall,
     /// and draws it at `scale` device pixels per CSS pixel. Returns what it drew, as JSON (see
     /// [`drawn_json`]): with WebGPU it's in the canvas, sized to it, and on the CPU in [`Playground::pixels`].
+    /// With WebGPU it says what the GPU took for the newest frame it finished, too (see [`GpuTime`]).
     pub fn draw(&mut self, width: f32, height: f32, scale: f32, time: f64) -> Result<String, String> {
         let page = self.page.as_mut().ok_or("no page loaded")?;
         let start = now();
@@ -110,8 +114,9 @@ impl Playground {
             }
         };
         let draw_ms = now() - start;
-        page.report_timing(layout_ms, draw_ms);
-        Ok(drawn_json(&canvas, renderer, changed, layout_ms, draw_ms, page))
+        let gpu = self.gpu.as_mut().ok().and_then(Gpu::time);
+        page.report_timing(layout_ms, draw_ms, gpu);
+        Ok(drawn_json(&canvas, renderer, changed, layout_ms, draw_ms, gpu, page))
     }
 
     /// The last CPU drawing, RGBA, row by row.
@@ -326,6 +331,11 @@ struct Gpu {
     /// The frames in a row the canvas had nothing to draw into: a few are skipped (a phone's browser busy with a
     /// gesture of its own, the canvas resized under it), a run of them is an error.
     missed: u32,
+    /// Frames are timed on the GPU with timestamp queries ([`sprig::gpu::Renderer::set_gpu_timing`]).
+    timestamps: bool,
+    /// Without them, the milliseconds from submitting the last frame finished to the GPU saying it's done, as
+    /// `f64` bits; NaN before the first.
+    latency: Arc<AtomicU64>,
 }
 
 impl Gpu {
@@ -349,7 +359,8 @@ impl Gpu {
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 label: Some("sprig"),
-                required_features: wgpu::Features::empty(),
+                // Timestamps where the browser has them, to time frames on the GPU.
+                required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
                 required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
                 experimental_features: wgpu::ExperimentalFeatures::disabled(),
                 memory_hints: wgpu::MemoryHints::MemoryUsage,
@@ -390,7 +401,8 @@ impl Gpu {
             color_space: wgpu::SurfaceColorSpace::Auto,
         };
         surface.configure(&device, &config);
-        let screen = Screen::new(&device, view_format);
+        let mut screen = Screen::new(&device, view_format);
+        let timestamps = screen.renderer.set_gpu_timing(&queue, true);
         let max_side = device.limits().max_texture_dimension_2d;
         Ok(Gpu {
             canvas,
@@ -402,7 +414,19 @@ impl Gpu {
             screen,
             max_side,
             missed: 0,
+            timestamps,
+            latency: Arc::new(AtomicU64::new(f64::NAN.to_bits())),
         })
+    }
+
+    /// What the GPU took for the newest frame it finished: by timestamps where the browser has them, else from
+    /// submitting it to done.
+    fn time(&mut self) -> Option<GpuTime> {
+        if self.timestamps {
+            return self.screen.renderer.gpu_time().map(GpuTime::Busy);
+        }
+        let ms = f64::from_bits(self.latency.load(Ordering::Relaxed));
+        (!ms.is_nan()).then_some(GpuTime::Latency(ms))
     }
 
     /// Sizes the canvas to `canvas` and draws what's uploaded into it.
@@ -442,6 +466,12 @@ impl Gpu {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         self.screen.renderer.render(&mut encoder, &target);
         self.queue.submit([encoder.finish()]);
+        if !self.timestamps {
+            let (submitted, latency) = (now(), self.latency.clone());
+            self.queue.on_submitted_work_done(move || {
+                latency.store((now() - submitted).to_bits(), Ordering::Relaxed);
+            });
+        }
         self.queue.present(texture);
         Ok(())
     }

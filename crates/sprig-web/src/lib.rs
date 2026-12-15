@@ -86,10 +86,15 @@ impl Page {
     }
 
     /// Tells the page's app what the host measured its last frame to cost, in milliseconds: the app's frame and
-    /// the update, then drawing (the app's `timing`). WebAssembly has no clock in `std` for it to read.
-    pub fn report_timing(&mut self, update_ms: f64, draw_ms: f64) {
+    /// the update, then drawing, and the GPU's time for the newest frame it timed, where it has one (the app's
+    /// `timing`). WebAssembly has no clock in `std` for it to read.
+    pub fn report_timing(&mut self, update_ms: f64, draw_ms: f64, gpu: Option<GpuTime>) {
+        let gpu_ms = match gpu {
+            Some(GpuTime::Busy(ms)) => Some(ms),
+            _ => None,
+        };
         if let Some(app) = &mut self.app {
-            app.timing(update_ms, draw_ms);
+            app.timing(update_ms, draw_ms, gpu_ms);
         }
     }
 
@@ -425,9 +430,22 @@ impl Screen {
     }
 }
 
+/// What a frame took on the GPU, in milliseconds, as the playground measures it with WebGPU: of the newest frame
+/// measured, a frame or a few before the one being drawn, as it's read back without waiting for the GPU.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum GpuTime {
+    /// The GPU's own time, by timestamp queries: from the start of the frame's first render pass to the end of
+    /// its last.
+    Busy(f64),
+    /// Where the browser has no timestamp queries: from submitting the frame to the GPU saying it's done, which
+    /// takes in what was queued ahead of it, and the browser's own wait to say so.
+    Latency(f64),
+}
+
 /// What a drawing is, as JSON on one line, for the playground's status line and problems list: the canvas, the
 /// renderer that drew it (`webgpu`, or `wasm` for the CPU), whether the frame changed anything (`changed`), how
-/// long the update (`layout_ms`) and the drawing took, whether it animates, what it scrolled past the page
+/// long the update (`layout_ms`) and the drawing took, the GPU's time (`gpu_ms`, `gpu` `busy` or `latency`: see
+/// [`GpuTime`]; both `null` without one), whether it animates, what it scrolled past the page
 /// (`unscrolled`), the animation events since the last drawing (`animations`), and the diagnostics, `null` when
 /// they're the ones sent with the drawing before, for the page not to show them again every frame.
 pub fn drawn_json(
@@ -436,13 +454,19 @@ pub fn drawn_json(
     changed: bool,
     layout_ms: f64,
     draw_ms: f64,
+    gpu: Option<GpuTime>,
     page: &mut Page,
 ) -> String {
     let diagnostics = page.diagnostics_json_if_changed();
     let notes: Vec<String> = canvas.notes.iter().map(|n| samples::json_string(n)).collect();
+    let gpu = match gpu {
+        Some(GpuTime::Busy(ms)) => format!("{ms:.3},\"gpu\":\"busy\""),
+        Some(GpuTime::Latency(ms)) => format!("{ms:.3},\"gpu\":\"latency\""),
+        None => "null,\"gpu\":null".into(),
+    };
     format!(
         "{{\"width\":{},\"height\":{},\"scale\":{},\"renderer\":\"{renderer}\",\"changed\":{changed},\"layout_ms\":{layout_ms:.3},\
-         \"draw_ms\":{draw_ms:.3},\"animating\":{},\"animations\":{},\"unscrolled\":[{},{}],\"notes\":[{}],\"diagnostics\":{}}}",
+         \"draw_ms\":{draw_ms:.3},\"gpu_ms\":{gpu},\"animating\":{},\"animations\":{},\"unscrolled\":[{},{}],\"notes\":[{}],\"diagnostics\":{}}}",
         canvas.width,
         canvas.height,
         canvas.scale,

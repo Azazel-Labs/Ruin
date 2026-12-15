@@ -916,7 +916,7 @@ class Kalman {
     return 0;
   }
 }
-const filters = { layout: new Kalman(), draw: new Kalman(), took: new Kalman(), frame: new Kalman() };
+const filters = { layout: new Kalman(), draw: new Kalman(), gpu: new Kalman(), took: new Kalman(), frame: new Kalman() };
 let hitches = 0, lastHitch = 0, lastFrame = 0, lastStatus = 0, problemsKey = null;
 function resetTimings() {
   for (const f of Object.values(filters)) f.reset();
@@ -938,6 +938,9 @@ function show(r, label, took) {
   const renderer = r.renderer === "wasm" ? "WebAssembly (CPU)" : r.renderer === "webgpu" ? "WebGPU" : r.renderer.toUpperCase();
   filters.layout.add(r.layout_ms);
   filters.draw.add(r.draw_ms);
+  // With WebGPU, what the GPU took for the newest frame it finished, a frame or a few back: its own time where the
+  // browser has timestamp queries, else from submitting the frame to done. Its hitches aren't counted.
+  if (r.gpu_ms != null) filters.gpu.add(r.gpu_ms);
   const counted = filters.took.add(took);
   hitches += counted;
   if (counted > 0) lastHitch = took;
@@ -951,15 +954,21 @@ function show(r, label, took) {
   if (now - lastStatus >= 250) {
     lastStatus = now;
     const fps = filters.frame.x ? ` · ${pad(Math.round(1000 / filters.frame.x), 4)} fps` : "";
+    const gpuLabel = r.gpu === "latency" ? "gpu latency" : "gpu";
+    const gpu = r.gpu_ms != null && filters.gpu.x !== null ? ` · ${gpuLabel} ${ms(filters.gpu.x)}` : "";
     // The numbers first, so a narrow header cuts the renderer's name rather than them.
     status.textContent =
-      `layout ${ms(filters.layout.x)} · draw ${ms(filters.draw.x)} · ${label} ${ms(filters.took.x)}${fps}` +
+      `layout ${ms(filters.layout.x)} · draw ${ms(filters.draw.x)}${gpu} · ${label} ${ms(filters.took.x)}${fps}` +
       ` · hitches ${pad(hitches, 3)} · ${renderer}`;
     // The latest frame's own times, and what the page last reported, on hover.
     status.title =
       `This frame: layout ${r.layout_ms.toFixed(2)} ms, draw ${r.draw_ms.toFixed(2)} ms, ${label} ${took.toFixed(2)} ms` +
       ` at ${r.width}×${r.height}` +
+      (gpu ? `; ${gpuLabel} ${r.gpu_ms.toFixed(2)} ms, for the newest frame the GPU finished` : "") +
       "\nThe status shows them smoothed by a Kalman filter; a hitch is a frame far over the smoothed time." +
+      "\nlayout and draw are this page's time on the CPU: draw records and submits the GPU's work." +
+      (gpu && r.gpu !== "latency" ? "\ngpu is the GPU's own time for a frame, from the start of its first render pass to the end of its last, by timestamp queries (which the browser may round, to 0.1 ms in Chrome)." : "") +
+      (gpu && r.gpu === "latency" ? "\ngpu latency is from submitting a frame to the GPU saying it's done: this browser has no timestamp queries, so it's the GPU's time plus whatever waited ahead of it, not the GPU's time alone." : "") +
       (fps ? "\nfps is how often frames are shown: the browser's own work counts there, and the display's rate caps it." : "") +
       (hitches ? `\nLast hitch: ${lastHitch.toFixed(2)} ms` : "") +
       (inputStatus ? `\nInput: ${inputStatus}` : "") + (animationStatus ? `\nAnimation: ${animationStatus}` : "");
