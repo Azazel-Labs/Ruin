@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.104.8 — Point at a row
+
+- Pointing at a row of the inspector's outline outlines its element on the page, dashed in yellow, without picking
+  it, so the page can be searched from the tree as well as the tree from the page. `Reflector::pointed` says which
+  element that is.
+
 ## 0.104.7 — Opens picking
 
 - Ctrl+Shift+W opens the inspector already picking, as a widget reflector does: point at the page to see what's
