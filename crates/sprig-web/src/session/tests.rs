@@ -324,7 +324,8 @@ fn input_messages_answer_for_the_browser() {
         .unwrap();
     assert!(reply.contains("\"value\":\"hi\""), "{reply}");
     // The keyboard gone and back: the field keeps its text and the focus, and the answer says where it is.
-    assert!(s.message(&Message::Blur { user: 1 }, 0.2).is_some());
+    let reply = s.message(&Message::Blur { user: 1 }, 0.2).unwrap();
+    assert!(reply.contains("\"typing\":null"), "{reply}");
     let reply = s.message(&Message::Focus { user: 1 }, 0.2).unwrap();
     assert!(reply.contains("\"typing\":{\"x\":"), "{reply}");
     assert!(

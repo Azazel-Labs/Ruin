@@ -7,7 +7,7 @@ use sprig::dom::NodeKind;
 use sprig::{Gesture, Input, KeyEvent, NodeId, PadAxis, PadButton, ScreenDensity, User};
 
 use crate::protocol::{DragPhase, Edit, Message, PointerEvent, PointerPhase, Target};
-use crate::{Page, drag_data, drag_json, modifiers, pointer, response_json, screen_density};
+use crate::{Page, drag_data, drag_json, modifiers, pointer, screen_density};
 
 /// The most templates a page keeps parsed for inserts: past it they're parsed afresh.
 const TEMPLATES: usize = 64;
@@ -184,7 +184,13 @@ impl Page {
                 };
                 one(self, *user, input)
             }
-            &Message::Blur { user } => one(self, user, Input::Blur),
+            // The field keeps the focus, but the browser's keyboard has gone elsewhere: no text box over it till
+            // it's back (see `Focus`).
+            &Message::Blur { user } => {
+                let user = User::new(user).unwrap_or(User::FIRST);
+                let r = self.doc.input(user, Input::Blur);
+                reply_json_typing(self, user, &r, "null")
+            }
             // Nothing for the page to do, which kept its focus: the answer is where it stands.
             &Message::Focus { user } => {
                 let user = User::new(user).unwrap_or(User::FIRST);
@@ -321,12 +327,17 @@ fn pointer_input(e: &PointerEvent) -> Input<'static> {
     }
 }
 
-/// What an input did, as [`response_json`] says it, with the user it was for (`user`), and what the browser
+/// What an input did, as [`crate::response_json`] says it, with the user it was for (`user`), and what the browser
 /// does for it: the text to put on the clipboard after a copy or a cut (`copied`), and what a drop left
 /// (`dropped`, as [`drag_json`] writes it).
 pub fn reply_json(page: &Page, user: User, r: &sprig::Response) -> String {
+    reply_json_typing(page, user, r, &crate::typing_json(&page.doc, user))
+}
+
+/// [`reply_json`] with `typing` (JSON) for where the field being typed into is.
+fn reply_json_typing(page: &Page, user: User, r: &sprig::Response, typing: &str) -> String {
     let doc = &page.doc;
-    let mut json = response_json(doc, user, r);
+    let mut json = crate::response_json_typing(doc, user, r, typing);
     json.pop();
     json.push_str(&format!(",\"user\":{}", user.number()));
     if matches!(r.outcome, sprig::KeyOutcome::Copied(_) | sprig::KeyOutcome::Cut(_)) {

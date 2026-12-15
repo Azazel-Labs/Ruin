@@ -296,6 +296,11 @@ pub fn modifiers(bits: u32) -> Modifiers {
 
 /// What an input did, and what the browser shows after it, as JSON on one line (see [`Page::input`]).
 pub fn response_json(doc: &Document, user: User, r: &Response) -> String {
+    response_json_typing(doc, user, r, &typing_json(doc, user))
+}
+
+/// [`response_json`] with `typing` (JSON) for where the field being typed into is.
+pub(crate) fn response_json_typing(doc: &Document, user: User, r: &Response, typing: &str) -> String {
     let (outcome, target) = match r.outcome {
         KeyOutcome::Ignored => ("ignored", None),
         KeyOutcome::Pressed => ("pressed", None),
@@ -316,7 +321,6 @@ pub fn response_json(doc: &Document, user: User, r: &Response) -> String {
         || "null".to_string(),
         |g| format!("{{\"scale\":{},\"rotation\":{}}}", g.scale, g.rotation),
     );
-    let typing = typing_json(doc, user);
     format!(
         "{{\"taken\":{},\"outcome\":\"{outcome}\",\"target\":{},\"value\":{},\"unscrolled\":[{},{}],\
          \"gesture\":{gesture},\"cursor\":\"{}\",\"typing\":{typing}}}",
