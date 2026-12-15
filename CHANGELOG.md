@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.104.4 — Inspector clip
+
+- The README has a clip of the inspector over the game editor, which is built in Rust: Pick follows the pointer,
+  the outline opens to each widget with the line that built it, and the filter finds what one line built.
+- The inspector's outline no longer scrolls sideways (long names are cut instead, so the picked row isn't hidden
+  under a scroll bar), and its rows indent a little less.
+
 ## 0.104.3 — Open in editor
 
 - Click the inspector's **Built at** line, or the **Authored at** line of markup from a file, to open it in your
