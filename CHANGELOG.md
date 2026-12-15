@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.104.9 — Pick what's painted
+
+- The inspector's **Painted** button makes picks find what's drawn under the pointer, so labels, badges and
+  overlays with `pointer-events: none` can be picked; off, picks find what takes the pointer, as a click would.
+  `Reflector::set_pick_painted` sets it from code.
+- `Document::painted_at` is `hit_test` counting `pointer-events: none` boxes.
+- The inspector's mode buttons wear the theme's button style, and the bar wraps instead of squeezing them.
+
 ## 0.104.8 — Point at a row
 
 - Pointing at a row of the inspector's outline outlines its element on the page, dashed in yellow, without picking
