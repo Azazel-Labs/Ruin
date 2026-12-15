@@ -3,13 +3,14 @@ const assert = require('node:assert/strict');
 const {compatibilityRows, filterCompatibility} = require('./view.js');
 const catalog = require('./catalog.json');
 const audit = require('./audit.json');
+const baseline = require('./baseline.json');
 const spec = {
   properties: [{name: 'width', status: 'supported', values: '<length> | auto', group: 'box'},
     {name: 'effect', status: 'supported', values: 'none | <custom-ident>#', group: 'paint'}],
   selectors: {pseudo_classes: [':hover', ':nth-child()', ':is()'], simple: ['type', '*', '.class', '[attr=value i]', '[attr=value s]']},
   custom_properties: '--name: value; var(--name)'
 };
-const data = {catalog, audit, properties: {width: {status: 'subset', note: 'Value subset.'}}};
+const data = {catalog, audit, baseline, properties: {width: {status: 'subset', note: 'Value subset.'}}};
 const rows = compatibilityRows(spec, data);
 const find = (kind, name) => rows.find(r => r.kind === kind && r.name === name);
 
@@ -93,6 +94,23 @@ test('all categories render, including descriptor contexts stored as strings', (
   assert.equal(($('compat-body').innerHTML.match(/<tr>/g) || []).length, rows.length);
 });
 
+
+test('rows say whether every browser ships them, and the gaps can be narrowed to those', () => {
+  const {filterCompatibility, shipsText} = require('./view.js');
+  assert.equal(find('property', 'width').ships, 'high');
+  assert.equal(find('selector', ':has()').ships, 'high');
+  assert.equal(find('property', 'text-fit').ships, 'limited');
+  assert.match(shipsText(find('property', 'width')).label, /^In every browser since \d{4}$/);
+  assert.match(shipsText(find('property', 'text-fit')).versions, /Chrome \d+/);
+  const modern = filterCompatibility(rows, {status: 'gaps', ships: 'everywhere'});
+  assert(modern.some(r => r.kind === 'selector' && r.name === ':has()'));
+  assert(modern.every(r => ['high', 'low'].includes(r.ships) && r.status !== 'subset'));
+  assert(filterCompatibility(rows, {ships: 'unknown'}).every(r => !r.ships));
+  // Media features are rated as the audit has them, not as @media descriptors nobody implements.
+  const media = rows.find(r => r.kind === 'descriptor' && r.context === '@media' && r.name === 'prefers-color-scheme');
+  assert.equal(media.status, find('media-feature', 'prefers-color-scheme').status);
+  assert.equal(find('media-feature', 'width').ships, 'high');
+});
 
 test('attribute case flags and HTML defaults have current compatibility entries', () => {
   for (const name of ['[attr=value i]', '[attr=value s]']) {

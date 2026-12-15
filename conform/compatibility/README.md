@@ -25,6 +25,18 @@ The data package is pinned by its registry SHA-1, recorded in `catalog.json` and
 Upstream: [W3C Webref](https://github.com/w3c/webref), package
 [`@webref/css@8.8.3`](https://www.npmjs.com/package/@webref/css/v/8.8.3).
 
+## Browser availability
+
+Whether browsers ship a feature comes from [web-features](https://github.com/web-platform-dx/web-features)
+**3.50.0**, the W3C WebDX group's Baseline data: `baseline.json` gives each catalog entry that a
+browser-compat-data key names its Baseline (**widely available**: in every major browser for 30 months;
+**newly available**: in every one; **limited**: not yet in all of them) and the first version of Chrome, Edge,
+Firefox and Safari with it. Media features, which Webref lists as `@media` descriptors, take their key's status.
+Entries no key names have no browser data; that says nothing about them either way. The report's “Gaps browsers
+all ship” button lists the missing, planned, excluded and differing entries every major browser has: what to
+support next. `scripts/update-css-baseline.py` pins the package by its registry SHA-1 and regenerates the file;
+its [Apache-2.0 license](LICENSE.web-features) is retained.
+
 ## Status and evidence
 
 - **Implemented subset:** recognized by Sprig; only the listed syntax and behavior

@@ -4,11 +4,17 @@ const COMPAT_LABELS = {
   excluded: "Deliberately unsupported", difference: "Behavior differs",
   extension: "Sprig addition", reference: "Grammar reference"
 };
+/* Whether browsers ship it, from web-features' Baseline: in every major browser for 30 months (high), newly in
+   every one (low), or not yet in all of them (limited). */
+const SHIPS_LABELS = {high: "Widely available", low: "Newly available", limited: "Limited availability"};
+const GAPS = ["missing", "planned", "excluded", "difference"];
 
 function compatibilityRows(spec, data) {
   const props = new Map(spec.properties.map(p => [p.name, p]));
   const pseudos = new Set(spec.selectors.pseudo_classes);
   const groups = data.audit.groups;
+  const shipping = new Map((data.baseline?.entries || []).map(e => [`${e.kind}|${e.name}|${e.context}`, e]));
+  const ships = (kind, name, context = "") => shipping.get(`${kind}|${name}|${context}`);
   const rows = data.catalog.features.map(feature => {
     const row = { ...feature, status: "missing", note: "Not implemented.", accepted: "", evidence: "" };
     const rule = groups.find(g => g.kind === row.kind && g.names.includes(row.name) &&
@@ -29,6 +35,11 @@ function compatibilityRows(spec, data) {
     } else if (row.kind === "grammar") {
       row.status = "reference";
       row.note = "Reference production, not a support claim. Read it with the accepted syntax of the property/function that uses it.";
+    } else if (row.kind === "descriptor" && row.context === "@media") {
+      // Webref lists media features as @media's descriptors: the audit rates them as media features.
+      const feature = groups.find(g => g.kind === "media-feature" && g.names.includes(row.name));
+      if (feature) Object.assign(row, {status: feature.status, note: feature.note, evidence: feature.evidence});
+      else row.note = "Not a media feature Sprig recognizes; a query that uses it is reported and doesn't match.";
     } else if (row.kind === "descriptor") {
       row.note = `${row.context} descriptors are not implemented; property support does not imply descriptor support.`;
       row.evidence = "crates/sprig-style/src/sheet.rs";
@@ -74,14 +85,30 @@ function compatibilityRows(spec, data) {
   rows.push({kind: "syntax", name: "CSS escapes", status: "subset",
     note: "Simple/hex escapes in supported selectors, names, keywords, functions, units, strings and URLs. Unicode replacement and string continuations; source spans are preserved. This does not imply all CSS Syntax recovery rules are implemented.",
     evidence: "crates/sprig-style/src/token/escape.rs", definitions: [{href: "https://www.w3.org/TR/css-syntax-3/#escaping"}]});
+  for (const row of rows) {
+    row.baseline = ships(row.kind, row.name, row.context) ||
+      (row.kind === "media-feature" ? ships("descriptor", row.name, "@media") : undefined);
+    row.ships = row.baseline ? row.baseline.baseline || "limited" : "";
+  }
   return rows.sort((a,b) => a.name.localeCompare(b.name) || a.kind.localeCompare(b.kind));
 }
 
-function filterCompatibility(rows, {query = "", kind = "", status = ""} = {}) {
+function filterCompatibility(rows, {query = "", kind = "", status = "", ships = ""} = {}) {
   const q = query.trim().toLowerCase();
   return rows.filter(row => (!kind || row.kind === kind) && (!status || row.status === status ||
-    (status === "gaps" && ["missing", "planned", "excluded", "difference"].includes(row.status))) &&
+    (status === "gaps" && GAPS.includes(row.status))) &&
+    (!ships || row.ships === ships || (ships === "everywhere" && ["high", "low"].includes(row.ships)) ||
+      (ships === "unknown" && !row.ships)) &&
     (!q || JSON.stringify(row).toLowerCase().includes(q)));
+}
+
+/* What browsers ship of a row: its Baseline, since when, and each browser's first version. */
+function shipsText(row) {
+  const b = row.baseline;
+  if (!b) return "";
+  const since = b.low ? ` since ${b.low.slice(0, 4)}` : "";
+  const versions = Object.entries(b.support).map(([k, v]) => `${k[0].toUpperCase()}${k.slice(1)} ${v || "—"}`).join(" · ");
+  return {label: row.ships === "limited" ? "Not in every browser" : `In every browser${since}`, versions};
 }
 
 function renderCompatibility(spec, data) {
@@ -89,37 +116,47 @@ function renderCompatibility(spec, data) {
   const source = path => `https://github.com/azazel-labs/Sprig/blob/main/${path}`;
   const link = (href, label) => /^https:\/\//.test(href || "") ? `<a href="${esc(href)}">${esc(label)}</a>` : esc(label);
   const counts = Object.entries(COMPAT_LABELS).map(([key,label]) => `${rows.filter(r => r.status === key).length} ${label.toLowerCase()}`);
-  $("compat-summary").textContent = `${rows.length.toLocaleString()} entries: ` + counts.join(" · ");
+  const modern = rows.filter(r => GAPS.includes(r.status) && ["high", "low"].includes(r.ships)).length;
+  $("compat-summary").textContent = `${rows.length.toLocaleString()} entries: ` + counts.join(" · ") +
+    `. ${modern} of the gaps ship in every major browser.`;
   $("compat-source").innerHTML = `${link("https://github.com/w3c/webref", data.catalog.source)} ${esc(data.catalog.version)}: ` +
     `${data.catalog.upstreamCounts.properties} properties, ${data.catalog.upstreamCounts.selectors} selectors, ` +
     `${data.catalog.upstreamCounts.atrules} at-rules, ${data.catalog.upstreamCounts.functions} functions, ` +
     `${data.catalog.upstreamCounts.types} grammar definitions, plus every extracted descriptor. ` +
     `Pinned data includes published specifications, editor drafts and legacy aliases; inclusion is not a claim of standard maturity. ` +
     `CSS has modular levels, not a single exhaustive “CSS3” checklist. Each definition links to its specification. ` +
+    `Browser availability is ${link("https://github.com/web-platform-dx/web-features", "web-features")} ${esc(data.baseline?.version || "")} Baseline. ` +
     `${link("https://github.com/azazel-labs/Sprig/blob/main/conform/compatibility/README.md", "Scope, updates and license")}.`;
   $("compat-status").insertAdjacentHTML("beforeend", Object.entries(COMPAT_LABELS).map(([value,label]) =>
     `<option value="${value}">${label}</option>`).join(""));
   $("compat-kind").insertAdjacentHTML("beforeend", [...new Set(rows.map(r => r.kind))].sort().map(k =>
     `<option value="${k}"${k === "property" ? " selected" : ""}>${k}</option>`).join(""));
   function draw() {
-    const shown = filterCompatibility(rows, {query: $("compat-query").value, kind: $("compat-kind").value, status: $("compat-status").value});
+    const shown = filterCompatibility(rows, {query: $("compat-query").value, kind: $("compat-kind").value,
+      status: $("compat-status").value, ships: $("compat-ships").value});
     $("compat-count").textContent = `${shown.length} of ${rows.length} entries shown. All matching entries are listed.`;
     $("compat-body").innerHTML = shown.length ? shown.map(row => {
       const definitions = row.definitions.map(d => `<div>${link(d.href, (d.href || "Specification").split("/")[3] || "Specification")}` +
         (d.for?.length ? ` · ${esc([].concat(d.for).join(", "))}` : "") +
         (d.syntax || d.value ? `<pre>${esc(d.syntax || d.value)}</pre>` : "") + "</div>").join("");
       return `<tr><td><code>${esc(row.name)}</code><div class="muted">${esc(row.kind)}${row.context ? " · " + esc(row.context) : ""}</div></td>` +
-        `<td><span class="compat-badge ${row.status}">${COMPAT_LABELS[row.status]}</span></td><td>` +
+        `<td><span class="compat-badge ${row.status}">${COMPAT_LABELS[row.status]}</span>` +
+        (row.baseline ? `<div class="compat-ships ${row.ships}" title="${esc(shipsText(row).versions)}">${esc(shipsText(row).label)}</div>` : "") +
+        `</td><td>` +
         `<p>${esc(row.note || "")}</p>${row.accepted ? `<p class="compat-accepted"><b>${row.status === "planned" ? "Planned" : "Accepted"} syntax</b><br><code>${esc(row.accepted)}</code></p>` : ""}` +
         `${row.aliasOf ? `<p>Legacy alias of <code>${esc(row.aliasOf)}</code>; support is assessed separately.</p>` : ""}` +
         `<details><summary>Specification and implementation evidence</summary>${definitions || "No catalog definition for this spelling."}` +
         `${row.evidence ? `<p>${link(source(row.evidence), row.evidence)}</p>` : ""}` +
+        `${row.baseline ? `<p>${link(`https://webstatus.dev/features/${row.baseline.feature}`, `${row.baseline.title}: ${SHIPS_LABELS[row.ships]}`)} · ${esc(shipsText(row).versions)}</p>` : ""}` +
         `<p class="muted">Inventory/audit status, not a feature-specific browser test result. Layout evidence is reported separately below.</p></details></td></tr>`;
     }).join("") : '<tr><td colspan="3" class="empty">No matching entries. Clear a filter to see more.</td></tr>';
   }
-  for (const id of ["compat-query", "compat-kind", "compat-status"]) $(id).addEventListener("input", draw);
+  for (const id of ["compat-query", "compat-kind", "compat-status", "compat-ships"]) $(id).addEventListener("input", draw);
   $("compat-reset").addEventListener("click", () => {
-    $("compat-query").value = ""; $("compat-kind").value = ""; $("compat-status").value = ""; draw();
+    $("compat-query").value = ""; $("compat-kind").value = ""; $("compat-status").value = ""; $("compat-ships").value = ""; draw();
+  });
+  $("compat-modern").addEventListener("click", () => {
+    $("compat-query").value = ""; $("compat-kind").value = ""; $("compat-status").value = "gaps"; $("compat-ships").value = "everywhere"; draw();
   });
   for (const [id, entries] of [["compat-additions", data.audit.additions], ["compat-differences", data.audit.differences]]) {
     $(id).innerHTML = entries.map(entry => `<article class="panel"><h3>${esc(entry.name)}</h3><p>${esc(entry.note)}</p>` +
@@ -128,4 +165,4 @@ function renderCompatibility(spec, data) {
   draw();
 }
 
-if (typeof module !== "undefined") module.exports = {compatibilityRows, filterCompatibility, renderCompatibility};
+if (typeof module !== "undefined") module.exports = {compatibilityRows, filterCompatibility, renderCompatibility, shipsText};

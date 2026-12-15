@@ -7,10 +7,11 @@ use sprig::style::props::{DeclError, lookup};
 
 pub const CATALOG: &str = include_str!("../compatibility/catalog.json");
 pub const AUDIT: &str = include_str!("../compatibility/audit.json");
+pub const BASELINE: &str = include_str!("../compatibility/baseline.json");
 
 pub fn json() -> String {
     let catalog = json::parse(CATALOG).expect("checked-in CSS catalog must be valid JSON");
-    let mut out = format!("{{\"catalog\":{CATALOG},\"audit\":{AUDIT},\"properties\":{{");
+    let mut out = format!("{{\"catalog\":{CATALOG},\"audit\":{AUDIT},\"baseline\":{BASELINE},\"properties\":{{");
     for (i, entry) in catalog
         .at("features")
         .items()

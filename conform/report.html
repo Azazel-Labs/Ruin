@@ -95,6 +95,8 @@ a { color: var(--cyan); }
 .compat-badge.planned, .compat-badge.difference { color: var(--near); }
 .compat-badge.subset { color: var(--pass); }
 .compat-badge.extension { color: var(--cyan); }
+.compat-ships { font-size: .75rem; margin-top: 4px; color: var(--muted); }
+.compat-ships.high, .compat-ships.low { color: var(--cyan); }
 .compat-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; }
 .compat-notes h3 { font-size: 1rem; margin: 0 0 8px; overflow-wrap: anywhere; }
 .compat-notes p + p { margin-top: 8px; }
@@ -142,6 +144,8 @@ a { color: var(--cyan); }
       <input id="compat-query" type="search" placeholder="Search names, values, modules or gaps" aria-label="Search CSS compatibility">
       <select id="compat-kind" aria-label="Feature category"><option value="">All categories</option></select>
       <select id="compat-status" aria-label="Compatibility status"><option value="">Every status</option><option value="gaps">Missing, planned, excluded or different</option></select>
+      <select id="compat-ships" aria-label="Browser availability"><option value="">Any browser availability</option><option value="everywhere">In every major browser</option><option value="high">Widely available (30+ months)</option><option value="low">Newly available</option><option value="limited">Not in every browser</option><option value="unknown">No browser data</option></select>
+      <button class="more" id="compat-modern">Gaps browsers all ship</button>
       <button class="more" id="compat-reset">Show everything</button>
     </div>
     <p id="compat-count" class="muted" role="status"></p>
