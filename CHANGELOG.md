@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.103.5 — `text-fit: shrink box`
+
+- **Text can wrap again at the one size that fits its box**, with Sprig's own `box` mode: `text-fit: shrink box`
+  (or `grow box`, with an optional limit) searches for the largest single font size at which the text, wrapped
+  at that size, fits both its width and its box's height. A paragraph of tips translated into German shrinks
+  until every word is shown instead of being cut off. Inline boxes keep their size, and text with inline boxes
+  is fitted to its width alone. CSS has no such mode; design.md's Status says how it works.
+- The text-fit example and README clip add a long tip under each menu: cut off on the left, fitted on the right.
+
 ## 0.103.4 — `text-fit`
 
 - **Text can grow or shrink to fit its width** with `text-fit` (CSS Text 5's draft): `grow` or `shrink`, then
