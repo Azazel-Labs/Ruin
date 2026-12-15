@@ -53,6 +53,7 @@ pub const SAMPLES: &[(&str, &str)] = &[
     ("input.html", include_str!("../../../examples/input.html")),
     ("drag.html", include_str!("../../../examples/drag.html")),
     ("inline.html", include_str!("../../../examples/inline.html")),
+    ("gameplay.html", include_str!("../../../examples/gameplay.html")),
 ];
 
 /// The Rust behind a page, as `(file name, source)`: the app that builds it, or the effects it names.
@@ -83,6 +84,8 @@ pub fn sources(name: &str) -> &'static [(&'static str, &'static str)] {
             ("sparkle.rs", include_str!("../../../examples/rust/sparkle.rs")),
             ("register.rs", REGISTER),
         ],
+        // The web playground runs a sample's JavaScript on the page's thread, as its gameplay.
+        "gameplay.html" => &[("gameplay.js", include_str!("../../../examples/gameplay.js"))],
         _ => &[],
     }
 }
@@ -102,6 +105,7 @@ pub fn group(name: &str) -> &'static str {
     match name {
         "im.rs" | "widgets.rs" | "both.rs" | "editor.rs" | "gallery.rs" | "table.rs" | "hud.rs" => "Built from Rust",
         "effects.html" => "Effects",
+        "gameplay.html" => "Played from JavaScript",
         _ => "Pages",
     }
 }
