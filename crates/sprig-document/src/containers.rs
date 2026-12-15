@@ -1,5 +1,6 @@
-//! Feeding container sizes back to styles. `@container` queries are answered from the last layout, so after a
-//! layout that changed what a container answers, what's in it is matched again and laid out again.
+//! Feeding container sizes back to styles. `@container` queries and container units (`cqw` and so on) are
+//! answered from the last layout, so after a layout that changed what a container answers or how big it is,
+//! what's in it is styled again and laid out again.
 
 use super::*;
 use sprig_style::container::{ContainerKind, Containers, QueryContainer};
@@ -32,17 +33,18 @@ pub(crate) fn of(styles: &Styles, layout: &LayoutResult) -> Containers {
 }
 
 impl Document {
-    /// Gives the rule index the live layout's query containers, and queues what's in each one whose answers
-    /// changed to be matched again. Returns whether anything was queued.
+    /// Gives the rule index the live layout's query containers, and queues what's in each one whose answers (or,
+    /// with container units, size) changed to be styled again. Returns whether anything was queued.
     pub(crate) fn sync_containers(&mut self) -> bool {
-        let Some(index) = self.index.as_mut().filter(|i| i.container_queries()) else {
-            return false;
-        };
         let Some((frame, _)) = &self.current else {
             return false;
         };
+        let units = frame.styles.container_units;
+        let Some(index) = self.index.as_mut().filter(|i| i.container_queries() || units) else {
+            return false;
+        };
         let mut changed = Vec::new();
-        if !index.set_containers(&self.sheets, of(&frame.styles, &frame.layout), &mut changed) {
+        if !index.set_containers(&self.sheets, of(&frame.styles, &frame.layout), units, &mut changed) {
             return false;
         }
         let mut queued = false;

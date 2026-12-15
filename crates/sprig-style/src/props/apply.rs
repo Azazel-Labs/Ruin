@@ -194,6 +194,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
                         root_font_size: root.font_size,
                         root_line_height: root.line_height,
                         viewport,
+                        container: s.length_ctx(root, viewport).container,
                     };
                     l.resolve(base, &ctx)
                 }

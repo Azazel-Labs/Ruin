@@ -638,7 +638,11 @@ pub(crate) fn non_negative(i: &mut Input<'_, '_>) -> Option<Length> {
         | Length::Vmin(v)
         | Length::Vmax(v)
         | Length::Lh(v)
-        | Length::Rlh(v) => v,
+        | Length::Rlh(v)
+        | Length::Cqw(v)
+        | Length::Cqh(v)
+        | Length::Cqmin(v)
+        | Length::Cqmax(v) => v,
     };
     match v >= 0.0 {
         true => Some(l),

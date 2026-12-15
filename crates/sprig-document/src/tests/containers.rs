@@ -121,3 +121,78 @@ fn container_queries_follow_a_resized_viewport() {
         assert_eq!(doc.element_rect(item).unwrap().h, expected, "at {width}");
     }
 }
+
+const UNITS: &str = r#"<style>
+    body { margin: 0 }
+    .c { container-type: inline-size; width: 400px }
+    .c.wide { width: 600px }
+    .c::before { content: ""; display: block; height: 5cqi }
+    .a { width: 50cqw; height: 10cqh }
+    .f { font-size: 5cqw; line-height: 1 }
+    .s2 { container-type: size; width: 50cqw; height: 100px }
+    .e { width: 50cqw; height: 1cqh }
+    .s { container-type: size; width: 300px; height: 200px }
+    .d { width: 50cqh; height: 10cqmin; margin-left: calc(10px + 10cqmax) }
+    .top { width: 10cqw; height: 1cqb }
+</style>
+<div class="c" id="c"><div class="a" id="a"></div><div class="f" id="f">x</div>
+    <div class="s2" id="s2"><div class="e" id="e"></div></div></div>
+<div class="s"><div class="d" id="d"></div></div>
+<div class="top" id="top"></div>"#;
+
+/// Container units are of the nearest container on their axis: an `inline-size` container gives widths and leaves
+/// heights to the viewport, a `size` one gives both, a pseudo-element reads its own element, and with no container
+/// they're the viewport's. As a container resizes, what's in it follows, live as afresh.
+#[test]
+fn container_units_follow_their_containers_sizes() {
+    let mut doc = Document::from_html("units.html", UNITS);
+    let id = |s: &str| doc.element_by_id(s).unwrap();
+    let (c, a, f, s2, e, d, top) = (id("c"), id("a"), id("f"), id("s2"), id("e"), id("d"), id("top"));
+    step(&mut doc, |_| {});
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let size = |doc: &Document, n| {
+        let r = doc.element_rect(n).unwrap();
+        (r.w, r.h)
+    };
+    assert_eq!(size(&doc, a), (200.0, 60.0));
+    assert_eq!(size(&doc, f).1, 20.0);
+    assert_eq!(size(&doc, s2), (200.0, 100.0));
+    assert_eq!(size(&doc, e), (100.0, 1.0));
+    assert_eq!(size(&doc, d), (100.0, 20.0));
+    assert_eq!(doc.element_rect(d).unwrap().x, 40.0);
+    assert_eq!(size(&doc, top), (80.0, 6.0));
+    // The `::before` is 5cqi of `.c` itself, above `.a`.
+    assert_eq!(doc.element_rect(a).unwrap().y, 20.0);
+
+    step(&mut doc, |d| _ = d.set_class(c, "wide", true));
+    assert_eq!(size(&doc, a), (300.0, 60.0));
+    assert_eq!(size(&doc, f).1, 30.0);
+    assert_eq!(size(&doc, s2), (300.0, 100.0));
+    assert_eq!(size(&doc, e), (150.0, 1.0));
+    assert_eq!(doc.element_rect(a).unwrap().y, 30.0);
+    step(&mut doc, |d| _ = d.set_class(c, "wide", false));
+    assert_eq!(size(&doc, a), (200.0, 60.0));
+    assert_eq!(size(&doc, e), (100.0, 1.0));
+}
+
+/// Container units in a `style` attribute alone follow their container too, and one sized by the viewport as the
+/// viewport resizes, live as afresh.
+#[test]
+fn container_units_follow_a_resized_viewport() {
+    let mut doc = Document::from_html(
+        "units.html",
+        r#"<style>
+        body { margin: 0 }
+        .box { container-type: inline-size; width: 50% }
+        </style>
+        <div class="box"><div id="item" style="width: 25cqw; height: 10px; background: #111"></div></div>"#,
+    );
+    let item = doc.element_by_id("item").unwrap();
+    for width in [800.0, 500.0, 700.0, 590.0] {
+        let viewport = Viewport { width, ..viewport() };
+        doc.update(viewport);
+        let live = doc.current().unwrap().display_list.clone();
+        assert_eq!(live, doc.frame(viewport).display_list, "at {width}");
+        assert_eq!(doc.element_rect(item).unwrap().w, width / 8.0, "at {width}");
+    }
+}

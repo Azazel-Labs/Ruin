@@ -107,6 +107,7 @@ fn inherited_mixed_math_retains_percentages_but_freezes_parent_units() {
         root_font_size: 16.0,
         root_line_height: 19.2,
         viewport: (800.0, 600.0),
+        container: (800.0, 600.0),
     };
     let Size::Length(w) = c.width else { panic!() };
     let Size::Length(h) = c.height else { panic!() };

@@ -345,7 +345,7 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   font lacks (CJK, Hangul, Devanagari, symbols) drawn from the platform's fallback fonts. Fonts the host adds
   come before installed ones of the same name.
 - **Values:** every CSS length unit (`px`, `%`, `em`, `rem`, `ex`, `ch`, `lh`, `rlh`, `vw`, `vh`, `vmin`, `vmax` and
-  their small, large, dynamic and container forms, `cm`, `mm`, `in`, `pt`, `pc`, `Q`), `calc()`, `min()`, `max()`
+  their small, large and dynamic forms, the container units, `cm`, `mm`, `in`, `pt`, `pc`, `Q`), `calc()`, `min()`, `max()`
   and `clamp()` of them, percentages included, and custom properties with `var(--name, fallback)`. Every supported
   property accepts `inherit`, `initial`, `unset`, `revert` (origin rollback) and `revert-layer`, including shorthands. The `all` shorthand resets supported properties while preserving direction
   and custom properties.
@@ -363,7 +363,9 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   and `::after`): `width`, `height`, `inline-size`, `block-size`, `aspect-ratio` and `orientation`, with min/max,
   ranges and `not`/`and`/`or`, nested in each other and in style rules. Sizes are the containers' content boxes
   from layout: when one changes what a container answers, what's in it is styled and laid out again in the same
-  frame. `style()` and `scroll-state()` queries aren't supported, and `cq` units are still the viewport's.
+  frame. `style()` and `scroll-state()` queries aren't supported. Container units (`cqw`, `cqh`, `cqi`, `cqb`,
+  `cqmin`, `cqmax`) are of the nearest container on their axis (an `inline-size` one gives widths only), and of
+  the viewport where there's none; what uses them follows its container as it resizes.
   `@media` adapts to viewport width, height, aspect ratio and orientation, with min/max and range syntax.
   Query changes restyle the page, update layer order and animation lookup, and trigger transitions; resizes
   within the same query results reuse the rule index. `<style media>` and stylesheet `<link media>` use

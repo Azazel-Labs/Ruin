@@ -909,6 +909,7 @@ mod tests {
             root_font_size: 16.0,
             root_line_height: 20.0,
             viewport: (800.0, 600.0),
+            container: (800.0, 600.0),
         };
         let ops = |list: &[TransformFn]| Ops::of(list, (100.0, 50.0), &ctx);
         let kinds = |v: &TransformValue| v.prims().iter().map(|p| p.kind()).collect::<Vec<_>>();
@@ -944,6 +945,7 @@ mod tests {
             root_font_size: 16.0,
             root_line_height: 20.0,
             viewport: (800.0, 600.0),
+            container: (800.0, 600.0),
         };
         let (a, b) = transform_pair(&Ops::of(from, (100.0, 50.0), &ctx), &Ops::of(to, (100.0, 50.0), &ctx));
         a.mix(b, 0.5).matrix()
@@ -979,6 +981,7 @@ mod tests {
             root_font_size: 16.0,
             root_line_height: 20.0,
             viewport: (800.0, 600.0),
+            container: (800.0, 600.0),
         };
         let (from, to) = (Ops::of(&ends[0], (1.0, 1.0), &ctx), Ops::of(&ends[1], (1.0, 1.0), &ctx));
         let (a, b) = transform_pair(&from, &to);

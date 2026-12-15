@@ -778,11 +778,12 @@ impl Document {
             let layouter = if live { &mut self.layouter } else { &mut aside };
             watch.lap(Stage::Animate);
             let layout = layouter.layout(&self.tree, &self.atoms, &styles, &mut self.engine, viewport, None);
-            if !index.container_queries() || passes >= containers::PASSES {
+            let units = styles.container_units;
+            if !(index.container_queries() || units) || passes >= containers::PASSES {
                 break (styles, layout, diagnostics);
             }
             let next = containers::of(&styles, &layout);
-            if !index.set_containers(sheets, next, &mut Vec::new()) {
+            if !index.set_containers(sheets, next, units, &mut Vec::new()) {
                 break (styles, layout, diagnostics);
             }
         };

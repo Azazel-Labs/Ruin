@@ -82,6 +82,7 @@ impl<'a> Cascader<'a> {
     ) {
         let mut stack = std::mem::take(&mut self.scratch.stack);
         stack.clear();
+        styles.container_units |= self.index.container_units();
         // What a restyle starts from changed itself, so it's matched again; below it, what's styled whatever its
         // style does is matched again too, and the rest is only restyled for its parent's sake.
         stack.extend(start.iter().rev().map(|&(node, deep)| (node, deep, true)));
@@ -394,6 +395,12 @@ impl<'a> Cascader<'a> {
             Some(_) => None,
             None => Some(""),
         };
+        // The size container units are of: what's in a query container reads its size.
+        let cq = crate::container::units(
+            &self.index.containers,
+            tree.node(node).parent(),
+            styles.style(parent).cq,
+        );
         let slot = if s.no_share {
             None
         } else if let Some(inline) = inline {
@@ -411,6 +418,7 @@ impl<'a> Cascader<'a> {
             parent.0.hash(&mut h);
             let root = (styles.root.font_size.to_bits(), styles.root.line_height.to_bits());
             root.hash(&mut h);
+            (cq.0.to_bits(), cq.1.to_bits()).hash(&mut h);
             let hash = h.finish();
             if s.shared.is_empty() {
                 s.shared.resize(SHARED_SLOTS, Shared::default());
@@ -423,6 +431,7 @@ impl<'a> Cascader<'a> {
                     && e.hash == hash
                     && e.parent == Some(parent)
                     && e.root == root
+                    && e.cq == cq
                     && e.set == set
                     && (set != NO_SET || e.matched == s.matched)
                     && e.inline.len() == inline.len()
@@ -444,6 +453,7 @@ impl<'a> Cascader<'a> {
             e.used = s.shared_clock;
             e.hash = hash;
             e.root = root;
+            e.cq = cq;
             e.set = set;
             e.matched.clear();
             if set == NO_SET {
@@ -470,6 +480,7 @@ impl<'a> Cascader<'a> {
             seen,
             root: style_root,
             viewport_dependent,
+            container_units,
             ..
         } = styles;
         let (parent_style, style_root) = (&slab[parent.0 as usize], *style_root);
@@ -484,7 +495,7 @@ impl<'a> Cascader<'a> {
         inline_decls.clear();
         if let Some(a) = element.and_then(|e| e.attr(self.style_attr)) {
             let mut found = Vec::new();
-            parse_inline_into(
+            *container_units |= parse_inline_into(
                 &a.value,
                 source,
                 a.value_span.start,
@@ -506,6 +517,7 @@ impl<'a> Cascader<'a> {
         let matched = &*matched;
         // The declarations of the rules for the element (kind 0) or for one of its pseudo-elements.
         let layers = &self.index.layers;
+        let containers = &self.index.containers;
         let decls_of = |kind: u32| {
             matched
                 .iter()
@@ -567,6 +579,7 @@ impl<'a> Cascader<'a> {
                 }))
         };
         let mut style = ComputedStyle::inherit(parent_style);
+        style.cq = cq;
         let mut work = Work {
             #[cfg(feature = "inspect")]
             trace: self.trace.as_mut(),
@@ -594,6 +607,7 @@ impl<'a> Cascader<'a> {
                     return None;
                 }
                 let mut pseudo = ComputedStyle::inherit(parent);
+                pseudo.cq = crate::container::units(containers, Some(node), parent.cq);
                 #[cfg(feature = "inspect")]
                 if let Some(trace) = work.trace.as_mut() {
                     trace.kind = kind;

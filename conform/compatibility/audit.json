@@ -425,8 +425,8 @@
         "cqmin",
         "cqmax"
       ],
-      "status": "difference",
-      "note": "Uses viewport width/height/min/max, as CSS does with no container; @container queries work, but these units do not read a query container yet.",
+      "status": "subset",
+      "note": "Of the nearest query container's content box on each axis (inline-size containers give widths only), from the last layout, and of the viewport with none. cqi/cqb are cqw/cqh: every box is horizontal.",
       "evidence": "crates/sprig-style/src/values.rs"
     },
     {
@@ -865,7 +865,7 @@
     },
     {
       "name": "Font and container units",
-      "note": "ex/ch/cap/ic use fixed font-size ratios. Container units resolve against the viewport; small, large and dynamic viewport variants use the same host viewport.",
+      "note": "ex/ch/cap/ic use fixed font-size ratios. Container units read the nearest query container from the last layout; small, large and dynamic viewport variants use the same host viewport.",
       "evidence": "crates/sprig-style/src/values.rs"
     },
     {

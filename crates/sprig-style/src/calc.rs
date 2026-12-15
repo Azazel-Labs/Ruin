@@ -248,7 +248,7 @@ fn run(ops: &[Op], leaf: impl Fn(Length) -> f32) -> f32 {
 }
 
 /// The units a linear expression is a sum of, each a term.
-const UNITS: usize = 10;
+const UNITS: usize = 14;
 
 fn unit(l: Length) -> (usize, f32) {
     match l {
@@ -262,6 +262,10 @@ fn unit(l: Length) -> (usize, f32) {
         Length::Vmax(v) => (7, v),
         Length::Lh(v) => (8, v),
         Length::Rlh(v) => (9, v),
+        Length::Cqw(v) => (10, v),
+        Length::Cqh(v) => (11, v),
+        Length::Cqmin(v) => (12, v),
+        Length::Cqmax(v) => (13, v),
         Length::Calc(_) => unreachable!("a program's lengths aren't calcs"),
     }
 }
@@ -278,6 +282,10 @@ fn of_unit(u: usize, v: f32) -> Length {
         Length::Vmax,
         Length::Lh,
         Length::Rlh,
+        Length::Cqw,
+        Length::Cqh,
+        Length::Cqmin,
+        Length::Cqmax,
     ][u](v)
 }
 
@@ -358,7 +366,16 @@ fn intern(ops: Vec<Op>) -> Option<Length> {
         viewport: ops.iter().any(|op| {
             matches!(
                 op,
-                Op::Len(Length::Vw(_) | Length::Vh(_) | Length::Vmin(_) | Length::Vmax(_))
+                Op::Len(
+                    Length::Vw(_)
+                        | Length::Vh(_)
+                        | Length::Vmin(_)
+                        | Length::Vmax(_)
+                        | Length::Cqw(_)
+                        | Length::Cqh(_)
+                        | Length::Cqmin(_)
+                        | Length::Cqmax(_)
+                )
             )
         }),
         linear: !ops.iter().any(|op| matches!(op, Op::Min(_) | Op::Max(_) | Op::Clamp)),
@@ -546,6 +563,7 @@ mod tests {
         root_font_size: 16.0,
         root_line_height: 24.0,
         viewport: (800.0, 600.0),
+        container: (800.0, 600.0),
     };
 
     #[test]
@@ -588,6 +606,7 @@ mod tests {
         assert_eq!(
             c.to_px(&LengthCtx {
                 viewport: (100.0, 100.0),
+                container: (100.0, 100.0),
                 ..CTX
             }),
             Some(16.0)
@@ -595,6 +614,7 @@ mod tests {
         assert_eq!(
             c.to_px(&LengthCtx {
                 viewport: (4000.0, 100.0),
+                container: (4000.0, 100.0),
                 ..CTX
             }),
             Some(32.0)

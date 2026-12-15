@@ -64,6 +64,8 @@ pub struct RuleIndex {
     has: has::HasIndex,
     /// Whether a rule in effect is in an `@container` group.
     container_queries: bool,
+    /// Whether an active sheet has a length in a container unit.
+    container_units: bool,
     /// The query containers of the last layout, which `@container` groups are evaluated against.
     containers: crate::container::Containers,
 }
@@ -88,6 +90,7 @@ impl Default for RuleIndex {
             positional_ancestors: false,
             has: has::HasIndex::default(),
             container_queries: false,
+            container_units: false,
             containers: crate::container::Containers::default(),
         }
     }
@@ -134,20 +137,31 @@ impl RuleIndex {
         self.container_queries
     }
 
+    /// Whether an active sheet has a length in a container unit (`cqw` and so on): see also
+    /// [`Styles::container_units`], which `style` attributes set too.
+    pub fn container_units(&self) -> bool {
+        self.container_units
+    }
+
     /// Takes the query containers a layout left, which styles are matched against from now on, and lists in
     /// `changed`, in order, the containers whose answers to `sheets`' `@container` groups changed since the last
-    /// ones (or that became or stopped being containers): their subtrees, and they themselves for their
-    /// pseudo-elements, are to be matched again. Returns whether there was one.
+    /// ones (or that became or stopped being containers), and with `units`, those whose sizes container units
+    /// are of changed: their subtrees, and they themselves for their pseudo-elements, are to be styled again.
+    /// Returns whether there was one.
     pub fn set_containers(
         &mut self,
         sheets: &[StyleSheet],
         next: crate::container::Containers,
+        units: bool,
         changed: &mut Vec<NodeId>,
     ) -> bool {
         let start = changed.len();
         let mut scratch = Vec::new();
         for (&node, new) in &next {
-            if crate::container::answers_differ(sheets, self.containers.get(&node), Some(new), &mut scratch) {
+            let old = self.containers.get(&node);
+            if crate::container::answers_differ(sheets, old, Some(new), &mut scratch)
+                || (units && old.map(crate::container::unit_sizes) != Some(crate::container::unit_sizes(new)))
+            {
                 changed.push(node);
             }
         }
@@ -184,6 +198,7 @@ impl RuleIndex {
                     continue;
                 }
                 index.container_queries |= rule.container.is_some();
+                index.container_units |= sheet.container_units;
                 for (xi, sel) in rule.selectors.iter().enumerate() {
                     let e = Entry {
                         sheet: si as u32,
@@ -257,6 +272,9 @@ pub struct Styles {
     /// Whether any computed value depends on the viewport's size (a font size or line height in `vw` or `vh`),
     /// so a resize must restyle.
     pub viewport_dependent: bool,
+    /// Whether a sheet or a `style` attribute has a length in a container unit (`cqw` and so on), so that the
+    /// styles of what's in a container that resized must be made again. Once set, it stays.
+    pub container_units: bool,
     /// What restyles changed of elements that have transitions (before or after): each element and its
     /// animatable values before, for the caller to start transitions from. Restyles add to it; the caller takes
     /// them.
@@ -343,6 +361,8 @@ struct Shared {
     inline: String,
     style: Option<StyleId>,
     viewport_dependent: bool,
+    /// The size container units are of for the element it was made for.
+    cq: (f32, f32),
     /// When it was last made or shared (see `Scratch::shared_clock`).
     used: u64,
 }

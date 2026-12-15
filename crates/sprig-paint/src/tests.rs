@@ -455,6 +455,7 @@ fn gradient_stops_spread_evenly() {
         root_font_size: 16.0,
         root_line_height: 19.2,
         viewport: (100.0, 100.0),
+        container: (100.0, 100.0),
     };
     let g = Gradient {
         kind: GradientKind::Linear { angle: 90.0 },

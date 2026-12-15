@@ -20,8 +20,9 @@ use crate::token::{Tok, Token, lowercase};
 ///
 /// Absolute units (`cm`, `mm`, `Q`, `in`, `pt`, `pc`) are pixels once parsed, at 96 to the inch. The small, large
 /// and dynamic viewport units (`svh`, `lvw`, `dvmin` and so on) are the viewport's, which doesn't change with
-/// browser chrome here, and so are the logical ones (`vi`, `vb`) in horizontal writing. Container units (`cqw` and
-/// so on) are the viewport's too, as CSS has them with no container to query. `ex` and `ch` are half an `em`,
+/// browser chrome here, and so are the logical ones (`vi`, `vb`) in horizontal writing. Container units are of
+/// the nearest query container's content box (`cqi` is `cqw` and `cqb` is `cqh` in horizontal writing), and of
+/// the viewport on an axis with none, as in CSS. `ex` and `ch` are half an `em`,
 /// `cap` 0.7 of one and `ic` one, as CSS has them when the font doesn't say (and their root forms, `rex` and so
 /// on, the same of a `rem`).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -38,6 +39,12 @@ pub enum Length {
     Lh(f32),
     /// Of the root's line height.
     Rlh(f32),
+    /// Of the query container's width (`cqw`, `cqi`).
+    Cqw(f32),
+    /// Of the query container's height (`cqh`, `cqb`).
+    Cqh(f32),
+    Cqmin(f32),
+    Cqmax(f32),
     /// `calc()`, `min()`, `max()` or `clamp()` of more than one unit.
     Calc(Calc),
 }
@@ -59,6 +66,10 @@ impl Length {
             Length::Vmax(v) => v * ctx.viewport.0.max(ctx.viewport.1) / 100.0,
             Length::Lh(v) => v * ctx.line_height,
             Length::Rlh(v) => v * ctx.root_line_height,
+            Length::Cqw(v) => v * ctx.container.0 / 100.0,
+            Length::Cqh(v) => v * ctx.container.1 / 100.0,
+            Length::Cqmin(v) => v * ctx.container.0.min(ctx.container.1) / 100.0,
+            Length::Cqmax(v) => v * ctx.container.0.max(ctx.container.1) / 100.0,
             Length::Calc(c) => return c.to_px(ctx),
         })
     }
@@ -82,10 +93,11 @@ impl Length {
         }
     }
 
-    /// Whether it depends on the viewport's size.
+    /// Whether it depends on the viewport's size: container units do too, on an axis with no container.
     pub fn uses_viewport(self) -> bool {
         match self {
             Length::Vw(_) | Length::Vh(_) | Length::Vmin(_) | Length::Vmax(_) => true,
+            Length::Cqw(_) | Length::Cqh(_) | Length::Cqmin(_) | Length::Cqmax(_) => true,
             Length::Calc(c) => c.uses_viewport(),
             _ => false,
         }
@@ -102,6 +114,9 @@ pub struct LengthCtx {
     /// The root's line height in pixels, for `rlh`.
     pub root_line_height: f32,
     pub viewport: (f32, f32),
+    /// The size container units are of: the nearest query container's content box, or the viewport's size on an
+    /// axis with none.
+    pub container: (f32, f32),
 }
 
 /// The root element's sizes, which root-relative lengths (`rem`, `rlh`) are of.
@@ -118,6 +133,19 @@ impl Default for Root {
             line_height: 16.0 * crate::computed::NORMAL_LINE_HEIGHT,
         }
     }
+}
+
+/// Whether `unit` is a container unit's (`cqw`, `cqh`, `cqi`, `cqb`, `cqmin`, `cqmax`), ASCII case-insensitive.
+pub(crate) fn container_unit(unit: &str) -> bool {
+    ["cqw", "cqh", "cqi", "cqb", "cqmin", "cqmax"]
+        .iter()
+        .any(|u| crate::token::name_value(unit).eq_ignore_ascii_case(u))
+}
+
+/// Whether `toks` have a length in a container unit.
+pub(crate) fn has_container_units(toks: &[Token<'_>]) -> bool {
+    toks.iter()
+        .any(|t| matches!(t.tok, Tok::Dimension(_, u) if container_unit(u)))
 }
 
 /// The length `v` `unit`s is (ASCII case-insensitive), or `None` for a unit that isn't a length's.
@@ -143,10 +171,14 @@ pub(crate) fn dimension(v: f32, unit: &str) -> Option<Length> {
         b"ric" => Length::Rem(v),
         b"lh" => Length::Lh(v),
         b"rlh" => Length::Rlh(v),
-        b"vw" | b"svw" | b"lvw" | b"dvw" | b"vi" | b"svi" | b"lvi" | b"dvi" | b"cqw" | b"cqi" => Length::Vw(v),
-        b"vh" | b"svh" | b"lvh" | b"dvh" | b"vb" | b"svb" | b"lvb" | b"dvb" | b"cqh" | b"cqb" => Length::Vh(v),
-        b"vmin" | b"svmin" | b"lvmin" | b"dvmin" | b"cqmin" => Length::Vmin(v),
-        b"vmax" | b"svmax" | b"lvmax" | b"dvmax" | b"cqmax" => Length::Vmax(v),
+        b"vw" | b"svw" | b"lvw" | b"dvw" | b"vi" | b"svi" | b"lvi" | b"dvi" => Length::Vw(v),
+        b"vh" | b"svh" | b"lvh" | b"dvh" | b"vb" | b"svb" | b"lvb" | b"dvb" => Length::Vh(v),
+        b"vmin" | b"svmin" | b"lvmin" | b"dvmin" => Length::Vmin(v),
+        b"vmax" | b"svmax" | b"lvmax" | b"dvmax" => Length::Vmax(v),
+        b"cqw" | b"cqi" => Length::Cqw(v),
+        b"cqh" | b"cqb" => Length::Cqh(v),
+        b"cqmin" => Length::Cqmin(v),
+        b"cqmax" => Length::Cqmax(v),
         b"in" => Length::Px(v * 96.0),
         b"cm" => Length::Px(v * 96.0 / 2.54),
         b"mm" => Length::Px(v * 96.0 / 25.4),

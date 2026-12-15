@@ -180,6 +180,7 @@ impl Feature {
             line_height: root.line_height,
             root_line_height: root.line_height,
             viewport,
+            container: viewport,
         };
         self.comparisons.into_iter().flatten().all(|(op, value)| match value {
             Value::Length(length) => length

@@ -73,6 +73,9 @@ pub struct StyleSheet {
     pub media: Vec<crate::media::Group>,
     /// Its `@container` groups, nested ones after the groups they're in.
     pub containers: Vec<crate::container::Group>,
+    /// Whether it has a length in a container unit (`cqw` and so on) anywhere, so that its elements' styles
+    /// follow their containers' sizes.
+    pub container_units: bool,
     /// Its `@keyframes` rules, in source order; layer order precedes source order.
     pub keyframes: Vec<Keyframes>,
     /// Valid named counter definitions in source order. Each rule cascades as one unit.
@@ -89,6 +92,7 @@ pub fn parse_sheet(
     diags: &mut Vec<Diagnostic>,
 ) -> StyleSheet {
     let toks = nesting::flatten(tokenize(text), source, base, diags);
+    let container_units = crate::values::has_container_units(&toks);
     let mut rules = Vec::new();
     let mut keyframes = Vec::new();
     let mut counter_styles = Vec::new();
@@ -427,6 +431,7 @@ pub fn parse_sheet(
         layer_declarations,
         media: media_groups,
         containers: container_groups,
+        container_units,
     }
 }
 
@@ -594,7 +599,7 @@ pub struct InlineScratch {
     decls: Vec<Decl>,
 }
 
-/// [`parse_inline`], appending to `out`.
+/// [`parse_inline`], appending to `out`. Returns whether the text has a length in a container unit.
 pub fn parse_inline_into(
     text: &str,
     source: SourceId,
@@ -602,11 +607,13 @@ pub fn parse_inline_into(
     diags: &mut Vec<Diagnostic>,
     scratch: &mut InlineScratch,
     out: &mut Vec<Declaration>,
-) {
+) -> bool {
     let mut toks = reuse_tokens(&mut scratch.toks);
     tokenize_into(text, &mut toks);
     parse_block_into(text, &toks, source, base, diags, &mut scratch.decls, out);
+    let units = crate::values::has_container_units(&toks);
     scratch.toks = spare_tokens(toks);
+    units
 }
 
 fn matching_brace(toks: &[Token<'_>], open: usize) -> usize {

@@ -52,7 +52,7 @@ test('selectors, units, extensions and semantics have independent status', () =>
   assert.equal(find('at-rule', '@supports').status, 'subset');
   assert.equal(find('function', 'selector()').status, 'subset');
   assert.match(find('function', 'selector()').definitions[0].href, /css-conditional-4/);
-  assert.equal(find('unit', 'cqw').status, 'difference');
+  assert.equal(find('unit', 'cqw').status, 'subset');
   assert.equal(find('syntax', '!important').status, 'subset');
   assert.equal(find('syntax', 'revert-layer').status, 'subset');
   assert.equal(find('property', 'effect').status, 'extension');

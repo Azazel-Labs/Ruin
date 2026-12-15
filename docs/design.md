@@ -937,9 +937,9 @@ This extends the supported CSS grammar; it does not implement every CSS Syntax r
 
 Length syntax needs a separate qualification: `ex`/`ch` are approximated as 0.5em, `cap` as 0.7em and `ic` as
 1em, with corresponding root-font forms. Small/large/dynamic viewport units share the one host viewport.
-Container units currently alias viewport units (CSS's value with no container), and logical viewport axes map to
-width/height: accepting their names does not implement container-relative units, multiple viewport sizes or
-writing-mode-aware axes. See
+Container units are of the nearest query container's content box on their axis, from the last layout (see
+Container queries), and of the viewport on an axis with none, as in CSS. Logical viewport and container axes map
+to width/height: accepting their names does not implement multiple viewport sizes or writing-mode-aware axes. See
 [the length parser](../crates/sprig-style/src/values.rs).
 
 Math functions fold at parse to a plain length when they have one unit, and otherwise to an interned program. Units
@@ -949,7 +949,7 @@ resolving it is a multiply-add; any other names an entry in a per-element list t
 Viewport units are pixels in layout's styles, so a resize converts again the styles of the elements that have
 them, and nothing else.
 
-Not implemented: `transform-style: preserve-3d` and container-relative `cq` units; media queries support the responsive screen subset above. `display: table`
+Not implemented: `transform-style: preserve-3d`; media queries support the responsive screen subset above. `display: table`
 is deliberately unsupported. The milestones below distinguish planned features from the implemented subset.
 
 ## Performance rules
@@ -1876,7 +1876,9 @@ differences, not a claim of complete browser compatibility. The
 - **Container queries:** an element is answered from the last layout, so a frame whose containers change answers
   lays out more than once (up to eight times); a page whose rules make containers keep changing each other's
   answers shows what the eighth layout made. `em` and `rem` in conditions use the initial font size rather than
-  the container's. `cq` units are the viewport's. Every box is horizontal, so `inline-size` is the width.
+  the container's. Container units are read from the same last layout: an element's style carries the size they're of,
+  and once any sheet or `style` attribute uses them, a container that resizes styles everything in it again, used
+  or not. Every box is horizontal, so `inline-size` is the width and `cqi`/`cqb` are `cqw`/`cqh`.
 - **`:has()`:** an argument is matched by walking what it can find, with no cache shared between anchors: a
   `:has()` on an element with a large subtree (`body:has(.x)`) walks that subtree each time the element is
   matched. Telling which ancestors could be anchors uses their tag, ID and classes only, so an anchor written

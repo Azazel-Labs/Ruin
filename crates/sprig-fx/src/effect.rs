@@ -508,6 +508,7 @@ mod tests {
             root_font_size: 16.0,
             root_line_height: 20.0,
             viewport: (200.0, 100.0),
+            container: (200.0, 100.0),
         }
     }
 

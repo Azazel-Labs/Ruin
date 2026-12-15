@@ -157,7 +157,8 @@ fn outset_one(i: &mut Input<'_, '_>) -> Option<Outset> {
 
 fn negative(l: Length) -> bool {
     matches!(l, Length::Px(v) | Length::Em(v) | Length::Rem(v) | Length::Percent(v) | Length::Vw(v) | Length::Vh(v)
-        | Length::Vmin(v) | Length::Vmax(v) | Length::Lh(v) | Length::Rlh(v) if v < 0.0)
+        | Length::Vmin(v) | Length::Vmax(v) | Length::Lh(v) | Length::Rlh(v) | Length::Cqw(v) | Length::Cqh(v)
+        | Length::Cqmin(v) | Length::Cqmax(v) if v < 0.0)
 }
 
 fn repeat_one(i: &mut Input<'_, '_>) -> Option<ImageRepeat> {

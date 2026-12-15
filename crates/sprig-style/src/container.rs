@@ -181,6 +181,29 @@ pub struct QueryContainer {
 /// Every element that's a query container, by node.
 pub type Containers = FastMap<NodeId, QueryContainer>;
 
+/// The size container units are of inside `node`, or for its pseudo-elements: its content box on each axis it's
+/// a query container for (as the last layout left it), else `outer`, what they're of for `node` itself.
+pub fn units(containers: &Containers, node: Option<NodeId>, outer: (f32, f32)) -> (f32, f32) {
+    let Some(c) = node.and_then(|n| containers.get(&n)) else {
+        return outer;
+    };
+    match c.container.kind {
+        ContainerKind::Size => c.size,
+        ContainerKind::InlineSize => (c.size.0, outer.1),
+        ContainerKind::Normal => outer,
+    }
+}
+
+/// What of a container units inside it read: its type, its width, and its height when it's a `size` container.
+pub(crate) fn unit_sizes(c: &QueryContainer) -> (ContainerKind, f32, f32) {
+    let h = if c.container.kind == ContainerKind::Size {
+        c.size.1
+    } else {
+        0.0
+    };
+    (c.container.kind, c.size.0, h)
+}
+
 /// Whether group `group` of `groups`, and every group it's nested in, holds for an element: each against the
 /// nearest container that answers it, among the element's ancestors, or from the element itself for one of its
 /// pseudo-elements (`own`). With no container to answer it, a query is unknown, which doesn't hold.

@@ -832,6 +832,10 @@ pub struct ComputedStyle {
     pub contain: Contain,
     /// `container-type` and `container-name`. Not inherited.
     pub container: crate::container::Container,
+    /// The size container units (`cqw`, `cqh` and so on) are of: the content box of the nearest query container
+    /// on each axis, from the last layout, or a negative size for an axis with none, where they're the
+    /// viewport's.
+    pub cq: (f32, f32),
     pub overflow_x: Overflow,
     pub overflow_y: Overflow,
     /// Not inherited: it's the container's, for the lines in it.
@@ -1093,6 +1097,7 @@ impl ComputedStyle {
             clear: Clear::None,
             contain: Contain::default(),
             container: crate::container::Container::default(),
+            cq: (-1.0, -1.0),
             overflow_x: Overflow::Visible,
             overflow_y: Overflow::Visible,
             text_overflow: TextOverflow::Clip,
@@ -1247,6 +1252,7 @@ impl ComputedStyle {
             list_style_type: parent.list_style_type.clone(),
             list_style_position: parent.list_style_position,
             list_style_image: parent.list_style_image.clone(),
+            cq: parent.cq,
             ..ComputedStyle::initial()
         }
     }
@@ -1348,6 +1354,10 @@ impl ComputedStyle {
             root_font_size: root.font_size,
             root_line_height: root.line_height,
             viewport,
+            container: (
+                if self.cq.0 < 0.0 { viewport.0 } else { self.cq.0 },
+                if self.cq.1 < 0.0 { viewport.1 } else { self.cq.1 },
+            ),
         }
     }
 
@@ -1401,6 +1411,7 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.clear != b.clear
         || a.contain != b.contain
         || a.container != b.container
+        || a.cq != b.cq
         || a.overflow_x != b.overflow_x
         || a.text_overflow != b.text_overflow
         || a.line_clamp != b.line_clamp

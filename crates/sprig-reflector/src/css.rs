@@ -41,6 +41,10 @@ pub(crate) fn length(l: &Length) -> String {
         Length::Vmax(v) => (v, "vmax"),
         Length::Lh(v) => (v, "lh"),
         Length::Rlh(v) => (v, "rlh"),
+        Length::Cqw(v) => (v, "cqw"),
+        Length::Cqh(v) => (v, "cqh"),
+        Length::Cqmin(v) => (v, "cqmin"),
+        Length::Cqmax(v) => (v, "cqmax"),
         Length::Calc(_) => return "calc(\u{2026})".to_owned(),
     };
     if v == 0.0 && unit == "px" {
