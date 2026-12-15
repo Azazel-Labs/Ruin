@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.104.7 — Opens picking
+
+- Ctrl+Shift+W opens the inspector already picking, as a widget reflector does: point at the page to see what's
+  under the pointer, click to keep it. Escape stops picking (a second closes the inspector), and **Pick** starts
+  it again. In Sprig's window, `sprig record`, the C API, Godot and Unreal alike.
+- The README's inspector clips are recorded again to show it.
+
 ## 0.104.6 — One inspector input
 
 - Sprig's window routes the inspector's input through `InspectorInput`, the routing engines and the C API use,
