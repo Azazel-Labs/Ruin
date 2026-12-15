@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.104.12 — Clip: pointing at rows
+
+- The README's code inspector clip ends by pointing along the filtered outline, each widget outlined on the page,
+  dashed, as the pointer reaches its row.
+
 ## 0.104.11 — Element state
 
 - The inspector's details say what the picked element is right now, in words: `focused` or `focusable`,
