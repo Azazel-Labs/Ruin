@@ -77,4 +77,10 @@ jobs:
           fi
           prerelease=false
           if [[ "$TAG" == *-* ]]; then prerelease=true; fi
-          gh release create "$TAG" --verify-tag --title "Sprig $TAG" --notes-file notes.md --prerelease="$prerelease"
+          # Latest only when it's the highest release (by version, pre-releases aside), so releasing an older tag,
+          # in a batch or by hand, never takes it from a newer one.
+          highest="$(git ls-remote --tags --refs origin 'v[0-9]*' | sed 's|.*refs/tags/||' | grep -v -- - | sort -V | tail -1)"
+          latest=false
+          if [ "$prerelease" = false ] && [ "$TAG" = "$highest" ]; then latest=true; fi
+          gh release create "$TAG" --verify-tag --title "Sprig $TAG" --notes-file notes.md --prerelease="$prerelease" \
+            --latest="$latest"
