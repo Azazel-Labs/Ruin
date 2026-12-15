@@ -471,7 +471,7 @@ impl Layouter {
         // them was lower than the document's own box, which kept its height as it isn't in `roots`, or they
         // all rounded up to less than the page. A bottom margin that changed isn't known as it was.
         if ok && b.viewport.auto_height {
-            let doc = b.boxes.layout(b.doc).size.height;
+            let doc = b.boxes.filled_height(b.doc);
             ok = !b.boxes.margin_moved() && (walk.was <= doc || walk.was.ceil() < page);
         }
         if ok {
@@ -579,11 +579,10 @@ pub(crate) fn doc_style(viewport: Viewport) -> sprig_flow::Style {
         display: sprig_flow::Display::Block,
         size: sprig_flow::Size {
             width: sprig_flow::Dimension::length(viewport.width),
-            height: if viewport.auto_height {
-                sprig_flow::Dimension::auto()
-            } else {
-                sprig_flow::Dimension::length(viewport.height)
-            },
+            // The viewport's height even when the page grows to fit: percentage heights at the root and positioned
+            // boxes resolve against it, as against a browser's initial containing block, and the page's height is
+            // what fills it (see [`Boxes::filled_height`]).
+            height: sprig_flow::Dimension::length(viewport.height),
         },
         ..Default::default()
     }

@@ -396,10 +396,12 @@ fn updates_match_a_fresh_frame() {
     let text = doc.tree().children(t).next().unwrap();
     let d = step(&mut doc, |d| _ = d.set_text(text, "Goodbye "));
     assert!(matches!(d, Damage::Paint(_)), "{d:?}");
-    // Wrapping onto more lines moves most of this small page: it's built again.
+    // Wrapping onto more lines moves what's below it, in place: the page's box, the viewport's height, didn't
+    // grow with it.
     step(&mut doc, |d| _ = d.set_class(a, "wide", true));
     let long = "Goodbye and so long, it has been a pleasure to know you all this time ";
-    assert_eq!(step(&mut doc, |d| _ = d.set_text(text, long)), Damage::Full);
+    let d = step(&mut doc, |d| _ = d.set_text(text, long));
+    assert!(matches!(d, Damage::Paint(_)), "{d:?}");
     // A new layer changes the list's shape: it's built again. A new shadow is spliced into the box's decor.
     assert_eq!(step(&mut doc, |d| _ = d.set_class(c, "faded", true)), Damage::Full);
     let d = step(&mut doc, |d| _ = d.set_class(a, "shadow", true));

@@ -833,7 +833,9 @@ valid sibling entries. Unsupported/invalid features and malformed queries are di
 
 Queries compile once to a flat expression arena; evaluation, nesting and destruction do not recurse.
 Dimensions use CSS pixels from the host's viewport, including fractional breakpoints. `auto_height` does not
-change the queried height: queries use the supplied viewport, never resulting content height. Font-relative
+change the queried height: queries use the supplied viewport, never resulting content height. Nor does it
+change the initial containing block: the root's percentage heights and positioned boxes resolve against the
+supplied height, as in a browser's window, and only the page's own size grows to fit its content. Font-relative
 values use Sprig's initial 16px font and normal line height, independent of author/root styles. Other length
 units and math use the existing length resolver, with its documented font-metric and viewport-unit limits.
 

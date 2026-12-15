@@ -646,7 +646,7 @@ impl Built {
         out.top = top;
         // Every paragraph on the page was just laid out: the engine can forget the rest.
         engine.trim();
-        let doc_height = self.boxes.layout(self.doc).size.height;
+        let doc_height = self.boxes.filled_height(self.doc);
         out.size = (
             viewport.width,
             if viewport.auto_height {

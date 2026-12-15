@@ -512,7 +512,9 @@ pub struct Viewport {
     pub width: f32,
     /// The height; `vh` units and percentage heights at the root resolve against it.
     pub height: f32,
-    /// Grow the page to fit the content instead of fixing it at `height`.
+    /// Grow the page to fit the content instead of fixing it at `height`. The root's percentage heights and
+    /// positioned boxes still resolve against `height`, as in a browser's window, and the page is at least as
+    /// tall as its root element's margin box.
     pub auto_height: bool,
 }
 

@@ -706,6 +706,20 @@ impl Boxes {
         self.mark_dirty(parent);
     }
 
+    /// How far down the document's box `doc` is filled: to its in-flow children's bottom margin edges. A page that
+    /// grows to fit is this tall at least, though its box has the viewport's height for percentages and positioned
+    /// boxes, as a browser's initial containing block does: as tall as an automatic height would have made it.
+    pub(crate) fn filled_height(&self, doc: NodeId) -> f32 {
+        self.kids_of(doc)
+            .iter()
+            .filter(|&&k| !self.out_of_flow(k))
+            .map(|&k| {
+                let l = self.layout(k);
+                l.location.y + l.size.height + l.margin.bottom
+            })
+            .fold(0.0, f32::max)
+    }
+
     pub(crate) fn kids_of(&self, n: NodeId) -> &[NodeId] {
         let node = &self.nodes[index(n)];
         &self.kids[node.at as usize..(node.at + node.len) as usize]

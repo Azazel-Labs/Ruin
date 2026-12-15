@@ -83,6 +83,7 @@ mod text_fit;
 mod text_shadow_animation;
 mod text_stroke;
 mod transforms3d;
+mod viewport_height;
 mod wide;
 
 fn viewport() -> Viewport {
@@ -112,7 +113,10 @@ fn step(doc: &mut Document, change: impl FnOnce(&mut Document)) -> Damage {
     change(doc);
     let damage = doc.update(viewport());
     let live = doc.current().unwrap().display_list.clone();
-    let fresh = doc.frame(viewport()).display_list;
+    let size = doc.current().unwrap().layout.size;
+    let fresh = doc.frame(viewport());
+    assert_eq!(size, fresh.layout.size, "the page's size after {damage:?}");
+    let fresh = fresh.display_list;
     assert_eq!(live, fresh, "after {damage:?}");
     // A splice says everything that changed: the list before, spliced, is the list now.
     if let (Damage::Splice(edit), Some(mut spliced)) = (&damage, before) {
