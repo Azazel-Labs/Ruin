@@ -33,7 +33,7 @@
 use std::collections::HashSet;
 use std::fmt::Write as _;
 
-use sprig_document::{Document, EditError, EventKind, FocusFrom, NodeId, Rect};
+use sprig_document::{CodeSite, Document, EditError, EventKind, FocusFrom, NodeId, Rect};
 use sprig_widgets::{Reply, TreeMove, Ui, Var, ui};
 
 mod input;
@@ -43,6 +43,8 @@ mod panel;
 pub use panel::{InspectorPanel, PanelPlace};
 
 mod cascade;
+mod editor;
+pub use editor::{DEFAULT_EDITOR, editor_command, open_in_editor};
 mod css;
 mod motion;
 mod trace;
@@ -236,6 +238,19 @@ fn built_line(d: &Details) -> String {
     }
 }
 
+/// Where the details' element was authored, as a site to open: when its markup came from a file (its name has
+/// an extension), not a widget's template.
+fn markup_site(d: &Details) -> Option<CodeSite> {
+    let s = d.source.as_ref()?;
+    std::path::Path::new(&s.name).extension()?;
+    Some(CodeSite {
+        file: s.name.clone().into(),
+        line: s.line,
+        column: s.column,
+        function: None,
+    })
+}
+
 /// The containers around it: `In section.sp-window (main.rs:40:5) › div.sp-app (main.rs:38:5)`.
 fn chain_line(d: &Details) -> String {
     let mut out = String::from("In ");
@@ -276,6 +291,8 @@ pub struct Reflector {
     ui: Ui,
     selected: Var<Option<NodeId>>,
     picking: Var<bool>,
+    /// The code site whose line was clicked, for the host to open.
+    open_source: Var<Option<CodeSite>>,
     /// The whole outline; `lines` is the part of it shown.
     all: Var<Vec<Line>>,
     lines: Var<Vec<Line>>,
@@ -295,6 +312,7 @@ impl Reflector {
         panel.set_stylesheet("sprig-reflector", STYLE);
         let selected = ui.var(None::<NodeId>);
         let picking = ui.var(false);
+        let open_source = ui.var(None::<CodeSite>);
         let all = ui.var(Vec::<Line>::new());
         let lines = ui.var(Vec::<Line>::new());
         let closed = ui.var(HashSet::<NodeId>::new());
@@ -302,7 +320,7 @@ impl Reflector {
         let shown = ui.var(Details::default());
         let found = ui.var(Vec::<String>::new());
         let open = ui.var(true);
-        ui! { &mut ui, panel, root; [selected, picking, lines, closed, filter, shown, found, open]
+        ui! { &mut ui, panel, root; [selected, picking, open_source, lines, closed, filter, shown, found, open]
             div.rf-bar {
                 button("Pick") => picking.update(|p| *p = !*p)
                 span.rf-hint(class:on = picking.get()) { "point at the page; click keeps it, Esc stops" }
@@ -331,14 +349,18 @@ impl Reflector {
                     None => "not drawn".to_owned(),
                 }))
                 text("{}", shown.with(|d| d.text.clone()))
-                p.rf-site(class:none = shown.with(|d| d.built.site.is_none())) {
+                button.rf-site(class:none = shown.with(|d| d.built.site.is_none())) {
                     text("{}", shown.with(built_line))
-                }
+                } => open_source.set(shown.peek().built.site)
                 p.rf-chain(class:none = shown.with(|d| d.built.chain.is_empty())) {
                     text("{}", shown.with(chain_line))
                 }
+                button.rf-site(class:none = shown.with(|d| markup_site(d).is_none())) {
+                    text("{}", shown.with(|d| d.source.as_ref().map(|s| format!("Authored at {}:{}:{}", s.name, s.line, s.column)).unwrap_or_default()))
+                } => open_source.set(markup_site(&shown.peek()))
                 text("{}", shown.with(|d| match &d.source {
-                    Some(s) => format!("Authored at {}:{}:{}", s.name, s.line, s.column),
+                    Some(s) if markup_site(d).is_none() => format!("Authored at {}:{}:{}", s.name, s.line, s.column),
+                    Some(_) => String::new(),
                     None if d.selector.is_empty() || d.built.site.is_some() => String::new(),
                     None => "No markup source (created at runtime)".to_owned(),
                 }))
@@ -407,6 +429,7 @@ impl Reflector {
             ui,
             selected,
             picking,
+            open_source,
             all,
             lines,
             closed,
@@ -487,6 +510,16 @@ impl Reflector {
         self.selected.set(hit);
         self.open_to(hit);
         true
+    }
+
+    /// The code or markup line the developer clicked in the details since the host last asked: the host opens it
+    /// in their editor, with [`open_in_editor`] or a way of its own.
+    pub fn take_open_request(&mut self) -> Option<CodeSite> {
+        let site = self.open_source.peek();
+        if site.is_some() {
+            self.open_source.set(None);
+        }
+        site
     }
 
     /// Opens the outline's rows that `node` is in, so its row shows.

@@ -37,5 +37,9 @@
 .rf-src { color: var(--sp-muted); font-size: 11px; }
 .rf-line.on .rf-src { color: inherit; }
 .rf-site, .rf-chain { margin: 0; }
+.rf-site { display: block; width: 100%; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none;
+           color: var(--sp-link, #6cb6ff); font-size: inherit; text-align: left; white-space: normal;
+           overflow-wrap: anywhere; cursor: pointer; }
+.rf-site:hover { text-decoration: underline; }
 .rf-chain { color: var(--sp-muted); font-size: 11px; overflow-wrap: anywhere; }
 .rf-site.none, .rf-chain.none { display: none; }

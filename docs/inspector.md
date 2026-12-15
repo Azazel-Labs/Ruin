@@ -41,6 +41,14 @@ around it with their lines: `In nav.sp-menubar (editor.rs:242:12) › div.sp-app
 Sites cost nothing on pages that don't set them. A site is kept once however many nodes it built, and copies
 keep their original's.
 
+Click the **Built at** line, or the **Authored at** line of markup from a file, to open it in your editor at that
+line and column. Sprig's window (`sprig view` and apps with the `inspector` feature) runs the command in
+`SPRIG_EDITOR`, its `{file}`, `{line}` and `{column}` filled in, and VS Code's `code -g {file}:{line}:{column}` when
+it's unset: `SPRIG_EDITOR="rider --line {line} {file}"` or `"subl {file}:{line}:{column}"` for others. A relative
+file (Rust's `file!()` is relative to the workspace) is found from where the app was started. Hosts of their own
+take the click with `InspectorPanel::take_open_request` and open it with `sprig::reflector::open_in_editor` or a
+way of their own; C hosts call `sprig_document_inspector_take_source` after each update.
+
 ## Explaining the base cascade
 
 Open **Cascade** after selecting an element. It stays inactive while collapsed. The view shows matched,

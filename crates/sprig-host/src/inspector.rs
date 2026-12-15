@@ -109,6 +109,14 @@ impl Page {
         if let Some(inspector) = &mut self.inspector {
             inspector.doc.set_time(self.doc.time());
             inspector.record(&self.doc, *damage != Damage::None, view, self.scroll, self.scale, out);
+            if let Some(site) = inspector.panel.take_open_request()
+                && let Err(e) = sprig_reflector::open_in_editor(&site)
+            {
+                eprintln!(
+                    "can't open {} in an editor (set SPRIG_EDITOR): {e}",
+                    sprig_reflector::full_site(&site)
+                );
+            }
             if inspector.panel.take_close_request() {
                 // The panel's Close button, as Ctrl+Shift+W: the next frame drops its scene.
                 self.toggle_inspector();

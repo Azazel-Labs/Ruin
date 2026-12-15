@@ -117,6 +117,13 @@ mod enabled {
                 SPRIG_NUL,
             );
             let target = sprig_document_element(doc, c"target".as_ptr(), SPRIG_NUL);
+            let site = sprig_capi::site::SprigSite {
+                file: c"game/hud.c".as_ptr(),
+                line: 7,
+                column: 3,
+                function: std::ptr::null(),
+            };
+            assert_eq!(sprig_capi::site::sprig_document_set_site(doc, target, site), SPRIG_OK);
             sprig_document_update(doc, 800, 600, 1.0);
             assert!(sprig_document_focus(doc, 2, target));
             sprig_document_set_event_log(doc, true);
@@ -146,6 +153,21 @@ mod enabled {
             assert_eq!(sprig_document_event_count(doc), 0, "picking never clicks the target");
             sprig_document_update(doc, 800, 600, 1.0);
             assert_eq!(sprig_document_inspected_node(doc), target);
+            // A click on where the code built it hands the host the line to open, once.
+            let (mut line, mut column) = (9, 9);
+            assert_eq!(sprig_document_inspector_take_source(doc, &mut line, &mut column).len, 0);
+            assert_eq!((line, column), (0, 0));
+            let rect = button_rect(sprig_document_inspector(doc), "Built at game/hud.c:7:3");
+            assert!(sprig_document_pointer_down(doc, rect.x + 4.0, rect.y + 4.0, SPRIG_BUTTON_PRIMARY).taken);
+            assert!(sprig_document_pointer_up(doc, rect.x + 4.0, rect.y + 4.0, SPRIG_BUTTON_PRIMARY).taken);
+            sprig_document_update(doc, 800, 600, 1.0);
+            let file = sprig_document_inspector_take_source(doc, &mut line, &mut column);
+            assert_eq!(
+                std::slice::from_raw_parts(file.ptr.cast::<u8>(), file.len),
+                b"game/hud.c"
+            );
+            assert_eq!((line, column), (7, 3));
+            assert_eq!(sprig_document_inspector_take_source(doc, &mut line, &mut column).len, 0);
             sprig_document_remove(doc, target);
             sprig_document_update(doc, 500, 400, 2.0);
             assert_eq!(sprig_document_inspected_node(doc), SPRIG_NO_NODE);

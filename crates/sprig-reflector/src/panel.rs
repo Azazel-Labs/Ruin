@@ -128,6 +128,12 @@ impl InspectorPanel {
         std::mem::take(&mut self.chrome.close)
     }
 
+    /// The code or markup line clicked in the details since the host last asked, for the host to open in the
+    /// developer's editor: see [`crate::open_in_editor`].
+    pub fn take_open_request(&mut self) -> Option<sprig_document::CodeSite> {
+        self.reflector.take_open_request()
+    }
+
     pub fn selected(&self) -> Option<NodeId> {
         self.reflector.selected()
     }

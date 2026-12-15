@@ -455,7 +455,9 @@ Code sites: the tree keeps, per node, where the app's code built it (a file, lin
 function), interned once per place and nothing on pages that never set one. Rust's widgets and `ui!` record
 `#[track_caller]` locations (parts a widget builds in closures take the widget's); C passes `SPRIG_HERE`, and
 widgets it doesn't place record none. The panel shows a widget's own site, a part's widget's, and the chain of
-containers around it.
+containers around it. Clicking a site, or a markup file's location, asks the host to open it; Sprig's window runs
+`SPRIG_EDITOR` (VS Code by default), and other hosts take the request. A site set on an element already shown
+appears when the page next changes.
 The source view shows a file/fragment name, line, character column and bounded original start tag. Parsed nodes
 keep their source through insertion, cloning, moves and templates; runtime-created nodes have no markup source.
 This is authorship information, not an assertion that runtime attributes still match the original text.

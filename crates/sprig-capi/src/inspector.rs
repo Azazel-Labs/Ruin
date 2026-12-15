@@ -109,3 +109,40 @@ pub unsafe extern "C" fn sprig_document_inspected_node(doc: *mut SprigDocument) 
         })
     }
 }
+
+/// The source line the developer clicked in the visible inspector's details since the host last asked, taken:
+/// its file (empty when there's none), with its one-based line and column written to `line` and `column` (0
+/// when there's none, or the column isn't known). The host opens it in the developer's editor. The file is
+/// as Rust's `file!()` or the C site gave it, or the page's markup name; Sprig's own window opens it with
+/// `SPRIG_EDITOR`.
+///
+/// # Safety
+/// `doc` is null or a live document; `line` and `column` are null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_document_inspector_take_source(
+    doc: *mut SprigDocument,
+    line: *mut u32,
+    column: *mut u32,
+) -> crate::ffi::SprigStr {
+    // SAFETY: the caller promises a null or live document and null or writable outputs.
+    unsafe {
+        crate::ffi::put(line, 0);
+        crate::ffi::put(column, 0);
+        with(doc, crate::ffi::SprigStr::EMPTY, |d| {
+            #[cfg(feature = "inspector")]
+            return Ok(match d.inspector.as_mut().and_then(|s| s.open.take()) {
+                Some(site) => {
+                    crate::ffi::put(line, site.line);
+                    crate::ffi::put(column, site.column);
+                    crate::ffi::keep(&mut d.out, &site.file)
+                }
+                None => crate::ffi::SprigStr::EMPTY,
+            });
+            #[cfg(not(feature = "inspector"))]
+            {
+                let _ = d;
+                Ok(crate::ffi::SprigStr::EMPTY)
+            }
+        })
+    }
+}

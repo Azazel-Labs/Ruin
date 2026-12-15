@@ -10,6 +10,8 @@ pub(crate) struct Overlay {
 #[derive(Default)]
 pub(crate) struct State {
     pub(crate) overlay: Option<Overlay>,
+    /// The source line last clicked in the panel, until the host takes it.
+    pub(crate) open: Option<sprig::CodeSite>,
     input: InspectorInput,
 }
 
@@ -51,6 +53,9 @@ impl State {
     pub(crate) fn update(&mut self, page: &Document, size: (u32, u32), scale: f32, changed: bool) {
         if let Some(o) = self.overlay.as_mut() {
             o.panel.sync(&mut o.doc.doc, page, changed, 0.0);
+            if let Some(site) = o.panel.take_open_request() {
+                self.open = Some(site);
+            }
             if o.panel.take_close_request() {
                 // The panel's Close button, as the shortcut.
                 self.overlay = None;

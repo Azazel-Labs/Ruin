@@ -1380,6 +1380,16 @@ SprigDocument *sprig_document_inspector(SprigDocument *doc);
 // `doc` is null or a live document.
 SprigNode sprig_document_inspected_node(SprigDocument *doc);
 
+// The source line the developer clicked in the visible inspector's details since the host last asked, taken:
+// its file (empty when there's none), with its one-based line and column written to `line` and `column` (0
+// when there's none, or the column isn't known). The host opens it in the developer's editor. The file is
+// as Rust's `file!()` or the C site gave it, or the page's markup name; Sprig's own window opens it with
+// `SPRIG_EDITOR`.
+//
+// Safety:
+// `doc` is null or a live document; `line` and `column` are null or writable.
+SprigStr sprig_document_inspector_take_source(SprigDocument *doc, uint32_t *line, uint32_t *column);
+
 // drag ----------------------------------------------------------------------------------------------------------------
 //
 // Drags: the system's (files from the desktop, text or a link from another program) coming over the target and

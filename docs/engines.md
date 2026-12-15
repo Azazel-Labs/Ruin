@@ -140,7 +140,9 @@ or longjmp across Rust. Values and strings are borrowed only for each call. Text
 a growable UTF-8 buffer owned by the host, so typing cannot overflow or truncate a fixed C buffer.
 
 `SPRIG_UI_SITE(ui);` before a widget tells the inspector which line of C built it (`__FILE__`, `__LINE__`,
-`__func__`); C++20 can pass `sprig_site()` for the column too. See [the inspector](inspector.md#where-code-built-a-widget).
+`__func__`); C++20 can pass `sprig_site()` for the column too. When the developer clicks that line in the
+inspector, `sprig_document_inspector_take_source` returns its file, line and column after the next update, for
+the engine to open in their editor. See [the inspector](inspector.md#where-code-built-a-widget).
 
 Widget responses carry their node and clicked/changed/hovered/held/submitted flags. Labels support `##` and
 `###` IDs; `sprig_ui_id` and `scope` identify changing/reordered content. Unchanged frames make no document

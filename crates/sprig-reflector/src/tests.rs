@@ -453,3 +453,40 @@ fn the_outline_folds_filters_and_walks_with_the_arrow_keys() {
     r.update(&mut panel);
     assert!(r.rows().iter().any(|l| l.node == title), "Right opens it again");
 }
+
+/// Clicking where the picked element was authored asks the host to open it in the developer's editor, once.
+#[test]
+fn clicking_a_source_line_asks_the_host_to_open_it() {
+    let page = page();
+    let (mut panel, mut r) = panel();
+    let title = page.element_by_id("title").unwrap();
+    r.select(Some(title));
+    r.inspect(&page);
+    r.update(&mut panel);
+    panel.update(viewport());
+    let tree = panel.tree();
+    let line = tree
+        .descendants(tree.root())
+        .find(|&n| {
+            panel.selector(n).contains("rf-site")
+                && !panel.selector(n).contains("none")
+                && tree.descendants(n).any(|t| {
+                    tree.get(t)
+                        .and_then(|t| t.text())
+                        .is_some_and(|t| t.starts_with("Authored at app.html:2:"))
+                })
+        })
+        .expect("the markup line is a link");
+    assert_eq!(r.take_open_request(), None);
+    let at = panel.element_rect(line).unwrap();
+    let p = Pointer::mouse(at.x + 4.0, at.y + at.h / 2.0);
+    let button = Button::Primary;
+    panel.input(User::FIRST, Input::PointerMove(p));
+    panel.input(User::FIRST, Input::PointerDown { pointer: p, button });
+    panel.input(User::FIRST, Input::PointerUp { pointer: p, button });
+    r.update(&mut panel);
+    let site = r.take_open_request().expect("asked to open");
+    assert_eq!((&*site.file, site.line), ("app.html", 2));
+    assert!(site.column > 0);
+    assert_eq!(r.take_open_request(), None, "asked once");
+}
