@@ -595,7 +595,7 @@ it is neither a strict XML parser nor the full browser HTML parser. The
 Attributes cover identity/classes, inline styles, media addresses, control values and selection, focus, drag/drop
 and SVG geometry/presentation. `data-*` supports selectors, bindings and host data. `navkeys="app"` gives a widget
 its own directional keys and committed text after native controls; `navkeys="dpad"` leaves controls Left and
-Right and moves the focus on Up and Down, for menus driven by a pad. See [input.md](input.md) for routing and [engines.md](engines.md) for host drawing and
+Right (a checkbox turns off and on) and moves the focus on Up and Down, for menus driven by a pad. See [input.md](input.md) for routing and [engines.md](engines.md) for host drawing and
 textures. An `on<event>` name does not install an embedded script runtime; the host implements behavior.
 SVG presentation attributes enter the author cascade below author stylesheet rules. Unknown or unsupported
 features should be reported; known implementation differences remain listed under [Status](#status).

@@ -716,7 +716,8 @@ impl Document {
     /// keys, Page Up and Down, Home and End move it, and a radio button's arrow keys move the check (and the
     /// focus) through its group: [`KeyOutcome::Edited`]. Inside `navkeys="dpad"`, Up and Down pass over a
     /// slider, a closed drop-down, a radio button or a one-line field to move the focus (into a radio group at
-    /// its checked button), and Enter toggles a checkbox or radio button.
+    /// its checked button), Left and Right turn a checkbox off and on, and Enter toggles a checkbox or radio
+    /// button.
     pub fn key_down(&mut self, user: User, key: Key, shift: bool) -> KeyOutcome {
         // Inside `navkeys="dpad"`, Up and Down leave a one-line field, a slider, a closed drop-down or a radio
         // button for the focus to move on; they keep Left and Right.
@@ -725,6 +726,20 @@ impl Document {
             && self.dpad_passes(user, n)
         {
             return self.dpad_toward(user, n, key).unwrap_or(KeyOutcome::Pressed);
+        }
+        // Inside `navkeys="dpad"`, Left and Right turn a checkbox off and on, as a pad's settings switch does,
+        // and never move the focus off it.
+        if matches!(key, Key::Left | Key::Right)
+            && let Some(n) = self.focused(user)
+            && self.nav_keys(n) == NavKeys::Dpad
+            && self.attr(n, "disabled").is_none()
+            && self.control_kind(n) == Some(crate::controls::Kind::Check)
+        {
+            return if self.set_checked(n, key == Key::Right) {
+                KeyOutcome::Edited(n)
+            } else {
+                KeyOutcome::Pressed
+            };
         }
         if let Some(out) = self.field_key(user, key, shift) {
             return out;

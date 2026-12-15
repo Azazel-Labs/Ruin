@@ -260,6 +260,13 @@ fn a_dpad_menu_moves_up_and_down_past_its_controls() {
     assert_eq!(key(&mut doc, U, Key::Down), KeyOutcome::Focused(vsync));
     assert_eq!(key(&mut doc, U, Key::Enter), KeyOutcome::Edited(vsync));
     assert_eq!(doc.checked(vsync), Some(true));
+    // Left and Right turn it off and on, and keep the focus on it.
+    assert_eq!(key(&mut doc, U, Key::Left), KeyOutcome::Edited(vsync));
+    assert_eq!(doc.checked(vsync), Some(false));
+    assert_eq!(key(&mut doc, U, Key::Left), KeyOutcome::Pressed);
+    assert_eq!((doc.focused(U), doc.checked(vsync)), (Some(vsync), Some(false)));
+    assert_eq!(key(&mut doc, U, Key::Right), KeyOutcome::Edited(vsync));
+    assert_eq!(doc.checked(vsync), Some(true));
     // A text area keeps its arrows for its lines.
     assert_eq!(key(&mut doc, U, Key::Down), KeyOutcome::Focused(notes));
     assert_eq!(key(&mut doc, U, Key::Up), KeyOutcome::Caret(notes));
