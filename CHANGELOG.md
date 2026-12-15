@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.105.0 — CSS nesting
+
+- Style rules nest as CSS nesting writes them:
+  `.card { color: red; &:hover { ... } .title { ... } > img { ... } @media (width < 600px) { ... } }`. `&` is the
+  parent's selectors, as `:is()` with its specificity; a selector without `&` is relative to the parent; and
+  `@media`, `@supports` and named `@layer` blocks inside a rule apply to it. Declarations after a nested rule
+  stay after it.
+- Nesting is flattened as the sheet is read, so a nested sheet restyles as fast as the flat one it stands for,
+  and a sheet without nesting isn't touched.
+- What can't nest is reported: other at-rules and anonymous `@layer` inside a rule (`invalid-nested-at-rule`),
+  rules over 30 deep (`nesting-too-deep`), and selectors that `&` would grow past 4096 tokens
+  (`nested-selector-too-long`).
+
 ## 0.104.12 — Clip: pointing at rows
 
 - The README's code inspector clip ends by pointing along the filtered outline, each widget outlined on the page,
