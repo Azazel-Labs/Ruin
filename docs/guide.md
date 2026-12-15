@@ -172,7 +172,7 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   are drawn. Its scrollbars overlay its content and a mouse drags them (`scrollbar-width: auto | thin | none`,
   `scrollbar-color`). A `VirtualList` shows a list
   of any length with a screenful of rows, reused as it scrolls (see below).
-- **Paint:** colors (hex, `rgb()`, `hsl()`, named), `linear-gradient()`, `radial-gradient()` and `conic-gradient()` and their `repeating-` forms, in as many background layers as you
+- **Paint:** colors (hex, named, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `color()`, `color-mix()` and relative colors such as `oklch(from var(--brand) calc(l + 0.1) c h)`, drawn in sRGB: wider colors are gamut mapped into it), `linear-gradient()`, `radial-gradient()` and `conic-gradient()` and their `repeating-` forms, in as many background layers as you
   like, each tiled by its own `background-size`, `-position` and `-repeat` (including `space` for equal gaps
   between whole copies; images and gradients use one draw per layer), borders per side
   (solid, dashed, dotted, double, groove, ridge, inset, outset), radii per corner, outer and inset `box-shadow`, `outline` and `outline-offset`, `opacity`,

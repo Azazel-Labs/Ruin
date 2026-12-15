@@ -266,12 +266,9 @@ impl<'t, 'a> Input<'t, 'a> {
             Tok::Ident(name) => named_color(&lowercase(name)).map(|c| ColorValue::Color(Color::from_hex(c))),
             Tok::Function(f) => {
                 let f = lowercase(f);
-                let args = self.args();
-                match (f.as_str(), args) {
-                    ("rgb" | "rgba", Some(mut a)) => rgb_function(&mut a).map(ColorValue::Color),
-                    ("hsl" | "hsla", Some(mut a)) => hsl_function(&mut a).map(ColorValue::Color),
-                    _ => None,
-                }
+                self.args()
+                    .and_then(|mut a| color_fns::color_function(&f, &mut a))
+                    .map(ColorValue::Color)
             }
             _ => None,
         };

@@ -260,3 +260,121 @@ fn filter_lists() {
         assert_eq!(f(bad), None, "{bad}");
     }
 }
+
+/// The color `s` parses to, as sRGB channels and alpha.
+fn rgba(s: &str) -> Option<[f32; 4]> {
+    match with(s, |i| i.color())? {
+        ColorValue::Color(c) => Some([c.r, c.g, c.b, c.a]),
+        ColorValue::CurrentColor => None,
+    }
+}
+
+/// Whether `s` is `want` to within `tolerance` on each channel.
+#[track_caller]
+fn near(s: &str, want: [f32; 4], tolerance: f32) {
+    let got = rgba(s).unwrap_or_else(|| panic!("{s} doesn't parse"));
+    assert!(
+        got.iter().zip(want).all(|(g, w)| (g - w).abs() <= tolerance),
+        "{s}: {got:?}, want {want:?}"
+    );
+}
+
+#[test]
+fn css_color_4_spaces_land_on_srgb() {
+    let red = [1.0, 0.0, 0.0, 1.0];
+    let byte = 1.5 / 255.0;
+    near("oklch(62.8% 0.2577 29.23)", red, byte);
+    near("oklch(0.628 0.2577 29.23deg)", red, byte);
+    near("oklab(0.628 0.2249 0.1258)", red, byte);
+    near("lab(54.29% 80.8 69.89)", red, byte);
+    near("lch(54.29 106.84 40.85)", red, byte);
+    near("hwb(120 0% 0%)", [0.0, 1.0, 0.0, 1.0], 1e-6);
+    near("hwb(0 50% 50%)", [0.5, 0.5, 0.5, 1.0], 1e-6);
+    near("color(srgb 1 0.5 0)", [1.0, 0.5, 0.0, 1.0], 1e-6);
+    near("color(srgb-linear 1 0 0 / 0.25)", [1.0, 0.0, 0.0, 0.25], 1e-6);
+    near("color(xyz-d65 0.4124 0.2126 0.0193)", red, byte);
+    near("oklch(70% 0.1 200 / 40%)", [0.2518, 0.6942, 0.7171, 0.4], 1e-3);
+    near("rgb(100% 0% 0%)", red, 0.0);
+    near("hsl(120deg 100% 50%)", [0.0, 1.0, 0.0, 1.0], 0.0);
+    near("rgb(255 0 0 / none)", [1.0, 0.0, 0.0, 0.0], 0.0);
+    near("oklch(none none none)", [0.0, 0.0, 0.0, 1.0], 1e-6);
+}
+
+#[test]
+fn colors_outside_srgb_are_gamut_mapped() {
+    // Display P3's red is redder than sRGB's: mapped by chroma, it stays a red of about the same lightness.
+    let [r, g, b, a] = rgba("color(display-p3 1 0 0)").unwrap();
+    assert!(r > 0.95 && g < 0.2 && b < 0.2 && a == 1.0, "{r} {g} {b}");
+    // Lightness past white is white, and below black is black.
+    near("oklch(120% 0.3 120)", [1.0, 1.0, 1.0, 1.0], 0.0);
+    near("lab(-10 0 0)", [0.0, 0.0, 0.0, 1.0], 1e-6);
+    for s in [
+        "oklch(0.7 0.4 150)",
+        "lch(50 230 300)",
+        "color(rec2020 0 1 0)",
+        "color(prophoto-rgb 0 0 1)",
+    ] {
+        let c = rgba(s).unwrap();
+        assert!(c.iter().all(|v| (0.0..=1.0).contains(v)), "{s}: {c:?}");
+    }
+}
+
+#[test]
+fn color_mix_mixes_in_the_space_asked() {
+    near("color-mix(in srgb, red, blue)", [0.5, 0.0, 0.5, 1.0], 1e-6);
+    near("color-mix(in srgb, red 25%, blue)", [0.25, 0.0, 0.75, 1.0], 1e-6);
+    near("color-mix(in srgb, blue, 25% red)", [0.25, 0.0, 0.75, 1.0], 1e-6);
+    near("color-mix(in srgb, red 30%, blue 30%)", [0.5, 0.0, 0.5, 0.6], 1e-6);
+    // Premultiplied: a transparent color adds no color, only transparency.
+    near("color-mix(in srgb, red, transparent)", [1.0, 0.0, 0.0, 0.5], 1e-6);
+    near(
+        "color-mix(in srgb-linear, black, white)",
+        [0.735, 0.735, 0.735, 1.0],
+        0.01,
+    );
+    near("color-mix(in oklch, red, red)", [1.0, 0.0, 0.0, 1.0], 1.5 / 255.0);
+    // Hues go the shorter way unless asked: red (29°) and blue (264°) meet at magenta-ish, or the long way at green.
+    let short = rgba("color-mix(in oklch, red, blue)").unwrap();
+    let long = rgba("color-mix(in oklch longer hue, red, blue)").unwrap();
+    assert!(short[2] > short[1] && long[1] > long[2], "{short:?} {long:?}");
+    // White has no hue in HSL, so it takes red's: hsl(0 50% 75%).
+    near("color-mix(in hsl, white, red)", [0.875, 0.625, 0.625, 1.0], 1e-6);
+    assert_eq!(rgba("color-mix(red, blue)"), None);
+    assert_eq!(rgba("color-mix(in srgb, red 120%, blue)"), None);
+    assert_eq!(rgba("color-mix(in srgb, red 0%, blue 0%)"), None);
+    assert_eq!(rgba("color-mix(in nowhere, red, blue)"), None);
+}
+
+#[test]
+fn relative_colors_read_their_origin() {
+    near("rgb(from red r g b / 50%)", [1.0, 0.0, 0.0, 0.5], 1e-6);
+    near("rgb(from #336699 b g r)", [0.6, 0.4, 0.2, 1.0], 1e-6);
+    near("hsl(from red calc(h + 120) s l)", [0.0, 1.0, 0.0, 1.0], 1e-6);
+    near("oklch(from red l c h)", [1.0, 0.0, 0.0, 1.0], 1.5 / 255.0);
+    near("oklch(from red l 0 h)", [0.4, 0.4, 0.4, 1.0], 0.2);
+    near("color(from red srgb r g b / alpha)", [1.0, 0.0, 0.0, 1.0], 1e-6);
+    near(
+        "rgb(from rgb(10 20 30 / 0.5) calc(r * 2) g b)",
+        [20.0 / 255.0, 20.0 / 255.0, 30.0 / 255.0, 0.5],
+        1e-6,
+    );
+    assert_eq!(rgba("rgb(from currentcolor r g b)"), None);
+    assert_eq!(rgba("rgb(from red x y z)"), None);
+}
+
+#[test]
+fn malformed_color_functions_are_refused() {
+    for s in [
+        "oklch(1 2)",
+        "oklch(1 2 3 4)",
+        "color(foo 1 2 3)",
+        "color(srgb 1 2)",
+        "rgb(none, 0, 0)",
+        "rgb(1 2 3,)",
+        "hsl(120, 100%, 50% / 1)",
+        "lab(50 0 0 / )",
+        "oklch(calc(1 +) 0 0)",
+    ] {
+        assert_eq!(rgba(s), None, "{s}");
+    }
+}

@@ -698,7 +698,7 @@ has only the accepted value subset shown by `sprig spec`.
 | Misc | `cursor`, `pointer-events`, `touch-action` (`auto`, `none`, `pan-x`, `pan-y`, `pinch-zoom`, `manipulation`), `user-select` (`auto`, `none`, `text`), `visibility` |
 
 Values include lengths and percentages, `fr` (grid), `auto`, numbers; `calc()`, `min()`,
-`max()` and `clamp()`; colors as `#rgb`, `#rrggbb(aa)`, `rgb()`, `rgba()`, `hsl()` and named colors;
+`max()` and `clamp()`; colors as `#rgb`, `#rrggbb(aa)`, named colors, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `color()` in CSS Color 4's predefined spaces, `color-mix()` and relative colors (`oklch(from var(--brand) calc(l + 0.1) c h)`), each converted to sRGB once as it's parsed and gamut mapped as CSS Color 4 maps it;
 `var(--name, fallback)` and custom properties for theme tokens. Every supported property also takes the CSS-wide
 keywords `inherit`, `initial`, `unset`, `revert` and `revert-layer`, alone as its value. Shorthands apply the keyword to each
 longhand, in cascade order. `inherit` copies the parent's computed value (relative lengths become pixels,
@@ -1925,6 +1925,10 @@ differences, not a claim of complete browser compatibility. The
 - **Opacity:** default fades multiply each draw's alpha. Overlapping children therefore differ from CSS group
   opacity; `isolation: isolate` requests grouped composition. Exhausting the layer budget falls back to plain
   fades, which changes overlap behavior. The default budget is 32 million texels, not unlimited layer storage.
+- **Colors:** every color is converted to sRGB as it's parsed, and colors outside sRGB are gamut mapped then,
+  so wide-gamut displays show the mapped color. Transitions and animations interpolate in sRGB, where browsers
+  interpolate colors written in `lab()`, `oklch()` and the other non-legacy forms in Oklab. `currentcolor` can't
+  be the origin of a relative color or an input of `color-mix()` (the value is an `invalid-value` error).
 - **Text fitting:** `text-fit` follows the CSS Text 5 draft: lines are broken at the text's own size, then each
   line's text is scaled about its start to fill the line (one factor for all lines with `consistent`, the
   smallest any takes). Inline boxes keep their size; letter and word spacing scale with the text (the draft

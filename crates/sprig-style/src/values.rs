@@ -1,4 +1,6 @@
 //! Value types and their parsers.
+mod color_fns;
+mod color_spaces;
 mod colors;
 mod input;
 mod parse;
