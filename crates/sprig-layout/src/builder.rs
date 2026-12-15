@@ -429,6 +429,7 @@ impl Builder<'_> {
             base_rtl: c.base_rtl,
             max_lines: c.max_lines,
             fit: c.fit,
+            room: None,
             min_content: None,
             unwrapped: None,
             fresh: false,

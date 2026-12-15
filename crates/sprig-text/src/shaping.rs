@@ -116,11 +116,15 @@ impl TextEngine {
         };
         // Its width, how its words break, how many lines it keeps, whether it wraps (only a fitted line may not),
         // and how it's fitted.
-        let bits = (width.map_or(u32::MAX, f32::to_bits) as u64
-            | (params.break_words as u64) << 32
-            | u64::from(params.max_lines.unwrap_or(0)) << 40
-            | u64::from(params.wrap) << 56) as u128
-            | u128::from(TextFit::key(params.fit)) << 64;
+        let (fit, fit_height) = TextFit::key(params.fit);
+        let bits = (
+            (width.map_or(u32::MAX, f32::to_bits) as u64
+                | (params.break_words as u64) << 32
+                | u64::from(params.max_lines.unwrap_or(0)) << 40
+                | u64::from(params.wrap) << 56) as u128
+                | u128::from(fit) << 64,
+            fit_height,
+        );
         if !entry.wrapped().iter().any(|(b, _)| *b == bits) {
             let start = ParagraphParams {
                 width,
@@ -475,92 +479,22 @@ impl TextEngine {
             strut: params.metrics.strut,
             base_rtl: params.base_rtl,
         };
-        // The lists, on the stack for the usual few fonts.
-        let fonts = &self.fonts;
-        let pair = |f: FontId| [&fonts[f.0 as usize], &fonts[fallback.0 as usize]];
-        let list = |k: usize, p: &[&ShapingFont; 2]| -> usize { if ids[k] == fallback { 1 } else { p.len() } };
-        let has = |f: &ShapingFont, c| f.has_glyph(c);
-        if ids.len() <= STACK_FONTS {
-            let pairs: [[&ShapingFont; 2]; STACK_FONTS] =
-                std::array::from_fn(|k| pair(ids.get(k).copied().unwrap_or(fallback)));
-            let lists: [&[&ShapingFont]; STACK_FONTS] = std::array::from_fn(|k| {
-                let p = &pairs[k];
-                &p[..if k < ids.len() { list(k, p) } else { 1 }]
-            });
-            paragraph::layout_around_into(
-                &mut self.shaper,
-                text,
-                &spans,
-                &lists[..ids.len()],
-                &style,
-                &self.bands,
-                has,
-                &mut self.laid,
-            );
-        } else {
-            let pairs: Vec<[&ShapingFont; 2]> = ids.iter().map(|&f| pair(f)).collect();
-            let lists: Vec<&[&ShapingFont]> = pairs.iter().enumerate().map(|(k, p)| &p[..list(k, p)]).collect();
-            paragraph::layout_around_into(
-                &mut self.shaper,
-                text,
-                &spans,
-                &lists,
-                &style,
-                &self.bands,
-                has,
-                &mut self.laid,
-            );
-        }
-        // Characters no font in the lists has come out as glyph 0: with installed fonts, laid out again with the
-        // platform's fallback fonts that have them after the built-in.
-        let extra = if self.system_fonts && self.laid.glyphs.iter().any(|g| g.glyph == 0) {
-            self.fallbacks_for(text, &ids)
-        } else {
-            Vec::new()
-        };
-        if !extra.is_empty() {
-            let fonts = &self.fonts;
-            let lists: Vec<Vec<&ShapingFont>> = ids
-                .iter()
-                .map(|&f| {
-                    let mut list = vec![&fonts[f.0 as usize]];
-                    if f != fallback {
-                        list.push(&fonts[fallback.0 as usize]);
-                    }
-                    list.extend(extra.iter().map(|e| &fonts[e.0 as usize]));
-                    list
-                })
-                .collect();
-            let lists: Vec<&[&ShapingFont]> = lists.iter().map(Vec::as_slice).collect();
-            paragraph::layout_around_into(
-                &mut self.shaper,
-                text,
-                &spans,
-                &lists,
-                &style,
-                &self.bands,
-                has,
-                &mut self.laid,
-            );
-        }
-        // A glyph's font by its span's list and its place in it: the run's font, the built-in unless that's the
-        // run's font, then the fallbacks.
-        let pick = |k: usize, i: usize| {
-            let builtin_at = usize::from(ids[k] != fallback);
-            match i {
-                0 => ids[k],
-                i if i <= builtin_at => fallback,
-                i => extra[i - 1 - builtin_at],
+        let rtl = match (params.fit, params.width) {
+            // Beside floats, lines aren't fitted.
+            (Some(fit), Some(width)) if fit.lines == FitLines::Box && self.bands.is_empty() => {
+                self.box_fit(text, &ids, &mut spans, &style, fallback, params, fit, width, out)
+            }
+            _ => {
+                let rtl = self.lay_lines(text, &ids, &spans, &style, fallback, out);
+                clamp_lines(out, params.max_lines);
+                if let (Some(fit), Some(width)) = (params.fit, params.width)
+                    && self.bands.is_empty()
+                {
+                    fit_lines(out, text, width, fit);
+                }
+                rtl
             }
         };
-        let rtl = fill_paragraph(&self.laid, pick, out);
-        clamp_lines(out, params.max_lines);
-        // Beside floats, lines aren't fitted.
-        if let (Some(fit), Some(width)) = (params.fit, params.width)
-            && self.bands.is_empty()
-        {
-            fit_lines(out, text, width, fit);
-        }
         // Glyphux aligns relative to each bidi paragraph. Sprig layout has already resolved CSS alignment
         // to a physical side; apply it once, independently of the paragraph's embedding level.
         let width = params.width.unwrap_or(out.content_width);
@@ -582,6 +516,182 @@ impl TextEngine {
         (self.ids, self.spans) = (ids, spans);
         self.shaper.features.clear();
         rtl
+    }
+
+    /// Shapes and breaks `spans` of `text` as `style` sets them, into `out` (unaligned and unclamped): each span's
+    /// font from its list in `ids`, `fallback` after it. Returns whether any line is right-to-left.
+    #[allow(clippy::too_many_arguments)]
+    fn lay_lines(
+        &mut self,
+        text: &str,
+        ids: &[FontId],
+        spans: &[Span],
+        style: &ParagraphStyle,
+        fallback: FontId,
+        out: &mut Paragraph,
+    ) -> bool {
+        // The lists, on the stack for the usual few fonts.
+        let fonts = &self.fonts;
+        let pair = |f: FontId| [&fonts[f.0 as usize], &fonts[fallback.0 as usize]];
+        let list = |k: usize, p: &[&ShapingFont; 2]| -> usize { if ids[k] == fallback { 1 } else { p.len() } };
+        let has = |f: &ShapingFont, c| f.has_glyph(c);
+        if ids.len() <= STACK_FONTS {
+            let pairs: [[&ShapingFont; 2]; STACK_FONTS] =
+                std::array::from_fn(|k| pair(ids.get(k).copied().unwrap_or(fallback)));
+            let lists: [&[&ShapingFont]; STACK_FONTS] = std::array::from_fn(|k| {
+                let p = &pairs[k];
+                &p[..if k < ids.len() { list(k, p) } else { 1 }]
+            });
+            paragraph::layout_around_into(
+                &mut self.shaper,
+                text,
+                spans,
+                &lists[..ids.len()],
+                style,
+                &self.bands,
+                has,
+                &mut self.laid,
+            );
+        } else {
+            let pairs: Vec<[&ShapingFont; 2]> = ids.iter().map(|&f| pair(f)).collect();
+            let lists: Vec<&[&ShapingFont]> = pairs.iter().enumerate().map(|(k, p)| &p[..list(k, p)]).collect();
+            paragraph::layout_around_into(
+                &mut self.shaper,
+                text,
+                spans,
+                &lists,
+                style,
+                &self.bands,
+                has,
+                &mut self.laid,
+            );
+        }
+        // Characters no font in the lists has come out as glyph 0: with installed fonts, laid out again with the
+        // platform's fallback fonts that have them after the built-in.
+        let extra = if self.system_fonts && self.laid.glyphs.iter().any(|g| g.glyph == 0) {
+            self.fallbacks_for(text, ids)
+        } else {
+            Vec::new()
+        };
+        if !extra.is_empty() {
+            let fonts = &self.fonts;
+            let lists: Vec<Vec<&ShapingFont>> = ids
+                .iter()
+                .map(|&f| {
+                    let mut list = vec![&fonts[f.0 as usize]];
+                    if f != fallback {
+                        list.push(&fonts[fallback.0 as usize]);
+                    }
+                    list.extend(extra.iter().map(|e| &fonts[e.0 as usize]));
+                    list
+                })
+                .collect();
+            let lists: Vec<&[&ShapingFont]> = lists.iter().map(Vec::as_slice).collect();
+            paragraph::layout_around_into(
+                &mut self.shaper,
+                text,
+                spans,
+                &lists,
+                style,
+                &self.bands,
+                has,
+                &mut self.laid,
+            );
+        }
+        // A glyph's font by its span's list and its place in it: the run's font, the built-in unless that's the
+        // run's font, then the fallbacks.
+        let pick = |k: usize, i: usize| {
+            let builtin_at = usize::from(ids[k] != fallback);
+            match i {
+                0 => ids[k],
+                i if i <= builtin_at => fallback,
+                i => extra[i - 1 - builtin_at],
+            }
+        };
+        fill_paragraph(&self.laid, pick, out)
+    }
+
+    /// Lays `text` out fitted to its box (see [`FitLines::Box`]): at its size over a factor, in the width over it
+    /// (inline boxes, inline edges and set line heights over it too), then scaled by it, the largest that fits
+    /// found by halving the range between one that fits and one that doesn't.
+    #[allow(clippy::too_many_arguments)]
+    fn box_fit(
+        &mut self,
+        text: &str,
+        ids: &[FontId],
+        spans: &mut [Span],
+        style: &ParagraphStyle,
+        fallback: FontId,
+        params: &ParagraphParams,
+        fit: TextFit,
+        width: f32,
+        out: &mut Paragraph,
+    ) -> bool {
+        let base: Vec<(Option<InlineBox>, [f32; 2], Option<f32>)> =
+            spans.iter().map(|s| (s.inline_box, s.edges, s.line_height)).collect();
+        // Whether its lines are right-to-left, and the factor `out` was last laid out at.
+        let (rtl, at) = (std::cell::Cell::new(false), std::cell::Cell::new(f32::NAN));
+        let mut fits = |e: &mut Self, s: f32, out: &mut Paragraph| -> bool {
+            for (span, &(inline_box, edges, line_height)) in spans.iter_mut().zip(&base) {
+                span.inline_box = inline_box.map(|b| InlineBox {
+                    width: b.width / s,
+                    ascent: b.ascent / s,
+                    descent: b.descent / s,
+                });
+                span.edges = edges.map(|x| x / s);
+                if !fit.scale_height {
+                    span.line_height = line_height.map(|h| h / s);
+                }
+            }
+            let mut style = *style;
+            style.width = Some(width / s);
+            if !fit.scale_height {
+                style.strut = style.strut.map(|t| LineStrut {
+                    above: t.above / s,
+                    below: t.below / s,
+                });
+            }
+            rtl.set(e.lay_lines(text, ids, spans, &style, fallback, out));
+            clamp_lines(out, params.max_lines);
+            at.set(s);
+            out.content_width * s <= width + 1e-3 && fit.height.is_none_or(|h| out.height * s <= h + 1e-3)
+        };
+        // Grown, from 1 up to where it stops fitting (or its limit); shrunk, from 1 down to where it fits.
+        let best = if fit.grow {
+            let most = fit.limit.unwrap_or(BOX_FIT_MOST).min(BOX_FIT_MOST);
+            // Nothing to see (no text, or only spaces) grows no taller.
+            if !fits(self, 1.0, out) || out.content_width <= 0.0 {
+                1.0
+            } else {
+                let (mut lo, mut hi) = (1.0f32, 2.0f32.min(most));
+                loop {
+                    if hi <= lo {
+                        break lo;
+                    }
+                    if !fits(self, hi, out) {
+                        break search(self, &mut fits, lo, hi, out);
+                    }
+                    if hi >= most {
+                        break hi;
+                    }
+                    (lo, hi) = (hi, (hi * 2.0).min(most));
+                }
+            }
+        } else if fits(self, 1.0, out) {
+            1.0
+        } else {
+            let least = fit.limit.unwrap_or(BOX_FIT_LEAST).max(BOX_FIT_LEAST);
+            if least >= 1.0 || !fits(self, least, out) {
+                least.min(1.0)
+            } else {
+                search(self, &mut fits, least, 1.0, out)
+            }
+        };
+        if at.get() != best {
+            fits(self, best, out);
+        }
+        scale_paragraph(out, best);
+        rtl.get()
     }
 
     /// Lays `text`, all in `run`, out on one line into `out` through [`paragraph::ascii_line`], as
@@ -712,4 +822,43 @@ pub(crate) fn realign(p: &Paragraph, width: Option<f32>, align: TextAlign) -> Pa
         }
     }
     out
+}
+
+/// The most [`FitLines::Box`] grows text with no limit, and the least it shrinks it to.
+const BOX_FIT_MOST: f32 = 64.0;
+const BOX_FIT_LEAST: f32 = 1.0 / 64.0;
+
+/// The largest factor between `lo`, which fits, and `hi`, which doesn't, that `fits` within a fraction of a
+/// percent.
+fn search<E>(
+    e: &mut E,
+    fits: &mut impl FnMut(&mut E, f32, &mut Paragraph) -> bool,
+    mut lo: f32,
+    mut hi: f32,
+    out: &mut Paragraph,
+) -> f32 {
+    while hi / lo > 1.002 {
+        let mid = (lo * hi).sqrt();
+        if fits(e, mid, out) { lo = mid } else { hi = mid }
+    }
+    lo
+}
+
+/// Scales laid out text by `s` about its top left: its glyphs (inline boxes' places, not their size), lines
+/// and extents.
+fn scale_paragraph(p: &mut Paragraph, s: f32) {
+    if s == 1.0 {
+        return;
+    }
+    for g in &mut p.glyphs {
+        (g.x, g.y, g.advance) = (g.x * s, g.y * s, g.advance * s);
+        if g.glyph != INLINE_BOX {
+            g.size *= s;
+        }
+    }
+    for l in &mut p.lines {
+        (l.x, l.width, l.top, l.baseline, l.height) = (l.x * s, l.width * s, l.top * s, l.baseline * s, l.height * s);
+        l.inset = l.inset.map(|x| x * s);
+    }
+    (p.height, p.content_width) = (p.height * s, p.content_width * s);
 }

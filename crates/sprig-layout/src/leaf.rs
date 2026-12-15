@@ -80,6 +80,9 @@ pub(crate) struct Leaf {
     pub(crate) max_lines: Option<u16>,
     /// Its owner's `text-fit`: how its lines are scaled to their width.
     pub(crate) fit: Option<sprig_text::TextFit>,
+    /// The height text fitted to its box fits, when that isn't its own (an anonymous text alone in a box that
+    /// clips: the box's content height), as the last walk found it.
+    pub(crate) room: Option<f32>,
     pub(crate) min_content: Option<f32>,
     /// Its paragraph laid out unwrapped, with its key in the engine's cache (`None` when made afresh), once
     /// asked (see [`TextEngine::unwrapped`]): what it measures and lays out as wherever it fits unbroken, without
@@ -252,9 +255,22 @@ impl Leaf {
         if let Some(p) = self.fitting(engine, Some(width)) {
             return (p.clone(), self.align);
         }
-        let params = self.params(Some(width), self.align);
+        let mut params = self.params(Some(width), self.align);
         self.cached = true;
-        engine.layout_unaligned(&self.content.text, &self.content.runs, &params)
+        let laid = engine.layout_unaligned(&self.content.text, &self.content.runs, &params);
+        // Text fitted to its box is as it's measured (fitted to the width alone) unless that's taller than the
+        // box: then it's fitted to the box's height too. (Not with inline boxes, placed as it's measured.)
+        let room = if rect.h > 0.0 { self.room.unwrap_or(rect.h) } else { 0.0 };
+        if let Some(fit) = &mut params.fit
+            && fit.lines == sprig_text::FitLines::Box
+            && room > 0.0
+            && laid.0.height > room + 1e-3
+            && self.content.runs.iter().all(|r| r.inline_box.is_none())
+        {
+            fit.height = Some(room);
+            return engine.layout_unaligned(&self.content.text, &self.content.runs, &params);
+        }
+        laid
     }
 
     /// Its unwrapped paragraph, if that's how it's laid out at `limit` (or unwrapped): when it doesn't wrap, or

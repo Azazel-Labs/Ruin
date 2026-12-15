@@ -99,3 +99,68 @@ fn fitted_text_grows_or_shrinks_to_its_width() {
     assert!(lines.iter().filter(|g| g.1.round() as i32 != last).all(|g| g.2 > 20.0));
     assert_eq!(rect(&doc, para).h, 25.0 * baselines.len() as f32);
 }
+
+const BOXES: &str = r#"<html><head><style>
+    body { margin: 0; font-size: 20px; color: #000 }
+    #card { width: 160px; height: 60px; line-height: 1.2; text-fit: shrink box }
+    #card.tall { height: 400px }
+    #card.grow { text-fit: grow box }
+    #auto { width: 200px; text-fit: grow box 300% }
+    #clip { width: 160px; height: 60px; overflow: hidden; line-height: 1.2; text-fit: shrink box }
+    #clip.tall { height: 400px }
+</style></head><body>
+    <div id="card">A long description that is too tall for its card at its size</div>
+    <div id="auto">Title</div>
+    <div id="clip">A long description that is too tall for its card at its size</div>
+</body></html>"#;
+
+#[test]
+fn box_fitted_text_fits_its_box_at_one_size() {
+    let mut doc = Document::from_html("box.html", BOXES);
+    doc.update(viewport());
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let [card, auto, clip] = ["card", "auto", "clip"].map(|id| doc.element_by_id(id).unwrap());
+    let in_box = |doc: &Document, n| {
+        let (glyphs, b) = (glyphs_in(doc, n), rect(doc, n));
+        let size = glyphs[0].2;
+        assert!(glyphs.iter().all(|g| g.2 == size), "{glyphs:?}");
+        assert!(ink_end(&glyphs) < b.x + b.w, "{glyphs:?} in {b:?}");
+        let lowest = glyphs.iter().map(|g| g.1).fold(0.0, f32::max);
+        assert!(lowest <= b.y + b.h, "{glyphs:?} in {b:?}");
+        size
+    };
+    // Too tall at 20 px: wrapped again, smaller, into its 60 px.
+    let small = in_box(&doc, card);
+    assert!(small < 20.0 && small > 8.0, "{small}");
+    assert_eq!(rect(&doc, card).h, 60.0);
+    let class = |doc: &mut Document, n, name: &str, on| step(doc, |d| assert!(d.set_class(n, name, on)));
+    // Room to spare: as it is when it shrinks, bigger when it grows.
+    class(&mut doc, card, "tall", true);
+    assert_eq!(in_box(&doc, card), 20.0);
+    class(&mut doc, card, "grow", true);
+    let big = in_box(&doc, card);
+    assert!(big > 20.0, "{big}");
+    // Growing never shrinks: too tall, it stays at its size.
+    class(&mut doc, card, "tall", false);
+    let glyphs = glyphs_in(&doc, card);
+    assert!(glyphs.iter().all(|g| g.2 == 20.0), "{glyphs:?}");
+    class(&mut doc, card, "grow", false);
+    assert!(in_box(&doc, card) < 20.0);
+    // New text is fitted again.
+    let text = doc.tree().children(card).next().unwrap();
+    step(&mut doc, |d| _ = d.set_text(text, "Short"));
+    assert_eq!(in_box(&doc, card), 20.0);
+
+    // With no height of its own, it grows to its width (up to three times its size), and is as tall as that.
+    let size = in_box(&doc, auto);
+    assert!(size > 40.0 && size <= 60.0, "{size}");
+    assert!(rect(&doc, auto).h > 40.0);
+
+    // A box that clips holds its text as an anonymous child: it fits the box all the same.
+    let clipped = in_box(&doc, clip);
+    assert!((clipped - small).abs() < 0.1, "{clipped} for {small}");
+    class(&mut doc, clip, "tall", true);
+    assert_eq!(in_box(&doc, clip), 20.0);
+    class(&mut doc, clip, "tall", false);
+    assert!(in_box(&doc, clip) < 20.0);
+}

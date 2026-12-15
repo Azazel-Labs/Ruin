@@ -361,7 +361,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     inh(
         "text-fit",
         "text",
-        "[ none | grow | shrink ] [ consistent | per-line | per-line-all ]? <percentage>?",
+        "[ none | grow | shrink ] [ consistent | per-line | per-line-all | box ]? <percentage>?",
     ),
     inh("letter-spacing", "text", "normal | <length>"),
     p(

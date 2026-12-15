@@ -1220,7 +1220,8 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 Some(Tok::Ident(_)) => kw!(
                     "consistent" => FitLines::Consistent,
                     "per-line" => FitLines::PerLine,
-                    "per-line-all" => FitLines::PerLineAll
+                    "per-line-all" => FitLines::PerLineAll,
+                    "box" => FitLines::Box
                 ),
                 _ => FitLines::Consistent,
             };

@@ -211,10 +211,13 @@ pub fn text_fit(style: &ComputedStyle) -> Option<sprig_text::TextFit> {
             FitLines::Consistent => sprig_text::FitLines::Consistent,
             FitLines::PerLine => sprig_text::FitLines::PerLine,
             FitLines::PerLineAll => sprig_text::FitLines::PerLineAll,
+            FitLines::Box => sprig_text::FitLines::Box,
         },
         limit: fit.limit,
         // A line height from the font size (`normal`, or a number of it) is the scaled text's.
         scale_height: !matches!(style.line_height, LineHeight::Px(_)),
+        // A box's height is the leaf's to give, where it's laid out.
+        height: None,
     })
 }
 

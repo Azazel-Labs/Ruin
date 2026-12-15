@@ -1381,10 +1381,22 @@ fn text_fit_parses() {
         fit(FitMode::Grow, FitLines::PerLineAll, Some(3.0))
     );
     assert_eq!(
+        parse_str("text-fit", "shrink box 25%").unwrap(),
+        fit(FitMode::Shrink, FitLines::Box, Some(0.25))
+    );
+    assert_eq!(
         parse_str("text-fit", "grow 150%").unwrap(),
         fit(FitMode::Grow, FitLines::Consistent, Some(1.5))
     );
-    for bad in ["per-line", "50%", "grow shrink", "grow 10px", "grow per-line per-line"] {
+    for bad in [
+        "per-line",
+        "50%",
+        "grow shrink",
+        "grow 10px",
+        "grow per-line per-line",
+        "box",
+        "grow box box",
+    ] {
         assert!(parse_str("text-fit", bad).is_err(), "{bad}");
     }
     // A limit that would be none is said so.

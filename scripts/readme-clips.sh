@@ -32,7 +32,7 @@ clips=(
   "drag|examples/drag.html|760x420|"
   "input|examples/input.html|860x560|"
   "directions|examples/directions.html|760x420|--system-fonts"
-  "text-fit|examples/text-fit.html|560x430|--scale 1.5"
+  "text-fit|examples/text-fit.html|560x500|--scale 1.5"
   "menu|examples/menu.html|760x440|"
   "animation|examples/animation.html|820x520|--seconds 4 --no-cursor"
   "cards-3d|examples/cards-3d.html|880x300|--seconds 6.4 --no-cursor --quality 90"

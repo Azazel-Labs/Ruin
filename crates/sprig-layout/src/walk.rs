@@ -95,6 +95,15 @@ impl Walk<'_> {
             sprig_flow::Display::Flex | sprig_flow::Display::Grid
         );
         let kids = boxes.kids_of(node);
+        // Text alone in a box that clips is an anonymous child as tall as its lines: fitted to the box, its room
+        // is the box's content height.
+        let room = match kids {
+            [only] if matches!(boxes.kind(*only), Kind::Text(_)) => {
+                let l = boxes.layout(node);
+                Some(l.size.height - l.padding.top - l.padding.bottom - l.border.top - l.border.bottom)
+            }
+            _ => None,
+        };
         let in_flow = kids.iter().filter(|&&k| !boxes.out_of_flow(k));
         for &child in in_flow.chain(boxes.hoisted_of(node)) {
             let l = boxes.layout(child);
@@ -113,6 +122,7 @@ impl Walk<'_> {
             match kind {
                 Kind::Document => {}
                 Kind::Text(i) => {
+                    self.leaves[i as usize].room = room;
                     let index = self.text(i as usize, rect, false, None);
                     self.flow.push(Item::Text(index));
                     // Its inline boxes, over it, are the block's it's in.

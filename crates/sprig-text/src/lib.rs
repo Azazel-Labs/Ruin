@@ -215,6 +215,8 @@ pub struct TextFit {
     /// Whether a line's height scales with its text (a line height from the font size), rather than keeping
     /// its height with the text centered as it was.
     pub scale_height: bool,
+    /// For [`FitLines::Box`], the height of the box its text fits in; `None` for any height.
+    pub height: Option<f32>,
 }
 
 /// Which lines [`TextFit`] scales, and by how much.
@@ -227,16 +229,21 @@ pub enum FitLines {
     PerLine,
     /// Each line by its own, the last and those ending in a forced break too.
     PerLineAll,
+    /// The whole text by one factor, wrapped again at each size: the largest at which every line fits the width
+    /// and the lines fit [`TextFit::height`] (Sprig's own, not CSS's). Inline boxes keep their size.
+    Box,
 }
 
 impl TextFit {
-    /// Bits that tell two fits apart, for a cache key.
-    pub(crate) fn key(fit: Option<TextFit>) -> u64 {
-        fit.map_or(0, |f| {
-            1 | u64::from(f.grow) << 1
+    /// Bits that tell two fits apart, for a cache key: the fit's, and its box height's.
+    pub(crate) fn key(fit: Option<TextFit>) -> (u64, u32) {
+        fit.map_or((0, 0), |f| {
+            let bits = 1
+                | u64::from(f.grow) << 1
                 | (f.lines as u64) << 2
                 | u64::from(f.scale_height) << 4
-                | u64::from(f.limit.map_or(0, f32::to_bits)) << 32
+                | u64::from(f.limit.map_or(0, f32::to_bits)) << 32;
+            (bits, f.height.map_or(u32::MAX, f32::to_bits))
         })
     }
 }
@@ -829,7 +836,7 @@ impl Shaped {
     }
 
     /// Its wrapped layouts.
-    fn wrapped(&self) -> &[(u128, Arc<Paragraph>)] {
+    fn wrapped(&self) -> &[((u128, u32), Arc<Paragraph>)] {
         self.wrapped.as_deref().map_or(&[], Vec::as_slice)
     }
 
@@ -839,8 +846,9 @@ impl Shaped {
     }
 }
 
-/// A paragraph's left-aligned layouts at widths it wraps at (as bits), the most recent last.
-type Wrapped = Vec<(u128, Arc<Paragraph>)>;
+/// A paragraph's left-aligned layouts at widths it wraps at (as bits, with a fitted box's height), the most
+/// recent last.
+type Wrapped = Vec<((u128, u32), Arc<Paragraph>)>;
 
 /// [`Shaped::metrics`] for no line height.
 const NO_LINE_HEIGHT: u32 = u32::MAX;

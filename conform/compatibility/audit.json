@@ -735,7 +735,7 @@
     "word-break": "keep-all aliases normal.",
     "direction": "See the writing-direction difference below; no complete browser bidi/writing-mode implementation.",
     "transform": "3D transforms draw through a projection, each box flattened into its parent (transform-style: flat); preserve-3d is planned.",
-    "text-fit": "grow and shrink with consistent, per-line and per-line-all, and a percentage limit, as the CSS Text 5 draft has them. Inline boxes keep their size; fixed letter-spacing scales with the text; floats turn it off. A limit out of range is a warning rather than no limit.",
+    "text-fit": "grow and shrink with consistent, per-line and per-line-all, and a percentage limit, as the CSS Text 5 draft has them, plus Sprig's own box (see additions). Inline boxes keep their size; fixed letter-spacing scales with the text; floats turn it off. A limit out of range is a warning rather than no limit.",
     "line-clamp": "none or a number of lines, on a block's own text; cut lines are dropped and the last kept ends in an ellipsis. Text in nested blocks isn't counted; no block-ellipsis string.",
     "-webkit-line-clamp": "The same as line-clamp, without needing display: -webkit-box (which is a warning).",
     "font-variant-numeric": "Turns on the OpenType features (lnum, onum, pnum, tnum, frac, afrc, ordn, zero) for the run; a font without one draws its default figures, as in browsers.",
@@ -793,6 +793,12 @@
       "name": ":dragging :drop :drop()",
       "note": "Host drag/drop states, including :drop(valid) and :drop(active).",
       "evidence": "crates/sprig-style/src/selector.rs"
+    },
+    {
+      "kind": "value",
+      "name": "text-fit: box",
+      "note": "A Sprig keyword in text-fit's line slot: the whole text is wrapped again at one size, the largest (with grow) or the largest up to its own (with shrink) at which every line fits the width and the lines fit the box's height. CSS's text-fit fits lines to their width only.",
+      "evidence": "crates/sprig-document/src/tests/text_fit.rs"
     },
     {
       "kind": "value",

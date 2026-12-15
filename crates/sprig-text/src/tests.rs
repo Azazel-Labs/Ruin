@@ -201,6 +201,7 @@ fn fitted_lines_grow_or_shrink_to_their_width() {
         lines,
         limit,
         scale_height,
+        height: None,
     };
     let near = |a: f32, b: f32| (a - b).abs() < 0.05;
     // One line too wide shrinks to its width, its glyphs smaller, its height kept.
@@ -277,6 +278,101 @@ fn fitted_lines_grow_or_shrink_to_their_width() {
 }
 
 #[test]
+fn box_fitted_text_wraps_again_at_one_size_that_fits_its_box() {
+    let mut e = TextEngine::new();
+    let params = |width: f32, fit: TextFit| ParagraphParams {
+        width: Some(width),
+        wrap: true,
+        break_words: BreakWords::Overflowing,
+        align: TextAlign::Left,
+        metrics: (Some(18.0)).into(),
+        base_rtl: None,
+        max_lines: None,
+        fit: Some(fit),
+    };
+    let fit = |grow, limit, scale_height, height| TextFit {
+        grow,
+        lines: FitLines::Box,
+        limit,
+        scale_height,
+        height,
+    };
+    let one_size = |p: &Paragraph| {
+        let size = p.glyphs[0].size;
+        assert!(p.glyphs.iter().all(|g| g.size == size), "{p:?}");
+        size
+    };
+    let text = "Wrapping is a thing that happens to long text";
+    let runs = run(&mut e, text, 14.0);
+    let natural = e.layout(
+        text,
+        &runs,
+        &ParagraphParams {
+            fit: None,
+            ..params(150.0, fit(false, None, true, None))
+        },
+    );
+    assert!(natural.height > 40.0);
+    // Too tall for its box: one smaller size, wrapped again, that fits it.
+    let p = e.layout(text, &runs, &params(150.0, fit(false, None, true, Some(40.0))));
+    let size = one_size(&p);
+    assert!(
+        size < 14.0 && p.height <= 40.0 + 1e-3 && p.content_width <= 150.0 + 1e-3,
+        "{p:?}"
+    );
+    assert!(
+        p.lines
+            .windows(2)
+            .all(|l| (l[0].top + l[0].height - l[1].top).abs() < 1e-3)
+    );
+    // A line height that isn't the font's stays as it is.
+    let p = e.layout(text, &runs, &params(150.0, fit(false, None, false, Some(40.0))));
+    assert!(
+        one_size(&p) < 14.0 && p.lines.iter().all(|l| l.height == 18.0) && p.height <= 40.0,
+        "{p:?}"
+    );
+    // Its limit stops it shrinking, too tall or not.
+    let p = e.layout(text, &runs, &params(150.0, fit(false, Some(0.9), true, Some(10.0))));
+    assert!((one_size(&p) - 12.6).abs() < 1e-3);
+    // Room to spare: a bigger size that still fits, and no bigger one up to a percent more.
+    let p = e.layout(text, &runs, &params(150.0, fit(true, None, true, Some(200.0))));
+    assert!(
+        one_size(&p) > 14.0 && p.height <= 200.0 + 1e-3 && p.content_width <= 150.0 + 1e-3,
+        "{p:?}"
+    );
+    let next = e.layout(
+        text,
+        &runs,
+        &params(150.0, fit(true, Some(one_size(&p) / 14.0 * 1.01), true, Some(200.0))),
+    );
+    // (Found again a little under that, within the search's precision.)
+    assert!(
+        one_size(&next) <= one_size(&p) * 1.005,
+        "{} after {}",
+        one_size(&next),
+        one_size(&p)
+    );
+    // Without a height, a word grows to fill the width; a box that fits shrinks nothing.
+    let runs = run(&mut e, "Hello", 14.0);
+    let p = e.layout("Hello", &runs, &params(150.0, fit(true, None, true, None)));
+    assert!(p.content_width <= 150.0 + 1e-3 && p.content_width > 149.0, "{p:?}");
+    let natural = e.layout(
+        "Hello",
+        &runs,
+        &ParagraphParams {
+            fit: None,
+            ..params(150.0, fit(false, None, true, None))
+        },
+    );
+    let p = e.layout("Hello", &runs, &params(150.0, fit(false, None, true, Some(100.0))));
+    assert_eq!(p.glyphs, natural.glyphs);
+    // Nothing to see grows nothing.
+    let runs = run(&mut e, " ", 14.0);
+    let p = e.layout(" ", &runs, &params(150.0, fit(true, None, true, None)));
+    assert_eq!(p.height, 18.0);
+}
+
+#[test]
 fn a_clamp_keeps_its_first_lines_and_says_so() {
     let mut e = TextEngine::new();
     let text = "Wrapping is a thing that happens to long text";
@@ -337,12 +433,21 @@ fn cached_layouts_match_fresh_ones() {
                     lines: FitLines::Consistent,
                     limit: None,
                     scale_height: true,
+                    height: None,
                 };
                 let shrink = TextFit {
                     grow: false,
                     lines: FitLines::PerLine,
                     limit: Some(0.5),
                     scale_height: false,
+                    height: None,
+                };
+                let boxed = TextFit {
+                    grow: true,
+                    lines: FitLines::Box,
+                    limit: Some(3.0),
+                    scale_height: true,
+                    height: Some(40.0),
                 };
                 let cases = [false, true].into_iter().flat_map(|w| {
                     [
@@ -351,6 +456,16 @@ fn cached_layouts_match_fresh_ones() {
                         (w, Some(2), None),
                         (w, None, Some(grow)),
                         (w, Some(2), Some(shrink)),
+                        (w, None, Some(boxed)),
+                        (
+                            w,
+                            Some(2),
+                            Some(TextFit {
+                                grow: false,
+                                height: Some(20.0),
+                                ..boxed
+                            }),
+                        ),
                     ]
                 });
                 for (wrap, max_lines, fit) in cases {

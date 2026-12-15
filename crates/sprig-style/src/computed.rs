@@ -414,6 +414,9 @@ pub enum FitLines {
     PerLine,
     /// Each line by its own.
     PerLineAll,
+    /// The whole text by one factor, wrapped again at each size, the largest that fits the box's width and
+    /// height: Sprig's own `box`, not CSS's.
+    Box,
 }
 
 /// `font-variant-numeric`: the figures, fractions and zeros text uses, as OpenType features; empty for
