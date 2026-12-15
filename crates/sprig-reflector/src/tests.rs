@@ -118,7 +118,11 @@ fn the_panel_shows_what_is_picked() {
     panel.input(User::FIRST, Input::PointerUp { pointer: p, button });
     r.update(&mut panel);
     assert_eq!(r.selected(), page.element_by_id("app"));
-    assert!(panel.selector(panel.tree().get(line).and_then(|n| n.parent()).unwrap()).contains("on"));
+    assert!(
+        panel
+            .selector(panel.tree().get(line).and_then(|n| n.parent()).unwrap())
+            .contains("on")
+    );
     r.inspect(&page);
     r.update(&mut panel);
     assert!(shown(&panel, "main#app"));
@@ -431,10 +435,7 @@ fn the_outline_folds_filters_and_walks_with_the_arrow_keys() {
     assert_eq!(r.selected(), Some(app));
     let key = |panel: &mut Document, k: &str| {
         panel.input(User::FIRST, Input::Key(KeyEvent::down(k, k)));
-        panel.input(
-            User::FIRST,
-            Input::Key(KeyEvent::up(k, k)),
-        );
+        panel.input(User::FIRST, Input::Key(KeyEvent::up(k, k)));
     };
     key(&mut panel, "ArrowDown");
     r.update(&mut panel);
