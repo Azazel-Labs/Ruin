@@ -470,3 +470,57 @@ fn svg_structure_edits_repaint_old_and_new_roots_and_reference_readers() {
         d.remove(source).unwrap();
     });
 }
+
+/// What moves inside a box that isn't drawn (a fully transparent enemy's health bar, its bobbing body) patches
+/// the list in place, drawing nothing, rather than building it again; drawn again, it's where it moved to.
+#[test]
+fn moves_inside_an_undrawn_box_patch_in_place() {
+    let html = r#"<html><head><style>
+        body { margin: 0 }
+        .foe { width: 60px; height: 60px; background: #444 }
+        .dead { opacity: 0 }
+        .bar { width: 50px; height: 6px; background: #222 }
+        .fill { width: 50px; height: 6px; background: #e33 }
+        .body { width: 20px; height: 20px; background: #8c4; animation: bob 1s linear infinite alternate }
+        @keyframes bob { from { transform: translateY(0) } to { transform: translateY(4px) } }
+    </style></head><body>
+        <div class="foe dead" id="foe"><div class="bar"><div class="fill" id="fill"></div></div><div class="body"></div></div>
+        <div class="foe" id="live"><div class="bar"><div class="fill" id="live-fill"></div></div></div>
+    </body></html>"#;
+    let mut doc = Document::from_html("undrawn.html", html);
+    assert_eq!(step(&mut doc, |_| {}), Damage::Full);
+    let foe = doc.element_by_id("foe").unwrap();
+    let fill = doc.element_by_id("fill").unwrap();
+    let live_fill = doc.element_by_id("live-fill").unwrap();
+    let patched = |d: &Damage| matches!(d, Damage::None | Damage::Paint(_));
+    // Translated from the first, so each box's transform is in the list from it.
+    step(&mut doc, |d| {
+        d.set_translate(fill, Some((0.0, 0.0)));
+        d.set_translate(live_fill, Some((0.0, 0.0)));
+    });
+    for k in 1..6 {
+        let damage = step(&mut doc, |d| {
+            d.set_time(k as f64 * 0.1);
+            d.set_translate(fill, Some((-(k as f32) * 4.0, 0.0)));
+            d.set_translate(live_fill, Some((-(k as f32) * 2.0, 0.0)));
+        });
+        assert!(patched(&damage), "frame {k}: {damage:?}");
+    }
+    // Drawn again: its bar is where it was moved to while it wasn't.
+    step(&mut doc, |d| {
+        d.set_class(foe, "dead", false);
+    });
+    let damage = step(&mut doc, |d| {
+        d.set_time(0.7);
+        d.set_translate(fill, Some((-30.0, 0.0)));
+    });
+    assert!(patched(&damage), "{damage:?}");
+    step(&mut doc, |d| {
+        d.set_class(foe, "dead", true);
+    });
+    let damage = step(&mut doc, |d| {
+        d.set_time(0.8);
+        d.set_translate(fill, Some((-40.0, 0.0)));
+    });
+    assert!(patched(&damage), "{damage:?}");
+}

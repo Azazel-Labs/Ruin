@@ -220,6 +220,14 @@ pub(crate) fn same_bars(cmds: &[Cmd], at: usize, n: usize) -> bool {
         && matches!(cmds.get(at + n), Some(Cmd::PopClip))
 }
 
+/// Whether the nearest box `node` is in wasn't drawn, so nothing in it was. The boxes that keep it from being
+/// drawn (fully transparent, or turned away) are stacking contexts, so what's in them is drawn inside them.
+fn in_undrawn(tree: &Tree, layout: &LayoutResult, index: &PaintIndex, node: NodeId) -> bool {
+    tree.ancestors(node)
+        .find_map(|a| layout.box_index(a))
+        .is_some_and(|j| index.boxes.get(j).is_some_and(|bc| !bc.is_painted()))
+}
+
 /// [`patch`]'s work, with its builder.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn patch_with(
@@ -285,6 +293,11 @@ pub(crate) fn patch_with(
             continue;
         }
         let bc = &index.boxes[i];
+        // One in a box that isn't drawn isn't either, whatever it changed to (a hidden enemy's health bar moving,
+        // say), until that box is drawn again, which patches or rebuilds it with what's in it.
+        if !bc.is_painted() && in_undrawn(b.tree, layout, index, node) {
+            continue;
+        }
         let style = styles.get(node)?;
         let fades = b.media.fades(node);
         let (painted, layered) = (style.opacity > 0.0 || fades, style.opacity < 1.0 || fades);
