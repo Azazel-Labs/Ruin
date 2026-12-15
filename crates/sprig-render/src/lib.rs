@@ -69,6 +69,7 @@ mod projection;
 mod records;
 mod render_core;
 mod reuse;
+mod stats;
 mod strip;
 mod tracks;
 
@@ -87,6 +88,7 @@ use plain::*;
 use records::*;
 pub use render_core::*;
 use reuse::Reuse;
+pub use stats::*;
 
 use sprig_hash::{FastHasher, FastMap};
 use std::hash::{Hash, Hasher};

@@ -10,6 +10,7 @@ mod children_spliced;
 mod animation_buffers;
 mod exact_clips;
 mod filters;
+mod frame_stats;
 mod host_radii;
 mod layer_reuse;
 mod moved_clips;

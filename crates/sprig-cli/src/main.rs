@@ -15,7 +15,7 @@ const USAGE: &str = "\
 sprig: render, check and inspect Sprig pages
 
 usage:
-  sprig render <page.html | editor.rs | ...> [-o out.png] [--size WxH|Wxauto] [--scale N] [--time S] [--gpu] [--system-fonts] [--browser]
+  sprig render <page.html | editor.rs | ...> [-o out.png] [--size WxH|Wxauto] [--scale N] [--time S] [--gpu] [--overdraw] [--system-fonts] [--browser]
   sprig view   <page.html | im.rs | widgets.rs | both.rs | editor.rs | gallery.rs | table.rs | hud.rs> [--size WxH] [--system-fonts] [--on-screen-keyboard]
                [--one-thread] [--event-driven] [--renderer auto|gpu|software] [--fps] [--no-vsync]
   sprig record <page.html | im.rs | ...> [-o clip.webp | -o frames/] [--size WxH] [--scale N] [--fps N] [--seconds S]
@@ -49,6 +49,9 @@ spec     prints the supported HTML and CSS subset as JSON
 --scale  device pixels per CSS pixel (default 1)
 --time   seconds into the page's animations to draw (default 0)
 --gpu    render and record with the GPU renderer instead (the same pixels, to within rounding)
+--overdraw  render a heat map of how many times the GPU renderer shades each pixel instead (black none, blue
+         1 to 2, cyan 4, green 6, yellow 8, orange 12, red 16, magenta 24, white 32 or more), and print what
+         the frame asks of the GPU: render passes, draws, instances and fragments by kind, and the overdraw
 --system-fonts  find font families among the fonts installed here, as a browser does, and draw characters
          the chosen font lacks from the platform's fallback fonts; without it every machine draws the
          page the same way, with the built-in Inter
@@ -84,6 +87,7 @@ struct Args {
     scale: f32,
     json: bool,
     gpu: bool,
+    overdraw: bool,
     browser: bool,
     size_given: bool,
     time: f64,
@@ -135,6 +139,7 @@ fn parse_args() -> Result<Args, String> {
         scale: 1.0,
         json: false,
         gpu: false,
+        overdraw: false,
         browser: false,
         size_given: false,
         time: 0.0,
@@ -230,6 +235,7 @@ fn parse_args() -> Result<Args, String> {
             "--export" => args.export = Some(it.next().ok_or("--export needs a directory")?.into()),
             "--json" => args.json = true,
             "--gpu" => args.gpu = true,
+            "--overdraw" => args.overdraw = true,
             "--browser" => args.browser = true,
             "--system-fonts" => args.system_fonts = true,
             "--on-screen-keyboard" => args.on_screen_keyboard = true,
@@ -447,20 +453,28 @@ fn run(args: Args) -> Result<ExitCode, String> {
                 }
                 _ => {
                     eprint!("{}", doc.render_diagnostics(&diagnostics));
-                    let mut image = if args.gpu {
+                    let mut image = if args.gpu || args.overdraw {
                         let (device, queue) = sprig::gpu::headless_device().ok_or("no GPU adapter for --gpu")?;
                         let mut renderer =
                             sprig::gpu::Renderer::new(&device, sprig::gpu::wgpu::TextureFormat::Rgba8Unorm);
                         let list = frame.display_list.scaled(args.scale);
                         let canvases = canvases.as_deref();
-                        canvases::gpu_image(
+                        let mut image = canvases::gpu_image(
                             &mut renderer,
                             (&device, &queue),
                             &list,
                             doc.engine_mut(),
                             canvases,
                             args.scale,
-                        )
+                        );
+                        if args.overdraw {
+                            eprint!("{}", renderer.core().frame_stats());
+                            let map = renderer.core().overdraw();
+                            eprintln!("most shaded pixel: {} times", map.max());
+                            (image.width, image.height) = map.size;
+                            image.pixels = map.heat_map();
+                        }
+                        image
                     } else if let Some(canvases) = canvases.as_deref() {
                         let list = frame.display_list.scaled(args.scale);
                         canvases::cpu_image(&list, doc.engine_mut(), Some(canvases), args.scale)

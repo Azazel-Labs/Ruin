@@ -1,0 +1,460 @@
+//! What drawing the prepared list asks of the GPU, counted: render passes, draws, instances, and the fragments
+//! each kind of instance shades, its quad as the vertex stage places it, inside its pass.
+
+use super::*;
+
+/// The most pixels a blur pass reads each way (paint.wgsl `MAX_BLUR_REACH`).
+const MAX_BLUR_REACH: u64 = 512;
+
+/// The names of the instance kinds [`FrameStats::kinds`] counts, by index.
+pub const KIND_NAMES: [&str; 14] = [
+    "fill", "linear", "radial", "border", "shadow", "inset", "glyph", "layer", "host", "masked", "conic", "image",
+    "blur", "field",
+];
+
+/// The instances of one kind (see [`KIND_NAMES`]) a frame draws, and the fragments they shade.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct KindStats {
+    pub instances: u64,
+    pub fragments: u64,
+}
+
+/// One pass of a frame, counted (see [`Pass`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PassStats {
+    /// Its index in [`RenderCore::passes`], and the texture it draws into ([`Pass::target`]).
+    pub pass: usize,
+    pub target: usize,
+    /// Its rectangle's pixels, its draw calls, their instances, and the fragments they shade.
+    pub pixels: u64,
+    pub draws: u32,
+    pub instances: u64,
+    pub fragments: u64,
+}
+
+/// What drawing the prepared list asks of the GPU, counted rather than timed (see [`RenderCore::frame_stats`]).
+/// Fragments are pixels inside an instance's quad as the vertex stage places it: its rectangle (a shadow's grown
+/// by its blur's reach) through its transform, within its clips' bounds and its pass. Values transitions change
+/// on the GPU (a color, a shadow's offset) count as built; opacities count as they are at the time last set, so a
+/// faded-out instance, whose quad the vertex stage empties, shades nothing.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FrameStats {
+    /// Render passes a backend begins: one for the frame and each layer texture drawn, and one more for each break
+    /// (a backdrop's copy, its filter passes, a canvas the host draws in).
+    pub render_passes: u32,
+    /// Draw calls, and how many switch to the effects' pipeline and back.
+    pub draws: u32,
+    pub pipeline_switches: u32,
+    /// Instances drawn, and those of them whose quad is empty (clipped out, or faded out).
+    pub instances: u64,
+    pub empty: u64,
+    /// Fragments shaded, in all passes.
+    pub fragments: u64,
+    /// The frame's pixels, and the layer textures' (the passes' rectangles in them).
+    pub pixels: u64,
+    pub layer_pixels: u64,
+    /// The fragment shader's loops, summed over the fragments that run them: clip records each tests
+    /// (`clip_coverage`), gradient stops each may read (at most), and blur taps each reads.
+    pub clip_tests: u64,
+    pub stop_reads: u64,
+    pub blur_taps: u64,
+    /// By kind, as [`KIND_NAMES`] names them.
+    pub kinds: [KindStats; KIND_NAMES.len()],
+    /// Each pass drawn, in the order a backend draws them.
+    pub passes: Vec<PassStats>,
+}
+
+impl FrameStats {
+    /// Fragments shaded per pixel of the frame: 1 is each pixel shaded once.
+    pub fn overdraw(&self) -> f64 {
+        self.fragments as f64 / self.pixels.max(1) as f64
+    }
+}
+
+impl std::fmt::Display for FrameStats {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        writeln!(
+            f,
+            "{} render passes, {} draws, {} pipeline switches; {} instances ({} empty)",
+            self.render_passes, self.draws, self.pipeline_switches, self.instances, self.empty
+        )?;
+        writeln!(
+            f,
+            "{} fragments over {} pixels: overdraw {:.2}; layer textures {} pixels",
+            self.fragments,
+            self.pixels,
+            self.overdraw(),
+            self.layer_pixels
+        )?;
+        writeln!(
+            f,
+            "per fragment: {:.2} clip tests, {:.2} stop reads, {:.2} blur taps",
+            self.clip_tests as f64 / self.fragments.max(1) as f64,
+            self.stop_reads as f64 / self.fragments.max(1) as f64,
+            self.blur_taps as f64 / self.fragments.max(1) as f64
+        )?;
+        let mut kinds: Vec<_> = KIND_NAMES
+            .iter()
+            .zip(&self.kinds)
+            .filter(|(_, k)| k.instances > 0)
+            .collect();
+        kinds.sort_by_key(|(_, k)| std::cmp::Reverse(k.fragments));
+        for (name, k) in kinds {
+            writeln!(
+                f,
+                "  {name:<7} {:>7} instances {:>11} fragments ({:.2} a pixel)",
+                k.instances,
+                k.fragments,
+                k.fragments as f64 / self.pixels.max(1) as f64
+            )?;
+        }
+        for p in &self.passes {
+            writeln!(
+                f,
+                "  pass {:>3} (target {}): {} pixels, {} draws, {} instances, {} fragments",
+                p.pass, p.target, p.pixels, p.draws, p.instances, p.fragments
+            )?;
+        }
+        Ok(())
+    }
+}
+
+/// How many fragments each pixel of the frame shades, in all passes (a layer's at the page pixels it's composited
+/// to): see [`RenderCore::overdraw`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Overdraw {
+    /// The frame's size, and each pixel's count, row by row.
+    pub size: (u32, u32),
+    pub counts: Vec<u32>,
+}
+
+impl Overdraw {
+    /// The most fragments any pixel shades.
+    pub fn max(&self) -> u32 {
+        self.counts.iter().copied().max().unwrap_or(0)
+    }
+
+    /// A heat map of the counts, RGBA8 row by row, on a fixed scale so maps of different frames compare: black
+    /// for none, then blending through dark blue (1), blue (2), cyan (4), green (6), yellow (8), orange (12),
+    /// red (16) and magenta (24) to white at 32 or more.
+    pub fn heat_map(&self) -> Vec<u8> {
+        const RAMP: [(u32, [u8; 3]); 10] = [
+            (0, [0, 0, 0]),
+            (1, [20, 24, 110]),
+            (2, [30, 70, 220]),
+            (4, [0, 190, 220]),
+            (6, [40, 190, 70]),
+            (8, [235, 225, 40]),
+            (12, [245, 140, 20]),
+            (16, [215, 25, 30]),
+            (24, [200, 40, 200]),
+            (32, [255, 255, 255]),
+        ];
+        let color = |n: u32| {
+            let k = RAMP.iter().rposition(|s| s.0 <= n).unwrap_or(0);
+            let Some(&(to, b)) = RAMP.get(k + 1) else {
+                return RAMP[k].1;
+            };
+            let (from, a) = RAMP[k];
+            let t = (n - from) as f32 / (to - from) as f32;
+            std::array::from_fn(|c| (f32::from(a[c]) + (f32::from(b[c]) - f32::from(a[c])) * t).round() as u8)
+        };
+        self.counts
+            .iter()
+            .flat_map(|&n| {
+                let [r, g, b] = color(n);
+                [r, g, b, 255]
+            })
+            .collect()
+    }
+}
+
+/// The rectangle `a` and `b` (x0, y0, x1, y1) share, or `None`.
+fn overlap(a: [f32; 4], b: [f32; 4]) -> Option<[f32; 4]> {
+    let r = [a[0].max(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].min(b[3])];
+    (r[2] > r[0] && r[3] > r[1]).then_some(r)
+}
+
+fn area(r: [f32; 4]) -> u64 {
+    ((r[2] - r[0]) as f64 * (r[3] - r[1]) as f64).round() as u64
+}
+
+impl RenderCore {
+    /// Counts what drawing the prepared list asks of the GPU (see [`FrameStats`]): nothing before a prepare.
+    pub fn frame_stats(&self) -> FrameStats {
+        let mut s = FrameStats::default();
+        if !self.prepared {
+            return s;
+        }
+        let (_, (w, h)) = self.pass_frame(0);
+        s.pixels = u64::from(w) * u64::from(h);
+        let mut targets = vec![false; self.targets.len() + 1];
+        self.each_pass(|i, late| {
+            let pass = &self.passes[i];
+            let rect = self.pass_rect(i);
+            let mut p = PassStats {
+                pass: i,
+                target: pass.target,
+                pixels: area(rect),
+                ..PassStats::default()
+            };
+            if i > 0 {
+                s.layer_pixels += p.pixels;
+            }
+            if late {
+                s.render_passes += 1;
+            } else if !targets[pass.target] {
+                targets[pass.target] = true;
+                s.render_passes += 1;
+            }
+            for item in &pass.items {
+                let range = match item {
+                    PassItem::Instances(r) => r.clone(),
+                    PassItem::Image(_, k) | PassItem::Layer(_, k) | PassItem::Masked(_, _, k) => *k..*k + 1,
+                    PassItem::Effect(e) => {
+                        if self.effect_place(i, *e).is_some() {
+                            p.draws += 1;
+                            s.pipeline_switches += 2;
+                        }
+                        continue;
+                    }
+                    PassItem::Host(_) | PassItem::Backdrop(_) => {
+                        // The pass ends, and begins again after.
+                        s.render_passes += 1;
+                        continue;
+                    }
+                };
+                p.draws += 1;
+                for k in range {
+                    let Some(hot) = self.cpu_hot.get(k as usize) else {
+                        continue;
+                    };
+                    let kind = match hot.kind & KIND {
+                        BARE_GLYPH => GLYPH,
+                        k => k,
+                    } as usize;
+                    p.instances += 1;
+                    let n = self.quad(k as usize).and_then(|q| overlap(q, rect)).map_or(0, area);
+                    if n == 0 {
+                        s.empty += 1;
+                    }
+                    p.fragments += n;
+                    if let Some(c) = s.kinds.get_mut(kind) {
+                        c.instances += 1;
+                        c.fragments += n;
+                    }
+                    s.clip_tests += n * u64::from(self.clip_depth(hot.clip));
+                    let cold = self.cold_of(hot);
+                    match kind as u32 {
+                        LINEAR | RADIAL | CONIC => s.stop_reads += n * u64::from(cold.flags),
+                        BLUR => {
+                            let reach = ((3.0 * cold.param).ceil().max(0.0) as u64).min(MAX_BLUR_REACH);
+                            s.blur_taps += n * (2 * reach + 1);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            s.draws += p.draws;
+            s.instances += p.instances;
+            s.fragments += p.fragments;
+            s.passes.push(p);
+        });
+        s
+    }
+
+    /// How many fragments each pixel of the frame shades (see [`Overdraw`]): nothing before a prepare.
+    pub fn overdraw(&self) -> Overdraw {
+        if !self.prepared {
+            return Overdraw::default();
+        }
+        let ((ox, oy), (w, h)) = self.pass_frame(0);
+        let frame = [ox, oy, ox + w as f32, oy + h as f32];
+        // Each quad adds one at its top-left corner and takes it away past its others; sums across and down
+        // then count them.
+        let (cols, rows) = (w as usize + 1, h as usize + 1);
+        let mut diff = vec![0i32; cols * rows];
+        self.each_pass(|i, _| {
+            let rect = self.pass_rect(i);
+            for item in &self.passes[i].items {
+                let range = match item {
+                    PassItem::Instances(r) => r.clone(),
+                    PassItem::Image(_, k) | PassItem::Layer(_, k) | PassItem::Masked(_, _, k) => *k..*k + 1,
+                    _ => continue,
+                };
+                for k in range {
+                    let Some(q) = self
+                        .quad(k as usize)
+                        .and_then(|q| overlap(q, rect))
+                        .and_then(|q| overlap(q, frame))
+                    else {
+                        continue;
+                    };
+                    let [x0, y0, x1, y1] = [q[0] - ox, q[1] - oy, q[2] - ox, q[3] - oy].map(|v| v.round() as usize);
+                    diff[y0 * cols + x0] += 1;
+                    diff[y0 * cols + x1] -= 1;
+                    diff[y1 * cols + x0] -= 1;
+                    diff[y1 * cols + x1] += 1;
+                }
+            }
+        });
+        for y in 0..rows {
+            for x in 1..cols {
+                diff[y * cols + x] += diff[y * cols + x - 1];
+            }
+        }
+        for y in 1..rows {
+            for x in 0..cols {
+                diff[y * cols + x] += diff[(y - 1) * cols + x];
+            }
+        }
+        let mut counts = Vec::with_capacity(w as usize * h as usize);
+        for y in 0..h as usize {
+            counts.extend(diff[y * cols..y * cols + w as usize].iter().map(|&n| n.max(0) as u32));
+        }
+        Overdraw { size: (w, h), counts }
+    }
+
+    /// Calls `f` with each pass a backend draws, in its order (deeper textures first, then the frame), and
+    /// whether it's a late one, drawn at its backdrop.
+    fn each_pass(&self, mut f: impl FnMut(usize, bool)) {
+        for t in (0..=self.targets.len()).rev() {
+            for i in (0..self.passes.len()).rev() {
+                let pass = &self.passes[i];
+                let drawn = if i == 0 {
+                    t == 0
+                } else {
+                    t > 0 && pass.composited && !pass.late && pass.target == t
+                };
+                if !drawn {
+                    continue;
+                }
+                f(i, false);
+                for item in &pass.items {
+                    if let PassItem::Backdrop(b) = item {
+                        for late in self.backdrop_passes(*b) {
+                            f(late, true);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The page pixels pass `i` may draw: the frame's for the root pass, else its bounds.
+    fn pass_rect(&self, i: usize) -> [f32; 4] {
+        if i == 0 {
+            let ((x, y), (w, h)) = self.pass_frame(0);
+            return [x, y, x + w as f32, y + h as f32];
+        }
+        self.passes[i].bounds.map(|v| v as f32)
+    }
+
+    fn cold_of(&self, hot: &Hot) -> Cold {
+        if hot.kind & KIND == BARE_GLYPH {
+            return Cold::default();
+        }
+        self.cpu_colds.get(hot.more as usize).copied().unwrap_or_default()
+    }
+
+    /// Instance `k`'s quad in page pixels, as `sprig_vertex` in paint.wgsl places it, or `None` when it's empty.
+    pub(crate) fn quad(&self, k: usize) -> Option<[f32; 4]> {
+        let hot = self.cpu_hot.get(k)?;
+        let r = hot.rect;
+        let mut b = [r[0], r[1], r[0] + r[2], r[1] + r[3]];
+        if hot.kind & KIND == SHADOW {
+            let pad = 3.0 * self.cold_of(hot).param + 1.0;
+            b = [b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad];
+        }
+        if hot.transform != 0 {
+            let x = self.xform_record(hot.transform);
+            if x.t[3] == 0.0 {
+                b = [b[0] + x.t[0], b[1] + x.t[1], b[2] + x.t[0], b[3] + x.t[1]];
+            } else {
+                let to = |px: f32, py: f32| (x.m[0] * px + x.m[2] * py + x.t[0], x.m[1] * px + x.m[3] * py + x.t[1]);
+                let ps = [to(b[0], b[1]), to(b[2], b[1]), to(b[0], b[3]), to(b[2], b[3])];
+                let lo = ps
+                    .iter()
+                    .fold((f32::INFINITY, f32::INFINITY), |a, p| (a.0.min(p.0), a.1.min(p.1)));
+                let hi = ps.iter().fold((f32::NEG_INFINITY, f32::NEG_INFINITY), |a, p| {
+                    (a.0.max(p.0), a.1.max(p.1))
+                });
+                b = [lo.0 - 1.0, lo.1 - 1.0, hi.0 + 1.0, hi.1 + 1.0];
+            }
+        }
+        let cb = self.cpu_clips.get(hot.clip as usize)?.bounds;
+        let b = [
+            b[0].max(cb[0]).floor(),
+            b[1].max(cb[1]).floor(),
+            b[2].min(cb[2]).ceil(),
+            b[3].min(cb[3]).ceil(),
+        ];
+        (b[2] > b[0] && b[3] > b[1] && self.fade_now(hot.clip) > 0.0).then_some(b)
+    }
+
+    /// Transform record `x`, composed with its parent's when it only moves from it (paint.wgsl `xform`).
+    fn xform_record(&self, x: u32) -> XformRecord {
+        let f = self.cpu_xforms[x as usize];
+        if f.it[3] == 0.0 {
+            return f;
+        }
+        let p = self.cpu_xforms[f.it[2].to_bits() as usize];
+        let d = [f.t[0], f.t[1]];
+        let t = [
+            p.m[0] * d[0] + p.m[2] * d[1] + p.t[0],
+            p.m[1] * d[0] + p.m[3] * d[1] + p.t[1],
+        ];
+        XformRecord {
+            m: p.m,
+            t: [t[0], t[1], p.t[2], p.t[3]],
+            im: p.im,
+            it: [p.it[0] - d[0], p.it[1] - d[1], 0.0, 0.0],
+        }
+    }
+
+    /// The alpha the fades around clip record `clip` multiply by now, their transitions at the time last set
+    /// (paint.wgsl `fade_of`).
+    fn fade_now(&self, clip: u32) -> f32 {
+        let clips = &self.cpu_clips;
+        let mut a = 1.0;
+        let mut k = clips.get(clip as usize).map_or(0, |c| c.alpha);
+        while k != 0 && a > 0.0 {
+            let Some(r) = clips.get(k as usize) else { break };
+            let mut o = r.rect[0];
+            let t = r.flags >> 16;
+            if t != 0
+                && let Some(AnimatedValue::Opacity(v)) = self.track_value(t)
+            {
+                o = v.clamp(0.0, 1.0);
+            }
+            a *= o;
+            k = clips.get(r.parent as usize).map_or(0, |c| c.alpha);
+        }
+        a
+    }
+
+    /// Track record `k`'s value at the time last set: a track's, or the track a binding names.
+    fn track_value(&self, k: u32) -> Option<AnimatedValue> {
+        let n = self.cpu_tracks.len() as u32;
+        let track = if k <= n {
+            k.checked_sub(1)?
+        } else {
+            self.track_records.get(k as usize)?.head[1].checked_sub(1)?
+        };
+        Some(self.cpu_tracks.get(track as usize)?.at(self.track_time))
+    }
+
+    /// How many clip records the fragment shader tests for an instance in clip record `clip` (fades aren't).
+    fn clip_depth(&self, clip: u32) -> u32 {
+        let mut n = 0;
+        let mut i = clip;
+        while i != 0 {
+            let Some(c) = self.cpu_clips.get(i as usize) else { break };
+            if c.flags & FADES == 0 {
+                n += 1;
+            }
+            i = c.parent;
+        }
+        n
+    }
+}

@@ -9,7 +9,8 @@ it is checked against the browser and measured. The [README](../README.md) has t
 ```
 sprig render page.html [-o page.png] [--size WxH|Wxauto] [--scale N]   draw the page to a PNG (--gpu: on the GPU,
                                                                        --time S: S seconds into its animations;
-                                                                       editor.rs and the other Rust samples too)
+                                                                       editor.rs and the other Rust samples too;
+                                                                       --overdraw: a heat map of GPU overdraw)
 sprig view   page.html [--size WxH] [--renderer auto|gpu|software]                                    a live window that reloads as you edit
 sprig view   im.rs | widgets.rs | both.rs | editor.rs | gallery.rs |  the samples built from Rust, in a window as an
              table.rs
@@ -948,7 +949,21 @@ for (i, pass) in core.passes().iter().enumerate().rev() {
 ```
 
 The shader is `sprig::render::SHADER`, in WGSL (naga or Tint translate it for other APIs), and the crate docs list
-its bindings. The wgpu renderer is under 900 lines over the core: the model for a backend of your own.
+its bindings.
+
+To see what a frame asks of the GPU without a GPU profiler, count it: `core.frame_stats()` (or
+`renderer.core().frame_stats()` on wgpu) gives the render passes, draw calls and instances of what was prepared,
+and the fragments each kind of instance shades, its quad as the vertex stage places it, clipped to its pass. It
+also sums the fragment shader's loops (clip records tested, gradient stops read, blur taps) over the fragments
+that run them, and prints as a table. `core.overdraw()` counts the fragments each pixel of the frame shades, in all
+passes, and `heat_map()` colors them. `sprig render page.html --overdraw` writes that heat map instead of the page
+and prints the counts:
+
+```
+sprig render hud.rs --size 1585x854 --overdraw -o hud-overdraw.png
+```
+
+The wgpu renderer is under 900 lines over the core: the model for a backend of your own.
 
 Under `sprig-ui`, Sprig is a workspace of crates, one per stage. They're published so it can depend on them; depend
 on `sprig-ui`, which re-exports each as a module (`sprig::style`, `sprig::paint`, `sprig::gpu`, ...).
