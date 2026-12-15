@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.115.1
+
+- Boxes that appear from nothing, such as damage numbers, hit markers and other faded-in elements, are drawn into the frame as it is instead of rebuilding the whole drawing, also when they're positioned absolutely, lifted by `z-index` or beside empty elements. Animated HUDs that pop elements in and out have fewer frame-time spikes: the HUD sample's whole rebuilds fall from 63 to 42 in 12 seconds.
+
 ## 0.115.0
 
 - Clip paths made of basic shapes (`ellipse()`, `circle()`, `inset()` and `polygon()`, on boxes or svg elements), and svg viewport and mask-region clips, are worked out exactly for each pixel, on the GPU and in the CPU renderer alike. They stay sharp at any zoom, pixel ratio or rotation, take no room in the mask atlas, and are updated in place when they change. Up to 8 parts and polygons of up to 16 edges combine by union, subtract, intersect and difference, inverted or faded, as masks do. `path()`, svg `clipPath` children and Lottie masks still draw from atlas masks.
