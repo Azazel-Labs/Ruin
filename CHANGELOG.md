@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.103.3 — `line-clamp`
+
+- **A block can keep just its first lines** with `line-clamp: 3` (or `-webkit-line-clamp`). It's as tall as the
+  lines it keeps, and the last ends in `…` when more were cut, after its last letter if there's room or cutting
+  into it if not. Unlike in browsers, it needs no `display: -webkit-box`, which is now a warning saying so. The
+  flex cards example clamps its descriptions to two lines.
+- The README's ellipses and dashes, written garbled in an earlier edit, read properly again.
+
 ## 0.103.2 — `font-variant-numeric`
 
 - **Figures can be tabular, lining or old-style, and fractions, ordinals or slashed zeros**, with
