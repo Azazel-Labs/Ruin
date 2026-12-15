@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.110.1
+
+- `font-size` transitions and animates. Each frame restyles the element at its size of the time, so lengths in `em`, its text and the sizes its children inherit follow it, and the page lays out again; nothing restyles once it stops. Keyframes take any font size (`2em` is of the parent's, as in CSS), reversing a transition shortens it, and an animation doesn't override `!important`. It runs on the same path as `@property` transitions, so a live frame mid-flight is the frame built from scratch at the same time. `letter-spacing` still doesn't animate, and says so.
+- The settings example's subtitles grow and shrink smoothly when you change their size.
+
 ## 0.110.0
 
 - Style sheets register custom properties with `@property` (`syntax`, `inherits`, `initial-value`). Registered
