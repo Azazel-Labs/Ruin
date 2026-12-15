@@ -66,6 +66,8 @@ struct Track {
     start: (f32, f32),
     origin: Option<NodeId>,
     allowed: TouchAction,
+    /// What it pressed: `origin`, or for a touch adjusted onto what it was beside, what's where it was moved to.
+    target: Option<NodeId>,
     drag: Drag,
     list: Option<std::sync::Arc<crate::dropdown::ListDrag>>,
     list_started: bool,
@@ -106,6 +108,8 @@ pub(super) struct Pointers {
     /// What flings and the right stick scrolled that no scroll container took: see
     /// [`Document::take_unscrolled`].
     pub(super) unscrolled: (f32, f32),
+    /// The touch the last input adjusted, for the event log.
+    pub(super) adjusted: Option<super::adjust::Adjusted>,
 }
 
 impl Pointers {
@@ -166,6 +170,7 @@ impl Document {
             start: (p.x, p.y),
             origin: None,
             allowed: TouchAction::AUTO,
+            target: None,
             drag: Drag::None,
             list: None,
             list_started: false,
@@ -369,11 +374,11 @@ impl Document {
             Drag::None => {
                 let (dx, dy) = (p.x - t.start.0, p.y - t.start.1);
                 if dx.hypot(dy) < self.density.slop_px {
-                    return Response::over(t.origin.is_some_and(|n| !self.fills_page(n)));
+                    return Response::over(t.target.is_some_and(|n| !self.fills_page(n)));
                 }
                 // A touch moving along a slider moves it; one moving across it scrolls.
                 if dx.abs() > dy.abs()
-                    && let Some(range) = t.origin.and_then(|o| self.range_at(o))
+                    && let Some(range) = t.target.and_then(|o| self.range_at(o))
                 {
                     self.cancel_press(user);
                     self.input.pointers.tracks[i].drag = Drag::Range(range);
@@ -512,14 +517,27 @@ impl Document {
             return Response::over(over.is_some_and(|n| !self.fills_page(n)));
         }
         let origin = self.hit_test(p.x, p.y);
+        // A touch beside what takes taps, on nothing that does, presses it; one making a gesture or stopping a
+        // fling presses nothing.
+        let adjusted = (touch
+            && self.other_touch(user, i).is_none()
+            && !self.input.pointers.flings.iter().any(|f| f.user == user))
+        .then(|| self.adjust_touch(user, &p))
+        .flatten();
+        let (pressed_at, target) = adjusted.map_or((at, origin), |a| (a.to, Some(a.hit)));
+        if adjusted.is_some() && self.events.enabled() {
+            self.input.pointers.adjusted = adjusted;
+        }
         // An open select's list closes when a press lands outside it.
-        self.close_selects_outside(origin);
+        self.close_selects_outside(target);
+        // Where the touch really is says what it may scroll.
         let allowed = self.touch_action_of(origin);
         let t = &mut self.input.pointers.tracks[i];
         t.down = true;
         t.start = at;
         t.origin = origin;
         t.allowed = allowed;
+        t.target = target;
         t.drag = Drag::None;
         t.list = None;
         t.list_started = false;
@@ -543,7 +561,7 @@ impl Document {
             flings.retain(|f| f.user != user);
             let stopped = flings.len() != before;
             self.input.pointers.tracks[i].stopped_fling = stopped;
-            self.users[u].pointer = Some(at);
+            self.users[u].pointer = Some(pressed_at);
             let r = self.hover_pointer(user);
             if !stopped {
                 let hovered = self.hovered(user);

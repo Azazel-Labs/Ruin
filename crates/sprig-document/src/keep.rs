@@ -13,8 +13,8 @@ impl Document {
     /// loses nothing: how far each scroll container is scrolled, each user's focus and their caret and selection
     /// in the field they're editing, what's been typed into text fields and text areas, checkboxes and radio
     /// buttons checked, sliders' values and selects' choices, and compatible host effect inputs (register the
-    /// effects first). Host media preferences, input capabilities, resolution and the shared job pool also carry
-    /// over. Call it before this document's first update.
+    /// effects first). Host media preferences, input capabilities, resolution, touch adjustment and the shared job
+    /// pool also carry over. Call it before this document's first update.
     ///
     /// Elements are matched by `id`, or else by their place under the nearest element with one (the second `li`
     /// of the first `ul`). What markup sets that the new version changed is the new version's: a field whose
@@ -25,6 +25,7 @@ impl Document {
         self.set_media_preferences(old.media_preferences());
         self.set_media_input(old.media_input());
         self.set_media_resolution(old.media_resolution());
+        self.set_touch_adjustment(old.touch_adjustment());
         let mut places = HashMap::new();
         let mut prefix = String::new();
         index_places(self, self.tree.root(), &mut prefix, &mut places);

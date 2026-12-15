@@ -158,6 +158,7 @@ impl TraceView {
 fn describe(kind: &EventKind) -> String {
     match kind {
         EventKind::Text { text, .. } => format!("Text {text:?}"),
+        EventKind::TouchAdjusted { x, y } => format!("TouchAdjusted from ({x:.1}, {y:.1})"),
         other => format!("{other:?}"),
     }
 }

@@ -173,7 +173,7 @@ pub(crate) type Users = [UserInput; USERS as usize];
 
 /// The tags that are focusable without a `tabindex`.
 #[derive(Clone, Copy)]
-struct Tags {
+pub(crate) struct Tags {
     a: Option<sprig_dom::Atom>,
     button: Option<sprig_dom::Atom>,
     input: Option<sprig_dom::Atom>,
@@ -191,7 +191,7 @@ struct Tags {
 type TabKey = (bool, i32, usize);
 
 impl Document {
-    fn tags(&self) -> Tags {
+    pub(crate) fn tags(&self) -> Tags {
         let a = &self.atoms;
         Tags {
             a: a.get("a"),
@@ -275,7 +275,7 @@ impl Document {
     /// An element's tab index: its `tabindex`, or 0 for a button, a link with an `href` and a text field, or
     /// `None` when it can't be focused at all (it's disabled, or nothing makes it focusable). A negative one can
     /// be focused by the pointer or a script, but isn't in the Tab order.
-    fn tab_index(&self, node: NodeId, t: &Tags) -> Option<i32> {
+    pub(crate) fn tab_index(&self, node: NodeId, t: &Tags) -> Option<i32> {
         let e = self.tree.element(node)?;
         let attr = |name: Option<sprig_dom::Atom>| name.and_then(|n| e.attr(n));
         if attr(t.disabled).is_some() {

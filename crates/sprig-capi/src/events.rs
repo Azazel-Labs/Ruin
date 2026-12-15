@@ -43,6 +43,9 @@ pub const SPRIG_EVENT_KEY: u32 = 12;
 pub const SPRIG_EVENT_CONTEXT_MENU: u32 = 13;
 /// Committed text for a focused control inside `navkeys="app"`, after native controls.
 pub const SPRIG_EVENT_TEXT: u32 = 14;
+/// A touch went down beside the element, at `x`, `y`, on nothing that takes taps, and was moved onto it (see
+/// `sprig_document_set_touch_adjustment`): the [`SPRIG_EVENT_PRESS`] that follows has the point it was moved to.
+pub const SPRIG_EVENT_TOUCH_ADJUSTED: u32 = 15;
 /// Navigation operation `Tab` for [`SPRIG_EVENT_KEY`].
 pub const SPRIG_NAV_TAB: u32 = 0;
 /// A navigation operation newer than this header.
@@ -105,8 +108,8 @@ pub struct SprigEvent {
     pub kind: u32,
     /// Whose input it was, from 1, as `sprig_document_set_input_user` numbers them.
     pub user: u32,
-    /// For [`SPRIG_EVENT_PRESS`], [`SPRIG_EVENT_DRAG`], [`SPRIG_EVENT_DROP`] and
-    /// [`SPRIG_EVENT_CONTEXT_MENU`], where, in target pixels.
+    /// For [`SPRIG_EVENT_PRESS`], [`SPRIG_EVENT_DRAG`], [`SPRIG_EVENT_DROP`], [`SPRIG_EVENT_CONTEXT_MENU`] and
+    /// [`SPRIG_EVENT_TOUCH_ADJUSTED`], where, in target pixels.
     pub x: f32,
     pub y: f32,
     /// For [`SPRIG_EVENT_DRAG_END`], 1 when it was dropped on a target that took it.
@@ -317,6 +320,10 @@ pub unsafe extern "C" fn sprig_document_event(doc: *mut SprigDocument, index: us
                 EventKind::Drag { x, y } => {
                     (ev.x, ev.y) = (x * s, y * s);
                     SPRIG_EVENT_DRAG
+                }
+                EventKind::TouchAdjusted { x, y } => {
+                    (ev.x, ev.y) = (x * s, y * s);
+                    SPRIG_EVENT_TOUCH_ADJUSTED
                 }
                 EventKind::Release => SPRIG_EVENT_RELEASE,
                 EventKind::DragStart => SPRIG_EVENT_DRAG_START,

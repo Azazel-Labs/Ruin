@@ -30,6 +30,7 @@
 //! What goes on while nothing comes in (a held direction's repeat, a fling, the right stick's scroll) moves
 //! with [`Document::set_time`], and [`Document::is_animating`] is true meanwhile.
 
+mod adjust;
 mod context;
 mod keys;
 mod pad;
@@ -588,6 +589,8 @@ pub(crate) struct InputState {
     pub(crate) copied: String,
     /// Each user's modifier keys: see [`Document::modifiers`].
     mods: [Modifiers; USERS as usize],
+    /// Whether touch adjustment is off: see [`Document::set_touch_adjustment`].
+    touch_adjustment_off: bool,
 }
 
 impl InputState {
@@ -624,6 +627,7 @@ impl Document {
             self.emit_event(crate::Event { user, node, kind });
         }
         let r = self.dispatch(user, input);
+        let adjusted = self.input.pointers.adjusted.take();
         if let Input::PointerDown {
             pointer,
             button: Button::Secondary,
@@ -637,7 +641,7 @@ impl Document {
             };
             self.emit_event(crate::Event { user, node, kind });
         }
-        self.log_input(user, pressed, moved, &r);
+        self.log_input(user, pressed, moved, adjusted.map(|a| (a.target, a.from)), &r);
         r
     }
 

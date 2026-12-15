@@ -385,7 +385,8 @@ fn touch_action_keeps_drags_for_the_page() {
     let mut doc = page();
     let u = User::FIRST;
     let (list, pad, mail) = (id(&doc, "list"), id(&doc, "pad"), id(&doc, "mail"));
-    doc.input(u, touch_down(1, 20.0, 70.0, 0.0));
+    // Far enough from the field above it that the touch isn't adjusted onto it.
+    doc.input(u, touch_down(1, 20.0, 80.0, 0.0));
     assert_eq!(doc.hovered(u), Some(pad));
     assert!(doc.input(u, touch_move(1, 20.0, 40.0, 0.1)).taken);
     assert_eq!(doc.scroll_offset(list), (0.0, 0.0));

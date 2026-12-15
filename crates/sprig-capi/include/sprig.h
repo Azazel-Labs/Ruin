@@ -1474,7 +1474,7 @@ bool sprig_document_dropped_item(SprigDocument *doc, size_t index, SprigDragItem
 // density -------------------------------------------------------------------------------------------------------------
 //
 // Screen density: how many CSS pixels make an inch on the glass of a document's screen, the input distances
-// that follow it, and a screen's size from its monitor's EDID.
+// and touch adjustment that follow it, and a screen's size from its monitor's EDID.
 
 // Nothing told the document how dense its screen is (see `sprig_document_set_screen_density`).
 #define SPRIG_DENSITY_UNKNOWN 0u
@@ -1510,6 +1510,23 @@ float sprig_document_screen_density(SprigDocument *doc, uint32_t *source);
 // Safety:
 // `doc` is null or a live document.
 SprigStatus sprig_document_set_input_distances(SprigDocument *doc, float drag, float touch_slop, float multi_click);
+
+// Turns touch adjustment on (the default) or off. While it's on, a touch that goes down on nothing that takes taps
+// presses the nearest button, link, field, `<label>` for a checkbox, or element with a `tabindex` or `draggable`
+// that its contact covers: about 4 mm around the point (12 CSS pixels while the screen's density is unknown; see
+// `sprig_document_set_screen_density`). A touch that lands on something that takes taps keeps it. Scrolling
+// and `touch-action` go by where the touch really is; a mouse and a pen are never adjusted.
+//
+// Safety:
+// `doc` is null or a live document.
+SprigStatus sprig_document_set_touch_adjustment(SprigDocument *doc, bool on);
+
+// Whether touch adjustment is on (see `sprig_document_set_touch_adjustment`); false for a null or unusable
+// document.
+//
+// Safety:
+// `doc` is null or a live document.
+bool sprig_document_touch_adjustment(SprigDocument *doc);
 
 // `inches` on the glass of the document's screen, in CSS pixels, as near as its density is known.
 //
@@ -2066,6 +2083,10 @@ bool sprig_document_focus(SprigDocument *doc, uint32_t user, SprigNode node);
 // Committed text for a focused control inside `navkeys="app"`, after native controls.
 #define SPRIG_EVENT_TEXT 14u
 
+// A touch went down beside the element, at `x`, `y`, on nothing that takes taps, and was moved onto it (see
+// `sprig_document_set_touch_adjustment`): the `SPRIG_EVENT_PRESS` that follows has the point it was moved to.
+#define SPRIG_EVENT_TOUCH_ADJUSTED 15u
+
 // Navigation operation `Tab` for `SPRIG_EVENT_KEY`.
 #define SPRIG_NAV_TAB 0u
 
@@ -2150,8 +2171,8 @@ typedef struct SprigEvent {
     uint32_t kind;
     // Whose input it was, from 1, as `sprig_document_set_input_user` numbers them.
     uint32_t user;
-    // For `SPRIG_EVENT_PRESS`, `SPRIG_EVENT_DRAG`, `SPRIG_EVENT_DROP` and
-    // `SPRIG_EVENT_CONTEXT_MENU`, where, in target pixels.
+    // For `SPRIG_EVENT_PRESS`, `SPRIG_EVENT_DRAG`, `SPRIG_EVENT_DROP`, `SPRIG_EVENT_CONTEXT_MENU` and
+    // `SPRIG_EVENT_TOUCH_ADJUSTED`, where, in target pixels.
     float x;
     float y;
     // For `SPRIG_EVENT_DRAG_END`, 1 when it was dropped on a target that took it.

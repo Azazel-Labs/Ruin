@@ -193,3 +193,29 @@ fn a_replacement_page_cannot_reuse_the_old_event_selection() {
     assert_eq!(reflector.selected(), None);
     assert_eq!(reflector.shown.peek(), crate::Details::default());
 }
+
+#[test]
+fn history_shows_where_an_adjusted_touch_landed() {
+    let mut page = Document::from_html(
+        "touch.html",
+        "<body style='margin:0'><button id=small style='position:absolute;left:100px;top:100px;width:8px;\
+         height:8px;padding:0;border:0'></button></body>",
+    );
+    page.update(viewport());
+    let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
+    panel.sync(&mut overlay, &page, true, 0.0);
+    overlay.update(viewport());
+    let touch = sprig_document::Pointer::touch(1, 104.0, 112.0);
+    page.input(
+        User::FIRST,
+        Input::PointerDown {
+            pointer: touch,
+            button: sprig_document::Button::Primary,
+        },
+    );
+    page.update(viewport());
+    panel.sync(&mut overlay, &page, false, 0.0);
+    let shown = text(&overlay);
+    assert!(shown.contains("TouchAdjusted from (104.0, 112.0)"), "{shown}");
+    assert!(shown.contains("button#small"), "{shown}");
+}

@@ -385,7 +385,7 @@ impl Document {
     }
 
     /// The checkbox or radio button `label` element `node` names with `for`, or else the first it holds.
-    fn label_target(&self, node: NodeId) -> Option<NodeId> {
+    pub(crate) fn label_target(&self, node: NodeId) -> Option<NodeId> {
         let label = self.atoms.get("label")?;
         if self.tree.element(node)?.tag != label {
             return None;

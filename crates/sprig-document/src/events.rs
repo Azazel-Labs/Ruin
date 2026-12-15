@@ -43,6 +43,10 @@ pub enum EventKind {
     /// pixels input comes in. [`Document::point_in`] and [`Document::fraction_in`] say where it is in an
     /// element's own box, wherever that's drawn.
     Press { x: f32, y: f32 },
+    /// A touch went down beside the element, at this point on the page, on nothing that takes taps, and its
+    /// contact covered the element, so it presses it: see [`Document::set_touch_adjustment`]. The
+    /// [`EventKind::Press`] that follows has the point in the element it was moved to.
+    TouchAdjusted { x: f32, y: f32 },
     /// The pointer moved, with the button still down on what it pressed, to this point on the page, as
     /// [`EventKind::Press`] has it.
     Drag { x: f32, y: f32 },
@@ -268,8 +272,16 @@ impl Document {
     }
 
     /// Logs what an input of `user`'s did: `pressed` is what their press was on before it (and `moved`, whether it
-    /// was a pointer move), `r` what it returned.
-    pub(crate) fn log_input(&mut self, user: User, pressed: Option<NodeId>, moved: bool, r: &Response) {
+    /// was a pointer move), `adjusted` the element a touch was moved onto and where it really was, and `r` what it
+    /// returned.
+    pub(crate) fn log_input(
+        &mut self,
+        user: User,
+        pressed: Option<NodeId>,
+        moved: bool,
+        adjusted: Option<(NodeId, (f32, f32))>,
+        r: &Response,
+    ) {
         let u = &self.users[user.index()];
         let now = u.press_target;
         let (x, y) = u.pointer.unwrap_or_default();
@@ -279,6 +291,9 @@ impl Document {
             && now != pressed
         {
             push(n, EventKind::Release);
+        }
+        if let Some((n, (x, y))) = adjusted {
+            push(n, EventKind::TouchAdjusted { x, y });
         }
         match now {
             Some(n) if now != pressed => push(n, EventKind::Press { x, y }),

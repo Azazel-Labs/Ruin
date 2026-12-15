@@ -517,6 +517,14 @@ impl Document {
         self.set_state(node, ElementState::OPEN, false);
     }
 
+    /// Whether `node` is the `sprig-option` an open select shows for one of its options, which a click chooses.
+    pub(crate) fn is_picker_option(&self, node: NodeId) -> bool {
+        self.selects
+            .list
+            .iter()
+            .any(|s| s.mirrors.iter().any(|&(_, m)| m == node))
+    }
+
     /// Closes the open selects a press at `node` (or on nothing) isn't in.
     pub(crate) fn close_selects_outside(&mut self, node: Option<NodeId>) {
         for i in 0..self.selects.list.len() {

@@ -1,5 +1,5 @@
 //! Screen density: how many CSS pixels make an inch on the glass of a document's screen, the input distances
-//! that follow it, and a screen's size from its monitor's EDID.
+//! and touch adjustment that follow it, and a screen's size from its monitor's EDID.
 
 use sprig::{DensitySource, InputDistances, ScreenDensity};
 
@@ -96,6 +96,38 @@ pub unsafe extern "C" fn sprig_document_set_input_distances(
             Ok(())
         })
     }
+}
+
+/// Turns touch adjustment on (the default) or off. While it's on, a touch that goes down on nothing that takes taps
+/// presses the nearest button, link, field, `<label>` for a checkbox, or element with a `tabindex` or `draggable`
+/// that its contact covers: about 4 mm around the point (12 CSS pixels while the screen's density is unknown; see
+/// [`sprig_document_set_screen_density`]). A touch that lands on something that takes taps keeps it. Scrolling
+/// and `touch-action` go by where the touch really is; a mouse and a pen are never adjusted.
+///
+/// # Safety
+///
+/// `doc` is null or a live document.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_document_set_touch_adjustment(doc: *mut SprigDocument, on: bool) -> SprigStatus {
+    // SAFETY: the caller promises `doc` is null or live.
+    unsafe {
+        with_status(doc, |d| {
+            d.doc.set_touch_adjustment(on);
+            Ok(())
+        })
+    }
+}
+
+/// Whether touch adjustment is on (see [`sprig_document_set_touch_adjustment`]); false for a null or unusable
+/// document.
+///
+/// # Safety
+///
+/// `doc` is null or a live document.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_document_touch_adjustment(doc: *mut SprigDocument) -> bool {
+    // SAFETY: the caller promises `doc` is null or live.
+    unsafe { with(doc, false, |d| Ok(d.doc.touch_adjustment())) }
 }
 
 /// `inches` on the glass of the document's screen, in CSS pixels, as near as its density is known.
