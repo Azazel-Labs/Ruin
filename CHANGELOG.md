@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.110.0
+
+- Style sheets register custom properties with `@property` (`syntax`, `inherits`, `initial-value`). Registered
+  values are computed, have initial values, can stop inheriting, and fall back to the initial or inherited value
+  with a diagnostic when invalid at computed-value time. They transition and animate with `transition` and
+  `@keyframes`, and every `var()` that reads them follows frame by frame. Unregistered custom properties are as
+  fast as before.
+- Supported syntaxes are `*`, `<length>`, `<number>`, `<percentage>`, `<length-percentage>`, `<color>`, `<angle>`,
+  `<time>`, `<integer>`, `<resolution>` and custom idents, with `|`, `+` and `#`. `<image>`, `<url>`, `<string>`
+  and transform syntaxes are reported as unsupported.
+- Hosts can register properties with `Document::register_property`.
+- New example `examples/property.html` and README clip: cooldown rings, a spinning conic-gradient border, a
+  pulsing glow and stat meters, all driven by animated registered properties.
+
 ## 0.109.5
 
 - Inside `navkeys="dpad"`, moving the focus up or down into a radio group, from any control, lands on its
