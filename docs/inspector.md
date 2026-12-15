@@ -11,6 +11,11 @@ and Right opens a row or goes into it. The filter box above it keeps the rows wh
 what's typed (`button`, `#save`, `editor.rs:243`), with the rows they're in dimmed around them. Hosts set the
 same from code with `Reflector::set_open` and `set_filter`, and read the rows shown with `rows`.
 
+On a UI built in code, **Widgets only** shows just the widgets the code built, nested as they are in each other
+(a window, the group in it, the checkbox in that), and leaves out the elements each widget is made of. A pick
+then selects the widget under the pointer, not the label or icon inside it. `Reflector::set_widgets_only` turns
+it on from code. The button shows when the page has code sites.
+
 The panel opens docked down the right edge. Drag its title bar, or press **Float**, and it comes off as a window
 over the page: moved by its bar, sized by its bottom-right corner, kept where its bar can be grabbed when the
 screen shrinks, and docked again with **Dock**. Outside the window, the page takes input as usual. Hosts read

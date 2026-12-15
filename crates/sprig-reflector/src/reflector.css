@@ -2,6 +2,8 @@
 .sp-root { display: flex; flex-direction: column; gap: 6px; padding: 6px; font-size: 12px; }
 .rf-bar { display: flex; gap: 8px; align-items: center; }
 .rf-hint { color: var(--sp-muted); visibility: hidden; }
+.rf-mode.on { background: var(--sp-accent); color: white; }
+.rf-mode.none { display: none; }
 .rf-hint.on { visibility: visible; }
 .rf-outline { display: flex; flex-direction: column; max-height: 50vh; overflow-x: hidden; overflow-y: auto;
               border: 1px solid var(--sp-line); border-radius: 4px; }

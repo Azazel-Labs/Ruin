@@ -490,3 +490,48 @@ fn clicking_a_source_line_asks_the_host_to_open_it() {
     assert!(site.column > 0);
     assert_eq!(r.take_open_request(), None, "asked once");
 }
+
+/// With **Widgets only**, the outline is the widgets the code built, nested as they are, and a pick on a part
+/// of one selects the widget.
+#[test]
+fn widgets_only_shows_the_code_built_widgets_and_picks_them_whole() {
+    let mut page = Document::new();
+    let mut ui = Ui::new(&mut page);
+    let root = ui.root();
+    let on = ui.var(false);
+    ui! { &mut ui, &mut page, root; [on]
+        window("Settings") {
+            group() {
+                checkbox("Muted", on)
+            }
+        }
+    }
+    ui.update(&mut page);
+    page.update(viewport());
+    let (mut panel, mut r) = panel();
+    r.inspect(&page);
+    r.set_widgets_only(true);
+    r.update(&mut panel);
+    let rows = r.rows();
+    let depths: Vec<u16> = rows.iter().map(|l| l.depth).collect();
+    assert_eq!(depths, [0, 1, 2], "window > group > checkbox: {rows:?}");
+    assert!(rows.iter().all(|l| !l.site.is_empty()));
+    let widgets: Vec<NodeId> = rows.iter().map(|l| l.node).collect();
+    let tree = page.tree();
+    let centre = |r: Rect| (r.x + r.w / 2.0, r.y + r.h / 2.0);
+    // An element under the pointer that's a part of a widget, not one itself.
+    let (part, (x, y)) = tree
+        .descendants(widgets[0])
+        .filter(|n| tree.element(*n).is_some() && !widgets.contains(n))
+        .find_map(|n| {
+            let at = centre(page.element_rect(n)?);
+            (page.hit_test(at.0, at.1) == Some(n)).then_some((n, at))
+        })
+        .expect("the window has a part under the pointer");
+    let picked = r.pick(&page, x, y).unwrap();
+    assert!(widgets.contains(&picked), "the widget, not its part");
+    assert!(tree.ancestors(part).any(|a| a == picked));
+    r.set_widgets_only(false);
+    r.update(&mut panel);
+    assert!(r.rows().len() > 3, "every element again");
+}

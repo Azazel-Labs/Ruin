@@ -72,6 +72,42 @@ pub(crate) fn visible(all: &[Line], closed: &HashSet<NodeId>, filter: &str, sele
     out
 }
 
+/// The rows of `all` (the whole outline) that are widgets the app's code built (they have a site of their own),
+/// each as deep as the widgets it's in: the parts widgets are made of, and markup, are left out.
+pub(crate) fn widgets_only(all: &[Line]) -> Vec<Line> {
+    let mut out: Vec<Line> = Vec::new();
+    // The outline depths of the widgets the row is in.
+    let mut within: Vec<u16> = Vec::new();
+    for l in all {
+        while within.last().is_some_and(|&d| d >= l.depth) {
+            within.pop();
+        }
+        if !l.site.is_empty() {
+            out.push(Line {
+                depth: within.len() as u16,
+                ..l.clone()
+            });
+            within.push(l.depth);
+        }
+    }
+    for i in 0..out.len() {
+        let kids = out.get(i + 1).is_some_and(|next| next.depth > out[i].depth);
+        out[i].kids = kids;
+        out[i].open = kids;
+    }
+    out
+}
+
+/// The widget `node` is, or is part of, in `all` (the whole outline): itself when it has a site of its own, or the
+/// nearest row it's in that does. `None` when it's in no widget.
+pub(crate) fn widget_of(all: &[Line], node: NodeId) -> Option<NodeId> {
+    let own = |n: NodeId| all.iter().any(|l| l.node == n && !l.site.is_empty());
+    if own(node) {
+        return Some(node);
+    }
+    containers(all, node).into_iter().find(|&n| own(n))
+}
+
 /// Whether row `l` holds `filter` (lowercase) in its label or its code site.
 fn matches(l: &Line, filter: &str) -> bool {
     l.label.to_lowercase().contains(filter) || l.site.to_lowercase().contains(filter)
@@ -191,6 +227,34 @@ mod tests {
             visible(&all, &HashSet::new(), "save", Some(picked))
                 .iter()
                 .any(|l| l.node == picked)
+        );
+    }
+
+    #[test]
+    fn widgets_only_keeps_the_rows_code_built_as_deep_as_the_widgets_they_are_in() {
+        let (mut all, ids) = lines();
+        // main and its second paragraph are widgets; the first paragraph is a part of main.
+        let built = |all: &mut Vec<Line>, i: usize| all[i].site = format!("app.rs:{i}");
+        let main = all.iter().position(|l| l.label == "main").unwrap();
+        built(&mut all, main);
+        built(&mut all, main + 2);
+        let rows = widgets_only(&all);
+        assert_eq!(
+            rows.iter().map(|l| (l.depth, l.kids)).collect::<Vec<_>>(),
+            [(0, true), (1, false)]
+        );
+        assert_eq!(
+            widget_of(&all, ids[main + 1]),
+            Some(ids[main]),
+            "a part picks its widget"
+        );
+        assert_eq!(widget_of(&all, ids[main + 2]), Some(ids[main + 2]));
+        let aside = all.iter().find(|l| l.label == "aside").unwrap().node;
+        assert_eq!(
+            widget_of(&all, aside),
+            None,
+            "{:?}",
+            all.iter().map(|l| &l.label).collect::<Vec<_>>()
         );
     }
 

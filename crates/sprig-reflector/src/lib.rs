@@ -298,6 +298,8 @@ pub struct Reflector {
     lines: Var<Vec<Line>>,
     closed: Var<HashSet<NodeId>>,
     filter: Var<String>,
+    /// Whether the outline shows only the widgets the app's code built.
+    widgets: Var<bool>,
     shown: Var<Details>,
     found: Var<Vec<String>>,
     trace: trace::TraceView,
@@ -317,12 +319,17 @@ impl Reflector {
         let lines = ui.var(Vec::<Line>::new());
         let closed = ui.var(HashSet::<NodeId>::new());
         let filter = ui.var(String::new());
+        let widgets = ui.var(false);
         let shown = ui.var(Details::default());
         let found = ui.var(Vec::<String>::new());
         let open = ui.var(true);
-        ui! { &mut ui, panel, root; [selected, picking, open_source, lines, closed, filter, shown, found, open]
+        ui! { &mut ui, panel, root; [selected, picking, open_source, all, lines, closed, filter, widgets, shown, found, open]
             div.rf-bar {
                 button("Pick") => picking.update(|p| *p = !*p)
+                button.rf-mode(
+                    class:on = widgets.get(),
+                    class:none = !all.with(|a| a.iter().any(|l| !l.site.is_empty())),
+                ) { "Widgets only" } => widgets.update(|w| *w = !*w)
                 span.rf-hint(class:on = picking.get()) { "point at the page; click keeps it, Esc stops" }
             }
             search("Filter by element or code line", filter)
@@ -390,15 +397,24 @@ impl Reflector {
             }
         }
         {
-            let (all, closed, filter, selected, lines) = (
+            let (all, closed, filter, selected, lines, widgets) = (
                 all.clone(),
                 closed.clone(),
                 filter.clone(),
                 selected.clone(),
                 lines.clone(),
+                widgets.clone(),
             );
             ui.effect(panel, move |_| {
-                let shown = all.with(|a| closed.with(|c| filter.with(|f| tree::visible(a, c, f, selected.get()))));
+                let only = widgets.get();
+                let shown = all.with(|a| {
+                    closed.with(|c| {
+                        filter.with(|f| match only {
+                            true => tree::visible(&tree::widgets_only(a), c, f, selected.get()),
+                            false => tree::visible(a, c, f, selected.get()),
+                        })
+                    })
+                });
                 lines.set(shown);
             });
         }
@@ -434,6 +450,7 @@ impl Reflector {
             lines,
             closed,
             filter,
+            widgets,
             shown,
             found,
             trace,
@@ -487,7 +504,7 @@ impl Reflector {
 
     /// Picks the element of the page at `(x, y)`, in page pixels, and stops pointing. Returns it.
     pub fn pick(&mut self, page: &Document, x: f32, y: f32) -> Option<NodeId> {
-        let hit = page.hit_test(x, y);
+        let hit = self.pickable(page.hit_test(x, y));
         if hit.is_some() {
             self.selected.set(hit);
             self.open_to(hit);
@@ -503,7 +520,7 @@ impl Reflector {
         if !self.picking.peek() {
             return false;
         }
-        let hit = page.hit_test(x, y);
+        let hit = self.pickable(page.hit_test(x, y));
         if hit.is_none() || hit == self.selected.peek() {
             return false;
         }
@@ -520,6 +537,23 @@ impl Reflector {
             self.open_source.set(None);
         }
         site
+    }
+
+    /// What a pick of `hit` selects: with the outline showing only widgets, the widget it is or is part of (itself
+    /// when it's in none).
+    fn pickable(&self, hit: Option<NodeId>) -> Option<NodeId> {
+        let hit = hit?;
+        if !self.widgets.peek() {
+            return Some(hit);
+        }
+        Some(self.all.with(|all| tree::widget_of(all, hit)).unwrap_or(hit))
+    }
+
+    /// Shows only the widgets the app's code built in the outline (`true`), as its **Widgets only** button does,
+    /// leaving out their parts and markup; a pick then selects the widget the element under the pointer is part
+    /// of.
+    pub fn set_widgets_only(&mut self, on: bool) {
+        self.widgets.set(on);
     }
 
     /// Opens the outline's rows that `node` is in, so its row shows.
