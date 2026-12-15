@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.109.0
+
+- Layout properties transition and animate: `width`, `height`, `min-`/`max-` sizes, `top`/`right`/`bottom`/`left`
+  (`inset`), `margin`, `padding`, `row-gap`/`column-gap` (`gap`), `flex-basis`, `flex-grow` and `flex-shrink`, by
+  their own or logical names (`inline-size`, `padding-inline`, …), in `transition` and `@keyframes`. The page lays
+  out again each frame they move, so parents and siblings follow, and so do container queries and container
+  units: a panel that slides narrower changes its cards' layouts mid-flight.
+- Lengths and percentages mix as a linear `calc()`, so a percentage keeps following its container mid-flight.
+  `em`, `rem` and viewport units resolve when the value changes. `auto` and other keywords switch halfway, in
+  transitions only with `transition-behavior: allow-discrete`. Sizes, padding and gaps don't go below zero on an
+  overshooting curve.
+- These properties no longer warn `not-animated`. `font-size` and `letter-spacing` still do: they inherit, and
+  animating them would restyle all the text below them every frame.
+- The squad example's roster folds with a `width` transition, and its README clip shows the cards changing
+  layout as it slides.
+
 ## 0.108.4
 
 - Positioned boxes with no `z-index` draw in tree order, as in browsers: a `position: relative` box now draws
