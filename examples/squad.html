@@ -40,7 +40,7 @@
     border: 1px solid oklch(from var(--ground) calc(l + 0.12) c h);
     h2 { margin: 0 0 2px; font-size: 13px; letter-spacing: 2px; color: var(--dim) }
   }
-  .roster { width: 340px; flex: none }
+  .roster { width: 340px; flex: none; transition: width 450ms ease-in-out }
   .board { flex: 1; min-width: 0 }
   body:has(.fold input:checked) .roster { width: 118px }
   body:has(.fold input:checked) .fold { border-color: var(--mp) }
