@@ -107,8 +107,11 @@ impl Walk<'_> {
             _ => None,
         };
         let in_flow = kids.iter().filter(|&&k| !boxes.out_of_flow(k));
+        // Where among `kids` the last positioned child was found: they're mostly read in tree order, so the next
+        // is looked for from there, and a box of thousands of them doesn't look through all for each.
+        let mut near = 0;
         for &child in in_flow.chain(boxes.hoisted_of(node)) {
-            let place = || tree_place(boxes, node, kids, child);
+            let mut place = || tree_place(boxes, node, kids, child, &mut near);
             let l = boxes.layout(child);
             let rect = Rect::new(
                 origin.0 + l.location.x,
@@ -527,14 +530,28 @@ pub(crate) fn joins_runs(s: &ComputedStyle) -> bool {
 
 /// Where `child`, read under `node`, stands among `node`'s children (`kids`) in the tree: twice the index of the
 /// child that is it or holds it, plus one when it's inside that child, so that it follows the child's own box.
-fn tree_place(boxes: &Boxes, node: sprig_flow::NodeId, kids: &[sprig_flow::NodeId], child: sprig_flow::NodeId) -> u32 {
+/// It's looked for from `near` on, then before, and `near` is left where it was found.
+fn tree_place(
+    boxes: &Boxes,
+    node: sprig_flow::NodeId,
+    kids: &[sprig_flow::NodeId],
+    child: sprig_flow::NodeId,
+    near: &mut usize,
+) -> u32 {
     let mut at = child;
     while let Some(parent) = boxes.parent(at)
         && parent != node
     {
         at = parent;
     }
-    kids.iter()
+    let from = (*near).min(kids.len());
+    let found = kids[from..]
+        .iter()
         .position(|&k| k == at)
-        .map_or(u32::MAX, |i| 2 * i as u32 + u32::from(at != child))
+        .map(|i| from + i)
+        .or_else(|| kids[..from].iter().position(|&k| k == at));
+    found.map_or(u32::MAX, |i| {
+        *near = i;
+        2 * i as u32 + u32::from(at != child)
+    })
 }
