@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.108.4
+
+- Positioned boxes with no `z-index` draw in tree order, as in browsers: a `position: relative` box now draws
+  over an absolutely positioned sibling that comes before it in the page. Before, an out-of-flow box was always
+  drawn after its in-flow siblings, so it covered a relative box (background, border and text) that should be
+  over it.
+
 ## 0.108.3
 
 - New sample, `hud.rs`, live in the playground (`#hud.rs`) and in `sprig view`: a game's HUD over a CSS
