@@ -268,7 +268,9 @@ gameplay running beside it (set text, set or toggle a class, set one inline styl
 remove a node; nodes are named by `#id` or by the `@handle` an insert answers with). Each message is one string,
 fields separated by U+001F. The worker answers input with what it did (cursor, the text field's caret box, text
 to put on the clipboard, what scrolled past the page), immediately, and sends its frames' timings in batches a
-few times a second, or at once when the page must act on one.
+few times a second, or at once when the page must act on one; the GPU's time among them is taken with timestamp
+queries on the worker's own device. The keyboard leaving the canvas for the rest of the page is `Blur`, which
+hides the text box over a field, and its return is `Focus`, which puts it back.
 
 Where a browser can't hand a worker a canvas (no `OffscreenCanvas`, `transferControlToOffscreen` or module
 workers), the same host script runs in the page, and `?main-thread` forces that for comparison. Both modes give
