@@ -27,6 +27,17 @@ impl Page {
                 self.inspector_shortcut = *down;
                 return true;
             }
+            // Escape while picking stops picking, keeping what's under the pointer; otherwise it closes.
+            if key == "Escape"
+                && *down
+                && !self.inspector_escape
+                && let Some(i) = &mut self.inspector
+                && i.panel.picking()
+            {
+                i.panel.stop_picking();
+                self.inspector_escape = true;
+                return true;
+            }
             if key == "Escape" && (self.inspector_escape || (*down && self.inspector.is_some())) {
                 if *down && !repeat && !self.inspector_escape {
                     self.toggle_inspector();
@@ -48,6 +59,17 @@ impl Page {
                 let p = at.map(|(x, y)| Pointer::mouse(x / scale, y / scale).at_time(now));
                 let over = p.is_some_and(|p| i.contains(p.x, p.y));
                 let owner = i.mouse_owner.unwrap_or(if over { Owner::Panel } else { Owner::Page });
+                if let Some(p) = p
+                    && i.mouse_owner.is_none()
+                    && !over
+                    && i.panel.picking()
+                {
+                    // Picking: what's under the pointer is selected as it moves, and the page doesn't see it.
+                    i.panel.hover(&self.doc, p.x, p.y + self.scroll);
+                    self.doc.input(User::FIRST, PageInput::PointerLeave(p));
+                    i.over = false;
+                    return true;
+                }
                 if over != i.over {
                     let leave = PageInput::PointerLeave(Pointer::mouse(0.0, 0.0));
                     if owner == Owner::Panel {

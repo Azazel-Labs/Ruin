@@ -1,7 +1,9 @@
 # Inspecting a Sprig page
 
-Development samples open the separate inspector document with **Ctrl+Shift+W**. Pick selects a page element;
-Escape or the panel's **Close** button closes the inspector.
+Development samples open the separate inspector document with **Ctrl+Shift+W**. Press **Pick** and point at the
+page: the element under the pointer is selected as the pointer moves, with its box outlined and its line in the
+outline shown, without the page seeing the hover. A click keeps it and stops picking; Escape stops picking and keeps
+what was last pointed at. Escape again, or the panel's **Close** button, closes the inspector.
 
 The panel opens docked down the right edge. Drag its title bar, or press **Float**, and it comes off as a window
 over the page: moved by its bar, sized by its bottom-right corner, kept where its bar can be grabbed when the

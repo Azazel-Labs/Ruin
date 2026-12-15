@@ -116,6 +116,17 @@ impl InspectorInput {
                 self.shortcut = e.down;
                 return InspectorRoute::Consumed;
             }
+            // Escape while picking stops picking, keeping what's under the pointer; otherwise it closes.
+            if e.key == "Escape"
+                && e.down
+                && !self.escape
+                && let Some(o) = overlay.as_mut()
+                && o.panel.picking()
+            {
+                o.panel.stop_picking();
+                self.escape = true;
+                return InspectorRoute::Consumed;
+            }
             if e.key == "Escape" && (self.escape || (e.down && overlay.is_some())) {
                 if e.down && !e.repeat && !self.escape {
                     self.toggle(page);
@@ -180,7 +191,16 @@ impl InspectorInput {
                 let over = self.contains(overlay, p.x, p.y);
                 let owner = self
                     .press(p)
-                    .map_or(if over { Owner::Panel } else { Owner::Page }, |i| self.presses[i].owner);
+                    .map_or_else(|| self.at(overlay, p), |i| self.presses[i].owner);
+                if owner == Owner::Pick {
+                    // Picking: what's under the pointer is selected as it moves, and the page doesn't see it.
+                    if let Some(o) = overlay.as_mut() {
+                        o.panel.hover(page, p.x, p.y);
+                    }
+                    page.input(User::FIRST, Input::PointerLeave(p));
+                    self.over = false;
+                    return true;
+                }
                 if over != self.over {
                     if owner == Owner::Panel {
                         page.input(User::FIRST, Input::PointerLeave(p));

@@ -282,7 +282,7 @@ impl Reflector {
         ui! { &mut ui, panel, root; [selected, picking, lines, shown, found, open]
             div.rf-bar {
                 button("Pick") => picking.update(|p| *p = !*p)
-                span.rf-hint(class:on = picking.get()) { "point at the page" }
+                span.rf-hint(class:on = picking.get()) { "point at the page; click keeps it, Esc stops" }
             }
             div.rf-outline {
                 for line in lines by line.node {
@@ -406,8 +406,28 @@ impl Reflector {
         hit
     }
 
+    /// While Pick is on, selects the element of the page at `(x, y)` (in page pixels) as the pointer moves, and
+    /// keeps pointing: the outline and the details follow the pointer until a click keeps what's under it
+    /// ([`Reflector::pick`]) or [`Reflector::stop_picking`]. Returns whether the selection changed.
+    pub fn hover(&mut self, page: &Document, x: f32, y: f32) -> bool {
+        if !self.picking.peek() {
+            return false;
+        }
+        let hit = page.hit_test(x, y);
+        if hit.is_none() || hit == self.selected.peek() {
+            return false;
+        }
+        self.selected.set(hit);
+        true
+    }
+
+    /// Stops pointing, keeping what's picked: Escape while picking.
+    pub fn stop_picking(&mut self) {
+        self.picking.set(false);
+    }
+
     /// Whether the panel's Pick button is on: the host gives the page's next click to [`Reflector::pick`] instead
-    /// of the page, and shows [`Reflector::highlight`] of what's under the pointer while it moves.
+    /// of the page, and the pointer's moves to [`Reflector::hover`].
     pub fn picking(&self) -> bool {
         self.picking.peek()
     }

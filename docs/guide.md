@@ -711,7 +711,8 @@ let mut reflector = sprig::reflector::Reflector::mount(&mut panel, panel_root)?;
 reflector.observe_events(&mut page);    // optional bounded history, independent of the application log
 reflector.update(&mut panel);           // the panel's input
 reflector.inspect(&page);               // after the page's update: its outline, the picked element, its problems
-if reflector.picking() && clicked { reflector.pick(&page, x, y); } // Pick, then point at the page
+if reflector.picking() && moved { reflector.hover(&page, x, y); } // the pick follows the pointer
+if reflector.picking() && clicked { reflector.pick(&page, x, y); } // a click keeps it
 if let Some(rect) = reflector.highlight(&page) { /* outline it over the page */ }
 ```
 

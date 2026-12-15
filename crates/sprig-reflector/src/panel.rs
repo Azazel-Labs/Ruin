@@ -156,6 +156,19 @@ impl InspectorPanel {
         self.dirty = true;
     }
 
+    /// While picking, selects what's under the pointer at page coordinates `(x, y)` as it moves
+    /// ([`crate::Reflector::hover`]). The host keeps the move from the page.
+    pub fn hover(&mut self, page: &Document, x: f32, y: f32) {
+        if self.reflector.hover(page, x, y) {
+            self.dirty = true;
+        }
+    }
+
+    /// Stops picking and keeps what's picked: the host's Escape while [`InspectorPanel::picking`].
+    pub fn stop_picking(&mut self) {
+        self.reflector.stop_picking();
+    }
+
     /// Whether an overlay-coordinate pointer is over the inspector panel.
     pub fn contains(&self, overlay: &Document, x: f32, y: f32) -> bool {
         // Until the first frame establishes hit regions, an opening overlay owns

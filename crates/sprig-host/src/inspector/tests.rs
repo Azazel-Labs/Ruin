@@ -1,5 +1,5 @@
 use super::*;
-use sprig_document::{EventKind, Mirror};
+use sprig_document::{ElementState, EventKind, Mirror};
 
 fn page() -> Page {
     let mut page = Page::new(
@@ -404,4 +404,56 @@ fn inspector_gpu_deltas_match_fresh_frames_and_keep_the_page_visible() {
     frame(&mut page, &mut packet, &mut mirror);
     InspectorGpu::prepare(&mut slot, &packet, &device, &queue, &page_renderer);
     assert!(slot.is_none(), "closing releases the renderer");
+}
+
+#[test]
+fn picking_follows_the_pointer_and_escape_stops_it_without_closing() {
+    let mut page = page();
+    toggle(&mut page);
+    let mut packet = InspectorFrame::default();
+    let mut mirror = Mirror::new();
+    frame(&mut page, &mut packet, &mut mirror);
+    let i = page.inspector.as_ref().unwrap();
+    let pick = i
+        .doc
+        .tree()
+        .descendants(i.doc.tree().root())
+        .find(|&n| {
+            i.doc.selector(n).starts_with("button")
+                && i.doc
+                    .tree()
+                    .descendants(n)
+                    .any(|t| i.doc.tree().get(t).and_then(|t| t.text()) == Some("Pick"))
+        })
+        .unwrap();
+    let r = i.doc.element_rect(pick).unwrap();
+    click(&mut page, r.x + r.w / 2.0, r.y + r.h / 2.0);
+    frame(&mut page, &mut packet, &mut mirror);
+    assert!(page.inspector.as_ref().unwrap().panel.picking());
+    // Moving over the page selects what's under the pointer, and the page isn't hovered.
+    let target = page.doc.element_by_id("target").unwrap();
+    page.input(Input::Cursor(Some((20.0 * page.scale, 20.0 * page.scale))));
+    frame(&mut page, &mut packet, &mut mirror);
+    let i = page.inspector.as_ref().unwrap();
+    assert_eq!(i.panel.selected(), Some(target));
+    assert!(i.panel.picking());
+    assert!(i.panel.highlight_rect().is_some());
+    assert!(!page.doc.tree().node(target).state.contains(ElementState::HOVER));
+    // Over nothing of the page's, the last element pointed at stays.
+    assert!(page.doc.hit_test(300.0, 300.0).is_none());
+    page.input(Input::Cursor(Some((300.0 * page.scale, 300.0 * page.scale))));
+    frame(&mut page, &mut packet, &mut mirror);
+    assert_eq!(page.inspector.as_ref().unwrap().panel.selected(), Some(target));
+    let body = target;
+    // Escape stops picking and keeps the pick; a second one closes the inspector.
+    key(&mut page, "Escape", "Escape", true, false);
+    key(&mut page, "Escape", "Escape", false, false);
+    let i = page.inspector.as_ref().expect("still open");
+    assert!(!i.panel.picking());
+    assert_eq!(i.panel.selected(), Some(body));
+    page.input(Input::Cursor(Some((20.0 * page.scale, 20.0 * page.scale))));
+    assert_eq!(page.inspector.as_ref().unwrap().panel.selected(), Some(body));
+    key(&mut page, "Escape", "Escape", true, false);
+    key(&mut page, "Escape", "Escape", false, false);
+    assert!(page.inspector.is_none());
 }
