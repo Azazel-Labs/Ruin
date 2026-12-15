@@ -65,7 +65,7 @@ layers, effects and composition. One pipeline means one coordinated rendering ar
 shader, one draw call, or a ban on intermediate targets. Use specialized draws/passes where the content requires
 them; retain unchanged geometry and upload only changes.
 
-Lottie and shapers-style procedural geometry should emit native Sprig drawing/effect records, using the same
+Lottie and procedural vector geometry should emit native Sprig drawing/effect records, using the same
 AA and composition rules as other UI. Complete useful Lottie gaps against representative authored assets and
 reference output, with explicit unsupported-feature diagnostics. Do not create a separate renderer per format.
 Host-rendered 3D retains the engine's camera, materials, lighting and depth ownership; Sprig owns its placement
@@ -79,8 +79,8 @@ reader/parser. Its runtime code has not been established as production-ready by 
 individual algorithms or components on correctness, representative workloads and fit; no commitment to its
 renderer, scene runtime, dependency or `.pvs` format follows from its existence. The earlier M5 proposal for
 Speedline scene playback is superseded by this shared-content goal. The currently recognized `scene` element
-remains unimplemented; changing that diagnostic/API is separate implementation work. Reuse from Speedline,
-shapers or other projects must reduce maintenance and satisfy Sprig's contracts, not introduce a parallel stack.
+remains unimplemented; changing that diagnostic/API is separate implementation work. Reuse from Speedline or
+other projects must reduce maintenance and satisfy Sprig's contracts, not introduce a parallel stack.
 
 ### Optional HDR and emissive bloom
 
@@ -561,8 +561,8 @@ priority over advertising new syntax. This source review is not a complete seman
 | Layout | [taffy](https://github.com/DioxusLabs/taffy) 0.16 (code) | Copied whole into `sprig-flow` (MIT, its notice kept): CSS block, flexbox and grid, tested against browsers, with its own layout cache. Sprig's own from there, cut to what Sprig lays out with, its lengths plain integers rather than tagged pointers, so it can be changed to pool its scratch and fit how Sprig caches. |
 | Threads | [rayon](https://github.com/rayon-rs/rayon) (dependency, feature `threads`) | The default `Jobs`: a batch's runs on rayon's global pool. Everything else about splitting work (how big a run is, which worker it gets, applying results in order) is Sprig's, so a host's own job system runs the same batches. |
 | Shaping and glyphs | Glyphux | HarfRust shaping, bidi and line breaking through `glyphux-gpu`; MSDF glyphs from its atlas on the GPU. Sprig adds what UI text needs on top: caret, selection, ellipsis, a shaping cache, atlas pinning, and a small-size path for crisp body text. Fonts are the built-in Inter and what the host adds; with system fonts on, also the installed fonts, found by a scan of the platform's font directories that reads only each file's name, OS/2 and fvar tables, once per process, and loaded when a page first names them. A paragraph with a glyph its fonts lack is laid again with the platform's fallback fonts. |
-| Analytic antialiasing | rtvr (shapers) | The trapezoid-CDF coverage math, the Jacobian clamp and the rounded-rect, border and dash evaluators move into a UI-specific paint layer with compact instances, y-down coordinates, retained per-node instance ranges and a clip stack that intersects. rtvr itself is too heavy (256-byte instances, full re-record each frame) to use as-is. |
-| CPU reference renderer | rtvr, Speedline (the method, no code) | A CPU rasterizer for the display list; GPU output is image-compared against it, and agents get deterministic PNGs from it. |
+| Analytic antialiasing | Sprig's own | Trapezoid-CDF pixel coverage, a Jacobian clamp and rounded-rect, border and dash evaluators in a UI-specific paint layer with compact instances, y-down coordinates, retained per-node instance ranges and a clip stack that intersects. |
+| CPU reference renderer | Sprig's own | A CPU rasterizer for the display list; GPU output is image-compared against it, and agents get deterministic PNGs from it. |
 | Animated vector content | Sprig's Lottie implementation and vector/effect primitives; external code evaluated individually | Lottie emits native drawing commands. The earlier Speedline integration proposal is superseded by [Unified content and rendering direction](#unified-content-and-rendering-direction); Speedline is not a dependency, and `scene` remains unimplemented. |
 
 ## The subset
