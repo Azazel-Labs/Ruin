@@ -34,9 +34,25 @@ pub(super) fn mounted() -> (Document, Ui) {
 /// Handles the input, updates the page, and checks the live frame draws as one of the same page from scratch.
 pub(super) fn run(ui: &mut Ui, doc: &mut Document) {
     ui.update(doc);
+    built_by_tests(doc);
     doc.update(viewport());
     let live = doc.current().unwrap().display_list.clone();
     same(&live, &doc.frame(viewport()).display_list);
+}
+
+/// Checks every node the widgets made says the test's code built it: each method passes its caller's place on,
+/// and the parts a widget makes later say they were built where the widget was.
+pub(super) fn built_by_tests(doc: &Document) {
+    for n in doc.tree().descendants(doc.tree().root()) {
+        if let Some(site) = doc.site(n) {
+            let file = site.file.rsplit(['/', '\\']).next().unwrap_or_default();
+            assert!(
+                file.starts_with("tests") || file.ends_with("_tests.rs"),
+                "{} says it was built at {site}",
+                doc.selector(n)
+            );
+        }
+    }
 }
 
 pub(super) fn same(a: &DisplayList, b: &DisplayList) {
@@ -906,4 +922,48 @@ fn the_macro_builds_tool_widgets_as_their_calls_do() {
         lists.push(doc.current().unwrap().display_list.clone());
     }
     same(&lists[0], &lists[1]);
+}
+
+#[test]
+fn widgets_say_which_line_of_the_app_built_them() {
+    let (mut doc, mut ui) = mounted();
+    let root = ui.root();
+    let on = ui.var(false);
+    let top = line!();
+    ui! { &mut ui, &mut doc, root; [on]
+        window("Tools") {
+            button("Go") => on.set(true)
+            checkbox("On", on)
+            if on.get() {
+                div.later { "shown" }
+            }
+        }
+    }
+    let called = ui.button(&mut doc, root, "Called", |_| {});
+    let call = line!() - 1;
+    on.set(true);
+    run(&mut ui, &mut doc);
+    let line = |class: &str| {
+        let tree = doc.tree();
+        let n = tree
+            .descendants(tree.root())
+            .find(|&n| doc.selector(n).contains(class))
+            .unwrap_or_else(|| panic!("no {class}"));
+        let site = doc.site(n).unwrap_or_else(|| panic!("{class} has no site"));
+        assert!(site.file.ends_with("tests_tools.rs"), "{site}");
+        site.line
+    };
+    assert_eq!(line(".sp-window"), top + 2);
+    assert_eq!(line(".sp-button"), top + 3);
+    assert_eq!(line(".sp-check"), top + 4);
+    // Built later, when its condition came true, it still names its own line.
+    assert_eq!(line("div.later"), top + 6);
+    assert_eq!(doc.site(called).unwrap().line, call);
+    // To the column: the widget's name.
+    let button = doc
+        .tree()
+        .descendants(root)
+        .find(|&n| doc.selector(n).contains(".sp-button"))
+        .unwrap();
+    assert_eq!(doc.site(button).unwrap().column, 13);
 }

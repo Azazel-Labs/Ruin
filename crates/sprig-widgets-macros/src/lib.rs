@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use proc_macro2::{Span, TokenStream, TokenTree};
-use quote::{ToTokens, quote};
+use quote::{ToTokens, quote, quote_spanned};
 use syn::ext::IdentExt as _;
 use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
@@ -891,19 +891,25 @@ impl Cx {
     fn item(&self, item: &Item) -> TokenStream {
         let (k, ui, doc, parent) = (&self.krate, &self.ui, &self.doc, &self.parent);
         match item {
-            Item::Text(t) => quote! { #ui.static_text(#doc, #parent, #t) },
+            Item::Text(t) => {
+                // Named with the page's span, so `#[track_caller]` records the page's line as where it was built.
+                let m = Ident::new("static_text", t.span());
+                quote_spanned! {t.span()=> #ui.#m(#doc, #parent, #t) }
+            }
             Item::If { cond, body } => {
+                let show_if = Ident::new("show_if", syn::spanned::Spanned::span(cond));
                 let cond = self.closure(cond);
                 let inner = self.items(body);
                 let clones = self.clones(inner.clone(), None);
                 quote! {
-                    #ui.show_if(#doc, #parent, #cond, {
+                    #ui.#show_if(#doc, #parent, #cond, {
                         #clones
                         move |#ui: &mut #k::Ui, #doc: &mut #k::Document, #parent: #k::NodeId| { #inner }
                     })
                 }
             }
             Item::For { item, items, key, body } => {
+                let each = Ident::new("each", item.span());
                 let key_clones = self.clones(key.to_token_stream(), Some(item));
                 // In the row, its item is a value its closures clone.
                 let mut row = self.clone();
@@ -911,7 +917,7 @@ impl Cx {
                 let inner = row.items(body);
                 let body_clones = self.clones(inner.clone(), Some(item));
                 quote! {
-                    #ui.each(#doc, #parent, &(#items), { #key_clones move |#item: &_| #key }, {
+                    #ui.#each(#doc, #parent, &(#items), { #key_clones move |#item: &_| #key }, {
                         #body_clones
                         move |#ui: &mut #k::Ui, #doc: &mut #k::Document, #parent: #k::NodeId, #item| { #inner }
                     })
@@ -979,8 +985,10 @@ impl Cx {
                     let h = self.handler(h);
                     quote! { #ui.on_click(#node, #h); }
                 });
+                let element = Ident::new("element", tag.span());
+                let element = quote_spanned! {tag.span()=> #ui.#element(#doc, #parent, #markup) };
                 quote! {{
-                    let #node = #ui.element(#doc, #parent, #markup);
+                    let #node = #element;
                     #bound
                     #children
                     #on
@@ -993,6 +1001,10 @@ impl Cx {
     fn widget(&self, name: &Ident, args: &[Expr], body: Option<&[Named]>, handler: Option<&Expr>) -> TokenStream {
         let (ui, doc, parent) = (&self.ui, &self.doc, &self.parent);
         let text = |e: &Expr| quote! { ::core::convert::AsRef::<str>::as_ref(&(#e)) };
+        // Every method is named with the page's span, the widget's name's: `#[track_caller]` records its line
+        // as where the widget was built.
+        let text_with = Ident::new("text_with", name.span());
+        let sp = name.span();
         let call = match name.to_string().as_str() {
             "text" => match &args[0] {
                 Expr::Lit(syn::ExprLit {
@@ -1001,8 +1013,8 @@ impl Cx {
                     let all = quote! { #(#args),* };
                     let clones = self.clones(all.clone(), None);
                     let buf = Ident::new("__sprig_buf", Span::mixed_site());
-                    quote! {
-                        #ui.text_with(#doc, #parent, {
+                    quote_spanned! {sp=>
+                        #ui.#text_with(#doc, #parent, {
                             #clones
                             move |#buf: &mut ::std::string::String| {
                                 let _ = ::core::fmt::Write::write_fmt(#buf, ::core::format_args!(#all));
@@ -1012,7 +1024,7 @@ impl Cx {
                 }
                 e if args.len() == 1 => {
                     let f = self.closure(e);
-                    quote! { #ui.text(#doc, #parent, #f) }
+                    quote_spanned! {sp=> #ui.#name(#doc, #parent, #f) }
                 }
                 e => {
                     return syn::Error::new_spanned(e, "with more arguments, text's first is a format string")
@@ -1021,66 +1033,66 @@ impl Cx {
             },
             "label" => {
                 let t = text(&args[0]);
-                quote! { #ui.label(#doc, #parent, #t) }
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, #t) }
             }
             "button" => {
                 let t = text(&args[0]);
                 let h = handler.map_or_else(|| quote! { |_| {} }, |h| self.handler(h));
-                quote! { #ui.button(#doc, #parent, #t, #h) }
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, #h) }
             }
             "checkbox" | "field" | "textarea" | "plot" | "collapse" | "tree" | "toggle" | "search" | "prop_group"
             | "color" | "color3" => {
                 let (t, v) = (text(&args[0]), &args[1]);
-                quote! { #ui.#name(#doc, #parent, #t, &(#v)) }
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, &(#v)) }
             }
             "radio" => {
                 let (t, v, this) = (text(&args[0]), &args[1], &args[2]);
-                quote! { #ui.radio(#doc, #parent, #t, &(#v), #this) }
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, &(#v), #this) }
             }
             "slider" => {
                 let (t, v, range) = (text(&args[0]), &args[1], &args[2]);
-                quote! { #ui.slider(#doc, #parent, #t, &(#v), #range) }
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, &(#v), #range) }
             }
             "progress" => {
                 let f = self.closure(&args[0]);
-                quote! { #ui.progress(#doc, #parent, #f) }
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, #f) }
             }
             "html" => {
                 let t = text(&args[0]);
-                quote! { #ui.html(#doc, #parent, #t) }
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, #t) }
             }
             "window" | "panel" | "menu" | "prop" => {
                 let t = text(&args[0]);
-                quote! { #ui.#name(#doc, #parent, #t) }
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, #t) }
             }
             "drag" | "drag_int" | "spin" | "vec2" | "vec3" | "vec4" => {
                 let (t, v, spec) = (text(&args[0]), &args[1], &args[2]);
-                quote! { #ui.#name(#doc, #parent, #t, &(#v), #spec) }
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, &(#v), #spec) }
             }
             "combo" | "list_box" | "list_box_multi" => {
                 let (t, v, items) = (text(&args[0]), &args[1], &args[2]);
-                quote! { #ui.#name(#doc, #parent, #t, &(#v), &(#items)) }
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, &(#v), &(#items)) }
             }
             "tabs" => {
                 let (labels, v) = (&args[0], &args[1]);
-                quote! { #ui.tabs(#doc, #parent, &(#labels), &(#v)) }
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, &(#labels), &(#v)) }
             }
             "tool" => {
                 let (t, on) = (text(&args[0]), self.closure(&args[1]));
                 let h = handler.map_or_else(|| quote! { |_| {} }, |h| self.handler(h));
-                quote! { #ui.tool(#doc, #parent, #t, #on, #h) }
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, #on, #h) }
             }
             "menu_item" => {
                 let (t, keys) = (text(&args[0]), text(&args[1]));
                 let h = handler.map_or_else(|| quote! { |_| {} }, |h| self.handler(h));
-                quote! { #ui.menu_item(#doc, #parent, #t, #keys, #h) }
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, #keys, #h) }
             }
             "menu_check" => {
                 let (t, keys, v) = (text(&args[0]), text(&args[1]), &args[2]);
-                quote! { #ui.menu_check(#doc, #parent, #t, #keys, &(#v)) }
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, #keys, &(#v)) }
             }
             // separator, space, row, group, grid, app, toolbar, tool_separator, status_bar, menu_bar, props
-            _ => quote! { #ui.#name(#doc, #parent) },
+            _ => quote_spanned! {sp=> #ui.#name(#doc, #parent) },
         };
         match body {
             Some(b) => {

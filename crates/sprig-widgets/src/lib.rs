@@ -48,12 +48,13 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::fmt::Display;
+use std::panic::Location;
 use std::rc::Rc;
 
 use sprig_bind::{Binding, Bindings};
 pub use sprig_bind::{Var, bind};
 use sprig_components::{self as c, Component, Kit, Made, Parts};
-pub use sprig_document::{Document, EditError, Event, EventKind, NodeId};
+pub use sprig_document::{CodeSite, Document, EditError, Event, EventKind, NodeId};
 use sprig_document::{EventCursor, FocusFrom, User};
 pub use sprig_widgets_macros::css;
 #[doc(hidden)]
@@ -239,6 +240,8 @@ pub struct Ui {
     shared: Rc<Shared>,
     /// The icon the next tool or tree item gets ([`Ui::icon`]).
     icon: Option<String>,
+    /// While a widget builds parts of its own, where its method was called ([`Ui::parts_at`]).
+    outer: Option<&'static Location<'static>>,
 }
 
 /// What handlers ask the UI to do once the events are handled.
@@ -314,6 +317,7 @@ impl Ui {
             popups: Popups::default(),
             shared: Rc::default(),
             icon: None,
+            outer: None,
         })
     }
 
@@ -464,17 +468,49 @@ impl Ui {
         self.scope_mut().drops.push(Box::new(done));
     }
 
+    /// Where the code building the next widget is: the app's call of its method, or of the widget whose parts
+    /// are being built ([`Ui::parts_at`]).
+    #[track_caller]
+    fn site(&mut self) -> CodeSite {
+        // Not `map_or_else(CodeSite::caller, ..)`: called through a function value, it would name the closure's
+        // caller in `core`.
+        match self.outer {
+            Some(at) => at.into(),
+            None => CodeSite::caller(),
+        }
+    }
+
+    /// Builds a widget's own parts with `build`, later, from closures kept for it: each says it was built at
+    /// `at`, where the widget's method was called (the outermost such widget's, when they nest).
+    pub(crate) fn parts_at<R>(&mut self, at: &'static Location<'static>, build: impl FnOnce(&mut Self) -> R) -> R {
+        let outer = self.outer;
+        self.outer = Some(outer.unwrap_or(at));
+        let r = build(self);
+        self.outer = outer;
+        r
+    }
+
+    /// Runs the app's own `build` inside a widget's [`Ui::parts_at`]: its widgets say where they were called.
+    pub(crate) fn app_code<R>(&mut self, build: impl FnOnce(&mut Self) -> R) -> R {
+        let outer = self.outer.take();
+        let r = build(self);
+        self.outer = outer;
+        r
+    }
+
     /// Puts a copy of `component` into `parent`.
     ///
     /// # Panics
     ///
     /// If `parent` isn't an element of the page.
+    #[track_caller]
     pub fn component(&mut self, doc: &mut Document, parent: NodeId, component: &Component) -> Made {
         let before = self.before(parent);
         let made = self
             .kit
             .insert(doc, parent, before, component)
             .expect("a widget's parent is an element of the page");
+        doc.set_site(made.node, self.site());
         self.made(parent, made.node);
         made
     }
@@ -485,6 +521,7 @@ impl Ui {
     /// # Panics
     ///
     /// If `markup` isn't one element, or `parent` isn't an element of the page.
+    #[track_caller]
     pub fn element(&mut self, doc: &mut Document, parent: NodeId, markup: &'static str) -> NodeId {
         let component = Component {
             name: "element",
@@ -498,16 +535,19 @@ impl Ui {
     }
 
     /// Puts a text node of `text` into `parent`.
+    #[track_caller]
     pub fn static_text(&mut self, doc: &mut Document, parent: NodeId, text: &str) -> NodeId {
         let before = self.before(parent);
         let node = doc
             .create_text(parent, before, text)
             .expect("a widget's parent is an element of the page");
+        doc.set_site(node, self.site());
         self.made(parent, node);
         node
     }
 
     /// Puts markup of the page's own into `parent`, in an element with the class `sp-html`, and returns that.
+    #[track_caller]
     pub fn html(&mut self, doc: &mut Document, parent: NodeId, markup: &str) -> NodeId {
         let made = self.component(doc, parent, &c::HTML);
         _ = doc.insert_html(made.node, None, markup);
@@ -535,6 +575,7 @@ impl Ui {
     }
 
     /// Keeps `node`'s text what `text` shows: see [`Bindings::text`].
+    #[track_caller]
     pub fn bind_text<D: Display>(
         &mut self,
         doc: &mut Document,
@@ -547,6 +588,7 @@ impl Ui {
     }
 
     /// Keeps `node`'s text what `write` writes: see [`Bindings::text_with`].
+    #[track_caller]
     pub fn bind_text_with(
         &mut self,
         doc: &mut Document,
@@ -559,6 +601,7 @@ impl Ui {
     }
 
     /// Keeps class `class` on `node` while `on` is true.
+    #[track_caller]
     pub fn bind_class(
         &mut self,
         doc: &mut Document,
@@ -572,6 +615,7 @@ impl Ui {
     }
 
     /// Keeps attribute `name` on `node` what `value` shows, and off while it's `None`.
+    #[track_caller]
     pub fn bind_attr<D: Display>(
         &mut self,
         doc: &mut Document,
@@ -585,6 +629,7 @@ impl Ui {
     }
 
     /// Runs `effect` now and whenever a value it read changes, while the part of the tree being built lasts.
+    #[track_caller]
     pub fn effect(&mut self, doc: &mut Document, effect: impl FnMut(&mut Document) + 'static) -> Binding {
         let b = self.binds.effect(doc, effect);
         self.keep(b);

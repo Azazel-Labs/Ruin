@@ -43,7 +43,9 @@ In VS Code, the Sprig folder's tasks (`.vscode/tasks.json`) run these samples in
 
 Press **Ctrl+Shift+W** in `sprig view` (markup or Rust samples) to open the widget inspector. Pick an element or
 select it in the tree to see its box, attributes, computed properties, original markup location and diagnostics.
-Markup locations survive template insertion and cloning; runtime-created widgets are identified explicitly.
+Markup locations survive template insertion and cloning. Widgets built in code show the line that built them
+and the containers around them: Rust's widgets and `ui!` record it themselves, C passes `SPRIG_HERE` (see
+[code sites](inspector.md#where-code-built-a-widget)).
 Open **Cascade** for selected/overridden longhands, variable resolution, importance, selector specificity,
 layers and stylesheet locations. Enter a property to follow inheritance with selectable ancestor links.
 Ancestors/defaults are optional in the full list; Refresh inspects pending edits without

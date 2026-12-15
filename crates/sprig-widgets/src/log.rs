@@ -14,6 +14,7 @@ impl Ui {
     /// only the lines in view are built ([`VirtualList`]), so a log of a hundred thousand lines costs what a
     /// screenful does. It keeps to the end as lines come while it's scrolled to the end. Give it a height (it
     /// fills a panel's body); its rows are made at the first update after it's drawn.
+    #[track_caller]
     pub fn log<T: 'static>(
         &mut self,
         doc: &mut Document,

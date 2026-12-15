@@ -68,16 +68,18 @@ impl Ui<'_> {
         let s = self.widget(Kind::Vec, Some(label));
         self.set_label(s, shown_part(label));
         let (mut changed, mut held) = (false, false);
-        self.inside(s, |ui| {
-            for (i, v) in value.iter_mut().enumerate() {
-                ui.id(i);
-                let (r, nv) = ui.drag_field("", f64::from(*v), spec, Some(AXES[i.min(3)]));
-                if r.changed {
-                    *v = nv as f32;
-                    changed = true;
+        self.parts(|ui| {
+            ui.inside(s, |ui| {
+                for (i, v) in value.iter_mut().enumerate() {
+                    ui.id(i);
+                    let (r, nv) = ui.drag_field("", f64::from(*v), spec, Some(AXES[i.min(3)]));
+                    if r.changed {
+                        *v = nv as f32;
+                        changed = true;
+                    }
+                    held |= r.held;
                 }
-                held |= r.held;
-            }
+            })
         });
         let mut r = self.response(s, false, changed);
         r.held = held;
@@ -200,32 +202,34 @@ impl Ui<'_> {
     ) -> Response {
         let preview = if *current < len { name(*current) } else { "" };
         let mut changed = false;
-        let (s, _) = self.popup_inner(Kind::Combo, label, preview, |ui| {
-            let id = ui.cx.slots[ui.cx.stack.last().expect("a container is open").slot as usize].id;
-            let mut filter = ui.cx.filters.remove(&id).unwrap_or_default();
-            if len >= SEARCH_FROM {
-                let search = ui.search_box("Search", &mut filter).0;
-                let st = ui.cx.state.entry(mix(id, 1)).or_default();
-                // Typing goes to the search box as the popup opens.
-                if !st.open {
-                    st.open = true;
-                    if let Some(field) = ui.slot(search).body {
-                        ui.focus_next(field, FocusFrom::Script, false);
+        let (s, _) = self.parts(|ui| {
+            ui.popup_inner(Kind::Combo, label, preview, |ui| {
+                let id = ui.cx.slots[ui.cx.stack.last().expect("a container is open").slot as usize].id;
+                let mut filter = ui.cx.filters.remove(&id).unwrap_or_default();
+                if len >= SEARCH_FROM {
+                    let search = ui.search_box("Search", &mut filter).0;
+                    let st = ui.cx.state.entry(mix(id, 1)).or_default();
+                    // Typing goes to the search box as the popup opens.
+                    if !st.open {
+                        st.open = true;
+                        if let Some(field) = ui.slot(search).body {
+                            ui.focus_next(field, FocusFrom::Script, false);
+                        }
                     }
                 }
-            }
-            for i in 0..len {
-                let item = name(i);
-                if !filter.is_empty() && !contains_folded(item, &filter) {
-                    continue;
+                for i in 0..len {
+                    let item = name(i);
+                    if !filter.is_empty() && !contains_folded(item, &filter) {
+                        continue;
+                    }
+                    ui.id(i);
+                    if ui.option(item, i == *current).clicked() {
+                        changed |= *current != i;
+                        *current = i;
+                    }
                 }
-                ui.id(i);
-                if ui.option(item, i == *current).clicked() {
-                    changed |= *current != i;
-                    *current = i;
-                }
-            }
-            ui.cx.filters.insert(id, filter);
+                ui.cx.filters.insert(id, filter);
+            })
         });
         let id = self.slot(s).id;
         if !self.cx.state.get(&id).is_some_and(|st| st.open) {

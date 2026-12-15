@@ -50,6 +50,7 @@ impl Ui {
     /// A tree view: its [`Ui::tree_item`]s one under another however deep, the one whose key `selected` holds
     /// shown selected. A click on a row selects it; the arrow keys move through the rows (the selection follows)
     /// and open and close them, and Home and End go to the first and last.
+    #[track_caller]
     pub fn tree_view<K: Clone + PartialEq + 'static>(
         &mut self,
         doc: &mut Document,
@@ -111,6 +112,7 @@ impl Ui {
     /// A row of `tree` keyed by `key`, labeled `label`: give it an icon with [`Ui::icon`] first. With `open`, it
     /// has an arrow that a click opens and closes it with, and `children` builds the rows under it (into the
     /// tree it's given) while it's open; with none, it's a leaf.
+    #[track_caller]
     pub fn tree_item<K: Clone + PartialEq + 'static>(
         &mut self,
         doc: &mut Document,

@@ -23,6 +23,8 @@ static SprigStr text(const char *value) {
 
 static void controls(SprigUi *ui, void *data) {
     App *app = (App *)data;
+    // The widget inspector shows this line as where the button was built.
+    SPRIG_UI_SITE(ui);
     SprigUiResponse r = sprig_ui_button(ui, text("Press###press"));
     app->button = r.node;
     if (r.clicked) ++app->clicks;

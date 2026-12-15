@@ -449,6 +449,11 @@ The overlay owns a separate document and renderer. It shows the element tree, at
 properties, original markup locations, diagnostics and a selected box; Pick consumes the selection gesture.
 It docks down the right edge or floats as a window (dragged off by its title bar, moved by it, sized by its
 corner, kept within reach on screen), and its Close button asks the host to close it as the shortcut does.
+Code sites: the tree keeps, per node, where the app's code built it (a file, line, column and, from C, a
+function), interned once per place and nothing on pages that never set one. Rust's widgets and `ui!` record
+`#[track_caller]` locations (parts a widget builds in closures take the widget's); C passes `SPRIG_HERE`, and
+widgets it doesn't place record none. The panel shows a widget's own site, a part's widget's, and the chain of
+containers around it.
 The source view shows a file/fragment name, line, character column and bounded original start tag. Parsed nodes
 keep their source through insertion, cloning, moves and templates; runtime-created nodes have no markup source.
 This is authorship information, not an assertion that runtime attributes still match the original text.

@@ -11,6 +11,7 @@ use crate::{Reply, Ui};
 impl Ui {
     /// A menu bar: build its [`Ui::menu`]s in it. One opens with a click, and while it's open, moving the pointer
     /// over another opens that one instead; choosing an item, a press outside or Escape closes it.
+    #[track_caller]
     pub fn menu_bar(&mut self, doc: &mut Document, parent: NodeId) -> NodeId {
         self.component(doc, parent, &c::MENU_BAR).node
     }
@@ -18,6 +19,7 @@ impl Ui {
     /// A menu: a header that opens a popup, which this returns to build its items, separators and submenus in. In
     /// a [`Ui::menu_bar`] it opens below its header; in another menu's popup it's a submenu, opening beside it when
     /// the pointer rests on it.
+    #[track_caller]
     pub fn menu(&mut self, doc: &mut Document, parent: NodeId, label: &str) -> NodeId {
         let in_bar = has_class(doc, parent, "sp-menubar");
         let submenu = has_class(doc, parent, "sp-popup");
@@ -80,6 +82,7 @@ impl Ui {
 
     /// A menu's item, showing `shortcut` (its keys' text, or `""`) at its end: choosing it runs `click` and closes
     /// the menus it's in.
+    #[track_caller]
     pub fn menu_item(
         &mut self,
         doc: &mut Document,
@@ -103,6 +106,7 @@ impl Ui {
     }
 
     /// A menu's item with a mark for `value`, which choosing it turns over.
+    #[track_caller]
     pub fn menu_check(
         &mut self,
         doc: &mut Document,
@@ -118,6 +122,7 @@ impl Ui {
         node
     }
 
+    #[track_caller]
     fn item(&mut self, doc: &mut Document, parent: NodeId, label: &str, shortcut: &str) -> NodeId {
         let made = self.component(doc, parent, &c::MENU_ITEM);
         set_label(doc, &made, label);
@@ -129,6 +134,7 @@ impl Ui {
 
     /// A menu requested by right click, Context Menu or Shift+F10 on element `on`: returns its
     /// popup, put in `parent`, to build its items in.
+    #[track_caller]
     pub fn context_menu(&mut self, doc: &mut Document, parent: NodeId, on: NodeId) -> NodeId {
         let made = self.component(doc, parent, &c::POPUP);
         let popup = made.node;

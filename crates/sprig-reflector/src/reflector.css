@@ -21,3 +21,10 @@
 .rf-cascade .rf-bar { flex-wrap:wrap; }
 .rf-cascade-list { max-height:320px; overflow-y:auto; }
 .rf-inheritance { display:flex; flex-direction:column; gap:4px; max-height:180px; overflow-y:auto; }
+.rf-line { display: flex; gap: 8px; }
+.rf-name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.rf-src { color: var(--sp-muted); font-size: 11px; }
+.rf-line.on .rf-src { color: inherit; }
+.rf-site, .rf-chain { margin: 0; }
+.rf-chain { color: var(--sp-muted); font-size: 11px; overflow-wrap: anywhere; }
+.rf-site.none, .rf-chain.none { display: none; }

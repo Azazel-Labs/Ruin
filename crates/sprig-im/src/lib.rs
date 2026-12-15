@@ -53,8 +53,8 @@ use std::panic::Location;
 
 use sprig_components::{Parts, TreeRow};
 use sprig_document::{
-    AnimationEvent, Document, EditError, ElementState, Event, EventCursor, EventKind, FocusFrom, Key, Modifiers,
-    NodeId, Template, Translate, User,
+    AnimationEvent, CodeSite, Document, EditError, ElementState, Event, EventCursor, EventKind, FocusFrom, Key,
+    Modifiers, NodeId, Template, Translate, User,
 };
 use sprig_hash::{FastHasher, FastMap, Packed};
 
@@ -149,6 +149,9 @@ struct Slot {
     /// Where it is in its tree view, as the keys see it (a tree item's).
     row: TreeRow,
     input: Input,
+    /// The code site last recorded on its element from a caller's location, to record it again only when the
+    /// widget is built from another place.
+    at: Option<&'static Location<'static>>,
 }
 
 /// What a widget's container is building.
@@ -302,6 +305,13 @@ pub struct Context {
     pending_id: Option<u64>,
     pending_open: bool,
     pending_at: Option<(f32, f32)>,
+    /// The next widget's code site, from [`Ui::site`], instead of its caller's.
+    pending_site: Option<CodeSite>,
+    /// While a widget builds parts of its own in closures, where its method was called: the place its parts
+    /// say they were built ([`Ui::parts`]).
+    outer: Option<&'static Location<'static>>,
+    /// Widgets record no code site but the one [`Ui::site`] gives ([`Ui::sites_unknown`]).
+    sites_unknown: bool,
     /// Where each press this frame went down: what a popup checks to close when one lands outside it.
     presses: Vec<NodeId>,
     /// The navigation keys that went down this frame, in order.
@@ -391,6 +401,7 @@ impl Context {
             held: false,
             row: TreeRow::default(),
             input: Input::default(),
+            at: None,
         };
         Ok(Context {
             templates: [None; KINDS],
@@ -416,6 +427,9 @@ impl Context {
             pending_id: None,
             pending_open: false,
             pending_at: None,
+            pending_site: None,
+            outer: None,
+            sites_unknown: false,
             presses: Vec::new(),
             keys: Vec::new(),
             menu_events: Vec::new(),
@@ -660,6 +674,7 @@ impl Context {
     /// Puts the widget with `id` next in the container being built: last frame's, moved if it has to be, or a
     /// new one.
     fn place(&mut self, doc: &mut Document, kind: Kind, mut id: u64, at: &'static Location<'static>) -> u32 {
+        let at = self.outer.unwrap_or(at);
         let top = self.stack.len() - 1;
         let parent = self.stack[top].slot;
         let mut tries = 0u64;
@@ -739,6 +754,7 @@ impl Context {
                     held: false,
                     row: TreeRow::default(),
                     input: Input::default(),
+                    at: None,
                 };
                 let s = match self.free.pop() {
                     Some(s) => {
@@ -760,6 +776,27 @@ impl Context {
         };
         let slot = &mut self.slots[s as usize];
         slot.seen = self.frame;
+        // Where the code that builds it is, for the inspector: its caller's, or the place `Ui::site` gave.
+        match self.pending_site.take() {
+            Some(site) => {
+                if doc.site(slot.node) != Some(&site) {
+                    doc.set_site(slot.node, site);
+                }
+                slot.at = None;
+            }
+            None if self.sites_unknown => {
+                if doc.site(slot.node).is_some() {
+                    doc.clear_site(slot.node);
+                }
+                slot.at = None;
+            }
+            None => {
+                if slot.at.is_none_or(|a| !std::ptr::eq(a, at)) {
+                    doc.set_site(slot.node, CodeSite::from(at));
+                    slot.at = Some(at);
+                }
+            }
+        }
         let o = &mut self.stack[top];
         o.last = Some(slot.node);
         // A container past the room in place takes memory let go of before making its own.
@@ -863,6 +900,23 @@ impl Ui<'_> {
         self
     }
 
+    /// Sets where the code that builds the next widget is, for the inspector to show, instead of the place that
+    /// called the widget's method: for wrappers and other languages (C's `SPRIG_HERE`).
+    pub fn site(&mut self, site: CodeSite) -> &mut Self {
+        self.cx.pending_site = Some(site);
+        self
+    }
+
+    /// Builds with `build`, its widgets recording no code site but what [`Ui::site`] gives: for bindings from
+    /// other languages, whose calls all come through one place in Rust, which isn't where the app built them.
+    /// The inspector shows a widget without a site as part of the nearest one around it that has one.
+    pub fn sites_unknown<R>(&mut self, build: impl FnOnce(&mut Self) -> R) -> R {
+        let before = std::mem::replace(&mut self.cx.sites_unknown, true);
+        let r = build(self);
+        self.cx.sites_unknown = before;
+        r
+    }
+
     /// Sets the next widget's id, instead of its label or its count.
     pub fn id(&mut self, key: impl std::hash::Hash) -> &mut Self {
         let mut h = FastHasher::default();
@@ -890,6 +944,25 @@ impl Ui<'_> {
         let o = self.cx.stack.last_mut().expect("a container is open");
         o.seed = seed;
         o.ordinals = ordinals;
+        r
+    }
+
+    /// Builds a widget's own parts with `build`, from closures and helpers that aren't `#[track_caller]`: each
+    /// says it was built where the widget's method was called (the outermost such widget's, when they nest).
+    #[track_caller]
+    pub(crate) fn parts<R>(&mut self, build: impl FnOnce(&mut Self) -> R) -> R {
+        let outer = self.cx.outer;
+        self.cx.outer = Some(outer.unwrap_or(Location::caller()));
+        let r = build(self);
+        self.cx.outer = outer;
+        r
+    }
+
+    /// Runs the app's own `build` inside a widget's [`Ui::parts`]: its widgets say where they were called.
+    pub(crate) fn app_code<R>(&mut self, build: impl FnOnce(&mut Self) -> R) -> R {
+        let outer = self.cx.outer.take();
+        let r = build(self);
+        self.cx.outer = outer;
         r
     }
 

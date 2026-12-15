@@ -178,12 +178,43 @@ extern \"C\" {
 #endif
 ";
 
-const CLOSE: &str = "
+const CLOSE_EXTERN: &str = "
 #ifdef __cplusplus
 }
 #endif
+";
 
+const CLOSE: &str = "
 #endif // SPRIG_H
+";
+
+/// Where a call is in C, written once the header has `SprigSite`.
+const SITE_MACROS: &str = "
+// Where in the app's code this is: its file, line and function, for `sprig_ui_site` and `sprig_document_set_site`.
+#ifdef __cplusplus
+#define SPRIG_HERE (SprigSite{__FILE__, (uint32_t)__LINE__, 0u, __func__})
+#else
+#define SPRIG_HERE ((SprigSite){__FILE__, (uint32_t)__LINE__, 0u, __func__})
+#endif
+
+// Says the next widget of `ui` is built here: `SPRIG_UI_SITE(ui); sprig_ui_button(ui, ...);`.
+#define SPRIG_UI_SITE(ui) sprig_ui_site((ui), SPRIG_HERE)
+";
+
+/// C++20's `std::source_location` as a `SprigSite`, with the column too.
+const SITE_CPP: &str = "
+#if defined(__cplusplus) && defined(__has_include)
+#if __has_include(<version>)
+#include <version>
+#endif
+#ifdef __cpp_lib_source_location
+#include <source_location>
+// Where the caller is, with its column, from C++20's `std::source_location`: `sprig_ui_site(ui, sprig_site());`.
+inline SprigSite sprig_site(std::source_location at = std::source_location::current()) {
+    return SprigSite{at.file_name(), (uint32_t)at.line(), (uint32_t)at.column(), at.function_name()};
+}
+#endif
+#endif
 ";
 
 impl Header {
@@ -204,6 +235,14 @@ impl Header {
     }
 
     fn finish(mut self) -> String {
+        let sites = self.types.contains("SprigSite");
+        if sites {
+            self.out.push_str(SITE_MACROS);
+        }
+        self.out.push_str(CLOSE_EXTERN);
+        if sites {
+            self.out.push_str(SITE_CPP);
+        }
         self.out.push_str(CLOSE);
         self.out
     }

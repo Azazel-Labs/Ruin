@@ -59,7 +59,7 @@ pub use input::{
     Response, TextInput, WHEEL_LINE,
 };
 pub use scaled::{ListChange, ScaledList};
-pub use sprig_dom::{Diagnostic, ElementState, NodeId, Severity, SourceId, Sources, Span};
+pub use sprig_dom::{CodeSite, Diagnostic, ElementState, NodeId, Severity, SiteId, SourceId, Sources, Span};
 pub use sprig_jobs::{Jobs, Pool, Serial};
 pub use sprig_layout::{BoxLayout, Item, LayoutResult, Layouter, Rect, Viewport};
 pub use sprig_paint::cpu::Image;

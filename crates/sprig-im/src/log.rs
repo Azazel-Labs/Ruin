@@ -38,19 +38,21 @@ impl Ui<'_> {
         self.stored(s).pos.1 = top;
         let from = ((top / line).floor().max(0.0) as usize).min(lines.len());
         let to = (from + (view / line).ceil() as usize + 2).min(lines.len());
-        self.inside(s, |ui| {
-            ui.space(from as f32 * line);
-            for (i, item) in lines[from..to].iter().enumerate() {
-                let (level, text) = show(item);
-                ui.id(i);
-                let l = ui.widget(Kind::LogLine, None);
-                ui.set_label(l, text);
-                let n = ui.slot(l).node;
-                for other in Level::ALL {
-                    ui.doc.set_class(n, other.class(), other == level);
+        self.parts(|ui| {
+            ui.inside(s, |ui| {
+                ui.space(from as f32 * line);
+                for (i, item) in lines[from..to].iter().enumerate() {
+                    let (level, text) = show(item);
+                    ui.id(i);
+                    let l = ui.widget(Kind::LogLine, None);
+                    ui.set_label(l, text);
+                    let n = ui.slot(l).node;
+                    for other in Level::ALL {
+                        ui.doc.set_class(n, other.class(), other == level);
+                    }
                 }
-            }
-            ui.space((lines.len() - to) as f32 * line);
+                ui.space((lines.len() - to) as f32 * line);
+            })
         });
     }
 }

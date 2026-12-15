@@ -12,6 +12,27 @@ diagnostics and bounded event history are described in [the design](design.md#in
 The history includes transition Run/Start/End/Cancel with property, pseudo-element and active elapsed time;
 see [transition notifications](transition-events.md) for timing, removal and the longhand names and rendering limits.
 
+## Where code built a widget
+
+A UI built in code says which line built each widget, as markup says where each element was authored. The
+outline shows a widget's file and line beside it, and the details say `Built at examples/editor.rs:243:16`; for
+a part of a widget (a label, a slider's rail) they say which widget it's part of, and they list the containers
+around it with their lines: `In nav.sp-menubar (editor.rs:242:12) › div.sp-app (editor.rs:219:12)`.
+
+- **Rust** records it for you: immediate-mode widgets (`sprig::im`), retained widgets (`sprig::widgets`) and
+  the `ui!` macro are `#[track_caller]`, so the line is where the app called the widget, or the widget's own
+  name in `ui!`, never a line inside Sprig. `Ui::site` gives the next immediate-mode widget a site of your own
+  (for a wrapper whose callers should be named instead), and `Document::set_site` any node, with
+  `CodeSite::caller()` in a `#[track_caller]` function.
+- **C** says it with `SPRIG_HERE`, which is `__FILE__`, `__LINE__` and `__func__`: `SPRIG_UI_SITE(ui);` before a
+  widget, or `sprig_ui_site(ui, SPRIG_HERE)`. C++20 has `sprig_site()`, from `std::source_location`, with the
+  column too. `sprig_document_set_site(doc, node, SPRIG_HERE)` marks any node, and `sprig_document_site`
+  reads one back. A widget built from C without a site records none (not the binding's line in Rust), and shows
+  as part of the nearest container that has one.
+
+Sites cost nothing on pages that don't set them. A site is kept once however many nodes it built, and copies
+keep their original's.
+
 ## Explaining the base cascade
 
 Open **Cascade** after selecting an element. It stays inactive while collapsed. The view shows matched,
@@ -124,6 +145,6 @@ after that path; the panel labels this explicitly for marker selections.
 
 Transition snapshots explain base declaration changes, not variable/relative-unit dependencies or the
 runtime mutation call site that caused them. Runtime effect overrides can change a ramp without changing its
-CSS declarations. Inherited motion consumers, runtime widget call sites, clickable source
-navigation and a remote debugger remain future work. No C report ABI is added: C, Godot, Unreal and Lumina hosts
+CSS declarations. Inherited motion consumers, clickable source navigation and a remote debugger remain
+future work. No C report ABI is added: C, Godot, Unreal and Lumina hosts
 get the shared Cascade and Motion panels through their existing optional inspector overlay.

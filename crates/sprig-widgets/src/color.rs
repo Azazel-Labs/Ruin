@@ -45,15 +45,18 @@ impl Ui {
     /// its hex code, which a click opens a picker under. In the picker, a square sets saturation and value, a
     /// strip the hue and one the opacity; the channels are number fields, and the hex code is typed in a field.
     /// A press outside or Escape closes it.
+    #[track_caller]
     pub fn color(&mut self, doc: &mut Document, parent: NodeId, label: &str, value: &Var<[f32; 4]>) -> NodeId {
         self.color_inner(doc, parent, label, value)
     }
 
     /// [`Ui::color`] for a color with no opacity, `[red, green, blue]`.
+    #[track_caller]
     pub fn color3(&mut self, doc: &mut Document, parent: NodeId, label: &str, value: &Var<[f32; 3]>) -> NodeId {
         self.color_inner(doc, parent, label, value)
     }
 
+    #[track_caller]
     fn color_inner<const N: usize>(
         &mut self,
         doc: &mut Document,
@@ -187,6 +190,7 @@ impl Ui {
 
     /// A color picker's hex code field: it shows the color while it isn't being typed in, and a whole hex code
     /// typed in sets it.
+    #[track_caller]
     fn hex_field<const N: usize>(&mut self, doc: &mut Document, parent: NodeId, value: &Var<[f32; N]>, alpha: bool) {
         let made = self.component(doc, parent, &c::FIELD);
         set_label(doc, &made, "Hex");

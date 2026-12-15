@@ -34,6 +34,7 @@ struct DragState {
 
 impl Ui {
     /// A switch showing `value`, which a click turns over.
+    #[track_caller]
     pub fn toggle(&mut self, doc: &mut Document, parent: NodeId, label: &str, value: &Var<bool>) -> NodeId {
         let made = self.component(doc, parent, &c::TOGGLE);
         set_label(doc, &made, label);
@@ -47,6 +48,7 @@ impl Ui {
     /// A number field for `value`: dragged sideways, it scrubs the value by `spec.speed` a pixel (Shift ten times
     /// as fast, Alt a tenth); clicked, or Enter on it, it's a text field to type a value in, which Enter or
     /// leaving it sets and Escape drops.
+    #[track_caller]
     pub fn drag(
         &mut self,
         doc: &mut Document,
@@ -62,6 +64,7 @@ impl Ui {
     }
 
     /// [`Ui::drag`] for an integer: `spec`'s digits after the point are left out.
+    #[track_caller]
     pub fn drag_int(
         &mut self,
         doc: &mut Document,
@@ -77,6 +80,7 @@ impl Ui {
     }
 
     /// Two number fields side by side, x and y, each a [`Ui::drag`] with its axis' color.
+    #[track_caller]
     pub fn vec2(
         &mut self,
         doc: &mut Document,
@@ -89,6 +93,7 @@ impl Ui {
     }
 
     /// Three number fields side by side, x, y and z.
+    #[track_caller]
     pub fn vec3(
         &mut self,
         doc: &mut Document,
@@ -101,6 +106,7 @@ impl Ui {
     }
 
     /// Four number fields side by side, x, y, z and w.
+    #[track_caller]
     pub fn vec4(
         &mut self,
         doc: &mut Document,
@@ -112,6 +118,7 @@ impl Ui {
         self.vector(doc, parent, label, value, spec)
     }
 
+    #[track_caller]
     pub(crate) fn vector<const N: usize>(
         &mut self,
         doc: &mut Document,
@@ -133,6 +140,7 @@ impl Ui {
     }
 
     #[allow(clippy::too_many_arguments)]
+    #[track_caller]
     fn drag_field(
         &mut self,
         doc: &mut Document,
@@ -261,6 +269,7 @@ impl Ui {
 
     /// A picker of `items`, setting `current` to the index of the one chosen. Past [`SEARCH_FROM`] items, its
     /// popup starts with a search box that filters them. Choosing one, a press outside or Escape closes it.
+    #[track_caller]
     pub fn combo<S: AsRef<str>>(
         &mut self,
         doc: &mut Document,
@@ -282,6 +291,7 @@ impl Ui {
     }
 
     /// A picker of an enum's values (or any values compared by `==`), each with its name in `options`.
+    #[track_caller]
     pub fn combo_enum<T: Clone + PartialEq + 'static>(
         &mut self,
         doc: &mut Document,
@@ -302,6 +312,7 @@ impl Ui {
     }
 
     #[allow(clippy::too_many_arguments)]
+    #[track_caller]
     fn combo_items(
         &mut self,
         doc: &mut Document,
@@ -351,6 +362,7 @@ impl Ui {
 
     /// A picker showing what `preview` returns, which a click opens: returns its popup, to build its choices in
     /// (with [`Ui::option`]). Choosing one, a press outside or Escape closes it.
+    #[track_caller]
     pub fn combo_with<D: Display>(
         &mut self,
         doc: &mut Document,
@@ -364,6 +376,7 @@ impl Ui {
 
     /// A button showing what `preview` returns, opening a popup under it (`component`'s body) when clicked: what
     /// it made, and whether it's open.
+    #[track_caller]
     pub(crate) fn popup_inner(
         &mut self,
         doc: &mut Document,
@@ -412,6 +425,7 @@ impl Ui {
 
     /// A choice in a picker's popup or a list, shown chosen while `selected` returns true. Clicking it runs
     /// `click` and closes the popup it's in.
+    #[track_caller]
     pub fn option(
         &mut self,
         doc: &mut Document,
@@ -438,6 +452,7 @@ impl Ui {
     }
 
     /// A search or filter box bound to `value` both ways, showing `hint` while it's empty.
+    #[track_caller]
     pub fn search(&mut self, doc: &mut Document, parent: NodeId, hint: &str, value: &Var<String>) -> NodeId {
         let made = self.component(doc, parent, &c::SEARCH);
         let field = made.body.expect("a search box has a text field");

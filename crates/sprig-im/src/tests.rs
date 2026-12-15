@@ -93,12 +93,77 @@ fn fresh(state: &State) -> sprig_document::DisplayList {
     doc.frame(viewport()).display_list
 }
 
+/// Checks every widget's element says it was built from `file`: each widget method passes its caller's place on.
+pub(super) fn built_in(doc: &Document, cx: &Context, file: &str) {
+    for &s in cx.by_id.values() {
+        let slot = &cx.slots[s as usize];
+        let site = doc.site(slot.node);
+        assert!(
+            site.is_some_and(|site| site.file.ends_with(file) && site.line > 0),
+            "a {} widget built at {site:?}",
+            kind_name(slot.kind)
+        );
+    }
+}
+
 fn step(doc: &mut Document, cx: &mut Context, s: &mut State) -> Damage {
     cx.frame(doc, |ui| build(ui, s));
     assert!(cx.problems().is_empty(), "{:?}", cx.problems());
+    built_in(doc, cx, "tests.rs");
     let damage = doc.update(viewport());
     assert_eq!(doc.current().unwrap().display_list, fresh(s), "{s:?}");
     damage
+}
+
+#[test]
+fn widgets_say_where_the_code_that_builds_them_is() {
+    let (mut doc, mut cx) = mounted();
+    let line = |b: NodeId, doc: &Document| doc.site(b).map(|s| (s.line, s.function.clone()));
+    let mut moved = false;
+    let mut button = None;
+    let mut frame = |doc: &mut Document, cx: &mut Context, moved: bool| {
+        cx.frame(doc, |ui| {
+            // The same widget from two lines of code.
+            #[allow(clippy::if_same_then_else)]
+            if moved {
+                button = Some(ui.button("Go").node());
+            } else {
+                button = Some(ui.button("Go").node());
+            }
+            ui.site(CodeSite {
+                file: "menu.c".into(),
+                line: 12,
+                column: 0,
+                function: Some("draw_menu".into()),
+            })
+            .button("From C");
+            ui.button("After");
+        });
+        button.unwrap()
+    };
+    let first = frame(&mut doc, &mut cx, moved);
+    let (at, _) = line(first, &doc).unwrap();
+    // Built from another line, the same widget says so.
+    moved = true;
+    let again = frame(&mut doc, &mut cx, moved);
+    assert_eq!(again, first);
+    assert_eq!(line(again, &doc).unwrap().0, at - 2);
+    let c = doc
+        .tree()
+        .descendants(doc.tree().root())
+        .find(|&n| doc.site(n).is_some_and(|s| s.file == "menu.c"))
+        .expect("the site Ui::site gave");
+    assert_eq!(doc.site(c).unwrap().to_string(), "menu.c:12 in draw_menu");
+    // The site given is for the next widget only.
+    let from_tests = cx
+        .by_id
+        .values()
+        .filter(|&&s| {
+            doc.site(cx.slots[s as usize].node)
+                .is_some_and(|s| s.file.ends_with("tests.rs"))
+        })
+        .count();
+    assert_eq!(from_tests, cx.by_id.len() - 1);
 }
 
 #[test]

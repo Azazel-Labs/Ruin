@@ -47,6 +47,7 @@ pub(crate) struct Popups {
 impl Popups {
     /// Handle menu navigation and outside presses before the normal activation handlers.
     /// Return keyboard activations already handled here, so headers do not toggle a second time.
+    #[track_caller]
     pub(crate) fn before(&mut self, doc: &mut Document, events: &[Event]) -> Vec<(User, NodeId, Option<NodeId>)> {
         let mut activated = Vec::new();
         for e in events {
@@ -137,6 +138,7 @@ impl Popups {
 
     /// After the handlers: closes every popup when a choice was made, opens a menu the pointer rests on, keeps
     /// one popup of a group open, closes what's in a closed popup, and places the open ones.
+    #[track_caller]
     pub(crate) fn after(&mut self, doc: &mut Document, shared: &Shared) {
         if let Some(user) = shared.closing.take() {
             // The focus goes back to where the outermost open popup came from.

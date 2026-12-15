@@ -47,7 +47,7 @@ mod motion;
 mod trace;
 
 mod source;
-pub use source::{SourceLocation, source_location};
+pub use source::{BuiltBy, SourceLocation, built_by, full_site, short_site, source_location, tidy_path};
 
 #[cfg(test)]
 mod tests;
@@ -63,6 +63,9 @@ pub struct Line {
     pub depth: u16,
     /// `tag#id.class`, and the start of its text when that's all it holds.
     pub label: String,
+    /// Where the app's code built it, when it says and the element is the widget it built (not one of the
+    /// widget's parts): `main.rs:42:9`.
+    pub site: String,
 }
 
 /// What [`details`] says of an element.
@@ -72,6 +75,8 @@ pub struct Details {
     pub selector: String,
     /// Where the element was authored; runtime-created elements have no markup source.
     pub source: Option<SourceLocation>,
+    /// Where the app's code built it, and the containers around it.
+    pub built: BuiltBy,
     /// Where it's drawn, in page pixels, when it is.
     pub rect: Option<Rect>,
     /// Its current attributes, including runtime changes.
@@ -97,7 +102,13 @@ pub fn outline(page: &Document) -> Vec<Line> {
             if !text.is_empty() {
                 _ = write!(label, " \u{201c}{text}\u{201d}");
             }
-            lines.push(Line { node: n, depth, label });
+            let site = page.site(n).map(short_site).unwrap_or_default();
+            lines.push(Line {
+                node: n,
+                depth,
+                label,
+                site,
+            });
         }
         let below = if tree.element(n).is_some() { depth + 1 } else { depth };
         let kids: Vec<NodeId> = tree.children(n).collect();
@@ -192,11 +203,33 @@ pub fn details(page: &Document, node: NodeId) -> Details {
     Details {
         selector: page.selector(node),
         source: source_location(page, node),
+        built: built_by(page, node),
         rect: page.element_rect(node),
         attrs,
         style,
         text: clip(text.trim(), TEXT_SHOWN),
     }
+}
+
+/// The details' line of code sites: `Built at main.rs:42:9`, or, for a part of a widget, the widget's.
+fn built_line(d: &Details) -> String {
+    match &d.built.site {
+        Some(site) if d.built.own => format!("Built at {}", full_site(site)),
+        Some(site) => format!("Part of a widget built at {}", full_site(site)),
+        None => String::new(),
+    }
+}
+
+/// The containers around it: `In section.sp-window (main.rs:40:5) › div.sp-app (main.rs:38:5)`.
+fn chain_line(d: &Details) -> String {
+    let mut out = String::from("In ");
+    for (i, (label, site)) in d.built.chain.iter().enumerate() {
+        if i > 0 {
+            out.push_str(" \u{203a} ");
+        }
+        _ = write!(out, "{label} ({})", short_site(site));
+    }
+    out
 }
 
 /// `v` CSS pixels as the panel shows them: to a tenth, without a trailing `.0`.
@@ -257,7 +290,8 @@ impl Reflector {
                         style = format!("padding-left: {}px", 4 + 12 * u32::from(line.get().depth)),
                         class:on = selected.get() == Some(line.get().node),
                     ) {
-                        text("{}", line.get().label)
+                        span.rf-name { text("{}", line.get().label) }
+                        span.rf-src { text("{}", line.get().site) }
                     } => selected.set(Some(line.get().node))
                 }
             }
@@ -268,9 +302,15 @@ impl Reflector {
                     None => "not drawn".to_owned(),
                 }))
                 text("{}", shown.with(|d| d.text.clone()))
+                p.rf-site(class:none = shown.with(|d| d.built.site.is_none())) {
+                    text("{}", shown.with(built_line))
+                }
+                p.rf-chain(class:none = shown.with(|d| d.built.chain.is_empty())) {
+                    text("{}", shown.with(chain_line))
+                }
                 text("{}", shown.with(|d| match &d.source {
                     Some(s) => format!("Authored at {}:{}:{}", s.name, s.line, s.column),
-                    None if d.selector.is_empty() => String::new(),
+                    None if d.selector.is_empty() || d.built.site.is_some() => String::new(),
                     None => "No markup source (created at runtime)".to_owned(),
                 }))
                 pre.rf-props { text("{}", shown.with(|d| d.source.as_ref().map(|s| s.excerpt.clone()).unwrap_or_default())) }

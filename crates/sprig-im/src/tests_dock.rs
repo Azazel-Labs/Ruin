@@ -18,6 +18,7 @@ fn run(doc: &mut Document, cx: &mut Context, layout: &mut DockLayout) -> bool {
                 .changed();
         });
     });
+    tests::built_in(doc, cx, "tests_dock.rs");
     update(doc);
     changed
 }

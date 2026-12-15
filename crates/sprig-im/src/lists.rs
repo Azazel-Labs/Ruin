@@ -64,15 +64,17 @@ impl Ui<'_> {
     fn list_rows<S: AsRef<str>>(&mut self, label: &str, items: &[S], on: impl Fn(usize) -> bool) -> u32 {
         let s = self.widget(Kind::ListBox, Some(label));
         self.set_label(s, shown_part(label));
-        self.inside(s, |ui| {
-            for (i, item) in items.iter().enumerate() {
-                let item = item.as_ref();
-                ui.id(i);
-                let o = ui.widget(Kind::Option, Some(item));
-                ui.set_label(o, shown_part(item));
-                let node = ui.slot(o).node;
-                ui.doc.set_class(node, "on", on(i));
-            }
+        self.parts(|ui| {
+            ui.inside(s, |ui| {
+                for (i, item) in items.iter().enumerate() {
+                    let item = item.as_ref();
+                    ui.id(i);
+                    let o = ui.widget(Kind::Option, Some(item));
+                    ui.set_label(o, shown_part(item));
+                    let node = ui.slot(o).node;
+                    ui.doc.set_class(node, "on", on(i));
+                }
+            })
         });
         s
     }
@@ -123,85 +125,87 @@ impl Ui<'_> {
         let t = self.widget(Kind::Table, Some(id));
         let mut changed = false;
         let mut held = false;
-        self.inside(t, |ui| {
-            let head = ui.widget(Kind::TableHead, None);
-            ui.inside(head, |ui| {
-                for (i, c) in columns.iter_mut().enumerate() {
-                    ui.id(i);
-                    let h = ui.widget(Kind::TableHeading, Some(&c.name));
-                    ui.set_label(h, shown_part(&c.name));
-                    let slot = ui.slot(h);
-                    let (node, input, grabbed) = (slot.node, slot.input, slot.held);
-                    held |= grabbed;
-                    ui.doc.set_class(node, "sortable", c.sortable);
-                    ui.doc.set_class(node, "held", grabbed);
-                    if input.clicks > 0 && c.sortable {
-                        *sort = sort.clicked(i);
-                        changed = true;
-                    }
-                    let st = ui.stored(h);
-                    if let Some((x, y)) = input.press {
-                        st.grab = Some(((x, y), (c.width, 0.0)));
-                    }
-                    if let (Some(((x0, _), (w0, _))), Some((x, _))) = (st.grab, input.drag) {
-                        let w = column_width(w0, x - x0);
-                        if w != c.width {
-                            c.width = w;
+        self.parts(|ui| {
+            ui.inside(t, |ui| {
+                let head = ui.widget(Kind::TableHead, None);
+                ui.inside(head, |ui| {
+                    for (i, c) in columns.iter_mut().enumerate() {
+                        ui.id(i);
+                        let h = ui.widget(Kind::TableHeading, Some(&c.name));
+                        ui.set_label(h, shown_part(&c.name));
+                        let slot = ui.slot(h);
+                        let (node, input, grabbed) = (slot.node, slot.input, slot.held);
+                        held |= grabbed;
+                        ui.doc.set_class(node, "sortable", c.sortable);
+                        ui.doc.set_class(node, "held", grabbed);
+                        if input.clicks > 0 && c.sortable {
+                            *sort = sort.clicked(i);
                             changed = true;
                         }
-                    }
-                    if input.released {
-                        st.grab = None;
-                    }
-                    ui.cell_style(node, i);
-                }
-            });
-            // The sorted column's arrow, as the clicks left it.
-            for i in 0..ui.slot(head).children.len() {
-                let node = ui.slot(ui.slot(head).children[i]).node;
-                let class = sort.class(i);
-                ui.doc.set_class(node, "asc", class == Some("asc"));
-                ui.doc.set_class(node, "desc", class == Some("desc"));
-            }
-            let body = ui.widget(Kind::TableBody, None);
-            let node = ui.slot(body).node;
-            // The row height and the view, as last drawn.
-            let first = ui.slot(body).children.get(1).map(|&c| ui.slot(c).node);
-            let line = first.and_then(|n| ui.doc.drawn_rect(n)).map_or(ROW, |r| r.h).max(1.0);
-            let view = ui.doc.drawn_rect(node).map_or(0.0, |r| r.h);
-            let top = ui.doc.scroll_offset(node).1;
-            let from = ((top / line).floor().max(0.0) as usize).min(rows);
-            let to = (from + (view / line).ceil() as usize + 2).min(rows);
-            ui.inside(body, |ui| {
-                ui.space(from as f32 * line);
-                for r in from..to {
-                    ui.id(r);
-                    let row = ui.widget(Kind::TableRow, None);
-                    ui.inside(row, |ui| {
-                        for c in 0..columns.len() {
-                            ui.id(c);
-                            let td = ui.widget(Kind::TableCell, None);
-                            ui.set_label(td, "");
-                            let n = ui.slot(td).node;
-                            ui.cell_style(n, c);
-                            ui.inside(td, |ui| cell(ui, r, c));
+                        let st = ui.stored(h);
+                        if let Some((x, y)) = input.press {
+                            st.grab = Some(((x, y), (c.width, 0.0)));
                         }
-                    });
-                    let pressed = ui.slot(row).input.pressed.is_some()
-                        || ui
-                            .slot(row)
-                            .children
-                            .iter()
-                            .any(|&c| ui.slot(c).input.pressed.is_some());
-                    if pressed && *selected != Some(r) {
-                        *selected = Some(r);
-                        changed = true;
+                        if let (Some(((x0, _), (w0, _))), Some((x, _))) = (st.grab, input.drag) {
+                            let w = column_width(w0, x - x0);
+                            if w != c.width {
+                                c.width = w;
+                                changed = true;
+                            }
+                        }
+                        if input.released {
+                            st.grab = None;
+                        }
+                        ui.cell_style(node, i);
                     }
-                    let n = ui.slot(row).node;
-                    ui.doc.set_class(n, "on", *selected == Some(r));
+                });
+                // The sorted column's arrow, as the clicks left it.
+                for i in 0..ui.slot(head).children.len() {
+                    let node = ui.slot(ui.slot(head).children[i]).node;
+                    let class = sort.class(i);
+                    ui.doc.set_class(node, "asc", class == Some("asc"));
+                    ui.doc.set_class(node, "desc", class == Some("desc"));
                 }
-                ui.space((rows - to) as f32 * line);
-            });
+                let body = ui.widget(Kind::TableBody, None);
+                let node = ui.slot(body).node;
+                // The row height and the view, as last drawn.
+                let first = ui.slot(body).children.get(1).map(|&c| ui.slot(c).node);
+                let line = first.and_then(|n| ui.doc.drawn_rect(n)).map_or(ROW, |r| r.h).max(1.0);
+                let view = ui.doc.drawn_rect(node).map_or(0.0, |r| r.h);
+                let top = ui.doc.scroll_offset(node).1;
+                let from = ((top / line).floor().max(0.0) as usize).min(rows);
+                let to = (from + (view / line).ceil() as usize + 2).min(rows);
+                ui.inside(body, |ui| {
+                    ui.space(from as f32 * line);
+                    for r in from..to {
+                        ui.id(r);
+                        let row = ui.widget(Kind::TableRow, None);
+                        ui.inside(row, |ui| {
+                            for c in 0..columns.len() {
+                                ui.id(c);
+                                let td = ui.widget(Kind::TableCell, None);
+                                ui.set_label(td, "");
+                                let n = ui.slot(td).node;
+                                ui.cell_style(n, c);
+                                ui.inside(td, |ui| ui.app_code(|ui| cell(ui, r, c)));
+                            }
+                        });
+                        let pressed = ui.slot(row).input.pressed.is_some()
+                            || ui
+                                .slot(row)
+                                .children
+                                .iter()
+                                .any(|&c| ui.slot(c).input.pressed.is_some());
+                        if pressed && *selected != Some(r) {
+                            *selected = Some(r);
+                            changed = true;
+                        }
+                        let n = ui.slot(row).node;
+                        ui.doc.set_class(n, "on", *selected == Some(r));
+                    }
+                    ui.space((rows - to) as f32 * line);
+                });
+            })
         });
         let node = self.slot(t).node;
         let mut buf = std::mem::take(&mut self.cx.scratch);

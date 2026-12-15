@@ -3083,6 +3083,46 @@ typedef void (*SprigDockPanel)(SprigUi *ui, SprigStr name, void *data);
 // callback doesn't use. The callback follows SprigBuild's rules and retains no pointers.
 SprigUiResponse sprig_ui_dock(SprigUi *ui, SprigStr id, SprigString *layout, SprigDockPanel panel, void *data);
 
+// site ----------------------------------------------------------------------------------------------------------------
+//
+// Where in the app's code a widget or a node was built, for the inspector: C's `__FILE__`, `__LINE__` and
+// `__func__` (`SPRIG_HERE`), or C++20's `std::source_location` (`sprig_site()`). Widgets built from C record
+// no site but the ones given here; the inspector shows a widget without one as part of the nearest around it
+// that has one.
+
+// A place in the app's code: `file` and `function` are NUL-terminated (`function` may be null), `line` is
+// one-based, and `column` is one-based or 0 when unknown. Sprig copies the strings.
+typedef struct SprigSite {
+    const char *file;
+    uint32_t line;
+    uint32_t column;
+    const char *function;
+} SprigSite;
+
+// Says where in the app's code the next widget of `ui` is built: `sprig_ui_site(ui, SPRIG_HERE)`, or
+// `SPRIG_UI_SITE(ui)`. The inspector shows it as where the widget was built.
+//
+// Safety:
+// `ui` is the current callback's builder, and the site's strings are null or NUL-terminated and readable for
+// the call.
+SprigStatus sprig_ui_site(SprigUi *ui, SprigSite site);
+
+// Records that the app's code at `site` built `node`, for the inspector: `sprig_document_set_site(doc, node,
+// SPRIG_HERE)`. Copies keep their original's site; it changes nothing drawn.
+//
+// Safety:
+// `doc` is null or a live document, and the site's strings are null or NUL-terminated and readable for the
+// call.
+SprigStatus sprig_document_set_site(SprigDocument *doc, SprigNode node, SprigSite site);
+
+// The file the app's code that built `node` is in, with its line and column put in `line` and `column` (each
+// may be null); empty, with 0s, when no site was recorded. Valid until the next call on `doc` that returns a
+// string.
+//
+// Safety:
+// `doc` is null or a live document; `line` and `column` are null or writable.
+SprigStr sprig_document_site(SprigDocument *doc, SprigNode node, uint32_t *line, uint32_t *column);
+
 // markup --------------------------------------------------------------------------------------------------------------
 //
 // Reading and driving markup from a C host: values, attributes, text, scrolling and component themes.
@@ -4306,8 +4346,31 @@ SprigStr sprig_fx_shader_hlsl(void);
 // entry points `vs` and `fs`.
 SprigStr sprig_fx_shader_hlsl_bindings(void);
 
+// Where in the app's code this is: its file, line and function, for `sprig_ui_site` and `sprig_document_set_site`.
+#ifdef __cplusplus
+#define SPRIG_HERE (SprigSite{__FILE__, (uint32_t)__LINE__, 0u, __func__})
+#else
+#define SPRIG_HERE ((SprigSite){__FILE__, (uint32_t)__LINE__, 0u, __func__})
+#endif
+
+// Says the next widget of `ui` is built here: `SPRIG_UI_SITE(ui); sprig_ui_button(ui, ...);`.
+#define SPRIG_UI_SITE(ui) sprig_ui_site((ui), SPRIG_HERE)
+
 #ifdef __cplusplus
 }
+#endif
+
+#if defined(__cplusplus) && defined(__has_include)
+#if __has_include(<version>)
+#include <version>
+#endif
+#ifdef __cpp_lib_source_location
+#include <source_location>
+// Where the caller is, with its column, from C++20's `std::source_location`: `sprig_ui_site(ui, sprig_site());`.
+inline SprigSite sprig_site(std::source_location at = std::source_location::current()) {
+    return SprigSite{at.file_name(), (uint32_t)at.line(), (uint32_t)at.column(), at.function_name()};
+}
+#endif
 #endif
 
 #endif // SPRIG_H

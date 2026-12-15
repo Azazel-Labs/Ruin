@@ -121,17 +121,19 @@ impl Ui<'_> {
     pub fn tabs<S: AsRef<str>>(&mut self, id: &str, labels: &[S], current: &mut usize) -> Response {
         let s = self.widget(Kind::Tabs, Some(id));
         let mut changed = false;
-        self.inside(s, |ui| {
-            for (i, label) in labels.iter().enumerate() {
-                let label = label.as_ref();
-                ui.id(i);
-                let t = ui.widget(Kind::Tab, Some(label));
-                ui.set_label(t, shown_part(label));
-                if ui.slot(t).input.clicks > 0 && *current != i {
-                    *current = i;
-                    changed = true;
+        self.parts(|ui| {
+            ui.inside(s, |ui| {
+                for (i, label) in labels.iter().enumerate() {
+                    let label = label.as_ref();
+                    ui.id(i);
+                    let t = ui.widget(Kind::Tab, Some(label));
+                    ui.set_label(t, shown_part(label));
+                    if ui.slot(t).input.clicks > 0 && *current != i {
+                        *current = i;
+                        changed = true;
+                    }
                 }
-            }
+            })
         });
         // The chosen tab's class follows `current`, however it changed.
         for i in 0..self.slot(s).children.len() {

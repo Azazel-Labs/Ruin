@@ -13,22 +13,26 @@ use crate::{Reply, Ui};
 
 impl Ui {
     /// An app's frame, filling the view: build its menu bar, toolbar, panes and status bar in it, top to bottom.
+    #[track_caller]
     pub fn app(&mut self, doc: &mut Document, parent: NodeId) -> NodeId {
         self.component(doc, parent, &c::APP).node
     }
 
     /// Two panes side by side, returned to build them in: the first on the left taking `fraction` (0 to 1) of the
     /// width, with a bar between them that's dragged to change it.
+    #[track_caller]
     pub fn split_h(&mut self, doc: &mut Document, parent: NodeId, fraction: &Var<f32>) -> (NodeId, NodeId) {
         self.split(doc, parent, false, fraction)
     }
 
     /// Two panes one over the other, returned to build them in: the first on top taking `fraction` (0 to 1) of the
     /// height.
+    #[track_caller]
     pub fn split_v(&mut self, doc: &mut Document, parent: NodeId, fraction: &Var<f32>) -> (NodeId, NodeId) {
         self.split(doc, parent, true, fraction)
     }
 
+    #[track_caller]
     pub(crate) fn split(
         &mut self,
         doc: &mut Document,
@@ -82,11 +86,13 @@ impl Ui {
     }
 
     /// A pane that fills the room it's given, outside a split: returns it, to build in.
+    #[track_caller]
     pub fn pane(&mut self, doc: &mut Document, parent: NodeId) -> NodeId {
         self.component(doc, parent, &c::PANE).node
     }
 
     /// A docked panel: a title strip, and a body that scrolls, which this returns to build in.
+    #[track_caller]
     pub fn panel(&mut self, doc: &mut Document, parent: NodeId, title: &str) -> NodeId {
         let made = self.component(doc, parent, &c::PANEL);
         set_label(doc, &made, title);
@@ -95,6 +101,7 @@ impl Ui {
 
     /// A strip of tabs, one for each of `labels`, setting `current` to the index of the one clicked. Build the
     /// tabs' content after it ([`Ui::show_if`] on `current`).
+    #[track_caller]
     pub fn tabs<S: AsRef<str>>(
         &mut self,
         doc: &mut Document,
@@ -115,6 +122,7 @@ impl Ui {
     }
 
     /// A toolbar: build its [`Ui::tool`]s and [`Ui::tool_separator`]s in it, side by side.
+    #[track_caller]
     pub fn toolbar(&mut self, doc: &mut Document, parent: NodeId) -> NodeId {
         self.component(doc, parent, &c::TOOLBAR).node
     }
@@ -127,6 +135,7 @@ impl Ui {
     }
 
     /// Shows the icon [`Ui::icon`] gave, if it gave one, in `made`'s icon part.
+    #[track_caller]
     pub(crate) fn take_icon(&mut self, doc: &mut Document, made: &c::Made) {
         if let (Some(icon), Some(part)) = (self.icon.take(), made.icon) {
             set_icon(doc, part, &icon);
@@ -136,6 +145,7 @@ impl Ui {
 
     /// A toolbar's button, shown pressed while `on` returns true, running `click` when it's clicked: give it an
     /// icon with [`Ui::icon`] first, and an empty label to show the icon alone.
+    #[track_caller]
     pub fn tool(
         &mut self,
         doc: &mut Document,
@@ -153,17 +163,20 @@ impl Ui {
     }
 
     /// A line between a toolbar's tools.
+    #[track_caller]
     pub fn tool_separator(&mut self, doc: &mut Document, parent: NodeId) -> NodeId {
         self.component(doc, parent, &c::TOOL_SEPARATOR).node
     }
 
     /// A status bar along the bottom of an [`Ui::app`]: build its texts in it, side by side.
+    #[track_caller]
     pub fn status_bar(&mut self, doc: &mut Document, parent: NodeId) -> NodeId {
         self.component(doc, parent, &c::STATUS_BAR).node
     }
 
     /// A tooltip of `text` for element `of`, put in `parent`: shown under `of` once the pointer has rested on it
     /// for [`TOOLTIP_FRAMES`] updates.
+    #[track_caller]
     pub fn tooltip(&mut self, doc: &mut Document, parent: NodeId, of: NodeId, text: &str) -> NodeId {
         let made = self.component(doc, parent, &c::TOOLTIP);
         set_label(doc, &made, text);
@@ -199,12 +212,14 @@ impl Ui {
 
     /// A property grid: build its [`Ui::prop`]s and [`Ui::prop_group`]s in it, one under another, names in one
     /// column and what edits them in the other.
+    #[track_caller]
     pub fn props(&mut self, doc: &mut Document, parent: NodeId) -> NodeId {
         self.component(doc, parent, &c::PROPS).node
     }
 
     /// A property grid's row named `name`: returns where what edits it goes (a [`Ui::drag`], a [`Ui::checkbox`],
     /// a [`Ui::combo`]... with an empty label, since the row names it).
+    #[track_caller]
     pub fn prop(&mut self, doc: &mut Document, parent: NodeId, name: &str) -> NodeId {
         let made = self.component(doc, parent, &c::PROP);
         set_label(doc, &made, name);
@@ -213,6 +228,7 @@ impl Ui {
 
     /// A group of a property grid's rows under a header that closes and opens it, open while `open` is: returns
     /// where its rows go.
+    #[track_caller]
     pub fn prop_group(&mut self, doc: &mut Document, parent: NodeId, name: &str, open: &Var<bool>) -> NodeId {
         self.fold(doc, parent, &c::PROP_GROUP, name, open)
     }

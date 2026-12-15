@@ -290,3 +290,60 @@ fn the_panel_floats_as_a_window_and_docks_again() {
     assert!(panel.take_close_request());
     assert!(!panel.take_close_request(), "asked once");
 }
+
+#[test]
+fn widgets_built_in_code_show_the_line_that_built_them_and_their_containers() {
+    let mut page = Document::new();
+    let mut ui = Ui::new(&mut page);
+    let root = ui.root();
+    let on = ui.var(false);
+    let top = line!();
+    ui! { &mut ui, &mut page, root; [on]
+        window("Settings") {
+            group() {
+                checkbox("Muted", on)
+            }
+        }
+    }
+    ui.update(&mut page);
+    page.update(viewport());
+    let tree = page.tree();
+    let find = |class: &str| {
+        tree.descendants(tree.root())
+            .find(|&n| page.selector(n).contains(class))
+            .unwrap()
+    };
+    let check = find(".sp-check");
+    let d = details(&page, check);
+    assert!(d.built.own);
+    let site = d.built.site.as_ref().unwrap();
+    assert!(site.file.ends_with("tests.rs"));
+    assert_eq!(site.line, top + 4);
+    let chain: Vec<u32> = d.built.chain.iter().map(|(_, s)| s.line).collect();
+    assert_eq!(chain, [top + 3, top + 2]);
+    assert!(d.built.chain[1].0.contains("sp-window"));
+    // A widget's part says it's part of the widget, and the outline shows only widgets' own sites.
+    let part = tree
+        .descendants(check)
+        .find(|&n| n != check && tree.element(n).is_some())
+        .unwrap();
+    let p = details(&page, part);
+    assert!(!p.built.own);
+    assert_eq!(p.built.site, d.built.site);
+    let lines = outline(&page);
+    let line = |n: NodeId| lines.iter().find(|l| l.node == n).unwrap().site.clone();
+    assert_eq!(line(check), format!("tests.rs:{}:17", top + 4));
+    assert_eq!(line(part), "");
+    // The panel says so.
+    let (mut panel, mut r) = panel();
+    r.select(Some(check));
+    r.inspect(&page);
+    r.update(&mut panel);
+    let shown = |what: &str| {
+        let t = panel.tree();
+        t.descendants(t.root())
+            .any(|n| t.get(n).and_then(|n| n.text()).is_some_and(|t| t.contains(what)))
+    };
+    assert!(shown(&format!("Built at {}", full_site(site))), "{site}");
+    assert!(shown("In div.sp-group"));
+}

@@ -138,7 +138,8 @@ pub unsafe extern "C" fn sprig_im_frame(
                 }
                 require_build(build)?;
                 let error = Cell::new(SPRIG_OK);
-                im.context.frame(&mut d.doc, |ui| invoke(ui, build, data, &error));
+                im.context
+                    .frame(&mut d.doc, |ui| ui.sites_unknown(|ui| invoke(ui, build, data, &error)));
                 if error.get() != SPRIG_OK {
                     if error.get() == SPRIG_ERROR_PANIC {
                         *d.poisoned() = true;

@@ -46,7 +46,11 @@ impl<'d> Ui<'d> {
     /// });
     /// ```
     #[track_caller]
-    pub fn dock(&mut self, id: &str, layout: &mut DockLayout, mut build: impl FnMut(&mut Self, &str)) -> Response {
+    pub fn dock(&mut self, id: &str, layout: &mut DockLayout, build: impl FnMut(&mut Self, &str)) -> Response {
+        self.parts(|ui| ui.dock_in(id, layout, build))
+    }
+
+    fn dock_in(&mut self, id: &str, layout: &mut DockLayout, mut build: impl FnMut(&mut Self, &str)) -> Response {
         let s = self.widget(Kind::Dock, Some(id));
         let start = self.cx.dock_stacks.len();
         let mut walk = Walk {
@@ -131,7 +135,7 @@ impl<'d> Ui<'d> {
                     if let Some(panel) = panels.get(*current) {
                         let id = mix(walk.seed, hash_str(panel));
                         let b = ui.cx.place(ui.doc, Kind::DockBody, id, std::panic::Location::caller());
-                        ui.inside(b, |ui| (walk.build)(ui, panel));
+                        ui.inside(b, |ui| ui.app_code(|ui| (walk.build)(ui, panel)));
                     }
                     let h = ui.widget(Kind::DockHint, None);
                     (ui.slot(t).node, ui.slot(h).node)

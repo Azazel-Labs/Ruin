@@ -48,6 +48,7 @@ impl Ui {
     /// middle, or off the dock, it floats in a window of its own, moved by the bar on its top and sized by its
     /// corner. Dragging a splitter shares the room out. `layout` follows every change, for the app to keep and
     /// save ([`DockLayout`]'s text), and the dock follows `layout`.
+    #[track_caller]
     pub fn dock(
         &mut self,
         doc: &mut Document,
@@ -74,31 +75,44 @@ impl Ui {
         });
         let ghost = self.component(doc, dock, &c::DOCK_GHOST);
         let l = layout.clone();
+        let site = std::panic::Location::caller();
         self.each(doc, dock, &shape, String::clone, move |ui, doc, dock, _| {
-            let stacks = Rc::new(RefCell::new(Vec::new()));
-            let at = Frame {
-                layout: l.clone(),
-                shelf: shelf.clone(),
-                stacks: stacks.clone(),
-                dock,
-                ghost,
-                count: Cell::new(0),
-            };
-            // Bodies wait on the shelf, and the docked ones are taken from it into their stacks.
-            let sh = shelf.borrow();
-            for &b in sh.bodies.values() {
-                _ = doc.move_node(b, sh.node, None);
-            }
-            drop(sh);
-            let now = l.peek();
-            at.part(ui, doc, dock, now.root(), &mut Place::default());
-            for (i, f) in now.floating().iter().enumerate() {
-                at.float(ui, doc, i, &f.dock);
-            }
+            ui.parts_at(site, |ui| frame(ui, doc, dock, &l, &shelf, ghost))
         });
         // The ghost goes last, over the frame.
         _ = doc.move_node(ghost.node, dock, None);
         dock
+    }
+}
+
+/// Builds a dock's frame: its splits, stacks and floating windows, as `l` lays them out.
+fn frame(
+    ui: &mut Ui,
+    doc: &mut Document,
+    dock: NodeId,
+    l: &Var<DockLayout>,
+    shelf: &Rc<RefCell<Shelf>>,
+    ghost: c::Made,
+) {
+    let stacks = Rc::new(RefCell::new(Vec::new()));
+    let at = Frame {
+        layout: l.clone(),
+        shelf: shelf.clone(),
+        stacks: stacks.clone(),
+        dock,
+        ghost,
+        count: Cell::new(0),
+    };
+    // Bodies wait on the shelf, and the docked ones are taken from it into their stacks.
+    let sh = shelf.borrow();
+    for &b in sh.bodies.values() {
+        _ = doc.move_node(b, sh.node, None);
+    }
+    drop(sh);
+    let now = l.peek();
+    at.part(ui, doc, dock, now.root(), &mut Place::default());
+    for (i, f) in now.floating().iter().enumerate() {
+        at.float(ui, doc, i, &f.dock);
     }
 }
 
@@ -185,6 +199,7 @@ struct Frame {
 impl Frame {
     /// Floating window `i`, holding `d`: placed and sized as the layout says, moved by its bar and sized by its
     /// corner. Let go, its bar puts it on top.
+    #[track_caller]
     fn float(&self, ui: &mut Ui, doc: &mut Document, i: usize, d: &Dock) {
         let w = ui.component(doc, self.dock, &c::DOCK_FLOAT).node;
         let bar = ui.component(doc, w, &c::DOCK_FLOAT_BAR).node;
@@ -262,6 +277,7 @@ impl Frame {
         });
     }
 
+    #[track_caller]
     fn part(&self, ui: &mut Ui, doc: &mut Document, parent: NodeId, d: &Dock, path: &mut Place) {
         match d {
             Dock::Split {
@@ -297,6 +313,7 @@ impl Frame {
         }
     }
 
+    #[track_caller]
     fn stack(&self, ui: &mut Ui, doc: &mut Document, parent: NodeId, panels: &[String], path: &Place) {
         let stack = ui.component(doc, parent, &c::DOCK_STACK).node;
         let tabs = ui.component(doc, stack, &c::TABS).node;
@@ -334,6 +351,7 @@ impl Frame {
     }
 
     /// Panel `name`'s body: built into the shelf the first time it's asked for, in a scope of the dock's.
+    #[track_caller]
     fn body(&self, ui: &mut Ui, doc: &mut Document, name: &str) -> NodeId {
         if let Some(&b) = self.shelf.borrow().bodies.get(name) {
             return b;
@@ -349,7 +367,7 @@ impl Frame {
             body = Some(b);
             // Built with the shelf let go, so a panel can build a dock of its own.
             let mut build = std::mem::replace(&mut shelf.borrow_mut().build, Box::new(|_, _, _, _| {}));
-            build(ui, doc, b, name);
+            ui.app_code(|ui| build(ui, doc, b, name));
             shelf.borrow_mut().build = build;
         });
         ui.adopt(owner, scope);

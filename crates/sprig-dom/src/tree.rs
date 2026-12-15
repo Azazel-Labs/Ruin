@@ -8,6 +8,7 @@ use std::num::NonZeroU32;
 
 use crate::atom::{Atom, Atoms};
 use crate::diag::{SourceId, Span};
+use crate::site::{CodeSite, SiteId, Sites};
 use sprig_hash::{FastMap, Few, Packed, SmallString};
 
 /// A node's address in a [`Tree`]. Its generation is never zero, so an `Option<NodeId>` is no bigger.
@@ -310,6 +311,8 @@ pub struct Tree {
     /// Elements' generated boxes, `::before` then `::after`: nodes whose parent is the element without being
     /// among its children, so the document's own structure never has them (see [`Tree::rendered`]).
     generated: FastMap<NodeId, [Option<NodeId>; 3]>,
+    /// Where code built nodes ([`Tree::site`]): nothing until a site is set.
+    sites: Sites,
 }
 
 /// An element's children with its generated boxes around them: [`Tree::rendered`].
@@ -342,6 +345,7 @@ impl Tree {
             len: 0,
             elements: 0,
             generated: FastMap::default(),
+            sites: Sites::default(),
         };
         t.root = t.create(NodeKind::Document, Span::default());
         t
@@ -549,6 +553,7 @@ impl Tree {
             }
             // Past the last generation, the first again (an id that old is long gone).
             slot.generation = slot.generation.checked_add(1).unwrap_or(NonZeroU32::MIN);
+            self.sites.set(n.index as usize, None);
             self.free.push(n.index);
             self.len -= 1;
         }
@@ -559,6 +564,7 @@ impl Tree {
     pub fn clone_subtree(&mut self, id: NodeId) -> NodeId {
         let copy = self.create(self.node(id).kind.clone(), self.node(id).span);
         self.node_mut(copy).source = self.node(id).source;
+        self.sites.set(copy.index(), self.sites.of(id.index()));
         let mut child = self.node(id).first_child;
         while let Some(c) = child {
             let c_copy = self.clone_subtree(c);
@@ -575,11 +581,43 @@ impl Tree {
         let original = from.node(id);
         let copy = self.create(original.kind.clone(), original.span);
         self.node_mut(copy).source = original.source;
+        if let Some(site) = from.site(id) {
+            self.set_site(copy, site.clone());
+        }
         for c in from.children(id) {
             let c_copy = self.graft(from, c);
             self.append(copy, c_copy);
         }
         copy
+    }
+
+    /// Where code built node `id`, when code said ([`Tree::set_site`]). Copies keep their original's.
+    #[inline]
+    pub fn site(&self, id: NodeId) -> Option<&CodeSite> {
+        self.get(id)
+            .and_then(|_| self.sites.of(id.index()))
+            .map(|s| self.sites.get(s))
+    }
+
+    /// The id of node `id`'s site, the same for every node one place in code built.
+    #[inline]
+    pub fn site_id(&self, id: NodeId) -> Option<SiteId> {
+        self.get(id).and_then(|_| self.sites.of(id.index()))
+    }
+
+    /// Records that the code at `site` built node `id`, for the inspector to show. It changes nothing drawn.
+    pub fn set_site(&mut self, id: NodeId, site: CodeSite) {
+        if self.get(id).is_some() {
+            let s = self.sites.intern(site);
+            self.sites.set(id.index(), Some(s));
+        }
+    }
+
+    /// Forgets where code built node `id`.
+    pub fn clear_site(&mut self, id: NodeId) {
+        if self.get(id).is_some() {
+            self.sites.set(id.index(), None);
+        }
     }
 
     /// Element `owner`'s generated boxes: its `::before`, `::after` and `::marker` (in slot order).

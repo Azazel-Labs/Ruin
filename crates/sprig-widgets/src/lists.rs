@@ -41,6 +41,7 @@ type ListKeyFn = dyn Fn(Key, bool, Option<usize>) -> Option<usize>;
 impl Ui {
     /// A list box of `items`, setting `current` to the index of the one clicked, or that Up, Down, Home or End
     /// moves to; none is chosen while `current` is past the end.
+    #[track_caller]
     pub fn list_box<S: AsRef<str>>(
         &mut self,
         doc: &mut Document,
@@ -67,6 +68,7 @@ impl Ui {
     /// A list box of `items` with any number chosen, `selected` holding a flag for each: a click chooses one
     /// alone, Ctrl (or Command) and a click turns one over, and Shift and a click chooses the run from the one
     /// last clicked. Up, Down, Home and End move the choice, and with Shift extend it.
+    #[track_caller]
     pub fn list_box_multi<S: AsRef<str>>(
         &mut self,
         doc: &mut Document,
@@ -110,6 +112,7 @@ impl Ui {
     }
 
     /// A list box's rows, each chosen while `on` says so: the list box, and its rows.
+    #[track_caller]
     fn list_rows<S: AsRef<str>>(
         &mut self,
         doc: &mut Document,
@@ -179,6 +182,7 @@ impl Ui {
     /// width; a press on a row sets `vars.selected` to its index in `rows`. Give it a height (it fills a panel's
     /// body); the columns scroll sideways when they're wider than it. Its rows are made at the first update
     /// after it's drawn.
+    #[track_caller]
     pub fn table<T: 'static>(
         &mut self,
         doc: &mut Document,
@@ -288,6 +292,7 @@ impl Ui {
     }
 
     /// Table column `i`'s heading: a click sorts by it (when it's sortable), and dragging its edge sizes it.
+    #[track_caller]
     fn heading(&mut self, doc: &mut Document, head: NodeId, i: usize, vars: &TableVars) {
         let made = self.component(doc, head, &c::TABLE_HEADING);
         let node = made.node;

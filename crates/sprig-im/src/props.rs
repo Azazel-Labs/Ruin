@@ -34,7 +34,7 @@ impl Ui<'_> {
     /// `bool`, a text field for a `String`, a vector's fields for an array of 2 to 4 numbers.
     #[track_caller]
     pub fn inspect<T: Inspect + ?Sized>(&mut self, name: &str, value: &mut T) -> Response {
-        self.prop(name, |ui| value.inspect(ui))
+        self.parts(|ui| ui.prop(name, |ui| value.inspect(ui)))
     }
 }
 

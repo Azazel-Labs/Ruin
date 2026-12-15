@@ -15,6 +15,7 @@ impl Ui {
     // Widgets.
 
     /// A paragraph showing what `text` returns, kept in step with the values it reads.
+    #[track_caller]
     pub fn text<D: Display>(
         &mut self,
         doc: &mut Document,
@@ -27,6 +28,7 @@ impl Ui {
     }
 
     /// A paragraph showing what `write` writes into the text it's given (empty, and kept between runs).
+    #[track_caller]
     pub fn text_with(
         &mut self,
         doc: &mut Document,
@@ -39,6 +41,7 @@ impl Ui {
     }
 
     /// A paragraph of `text` that doesn't change.
+    #[track_caller]
     pub fn label(&mut self, doc: &mut Document, parent: NodeId, text: &str) -> NodeId {
         let made = self.component(doc, parent, &c::TEXT);
         set_label(doc, &made, text);
@@ -46,6 +49,7 @@ impl Ui {
     }
 
     /// A button that runs `click` when it's activated.
+    #[track_caller]
     pub fn button(
         &mut self,
         doc: &mut Document,
@@ -60,6 +64,7 @@ impl Ui {
     }
 
     /// A checkbox showing `value`, which a click flips.
+    #[track_caller]
     pub fn checkbox(&mut self, doc: &mut Document, parent: NodeId, label: &str, value: &Var<bool>) -> NodeId {
         let made = self.component(doc, parent, &c::CHECKBOX);
         set_label(doc, &made, label);
@@ -71,6 +76,7 @@ impl Ui {
     }
 
     /// A radio button, chosen while `value` is `this`; a click makes it so.
+    #[track_caller]
     pub fn radio<T: Clone + PartialEq + 'static>(
         &mut self,
         doc: &mut Document,
@@ -89,6 +95,7 @@ impl Ui {
     }
 
     /// A slider showing `value` in `range`, which a press or a drag on its track sets.
+    #[track_caller]
     pub fn slider(
         &mut self,
         doc: &mut Document,
@@ -145,6 +152,7 @@ impl Ui {
     }
 
     /// A progress bar, what `fraction` returns (0 to 1) of the way along.
+    #[track_caller]
     pub fn progress(
         &mut self,
         doc: &mut Document,
@@ -167,16 +175,19 @@ impl Ui {
     }
 
     /// A labeled text field bound to `value` both ways.
+    #[track_caller]
     pub fn field(&mut self, doc: &mut Document, parent: NodeId, label: &str, value: &Var<String>) -> NodeId {
         self.text_field(doc, parent, label, value, &c::FIELD)
     }
 
     /// A labeled multiline text field bound both ways. Enter inserts a line break.
     /// Resize it with CSS on `.sp-textarea` (four control rows tall by default).
+    #[track_caller]
     pub fn textarea(&mut self, doc: &mut Document, parent: NodeId, label: &str, value: &Var<String>) -> NodeId {
         self.text_field(doc, parent, label, value, &c::TEXTAREA)
     }
 
+    #[track_caller]
     fn text_field(
         &mut self,
         doc: &mut Document,
@@ -194,31 +205,37 @@ impl Ui {
     }
 
     /// A line between things.
+    #[track_caller]
     pub fn separator(&mut self, doc: &mut Document, parent: NodeId) -> NodeId {
         self.component(doc, parent, &c::SEPARATOR).node
     }
 
     /// Empty space.
+    #[track_caller]
     pub fn space(&mut self, doc: &mut Document, parent: NodeId) -> NodeId {
         self.component(doc, parent, &c::SPACE).node
     }
 
     /// A container of children side by side: returns it, to build them in.
+    #[track_caller]
     pub fn row(&mut self, doc: &mut Document, parent: NodeId) -> NodeId {
         self.component(doc, parent, &c::ROW).node
     }
 
     /// A container of children one under another: returns it, to build them in.
+    #[track_caller]
     pub fn group(&mut self, doc: &mut Document, parent: NodeId) -> NodeId {
         self.component(doc, parent, &c::GROUP).node
     }
 
     /// A container of children in a grid (set its columns with a style): returns it, to build them in.
+    #[track_caller]
     pub fn grid(&mut self, doc: &mut Document, parent: NodeId) -> NodeId {
         self.component(doc, parent, &c::GRID).node
     }
 
     /// A window titled `title`, dragged by its title bar: returns its body, to build its content in.
+    #[track_caller]
     pub fn window(&mut self, doc: &mut Document, parent: NodeId, title: &str) -> NodeId {
         let made = self.component(doc, parent, &c::WINDOW);
         set_label(doc, &made, title);
@@ -255,15 +272,18 @@ impl Ui {
 
     /// A section with a header that opens and closes it, open while `open` is: returns its content, to build it
     /// in (it's built once, and shown while open).
+    #[track_caller]
     pub fn collapse(&mut self, doc: &mut Document, parent: NodeId, label: &str, open: &Var<bool>) -> NodeId {
         self.fold(doc, parent, &c::COLLAPSE, label, open)
     }
 
     /// A tree node: a section as [`Ui::collapse`]'s, indented.
+    #[track_caller]
     pub fn tree(&mut self, doc: &mut Document, parent: NodeId, label: &str, open: &Var<bool>) -> NodeId {
         self.fold(doc, parent, &c::TREE, label, open)
     }
 
+    #[track_caller]
     pub(crate) fn fold(
         &mut self,
         doc: &mut Document,
@@ -284,6 +304,7 @@ impl Ui {
     }
 
     /// A line plot of `values`, scaled to fit.
+    #[track_caller]
     pub fn plot(&mut self, doc: &mut Document, parent: NodeId, label: &str, values: &Var<Vec<f32>>) -> NodeId {
         let made = self.component(doc, parent, &c::PLOT);
         set_label(doc, &made, label);
@@ -300,6 +321,7 @@ impl Ui {
 }
 
 /// Sets a widget's label to `text`: one left empty is hidden, with the class `nolabel`.
+#[track_caller]
 pub(crate) fn set_label(doc: &mut Document, made: &Made, text: &str) {
     if let Some(l) = made.label {
         doc.set_text(l, text);
@@ -311,6 +333,7 @@ pub(crate) fn set_label(doc: &mut Document, made: &Made, text: &str) {
 
 /// Moves `node` right by `percent` of its width, painted alone: no style text, nothing restyled. (A fill starts a
 /// whole width left, in the theme.)
+#[track_caller]
 pub(crate) fn set_shift(doc: &mut Document, node: Option<NodeId>, percent: f32) {
     let Some(n) = node else { return };
     doc.set_offset(n, Some(Translate::percent(percent, 0.0)));

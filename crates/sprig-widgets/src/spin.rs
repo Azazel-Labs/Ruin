@@ -9,6 +9,7 @@ use crate::{Reply, Ui, basic::set_label};
 impl Ui {
     /// A numeric field with increment/decrement arrows, bound to `value`.
     /// Shares editing and stepping behavior with immediate mode and host-authored components.
+    #[track_caller]
     pub fn spin(
         &mut self,
         doc: &mut Document,

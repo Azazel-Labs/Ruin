@@ -42,82 +42,84 @@ impl Ui<'_> {
         write_hex(*value, alpha, &mut hex);
         let (mut changed, mut held) = (false, false);
         let start = *value;
-        let (s, _) = self.popup_inner(Kind::Color, label, &hex, |ui| {
-            let id = ui.cx.slots[ui.cx.stack.last().expect("a container is open").slot as usize].id;
-            let kept = ui.cx.state.get(&id).map_or([0.0; 3], |st| st.hsv);
-            let [mut h, mut sat, mut v] = hsv_kept([value[0], value[1], value[2]], kept);
-            let mut moved = false;
-            // The square: saturation across, value up.
-            let sq = ui.widget(Kind::ColorSquare, None);
-            let slot = ui.slot(sq);
-            let (sq_node, thumb, input) = (slot.node, slot.rail, slot.input);
-            held |= slot.held;
-            if let Some((x, y)) = input.drag.or(input.press)
-                && let Some((a, b)) = ui.doc.fraction_in(sq_node, x, y)
-            {
-                (sat, v) = (a, 1.0 - b);
-                moved = true;
-            }
-            // The hue strip, and the opacity's.
-            let hue = ui.widget(Kind::ColorStrip, None);
-            if let Some(a) = ui.strip_at(hue, &mut held) {
-                h = a;
-                moved = true;
-            }
-            let mut a = value[3];
-            let opacity = alpha.then(|| {
-                let o = ui.widget(Kind::ColorStrip, None);
-                ui.doc.set_class(ui.slot(o).node, "alpha", true);
-                o
-            });
-            if let Some(o) = opacity
-                && let Some(t) = ui.strip_at(o, &mut held)
-            {
-                a = t;
-                moved = true;
-            }
-            let mut rgba = *value;
-            if moved {
-                let [r, g, b] = rgb_of([h, sat, v]);
-                rgba = [r, g, b, a];
-            }
-            // The channels, and the hex code.
-            let n = if alpha { 4 } else { 3 };
-            if ui.vector("", &mut rgba[..n], channels()).changed() {
-                [h, sat, v] = hsv_kept([rgba[0], rgba[1], rgba[2]], [h, sat, v]);
-            }
-            if let Some(typed) = ui.hex_field(id, *value, alpha) {
-                rgba = typed;
-                if !alpha {
-                    rgba[3] = 1.0;
+        let (s, _) = self.parts(|ui| {
+            ui.popup_inner(Kind::Color, label, &hex, |ui| {
+                let id = ui.cx.slots[ui.cx.stack.last().expect("a container is open").slot as usize].id;
+                let kept = ui.cx.state.get(&id).map_or([0.0; 3], |st| st.hsv);
+                let [mut h, mut sat, mut v] = hsv_kept([value[0], value[1], value[2]], kept);
+                let mut moved = false;
+                // The square: saturation across, value up.
+                let sq = ui.widget(Kind::ColorSquare, None);
+                let slot = ui.slot(sq);
+                let (sq_node, thumb, input) = (slot.node, slot.rail, slot.input);
+                held |= slot.held;
+                if let Some((x, y)) = input.drag.or(input.press)
+                    && let Some((a, b)) = ui.doc.fraction_in(sq_node, x, y)
+                {
+                    (sat, v) = (a, 1.0 - b);
+                    moved = true;
                 }
-                [h, sat, v] = hsv_kept([rgba[0], rgba[1], rgba[2]], [h, sat, v]);
-            }
-            ui.cx.state.entry(id).or_default().hsv = [h, sat, v];
-            if rgba != *value {
-                *value = rgba;
-                changed = true;
-            }
-            // What they show.
-            let mut buf = std::mem::take(&mut ui.cx.scratch);
-            buf.clear();
-            write_square_style(h, &mut buf);
-            ui.doc.set_attr(sq_node, "style", Some(&buf));
-            if let Some(t) = thumb {
+                // The hue strip, and the opacity's.
+                let hue = ui.widget(Kind::ColorStrip, None);
+                if let Some(a) = ui.strip_at(hue, &mut held) {
+                    h = a;
+                    moved = true;
+                }
+                let mut a = value[3];
+                let opacity = alpha.then(|| {
+                    let o = ui.widget(Kind::ColorStrip, None);
+                    ui.doc.set_class(ui.slot(o).node, "alpha", true);
+                    o
+                });
+                if let Some(o) = opacity
+                    && let Some(t) = ui.strip_at(o, &mut held)
+                {
+                    a = t;
+                    moved = true;
+                }
+                let mut rgba = *value;
+                if moved {
+                    let [r, g, b] = rgb_of([h, sat, v]);
+                    rgba = [r, g, b, a];
+                }
+                // The channels, and the hex code.
+                let n = if alpha { 4 } else { 3 };
+                if ui.vector("", &mut rgba[..n], channels()).changed() {
+                    [h, sat, v] = hsv_kept([rgba[0], rgba[1], rgba[2]], [h, sat, v]);
+                }
+                if let Some(typed) = ui.hex_field(id, *value, alpha) {
+                    rgba = typed;
+                    if !alpha {
+                        rgba[3] = 1.0;
+                    }
+                    [h, sat, v] = hsv_kept([rgba[0], rgba[1], rgba[2]], [h, sat, v]);
+                }
+                ui.cx.state.entry(id).or_default().hsv = [h, sat, v];
+                if rgba != *value {
+                    *value = rgba;
+                    changed = true;
+                }
+                // What they show.
+                let mut buf = std::mem::take(&mut ui.cx.scratch);
                 buf.clear();
-                write_square_thumb(sat, v, &mut buf);
-                ui.doc.set_attr(t, "style", Some(&buf));
-            }
-            ui.set_strip(hue, h, &mut buf);
-            if let Some(o) = opacity {
-                ui.set_strip(o, value[3], &mut buf);
-                if let Some(fill) = ui.slot(o).fill {
+                write_square_style(h, &mut buf);
+                ui.doc.set_attr(sq_node, "style", Some(&buf));
+                if let Some(t) = thumb {
                     buf.clear();
-                    write_alpha_fill(*value, &mut buf);
-                    ui.doc.set_attr(fill, "style", Some(&buf));
+                    write_square_thumb(sat, v, &mut buf);
+                    ui.doc.set_attr(t, "style", Some(&buf));
                 }
-            }
-            ui.cx.scratch = buf;
+                ui.set_strip(hue, h, &mut buf);
+                if let Some(o) = opacity {
+                    ui.set_strip(o, value[3], &mut buf);
+                    if let Some(fill) = ui.slot(o).fill {
+                        buf.clear();
+                        write_alpha_fill(*value, &mut buf);
+                        ui.doc.set_attr(fill, "style", Some(&buf));
+                    }
+                }
+                ui.cx.scratch = buf;
+            })
         });
         let id = self.slot(s).id;
         if !self.cx.state.get(&id).is_some_and(|st| st.open) {

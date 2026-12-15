@@ -34,6 +34,7 @@ fn frame(doc: &mut Document, cx: &mut Context, app: &mut App) {
             ui.menu_item("Context action", "");
         });
     });
+    tests::built_in(doc, cx, "tests_menus.rs");
     update(doc);
 }
 

@@ -235,6 +235,7 @@ fn frame(doc: &mut Document, cx: &mut Context, t: &mut Tools) -> Nodes {
     let mut n = Nodes::default();
     cx.frame(doc, |ui| build(ui, t, &mut n));
     assert!(cx.problems().is_empty(), "{:?}", cx.problems());
+    tests::built_in(doc, cx, "tests_tools.rs");
     n
 }
 

@@ -59,6 +59,7 @@ pub(crate) enum BlockKind {
 pub(crate) trait Rows {
     /// Brings the rows in step with the items: rows kept by key, new ones built, gone ones removed, and all in
     /// the items' order before `anchor`.
+    #[track_caller]
     fn sync(&mut self, ui: &mut Ui, doc: &mut Document, parent: NodeId, anchor: NodeId);
     /// The rows' scopes, to remove with the list.
     fn scopes(&self) -> Vec<u32>;
@@ -78,6 +79,7 @@ pub(crate) struct Row<T, K> {
 }
 
 impl<T: Clone + PartialEq + 'static, K: Eq + Hash + 'static> Rows for Each<T, K> {
+    #[track_caller]
     fn sync(&mut self, ui: &mut Ui, doc: &mut Document, parent: NodeId, anchor: NodeId) {
         let items = self.items.peek();
         let mut old: HashMap<K, (Var<T>, u32)> = HashMap::with_capacity(self.rows.len());
@@ -140,6 +142,7 @@ impl Ui {
 
     /// Builds `build` into `parent` while `cond` returns true, and takes what it built away while it returns false.
     /// `build` is given the UI, the page and `parent`; it runs again each time `cond` turns true.
+    #[track_caller]
     pub fn show_if(
         &mut self,
         doc: &mut Document,
@@ -171,6 +174,7 @@ impl Ui {
     /// whose key is still there is kept (moved to its item's place, its item's value set), and the others are
     /// built or taken away. `row` is given the UI, the page, `parent` and the row's item as a value the row's
     /// widgets follow.
+    #[track_caller]
     pub fn each<T, K>(
         &mut self,
         doc: &mut Document,
@@ -197,6 +201,7 @@ impl Ui {
 
     /// Makes a block in `parent`, watched by `watch` (which calls the function it's given to queue it), and
     /// brings it in step.
+    #[track_caller]
     pub(crate) fn block(
         &mut self,
         doc: &mut Document,
@@ -259,6 +264,7 @@ impl Ui {
     }
 
     /// Builds `build` in a new scope, putting what goes into `parent` before `anchor`, and returns the scope.
+    #[track_caller]
     pub(crate) fn build_in(
         &mut self,
         doc: &mut Document,
@@ -283,6 +289,7 @@ impl Ui {
     }
 
     /// Takes away what scope `s` made: its blocks' content, its bindings and handlers, and its elements.
+    #[track_caller]
     pub(crate) fn drop_scope(&mut self, doc: &mut Document, s: u32) {
         let Some(scope) = self.scopes.get_mut(s as usize).and_then(Option::take) else {
             return;
