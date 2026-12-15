@@ -86,6 +86,8 @@ pub struct RenderCore {
     /// The root target's size and the page pixel at its top-left corner, when set with
     /// [`RenderCore::set_view`]; otherwise the target is the page's size, at the origin.
     pub(crate) view: Option<((u32, u32), (f32, f32))>,
+    /// Whether the clips were marked [`PLAIN`] for a view whose origin is whole (see [`whole_origin`]).
+    pub(crate) plain_view: bool,
     /// The transitions uploaded, their records (in the cold records' buffer, after them, from record
     /// `track_at`), the time they're drawn at, and the time their records count from (an f32 from there keeps its
     /// precision however long the page has been open).
@@ -185,6 +187,7 @@ impl RenderCore {
             moved: Vec::new(),
             patch_clips: Vec::new(),
             view: None,
+            plain_view: true,
             cpu_tracks: Vec::new(),
             track_bindings: Vec::new(),
             track_at: 0,
@@ -631,6 +634,8 @@ impl RenderCore {
         self.xf_deep
             .extend((0..xf_info.len() as u32).filter(|&k| !xf_info[k as usize].relative));
         self.xf_info = xf_info;
+        self.plain_view = whole_origin(self.view);
+        self.mark_plain_clips(1);
         self.records = records;
         self.cpu_globals = globals;
         self.dead = 0;
@@ -766,6 +771,7 @@ impl RenderCore {
     pub fn set_view(&mut self, size: (u32, u32), origin: (f32, f32)) {
         self.view = Some((size, origin));
         if self.prepared {
+            self.view_moved();
             let g = Globals {
                 size: [size.0.max(1) as f32, size.1.max(1) as f32],
                 origin: [origin.0, origin.1],

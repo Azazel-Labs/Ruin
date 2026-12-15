@@ -271,6 +271,7 @@ impl RenderCore {
             self.splice_work = work;
             return None;
         }
+        self.mark_plain_clips(clips_were);
         // The transforms added that a patch composes again (see `xf_deep`).
         debug_assert_eq!(self.xf_deep.len(), deep_were);
         self.xf_deep
@@ -642,7 +643,7 @@ impl RenderCore {
                     // Everything inside refers to its record: rewriting that fades it all.
                     let k = rec.first as usize;
                     match b.clips.get_mut(k) {
-                        Some(c) if c.flags & FADES != 0 => {
+                        Some(c) if c.fades() => {
                             c.rect[0] = *opacity;
                             c.flags = FADES | track_of(list, i) << 16;
                             clip_writes.push(k);
@@ -1103,8 +1104,10 @@ impl RenderCore {
             } else {
                 around
             };
-            if bounds != c.bounds {
-                self.cpu_clips[k].bounds = bounds;
+            self.cpu_clips[k].bounds = bounds;
+            // Moved, it may cut what's drawn in it now, or stop cutting it.
+            let marked = mark_plain(&mut self.cpu_clips, k, &self.xf_info, self.plain_view);
+            if bounds != c.bounds || marked {
                 self.write(Src::Clips, k..k + 1);
                 written += size_of::<ClipRecord>() as u64;
             }

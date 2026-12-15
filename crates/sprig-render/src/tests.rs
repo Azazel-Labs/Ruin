@@ -12,6 +12,7 @@ mod exact_clips;
 mod filters;
 mod host_radii;
 mod moved_clips;
+mod plain_clips;
 mod recolor;
 mod spliced_groups;
 mod text_stroke;
@@ -540,7 +541,7 @@ fn layers_past_the_budget_fade_what_they_draw_and_patch_as_a_fresh_build_draws()
     let mut replay = Replay::default();
     replay.apply(&mut core, "first");
     let layers = core.passes().iter().skip(1).filter(|p| p.composited).count();
-    let fades = core.cpu_clips.iter().filter(|c| c.flags & FADES != 0).count();
+    let fades = core.cpu_clips.iter().filter(|c| c.fades()).count();
     assert_eq!((layers, fades), (3, 2), "three layers, then fades");
     for (name, id) in [("faded", "e"), ("layer", "a")] {
         let node = doc.element_by_id(id).unwrap();

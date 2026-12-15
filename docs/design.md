@@ -1167,6 +1167,15 @@ runs; every instance already names its clip, and the vertex shader multiplies th
 own drawing starts again from none, so what it masks isn't faded twice). A changed opacity rewrites that record and
 nothing inside it. The CPU reference multiplies the same alphas into its coverage.
 
+**Clips that can't cut are skipped.** The vertex shader already cuts every quad to its clip's bounds, rounded out
+to whole pixels, and a clip's bounds lie inside those around it. So a clip with no corners whose rectangle has
+whole-pixel edges on the page, through a transform that only moves by whole pixels and no transition moves, covers
+every pixel drawn in it wholly: the core marks its record like a fade's (`FADES`, with a mark of its own the shader
+doesn't read), and the fragment shader passes it over instead of working out a coverage of 1. A game's screen
+inside three `overflow: hidden` boxes then costs nothing per pixel for them. The marks follow what they depend on:
+a patch that moves transforms marks the clips inside again as it bounds them, a splice marks the clips it adds, and
+a view whose origin leaves whole pixels (or comes back to them) marks them all again.
+
 **Layers share textures.** Isolated opacity layers, masks and what they mask draw into textures before they're composited,
 but not one each: the render core packs the layers at one depth (how many layers enclose them) into one texture, a
 rectangle each, and the backend draws all of them in one render pass, switching only the scissor and the uniforms

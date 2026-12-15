@@ -424,7 +424,7 @@ impl Build {
                 }
             }
             Cmd::PopOpacity => {
-                if self.clips[self.clip as usize].flags & FADES != 0 {
+                if self.clips[self.clip as usize].fades() {
                     self.clip = self.clips[self.clip as usize].parent;
                 }
             }

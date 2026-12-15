@@ -288,7 +288,9 @@ pub const SPRIG_MASKED_LUMINANCE: u32 = 1;
 /// A masked composite's [`SprigCold::flags`]: the mask is inverted.
 pub const SPRIG_MASKED_INVERTED: u32 = 2;
 /// A clip record's [`SprigClip::flags`]: it fades what's drawn in it by its opacity, in `rect[0]`, instead of
-/// clipping.
+/// clipping. A clip that can't cut anything drawn in it (its edges on whole pixels, wherever what's in it is cut to
+/// its bounds) has it too, with bit 4 beside it: a shader passes it over as it does a fade's, and no instance's
+/// fades lead to it.
 pub const SPRIG_CLIP_FADES: u32 = 1;
 /// An image's flag in `aux1[2]`: it samples the nearest texel, not bilinear.
 pub const SPRIG_IMAGE_NEAREST: u32 = 1;
@@ -448,7 +450,8 @@ pub struct SprigClip {
     /// The fade that multiplies the alpha of what's drawn in it: itself, for a fade; its parent's, for a clip; 0
     /// for none.
     pub alpha: u32,
-    /// [`SPRIG_CLIP_FADES`] for a fade, with the transition of its opacity in the high 16 bits.
+    /// [`SPRIG_CLIP_FADES`] for a fade, with the transition of its opacity in the high 16 bits; or for a clip that
+    /// can't cut what's drawn in it, which a shader skips.
     pub flags: u32,
 }
 

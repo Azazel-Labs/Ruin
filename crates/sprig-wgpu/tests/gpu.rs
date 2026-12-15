@@ -28,6 +28,7 @@ mod pipelines_shared;
 mod positions;
 mod projective;
 mod seams;
+mod skipped_work;
 mod text_fill;
 mod text_shadows;
 mod text_stroke;

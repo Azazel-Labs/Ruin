@@ -158,7 +158,7 @@ impl Build {
     /// Leaves the record a mask's drawing is in that ends the fades around it, if it's in one.
     pub(crate) fn end_mask_fade(&mut self) {
         let c = &self.clips[self.clip as usize];
-        if c.flags & FADES != 0 && c.alpha == 0 {
+        if c.fades() && c.alpha == 0 {
             self.clip = c.parent;
         }
     }

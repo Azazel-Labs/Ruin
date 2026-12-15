@@ -62,6 +62,7 @@ mod host_animation;
 mod image_batches;
 mod passes;
 mod patch;
+mod plain;
 mod projection;
 mod records;
 mod render_core;
@@ -77,6 +78,7 @@ use filter_animation::*;
 use host_animation::*;
 pub use image_batches::{ImageBatches, TextureBatches, TextureSource};
 pub use passes::*;
+use plain::*;
 use records::*;
 pub use render_core::*;
 
