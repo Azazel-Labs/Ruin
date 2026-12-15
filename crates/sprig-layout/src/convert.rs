@@ -416,17 +416,19 @@ pub(crate) fn to_flow(s: &ComputedStyle, ctx: &LengthCtx, owner: NodeId, out: &m
         },
         contain: {
             let mut c = sprig_flow::Contain::NONE;
-            if s.contain.layout {
+            // `container-type` applies containment with `contain`'s.
+            let contain = s.containment();
+            if contain.layout {
                 c |= sprig_flow::Contain::LAYOUT;
             }
-            if s.contain.paint {
+            if contain.paint {
                 c |= sprig_flow::Contain::PAINT;
             }
             // Text is horizontal, so the inline axis is the width.
-            if s.contain.inline_size {
+            if contain.inline_size {
                 c |= sprig_flow::Contain::INLINE_SIZE;
             }
-            if s.contain.block_size {
+            if contain.block_size {
                 c |= sprig_flow::Contain::BLOCK_SIZE;
             }
             // A transform, a filter or an effect holds out-of-flow descendants, as in CSS a transform or a filter does.

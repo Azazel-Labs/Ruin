@@ -70,7 +70,10 @@ pub(super) struct Feature {
 }
 
 impl Feature {
-    pub fn parse(toks: &[Token<'_>]) -> Option<Self> {
+    /// A feature in parentheses: a media feature, or for a `container` query a size feature, where `inline-size`
+    /// and `block-size` are `width` and `height` (every box is horizontal).
+    pub fn parse(toks: &[Token<'_>], container: bool) -> Option<Self> {
+        let feature_name = |raw: &str| feature_name(raw, container);
         let toks = trim(toks);
         if let [t] = toks
             && let Tok::Ident(name) = t.tok
@@ -149,6 +152,11 @@ impl Feature {
         }
     }
 
+    /// Whether it reads the block axis.
+    pub fn reads_block(self) -> bool {
+        matches!(self.name, Name::Height | Name::AspectRatio | Name::Orientation)
+    }
+
     pub fn matches(self, environment: Environment) -> bool {
         let viewport = environment.viewport;
         let (w, h) = viewport;
@@ -204,7 +212,7 @@ impl Feature {
     }
 }
 
-fn feature_name(raw: &str) -> Option<(Name, Option<Compare>)> {
+fn feature_name(raw: &str, container: bool) -> Option<(Name, Option<Compare>)> {
     let lower = lowercase(raw);
     let (name, prefix) = if let Some(n) = lower.strip_prefix("min-") {
         (n, Some(Compare::GreaterEqual))
@@ -214,15 +222,18 @@ fn feature_name(raw: &str) -> Option<(Name, Option<Compare>)> {
         (lower.as_str(), None)
     };
     let name = match name {
+        "inline-size" if container => Name::Width,
+        "block-size" if container => Name::Height,
         "width" => Name::Width,
         "height" => Name::Height,
         "aspect-ratio" => Name::AspectRatio,
+        "orientation" if prefix.is_none() => Name::Orientation,
+        _ if container => return None,
         "resolution" => Name::Resolution,
         "pointer" if prefix.is_none() => Name::Pointer,
         "hover" if prefix.is_none() => Name::Hover,
         "any-pointer" if prefix.is_none() => Name::AnyPointer,
         "any-hover" if prefix.is_none() => Name::AnyHover,
-        "orientation" if prefix.is_none() => Name::Orientation,
         "prefers-color-scheme" if prefix.is_none() => Name::ColorScheme,
         "prefers-reduced-motion" if prefix.is_none() => Name::ReducedMotion,
         _ => return None,

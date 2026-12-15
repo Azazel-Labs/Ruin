@@ -45,7 +45,8 @@ test('selectors, units, extensions and semantics have independent status', () =>
   }
   assert.match(find('selector', ':nth-of-type()').note, /do not accept an of S filter/);
   assert.equal(find('at-rule', '@media').status, 'subset');
-  assert.equal(find('at-rule', '@container').status, 'planned');
+  assert.equal(find('at-rule', '@container').status, 'subset');
+  assert.equal(find('at-rule', '@font-face').status, 'planned');
   assert.equal(find('media-feature', 'width').status, 'subset');
   assert.match(find('media-feature', 'orientation').note, /squares are portrait/);
   assert.equal(find('at-rule', '@supports').status, 'subset');
@@ -99,12 +100,13 @@ test('rows say whether every browser ships them, and the gaps can be narrowed to
   const {filterCompatibility, shipsText} = require('./view.js');
   assert.equal(find('property', 'width').ships, 'high');
   assert.equal(find('selector', ':has()').ships, 'high');
-  assert.equal(find('at-rule', '@container').ships, 'high');
+  assert.equal(find('at-rule', '@font-face').ships, 'high');
   assert.equal(find('property', 'text-fit').ships, 'limited');
   assert.match(shipsText(find('property', 'width')).label, /^In every browser since \d{4}$/);
   assert.match(shipsText(find('property', 'text-fit')).versions, /Chrome \d+/);
   const modern = filterCompatibility(rows, {status: 'gaps', ships: 'everywhere'});
-  assert(modern.some(r => r.kind === 'at-rule' && r.name === '@container'));
+  assert(modern.some(r => r.kind === 'at-rule' && r.name === '@font-face'));
+  assert(!modern.some(r => r.kind === 'at-rule' && r.name === '@container'));
   assert(!modern.some(r => r.kind === 'selector' && r.name === ':has()'));
   assert(modern.every(r => ['high', 'low'].includes(r.ships) && r.status !== 'subset'));
   assert(filterCompatibility(rows, {ships: 'unknown'}).every(r => !r.ships));

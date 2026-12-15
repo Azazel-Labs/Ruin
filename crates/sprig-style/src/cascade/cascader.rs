@@ -310,6 +310,7 @@ impl<'a> Cascader<'a> {
             let sheet = &sheets[e.sheet as usize];
             let rule = &sheet.rules[e.rule as usize];
             let sel: &Selector = &rule.selectors[e.selector as usize];
+            let container = rule.container;
             // A rule whose selectors match twice applies once, at its most specific selector; keys sort so the
             // later duplicate wins, which is the same declarations either way.
             // A rule for a pseudo-element joins the set with its kind in the rule's top bits.
@@ -323,7 +324,20 @@ impl<'a> Cascader<'a> {
                 #[cfg(not(feature = "inspect"))]
                 continue;
             }
-            if matches_indexed(sel, tree, node, &self.ma, [e.sheet, e.rule, e.selector]) {
+            if matches_indexed(sel, tree, node, &self.ma, [e.sheet, e.rule, e.selector])
+                && container.is_none_or(|group| {
+                    let own = sel.element != PseudoElement::None;
+                    crate::container::holds(
+                        &sheet.containers,
+                        group,
+                        tree,
+                        node,
+                        own,
+                        &index.containers,
+                        &mut s.truths,
+                    )
+                })
+            {
                 #[cfg(feature = "inspect")]
                 if let Some(trace) = self.trace.as_mut() {
                     trace.matched(e.sheet, e.rule, sel.element as u32, sel.specificity);

@@ -764,8 +764,8 @@ animation lookup does not reconstruct layer order. Replacing a sheet rebuilds bo
 The layer parser uses an explicit stack. Layer names accept CSS escapes, including dotted paths with escaped
 segments; reserved keywords are checked after decoding. `@supports` groups participate only when their
 conditions are true. Media groups retain repeated layer declarations and establish order from active
-declarations at the current viewport. `@import`, `@container` and shadow-tree encapsulation remain
-outside this implementation; unsupported groups are diagnosed and their contents do not establish layer order.
+declarations at the current viewport. Layers declared in `@container` blocks order as if unconditional, as
+CSS has them. `@import` and shadow-tree encapsulation remain outside this implementation; unsupported groups are diagnosed and their contents do not establish layer order.
 These rules follow [CSS Cascade 5](https://drafts.csswg.org/css-cascade-5/#layering).
 
 **Nesting.** [CSS Nesting](https://drafts.csswg.org/css-nesting-1/) is flattened before a sheet is read, so the
@@ -892,14 +892,33 @@ any canvas quality cap. Physical screen DPI remains a separate measurement. Inpu
 resolution survive document reload, including the C override. Environment changes use the same cached
 query masks, sheet conditions, keyframe refresh and incremental/fresh behavior as viewport changes.
 
-This is a responsive screen subset: other preference/display features, print rendering, container queries
-and browser CSSOM/matchMedia remain unimplemented. OS preference and input-capability detection are the
+This is a responsive screen subset: other preference/display features, print rendering and browser
+CSSOM/matchMedia remain unimplemented. Container queries are separate (below). OS preference and input-capability detection are the
 host adapter's responsibility.
 Dynamically inserting/cloning style/link nodes, editing style text, or changing a link's href/rel does not load or
 reparse a sheet; hosts currently use the stylesheet setters for those updates.
 
 Nested `@supports`, layers and keyframes work inside media groups, and media groups can occur inside
 supported layers and feature-query groups.
+
+**Container queries.** `container-type: size | inline-size` makes a box a query container (with style
+containment, and size containment in the axes it answers), `container-name` names it and `container` sets both.
+`@container [name] <condition>` takes the media grammar's `not`/`and`/`or` over size features (`width`,
+`height`, `inline-size`, `block-size`, `aspect-ratio`, `orientation`, min/max and ranges), and nests in other
+groups, in itself and in style rules. A sheet keeps its container groups like its media groups, each rule naming its
+innermost; a nested group refers to the one it's in. Rules in groups are indexed as any other, and a group is
+evaluated only for an element whose selector matched: against the nearest ancestor (the element itself, for a
+pseudo-element's rule) whose type answers the axes the query reads and that has its name, from that container's
+content box in the last layout. With none, the query is unknown and doesn't hold, even under `not`. A matched set
+is what styles are shared and reused by, so the answers go with it.
+
+The rule index keeps the containers a layout left. After a layout, a frame compares them with the ones its styles
+were matched against; a container whose answers to the sheets' groups changed, or that became or stopped being one,
+is restyled with its subtree matched again, and laid out again, until none changes (at most eight layouts). Size
+containment keeps a container's size independent of what's in it, so this settles: one more layout per level of
+containers whose answers changed inside others whose answers changed. A fresh frame starts with no containers, a
+live one with the last frame's, and both settle on the same styles. A page without `@container` rules doesn't
+collect containers at all.
 
 **CSS escapes.** Names, keywords, function names and dimension units accept simple escapes and one-to-six
 hexadecimal digits with an optional whitespace terminator, following [CSS Syntax](https://www.w3.org/TR/css-syntax-3/#escaping).
@@ -918,8 +937,9 @@ This extends the supported CSS grammar; it does not implement every CSS Syntax r
 
 Length syntax needs a separate qualification: `ex`/`ch` are approximated as 0.5em, `cap` as 0.7em and `ic` as
 1em, with corresponding root-font forms. Small/large/dynamic viewport units share the one host viewport.
-Container units currently alias viewport units, and logical viewport axes map to width/height: accepting their
-names does not implement container queries, multiple viewport sizes or writing-mode-aware axes. See
+Container units currently alias viewport units (CSS's value with no container), and logical viewport axes map to
+width/height: accepting their names does not implement container-relative units, multiple viewport sizes or
+writing-mode-aware axes. See
 [the length parser](../crates/sprig-style/src/values.rs).
 
 Math functions fold at parse to a plain length when they have one unit, and otherwise to an interned program. Units
@@ -929,7 +949,7 @@ resolving it is a multiply-add; any other names an entry in a per-element list t
 Viewport units are pixels in layout's styles, so a resize converts again the styles of the elements that have
 them, and nothing else.
 
-Not implemented: `transform-style: preserve-3d` and container queries; media queries support the responsive screen subset above. `display: table`
+Not implemented: `transform-style: preserve-3d` and container-relative `cq` units; media queries support the responsive screen subset above. `display: table`
 is deliberately unsupported. The milestones below distinguish planned features from the implemented subset.
 
 ## Performance rules
@@ -1727,7 +1747,7 @@ incremental path must match a fresh frame.
 | G13 | Implemented subset | Generated strings/`attr()`, quotation tokens and `<q>` with inherited, language-aware `quotes`. Supported paint properties animate on pseudo-elements. Scoped counters, reset/increment/set operations and reversed starts work. Native list markers and custom/predefined counter styles are integrated on main, with the dependency gate below. Image content and counter/content/quotes animation remain. |
 | G14 | Implemented subset | Text around block floats; inline floats and inline boxes beside floats remain incomplete. |
 | G15 | Implemented | Requested line heights, including below font metrics, with ink overflow/damage. |
-| G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Static feature queries, viewport, color-scheme/reduced-motion, pointer/hover and resolution media queries work; container queries and other media features remain gaps. |
+| G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Static feature queries, viewport, color-scheme/reduced-motion, pointer/hover and resolution media queries work, and size container queries; other media features, style container queries and container-relative units remain gaps. |
 | G17 | Implemented subset | Nested complex-selector lists in `:not()`, `:is()` and `:where()` work with descendant, child and sibling combinators. Filtered `:nth-child()` and `:nth-last-child()` accept complex `of S` lists. `:lang()` supports inherited extended language ranges and registry normalization. CSS nesting (`&`, relative selectors, nested `@media`/`@supports`/`@layer`) is flattened as sheets are read. `:has()` takes relative selector lists and restyles its anchors when what they find changes. Column combinators remain unsupported. |
 | G18 | Partial | Shadow, radius, filter/backdrop-filter and generated-content animations work. Gradient/image interpolation remains. Layout animation/FLIP is still a proposal. |
 | G19 | Partial | 3D transform functions, `perspective`, `perspective-origin` and `backface-visibility` draw through a projection on the CPU and GPU, and hit testing follows it. `preserve-3d` (boxes sharing one 3D space, sorted by depth) remains. No equal-cost-to-2D guarantee. |
@@ -1853,6 +1873,10 @@ differences, not a claim of complete browser compatibility. The
   that physical side). `revert-layer` and `revert` on a physical side don't reach a logical declaration of the same
   side in a lower layer or origin, or the other way round, and the inspector lists both as selected. An
   `!important` inline-side declaration protects both of its possible sides from animations.
+- **Container queries:** an element is answered from the last layout, so a frame whose containers change answers
+  lays out more than once (up to eight times); a page whose rules make containers keep changing each other's
+  answers shows what the eighth layout made. `em` and `rem` in conditions use the initial font size rather than
+  the container's. `cq` units are the viewport's. Every box is horizontal, so `inline-size` is the width.
 - **`:has()`:** an argument is matched by walking what it can find, with no cache shared between anchors: a
   `:has()` on an element with a large subtree (`body:has(.x)`) walks that subtree each time the element is
   matched. Telling which ancestors could be anchors uses their tag, ID and classes only, so an anchor written

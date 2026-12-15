@@ -27,6 +27,14 @@ impl Document {
         self.sync_selects();
         self.sync_areas();
         let mut damage = self.update_pass(viewport);
+        // `@container` queries answer from the last layout: what's in a container whose answers it changed is
+        // styled and laid out again.
+        for _ in 1..containers::PASSES {
+            if !self.sync_containers() {
+                break;
+            }
+            damage = field::join(damage, self.update_pass(viewport));
+        }
         if self.sync_navigation_focus() {
             damage = field::join(damage, self.update_pass(viewport));
         }
@@ -704,67 +712,80 @@ impl Document {
         let environment = self.media_environment(viewport);
         let sheets = &self.sheets;
         // A fresh frame at another viewport must not replace the live frame's rule index.
-        let aside_index;
+        let mut aside_index;
         let index = if live {
             let index = self.index.get_or_insert_with(|| RuleIndex::new(sheets, environment));
             index.update_media(sheets, environment);
-            &*index
+            index
         } else {
             aside_index = RuleIndex::new(sheets, environment);
-            &aside_index
+            &mut aside_index
         };
-        let mut diagnostics = Vec::new();
-        let styles = sprig_style::compute(
-            CascadeInput {
-                tree: &self.tree,
-                atoms: &mut self.atoms,
-                sheets,
-                index,
-                source: self.page,
-                viewport: (viewport.width, viewport.height),
-            },
-            &mut diagnostics,
-        );
-        let mut styles = styles;
-        let owners: Vec<NodeId> = self.tree.generated_owners().collect();
-        let mut quotes = generated::ContextState::default();
-        generated::sync(
-            &mut self.tree,
-            &mut self.atoms,
-            &mut styles,
-            &owners,
-            None,
-            &mut quotes,
-            true,
-            &self.media,
-        );
-        if live {
-            self.generated_context = quotes;
-        }
-        watch.lap(Stage::Style);
-        if live {
-            self.animating.retain(
-                &self.media,
-                &self.tree,
-                #[cfg(feature = "event-trace")]
-                (&self.atoms, self.events.frame),
-            );
-            self.media.tracks.retain(|t| self.tree.get(t.node).is_some());
-            self.media.ramps.retain(|r| self.tree.get(r.node).is_some());
-        }
-        styles
-            .natural_sizes
-            .extend(self.media.images.iter().map(|(&n, image)| (n, natural_size(image))));
-        if live {
-            self.scrolled.clear();
-            self.translated.clear();
-            self.repainted.clear();
-            self.scroll_ranges.clear();
-        }
         let mut aside = Layouter::default();
-        let layouter = if live { &mut self.layouter } else { &mut aside };
-        watch.lap(Stage::Animate);
-        let layout = layouter.layout(&self.tree, &self.atoms, &styles, &mut self.engine, viewport, None);
+        // `@container` queries answer from the last layout: until a layout leaves every container answering as the
+        // styles it was made with assumed, what's in a container whose answers changed is styled and laid out again.
+        let mut passes = 0;
+        let (styles, layout, diagnostics) = loop {
+            passes += 1;
+            let mut diagnostics = Vec::new();
+            let styles = sprig_style::compute(
+                CascadeInput {
+                    tree: &self.tree,
+                    atoms: &mut self.atoms,
+                    sheets,
+                    index,
+                    source: self.page,
+                    viewport: (viewport.width, viewport.height),
+                },
+                &mut diagnostics,
+            );
+            let mut styles = styles;
+            let owners: Vec<NodeId> = self.tree.generated_owners().collect();
+            let mut quotes = generated::ContextState::default();
+            generated::sync(
+                &mut self.tree,
+                &mut self.atoms,
+                &mut styles,
+                &owners,
+                None,
+                &mut quotes,
+                true,
+                &self.media,
+            );
+            if live {
+                self.generated_context = quotes;
+            }
+            watch.lap(Stage::Style);
+            if live {
+                self.animating.retain(
+                    &self.media,
+                    &self.tree,
+                    #[cfg(feature = "event-trace")]
+                    (&self.atoms, self.events.frame),
+                );
+                self.media.tracks.retain(|t| self.tree.get(t.node).is_some());
+                self.media.ramps.retain(|r| self.tree.get(r.node).is_some());
+            }
+            styles
+                .natural_sizes
+                .extend(self.media.images.iter().map(|(&n, image)| (n, natural_size(image))));
+            if live {
+                self.scrolled.clear();
+                self.translated.clear();
+                self.repainted.clear();
+                self.scroll_ranges.clear();
+            }
+            let layouter = if live { &mut self.layouter } else { &mut aside };
+            watch.lap(Stage::Animate);
+            let layout = layouter.layout(&self.tree, &self.atoms, &styles, &mut self.engine, viewport, None);
+            if !index.container_queries() || passes >= containers::PASSES {
+                break (styles, layout, diagnostics);
+            }
+            let next = containers::of(&styles, &layout);
+            if !index.set_containers(sheets, next, &mut Vec::new()) {
+                break (styles, layout, diagnostics);
+            }
+        };
         watch.lap(Stage::Layout);
         // Every element's animations, those already running going on as they were (a transform's percentages of
         // the boxes just laid out).

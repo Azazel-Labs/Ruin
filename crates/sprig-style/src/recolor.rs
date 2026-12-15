@@ -23,6 +23,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         float,
         clear,
         contain,
+        container,
         overflow_x,
         overflow_y,
         text_overflow,
@@ -155,6 +156,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *float == b.float
         && *clear == b.clear
         && *contain == b.contain
+        && *container == b.container
         && *overflow_x == b.overflow_x
         && *overflow_y == b.overflow_y
         && *text_overflow == b.text_overflow

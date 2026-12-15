@@ -282,7 +282,7 @@
         "@layer"
       ],
       "status": "subset",
-      "note": "Ordering statements, named/anonymous/nested blocks, cross-sheet names, reversed important order and keyframe-name precedence. Names support CSS escapes. Active @supports and @media groups participate; media query changes can reorder layers. Container queries and layer imports remain unsupported.",
+      "note": "Ordering statements, named/anonymous/nested blocks, cross-sheet names, reversed important order and keyframe-name precedence. Names support CSS escapes. Active @supports and @media groups participate; media query changes can reorder layers. Layers declared inside @container order as if unconditional, as CSS has them; layer imports remain unsupported.",
       "evidence": "crates/sprig-style/src/layers.rs"
     },
     {
@@ -290,8 +290,8 @@
       "names": [
         "@container"
       ],
-      "status": "planned",
-      "note": "Container queries are planned; the entire rule is ignored with a diagnostic.",
+      "status": "subset",
+      "note": "Size queries: an optional name, then width, height, inline-size, block-size, aspect-ratio and orientation with min/max and range syntax, combined with not/and/or, nested and inside nested style rules. Each is answered by the nearest ancestor container whose container-type and container-name can answer it (the element itself for its pseudo-elements), from its content box in the last layout; a frame lays out again until containers answer as their contents were styled. style(), scroll-state() and comma-separated condition lists are not supported (unknown, with a diagnostic); em in conditions uses the initial font size.",
       "evidence": "crates/sprig-style/src/sheet.rs"
     },
     {
@@ -426,7 +426,7 @@
         "cqmax"
       ],
       "status": "difference",
-      "note": "Uses viewport width/height/min/max, not a query container. Container-relative resolution is missing.",
+      "note": "Uses viewport width/height/min/max, as CSS does with no container; @container queries work, but these units do not read a query container yet.",
       "evidence": "crates/sprig-style/src/values.rs"
     },
     {

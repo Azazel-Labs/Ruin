@@ -15,7 +15,7 @@ use crate::token::{Tok, Token, lowercase, name_eq};
 use feature::Feature;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Truth {
+pub(crate) enum Truth {
     False,
     True,
     Unknown,
@@ -63,6 +63,11 @@ pub struct QueryList {
     pub invalid: usize,
     /// Whether a query contains unsupported or invalid feature syntax.
     pub unknown: bool,
+    /// A container query's: it reads sizes only, and `inline-size` and `block-size` among them.
+    container: bool,
+    /// Whether a container query reads the block axis (`height`, `block-size`, `aspect-ratio`, `orientation`),
+    /// which only `container-type: size` answers.
+    pub(crate) block: bool,
 }
 
 impl QueryList {
@@ -124,17 +129,42 @@ impl QueryList {
                 }
             }
         }
-        // Only reachable unknown nodes matter; failed grammar may have left unused partial expressions.
-        let mut stack = result.roots.clone();
+        result.mark_unknown();
+        result
+    }
+
+    /// Notes whether a query has an unknown part: only reachable ones matter, since failed grammar may have left
+    /// unused partial expressions.
+    fn mark_unknown(&mut self) {
+        let mut stack = self.roots.clone();
         while let Some(i) = stack.pop() {
-            match result.nodes[i] {
-                Node::Constant(Truth::Unknown) => result.unknown = true,
+            match self.nodes[i] {
+                Node::Constant(Truth::Unknown) => self.unknown = true,
                 Node::Not(a) => stack.push(a),
                 Node::And(a, b) | Node::Or(a, b) => stack.extend([a, b]),
                 _ => {}
             }
         }
-        result
+    }
+
+    /// A container query's condition (`@container`'s, after its name): size features combined with `not`, `and`
+    /// and `or`. `None` when it isn't one; `style()` and other queries that aren't of size are unknown.
+    pub(crate) fn parse_container(toks: &[Token<'_>]) -> Option<Self> {
+        let mut result = Self {
+            container: true,
+            ..Self::default()
+        };
+        let toks = trim(toks);
+        let (ends, values) = result.parenthesized(toks)?;
+        let root = result.condition(toks, 0, toks.len(), &ends, &values, true)?;
+        result.roots.push(root);
+        result.mark_unknown();
+        Some(result)
+    }
+
+    /// Whether a container query holds for a container's content box size.
+    pub(crate) fn matches_size(&self, size: (f32, f32), scratch: &mut Vec<Truth>) -> bool {
+        self.evaluate(Environment::from(size), scratch)
     }
 
     /// Evaluate for a host environment, or a viewport tuple with default preferences.
@@ -170,7 +200,8 @@ impl QueryList {
         i
     }
 
-    fn query(&mut self, toks: &[Token<'_>]) -> Option<usize> {
+    /// Each parenthesized part's end, and the node it's parsed into: a nested condition, or a feature.
+    fn parenthesized(&mut self, toks: &[Token<'_>]) -> Option<(Vec<usize>, Vec<Option<usize>>)> {
         let ends = components::ends(toks)?;
         let mut values = vec![None; toks.len()];
         for i in (0..toks.len()).rev() {
@@ -181,12 +212,21 @@ impl QueryList {
             values[i] = Some(if toks[i].tok == Tok::LParen {
                 self.condition(toks, i + 1, ends[i], &ends, &values, true)
                     .unwrap_or_else(|| {
-                        self.push(Feature::parse(inner).map_or(Node::Constant(Truth::Unknown), Node::Feature))
+                        let feature = Feature::parse(inner, self.container);
+                        if let Some(f) = feature {
+                            self.block |= f.reads_block();
+                        }
+                        self.push(feature.map_or(Node::Constant(Truth::Unknown), Node::Feature))
                     })
             } else {
                 self.push(Node::Constant(Truth::Unknown))
             });
         }
+        Some((ends, values))
+    }
+
+    fn query(&mut self, toks: &[Token<'_>]) -> Option<usize> {
+        let (ends, values) = self.parenthesized(toks)?;
         if let Some(root) = self.condition(toks, 0, toks.len(), &ends, &values, true) {
             return Some(root);
         }

@@ -99,6 +99,7 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
         "list-style" => &["list-style-type", "list-style-position", "list-style-image"],
         "inset" => &["top", "right", "bottom", "left"],
         "overflow" => &["overflow-x", "overflow-y"],
+        "container" => &["container-name", "container-type"],
         "margin" => &["margin-top", "margin-right", "margin-bottom", "margin-left"],
         "padding" => &["padding-top", "padding-right", "padding-bottom", "padding-left"],
         "gap" => &["row-gap", "column-gap"],
@@ -265,6 +266,8 @@ pub(super) fn apply(
         "float" => copy!(float),
         "clear" => copy!(clear),
         "contain" => copy!(contain),
+        "container-type" => s.container.kind = p.container.kind,
+        "container-name" => s.container.names.clone_from(&p.container.names),
         "overflow-x" => copy!(overflow_x),
         "overflow-y" => copy!(overflow_y),
         "margin-top" | "margin-right" | "margin-bottom" | "margin-left" => {

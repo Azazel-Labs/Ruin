@@ -196,6 +196,13 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             }
             push(out, Decl::Contain(v));
         }
+        "container-type" => push(out, Decl::ContainerType(crate::container::kind(i)?)),
+        "container-name" => push(out, Decl::ContainerName(crate::container::names(i)?)),
+        "container" => {
+            let v = crate::container::shorthand(i)?;
+            push(out, Decl::ContainerName(v.names));
+            push(out, Decl::ContainerType(v.kind));
+        }
         "overflow" | "overflow-x" | "overflow-y" => {
             let x = overflow(i)?;
             let y = if name == "overflow" && !i.at_end() {

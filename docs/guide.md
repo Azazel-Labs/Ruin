@@ -167,7 +167,7 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   `border-start-end-radius` and the rest), whose inline sides follow `direction`,
   `position: static | relative | absolute | fixed` (an absolute box against its nearest positioned ancestor, a fixed
   one against the viewport, unless a transform holds it) with `z-index` and stacking contexts, `overflow`, `float: left | right` and `clear` (blocks and formatting contexts
-  go around floats, and text wraps around them), `contain: layout | paint | style | size | inline-size | content | strict` (size containment sizes a box as if it were empty in those axes, then lays its content out in that size). A change inside an absolutely positioned box with a set width and
+  go around floats, and text wraps around them), `contain: layout | paint | style | size | inline-size | content | strict` (size containment sizes a box as if it were empty in those axes, then lays its content out in that size), and `container-type: size | inline-size`, `container-name` and the `container` shorthand, which make a box a query container for `@container` (with style containment and size containment in the axes it answers). A change inside an absolutely positioned box with a set width and
   height lays out that box alone, however much else the page holds. A scroll container (`overflow: scroll` or `auto`) scrolls by
   rewriting one GPU transform, however much it holds, and hit testing follows it; only the children near its view
   are drawn. Its scrollbars overlay its content and a mouse drags them (`scrollbar-width: auto | thin | none`,
@@ -351,13 +351,19 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   and custom properties.
   Style rules nest as CSS nesting writes them: `.card { color: red; &:hover { ... } .title { ... } > img { ... } }`,
   with `&` standing for the parent's selectors (as `:is()`, so with its specificity), a selector without `&` relative
-  to the parent, and `@media`, `@supports` and named `@layer` blocks inside a rule applying to it. Nesting is
+  to the parent, and `@media`, `@container`, `@supports` and named `@layer` blocks inside a rule applying to it. Nesting is
   flattened when the sheet is read, so a nested sheet styles as fast as the flat one it stands for.
   `@layer` supports ordering statements, named and anonymous blocks, nested layers and cross-sheet merging.
   Later layers win normally; earlier layers win with `!important`. Inline styles win at either importance.
   Layer rollback also works with variables, generated content and keyframes.
   `@supports` tests declarations and `selector()` support, with nested `not`/`and`/`or` conditions.
   Inactive branches cannot introduce rules, layers or animations.
+  `@container [name] (width > 400px)` styles an element by the size of the nearest container around it that
+  can answer (by name, and by the axes its `container-type` sizes it in; an element's own box for its `::before`
+  and `::after`): `width`, `height`, `inline-size`, `block-size`, `aspect-ratio` and `orientation`, with min/max,
+  ranges and `not`/`and`/`or`, nested in each other and in style rules. Sizes are the containers' content boxes
+  from layout: when one changes what a container answers, what's in it is styled and laid out again in the same
+  frame. `style()` and `scroll-state()` queries aren't supported, and `cq` units are still the viewport's.
   `@media` adapts to viewport width, height, aspect ratio and orientation, with min/max and range syntax.
   Query changes restyle the page, update layer order and animation lookup, and trigger transitions; resizes
   within the same query results reuse the rule index. `<style media>` and stylesheet `<link media>` use

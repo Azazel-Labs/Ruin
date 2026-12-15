@@ -9,6 +9,7 @@ pub mod border_image;
 mod calc;
 pub mod cascade;
 pub mod computed;
+pub mod container;
 pub mod counters;
 mod layers;
 pub mod lists;

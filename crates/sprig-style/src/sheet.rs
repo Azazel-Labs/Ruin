@@ -35,6 +35,8 @@ pub struct Declaration {
 pub struct Rule {
     /// Innermost media group in this sheet, if conditional.
     pub media: Option<u32>,
+    /// Innermost `@container` group in this sheet, if in one.
+    pub container: Option<u32>,
     /// Index into the sheet's layers, or its unlayered rules.
     pub layer: Option<u32>,
     pub selectors: Vec<Selector>,
@@ -69,6 +71,8 @@ pub struct StyleSheet {
     pub layers: Vec<Layer>,
     pub layer_declarations: Vec<LayerDeclaration>,
     pub media: Vec<crate::media::Group>,
+    /// Its `@container` groups, nested ones after the groups they're in.
+    pub containers: Vec<crate::container::Group>,
     /// Its `@keyframes` rules, in source order; layer order precedes source order.
     pub keyframes: Vec<Keyframes>,
     /// Valid named counter definitions in source order. Each rule cascades as one unit.
@@ -91,23 +95,26 @@ pub fn parse_sheet(
     let mut layers = Vec::new();
     let mut layer_declarations = Vec::new();
     let mut media_groups = Vec::new();
+    let mut container_groups = Vec::new();
     let mut named_layers = sprig_hash::FastMap::default();
     // Explicit stack: adversarial nesting must not consume the Rust call stack.
     let mut stack = Vec::new();
     let mut layer = None;
     let mut media = None;
+    let mut container = None;
     let mut limit = toks.len();
     let mut i = 0;
     let at = |span: Span| span.offset(base);
     loop {
         if i >= limit {
-            let Some((next, end, parent, parent_media)) = stack.pop() else {
+            let Some((next, end, parent, parent_media, parent_container)) = stack.pop() else {
                 break;
             };
             i = next;
             limit = end;
             layer = parent;
             media = parent_media;
+            container = parent_container;
             continue;
         }
         match toks[i].tok {
@@ -142,8 +149,68 @@ pub fn parse_sheet(
                     }
                     let id = media_groups.len() as u32;
                     media_groups.push(crate::media::Group { parent: media, query });
-                    stack.push((end, limit, layer, media));
+                    stack.push((end, limit, layer, media, container));
                     media = Some(id);
+                    limit = close;
+                    i = open + 1;
+                    continue;
+                }
+                if lower == "container" {
+                    let open = at_rule_header_end(&toks[..limit], i);
+                    if open >= end || toks[open].tok != Tok::LBrace {
+                        diags.push(Diagnostic::error(
+                            "invalid-container",
+                            source,
+                            at(span),
+                            "`@container` requires a condition and a block",
+                        ));
+                        i = end;
+                        continue;
+                    }
+                    let group = match crate::container::Group::parse(&toks[i + 1..open], container) {
+                        Ok(group) => Some(group),
+                        Err(crate::container::PreludeError::Unknown(group)) => {
+                            diags.push(
+                                Diagnostic::warning(
+                                    "unsupported-container-feature",
+                                    source,
+                                    at(span),
+                                    "a container query feature is unsupported or has an invalid value; it's unknown, even under `not`",
+                                )
+                                .with_help("query width, height, inline-size, block-size, aspect-ratio or orientation; style() and scroll-state() queries aren't supported"),
+                            );
+                            Some(group)
+                        }
+                        Err(crate::container::PreludeError::Invalid) => {
+                            diags.push(
+                                Diagnostic::error(
+                                    "invalid-container",
+                                    source,
+                                    at(span),
+                                    "expected an optional container name, then a condition of size features in parentheses; the rules are ignored",
+                                )
+                                .with_help("for example `@container sidebar (width > 400px)`"),
+                            );
+                            None
+                        }
+                    };
+                    let Some(group) = group else {
+                        i = end;
+                        continue;
+                    };
+                    let close = matching_brace(&toks[..limit], open);
+                    if close == limit {
+                        diags.push(Diagnostic::error(
+                            "unclosed-block",
+                            source,
+                            at(toks[open].span),
+                            "`{` is never closed",
+                        ));
+                    }
+                    let id = container_groups.len() as u32;
+                    container_groups.push(group);
+                    stack.push((end, limit, layer, media, container));
+                    container = Some(id);
                     limit = close;
                     i = open + 1;
                     continue;
@@ -166,7 +233,7 @@ pub fn parse_sheet(
                                     "`{` is never closed",
                                 ));
                             }
-                            stack.push((end, limit, layer, media));
+                            stack.push((end, limit, layer, media, container));
                             limit = close;
                             i = open + 1;
                             continue;
@@ -215,7 +282,7 @@ pub fn parse_sheet(
                                         "`{` is never closed",
                                     ));
                                 }
-                                stack.push((end, limit, layer, media));
+                                stack.push((end, limit, layer, media, container));
                                 layer = nested;
                                 limit = close;
                                 i = open + 1;
@@ -251,10 +318,6 @@ pub fn parse_sheet(
                     continue;
                 }
                 let (code, help) = match lower.as_str() {
-                    "container" => (
-                        "planned-at-rule",
-                        "width queries are planned; until then style one size",
-                    ),
                     "import" => (
                         "unsupported-at-rule",
                         "load sheets with <link rel=\"stylesheet\" href=\"...\"> instead",
@@ -265,7 +328,7 @@ pub fn parse_sheet(
                     ),
                     _ => (
                         "unsupported-at-rule",
-                        "use supported style rules, @layer, @supports, @media, @counter-style or @keyframes",
+                        "use supported style rules, @layer, @supports, @media, @container, @counter-style or @keyframes",
                     ),
                 };
                 diags.push(
@@ -316,6 +379,7 @@ pub fn parse_sheet(
                         let declarations = parse_block(text, body, source, base, diags);
                         rules.push(Rule {
                             media,
+                            container,
                             layer,
                             selectors,
                             declarations,
@@ -362,6 +426,7 @@ pub fn parse_sheet(
         layers,
         layer_declarations,
         media: media_groups,
+        containers: container_groups,
     }
 }
 

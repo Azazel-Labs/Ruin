@@ -78,6 +78,7 @@ pub use virtual_list::{Row, VirtualList, VirtualListError};
 mod animate;
 mod classes;
 mod clock;
+mod containers;
 mod controls;
 mod density;
 mod discrete;

@@ -830,6 +830,8 @@ pub struct ComputedStyle {
     pub float: Float,
     pub clear: Clear,
     pub contain: Contain,
+    /// `container-type` and `container-name`. Not inherited.
+    pub container: crate::container::Container,
     pub overflow_x: Overflow,
     pub overflow_y: Overflow,
     /// Not inherited: it's the container's, for the lines in it.
@@ -1090,6 +1092,7 @@ impl ComputedStyle {
             float: Float::None,
             clear: Clear::None,
             contain: Contain::default(),
+            container: crate::container::Container::default(),
             overflow_x: Overflow::Visible,
             overflow_y: Overflow::Visible,
             text_overflow: TextOverflow::Clip,
@@ -1397,6 +1400,7 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.float != b.float
         || a.clear != b.clear
         || a.contain != b.contain
+        || a.container != b.container
         || a.overflow_x != b.overflow_x
         || a.text_overflow != b.text_overflow
         || a.line_clamp != b.line_clamp

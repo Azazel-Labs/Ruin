@@ -62,6 +62,10 @@ pub struct RuleIndex {
     positional_ancestors: bool,
     /// What `:has()` arguments test and the compounds they're written on.
     has: has::HasIndex,
+    /// Whether a rule in effect is in an `@container` group.
+    container_queries: bool,
+    /// The query containers of the last layout, which `@container` groups are evaluated against.
+    containers: crate::container::Containers,
 }
 impl Default for RuleIndex {
     fn default() -> Self {
@@ -83,6 +87,8 @@ impl Default for RuleIndex {
             positional: false,
             positional_ancestors: false,
             has: has::HasIndex::default(),
+            container_queries: false,
+            containers: crate::container::Containers::default(),
         }
     }
 }
@@ -116,8 +122,39 @@ impl RuleIndex {
         if !self.media.update(sheets, environment.into()) {
             return false;
         }
+        let containers = std::mem::take(&mut self.containers);
         *self = Self::with_media(sheets, std::mem::take(&mut self.media));
+        self.containers = containers;
         true
+    }
+
+    /// Whether a rule in effect is in an `@container` group, so that a layout's container sizes are fed back to
+    /// styles with [`RuleIndex::set_containers`].
+    pub fn container_queries(&self) -> bool {
+        self.container_queries
+    }
+
+    /// Takes the query containers a layout left, which styles are matched against from now on, and lists in
+    /// `changed`, in order, the containers whose answers to `sheets`' `@container` groups changed since the last
+    /// ones (or that became or stopped being containers): their subtrees, and they themselves for their
+    /// pseudo-elements, are to be matched again. Returns whether there was one.
+    pub fn set_containers(
+        &mut self,
+        sheets: &[StyleSheet],
+        next: crate::container::Containers,
+        changed: &mut Vec<NodeId>,
+    ) -> bool {
+        let start = changed.len();
+        let mut scratch = Vec::new();
+        for (&node, new) in &next {
+            if crate::container::answers_differ(sheets, self.containers.get(&node), Some(new), &mut scratch) {
+                changed.push(node);
+            }
+        }
+        changed.extend(self.containers.keys().filter(|n| !next.contains_key(n)));
+        changed[start..].sort_unstable();
+        self.containers = next;
+        changed.len() > start
     }
 
     /// Reevaluate media after replacing a sheet-level condition without changing sheet contents or order.
@@ -146,6 +183,7 @@ impl RuleIndex {
                 if !index.media.active(si, rule.media) {
                     continue;
                 }
+                index.container_queries |= rule.container.is_some();
                 for (xi, sel) in rule.selectors.iter().enumerate() {
                     let e = Entry {
                         sheet: si as u32,
@@ -245,6 +283,8 @@ pub struct Styles {
 struct Scratch {
     candidates: Vec<Entry>,
     matched: Vec<(u32, u32)>,
+    /// What evaluating `@container` queries keeps its partial answers in.
+    truths: Vec<crate::media::Truth>,
     /// Each element's matched rules as of its last match, by node slot: the element, and the set's index in
     /// `matched_sets`. An element restyled only because its parent's style changed matches as it did, and
     /// reuses them.

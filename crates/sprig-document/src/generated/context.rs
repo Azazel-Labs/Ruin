@@ -64,13 +64,13 @@ impl Snapshot {
         Self {
             list_item: style.is_some_and(|s| s.display.is_list_item()),
             hidden: style.is_some_and(|s| s.display == Display::None),
-            contained: style.is_some_and(|s| s.contain.style),
+            contained: style.is_some_and(|s| s.containment().style),
             language: attribute(tree, atoms, node, "lang").map(str::to_owned),
             operations: style.and_then(|s| s.counters.clone()),
             parts: std::array::from_fn(|which| {
                 parts(styles, node, which).map(|(style, content)| Part {
                     list_item: style.display.is_list_item(),
-                    contained: style.contain.style,
+                    contained: style.containment().style,
                     quotes: style.quotes.clone(),
                     operations: style.counters.clone(),
                     content: content.clone(),
@@ -96,7 +96,7 @@ impl Snapshot {
         if self.list_item != style.is_some_and(|s| s.display.is_list_item())
             || self.operations.as_deref() != style.and_then(|s| s.counters.as_deref())
             || self.hidden != style.is_some_and(|s| s.display == Display::None)
-            || self.contained != style.is_some_and(|s| s.contain.style)
+            || self.contained != style.is_some_and(|s| s.containment().style)
             || self.language.as_deref() != attribute(tree, atoms, node, "lang")
         {
             return false;
@@ -105,7 +105,7 @@ impl Snapshot {
             (None, None) => true,
             (Some(old), Some((style, content))) => {
                 old.list_item == style.display.is_list_item()
-                    && old.contained == style.contain.style
+                    && old.contained == style.containment().style
                     && old.operations == style.counters
                     && old.quotes == style.quotes
                     && old.content == *content

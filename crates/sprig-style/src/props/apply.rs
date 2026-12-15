@@ -70,6 +70,8 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::Float(v) => s.float = *v,
         Decl::Clear(v) => s.clear = *v,
         Decl::Contain(v) => s.contain = *v,
+        Decl::ContainerType(v) => s.container.kind = *v,
+        Decl::ContainerName(v) => s.container.names.clone_from(v),
         Decl::OverflowX(v) => s.overflow_x = *v,
         Decl::OverflowY(v) => s.overflow_y = *v,
         Decl::Margin(i, v) => s.margin[*i] = *v,

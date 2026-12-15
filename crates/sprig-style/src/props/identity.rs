@@ -27,6 +27,8 @@ impl Decl {
             Self::Float(..) => "float",
             Self::Clear(..) => "clear",
             Self::Contain(..) => "contain",
+            Self::ContainerType(..) => "container-type",
+            Self::ContainerName(..) => "container-name",
             Self::OverflowX(..) => "overflow-x",
             Self::OverflowY(..) => "overflow-y",
             Self::Margin(side, ..) => ["margin-top", "margin-right", "margin-bottom", "margin-left"][*side],

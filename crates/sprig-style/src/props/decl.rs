@@ -75,6 +75,8 @@ pub enum Decl {
     Float(Float),
     Clear(Clear),
     Contain(Contain),
+    ContainerType(crate::container::ContainerKind),
+    ContainerName(crate::container::Names),
     OverflowX(Overflow),
     OverflowY(Overflow),
     Margin(usize, LengthAuto),
