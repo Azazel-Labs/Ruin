@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.106.0
+
+- Colors take CSS Color 4 and 5's syntax: `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `color()` in the
+  predefined spaces (`srgb-linear`, `display-p3`, `rec2020`, `xyz` and the rest), `color-mix()` in any of those
+  spaces with hue interpolation, and relative colors (`oklch(from var(--brand) calc(l + 0.1) c h)`). Each is
+  converted to sRGB once as it's parsed, gamut mapped as CSS Color 4 maps it, so painting costs nothing more.
+- `rgb()` and `hsl()` take the modern space-separated form with `none` and calc channels, through the same parser.
+- The compatibility audit lists CSS nesting (`&`), which shipped in 0.105.0.
+
 ## 0.105.0 — CSS nesting
 
 - Style rules nest as CSS nesting writes them:
