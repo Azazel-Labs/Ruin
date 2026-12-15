@@ -287,10 +287,16 @@ impl Document {
         media_nodes.dedup();
         // Of the boxes translated, or moved by a transform animation paint follows, those that only moved, unless
         // something else changes them too (see below): what animations and transitions repaint goes with them.
+        // (Those whose text stroke's width animates draw their text again: few, and those of most pages none.)
+        let strokes = self
+            .media
+            .tracks
+            .iter()
+            .any(|t| t.property == Animatable::TextStrokeWidth);
         only_moved.extend(
             translated
                 .iter()
-                .filter(|&&n| self.media.track(n, Animatable::TextStrokeWidth).is_none()),
+                .filter(|&&n| !strokes || self.media.track(n, Animatable::TextStrokeWidth).is_none()),
         );
         let mut animated = (media_changed || !changes.is_empty() || !self.animating.idle(&self.media))
             && self.animating.sync(
