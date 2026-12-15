@@ -487,8 +487,9 @@ struct Perf {
     samples: VecDeque<f32>,
     intervals: VecDeque<f32>,
     host: Option<(f64, f64)>,
-    /// What the GPU took for a frame, where the host times it (the web playground, with timestamp queries).
-    gpu: Option<f64>,
+    /// What the GPU took for frames since the numbers were last shown, summed, and how many, where the host times
+    /// it (the web playground, with timestamp queries).
+    gpu: (f64, u32),
     /// The app's own time last frame, in seconds.
     app_secs: f64,
     count: usize,
@@ -619,7 +620,7 @@ impl HudDemo {
             samples: VecDeque::new(),
             intervals: VecDeque::new(),
             host: None,
-            gpu: None,
+            gpu: (0.0, 0),
             app_secs: 0.0,
             count: 0,
             count_stale: true,
@@ -1300,8 +1301,8 @@ impl HudDemo {
             match p.host {
                 Some((update, draw)) => {
                     let _ = write!(t, "update {update:.2} · draw {draw:.2}");
-                    if let Some(gpu) = p.gpu {
-                        let _ = write!(t, " · gpu {gpu:.2}");
+                    if let (sum, n @ 1..) = p.gpu {
+                        let _ = write!(t, " · gpu {:.2}", sum / f64::from(n));
                     }
                 }
                 None if measured => {
@@ -1316,6 +1317,7 @@ impl HudDemo {
             doc.set_text(p.split, &t);
             p.stages = [0.0; 6];
             p.frames = 0;
+            p.gpu = (0.0, 0);
         }
         p.app_secs = start.map_or(0.0, |s| s.elapsed().as_secs_f64());
     }
@@ -1328,6 +1330,9 @@ impl super::App for HudDemo {
 
     fn timing(&mut self, update_ms: f64, draw_ms: f64, gpu_ms: Option<f64>) {
         self.perf.host = Some((update_ms, draw_ms));
-        self.perf.gpu = gpu_ms;
+        if let Some(ms) = gpu_ms {
+            self.perf.gpu.0 += ms;
+            self.perf.gpu.1 += 1;
+        }
     }
 }
