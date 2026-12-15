@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.103.8 — A floating inspector
+
+- **The widget inspector floats as a window.** Drag its title bar off the right edge, or press Float, and it
+  becomes a window over the page with a title bar to move it by and a corner to size it by, kept where its bar
+  can be grabbed when the screen shrinks; Dock puts it back. A Close button closes it as Ctrl+Shift+W does. It
+  works the same in Sprig's window, in `sprig record` and through the C API, and hosts can read and set where
+  it is with `InspectorPanel::place` and `set_place`.
+- The README's inspector clip is recorded over the README's poster instead of the reflowing cards: docked,
+  then torn off into a window, sized, moved and docked again.
+- The panel's title and hint can no longer be selected by dragging them.
+
 ## 0.103.7 — A new README
 
 - **The README is a short showcase**: badges (CI, the latest release, the playground, how many layouts match
