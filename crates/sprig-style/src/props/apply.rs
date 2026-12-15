@@ -11,6 +11,34 @@ pub fn is_early(d: &Decl) -> bool {
     )
 }
 
+/// The size in pixels font size `v` computes to on element `s`, whose parent is `parent`.
+pub fn font_size(
+    v: &FontSizeValue,
+    s: &ComputedStyle,
+    parent: &ComputedStyle,
+    root: Root,
+    viewport: (f32, f32),
+) -> f32 {
+    let base = parent.font_size;
+    match *v {
+        FontSizeValue::Px(px) => px,
+        FontSizeValue::Smaller => base / 1.2,
+        FontSizeValue::Larger => base * 1.2,
+        FontSizeValue::Length(l) => {
+            // `em`, `lh` and percentages are of the parent's font size and line height here.
+            let ctx = LengthCtx {
+                font_size: base,
+                line_height: parent.lh(),
+                root_font_size: root.font_size,
+                root_line_height: root.line_height,
+                viewport,
+                container: s.length_ctx(root, viewport).container,
+            };
+            l.resolve(base, &ctx)
+        }
+    }
+}
+
 /// Whether a declaration's computed value depends on the viewport's size: a font size or line height in a
 /// viewport unit (other lengths stay relative until layout).
 pub fn uses_viewport(d: &Decl) -> bool {
@@ -180,26 +208,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
             s.color_set = matches!(v, ColorValue::Color(_));
         }
         Decl::FontFamily(v) => s.font_family = v.clone(),
-        Decl::FontSize(v) => {
-            let base = parent.font_size;
-            s.font_size = match *v {
-                FontSizeValue::Px(px) => px,
-                FontSizeValue::Smaller => base / 1.2,
-                FontSizeValue::Larger => base * 1.2,
-                FontSizeValue::Length(l) => {
-                    // `em`, `lh` and percentages are of the parent's font size and line height here.
-                    let ctx = LengthCtx {
-                        font_size: base,
-                        line_height: parent.lh(),
-                        root_font_size: root.font_size,
-                        root_line_height: root.line_height,
-                        viewport,
-                        container: s.length_ctx(root, viewport).container,
-                    };
-                    l.resolve(base, &ctx)
-                }
-            }
-        }
+        Decl::FontSize(v) => s.font_size = font_size(v, s, parent, root, viewport),
         Decl::FontWeight(v) => {
             let w = parent.font_weight;
             s.font_weight = match *v {

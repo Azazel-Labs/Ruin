@@ -30,7 +30,8 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
         }
     };
     let mut late = registered::Late::default();
-    if declares || fix || samples.is_some() {
+    let custom_samples = samples.is_some_and(|s| s.iter().any(|s| s.name.starts_with("--")));
+    if declares || fix || custom_samples {
         let custom = &mut *work.custom;
         custom.clear();
         // Inherited custom properties are computed on the parent. A child's --base must not
@@ -191,6 +192,19 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
     }
     for d in resolved.iter().filter(|d| props::is_early(&d.decl)) {
         props::apply(style, &d.decl, parent, root, viewport);
+    }
+    // A running transition or animation of the font size puts its size of the time in place of the element's
+    // own, before anything measured in `em` is resolved; an animation doesn't override `!important`.
+    if let Some(s) = samples.and_then(|s| s.iter().find(|s| &*s.name == "font-size"))
+        && (s.transition
+            || !resolved
+                .iter()
+                .any(|d| d.important && matches!(d.decl, Decl::FontSize(_) | Decl::Wide("font-size", _))))
+        && let Some(px) = s.value.strip_suffix("px").and_then(|v| v.parse::<f32>().ok())
+        && px.is_finite()
+    {
+        style.font_size_base = Some(style.font_size).filter(|&own| own != px.max(0.0));
+        style.font_size = px.max(0.0);
     }
     for d in resolved.iter().filter(|d| !props::is_early(&d.decl)) {
         props::apply(style, &d.decl, parent, root, viewport);

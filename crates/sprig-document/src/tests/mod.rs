@@ -39,6 +39,7 @@ mod filter_animation;
 mod filtered_nth;
 mod float_metrics;
 mod flow;
+mod font_size_animation;
 mod generated;
 mod geometry;
 mod has;

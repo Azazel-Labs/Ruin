@@ -213,8 +213,10 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   …). Each frame they move, the page lays out again at the sampled values, so parents and siblings follow.
   Lengths and percentages mix as a linear `calc()` (a percentage keeps following its container); `em`, `rem`
   and viewport units resolve when the value changes; `auto` and other keywords switch halfway, in transitions
-  only with `allow-discrete`. `font-size` and `letter-spacing` don't animate (inherited, they'd restyle all text
-  below); naming one, or any other property not listed here, in `transition-property` or a keyframe is a warning.
+  only with `allow-discrete`. `font-size` transitions and animates too: each
+  frame restyles the element at its size of the time, so its `em` lengths, its text and the sizes its children
+  inherit follow, and the page lays out again. `letter-spacing` doesn't animate; naming it, or any other property
+  not listed here, in `transition-property` or a keyframe is a warning.
   Custom properties registered with `@property` (below) transition and animate by their syntax: lengths,
   percentages, numbers, integers, angles, times, resolutions and colors interpolate (lists item by item), and
   every declaration that reads one with `var()` follows, a gradient's stops and angle included. Each update

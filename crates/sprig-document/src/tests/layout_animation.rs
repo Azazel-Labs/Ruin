@@ -200,7 +200,7 @@ fn logical_names_choose_the_physical_properties() {
 }
 
 #[test]
-fn inherited_text_metrics_still_warn() {
+fn inherited_text_metrics_other_than_font_size_still_warn() {
     let doc = page("#a{transition:width 1s,margin 1s,font-size 1s,letter-spacing 1s}");
     let warned: Vec<_> = doc
         .diagnostics()
@@ -208,8 +208,7 @@ fn inherited_text_metrics_still_warn() {
         .filter(|d| d.code == "not-animated")
         .map(|d| d.message)
         .collect();
-    assert_eq!(warned.len(), 2, "{warned:?}");
-    assert!(warned.iter().any(|m| m.contains("font-size")), "{warned:?}");
+    assert_eq!(warned.len(), 1, "{warned:?}");
     assert!(warned.iter().any(|m| m.contains("letter-spacing")), "{warned:?}");
 }
 

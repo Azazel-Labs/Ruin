@@ -1468,7 +1468,7 @@ canvas (the root's or body's) changes at once. Instances can name up to
 Gradient/image interpolation remains planned as described above.
 Layout properties also animate (below): `width`, `height`, `min-`/`max-width`/`height`, the insets, `margin-*`,
 `padding-*`, `row-gap`, `column-gap`, `flex-basis`, `flex-grow` and `flex-shrink`, with their shorthands and logical
-names. `transition` or a keyframe on any other property (`font-size`, `letter-spacing`, …), or one not built yet,
+names, and `font-size` (below). `transition` or a keyframe on any other property (`letter-spacing`, …), or one not built yet,
 is a warning naming what does transition, and the property changes at once.
 
 **Layout properties.** A layout track is a track like the others (same clock, delays, easing, reversal shortening,
@@ -1486,6 +1486,11 @@ when the value changes; `flex-grow`/`flex-shrink` mix as numbers. `auto`, `min-c
 a pair run only with `transition-behavior: allow-discrete`. Sizes, padding and gaps never go below zero during an
 overshooting curve; insets and margins may. `font-size` and `letter-spacing` are not layout tracks: they inherit,
 so a sample would have to restyle every descendant's text and `em` length each frame, which this path avoids.
+`font-size` runs on the path of registered custom properties instead: its transitions and keyframes are tracks of
+pixel sizes, sampled each update into `Styles::custom_samples` under the name `font-size`; the cascade puts the
+sample in place of the element's own size (kept in `font_size_base`, which transitions head for) before anything
+in `em` resolves, and the element and what inherits from it are restyled and laid out again. An animation doesn't
+override `!important`; a transition does. `letter-spacing` doesn't animate.
 
 **The CPU evaluator.** Tracks are deterministic, so the CPU can compute any animated value at any time without
 asking the GPU. A clock-only animation does not restyle, lay out or repaint the page. The renderer still samples
@@ -2111,7 +2116,8 @@ differences, not a claim of complete browser compatibility. The
   incomplete and diagnosed. All elements play from the document clock; no individual play/pause/speed API.
 - **Animation:** the supported property families and fallback paths are listed in [Animation](#animation).
   Gradient/image interpolation remains missing. Layout properties animate by laying out again each frame they
-  move; `font-size`, `letter-spacing` and other inherited text metrics don't animate. In `transition-property`,
+  move; `font-size` animates by restyling the element and its descendants each frame it moves, and
+  `letter-spacing` and other inherited text metrics don't animate. In `transition-property`,
   the inline-side logical names (`padding-inline-start`, `margin-inline-end`, `inset-inline-start`, …) select both
   the left and right longhands, since the side depends on each element's `direction`; browsers select one.
   `calc()` with `min()`/`max()`/`clamp()` over a percentage switches halfway rather than interpolating, and

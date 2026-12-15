@@ -1,13 +1,14 @@
 //! Keyframe animations of custom properties: a registered one's keyframes interpolate by its syntax, an
 //! unregistered one's flip halfway. They aren't drawn by the renderers: their values at the clock's time restyle
-//! their elements (see `crate::property`), so whatever reads them with `var()` follows.
+//! their elements (see `crate::property`), so whatever reads them with `var()` follows. Keyframes of `font-size`
+//! run the same way, in pixels.
 
 use std::sync::Arc;
 
 use sprig_dom::NodeId;
 use sprig_style::animation::{Animation, Keyframes, Timing};
-use sprig_style::property::{Registry, Value, keyframe_value};
-use sprig_style::props::Decl;
+use sprig_style::property::{Item, Registry, Value, keyframe_value};
+use sprig_style::props::{Decl, FontSizeValue};
 use sprig_style::transition::Easing;
 use sprig_style::values::LengthCtx;
 
@@ -77,44 +78,95 @@ impl CustomTrack {
             if stops.is_empty() {
                 continue;
             }
-            // In order, a later keyframe at the same offset winning; missing ends are the element's own value.
-            stops.sort_by(|a, b| a.0.total_cmp(&b.0));
-            stops.reverse();
-            stops.dedup_by(|later, earlier| later.0 == earlier.0);
-            stops.reverse();
             let own = custom
                 .iter()
                 .rev()
                 .find(|(n, _)| n == property)
                 .and_then(|(_, text)| keyframe_value(registration, text, &[], ctx));
-            if stops[0].0 > 0.0 {
-                stops.insert(0, (0.0, own.clone(), timing.easing.clone()));
-            }
-            if stops[stops.len() - 1].0 < 1.0 {
-                stops.push((1.0, own, timing.easing.clone()));
-            }
-            let track = CustomTrack {
-                node,
-                name: property.clone(),
-                animation: name.clone(),
-                timing: Animation {
-                    name: name.clone(),
-                    delay: timing.delay,
-                    stops: Arc::from([]),
-                    iterations: timing.iterations,
-                    direction: timing.direction,
-                    fill: timing.fill,
-                    held: timeline.held,
-                    size: None,
-                },
-                start: timeline.start,
-                duration: timing.duration,
-                stops: stops.into(),
-            };
-            match out.iter_mut().find(|t| t.node == node && t.name == track.name) {
-                Some(t) => *t = track,
-                None => out.push(track),
-            }
+            Self::push(node, property.clone(), name, timing, timeline, stops, own, out);
+        }
+    }
+
+    /// The track of `font-size` `keyframes` gives `node`, if they set it, as [`CustomTrack::of`]: its sizes in
+    /// pixels, `size` computing a keyframe's on the element, and `own` the element's own.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn font_size(
+        node: NodeId,
+        name: &Arc<str>,
+        keyframes: &Keyframes,
+        timing: &Timing,
+        timeline: &Timeline,
+        own: f32,
+        size: impl Fn(&FontSizeValue) -> f32,
+        out: &mut Vec<CustomTrack>,
+    ) {
+        let px = |v: f32| Value::One(Item::Length(v.max(0.0)));
+        let stops: Vec<_> = keyframes
+            .frames
+            .iter()
+            .filter_map(|frame| {
+                let v = frame.declarations.iter().rev().find_map(|d| match &d.decl {
+                    Decl::FontSize(v) if !d.important => Some(v),
+                    _ => None,
+                })?;
+                Some((
+                    frame.offset,
+                    Some(px(size(v))),
+                    frame.easing.clone().unwrap_or_else(|| timing.easing.clone()),
+                ))
+            })
+            .collect();
+        if !stops.is_empty() {
+            let property = Arc::from(crate::property::FONT_SIZE);
+            Self::push(node, property, name, timing, timeline, stops, Some(px(own)), out);
+        }
+    }
+
+    /// Puts `stops` (`own` at the ends they leave out) in order and the track in `out`, in place of one of the
+    /// same property an earlier animation gave.
+    #[allow(clippy::too_many_arguments)]
+    fn push(
+        node: NodeId,
+        property: Arc<str>,
+        name: &Arc<str>,
+        timing: &Timing,
+        timeline: &Timeline,
+        mut stops: Vec<(f32, Option<Value>, Easing)>,
+        own: Option<Value>,
+        out: &mut Vec<CustomTrack>,
+    ) {
+        // In order, a later keyframe at the same offset winning; missing ends are the element's own value.
+        stops.sort_by(|a, b| a.0.total_cmp(&b.0));
+        stops.reverse();
+        stops.dedup_by(|later, earlier| later.0 == earlier.0);
+        stops.reverse();
+        if stops[0].0 > 0.0 {
+            stops.insert(0, (0.0, own.clone(), timing.easing.clone()));
+        }
+        if stops[stops.len() - 1].0 < 1.0 {
+            stops.push((1.0, own, timing.easing.clone()));
+        }
+        let track = CustomTrack {
+            node,
+            name: property,
+            animation: name.clone(),
+            timing: Animation {
+                name: name.clone(),
+                delay: timing.delay,
+                stops: Arc::from([]),
+                iterations: timing.iterations,
+                direction: timing.direction,
+                fill: timing.fill,
+                held: timeline.held,
+                size: None,
+            },
+            start: timeline.start,
+            duration: timing.duration,
+            stops: stops.into(),
+        };
+        match out.iter_mut().find(|t| t.node == node && t.name == track.name) {
+            Some(t) => *t = track,
+            None => out.push(track),
         }
     }
 

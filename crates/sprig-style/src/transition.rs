@@ -305,6 +305,9 @@ pub enum TransitionProperty {
     /// that are parameters of a registered effect, typed by it (`sprig_fx::effect::Param`); `all` covers them
     /// too.
     Custom(Arc<str>),
+    /// `font-size`: it changes the size every length in `em` is measured against, so it runs like a registered
+    /// custom property: each frame's size is cascaded into the element, which is restyled and laid out again.
+    FontSize,
     /// A property Sprig doesn't animate: it changes at once. Its declaration is reported.
     Other(Arc<str>),
 }
@@ -508,6 +511,18 @@ impl Transitions {
     /// How custom property `name` (`--` and all) transitions, if it does: as [`Transitions::of`].
     pub fn of_custom(&self, name: &str) -> Option<Timing> {
         self.timing(|q| matches!(q, TransitionProperty::Custom(n) if **n == *name))
+    }
+
+    /// Whether the property list still covers a running `font-size` transition.
+    pub fn covers_font_size(&self) -> bool {
+        self.property
+            .iter()
+            .any(|q| matches!(q, TransitionProperty::All | TransitionProperty::FontSize))
+    }
+
+    /// How `font-size` transitions, if it does: as [`Transitions::of`].
+    pub fn of_font_size(&self) -> Option<Timing> {
+        self.timing(|q| matches!(q, TransitionProperty::FontSize))
     }
 
     /// The timing of the last entry that's `all` or `names`, if it runs for any time.
@@ -761,6 +776,9 @@ pub struct AnimatedValues {
     /// The custom properties without running transitions and animations of them, where they differ: what a
     /// transition of a registered property headed for ([`ComputedStyle::custom_base`]).
     pub custom_base: Option<crate::computed::CustomProperties>,
+    /// Pixels: drawn, and without a running transition or animation of it ([`ComputedStyle::font_size_base`]).
+    pub font_size: f32,
+    pub font_size_base: Option<f32>,
     /// Sizes, insets, margins, paddings, gaps and flex values, as written: their relative units are resolved
     /// with the element's context ([`AnimatedValues::resolved`]).
     pub layout: LayoutValues,
@@ -789,6 +807,8 @@ impl AnimatedValues {
             backdrop_filter: style.backdrop_filter.clone(),
             custom: style.custom.clone(),
             custom_base: style.custom_base.clone(),
+            font_size: style.font_size,
+            font_size_base: style.font_size_base,
             layout: LayoutValues::of(style),
         }
     }

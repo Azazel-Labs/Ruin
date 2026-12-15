@@ -7,7 +7,7 @@
 
 use super::*;
 use sprig_style::StyleChange;
-use sprig_style::property::{Registry, Sample, Samples, Track as PropertyTrack, Value};
+use sprig_style::property::{Item, Registry, Sample, Samples, Track as PropertyTrack, Value};
 
 /// The values at the clock's time of the running transitions of registered properties (`media.properties`) and
 /// of the keyframe animations of custom properties, by element (or generated box). An animation of a property
@@ -170,15 +170,18 @@ pub(crate) fn transition(
     from: &[(NodeId, AnimatedValues)],
 ) {
     let time = media.time;
-    if !registry.is_empty() {
-        for (node, was) in from {
-            let node = *node;
-            let Some(style) = styles.get(node).filter(|_| rendered(tree, styles, node)) else {
-                continue;
-            };
+    for (node, was) in from {
+        let node = *node;
+        let Some(style) = styles.get(node).filter(|_| rendered(tree, styles, node)) else {
+            continue;
+        };
+        font_size(media, node, was, style);
+        if !registry.is_empty() {
             let before = was.custom_base.as_ref().unwrap_or(&was.custom);
             let after = style.custom_base.as_ref().unwrap_or(&style.custom);
-            let covered = |name: &str| style.transitions.as_ref().is_some_and(|t| t.covers_custom(name));
+            // (`font-size`'s track is kept or stopped by [`font_size`].)
+            let covered =
+                |name: &str| name == FONT_SIZE || style.transitions.as_ref().is_some_and(|t| t.covers_custom(name));
             // A running track whose property no longer transitions stops.
             let lo = media.properties.partition_point(|t| t.node < node);
             let hi = lo + media.properties[lo..].partition_point(|t| t.node == node);
@@ -241,11 +244,68 @@ pub(crate) fn transition(
     }
     media.properties.retain(|t| {
         time < t.end()
-            && registry.get(&t.name).is_some()
+            && (&*t.name == FONT_SIZE || registry.get(&t.name).is_some())
             && tree.get(t.node).is_some()
             && styles.get(t.node).is_some()
             && rendered(tree, styles, t.node)
     });
+}
+
+/// The name a `font-size` track goes by: it runs as a registered property's does, in pixels.
+pub(crate) const FONT_SIZE: &str = "font-size";
+
+/// Starts, turns or stops element `node`'s transition of `font-size`, which was `was`: its own size (what it has
+/// without a sample) is compared, as for registered properties.
+fn font_size(media: &mut Media, node: NodeId, was: &AnimatedValues, style: &ComputedStyle) {
+    let time = media.time;
+    let at = media
+        .properties
+        .binary_search_by(|t| (t.node, &*t.name).cmp(&(node, FONT_SIZE)));
+    let transitions = style.transitions.as_ref();
+    if !transitions.is_some_and(|t| t.covers_font_size()) {
+        if let Ok(k) = at {
+            media.properties.remove(k);
+        }
+        return;
+    }
+    let before = was.font_size_base.unwrap_or(was.font_size);
+    let after = style.font_size_base.unwrap_or(style.font_size);
+    if before == after {
+        return;
+    }
+    let running = at.ok().map(|k| &media.properties[k]);
+    let px = |v: f32| Value::One(Item::Length(v));
+    // From where it is: a running transition's size now, or the size the element had (drawn).
+    let start = running.map_or_else(|| px(was.font_size), |t| t.at(time));
+    let to = px(after);
+    let track = transitions
+        .and_then(|t| t.of_font_size())
+        .filter(|_| start != to)
+        .map(|tm| {
+            // Going back to where a running transition started takes as long as it took to get here.
+            let factor = match running {
+                Some(t) if t.from == to && time >= t.start => t.progress(time).clamp(0.0, 1.0),
+                _ => 1.0,
+            };
+            let delay = if tm.delay < 0.0 { tm.delay * factor } else { tm.delay };
+            PropertyTrack {
+                node,
+                name: Arc::from(FONT_SIZE),
+                from: start,
+                to,
+                start: time + f64::from(delay),
+                duration: tm.duration * factor,
+                easing: tm.easing,
+            }
+        });
+    match (at, track) {
+        (Ok(k), Some(t)) => media.properties[k] = t,
+        (Err(k), Some(t)) => media.properties.insert(k, t),
+        (Ok(k), None) => {
+            media.properties.remove(k);
+        }
+        (Err(_), None) => {}
+    }
 }
 
 /// Why [`Document::register_property`] didn't register a custom property.

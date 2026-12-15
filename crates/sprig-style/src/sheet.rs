@@ -551,6 +551,8 @@ fn parse_keyframes(
                 Decl::AnimationTimingFunction(e) => easing = e.first().cloned(),
                 // Custom properties animate: registered ones by their syntax, the others flipping halfway.
                 Decl::Custom(..) => kept.push(d),
+                // `font-size` animates as a custom property does, its sizes restyling the element.
+                Decl::FontSize(_) => kept.push(d),
                 decl if crate::transition::Animatable::ALL.iter().any(|p| p.set_by(decl)) => kept.push(d),
                 _ => {
                     let written = &text[(d.span.start - base) as usize..(d.span.end - base) as usize];
@@ -597,7 +599,7 @@ fn parse_keyframes(
 fn animated_help() -> String {
     let names: Vec<_> = crate::transition::Animatable::ALL.iter().map(|p| p.name()).collect();
     format!(
-        "Sprig animates {} and custom properties (`--name`, registered with @property to interpolate)",
+        "Sprig animates {}, `font-size` and custom properties (`--name`, registered with @property to interpolate)",
         names.join(", ")
     )
 }

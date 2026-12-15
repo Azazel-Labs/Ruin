@@ -296,6 +296,16 @@ impl Animating {
                     &style.length_ctx(cx.styles.root, cx.viewport),
                     &mut custom,
                 );
+                CustomTrack::font_size(
+                    node,
+                    name,
+                    keyframes,
+                    &timing,
+                    timeline,
+                    style.font_size_base.unwrap_or(style.font_size),
+                    |v| sprig_style::props::font_size(v, style, parent, cx.styles.root, cx.viewport),
+                    &mut custom,
+                );
                 for p in animation::properties(keyframes).filter(|p| p.applies_to(style)) {
                     let ctx = style.length_ctx(cx.styles.root, cx.viewport);
                     let value = own

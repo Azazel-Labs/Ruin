@@ -150,7 +150,7 @@ pub(crate) fn sample(
     late: &mut Late,
 ) {
     let base = custom.clone();
-    for s in samples {
+    for s in samples.iter().filter(|s| s.name.starts_with("--")) {
         let important = || {
             declared
                 .iter()

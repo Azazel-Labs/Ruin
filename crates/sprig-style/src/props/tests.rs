@@ -1204,11 +1204,15 @@ fn transitions() {
         Decl::TransitionTimingFunction(Arc::from([E::Steps(4, SP::Start)]))
     );
     assert_eq!(
-        parse_str("transition-property", "font-size, color").unwrap(),
+        parse_str("transition-property", "letter-spacing, color").unwrap(),
         vec![Decl::TransitionProperty(Arc::from([
-            TP::Other("font-size".into()),
+            TP::Other("letter-spacing".into()),
             TP::One(A::Color)
         ]))]
+    );
+    assert_eq!(
+        parse_str("transition-property", "Font-Size").unwrap(),
+        vec![Decl::TransitionProperty(Arc::from([TP::FontSize]))]
     );
     // Custom properties keep their case; `all` covers them.
     let t = parse_str("transition", "--Glow-Size 2s linear, opacity 1s").unwrap();
