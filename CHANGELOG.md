@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.104.5 — Widgets only
+
+- On a UI built in code, the inspector's **Widgets only** button shows just the widgets the code built, nested
+  as they are in each other, without the elements each is made of; picks then select the widget under the
+  pointer, not a label or icon inside it. `Reflector::set_widgets_only` does the same from code.
+
 ## 0.104.4 — Inspector clip
 
 - The README has a clip of the inspector over the game editor, which is built in Rust: Pick follows the pointer,
