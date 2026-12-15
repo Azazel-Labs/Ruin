@@ -95,6 +95,9 @@ pub fn parse_sheet(
 ) -> StyleSheet {
     let toks = nesting::flatten(tokenize(text), source, base, diags);
     let container_units = crate::values::has_container_units(&toks);
+    // One declaration list's worth of memory, reused by every rule; each rule keeps an exact-size copy.
+    let mut decls = Vec::new();
+    let mut block = Vec::new();
     let mut rules = Vec::new();
     let mut keyframes = Vec::new();
     let mut counter_styles = Vec::new();
@@ -130,11 +133,20 @@ pub fn parse_sheet(
             }
             Tok::AtKeyword(name) => {
                 let span = toks[i].span;
-                let end = skip_statement(&toks[..limit], i).min(limit);
+                // The prelude's end and its block's `}` (`limit` for a block never closed), each found once.
+                let header = at_rule_header_end(&toks[..limit], i);
+                let block_close = (header < limit && matches!(toks[header].tok, Tok::LBrace))
+                    .then(|| matching_brace(&toks[..limit], header));
+                let end = match block_close {
+                    Some(close) => close + 1,
+                    None if header < limit => header + 1,
+                    None => header,
+                }
+                .min(limit);
                 let lower = lowercase(name);
                 if lower == "media" {
-                    let open = at_rule_header_end(&toks[..limit], i);
-                    if open >= end || toks[open].tok != Tok::LBrace {
+                    let open = header;
+                    if open >= end || !matches!(toks[open].tok, Tok::LBrace) {
                         diags.push(Diagnostic::error(
                             "invalid-media",
                             source,
@@ -145,7 +157,7 @@ pub fn parse_sheet(
                         continue;
                     }
                     let query = crate::media::QueryList::parse_reported(&toks[i + 1..open], source, at(span), diags);
-                    let close = matching_brace(&toks[..limit], open);
+                    let close = block_close.unwrap_or(limit);
                     if close == limit {
                         diags.push(Diagnostic::error(
                             "unclosed-block",
@@ -163,8 +175,8 @@ pub fn parse_sheet(
                     continue;
                 }
                 if lower == "container" {
-                    let open = at_rule_header_end(&toks[..limit], i);
-                    if open >= end || toks[open].tok != Tok::LBrace {
+                    let open = header;
+                    if open >= end || !matches!(toks[open].tok, Tok::LBrace) {
                         diags.push(Diagnostic::error(
                             "invalid-container",
                             source,
@@ -205,7 +217,7 @@ pub fn parse_sheet(
                         i = end;
                         continue;
                     };
-                    let close = matching_brace(&toks[..limit], open);
+                    let close = block_close.unwrap_or(limit);
                     if close == limit {
                         diags.push(Diagnostic::error(
                             "unclosed-block",
@@ -223,15 +235,15 @@ pub fn parse_sheet(
                     continue;
                 }
                 if lower == "supports" {
-                    let open = at_rule_header_end(&toks[..limit], i);
-                    let condition = if open < end && toks[open].tok == Tok::LBrace {
+                    let open = header;
+                    let condition = if open < end && matches!(toks[open].tok, Tok::LBrace) {
                         supports::evaluate(text, &toks[i + 1..open], atoms)
                     } else {
                         None
                     };
                     match condition {
                         Some(true) => {
-                            let close = matching_brace(&toks[..limit], open);
+                            let close = block_close.unwrap_or(limit);
                             if close == limit {
                                 diags.push(Diagnostic::error(
                                     "unclosed-block",
@@ -257,10 +269,9 @@ pub fn parse_sheet(
                     continue;
                 }
                 if lower == "layer" {
-                    let header = at_rule_header_end(&toks[..limit], i);
-                    let open = (header < end && toks[header].tok == Tok::LBrace).then_some(header);
+                    let open = (header < end && matches!(toks[header].tok, Tok::LBrace)).then_some(header);
                     let prelude_end = open.unwrap_or_else(|| {
-                        if end > i && toks[end - 1].tok == Tok::Semicolon {
+                        if end > i && matches!(toks[end - 1].tok, Tok::Semicolon) {
                             end - 1
                         } else {
                             end
@@ -280,7 +291,7 @@ pub fn parse_sheet(
                                 ));
                             }
                             if let Some(open) = open {
-                                let close = matching_brace(&toks[..limit], open);
+                                let close = block_close.unwrap_or(limit);
                                 if close == limit {
                                     diags.push(Diagnostic::error(
                                         "unclosed-block",
@@ -367,7 +378,7 @@ pub fn parse_sheet(
             }
             _ => {
                 let start = i;
-                let Some(open) = (i..limit).find(|&k| toks[k].tok == Tok::LBrace) else {
+                let Some(open) = (i..limit).find(|&k| matches!(toks[k].tok, Tok::LBrace)) else {
                     diags.push(Diagnostic::error(
                         "expected-block",
                         source,
@@ -392,7 +403,10 @@ pub fn parse_sheet(
                 let mut selector_warnings = Vec::new();
                 match selector::parse_list_reported(&toks[start..open], atoms, &mut selector_warnings) {
                     Ok(selectors) => {
-                        let declarations = parse_block(text, body, source, base, diags);
+                        parse_block_into(text, body, source, base, diags, &mut decls, &mut block);
+                        // Moved into a list of their exact size; `block` keeps its memory for the next rule.
+                        let mut declarations = Vec::with_capacity(block.len());
+                        declarations.append(&mut block);
                         rules.push(Rule {
                             media,
                             container,
@@ -461,7 +475,7 @@ fn parse_keyframes(
 ) -> Option<Keyframes> {
     let at = |s: Span| s.offset(base);
     let mut k = 0;
-    while toks.get(k).is_some_and(|t| t.tok == Tok::Whitespace) {
+    while toks.get(k).is_some_and(|t| matches!(t.tok, Tok::Whitespace)) {
         k += 1;
     }
     let name = match toks.get(k).map(|t| t.tok) {
@@ -482,7 +496,7 @@ fn parse_keyframes(
             return None;
         }
     };
-    let open = (k..toks.len()).find(|&j| toks[j].tok == Tok::LBrace)?;
+    let open = (k..toks.len()).find(|&j| matches!(toks[j].tok, Tok::LBrace))?;
     let close = matching_brace(toks, open);
     let body = &toks[open + 1..close.min(toks.len())];
     let mut frames = Vec::new();
@@ -492,7 +506,7 @@ fn parse_keyframes(
             j += 1;
             continue;
         }
-        let Some(lb) = (j..body.len()).find(|&q| body[q].tok == Tok::LBrace) else {
+        let Some(lb) = (j..body.len()).find(|&q| matches!(body[q].tok, Tok::LBrace)) else {
             diags.push(Diagnostic::error(
                 "expected-block",
                 source,
@@ -730,10 +744,10 @@ fn declaration(
     decls.clear();
     let toks = {
         let mut t = toks;
-        while t.first().is_some_and(|t| t.tok == Tok::Whitespace) {
+        while t.first().is_some_and(|t| matches!(t.tok, Tok::Whitespace)) {
             t = &t[1..];
         }
-        while t.last().is_some_and(|t| t.tok == Tok::Whitespace) {
+        while t.last().is_some_and(|t| matches!(t.tok, Tok::Whitespace)) {
             t = &t[..t.len() - 1];
         }
         t
@@ -758,7 +772,7 @@ fn declaration(
     };
     let name_span = first.span;
     let mut k = 1;
-    while toks.get(k).is_some_and(|t| t.tok == Tok::Whitespace) {
+    while toks.get(k).is_some_and(|t| matches!(t.tok, Tok::Whitespace)) {
         k += 1;
     }
     if toks.get(k).map(|t| t.tok) != Some(Tok::Colon) {
@@ -774,7 +788,7 @@ fn declaration(
         return;
     }
     let mut value = &toks[k + 1..];
-    while value.first().is_some_and(|t| t.tok == Tok::Whitespace) {
+    while value.first().is_some_and(|t| matches!(t.tok, Tok::Whitespace)) {
         value = &value[1..];
     }
     // Priority is the last two non-whitespace tokens; comments tokenize as whitespace.
@@ -782,14 +796,14 @@ fn declaration(
     {
         value[..value.len() - 1]
             .iter()
-            .rposition(|t| t.tok != Tok::Whitespace)
+            .rposition(|t| !matches!(t.tok, Tok::Whitespace))
             .filter(|&i| value[i].tok == Tok::Delim('!'))
     } else {
         None
     };
     if let Some(at) = important {
         value = &value[..at];
-        while value.last().is_some_and(|t| t.tok == Tok::Whitespace) {
+        while value.last().is_some_and(|t| matches!(t.tok, Tok::Whitespace)) {
             value = &value[..value.len() - 1];
         }
     }

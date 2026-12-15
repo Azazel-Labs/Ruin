@@ -137,15 +137,17 @@ impl Default for Root {
 
 /// Whether `unit` is a container unit's (`cqw`, `cqh`, `cqi`, `cqb`, `cqmin`, `cqmax`), ASCII case-insensitive.
 pub(crate) fn container_unit(unit: &str) -> bool {
+    let unit = crate::token::name_value(unit);
     ["cqw", "cqh", "cqi", "cqb", "cqmin", "cqmax"]
         .iter()
-        .any(|u| crate::token::name_value(unit).eq_ignore_ascii_case(u))
+        .any(|u| unit.eq_ignore_ascii_case(u))
 }
 
 /// Whether `toks` have a length in a container unit.
 pub(crate) fn has_container_units(toks: &[Token<'_>]) -> bool {
     toks.iter()
-        .any(|t| matches!(t.tok, Tok::Dimension(_, u) if container_unit(u)))
+        // Each starts with `c`, or an escape of one.
+        .any(|t| matches!(t.tok, Tok::Dimension(_, u) if matches!(u.as_bytes().first(), Some(b'c' | b'C' | b'\\')) && container_unit(u)))
 }
 
 /// The length `v` `unit`s is (ASCII case-insensitive), or `None` for a unit that isn't a length's.

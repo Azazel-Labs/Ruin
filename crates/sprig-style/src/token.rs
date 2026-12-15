@@ -144,7 +144,8 @@ fn unquoted_url(text: &str, from: usize) -> Option<(Tok<'_>, usize)> {
 
 /// Tokens of `text`, comments dropped. Spans are relative to `text`.
 pub fn tokenize(text: &str) -> Vec<Token<'_>> {
-    let mut out = Vec::new();
+    // A guess of one token per three bytes of text saves most of the copies growing the list would make.
+    let mut out = Vec::with_capacity(text.len() / 3);
     tokenize_into(text, &mut out);
     out
 }
@@ -170,6 +171,7 @@ pub fn tokenize_into<'a>(text: &'a str, out: &mut Vec<Token<'a>>) {
     while i < b.len() {
         let start = i;
         let c = b[i];
+        let mut integer = None;
         let tok = match c {
             b'/' if b.get(i + 1) == Some(&b'*') => {
                 i = text[i + 2..].find("*/").map_or(b.len(), |e| i + 2 + e + 2);
@@ -206,7 +208,8 @@ pub fn tokenize_into<'a>(text: &'a str, out: &mut Vec<Token<'a>>) {
             }
             _ if starts_number(&b[i..]) => {
                 i = number_end(b, i);
-                let value: f32 = text[start..i].parse().unwrap_or(0.0);
+                let raw = &text[start..i];
+                let (value, exact) = number(raw);
                 if b.get(i) == Some(&b'%') {
                     i += 1;
                     Tok::Percentage(value)
@@ -215,6 +218,7 @@ pub fn tokenize_into<'a>(text: &'a str, out: &mut Vec<Token<'a>>) {
                     i = name_end(b, i);
                     Tok::Dimension(value, &text[u..i])
                 } else {
+                    integer = exact;
                     Tok::Number(value)
                 }
             }
@@ -232,7 +236,11 @@ pub fn tokenize_into<'a>(text: &'a str, out: &mut Vec<Token<'a>>) {
                 }
             }
             _ => {
-                let ch = text[i..].chars().next().unwrap();
+                let ch = if c.is_ascii() {
+                    c as char
+                } else {
+                    text[i..].chars().next().unwrap()
+                };
                 i += ch.len_utf8();
                 match ch {
                     ':' => Tok::Colon,
@@ -248,32 +256,39 @@ pub fn tokenize_into<'a>(text: &'a str, out: &mut Vec<Token<'a>>) {
                 }
             }
         };
-        let raw = &text[start..i];
-        let digits = raw.trim_start_matches(['+', '-']);
-        let integer =
-            if matches!(tok, Tok::Number(_)) && !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
-                let limit = if raw.starts_with('-') {
-                    i32::MAX as u64 + 1
-                } else {
-                    i32::MAX as u64
-                };
-                let value = digits.bytes().fold(0u64, |n, b| {
-                    n.saturating_mul(10).saturating_add(u64::from(b - b'0')).min(limit)
-                });
-                Some(if raw.starts_with('-') {
-                    (-(value as i64)) as i32
-                } else {
-                    value as i32
-                })
-            } else {
-                None
-            };
         out.push(Token {
             integer,
             tok,
             span: Span::new(start, i),
         });
     }
+}
+
+/// A number's value, and its exact clamped integer when it has CSS integer syntax (no fraction or exponent).
+/// Integers of up to seven digits are exact in `f32` and skip the general float parser.
+fn number(raw: &str) -> (f32, Option<i32>) {
+    let negative = raw.starts_with('-');
+    let digits = raw.trim_start_matches(['+', '-']);
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return (raw.parse().unwrap_or(0.0), None);
+    }
+    let limit = if negative { i32::MAX as u64 + 1 } else { i32::MAX as u64 };
+    let value = digits.bytes().fold(0u64, |n, b| {
+        n.saturating_mul(10).saturating_add(u64::from(b - b'0')).min(limit)
+    });
+    let integer = if negative {
+        (-(value as i64)) as i32
+    } else {
+        value as i32
+    };
+    let float = if digits.len() <= 7 {
+        // Below 2^24, so the conversion is exact, and negation keeps `-0` negative as the parser does.
+        let magnitude = value as f32;
+        if negative { -magnitude } else { magnitude }
+    } else {
+        raw.parse().unwrap_or(0.0)
+    };
+    (float, Some(integer))
 }
 
 fn is_name(c: u8) -> bool {
@@ -385,6 +400,36 @@ mod tests {
                 Tok::RParen,
                 Tok::RBrace,
             ]
+        );
+    }
+
+    #[test]
+    fn short_integers_read_as_the_float_parser_reads_them() {
+        for raw in [
+            "0",
+            "-0",
+            "+0",
+            "7",
+            "-12",
+            "007",
+            "1234567",
+            "-1234567",
+            "9999999",
+            "12345678",
+            "16777217",
+            "99999999999",
+            "-2147483649",
+        ] {
+            let (value, integer) = number(raw);
+            assert_eq!(value.to_bits(), raw.parse::<f32>().unwrap().to_bits(), "{raw}");
+            let clamped = raw.parse::<i64>().unwrap().clamp(i32::MIN.into(), i32::MAX.into());
+            assert_eq!(integer, Some(clamped as i32), "{raw}");
+        }
+        assert_eq!(number("1.5"), (1.5, None));
+        assert_eq!(number("-2e3"), (-2000.0, None));
+        assert_eq!(
+            tokenize("3 3px 3%").iter().map(|t| t.integer).collect::<Vec<_>>(),
+            [Some(3), None, None, None, None]
         );
     }
 

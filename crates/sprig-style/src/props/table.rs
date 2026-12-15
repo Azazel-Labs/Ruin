@@ -563,7 +563,18 @@ pub const UNSUPPORTED: &[(&str, &str)] = &[
 ];
 
 pub fn spec(name: &str) -> Option<&'static PropSpec> {
-    PROPERTIES.iter().find(|p| p.name == name)
+    // Built once: a sheet looks up every declaration's name.
+    static INDEX: std::sync::OnceLock<sprig_hash::FastMap<&'static str, &'static PropSpec>> =
+        std::sync::OnceLock::new();
+    let index = INDEX.get_or_init(|| {
+        let mut index = sprig_hash::FastMap::default();
+        for p in PROPERTIES {
+            // The first entry of a name wins, as a search in order would find it.
+            index.entry(p.name).or_insert(p);
+        }
+        index
+    });
+    index.get(name).copied()
 }
 
 /// Checks a property name: its spec, or why it can't be used.
