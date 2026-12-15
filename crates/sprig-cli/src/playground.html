@@ -243,7 +243,9 @@ function showTabs(name, open) {
     b.setAttribute("role", "tab");
     b.textContent = file === "page.html" ? name : file;
     b.title = text === null ? "The page's markup and styles: edit them and Sprig draws them as you type"
-      : file.endsWith(".rs") ? "Rust source, read only" : "The markup or styles the Rust puts on the page, read only";
+      : file.endsWith(".rs") ? "Rust source, read only"
+      : file.endsWith(".js") ? "The page's gameplay, in JavaScript on this page's thread: it changes the page with edits Sprig takes (read only)"
+      : "The markup or styles the Rust puts on the page, read only";
     b.dataset.file = text === null ? "" : file;
     b.addEventListener("click", () => showTab(b, text));
     tabs.append(b);
@@ -252,10 +254,14 @@ function showTabs(name, open) {
   if (files.length) {
     const note = document.createElement("span");
     note.className = "note";
-    const app = !files.some(([file]) => file === "register.rs");
+    // Gameplay in JavaScript sends the page edits from this page's thread.
+    const js = files.some(([file]) => file.endsWith(".js"));
+    const app = !js && !files.some(([file]) => file === "register.rs");
     // An app that puts its own markup on the page (the HUD) updates it, rather than building it.
     const markup = files.some(([file]) => !file.endsWith(".rs"));
-    note.textContent = !app ? "Effects written in Rust, named by the page's CSS"
+    note.textContent = js ? (BACKEND === "wasm" ? "JavaScript on this page's thread plays it with edits: press Pause, Heal"
+        : "JavaScript plays this page with edits in the web playground; drawn once here")
+      : !app ? "Effects written in Rust, named by the page's CSS"
       : markup ? (BACKEND === "wasm" ? "Rust plays this page's HTML and CSS every frame: click, press Esc"
         : "Rust plays this page's HTML and CSS every frame; drawn once here, live in the web playground")
       : (BACKEND === "wasm" ? "Rust builds this UI, no HTML needed: click, type, drag the windows"
@@ -336,24 +342,12 @@ setCodeless(new URLSearchParams(location.search).has("hide-code") || !!store.get
 const fullscreen = $("fullscreen");
 fullscreen.hidden = !document.fullscreenEnabled;
 fullscreen.addEventListener("click", () => view.requestFullscreen?.().catch(() => {}));
-// The page's clock: seconds since its markup was last loaded, so its animations start as it's shown.
+// The server's page clock: seconds since its markup was last loaded, so its animations start as it's shown. The
+// server draws a whole page per request, so it's asked for frames only while the page animates, each once the one
+// before it is shown. In the browser, Sprig keeps its own clock and draws every frame (see startSprig).
 let clockStart = performance.now();
 const clock = () => (performance.now() - clockStart) / 1000;
-// In this page, Sprig draws every frame, as a game or an app's UI does: a frame that changes nothing is an update
-// that finds nothing to do. The server draws a whole page per request, so it's asked for frames only while the
-// page animates, each once the one before it is shown.
-let looping = false, stopped = false, serverAnimating = false;
-function frame() {
-  if (stopped) { looping = false; return; }
-  draw();
-  requestAnimationFrame(frame);
-}
-function startLoop() {
-  stopped = false;
-  if (looping) return;
-  looping = true;
-  requestAnimationFrame(frame);
-}
+let serverAnimating = false;
 cpu.addEventListener("change", () => schedule(0));
 system.checked = BACKEND === "server" && !!store.get("system");
 system.addEventListener("change", () => {
@@ -401,7 +395,7 @@ function schedule(delay) {
   clearTimeout(timer);
   timer = setTimeout(() => {
     markup = editor.get();
-    if (BACKEND === "wasm") startLoop();
+    if (BACKEND === "wasm") syncSprig();
     else draw();
     if (compare.checked) showInBrowser();
   }, delay);
@@ -413,7 +407,8 @@ let box = null, drawnSize = "";
 const sizeKey = (r) => `${r.width}x${r.height}@${r.scale}`;
 new ResizeObserver(([entry]) => {
   box = entry.contentRect;
-  if (sizeKey(request()) !== drawnSize) schedule(120);
+  if (BACKEND === "wasm") sendSize();
+  else if (sizeKey(request()) !== drawnSize) schedule(120);
 }).observe(view);
 
 function request() {
@@ -485,89 +480,206 @@ async function drawOnServer() {
   }
 }
 
-// Sprig runs in this page as it would in a game or an app: one page kept between frames, brought up to date with
-// what changed (a frame of an animation moves the clock), and drawn with WebGPU where the browser has it, on the
-// CPU where not. Loading the module is the only wait.
-let sprig = null, loading = null, loaded = "";
-// The module Sprig came from, asked what panicked when a call into it fails; a panic stops it for good, so the
-// page loads it afresh (each time a new copy, at most every few seconds) and carries on, saying what panicked.
-let sprigModule = null, generation = 0, restarted = -Infinity, panicNote = "";
-const gpuCanvas = document.createElement("canvas"), cpuCanvas = document.createElement("canvas");
-for (const c of [gpuCanvas, cpuCanvas]) c.setAttribute("aria-label", "The page as Sprig draws it");
-function drawInPage() {
-  if (!sprig) {
-    status.classList.add("busy");
-    loading ??= import("./sprig_web.js" + (generation ? "?restart=" + generation : ""))
-      .then(async (m) => {
-        await m.default();
-        sprigModule = m;
-        sprig = await m.playground(gpuCanvas);
-        sprig.set_on_screen_keyboard(osk.checked);
-        // A browser doesn't say how big the screen is: a finger's screen is a phone's, denser than a desktop's.
-        sprig.set_screen_density(matchMedia("(pointer: coarse)").matches ? 150 : 96, "guessed");
-        startInput();
-        startLoop();
-      })
-      .catch((e) => {
-        loading = null;
-        status.classList.remove("busy");
-        fail("the renderer couldn't load: " + (e && e.message || e));
-      });
-    return;
-  }
-  const req = request();
-  drawnSize = sizeKey(req);
-  // A new page, or new markup, is parsed again; the clock and the pane's size only update what they change.
-  const key = req.name + "\0" + req.html;
-  if (key !== loaded) {
-    sprig.load(req.name, req.html);
-    animationStatus = "";
-    resetTimings();
-    loaded = key;
-    setTyping(null);
-    clockStart = performance.now();
-    req.time = 0;
-  }
-  const started = performance.now();
-  let r;
+// Sprig runs in this browser as it would in a game or an app: one page kept between frames, brought up to date with
+// what changed (a frame of an animation moves the clock), and drawn every frame with WebGPU where the browser has
+// it, on the CPU where not. It runs in a dedicated worker that owns the canvas, so style, layout, paint and the
+// GPU's submissions happen off this page's thread, which only forwards input and edits; where the browser can't
+// hand a worker the canvas, or with ?main-thread, it runs in this page, the same way. Loading the module is the
+// only wait. Either way this page talks to it in messages (see `enc`) through `sprig.send`: in this page they're
+// answered at once, from a worker later (`send` gives back undefined), and both answers go through `fromReply`.
+let sprig = null, ready = false, starting = false, cpuReason = "", fallbackNote = "", panicNote = "";
+let gpuCanvas = null, cpuCanvas = null;
+// The page and the pane Sprig was last told of.
+let loaded = "", sentSize = "";
+
+// A message for Sprig: its tag, then its fields after U+001F each; numbers as JavaScript writes them, flags as 1
+// or 0, and text with U+001B and U+001F escaped (as U+001B then 0, and U+001B then 1).
+const escapeText = (s) => s.replace(/\u001b/g, "\u001b0").replace(/\u001f/g, "\u001b1");
+function enc(tag, ...fields) {
+  return [tag, ...fields.map((f) => typeof f === "boolean" ? (f ? "1" : "0") : typeof f === "number" ? String(f) : escapeText(String(f ?? "")))].join("\u001f");
+}
+const send = (message) => sprig?.send(message);
+
+// Whether this browser can run Sprig in a worker that draws on this page's canvas.
+function workerCanDraw() {
+  if (new URLSearchParams(location.search).has("main-thread")) return false;
+  if (typeof OffscreenCanvas === "undefined" || !("transferControlToOffscreen" in HTMLCanvasElement.prototype)) return false;
+  // Module workers: a browser that has them reads the options' `type`.
+  let modules = false;
   try {
-    r = JSON.parse(sprig.draw(req.width, req.height, req.scale, req.time));
-  } catch (e) {
-    status.classList.remove("busy");
-    if (!restart()) fail(String(e && e.message || e));
-    return;
-  }
-  status.classList.remove("busy", "failed");
-  // A fling, or a gamepad's stick, past the page's end scrolls the pane.
-  if (r.unscrolled[0] || r.unscrolled[1]) {
-    view.scrollLeft += r.unscrolled[0];
-    view.scrollTop += r.unscrolled[1];
-  }
-  let canvas = gpuCanvas;
-  if (r.renderer !== "webgpu") {
-    canvas = cpuCanvas;
-    // One canvas, drawn over each time; resized only when the drawing's size changes, as resizing clears it. A
-    // frame that changed nothing leaves it as it is.
-    const resized = canvas.width !== r.width || canvas.height !== r.height;
-    if (canvas.width !== r.width) canvas.width = r.width;
-    if (canvas.height !== r.height) canvas.height = r.height;
-    const px = (r.changed || resized) && sprig.pixels();
-    if (px && r.width && r.height) canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(px.buffer, px.byteOffset, px.length), r.width, r.height), 0, 0);
-  }
-  fit(canvas, r, req);
-  if (canvas.parentNode !== view) view.replaceChildren(canvas, ime);
-  show(r, "in this page", performance.now() - started);
-  if (r.renderer !== "webgpu") status.title += ` (on the CPU: ${sprig.cpu_reason()})`;
+    new Worker("data:text/javascript,", { get type() { modules = true; return "module"; } }).terminate();
+  } catch {}
+  return modules;
 }
 
-const draw = BACKEND === "wasm" ? drawInPage : drawOnServer;
+// The canvases Sprig draws into: one for WebGPU, one for the CPU's pixels (a canvas has one kind of context).
+function newCanvases() {
+  [gpuCanvas, cpuCanvas] = [document.createElement("canvas"), document.createElement("canvas")];
+  for (const c of [gpuCanvas, cpuCanvas]) {
+    c.setAttribute("aria-label", "The page as Sprig draws it");
+    listen(c);
+  }
+}
+
+function startSprig() {
+  if (starting) return;
+  starting = true;
+  status.classList.add("busy");
+  if (workerCanDraw()) startWorker();
+  else startInPage();
+}
+
+function startWorker() {
+  newCanvases();
+  const worker = new Worker("sprig_host.js", { type: "module" });
+  // A worker that can't start (the browser has no WebGPU or 2D canvas off the page, say) hands over to this page.
+  const fallBack = (why) => {
+    worker.terminate();
+    console.warn("Sprig runs in this page: the worker couldn't start:", why);
+    fallbackNote = why;
+    startInPage();
+  };
+  worker.addEventListener("error", (e) => {
+    if (ready) return;
+    e.preventDefault();
+    fallBack(e.message || "the worker didn't load");
+  });
+  worker.addEventListener("message", (e) => {
+    if (e.data.type === "failed" && !ready) fallBack(e.data.message);
+    else fromSprig(e.data);
+  });
+  const gpu = gpuCanvas.transferControlToOffscreen(), cpu = cpuCanvas.transferControlToOffscreen();
+  worker.postMessage({ gpu, cpu }, [gpu, cpu]);
+  sprig = { mode: "worker", send: (message) => { worker.postMessage(message); } };
+  greet();
+}
+
+async function startInPage() {
+  newCanvases();
+  let host = null;
+  const queue = [];
+  sprig = {
+    mode: "main thread",
+    send: (message) => {
+      if (!host) { queue.push(message); return null; }
+      const json = host.receive(message);
+      return json ? fromReply(json) : null;
+    },
+  };
+  greet();
+  try {
+    const { Host } = await import("./sprig_host.js");
+    host = new Host(fromSprig);
+    for (const message of queue.splice(0)) host.receive(message);
+    await host.start(gpuCanvas, cpuCanvas);
+  } catch (e) {
+    status.classList.remove("busy");
+    fail("the renderer couldn't load: " + (e && e.message || e));
+  }
+}
+
+// What Sprig is told first, and the page.
+function greet() {
+  loaded = "";
+  sentSize = "";
+  send(enc("osk", osk.checked));
+  // A browser doesn't say how big the screen is: a finger's screen is a phone's, denser than a desktop's.
+  send(enc("density", matchMedia("(pointer: coarse)").matches ? 150 : 96, "guessed"));
+  syncSprig();
+}
+
+// Tells Sprig of the page, when it's new or its markup changed, and of the pane: a new page is parsed again; the
+// pane's size only updates what it changes.
+function syncSprig() {
+  if (!sprig) return startSprig();
+  sendSize();
+  const name = sample.value, html = markup ?? editor.get();
+  const key = name + "\0" + html;
+  if (key === loaded) return;
+  loaded = key;
+  send(enc("load", name, html));
+  animationStatus = "";
+  resetTimings();
+  setTyping(null);
+  startGameplay(name);
+}
+
+function sendSize() {
+  if (!sprig) return;
+  const req = request();
+  const key = sizeKey(req);
+  if (key === sentSize) return;
+  sentSize = key;
+  send(enc("size", req.width, req.height, req.scale));
+}
+// The pixel ratio changes with the browser's zoom and with the screen the window is on.
+function watchScale() {
+  matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`).addEventListener("change", () => {
+    sendSize();
+    watchScale();
+  }, { once: true });
+}
+if (BACKEND === "wasm") watchScale();
+
+// What Sprig says: it's ready, it drew (a few times a second, or at once when this page has to act on it), an
+// input or an edit did something, it panicked (and loaded afresh), or it failed.
+function fromSprig(m) {
+  switch (m.type) {
+    case "ready":
+      ready = true;
+      cpuReason = m.cpuReason || "";
+      startInput();
+      break;
+    case "frames":
+      cpuReason = m.cpuReason || "";
+      drew(m.frames);
+      break;
+    case "reply":
+      fromReply(m.json);
+      break;
+    case "panic":
+      panicNote = "Sprig panicked: " + m.message;
+      problemsKey = null;
+      console.error(panicNote);
+      break;
+    case "error":
+      if (m.fatal) fail(m.message);
+      else console.error("Sprig:", m.message);
+      break;
+    case "failed":
+      fail("the renderer couldn't load: " + m.message);
+      break;
+  }
+}
+
+// Frames Sprig drew: the status line takes each in, the pane scrolls by what they scrolled past the page, and the
+// canvas they're on shows, at the drawing's size.
+function drew(frames) {
+  if (!frames.length) return;
+  status.classList.remove("busy", "failed");
+  const label = sprig.mode === "worker" ? "in worker" : "in this page";
+  frames.forEach((f, i) => {
+    const r = f.r;
+    if (r.unscrolled[0] || r.unscrolled[1]) {
+      view.scrollLeft += r.unscrolled[0];
+      view.scrollTop += r.unscrolled[1];
+    }
+    show(r, label, f.took, f.interval, i === frames.length - 1);
+  });
+  const r = frames.at(-1).r;
+  const canvas = r.renderer === "webgpu" ? gpuCanvas : cpuCanvas;
+  fit(canvas, r, request());
+  if (canvas.parentNode !== view) view.replaceChildren(canvas, ime);
+}
+
+const draw = drawOnServer;
 
 // Input, in this page: Sprig takes the canvas's pointer events (mouse, touch, pen, with pressure and tilt), the
 // wheel and trackpad pinches (the wheel with Control), keys as the browser names them, and gamepads, as a game or
 // an app hands Sprig its own. A field being typed into on this browser's keyboard has a hidden text box over it,
 // at its caret: the browser's input method composes there and its candidates show by the caret, a phone's
 // keyboard comes up with the keys the field's type wants, and the clipboard's events go through it. What the page
-// scrolls past its end scrolls the pane.
+// scrolls past its end scrolls the pane. All of it stays on this page's thread, which sends it on as messages.
 const USER = 1;
 const ime = document.createElement("input");
 ime.id = "ime";
@@ -584,16 +696,27 @@ const bytes = (s) => utf8.encode(s).length;
 
 function drawn() { return view.querySelector("canvas"); }
 
-// Input shows on the next frame, which draws every frame anyway.
-function redraw() {
-  startLoop();
+// What Sprig answered a message with: an edit's answer goes to whoever sent it, an input's is taken in (see
+// `answer`). Gives back what it read.
+function fromReply(json) {
+  const r = JSON.parse(json);
+  if ("edit" in r) {
+    const waiting = pendingEdits.get(r.edit);
+    pendingEdits.delete(r.edit);
+    if (r.error) (waiting ? waiting.reject(new Error(r.error)) : console.error("Sprig edit:", r.error));
+    else waiting?.resolve(r.handle);
+  } else if ("outcome" in r) {
+    answer(r);
+  } else if (r.error) {
+    console.error("Sprig:", r.error);
+  }
+  return r;
 }
 
 // Takes in what an input did: the pane scrolls by what the page didn't, the status line says what was activated
-// or edited, the canvas shows the pointer's cursor, and the text box follows the field being typed into.
-function answer(json, user = USER) {
-  if (!json) return null;
-  const r = JSON.parse(json);
+// or edited, the canvas shows the pointer's cursor, the text box follows the field being typed into, and what a
+// copy or a cut took goes on the clipboard.
+function answer(r) {
   if (r.unscrolled[0] || r.unscrolled[1]) {
     view.scrollLeft += r.unscrolled[0];
     view.scrollTop += r.unscrolled[1];
@@ -603,13 +726,19 @@ function answer(json, user = USER) {
     inputStatus = `${r.outcome}${r.target ? " " + r.target : ""}${value}`;
   }
   if (r.gesture && !r.taken) inputStatus = `pinch ×${r.gesture.scale.toFixed(2)} (the host's to zoom by)`;
-  if (user === USER) {
+  if (r.dropped) inputStatus += ": " + r.dropped.map((i) => i.name || i.value || i.type).join(", ");
+  dragTaken = r.taken;
+  if (r.copied != null) {
+    copied = r.copied;
+    // From a worker the answer comes after the browser's copy event: the text goes on the clipboard from here.
+    if (sprig?.mode === "worker") navigator.clipboard?.writeText(r.copied).catch(() => {});
+  }
+  if (r.outcome === "activated" && r.target) gameplay?.activated(r.target);
+  if (r.user === USER) {
     const canvas = drawn();
     if (canvas) canvas.style.cursor = r.cursor;
     setTyping(r.typing);
   }
-  redraw();
-  return r;
 }
 
 // Puts the text box over the field being typed into, at its caret, typed as the field is so a phone's keyboard
@@ -647,7 +776,7 @@ function pointerAt(e, canvas) {
 
 function onPointer(phase, e) {
   const canvas = e.currentTarget;
-  if (!sprig || (phase === "leave" && e.pointerType === "touch")) return;
+  if (!ready || (phase === "leave" && e.pointerType === "touch")) return;
   if (phase === "down") {
     if (e.pointerType === "touch") {
       if (!touches.size) touchScroll = view.scrollTop;
@@ -661,7 +790,9 @@ function onPointer(phase, e) {
   if (!events.length) events = [e];
   for (const p of events) {
     const [x, y] = pointerAt(p, canvas);
-    answer(sprig.pointer(USER, phase, p.pointerType || "mouse", p.pointerId, x, y, p.button, p.buttons,
+    // A pen's eraser end has the eraser button (32) down, or is the button that changed (5).
+    const eraser = p.pointerType === "pen" && ((p.buttons & 32) !== 0 || p.button === 5);
+    send(enc("pointer", USER, phase, eraser ? "eraser" : p.pointerType || "mouse", p.pointerId, x, y, p.button,
       p.pressure, p.tiltX || 0, p.tiltY || 0, p.twist || 0, p.width || 1, p.height || 1, p.timeStamp / 1000));
   }
   if (e.pointerType === "touch" && (phase === "up" || phase === "cancel")) {
@@ -671,51 +802,65 @@ function onPointer(phase, e) {
 }
 
 function onWheel(e) {
-  if (!sprig) return;
+  if (!ready) return;
   e.preventDefault();
   const k = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? view.clientHeight : 1;
   if (e.ctrlKey) {
     const [x, y] = pointerAt(e, e.currentTarget);
-    answer(sprig.gesture(USER, x, y, 0, 0, Math.exp(-e.deltaY * k / 100)));
+    send(enc("gesture", USER, x, y, 0, 0, Math.exp(-e.deltaY * k / 100)));
   } else {
-    answer(sprig.wheel(USER, e.deltaX * k, e.deltaY * k));
+    send(enc("wheel", USER, e.deltaX * k, e.deltaY * k));
   }
 }
 
 // Keys go to Sprig as the browser names them, on whatever layout is on. What Sprig takes the browser doesn't also
 // do (Tab, Space on a button, arrows in a field), but a key that types still types into the text box, a dead key
 // still waits for its letter, and copy, cut and paste still reach the clipboard's events. On Sprig's keyboard there's
-// no text box: a key that types on the canvas sends its character itself.
-// Whether the last key copied text selected on the page, for the canvas's copy event.
-let pageCopied = false;
+// no text box: a key that types on the canvas has Sprig type its character too.
+// Whether the last key copied text selected on the page, for the canvas's copy event, and what it copied.
+let pageCopied = false, copied = "";
+// The keys a page acts on when the answer comes too late to ask (from a worker): moving the focus, the caret and
+// the selection, choosing, going back, deleting, and select all, undo and redo. The rest (the browser's shortcuts,
+// copy, cut and paste, function keys) stay the browser's.
+const PAGE_KEYS = new Set(["Tab", "Enter", "Escape", "Backspace", "Delete", "ArrowUp", "ArrowDown", "ArrowLeft",
+  "ArrowRight", "Home", "End", "PageUp", "PageDown"]);
 
 function onKey(e) {
-  if (!sprig || e.isComposing || e.keyCode === 229) return;
-  sprig.set_time(clock());
+  if (!ready || e.isComposing || e.keyCode === 229) return;
   const mods = (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.altKey ? 4 : 0) | (e.metaKey ? 8 : 0) |
     (e.getModifierState?.("AltGraph") ? 16 : 0);
-  const r = answer(sprig.key(USER, e.key, e.code, e.type === "keydown", mods, e.repeat));
-  if (!r || !r.taken) return;
   const shortcut = (e.ctrlKey || e.metaKey) && !e.altKey && !e.getModifierState?.("AltGraph");
   const types = ([...e.key].length === 1 && !shortcut) || e.key === "Dead";
-  if (types && e.key !== "Dead" && e.type === "keydown" && e.currentTarget !== ime) {
-    e.preventDefault();
-    answer(sprig.text(USER, e.key));
+  const onCanvas = e.currentTarget !== ime;
+  const typesHere = types && e.key !== "Dead" && e.type === "keydown" && onCanvas;
+  const r = send(enc("key", USER, e.key, e.code, e.type === "keydown", mods, e.repeat, typesHere));
+  if (r === undefined) {
+    // In a worker: the browser acts on the key before Sprig answers, so this decides as Sprig most likely will.
+    if (typesHere || (!types && (shortcut ? ["a", "z", "y"].includes(e.key.toLowerCase()) : !e.altKey && PAGE_KEYS.has(e.key)))) {
+      e.preventDefault();
+    }
     return;
   }
-  pageCopied = r.outcome === "copied" && e.currentTarget !== ime;
+  if (!r || !r.taken) return;
+  if (typesHere) {
+    e.preventDefault();
+    return;
+  }
+  pageCopied = r.outcome === "copied" && onCanvas;
   if (!types && !["copied", "cut", "paste"].includes(r.outcome)) e.preventDefault();
 }
 
 function onCompose(e) {
-  if (!sprig) return;
+  if (!ready) return;
   const v = ime.value, s = ime.selectionStart ?? v.length, end = ime.selectionEnd ?? s;
-  answer(sprig.compose(USER, e.data ?? v, bytes(v.slice(0, s)), bytes(v.slice(0, end))));
+  send(enc("compose", USER, e.data ?? v, bytes(v.slice(0, s)), bytes(v.slice(0, end))));
 }
 
 // A drag of the browser's (files from the desktop, text or a link from another page) over the canvas goes to
 // Sprig with what it carries: while it hovers, the browser tells each item's kind and type, at the drop its files'
-// names and its strings. The page's drop targets say whether they take it, which the cursor shows.
+// names and its strings. The page's drop targets say whether they take it, which the cursor shows (from a worker,
+// as the last answer said).
+let dragTaken = false;
 function dragItems(dt, dropped) {
   const records = [];
   if (dropped) {
@@ -728,54 +873,84 @@ function dragItems(dt, dropped) {
 }
 
 function onDrag(e) {
-  if (!sprig || !e.dataTransfer) return;
+  if (!ready || !e.dataTransfer) return;
   e.preventDefault();
   const phase = { dragenter: "enter", dragover: "over", dragleave: "leave", drop: "drop" }[e.type];
   // Leaving for a point still on the canvas isn't leaving.
   if (phase === "leave" && e.relatedTarget && e.currentTarget.contains(e.relatedTarget)) return;
   const [x, y] = pointerAt(e, e.currentTarget);
   const items = phase === "enter" || phase === "drop" ? dragItems(e.dataTransfer, phase === "drop") : "";
-  const r = answer(sprig.drag(USER, phase, x, y, items));
-  if (phase === "enter" || phase === "over") e.dataTransfer.dropEffect = r && r.taken ? "copy" : "none";
-  if (phase === "drop" && r && r.outcome === "dropped") {
-    const what = JSON.parse(sprig.dropped(USER) || "null") || [];
-    inputStatus += ": " + what.map((i) => i.name || i.value || i.type).join(", ");
+  const r = send(enc("drag", USER, phase, x, y, items));
+  const taken = r === undefined ? dragTaken : !!(r && r.taken);
+  if (phase === "enter" || phase === "over") e.dataTransfer.dropEffect = taken ? "copy" : "none";
+}
+
+// The page's copy and cut: what the key copied, when Sprig answered in time (in this page).
+function onCopy(e) {
+  if (sprig?.mode === "worker") return;
+  e.preventDefault();
+  e.clipboardData.setData("text/plain", copied);
+}
+
+// A canvas takes the pointer, the wheel, drags and keys (each canvas Sprig is given, a fresh pair if the worker
+// couldn't start).
+function listen(c) {
+  c.tabIndex = 0;
+  c.style.touchAction = "none";
+  c.style.outline = "none";
+  for (const phase of ["move", "down", "up", "leave", "cancel"]) {
+    c.addEventListener("pointer" + phase, (e) => onPointer(phase, e));
   }
+  // Sprig moves the keyboard between the canvas and the text box itself.
+  c.addEventListener("mousedown", (e) => e.preventDefault());
+  c.addEventListener("contextmenu", (e) => e.preventDefault());
+  c.addEventListener("wheel", onWheel, { passive: false });
+  for (const type of ["dragenter", "dragover", "dragleave", "drop"]) c.addEventListener(type, onDrag);
+  c.addEventListener("keydown", onKey);
+  c.addEventListener("keyup", onKey);
+  // Text selected on the page, outside a field, is copied from the canvas.
+  c.addEventListener("copy", (e) => { if (pageCopied) onCopy(e); pageCopied = false; });
+  c.addEventListener("blur", onBlur);
+  c.addEventListener("focus", onFocus);
+}
+
+// The keyboard gone to something else: presses let go, a composition is taken back. Not when it only moved
+// between the canvas and the text box, which Sprig does itself: a blur with nowhere to go is looked at again once
+// the focus has settled.
+const ours = (el) => el === ime || el === gpuCanvas || el === cpuCanvas;
+function onBlur(e) {
+  if (!ready || ours(e.relatedTarget)) return;
+  if (e.relatedTarget) {
+    send(enc("blur", USER));
+    return;
+  }
+  setTimeout(() => {
+    if (ready && (!document.hasFocus() || !ours(document.activeElement))) send(enc("blur", USER));
+  });
+}
+
+// The keyboard back from something else (or the window back): Sprig answers with where the field being typed into
+// is, and the text box goes back over it.
+function onFocus(e) {
+  if (ready && !ours(e.relatedTarget)) send(enc("focus", USER));
 }
 
 let inputStarted = false;
 function startInput() {
-  // Sprig loaded afresh after a panic keeps the listeners it had: they call whichever Sprig there is now.
+  // Sprig loaded afresh after a panic keeps the listeners it had.
   if (inputStarted) return;
   inputStarted = true;
-  for (const c of [gpuCanvas, cpuCanvas]) {
-    c.tabIndex = 0;
-    c.style.touchAction = "none";
-    c.style.outline = "none";
-    for (const phase of ["move", "down", "up", "leave", "cancel"]) {
-      c.addEventListener("pointer" + phase, (e) => onPointer(phase, e));
-    }
-    // Sprig moves the keyboard between the canvas and the text box itself.
-    c.addEventListener("mousedown", (e) => e.preventDefault());
-    c.addEventListener("contextmenu", (e) => e.preventDefault());
-    c.addEventListener("wheel", onWheel, { passive: false });
-    for (const type of ["dragenter", "dragover", "dragleave", "drop"]) c.addEventListener(type, onDrag);
-    c.addEventListener("keydown", onKey);
-    c.addEventListener("keyup", onKey);
-  }
   ime.addEventListener("keydown", onKey);
   ime.addEventListener("keyup", onKey);
   ime.addEventListener("compositionstart", onCompose);
   ime.addEventListener("compositionupdate", onCompose);
   ime.addEventListener("compositionend", (e) => {
-    sprig.set_time(clock());
-    answer(sprig.text(USER, e.data ?? ime.value));
+    send(enc("text", USER, e.data ?? ime.value));
     ime.value = "";
   });
   ime.addEventListener("input", (e) => {
     if (e.isComposing) return;
-    sprig.set_time(clock());
-    if (ime.value) answer(sprig.text(USER, ime.value));
+    if (ime.value) send(enc("text", USER, ime.value));
     ime.value = "";
   });
   // A phone's keyboard deletes without a key the page can read: it comes as the text box's edit.
@@ -783,59 +958,36 @@ function startInput() {
     const key = { deleteContentBackward: "Backspace", deleteContentForward: "Delete" }[e.inputType];
     if (!key || e.isComposing) return;
     e.preventDefault();
-    answer(sprig.key(USER, key, key, true, 0, false));
-    answer(sprig.key(USER, key, key, false, 0, false));
+    send(enc("key", USER, key, key, true, 0, false, false));
+    send(enc("key", USER, key, key, false, 0, false, false));
   });
-  const copy = (e) => {
-    e.preventDefault();
-    e.clipboardData.setData("text/plain", sprig.copied());
-  };
-  ime.addEventListener("copy", copy);
-  ime.addEventListener("cut", copy);
-  // Text selected on the page, outside a field, is copied from the canvas.
-  for (const c of [gpuCanvas, cpuCanvas]) {
-    c.addEventListener("copy", (e) => { if (pageCopied) copy(e); pageCopied = false; });
-  }
+  ime.addEventListener("copy", onCopy);
+  ime.addEventListener("cut", onCopy);
   ime.addEventListener("paste", (e) => {
     e.preventDefault();
-    sprig.set_time(clock());
-    answer(sprig.text(USER, e.clipboardData.getData("text/plain")));
+    send(enc("paste", USER, e.clipboardData.getData("text/plain")));
   });
-  // The keyboard gone to something else: presses let go, a composition is taken back. Not when it only moved
-  // between the canvas and the text box, which Sprig does itself: a blur with nowhere to go is looked at again
-  // once the focus has settled.
-  const ours = [gpuCanvas, cpuCanvas, ime];
-  for (const el of ours) {
-    el.addEventListener("blur", (e) => {
-      if (!sprig || ours.includes(e.relatedTarget)) return;
-      if (e.relatedTarget) {
-        answer(sprig.blur(USER));
-        return;
-      }
-      setTimeout(() => {
-        if (sprig && (!document.hasFocus() || !ours.includes(document.activeElement))) answer(sprig.blur(USER));
-      });
-    });
-  }
+  ime.addEventListener("blur", onBlur);
+  ime.addEventListener("focus", onFocus);
   addEventListener("gamepadconnected", () => {
     if (!polling) { polling = true; requestAnimationFrame(pollPads); }
   });
   osk.addEventListener("change", () => {
     store.set("osk", osk.checked ? "1" : "");
-    sprig?.set_on_screen_keyboard(osk.checked);
+    send(enc("osk", osk.checked));
     setTyping(null);
-    redraw();
   });
 }
 
 // Gamepads, as the browser's standard mapping numbers their buttons and axes: the first plays as the keyboard
-// and mouse's user, the next as users 2 and on, each with a focus of their own.
+// and mouse's user, the next as users 2 and on, each with a focus of their own. A worker can't read gamepads, so
+// this page polls them and sends what changed.
 const pads = new Map();
 let polling = false;
 function pollPads() {
   let any = false;
   for (const gp of navigator.getGamepads?.() ?? []) {
-    if (!gp || !sprig) continue;
+    if (!gp || !ready) continue;
     any = true;
     const user = Math.min(8, gp.index + 1);
     const was = pads.get(gp.index) ?? { buttons: [], axes: [] };
@@ -843,13 +995,13 @@ function pollPads() {
       const down = b.pressed || b.value > 0.5;
       if (down !== !!was.buttons[i]) {
         was.buttons[i] = down;
-        answer(sprig.pad_button(user, i, down), user);
+        send(enc("pad", user, i, down));
       }
     });
     gp.axes.forEach((v, i) => {
       if (Math.abs(v - (was.axes[i] ?? 0)) > 0.01) {
         was.axes[i] = v;
-        answer(sprig.pad_axis(user, i, v), user);
+        send(enc("axis", user, i, v));
       }
     });
     pads.set(gp.index, was);
@@ -858,30 +1010,54 @@ function pollPads() {
   else polling = false;
 }
 
-// After a call into Sprig failed: if it panicked, says what panicked, where, and loads Sprig afresh, unless it did
-// that only a moment ago (a page that panics every frame stops instead). Whether it did.
-function restart() {
-  let panic = null;
-  try { panic = sprigModule?.last_panic?.(); } catch {}
-  if (!panic) return false;
-  panicNote = "Sprig panicked: " + panic;
-  console.error(panicNote);
-  if (performance.now() - restarted < 5000) {
-    fail(panic);
-    return true;
+// Gameplay on this page's thread: a sample's JavaScript (its `.js` tab), run as the sample loads, changes the page
+// Sprig runs with edits, messages like input's. `ui` is what it's given:
+//   ui.setText(target, text), ui.setClass(target, name, on), ui.toggleClass(target, name),
+//   ui.setStyle(target, property, value) (an empty value removes it), ui.remove(target),
+//   ui.insert(parent, html): a promise of a handle (`@…`) for what it made, a target like `#id`;
+//   ui.every(ms, f): f every ms milliseconds while the sample runs; ui.onActivate(id, f): f when the element with
+//   that id is clicked or chosen.
+let editSeq = 0, gameplay = null;
+const pendingEdits = new Map();
+function editAsk(op, ...fields) {
+  const seq = ++editSeq;
+  return new Promise((resolve, reject) => {
+    pendingEdits.set(seq, { resolve, reject });
+    send(enc("edit", seq, op, ...fields));
+  });
+}
+const editTell = (op, ...fields) => send(enc("edit", 0, op, ...fields));
+
+function startGameplay(name) {
+  gameplay?.stop();
+  gameplay = null;
+  const script = (sources.get(name) || []).find(([file]) => file.endsWith(".js"));
+  if (!script) return;
+  const timers = [], listeners = [];
+  gameplay = {
+    stop: () => timers.forEach(clearInterval),
+    activated: (target) => {
+      for (const [id, f] of listeners) if (new RegExp("#" + id + "(?![\\w-])").test(target)) f();
+    },
+  };
+  const ui = {
+    setText: (target, text) => editTell("text", target, text),
+    setClass: (target, name, on = true) => editTell("class", target, name, on ? "1" : "0"),
+    toggleClass: (target, name) => editTell("class", target, name, "t"),
+    setStyle: (target, property, value) => editTell("style", target, property, value ?? ""),
+    insert: (parent, html) => editAsk("insert", parent, html),
+    remove: (target) => editTell("remove", target),
+    every: (ms, f) => { timers.push(setInterval(f, ms)); },
+    onActivate: (id, f) => { listeners.push([id, f]); },
+  };
+  try {
+    new Function("ui", script[1])(ui);
+  } catch (e) {
+    console.error(`${script[0]}:`, e);
   }
-  restarted = performance.now();
-  generation++;
-  sprig = null;
-  sprigModule = null;
-  loading = null;
-  loaded = "";
-  return true;
 }
 
 function fail(message) {
-  // A renderer that fails fails every frame; stop rather than retry each one, until the markup changes.
-  stopped = true;
   status.textContent = status.title = "can't draw: " + message;
   status.classList.add("failed");
 }
@@ -917,12 +1093,11 @@ class Kalman {
   }
 }
 const filters = { layout: new Kalman(), draw: new Kalman(), gpu: new Kalman(), took: new Kalman(), frame: new Kalman() };
-let hitches = 0, lastHitch = 0, lastFrame = 0, lastStatus = 0, problemsKey = null;
+let hitches = 0, lastHitch = 0, lastStatus = 0, problemsKey = null;
 function resetTimings() {
   for (const f of Object.values(filters)) f.reset();
   hitches = 0;
   lastHitch = 0;
-  lastFrame = 0;
   problemsKey = null;
 }
 
@@ -930,12 +1105,17 @@ function resetTimings() {
 const pad = (text, width) => String(text).padStart(width, "\u2007");
 const ms = (value) => pad(value.toFixed(2), 5) + " ms";
 
-function show(r, label, took) {
+// Takes in a drawing: `took` is how long it took where it was drawn, `interval` the time since the drawing before it
+// was presented (0 for none, or a server's), and `last` whether it's the latest of those that came together, which
+// the status line shows.
+function show(r, label, took, interval = 0, last = true) {
   // The last animation event the page's keyframe animations reported, as a browser names it: kept for the tooltip,
   // not the status line, so the numbers stay put.
-  const last = (r.animations || []).at(-1);
-  if (last) animationStatus = `animation${last.kind} ${last.target} (${last.name}, ${last.elapsed.toFixed(2)} s)`;
-  const renderer = r.renderer === "wasm" ? "WebAssembly (CPU)" : r.renderer === "webgpu" ? "WebGPU" : r.renderer.toUpperCase();
+  const event = (r.animations || []).at(-1);
+  if (event) animationStatus = `animation${event.kind} ${event.target} (${event.name}, ${event.elapsed.toFixed(2)} s)`;
+  // Which renderer drew, and in the browser, on which thread: Sprig's own worker, or the page's.
+  const renderer = (r.renderer === "wasm" ? "WebAssembly (CPU)" : r.renderer === "webgpu" ? "WebGPU" : r.renderer.toUpperCase()) +
+    (sprig ? ` · ${sprig.mode}` : "");
   filters.layout.add(r.layout_ms);
   filters.draw.add(r.draw_ms);
   // With WebGPU, what the GPU took for the newest frame it finished, a frame or a few back: its own time where the
@@ -944,14 +1124,13 @@ function show(r, label, took) {
   const counted = filters.took.add(took);
   hitches += counted;
   if (counted > 0) lastHitch = took;
-  // How often frames are shown, from one to the next: what the browser manages with all of its own work, which
+  // How often frames are presented, from one to the next: what the browser manages with all of its own work, which
   // the times above leave out.
-  const now = performance.now();
-  if (lastFrame && BACKEND === "wasm") filters.frame.add(now - lastFrame);
-  lastFrame = now;
+  if (interval) filters.frame.add(interval);
   // The status line a few times a second, not every frame: text that changes makes the browser lay out and paint
   // the header again, work that would land on the very frames it measures.
-  if (now - lastStatus >= 250) {
+  const now = performance.now();
+  if (last && now - lastStatus >= 250) {
     lastStatus = now;
     const fps = filters.frame.x ? ` · ${pad(Math.round(1000 / filters.frame.x), 4)} fps` : "";
     const gpuLabel = r.gpu === "latency" ? "gpu latency" : "gpu";
@@ -966,10 +1145,13 @@ function show(r, label, took) {
       ` at ${r.width}×${r.height}` +
       (gpu ? `; ${gpuLabel} ${r.gpu_ms.toFixed(2)} ms, for the newest frame the GPU finished` : "") +
       "\nThe status shows them smoothed by a Kalman filter; a hitch is a frame far over the smoothed time." +
-      "\nlayout and draw are this page's time on the CPU: draw records and submits the GPU's work." +
+      `\nlayout and draw are Sprig's time on the CPU, ${sprig?.mode === "worker" ? "in its worker" : "on this page's thread"}: draw records and submits the GPU's work.` +
       (gpu && r.gpu !== "latency" ? "\ngpu is the GPU's own time for a frame, from the start of its first render pass to the end of its last, by timestamp queries (which the browser may round, to 0.1 ms in Chrome)." : "") +
       (gpu && r.gpu === "latency" ? "\ngpu latency is from submitting a frame to the GPU saying it's done: this browser has no timestamp queries, so it's the GPU's time plus whatever waited ahead of it, not the GPU's time alone." : "") +
-      (fps ? "\nfps is how often frames are shown: the browser's own work counts there, and the display's rate caps it." : "") +
+      (fps ? "\nfps is how often frames are presented: the browser's own work counts there, and the display's rate caps it." : "") +
+      (fallbackNote ? `\nNot in a worker: ${fallbackNote}` : "") +
+      (sprig?.mode === "worker" ? "\nSprig runs in a worker that owns the canvas: style, layout, paint and drawing all happen off this page's thread." : "") +
+      (r.renderer === "wasm" && cpuReason ? `\nOn the CPU: ${cpuReason}` : "") +
       (hitches ? `\nLast hitch: ${lastHitch.toFixed(2)} ms` : "") +
       (inputStatus ? `\nInput: ${inputStatus}` : "") + (animationStatus ? `\nAnimation: ${animationStatus}` : "");
   }

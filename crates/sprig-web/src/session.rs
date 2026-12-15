@@ -1,0 +1,421 @@
+//! What runs Sprig takes messages through, wherever it runs: the page, the pane it's laid out in, and the
+//! settings a new page is loaded with ([`Session`]), and the edits gameplay makes to the page
+//! ([`Page::apply_edit`]). The playground's worker and the playground's page without one both hand their
+//! messages here, so the two run the same way.
+
+use sprig::dom::NodeKind;
+use sprig::{Gesture, Input, KeyEvent, NodeId, PadAxis, PadButton, ScreenDensity, User};
+
+use crate::protocol::{DragPhase, Edit, Message, PointerEvent, PointerPhase, Target};
+use crate::{Page, drag_data, drag_json, modifiers, pointer, response_json, screen_density};
+
+/// The most templates a page keeps parsed for inserts: past it they're parsed afresh.
+const TEMPLATES: usize = 64;
+
+/// The pane a page is laid out in: CSS pixels, and device pixels per CSS pixel.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pane {
+    pub width: f32,
+    pub height: f32,
+    pub scale: f32,
+}
+
+/// A page and what it's shown in, kept between messages.
+pub struct Session {
+    pub page: Option<Page>,
+    pub pane: Pane,
+    on_screen_keyboard: bool,
+    density: ScreenDensity,
+}
+
+impl Default for Session {
+    fn default() -> Session {
+        Session::new()
+    }
+}
+
+impl Session {
+    pub fn new() -> Session {
+        Session {
+            page: None,
+            pane: Pane {
+                width: 1.0,
+                height: 1.0,
+                scale: 1.0,
+            },
+            on_screen_keyboard: false,
+            density: ScreenDensity::UNKNOWN,
+        }
+    }
+
+    /// Takes message `m` at `time` seconds on the page's clock, and answers it as JSON on one line, or `None`
+    /// when there's nothing to say. Input answers as [`reply_json`] does, an edit as [`edit_json`] does, and
+    /// input with no page loaded with `{"error":...}` (an edit with an error that says so).
+    pub fn message(&mut self, m: &Message, time: f64) -> Option<String> {
+        match m {
+            Message::Load { name, html } => {
+                let mut page = Page::new(name, html);
+                page.set_on_screen_keyboard(self.on_screen_keyboard);
+                page.doc.set_screen_density(self.density);
+                self.page = Some(page);
+                return None;
+            }
+            &Message::Size { width, height, scale } => {
+                // A pane of nothing still lays out, a pixel across; a scale must be a number above zero.
+                self.pane = Pane {
+                    width: width.max(1.0),
+                    height: height.max(1.0),
+                    scale: if scale.is_finite() && scale > 0.0 { scale } else { 1.0 },
+                };
+                return None;
+            }
+            &Message::OnScreenKeyboard(on) => {
+                self.on_screen_keyboard = on;
+                if let Some(page) = &mut self.page {
+                    page.set_on_screen_keyboard(on);
+                }
+                return None;
+            }
+            Message::Density {
+                css_px_per_inch,
+                source,
+            } => {
+                self.density = screen_density(*css_px_per_inch, source);
+                if let Some(page) = &mut self.page {
+                    page.doc.set_screen_density(self.density);
+                }
+                return None;
+            }
+            _ => {}
+        }
+        let Some(page) = &mut self.page else {
+            // An edit says so as its own answer, so whoever waits on it hears.
+            if let Message::Edit { seq, .. } = m {
+                return Some(edit_json(*seq, &Err("no page loaded".into())));
+            }
+            return Some(error_json("no page loaded"));
+        };
+        if let Message::Edit { seq, edit } = m {
+            let result = page.apply_edit(edit);
+            return (*seq != 0 || result.is_err()).then(|| edit_json(*seq, &result));
+        }
+        // Keys and text expire type-ahead and the like by the clock: it's brought up to now first.
+        if matches!(m, Message::Key { .. } | Message::Text { .. } | Message::Paste { .. }) {
+            page.doc.set_time(time);
+        }
+        Some(page.take(m))
+    }
+}
+
+impl Page {
+    /// Hands the page the input message `m` and answers as [`reply_json`] does.
+    fn take(&mut self, m: &Message) -> String {
+        let one = |page: &mut Page, user: u8, input: Input<'_>| {
+            let user = User::new(user).unwrap_or(User::FIRST);
+            let r = page.doc.input(user, input);
+            reply_json(page, user, &r)
+        };
+        match m {
+            Message::Pointer { user, event } => one(self, *user, pointer_input(event)),
+            &Message::Wheel { user, dx, dy } => one(self, user, Input::Wheel { dx, dy }),
+            &Message::Gesture {
+                user,
+                x,
+                y,
+                dx,
+                dy,
+                scale,
+            } => one(
+                self,
+                user,
+                Input::Gesture(Gesture::at(x, y).with_pan(dx, dy).with_scale(scale)),
+            ),
+            Message::Key {
+                user,
+                key,
+                code,
+                down,
+                mods,
+                repeat,
+                types,
+            } => {
+                let event = if *down {
+                    KeyEvent::down(key, code)
+                } else {
+                    KeyEvent::up(key, code)
+                };
+                let event = event.with_mods(modifiers(*mods)).repeated(*repeat);
+                let u = User::new(*user).unwrap_or(User::FIRST);
+                let r = self.doc.input(u, Input::Key(event));
+                // A key the page took types its character, where no text box types it.
+                if *types && r.taken {
+                    return one(self, *user, Input::Text(key));
+                }
+                reply_json(self, u, &r)
+            }
+            Message::Text { user, text } | Message::Paste { user, text } => one(self, *user, Input::Text(text)),
+            Message::Compose { user, text, cursor } => one(self, *user, Input::Compose { text, cursor: *cursor }),
+            &Message::PadButton { user, index, down } => match PadButton::standard(index as usize) {
+                Some(button) => one(self, user, Input::Pad { button, down }),
+                None => ignored_json(user),
+            },
+            &Message::PadAxis { user, index, value } => match PadAxis::standard(index as usize) {
+                Some(axis) => one(self, user, Input::Axis { axis, value }),
+                None => ignored_json(user),
+            },
+            Message::Drag {
+                user,
+                phase,
+                x,
+                y,
+                items,
+            } => {
+                let data = drag_data(items);
+                let (x, y) = (*x, *y);
+                let input = match phase {
+                    DragPhase::Enter => Input::DragEnter { data: &data, x, y },
+                    DragPhase::Leave => Input::DragLeave,
+                    DragPhase::Drop => Input::Drop {
+                        data: (!items.is_empty()).then_some(&data),
+                        x,
+                        y,
+                    },
+                    DragPhase::Over => Input::DragOver { x, y },
+                };
+                one(self, *user, input)
+            }
+            &Message::Blur { user } => one(self, user, Input::Blur),
+            // Nothing for the page to do, which kept its focus: the answer is where it stands.
+            &Message::Focus { user } => {
+                let user = User::new(user).unwrap_or(User::FIRST);
+                let doc = &self.doc;
+                format!(
+                    "{{\"taken\":false,\"outcome\":\"ignored\",\"target\":null,\"value\":null,\"unscrolled\":[0,0],\
+                     \"gesture\":null,\"cursor\":\"{}\",\"typing\":{},\"user\":{}}}",
+                    doc.cursor(user),
+                    crate::typing_json(doc, user),
+                    user.number()
+                )
+            }
+            // The rest aren't input, and never get here.
+            _ => ignored_json(1),
+        }
+    }
+
+    /// Makes `edit` to the page. Answers with the handle of what an insert made.
+    pub fn apply_edit(&mut self, edit: &Edit) -> Result<Option<NodeId>, String> {
+        let doc = &mut self.doc;
+        let node = |doc: &sprig::Document, target: &Target| -> Result<NodeId, String> {
+            let node = match target {
+                Target::Id(id) => doc.element_by_id(id),
+                Target::Handle(bits) => NodeId::from_bits(*bits).filter(|&n| doc.tree().get(n).is_some()),
+            };
+            node.ok_or_else(|| format!("no node {target} in the page"))
+        };
+        match edit {
+            Edit::SetText { target, text } => {
+                let n = node(doc, target)?;
+                let tree = doc.tree();
+                let has_text = matches!(tree.get(n).map(|x| &x.kind), Some(NodeKind::Text(_)))
+                    || tree
+                        .children(n)
+                        .any(|c| matches!(tree.get(c).map(|x| &x.kind), Some(NodeKind::Text(_))));
+                if has_text {
+                    doc.set_text(n, text);
+                } else if !text.is_empty() {
+                    doc.create_text(n, None, text).map_err(|e| e.to_string())?;
+                }
+            }
+            Edit::SetClass { target, class, on } => {
+                let n = node(doc, target)?;
+                let id = doc.class(class).map_err(|e| format!("{e}: `{class}`"))?;
+                let on = match on {
+                    Some(on) => *on,
+                    None => !doc.has_class_id(n, id).map_err(|e| e.to_string())?,
+                };
+                doc.set_class_id(n, id, on).map_err(|e| e.to_string())?;
+            }
+            Edit::SetStyle {
+                target,
+                property,
+                value,
+            } => {
+                let n = node(doc, target)?;
+                let style_name = doc.atoms().get("style");
+                let element = doc
+                    .tree()
+                    .element(n)
+                    .ok_or_else(|| format!("{target} isn't an element"))?;
+                let style = style_name
+                    .and_then(|a| element.attr(a))
+                    .map_or("", |a| a.value.as_str());
+                let style = set_declaration(style, property, value);
+                doc.set_attr(n, "style", (!style.is_empty()).then_some(style.as_str()));
+            }
+            Edit::Insert { parent, html } => {
+                let parent = node(doc, parent)?;
+                let template = match self.templates.iter().find(|(h, _)| h == html) {
+                    Some((_, t)) => Some(*t),
+                    None => match doc.template(html) {
+                        Ok(t) => {
+                            if self.templates.len() >= TEMPLATES {
+                                for (_, t) in self.templates.drain(..) {
+                                    doc.drop_template(t);
+                                }
+                            }
+                            self.templates.push((html.clone(), t));
+                            Some(t)
+                        }
+                        Err(_) => None,
+                    },
+                };
+                let made = match template {
+                    Some(t) => doc.insert_template(parent, None, &t).map_err(|e| e.to_string())?,
+                    None => {
+                        let made = doc.insert_html(parent, None, html).map_err(|e| e.to_string())?;
+                        let tree = doc.tree();
+                        let element = made.iter().copied().find(|&n| tree.element(n).is_some());
+                        match element.or(made.first().copied()) {
+                            Some(n) => n,
+                            None => return Ok(None),
+                        }
+                    }
+                };
+                return Ok(Some(made));
+            }
+            Edit::Remove { target } => {
+                let n = node(doc, target)?;
+                doc.remove(n).map_err(|e| e.to_string())?;
+            }
+        }
+        Ok(None)
+    }
+}
+
+/// A pointer message as the page's input.
+fn pointer_input(e: &PointerEvent) -> Input<'static> {
+    let kind = match e.kind {
+        sprig::PointerKind::Mouse => "mouse",
+        sprig::PointerKind::Touch => "touch",
+        sprig::PointerKind::Pen | sprig::PointerKind::Eraser => "pen",
+        _ => "other",
+    };
+    let p = pointer(
+        kind,
+        e.kind == sprig::PointerKind::Eraser,
+        e.id,
+        (e.x, e.y),
+        e.pressure,
+        e.tilt,
+        e.twist,
+        e.size,
+        e.seconds,
+    );
+    let button = e.button;
+    match e.phase {
+        PointerPhase::Down => Input::PointerDown { pointer: p, button },
+        PointerPhase::Up => Input::PointerUp { pointer: p, button },
+        PointerPhase::Leave => Input::PointerLeave(p),
+        PointerPhase::Cancel => Input::PointerCancel(p),
+        PointerPhase::Move => Input::PointerMove(p),
+    }
+}
+
+/// What an input did, as [`response_json`] says it, with the user it was for (`user`), and what the browser
+/// does for it: the text to put on the clipboard after a copy or a cut (`copied`), and what a drop left
+/// (`dropped`, as [`drag_json`] writes it).
+pub fn reply_json(page: &Page, user: User, r: &sprig::Response) -> String {
+    let doc = &page.doc;
+    let mut json = response_json(doc, user, r);
+    json.pop();
+    json.push_str(&format!(",\"user\":{}", user.number()));
+    if matches!(r.outcome, sprig::KeyOutcome::Copied(_) | sprig::KeyOutcome::Cut(_)) {
+        json.push_str(&format!(",\"copied\":{}", crate::samples::json_string(doc.copied())));
+    }
+    if matches!(r.outcome, sprig::KeyOutcome::Dropped(_))
+        && let Some((_, data)) = doc.dropped(user)
+    {
+        json.push_str(&format!(",\"dropped\":{}", drag_json(data)));
+    }
+    json.push('}');
+    json
+}
+
+/// An input that did nothing, for user `user`.
+fn ignored_json(user: u8) -> String {
+    format!(
+        "{{\"taken\":false,\"outcome\":\"ignored\",\"target\":null,\"value\":null,\"unscrolled\":[0,0],\
+         \"gesture\":null,\"cursor\":\"default\",\"typing\":null,\"user\":{user}}}"
+    )
+}
+
+/// What an edit did, as JSON: `{"edit":seq,"handle":"@…"}` (`null` but for an insert), or
+/// `{"edit":seq,"error":"…"}`.
+pub fn edit_json(seq: u32, result: &Result<Option<NodeId>, String>) -> String {
+    match result {
+        Ok(handle) => {
+            let handle = handle.map_or_else(|| "null".to_string(), |n| format!("\"@{}\"", n.to_bits()));
+            format!("{{\"edit\":{seq},\"handle\":{handle}}}")
+        }
+        Err(e) => format!("{{\"edit\":{seq},\"error\":{}}}", crate::samples::json_string(e)),
+    }
+}
+
+fn error_json(message: &str) -> String {
+    format!("{{\"error\":{}}}", crate::samples::json_string(message))
+}
+
+/// `style`, a `style` attribute's declarations, with `property` set to `value`, or taken out when `value` is
+/// empty. The property's other declarations go; the rest stay as they are, in order.
+pub fn set_declaration(style: &str, property: &str, value: &str) -> String {
+    let property = property.trim();
+    let same = |name: &str| {
+        let name = name.trim();
+        if property.starts_with("--") {
+            name == property
+        } else {
+            name.eq_ignore_ascii_case(property)
+        }
+    };
+    let mut out: Vec<String> = declarations(style)
+        .into_iter()
+        .map(str::trim)
+        .filter(|d| !d.is_empty() && !d.split_once(':').is_some_and(|(name, _)| same(name)))
+        .map(str::to_string)
+        .collect();
+    let value = value.trim();
+    if !value.is_empty() {
+        out.push(format!("{property}: {value}"));
+    }
+    out.join("; ")
+}
+
+/// A declaration list split at its semicolons, but those in strings, parentheses and brackets.
+fn declarations(style: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let (mut depth, mut quote, mut escaped, mut start) = (0i32, None, false, 0);
+    for (i, c) in style.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match (c, quote) {
+            ('\\', _) => escaped = true,
+            (q, Some(open)) if q == open => quote = None,
+            (_, Some(_)) => {}
+            ('"' | '\'', None) => quote = Some(c),
+            ('(' | '[' | '{', None) => depth += 1,
+            (')' | ']' | '}', None) => depth = (depth - 1).max(0),
+            (';', None) if depth == 0 => {
+                out.push(&style[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    out.push(&style[start..]);
+    out
+}
+
+#[cfg(test)]
+mod tests;

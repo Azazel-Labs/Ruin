@@ -105,16 +105,21 @@ Tick **System fonts** to have both draw with the fonts installed on your machine
 `cargo build --release -p sprig-web --target wasm32-unknown-unknown` and then
 `wasm-bindgen --target web --out-dir DIR target/wasm32-unknown-unknown/release/sprig_web.wasm`. That's the
 [published playground](https://azazel-labs.github.io/Sprig/), which [`pages.yml`](../.github/workflows/pages.yml)
-builds and deploys on every push to main. It runs Sprig as a game or an app would: one page kept between frames
-and brought up to date with what changed, drawn by the GPU renderer with WebGPU where the browser has it (on the
-CPU where not). Its status line shows layout and draw, the page's time on the CPU (draw records and submits the
-GPU's work), and with WebGPU `gpu`, what the GPU itself took for a frame, from the start of its first render pass
-to the end of its last, by timestamp queries (Chrome rounds them to 0.1 ms). It's read back without waiting, so
-it's a frame or a few behind. Where the browser has no timestamp queries it shows `gpu latency` instead: from
-submitting a frame to the GPU saying it's done, which takes in whatever waited ahead of it. The HUD sample's
-Performance panel shows the same GPU time. A host that draws with `sprig::gpu::Renderer` itself can time its
-frames the same way, with `Renderer::set_gpu_timing` and `Renderer::gpu_time`, on a device made with
-`wgpu::Features::TIMESTAMP_QUERY`.
+builds and deploys on every push to main (with `sprig_host.js`, which the export writes beside `index.html`). It
+runs Sprig as a game or an app would: one page kept between frames and brought up to date with what changed,
+drawn by the GPU renderer with WebGPU where the browser has it (on the CPU where not), in a worker that owns the
+canvas (see below). The status line ends with the renderer and where it runs, such as `WebGPU · worker`; its fps
+is how often frames are presented. Add `?main-thread` to the address to run Sprig in the page instead, to
+compare. The status line shows layout and draw, Sprig's time on the CPU (draw records and submits the GPU's
+work), and with WebGPU `gpu`, what the GPU itself took for a frame, from the start of its first render pass to
+the end of its last, by timestamp queries (Chrome rounds them to 0.1 ms), in the worker as in the page. It's
+read back without waiting, so it's a frame or a few behind. Where the browser has no timestamp queries it shows
+`gpu latency` instead: from submitting a frame to the GPU saying it's done, which takes in whatever waited ahead
+of it. The HUD sample's Performance panel shows the same GPU time. A host that draws with
+`sprig::gpu::Renderer` itself can time its frames the same way, with `Renderer::set_gpu_timing` and
+`Renderer::gpu_time`, on a device made with `wgpu::Features::TIMESTAMP_QUERY`. The **Gameplay in JavaScript**
+sample (`examples/gameplay.html`, with `gameplay.js` in a tab) is a small game whose logic runs on the page's
+thread and changes the page only with edits.
 
 `check` is made for the edit loop:
 
@@ -135,6 +140,54 @@ card.html: 1 error, 2 warnings
 
 Unknown properties, invalid values and malformed markup are errors. CSS that Sprig will support but hasn't built yet
 is a warning naming its milestone; CSS it won't support is a warning saying what to use instead.
+
+### Sprig in a worker, with edits from the page
+
+In the web playground Sprig runs in a dedicated worker: style, layout, paint and the GPU's submissions all happen
+off the browser's main thread, so gameplay or page script there only forwards input and submits edits. The page
+hands the worker its canvas (`transferControlToOffscreen`); the worker gets WebGPU from its own `navigator.gpu`,
+or draws the CPU renderer's pixels into the canvas's 2D context, and draws every display frame. The playground's
+Rust samples (the HUD, the immediate-mode and widgets apps) run inside the worker with their page, as their
+gameplay compiled into Sprig. Where a browser can't hand a worker a canvas (no `OffscreenCanvas`, module workers
+or `transferControlToOffscreen`), the same code runs in the page.
+
+The page talks to Sprig in messages, `sprig_web::protocol::Message`: the page to load, the pane's size, pointer
+(with pressure and tilt), wheel, key, text, input-method and gamepad input, the clipboard's text, settings, and
+edits. Each is one string: a tag, then its fields, each after U+001F; text escapes U+001B as U+001B `0` and U+001F
+as U+001B `1`. `Message::encode` and `Message::decode` write and read them from Rust. The edits are:
+
+| Message | What it does |
+|---|---|
+| `edit␟seq␟text␟target␟text` | Replaces the element's text, or gives one with none some |
+| `edit␟seq␟class␟target␟name␟1` | Adds a class (`0` removes it, `t` toggles it) |
+| `edit␟seq␟style␟target␟property␟value` | Sets one property in the `style` attribute; an empty value removes it |
+| `edit␟seq␟insert␟parent␟html` | Puts the markup after the parent's last child (markup making one element is parsed once and copied after that) |
+| `edit␟seq␟remove␟target` | Takes the node out |
+
+(␟ stands for U+001F.) A target is `#id` or a handle, `@` and a number, which an insert answers with. With a
+`seq` other than 0, Sprig answers `{"edit":seq,"handle":"@…"}` (the handle is `null` but for an insert); a failed
+edit answers `{"edit":seq,"error":"…"}` whatever its `seq`. In the playground, a sample's `.js` tab runs on the
+page's thread with `ui` in reach; from `examples/gameplay.js`:
+
+```js
+ui.every(700, async () => {
+  score += hit;
+  ui.setText("#score", String(score));
+  ui.setStyle("#health-fill", "width", health + "%");
+  ui.setClass("#health", "low", health < 30);
+  // The handle names the copy the insert made.
+  const entry = await ui.insert("#log", "<li>…</li>");
+  ui.setText(entry, `${foe} takes ${hit}`);
+});
+ui.onActivate("pause", () => ui.toggleClass("#arena", "paused"));
+```
+
+Underneath, each call is one message posted to the worker, as `enc("edit", 0, "text", "#score", "12")` writes
+it in the playground's page. Answers from the worker come after the browser has acted on an event, so the page
+decides some things alone: it cancels the keys a page acts on (Tab, Enter, Escape, arrows, Home, End, Page Up
+and Down, Backspace, Delete, and Ctrl or Cmd with A, Z or Y) and leaves the browser's shortcuts to it, shows a
+drag's drop effect as the previous answer said, and puts copied text on the clipboard with the async clipboard
+API once the answer comes.
 
 ## What it supports
 

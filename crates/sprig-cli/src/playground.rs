@@ -18,6 +18,9 @@ use sprig::Viewport;
 use crate::samples::{self, FILES, effects, file, json_string, samples_json};
 
 const PAGE: &str = include_str!("playground.html");
+/// What runs Sprig in the exported site: in a worker that owns the canvas, or in the page where a browser can't
+/// hand a worker its canvas.
+const HOST: &str = include_str!("sprig_host.js");
 /// The built-in font, for the browser's view of the markup, and its license.
 const FONTS: &[(&str, &[u8])] = &[
     ("fonts/InterVariable.ttf", sprig::text::INTER),
@@ -136,8 +139,8 @@ fn page_html() -> String {
         .replace("/*SPEC*/null", &sprig::spec_json())
 }
 
-/// Writes the playground to `dir` as a static site that draws pages in the browser: `index.html`, the font, and
-/// the files pages link to. It needs `sprig_web.js` and `sprig_web_bg.wasm` beside them: `sprig-web` built for
+/// Writes the playground to `dir` as a static site that draws pages in the browser: `index.html`, `sprig_host.js`
+/// (which runs Sprig, in a worker where the browser can), the font, and the files pages link to. It needs `sprig_web.js` and `sprig_web_bg.wasm` beside them: `sprig-web` built for
 /// `wasm32-unknown-unknown`, then wrapped by `wasm-bindgen --target web`.
 pub fn export(dir: &std::path::Path) -> Result<(), String> {
     let page = page_html();
@@ -145,7 +148,10 @@ pub fn export(dir: &std::path::Path) -> Result<(), String> {
     if !page.contains(backend) {
         return Err("the playground page has no backend to set (a bug)".into());
     }
-    let mut files: Vec<(&str, Vec<u8>)> = vec![("index.html", page.replace(backend, "\"wasm\"").into_bytes())];
+    let mut files: Vec<(&str, Vec<u8>)> = vec![
+        ("index.html", page.replace(backend, "\"wasm\"").into_bytes()),
+        ("sprig_host.js", HOST.as_bytes().to_vec()),
+    ];
     files.extend(FONTS.iter().map(|(name, bytes)| (*name, bytes.to_vec())));
     files.extend(FILES.iter().map(|(name, text)| (*name, text.as_bytes().to_vec())));
     for (name, bytes) in files {
@@ -809,7 +815,11 @@ Host: 127.0.0.1:8642
         let index = std::fs::read_to_string(dir.join("index.html")).unwrap();
         assert!(index.contains("const BACKEND = \"wasm\";"));
         assert!(!index.contains("/*SAMPLES*/"));
+        assert!(index.contains("new Worker(\"sprig_host.js\", { type: \"module\" })"));
+        let host = std::fs::read_to_string(dir.join("sprig_host.js")).unwrap();
+        assert!(host.contains("import(\"./sprig_web.js\""));
         for name in [
+            "sprig_host.js",
             "fonts/InterVariable.ttf",
             "fonts/Inter-OFL.txt",
             "dashboard.css",

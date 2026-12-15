@@ -8,9 +8,12 @@
 //! input-method compositions from a hidden text box over the field being typed into, the clipboard's events,
 //! and gamepads. Each answers with what it did ([`Page::input`]).
 //!
+//! The page tells it all of that, and edits to the page from gameplay beside it, in messages ([`protocol`]),
+//! which a [`Session`] takes: in a worker that owns the canvas, or in the page itself, the same way.
+//!
 //! The browser side is in `web` (wasm32 only). What's here builds anywhere, and is what the tests run: the page
-//! kept between frames ([`Page`]), the display list kept on the GPU ([`Screen`]), and the size drawn at
-//! ([`Canvas`]).
+//! kept between frames ([`Page`]), the messages and what takes them ([`protocol`], [`Session`]), the display
+//! list kept on the GPU ([`Screen`]), and the size drawn at ([`Canvas`]).
 
 use sprig::gpu::{Renderer, wgpu};
 use sprig::{
@@ -22,8 +25,12 @@ use sprig::{
 #[allow(dead_code)]
 mod samples;
 
+pub mod protocol;
+mod session;
 #[cfg(target_arch = "wasm32")]
 mod web;
+
+pub use session::{Pane, Session, edit_json, reply_json, set_declaration};
 
 /// The largest image side the CPU draws, in device pixels.
 pub const CPU_MAX_SIDE: u32 = 8192;
@@ -43,6 +50,8 @@ pub struct Page {
     app: Option<Box<dyn samples::App>>,
     /// The diagnostics last sent with a drawing, which later drawings leave out while they're the same.
     sent_diagnostics: Option<String>,
+    /// Markup inserted by edits, parsed once each as a template to copy.
+    templates: Vec<(String, sprig::Template)>,
 }
 
 impl Page {
@@ -58,6 +67,7 @@ impl Page {
         Page {
             app,
             sent_diagnostics: None,
+            templates: Vec::new(),
             doc,
             cpu: on_white(),
             cpu_list: ScaledList::new(),
@@ -306,7 +316,23 @@ pub fn response_json(doc: &Document, user: User, r: &Response) -> String {
         || "null".to_string(),
         |g| format!("{{\"scale\":{},\"rotation\":{}}}", g.scale, g.rotation),
     );
-    let typing = doc.text_input(user).map_or_else(
+    let typing = typing_json(doc, user);
+    format!(
+        "{{\"taken\":{},\"outcome\":\"{outcome}\",\"target\":{},\"value\":{},\"unscrolled\":[{},{}],\
+         \"gesture\":{gesture},\"cursor\":\"{}\",\"typing\":{typing}}}",
+        r.taken,
+        string(target.map(|n| doc.selector(n))),
+        string(target.and_then(|n| doc.value(n)).map(str::to_string)),
+        r.unscrolled.0,
+        r.unscrolled.1,
+        doc.cursor(user),
+    )
+}
+
+/// Where the field `user` is typing into is, as JSON (`null` for none): its box, its caret (x, y, height), its
+/// kind and its value, for a browser's text box to go over it.
+pub(crate) fn typing_json(doc: &Document, user: User) -> String {
+    doc.text_input(user).map_or_else(
         || "null".to_string(),
         |t| {
             let (b, c) = (t.rect, t.caret);
@@ -323,16 +349,6 @@ pub fn response_json(doc: &Document, user: User, r: &Response) -> String {
                 samples::json_string(doc.value(t.field).unwrap_or(""))
             )
         },
-    );
-    format!(
-        "{{\"taken\":{},\"outcome\":\"{outcome}\",\"target\":{},\"value\":{},\"unscrolled\":[{},{}],\
-         \"gesture\":{gesture},\"cursor\":\"{}\",\"typing\":{typing}}}",
-        r.taken,
-        string(target.map(|n| doc.selector(n))),
-        string(target.and_then(|n| doc.value(n)).map(str::to_string)),
-        r.unscrolled.0,
-        r.unscrolled.1,
-        doc.cursor(user),
     )
 }
 

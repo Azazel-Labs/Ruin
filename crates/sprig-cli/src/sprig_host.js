@@ -1,0 +1,200 @@
+// Runs Sprig for the playground: one Playground (sprig-web, built with wasm-bindgen) on a canvas, handed the page's
+// messages (Sprig's protocol, one string each: see sprig-web's protocol module) and drawing a frame every display
+// frame. The playground runs it in a dedicated worker it hands its canvases to, so style, layout, paint and the
+// GPU's submissions all happen off the page's thread; where a browser can't do that, or with ?main-thread, it runs
+// in the page itself. Either way it says the same things back: `ready`, `frames` (what was drawn, for the status
+// line), `reply` (what an input or an edit did), `panic` and `error`.
+
+// How often the page hears about frames that change nothing it acts on: as often as its status line changes.
+const STATUS_MS = 250;
+// A panic stops the module for good: it's loaded afresh, unless it panicked this recently before.
+const RESTART_MS = 5000;
+
+export class Host {
+  // `post(message)` is where what Sprig says goes: the page's handler, or the worker's `postMessage`.
+  constructor(post) {
+    this.post = post;
+    this.sprig = null;
+    this.module = null;
+    this.canvases = null;
+    this.generation = 0;
+    this.restarted = -Infinity;
+    // Messages that came while Sprig loaded, taken once it has.
+    this.queue = [];
+    // What a Sprig loaded afresh after a panic is told again: the page, and the last of each setting.
+    this.page = null;
+    this.settings = new Map();
+    this.clockStart = performance.now();
+    this.running = false;
+    this.stopped = false;
+    this.frames = [];
+    this.lastPost = 0;
+    this.lastFrame = 0;
+    this.shown = "";
+  }
+
+  // Seconds since the page was loaded: its animations start as it's shown.
+  clock() {
+    return (performance.now() - this.clockStart) / 1000;
+  }
+
+  // Loads Sprig to draw into `gpu`, with WebGPU, or `cpu` on the CPU where there's no WebGPU. Both are canvases
+  // in the page or offscreen canvases handed to the worker.
+  async start(gpu, cpu) {
+    this.canvases = [gpu, cpu];
+    const m = await import("./sprig_web.js" + (this.generation ? "?restart=" + this.generation : ""));
+    await m.default();
+    const offscreen = typeof OffscreenCanvas !== "undefined" && gpu instanceof OffscreenCanvas;
+    const sprig = await (offscreen ? m.playground_offscreen(gpu) : m.playground(gpu));
+    this.module = m;
+    this.sprig = sprig;
+    this.post({ type: "ready", renderer: sprig.renderer(), cpuReason: sprig.cpu_reason() ?? null });
+    for (const message of this.settings.values()) this.receive(message);
+    if (this.page) this.receive(this.page);
+    // What came while it loaded is answered now, as a message, since whoever sent it has moved on: an edit's
+    // sender still waits on its answer.
+    const queued = this.queue;
+    this.queue = [];
+    for (const message of queued) {
+      const json = this.receive(message);
+      if (json) this.post({ type: "reply", json });
+    }
+    this.run();
+  }
+
+  // Takes a message for Sprig, and gives back what it answered (JSON), or "" when it says nothing.
+  receive(message) {
+    if (!this.sprig) {
+      this.queue.push(message);
+      return "";
+    }
+    const tag = message.slice(0, message.indexOf("\u001f") >>> 0);
+    if (tag === "load") {
+      this.page = message;
+      this.clockStart = performance.now();
+      this.frames = [];
+      this.lastFrame = 0;
+      this.shown = "";
+      this.stopped = false;
+    } else if (tag === "size" || tag === "osk" || tag === "density") {
+      this.settings.set(tag, message);
+    }
+    try {
+      const reply = this.sprig.message(message, this.clock());
+      if (tag === "load") this.run();
+      return reply;
+    } catch (e) {
+      this.failed(e, false);
+      return "";
+    }
+  }
+
+  // Draws a frame every display frame, as a game's or an app's UI does: one that changes nothing is an update
+  // with nothing to do. A worker has its own requestAnimationFrame in browsers that let it draw on a canvas; a
+  // timer stands in where it hasn't.
+  run() {
+    if (this.running || !this.sprig) return;
+    this.running = true;
+    const next = globalThis.requestAnimationFrame
+      ? (f) => globalThis.requestAnimationFrame(f)
+      : (f) => setTimeout(f, 1000 / 60);
+    const tick = () => {
+      if (this.stopped || !this.sprig) {
+        this.running = false;
+        return;
+      }
+      this.frame();
+      next(tick);
+    };
+    next(tick);
+  }
+
+  frame() {
+    if (!this.page) return;
+    const sprig = this.sprig;
+    const started = performance.now();
+    let r;
+    try {
+      r = JSON.parse(sprig.draw(this.clock()));
+    } catch (e) {
+      this.failed(e, true);
+      return;
+    }
+    if (r.renderer !== "webgpu") {
+      // One canvas, drawn over each time; resized only when the drawing's size changes, as resizing clears it. A
+      // frame that changed nothing leaves it as it is.
+      const canvas = this.canvases[1];
+      const resized = canvas.width !== r.width || canvas.height !== r.height;
+      if (canvas.width !== r.width) canvas.width = r.width;
+      if (canvas.height !== r.height) canvas.height = r.height;
+      const px = (r.changed || resized) && sprig.pixels();
+      if (px && r.width && r.height) {
+        const image = new ImageData(new Uint8ClampedArray(px.buffer, px.byteOffset, px.length), r.width, r.height);
+        canvas.getContext("2d").putImageData(image, 0, 0);
+      }
+    }
+    // How long the frame took here, and since the last: how often frames are presented.
+    const now = performance.now();
+    this.frames.push({ r, took: now - started, interval: this.lastFrame ? now - this.lastFrame : 0 });
+    this.lastFrame = now;
+    // At once when the page has to act on the frame: its size or renderer changed, it scrolled past the page,
+    // or it has new diagnostics or notes. Else a few times a second.
+    const shown = `${r.renderer} ${r.width}x${r.height}@${r.scale} ${r.notes.join("\n")}`;
+    const acts = shown !== this.shown || r.unscrolled[0] || r.unscrolled[1] || r.diagnostics !== null;
+    if (acts || now - this.lastPost >= STATUS_MS) {
+      this.shown = shown;
+      this.lastPost = now;
+      this.post({ type: "frames", frames: this.frames, cpuReason: sprig.cpu_reason() ?? null });
+      this.frames = [];
+    }
+  }
+
+  // After a call into Sprig failed: if it panicked, says what panicked, where, and loads Sprig afresh, unless it
+  // did that only a moment ago (a page that panics every frame stops instead). A drawing that fails stops the
+  // frames until the next page; a message that doesn't read is only reported.
+  failed(e, drawing) {
+    let panic = null;
+    try {
+      panic = this.module?.last_panic?.();
+    } catch {}
+    const message = String((e && e.message) || e);
+    if (!panic) {
+      if (drawing) this.stopped = true;
+      this.post({ type: "error", message, fatal: drawing });
+      return;
+    }
+    this.post({ type: "panic", message: panic });
+    if (performance.now() - this.restarted < RESTART_MS) {
+      this.stopped = true;
+      this.post({ type: "error", message: panic, fatal: true });
+      return;
+    }
+    this.restarted = performance.now();
+    this.generation++;
+    this.sprig = null;
+    this.module = null;
+    this.running = false;
+    this.start(...this.canvases).catch((err) => this.post({ type: "error", message: String(err), fatal: true }));
+  }
+}
+
+// In a worker: the first message brings the canvases, the rest are Sprig's messages. Answers to pointer moves, the
+// wheel and sticks that say what the last one said are left out: they come many a frame.
+if (typeof WorkerGlobalScope !== "undefined" && globalThis instanceof WorkerGlobalScope) {
+  const QUIET = new Set(["pointer", "wheel", "axis"]);
+  let host = null, last = "";
+  addEventListener("message", (e) => {
+    const message = e.data;
+    if (typeof message !== "string") {
+      host = new Host((m) => postMessage(m));
+      host.start(message.gpu, message.cpu).catch((err) => postMessage({ type: "failed", message: String((err && err.message) || err) }));
+      return;
+    }
+    const json = host.receive(message);
+    if (!json) return;
+    const tag = message.slice(0, message.indexOf("\u001f") >>> 0);
+    if (QUIET.has(tag) && json === last) return;
+    last = json;
+    postMessage({ type: "reply", json });
+  });
+}

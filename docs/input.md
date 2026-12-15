@@ -421,7 +421,8 @@ and turn inches into CSS pixels with `doc.inches(0.15)` for a gesture of your ow
   (a projector's, an EDID giving an aspect ratio where its millimeters go) is thrown away, leaving it unknown. The
   window prints what it found; `Options::screen_density` overrides it.
 - The browser has no way to know: the playground guesses 150 on a coarse pointer (a phone or tablet) and 96
-  otherwise. `Playground::set_screen_density` and `sprig_web::screen_density` take what a page knows better.
+  otherwise. A `density` message (`sprig_web::protocol::Message::Density`) and `sprig_web::screen_density`
+  take what a page knows better.
 - From C, `sprig_document_set_screen_density(doc, css_px_per_inch, SPRIG_DENSITY_MEASURED)` (or `_GUESSED`,
   `_UNKNOWN`), `sprig_document_screen_density`, `sprig_document_inches` and `sprig_document_set_input_distances`.
   `sprig_edid_size_mm` reads a screen's size from EDID bytes an engine already has, and `edid_size_mm` and

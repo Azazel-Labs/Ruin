@@ -253,6 +253,31 @@ after presenting, so with two in flight the display's vsync paces the page and a
 A reload resets the render thread's mirror and the renderer's glyphs (`forget_glyphs`), because the new document's
 text engine numbers its fonts afresh.
 
+#### On the web
+
+The web playground uses the dedicated-UI-thread arrangement, with a browser worker as the UI thread. The page
+calls `transferControlToOffscreen` on its canvases and hands them to a dedicated module worker
+(`sprig_host.js`). The worker loads `sprig-web`, owns the `Document`, gets WebGPU from its own `navigator.gpu`
+and creates the surface from the `OffscreenCanvas`; style, layout, paint, upload and submission all run there,
+in the worker's own `requestAnimationFrame` loop (a timer where a browser has none). Without WebGPU, the CPU
+renderer's pixels go into the other offscreen canvas's 2D context, also in the worker. The page's thread keeps
+what only it can do: the DOM events, the hidden `<input>` an input method composes in, gamepad polling (workers
+have no `navigator.getGamepads`), the clipboard, the cursor and scrolling the pane. It sends Sprig
+`sprig_web::protocol::Message`s: the page, the pane's size and scale, input, settings, and `Edit`s from
+gameplay running beside it (set text, set or toggle a class, set one inline style property, insert markup,
+remove a node; nodes are named by `#id` or by the `@handle` an insert answers with). Each message is one string,
+fields separated by U+001F. The worker answers input with what it did (cursor, the text field's caret box, text
+to put on the clipboard, what scrolled past the page), immediately, and sends its frames' timings in batches a
+few times a second, or at once when the page must act on one.
+
+Where a browser can't hand a worker a canvas (no `OffscreenCanvas`, `transferControlToOffscreen` or module
+workers), the same host script runs in the page, and `?main-thread` forces that for comparison. Both modes give
+the same messages to the same `sprig_web::Session`, so only the transport differs. Answers from a worker arrive
+after the browser has acted on the event, so the page predicts what Sprig takes: it cancels the keys a page acts
+on (focus, caret and selection keys, Enter, Escape, Backspace, Delete, select all, undo and redo) and leaves the
+browser's shortcuts alone; a drag's drop effect follows the previous answer; and copied text is written with the
+async clipboard API instead of in the copy event.
+
 #### Scheduled documents and worker jobs
 
 A host can schedule the whole document update as a task instead of dedicating an OS thread to it. Transfer
@@ -1736,7 +1761,8 @@ same picker.
   is published on GitHub Pages, drawing with `sprig-web` (built for `wasm32-unknown-unknown` with wasm-bindgen:
   one page kept between frames, drawn by the GPU renderer with WebGPU, or on the CPU where the browser has
   none; there `cpu::Renderer` keeps the last frame, its glyph and path masks and its layers, and draws again
-  only where the commands an update changed were or now are), along with the conformance report.
+  only where the commands an update changed were or now are), along with the conformance report. It runs in a
+  dedicated worker that owns the canvas where the browser allows (see [Threads](#threads)).
 
 ## Milestones
 

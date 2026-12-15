@@ -1,0 +1,389 @@
+use super::*;
+use crate::protocol::Message;
+
+const PAGE: &str = r#"<body>
+<p id="score">0</p>
+<div id="bar" style="height: 4px; background: url('a;b.png'); width: 10%"></div>
+<ul id="log"></ul>
+<span id="empty"></span>
+<input id="name">
+</body>"#;
+
+fn session() -> Session {
+    let mut s = Session::new();
+    s.message(
+        &Message::Load {
+            name: "edits.html".into(),
+            html: PAGE.into(),
+        },
+        0.0,
+    );
+    s.message(
+        &Message::Size {
+            width: 320.0,
+            height: 200.0,
+            scale: 1.0,
+        },
+        0.0,
+    );
+    s
+}
+
+fn edit(s: &mut Session, seq: u32, edit: Edit) -> Option<String> {
+    s.message(&Message::Edit { seq, edit }, 0.0)
+}
+
+fn id(s: &str) -> Target {
+    Target::Id(s.into())
+}
+
+fn page(s: &mut Session) -> &mut Page {
+    s.page.as_mut().unwrap()
+}
+
+fn text_of(page: &Page, id: &str) -> String {
+    let doc = &page.doc;
+    let n = doc.element_by_id(id).unwrap();
+    let mut out = String::new();
+    for c in doc.tree().descendants(n) {
+        if let Some(NodeKind::Text(t)) = doc.tree().get(c).map(|x| &x.kind) {
+            out.push_str(t);
+        }
+    }
+    out
+}
+
+fn style_of(page: &Page, id: &str) -> Option<String> {
+    let doc = &page.doc;
+    let n = doc.element_by_id(id).unwrap();
+    let style = doc.atoms().get("style")?;
+    Some(doc.tree().element(n)?.attr(style)?.value.as_str().to_string())
+}
+
+#[test]
+fn edits_change_the_page_and_answer_when_asked() {
+    let mut s = session();
+    page(&mut s).update(320.0, 200.0, 0.0);
+    // Unasked, a change that works says nothing.
+    assert_eq!(
+        edit(
+            &mut s,
+            0,
+            Edit::SetText {
+                target: id("score"),
+                text: "12".into()
+            }
+        ),
+        None
+    );
+    assert_eq!(text_of(page(&mut s), "score"), "12");
+    // An element with no text gets some.
+    edit(
+        &mut s,
+        0,
+        Edit::SetText {
+            target: id("empty"),
+            text: "now".into(),
+        },
+    );
+    assert_eq!(text_of(page(&mut s), "empty"), "now");
+
+    let has = |s: &mut Session, class: &str| {
+        let doc = &mut page(s).doc;
+        let n = doc.element_by_id("score").unwrap();
+        let c = doc.class(class).unwrap();
+        doc.has_class_id(n, c).unwrap()
+    };
+    edit(
+        &mut s,
+        0,
+        Edit::SetClass {
+            target: id("score"),
+            class: "hit".into(),
+            on: Some(true),
+        },
+    );
+    assert!(has(&mut s, "hit"));
+    edit(
+        &mut s,
+        0,
+        Edit::SetClass {
+            target: id("score"),
+            class: "hit".into(),
+            on: None,
+        },
+    );
+    assert!(!has(&mut s, "hit"));
+    edit(
+        &mut s,
+        0,
+        Edit::SetClass {
+            target: id("score"),
+            class: "hit".into(),
+            on: None,
+        },
+    );
+    assert!(has(&mut s, "hit"));
+    edit(
+        &mut s,
+        0,
+        Edit::SetClass {
+            target: id("score"),
+            class: "hit".into(),
+            on: Some(false),
+        },
+    );
+    assert!(!has(&mut s, "hit"));
+
+    // The other declarations stay, a semicolon in a url included.
+    edit(
+        &mut s,
+        0,
+        Edit::SetStyle {
+            target: id("bar"),
+            property: "WIDTH".into(),
+            value: "55%".into(),
+        },
+    );
+    assert_eq!(
+        style_of(page(&mut s), "bar").as_deref(),
+        Some("height: 4px; background: url('a;b.png'); WIDTH: 55%")
+    );
+    edit(
+        &mut s,
+        0,
+        Edit::SetStyle {
+            target: id("bar"),
+            property: "width".into(),
+            value: String::new(),
+        },
+    );
+    edit(
+        &mut s,
+        0,
+        Edit::SetStyle {
+            target: id("bar"),
+            property: "background".into(),
+            value: String::new(),
+        },
+    );
+    assert_eq!(style_of(page(&mut s), "bar").as_deref(), Some("height: 4px"));
+    edit(
+        &mut s,
+        0,
+        Edit::SetStyle {
+            target: id("bar"),
+            property: "height".into(),
+            value: String::new(),
+        },
+    );
+    assert_eq!(style_of(page(&mut s), "bar"), None);
+
+    // An insert answers with a handle to edit what it made by, and the same markup again is a copy of it.
+    let mut handles = Vec::new();
+    for (seq, word) in [(1, "one"), (2, "two")] {
+        let html = "<li class=\"entry\">entry</li>".to_string();
+        let reply = edit(
+            &mut s,
+            seq,
+            Edit::Insert {
+                parent: id("log"),
+                html,
+            },
+        )
+        .unwrap();
+        let handle = reply
+            .strip_prefix(&format!("{{\"edit\":{seq},\"handle\":\""))
+            .and_then(|r| r.strip_suffix("\"}"))
+            .unwrap_or_else(|| panic!("{reply}"))
+            .to_string();
+        let target = Target::parse(&handle).unwrap();
+        edit(
+            &mut s,
+            0,
+            Edit::SetText {
+                target,
+                text: word.into(),
+            },
+        );
+        handles.push(handle);
+    }
+    assert_eq!(page(&mut s).templates.len(), 1);
+    assert_eq!(text_of(page(&mut s), "log"), "onetwo");
+    page(&mut s).update(320.0, 200.0, 0.1);
+
+    let first = Target::parse(&handles[0]).unwrap();
+    assert_eq!(
+        edit(&mut s, 3, Edit::Remove { target: first.clone() }),
+        Some("{\"edit\":3,\"handle\":null}".into())
+    );
+    assert_eq!(text_of(page(&mut s), "log"), "two");
+    // A handle goes stale with its node.
+    let stale = edit(
+        &mut s,
+        0,
+        Edit::SetText {
+            target: first,
+            text: "x".into(),
+        },
+    )
+    .unwrap();
+    assert!(stale.starts_with("{\"edit\":0,\"error\":\"no node @"), "{stale}");
+    // Markup that makes no one element goes in as it is.
+    let reply = edit(
+        &mut s,
+        4,
+        Edit::Insert {
+            parent: id("log"),
+            html: "<li>a</li><li>b</li>".into(),
+        },
+    )
+    .unwrap();
+    assert!(reply.contains("\"handle\":\"@"), "{reply}");
+    assert_eq!(text_of(page(&mut s), "log"), "twoab");
+
+    page(&mut s).update(320.0, 200.0, 0.2);
+    let errors = page(&mut s).diagnostics_json();
+    assert!(!errors.contains("\"severity\":\"error\""), "{errors}");
+}
+
+#[test]
+fn edits_that_cannot_be_made_say_why() {
+    let mut s = Session::new();
+    let none = edit(&mut s, 1, Edit::Remove { target: id("score") }).unwrap();
+    assert!(none.contains("\"edit\":1") && none.contains("no page loaded"), "{none}");
+    let mut s = session();
+    for (e, says) in [
+        (
+            Edit::SetText {
+                target: id("nope"),
+                text: "x".into(),
+            },
+            "no node #nope",
+        ),
+        (
+            Edit::SetClass {
+                target: id("score"),
+                class: "two words".into(),
+                on: None,
+            },
+            "two words",
+        ),
+        (
+            Edit::Remove {
+                target: Target::Handle(0),
+            },
+            "no node @0",
+        ),
+        (
+            Edit::Insert {
+                parent: id("missing"),
+                html: "<b>x</b>".into(),
+            },
+            "no node #missing",
+        ),
+    ] {
+        let reply = edit(&mut s, 0, e).unwrap();
+        assert!(reply.contains("\"error\"") && reply.contains(says), "{reply}");
+    }
+}
+
+#[test]
+fn input_messages_answer_for_the_browser() {
+    let mut s = session();
+    page(&mut s).update(320.0, 200.0, 0.0);
+    let field = page(&mut s).doc.element_by_id("name").unwrap();
+    page(&mut s)
+        .doc
+        .focus(User::FIRST, Some(field), sprig::FocusFrom::Keyboard);
+    let reply = s
+        .message(
+            &Message::Key {
+                user: 1,
+                key: "h".into(),
+                code: "KeyH".into(),
+                down: true,
+                mods: 0,
+                repeat: false,
+                types: true,
+            },
+            0.1,
+        )
+        .unwrap();
+    assert!(reply.contains("\"user\":1"), "{reply}");
+    assert!(reply.contains("\"outcome\":\"edited\""), "{reply}");
+    assert!(reply.contains("\"value\":\"h\""), "{reply}");
+    let reply = s
+        .message(
+            &Message::Text {
+                user: 1,
+                text: "i".into(),
+            },
+            0.2,
+        )
+        .unwrap();
+    assert!(reply.contains("\"value\":\"hi\""), "{reply}");
+    // The keyboard gone and back: the field keeps its text and the focus, and the answer says where it is.
+    assert!(s.message(&Message::Blur { user: 1 }, 0.2).is_some());
+    let reply = s.message(&Message::Focus { user: 1 }, 0.2).unwrap();
+    assert!(reply.contains("\"typing\":{\"x\":"), "{reply}");
+    assert!(
+        reply.contains("\"value\":\"hi\"") && reply.contains("\"user\":1"),
+        "{reply}"
+    );
+    // Select it all and copy: the answer carries what to put on the clipboard.
+    for (key, down) in [("a", true), ("a", false), ("c", true)] {
+        let reply = s
+            .message(
+                &Message::Key {
+                    user: 1,
+                    key: key.into(),
+                    code: format!("Key{}", key.to_uppercase()),
+                    down,
+                    mods: 2,
+                    repeat: false,
+                    types: false,
+                },
+                0.3,
+            )
+            .unwrap();
+        if key == "c" {
+            assert!(reply.contains("\"copied\":\"hi\""), "{reply}");
+        }
+    }
+    let reply = s
+        .message(
+            &Message::PadButton {
+                user: 1,
+                index: 99,
+                down: true,
+            },
+            0.4,
+        )
+        .unwrap();
+    assert!(reply.contains("\"outcome\":\"ignored\""), "{reply}");
+    assert_eq!(s.message(&Message::OnScreenKeyboard(true), 0.5), None);
+    assert_eq!(
+        s.message(
+            &Message::Density {
+                css_px_per_inch: 150.0,
+                source: "guessed".into()
+            },
+            0.5
+        ),
+        None
+    );
+    assert_eq!(page(&mut s).doc.screen_density(), screen_density(150.0, "guessed"));
+}
+
+#[test]
+fn declarations_set_one_property() {
+    assert_eq!(set_declaration("", "color", "red"), "color: red");
+    assert_eq!(set_declaration("color: red;", "color", "blue"), "color: blue");
+    assert_eq!(
+        set_declaration("a: 1; --x: 2; b: \"x;y\"", "--x", "3"),
+        "a: 1; b: \"x;y\"; --x: 3"
+    );
+    assert_eq!(set_declaration("--X: 1", "--x", "2"), "--X: 1; --x: 2");
+    assert_eq!(set_declaration("a: 1; a: 2", "a", ""), "");
+}

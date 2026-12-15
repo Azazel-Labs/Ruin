@@ -2,7 +2,8 @@ name: Pages
 
 # Publishes the playground on GitHub Pages: the samples to edit, drawn by Sprig in the browser (sprig-web built
 # for wasm32-unknown-unknown and wrapped by wasm-bindgen: one page kept between frames, drawn with WebGPU where
-# the browser has it) beside the browser's own drawing of the same markup, the conformance report at conform/, and
+# the browser has it, in a worker that owns the canvas: the export writes sprig_host.js, which runs it, beside
+# index.html) beside the browser's own drawing of the same markup, the conformance report at conform/, and
 # the performance history at history/ (a static page that reads the bench-data branch as it loads).
 
 on:
