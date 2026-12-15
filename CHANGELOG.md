@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.113.1
+
+- The README's settings clip shows the subtitles growing and shrinking smoothly when their size changes, now that `font-size` animates.
+
 ## 0.113.0
 
 - Style sheets parse faster and with about a third fewer allocations: each at-rule's block is found once, rules share one scratch list for their declarations, selectors are built in place, short integers skip the float parser and property names are found by hash. A 540 KB application sheet parses about 23% faster.
