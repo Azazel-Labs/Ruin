@@ -1,13 +1,14 @@
 //! A headless device, and the blocking executor that gets it (native only).
 
 /// A device for headless rendering (tests, `sprig render --gpu`): the default adapter, or `None` when there's
-/// no GPU (or software rasterizer) to use.
+/// no GPU (or software rasterizer) to use. It has timestamp queries where the adapter does, for
+/// [`Renderer::set_gpu_timing`](crate::Renderer::set_gpu_timing).
 pub fn headless_device() -> Option<(wgpu::Device, wgpu::Queue)> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).ok()?;
     block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("sprig"),
-        required_features: wgpu::Features::empty(),
+        required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
         required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
         experimental_features: wgpu::ExperimentalFeatures::disabled(),
         memory_hints: wgpu::MemoryHints::MemoryUsage,

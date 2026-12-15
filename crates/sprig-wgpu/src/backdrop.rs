@@ -115,7 +115,7 @@ impl Renderer {
                     },
                 })],
                 depth_stencil_attachment: None,
-                timestamp_writes: None,
+                timestamp_writes: self.timer.as_ref().and_then(crate::timing::GpuTimer::pass_writes),
                 occlusion_query_set: None,
                 multiview_mask: None,
             })

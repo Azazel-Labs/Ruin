@@ -29,6 +29,7 @@ mod fx;
 #[cfg(not(target_arch = "wasm32"))]
 mod headless;
 mod pipelines;
+mod timing;
 mod uploads;
 
 use sprig_paint::{DisplayList, NodeId, Splice};
@@ -162,6 +163,8 @@ pub struct Renderer {
     target_textures: Vec<usize>,
     /// What the root target is cleared to first, if anything (see [`Renderer::set_backdrop`]).
     backdrop: Option<wgpu::Color>,
+    /// Times frames on the GPU, when that's on (see [`Renderer::set_gpu_timing`]).
+    timer: Option<timing::GpuTimer>,
 }
 
 impl Renderer {
@@ -249,6 +252,7 @@ impl Renderer {
             pass_textures: Vec::new(),
             target_textures: Vec::new(),
             backdrop: None,
+            timer: None,
         }
     }
 
@@ -691,6 +695,9 @@ impl Renderer {
         if !self.core.is_prepared() {
             return;
         }
+        if let Some(timer) = &mut self.timer {
+            timer.begin_frame(&self.device);
+        }
         let instances = &self.buffers[Buffer::Instances as usize].buffer;
         let colors = &self.buffers[Buffer::Colors as usize].buffer;
         let effects = &self.buffers[Buffer::Effects as usize].buffer;
@@ -726,7 +733,7 @@ impl Renderer {
                             },
                         })],
                         depth_stencil_attachment: None,
-                        timestamp_writes: None,
+                        timestamp_writes: self.timer.as_ref().and_then(timing::GpuTimer::pass_writes),
                         occlusion_query_set: None,
                         multiview_mask: None,
                     })
@@ -878,6 +885,9 @@ impl Renderer {
                     }
                 }
             }
+        }
+        if let Some(timer) = &mut self.timer {
+            timer.end_frame(&self.device, encoder);
         }
     }
 }
