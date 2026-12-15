@@ -773,10 +773,9 @@ impl Document {
                 .focus_next(user, shift)
                 .map_or(KeyOutcome::Ignored, KeyOutcome::Focused),
             Key::Up | Key::Down | Key::Left | Key::Right
-                if let Some(n) = focused
-                    && self.nav_keys(n) == NavKeys::Dpad =>
+                if focused.is_some_and(|n| self.nav_keys(n) == NavKeys::Dpad) =>
             {
-                match self.dpad_toward(user, n, key) {
+                match focused.and_then(|n| self.dpad_toward(user, n, key)) {
                     Some(out) => out,
                     None => self.scroll_key(user, key, shift),
                 }
