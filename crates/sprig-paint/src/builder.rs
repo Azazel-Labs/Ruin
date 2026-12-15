@@ -13,9 +13,8 @@ pub(crate) struct Builder<'a> {
     /// The `svg` tag.
     pub(crate) svg_tag: Option<Atom>,
     pub(crate) media: &'a Media,
-    /// Which properties the media's tracks animate (see [`kinds`]): a text looks for a track it inherits only
-    /// when one of its kind runs.
-    pub(crate) kinds: u32,
+    /// The media's running tracks, for boxes and texts to look theirs up in.
+    pub(crate) running: Running,
     /// Working memory for drawing animations, with spare paths.
     pub(crate) lottie: lottie::Scratch,
     /// Working memory for laying out svg text.
@@ -243,7 +242,7 @@ pub fn rebuild(
         canvas_tag: atoms.get("canvas"),
         svg_tag: atoms.get("svg"),
         media,
-        kinds: kinds(media),
+        running: Running::of(media, std::mem::take(&mut index_now.work.running)),
         glyphs,
         prev: Some(prev),
         text_runs,
@@ -281,6 +280,7 @@ pub fn rebuild(
     prev.text_runs.clear();
     index.prev = prev;
     index.work.text_runs = std::mem::take(&mut b.text_runs);
+    index.work.running = std::mem::take(&mut b.running.keys);
     index.node_texts.sort_unstable();
     index.node_texts.dedup();
     index.lottie = b.lottie;

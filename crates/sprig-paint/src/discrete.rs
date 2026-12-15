@@ -53,14 +53,27 @@ impl Media {
     }
 }
 
-/// Which properties `media`'s tracks animate, a bit for each ([`kind`]): worked out once a build, so that texts look
-/// for a track they inherit (a stroke's width, a shadow, a fill's color) only when one of its kind runs, not
-/// through every track for each glyph run.
-pub(crate) fn kinds(media: &Media) -> u32 {
-    media.tracks.iter().fold(0, |k, t| k | kind(t.property))
+/// The elements and properties of `media`'s running tracks, in the tracks' order, and which properties they animate,
+/// a bit for each ([`kind`]): worked out once a build. A box looks for its tracks of several properties and a text
+/// for a track it inherits, and on a page of many running animations a search through these short keys stays in
+/// cache where one through the tracks doesn't; a property no track animates isn't searched for at all.
+#[derive(Default)]
+pub(crate) struct Running {
+    pub(crate) kinds: u32,
+    pub(crate) keys: Vec<(NodeId, Animatable)>,
 }
 
-/// Property `p`'s bit in [`kinds`].
+impl Running {
+    /// `media`'s running tracks, listed in `keys`' memory.
+    pub(crate) fn of(media: &Media, mut keys: Vec<(NodeId, Animatable)>) -> Running {
+        keys.clear();
+        keys.extend(media.tracks.iter().map(|t| (t.node, t.property)));
+        let kinds = keys.iter().fold(0, |k, &(_, p)| k | kind(p));
+        Running { kinds, keys }
+    }
+}
+
+/// Property `p`'s bit in [`Running::kinds`].
 #[inline]
 pub(crate) fn kind(p: Animatable) -> u32 {
     1 << p as u32
@@ -70,18 +83,25 @@ impl Builder<'_> {
     /// Whether a track animates property `p`.
     #[inline]
     pub(crate) fn animates(&self, p: Animatable) -> bool {
-        self.kinds & kind(p) != 0
+        self.running.kinds & kind(p) != 0
     }
 
-    /// [`Media::track`], found without a search when no track animates `p`: a box looks for its tracks of several
-    /// properties, and a page of many running animations has them in a long list.
+    /// [`Media::track`], found without a search when no track animates `p`.
     #[inline]
     pub(crate) fn track(&self, node: NodeId, p: Animatable) -> Option<usize> {
         if self.animates(p) {
-            self.media.track(node, p)
+            self.running.keys.binary_search(&(node, p)).ok()
         } else {
             None
         }
+    }
+
+    /// [`Media::animates`]: whether any track animates `node`.
+    #[inline]
+    pub(crate) fn has_tracks(&self, node: NodeId) -> bool {
+        let keys = &self.running.keys;
+        let at = keys.partition_point(|&(n, _)| n < node);
+        keys.get(at).is_some_and(|&(n, _)| n == node)
     }
 
     /// Whether `node`'s opacity is transitioning: it's then painted, in a layer, whatever its opacity is.
@@ -101,7 +121,7 @@ impl Builder<'_> {
     /// [`Media::text_fill_track`], when a text fill's color or a color animates (a fill can be `currentColor`).
     #[inline]
     pub(crate) fn text_fill_track(&self, node: NodeId) -> Option<usize> {
-        (self.kinds & (kind(Animatable::TextFillColor) | kind(Animatable::Color)) != 0)
+        (self.running.kinds & (kind(Animatable::TextFillColor) | kind(Animatable::Color)) != 0)
             .then(|| self.media.text_fill_track(self.tree, self.styles, node))
             .flatten()
     }

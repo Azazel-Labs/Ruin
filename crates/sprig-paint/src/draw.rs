@@ -470,7 +470,7 @@ impl<'a> Builder<'a> {
     #[inline]
     pub(crate) fn bare(&self, b: &BoxLayout, style: &ComputedStyle) -> bool {
         plain(style, b.border)
-            && !self.media.animates(b.node)
+            && !self.has_tracks(b.node)
             && (self.canvas_tag.is_none() || self.tree.element(b.node).map(|e| e.tag) != self.canvas_tag)
     }
 
@@ -543,7 +543,7 @@ impl<'a> Builder<'a> {
         !by_kind
             && (self.media.playing.is_empty() || !self.media.playing.contains_key(&node))
             && (self.media.images.is_empty() || !self.media.images.contains_key(&node))
-            && !self.media.animates(node)
+            && !self.has_tracks(node)
     }
 
     /// Whether `node`'s element is of a kind that draws in its content box: an svg or a canvas. (A lottie plays
@@ -625,7 +625,7 @@ impl<'a> Builder<'a> {
                 if style.has_transform()
                     || !style.filter.is_empty()
                     || self.media.translated(b.node)
-                    || self.media.animates(b.node)
+                    || self.has_tracks(b.node)
                 {
                     return None;
                 }

@@ -103,7 +103,7 @@ impl Builder<'_> {
             || !matches!(style.mask, MaskValue::None)
             || style.position == Position::Fixed
             || style.has_transform()
-            || self.media.animates(b.node)
+            || self.has_tracks(b.node)
             || self.media.translated(b.node)
             || self.propagated == Some(b.node)
         {

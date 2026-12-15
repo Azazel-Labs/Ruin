@@ -488,7 +488,7 @@ impl<'a> Builder<'a> {
             let Some(style) = self.styles.get(span.node) else {
                 continue;
             };
-            if style.visibility != Visibility::Visible || (!span_decorated(style) && !self.media.animates(span.node)) {
+            if style.visibility != Visibility::Visible || (!span_decorated(style) && !self.has_tracks(span.node)) {
                 continue;
             }
             let ctx = self.ctx(style);

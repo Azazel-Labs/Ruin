@@ -345,6 +345,8 @@ pub(crate) struct PatchWork {
     pub(crate) marks: Vec<u64>,
     /// The builder's list of what a text drew from, kept between builds.
     pub(crate) text_runs: Vec<TextRun>,
+    /// The builder's list of the running tracks' elements and properties ([`Running`]), kept between builds.
+    pub(crate) running: Vec<(NodeId, Animatable)>,
     /// The list of changed commands the next patch or scroll hands out, given back with
     /// [`PaintIndex::give_back`].
     pub(crate) spare: Vec<Range<usize>>,

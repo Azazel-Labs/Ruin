@@ -47,7 +47,7 @@ use sprig_hash::FastMap;
 use std::ops::Range;
 use std::sync::Arc;
 
-use discrete::kinds;
+use discrete::Running;
 use sprig_dom::{Atom, Atoms, Tree};
 pub use sprig_layout::RRect;
 use sprig_layout::{BoxLayout, Held, InlineSpan, Item, LayoutResult, Rect, TextLayout};

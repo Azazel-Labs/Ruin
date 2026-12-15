@@ -170,7 +170,7 @@ pub fn splice(
         canvas_tag: atoms.get("canvas"),
         svg_tag: atoms.get("svg"),
         media,
-        kinds: kinds(media),
+        running: Running::of(media, std::mem::take(&mut index.work.running)),
         glyphs: Vec::new(),
         prev: None,
         text_runs: std::mem::take(&mut index.work.text_runs),
@@ -205,6 +205,7 @@ pub fn splice(
     recycle_paths(&mut b.lottie, &mut b.cmds);
     index.scratch = b.cmds;
     index.work.text_runs = b.text_runs;
+    index.work.running = b.running.keys;
     index.svg = b.svg;
     index.lottie = b.lottie;
     index.svg_text = b.svg_text;
@@ -310,7 +311,7 @@ pub fn slide(
         canvas_tag: atoms.get("canvas"),
         svg_tag: atoms.get("svg"),
         media,
-        kinds: kinds(media),
+        running: Running::of(media, std::mem::take(&mut index.work.running)),
         glyphs: Vec::new(),
         prev: None,
         text_runs: std::mem::take(&mut index.work.text_runs),
@@ -387,6 +388,7 @@ pub fn slide(
     recycle_paths(&mut b.lottie, &mut b.cmds);
     index.scratch = b.cmds;
     index.work.text_runs = b.text_runs;
+    index.work.running = b.running.keys;
     index.svg = b.svg;
     index.lottie = b.lottie;
     index.svg_text = b.svg_text;

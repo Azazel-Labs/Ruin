@@ -47,7 +47,7 @@ pub fn patch(
         canvas_tag: atoms.get("canvas"),
         svg_tag: atoms.get("svg"),
         media,
-        kinds: kinds(media),
+        running: Running::of(media, std::mem::take(&mut index.work.running)),
         glyphs: std::mem::take(&mut index.patch_glyphs),
         prev: None,
         text_runs: std::mem::take(&mut index.work.text_runs),
@@ -105,6 +105,7 @@ pub fn patch(
     }
     index.work = work;
     index.work.text_runs = std::mem::take(&mut b.text_runs);
+    index.work.running = std::mem::take(&mut b.running.keys);
     // Whatever happened, the builder's memory goes back for the next patch.
     recycle_paths(&mut b.lottie, &mut b.cmds);
     b.glyphs.clear();
