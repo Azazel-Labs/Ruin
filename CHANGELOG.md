@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.104.11 — Element state
+
+- The inspector's details say what the picked element is right now, in words: `focused` or `focusable`,
+  `hovered`, `disabled`, `hidden` or `not displayed`, `clips`, and `passes the pointer` for
+  `pointer-events: none`. `Details::state` holds them.
+
 ## 0.104.10 — Follow focus
 
 - The inspector's **Focus** button makes the selection follow the page's keyboard focus: each time focus moves,
