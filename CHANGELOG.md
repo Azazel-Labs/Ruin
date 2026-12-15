@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.109.2
+
+- `Document::focus` on an element that a change not yet styled shows (a class taken off a hidden menu, say)
+  focuses it at once, as a browser styles the page before it focuses. If the next update leaves it hidden, the
+  focus goes back where it was. Before, the focus failed until an update had run, so a menu opened in the same
+  frame as a key press couldn't take that key.
+- The HUD sample drops its wait-a-frame focus workaround.
+
 ## 0.109.1
 
 - New example `examples/heroes.html` and README clip: a hero select screen where hovering a panel transitions
