@@ -56,6 +56,10 @@ main { flex: 1; display: flex; min-height: 0 }
 main.swapped { flex-direction: row-reverse }
 .pane { flex: 1 1 50%; min-width: 0; display: flex; flex-direction: column }
 main.compare .pane { flex-basis: 33.3% }
+/* Hide code: the drawing (and the browser's, comparing) has the window to itself. */
+main.codeless #edit { display: none }
+main.codeless #edit + .pane { border: 0 }
+#view:fullscreen { background: var(--bg) }
 .pane + .pane { border-left: 1px solid var(--line) }
 main.swapped .pane + .pane { border-left: 0; border-right: 1px solid var(--line) }
 .caption {
@@ -141,6 +145,8 @@ textarea {
   <label>Sample <select id="sample"></select></label>
   <button id="reset" title="Put back the sample as it was, dropping your edits">Reset</button>
   <button id="swap" title="Swap the editor and the drawing">Swap sides</button>
+  <button id="hide-code" aria-pressed="false" title="Hide the editor, so the drawing takes the whole width (a link to this page with ?hide-code opens it so)">Hide code</button>
+  <button id="fullscreen" hidden title="Show only the drawing, on the whole screen (Esc leaves)">Full screen</button>
   <label id="cpu-label" title="Draw with the CPU reference renderer instead of the GPU"><input id="cpu" type="checkbox"> CPU</label>
   <label id="system-label" title="Find font families among the fonts installed on this machine, as the browser does, instead of drawing with the built-in Inter"><input id="system" type="checkbox"> System fonts</label>
   <label title="Show the same markup as this browser draws it, beside Sprig's drawing"><input id="compare" type="checkbox"> Compare with browser</label>
@@ -312,6 +318,24 @@ $("swap").addEventListener("click", () => {
   store.set("swapped", main.classList.contains("swapped") ? "1" : "");
 });
 if (store.get("swapped")) main.classList.add("swapped");
+// Hide code puts the drawing in the editor's room too: to try a sample's UI rather than its markup. A link with
+// ?hide-code opens the page so, whatever was last chosen here.
+const hideCode = $("hide-code");
+function setCodeless(on) {
+  main.classList.toggle("codeless", on);
+  hideCode.textContent = on ? "Show code" : "Hide code";
+  hideCode.setAttribute("aria-pressed", String(on));
+}
+hideCode.addEventListener("click", () => {
+  const on = !main.classList.contains("codeless");
+  setCodeless(on);
+  store.set("codeless", on ? "1" : "");
+});
+setCodeless(new URLSearchParams(location.search).has("hide-code") || !!store.get("codeless"));
+// Full screen shows the drawing alone on the whole screen; the browser's Esc leaves it.
+const fullscreen = $("fullscreen");
+fullscreen.hidden = !document.fullscreenEnabled;
+fullscreen.addEventListener("click", () => view.requestFullscreen?.().catch(() => {}));
 // The page's clock: seconds since its markup was last loaded, so its animations start as it's shown.
 let clockStart = performance.now();
 const clock = () => (performance.now() - clockStart) / 1000;

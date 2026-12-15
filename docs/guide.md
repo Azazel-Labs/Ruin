@@ -75,7 +75,9 @@ inlined so you can edit them too; edits are kept in the browser per sample until
 the GPU when there is one (tick CPU for the reference renderer), at the browser's pixel ratio, and shows how
 long layout and drawing took. The server reads no files and only answers to this machine. Sprig draws every
 frame, as a game's or an app's UI does: animations run with the clock from when the markup loads, and a frame
-that changes nothing is an update with nothing to do.
+that changes nothing is an update with nothing to do. Hide code gives the drawing the whole width, to try a
+sample's UI rather than read it (a link with `?hide-code`, such as `…/Sprig/?hide-code#hud.rs`, opens it so), and
+Full screen shows the drawing alone on the whole screen.
 
 The editor is [Monaco](https://microsoft.github.io/monaco-editor/), loaded from a CDN (the page keeps a plain
 text box without it): HTML and CSS are highlighted, and completions and hovers come from `sprig spec`, so they
