@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.103.6 — Browser availability in the compatibility report
+
+- **The compatibility report says whether every major browser ships each feature**, from the web-features
+  project's Baseline data (3.50.0, pinned and checked like the W3C catalog): widely available, newly available
+  or limited, with the first Chrome, Edge, Firefox and Safari versions and a link to webstatus.dev. A new filter
+  and a "Gaps browsers all ship" button list what Sprig is missing that the web already has everywhere, and the
+  summary counts them. `scripts/update-css-baseline.py` updates the data.
+
 ## 0.103.5 — `text-fit: shrink box`
 
 - **Text can wrap again at the one size that fits its box**, with Sprig's own `box` mode: `text-fit: shrink box`
