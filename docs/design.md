@@ -704,7 +704,7 @@ has only the accepted value subset shown by `sprig spec`.
 | Grid | `grid-template-columns`, `grid-template-rows` (with `[line names]`), `grid-template-areas`, `grid-template`, `grid-auto-columns`, `grid-auto-rows`, `grid-area`, `grid-column`, `grid-row` (by number, name or span), `grid-auto-flow` |
 | Paint | `background` / `background-image` (any number of layers) / `background-color`, `background-size` (lengths, `auto`, `cover`, `contain`), `background-position` (one to four values, including edge offsets), `background-repeat` (`repeat`, `no-repeat`, `round`, `space`, `repeat-x`, `repeat-y`), `linear-gradient()`, `radial-gradient()`, `repeating-linear-gradient()`, `repeating-radial-gradient()`, `conic-gradient()` (`from`, `at`, stops at angles or percentages), `repeating-conic-gradient()`, `url()` images (loaded as an `img`'s `src` is; `image-rendering` applies), `border`, `border-width`/`-color`/`-style` (`solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`) per side, `border-radius` per corner, `box-shadow` (outer and inset), `outline`, `outline-width`/`-style`/`-color`/`-offset`, `opacity`, `isolation` (`auto`, `isolate`; see Opacity), `filter` (`blur()`, `brightness()`, `contrast()`, `drop-shadow()`, `grayscale()`, `hue-rotate()`, `invert()`, `opacity()`, `saturate()`, `sepia()`; see Filters), `color`, `clip-path` (`url()`, `inset()`, `circle()`, `ellipse()`, `polygon()`, `path()`) |
 | Text | `font` (style, weight, size, line height and family), `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `text-align` (with `-webkit-left`, `-webkit-right`, `-webkit-center`), `direction` (`ltr`, `rtl`, and the `dir` attribute; sets the containing block's paragraph base as well as box order and start/end alignment), `letter-spacing`, `white-space` (`normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line`, `break-spaces`), `overflow-wrap` (and `word-wrap`: `normal`, `break-word`, `anywhere`), `word-break` (`normal`, `break-all`, `break-word`; `keep-all` reads as `normal`), `text-overflow: ellipsis`, `line-clamp` (and `-webkit-line-clamp`: `none` or a number of lines), `text-fit` (`none`, `grow`, `shrink`; `consistent`, `per-line`, `per-line-all`, or Sprig's `box`; a percentage limit), `text-transform` (`none`, `uppercase`, `lowercase`, `capitalize`), `font-variant-numeric` (`normal`, `lining-nums`, `oldstyle-nums`, `proportional-nums`, `tabular-nums`, `diagonal-fractions`, `stacked-fractions`, `ordinal`, `slashed-zero`: OpenType features the font may lack), `-webkit-text-fill-color`, `-webkit-text-stroke` (`-width`, `-color`), `vertical-align`, `text-decoration` (`-line`, `-color`, `-thickness`, `-style`: `solid`, `double`, `dotted`, `dashed`, `wavy`), `text-shadow` |
-| Motion | `transform` (2D: `translate`, `scale`, `rotate`, `skew`, `matrix`, with their X and Y forms), the `translate`, `rotate` and `scale` properties (applied in that order before `transform`), `transform-origin`, `transition` (`-property`, `-duration`, `-delay`, `-timing-function`, `-behavior`) on `color`, `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color`, `opacity`, `transform`, `box-shadow`, `border-radius`, `filter` and `text-shadow`; gradient stops remain planned (see Animation) |
+| Motion | `transform` (2D: `translate`, `scale`, `rotate`, `skew`, `matrix`, with their X and Y forms), the `translate`, `rotate` and `scale` properties (applied in that order before `transform`), `transform-origin`, `transition` (`-property`, `-duration`, `-delay`, `-timing-function`, `-behavior`) on `color`, `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color`, `opacity`, `transform`, `box-shadow`, `border-radius`, `filter` and `text-shadow`, and custom properties registered with `@property`, which move whatever reads them (gradient stops included) by restyling; gradient stops themselves remain planned (see Animation) |
 | Art and effects | `border-image` nine-slice, `image-tint`, `image-rendering`, `mask-image`, `mask-type`, `backdrop-filter`, SVG fill/stroke properties, and the Sprig `effect` registry with typed inputs |
 | Generated content and navigation | `content` on `::before`/`::after` (strings, `attr()`, the four quotation tokens, `counter()` and `counters()`), `counter-reset`, `counter-increment`, `counter-set`, inherited `quotes` (`auto`, `none`, string pairs), `nav-up`, `nav-right`, `nav-down`, `nav-left` (local directional focus routes) |
 | Misc | `cursor`, `pointer-events`, `touch-action` (`auto`, `none`, `pan-x`, `pan-y`, `pinch-zoom`, `manipulation`), `user-select` (`auto`, `none`, `text`), `visibility` |
@@ -796,6 +796,30 @@ The result describes the supported parser subset; documented layout and renderin
 Custom properties and pending substitutions now share structural validation: malformed delimiters, bare
 `--` names, invalid `var()` arguments, and stray declaration-level `!`/`;` are rejected before cascading.
 A valid unresolved `var()` remains a supported declaration and is resolved at computed-value time.
+
+**Registered custom properties.** `@property --name { syntax: ...; inherits: ...; initial-value: ... }` is kept
+per sheet with its layer and media group, as `@keyframes` and `@counter-style` are, and the last valid rule in
+cascade order (origin, layer, source order) wins; hosts register them with `Document::register_property`, which
+wins over the sheets. Syntaxes are `'*'`, the data types `<length>`, `<number>`, `<percentage>`,
+`<length-percentage>`, `<color>`, `<angle>`, `<time>`, `<integer>`, `<resolution>` and `<custom-ident>`, and
+keywords, as `|` alternatives with `+` (space) and `#` (comma) multipliers. `syntax` and `inherits` are
+required, and `initial-value` is too unless the syntax is `'*'`; it must be computationally independent (no
+`em`, no `var()`). An invalid rule is dropped with `invalid-property-rule` (or `unsupported-property-syntax` for
+`<image>`, `<url>`, `<string>`, `<transform-function>` and `<transform-list>`); an unknown descriptor is a
+warning. Registered values are computed and stored as canonical text with the unregistered ones (lengths in px,
+angles in deg, times in s, colors as `rgb()`), so `var()` substitution reads both alike and unregistered pages
+pay nothing: the custom-property phase runs for an element only when it declares one, when what it inherits
+lacks a registered value or holds a non-inheriting one, or when it has samples. A value that doesn't match its
+syntax at computed-value time is the inherited (inheriting) or initial value, reported as
+`invalid-registered-value`.
+
+Transitions and keyframe animations of them aren't GPU tracks: each update samples the running ones at the
+clock's time and restyles the elements whose samples changed (their descendants follow when what they inherit
+changed). A sample stands in for the element's own value in the cascade: a transition's wins over `!important`
+declarations, an animation's doesn't. Restyles for samples aren't changes of style, so they never start
+transitions; after the restyle that a real change caused, new tracks are sampled and their elements restyled
+again in the same update, so a frame never shows a transition's end value before it starts. Fresh frames compute
+with the same samples, so live and fresh frames match at any clock time.
 
 **Media queries.** `@media` implements screen/all media types, viewport `width`, `height`, `aspect-ratio`
 and `orientation`, host preferences `prefers-color-scheme` and `prefers-reduced-motion`, input capabilities
@@ -1978,6 +2002,18 @@ differences, not a claim of complete browser compatibility. The
 - **Generated content:** strings, `attr()` and quotation tokens work, including `<q>` and `contain:style` quote scoping. Scoped counters work. List markers and custom/predefined counter styles are implemented locally, subject to the dependency gate above. Generated image content, draft `quotes:match-parent` and counter/content/quotes animation remain missing. Automatic marks use pinned CLDR 48 data and can differ from a browser's typography; see [quotation marks](quotes.md).
 
 ### Rendering, vectors and animation
+
+- **Registered custom properties:** their transitions and animations cost a restyle of each animated element
+  (and what inherits from it) every update they run, not a GPU track; nothing is restyled once they stop. A
+  length and a percentage don't interpolate (they switch halfway, in transitions only with `allow-discrete`),
+  where browsers mix them as `calc()`; animating one that a declaration reads inside a mixed-unit `calc()`
+  makes a new interned `calc()` per frame. A registered value in relative units is made absolute after the
+  element's own font size, so `font-size: var(--x)` with `--x: 2em` uses the parent's font size, where browsers
+  find a cycle. Keyframe values substitute `var()` from the element's values without animations. Unregistered
+  custom properties animate with keyframes (switching halfway) but transition only as custom effects' inputs,
+  even with `allow-discrete`. `Document::register_property` replaces the host's earlier registration of a name
+  rather than failing as `CSS.registerProperty()` does. `<image>`, `<url>`, `<string>` and transform syntaxes
+  aren't supported.
 
 - **HDR and emission:** the default renderer follows premultiplied sRGB conventions and contains 8-bit
   assumptions. End-to-end linear HDR composition, explicit emission above one, bloom and HDR display output

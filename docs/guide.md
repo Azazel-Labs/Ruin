@@ -215,6 +215,14 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   and viewport units resolve when the value changes; `auto` and other keywords switch halfway, in transitions
   only with `allow-discrete`. `font-size` and `letter-spacing` don't animate (inherited, they'd restyle all text
   below); naming one, or any other property not listed here, in `transition-property` or a keyframe is a warning.
+  Custom properties registered with `@property` (below) transition and animate by their syntax: lengths,
+  percentages, numbers, integers, angles, times, resolutions and colors interpolate (lists item by item), and
+  every declaration that reads one with `var()` follows, a gradient's stops and angle included. Each update
+  restyles the elements whose values moved (and what inherits from them), so they cost a restyle a frame while
+  they run and nothing once they stop. Keywords, and a length against a percentage, switch halfway, in
+  transitions only with `allow-discrete`. Keyframes animate unregistered custom properties too, switching
+  halfway; unregistered ones transition only as a custom effect's inputs. `transitionrun`/`start`/`end` events
+  report registered properties by name. See `examples/property.html`.
 - **Text entry:** `<input>` (`value`, `placeholder`, `maxlength`, `type="password"`) is a one-line text field
   that up to eight users edit apart, even the same field at once: each has their own caret and selection, in
   their own color, and one user's typing shifts the others' carets rather than moving them. Arrow keys, Home,
@@ -353,7 +361,15 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   come before installed ones of the same name.
 - **Values:** every CSS length unit (`px`, `%`, `em`, `rem`, `ex`, `ch`, `lh`, `rlh`, `vw`, `vh`, `vmin`, `vmax` and
   their small, large and dynamic forms, the container units, `cm`, `mm`, `in`, `pt`, `pc`, `Q`), `calc()`, `min()`, `max()`
-  and `clamp()` of them, percentages included, and custom properties with `var(--name, fallback)`. Every supported
+  and `clamp()` of them, percentages included, and custom properties with `var(--name, fallback)`. `@property`
+  registers a custom property with a `syntax` (`'*'`, `<length>`, `<number>`, `<percentage>`,
+  `<length-percentage>`, `<color>`, `<angle>`, `<time>`, `<integer>`, `<resolution>`, `<custom-ident>` and
+  keywords, joined with `|` and repeated with `+` or `#`), whether it `inherits`, and an `initial-value`: an
+  element that doesn't set it has the initial value, and its value is computed (lengths in pixels, colors as
+  `rgb()`), so children inherit `2em` as the parent's pixels. A value that doesn't match the syntax is the
+  inherited or initial value, with a warning; an invalid rule is dropped with an error. Hosts register them too
+  (`Document::register_property`, as `CSS.registerProperty()`). `<image>`, `<url>`, `<string>` and
+  `<transform-function>`/`<transform-list>` syntaxes aren't supported yet (an error says so). Every supported
   property accepts `inherit`, `initial`, `unset`, `revert` (origin rollback) and `revert-layer`, including shorthands. The `all` shorthand resets supported properties while preserving direction
   and custom properties.
   Style rules nest as CSS nesting writes them: `.card { color: red; &:hover { ... } .title { ... } > img { ... } }`,

@@ -2,7 +2,10 @@
   "groups": [
     {
       "kind": "property",
-      "names": ["text-decoration", "text-decoration-thickness"],
+      "names": [
+        "text-decoration",
+        "text-decoration-thickness"
+      ],
       "status": "subset",
       "note": "Thickness accepts auto, from-font, lengths, percentages, calc and draft thin/medium/thick widths. Shorthand resets it. Propagated lines retain originating thickness and from-font settings. Geometry rounds to CSS pixels before device scaling; thickness animation, stacked same-kind nested lines and SVG decoration remain unsupported. Chrome 158 rejects the three draft width keywords.",
       "evidence": "docs/text-decorations.md"
@@ -95,6 +98,28 @@
       "status": "missing",
       "note": "Counter-style speech/accessibility output is not implemented; this descriptor reports a diagnostic.",
       "evidence": "docs/counters.md"
+    },
+    {
+      "kind": "at-rule",
+      "names": [
+        "@property"
+      ],
+      "module": "css-properties-values-api",
+      "status": "subset",
+      "note": "The block form for one name: syntax, inherits and initial-value, kept with its layer and media/supports conditions; the last valid rule in origin, layer and source order wins, and Document::register_property (as CSS.registerProperty()) wins over rules. Invalid rules are dropped with a diagnostic. Registered values are computed (lengths in px, colors as rgb()), inherit or not as registered, and fall back to the inherited or initial value when invalid at computed-value time. Interpolable values transition and animate by restyling what reads them each frame. The comma-separated name list and the one-line `@property --x <type> : value;` form are not accepted.",
+      "evidence": "crates/sprig-style/src/property.rs"
+    },
+    {
+      "kind": "descriptor",
+      "names": [
+        "syntax",
+        "inherits",
+        "initial-value"
+      ],
+      "module": "css-properties-values-api",
+      "status": "subset",
+      "note": "syntax accepts '*', <length>, <number>, <percentage>, <length-percentage>, <color>, <angle>, <time>, <integer>, <resolution>, <custom-ident> and keywords, with | alternatives and + or # multipliers; <image>, <url>, <string>, <transform-function> and <transform-list> are reported as unsupported. syntax and inherits are required; initial-value is required unless the syntax is '*' and must be computationally independent. An unknown descriptor is a warning.",
+      "evidence": "crates/sprig-style/src/property/rule.rs"
     },
     {
       "kind": "function",
@@ -927,6 +952,11 @@
       "name": "Predefined counter ranges and glyphs",
       "note": "Chrome 158 extends Armenian, Hebrew and some longhand CJK styles beyond Sprig's published-standard ranges. Sprig uses the standard square string and selects an RTL disclosure glyph; Chrome captures differ. 322 of 5066 captured strings document these cases; the other 4744 match. Five further captures show Chrome keeps built-in aliases/fallbacks pinned while Sprig follows their live standard definition graph.",
       "evidence": "docs/predefined-counters.md"
+    },
+    {
+      "name": "Registered custom property animation",
+      "note": "Transitions and keyframe animations of @property values restyle each animated element (and what inherits from it) every update instead of running as GPU tracks; nothing restyles once they stop. A length and a percentage switch halfway rather than mixing as calc(). Registered relative lengths resolve after the element's font size, so font-size: var(--x) with --x: 2em uses the parent's font size where browsers detect a cycle. Unregistered custom properties animate with keyframes (switching halfway) but transition only as effect inputs, even with allow-discrete.",
+      "evidence": "docs/design.md"
     }
   ]
 }
