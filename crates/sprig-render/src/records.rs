@@ -498,9 +498,9 @@ pub(crate) struct XfInfo {
     /// transform inside it (a group's, a row's), so rewriting the transform around it (a scroll container's)
     /// leaves its record as it is.
     pub(crate) relative: bool,
-    /// Whether a patch can change it by rewriting its record alone: nothing inside it opened a clip, a layer or a
-    /// canvas with a texture of its own, whose bounds were worked out through it. (A canvas drawn straight into
-    /// its pass is moved along with it.)
+    /// Whether a patch can change it by rewriting its record alone: nothing inside it opened a layer or a canvas
+    /// with a texture of its own, whose bounds were worked out through it. (A canvas drawn straight into its pass
+    /// is moved along with it, and so are the clips inside it: see [`RenderCore::move_clips`].)
     pub(crate) simple: bool,
     /// Whether a transition moves it, each frame, with nothing else rewritten ([`RenderCore::set_time`]): the
     /// clips and layers inside it are bounded by those around it, not through it, and it's never

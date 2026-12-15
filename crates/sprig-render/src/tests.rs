@@ -8,6 +8,7 @@ mod background_space;
 mod animation_buffers;
 mod filters;
 mod host_radii;
+mod moved_clips;
 mod recolor;
 mod text_stroke;
 

@@ -43,6 +43,8 @@ pub struct RenderCore {
     /// The transform records that aren't [`XfInfo::relative`], in order: those a patch composes again (a list of
     /// rows has one, its scroll container's, where it has a transform for each row).
     pub(crate) xf_deep: Vec<u32>,
+    /// The clips opened inside a transform (see [`Build::clips_through`]).
+    pub(crate) clips_through: Vec<(u32, bool)>,
     pub(crate) records: Vec<CmdRecord>,
     /// The atlas epoch `cpu_hot`'s glyphs were found in, if every one was.
     pub(crate) hot_epoch: Option<u32>,
@@ -152,6 +154,7 @@ impl RenderCore {
             cpu_xforms: Vec::new(),
             xf_info: Vec::new(),
             xf_deep: Vec::new(),
+            clips_through: Vec::new(),
             records: Vec::new(),
             hot_epoch: None,
             back_hot: Vec::new(),
@@ -427,6 +430,7 @@ impl RenderCore {
             passes: std::mem::take(&mut self.passes),
             hosts: std::mem::take(&mut self.hosts),
             records: std::mem::take(&mut self.back_records),
+            clips_through: std::mem::take(&mut self.clips_through),
             scratch: std::mem::take(&mut self.build_scratch),
             layer_budget: self.layer_budget,
         };
@@ -490,8 +494,10 @@ impl RenderCore {
             faded,
             backdrops,
             animated_filters,
+            clips_through,
             ..
         } = built;
+        self.clips_through = clips_through;
         self.backdrops = backdrops;
         self.animated_filters = animated_filters;
         (self.back_hot, self.back_records) = (prev.hot, prev.records);

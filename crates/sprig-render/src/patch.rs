@@ -205,6 +205,7 @@ impl RenderCore {
             projections: Vec::new(),
             animated_filters: Vec::new(),
             backdrops: Vec::new(),
+            clips_through: Vec::new(),
         };
         work.records.clear();
         work.items.clear();
@@ -475,6 +476,7 @@ impl RenderCore {
             projections: Vec::new(),
             animated_filters: Vec::new(),
             backdrops: Vec::new(),
+            clips_through: Vec::new(),
         };
         let mut writes = std::mem::take(&mut self.patch_writes);
         writes.clear();
@@ -839,6 +841,7 @@ impl RenderCore {
             }
         }
         let clips_written = clip_writes.len() * size_of::<ClipRecord>();
+        let mut clips_moved = 0;
         self.patch_clips = clip_writes;
         // The transform records that changed, from the first to the last: those inside a scroll container that
         // only move from it (its rows) stay as they are when it scrolls, and aren't visited.
@@ -854,6 +857,8 @@ impl RenderCore {
                     (written_from, written_to) = (written_from.min(k), written_to.max(k + 1));
                 }
             }
+            // The clips inside them move with them.
+            clips_moved = self.move_clips();
             // A canvas drawn straight into its pass moves with the transforms around it, as one that moved itself
             // does.
             for h in &mut self.hosts {
@@ -898,7 +903,7 @@ impl RenderCore {
         merge_ranges(&mut writes, HOT_GAP);
         merge_ranges(&mut recolors, COLOR_GAP);
         merge_ranges(&mut colds_written, COLD_GAP);
-        self.uploaded = clips_written as u64;
+        self.uploaded = clips_written as u64 + clips_moved;
         for r in &writes {
             self.write(Src::Hot, r.start as usize..r.end as usize);
             self.uploaded += u64::from(r.end - r.start) * size_of::<Hot>() as u64;
@@ -959,5 +964,34 @@ impl RenderCore {
             }
         }
         true
+    }
+
+    /// Works out again where the clips opened inside transforms are on the page, after a patch moved transforms,
+    /// as a build does: the shader bounds what's drawn in a clip by these. Writes those that moved, and returns
+    /// the bytes written. A clip inside one is opened after it, so the clips around one are moved first.
+    pub(crate) fn move_clips(&mut self) -> u64 {
+        let mut written = 0;
+        let clips = std::mem::take(&mut self.clips_through);
+        for &(k, through) in &clips {
+            let k = k as usize;
+            let c = self.cpu_clips[k];
+            let around = self.cpu_clips[c.parent as usize].bounds;
+            let bounds = if through {
+                let [x, y, w, h] = c.rect;
+                intersect(
+                    around,
+                    xf_at(&self.xf_info, c.xform as usize).device_bounds([x, y, x + w, y + h]),
+                )
+            } else {
+                around
+            };
+            if bounds != c.bounds {
+                self.cpu_clips[k].bounds = bounds;
+                self.write(Src::Clips, k..k + 1);
+                written += size_of::<ClipRecord>() as u64;
+            }
+        }
+        self.clips_through = clips;
+        written
     }
 }

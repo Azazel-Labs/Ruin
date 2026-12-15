@@ -62,6 +62,10 @@ pub(crate) struct Build {
     pub(crate) animated_filters: Vec<AnimatedFilter>,
     /// The backdrops drawn, for [`PassItem::Backdrop`].
     pub(crate) backdrops: Vec<BackdropPasses>,
+    /// The clips opened inside a transform, in order, each with whether its bounds were worked out through that
+    /// transform (a clip's) or are those around it (a fade's, or a clip's in a transform that moves): a patch that
+    /// moves a transform works them out again ([`RenderCore::move_clips`]) instead of building everything again.
+    pub(crate) clips_through: Vec<(u32, bool)>,
 }
 
 /// The instances and records last uploaded, and the atlas epoch their glyphs are from, if all are: a full build
@@ -97,6 +101,7 @@ pub(crate) struct Spare {
     pub(crate) passes: Vec<Pass>,
     pub(crate) hosts: Vec<HostSlot>,
     pub(crate) records: Vec<CmdRecord>,
+    pub(crate) clips_through: Vec<(u32, bool)>,
     pub(crate) scratch: Scratch,
     pub(crate) layer_budget: u64,
 }
@@ -218,6 +223,7 @@ impl Build {
             mut passes,
             mut hosts,
             mut records,
+            mut clips_through,
             scratch:
                 Scratch {
                     mut colds_written,
@@ -237,6 +243,7 @@ impl Build {
         open.push((0, 1.0, [0.0; 4], 0));
         masks.clear();
         faded.clear();
+        clips_through.clear();
         // Room for about as many instances as the last build drew, or for a first, an instance or two per command
         // and one per glyph with a quarter more to grow into: made once, not grown into by copying, and what a first
         // build leaves unused given back after (see [`fit`]). Cold records likewise; spaced tiles carry one extra gap record.
@@ -321,6 +328,7 @@ impl Build {
             projections: Vec::new(),
             animated_filters: Vec::new(),
             backdrops: Vec::new(),
+            clips_through,
         };
         if b.prev.epoch != Some(atlas.epoch) {
             b.prev.records.clear();
@@ -448,6 +456,7 @@ impl Build {
             passes: self.passes,
             hosts: self.hosts,
             records: self.records,
+            clips_through: self.clips_through,
             scratch: Scratch {
                 colds_written: self.colds_written,
                 open: self.open,

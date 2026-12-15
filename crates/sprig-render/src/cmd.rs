@@ -339,8 +339,9 @@ impl Build {
                     flags: 0,
                 });
                 self.clip = self.clips.len() as u32 - 1;
-                if !moving {
-                    self.bounds_through_transforms();
+                // Inside a transform, a patch that moves it moves its bounds too.
+                if self.xform != 0 {
+                    self.clips_through.push((self.clip, !moving));
                 }
             }
             Cmd::PushClipPath(c) => {
@@ -348,7 +349,10 @@ impl Build {
                 let record = self.mask_clip(c, atlas);
                 self.clips.push(record);
                 self.clip = self.clips.len() as u32 - 1;
-                self.bounds_through_transforms();
+                // Its mask is in its transform's coordinates: a patch that moves that moves its bounds alone.
+                if self.xform != 0 {
+                    self.clips_through.push((self.clip, true));
+                }
             }
             Cmd::PushTransform(t) => {
                 if self.patch.is_some() {
@@ -413,6 +417,9 @@ impl Build {
                 let record = ClipRecord::fade(*opacity, 0, self.clip, &self.clips, self.xform);
                 self.clips.push(record);
                 self.clip = self.clips.len() as u32 - 1;
+                if self.xform != 0 {
+                    self.clips_through.push((self.clip, false));
+                }
             }
             Cmd::PopOpacity => {
                 if self.clips[self.clip as usize].flags & FADES != 0 {
@@ -440,6 +447,9 @@ impl Build {
                     record.alpha = 0;
                     self.clips.push(record);
                     self.clip = self.clips.len() as u32 - 1;
+                    if self.xform != 0 {
+                        self.clips_through.push((self.clip, false));
+                    }
                 }
             }
             Cmd::MaskContent => {
