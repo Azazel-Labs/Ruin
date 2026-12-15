@@ -45,4 +45,5 @@
            overflow-wrap: anywhere; cursor: pointer; }
 .rf-site:hover { text-decoration: underline; }
 .rf-chain { color: var(--sp-muted); font-size: 11px; overflow-wrap: anywhere; }
-.rf-site.none, .rf-chain.none { display: none; }
+.rf-site.none, .rf-chain.none, .rf-state.none { display: none; }
+.rf-state { color: #ffd166; }

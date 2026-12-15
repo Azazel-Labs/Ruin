@@ -681,3 +681,24 @@ fn focus_mode_follows_the_page_focus() {
     assert!(!r.refresh_events(&page));
     assert_eq!(r.selected(), Some(b), "off, the selection stays");
 }
+
+/// The details say what an element is right now: focused or focusable, disabled, hidden, clipping, passing the
+/// pointer through.
+#[test]
+fn details_say_the_state_of_an_element() {
+    let mut page = Document::from_html(
+        "state.html",
+        "<button id=a>A</button><button id=b disabled>B</button>\
+         <div id=c style='overflow:hidden;pointer-events:none'>c</div><p id=d style='visibility:hidden'>d</p>",
+    );
+    page.update(viewport());
+    let id = |n: &str| page.element_by_id(n).unwrap();
+    let (a, b, c, d) = (id("a"), id("b"), id("c"), id("d"));
+    assert_eq!(details(&page, a).state, ["focusable"]);
+    assert_eq!(details(&page, b).state, ["disabled"]);
+    assert_eq!(details(&page, c).state, ["clips", "passes the pointer"]);
+    assert_eq!(details(&page, d).state, ["hidden"]);
+    page.focus(User::FIRST, Some(a), FocusFrom::Keyboard);
+    page.update(viewport());
+    assert_eq!(details(&page, a).state, ["focused"]);
+}

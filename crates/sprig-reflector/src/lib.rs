@@ -34,6 +34,7 @@ use std::collections::HashSet;
 use std::fmt::Write as _;
 
 use sprig_document::{CodeSite, Document, EditError, EventKind, FocusFrom, NodeId, Rect, User};
+use sprig_style::computed::{Display, PointerEvents, Visibility};
 use sprig_widgets::{Reply, TreeMove, Ui, Var, ui};
 
 mod input;
@@ -95,6 +96,9 @@ pub struct Details {
     pub style: Vec<(&'static str, String)>,
     /// The start of its text.
     pub text: String,
+    /// What it is right now, as words: `focused`, `focusable`, `hovered`, `disabled`, `hidden`, `not displayed`,
+    /// `clips`, `passes the pointer` (`pointer-events: none`). The details show them on one line.
+    pub state: Vec<&'static str>,
 }
 
 /// How much of an element's text a label or the details show.
@@ -179,9 +183,36 @@ pub fn details(page: &Document, node: NodeId) -> Details {
             }
         }
     }
-    let style = page
-        .current()
-        .and_then(|f| f.styles.get(node))
+    let computed = page.current().and_then(|f| f.styles.get(node));
+    let mut state = Vec::new();
+    if page.focused(User::FIRST) == Some(node) {
+        state.push("focused");
+    } else if page.is_focusable(node) {
+        state.push("focusable");
+    }
+    if page
+        .hovered(User::FIRST)
+        .is_some_and(|h| h == node || tree.is_inside(h, node))
+    {
+        state.push("hovered");
+    }
+    if e.attrs.iter().any(|a| atoms.name(a.name) == "disabled") {
+        state.push("disabled");
+    }
+    if let Some(s) = computed {
+        if s.display == Display::None {
+            state.push("not displayed");
+        } else if s.visibility != Visibility::Visible {
+            state.push("hidden");
+        }
+        if s.clips() {
+            state.push("clips");
+        }
+        if s.pointer_events == PointerEvents::None {
+            state.push("passes the pointer");
+        }
+    }
+    let style = computed
         .map(|s| {
             vec![
                 ("display", css::keyword(&s.display)),
@@ -226,6 +257,7 @@ pub fn details(page: &Document, node: NodeId) -> Details {
         attrs,
         style,
         text: clip(text.trim(), TEXT_SHOWN),
+        state,
     }
 }
 
@@ -365,6 +397,9 @@ impl Reflector {
                     None => "not drawn".to_owned(),
                 }))
                 text("{}", shown.with(|d| d.text.clone()))
+                span.rf-state(class:none = shown.with(|d| d.state.is_empty())) {
+                    text("{}", shown.with(|d| d.state.join(" \u{b7} ")))
+                }
                 button.rf-site(class:none = shown.with(|d| d.built.site.is_none())) {
                     text("{}", shown.with(built_line))
                 } => open_source.set(shown.peek().built.site)
