@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.104.1 — Live picking
+
+- The inspector's Pick follows the pointer: whatever is under it is selected, outlined and shown in the outline as
+  you move, and the page doesn't see the hover. A click keeps it; Escape stops picking and keeps the last element,
+  and a second Escape closes the inspector. `Reflector::hover` and `stop_picking` give hosts of their own the same.
+
 ## 0.104.0 — Code sites
 
 - **The widget inspector shows which line of the app's code built each widget**, as it shows where markup
