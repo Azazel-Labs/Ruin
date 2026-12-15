@@ -470,17 +470,18 @@ fn parse_one(
                         tok: Tok::Ident(n),
                         span,
                         ..
-                    }) => (lowercase(n).to_string(), *span),
+                    }) => (lowercase(n), *span),
                     Some(Token {
                         tok: Tok::Function(n),
                         span,
                         ..
                     }) => {
-                        let n = lowercase(n).to_string();
-                        if matches!(n.as_str(), "not" | "is" | "where") {
+                        let lower = lowercase(n);
+                        let n = lower.as_str();
+                        if matches!(n, "not" | "is" | "where") {
                             let close = logical::close(toks, i + 1)?;
                             let (logic, specificity) =
-                                logical::parse(&n, &toks[i + 2..close], *span, atoms, depth, warnings)?;
+                                logical::parse(n, &toks[i + 2..close], *span, atoms, depth, warnings)?;
                             ids += specificity >> 20;
                             classes += (specificity >> 10) & 1023;
                             types += specificity & 1023;
@@ -569,7 +570,7 @@ fn parse_one(
                                 b,
                                 of: filter,
                                 specificity,
-                            } = filtered::parse(&n, args, *span, atoms, depth, warnings)?;
+                            } = filtered::parse(n, args, *span, atoms, depth, warnings)?;
                             if let Some(of) = filter {
                                 debug_assert!(!of_type);
                                 cur.filtered_nth.push(FilteredNth { a, b, last, of });
@@ -594,7 +595,7 @@ fn parse_one(
                     }
                     _ => return Err(err(t.span, "`:` must be followed by a pseudo-class", None)),
                 };
-                match PSEUDOS.iter().find(|(n, _)| *n == name) {
+                match PSEUDOS.iter().find(|(n, _)| *n == name.as_str()) {
                     Some(&(_, p)) => cur.pseudos.push(p),
                     None => {
                         let list = PSEUDOS
@@ -635,17 +636,13 @@ fn parse_one(
         return Err(err(first.span, "selector ends with a combinator", None));
     }
     left_to_right.push((cur, pending));
-    // Right to left: each compound's combinator says how the next (leftward) compound relates to it.
-    let n = left_to_right.len();
-    let mut parts = Vec::with_capacity(n);
-    for k in (0..n).rev() {
-        let comb = if k > 0 {
-            left_to_right[k].1.unwrap_or(Combinator::Descendant)
-        } else {
-            Combinator::Descendant
-        };
-        parts.push((left_to_right[k].0.clone(), comb));
-    }
+    // Right to left: each compound's combinator says how the next (leftward) compound relates to it. The
+    // compounds are moved, not copied.
+    let parts = left_to_right
+        .into_iter()
+        .rev()
+        .map(|(compound, comb)| (compound, comb.unwrap_or(Combinator::Descendant)))
+        .collect();
     Ok(Selector {
         parts,
         specificity: (ids.min(1023) << 20) | (classes.min(1023) << 10) | types.min(1023),

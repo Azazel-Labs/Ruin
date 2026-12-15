@@ -51,9 +51,17 @@ pub fn name(raw: &str) -> Cow<'_, str> {
     }
 }
 
-/// CSS keyword comparison, including escaped spelling and ASCII case folding.
+/// CSS keyword comparison, including escaped spelling and ASCII case folding. `keyword` is ASCII without
+/// whitespace, escapes or NUL, as keywords are.
 pub fn eq(raw: &str, keyword: &str) -> bool {
-    name(raw).eq_ignore_ascii_case(keyword)
+    // Each of a keyword's characters takes at least a byte of the source, and an escaped one more than one: a
+    // shorter name can't spell it, and one as long spells it only as it is (decoding would make it shorter, or
+    // put a character in no keyword in it).
+    match raw.len().cmp(&keyword.len()) {
+        std::cmp::Ordering::Less => false,
+        std::cmp::Ordering::Equal => raw.eq_ignore_ascii_case(keyword),
+        std::cmp::Ordering::Greater => raw.contains('\\') && name(raw).eq_ignore_ascii_case(keyword),
+    }
 }
 
 /// Decode a CSS string token. Unlike a name, a trailing backslash at EOF contributes nothing.
@@ -134,6 +142,26 @@ mod tests {
         }
         assert!(matches!(name("ordinary"), Cow::Borrowed(_)));
         assert_eq!(lowercase(r"\52 ED").as_str(), "red");
+    }
+
+    #[test]
+    fn keywords_compare_by_what_names_spell() {
+        for (raw, keyword, same) in [
+            ("url", "url", true),
+            ("URL", "url", true),
+            ("ur", "url", false),
+            ("urls", "url", false),
+            (r"\75rl", "url", true),
+            (r"\55 RL", "url", true),
+            (r"u\rl", "url", true),
+            (r"u\r", "url", false),
+            (r"\0rl", "url", false),
+            ("u\0l", "url", false),
+            (r"\66rom", "from", true),
+        ] {
+            assert_eq!(eq(raw, keyword), same, "{raw:?} {keyword:?}");
+            assert_eq!(eq(raw, keyword), name(raw).eq_ignore_ascii_case(keyword), "{raw:?}");
+        }
     }
 
     #[test]

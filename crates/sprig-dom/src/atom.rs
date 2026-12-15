@@ -1,6 +1,7 @@
 //! Interned names: tags, classes, ids and attribute names compare as integers.
 
 use std::num::NonZeroU32;
+use std::sync::Arc;
 
 use sprig_hash::FastMap;
 
@@ -29,11 +30,12 @@ impl std::fmt::Debug for Atom {
     }
 }
 
-/// The intern table a document's tree and style sheets share.
+/// The intern table a document's tree and style sheets share. A name is kept once, shared by the table and
+/// the list: one allocation for each new name.
 #[derive(Clone, Debug, Default)]
 pub struct Atoms {
-    map: FastMap<Box<str>, Atom>,
-    names: Vec<Box<str>>,
+    map: FastMap<Arc<str>, Atom>,
+    names: Vec<Arc<str>>,
     /// `svg`'s atom once interned, asked for with every text that changes (is it in a drawing?).
     svg: Option<Atom>,
 }
@@ -44,8 +46,9 @@ impl Atoms {
             return a;
         }
         let a = Atom::at(self.names.len());
-        self.names.push(s.into());
-        self.map.insert(s.into(), a);
+        let name: Arc<str> = Arc::from(s);
+        self.names.push(name.clone());
+        self.map.insert(name, a);
         if s == "svg" {
             self.svg = Some(a);
         }
