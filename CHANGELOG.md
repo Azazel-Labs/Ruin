@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.108.1
+
+- New example, `examples/squad.html`: a game's squad screen where one unit card takes three layouts, each
+  chosen by `@container` from the width of the panel it sits in. Folding the roster (a checkbox and `:has()`)
+  turns its cards compact while the mission board's spread into two columns; narrowing the window changes
+  each panel's cards at their own widths. The README has a clip of it.
+
 ## 0.108.0
 
 - Container queries: `@container [name] (width > 400px) { ... }` styles an element by the size of the container
