@@ -26,6 +26,7 @@ clips=(
   "inspector|examples/hero.html|1120x630|"
   "code-inspector|editor.rs|1200x680|"
   "table|table.rs|960x600|"
+  "hud|hud.rs|960x540|--fps 15 --quality 90"
   "im|im.rs|960x600|"
   "widgets|widgets.rs|960x600|"
   "layout|examples/flex-cards.html|960x440|--no-cursor"

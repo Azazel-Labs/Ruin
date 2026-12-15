@@ -32,6 +32,8 @@ frames[0].save(
     lossless=False,
     quality=args.quality,
     method=4,
+    # Searches each frame's best encoding against the last: about a fifth smaller where most of the frame moves.
+    minimize_size=True,
 )
 size = args.out.stat().st_size // 1024
 print(f"wrote {args.out} ({len(frames)} frames at {args.fps:g} fps, quality {args.quality}, {size} KB)")
