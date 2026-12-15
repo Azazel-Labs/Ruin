@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.107.0
+
+- `:has()` styles an element by what's inside or after it: `.card:has(> img)`, `form:has(input:checked)`,
+  `li:has(+ li.active)`, `.panel:has(.error) .submit`. It takes relative selector lists starting with a
+  descendant relation, `>`, `+` or `~`, is strict like `:not()`, and counts its most specific argument. A nested
+  `:has()` or a pseudo-element inside one is an error, as Selectors 4 has it.
+- Live documents keep it right: a class, ID, attribute, state or checked change, or an element added, moved or
+  removed, restyles the anchors that could see it and what their selectors style from them, and the frame
+  matches a fresh one. `@supports selector(:has(...))` is true now.
+
 ## 0.106.0
 
 - Colors take CSS Color 4 and 5's syntax: `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `color()` in the
