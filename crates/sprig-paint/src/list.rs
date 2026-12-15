@@ -634,6 +634,17 @@ pub struct Splice {
 }
 
 impl Splice {
+    /// Commands each drawn anew in its own place, `ranges` of them (in order, none empty, none touching the next):
+    /// cut and added again, the same commands in the same places. What a renderer does with one that outgrew the
+    /// room it was drawn in (text that got longer).
+    pub fn redrawn(ranges: Vec<Range<usize>>) -> Splice {
+        Splice {
+            cut: ranges.clone(),
+            added: ranges,
+            changed: Vec::new(),
+        }
+    }
+
     /// The commands taken out, as indices into the list before: in order, none empty, none touching the next.
     pub fn cut(&self) -> &[Range<usize>] {
         &self.cut

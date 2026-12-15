@@ -102,14 +102,18 @@ fn gap_records_patch_and_splice_without_overwriting_neighbors() {
         replay.apply(&mut core, css);
         let mut fresh = RenderCore::new(4096);
         fresh.prepare(&list, doc.engine_mut());
+        // In any order: one that outgrew its records is drawn anew after the others.
         let payloads = |c: &RenderCore| {
-            c.cpu_hot
+            let mut p = c
+                .cpu_hot
                 .iter()
                 .filter_map(|h| {
                     let cold = c.cpu_colds.get(h.more as usize)?;
                     has_tile_gaps(h.kind, cold).then(|| c.cpu_colds[h.more as usize + 1].radii)
                 })
-                .collect::<Vec<_>>()
+                .collect::<Vec<_>>();
+            p.sort_by(|a, b| a.map(f32::to_bits).cmp(&b.map(f32::to_bits)));
+            p
         };
         assert_eq!(payloads(&core), payloads(&fresh), "step {index}");
         // The unaffected neighbor still owns its gap record.

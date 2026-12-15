@@ -945,6 +945,23 @@ impl Build {
     }
 
     pub(crate) fn stops(&mut self, stops: &[Stop]) -> (u32, u32) {
+        // A patched gradient whose stops are the ones its instance has keeps them, rather than appending them
+        // again: a bar that changes width each frame then writes no stops.
+        if let Some(p) = &self.patch
+            && p.at < p.end
+            && let Some(old) = self.hot.get(p.at)
+            && old.kind & KIND != BARE_GLYPH
+            && old.more != 0
+            && let Some(cold) = self.colds.get(old.more as usize)
+            && let Some(kept) = self.stops.get(cold.stops as usize..).and_then(|s| s.get(..stops.len()))
+            && cold.flags as usize == stops.len()
+            && kept
+                .iter()
+                .zip(stops)
+                .all(|(k, s)| k.offset.to_bits() == s.offset.to_bits() && k.color == pack(s.color))
+        {
+            return (cold.stops, cold.flags);
+        }
         let start = self.stops.len() as u32;
         self.stops.extend(stops.iter().map(|s| StopRecord {
             offset: s.offset,

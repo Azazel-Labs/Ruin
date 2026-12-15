@@ -416,7 +416,8 @@ impl RenderCore {
         self.atlas.stable_paths = stable;
         // Every buffer is written whole: what was waiting is superseded.
         self.writes.clear();
-        if self.records.len() != list.cmds.len() {
+        // Which commands were patched before is kept for a list of the same commands, or one spliced from them.
+        if self.records.len() != list.cmds.len() && self.changing.len() != list.cmds.len() {
             self.changing.clear();
         }
         // The records before the last list's are replaced: their room is this one's. The last list's are what

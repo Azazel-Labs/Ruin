@@ -26,7 +26,7 @@ impl RenderCore {
     /// [`RenderCore::prepare`], which compacts what they left; returns whether it spliced.
     pub fn splice(&mut self, list: &DisplayList, edit: &Splice, engine: &mut dyn GlyphSource) -> bool {
         let spliced = self
-            .try_splice(list, edit, engine)
+            .try_splice(list, edit, engine, false)
             .filter(|_| self.try_patch(list, edit.changed(), engine));
         let spliced = match spliced {
             Some(bytes) => {
@@ -34,6 +34,16 @@ impl RenderCore {
                 true
             }
             None => {
+                // The commands patched before keep their room to grow in the list built in its place, as they do
+                // when it's spliced: text that changes each frame doesn't then outgrow it again and again.
+                let count = |r: &[Range<usize>]| r.iter().map(|r| r.len()).sum::<usize>();
+                if self.records.len() != list.cmds.len()
+                    && self.records.len() + count(edit.added()) == list.cmds.len() + count(edit.cut())
+                    && self.changing.len() <= self.records.len()
+                {
+                    self.changing.resize(self.records.len(), false);
+                    edit.apply(&mut self.changing, |_| false);
+                }
                 self.build(list, engine, true);
                 false
             }
@@ -50,6 +60,7 @@ impl RenderCore {
         list: &DisplayList,
         edit: &Splice,
         engine: &mut dyn GlyphSource,
+        roomy: bool,
     ) -> Option<u64> {
         let (cut, added) = (edit.cut(), edit.added());
         let count = |r: &[Range<usize>]| r.iter().map(|r| r.len()).sum::<usize>();
@@ -208,7 +219,7 @@ impl RenderCore {
             images_full: false,
             records: Vec::new(),
             patch: None,
-            roomy: false,
+            roomy,
             prev: Prev::default(),
             prev_shift: 0,
             index: 0,
@@ -534,6 +545,8 @@ impl RenderCore {
         let (mut xforms_from, mut deep_from) = (usize::MAX, usize::MAX);
         let (mut written_from, mut written_to) = (usize::MAX, 0);
         let mut ok = true;
+        // The commands that outgrew their room, drawn anew once the rest is patched.
+        let mut grown: Vec<Range<usize>> = Vec::new();
         for i in visit.iter().flat_map(|r| r.clone()) {
             let (Some(cmd), Some(&rec)) = (list.cmds.get(i), self.records.get(i)) else {
                 ok = false;
@@ -817,6 +830,20 @@ impl RenderCore {
             let patch = b.patch.expect("patching");
             // Fewer instances than it has room for is fine (the rest draw nothing); more isn't.
             if b.full || b.images_full || !patch.fits {
+                // One that only draws and outgrew its room (text that got longer) draws nothing where it was, and
+                // is drawn anew after the rest, in its place among them, as a splice draws what it adds.
+                if !b.full && !b.images_full && closes.is_none() && cmd.draws_only() {
+                    b.hot[rec.first as usize..end].fill(Hot::default());
+                    if rec.count > 0 {
+                        writes.push(rec.first..rec.first + rec.count);
+                        recolors.push(rec.first..rec.first + rec.count);
+                    }
+                    match grown.last_mut() {
+                        Some(last) if last.end == i => last.end = i + 1,
+                        _ => grown.push(i..i + 1),
+                    }
+                    continue;
+                }
                 ok = false;
                 break;
             }
@@ -990,6 +1017,18 @@ impl RenderCore {
                 let g = self.root_globals(list);
                 self.write_root_globals(&g);
                 self.uploaded += size_of::<Globals>() as u64;
+            }
+        }
+        if !grown.is_empty() {
+            let edit = Splice::redrawn(grown);
+            let Some(bytes) = self.try_splice(list, &edit, engine, true) else {
+                return false;
+            };
+            self.uploaded += bytes;
+            // They changed, and are likely to again: a build gives them room to grow too.
+            self.changing.resize(self.changing.len().max(list.cmds.len()), false);
+            for i in edit.added().iter().flat_map(|r| r.clone()) {
+                self.changing[i] = true;
             }
         }
         true

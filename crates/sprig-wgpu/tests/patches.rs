@@ -164,8 +164,8 @@ fn recolors_upload_only_colors() {
     }
 }
 
-/// Text that outgrows its room is uploaded again, with more room for it the next time, so it then grows in
-/// place, and still matches.
+/// Text that outgrows its room is drawn anew in its place, with more room for it the next time, so it then grows
+/// in place, and still matches: none of it rebuilds every buffer.
 #[test]
 fn changing_text_gets_room_to_grow() {
     let Some(mut gpu) = gpu() else { return };
@@ -181,8 +181,8 @@ fn changing_text_gets_room_to_grow() {
     let mut list = doc.current().unwrap().display_list.clone();
     gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
     let text = doc.tree().children(doc.element_by_id("n").unwrap()).next().unwrap();
-    // Two glyphs have room for three: seven don't fit, and then eleven do, though twelve wouldn't.
-    for (value, patched) in [("1234567", false), ("12345678901", true), ("98", true)] {
+    // Two glyphs have room for three: seven don't fit and are drawn anew, and then eleven fit.
+    for (value, patched) in [("1234567", true), ("12345678901", true), ("98", true)] {
         doc.set_text(text, value);
         let Damage::Paint(ranges) = doc.update(viewport) else {
             panic!("{value}: expected a paint-only update")

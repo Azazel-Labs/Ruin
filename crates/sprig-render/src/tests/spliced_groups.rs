@@ -133,3 +133,55 @@ fn groups_spliced_in_and_out_draw_what_a_fresh_core_does() {
     }
     assert!(spliced >= 10 && built == 0, "{spliced} spliced, {built} built");
 }
+
+const GROWN: &str = r##"<html><head><style>
+    body { margin: 0; font-size: 12px; background: white }
+    .row { position: absolute; left: 4px; width: 300px; height: 16px; white-space: nowrap; overflow: hidden }
+    #a { top: 4px } #b { top: 24px; transform: translateX(6px) } #c { top: 44px; color: #c42 }
+</style></head><body>
+    <div class="row" id="a">a</div><div class="row" id="b">b</div><div class="row" id="c">Steady text</div>
+</body></html>"##;
+
+/// Text that gets longer frame by frame (a counter, a log's row given a longer line) outgrows the room its glyph
+/// run was drawn with: it's drawn anew in its place while the rest is patched, and the core draws what a fresh
+/// one does.
+#[test]
+fn text_that_outgrows_its_room_is_drawn_anew_in_its_place() {
+    let mut doc = Document::from_html("grown.html", GROWN);
+    let [a, b] = ["a", "b"].map(|id| {
+        let e = doc.element_by_id(id).unwrap();
+        doc.tree().children(e).next().unwrap()
+    });
+    doc.update(VIEW);
+    let mut core = RenderCore::new(8192);
+    let mut replay = Replay::default();
+    let list = doc.current().unwrap().display_list.clone();
+    core.prepare(&list, doc.engine_mut());
+    replay.apply(&mut core, "first");
+    let mut patched = 0;
+    for frame in 1..12usize {
+        let step = format!("frame {frame}");
+        doc.set_text(a, &"7".repeat(3 * frame));
+        doc.set_text(b, &format!("Row {}", "wide ".repeat(frame)));
+        let damage = doc.update(VIEW);
+        let list = doc.current().unwrap().display_list.clone();
+        match &damage {
+            Damage::None => core.set_time(list.time),
+            Damage::Paint(ranges) => patched += usize::from(core.patch(&list, ranges, doc.engine_mut())),
+            Damage::Splice(edit) => _ = core.splice(&list, edit, doc.engine_mut()),
+            Damage::Full => core.prepare(&list, doc.engine_mut()),
+        }
+        replay.apply(&mut core, &step);
+        let mut fresh = RenderCore::new(8192);
+        std::mem::swap(&mut fresh.atlas, &mut core.atlas);
+        fresh.prepare(&list, doc.engine_mut());
+        std::mem::swap(&mut fresh.atlas, &mut core.atlas);
+        core.clear_writes();
+        assert!(
+            drawn(&core) == drawn(&fresh),
+            "{step}: the patched core draws otherwise than a fresh one"
+        );
+        doc.give_back_damage(damage);
+    }
+    assert!(patched >= 8, "{patched} patched");
+}
