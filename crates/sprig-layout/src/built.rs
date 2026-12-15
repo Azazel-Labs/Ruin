@@ -216,9 +216,17 @@ impl Built {
         'parents: for &(_, p) in &parents {
             // What isn't laid out has no children to make: an element not rendered, or a replaced element's (an
             // svg's drawing).
-            let Some(style) = styles.get(p).filter(|s| s.display != Display::None) else {
+            let Some(style) = styles.get(p) else {
+                // The document has no style of its own: what's directly in it is made again with the tree.
+                if p == tree.root() {
+                    ok = false;
+                    break;
+                }
                 continue;
             };
+            if style.display == Display::None {
+                continue;
+            }
             if replaced.is(tree, p) || tree.ancestors(p).any(|a| replaced.is(tree, a)) {
                 continue;
             }
