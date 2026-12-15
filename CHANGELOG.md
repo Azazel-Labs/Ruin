@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.111.0
+
+- Game-style HUDs with thousands of moving parts build and patch their display lists far faster. The HUD sample at its heaviest load (×16) drops from about 6.7 ms to 3.2 ms a frame on CI, with paint about 4× faster; the bench has that scene now (`HUD x16`).
+- A box that is only translated, or moved by a transform animation, has just its transform rewritten in the display list.
+- A box that gains or loses a transform, a fade's layer or a clip, or fades in from nothing, is drawn again in place instead of the whole list being built again.
+- Moving or animating what's inside a fully transparent box patches in place.
+- Boxes moved with clips or clip paths inside them (a health bar's track, a shaped body) patch the GPU's records in place instead of uploading the whole page again.
+- Pages with many running animations look them up much faster: only for the kinds of property some animation runs, in a compact sorted list, and comparing shared keyframes by identity.
+
 ## 0.110.1
 
 - `font-size` transitions and animates. Each frame restyles the element at its size of the time, so lengths in `em`, its text and the sizes its children inherit follow it, and the page lays out again; nothing restyles once it stops. Keyframes take any font size (`2em` is of the parent's, as in CSS), reversing a transition shortens it, and an animation doesn't override `!important`. It runs on the same path as `@property` transitions, so a live frame mid-flight is the frame built from scratch at the same time. `letter-spacing` still doesn't animate, and says so.
