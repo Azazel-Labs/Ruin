@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.112.0
+
+- Touch adjustment: a touch that lands on nothing tappable, just beside a small button, link, field, checkbox label, select option or element with a `tabindex` or `draggable`, presses the nearest one its contact covers, as browsers do for taps. The area is the size the host reports for the contact, or about 4 mm (12 CSS px when the screen's density is unknown), capped at twice that. A touch that lands squarely on something keeps it, and only targets hit testing can reach there count, so covered, clipped and `pointer-events: none` elements are passed over. The press, `:active`, focus, click and a slider's drag go to the adjusted target; scrolling, `touch-action` and gestures go by the real point. Mouse and pen are unchanged.
+- `Document::set_touch_adjustment(false)` (C: `sprig_document_set_touch_adjustment`) turns it off. `EventKind::TouchAdjusted` (C: `SPRIG_EVENT_TOUCH_ADJUSTED`) records where the touch really was, and the inspector's event history shows it.
+
 ## 0.111.0
 
 - Game-style HUDs with thousands of moving parts build and patch their display lists far faster. The HUD sample at its heaviest load (×16) drops from about 6.7 ms to 3.2 ms a frame on CI, with paint about 4× faster; the bench has that scene now (`HUD x16`).
