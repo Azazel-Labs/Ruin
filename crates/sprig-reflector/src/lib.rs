@@ -329,7 +329,7 @@ impl Reflector {
             div.rf-outline(navkeys = "app") {
                 for line in lines by line.node {
                     div.rf-line(
-                        style = format!("padding-left: {}px", 2 + 12 * u32::from(line.get().depth)),
+                        style = format!("padding-left: {}px", 2 + 10 * u32::from(line.get().depth)),
                         class:on = selected.get() == Some(line.get().node),
                         class:dim = line.get().dim,
                     ) {

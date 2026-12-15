@@ -24,6 +24,7 @@ clips=(
   "gallery|gallery.rs|960x600|"
   "flavors|gallery.rs|960x600|"
   "inspector|examples/hero.html|1120x630|"
+  "code-inspector|editor.rs|1200x680|"
   "table|table.rs|960x600|"
   "im|im.rs|960x600|"
   "widgets|widgets.rs|960x600|"

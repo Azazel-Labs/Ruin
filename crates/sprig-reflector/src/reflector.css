@@ -3,7 +3,7 @@
 .rf-bar { display: flex; gap: 8px; align-items: center; }
 .rf-hint { color: var(--sp-muted); visibility: hidden; }
 .rf-hint.on { visibility: visible; }
-.rf-outline { display: flex; flex-direction: column; max-height: 50vh; overflow-y: auto;
+.rf-outline { display: flex; flex-direction: column; max-height: 50vh; overflow-x: hidden; overflow-y: auto;
               border: 1px solid var(--sp-line); border-radius: 4px; }
 .rf-line { display: flex; align-items: center; box-sizing: border-box; width: 100%; min-height: 20px; flex-shrink: 0;
            padding-right: 4px; white-space: nowrap; }

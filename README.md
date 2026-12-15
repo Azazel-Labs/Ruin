@@ -50,7 +50,7 @@ instead of guessing.
 - ✨ **The good stuff.** Backdrop blur, filters, 3D transforms, border images, SVG, Lottie, gradients, custom
   GPU effects written in Rust and set from CSS, docking, virtualized tables of 100,000 rows, and drag and drop.
 - 🔍 **An inspector built in.** Press Ctrl+Shift+W in any Sprig window, including one inside a game, to pick an
-  element and see its box, its source line, its cascade and its animations.
+  element and see its box, the line of markup or code that made it, its cascade and its animations.
 
 ## See it in action
 
@@ -92,6 +92,8 @@ typing, and recorded frame by frame.
 <b>Docking</b>: drag a tab to a panel's edge to split it, between its tabs to stack it there, or into its own panel to float it in a window you move and size; the layout is a value the app keeps and saves as a line of text (<a href="examples/rust/editor_demo.rs"><code>editor_demo.rs</code></a>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/inspector.webp" width="100%" alt="Ctrl+Shift+W opens the widget inspector docked at the right of the README's poster; Pick is pressed and the 'Immediate, like ImGui' label clicked, which outlines it and shows its box, source line and styles; the panel's title bar is dragged and it comes off as a floating window, the PLAY button under where it was is picked, the window is sized larger by its corner and moved by its bar, then Dock puts it back and Escape closes it"><br>
 <b>The widget inspector</b>: Ctrl+Shift+W in any Sprig window, or a game's, through the C API. Pick an element to see its box, where it was written, its styles, cascade and animations, docked at the edge or floating as a window you move and size (<a href="docs/inspector.md">inspection</a>).</td></tr>
+<tr><td colspan="2"><img src="docs/readme/code-inspector.webp" width="100%" alt="The inspector over the game editor, which is built in Rust: with Pick on, the pointer glides over Main camera, Crate A, the File menu and Crate B, and the outline opens to each widget as it's pointed at, its row lit and the line of editor_demo.rs that built it shown; a click keeps Crate B, then typing editor_demo.rs:343 in the filter leaves just the tree rows that line built, with the panels they're in dimmed around them"><br>
+<b>It knows your code.</b> In a UI built in Rust or C, the inspector shows the line that built each widget. Point at the app and it follows; click a line to open it in your editor, or filter by one to find everything it built (<a href="docs/inspector.md#where-code-built-a-widget">code sites</a>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/flavors.webp" width="100%" alt="The control gallery restyled from its Flavor menu: Editor light, App, App dark, then HUD with large bold type, square corners and amber accents over a dusky game scene, and back to the dense dark Editor flavor"><br>
 <b>Flavors</b>: one call restyles every control, from a dense editor to a game HUD over the scene (<code>set_flavor</code>, <a href="examples/rust/gallery_demo.rs"><code>gallery_demo.rs</code></a>).</td></tr>
 <tr><td width="50%"><img src="docs/readme/lottie.webp" width="100%" alt="A Lottie animation of a glowing orb with a ring, drawn at three sizes"><br>
