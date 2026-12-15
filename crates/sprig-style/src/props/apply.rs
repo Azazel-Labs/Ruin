@@ -231,6 +231,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::WordBreak(v) => s.word_break = *v,
         Decl::TextOverflow(v) => s.text_overflow = *v,
         Decl::LineClamp(v) => s.line_clamp = *v,
+        Decl::TextFit(v) => s.text_fit = *v,
         Decl::TextTransform(v) => s.text_transform = *v,
         // Computed to pixels where it's declared, so descendants with another font size inherit those pixels;
         // a percentage is of the font size, as CSS Text 4 has it.

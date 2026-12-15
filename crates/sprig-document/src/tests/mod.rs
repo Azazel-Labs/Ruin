@@ -68,6 +68,7 @@ mod supports;
 mod svg_images;
 mod symbols;
 mod text_fill;
+mod text_fit;
 mod text_shadow_animation;
 mod text_stroke;
 mod transforms3d;

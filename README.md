@@ -62,6 +62,8 @@ would, gliding the pointer, clicking, dragging and typing, and writes what Sprig
 <b>Every control</b>, one style sheet of tokens (<code>sprig view gallery.rs</code>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/directions.webp" width="100%" alt="A messages app with a sidebar, a chat and Archive and Reply buttons; a checkbox is clicked and the whole page turns to Arabic, right to left, the sidebar moving to the right, avatars and times swapping sides and the buttons moving left; clicking it again turns it back to English"><br>
 <b>Right to left</b> from the same style sheet: logical properties (<code>margin-inline</code>, <code>border-inline-start</code>, <code>border-start-end-radius</code>) follow <code>direction</code>, and Arabic text is shaped and reordered (<a href="examples/directions.html"><code>directions.html</code></a>).</td></tr>
+<tr><td colspan="2"><img src="docs/readme/text-fit.webp" width="100%" alt="A game's pause menu shown twice, side by side; a checkbox switches it to German: on the left the long labels are cut short with an ellipsis, on the right each label shrinks just enough to fit its button and the title grows to fill its width; switching back to English, the labels return to full size"><br>
+<b>Text that fits</b> in any language: <code>text-fit: shrink</code> sets each label just small enough for its button, <code>text-fit: grow</code> sets the title as large as its width (<a href="examples/text-fit.html"><code>text-fit.html</code></a>).</td></tr>
 <tr><td width="50%"><img src="docs/readme/im.webp" width="100%" alt="A party panel: Heal and Cast buttons move health and mana bars, a potion is bought, the log fills, a volume slider is dragged and a name is typed into a settings window"><br>
 <b>Immediate mode</b>, written as ImGui is (<code>sprig view im.rs</code>).</td>
 <td width="50%"><img src="docs/readme/widgets.webp" width="100%" alt="A quest board: quests are completed and struck through, gold and the progress bar rise, a new quest is typed and posted, finished ones are hidden and cleared, and the accent color is picked from a color picker"><br>
@@ -408,7 +410,9 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   static blurred glyph cached like any other. Animated shadows reuse unblurred glyph masks and retained blur
   passes; blur, offset and color advance on GPU tracks with only a clock upload. `text-overflow: ellipsis` ends a line that runs out of a clipping
   container in `…`, and `line-clamp` (or `-webkit-line-clamp`) keeps a block's first lines, the last ending in
-  `…` when more were cut.
+  `…` when more were cut. `text-fit` (`grow` or `shrink`, `consistent`, `per-line` or `per-line-all`, with an
+  optional limit) scales broken lines to fill their width: a title as large as its box, a translated label just
+  small enough for its button.
   Big text, and text scaled up by a transform, is drawn from each glyph's multi-channel distance field (from 48
   device pixels up): one field per glyph serves every size, so headings stay sharp at any zoom without a mask per
   size. Smaller text keeps hinted, cached coverage masks.

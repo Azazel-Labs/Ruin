@@ -1361,6 +1361,42 @@ fn translate_rotate_and_scale_parse() {
 }
 
 #[test]
+fn text_fit_parses() {
+    use crate::computed::{FitLines, FitMode, TextFit};
+    let fit = |mode, lines, limit| [Decl::TextFit(TextFit { mode, lines, limit })];
+    assert_eq!(
+        parse_str("text-fit", "none").unwrap(),
+        fit(FitMode::None, FitLines::Consistent, None)
+    );
+    assert_eq!(
+        parse_str("text-fit", "grow").unwrap(),
+        fit(FitMode::Grow, FitLines::Consistent, None)
+    );
+    assert_eq!(
+        parse_str("text-fit", "shrink per-line 50%").unwrap(),
+        fit(FitMode::Shrink, FitLines::PerLine, Some(0.5))
+    );
+    assert_eq!(
+        parse_str("text-fit", "GROW per-line-all 300%").unwrap(),
+        fit(FitMode::Grow, FitLines::PerLineAll, Some(3.0))
+    );
+    assert_eq!(
+        parse_str("text-fit", "grow 150%").unwrap(),
+        fit(FitMode::Grow, FitLines::Consistent, Some(1.5))
+    );
+    for bad in ["per-line", "50%", "grow shrink", "grow 10px", "grow per-line per-line"] {
+        assert!(parse_str("text-fit", bad).is_err(), "{bad}");
+    }
+    // A limit that would be none is said so.
+    for value in ["grow 50%", "shrink 150%"] {
+        assert!(matches!(
+            parse_str("text-fit", value),
+            Err(DeclError::UnsupportedValue { .. })
+        ));
+    }
+}
+
+#[test]
 fn line_clamp_parses() {
     for name in ["line-clamp", "-webkit-line-clamp"] {
         assert_eq!(parse_str(name, "3").unwrap(), [Decl::LineClamp(Some(3))]);

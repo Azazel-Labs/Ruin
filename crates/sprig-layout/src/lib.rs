@@ -196,6 +196,28 @@ pub struct RunStyle {
     pub align: RunAlign,
 }
 
+/// How `style`'s `text-fit` scales its lines; `None` for `none`.
+pub fn text_fit(style: &ComputedStyle) -> Option<sprig_text::TextFit> {
+    use sprig_style::computed::{FitLines, FitMode, LineHeight};
+    let fit = style.text_fit;
+    let grow = match fit.mode {
+        FitMode::None => return None,
+        FitMode::Grow => true,
+        FitMode::Shrink => false,
+    };
+    Some(sprig_text::TextFit {
+        grow,
+        lines: match fit.lines {
+            FitLines::Consistent => sprig_text::FitLines::Consistent,
+            FitLines::PerLine => sprig_text::FitLines::PerLine,
+            FitLines::PerLineAll => sprig_text::FitLines::PerLineAll,
+        },
+        limit: fit.limit,
+        // A line height from the font size (`normal`, or a number of it) is the scaled text's.
+        scale_height: !matches!(style.line_height, LineHeight::Px(_)),
+    })
+}
+
 /// The OpenType features `font-variant-numeric` turns on.
 pub fn font_features(v: sprig_style::computed::FontVariantNumeric) -> sprig_text::FontFeatures {
     use sprig_style::computed::FontVariantNumeric as V;

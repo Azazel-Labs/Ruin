@@ -78,6 +78,8 @@ pub(crate) struct Leaf {
     pub(crate) base_rtl: bool,
     /// Its owner's `line-clamp`: the most lines it keeps.
     pub(crate) max_lines: Option<u16>,
+    /// Its owner's `text-fit`: how its lines are scaled to their width.
+    pub(crate) fit: Option<sprig_text::TextFit>,
     pub(crate) min_content: Option<f32>,
     /// Its paragraph laid out unwrapped, with its key in the engine's cache (`None` when made afresh), once
     /// asked (see [`TextEngine::unwrapped`]): what it measures and lays out as wherever it fits unbroken, without
@@ -220,6 +222,8 @@ pub(crate) struct LeafContent {
     pub(crate) base_rtl: bool,
     /// Its owner's `line-clamp`: the most lines it keeps.
     pub(crate) max_lines: Option<u16>,
+    /// Its owner's `text-fit`: how its lines are scaled to their width.
+    pub(crate) fit: Option<sprig_text::TextFit>,
 }
 
 impl Leaf {
@@ -232,6 +236,7 @@ impl Leaf {
             metrics: self.metrics,
             base_rtl: Some(self.base_rtl),
             max_lines: self.max_lines,
+            fit: self.fit,
         }
     }
 
@@ -279,9 +284,11 @@ impl Leaf {
         }
         let p = &self.unwrapped.as_ref()?.as_ref()?.1;
         let fits = !self.wrap || limit.is_none_or(|l| sprig_text::fits_unbroken(l, p.content_width));
-        // More lines than its clamp keeps (lines it breaks itself) are laid out clamped instead.
+        // More lines than its clamp keeps (lines it breaks itself) are laid out clamped instead, and lines
+        // fitted to a width are as that width has them.
         let kept = self.max_lines.is_none_or(|m| p.lines.len() <= usize::from(m));
-        (fits && kept).then_some(p)
+        let fitted = self.fit.is_some() && limit.is_some();
+        (fits && kept && !fitted).then_some(p)
     }
 
     /// Lets the engine forget its paragraph: it's laid out no more (unless another leaf has it). A flex row's
@@ -312,6 +319,7 @@ impl Leaf {
         self.metrics = c.metrics;
         self.base_rtl = c.base_rtl;
         self.max_lines = c.max_lines;
+        self.fit = c.fit;
         self.min_content = None;
         if let Some(Some((_, p))) = self.unwrapped.take() {
             self.retired.rotate_right(1);
@@ -405,7 +413,8 @@ impl Leaf {
                 height: known.height.unwrap_or(height),
             };
         }
-        let limit = if !self.wrap {
+        // Text that doesn't wrap is measured unwrapped, unless its line is fitted to the width.
+        let limit = if !self.wrap && self.fit.is_none() {
             None
         } else {
             match (known.width, avail.width) {
@@ -509,6 +518,7 @@ pub(crate) fn min_content_width(
         metrics,
         base_rtl: Some(base_rtl),
         max_lines: None,
+        fit: None,
     };
     engine.measure(&content.text, &content.runs, &params).0
 }

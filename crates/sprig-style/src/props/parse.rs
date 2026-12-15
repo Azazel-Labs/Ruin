@@ -1214,6 +1214,36 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             out,
             Decl::TextDecorationThickness(decoration_thickness_opt(i).ok_or(None)?),
         ),
+        "text-fit" => {
+            let mode = kw!("none" => FitMode::None, "grow" => FitMode::Grow, "shrink" => FitMode::Shrink);
+            let lines = match i.peek() {
+                Some(Tok::Ident(_)) => kw!(
+                    "consistent" => FitLines::Consistent,
+                    "per-line" => FitLines::PerLine,
+                    "per-line-all" => FitLines::PerLineAll
+                ),
+                _ => FitLines::Consistent,
+            };
+            let limit = match i.peek() {
+                Some(Tok::Percentage(p)) => {
+                    i.pos += 1;
+                    let fits = match mode {
+                        FitMode::Grow => p >= 100.0,
+                        FitMode::Shrink => (0.0..=100.0).contains(&p),
+                        FitMode::None => true,
+                    };
+                    if !fits {
+                        return Err(Some(DeclError::UnsupportedValue {
+                            reason: "a grow limit is 100% or more and a shrink limit 0% to 100%; past that it's no \
+                                     limit, so leave it out",
+                        }));
+                    }
+                    Some(p / 100.0)
+                }
+                _ => None,
+            };
+            push(out, Decl::TextFit(TextFit { mode, lines, limit }));
+        }
         "line-clamp" | "-webkit-line-clamp" => {
             let clamp = if i.eat_ident("none") {
                 None

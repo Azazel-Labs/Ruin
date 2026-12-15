@@ -198,6 +198,47 @@ pub struct ParagraphParams {
     /// The most lines to keep (CSS `line-clamp`, at least 1): those after are dropped, and the paragraph is
     /// [`Paragraph::clamped`]. `None` keeps them all.
     pub max_lines: Option<u16>,
+    /// How its lines are scaled to fit [`ParagraphParams::width`] once broken (CSS `text-fit`); `None`, or with
+    /// no width, as they are.
+    pub fit: Option<TextFit>,
+}
+
+/// How a paragraph's lines are scaled to fit their width once broken (CSS `text-fit`): glyphs grow or shrink
+/// about each line's start until it fills the room, inline boxes kept as they are.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextFit {
+    /// Whether lines grow to fill their room (`grow`), or only shrink to fit it (`shrink`).
+    pub grow: bool,
+    pub lines: FitLines,
+    /// The most a line grows, or the least it shrinks to, as a factor; `None` for no limit.
+    pub limit: Option<f32>,
+    /// Whether a line's height scales with its text (a line height from the font size), rather than keeping
+    /// its height with the text centered as it was.
+    pub scale_height: bool,
+}
+
+/// Which lines [`TextFit`] scales, and by how much.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FitLines {
+    /// Every line by one factor: the smallest any line takes.
+    #[default]
+    Consistent,
+    /// Each line by its own, except the last and those ending in a forced break.
+    PerLine,
+    /// Each line by its own, the last and those ending in a forced break too.
+    PerLineAll,
+}
+
+impl TextFit {
+    /// Bits that tell two fits apart, for a cache key.
+    pub(crate) fn key(fit: Option<TextFit>) -> u64 {
+        fit.map_or(0, |f| {
+            1 | u64::from(f.grow) << 1
+                | (f.lines as u64) << 2
+                | u64::from(f.scale_height) << 4
+                | u64::from(f.limit.map_or(0, f32::to_bits)) << 32
+        })
+    }
 }
 
 /// Default text line height and an independent containing-block strut.
@@ -458,6 +499,73 @@ fn clamp_lines(p: &mut Paragraph, max: Option<u16>) {
     p.lines.extend(lines.drain(..));
     p.height = last.top + last.height;
     p.clamped = true;
+}
+
+/// Scales the lines of `p`, broken in `width`, as `fit` asks (see [`TextFit`]); `text` is what it was laid out
+/// from, for the lines that end in a forced break.
+fn fit_lines(p: &mut Paragraph, text: &str, width: f32, fit: TextFit) {
+    let n = p.lines.len();
+    let forced = |l: &Line| {
+        let ends = |s: &str| s.ends_with(['\n', '\r', '\u{2028}', '\u{2029}']);
+        let starts = |s: &str| s.starts_with(['\n', '\r', '\u{2028}', '\u{2029}']);
+        text.get(l.range.clone()).is_some_and(ends) || text.get(l.range.end..).is_some_and(starts)
+    };
+    let factor = |(i, l): (usize, &Line)| -> f32 {
+        if fit.lines == FitLines::PerLine && (i + 1 == n || forced(l)) {
+            return 1.0;
+        }
+        let boxes: f32 = p.glyphs[l.glyphs.clone()]
+            .iter()
+            .filter(|g| g.glyph == INLINE_BOX)
+            .map(|g| g.advance)
+            .sum();
+        let scalable = l.width - boxes;
+        if scalable <= 0.0 {
+            return 1.0;
+        }
+        let s = ((width - l.inset[0] - l.inset[1] - boxes) / scalable).max(1e-3);
+        match (fit.grow, fit.limit) {
+            (true, limit) => s.max(1.0).min(limit.unwrap_or(f32::INFINITY)),
+            (false, limit) => s.min(1.0).max(limit.unwrap_or(0.0)),
+        }
+    };
+    let mut scales: Vec<f32> = p.lines.iter().enumerate().map(factor).collect();
+    if fit.lines == FitLines::Consistent {
+        let least = scales.iter().copied().fold(f32::INFINITY, f32::min);
+        scales.fill(least);
+    }
+    if scales.iter().all(|&s| s == 1.0) {
+        return;
+    }
+    p.one_style = false;
+    let Some(first) = p.lines.first() else {
+        return;
+    };
+    let (mut top, bottom) = (first.top, p.lines.last().map_or(0.0, |l| l.top + l.height));
+    for (line, &s) in p.lines.iter_mut().zip(&scales) {
+        let height = line.height * if fit.scale_height { s } else { 1.0 };
+        let center = line.top + 0.5 * line.height;
+        let baseline = top + 0.5 * height + (line.baseline - center) * s;
+        let mut boxes = 0.0;
+        for g in &mut p.glyphs[line.glyphs.clone()] {
+            let x = g.x - line.x - boxes;
+            if g.glyph == INLINE_BOX {
+                g.x = line.x + x * s + boxes;
+                g.y = baseline + (g.y - line.baseline);
+                boxes += g.advance;
+            } else {
+                g.x = line.x + x * s + boxes;
+                g.y = baseline + (g.y - line.baseline) * s;
+                g.size *= s;
+                g.advance *= s;
+            }
+        }
+        line.width = (line.width - boxes) * s + boxes;
+        (line.top, line.height, line.baseline) = (top, height, baseline);
+        top += height;
+    }
+    p.height += top - bottom;
+    p.content_width = p.lines.iter().map(|l| l.width).fold(0.0, f32::max);
 }
 
 /// A shaper of its own for a thread laying out text alongside others, on fonts they share (see
@@ -721,7 +829,7 @@ impl Shaped {
     }
 
     /// Its wrapped layouts.
-    fn wrapped(&self) -> &[(u64, Arc<Paragraph>)] {
+    fn wrapped(&self) -> &[(u128, Arc<Paragraph>)] {
         self.wrapped.as_deref().map_or(&[], Vec::as_slice)
     }
 
@@ -732,7 +840,7 @@ impl Shaped {
 }
 
 /// A paragraph's left-aligned layouts at widths it wraps at (as bits), the most recent last.
-type Wrapped = Vec<(u64, Arc<Paragraph>)>;
+type Wrapped = Vec<(u128, Arc<Paragraph>)>;
 
 /// [`Shaped::metrics`] for no line height.
 const NO_LINE_HEIGHT: u32 = u32::MAX;

@@ -130,6 +130,7 @@ impl Decl {
             Self::WordBreak(..) => "word-break",
             Self::TextOverflow(..) => "text-overflow",
             Self::LineClamp(..) => "line-clamp",
+            Self::TextFit(..) => "text-fit",
             Self::TextTransform(..) => "text-transform",
             Self::LetterSpacing(..) => "letter-spacing",
             Self::Content(..) => "content",

@@ -108,24 +108,29 @@ impl TextEngine {
         // More lines than a clamp keeps (lines its text breaks itself): laid out apart, unwrapped or not.
         let clamps = params.max_lines.is_some_and(|m| unwrapped.lines.len() > usize::from(m));
         let width = match params.width {
-            Some(w) if params.wrap && !fits_unbroken(w, content_width) => Some(w),
+            // Fitted lines are as wide as their room says.
+            Some(w) if params.wrap && !fits_unbroken(w, content_width) || params.fit.is_some() => Some(w),
             // It fits unbroken.
             _ if !clamps => return self.at(key).unwrapped.as_ref(),
             _ => None,
         };
-        // Its width, how its words break, and how many lines it keeps.
-        let bits = width.map_or(u32::MAX, f32::to_bits) as u64
+        // Its width, how its words break, how many lines it keeps, whether it wraps (only a fitted line may not),
+        // and how it's fitted.
+        let bits = (width.map_or(u32::MAX, f32::to_bits) as u64
             | (params.break_words as u64) << 32
-            | u64::from(params.max_lines.unwrap_or(0)) << 40;
+            | u64::from(params.max_lines.unwrap_or(0)) << 40
+            | u64::from(params.wrap) << 56) as u128
+            | u128::from(TextFit::key(params.fit)) << 64;
         if !entry.wrapped().iter().any(|(b, _)| *b == bits) {
             let start = ParagraphParams {
                 width,
-                wrap: width.is_some(),
+                wrap: params.wrap && width.is_some(),
                 break_words: params.break_words,
                 align: TextAlign::Left,
                 metrics: params.metrics,
                 base_rtl: params.base_rtl,
                 max_lines: params.max_lines,
+                fit: params.fit,
             };
             // The oldest layout makes way, its buffers filled again when nothing else holds it.
             let wrapped = self.entry(key).wrapped_mut();
@@ -217,6 +222,7 @@ impl TextEngine {
             metrics,
             base_rtl,
             max_lines: None,
+            fit: None,
         };
         !self.layout_uncached_into(text, runs, &params, out)
     }
@@ -310,6 +316,7 @@ impl TextEngine {
             metrics,
             base_rtl,
             max_lines: None,
+            fit: None,
         };
         // The oldest spare entry, unless a layout still holds its paragraph: then it goes to the back, and the
         // spares grow until the oldest are let go by the time they come round.
@@ -411,19 +418,6 @@ impl TextEngine {
         params: &ParagraphParams,
         out: &mut Paragraph,
     ) -> bool {
-        let rtl = self.layout_lines_into(text, runs, params, out);
-        clamp_lines(out, params.max_lines);
-        rtl
-    }
-
-    /// [`TextEngine::layout_uncached_into`]'s lines, all of them.
-    fn layout_lines_into(
-        &mut self,
-        text: &str,
-        runs: &[TextRun],
-        params: &ParagraphParams,
-        out: &mut Paragraph,
-    ) -> bool {
         // The usual label or number, unwrapped: straight into `out`. With no width, one line lands where any
         // alignment puts it.
         if let [run] = runs
@@ -435,6 +429,8 @@ impl TextEngine {
             && run.features.is_empty()
             && self.ascii_line(text, run, params.metrics, out)
         {
+            // Its lines are those its text breaks itself: a clamp still keeps the first.
+            clamp_lines(out, params.max_lines);
             return false;
         }
         // One font list per distinct font: the font, then the built-in as a fallback for characters it lacks.
@@ -558,6 +554,13 @@ impl TextEngine {
             }
         };
         let rtl = fill_paragraph(&self.laid, pick, out);
+        clamp_lines(out, params.max_lines);
+        // Beside floats, lines aren't fitted.
+        if let (Some(fit), Some(width)) = (params.fit, params.width)
+            && self.bands.is_empty()
+        {
+            fit_lines(out, text, width, fit);
+        }
         // Glyphux aligns relative to each bidi paragraph. Sprig layout has already resolved CSS alignment
         // to a physical side; apply it once, independently of the paragraph's embedding level.
         let width = params.width.unwrap_or(out.content_width);
@@ -617,6 +620,7 @@ impl TextEngine {
                 metrics,
                 base_rtl,
                 max_lines: None,
+                fit: None,
             };
             let mut p = std::mem::take(&mut self.scratch);
             self.layout_uncached_into(text, runs, &params, &mut p);
@@ -657,6 +661,7 @@ impl TextEngine {
             metrics,
             base_rtl,
             max_lines: None,
+            fit: None,
         };
         let mut p = std::mem::take(&mut self.scratch);
         self.layout_uncached_into(&words, runs, &params, &mut p);

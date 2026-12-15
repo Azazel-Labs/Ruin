@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html><head><title>Text that fits</title>
+<!-- Labels written for one language rarely fit another. Check the box to switch the menu to German: on the left
+     the long labels are cut short with an ellipsis, on the right `text-fit: shrink` sets each one just small
+     enough to fit its button, and `text-fit: grow` sets the title as large as its width allows. -->
+<style>
+html { background: #0e1119 }
+body { position: relative; margin: 0; padding: 18px 22px; font: 15px/1.4 inter, sans-serif; color: #e6e9f2 }
+.top { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; height: 26px }
+.switch { padding: 4px 14px 4px 32px; border-radius: 999px; background: #1a1f2c; border: 1px solid #2c3446;
+  color: #aab3c7; font-size: 13px }
+.switch:hover { border-color: #5b7bd6 }
+#de { position: absolute; left: 32px; top: 24px; margin: 0; width: 15px; height: 15px }
+.de { display: none }
+#de:checked ~ * .de { display: inline }
+#de:checked ~ * .en { display: none }
+.panels { display: flex; gap: 16px }
+.panel { flex: 1; min-width: 0; padding: 14px; border-radius: 14px; background: #161b27; border: 1px solid #262e40 }
+.caption { font-size: 12px; color: #8b94a8; margin-bottom: 8px; font-family: monospace }
+.title { font-size: 30px; font-weight: 800; line-height: 1; letter-spacing: -0.01em; color: #fff; margin-bottom: 12px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.fit .title { text-fit: grow 400% }
+.button { display: block; margin-bottom: 8px; padding: 9px 14px; border-radius: 10px; background: #232b3d;
+  border: 1px solid #313b52; white-space: nowrap; font-size: 17px; line-height: 22px; font-weight: 600; overflow: hidden;
+  text-overflow: ellipsis }
+.button:hover { background: #2c3750; border-color: #5b7bd6 }
+.button.primary { background: #3b6cf6; border-color: #3b6cf6; color: #fff }
+.button.primary:hover { background: #2f5be0 }
+.fit .button { text-fit: shrink 50% }
+.hint { margin-top: 10px; font-size: 12px; color: #8b94a8 }
+</style></head><body>
+<input type="checkbox" id="de">
+<div class="top"><span class="switch">English · Deutsch</span></div>
+<div class="panels">
+  <div class="panel">
+    <div class="caption">text-fit: none</div>
+    <div class="title"><span class="en">Paused</span><span class="de">Pausiert</span></div>
+    <div class="button primary"><span class="en">Resume</span><span class="de">Spiel fortsetzen</span></div>
+    <div class="button"><span class="en">Settings</span><span class="de">Einstellungen</span></div>
+    <div class="button"><span class="en">Controls</span><span class="de">Steuerung und Barrierefreiheit</span></div>
+    <div class="button"><span class="en">Quit to menu</span><span class="de">Zum Hauptmenü zurückkehren</span></div>
+  </div>
+  <div class="panel fit">
+    <div class="caption">text-fit: grow / shrink</div>
+    <div class="title"><span class="en">Paused</span><span class="de">Pausiert</span></div>
+    <div class="button primary"><span class="en">Resume</span><span class="de">Spiel fortsetzen</span></div>
+    <div class="button"><span class="en">Settings</span><span class="de">Einstellungen</span></div>
+    <div class="button"><span class="en">Controls</span><span class="de">Steuerung und Barrierefreiheit</span></div>
+    <div class="button"><span class="en">Quit to menu</span><span class="de">Zum Hauptmenü zurückkehren</span></div>
+  </div>
+</div>
+<p class="hint">Each label shrinks just enough for its button, never below half its size.</p>
+</body></html>

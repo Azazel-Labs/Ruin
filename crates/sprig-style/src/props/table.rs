@@ -358,6 +358,11 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("text-overflow", "text", "clip | ellipsis"),
     p("line-clamp", "text", "none | <integer [1,∞]>"),
     p("-webkit-line-clamp", "text", "none | <integer [1,∞]>"),
+    inh(
+        "text-fit",
+        "text",
+        "[ none | grow | shrink ] [ consistent | per-line | per-line-all ]? <percentage>?",
+    ),
     inh("letter-spacing", "text", "normal | <length>"),
     p(
         "vertical-align",

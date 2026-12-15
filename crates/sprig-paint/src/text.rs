@@ -781,6 +781,7 @@ impl<'a> Builder<'a> {
                 metrics: (None).into(),
                 base_rtl: Some(false),
                 max_lines: None,
+                fit: None,
             };
             let ellipsis = self.engine.layout_shared(ELLIPSIS, &run, &params);
             let width = ellipsis.lines.first().map_or(0.0, |l| l.width);

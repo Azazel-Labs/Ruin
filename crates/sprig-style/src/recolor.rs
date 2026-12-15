@@ -105,6 +105,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         word_break,
         text_transform,
         font_variant_numeric,
+        text_fit,
         text_shadow,
         text_shadow_set,
         letter_spacing,
@@ -227,6 +228,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *word_break == b.word_break
         && *text_transform == b.text_transform
         && *font_variant_numeric == b.font_variant_numeric
+        && *text_fit == b.text_fit
         && *text_shadow == b.text_shadow
         && *text_shadow_set == b.text_shadow_set
         && *letter_spacing == b.letter_spacing

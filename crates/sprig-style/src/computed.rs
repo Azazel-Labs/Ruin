@@ -386,6 +386,36 @@ pub struct Generated {
     pub marker: Option<ComputedStyle>,
 }
 
+/// `text-fit`: whether a block's lines grow or shrink to fill their width once broken, which, and how far.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TextFit {
+    pub mode: FitMode,
+    pub lines: FitLines,
+    /// The most a line grows (`grow`), or the least it shrinks to (`shrink`), as a factor: `None` for no limit.
+    pub limit: Option<f32>,
+}
+
+/// `text-fit`'s first keyword.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FitMode {
+    #[default]
+    None,
+    Grow,
+    Shrink,
+}
+
+/// `text-fit`'s second keyword: which lines are scaled.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FitLines {
+    /// Every line by one factor, the smallest any takes.
+    #[default]
+    Consistent,
+    /// Each line by its own, but the last and those ending in a forced break.
+    PerLine,
+    /// Each line by its own.
+    PerLineAll,
+}
+
 /// `font-variant-numeric`: the figures, fractions and zeros text uses, as OpenType features; empty for
 /// `normal`. One bit each.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -911,6 +941,8 @@ pub struct ComputedStyle {
     pub word_break: WordBreak,
     pub text_transform: TextTransform,
     pub font_variant_numeric: FontVariantNumeric,
+    /// `text-fit` (inherited): how the lines of the blocks it applies to are scaled to their width.
+    pub text_fit: TextFit,
     /// Shadows under the text, the first on top, their lengths in pixels (inherited as computed).
     pub text_shadow: Arc<[Shadow]>,
     /// Whether this element sets its own shadow rather than inheriting a live ancestor track.
@@ -1135,6 +1167,7 @@ impl ComputedStyle {
             word_break: WordBreak::Normal,
             text_transform: TextTransform::None,
             font_variant_numeric: FontVariantNumeric(0),
+            text_fit: TextFit::default(),
             text_shadow: Arc::from([]),
             text_shadow_set: false,
             letter_spacing: 0.0,
@@ -1190,6 +1223,7 @@ impl ComputedStyle {
             word_break: parent.word_break,
             text_transform: parent.text_transform,
             font_variant_numeric: parent.font_variant_numeric,
+            text_fit: parent.text_fit,
             text_shadow: parent.text_shadow.clone(),
             letter_spacing: parent.letter_spacing,
             decorations: parent.decorations.clone(),
@@ -1401,6 +1435,7 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.word_break != b.word_break
         || a.text_transform != b.text_transform
         || a.font_variant_numeric != b.font_variant_numeric
+        || a.text_fit != b.text_fit
         || a.letter_spacing != b.letter_spacing
         || a.vertical_align != b.vertical_align
         || a.content != b.content

@@ -1,0 +1,17 @@
+# Labels that fit in any language: the box switches the menu to German. On the left the long labels are cut
+# short; on the right each shrinks just enough for its button, and the title grows to its width.
+wait 1.0
+move #de 0.6
+wait 0.3
+click
+wait 1.6
+move "Steuerung und Barrierefreiheit" 0.7
+wait 0.6
+move "Zum Hauptmenü zurückkehren" 0.5
+wait 0.8
+move #de 0.7
+wait 0.3
+click
+wait 1.0
+move "Settings" 0.6
+wait 0.8

@@ -428,6 +428,7 @@ impl Builder<'_> {
             metrics: c.metrics,
             base_rtl: c.base_rtl,
             max_lines: c.max_lines,
+            fit: c.fit,
             min_content: None,
             unwrapped: None,
             fresh: false,
@@ -521,6 +522,7 @@ impl Builder<'_> {
             },
             base_rtl: style.direction == TextDirection::Rtl,
             max_lines: style.line_clamp,
+            fit: text_fit(style),
         })
     }
 
@@ -568,13 +570,14 @@ impl Builder<'_> {
         {
             return None;
         }
-        let (wrap, words, align, metrics, base_rtl, max_lines) = (
+        let (wrap, words, align, metrics, base_rtl, max_lines, fit) = (
             leaf.wrap,
             leaf.words,
             leaf.align,
             leaf.metrics,
             leaf.base_rtl,
             leaf.max_lines,
+            leaf.fit,
         );
         let mut content = self.spare_content();
         let c = Arc::get_mut(&mut content).expect("not shared");
@@ -600,6 +603,7 @@ impl Builder<'_> {
             metrics,
             base_rtl,
             max_lines,
+            fit,
         })
     }
 

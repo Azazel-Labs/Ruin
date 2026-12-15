@@ -27,6 +27,7 @@ fn unwrapped() -> ParagraphParams {
         metrics: (None).into(),
         base_rtl: None,
         max_lines: None,
+        fit: None,
     }
 }
 
@@ -50,6 +51,7 @@ fn lays_out_and_wraps() {
         metrics: (Some(20.0)).into(),
         base_rtl: None,
         max_lines: None,
+        fit: None,
     };
     let two = e.layout(text, &runs, &narrow);
     assert!(two.lines.len() >= 2);
@@ -162,6 +164,7 @@ fn min_content_is_the_narrowest_without_breaking_words() {
                 metrics: (Some(18.0)).into(),
                 base_rtl: None,
                 max_lines: None,
+                fit: None,
             };
             e.layout(text, &runs, &params)
         };
@@ -181,6 +184,99 @@ fn min_content_is_the_narrowest_without_breaking_words() {
 }
 
 #[test]
+fn fitted_lines_grow_or_shrink_to_their_width() {
+    let mut e = TextEngine::new();
+    let params = |width, wrap, fit| ParagraphParams {
+        width: Some(width),
+        wrap,
+        break_words: BreakWords::Overflowing,
+        align: TextAlign::Left,
+        metrics: (Some(18.0)).into(),
+        base_rtl: None,
+        max_lines: None,
+        fit: Some(fit),
+    };
+    let fit = |grow, lines, limit, scale_height| TextFit {
+        grow,
+        lines,
+        limit,
+        scale_height,
+    };
+    let near = |a: f32, b: f32| (a - b).abs() < 0.05;
+    // One line too wide shrinks to its width, its glyphs smaller, its height kept.
+    let text = "Hello wide world";
+    let runs = run(&mut e, text, 14.0);
+    let shrink = fit(false, FitLines::Consistent, None, false);
+    let natural = e.layout(
+        text,
+        &runs,
+        &ParagraphParams {
+            width: None,
+            fit: None,
+            ..params(0.0, false, shrink)
+        },
+    );
+    let w = natural.lines[0].width;
+    let p = e.layout(text, &runs, &params(w / 2.0, false, shrink));
+    assert!(near(p.lines[0].width, w / 2.0), "{} for {}", p.lines[0].width, w / 2.0);
+    assert!(p.glyphs.iter().all(|g| near(g.size, 7.0)));
+    assert_eq!(p.height, 18.0);
+    // Its limit keeps it from shrinking past it.
+    let p = e.layout(
+        text,
+        &runs,
+        &params(w / 2.0, false, fit(false, FitLines::Consistent, Some(0.8), false)),
+    );
+    assert!(near(p.lines[0].width, w * 0.8));
+    // Shrinking leaves a line that fits as it is.
+    let p = e.layout(text, &runs, &params(w * 2.0, false, shrink));
+    assert_eq!(p.glyphs, natural.glyphs);
+    // Growing fills the room, its height scaled with it.
+    let p = e.layout(
+        text,
+        &runs,
+        &params(w * 2.0, false, fit(true, FitLines::Consistent, None, true)),
+    );
+    assert!(near(p.lines[0].width, w * 2.0));
+    assert!(near(p.height, 36.0) && near(p.glyphs[0].size, 28.0));
+    // Wrapped lines grow by one factor, the widest filling the width; per line, all but the last fill it.
+    let text = "Wrapping is a thing that happens to long text";
+    let runs = run(&mut e, text, 14.0);
+    let p = e.layout(
+        text,
+        &runs,
+        &params(150.0, true, fit(true, FitLines::Consistent, None, false)),
+    );
+    let widest = p.lines.iter().map(|l| l.width).fold(0.0, f32::max);
+    assert!(near(widest, 150.0), "{widest}");
+    assert!(p.lines.len() > 2);
+    let sizes: Vec<f32> = p.lines.iter().map(|l| p.glyphs[l.glyphs.start].size).collect();
+    assert!(sizes.windows(2).all(|s| s[0] == s[1]), "{sizes:?}");
+    let p = e.layout(
+        text,
+        &runs,
+        &params(150.0, true, fit(true, FitLines::PerLine, None, false)),
+    );
+    let (last, rest) = p.lines.split_last().unwrap();
+    assert!(rest.iter().all(|l| near(l.width, 150.0)), "{:?}", p.lines);
+    assert!(last.width < 150.0 && p.glyphs[last.glyphs.start].size == 14.0);
+    let p = e.layout(
+        text,
+        &runs,
+        &params(150.0, true, fit(true, FitLines::PerLineAll, None, false)),
+    );
+    assert!(p.lines.iter().all(|l| near(l.width, 150.0)), "{:?}", p.lines);
+    // Lines stack: each starts where the one before ends.
+    let p = e.layout(
+        text,
+        &runs,
+        &params(150.0, true, fit(true, FitLines::PerLine, None, true)),
+    );
+    assert!(p.lines.windows(2).all(|l| near(l[0].top + l[0].height, l[1].top)));
+    assert!(near(p.height, p.lines.iter().map(|l| l.height).sum()));
+}
+
+#[test]
 fn a_clamp_keeps_its_first_lines_and_says_so() {
     let mut e = TextEngine::new();
     let text = "Wrapping is a thing that happens to long text";
@@ -193,6 +289,7 @@ fn a_clamp_keeps_its_first_lines_and_says_so() {
         metrics: (Some(18.0)).into(),
         base_rtl: None,
         max_lines,
+        fit: None,
     };
     let all = e.layout(text, &runs, &params(None));
     assert!(all.lines.len() > 2 && !all.clamped);
@@ -235,10 +332,28 @@ fn cached_layouts_match_fresh_ones() {
     for text in texts {
         for &width in &widths {
             for &align in &aligns {
-                for (wrap, max_lines) in [false, true]
-                    .into_iter()
-                    .flat_map(|w| [(w, None), (w, Some(1)), (w, Some(2))])
-                {
+                let grow = TextFit {
+                    grow: true,
+                    lines: FitLines::Consistent,
+                    limit: None,
+                    scale_height: true,
+                };
+                let shrink = TextFit {
+                    grow: false,
+                    lines: FitLines::PerLine,
+                    limit: Some(0.5),
+                    scale_height: false,
+                };
+                let cases = [false, true].into_iter().flat_map(|w| {
+                    [
+                        (w, None, None),
+                        (w, Some(1), None),
+                        (w, Some(2), None),
+                        (w, None, Some(grow)),
+                        (w, Some(2), Some(shrink)),
+                    ]
+                });
+                for (wrap, max_lines, fit) in cases {
                     let params = ParagraphParams {
                         width,
                         wrap,
@@ -247,9 +362,13 @@ fn cached_layouts_match_fresh_ones() {
                         metrics: (Some(18.0)).into(),
                         base_rtl: None,
                         max_lines,
+                        fit,
                     };
                     let runs = run(&mut cached, text, 14.0);
                     let fresh = TextEngine::new().layout_uncached(text, &runs, &params).0;
+                    if let Some(m) = max_lines {
+                        assert!(fresh.lines.len() <= usize::from(m), "{text:?} {params:?} clamped");
+                    }
                     assert_eq!(cached.layout(text, &runs, &params), fresh, "{text:?} {params:?}");
                 }
             }
@@ -284,6 +403,7 @@ fn forgotten_wrapped_layouts_are_laid_out_into_again() {
         metrics: (None).into(),
         base_rtl: None,
         max_lines: None,
+        fit: None,
     };
     // Entries with no wrapped layout, forgotten first, are the first filled again.
     for text in ["Plain", "Plainer"] {
