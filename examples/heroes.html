@@ -1,0 +1,116 @@
+<!doctype html>
+<html>
+<head>
+<title>Choose your hero</title>
+<style>
+  /* A hero select. Hovering a hero grows its panel with a flex-grow transition; each panel is a container, so
+     its name scales with cq units and its stats and lore appear with @container as it widens, frame by frame.
+     Picking one is a radio and :has(). No code. */
+  :root {
+    --ink: oklch(96% 0.01 250);
+    --dim: oklch(70% 0.03 250);
+    --ground: oklch(16% 0.03 260);
+  }
+  body {
+    margin: 0; height: 100vh; display: flex; flex-direction: column; color: var(--ink); font-family: sans-serif;
+    background: radial-gradient(ellipse at 50% 0%, oklch(28% 0.06 280), oklch(11% 0.02 260) 70%);
+  }
+  header {
+    display: flex; align-items: baseline; gap: 14px; padding: 18px 26px 10px;
+    h1 { margin: 0; font-size: 22px; letter-spacing: 6px }
+    p { margin: 0; color: var(--dim); font-size: 13px; letter-spacing: 1px }
+  }
+  .strip { flex: 1; display: flex; gap: 10px; padding: 8px 26px; min-height: 0 }
+
+  .hero {
+    --tint: oklch(70% 0.18 30);
+    position: relative; flex: 1 1 0; min-width: 0; overflow: hidden;
+    container-type: inline-size;
+    display: flex; flex-direction: column; justify-content: flex-end; gap: 1.5cqi;
+    padding: 18px; border-radius: 16px;
+    border: 1px solid oklch(from var(--tint) calc(l - 0.3) calc(c * 0.6) h);
+    background:
+      radial-gradient(circle at 50% 34%, oklch(from var(--tint) l c h / 0.55), transparent 58%),
+      linear-gradient(180deg, oklch(from var(--tint) calc(l - 0.45) calc(c * 0.6) h), var(--ground) 75%);
+    transition: flex-grow 480ms cubic-bezier(0.2, 0.9, 0.25, 1), border-color 200ms;
+    &.mage { --tint: oklch(68% 0.17 285) }
+    &.ranger { --tint: oklch(74% 0.17 145) }
+    &.rogue { --tint: oklch(76% 0.14 85) }
+    &.cleric { --tint: oklch(78% 0.1 220) }
+    &:hover { flex-grow: 3.2; border-color: var(--tint) }
+    &:has(input:checked) { flex-grow: 2.2; border-color: var(--tint); box-shadow: 0 0 24px oklch(from var(--tint) l c h / 0.45) }
+    input { position: absolute; top: 12px; right: 12px; margin: 0; opacity: 0 }
+  }
+  .sigil {
+    position: absolute; left: 50%; top: 34%; width: min(56cqi, 190px); aspect-ratio: 1;
+    transform: translate(-50%, -50%); border-radius: 50%;
+    border: 2px solid oklch(from var(--tint) l c h / 0.8);
+    background:
+      radial-gradient(circle, oklch(from var(--tint) calc(l + 0.15) c h) 0 18%, transparent 19%),
+      conic-gradient(from 45deg, oklch(from var(--tint) l c h / 0.75) 0 25%, transparent 0 50%,
+        oklch(from var(--tint) l c h / 0.75) 0 75%, transparent 0);
+    box-shadow: 0 0 30px oklch(from var(--tint) l c h / 0.5), inset 0 0 18px oklch(from var(--tint) l c h / 0.6);
+    animation: turn 14s linear infinite;
+  }
+  @keyframes turn { to { transform: translate(-50%, -50%) rotate(360deg) } }
+  .name { position: relative; margin: 0; font-size: clamp(15px, 11cqi, 44px); font-weight: bold; letter-spacing: 1px }
+  .role {
+    position: relative; font-size: clamp(10px, 4.5cqi, 14px); letter-spacing: 3px; text-transform: uppercase;
+    color: var(--tint);
+  }
+  .stats, .lore { position: relative; display: none }
+  .stats { flex-direction: column; gap: 6px; font-size: 12px; color: var(--dim) }
+  .stat {
+    display: flex; align-items: center; gap: 8px;
+    span { width: 30px }
+    i { flex: 1; height: 6px; border-radius: 3px; background: oklch(100% 0 0 / 0.12) }
+    b { display: block; height: 6px; border-radius: 3px; background: var(--tint) }
+  }
+  .lore { margin: 0; font-size: 13px; line-height: 1.45; color: var(--dim) }
+  @container (width < 150px) {
+    .hero { padding: 12px }
+    .role { display: none }
+  }
+  @container (width >= 260px) { .stats { display: flex } }
+  @container (width >= 330px) { .lore { display: block } }
+
+  footer {
+    display: flex; align-items: center; justify-content: flex-end; gap: 16px; padding: 14px 26px 20px;
+    color: var(--dim); font-size: 13px;
+  }
+  .lock {
+    padding: 10px 28px; border-radius: 10px; font-size: 15px; font-weight: bold; letter-spacing: 2px;
+    color: oklch(60% 0.02 250); background: oklch(24% 0.02 260); border: 1px solid oklch(32% 0.02 260);
+    transition: background-color 250ms, color 250ms;
+  }
+  body:has(.hero input:checked) .lock { color: oklch(20% 0.04 80); background: oklch(80% 0.14 80); border-color: oklch(86% 0.12 80) }
+  body:has(.hero input:checked) .hint { display: none }
+</style>
+</head>
+<body>
+<header><h1>CHOOSE YOUR HERO</h1><p>Act II · The Ember Road</p></header>
+<div class="strip">
+  <label class="hero" id="kael"><input type="radio" name="hero"><div class="sigil"></div>
+    <h2 class="name">Kael</h2><span class="role">Vanguard</span>
+    <div class="stats"><div class="stat"><span>STR</span><i><b style="width: 90%"></b></i></div><div class="stat"><span>AGI</span><i><b style="width: 45%"></b></i></div><div class="stat"><span>INT</span><i><b style="width: 30%"></b></i></div></div>
+    <p class="lore">Holds the line with a tower shield and a temper. Every blow he takes builds toward a shattering counter.</p></label>
+  <label class="hero mage" id="iselle"><input type="radio" name="hero"><div class="sigil"></div>
+    <h2 class="name">Iselle</h2><span class="role">Stormcaller</span>
+    <div class="stats"><div class="stat"><span>STR</span><i><b style="width: 25%"></b></i></div><div class="stat"><span>AGI</span><i><b style="width: 50%"></b></i></div><div class="stat"><span>INT</span><i><b style="width: 95%"></b></i></div></div>
+    <p class="lore">Pulls lightning out of a clear sky. Chains it between foes, and through her allies' shields as wards.</p></label>
+  <label class="hero ranger" id="wren"><input type="radio" name="hero"><div class="sigil"></div>
+    <h2 class="name">Wren</h2><span class="role">Pathfinder</span>
+    <div class="stats"><div class="stat"><span>STR</span><i><b style="width: 40%"></b></i></div><div class="stat"><span>AGI</span><i><b style="width: 92%"></b></i></div><div class="stat"><span>INT</span><i><b style="width: 55%"></b></i></div></div>
+    <p class="lore">Reads the wind before she draws. Marked targets take double from the whole party until they fall.</p></label>
+  <label class="hero rogue" id="vex"><input type="radio" name="hero"><div class="sigil"></div>
+    <h2 class="name">Vex</h2><span class="role">Shadowblade</span>
+    <div class="stats"><div class="stat"><span>STR</span><i><b style="width: 55%"></b></i></div><div class="stat"><span>AGI</span><i><b style="width: 85%"></b></i></div><div class="stat"><span>INT</span><i><b style="width: 60%"></b></i></div></div>
+    <p class="lore">Never where you last saw him. Strikes from behind cost nothing and reset his vanish.</p></label>
+  <label class="hero cleric" id="oren"><input type="radio" name="hero"><div class="sigil"></div>
+    <h2 class="name">Oren</h2><span class="role">Lightwarden</span>
+    <div class="stats"><div class="stat"><span>STR</span><i><b style="width: 35%"></b></i></div><div class="stat"><span>AGI</span><i><b style="width: 40%"></b></i></div><div class="stat"><span>INT</span><i><b style="width: 80%"></b></i></div></div>
+    <p class="lore">Mends wounds with a word and turns overhealing into a shield that bursts outward when broken.</p></label>
+</div>
+<footer><span class="hint">Hover to inspect · click to pick</span><button class="lock" id="lock">LOCK IN</button></footer>
+</body>
+</html>

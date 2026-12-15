@@ -1,0 +1,21 @@
+# A hero select: hovering a hero grows its panel with a flex-grow transition, and its name, stats and lore follow
+# the panel's width through cq units and @container as it grows. A click picks one with a radio and :has().
+wait 0.6
+move #kael 0.5
+wait 0.9
+move #iselle 0.6
+wait 0.9
+move #wren 0.6
+wait 0.7
+click #wren 0.2
+wait 0.8
+move #vex 0.6
+wait 0.9
+move #oren 0.6
+wait 0.9
+move #lock 0.7
+wait 1.0
+click #lock 0.2
+wait 0.8
+leave
+wait 0.6
