@@ -331,12 +331,6 @@ impl Media {
         }
     }
 
-    /// Whether `node`'s opacity is transitioning: it's then painted, in a layer, whatever its opacity is.
-    #[inline]
-    pub(crate) fn fades(&self, node: NodeId) -> bool {
-        self.track(node, Animatable::Opacity).is_some()
-    }
-
     /// Whether `node`'s transform is transitioning: it's then drawn through a transform, even at `none`.
     #[inline]
     pub(crate) fn moves(&self, node: NodeId) -> bool {

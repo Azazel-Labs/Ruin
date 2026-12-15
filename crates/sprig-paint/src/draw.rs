@@ -35,7 +35,7 @@ impl<'a> Builder<'a> {
         let Some(style) = self.styles.get(layout.boxes[i].node) else {
             return;
         };
-        let fades = self.media.fades(layout.boxes[i].node);
+        let fades = self.fades(layout.boxes[i].node);
         if style.opacity <= 0.0 && !fades {
             return;
         }
@@ -479,7 +479,7 @@ impl<'a> Builder<'a> {
     #[inline]
     pub(crate) fn bg_fill(&self, node: NodeId, style: &ComputedStyle) -> Option<Color> {
         let bg = style.background_color.resolve(style.color);
-        let bg_track = self.media.track(node, Animatable::BackgroundColor).is_some();
+        let bg_track = self.track(node, Animatable::BackgroundColor).is_some();
         ((!bg.is_transparent() || bg_track) && self.propagated != Some(node)).then_some(bg)
     }
 
@@ -490,9 +490,7 @@ impl<'a> Builder<'a> {
         let colors = map4(style.border_color, |c| c.resolve(style.color));
         (
             colors,
-            Animatable::BORDER_COLORS
-                .iter()
-                .any(|&p| self.media.track(node, p).is_some()),
+            Animatable::BORDER_COLORS.iter().any(|&p| self.track(node, p).is_some()),
         )
     }
 
@@ -509,7 +507,7 @@ impl<'a> Builder<'a> {
 
     /// A box's `PushFilter`, when its filter changes anything.
     pub(crate) fn box_filter(&self, node: NodeId, style: &ComputedStyle) -> Option<Cmd> {
-        let animated = self.media.track(node, Animatable::Filter).is_some();
+        let animated = self.track(node, Animatable::Filter).is_some();
         if style.filter.is_empty() && !animated {
             return None;
         }
@@ -519,7 +517,7 @@ impl<'a> Builder<'a> {
 
     /// A box's `Backdrop` over `rect`, when its `backdrop-filter` changes anything.
     pub(crate) fn box_backdrop(&self, node: NodeId, style: &ComputedStyle, rect: Rect) -> Option<Cmd> {
-        let animated = self.media.track(node, Animatable::BackdropFilter).is_some();
+        let animated = self.track(node, Animatable::BackdropFilter).is_some();
         if (style.backdrop_filter.is_empty() && !animated) || rect.w <= 0.0 || rect.h <= 0.0 {
             return None;
         }
@@ -965,7 +963,7 @@ impl<'a> Builder<'a> {
     /// the shadow's hole is a pixel smaller, reaching under the edge's soft pixels, and under such a border the
     /// background is a pixel smaller too, its edge hidden under the border's solid middle.
     fn edge_shapes(&self, node: NodeId, style: &ComputedStyle, shape: RRect, border: [f32; 4]) -> (RRect, RRect) {
-        let still = self.media.track(node, Animatable::BackgroundColor).is_none();
+        let still = self.track(node, Animatable::BackgroundColor).is_none();
         let bg = self.bg_fill(node, style).is_some_and(|c| c.a >= 1.0) && still;
         let ring = self.ring_hides_fill(node, style, border);
         let inner = shape.outset(-1.0);
@@ -996,7 +994,7 @@ impl<'a> Builder<'a> {
     ) -> usize {
         let current = style.color;
         let (clip_out, fill) = self.edge_shapes(node, style, shape, border);
-        let shadow_track = self.media.track(node, Animatable::BoxShadow);
+        let shadow_track = self.track(node, Animatable::BoxShadow);
         if let Some(k) = shadow_track {
             shadow::animated_shadows(&mut self.cmds, &self.media.tracks[k], shape, clip_out, false);
         }

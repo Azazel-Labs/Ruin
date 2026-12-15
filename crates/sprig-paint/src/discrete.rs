@@ -73,6 +73,23 @@ impl Builder<'_> {
         self.kinds & kind(p) != 0
     }
 
+    /// [`Media::track`], found without a search when no track animates `p`: a box looks for its tracks of several
+    /// properties, and a page of many running animations has them in a long list.
+    #[inline]
+    pub(crate) fn track(&self, node: NodeId, p: Animatable) -> Option<usize> {
+        if self.animates(p) {
+            self.media.track(node, p)
+        } else {
+            None
+        }
+    }
+
+    /// Whether `node`'s opacity is transitioning: it's then painted, in a layer, whatever its opacity is.
+    #[inline]
+    pub(crate) fn fades(&self, node: NodeId) -> bool {
+        self.track(node, Animatable::Opacity).is_some()
+    }
+
     /// [`Media::text_shadow_track`], when a text shadow animates.
     #[inline]
     pub(crate) fn text_shadow_track(&self, node: NodeId) -> Option<usize> {

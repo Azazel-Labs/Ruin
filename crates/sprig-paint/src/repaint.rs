@@ -326,7 +326,7 @@ pub(crate) fn patch_with(
             continue;
         }
         let style = styles.get(node)?;
-        let fades = b.media.fades(node);
+        let fades = b.fades(node);
         let (painted, layered) = (style.opacity > 0.0 || fades, style.opacity < 1.0 || fades);
         if painted != bc.is_painted() || (painted && layered != bc.layer().is_some()) {
             return None;
