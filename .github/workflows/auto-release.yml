@@ -1,12 +1,15 @@
 name: Auto release
 
-# After CI passes on a push to main, Cargo.toml's [workspace.package] version decides: if no vX.Y.Z tag has it yet,
-# that commit is tagged with it and released (release.yml); otherwise nothing happens. So the version in Cargo.toml
-# is the one source of truth, and raising it (scripts/bump.sh patch|minor|major|X.Y.Z) and pushing is what releases.
-# Nothing is committed back to main.
+# After CI passes on a push to main, Cargo.toml's [workspace.package] version decides. Every version that commits since
+# the newest vX.Y.Z tag raised it to is tagged and released (release.yml), in order: each at the commit that raised
+# it, but the newest at the tip, with any fixes after its release commit that keep its version (a fix for a release
+# whose CI failed is pushed so, never past it). When none did, nothing happens. So one push can carry a queue of
+# releases, each its own "Release X.Y.Z" commit, and one green CI run releases them all. The version in
+# Cargo.toml is the one source of truth, and raising it (scripts/bump.sh patch|minor|major|X.Y.Z) and pushing is
+# what releases. Nothing is committed back to main.
 #
-# The tag is pushed with GITHUB_TOKEN, which deliberately doesn't start workflows, so release.yml is called from here
-# rather than started by the tag.
+# The tags are pushed with GITHUB_TOKEN, which deliberately doesn't start workflows, so release.yml is called from
+# here rather than started by the tags.
 on:
   workflow_run:
     workflows: [CI]
@@ -32,8 +35,7 @@ jobs:
     permissions:
       contents: write
     outputs:
-      release: ${{ steps.plan.outputs.release }}
-      version: ${{ steps.plan.outputs.version }}
+      versions: ${{ steps.plan.outputs.versions }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -46,47 +48,79 @@ jobs:
           # Only act on main's tip: if main has moved on, the newer push's CI run gets here too.
           if [ "$(git rev-parse HEAD)" != "$SHA" ]; then
             echo "main has moved past $SHA; skipping"
+            echo "versions=[]" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          version="$(sed -n '/^\[workspace.package\]/,/^\[/ s/^version = "\([^"]*\)".*/\1/p' Cargo.toml | head -1)"
-          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::Cargo.toml's [workspace.package] version, '$version', isn't X.Y.Z"; exit 1
-          fi
-          # A version behind the newest release is a mistake (pre-releases of the newest X.Y.Z are fine).
+          version_at() {
+            git show "$1:Cargo.toml" | sed -n '/^\[workspace.package\]/,/^\[/ s/^version = "\([^"]*\)".*/\1/p' | head -1
+          }
+          # From the newest release (by version) up: each version the commits since raised Cargo.toml to, and the
+          # last commit that has it.
           newest="$(git tag --list 'v[0-9]*' --sort=-v:refname | head -1)"
-          newest="${newest#v}"; newest="${newest%%-*}"
-          if [ -n "$newest" ] && [ "$newest" != "${version%%-*}" ] &&
-             [ "$(printf '%s\n%s\n' "$newest" "${version%%-*}" | sort -V | tail -1)" = "$newest" ]; then
-            echo "::error::Cargo.toml says $version, behind the newest release, v$newest. Raise it with scripts/bump.sh."
-            exit 1
+          if [ -n "$newest" ]; then
+            last="${newest#v}"
+            commits="$(git rev-list --reverse --first-parent "$newest..HEAD")"
+          else
+            last=""
+            commits="$(git rev-parse HEAD)"
           fi
-          if [[ "$version" == *-* ]] && git rev-parse -q --verify "refs/tags/v${version%%-*}" >/dev/null; then
-            echo "::error::Cargo.toml says $version, a pre-release of v${version%%-*}, which is already out."
-            exit 1
+          versions=()
+          declare -A at=()
+          for c in $commits; do
+            version="$(version_at "$c")"
+            if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "::error::Cargo.toml's [workspace.package] version at $c, '$version', isn't X.Y.Z"; exit 1
+            fi
+            if [ "$version" = "$last" ]; then
+              continue
+            fi
+            # A version behind the one before it is a mistake (pre-releases of a newer X.Y.Z are fine).
+            if [ -n "$last" ] && [ "${last%%-*}" != "${version%%-*}" ] &&
+               [ "$(printf '%s\n%s\n' "${last%%-*}" "${version%%-*}" | sort -V | tail -1)" = "${last%%-*}" ]; then
+              echo "::error::Cargo.toml says $version at $c, behind $last before it. Raise it with scripts/bump.sh."
+              exit 1
+            fi
+            if [[ "$version" == *-* ]] && git rev-parse -q --verify "refs/tags/v${version%%-*}" >/dev/null; then
+              echo "::error::Cargo.toml says $version at $c, a pre-release of v${version%%-*}, which is already out."
+              exit 1
+            fi
+            if [ -n "${at[$version]:-}" ] || git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+              echo "::error::Cargo.toml goes back to $version at $c, which it had or which is out already."; exit 1
+            fi
+            versions+=("$version")
+            at[$version]="$c"
+            last="$version"
+          done
+          # The newest is tagged at the tip, with the fixes that kept its version after its release commit.
+          if [ ${#versions[@]} -gt 0 ]; then
+            at[${versions[-1]}]="$(git rev-parse HEAD)"
           fi
-          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
-            echo "v$version is already released; nothing to do"
-            echo "release=false" >> "$GITHUB_OUTPUT"
+          if [ ${#versions[@]} -eq 0 ]; then
+            echo "No new version since $newest; nothing to do"
+            echo "versions=[]" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          echo "Releasing v$version"
-          echo "release=true" >> "$GITHUB_OUTPUT"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - name: Tag
-        if: steps.plan.outputs.release == 'true'
-        env:
-          VERSION: ${{ steps.plan.outputs.version }}
-        run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "v$VERSION" -m "Sprig $VERSION"
-          git push origin "refs/tags/v$VERSION"
+          for version in "${versions[@]}"; do
+            echo "Releasing v$version at ${at[$version]}"
+            git tag -a "v$version" -m "Sprig $version" "${at[$version]}"
+          done
+          # One push for all of them, oldest first in the list, so a failure leaves none half-made.
+          git push --atomic origin $(printf 'refs/tags/v%s ' "${versions[@]}")
+          printf 'versions=%s\n' "$(printf '%s\n' "${versions[@]}" | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
 
   release:
     needs: plan
-    if: needs.plan.outputs.release == 'true'
+    if: needs.plan.outputs.versions != '[]' && needs.plan.outputs.versions != ''
+    strategy:
+      fail-fast: false
+      # In order, so the newest is made last.
+      max-parallel: 1
+      matrix:
+        version: ${{ fromJSON(needs.plan.outputs.versions) }}
     uses: ./.github/workflows/release.yml
     permissions:
       contents: write
     with:
-      tag: v${{ needs.plan.outputs.version }}
+      tag: v${{ matrix.version }}

@@ -120,6 +120,10 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    # Optimized a little: the GPU and CPU drawings compared against each other take most of this job, and unoptimized
+    # they took 20 minutes. Debug assertions and overflow checks stay on, as in any debug build.
+    env:
+      CARGO_PROFILE_DEV_OPT_LEVEL: 1
     steps:
       - uses: actions/checkout@v7
         with:
