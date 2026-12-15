@@ -107,7 +107,9 @@ jobs:
             git tag -a "v$version" -m "Sprig $version" "${at[$version]}"
           done
           # One push for all of them, oldest first in the list, so a failure leaves none half-made.
-          git push --atomic origin $(printf 'refs/tags/v%s ' "${versions[@]}")
+          refs=()
+          for version in "${versions[@]}"; do refs+=("refs/tags/v$version"); done
+          git push --atomic origin "${refs[@]}"
           printf 'versions=%s\n' "$(printf '%s\n' "${versions[@]}" | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
 
   release:
