@@ -30,10 +30,11 @@
 //! assert_eq!(reflector.highlight(&page), Some(at));
 //! ```
 
+use std::collections::HashSet;
 use std::fmt::Write as _;
 
-use sprig_document::{Document, EditError, NodeId, Rect};
-use sprig_widgets::{Ui, Var, ui};
+use sprig_document::{Document, EditError, EventKind, FocusFrom, NodeId, Rect};
+use sprig_widgets::{Reply, TreeMove, Ui, Var, ui};
 
 mod input;
 pub use input::{InspectorInput, InspectorOverlay, InspectorRoute};
@@ -45,6 +46,7 @@ mod cascade;
 mod css;
 mod motion;
 mod trace;
+mod tree;
 
 mod source;
 pub use source::{BuiltBy, SourceLocation, built_by, full_site, short_site, source_location, tidy_path};
@@ -66,6 +68,12 @@ pub struct Line {
     /// Where the app's code built it, when it says and the element is the widget it built (not one of the
     /// widget's parts): `main.rs:42:9`.
     pub site: String,
+    /// Whether it holds elements.
+    pub kids: bool,
+    /// Whether the panel shows the rows under it: in [`outline`]'s lines, whether it has any.
+    pub open: bool,
+    /// Whether the panel's filter shows it only because a row it holds matched.
+    pub dim: bool,
 }
 
 /// What [`details`] says of an element.
@@ -108,11 +116,19 @@ pub fn outline(page: &Document) -> Vec<Line> {
                 depth,
                 label,
                 site,
+                kids: false,
+                open: false,
+                dim: false,
             });
         }
         let below = if tree.element(n).is_some() { depth + 1 } else { depth };
         let kids: Vec<NodeId> = tree.children(n).collect();
         stack.extend(kids.into_iter().rev().map(|k| (k, below)));
+    }
+    for i in 0..lines.len() {
+        let kids = lines.get(i + 1).is_some_and(|next| next.depth > lines[i].depth);
+        lines[i].kids = kids;
+        lines[i].open = kids;
     }
     lines
 }
@@ -260,7 +276,11 @@ pub struct Reflector {
     ui: Ui,
     selected: Var<Option<NodeId>>,
     picking: Var<bool>,
+    /// The whole outline; `lines` is the part of it shown.
+    all: Var<Vec<Line>>,
     lines: Var<Vec<Line>>,
+    closed: Var<HashSet<NodeId>>,
+    filter: Var<String>,
     shown: Var<Details>,
     found: Var<Vec<String>>,
     trace: trace::TraceView,
@@ -275,24 +295,33 @@ impl Reflector {
         panel.set_stylesheet("sprig-reflector", STYLE);
         let selected = ui.var(None::<NodeId>);
         let picking = ui.var(false);
+        let all = ui.var(Vec::<Line>::new());
         let lines = ui.var(Vec::<Line>::new());
+        let closed = ui.var(HashSet::<NodeId>::new());
+        let filter = ui.var(String::new());
         let shown = ui.var(Details::default());
         let found = ui.var(Vec::<String>::new());
         let open = ui.var(true);
-        ui! { &mut ui, panel, root; [selected, picking, lines, shown, found, open]
+        ui! { &mut ui, panel, root; [selected, picking, lines, closed, filter, shown, found, open]
             div.rf-bar {
                 button("Pick") => picking.update(|p| *p = !*p)
                 span.rf-hint(class:on = picking.get()) { "point at the page; click keeps it, Esc stops" }
             }
-            div.rf-outline {
+            search("Filter by element or code line", filter)
+            div.rf-outline(navkeys = "app") {
                 for line in lines by line.node {
-                    button.rf-line(
-                        style = format!("padding-left: {}px", 4 + 12 * u32::from(line.get().depth)),
+                    div.rf-line(
+                        style = format!("padding-left: {}px", 2 + 12 * u32::from(line.get().depth)),
                         class:on = selected.get() == Some(line.get().node),
+                        class:dim = line.get().dim,
                     ) {
-                        span.rf-name { text("{}", line.get().label) }
-                        span.rf-src { text("{}", line.get().site) }
-                    } => selected.set(Some(line.get().node))
+                        button.rf-arrow(class:open = line.get().open, class:leaf = !line.get().kids)
+                            => closed.update(|c| toggle(c, line.peek().node))
+                        button.rf-pick {
+                            span.rf-name { text("{}", line.get().label) }
+                            span.rf-src { text("{}", line.get().site) }
+                        } => selected.set(Some(line.get().node))
+                    }
                 }
             }
             div.rf-details {
@@ -338,6 +367,39 @@ impl Reflector {
                 pre.rf-props { text("{}", found.with(|f| f.join("\n"))) }
             }
         }
+        {
+            let (all, closed, filter, selected, lines) = (
+                all.clone(),
+                closed.clone(),
+                filter.clone(),
+                selected.clone(),
+                lines.clone(),
+            );
+            ui.effect(panel, move |_| {
+                let shown = all.with(|a| closed.with(|c| filter.with(|f| tree::visible(a, c, f, selected.get()))));
+                lines.set(shown);
+            });
+        }
+        if let Some(outline) = tree::outline(panel) {
+            let (lines, closed, selected) = (lines.clone(), closed.clone(), selected.clone());
+            ui.on(outline, move |doc, e| {
+                let EventKind::Key { key, .. } = e.kind else {
+                    return Reply::Unhandled;
+                };
+                let rows = lines.peek();
+                match tree::key(&rows, selected.peek(), key) {
+                    TreeMove::Focus(i) => {
+                        selected.set(Some(rows[i].node));
+                        if let Some((_, Some(button))) = tree::row(doc, i) {
+                            doc.focus(e.user, Some(button), FocusFrom::Keyboard);
+                        }
+                    }
+                    TreeMove::Open(i) | TreeMove::Close(i) => closed.update(|c| toggle(c, rows[i].node)),
+                    TreeMove::Stay => return Reply::Unhandled,
+                }
+                Reply::Handled
+            });
+        }
         let trace = trace::TraceView::mount(&mut ui, panel, root, selected.clone());
         let cascade = cascade::CascadeView::mount(&mut ui, panel, root, selected.clone());
         let motion = motion::MotionView::mount(&mut ui, panel, root, selected.clone());
@@ -345,7 +407,10 @@ impl Reflector {
             ui,
             selected,
             picking,
+            all,
             lines,
+            closed,
+            filter,
             shown,
             found,
             trace,
@@ -364,7 +429,7 @@ impl Reflector {
     /// changes only where what it shows did.
     pub fn inspect(&mut self, page: &Document) {
         self.trace.reset_if_foreign(page);
-        self.lines.set(outline(page));
+        self.all.set(outline(page));
         let picked = self.selected.peek().filter(|&n| page.tree().element(n).is_some());
         if picked != self.selected.peek() {
             self.selected.set(picked);
@@ -394,6 +459,7 @@ impl Reflector {
     /// Picks element `node` of the page (`None`: none).
     pub fn select(&mut self, node: Option<NodeId>) {
         self.selected.set(node);
+        self.open_to(node);
     }
 
     /// Picks the element of the page at `(x, y)`, in page pixels, and stops pointing. Returns it.
@@ -401,6 +467,7 @@ impl Reflector {
         let hit = page.hit_test(x, y);
         if hit.is_some() {
             self.selected.set(hit);
+            self.open_to(hit);
         }
         self.picking.set(false);
         hit
@@ -418,7 +485,35 @@ impl Reflector {
             return false;
         }
         self.selected.set(hit);
+        self.open_to(hit);
         true
+    }
+
+    /// Opens the outline's rows that `node` is in, so its row shows.
+    fn open_to(&mut self, node: Option<NodeId>) {
+        let Some(node) = node else { return };
+        let up = self.all.with(|all| tree::containers(all, node));
+        if self.closed.with(|c| up.iter().any(|n| c.contains(n))) {
+            self.closed.update(|c| up.iter().for_each(|n| _ = c.remove(n)));
+        }
+    }
+
+    /// Closes the outline's row of element `node` (`open` false) or opens it, as its arrow does.
+    pub fn set_open(&mut self, node: NodeId, open: bool) {
+        if self.closed.with(|c| c.contains(&node)) == open {
+            self.closed.update(|c| toggle(c, node));
+        }
+    }
+
+    /// Shows only the outline's rows whose element or code line holds `text` (in any case), with the rows
+    /// they're in; empty shows them all. The panel's filter box sets it too.
+    pub fn set_filter(&mut self, text: &str) {
+        self.filter.set(text.to_owned());
+    }
+
+    /// The outline's rows shown now: the whole [`outline`] less what's in closed rows or filtered out.
+    pub fn rows(&self) -> Vec<Line> {
+        self.lines.peek()
     }
 
     /// Stops pointing, keeping what's picked: Escape while picking.
@@ -451,17 +546,16 @@ impl Reflector {
         let Some(i) = self.lines.with(|lines| lines.iter().position(|l| l.node == picked)) else {
             return true;
         };
-        let Some(class) = panel.atoms().get("rf-outline") else {
-            return true;
-        };
-        let tree = panel.tree();
-        let row = tree
-            .descendants(tree.root())
-            .find(|&n| tree.element(n).is_some_and(|e| e.has_class(class)))
-            .and_then(|outline| tree.children(outline).filter(|&c| tree.element(c).is_some()).nth(i));
-        match row {
-            Some(row) => panel.scroll_into_view(row).is_some(),
+        match tree::row(panel, i) {
+            Some((row, _)) => panel.scroll_into_view(row).is_some(),
             None => true,
         }
+    }
+}
+
+/// Takes `node` out of `set`, or puts it in when it wasn't.
+fn toggle(set: &mut HashSet<NodeId>, node: NodeId) {
+    if !set.remove(&node) {
+        set.insert(node);
     }
 }

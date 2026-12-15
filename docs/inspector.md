@@ -5,6 +5,12 @@ page: the element under the pointer is selected as the pointer moves, with its b
 outline shown, without the page seeing the hover. A click keeps it and stops picking; Escape stops picking and keeps
 what was last pointed at. Escape again, or the panel's **Close** button, closes the inspector.
 
+The outline is a tree. A row's arrow closes and opens what's in it, and picking an element opens the rows it's
+in. The arrow keys walk it: Up and Down move the selection, Left closes a row or goes out to the one it's in,
+and Right opens a row or goes into it. The filter box above it keeps the rows whose element or code line holds
+what's typed (`button`, `#save`, `editor.rs:243`), with the rows they're in dimmed around them. Hosts set the
+same from code with `Reflector::set_open` and `set_filter`, and read the rows shown with `rows`.
+
 The panel opens docked down the right edge. Drag its title bar, or press **Float**, and it comes off as a window
 over the page: moved by its bar, sized by its bottom-right corner, kept where its bar can be grabbed when the
 screen shrinks, and docked again with **Dock**. Outside the window, the page takes input as usual. Hosts read

@@ -5,12 +5,24 @@
 .rf-hint.on { visibility: visible; }
 .rf-outline { display: flex; flex-direction: column; max-height: 50vh; overflow-y: auto;
               border: 1px solid var(--sp-line); border-radius: 4px; }
-.rf-line { display: block; padding: 1px 4px; border: 0; border-radius: 0; background: none; color: inherit;
-           width: 100%; min-height: 20px; flex-shrink: 0;
-           font-size: inherit; text-align: left; white-space: nowrap; cursor: pointer; }
+.rf-line { display: flex; align-items: center; box-sizing: border-box; width: 100%; min-height: 20px; flex-shrink: 0;
+           padding-right: 4px; white-space: nowrap; }
 .rf-line:hover { background: var(--sp-hover); }
 .rf-line.on { background: var(--sp-accent); color: white; }
+.rf-line.dim .rf-name { color: var(--sp-muted); }
+.rf-line.on.dim .rf-name { color: inherit; }
 .rf-line .sp-text { margin: 0; padding: 0; }
+.rf-arrow { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 16px; height: 18px;
+            min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; cursor: pointer; }
+.rf-arrow::before { content: ""; display: block; width: 0; height: 0; border-left: 5px solid var(--sp-muted);
+                    border-top: 4px solid transparent; border-bottom: 4px solid transparent; }
+.rf-arrow.open::before { transform: rotate(90deg); }
+.rf-arrow:hover::before { border-left-color: var(--sp-strong); }
+.rf-line.on .rf-arrow::before { border-left-color: white; }
+.rf-arrow.leaf { visibility: hidden; }
+.rf-pick { display: flex; gap: 8px; flex: 1; min-width: 0; min-height: 18px; padding: 1px 0; border: 0;
+           border-radius: 0; background: none; color: inherit; font-size: inherit; text-align: left;
+           white-space: nowrap; cursor: pointer; }
 .rf-details, .rf-problems { display: flex; flex-direction: column; gap: 2px; }
 .rf-props { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; color: var(--sp-muted); }
 
@@ -21,7 +33,6 @@
 .rf-cascade .rf-bar { flex-wrap:wrap; }
 .rf-cascade-list { max-height:320px; overflow-y:auto; }
 .rf-inheritance { display:flex; flex-direction:column; gap:4px; max-height:180px; overflow-y:auto; }
-.rf-line { display: flex; gap: 8px; }
 .rf-name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .rf-src { color: var(--sp-muted); font-size: 11px; }
 .rf-line.on .rf-src { color: inherit; }

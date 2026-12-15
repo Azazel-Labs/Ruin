@@ -1,4 +1,4 @@
-use sprig_document::{Button, Input, Pointer, User, Viewport};
+use sprig_document::{Button, Input, KeyEvent, Pointer, User, Viewport};
 
 use super::*;
 
@@ -102,7 +102,7 @@ fn the_panel_shows_what_is_picked() {
     let line = tree
         .descendants(tree.root())
         .find(|&n| {
-            panel.selector(n).contains("rf-line")
+            panel.selector(n).contains("rf-pick")
                 && tree.descendants(n).any(|t| {
                     tree.get(t)
                         .and_then(|t| t.text())
@@ -118,7 +118,7 @@ fn the_panel_shows_what_is_picked() {
     panel.input(User::FIRST, Input::PointerUp { pointer: p, button });
     r.update(&mut panel);
     assert_eq!(r.selected(), page.element_by_id("app"));
-    assert!(panel.selector(line).contains("on"));
+    assert!(panel.selector(panel.tree().get(line).and_then(|n| n.parent()).unwrap()).contains("on"));
     r.inspect(&page);
     r.update(&mut panel);
     assert!(shown(&panel, "main#app"));
@@ -346,4 +346,109 @@ fn widgets_built_in_code_show_the_line_that_built_them_and_their_containers() {
     };
     assert!(shown(&format!("Built at {}", full_site(site))), "{site}");
     assert!(shown("In div.sp-group"));
+}
+
+/// The outline folds like a tree: arrows close and open rows, a pick opens the rows it's in, the filter keeps
+/// matches and the rows they're in, and the arrow keys walk the rows shown.
+#[test]
+fn the_outline_folds_filters_and_walks_with_the_arrow_keys() {
+    let page = page();
+    let (mut panel, mut r) = panel();
+    r.inspect(&page);
+    r.update(&mut panel);
+    panel.update(viewport());
+    assert_eq!(r.rows().len(), outline(&page).len(), "every row shows at first");
+    let row_of = |panel: &Document, start: &str| {
+        let tree = panel.tree();
+        tree.descendants(tree.root())
+            .find(|&n| {
+                panel.selector(n).contains("rf-line")
+                    && tree
+                        .descendants(n)
+                        .any(|t| tree.get(t).and_then(|t| t.text()).is_some_and(|t| t.starts_with(start)))
+            })
+            .unwrap()
+    };
+    let click = |panel: &mut Document, node: NodeId| {
+        let at = panel.element_rect(node).unwrap();
+        let p = Pointer::mouse(at.x + at.w / 2.0, at.y + at.h / 2.0);
+        let button = Button::Primary;
+        panel.input(User::FIRST, Input::PointerMove(p));
+        panel.input(User::FIRST, Input::PointerDown { pointer: p, button });
+        panel.input(User::FIRST, Input::PointerUp { pointer: p, button });
+    };
+    let app = page.element_by_id("app").unwrap();
+    let title = page.element_by_id("title").unwrap();
+    let arrow = panel
+        .tree()
+        .children(row_of(&panel, "main#app"))
+        .find(|&n| panel.selector(n).contains("rf-arrow"))
+        .unwrap();
+    click(&mut panel, arrow);
+    r.update(&mut panel);
+    panel.update(viewport());
+    let rows = r.rows();
+    assert!(rows.iter().any(|l| l.node == app && !l.open), "main is closed");
+    assert!(!rows.iter().any(|l| l.node == title), "what's in it is hidden");
+    assert_eq!(r.selected(), None, "the arrow doesn't pick");
+
+    r.select(Some(title));
+    r.update(&mut panel);
+    assert!(
+        r.rows().iter().any(|l| l.node == title),
+        "a pick opens the rows it's in"
+    );
+
+    r.set_filter("CARD");
+    r.update(&mut panel);
+    let rows = r.rows();
+    let card = rows
+        .iter()
+        .find(|l| l.label.starts_with("div.card"))
+        .expect("the match shows");
+    assert!(!card.dim);
+    assert!(
+        rows.iter().any(|l| l.node == app && l.dim),
+        "the rows it's in show dimmed"
+    );
+    assert!(rows.iter().any(|l| l.node == title), "the picked row stays");
+    assert!(
+        !rows.iter().any(|l| l.label.starts_with("span")),
+        "rows that don't match go"
+    );
+    r.set_filter("");
+    r.update(&mut panel);
+    panel.update(viewport());
+
+    // Picking main from the outline, Down picks the row after it and Left goes back out.
+    let pick = panel
+        .tree()
+        .children(row_of(&panel, "main#app"))
+        .find(|&n| panel.selector(n).contains("rf-pick"))
+        .unwrap();
+    click(&mut panel, pick);
+    r.update(&mut panel);
+    assert_eq!(r.selected(), Some(app));
+    let key = |panel: &mut Document, k: &str| {
+        panel.input(User::FIRST, Input::Key(KeyEvent::down(k, k)));
+        panel.input(
+            User::FIRST,
+            Input::Key(KeyEvent::up(k, k)),
+        );
+    };
+    key(&mut panel, "ArrowDown");
+    r.update(&mut panel);
+    assert_eq!(r.selected(), Some(title));
+    key(&mut panel, "ArrowLeft");
+    r.update(&mut panel);
+    assert_eq!(r.selected(), Some(app));
+    key(&mut panel, "ArrowLeft");
+    r.update(&mut panel);
+    assert!(
+        r.rows().iter().any(|l| l.node == app && !l.open),
+        "Left closes an open row"
+    );
+    key(&mut panel, "ArrowRight");
+    r.update(&mut panel);
+    assert!(r.rows().iter().any(|l| l.node == title), "Right opens it again");
 }

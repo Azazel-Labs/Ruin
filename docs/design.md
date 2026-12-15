@@ -447,7 +447,8 @@ workspace must not enable them through another dependency.
 
 The overlay owns a separate document and renderer. It shows the element tree, attributes, selected computed
 properties, original markup locations, diagnostics and a selected box; while picking, the element under the pointer is selected live (the page gets a pointer leave,
-not the hover), a click keeps it and Escape stops picking before a second Escape closes.
+not the hover), a click keeps it and Escape stops picking before a second Escape closes. The outline is a tree: rows close and open, a pick
+opens the rows it's in, the arrow keys walk it, and a filter keeps the rows whose element or code line matches.
 It docks down the right edge or floats as a window (dragged off by its title bar, moved by it, sized by its
 corner, kept within reach on screen), and its Close button asks the host to close it as the shortcut does.
 Code sites: the tree keeps, per node, where the app's code built it (a file, line, column and, from C, a
