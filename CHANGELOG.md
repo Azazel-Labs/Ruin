@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.114.1
+
+- The playground's Hide code button gives the drawing the whole width, to try a sample's UI rather than read its markup, and a link with `?hide-code` opens the playground that way. Full screen shows the drawing alone on the whole screen.
+
 ## 0.114.0
 
 - Busy animated HUDs draw much faster. Boxes that come and go with their own fade, clip or transform, such as damage numbers and kill feed lines, are spliced into the renderer instead of every GPU buffer being rebuilt, and this still works while transitions move other transforms.
