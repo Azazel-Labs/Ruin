@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.107.1
+
+- New example, `examples/loadout.html`: a game's loadout screen where `:has(input:checked)` styles each card,
+  a counter of the checked cards and the Equip button, every color is `oklch()` or made from one with
+  `color-mix()` and relative colors, and the rules nest. The README has a clip of it.
+
 ## 0.107.0
 
 - `:has()` styles an element by what's inside or after it: `.card:has(> img)`, `form:has(input:checked)`,
