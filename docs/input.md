@@ -190,6 +190,10 @@ libraries already have both; the bundled window maps winit's. Then send what the
   for a widget that moves through its own items. Inside an element with `navkeys="app"` (a tree view, a list
   box), arrows, Home/End and PageUp/PageDown do nothing else: the focus stays, and the widget acts on them.
   Native fields and controls still handle their own keys first, including text-caret Home/End.
+- Inside an element with `navkeys="dpad"` (a game's settings menu), a slider, a closed drop-down and a radio
+  button keep Left and Right, and Up and Down move the focus on, as a pad's d-pad does; so do a one-line text
+  field's, unless its on-screen keyboard is open. With nowhere to go, they're `Pressed` and the control is left
+  alone. Enter, a pad's confirm button, toggles a checkbox or radio button too. A text area keeps its arrows.
 - Committed text inside `navkeys="app"` is logged as `EventKind::Text { text, time }` for the focused
   custom control, after native fields and selects have taken their input. The text is an owned `Arc<str>`;
   cloned events remain valid after update or document destruction. `Event` and `EventKind` are `Clone`,

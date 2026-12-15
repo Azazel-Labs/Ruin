@@ -157,6 +157,17 @@ pub(crate) struct UserInput {
     deferred: Option<(NodeId, Option<NodeId>)>,
 }
 
+/// What an element's `navkeys` asks of the directional keys.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NavKeys {
+    /// They move the focus, and a field or control handles its own first.
+    Auto,
+    /// They're the app's (`navkeys="app"`).
+    App,
+    /// A pad's: Left and Right work the focused control, Up and Down move on (`navkeys="dpad"`).
+    Dpad,
+}
+
 /// Every user's input state.
 pub(crate) type Users = [UserInput; USERS as usize];
 
@@ -703,8 +714,22 @@ impl Document {
     ///
     /// Space presses a checkbox or radio button as it does a button, toggling it when let go. A slider's arrow
     /// keys, Page Up and Down, Home and End move it, and a radio button's arrow keys move the check (and the
-    /// focus) through its group: [`KeyOutcome::Edited`].
+    /// focus) through its group: [`KeyOutcome::Edited`]. Inside `navkeys="dpad"`, Up and Down pass over a
+    /// slider, a closed drop-down, a radio button or a one-line field to move the focus, and Enter toggles a
+    /// checkbox or radio button.
     pub fn key_down(&mut self, user: User, key: Key, shift: bool) -> KeyOutcome {
+        // Inside `navkeys="dpad"`, Up and Down leave a one-line field, a slider, a closed drop-down or a radio
+        // button for the focus to move on; they keep Left and Right.
+        if matches!(key, Key::Up | Key::Down)
+            && let Some(n) = self.focused(user)
+            && self.dpad_passes(user, n)
+        {
+            return match self.focus_toward(user, key) {
+                Some(to) if to == n => KeyOutcome::Pressed,
+                Some(to) => KeyOutcome::Focused(to),
+                None => KeyOutcome::Pressed,
+            };
+        }
         if let Some(out) = self.field_key(user, key, shift) {
             return out;
         }
@@ -756,8 +781,12 @@ impl Document {
                 Some(n) => KeyOutcome::Focused(n),
                 None => self.scroll_key(user, key, shift),
             },
+            // Inside `navkeys="dpad"`, Enter (a pad's confirm button) toggles a checkbox or radio button.
             Key::Enter => match focused {
                 Some(n) if focused_tag == Some(t.button) || focused_tag == Some(t.a) => KeyOutcome::Activated(n),
+                Some(n) if self.is_check(n) && self.nav_keys(n) == NavKeys::Dpad => {
+                    self.activate_control(n).unwrap_or(KeyOutcome::Activated(n))
+                }
                 _ => KeyOutcome::Ignored,
             },
             Key::Space => match focused {
@@ -790,17 +819,41 @@ impl Document {
 
     /// Whether `node` is in `navkeys="app"`, which keeps arrows, Home/End and PageUp/PageDown for the app.
     pub(crate) fn app_keys(&self, node: NodeId) -> bool {
+        self.nav_keys(node) == NavKeys::App
+    }
+
+    /// What the nearest `navkeys` at or above `node` asks of the directional keys.
+    pub(crate) fn nav_keys(&self, node: NodeId) -> NavKeys {
         let Some(name) = self.atoms.get("navkeys") else {
-            return false;
+            return NavKeys::Auto;
         };
         let mut at = Some(node);
         while let Some(n) = at {
             if let Some(a) = self.tree.element(n).and_then(|e| e.attr(name)) {
-                return &*a.value == "app";
+                return match a.value.trim() {
+                    v if v.eq_ignore_ascii_case("app") => NavKeys::App,
+                    v if v.eq_ignore_ascii_case("dpad") => NavKeys::Dpad,
+                    _ => NavKeys::Auto,
+                };
             }
             at = self.tree.node(n).parent();
         }
-        false
+        NavKeys::Auto
+    }
+
+    /// Whether Up and Down pass over `user`'s focused `node` to move the focus: it's in `navkeys="dpad"`, and
+    /// a one-line text field (with no on-screen keyboard open), a slider, a closed drop-down or a radio button.
+    fn dpad_passes(&self, user: User, node: NodeId) -> bool {
+        if self.nav_keys(node) != NavKeys::Dpad || self.attr(node, "disabled").is_some() {
+            return false;
+        }
+        if self.is_text_field(node) {
+            return !self.is_area(node) && !self.keyboard_open(user);
+        }
+        self.closed_drop_down(node)
+            || self
+                .control_kind(node)
+                .is_some_and(|k| k != crate::controls::Kind::Check)
     }
 
     /// Scrolls the nearest scroll container of `user`'s focus (or else of their pointer) that can move as `key`

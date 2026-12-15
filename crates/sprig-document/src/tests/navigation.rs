@@ -214,3 +214,60 @@ fn routes_respect_application_keys_and_replaced_content() {
     assert_eq!(key(&mut doc, U, Key::Down), KeyOutcome::Ignored);
     assert_eq!(doc.focused(U), Some(id(&doc, "a")));
 }
+
+const SETTINGS: &str = r#"<style>
+body {margin:0} .row {display:flex; height:30px} .row > * {margin-left:100px; width:120px}
+:focus {outline:2px solid red}
+</style><div id='menu' navkeys='dpad'>
+<div class='row'><input id='volume' type='range' min='0' max='10' value='5'></div>
+<div class='row'><select id='quality'><option>Low</option><option id='mid' selected>Mid</option><option id='high'>High</option></select></div>
+<div class='row'><input id='easy' type='radio' name='d' checked><input id='hard' type='radio' name='d'></div>
+<div class='row'><input id='name' value='Wren'></div>
+<div class='row'><input id='vsync' type='checkbox'></div>
+<div class='row'><textarea id='notes'>a
+b</textarea></div>
+</div><input id='outside' type='range' min='0' max='10' value='5'>"#;
+
+#[test]
+fn a_dpad_menu_moves_up_and_down_past_its_controls() {
+    let mut doc = Document::from_html("navigation", SETTINGS);
+    step(&mut doc, |_| {});
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let [volume, quality, easy, hard, name, vsync, notes, outside] =
+        ["volume", "quality", "easy", "hard", "name", "vsync", "notes", "outside"].map(|n| id(&doc, n));
+    focus(&mut doc, U, "volume");
+    // Left and Right work the slider; Up and Down move on and leave its value.
+    assert_eq!(key(&mut doc, U, Key::Right), KeyOutcome::Edited(volume));
+    assert_eq!(doc.range(volume).unwrap().3, 6.0);
+    assert_eq!(key(&mut doc, U, Key::Down), KeyOutcome::Focused(quality));
+    assert_eq!(doc.range(volume).unwrap().3, 6.0);
+    // A closed drop-down steps its options on Left and Right.
+    assert_eq!(key(&mut doc, U, Key::Right), KeyOutcome::Edited(quality));
+    assert_eq!(doc.selected_option(quality), Some(id(&doc, "high")));
+    assert_eq!(key(&mut doc, U, Key::Up), KeyOutcome::Focused(volume));
+    assert_eq!(key(&mut doc, U, Key::Down), KeyOutcome::Focused(quality));
+    assert_eq!(doc.selected_option(quality), Some(id(&doc, "high")));
+    // A radio group's check moves on Left and Right alone.
+    assert_eq!(key(&mut doc, U, Key::Down), KeyOutcome::Focused(easy));
+    assert_eq!(key(&mut doc, U, Key::Right), KeyOutcome::Edited(hard));
+    assert_eq!(doc.checked(hard), Some(true));
+    assert_eq!(key(&mut doc, U, Key::Down), KeyOutcome::Focused(name));
+    assert_eq!(doc.checked(hard), Some(true));
+    // A one-line field gives up Up and Down; a checkbox toggles on Enter, a pad's confirm.
+    assert_eq!(key(&mut doc, U, Key::Down), KeyOutcome::Focused(vsync));
+    assert_eq!(key(&mut doc, U, Key::Enter), KeyOutcome::Edited(vsync));
+    assert_eq!(doc.checked(vsync), Some(true));
+    // A text area keeps its arrows for its lines.
+    assert_eq!(key(&mut doc, U, Key::Down), KeyOutcome::Focused(notes));
+    assert_eq!(key(&mut doc, U, Key::Up), KeyOutcome::Caret(notes));
+    assert_eq!(doc.focused(U), Some(notes));
+    // Past the last row, Up and Down stay put without moving the control.
+    focus(&mut doc, U, "volume");
+    assert_eq!(key(&mut doc, U, Key::Up), KeyOutcome::Pressed);
+    assert_eq!(doc.focused(U), Some(volume));
+    assert_eq!(doc.range(volume).unwrap().3, 6.0);
+    // Outside the menu, a slider takes every arrow, as in a browser.
+    focus(&mut doc, U, "outside");
+    assert_eq!(key(&mut doc, U, Key::Up), KeyOutcome::Edited(outside));
+    assert_eq!(doc.range(outside).unwrap().3, 6.0);
+}

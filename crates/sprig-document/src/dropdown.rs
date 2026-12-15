@@ -611,6 +611,12 @@ impl Document {
         Some(self.selects.list[i].picked.contains(&option))
     }
 
+    /// Whether `node` is a closed drop-down (a select that isn't a list box, with its list shut).
+    pub(crate) fn closed_drop_down(&self, node: NodeId) -> bool {
+        self.select_index(node)
+            .is_some_and(|i| !self.selects.list[i].list && self.selects.list[i].picker.is_none())
+    }
+
     /// Whether select `node` is open; `None` when it isn't a select.
     pub fn is_open(&self, node: NodeId) -> Option<bool> {
         Some(self.selects.list.iter().find(|s| s.node == node)?.picker.is_some())
