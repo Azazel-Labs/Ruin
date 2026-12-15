@@ -200,7 +200,7 @@ pub struct Stop {
 
 /// A property's keyframes as an element plays them, and how: what a [`crate::transition::Track`] of an
 /// animation holds.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Animation {
     /// Its `@keyframes` rule's name.
     pub name: Arc<str>,
@@ -216,6 +216,34 @@ pub struct Animation {
     pub held: Option<f32>,
     /// For a transform whose keyframes have percentages, the size of the element's border box they're of.
     pub size: Option<(f32, f32)>,
+}
+
+/// Tracks are compared each frame (the renderer's with the display list's, a patch's with the last), and the
+/// animations of most are shared with the last frame's: the same one, or the same keyframes, is equal at once.
+impl PartialEq for Animation {
+    fn eq(&self, other: &Self) -> bool {
+        if std::ptr::eq(self, other) {
+            return true;
+        }
+        let Animation {
+            name,
+            delay,
+            stops,
+            iterations,
+            direction,
+            fill,
+            held,
+            size,
+        } = self;
+        *name == other.name
+            && *delay == other.delay
+            && (Arc::ptr_eq(stops, &other.stops) || *stops == other.stops)
+            && *iterations == other.iterations
+            && *direction == other.direction
+            && *fill == other.fill
+            && *held == other.held
+            && *size == other.size
+    }
 }
 
 /// The most stops one animated property has on the GPU; past it, the stops in between are dropped (reported).
