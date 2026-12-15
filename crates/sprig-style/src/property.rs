@@ -65,6 +65,29 @@ impl Registration {
     }
 }
 
+/// The value a keyframe's `name: text` gives an element whose custom properties (without samples) are `custom`:
+/// its `var()`s substituted, then computed by the property's registration with the element's lengths `ctx`, or
+/// kept as text for an unregistered property. `None` when it's invalid there (a `var()` that doesn't resolve, a
+/// value that doesn't match the syntax): then the keyframe doesn't set it.
+pub fn keyframe_value(
+    registration: Option<&Registration>,
+    text: &str,
+    custom: &[(Arc<str>, Arc<str>)],
+    ctx: &crate::values::LengthCtx,
+) -> Option<Value> {
+    let substituted;
+    let text = if crate::cascade::contains_var(text) {
+        substituted = crate::cascade::substitute_in(text, custom, 0)?;
+        substituted.trim()
+    } else {
+        text.trim()
+    };
+    match registration {
+        Some(r) => r.syntax.compute(text, Some(ctx)).ok(),
+        None => Some(Value::Raw(Arc::from(text))),
+    }
+}
+
 /// An `@property` rule of a sheet.
 #[derive(Clone, Debug)]
 pub struct Rule {

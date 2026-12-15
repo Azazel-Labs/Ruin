@@ -75,6 +75,8 @@ impl Document {
             || self.animating.needs_clock()
             || !self.media.tracks.is_empty()
             || !self.media.ramps.is_empty()
+            || !self.media.properties.is_empty()
+            || self.animating.custom_moving(time)
             || self.input.moving()
             || self.draws_effects()
     }

@@ -776,7 +776,7 @@ impl Ctx<'_> {
     }
 }
 
-pub(crate) type CustomProperties = Arc<[(Arc<str>, Arc<str>)]>;
+pub(crate) use crate::computed::CustomProperties;
 
 /// A `var()` declaration's property, value and custom properties, by address.
 pub(crate) type VarKey = (usize, usize, usize);

@@ -26,6 +26,8 @@ impl Property {
 enum Source {
     Paint(Track),
     Effect(ParamRamp),
+    /// A registered custom property's transition, named as an effect's input is.
+    Registered(sprig_style::property::Track),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -146,6 +148,20 @@ impl Reporter {
                     r.ramp.duration,
                 );
             }
+        }
+        // A registered property has no effect-input ramp (it transitions by restyling), so no name comes twice.
+        if !media.properties.is_empty() {
+            for t in &media.properties {
+                add(
+                    t.node,
+                    Property::Effect(t.name.clone()),
+                    Source::Registered(t.clone()),
+                    t.start,
+                    t.duration,
+                );
+            }
+            self.next
+                .sort_by(|a, b| (a.node, &a.property).cmp(&(b.node, &b.property)));
         }
     }
     /// Start from current state, without replaying run/start for transitions already in progress.

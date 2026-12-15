@@ -186,6 +186,33 @@ impl Document {
                 }
             }
         }
+        // Custom properties' transitions and animations at the clock's time: the elements whose samples changed are
+        // restyled with them first, which is no change of style for transitions to start from.
+        if !self.media.properties.is_empty()
+            || !self.animating.custom().is_empty()
+            || !frame.styles.custom_samples.is_empty()
+        {
+            let samples = property::samples(&self.media, &self.animating);
+            let resampled = property::changed(&frame.styles.custom_samples, &samples, &self.tree);
+            frame.styles.custom_samples = samples;
+            property::Restyle {
+                tree: &mut self.tree,
+                atoms: &mut self.atoms,
+                sheets: &self.sheets,
+                index: self.index.as_ref().expect("the rule index"),
+                page: self.page,
+                viewport: (viewport.width, viewport.height),
+                context: &mut self.generated_context,
+                media: &self.media,
+            }
+            .run(
+                &mut frame.styles,
+                &resampled,
+                &mut frame.diagnostics,
+                changes,
+                Some((&mut self.splices, &mut *texts_changed, spliced)),
+            );
+        }
         if !roots.is_empty() {
             #[cfg(feature = "inspect")]
             {
@@ -257,7 +284,7 @@ impl Document {
         };
         media_nodes.sort_unstable();
         media_nodes.dedup();
-        let animated = (media_changed || !changes.is_empty() || !self.animating.idle(&self.media))
+        let mut animated = (media_changed || !changes.is_empty() || !self.animating.idle(&self.media))
             && self.animating.sync(
                 &mut self.media,
                 &animate::Ctx {
@@ -280,6 +307,65 @@ impl Document {
                     .chain(self.splices.removed.iter().copied()),
                 translated,
             );
+        // Transitions of registered custom properties start from what restyled elements were; with them and the
+        // keyframe animations just started, the elements whose samples changed are restyled again.
+        let registry = self.index.as_ref().expect("the rule index").registry().clone();
+        if !frame.styles.transition_from.is_empty() || !self.media.properties.is_empty() {
+            property::transition(
+                &mut self.media,
+                &registry,
+                &self.tree,
+                &frame.styles,
+                (viewport.width, viewport.height),
+                &frame.styles.transition_from,
+            );
+        }
+        if !self.media.properties.is_empty()
+            || !self.animating.custom().is_empty()
+            || !frame.styles.custom_samples.is_empty()
+        {
+            let samples = property::samples(&self.media, &self.animating);
+            let resampled = property::changed(&frame.styles.custom_samples, &samples, &self.tree);
+            frame.styles.custom_samples = samples;
+            if !resampled.is_empty() {
+                let before = changes.len();
+                let spliced = !self.splices.is_empty();
+                property::Restyle {
+                    tree: &mut self.tree,
+                    atoms: &mut self.atoms,
+                    sheets: &self.sheets,
+                    index: self.index.as_ref().expect("the rule index"),
+                    page: self.page,
+                    viewport: (viewport.width, viewport.height),
+                    context: &mut self.generated_context,
+                    media: &self.media,
+                }
+                .run(
+                    &mut frame.styles,
+                    &resampled,
+                    &mut frame.diagnostics,
+                    changes,
+                    Some((&mut self.splices, &mut *texts_changed, spliced)),
+                );
+                animated |= self.animating.sync(
+                    &mut self.media,
+                    &animate::Ctx {
+                        styles: &frame.styles,
+                        sheets: &self.sheets,
+                        index: self.index.as_ref().expect("the rule index"),
+                        tree: &self.tree,
+                        #[cfg(feature = "event-trace")]
+                        atoms: &self.atoms,
+                        #[cfg(feature = "event-trace")]
+                        frame: self.events.frame,
+                        viewport: (viewport.width, viewport.height),
+                        layout: &frame.layout,
+                    },
+                    changes[before..].iter().map(|c| c.node),
+                    translated,
+                );
+            }
+        }
         let mut from = std::mem::take(&mut frame.styles.transition_from);
         let transitioned = animated
             | (!from.is_empty() || !self.media.tracks.is_empty() || !self.media.ramps.is_empty())
@@ -290,6 +376,7 @@ impl Document {
                     styles: &frame.styles,
                     layout: &frame.layout,
                     viewport: (viewport.width, viewport.height),
+                    registry: &registry,
                 },
                 &mut from,
                 !changes.is_empty(),
@@ -742,14 +829,17 @@ impl Document {
             aside_index = RuleIndex::new(sheets, environment);
             &mut aside_index
         };
+        index.set_registered(sheets, self.registered.clone());
         let mut aside = Layouter::default();
+        // Custom properties' transitions and animations at the clock's time, live or fresh.
+        let samples = property::samples(&self.media, &self.animating);
         // `@container` queries answer from the last layout: until a layout leaves every container answering as the
         // styles it was made with assumed, what's in a container whose answers changed is styled and laid out again.
         let mut passes = 0;
-        let (mut styles, mut layout, diagnostics) = loop {
+        let (mut styles, mut layout, mut diagnostics) = loop {
             passes += 1;
             let mut diagnostics = Vec::new();
-            let styles = sprig_style::compute(
+            let styles = sprig_style::compute_sampled(
                 CascadeInput {
                     tree: &self.tree,
                     atoms: &mut self.atoms,
@@ -758,6 +848,7 @@ impl Document {
                     source: self.page,
                     viewport: (viewport.width, viewport.height),
                 },
+                samples.clone(),
                 &mut diagnostics,
             );
             let mut styles = styles;
@@ -834,6 +925,7 @@ impl Document {
             );
             nodes.sort_unstable();
             nodes.dedup();
+            let registry = self.index.as_ref().expect("the rule index").registry().clone();
             let cx = animate::Ctx {
                 styles: &styles,
                 sheets: &self.sheets,
@@ -850,8 +942,8 @@ impl Document {
                 .sync(&mut self.media, &cx, nodes.into_iter(), &mut Vec::new());
             // Full restyles must reconcile the same transition state as incremental edits.
             // Initial/newly rendered elements have no before-change style to transition from.
-            if let Some((before, _)) = &self.current {
-                let mut from: Vec<_> = tree
+            let mut from: Vec<_> = match &self.current {
+                Some((before, _)) => tree
                     .descendants(tree.root())
                     .chain(
                         tree.generated_owners()
@@ -863,38 +955,74 @@ impl Document {
                         ((old.transitions.is_some() || new.transitions.is_some()) && rendered(tree, &before.styles, n))
                             .then(|| (n, AnimatedValues::of(old)))
                     })
-                    .collect();
-                from.sort_unstable_by_key(|(node, _)| *node);
-                from.dedup_by_key(|(node, _)| *node);
-                transition(
+                    .collect(),
+                None => Vec::new(),
+            };
+            from.sort_unstable_by_key(|(node, _)| *node);
+            from.dedup_by_key(|(node, _)| *node);
+            // The custom properties this restyle started transitions or animations of: their elements are restyled
+            // with their values now, and laid out again.
+            property::transition(
+                &mut self.media,
+                &registry,
+                tree,
+                &styles,
+                (viewport.width, viewport.height),
+                &from,
+            );
+            let mut animated = Vec::new();
+            let resampled = property::samples(&self.media, &self.animating);
+            let roots = property::changed(&styles.custom_samples, &resampled, &self.tree);
+            styles.custom_samples = resampled;
+            if !roots.is_empty() {
+                let mut changes = Vec::new();
+                property::Restyle {
+                    tree: &mut self.tree,
+                    atoms: &mut self.atoms,
+                    sheets: &self.sheets,
+                    index: self.index.as_ref().expect("the rule index"),
+                    page: self.page,
+                    viewport: (viewport.width, viewport.height),
+                    context: &mut self.generated_context,
+                    media: &self.media,
+                }
+                .run(&mut styles, &roots, &mut diagnostics, &mut changes, None);
+                self.animating.sync(
                     &mut self.media,
-                    TransitionCtx {
-                        tree,
+                    &animate::Ctx {
                         styles: &styles,
-                        layout: &before.layout,
+                        sheets: &self.sheets,
+                        index: self.index.as_ref().expect("the rule index"),
+                        tree: &self.tree,
+                        #[cfg(feature = "event-trace")]
+                        atoms: &self.atoms,
+                        #[cfg(feature = "event-trace")]
+                        frame: self.events.frame,
                         viewport: (viewport.width, viewport.height),
-                    },
-                    &mut from,
-                    true,
-                    &mut Vec::new(),
-                );
-            } else {
-                transition(
-                    &mut self.media,
-                    TransitionCtx {
-                        tree,
-                        styles: &styles,
                         layout: &layout,
-                        viewport: (viewport.width, viewport.height),
                     },
-                    &mut Vec::new(),
-                    true,
+                    changes.iter().map(|c| c.node),
                     &mut Vec::new(),
                 );
+                animated.extend(changes.iter().filter(|c| c.layout).map(|c| c.node));
             }
+            let tree = &self.tree;
+            transition(
+                &mut self.media,
+                TransitionCtx {
+                    tree,
+                    styles: &styles,
+                    layout: self.current.as_ref().map_or(&layout, |(before, _)| &before.layout),
+                    viewport: (viewport.width, viewport.height),
+                    registry: &registry,
+                },
+                &mut from,
+                true,
+                &mut Vec::new(),
+            );
+            let tree = &self.tree;
             // Layout tracks this restyle started, turned or stopped: their boxes are laid out again at the values
             // they have now, as a fresh frame lays them out.
-            let mut animated = Vec::new();
             styles
                 .layout_samples
                 .resample(&self.media.tracks, self.media.time, &mut animated);

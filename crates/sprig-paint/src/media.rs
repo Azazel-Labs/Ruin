@@ -83,6 +83,10 @@ pub struct Media {
     /// The running transitions of effects' inputs, in order of element and custom property, one at most for
     /// each: an element's effect is drawn with them (see [`sprig_fx::effect::Call::ramped`]).
     pub ramps: Vec<ParamRamp>,
+    /// The running transitions of registered custom properties (`@property`), in order of element and name, one
+    /// at most for each. They aren't drawn by the renderers: their values restyle their elements each update, so
+    /// what reads them with `var()` follows.
+    pub properties: Vec<sprig_style::property::Track>,
 }
 
 /// A host value that takes precedence over an effect's CSS input and its transition.

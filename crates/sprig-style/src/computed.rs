@@ -810,6 +810,9 @@ pub type Corners<T> = [T; 4];
 /// The line height `normal` is taken as where the font isn't known: for `lh` and `rlh`.
 pub const NORMAL_LINE_HEIGHT: f32 = 1.2;
 
+/// Custom properties (`--name`) and their values as text, in the order they were set: the last of a name wins.
+pub type CustomProperties = Arc<[(Arc<str>, Arc<str>)]>;
+
 /// An element's computed style.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ComputedStyle {
@@ -1003,7 +1006,7 @@ pub struct ComputedStyle {
     pub custom: Arc<[(Arc<str>, Arc<str>)]>,
     /// While transitions or animations of custom properties give the element values of the time (in `custom`):
     /// what it has without them, which transitions head for (not inherited).
-    pub custom_base: Option<Arc<[(Arc<str>, Arc<str>)]>>,
+    pub custom_base: Option<CustomProperties>,
     /// What a `::before` or `::after` holds (not inherited; read only of those).
     pub content: Content,
     pub list_style_type: crate::lists::Type,

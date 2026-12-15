@@ -9,9 +9,11 @@ use sprig_layout::LayoutResult;
 use sprig_paint::Media;
 use sprig_style::animation::{self, Animation};
 
+mod custom;
 #[cfg(feature = "inspect")]
 pub(crate) mod inspect;
 mod timeline;
+pub(crate) use custom::CustomTrack;
 use sprig_style::selector::PseudoElement;
 use sprig_style::transition::{Animatable, AnimatedValue, AnimatedValues, Ops, Track};
 use sprig_style::{ComputedStyle, StyleSheet, Styles};
@@ -28,6 +30,8 @@ mod trace;
 pub(crate) struct Animating {
     /// Named animations keep their clocks even when importance hides every paint track.
     timelines: Vec<Timeline>,
+    /// Keyframe animations of custom properties, in order of element: not drawn, but sampled into the styles.
+    custom: Vec<CustomTrack>,
     /// Elements whose animations start again from now at the next update (a caret that moved).
     pub restart: Vec<NodeId>,
     reporter: Reporter,
@@ -130,6 +134,17 @@ impl Animating {
         #[cfg(feature = "event-trace")]
         self.trace_retain(media.time, tree, trace.0, trace.1);
         self.timelines.retain(|t| tree.get(t.node).is_some());
+        self.custom.retain(|t| tree.get(t.node).is_some());
+    }
+
+    /// The keyframe animations of custom properties, in order of element.
+    pub fn custom(&self) -> &[CustomTrack] {
+        &self.custom
+    }
+
+    /// Whether a keyframe animation of a custom property still changes with the clock.
+    pub fn custom_moving(&self, time: f64) -> bool {
+        self.custom.iter().any(|t| t.moving(time))
     }
 
     /// The application's animation-event subscription, independent of development observers.
@@ -166,6 +181,9 @@ impl Animating {
             }
             for t in self.timelines.iter_mut().filter(|t| t.node == node) {
                 t.restart(time);
+                for c in self.custom.iter_mut().filter(|c| c.node == node) {
+                    c.follow(t);
+                }
             }
         }
         // Expired paint data can go; the named timeline remains until the style removes it.
@@ -215,7 +233,9 @@ impl Animating {
             .any(|t| t.animation.is_some());
         let lo = self.timelines.partition_point(|t| t.node < node);
         let hi = lo + self.timelines[lo..].partition_point(|t| t.node == node);
-        if named.is_none() && !has_tracks && lo == hi {
+        let first_custom = self.custom.partition_point(|t| t.node < node);
+        let custom_end = first_custom + self.custom[first_custom..].partition_point(|t| t.node == node);
+        if named.is_none() && !has_tracks && lo == hi && first_custom == custom_end {
             return;
         }
         self.reporter.sample_node(node, &self.timelines[lo..hi], time);
@@ -239,6 +259,7 @@ impl Animating {
         self.timelines.splice(lo..hi, timelines);
         // What the style asks for: each property's track from the last animation that animates it.
         let mut wanted: Vec<Track> = Vec::new();
+        let mut custom: Vec<CustomTrack> = Vec::new();
         if let (Some(style), Some(named)) = (style, named) {
             let parent = cx.tree.node(node).parent().and_then(|p| cx.styles.get(p));
             let initial;
@@ -262,6 +283,19 @@ impl Animating {
                 if !timing.fill.forwards() && timeline.phase(time).0 == Phase::Ended {
                     continue;
                 }
+                // Custom properties are sampled into the styles, so they're of the element's own values.
+                let base = style.custom_base.as_ref().unwrap_or(&style.custom);
+                CustomTrack::of(
+                    node,
+                    name,
+                    keyframes,
+                    &timing,
+                    timeline,
+                    cx.index.registry(),
+                    base,
+                    &style.length_ctx(cx.styles.root, cx.viewport),
+                    &mut custom,
+                );
                 for p in animation::properties(keyframes).filter(|p| p.applies_to(style)) {
                     let ctx = style.length_ctx(cx.styles.root, cx.viewport);
                     let value = own
@@ -310,6 +344,7 @@ impl Animating {
                 }
             }
         }
+        self.custom.splice(first_custom..custom_end, custom);
         for p in Animatable::ALL {
             let k = media.track(node, p);
             let running = k.filter(|&k| media.tracks[k].animation.is_some());

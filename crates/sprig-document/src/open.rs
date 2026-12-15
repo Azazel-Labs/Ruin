@@ -127,6 +127,7 @@ impl Document {
             drags: Default::default(),
             density: Default::default(),
             animating: Default::default(),
+            registered: Arc::from([]),
             selections: Default::default(),
             clipboard: None,
             timing: Default::default(),

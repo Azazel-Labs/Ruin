@@ -148,7 +148,7 @@ impl RuleIndex {
     /// Registers the host's custom properties (as `CSS.registerProperty()` does), in place of those it registered
     /// before. They win over `@property` rules of the same names. Styles must be computed again after.
     pub fn set_registered(&mut self, sheets: &[StyleSheet], host: Arc<[Arc<crate::property::Registration>]>) {
-        if host.is_empty() && self.host_properties.is_empty() {
+        if (host.is_empty() && self.host_properties.is_empty()) || Arc::ptr_eq(&host, &self.host_properties) {
             return;
         }
         self.host_properties = host;

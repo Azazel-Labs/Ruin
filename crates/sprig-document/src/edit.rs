@@ -412,6 +412,7 @@ impl Document {
             (&self.atoms, self.events.frame),
         );
         self.media.tracks.retain(|t| live(&t.node));
+        self.media.properties.retain(|t| live(&t.node));
         self.restyle.retain(|r| live(&r.node));
         self.restyle_at.clear();
         let at = self.restyle.iter().enumerate().map(|(i, r)| (r.node, i as u32));

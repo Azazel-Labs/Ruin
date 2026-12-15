@@ -13,7 +13,8 @@ impl Document {
     /// to inspect pending input/style changes. Animations and transitions are excluded.
     pub fn inspect_cascade(&self, node: NodeId, viewport: Viewport) -> Option<CascadeReport> {
         let mut atoms = self.atoms.clone();
-        let index = RuleIndex::new(&self.sheets, self.media_environment(viewport));
+        let mut index = RuleIndex::new(&self.sheets, self.media_environment(viewport));
+        index.set_registered(&self.sheets, self.registered.clone());
         sprig_style::cascade::inspect::inspect(
             CascadeInput {
                 tree: &self.tree,

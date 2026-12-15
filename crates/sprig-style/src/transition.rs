@@ -760,7 +760,7 @@ pub struct AnimatedValues {
     pub custom: Arc<[(Arc<str>, Arc<str>)]>,
     /// The custom properties without running transitions and animations of them, where they differ: what a
     /// transition of a registered property headed for ([`ComputedStyle::custom_base`]).
-    pub custom_base: Option<Arc<[(Arc<str>, Arc<str>)]>>,
+    pub custom_base: Option<crate::computed::CustomProperties>,
     /// Sizes, insets, margins, paddings, gaps and flex values, as written: their relative units are resolved
     /// with the element's context ([`AnimatedValues::resolved`]).
     pub layout: LayoutValues,

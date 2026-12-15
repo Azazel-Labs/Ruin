@@ -51,6 +51,9 @@ pub(crate) struct TransitionCtx<'a> {
     pub styles: &'a Styles,
     pub layout: &'a LayoutResult,
     pub viewport: (f32, f32),
+    /// The registered custom properties, which transition by restyling (see `crate::property`), not as effects'
+    /// inputs.
+    pub registry: &'a sprig_style::property::Registry,
 }
 
 /// A running track of a node's property: one there was, at its index, or one this restyle started.
@@ -83,6 +86,7 @@ pub(crate) fn transition(
         styles,
         layout,
         viewport,
+        registry,
     } = cx;
     let time = media.time;
     let before = repaint.len();
@@ -108,6 +112,7 @@ pub(crate) fn transition(
             node,
             &was,
             &style.length_ctx(styles.root, viewport),
+            registry,
             repaint,
         );
         let now = AnimatedValues::of(style);
@@ -298,6 +303,7 @@ pub(crate) fn ramp_inputs(
     node: NodeId,
     was: &AnimatedValues,
     ctx: &sprig_style::values::LengthCtx,
+    registry: &sprig_style::property::Registry,
     repaint: &mut Vec<NodeId>,
 ) {
     if Arc::ptr_eq(&was.custom, &style.custom) || media.effects.is_empty() {
@@ -310,6 +316,10 @@ pub(crate) fn ramp_inputs(
         let Some(e) = effects.get(name) else { continue };
         for (i, param) in e.params().iter().enumerate() {
             let property = e.property(i);
+            // A registered property's value transitions itself, and the effect reads it as it goes.
+            if registry.get(property).is_some() {
+                continue;
+            }
             let before = was
                 .custom
                 .iter()

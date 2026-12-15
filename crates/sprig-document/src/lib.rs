@@ -58,6 +58,7 @@ pub use input::{
     Button, Clipboard, FieldKind, Gesture, Input, KeyEvent, Modifiers, PadAxis, PadButton, Pointer, PointerKind,
     Response, TextInput, WHEEL_LINE,
 };
+pub use property::PropertyError;
 pub use scaled::{ListChange, ScaledList};
 pub use sprig_dom::{CodeSite, Diagnostic, ElementState, NodeId, Severity, SiteId, SourceId, Sources, Span};
 pub use sprig_jobs::{Jobs, Pool, Serial};
@@ -112,6 +113,7 @@ mod keep;
 mod navigation;
 mod open;
 mod preferences;
+mod property;
 mod scaled;
 mod select;
 mod stylesheet;
@@ -241,6 +243,8 @@ pub struct Document {
     density: density::Density,
     /// The keyframe animations' state between updates.
     animating: animate::Animating,
+    /// The custom properties the host registered (see [`Document::register_property`]).
+    registered: Arc<[Arc<sprig_style::property::Registration>]>,
     /// Each user's selection on the page, outside text fields.
     selections: select::Selections,
     /// The system's clipboard, when the host plugged it in.

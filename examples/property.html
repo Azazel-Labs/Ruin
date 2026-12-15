@@ -1,0 +1,91 @@
+<!doctype html>
+<html>
+<head>
+<title>Registered properties</title>
+<style>
+/* Registered with a syntax, these custom properties interpolate: transitions and keyframes move them, and every
+   declaration that reads them with var() follows, gradients included. */
+@property --progress { syntax: '<percentage>'; inherits: false; initial-value: 0% }
+@property --angle { syntax: '<angle>'; inherits: false; initial-value: 0deg }
+@property --glow { syntax: '<color>'; inherits: true; initial-value: #6a8cff }
+@property --fill { syntax: '<percentage>'; inherits: false; initial-value: 0% }
+
+body { margin: 0; padding: 24px; background: #101423; font-family: inter; color: #e9ecf5 }
+h1 { font-size: 22px; margin: 0 0 4px }
+h2 { margin: 28px 0 12px; font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: #8f98b8 }
+.hint { margin: 0; color: #8f98b8; font-size: 14px }
+.row { display: flex; flex-wrap: wrap; gap: 20px; align-items: center }
+
+/* Cooldowns: a conic gradient swept by --progress. */
+@keyframes cooldown { from { --progress: 0% } to { --progress: 100% } }
+.ability {
+  width: 76px; height: 76px; border-radius: 18px; background: #1d2338; border: 2px solid #3a4262;
+  position: relative; display: flex; align-items: center; justify-content: center;
+}
+.ability:hover { border-color: #6a8cff }
+.ring {
+  position: absolute; left: 8px; top: 8px; width: 60px; height: 60px; border-radius: 50%;
+  background: conic-gradient(#6a8cff var(--progress), #2a3150 var(--progress));
+  animation: cooldown 3s linear infinite;
+}
+.ring.slow { animation-duration: 5s }
+.ring.fast { animation-duration: 1.6s }
+.key {
+  position: relative; width: 44px; height: 44px; border-radius: 50%; background: #161b2e;
+  display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700;
+}
+
+/* A border that turns: the gradient's start angle is --angle. */
+@keyframes turn { to { --angle: 360deg } }
+.frame {
+  padding: 3px; border-radius: 14px; animation: turn 4s linear infinite;
+  background: conic-gradient(from var(--angle), #ff6a8c, #ffb35c, #5cd6a4, #6a8cff, #ff6a8c);
+}
+.panel { background: #161b2e; border-radius: 11px; padding: 14px 20px; font-size: 14px }
+
+/* A pulse: --glow inherits, so the badge's text follows its border. */
+@keyframes pulse { 50% { --glow: #ff6a8c } }
+.alert {
+  --glow: #ffb35c; animation: pulse 1.2s ease-in-out infinite;
+  padding: 10px 16px; border-radius: 10px; border: 2px solid var(--glow); box-shadow: 0 0 14px var(--glow);
+}
+.alert b { color: var(--glow) }
+
+/* Transitions: hovering a stat fills its meter. */
+.stats { display: flex; flex-direction: column; gap: 10px }
+.stat { display: flex; align-items: center; gap: 12px; font-size: 13px; color: #8f98b8 }
+.stat span { width: 60px }
+.meter {
+  width: 220px; height: 12px; border-radius: 6px; --fill: 35%;
+  background: linear-gradient(90deg, #5cd6a4 var(--fill), #2a3150 var(--fill));
+  transition: --fill 600ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.stat:hover .meter { --fill: 90% }
+.stat:hover span { color: #e9ecf5 }
+</style>
+</head>
+<body>
+<h1>Registered properties</h1>
+<p class="hint">@property gives custom properties a syntax, so they transition and animate.</p>
+
+<h2>Cooldowns</h2>
+<div class="row">
+  <div class="ability"><div class="ring fast"></div><div class="key">Q</div></div>
+  <div class="ability"><div class="ring"></div><div class="key">W</div></div>
+  <div class="ability"><div class="ring slow"></div><div class="key">E</div></div>
+</div>
+
+<h2>Borders and pulses</h2>
+<div class="row">
+  <div class="frame"><div class="panel">Legendary loot</div></div>
+  <div class="alert">Shield <b>low</b></div>
+</div>
+
+<h2>Hover a stat</h2>
+<div class="stats">
+  <div class="stat"><span>Power</span><div class="meter"></div></div>
+  <div class="stat"><span>Speed</span><div class="meter"></div></div>
+  <div class="stat"><span>Armor</span><div class="meter"></div></div>
+</div>
+</body>
+</html>

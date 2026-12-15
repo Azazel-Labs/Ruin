@@ -65,6 +65,7 @@ mod preformatted;
 mod quotes;
 mod radius_content;
 mod recolor;
+mod registered;
 mod restyle;
 mod scrolling;
 mod siblings;
