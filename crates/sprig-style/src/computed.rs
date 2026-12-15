@@ -795,6 +795,9 @@ pub struct ComputedStyle {
     pub overflow_y: Overflow,
     /// Not inherited: it's the container's, for the lines in it.
     pub text_overflow: TextOverflow,
+    /// `line-clamp` (and `-webkit-line-clamp`): the most lines of its text a block keeps, the last ending in
+    /// `…` when more were cut; `None` for all. Not inherited.
+    pub line_clamp: Option<u16>,
     pub margin: Sides<LengthAuto>,
     pub padding: Sides<Length>,
     pub row_gap: Length,
@@ -1053,6 +1056,7 @@ impl ComputedStyle {
             overflow_x: Overflow::Visible,
             overflow_y: Overflow::Visible,
             text_overflow: TextOverflow::Clip,
+            line_clamp: None,
             margin: [LengthAuto::Length(zero); 4],
             padding: [zero; 4],
             row_gap: zero,
@@ -1356,6 +1360,7 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.contain != b.contain
         || a.overflow_x != b.overflow_x
         || a.text_overflow != b.text_overflow
+        || a.line_clamp != b.line_clamp
         || a.overflow_y != b.overflow_y
         || a.margin != b.margin
         || a.padding != b.padding

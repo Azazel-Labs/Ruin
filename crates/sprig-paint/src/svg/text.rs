@@ -182,6 +182,7 @@ impl Builder<'_> {
             align: TextAlign::Left,
             metrics: (None).into(),
             base_rtl: None,
+            max_lines: None,
         };
         let styles = self.styles;
         let mut pen = [0.0f32; 2];

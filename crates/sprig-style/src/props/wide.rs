@@ -370,6 +370,7 @@ pub(super) fn apply(
         "overflow-wrap" | "word-wrap" => copy!(overflow_wrap),
         "word-break" => copy!(word_break),
         "text-overflow" => copy!(text_overflow),
+        "line-clamp" | "-webkit-line-clamp" => copy!(line_clamp),
         "text-transform" => copy!(text_transform),
         "font-variant-numeric" => copy!(font_variant_numeric),
         "letter-spacing" => copy!(letter_spacing),

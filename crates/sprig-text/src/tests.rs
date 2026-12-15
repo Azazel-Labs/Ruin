@@ -26,6 +26,7 @@ fn unwrapped() -> ParagraphParams {
         align: TextAlign::Left,
         metrics: (None).into(),
         base_rtl: None,
+        max_lines: None,
     }
 }
 
@@ -48,6 +49,7 @@ fn lays_out_and_wraps() {
         align: TextAlign::Left,
         metrics: (Some(20.0)).into(),
         base_rtl: None,
+        max_lines: None,
     };
     let two = e.layout(text, &runs, &narrow);
     assert!(two.lines.len() >= 2);
@@ -159,6 +161,7 @@ fn min_content_is_the_narrowest_without_breaking_words() {
                 align: TextAlign::Left,
                 metrics: (Some(18.0)).into(),
                 base_rtl: None,
+                max_lines: None,
             };
             e.layout(text, &runs, &params)
         };
@@ -178,6 +181,46 @@ fn min_content_is_the_narrowest_without_breaking_words() {
 }
 
 #[test]
+fn a_clamp_keeps_its_first_lines_and_says_so() {
+    let mut e = TextEngine::new();
+    let text = "Wrapping is a thing that happens to long text";
+    let runs = run(&mut e, text, 14.0);
+    let params = |max_lines| ParagraphParams {
+        width: Some(60.0),
+        wrap: true,
+        break_words: BreakWords::Overflowing,
+        align: TextAlign::Left,
+        metrics: (Some(18.0)).into(),
+        base_rtl: None,
+        max_lines,
+    };
+    let all = e.layout(text, &runs, &params(None));
+    assert!(all.lines.len() > 2 && !all.clamped);
+    let two = e.layout(text, &runs, &params(Some(2)));
+    assert!(two.clamped);
+    assert_eq!(&two.lines[..], &all.lines[..2]);
+    assert_eq!(two.glyphs.len(), all.lines[1].glyphs.end);
+    assert_eq!(two.height, 36.0);
+    let many = e.layout(text, &runs, &params(Some(50)));
+    assert!(!many.clamped);
+    assert_eq!(many.lines.len(), all.lines.len());
+    // Lines the text breaks itself are clamped unwrapped too.
+    let lines = "one\ntwo\nthree";
+    let runs = run(&mut e, lines, 14.0);
+    let p = e.layout(
+        lines,
+        &runs,
+        &ParagraphParams {
+            width: None,
+            wrap: false,
+            ..params(Some(2))
+        },
+    );
+    assert!(p.clamped);
+    assert_eq!(p.lines.len(), 2);
+}
+
+#[test]
 fn cached_layouts_match_fresh_ones() {
     let texts = [
         "Hello wide world",
@@ -192,7 +235,10 @@ fn cached_layouts_match_fresh_ones() {
     for text in texts {
         for &width in &widths {
             for &align in &aligns {
-                for wrap in [false, true] {
+                for (wrap, max_lines) in [false, true]
+                    .into_iter()
+                    .flat_map(|w| [(w, None), (w, Some(1)), (w, Some(2))])
+                {
                     let params = ParagraphParams {
                         width,
                         wrap,
@@ -200,6 +246,7 @@ fn cached_layouts_match_fresh_ones() {
                         align,
                         metrics: (Some(18.0)).into(),
                         base_rtl: None,
+                        max_lines,
                     };
                     let runs = run(&mut cached, text, 14.0);
                     let fresh = TextEngine::new().layout_uncached(text, &runs, &params).0;
@@ -236,6 +283,7 @@ fn forgotten_wrapped_layouts_are_laid_out_into_again() {
         align: TextAlign::Left,
         metrics: (None).into(),
         base_rtl: None,
+        max_lines: None,
     };
     // Entries with no wrapped layout, forgotten first, are the first filled again.
     for text in ["Plain", "Plainer"] {

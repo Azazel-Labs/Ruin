@@ -195,6 +195,9 @@ pub struct ParagraphParams {
     pub align: TextAlign,
     /// Default run line height and the containing block's minimum baseline extents.
     pub metrics: LineMetrics,
+    /// The most lines to keep (CSS `line-clamp`, at least 1): those after are dropped, and the paragraph is
+    /// [`Paragraph::clamped`]. `None` keeps them all.
+    pub max_lines: Option<u16>,
 }
 
 /// Default text line height and an independent containing-block strut.
@@ -282,6 +285,9 @@ pub struct Paragraph {
     /// Whether every glyph is known to be in the first's font, size and style (it was laid out as one run of
     /// ASCII): false says nothing either way.
     pub one_style: bool,
+    /// Whether lines were dropped from its end to keep [`ParagraphParams::max_lines`]: the last kept line is
+    /// where a clamp's ellipsis goes.
+    pub clamped: bool,
 }
 
 /// Paragraphs are equal when they lay out the same, whichever laying out made them.
@@ -291,6 +297,7 @@ impl PartialEq for Paragraph {
             && self.lines == other.lines
             && self.height == other.height
             && self.content_width == other.content_width
+            && self.clamped == other.clamped
     }
 }
 
@@ -430,6 +437,27 @@ fn fill_paragraph(laid: &Paragraphs, pick: impl Fn(usize, usize) -> FontId, out:
     out.content_width = out.lines.iter().map(|l| l.width).fold(0.0, f32::max);
     out.height = laid.height;
     laid.lines.iter().any(|l| l.rtl)
+}
+
+/// Drops the lines of `p` after its first `max` (at least 1), with their glyphs, so it's as tall as those it
+/// keeps, and marks it [`Paragraph::clamped`] if any went. Its content width stays all its lines': as in
+/// browsers, the lines a clamp hides still size the box.
+fn clamp_lines(p: &mut Paragraph, max: Option<u16>) {
+    p.clamped = false;
+    let Some(max) = max.map(|m| usize::from(m.max(1))) else {
+        return;
+    };
+    if p.lines.len() <= max {
+        return;
+    }
+    let mut lines: Vec<Line> = p.lines.iter().take(max).cloned().collect();
+    let last = lines.last().expect("at least one line").clone();
+    let end = lines.iter().map(|l| l.glyphs.end).max().unwrap_or(0);
+    p.glyphs.truncate(end);
+    p.lines.clear();
+    p.lines.extend(lines.drain(..));
+    p.height = last.top + last.height;
+    p.clamped = true;
 }
 
 /// A shaper of its own for a thread laying out text alongside others, on fonts they share (see

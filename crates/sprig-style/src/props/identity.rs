@@ -129,6 +129,7 @@ impl Decl {
             Self::OverflowWrap(..) => "overflow-wrap",
             Self::WordBreak(..) => "word-break",
             Self::TextOverflow(..) => "text-overflow",
+            Self::LineClamp(..) => "line-clamp",
             Self::TextTransform(..) => "text-transform",
             Self::LetterSpacing(..) => "letter-spacing",
             Self::Content(..) => "content",
@@ -188,6 +189,7 @@ impl Decl {
 pub(super) fn canonical(name: &str) -> &str {
     match name {
         "word-wrap" => "overflow-wrap",
+        "-webkit-line-clamp" => "line-clamp",
         "mask" => "mask-image",
         other => other,
     }

@@ -76,6 +76,8 @@ pub(crate) struct Leaf {
     pub(crate) align: sprig_text::TextAlign,
     pub(crate) metrics: sprig_text::LineMetrics,
     pub(crate) base_rtl: bool,
+    /// Its owner's `line-clamp`: the most lines it keeps.
+    pub(crate) max_lines: Option<u16>,
     pub(crate) min_content: Option<f32>,
     /// Its paragraph laid out unwrapped, with its key in the engine's cache (`None` when made afresh), once
     /// asked (see [`TextEngine::unwrapped`]): what it measures and lays out as wherever it fits unbroken, without
@@ -216,6 +218,8 @@ pub(crate) struct LeafContent {
     pub(crate) align: sprig_text::TextAlign,
     pub(crate) metrics: sprig_text::LineMetrics,
     pub(crate) base_rtl: bool,
+    /// Its owner's `line-clamp`: the most lines it keeps.
+    pub(crate) max_lines: Option<u16>,
 }
 
 impl Leaf {
@@ -227,6 +231,7 @@ impl Leaf {
             align,
             metrics: self.metrics,
             base_rtl: Some(self.base_rtl),
+            max_lines: self.max_lines,
         }
     }
 
@@ -274,7 +279,9 @@ impl Leaf {
         }
         let p = &self.unwrapped.as_ref()?.as_ref()?.1;
         let fits = !self.wrap || limit.is_none_or(|l| sprig_text::fits_unbroken(l, p.content_width));
-        fits.then_some(p)
+        // More lines than its clamp keeps (lines it breaks itself) are laid out clamped instead.
+        let kept = self.max_lines.is_none_or(|m| p.lines.len() <= usize::from(m));
+        (fits && kept).then_some(p)
     }
 
     /// Lets the engine forget its paragraph: it's laid out no more (unless another leaf has it). A flex row's
@@ -304,6 +311,7 @@ impl Leaf {
         self.align = c.align;
         self.metrics = c.metrics;
         self.base_rtl = c.base_rtl;
+        self.max_lines = c.max_lines;
         self.min_content = None;
         if let Some(Some((_, p))) = self.unwrapped.take() {
             self.retired.rotate_right(1);
@@ -500,6 +508,7 @@ pub(crate) fn min_content_width(
         align: sprig_text::TextAlign::Left,
         metrics,
         base_rtl: Some(base_rtl),
+        max_lines: None,
     };
     engine.measure(&content.text, &content.runs, &params).0
 }

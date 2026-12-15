@@ -735,6 +735,8 @@
     "word-break": "keep-all aliases normal.",
     "direction": "See the writing-direction difference below; no complete browser bidi/writing-mode implementation.",
     "transform": "3D transforms draw through a projection, each box flattened into its parent (transform-style: flat); preserve-3d is planned.",
+    "line-clamp": "none or a number of lines, on a block's own text; cut lines are dropped and the last kept ends in an ellipsis. Text in nested blocks isn't counted; no block-ellipsis string.",
+    "-webkit-line-clamp": "The same as line-clamp, without needing display: -webkit-box (which is a warning).",
     "font-variant-numeric": "Turns on the OpenType features (lnum, onum, pnum, tnum, frac, afrc, ordn, zero) for the run; a font without one draws its default figures, as in browsers.",
     "translate": "Applied before rotate, scale and transform. Transitions and keyframes animate it together with transform, rotate and scale as one transform.",
     "rotate": "Angles, x/y/z and three-number axes. Animates together with transform, translate and scale as one transform.",

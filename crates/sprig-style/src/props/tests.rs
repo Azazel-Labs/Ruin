@@ -1361,6 +1361,26 @@ fn translate_rotate_and_scale_parse() {
 }
 
 #[test]
+fn line_clamp_parses() {
+    for name in ["line-clamp", "-webkit-line-clamp"] {
+        assert_eq!(parse_str(name, "3").unwrap(), [Decl::LineClamp(Some(3))]);
+        assert_eq!(parse_str(name, "none").unwrap(), [Decl::LineClamp(None)]);
+        for bad in ["0", "-1", "1.5", "2px"] {
+            assert!(parse_str(name, bad).is_err(), "{name}: {bad}");
+        }
+    }
+    // The legacy box the prefixed clamp came with says what to use instead.
+    assert!(matches!(
+        parse_str("display", "-webkit-box"),
+        Err(DeclError::UnsupportedValue { .. })
+    ));
+    assert!(matches!(
+        parse_str("-webkit-box-orient", "vertical"),
+        Err(DeclError::Unsupported { .. })
+    ));
+}
+
+#[test]
 fn font_variant_numeric_parses() {
     use crate::computed::FontVariantNumeric as V;
     let v = |value: &str| match parse_str("font-variant-numeric", value).unwrap().as_slice() {

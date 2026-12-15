@@ -209,8 +209,8 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
 
 - **Markup:** an HTML-shaped document with lowercase tags, closed elements and quoted attributes. It's stricter than
   HTML so that a mistake is reported where it is. End tags HTML lets a page leave out (`li`, `option`, `p`, `dt`,
-  `dd`, `tr`, `td`, `th`) are read as HTML reads them, so `<li>a<li>b` is two items, with a warning. Block containers (`div`, `section`, `header`, `nav`, `main`, â€¦),
-  text (`p`, `pre`, `h1`â€“`h6`, `span`, `b`, `i`, `code`, `a`, `br`, â€¦), lists, `button`, `input`, `canvas` (where your engine
+  `dd`, `tr`, `td`, `th`) are read as HTML reads them, so `<li>a<li>b` is two items, with a warning. Block containers (`div`, `section`, `header`, `nav`, `main`, …),
+  text (`p`, `pre`, `h1`–`h6`, `span`, `b`, `i`, `code`, `a`, `br`, …), lists, `button`, `input`, `canvas` (where your engine
   draws, see below), `<style>`, `<link rel="stylesheet">` and `style` attributes.
 - **Selectors:** type, class, id, universal and attribute selectors, compounds, descendant, child and sibling (`+`, `~`) combinators,
   and `:hover`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, `:disabled`, `:enabled`, `:placeholder-shown`, `:first-child`,
@@ -360,7 +360,7 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   easing, holds and motion paths. It draws through the same vector paths as svg, between the page's own boxes
   and text, and each clock tick repaints just its commands. `sprig check` names what a file uses that
   isn't drawn.
-- **Images:** `<img src="logo.png">` draws a PNG, JPEG, GIF, WebP, QOI, BMP, TGA, DDS or KTX2 file (block-compressed BC1â€“BC5
+- **Images:** `<img src="logo.png">` draws a PNG, JPEG, GIF, WebP, QOI, BMP, TGA, DDS or KTX2 file (block-compressed BC1–BC5
   and BC7 included, decoded on load; a camera's EXIF orientation turned upright, as browsers show it; an
   animation's first frame, with an `animated-image` warning), sized by its `width` and `height` attributes, its CSS size or the image's own,
   keeping the image's shape when only one is given. `object-fit` (`fill`, `contain`, `cover`, `none`,
@@ -407,7 +407,8 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   `text-shadow`, any number, offset and blurred, each
   static blurred glyph cached like any other. Animated shadows reuse unblurred glyph masks and retained blur
   passes; blur, offset and color advance on GPU tracks with only a clock upload. `text-overflow: ellipsis` ends a line that runs out of a clipping
-  container in `â€¦`.
+  container in `…`, and `line-clamp` (or `-webkit-line-clamp`) keeps a block's first lines, the last ending in
+  `…` when more were cut.
   Big text, and text scaled up by a transform, is drawn from each glyph's multi-channel distance field (from 48
   device pixels up): one field per glyph serves every size, so headings stay sharp at any zoom without a mask per
   size. Smaller text keeps hinted, cached coverage masks.

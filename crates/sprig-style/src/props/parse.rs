@@ -1214,6 +1214,15 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             out,
             Decl::TextDecorationThickness(decoration_thickness_opt(i).ok_or(None)?),
         ),
+        "line-clamp" | "-webkit-line-clamp" => {
+            let clamp = if i.eat_ident("none") {
+                None
+            } else {
+                let n = i.number().filter(|v| v.fract() == 0.0 && *v >= 1.0).ok_or(None)?;
+                Some(n.min(f32::from(u16::MAX)) as u16)
+            };
+            push(out, Decl::LineClamp(clamp));
+        }
         "text-overflow" => {
             if matches!(i.peek(), Some(Tok::Str(_))) {
                 return Err(Some(DeclError::UnsupportedValue {

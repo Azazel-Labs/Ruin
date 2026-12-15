@@ -103,22 +103,29 @@ impl TextEngine {
     pub(crate) fn cached(&mut self, text: &str, runs: &[TextRun], params: &ParagraphParams) -> Option<&Arc<Paragraph>> {
         let key = self.shaped_entry(text, runs, params.metrics, params.base_rtl);
         let entry = self.at(key);
-        let content_width = entry.unwrapped.as_ref()?.content_width;
+        let unwrapped = entry.unwrapped.as_ref()?;
+        let content_width = unwrapped.content_width;
+        // More lines than a clamp keeps (lines its text breaks itself): laid out apart, unwrapped or not.
+        let clamps = params.max_lines.is_some_and(|m| unwrapped.lines.len() > usize::from(m));
         let width = match params.width {
-            Some(w) if params.wrap && !fits_unbroken(w, content_width) => w,
+            Some(w) if params.wrap && !fits_unbroken(w, content_width) => Some(w),
             // It fits unbroken.
-            _ => return self.at(key).unwrapped.as_ref(),
+            _ if !clamps => return self.at(key).unwrapped.as_ref(),
+            _ => None,
         };
-        // Its width and how its words break.
-        let bits = width.to_bits() as u64 | (params.break_words as u64) << 32;
+        // Its width, how its words break, and how many lines it keeps.
+        let bits = width.map_or(u32::MAX, f32::to_bits) as u64
+            | (params.break_words as u64) << 32
+            | u64::from(params.max_lines.unwrap_or(0)) << 40;
         if !entry.wrapped().iter().any(|(b, _)| *b == bits) {
             let start = ParagraphParams {
-                width: Some(width),
-                wrap: true,
+                width,
+                wrap: width.is_some(),
                 break_words: params.break_words,
                 align: TextAlign::Left,
                 metrics: params.metrics,
                 base_rtl: params.base_rtl,
+                max_lines: params.max_lines,
             };
             // The oldest layout makes way, its buffers filled again when nothing else holds it.
             let wrapped = self.entry(key).wrapped_mut();
@@ -209,6 +216,7 @@ impl TextEngine {
             align: TextAlign::Left,
             metrics,
             base_rtl,
+            max_lines: None,
         };
         !self.layout_uncached_into(text, runs, &params, out)
     }
@@ -301,6 +309,7 @@ impl TextEngine {
             align: TextAlign::Left,
             metrics,
             base_rtl,
+            max_lines: None,
         };
         // The oldest spare entry, unless a layout still holds its paragraph: then it goes to the back, and the
         // spares grow until the oldest are let go by the time they come round.
@@ -396,6 +405,19 @@ impl TextEngine {
 
     /// [`TextEngine::layout_uncached`] into `out`, reusing its buffers.
     pub(crate) fn layout_uncached_into(
+        &mut self,
+        text: &str,
+        runs: &[TextRun],
+        params: &ParagraphParams,
+        out: &mut Paragraph,
+    ) -> bool {
+        let rtl = self.layout_lines_into(text, runs, params, out);
+        clamp_lines(out, params.max_lines);
+        rtl
+    }
+
+    /// [`TextEngine::layout_uncached_into`]'s lines, all of them.
+    fn layout_lines_into(
         &mut self,
         text: &str,
         runs: &[TextRun],
@@ -594,6 +616,7 @@ impl TextEngine {
                 align: TextAlign::Left,
                 metrics,
                 base_rtl,
+                max_lines: None,
             };
             let mut p = std::mem::take(&mut self.scratch);
             self.layout_uncached_into(text, runs, &params, &mut p);
@@ -633,6 +656,7 @@ impl TextEngine {
             align: TextAlign::Left,
             metrics,
             base_rtl,
+            max_lines: None,
         };
         let mut p = std::mem::take(&mut self.scratch);
         self.layout_uncached_into(&words, runs, &params, &mut p);

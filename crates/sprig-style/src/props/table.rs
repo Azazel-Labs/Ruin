@@ -356,6 +356,8 @@ pub const PROPERTIES: &[PropSpec] = &[
     inh("word-break", "text", "normal | keep-all | break-all | break-word"),
     inh("text-shadow", "text", "none | [<color>? <x> <y> <blur>?]#"),
     p("text-overflow", "text", "clip | ellipsis"),
+    p("line-clamp", "text", "none | <integer [1,∞]>"),
+    p("-webkit-line-clamp", "text", "none | <integer [1,∞]>"),
     inh("letter-spacing", "text", "normal | <length>"),
     p(
         "vertical-align",
@@ -540,7 +542,13 @@ pub const PROPERTIES: &[PropSpec] = &[
 ];
 
 /// Properties Sprig deliberately leaves out, and what to use instead.
-pub const UNSUPPORTED: &[(&str, &str)] = &[("table-layout", "tables aren't supported; use display: grid")];
+pub const UNSUPPORTED: &[(&str, &str)] = &[
+    ("table-layout", "tables aren't supported; use display: grid"),
+    (
+        "-webkit-box-orient",
+        "legacy box layout isn't supported; line-clamp works on a block without it",
+    ),
+];
 
 pub fn spec(name: &str) -> Option<&'static PropSpec> {
     PROPERTIES.iter().find(|p| p.name == name)

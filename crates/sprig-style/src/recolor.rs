@@ -26,6 +26,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         overflow_x,
         overflow_y,
         text_overflow,
+        line_clamp,
         margin,
         padding,
         row_gap,
@@ -156,6 +157,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *overflow_x == b.overflow_x
         && *overflow_y == b.overflow_y
         && *text_overflow == b.text_overflow
+        && *line_clamp == b.line_clamp
         && *margin == b.margin
         && *padding == b.padding
         && *row_gap == b.row_gap

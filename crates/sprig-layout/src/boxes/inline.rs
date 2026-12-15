@@ -55,9 +55,15 @@ impl<M: Measure> View<'_, M> {
             self.measure.places(kind, boxes, width, bands, places);
             let (left, top) = (padding.left + border.left, padding.top + border.top);
             for (i, (b, &(size, margin))) in boxes.iter().zip(laid.iter()).enumerate() {
-                let (Some(&k), Some(at)) = (self.boxes.kids_of(n).get(i), places.get(i)) else {
+                let Some(&k) = self.boxes.kids_of(n).get(i) else {
                     break;
                 };
+                // A box on a line a `line-clamp` cut sits just below the text, where clipping hides it.
+                let below = Point {
+                    x: 0.0,
+                    y: output.size.height - top + b.ascent,
+                };
+                let at = places.get(i).unwrap_or(&below);
                 let ks = self.boxes.style_at(k);
                 let calc = |v, basis| self.boxes.resolve_calc(v, basis);
                 let within = Size {

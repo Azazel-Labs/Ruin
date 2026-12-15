@@ -710,7 +710,8 @@ impl<'a> Builder<'a> {
     }
 
     /// Where text `t`'s lines end, in its paragraph, when its container clips it and asks for an ellipsis and
-    /// a line runs past that end: the container's content edge. None otherwise.
+    /// a line runs past that end, or when a `line-clamp` cut lines after its last: the container's content
+    /// edge. None otherwise.
     pub(crate) fn cut_limit(&self, t: &TextLayout) -> Option<f32> {
         if !self.may_cut(t) {
             return None;
@@ -718,11 +719,18 @@ impl<'a> Builder<'a> {
         let b = self.layout.box_of(t.owner)?;
         let limit = b.rect.right() - b.border[1] - b.padding[1] - t.rect.x;
         let over = |l: &Line| l.x + t.shift(l) + l.width > limit + 0.01;
-        t.paragraph.lines.iter().any(over).then_some(limit)
+        (t.paragraph.clamped || t.paragraph.lines.iter().any(over)).then_some(limit)
     }
 
-    /// Whether text `t`'s container clips it and asks for an ellipsis, so that its lines may be cut short.
+    /// Whether text `t`'s lines may be cut short with an ellipsis: when its container clips it and asks for
+    /// one, or a `line-clamp` cut lines after its last.
     pub(crate) fn may_cut(&self, t: &TextLayout) -> bool {
+        t.paragraph.clamped || self.ellipsizes(t)
+    }
+
+    /// Whether text `t`'s container clips it and asks for an ellipsis, so that each line running past its end
+    /// is cut short.
+    fn ellipsizes(&self, t: &TextLayout) -> bool {
         self.styles
             .get(t.owner)
             .is_some_and(|s| s.text_overflow == TextOverflow::Ellipsis && s.overflow_x != Overflow::Visible)
@@ -736,9 +744,12 @@ impl<'a> Builder<'a> {
             return;
         };
         let p = &t.paragraph;
+        let each = self.ellipsizes(t);
         for (n, line) in p.lines.iter().enumerate() {
             let shift = t.shift(line);
-            if line.x + shift + line.width <= limit + 0.01 {
+            // A clamped paragraph's last line always ends in one, after its last letter if there's room.
+            let clamp = p.clamped && n + 1 == p.lines.len();
+            if !clamp && (!each || line.x + shift + line.width <= limit + 0.01) {
                 continue;
             }
             let glyphs = &p.glyphs[line.glyphs.clone()];
@@ -769,12 +780,15 @@ impl<'a> Builder<'a> {
                 align: TextAlign::Left,
                 metrics: (None).into(),
                 base_rtl: Some(false),
+                max_lines: None,
             };
             let ellipsis = self.engine.layout_shared(ELLIPSIS, &run, &params);
             let width = ellipsis.lines.first().map_or(0.0, |l| l.width);
+            // The glyphs that fit before it, without the spaces that end the line.
+            let ink = line.x + line.width + 0.01;
             let keep = glyphs
                 .iter()
-                .position(|g| g.x + shift + g.advance > limit - width)
+                .position(|g| g.x + shift + g.advance > limit - width || g.x + g.advance > ink)
                 .unwrap_or(glyphs.len());
             let x = keep.checked_sub(1).map_or(line.x, |k| glyphs[k].x + glyphs[k].advance) + shift;
             self.cuts.push(Cut {
