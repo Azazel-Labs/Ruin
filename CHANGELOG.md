@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.103.2 — `font-variant-numeric`
+
+- **Figures can be tabular, lining or old-style, and fractions, ordinals or slashed zeros**, with
+  `font-variant-numeric`. It turns on the font's OpenType features for just the text it applies to, so a
+  counter, clock or table column set in `tabular-nums` keeps every digit the same width and stops shifting as
+  it changes. A font without a feature draws its usual figures, as browsers do. The grid dashboard example's
+  numbers now use it.
+
 ## 0.103.1 — `translate`, `rotate` and `scale`
 
 - The individual transform properties: `translate` (up to three lengths), `rotate` (an angle, about `x`, `y`, `z` or
