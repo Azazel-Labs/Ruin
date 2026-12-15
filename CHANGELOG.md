@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.103.4 — `text-fit`
+
+- **Text can grow or shrink to fit its width** with `text-fit` (CSS Text 5's draft): `grow` or `shrink`, then
+  `consistent` (every line by the same factor, the default), `per-line` (each line on its own, the last kept) or
+  `per-line-all`, and an optional limit, so `text-fit: shrink 50%` never goes below half the font size. A label
+  translated into a longer language stays on its button instead of ending in `…`. Inline boxes keep their size;
+  a `normal` or unitless line height scales with the text, a length doesn't. Fitting is off beside floats, and
+  limits out of range are a warning. design.md's Status lists where it differs from the draft.
+- A new example and README clip, `text-fit.html`, shows a pause menu in English and German with and without it.
+  The layout and dashboard clips are re-recorded with `line-clamp` and tabular figures.
+
 ## 0.103.3 — `line-clamp`
 
 - **A block can keep just its first lines** with `line-clamp: 3` (or `-webkit-line-clamp`). It's as tall as the
