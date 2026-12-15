@@ -1,0 +1,195 @@
+<!doctype html>
+<html>
+<head>
+<title>Options</title>
+<style>
+  /* A game's options screen for a pad. navkeys="dpad" on the list leaves each control Left and Right, and
+     moves the focus up and down the rows past sliders, drop-downs and radio buttons; Enter toggles a switch.
+     The preview answers the settings through :has(), and each row's help shows while it has the focus.
+     No code. */
+  :root {
+    --ink: oklch(95% 0.01 250);
+    --dim: oklch(68% 0.03 260);
+    --line: oklch(100% 0 0 / 0.1);
+    --gold: oklch(82% 0.14 75);
+    --panel: oklch(17% 0.03 265 / 0.92);
+  }
+  body {
+    margin: 0; height: 100vh; display: flex; flex-direction: column; color: var(--ink); font-family: sans-serif;
+    background: radial-gradient(ellipse at 20% 0%, oklch(30% 0.07 280), oklch(10% 0.02 265) 70%);
+  }
+  .screen { position: relative; flex: 1; display: flex; gap: 18px; padding: 22px 26px 12px; min-height: 0 }
+
+  .side {
+    width: 150px; display: flex; flex-direction: column; gap: 4px;
+    h1 { margin: 0 0 14px; font-size: 22px; letter-spacing: 5px }
+    div { padding: 8px 12px; border-radius: 8px; font-size: 13px; font-weight: bold; color: var(--dim) }
+    .on { color: var(--ink); background: oklch(100% 0 0 / 0.07); border-left: 3px solid var(--gold) }
+    div:hover { color: var(--ink) }
+  }
+
+  .list {
+    width: 380px; display: flex; flex-direction: column; gap: 2px; padding: 10px; border-radius: 14px;
+    background: var(--panel); border: 1px solid var(--line);
+    h2 { margin: 6px 10px 6px; font-size: 10px; letter-spacing: 3px; color: var(--gold) }
+  }
+  .row {
+    display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border-radius: 8px;
+    border: 1px solid transparent; font-size: 13px;
+    transition: background-color 160ms, border-color 160ms;
+    > span { flex: 1; color: oklch(86% 0.02 260); transition: color 160ms }
+  }
+  .row:hover { background: oklch(100% 0 0 / 0.04) }
+  .row:focus-within {
+    background: oklch(from var(--gold) l c h / 0.12); border-color: oklch(from var(--gold) l c h / 0.5);
+    > span { color: white }
+  }
+  :focus-visible { outline: none }
+
+  /* Segmented radio buttons: the input sits under its label, and the label shows which is checked. */
+  .seg { display: flex; padding: 2px; border-radius: 8px; background: oklch(100% 0 0 / 0.07) }
+  .seg label {
+    position: relative; padding: 4px 10px; border-radius: 6px; font-size: 12px; color: var(--dim);
+    transition: background-color 160ms, color 160ms;
+    input { position: absolute; inset: 0; margin: 0; opacity: 0 }
+    &:has(input:checked) { background: oklch(100% 0 0 / 0.14); color: var(--ink) }
+  }
+  .row:focus-within .seg label:has(input:checked) { background: var(--gold); color: oklch(20% 0.04 75) }
+
+  input[type="range"] { width: 150px; height: 20px; padding: 0 8px }
+  sprig-track { height: 4px; border-radius: 2px; background: oklch(100% 0 0 / 0.15) }
+  sprig-fill { background: linear-gradient(90deg, oklch(60% 0.12 60), var(--gold)) }
+  sprig-thumb { width: 14px; height: 14px; margin: 0 -7px; border: 2px solid white; background: var(--gold) }
+  input[type="range"]:focus sprig-thumb { box-shadow: 0 0 0 5px oklch(from var(--gold) l c h / 0.35) }
+
+  input.switch {
+    width: 40px; height: 22px; margin: 0; border-radius: 11px; justify-content: flex-start; padding: 0 3px;
+    background: oklch(100% 0 0 / 0.12); border: 1px solid oklch(100% 0 0 / 0.18);
+    transition: background-color 200ms;
+    > sprig-check {
+      visibility: visible; width: 16px; height: 16px; margin: 0; border: none; border-radius: 50%; background: white;
+      transition: transform 200ms ease-out;
+    }
+  }
+  input.switch:checked { background: var(--gold); border-color: var(--gold); > sprig-check { transform: translateX(17px) } }
+
+  select {
+    width: 150px; height: 26px; padding: 0 10px; border-radius: 7px; font-size: 12px; color: var(--ink);
+    background: oklch(100% 0 0 / 0.07); border: 1px solid oklch(100% 0 0 / 0.15);
+  }
+  sprig-arrow { color: var(--gold) }
+  sprig-picker { padding: 4px; border-radius: 8px; background: oklch(20% 0.03 265); border: 1px solid var(--gold); font-size: 12px }
+  sprig-option { padding: 4px 10px; border-radius: 5px }
+  sprig-picker > sprig-option.active { background: var(--gold); color: oklch(20% 0.04 75) }
+
+  input.name {
+    width: 128px; height: 24px; padding: 0 10px; border-radius: 7px; font-size: 12px; color: var(--ink);
+    background: oklch(100% 0 0 / 0.07); border: 1px solid oklch(100% 0 0 / 0.15);
+  }
+
+  /* The preview: a scene that answers the settings. */
+  .preview { flex: 1; display: flex; flex-direction: column; gap: 12px; min-width: 0 }
+  .scene {
+    --foe: oklch(65% 0.22 25);
+    position: relative; flex: 1; border-radius: 14px; overflow: hidden; border: 1px solid var(--line);
+    background: linear-gradient(oklch(45% 0.09 250), oklch(70% 0.08 60) 70%, oklch(40% 0.06 140) 70%);
+  }
+  .hills {
+    position: absolute; inset: auto 0 0; height: 46%; background: oklch(32% 0.06 150);
+    clip-path: polygon(0 40%, 18% 12%, 36% 38%, 58% 4%, 80% 30%, 100% 14%, 100% 100%, 0 100%);
+  }
+  .sun { position: absolute; left: 62%; top: 16%; width: 46px; height: 46px; border-radius: 50%; background: oklch(92% 0.1 85); box-shadow: 0 0 40px oklch(92% 0.1 85) }
+  .foe {
+    position: absolute; width: 16px; height: 16px; background: var(--foe); transform: rotate(45deg);
+    box-shadow: 0 0 12px var(--foe); transition: background-color 300ms, box-shadow 300ms;
+    &.a { left: 24%; top: 54% } &.b { left: 70%; top: 48% } &.c { left: 50%; top: 66% }
+  }
+  .you { position: absolute; left: 40%; top: 74%; width: 18px; height: 18px; border-radius: 50%; background: oklch(80% 0.15 200); border: 3px solid white }
+  .map {
+    position: absolute; right: 12px; top: 12px; width: 78px; height: 78px; border-radius: 50%;
+    background: oklch(15% 0.03 260 / 0.8); border: 2px solid oklch(100% 0 0 / 0.4); transition: opacity 250ms;
+    i { position: absolute; width: 6px; height: 6px; border-radius: 50%; background: var(--foe) }
+    i:nth-child(1) { left: 22px; top: 30px } i:nth-child(2) { left: 50px; top: 26px } i:nth-child(3) { left: 36px; top: 48px; background: oklch(80% 0.15 200) }
+  }
+  .badge {
+    position: absolute; left: 12px; top: 12px; padding: 4px 10px; border-radius: 6px; font-size: 11px;
+    font-weight: bold; letter-spacing: 2px; background: oklch(10% 0.02 260 / 0.7);
+    span { display: none }
+  }
+  .subs {
+    position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 6px 14px; border-radius: 6px;
+    width: max-content; max-width: 84%; text-align: center; font-size: 13px; background: oklch(0% 0 0 / 0.65); transition: opacity 250ms;
+    b { color: var(--gold) }
+  }
+  .help { height: 74px; padding: 12px 16px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); box-sizing: border-box }
+  .help p { display: none; margin: 0; font-size: 12px; line-height: 1.5; color: var(--dim) }
+  .help b { display: block; color: var(--ink); font-size: 13px }
+
+  body:has(#story:checked) .badge .story, body:has(#normal:checked) .badge .normal, body:has(#hard:checked) .badge .hard { display: inline }
+  body:has(#hard:checked) .badge { color: oklch(72% 0.2 25) }
+  body:not(:has(#subs:checked)) .subs { opacity: 0 }
+  body:has(#large:checked) .subs { font-size: 16px }
+  body:has(#small:checked) .subs { font-size: 11px }
+  body:not(:has(#minimap:checked)) .map { opacity: 0 }
+  body:has(#protan:checked) .scene { --foe: oklch(75% 0.17 85) }
+  body:has(#tritan:checked) .scene { --foe: oklch(68% 0.25 340) }
+  body:has(.r-diff:focus-within) .help .diff, body:has(.r-fov:focus-within) .help .fov,
+  body:has(.r-shake:focus-within) .help .shake, body:has(.r-subs:focus-within) .help .subs-help,
+  body:has(.r-size:focus-within) .help .size, body:has(.r-lang:focus-within) .help .lang,
+  body:has(.r-color:focus-within) .help .color, body:has(.r-map:focus-within) .help .map-help,
+  body:has(.r-name:focus-within) .help .name-help { display: block }
+
+  footer {
+    display: flex; gap: 18px; align-items: center; justify-content: flex-end; padding: 8px 26px 18px;
+    font-size: 12px; color: var(--dim);
+    kbd {
+      display: inline-block; min-width: 14px; margin-right: 6px; padding: 2px 6px; border-radius: 10px;
+      text-align: center; font-family: sans-serif; font-size: 11px; font-weight: bold;
+      color: oklch(15% 0.02 260); background: oklch(88% 0.02 260);
+    }
+  }
+</style>
+</head>
+<body>
+<div class="screen">
+  <div class="side"><h1>OPTIONS</h1><div class="on">Gameplay</div><div>Audio</div><div>Controls</div><div>Account</div></div>
+  <div class="list" navkeys="dpad">
+    <h2>GAMEPLAY</h2>
+    <div class="row r-diff"><span>Difficulty</span><div class="seg">
+      <label><input type="radio" name="diff" id="story">Story</label><label><input type="radio" name="diff" id="normal" checked>Normal</label><label><input type="radio" name="diff" id="hard">Hard</label></div></div>
+    <div class="row r-fov"><span>Field of view</span><input type="range" id="fov" min="60" max="110" step="5" value="85"></div>
+    <div class="row r-shake"><span>Camera shake</span><input type="range" id="shake" min="0" max="10" value="6"></div>
+    <h2>ACCESSIBILITY</h2>
+    <div class="row r-subs"><span>Subtitles</span><input type="checkbox" class="switch" id="subs" checked></div>
+    <div class="row r-size"><span>Subtitle size</span><div class="seg">
+      <label><input type="radio" name="size" id="small">S</label><label><input type="radio" name="size" id="medium" checked>M</label><label><input type="radio" name="size" id="large">L</label></div></div>
+    <div class="row r-lang"><span>Language</span><select id="lang"><option selected>English</option><option>Français</option><option>Deutsch</option><option>Español</option></select></div>
+    <div class="row r-color"><span>Color filter</span><div class="seg">
+      <label><input type="radio" name="color" id="off" checked>Off</label><label><input type="radio" name="color" id="protan">Protan</label><label><input type="radio" name="color" id="tritan">Tritan</label></div></div>
+    <div class="row r-map"><span>Minimap</span><input type="checkbox" class="switch" id="minimap" checked></div>
+    <div class="row r-name"><span>Callsign</span><input class="name" id="name" value="Wren"></div>
+  </div>
+  <div class="preview">
+    <div class="scene">
+      <div class="sun"></div><div class="hills"></div>
+      <div class="foe a"></div><div class="foe b"></div><div class="foe c"></div><div class="you"></div>
+      <div class="map"><i></i><i></i><i></i></div>
+      <div class="badge"><span class="story">STORY</span><span class="normal">NORMAL</span><span class="hard">HARD</span></div>
+      <div class="subs"><b>Wren:</b> The rift is opening. Hold the line!</div>
+    </div>
+    <div class="help">
+      <p class="diff"><b>Difficulty</b>How hard foes hit, and how often they flank. Change it any time.</p>
+      <p class="fov"><b>Field of view</b>How much of the world the camera sees. Wider shows more, smaller.</p>
+      <p class="shake"><b>Camera shake</b>How much hits and blasts shake the view.</p>
+      <p class="subs-help"><b>Subtitles</b>Shows what's said on screen, with who's saying it.</p>
+      <p class="size"><b>Subtitle size</b>How big subtitles are drawn.</p>
+      <p class="lang"><b>Language</b>The language of the menus and subtitles.</p>
+      <p class="color"><b>Color filter</b>Redraws foes in colors that stand apart for red-weak or blue-weak sight.</p>
+      <p class="map-help"><b>Minimap</b>Shows nearby foes in the corner.</p>
+      <p class="name-help"><b>Callsign</b>What your squad calls you over the radio.</p>
+    </div>
+  </div>
+</div>
+<footer><span><kbd>↕</kbd>Move</span><span><kbd>↔</kbd>Adjust</span><span><kbd>A</kbd>Toggle</span><span><kbd>B</kbd>Back</span></footer>
+</body>
+</html>

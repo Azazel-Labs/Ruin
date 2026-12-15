@@ -39,6 +39,7 @@ clips=(
   "loadout|examples/loadout.html|860x480|--quality 92"
   "squad|examples/squad.html|960x520|--quality 92"
   "heroes|examples/heroes.html|960x540|--quality 92"
+  "settings|examples/settings.html|960x540|--quality 92"
   "animation|examples/animation.html|820x520|--seconds 4 --no-cursor"
   "cards-3d|examples/cards-3d.html|880x300|--seconds 6.4 --no-cursor --quality 90"
   "stress|examples/stress.html|800x380|--seconds 2.4 --fps 20 --no-cursor"
