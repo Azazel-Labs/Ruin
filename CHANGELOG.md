@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.104.6 — One inspector input
+
+- Sprig's window routes the inspector's input through `InspectorInput`, the routing engines and the C API use,
+  instead of a copy of its own, so the shortcut, presses that cross the panel's edge, picking and Escape behave
+  the same everywhere. An input method's text now reaches the panel's fields in the window too.
+- `InspectorInput::set_page_offset` tells it how far a host scrolls the page itself, so picks land on what's
+  drawn; `InspectorPanel::start_picking` and `Reflector::start_picking` turn Pick on from code.
+
 ## 0.104.5 — Widgets only
 
 - On a UI built in code, the inspector's **Widgets only** button shows just the widgets the code built, nested
