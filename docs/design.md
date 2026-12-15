@@ -447,6 +447,8 @@ workspace must not enable them through another dependency.
 
 The overlay owns a separate document and renderer. It shows the element tree, attributes, selected computed
 properties, original markup locations, diagnostics and a selected box; Pick consumes the selection gesture.
+It docks down the right edge or floats as a window (dragged off by its title bar, moved by it, sized by its
+corner, kept within reach on screen), and its Close button asks the host to close it as the shortcut does.
 The source view shows a file/fragment name, line, character column and bounded original start tag. Parsed nodes
 keep their source through insertion, cloning, moves and templates; runtime-created nodes have no markup source.
 This is authorship information, not an assertion that runtime attributes still match the original text.

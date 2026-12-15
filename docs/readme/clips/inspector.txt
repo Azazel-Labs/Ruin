@@ -1,19 +1,29 @@
-# The widget inspector: open it, pick a button on the page, read its box, source and styles, pick a card from
-# the outline, then close it.
+# The widget inspector over the README's poster: open it docked at the right edge, pick an element and read its
+# box, source and styles, tear the panel off by its title bar into a floating window, pick something under where
+# it was, size and move the window, then dock it again and close it.
 wait 0.5
 key Ctrl+Shift+W
 wait 0.6
 click "Pick" 0.7
-move "Review" 0.8
-wait 0.3
+move "Immediate, like ImGui" 0.8
+wait 0.2
 click
-wait 1.2
-move 760 450 0.6
-scroll 260 1.0
-wait 1.2
-scroll -260 0.8
-wait 0.3
-click "div.card" 0.7
-wait 1.2
+wait 1.4
+move "Sprig widget inspector" 0.6
+drag 420 150 1.0
+wait 0.6
+click "Pick" 0.6
+move "PLAY" 0.9
+wait 0.2
+click
+wait 1.4
+move 653 582 0.6
+drag 800 612 0.9
+wait 0.5
+move "Sprig widget inspector" 0.5
+drag 330 40 1.0
+wait 0.8
+click "Dock" 0.6
+wait 1.0
 key Escape
 wait 0.6

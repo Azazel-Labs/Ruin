@@ -46,6 +46,11 @@ impl Inspect {
         let (doc, panel) = self.overlay.as_mut()?;
         doc.set_time(page.time());
         panel.sync(doc, page, changed, 0.0);
+        if panel.take_close_request() {
+            self.overlay = None;
+            return None;
+        }
+        let (doc, _) = self.overlay.as_mut()?;
         doc.update(viewport);
         Some(doc)
     }

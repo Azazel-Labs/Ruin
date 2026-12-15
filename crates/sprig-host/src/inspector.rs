@@ -109,6 +109,10 @@ impl Page {
         if let Some(inspector) = &mut self.inspector {
             inspector.doc.set_time(self.doc.time());
             inspector.record(&self.doc, *damage != Damage::None, view, self.scroll, self.scale, out);
+            if inspector.panel.take_close_request() {
+                // The panel's Close button, as Ctrl+Shift+W: the next frame drops its scene.
+                self.toggle_inspector();
+            }
         } else if out.visible {
             // Recycled packets release the old inspector scene after closing.
             *out = InspectorFrame::default();

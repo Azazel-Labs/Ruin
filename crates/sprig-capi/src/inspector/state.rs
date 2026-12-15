@@ -51,6 +51,11 @@ impl State {
     pub(crate) fn update(&mut self, page: &Document, size: (u32, u32), scale: f32, changed: bool) {
         if let Some(o) = self.overlay.as_mut() {
             o.panel.sync(&mut o.doc.doc, page, changed, 0.0);
+            if o.panel.take_close_request() {
+                // The panel's Close button, as the shortcut.
+                self.overlay = None;
+                return;
+            }
             o.doc.update_frame(size.0, size.1, scale);
         }
     }

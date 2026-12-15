@@ -92,6 +92,44 @@ fn shortcut_is_latched_and_closing_does_not_close_the_app() {
     assert!(!page.exit);
 }
 
+/// The panel's Close button closes the inspector as the shortcut does, and its Float button floats the panel as a
+/// window that keeps the page's input outside it.
+#[test]
+fn the_panel_floats_and_its_close_button_closes_it() {
+    let mut page = page();
+    toggle(&mut page);
+    let mut packet = InspectorFrame::default();
+    let mut mirror = Mirror::new();
+    frame(&mut page, &mut packet, &mut mirror);
+    let rect = |page: &Page, id: &str| {
+        let doc = &page.inspector.as_ref().unwrap().doc;
+        doc.element_rect(doc.element_by_id(id).unwrap()).unwrap()
+    };
+    let float = rect(&page, "inspector-place");
+    click(&mut page, float.x + float.w / 2.0, float.y + float.h / 2.0);
+    frame(&mut page, &mut packet, &mut mirror);
+    frame(&mut page, &mut packet, &mut mirror);
+    let window = rect(&page, "inspector");
+    assert!(
+        matches!(
+            page.inspector.as_ref().unwrap().panel.place(),
+            sprig_reflector::PanelPlace::Floating(_)
+        ),
+        "floating"
+    );
+    assert!(window.right() < 1200.0 / 1.5, "off the right edge: {window:?}");
+    // Outside the window, the page takes the pointer.
+    click(&mut page, 20.0, 20.0);
+    assert!(page.doc.events().iter().any(|e| e.kind == EventKind::Activated));
+    let close = rect(&page, "inspector-close");
+    click(&mut page, close.x + close.w / 2.0, close.y + close.h / 2.0);
+    frame(&mut page, &mut packet, &mut mirror);
+    assert!(page.inspector.is_none(), "closed");
+    assert!(!page.exit);
+    frame(&mut page, &mut packet, &mut mirror);
+    assert!(!packet.visible, "its scene is dropped");
+}
+
 #[test]
 fn picking_is_isolated_and_overlay_deltas_survive_resize_close_and_reopen() {
     let mut page = page();

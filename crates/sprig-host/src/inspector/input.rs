@@ -188,7 +188,7 @@ impl Page {
         false
     }
 
-    fn toggle_inspector(&mut self) {
+    pub(super) fn toggle_inspector(&mut self) {
         self.doc.input(User::FIRST, PageInput::Blur);
         self.composing = false;
         self.inspector = if self.inspector.is_some() {

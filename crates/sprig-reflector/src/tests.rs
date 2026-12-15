@@ -184,3 +184,109 @@ fn a_pick_shows_its_line_in_the_outline() {
     });
     assert!(shown, "the box reads to a tenth");
 }
+
+/// The panel's bar tears it off the edge as a window, which moves by its bar and sizes by its corner, docks
+/// again from its button and asks the host to close it from another.
+#[test]
+fn the_panel_floats_as_a_window_and_docks_again() {
+    let mut page = page();
+    let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
+    let frame = |overlay: &mut Document, panel: &mut InspectorPanel, page: &Document| {
+        panel.sync(overlay, page, false, 0.0);
+        overlay.update(viewport());
+    };
+    frame(&mut overlay, &mut panel, &page);
+    let rect = |overlay: &Document, id: &str| overlay.element_rect(overlay.element_by_id(id).unwrap()).unwrap();
+    let drag = |overlay: &mut Document, from: (f32, f32), to: (f32, f32)| {
+        let button = Button::Primary;
+        let at = |p: (f32, f32)| Pointer::mouse(p.0, p.1);
+        overlay.input(User::FIRST, Input::PointerMove(at(from)));
+        overlay.input(
+            User::FIRST,
+            Input::PointerDown {
+                pointer: at(from),
+                button,
+            },
+        );
+        let mid = ((from.0 + to.0) / 2.0, (from.1 + to.1) / 2.0);
+        overlay.input(User::FIRST, Input::PointerMove(at(mid)));
+        overlay.input(User::FIRST, Input::PointerMove(at(to)));
+        overlay.input(
+            User::FIRST,
+            Input::PointerUp {
+                pointer: at(to),
+                button,
+            },
+        );
+    };
+    let click = |overlay: &mut Document, id: &str| {
+        let r = rect(overlay, id);
+        let p = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+        drag(overlay, p, p);
+    };
+    assert_eq!(panel.place(), PanelPlace::Docked);
+    let docked = rect(&overlay, "inspector");
+    assert_eq!(docked.right(), 800.0, "docked down the right edge");
+
+    let bar = rect(&overlay, "inspector-bar");
+    let grab = (bar.x + 30.0, bar.y + 10.0);
+    drag(&mut overlay, grab, (grab.0 - 300.0, grab.1 + 120.0));
+    frame(&mut overlay, &mut panel, &page);
+    frame(&mut overlay, &mut panel, &page);
+    let PanelPlace::Floating(r) = panel.place() else {
+        panic!("the bar tears the panel off")
+    };
+    assert_eq!(
+        overlay.page_selection(User::FIRST),
+        None,
+        "dragging the bar selects no text"
+    );
+    let drawn = rect(&overlay, "inspector");
+    assert_eq!(
+        (drawn.x, drawn.y, drawn.w, drawn.h),
+        (r.x, r.y, r.w, r.h),
+        "drawn where it floats"
+    );
+    let bar = rect(&overlay, "inspector-bar");
+    assert!(
+        (bar.x + 30.0 - (grab.0 - 300.0)).abs() < 1.0,
+        "the bar stays under the pointer"
+    );
+    assert!(
+        overlay
+            .selector(overlay.element_by_id("inspector").unwrap())
+            .contains("floating")
+    );
+
+    let grip = rect(&overlay, "inspector-grip");
+    let corner = (grip.x + grip.w / 2.0, grip.y + grip.h / 2.0);
+    drag(&mut overlay, corner, (corner.0 + 50.0, corner.1 - 400.0));
+    frame(&mut overlay, &mut panel, &page);
+    frame(&mut overlay, &mut panel, &page);
+    let PanelPlace::Floating(sized) = panel.place() else {
+        panic!("still floating")
+    };
+    assert_eq!(sized.w, r.w + 50.0);
+    assert_eq!(sized.h, 180.0, "no smaller than its least height");
+
+    // Off the screen's edge, it keeps enough of its bar on screen to grab.
+    let bar = rect(&overlay, "inspector-bar");
+    drag(&mut overlay, (bar.x + 30.0, bar.y + 10.0), (2000.0, -500.0));
+    frame(&mut overlay, &mut panel, &page);
+    let PanelPlace::Floating(off) = panel.place() else {
+        panic!("still floating")
+    };
+    assert!(off.x <= 800.0 - 48.0 && off.y >= 0.0, "{off:?} keeps its bar on screen");
+
+    click(&mut overlay, "inspector-place");
+    frame(&mut overlay, &mut panel, &page);
+    frame(&mut overlay, &mut panel, &page);
+    assert_eq!(panel.place(), PanelPlace::Docked);
+    assert_eq!(rect(&overlay, "inspector"), docked, "docked where it was");
+    assert!(!panel.take_close_request());
+
+    click(&mut overlay, "inspector-close");
+    frame(&mut overlay, &mut panel, &page);
+    assert!(panel.take_close_request());
+    assert!(!panel.take_close_request(), "asked once");
+}

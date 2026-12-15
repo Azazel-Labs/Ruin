@@ -1,7 +1,13 @@
 # Inspecting a Sprig page
 
 Development samples open the separate inspector document with **Ctrl+Shift+W**. Pick selects a page element;
-Escape closes the inspector. The tree, current attributes/computed properties, original markup locations,
+Escape or the panel's **Close** button closes the inspector.
+
+The panel opens docked down the right edge. Drag its title bar, or press **Float**, and it comes off as a window
+over the page: moved by its bar, sized by its bottom-right corner, kept where its bar can be grabbed when the
+screen shrinks, and docked again with **Dock**. Outside the window, the page takes input as usual. Hosts read
+and set where it is with `InspectorPanel::place` and `set_place`, and close it when `take_close_request` says
+Close was pressed; Sprig's window, `sprig record` and the C API already do. The tree, current attributes/computed properties, original markup locations,
 diagnostics and bounded event history are described in [the design](design.md#inspector-and-standards-completion).
 The history includes transition Run/Start/End/Cancel with property, pseudo-element and active elapsed time;
 see [transition notifications](transition-events.md) for timing, removal and the longhand names and rendering limits.

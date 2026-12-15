@@ -39,7 +39,7 @@ mod input;
 pub use input::{InspectorInput, InspectorOverlay, InspectorRoute};
 
 mod panel;
-pub use panel::InspectorPanel;
+pub use panel::{InspectorPanel, PanelPlace};
 
 mod cascade;
 mod css;
