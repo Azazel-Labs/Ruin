@@ -59,7 +59,7 @@ impl Media {
 /// cache where one through the tracks doesn't; a property no track animates isn't searched for at all.
 #[derive(Default)]
 pub(crate) struct Running {
-    pub(crate) kinds: u32,
+    pub(crate) kinds: u64,
     pub(crate) keys: Vec<(NodeId, Animatable)>,
 }
 
@@ -75,7 +75,7 @@ impl Running {
 
 /// Property `p`'s bit in [`Running::kinds`].
 #[inline]
-pub(crate) fn kind(p: Animatable) -> u32 {
+pub(crate) fn kind(p: Animatable) -> u64 {
     1 << p as u32
 }
 
