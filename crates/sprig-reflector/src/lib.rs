@@ -302,6 +302,9 @@ pub struct Reflector {
     widgets: Var<bool>,
     /// Whether picks find what's painted, `pointer-events: none` or not, instead of what takes the pointer.
     painted: Var<bool>,
+    /// Whether the selection follows the page's keyboard focus, and the focus it last followed.
+    follow: Var<bool>,
+    followed: Option<Option<NodeId>>,
     shown: Var<Details>,
     found: Var<Vec<String>>,
     trace: trace::TraceView,
@@ -323,13 +326,15 @@ impl Reflector {
         let filter = ui.var(String::new());
         let widgets = ui.var(false);
         let painted = ui.var(false);
+        let follow = ui.var(false);
         let shown = ui.var(Details::default());
         let found = ui.var(Vec::<String>::new());
         let open = ui.var(true);
-        ui! { &mut ui, panel, root; [selected, picking, open_source, all, lines, closed, filter, widgets, painted, shown, found, open]
+        ui! { &mut ui, panel, root; [selected, picking, open_source, all, lines, closed, filter, widgets, painted, follow, shown, found, open]
             div.rf-bar {
                 button("Pick") => picking.update(|p| *p = !*p)
                 button.sp-button.rf-mode(class:on = painted.get()) { "Painted" } => painted.update(|p| *p = !*p)
+                button.sp-button.rf-mode(class:on = follow.get()) { "Focus" } => follow.update(|f| *f = !*f)
                 button.sp-button.rf-mode(
                     class:on = widgets.get(),
                     class:none = !all.with(|a| a.iter().any(|l| !l.site.is_empty())),
@@ -456,6 +461,8 @@ impl Reflector {
             filter,
             widgets,
             painted,
+            follow,
+            followed: None,
             shown,
             found,
             trace,
@@ -475,6 +482,7 @@ impl Reflector {
     pub fn inspect(&mut self, page: &Document) {
         self.trace.reset_if_foreign(page);
         self.all.set(outline(page));
+        self.follow_focus(page);
         let picked = self.selected.peek().filter(|&n| page.tree().element(n).is_some());
         if picked != self.selected.peek() {
             self.selected.set(picked);
@@ -495,6 +503,11 @@ impl Reflector {
     /// Refresh event history, cascade controls and live motion even when the page has no rendering damage.
     /// Call `update(panel)` afterwards when this returns true.
     pub fn refresh_events(&mut self, page: &Document) -> bool {
+        if self.follow_focus(page) {
+            self.shown
+                .set(self.selected.peek().map(|n| details(page, n)).unwrap_or_default());
+            return true;
+        }
         let events = self.trace.sync(page, false);
         let cascade = self.cascade.sync(page, false);
         let motion = self.motion.sync(page, false);
@@ -564,6 +577,33 @@ impl Reflector {
     /// of.
     pub fn set_widgets_only(&mut self, on: bool) {
         self.widgets.set(on);
+    }
+
+    /// Makes the selection follow the page's keyboard focus (`true`), as the panel's **Focus** button does: each
+    /// time focus moves to an element, it's picked, so Tab and the arrow keys can be watched walking the page.
+    /// A pick in between holds until focus moves again.
+    pub fn set_follow_focus(&mut self, on: bool) {
+        self.follow.set(on);
+    }
+
+    /// With **Focus** on, picks the page's focused element when focus has moved to it since it was last
+    /// followed. Returns whether the selection changed.
+    fn follow_focus(&mut self, page: &Document) -> bool {
+        if !self.follow.peek() {
+            self.followed = None;
+            return false;
+        }
+        let focused = page.focused(User::FIRST);
+        if self.followed == Some(focused) {
+            return false;
+        }
+        self.followed = Some(focused);
+        if focused.is_none() || focused == self.selected.peek() {
+            return false;
+        }
+        self.selected.set(focused);
+        self.open_to(focused);
+        true
     }
 
     /// Picks what's painted (`true`), as the panel's **Painted** button does: elements with `pointer-events:

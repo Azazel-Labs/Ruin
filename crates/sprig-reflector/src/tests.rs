@@ -649,3 +649,35 @@ fn painted_picks_find_what_the_pointer_passes_through() {
     r.set_pick_painted(true);
     assert_eq!(r.pick(&page, 10.0, 10.0), page.element_by_id("label"));
 }
+
+/// With **Focus** on, the selection follows the page's keyboard focus; a pick in between holds until focus moves.
+#[test]
+fn focus_mode_follows_the_page_focus() {
+    let mut page = Document::from_html(
+        "form.html",
+        "<button id=a>A</button><button id=b>B</button><p id=c>text</p>",
+    );
+    page.update(viewport());
+    let (a, b, c) = (
+        page.element_by_id("a").unwrap(),
+        page.element_by_id("b").unwrap(),
+        page.element_by_id("c").unwrap(),
+    );
+    let (mut panel, mut r) = panel();
+    r.set_follow_focus(true);
+    page.focus(User::FIRST, Some(a), FocusFrom::Keyboard);
+    page.update(viewport());
+    r.inspect(&page);
+    assert_eq!(r.selected(), Some(a));
+    r.select(Some(c));
+    r.update(&mut panel);
+    assert!(!r.refresh_events(&page), "a pick holds while focus stays");
+    assert_eq!(r.selected(), Some(c));
+    page.focus(User::FIRST, Some(b), FocusFrom::Keyboard);
+    assert!(r.refresh_events(&page), "focus moved");
+    assert_eq!(r.selected(), Some(b));
+    r.set_follow_focus(false);
+    page.focus(User::FIRST, Some(a), FocusFrom::Keyboard);
+    assert!(!r.refresh_events(&page));
+    assert_eq!(r.selected(), Some(b), "off, the selection stays");
+}
