@@ -13,6 +13,7 @@ mod layers;
 mod logical;
 mod logical_props;
 mod navigation;
+mod registered;
 mod revert;
 mod siblings;
 mod supports;
@@ -158,7 +159,7 @@ fn unshared(d: &mut Doc) -> Styles {
         source: SourceId(0),
         viewport: (800.0, 600.0),
     };
-    compute_with(input, &mut Vec::new(), scratch)
+    compute_with(input, &mut Vec::new(), scratch, Default::default())
 }
 
 fn assert_same_as_unshared(d: &mut Doc) {

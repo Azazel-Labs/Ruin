@@ -132,6 +132,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         scrollbar_color,
         svg,
         custom: _,
+        custom_base: _,
         content,
         list_style_type,
         list_style_position,

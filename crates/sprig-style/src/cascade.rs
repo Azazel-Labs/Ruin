@@ -5,6 +5,7 @@ mod siblings;
 pub use siblings::SiblingRestyle;
 #[cfg(feature = "inspect")]
 pub mod inspect;
+mod registered;
 mod resolve;
 mod rollback;
 
@@ -45,6 +46,10 @@ pub struct RuleIndex {
     media: crate::media::Matches,
     layers: crate::layers::LayerOrder,
     counter_styles: Arc<crate::counters::named::Registry>,
+    /// The registered custom properties in effect (`@property`, and the host's).
+    properties: Arc<crate::property::Registry>,
+    /// The host's registrations ([`RuleIndex::set_registered`]), kept through media rebuilds.
+    host_properties: Arc<[Arc<crate::property::Registration>]>,
     by_id: FastMap<Atom, Vec<Entry>>,
     by_class: FastMap<Atom, Vec<Entry>>,
     by_tag: FastMap<Atom, Vec<Entry>>,
@@ -75,6 +80,8 @@ impl Default for RuleIndex {
         let layers = crate::layers::LayerOrder::default();
         Self {
             counter_styles: crate::counters::named::Registry::for_sheets(&[], &media, &layers),
+            properties: Arc::default(),
+            host_properties: Arc::from([]),
             media,
             layers,
             by_id: FastMap::default(),
@@ -126,9 +133,27 @@ impl RuleIndex {
             return false;
         }
         let containers = std::mem::take(&mut self.containers);
+        let host = std::mem::replace(&mut self.host_properties, Arc::from([]));
         *self = Self::with_media(sheets, std::mem::take(&mut self.media));
         self.containers = containers;
+        self.set_registered(sheets, host);
         true
+    }
+
+    /// The registered custom properties in effect: each name's winning `@property` rule, or the host's.
+    pub fn registry(&self) -> &Arc<crate::property::Registry> {
+        &self.properties
+    }
+
+    /// Registers the host's custom properties (as `CSS.registerProperty()` does), in place of those it registered
+    /// before. They win over `@property` rules of the same names. Styles must be computed again after.
+    pub fn set_registered(&mut self, sheets: &[StyleSheet], host: Arc<[Arc<crate::property::Registration>]>) {
+        if host.is_empty() && self.host_properties.is_empty() {
+            return;
+        }
+        self.host_properties = host;
+        self.properties =
+            crate::property::Registry::for_sheets(sheets, &self.media, &self.layers, &self.host_properties);
     }
 
     /// Whether a rule in effect is in an `@container` group, so that a layout's container sizes are fed back to
@@ -185,6 +210,7 @@ impl RuleIndex {
         };
         let mut order = 0u32;
         index.counter_styles = crate::counters::named::Registry::for_sheets(sheets, &index.media, &index.layers);
+        index.properties = crate::property::Registry::for_sheets(sheets, &index.media, &index.layers, &[]);
         let mut keys = Vec::new();
         for (si, sheet) in sheets.iter().enumerate() {
             let origin = match sheet.origin {
@@ -295,6 +321,10 @@ pub struct Styles {
     contextual_slots: Vec<u64>,
     /// Diagnostics already reported, so restyling doesn't report them again.
     seen: FastSet<(SourceId, u32, &'static str)>,
+    /// The values of running transitions and animations of custom properties at the document's time, by
+    /// element (or generated box): restyles give them to the elements in place of their own (see
+    /// [`crate::property::Sample`]). The document sets them before each restyle.
+    pub custom_samples: crate::property::Samples,
     /// What a restyle keeps for the next.
     scratch: Scratch,
 }
@@ -330,6 +360,9 @@ struct Scratch {
     /// toggled back) shares it, and its `var()`s are already resolved for it.
     customs: FastSet<CustomProperties>,
     custom: Vec<(Arc<str>, Arc<str>)>,
+    /// The last inherited set of custom properties checked for registered properties' fixing up, and whether
+    /// it needs it (see [`crate::property::Registry`]). Cleared with each run: the registry may be another.
+    fixing: Option<(CustomProperties, bool)>,
     /// Styles made in this run, to share with the elements that would make the same one, in sets of
     /// [`SHARED_WAYS`] by hash.
     shared: Vec<Shared>,
@@ -642,12 +675,28 @@ pub struct RestyleRoot {
 /// Computes every element's style. Diagnostics found only now (values that are invalid once `var()` is substituted,
 /// `style` attributes) are appended to `diags`, once each.
 pub fn compute(input: CascadeInput<'_>, diags: &mut Vec<Diagnostic>) -> Styles {
-    compute_with(input, diags, Scratch::default())
+    compute_with(input, diags, Scratch::default(), crate::property::Samples::default())
 }
 
-fn compute_with(input: CascadeInput<'_>, diags: &mut Vec<Diagnostic>, scratch: Scratch) -> Styles {
+/// [`compute`], giving the elements in `samples` those values of custom properties (see
+/// [`Styles::custom_samples`]).
+pub fn compute_sampled(
+    input: CascadeInput<'_>,
+    samples: crate::property::Samples,
+    diags: &mut Vec<Diagnostic>,
+) -> Styles {
+    compute_with(input, diags, Scratch::default(), samples)
+}
+
+fn compute_with(
+    input: CascadeInput<'_>,
+    diags: &mut Vec<Diagnostic>,
+    scratch: Scratch,
+    custom_samples: crate::property::Samples,
+) -> Styles {
     let mut styles = Styles {
         by_slot: vec![NO_STYLE; input.tree.capacity()],
+        custom_samples,
         ..Styles::default()
     };
     let root = input.tree.root();

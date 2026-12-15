@@ -44,6 +44,7 @@ impl<'a> Cascader<'a> {
         scratch
             .presentation
             .extend(PRESENTATION.iter().filter_map(|&n| Some((atoms.get(n)?, n))));
+        scratch.fixing = None;
         if scratch.vars.len() > SCRATCH_VARS || scratch.customs.len() > SCRATCH_CUSTOMS {
             scratch.vars.clear();
             scratch.customs.clear();
@@ -401,7 +402,26 @@ impl<'a> Cascader<'a> {
             tree.node(node).parent(),
             styles.style(parent).cq,
         );
-        let slot = if s.no_share {
+        // An element with samples of custom properties (or a generated box of its with them) is styled anew: its
+        // style is of the time.
+        let generated_of = |owner: NodeId, kind: u32| -> Option<NodeId> {
+            let g = tree.generated(owner);
+            match kind {
+                k if k == PseudoElement::Before as u32 => g[0],
+                k if k == PseudoElement::After as u32 => g[1],
+                k if k == PseudoElement::Marker as u32 => g[2],
+                k if k == PseudoElement::BeforeMarker as u32 => g[0].and_then(|b| tree.generated(b)[2]),
+                k if k == PseudoElement::AfterMarker as u32 => g[1].and_then(|a| tree.generated(a)[2]),
+                _ => None,
+            }
+        };
+        let sampled = !styles.custom_samples.is_empty()
+            && (styles.custom_samples.contains_key(&node)
+                || tree.generated(node).iter().flatten().any(|&g| {
+                    styles.custom_samples.contains_key(&g)
+                        || tree.generated(g)[2].is_some_and(|m| styles.custom_samples.contains_key(&m))
+                }));
+        let slot = if s.no_share || sampled {
             None
         } else if let Some(inline) = inline {
             let mut h = FastHasher::default();
@@ -481,8 +501,15 @@ impl<'a> Cascader<'a> {
             root: style_root,
             viewport_dependent,
             container_units,
+            custom_samples,
             ..
         } = styles;
+        let samples_of = |node: Option<NodeId>| -> Option<&[crate::property::Sample]> {
+            if custom_samples.is_empty() {
+                return None;
+            }
+            custom_samples.get(&node?).map(|s| &**s)
+        };
         let (parent_style, style_root) = (&slab[parent.0 as usize], *style_root);
         let mut ctx = Ctx {
             diags,
@@ -512,6 +539,7 @@ impl<'a> Cascader<'a> {
             resolved,
             customs,
             custom,
+            fixing,
             ..
         } = &mut self.scratch;
         let matched = &*matched;
@@ -588,6 +616,9 @@ impl<'a> Cascader<'a> {
             resolved,
             customs,
             custom,
+            registry: &self.index.properties,
+            samples: samples_of(Some(node)),
+            fixing,
             ctx: &mut ctx,
         };
         cascade_into(&mut style, parent_style, decls, style_root, self.viewport, &mut work);
@@ -612,6 +643,7 @@ impl<'a> Cascader<'a> {
                 if let Some(trace) = work.trace.as_mut() {
                     trace.kind = kind;
                 }
+                work.samples = samples_of(generated_of(node, kind));
                 cascade_into(
                     &mut pseudo,
                     parent,
@@ -772,5 +804,12 @@ pub(crate) struct Work<'a, 'c> {
     pub(crate) customs: &'a mut FastSet<CustomProperties>,
     /// The element's custom properties, as they're cascaded.
     pub(crate) custom: &'a mut Vec<(Arc<str>, Arc<str>)>,
+    /// The registered custom properties.
+    pub(crate) registry: &'a crate::property::Registry,
+    /// The values of the element's running transitions and animations of custom properties, taken by its
+    /// cascade.
+    pub(crate) samples: Option<&'a [crate::property::Sample]>,
+    /// See [`Scratch`].
+    pub(crate) fixing: &'a mut Option<(CustomProperties, bool)>,
     pub(crate) ctx: &'a mut Ctx<'c>,
 }

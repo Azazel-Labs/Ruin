@@ -80,6 +80,8 @@ pub struct StyleSheet {
     pub keyframes: Vec<Keyframes>,
     /// Valid named counter definitions in source order. Each rule cascades as one unit.
     pub counter_styles: Vec<crate::counters::named::Rule>,
+    /// Its valid `@property` registrations in source order; the last in cascade order wins.
+    pub properties: Vec<crate::property::Rule>,
 }
 
 /// Parses a sheet. `base` is the byte offset of `text` in its source (for a `<style>` block inside a page).
@@ -96,6 +98,7 @@ pub fn parse_sheet(
     let mut rules = Vec::new();
     let mut keyframes = Vec::new();
     let mut counter_styles = Vec::new();
+    let mut properties = Vec::new();
     let mut layers = Vec::new();
     let mut layer_declarations = Vec::new();
     let mut media_groups = Vec::new();
@@ -312,6 +315,15 @@ pub fn parse_sheet(
                     i = end;
                     continue;
                 }
+                if lower == "property" {
+                    if let Some(mut rule) = crate::property::rule(text, &toks[i + 1..end], source, base, span, diags) {
+                        rule.layer = layer;
+                        rule.media = media;
+                        properties.push(rule);
+                    }
+                    i = end;
+                    continue;
+                }
                 if lower == "keyframes" {
                     if let Some(mut k) = parse_keyframes(text, &toks[i + 1..end], source, base, span, diags) {
                         k.layer = layer;
@@ -332,7 +344,7 @@ pub fn parse_sheet(
                     ),
                     _ => (
                         "unsupported-at-rule",
-                        "use supported style rules, @layer, @supports, @media, @container, @counter-style or @keyframes",
+                        "use supported style rules, @layer, @supports, @media, @container, @counter-style, @property or @keyframes",
                     ),
                 };
                 diags.push(
@@ -427,6 +439,7 @@ pub fn parse_sheet(
         rules,
         keyframes,
         counter_styles,
+        properties,
         layers,
         layer_declarations,
         media: media_groups,
@@ -536,6 +549,8 @@ fn parse_keyframes(
             }
             match &d.decl {
                 Decl::AnimationTimingFunction(e) => easing = e.first().cloned(),
+                // Custom properties animate: registered ones by their syntax, the others flipping halfway.
+                Decl::Custom(..) => kept.push(d),
                 decl if crate::transition::Animatable::ALL.iter().any(|p| p.set_by(decl)) => kept.push(d),
                 _ => {
                     let written = &text[(d.span.start - base) as usize..(d.span.end - base) as usize];
@@ -581,7 +596,10 @@ fn parse_keyframes(
 /// What Sprig animates, for a diagnostic's help.
 fn animated_help() -> String {
     let names: Vec<_> = crate::transition::Animatable::ALL.iter().map(|p| p.name()).collect();
-    format!("Sprig animates {}", names.join(", "))
+    format!(
+        "Sprig animates {} and custom properties (`--name`, registered with @property to interpolate)",
+        names.join(", ")
+    )
 }
 
 /// Parses a `style` attribute's declarations; `base` is the offset of the value in the page.

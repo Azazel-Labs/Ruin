@@ -13,9 +13,24 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
     viewport: (f32, f32),
     work: &mut Work<'_, '_>,
 ) {
-    let ctx = &mut *work.ctx;
-    // Custom properties first: everything after may refer to them.
-    if matched().any(|(_, d, _, _)| matches!(d.decl, Decl::Custom(..) | Decl::CustomWide(..))) {
+    // Custom properties first: everything after may refer to them. Registered ones are fixed up where the
+    // inherited set needs it (a missing initial value, one that doesn't inherit), and running transitions and
+    // animations of them sampled in.
+    let registry = work.registry;
+    let samples = work.samples.take();
+    let declares = matched().any(|(_, d, _, _)| matches!(d.decl, Decl::Custom(..) | Decl::CustomWide(..)));
+    let fix = !registry.is_empty() && {
+        match &work.fixing {
+            Some((set, fix)) if Arc::ptr_eq(set, &style.custom) => *fix,
+            _ => {
+                let fix = registry.needs_fixing(&style.custom);
+                *work.fixing = Some((style.custom.clone(), fix));
+                fix
+            }
+        }
+    };
+    let mut late = registered::Late::default();
+    if declares || fix || samples.is_some() {
         let custom = &mut *work.custom;
         custom.clear();
         // Inherited custom properties are computed on the parent. A child's --base must not
@@ -60,7 +75,7 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
                 }
                 Decl::CustomWide(name, keyword) => {
                     custom.retain(|(n, _)| n != name);
-                    if props::inherits(name, *keyword)
+                    if registered::inherits(registry, name, *keyword)
                         && let Some((_, inherited)) = parent.custom.iter().find(|(n, _)| n == name)
                     {
                         // A parent's variable references resolve there, before this element can override them.
@@ -74,16 +89,16 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
                 _ => {}
             }
         }
-        style.custom = match work.customs.get(&custom[..]) {
-            Some(c) => c.clone(),
-            None => {
-                let c: CustomProperties = custom[..].into();
-                work.customs.insert(c.clone());
-                c
-            }
-        };
+        if !registry.is_empty() {
+            registered::fix(custom, parent, registry, declarations, &matched, work.ctx, &mut late);
+        }
+        if let Some(samples) = samples {
+            registered::sample(custom, samples, declarations, &mut late);
+        }
+        style.custom = registered::intern(work.customs, custom);
         custom.clear();
     }
+    let ctx = &mut *work.ctx;
     // Substitute `var()`s, keeping cascade order.
     let resolved = &mut *work.resolved;
     resolved.clear();
@@ -182,6 +197,8 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
     }
     style.animation_origin = (style.animations.is_some() && !animation_origin.is_empty())
         .then(|| animation_origin.into_iter().map(|d| d.decl).collect());
+    // Registered values in relative lengths are the element's: its children inherit them in pixels.
+    registered::finish(style, parent, late, root, viewport, &matched, work);
 }
 
 /// A declaration using `var()`, substituted and parsed. Invalid computed values are reported
@@ -224,6 +241,11 @@ pub(crate) fn resolve_var(
 
 /// `value` with every `var(--name, fallback)` replaced; `None` if one is undefined and has no fallback.
 pub(crate) fn substitute(value: &str, style: &ComputedStyle, depth: u32) -> Option<String> {
+    substitute_in(value, &style.custom, depth)
+}
+
+/// [`substitute`], with the custom properties `custom` (the last of a name wins).
+pub(crate) fn substitute_in(value: &str, custom: &[(Arc<str>, Arc<str>)], depth: u32) -> Option<String> {
     if depth > 16 {
         return None;
     }
@@ -262,9 +284,9 @@ pub(crate) fn substitute(value: &str, style: &ComputedStyle, depth: u32) -> Opti
                 let from = inner.get(c + 1).map_or(toks[close].span.start, |t| t.span.start) as usize;
                 value[from..toks[close].span.start as usize].trim().to_string()
             });
-            let replacement = match style.custom_property(&name) {
-                Some(v) => substitute(v, style, depth + 1)?,
-                None => substitute(&fallback?, style, depth + 1)?,
+            let replacement = match custom.iter().rev().find(|(n, _)| **n == *name) {
+                Some((_, v)) => substitute_in(v, custom, depth + 1)?,
+                None => substitute_in(&fallback?, custom, depth + 1)?,
             };
             out.push_str(&value[last..toks[i].span.start as usize]);
             out.push_str(&replacement);
@@ -279,7 +301,7 @@ pub(crate) fn substitute(value: &str, style: &ComputedStyle, depth: u32) -> Opti
 }
 
 /// Ordinary custom values keep the fast byte check; escaped function names need tokenization.
-fn contains_var(value: &str) -> bool {
+pub(crate) fn contains_var(value: &str) -> bool {
     if value.contains('\\') {
         tokenize(value)
             .iter()

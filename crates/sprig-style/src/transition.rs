@@ -758,6 +758,9 @@ pub struct AnimatedValues {
     pub backdrop_filter: Arc<[crate::values::FilterFn]>,
     /// The custom properties, as written: those that are a registered effect's parameters transition too.
     pub custom: Arc<[(Arc<str>, Arc<str>)]>,
+    /// The custom properties without running transitions and animations of them, where they differ: what a
+    /// transition of a registered property headed for ([`ComputedStyle::custom_base`]).
+    pub custom_base: Option<Arc<[(Arc<str>, Arc<str>)]>>,
     /// Sizes, insets, margins, paddings, gaps and flex values, as written: their relative units are resolved
     /// with the element's context ([`AnimatedValues::resolved`]).
     pub layout: LayoutValues,
@@ -785,6 +788,7 @@ impl AnimatedValues {
             filter: style.filter.clone(),
             backdrop_filter: style.backdrop_filter.clone(),
             custom: style.custom.clone(),
+            custom_base: style.custom_base.clone(),
             layout: LayoutValues::of(style),
         }
     }

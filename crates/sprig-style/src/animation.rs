@@ -278,6 +278,13 @@ impl Animation {
 
     /// Samples the clock, fill and direction as well as the easing's discontinuity side.
     pub fn segment_at(&self, elapsed: f64, duration: f32) -> Option<(&AnimatedValue, &AnimatedValue, f32)> {
+        let (p, before) = self.position(elapsed, duration)?;
+        Some(self.segment_before(p, before))
+    }
+
+    /// How far through its keyframes it is `elapsed` seconds after its start ([`Animation::progress`]), and
+    /// whether an easing's jump there is taken before it (filling before a forward run, or after a reverse one).
+    pub fn position(&self, elapsed: f64, duration: f32) -> Option<(f32, bool)> {
         let p = self.progress(elapsed, duration)?;
         let before = if elapsed < 0.0 {
             self.directed(0, 0.0) == 0.0
@@ -291,7 +298,7 @@ impl Animation {
         } else {
             false
         };
-        Some(self.segment_before(p, before))
+        Some((p, before))
     }
 
     fn segment_before(&self, p: f32, before: bool) -> (&AnimatedValue, &AnimatedValue, f32) {

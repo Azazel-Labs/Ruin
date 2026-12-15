@@ -1001,6 +1001,9 @@ pub struct ComputedStyle {
     pub svg: Arc<SvgPaint>,
     /// Custom properties (`--name`), inherited.
     pub custom: Arc<[(Arc<str>, Arc<str>)]>,
+    /// While transitions or animations of custom properties give the element values of the time (in `custom`):
+    /// what it has without them, which transitions head for (not inherited).
+    pub custom_base: Option<Arc<[(Arc<str>, Arc<str>)]>>,
     /// What a `::before` or `::after` holds (not inherited; read only of those).
     pub content: Content,
     pub list_style_type: crate::lists::Type,
@@ -1205,6 +1208,7 @@ impl ComputedStyle {
             scrollbar_color: None,
             svg: Arc::new(SvgPaint::initial()),
             custom: Arc::from([]),
+            custom_base: None,
             content: Content::Normal,
             list_style_type: crate::lists::Type::default(),
             list_style_position: crate::lists::Position::Outside,
@@ -1248,6 +1252,7 @@ impl ComputedStyle {
             scrollbar_color: parent.scrollbar_color,
             svg: parent.svg.clone(),
             custom: parent.custom.clone(),
+            custom_base: None,
             quotes: parent.quotes.clone(),
             list_style_type: parent.list_style_type.clone(),
             list_style_position: parent.list_style_position,

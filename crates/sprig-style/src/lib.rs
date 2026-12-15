@@ -16,6 +16,7 @@ pub mod lists;
 pub mod media;
 pub mod navigation;
 mod position;
+pub mod property;
 pub mod props;
 pub mod quotes;
 mod recolor;
@@ -26,7 +27,9 @@ pub mod transform3d;
 pub mod transition;
 pub mod values;
 
-pub use cascade::{CascadeInput, Feature, RestyleRoot, RuleIndex, StyleChange, Styles, compute, restyle, restyle_into};
+pub use cascade::{
+    CascadeInput, Feature, RestyleRoot, RuleIndex, StyleChange, Styles, compute, compute_sampled, restyle, restyle_into,
+};
 pub use computed::ComputedStyle;
 pub use recolor::only_colors_differ;
 pub use sheet::{Origin, StyleSheet, parse_inline, parse_sheet};
@@ -265,7 +268,15 @@ pub fn spec_json() -> String {
     }
     out += "\n  ],\n  \"units\": [\"px\", \"%\", \"em\", \"rem\", \"vw\", \"vh\", \"pt\", \"fr (grid tracks)\", \"deg\", \"rad\", \"turn\"],\n";
     out += "  \"colors\": [\"#rgb\", \"#rgba\", \"#rrggbb\", \"#rrggbbaa\", \"rgb()\", \"rgba()\", \"hsl()\", \"hsla()\", \"hwb()\", \"lab()\", \"lch()\", \"oklab()\", \"oklch()\", \"color()\", \"color-mix()\", \"relative colors (rgb(from c r g b))\", \"named colors\", \"transparent\", \"currentColor\"],\n";
-    out += "  \"custom_properties\": \"--name: value; read with var(--name, fallback)\"\n}\n";
+    out += "  \"custom_properties\": \"--name: value; read with var(--name, fallback)\",\n";
+    out += &format!(
+        "  \"registered_properties\": {},\n",
+        json::string(&format!(
+            "@property --name {{ syntax: '<length>'; inherits: false; initial-value: 0px }}: {}; registered values are computed and transition and animate",
+            property::SUPPORTED
+        ))
+    );
+    out += "  \"at_rules\": [\"@media\", \"@supports\", \"@layer\", \"@container\", \"@keyframes\", \"@counter-style\", \"@property\"]\n}\n";
     out
 }
 
