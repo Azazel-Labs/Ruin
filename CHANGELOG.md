@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.103.7 — A new README
+
+- **The README is a short showcase**: badges (CI, the latest release, the playground, how many layouts match
+  Chrome, the performance history, Rust, C, Godot, Unreal, the web and the license), what Sprig is in a few
+  lines, the clips, the three ways to write a UI, how it goes into an engine, this release's numbers against Dear
+  ImGui and egui (losses included), and a link to the compatibility report instead of a list of what's
+  supported. Everything else it held (the Rust API, immediate mode, widgets, binding, effects, embedding from C,
+  the development tools, conformance and benchmarks) moves unchanged to [docs/guide.md](docs/guide.md).
+- The Pages site publishes `conform/badge.json`, the README's live count of layouts that match Chrome.
+
 ## 0.103.6 — Browser availability in the compatibility report
 
 - **The compatibility report says whether every major browser ships each feature**, from the web-features
