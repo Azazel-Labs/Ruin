@@ -345,7 +345,8 @@ fn parse_one(
     let Some(first) = toks.first() else {
         return Err(err(Span::default(), "empty selector", Some("remove the extra comma")));
     };
-    let mut left_to_right: Vec<(Compound, Option<Combinator>)> = Vec::new();
+    // Each compound with how the one before it relates to it (the first one's is never read), left to right.
+    let mut parts: Vec<(Compound, Combinator)> = Vec::new();
     let mut cur = Compound::default();
     let mut cur_empty = true;
     let mut pending: Option<Combinator> = None;
@@ -384,15 +385,16 @@ fn parse_one(
                     _ => None,
                 };
                 if !cur_empty {
-                    left_to_right.push((std::mem::take(&mut cur), pending.take()));
+                    let comb = pending.take().unwrap_or(Combinator::Descendant);
+                    parts.push((std::mem::take(&mut cur), comb));
                     cur_empty = true;
                 }
                 if let Some(combinator) = explicit {
-                    if left_to_right.is_empty() || pending.is_some_and(|p| p != Combinator::Descendant) {
+                    if parts.is_empty() || pending.is_some_and(|p| p != Combinator::Descendant) {
                         return Err(err(t.span, "a combinator needs a selector on each side", None));
                     }
                     pending = Some(combinator);
-                } else if pending.is_none() && !left_to_right.is_empty() {
+                } else if pending.is_none() && !parts.is_empty() {
                     pending = Some(Combinator::Descendant);
                 }
                 i += 1;
@@ -635,14 +637,9 @@ fn parse_one(
     if cur_empty {
         return Err(err(first.span, "selector ends with a combinator", None));
     }
-    left_to_right.push((cur, pending));
-    // Right to left: each compound's combinator says how the next (leftward) compound relates to it. The
-    // compounds are moved, not copied.
-    let parts = left_to_right
-        .into_iter()
-        .rev()
-        .map(|(compound, comb)| (compound, comb.unwrap_or(Combinator::Descendant)))
-        .collect();
+    parts.push((cur, pending.unwrap_or(Combinator::Descendant)));
+    // Right to left, in place: each compound's combinator then says how the next (leftward) compound relates to it.
+    parts.reverse();
     Ok(Selector {
         parts,
         specificity: (ids.min(1023) << 20) | (classes.min(1023) << 10) | types.min(1023),

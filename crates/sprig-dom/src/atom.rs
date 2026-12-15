@@ -63,6 +63,10 @@ impl Atoms {
     /// Interns every name of `other`, in `other`'s order, and says where each of its atoms is here. This table
     /// ends up as interning those names one by one would leave it; the names themselves are shared, not copied.
     pub fn adopt(&mut self, other: &Atoms) -> AtomMap {
+        // Room for at least as many new names as `other` has more than this table, to grow once, not a step at a time.
+        let more = other.names.len().saturating_sub(self.names.len());
+        self.map.reserve(more);
+        self.names.reserve(more);
         AtomMap(
             other
                 .names
