@@ -19,16 +19,12 @@ impl HudDemo {
                         self.open_menu(doc);
                     }
                 }
-                &EventKind::Key { key, .. } if self.menu.open => self.menu_key(doc, key),
                 EventKind::Activated => self.activated(doc, e.node),
-                EventKind::Edited => {
-                    self.edited(doc, e.node);
-                    // A control the pointer changed hands the keys back to its row, for the arrows to move on.
-                    if doc.focused(User::FIRST) == Some(e.node)
-                        && let Some(&(row, _)) = self.menu.rows.iter().flatten().find(|r| r.1 == Some(e.node))
-                        && doc.is_open(e.node) != Some(true)
-                    {
-                        doc.focus(User::FIRST, Some(row), FocusFrom::Script);
+                EventKind::Edited => self.edited(doc, e.node),
+                // The pad's Left and Right walk the tabs, and a tab shows its pane as the focus lands on it.
+                EventKind::Focused if self.menu.open => {
+                    if let Some(i) = self.menu.tabs.iter().position(|&t| t == e.node) {
+                        self.show_tab(doc, i);
                     }
                 }
                 // A press on the scene, past the HUD's panels and buttons, is a shot.
@@ -70,94 +66,6 @@ impl HudDemo {
         for k in 0..3 {
             doc.set_class_id(self.menu.tabs[k], self.c.on, k == i).expect("a tab");
             doc.set_class_id(self.menu.panes[k], self.c.on, k == i).expect("a pane");
-        }
-    }
-
-    /// The menu's keys past the side's buttons (`navkeys="app"` hands them over): left and right switch tabs on
-    /// the tabs and adjust a row's control on a row, up and down walk the rows, and Enter toggles a switch or
-    /// steps through a drop-down's options.
-    fn menu_key(&mut self, doc: &mut Document, key: Key) {
-        let Some(focused) = doc.focused(User::FIRST) else {
-            return;
-        };
-        let tab = self
-            .menu
-            .tabs
-            .iter()
-            .position(|&t| doc.has_class_id(t, self.c.on) == Ok(true))
-            .unwrap_or(0);
-        let rows = &self.menu.rows[tab];
-        let to = |doc: &mut Document, n: NodeId| {
-            doc.focus(User::FIRST, Some(n), FocusFrom::Keyboard);
-            doc.scroll_into_view(n);
-        };
-        if let Some(i) = self.menu.tabs.iter().position(|&t| t == focused) {
-            match key {
-                Key::Left | Key::Right => {
-                    let i = if key == Key::Left { (i + 2) % 3 } else { (i + 1) % 3 };
-                    self.show_tab(doc, i);
-                    to(doc, self.menu.tabs[i]);
-                }
-                Key::Down => {
-                    if let Some(&(row, _)) = rows.first() {
-                        to(doc, row);
-                    }
-                }
-                Key::Up => to(doc, self.menu.settings),
-                _ => {}
-            }
-            return;
-        }
-        let Some(at) = rows.iter().position(|r| r.0 == focused) else {
-            return;
-        };
-        let control = rows[at].1;
-        match key {
-            Key::Up if at == 0 => to(doc, self.menu.tabs[tab]),
-            Key::Up => to(doc, rows[at - 1].0),
-            Key::Down => {
-                if let Some(&(row, _)) = rows.get(at + 1) {
-                    to(doc, row);
-                }
-            }
-            Key::Left | Key::Right | Key::Enter => {
-                let Some(c) = control else { return };
-                let back = key == Key::Left;
-                let changed = if let Some((min, max, step, value)) = doc.range(c) {
-                    if key == Key::Enter {
-                        return;
-                    }
-                    let step = if step > 0.0 { step } else { (max - min) / 100.0 };
-                    let v = if back { value - step } else { value + step };
-                    doc.set_value(c, &v.clamp(min, max).to_string())
-                } else if let Some(on) = doc.checked(c) {
-                    let on = match key {
-                        Key::Left => false,
-                        Key::Right => true,
-                        _ => !on,
-                    };
-                    doc.set_checked(c, on)
-                } else {
-                    // A drop-down: the option before or after the chosen one; Enter goes round.
-                    let tree = doc.tree();
-                    let options: Vec<NodeId> = tree.children(c).filter(|&n| tree.element(n).is_some()).collect();
-                    let now = doc
-                        .selected_option(c)
-                        .and_then(|o| options.iter().position(|&n| n == o));
-                    let n = options.len();
-                    let next = match (now, key) {
-                        (Some(i), Key::Left) => i.checked_sub(1),
-                        (Some(i), Key::Enter) => Some((i + 1) % n),
-                        (Some(i), _) => (i + 1 < n).then_some(i + 1),
-                        (None, _) => Some(0),
-                    };
-                    next.and_then(|i| options.get(i)).is_some_and(|&o| doc.select_option(o))
-                };
-                if changed {
-                    self.edited(doc, c);
-                }
-            }
-            _ => {}
         }
     }
 

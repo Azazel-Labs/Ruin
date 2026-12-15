@@ -348,9 +348,6 @@ struct Menu {
     restart: NodeId,
     selects: Vec<NodeId>,
     picker_open: bool,
-    /// Each pane's rows, in order, with the control each holds: the arrow keys walk the rows and adjust their
-    /// controls, as a game's settings do with a d-pad.
-    rows: [Vec<(NodeId, Option<NodeId>)>; 3],
 }
 
 pub struct HudDemo {
@@ -589,20 +586,6 @@ impl HudDemo {
             restart: id(doc, "quit"),
             selects,
             picker_open: false,
-            rows: ["pane-graphics", "pane-audio", "pane-controls"].map(|s| {
-                let pane = id(doc, s);
-                find_all(doc, pane, "row")
-                    .into_iter()
-                    .map(|row| {
-                        let tree = doc.tree();
-                        let control = tree.descendants(row).find(|&n| {
-                            tree.element(n)
-                                .is_some_and(|e| matches!(doc.atoms().name(e.tag), "input" | "select"))
-                        });
-                        (row, control)
-                    })
-                    .collect()
-            }),
         };
         let scale_buttons = ["x1", "x4", "x16"].map(|s| id(doc, s));
         let mut hud_buttons: Vec<NodeId> = slots.iter().map(|s| s.node).collect();

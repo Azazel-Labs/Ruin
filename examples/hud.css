@@ -669,6 +669,14 @@ button.tab:focus-visible { outline: none }
 }
 .row:hover { background: rgba(255, 255, 255, 0.04) }
 .row:focus, .row:focus-within { background: rgba(255, 181, 71, 0.1); border-color: rgba(255, 181, 71, 0.45); outline: none }
+/* The pad's routes where the nearest box isn't the one meant: up from a pane's first control to its own tab, and
+   down from a tab to its pane's first control. */
+#display { nav-up: #tab-graphics }
+#vol-master { nav-up: #tab-audio }
+#sens { nav-up: #tab-controls }
+#tab-graphics { nav-down: #display }
+#tab-audio { nav-down: #vol-master }
+#tab-controls { nav-down: #sens }
 .row .label { flex: 1; font-size: 13px; color: #d4dbf7 }
 .row .value { width: 44px; text-align: right; font-size: 12px; font-weight: 700; color: var(--ink) }
 .row select {

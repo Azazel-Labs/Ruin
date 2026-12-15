@@ -175,7 +175,7 @@
         <div class="spacer"></div>
         <div class="played">Play time <b id="played">0:00</b><br>Foes defeated <b id="defeated">0</b></div>
       </div>
-      <div class="main" navkeys="app">
+      <div class="main" navkeys="dpad">
         <div class="tabs-row">
           <button class="tab on" id="tab-graphics">Graphics</button>
           <button class="tab" id="tab-audio">Audio</button>
@@ -183,33 +183,33 @@
         </div>
         <div class="pane on" id="pane-graphics">
           <div class="group">Display</div>
-          <label class="row" tabindex="0"><span class="label">Display mode</span><select id="display" tabindex="-1"><option>Fullscreen</option><option selected>Borderless</option><option>Windowed</option></select></label>
-          <label class="row" tabindex="0"><span class="label">Quality preset</span><select id="quality" tabindex="-1"><option>Low</option><option>Medium</option><option selected>High</option><option>Ultra</option></select></label>
-          <label class="row" tabindex="0"><span class="label">Field of view</span><input type="range" id="fov" tabindex="-1" min="60" max="110" step="1" value="90"><span class="value" id="fov-value">90°</span></label>
-          <label class="row" tabindex="0"><span class="label">V-Sync</span><input type="checkbox" class="switch" id="vsync" tabindex="-1" checked></label>
+          <label class="row"><span class="label">Display mode</span><select id="display"><option>Fullscreen</option><option selected>Borderless</option><option>Windowed</option></select></label>
+          <label class="row"><span class="label">Quality preset</span><select id="quality"><option>Low</option><option>Medium</option><option selected>High</option><option>Ultra</option></select></label>
+          <label class="row"><span class="label">Field of view</span><input type="range" id="fov" min="60" max="110" step="1" value="90"><span class="value" id="fov-value">90°</span></label>
+          <label class="row"><span class="label">V-Sync</span><input type="checkbox" class="switch" id="vsync" checked></label>
           <div class="group">Interface</div>
-          <label class="row" tabindex="0"><span class="label">HUD scale</span><input type="range" id="hud-scale" tabindex="-1" min="80" max="120" step="5" value="100"><span class="value" id="hud-scale-value">100%</span></label>
-          <label class="row" tabindex="0"><span class="label">Damage numbers</span><input type="checkbox" class="switch" id="numbers-on" tabindex="-1" checked></label>
-          <label class="row" tabindex="0"><span class="label">Rotate minimap</span><input type="checkbox" class="switch" id="rotate" tabindex="-1" checked></label>
-          <label class="row" tabindex="0"><span class="label">Color-safe foes</span><input type="checkbox" class="switch" id="safe-colors" tabindex="-1"></label>
-          <label class="row" tabindex="0"><span class="label">Stress test</span><select id="stress" tabindex="-1"><option selected>Off</option><option>×4</option><option>×16</option></select></label>
+          <label class="row"><span class="label">HUD scale</span><input type="range" id="hud-scale" min="80" max="120" step="5" value="100"><span class="value" id="hud-scale-value">100%</span></label>
+          <label class="row"><span class="label">Damage numbers</span><input type="checkbox" class="switch" id="numbers-on" checked></label>
+          <label class="row"><span class="label">Rotate minimap</span><input type="checkbox" class="switch" id="rotate" checked></label>
+          <label class="row"><span class="label">Color-safe foes</span><input type="checkbox" class="switch" id="safe-colors"></label>
+          <label class="row"><span class="label">Stress test</span><select id="stress"><option selected>Off</option><option>×4</option><option>×16</option></select></label>
         </div>
         <div class="pane" id="pane-audio">
           <div class="group">Volume</div>
-          <label class="row" tabindex="0"><span class="label">Master</span><input type="range" id="vol-master" tabindex="-1" min="0" max="100" value="80"><span class="value" id="vol-master-value">80</span></label>
-          <label class="row" tabindex="0"><span class="label">Music</span><input type="range" id="vol-music" tabindex="-1" min="0" max="100" value="60"><span class="value" id="vol-music-value">60</span></label>
-          <label class="row" tabindex="0"><span class="label">Effects</span><input type="range" id="vol-effects" tabindex="-1" min="0" max="100" value="90"><span class="value" id="vol-effects-value">90</span></label>
-          <label class="row" tabindex="0"><span class="label">Dialogue</span><input type="range" id="vol-dialogue" tabindex="-1" min="0" max="100" value="100"><span class="value" id="vol-dialogue-value">100</span></label>
+          <label class="row"><span class="label">Master</span><input type="range" id="vol-master" min="0" max="100" value="80"><span class="value" id="vol-master-value">80</span></label>
+          <label class="row"><span class="label">Music</span><input type="range" id="vol-music" min="0" max="100" value="60"><span class="value" id="vol-music-value">60</span></label>
+          <label class="row"><span class="label">Effects</span><input type="range" id="vol-effects" min="0" max="100" value="90"><span class="value" id="vol-effects-value">90</span></label>
+          <label class="row"><span class="label">Dialogue</span><input type="range" id="vol-dialogue" min="0" max="100" value="100"><span class="value" id="vol-dialogue-value">100</span></label>
           <div class="group">Output</div>
-          <label class="row" tabindex="0"><span class="label">Speakers</span><select id="speakers" tabindex="-1"><option>Stereo</option><option selected>Headphones</option><option>5.1 Surround</option><option>7.1 Surround</option></select></label>
-          <label class="row" tabindex="0"><span class="label">Subtitles</span><input type="checkbox" class="switch" id="subtitles" tabindex="-1" checked></label>
-          <label class="row" tabindex="0"><span class="label">Mute when unfocused</span><input type="checkbox" class="switch" id="mute" tabindex="-1"></label>
+          <label class="row"><span class="label">Speakers</span><select id="speakers"><option>Stereo</option><option selected>Headphones</option><option>5.1 Surround</option><option>7.1 Surround</option></select></label>
+          <label class="row"><span class="label">Subtitles</span><input type="checkbox" class="switch" id="subtitles" checked></label>
+          <label class="row"><span class="label">Mute when unfocused</span><input type="checkbox" class="switch" id="mute"></label>
         </div>
         <div class="pane" id="pane-controls">
           <div class="group">Aim</div>
-          <label class="row" tabindex="0"><span class="label">Look sensitivity</span><input type="range" id="sens" tabindex="-1" min="1" max="20" value="8"><span class="value" id="sens-value">8</span></label>
-          <label class="row" tabindex="0"><span class="label">Invert vertical look</span><input type="checkbox" class="switch" id="invert" tabindex="-1"></label>
-          <label class="row" tabindex="0"><span class="label">Controller vibration</span><input type="checkbox" class="switch" id="rumble" tabindex="-1" checked></label>
+          <label class="row"><span class="label">Look sensitivity</span><input type="range" id="sens" min="1" max="20" value="8"><span class="value" id="sens-value">8</span></label>
+          <label class="row"><span class="label">Invert vertical look</span><input type="checkbox" class="switch" id="invert"></label>
+          <label class="row"><span class="label">Controller vibration</span><input type="checkbox" class="switch" id="rumble" checked></label>
           <div class="group">Bindings</div>
           <div class="row" tabindex="0"><span class="label">Move</span><span class="bind"><span class="cap">W</span><span class="cap">A</span><span class="cap">S</span><span class="cap">D</span></span></div>
           <div class="row" tabindex="0"><span class="label">Abilities</span><span class="bind"><span class="cap">1</span><span class="cap">2</span><span class="cap">3</span><span class="cap">4</span></span></div>
