@@ -49,7 +49,15 @@ pub(crate) struct Near {
 
 impl Near {
     /// Finds what's drawn at the place of box `i`'s decor, `s`, which is empty.
-    fn find(&mut self, index: &PaintIndex, layout: &LayoutResult, tree: &Tree, styles: &Styles, i: usize, s: u32) {
+    pub(crate) fn find(
+        &mut self,
+        index: &PaintIndex,
+        layout: &LayoutResult,
+        tree: &Tree,
+        styles: &Styles,
+        i: usize,
+        s: u32,
+    ) {
         let lifted = |n: NodeId| {
             styles
                 .get(n)
@@ -70,6 +78,25 @@ impl Near {
             node = p;
         }
         self.inside(index, layout, i, s);
+    }
+
+    /// Finds what's drawn at `s`, where box `i`, which drew nothing, goes whole: the boxes it's drawn in are those
+    /// that hold it among their children, from its parent up, all of them when each does (a box lifted by a
+    /// `z-index`, or out of flow, may be drawn in another). It holds nothing drawn.
+    pub(crate) fn find_placed(&mut self, layout: &LayoutResult, tree: &Tree, i: usize) {
+        self.around.clear();
+        self.boxes.clear();
+        self.texts.clear();
+        self.whole = true;
+        let mut at = i;
+        while let Some(p) = tree.ancestors(layout.boxes[at].node).find_map(|a| layout.box_index(a)) {
+            if !layout.children(&layout.boxes[p]).contains(&Item::Box(at)) {
+                self.whole = false;
+                return;
+            }
+            self.around.push(p as u32);
+            at = p;
+        }
     }
 
     /// Adds the boxes and texts box `b` holds that are drawn at `s`, in order, up to the first that draws past
@@ -200,8 +227,13 @@ pub(crate) fn fits(
     if decor.len() > 0 {
         return true;
     }
-    let s = decor.start;
-    near.find(index, layout, tree, styles, i, s);
+    near.find(index, layout, tree, styles, i, decor.start);
+    told_apart(index, near, i, decor.start)
+}
+
+/// Whether everything drawn at the place `s`, where box `i` draws commands now and drew none (its decor, or the
+/// box whole when it drew nothing), can be told to be before them or after them, by what `near` found there.
+pub(crate) fn told_apart(index: &PaintIndex, near: &Near, i: usize, s: u32) -> bool {
     let boxes = index.drawn_boxes.iter().all(|&j| {
         let bc = &index.boxes[j as usize];
         j as usize == i || !touches(bc, s) || near.box_side(bc, j, s).is_some()
@@ -284,7 +316,7 @@ pub(crate) fn apply(
 
 /// Moves the places of the index, `list`'s animated commands and `changed` for `n` commands put in at `s`,
 /// where box `i`'s empty decor was: by [`Near`], `near` found for it.
-fn insert(
+pub(crate) fn insert(
     list: &mut DisplayList,
     index: &mut PaintIndex,
     near: &Near,
@@ -364,7 +396,7 @@ fn insert(
 
 /// Moves the places of the index, `list`'s animated commands and `changed` for the commands `s..e`, box `i`'s
 /// decor, replaced by `n` others.
-fn replace(
+pub(crate) fn replace(
     list: &mut DisplayList,
     index: &mut PaintIndex,
     i: usize,

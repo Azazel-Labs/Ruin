@@ -25,6 +25,7 @@ pub mod lottie;
 mod media;
 mod picture;
 mod recolor;
+mod redraw;
 mod repaint;
 mod resize;
 mod seam;

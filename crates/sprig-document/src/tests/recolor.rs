@@ -140,14 +140,15 @@ fn colors_changed_with_more_are_patched_whole() {
     let spliced = |d: Damage| matches!(d, Damage::Splice(_));
     assert!(spliced(step(&mut doc, |d| _ = d.set_class(a, "clear", true))));
     assert!(spliced(step(&mut doc, |d| _ = d.set_class(a, "clear", false))));
-    // An outline that shows is a command more.
-    assert_eq!(step(&mut doc, |d| _ = d.set_class(c, "on", true)), Damage::Full);
+    // An outline that shows is a command more: the box is drawn again and spliced in.
+    let damage = step(&mut doc, |d| _ = d.set_class(c, "on", true));
+    assert!(spliced(damage));
     // One recolored box with one changed in more, in the same update.
     let damage = step(&mut doc, |d| {
         d.set_class(c, "on", false);
         d.set_class(b, "on", false);
     });
-    assert_eq!(damage, Damage::Full);
+    assert!(spliced(damage));
     let damage = step(&mut doc, |d| {
         d.set_class(b, "on", true);
         d.set_class(a, "pad", true);

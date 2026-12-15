@@ -265,7 +265,7 @@ pub fn slide(
         places,
         ..
     } = &mut work;
-    index.edit_ok = false;
+    (index.edit_ok, index.edit_whole) = (false, false);
     drop.clear();
     draw.clear();
     cuts.clear();
@@ -381,7 +381,7 @@ pub fn slide(
     }
     merge_touching(&mut edit.added);
     index.edit = edit;
-    index.edit_ok = draws_only;
+    (index.edit_ok, index.edit_whole) = (draws_only, false);
     index.dead += dead;
     index.reaches_hold = false;
     index.splices += 1;
@@ -416,7 +416,7 @@ pub(crate) fn merge_touching(ranges: &mut Vec<Range<usize>>) {
 
 /// The boxes of the subtree at box `i` (a run from it) and its texts (a run too), or `None` when they aren't
 /// runs.
-fn extent(l: &LayoutResult, i: usize) -> Option<(usize, Range<usize>)> {
+pub(crate) fn extent(l: &LayoutResult, i: usize) -> Option<(usize, Range<usize>)> {
     fn walk(l: &LayoutResult, item: Item, boxes: &mut (usize, usize), texts: &mut (usize, usize, usize)) {
         match item {
             Item::Text(t) => *texts = (texts.0.min(t), texts.1.max(t + 1), texts.2 + 1),

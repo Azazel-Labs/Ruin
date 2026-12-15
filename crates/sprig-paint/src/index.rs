@@ -77,6 +77,9 @@ pub struct PaintIndex {
     /// splice it in (see [`Splice`]).
     pub(crate) edit: Splice,
     pub(crate) edit_ok: bool,
+    /// Whether the last [`patch`] spliced the list in a way a renderer can't splice in (a box drawn again whole
+    /// that opens a layer or clip): it takes the list whole.
+    pub(crate) edit_whole: bool,
     /// How many times the list was built whole, and spliced.
     pub(crate) builds: u64,
     pub(crate) splices: u64,
@@ -276,17 +279,18 @@ impl PaintIndex {
     }
 
     /// Whether the last [`patch`] spliced the list, putting commands in or taking them out (a background that
-    /// shows on hover), or the last [`slide`] did and a renderer can splice it in: [`PaintIndex::take_splice`]
-    /// hands it out.
+    /// shows on hover, a box that starts a fade drawn again with its layer), or the last [`slide`] did and a
+    /// renderer can splice it in: [`PaintIndex::take_splice`] hands it out, or says a renderer takes the list
+    /// whole.
     pub fn spliced(&self) -> bool {
-        self.edit_ok
+        self.edit_ok || self.edit_whole
     }
 
     /// What the [`slide`] or [`patch`] just made did to the list, with `changed` (what the [`scroll`] after it, or
     /// the patch, changed in place), when a renderer can splice it in: `None` (taking `changed` back) when the
-    /// slide cut or added a command that doesn't only draw.
+    /// slide or patch cut or added a command that doesn't only draw.
     pub fn take_splice(&mut self, changed: Vec<Range<usize>>) -> Option<Splice> {
-        if !std::mem::take(&mut self.edit_ok) {
+        if !std::mem::take(&mut self.edit_ok) | std::mem::take(&mut self.edit_whole) {
             self.give_back(changed);
             return None;
         }
@@ -354,6 +358,8 @@ pub(crate) struct PatchWork {
     pub(crate) bars: Vec<Cmd>,
     /// The boxes whose decor a patch draws in another number of commands, and what's drawn where one had none.
     pub(crate) resizes: Vec<resize::Resize>,
+    /// The boxes a patch draws again whole, what they hold too (see [`redraw`](crate::redraw)).
+    pub(crate) redraws: Vec<redraw::Redraw>,
     pub(crate) near: resize::Near,
 }
 
@@ -630,6 +636,24 @@ impl BoxCmds {
         [transform, layer, clip_path, mask, filter, group]
     }
 
+    /// All it drew, what it holds too: from what it opens first to after what it closes last.
+    pub(crate) fn extent(&self) -> Range<u32> {
+        let start = self
+            .before_decor()
+            .into_iter()
+            .min()
+            .unwrap_or(NO_CMD)
+            .min(self.decor.start);
+        let flag = |f: u16| u32::from(self.has(f));
+        let closes = flag(Self::GROUP)
+            + flag(Self::FILTER)
+            + 2 * flag(Self::MASK)
+            + flag(Self::CLIP_PATH)
+            + flag(Self::LAYER)
+            + flag(Self::TRANSFORM);
+        start..self.outline.end + closes
+    }
+
     pub(crate) fn transform(&self) -> Option<usize> {
         self.has(Self::TRANSFORM).then(|| self.before_decor()[0] as usize)
     }
@@ -764,7 +788,8 @@ impl PaintIndex {
                 && is(bc.layer(), |c| {
                     matches!(c, Cmd::PushLayer { .. } | Cmd::PushOpacity { .. })
                 })
-                && is(bc.clip_path(), |c| matches!(c, Cmd::PushClipPath(_)))
+                // A clip path that's a rounded rectangle (a circle of a square) clips as a box's overflow does.
+                && is(bc.clip_path(), |c| matches!(c, Cmd::PushClipPath(_) | Cmd::PushClip(_)))
                 && is(bc.filter(), |c| matches!(c, Cmd::PushFilter(_)))
                 && is(bc.group(), transform)
                 && is(bc.clip(), |c| matches!(c, Cmd::PushClip(_)))

@@ -437,11 +437,9 @@ fn translates_move_boxes_without_restyling() {
     doc.update(viewport());
     let (a, spun) = (doc.element_by_id("a").unwrap(), doc.element_by_id("spun").unwrap());
     assert_eq!(doc.hit_test(10.0, 10.0), Some(a));
-    // A box without a transform gains one: the list is built again.
-    assert_eq!(
-        step(&mut doc, |d| assert!(d.set_translate(a, Some((100.0, 0.0))))),
-        Damage::Full
-    );
+    // A box without a transform gains one: it's drawn again, through it, and spliced in.
+    let d = step(&mut doc, |d| assert!(d.set_translate(a, Some((100.0, 0.0)))));
+    assert!(matches!(d, Damage::Splice(_)), "{d:?}");
     assert_eq!(doc.translate(a), Some((100.0, 0.0)));
     assert_ne!(doc.hit_test(10.0, 10.0), Some(a));
     assert_eq!(doc.hit_test(110.0, 10.0), Some(a));
