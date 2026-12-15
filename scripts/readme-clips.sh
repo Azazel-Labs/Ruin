@@ -35,6 +35,7 @@ clips=(
   "directions|examples/directions.html|760x420|--system-fonts"
   "text-fit|examples/text-fit.html|560x500|--scale 1.5"
   "menu|examples/menu.html|760x440|"
+  "loadout|examples/loadout.html|860x480|--quality 92"
   "animation|examples/animation.html|820x520|--seconds 4 --no-cursor"
   "cards-3d|examples/cards-3d.html|880x300|--seconds 6.4 --no-cursor --quality 90"
   "stress|examples/stress.html|800x380|--seconds 2.4 --fps 20 --no-cursor"
