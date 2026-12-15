@@ -150,6 +150,12 @@ fn open(scene: Scene) -> Result<(Document, Viewport), String> {
             d.register_effect("lightning", sprig::fx::lightning::Lightning::default());
             (d, viewport(WIDTH, EFFECTS_HEIGHT))
         }
+        #[cfg(sprig_hud)]
+        Scene::Hud => {
+            let mut d = Document::new();
+            drop(crate::hud::mount(&mut d));
+            (d, hud_viewport())
+        }
         Scene::Scrolling => (doc("rows.html", &rows_html()), viewport(WIDTH, LIST_HEIGHT)),
         Scene::LongList => (doc("long-list.html", &long_list_html()), viewport(WIDTH, LIST_HEIGHT)),
         #[cfg(sprig_list_edits)]
@@ -499,6 +505,31 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
                 &mut submit,
             )
         }
+        #[cfg(sprig_hud)]
+        Scene::Hud => {
+            // The app's frames are a frame of time apart, from its first: a few to lay the HUD out and click ×16,
+            // as the user does, and for the app to grow it, then the measured ones.
+            let at = hud_viewport();
+            let mut doc = Document::new();
+            let mut app = crate::hud::mount(&mut doc);
+            let mut setup = 0;
+            let mut clicked = false;
+            while setup < HUD_SETUP_FRAMES || !clicked {
+                assert!(setup < 60, "the HUD's ×16 button is laid out");
+                let damage = hud_frame(&mut doc, app.as_mut(), setup, at);
+                upload(gpu, &mut doc, damage);
+                clicked = clicked || crate::hud::click_x16(&mut doc);
+                setup += 1;
+            }
+            measure_with(
+                frames,
+                |i| {
+                    let damage = hud_frame(&mut doc, app.as_mut(), setup + i, at);
+                    upload(gpu, &mut doc, damage)
+                },
+                &mut submit,
+            )
+        }
         Scene::Resize => {
             let (mut doc, _) = opened(scene);
             let damage = doc.update(viewport(WIDTH, DASHBOARD_HEIGHT));
@@ -517,6 +548,28 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
         #[allow(unreachable_patterns)]
         _ => unreachable!("{} isn't available in this version", scene.title()),
     }
+}
+
+/// The frames the HUD scene runs before its warm-up: it's clicked to ×16 after the first.
+#[cfg(sprig_hud)]
+const HUD_SETUP_FRAMES: usize = 4;
+
+#[cfg(sprig_hud)]
+fn hud_viewport() -> Viewport {
+    Viewport {
+        width: crate::hud::SIZE.0,
+        height: crate::hud::SIZE.1,
+        auto_height: false,
+    }
+}
+
+/// The HUD's frame `n`, as a host runs it: the page's time, the app's frame, then the update.
+#[cfg(sprig_hud)]
+fn hud_frame(doc: &mut Document, app: &mut dyn crate::hud::App, n: usize, at: Viewport) -> Damage {
+    let time = spinner_time(n);
+    doc.set_time(time);
+    app.frame(doc, time);
+    doc.update(at)
 }
 
 /// Fills a list's row in with row number `k`'s label and value.

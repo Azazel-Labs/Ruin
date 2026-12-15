@@ -19,6 +19,8 @@
 
 mod compat;
 mod egui_scenes;
+#[cfg(sprig_hud)]
+mod hud;
 #[cfg(sprig_im)]
 mod im_scenes;
 mod imgui_scenes;

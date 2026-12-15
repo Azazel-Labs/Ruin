@@ -26,6 +26,7 @@
 //! - `sprig_events`: `Document::set_event_log` and `animation_events`, the animation events read each frame.
 //! - `sprig_drain_events`: `Document::drain_animation_events`, the same events moved into the reader's list.
 //! - `sprig_stress_page`: the playground's animation stress page, `examples/stress.html`.
+//! - `sprig_hud`: the playground's game HUD sample, `examples/rust/hud_demo.rs`, which the HUD scene runs.
 //! - `sprig_effects`: `Document::register_effect`, with effect inputs that transition.
 //!
 //! And `sprig_overlaid`: the harness is laid over another commit's sources (`../.bench-source` names both), so a
@@ -50,6 +51,7 @@ fn main() {
     let crates = Path::new("../crates");
     println!("cargo::rerun-if-changed={}", crates.display());
     println!("cargo::rerun-if-changed=../examples/stress.html");
+    println!("cargo::rerun-if-changed=../examples/rust");
     println!("cargo::rerun-if-changed=../.bench-source");
     // One crate's sources, by its directory's name.
     let source = |name: &str| {
@@ -125,6 +127,7 @@ fn main() {
             doc("pub fn set_event_log(") && doc("pub fn drain_animation_events("),
         ),
         ("sprig_stress_page", Path::new("../examples/stress.html").is_file()),
+        ("sprig_hud", Path::new("../examples/rust/hud_demo.rs").is_file()),
         (
             "sprig_effects",
             doc("pub fn register_effect(") && has("pub fn with_inputs_at"),

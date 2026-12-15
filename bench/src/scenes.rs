@@ -40,6 +40,11 @@ pub enum Scene {
     /// tiles, each turning, changing color and breathing, a frame of time apart, with the animation events read
     /// each frame. Sprig's only, run only when asked for by key.
     Stress,
+    /// The game HUD sample (`examples/rust/hud_demo.rs`) at its ×16 stress level, run as the playground runs it:
+    /// about 4,600 elements, of which the app moves or changes some 2,500 a frame (foes, nameplates, radar
+    /// blips and bars placed with `set_translate`, texts and classes), with about 1,200 animating. Sprig's
+    /// only, run only when asked for by key.
+    Hud,
 }
 
 pub const SCENES: &[Scene] = &[
@@ -56,7 +61,7 @@ pub const SCENES: &[Scene] = &[
 ];
 
 /// Scenes run only when asked for by key, and only in Sprig: they measure Sprig against itself.
-pub const SPRIG_ONLY: &[Scene] = &[Scene::InlineStartup, Scene::Effects, Scene::Stress];
+pub const SPRIG_ONLY: &[Scene] = &[Scene::InlineStartup, Scene::Effects, Scene::Stress, Scene::Hud];
 
 impl Scene {
     pub fn key(self) -> &'static str {
@@ -74,6 +79,7 @@ impl Scene {
             Scene::InlineStartup => "inline-startup",
             Scene::Effects => "effects",
             Scene::Stress => "stress",
+            Scene::Hud => "hud",
         }
     }
 
@@ -92,6 +98,7 @@ impl Scene {
             Scene::InlineStartup => "Inline startup",
             Scene::Effects => "Effects",
             Scene::Stress => "Stress",
+            Scene::Hud => "HUD x16",
         }
     }
 
@@ -104,9 +111,13 @@ impl Scene {
             Scene::Restyle | Scene::Resize => (4, 2),
             Scene::LiveNumbers => (6, 3),
             Scene::Feed => (20, 10),
-            Scene::Hover | Scene::Scrolling | Scene::LongList | Scene::Spinners | Scene::Effects | Scene::Stress => {
-                (60, 30)
-            }
+            Scene::Hover
+            | Scene::Scrolling
+            | Scene::LongList
+            | Scene::Spinners
+            | Scene::Effects
+            | Scene::Stress
+            | Scene::Hud => (60, 30),
         }
     }
 

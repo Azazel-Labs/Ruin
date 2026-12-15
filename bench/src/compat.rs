@@ -35,6 +35,7 @@ fn missing_sprig(scene: Scene) -> Option<&'static str> {
         Scene::Stress if !cfg!(any(sprig_events, sprig_drain_events)) => {
             Some("no animation events to read (Document::animation_events)")
         }
+        Scene::Hud if !cfg!(sprig_hud) => Some("no game HUD sample (examples/rust/hud_demo.rs)"),
         Scene::Effects if !cfg!(sprig_effects) => {
             Some("no registered effects with transitioning inputs (Document::register_effect)")
         }
