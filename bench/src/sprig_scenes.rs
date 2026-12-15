@@ -9,12 +9,16 @@ use sprig_wgpu::{Renderer, wgpu};
 
 // The scenes a release can't run leave some of these unused.
 #[allow(unused_imports)]
+use crate::app_sheet::{app_css, panel_html};
+#[allow(unused_imports)]
 use crate::scenes::{
     BUTTONS_HEIGHT, DASHBOARD_HEIGHT, EFFECT_CARDS, EFFECT_COLUMNS, EFFECTS_HEIGHT, FEED_ROWS, LIST_HEIGHT, LONG_ROWS,
     NARROW, NUMBERS_HEIGHT, SPINNER_JSON, SPINNERS_HEIGHT, Scene, WIDTH, buttons_html, dashboard_html, effects_html,
     inline_dashboard_html, live_number, long_list_html, numbers_html, row_label_into, rows_html, scroll_offset,
     spinner_time, spinners_html, value_into,
 };
+#[allow(unused_imports)]
+use crate::scenes::{PANEL, PANELS};
 #[cfg(sprig_stress_page)]
 use crate::scenes::{STRESS_HTML, STRESS_PANE};
 use crate::{Frames, Stats, compat, measure_with, stages};
@@ -144,6 +148,12 @@ fn open(scene: Scene) -> Result<(Document, Viewport), String> {
             d.set_event_log(true);
             (d, viewport(STRESS_PANE.0, STRESS_PANE.1))
         }
+        // The sheet alone is checked as a panel reads it: every diagnostic but the ones it has on purpose.
+        #[cfg(sprig_load_links_with)]
+        Scene::ParseSheet | Scene::ParseFrame | Scene::ParseMany => (
+            compat::open_linked("panel.html", &panel_html(0), &app_css()),
+            viewport(PANEL.0, PANEL.1),
+        ),
         #[cfg(sprig_effects)]
         Scene::Effects => {
             let mut d = doc("effects.html", &effects_html());
@@ -280,6 +290,51 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
         Scene::InlineStartup => {
             let html = inline_dashboard_html();
             startup(gpu, submit, frames, || Document::from_html("dashboard.html", &html))
+        }
+        #[cfg(all(sprig_parse_sheet, sprig_load_links_with))]
+        Scene::ParseSheet => {
+            // Each parse is kept until after its frame, so letting go of it isn't timed.
+            let css = app_css();
+            let kept = RefCell::new(Vec::new());
+            measure_with(
+                frames,
+                |_| {
+                    kept.borrow_mut().push(compat::parse_sheet(&css));
+                    0
+                },
+                || {
+                    kept.borrow_mut().clear();
+                    submit();
+                },
+            )
+        }
+        #[cfg(sprig_load_links_with)]
+        Scene::ParseFrame => {
+            let (css, html) = (app_css(), panel_html(0));
+            startup(gpu, submit, frames, || compat::open_linked("panel.html", &html, &css))
+        }
+        #[cfg(sprig_load_links_with)]
+        Scene::ParseMany => {
+            // The panels are kept until after the frame, as an app keeps them open.
+            let css = app_css();
+            let pages: Vec<String> = (0..PANELS).map(panel_html).collect();
+            let kept = RefCell::new(Vec::with_capacity(PANELS));
+            measure_with(
+                frames,
+                |_| {
+                    let mut kept = kept.borrow_mut();
+                    for (k, html) in pages.iter().enumerate() {
+                        let mut doc = compat::open_linked(&format!("panel-{k}.html"), html, &css);
+                        doc.update(viewport(PANEL.0, PANEL.1));
+                        kept.push(doc);
+                    }
+                    0
+                },
+                || {
+                    kept.borrow_mut().clear();
+                    submit();
+                },
+            )
         }
         Scene::Idle => {
             let (mut doc, _) = opened(scene);

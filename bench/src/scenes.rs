@@ -45,6 +45,15 @@ pub enum Scene {
     /// blips and bars placed with `set_translate`, texts and classes), with about 1,200 animating. Sprig's
     /// only, run only when asked for by key.
     Hud,
+    /// Parsing a big application style sheet ([`crate::app_sheet`]) alone, as `sprig::style::parse_sheet` does
+    /// for each `<style>` and linked sheet. Sprig's only, run only when asked for by key.
+    ParseSheet,
+    /// From nothing to the first frame of a small panel that links the big sheet: parsing it, the panel's
+    /// cascade, layout, paint and upload. Sprig's only, run only when asked for by key.
+    ParseFrame,
+    /// [`PANELS`] small panels opened and updated once, each linking the same big sheet, as an app that builds
+    /// many documents does. Sprig's only, run only when asked for by key.
+    ParseMany,
 }
 
 pub const SCENES: &[Scene] = &[
@@ -61,7 +70,15 @@ pub const SCENES: &[Scene] = &[
 ];
 
 /// Scenes run only when asked for by key, and only in Sprig: they measure Sprig against itself.
-pub const SPRIG_ONLY: &[Scene] = &[Scene::InlineStartup, Scene::Effects, Scene::Stress, Scene::Hud];
+pub const SPRIG_ONLY: &[Scene] = &[
+    Scene::InlineStartup,
+    Scene::Effects,
+    Scene::Stress,
+    Scene::Hud,
+    Scene::ParseSheet,
+    Scene::ParseFrame,
+    Scene::ParseMany,
+];
 
 impl Scene {
     pub fn key(self) -> &'static str {
@@ -80,6 +97,9 @@ impl Scene {
             Scene::Effects => "effects",
             Scene::Stress => "stress",
             Scene::Hud => "hud",
+            Scene::ParseSheet => "parse-sheet",
+            Scene::ParseFrame => "parse-frame",
+            Scene::ParseMany => "parse-many",
         }
     }
 
@@ -99,6 +119,9 @@ impl Scene {
             Scene::Effects => "Effects",
             Scene::Stress => "Stress",
             Scene::Hud => "HUD x16",
+            Scene::ParseSheet => "Parse sheet",
+            Scene::ParseFrame => "Parse frame",
+            Scene::ParseMany => "Parse many",
         }
     }
 
@@ -107,7 +130,12 @@ impl Scene {
     /// second).
     pub fn video_plan(self) -> (usize, u32) {
         match self {
-            Scene::Idle | Scene::Startup | Scene::InlineStartup => (1, 1),
+            Scene::Idle
+            | Scene::Startup
+            | Scene::InlineStartup
+            | Scene::ParseSheet
+            | Scene::ParseFrame
+            | Scene::ParseMany => (1, 1),
             Scene::Restyle | Scene::Resize => (4, 2),
             Scene::LiveNumbers => (6, 3),
             Scene::Feed => (20, 10),
@@ -123,7 +151,9 @@ impl Scene {
 
     pub fn frames(self) -> Frames {
         match self {
-            Scene::Startup | Scene::InlineStartup => Frames { warmup: 2, timed: 20 },
+            Scene::Startup | Scene::InlineStartup | Scene::ParseFrame => Frames { warmup: 2, timed: 20 },
+            Scene::ParseSheet => Frames { warmup: 3, timed: 30 },
+            Scene::ParseMany => Frames { warmup: 1, timed: 10 },
             _ => Frames { warmup: 30, timed: 300 },
         }
     }
@@ -173,6 +203,10 @@ pub const CARDS: usize = 1500;
 pub const CARD_COLUMNS: usize = 10;
 /// The window height that shows the whole dashboard, in every library.
 pub const DASHBOARD_HEIGHT: f32 = 12_000.0;
+
+/// How many panels the many-documents scene opens, and the size each is laid out at.
+pub const PANELS: usize = 30;
+pub const PANEL: (f32, f32) = (480.0, 640.0);
 
 /// The hover grid.
 pub const BUTTONS: usize = 1000;

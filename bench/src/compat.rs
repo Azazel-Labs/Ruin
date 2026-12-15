@@ -39,6 +39,12 @@ fn missing_sprig(scene: Scene) -> Option<&'static str> {
         Scene::Effects if !cfg!(sprig_effects) => {
             Some("no registered effects with transitioning inputs (Document::register_effect)")
         }
+        Scene::ParseSheet if !cfg!(sprig_parse_sheet) => {
+            Some("no style sheet parser to call alone (sprig::style::parse_sheet with today's arguments)")
+        }
+        Scene::ParseSheet | Scene::ParseFrame | Scene::ParseMany if !cfg!(sprig_load_links_with) => {
+            Some("no linked sheets read from the host (Document::load_links_with)")
+        }
         _ => None,
     }
 }
@@ -81,9 +87,14 @@ pub fn rendered_adapted(cpu: bool, scaled: bool) -> Option<&'static str> {
 /// same work as one that reads it.
 const INITIAL_VALUES: &[&str] = &["transition:none"];
 
-/// Whether a diagnostic is about one of [`INITIAL_VALUES`], whitespace aside.
+/// Whether a diagnostic is about one of [`INITIAL_VALUES`], whitespace aside, or about what the app sheet leaves
+/// out on purpose ([`crate::app_sheet::DELIBERATE`]), which every version reports.
 fn harmless(doc: &Document, d: &sprig::Diagnostic) -> bool {
     let text = &doc.sources().get(d.source).text;
+    let at = text.get(d.span.start as usize..).unwrap_or_default();
+    if crate::app_sheet::DELIBERATE.iter().any(|p| at.starts_with(p)) {
+        return true;
+    }
     let declaration: String = text
         .get(d.span.start as usize..)
         .unwrap_or_default()
@@ -139,6 +150,30 @@ fn panic_message(p: &(dyn Any + Send)) -> String {
         .map(|s| (*s).to_owned())
         .or_else(|| p.downcast_ref::<String>().cloned())
         .unwrap_or_else(|| "(no message)".to_owned())
+}
+
+/// Parses `css` alone, as an author sheet, and returns it with its diagnostics (to be let go of outside the time).
+#[cfg(sprig_parse_sheet)]
+pub fn parse_sheet(css: &str) -> Box<dyn Any> {
+    let mut atoms = sprig::dom::Atoms::default();
+    let mut diags = Vec::new();
+    let sheet = sprig::style::parse_sheet(
+        css,
+        sprig::dom::SourceId(1),
+        0,
+        sprig::style::Origin::Author,
+        &mut atoms,
+        &mut diags,
+    );
+    Box::new((sheet, diags, atoms))
+}
+
+/// Opens `html`, whose `<link rel="stylesheet">`s all read `css`, as a host that keeps its sheets in memory does.
+#[cfg(sprig_load_links_with)]
+pub fn open_linked(name: &str, html: &str, css: &str) -> Document {
+    let mut doc = Document::from_html(name, html);
+    doc.load_links_with(|href| Ok((href.to_owned(), css.to_owned())));
+    doc
 }
 
 /// Reads the animation events the last update reported, naming each one's element, as the playground's log does:

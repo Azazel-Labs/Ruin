@@ -17,6 +17,7 @@
 //! The harness builds against older releases too (see [`compat`]): a scene a release can't run is a row saying why,
 //! `{"scene": ..., "library": ..., "unavailable": "why"}`, in every output.
 
+mod app_sheet;
 mod compat;
 mod egui_scenes;
 #[cfg(sprig_hud)]

@@ -35,6 +35,14 @@ This is a workspace of its own, so these libraries never become dependencies of 
 For each, the table reports the median and 99th percentile CPU time per frame, heap allocations per frame, and
 the bytes the frame hands the GPU (vertices and indices, texture updates, or Sprig's instance records).
 
+Some scenes measure Sprig against itself and run only when asked for by key (`--scene KEY`), Sprig only:
+`inline-startup`, `effects` and `stress`, and three for a big application style sheet
+([`src/app_sheet.rs`](src/app_sheet.rs), made the same way every run: about 530 KB, 6,800 rules of utility
+scales with hover, focus and breakpoint variants, nested components, custom properties, layers, `@media`,
+`@container`, `@supports` and `@keyframes`, and some browser-only parts Sprig reports). `parse-sheet` parses it
+alone; `parse-frame` goes from nothing to the first frame of a small panel that links it; `parse-many` opens and
+updates 30 such panels, as an app that builds many documents does.
+
 ## Running it
 
 Timings come from the [Bench workflow](../.github/workflows/bench.yml) on GitHub's runners. A developer

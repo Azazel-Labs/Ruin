@@ -28,6 +28,9 @@
 //! - `sprig_stress_page`: the playground's animation stress page, `examples/stress.html`.
 //! - `sprig_hud`: the playground's game HUD sample, `examples/rust/hud_demo.rs`, which the HUD scene runs.
 //! - `sprig_effects`: `Document::register_effect`, with effect inputs that transition.
+//! - `sprig_parse_sheet`: `sprig::style::parse_sheet` and `sprig::dom`, a sheet parsed alone, with today's
+//!   arguments.
+//! - `sprig_load_links_with`: `Document::load_links_with`, linked sheets read from the host.
 //!
 //! And `sprig_overlaid`: the harness is laid over another commit's sources (`../.bench-source` names both), so a
 //! scene that panics there is recorded as unavailable instead of failing the run.
@@ -65,6 +68,7 @@ fn main() {
     let ui = source("sprig-ui");
     let paint = source("sprig-paint");
     let gpu = source("sprig-wgpu");
+    let style: String = source("sprig-style").split_whitespace().collect();
     // The document's API: sprig-document's, or before it was its own crate (0.26), sprig-ui's. Other crates have
     // methods of the same names (immediate mode's `animation_events`), so the document's are looked for here.
     let document = source("sprig-document") + &ui;
@@ -132,6 +136,15 @@ fn main() {
             "sprig_effects",
             doc("pub fn register_effect(") && has("pub fn with_inputs_at"),
         ),
+        (
+            "sprig_parse_sheet",
+            ui.contains("pub use sprig_style as style")
+                && ui.contains("pub use sprig_dom as dom")
+                && style.contains(
+                    "pubfnparse_sheet(text:&str,source:SourceId,base:u32,origin:Origin,atoms:&mutAtoms,diags:&mutVec<Diagnostic>,)->StyleSheet",
+                ),
+        ),
+        ("sprig_load_links_with", doc("pub fn load_links_with(")),
         ("sprig_overlaid", overlaid),
     ];
     for (name, on) in cfgs {
