@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.109.5
+
+- Inside `navkeys="dpad"`, moving the focus up or down into a radio group, from any control, lands on its
+  checked button, as Tab enters a group, so Left and Right move the check from where it is.
+- New example `examples/settings.html` and README clip: a pad-driven options screen where `navkeys="dpad"` walks
+  sliders, radio buttons, a drop-down, switches and a text field, and a preview scene and help box answer each
+  setting through `:has()`, with no code.
+
 ## 0.109.4
 
 - `navkeys="dpad"`: inside it, a slider, a closed drop-down, a radio button and a one-line text field keep Left and
