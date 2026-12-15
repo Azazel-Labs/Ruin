@@ -753,9 +753,18 @@ animation lookup does not reconstruct layer order. Replacing a sheet rebuilds bo
 The layer parser uses an explicit stack. Layer names accept CSS escapes, including dotted paths with escaped
 segments; reserved keywords are checked after decoding. `@supports` groups participate only when their
 conditions are true. Media groups retain repeated layer declarations and establish order from active
-declarations at the current viewport. `@import`, `@container`, CSS rule nesting and shadow-tree encapsulation remain
+declarations at the current viewport. `@import`, `@container` and shadow-tree encapsulation remain
 outside this implementation; unsupported groups are diagnosed and their contents do not establish layer order.
 These rules follow [CSS Cascade 5](https://drafts.csswg.org/css-cascade-5/#layering).
+
+**Nesting.** [CSS Nesting](https://drafts.csswg.org/css-nesting-1/) is flattened before a sheet is read, so the
+cascade, the rule index and restyles see only flat rules. A nested rule becomes a rule of its own after the
+declarations before it; the declarations after it become another rule of the parent's selector, as CSS's nested
+declarations rules do. `&` is the parent's selector list as `:is()`, or the parent itself where that matches the
+same elements with the same specificity (one selector, leading the nested one). Nested `@media`, `@supports` and
+named `@layer` blocks wrap each rule they hold. Rules nest 30 deep at most (`nesting-too-deep`), and a nested selector grows to 4096 tokens with its parents' at most (`nested-selector-too-long`: each `&` copies them); nested at-rules
+of other kinds, and an anonymous `@layer` that would make a layer per rule, are errors (`invalid-nested-at-rule`).
+A sheet with no rule inside a rule isn't rewritten.
 
 **Feature queries.** `@supports (display: grid) { ... }` evaluates declarations using the same parser as
 ordinary rules, including supported values, CSS-wide keywords, custom properties, `var()` syntax and a
@@ -1708,7 +1717,7 @@ incremental path must match a fresh frame.
 | G14 | Implemented subset | Text around block floats; inline floats and inline boxes beside floats remain incomplete. |
 | G15 | Implemented | Requested line heights, including below font metrics, with ink overflow/damage. |
 | G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Static feature queries, viewport, color-scheme/reduced-motion, pointer/hover and resolution media queries work; container queries and other media features remain gaps. |
-| G17 | Implemented subset | Nested complex-selector lists in `:not()`, `:is()` and `:where()` work with descendant, child and sibling combinators. Filtered `:nth-child()` and `:nth-last-child()` accept complex `of S` lists. `:lang()` supports inherited extended language ranges and registry normalization. `:has()` and column combinators remain unsupported. |
+| G17 | Implemented subset | Nested complex-selector lists in `:not()`, `:is()` and `:where()` work with descendant, child and sibling combinators. Filtered `:nth-child()` and `:nth-last-child()` accept complex `of S` lists. `:lang()` supports inherited extended language ranges and registry normalization. CSS nesting (`&`, relative selectors, nested `@media`/`@supports`/`@layer`) is flattened as sheets are read. `:has()` and column combinators remain unsupported. |
 | G18 | Partial | Shadow, radius, filter/backdrop-filter and generated-content animations work. Gradient/image interpolation remains. Layout animation/FLIP is still a proposal. |
 | G19 | Partial | 3D transform functions, `perspective`, `perspective-origin` and `backface-visibility` draw through a projection on the CPU and GPU, and hit testing follows it. `preserve-3d` (boxes sharing one 3D space, sorted by depth) remains. No equal-cost-to-2D guarantee. |
 | G20 | Partial | Text fill, centered text strokes with independent color/discrete-width animation, and animated local directional focus routes work. Escaped route IDs work; cross-document routing remains. |

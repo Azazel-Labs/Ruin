@@ -50,6 +50,7 @@ mod media;
 mod media_queries;
 mod named_counters;
 mod navigation;
+mod nesting;
 mod paint_memory;
 mod patching;
 mod positions;

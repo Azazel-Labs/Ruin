@@ -348,6 +348,10 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   and `clamp()` of them, percentages included, and custom properties with `var(--name, fallback)`. Every supported
   property accepts `inherit`, `initial`, `unset`, `revert` (origin rollback) and `revert-layer`, including shorthands. The `all` shorthand resets supported properties while preserving direction
   and custom properties.
+  Style rules nest as CSS nesting writes them: `.card { color: red; &:hover { ... } .title { ... } > img { ... } }`,
+  with `&` standing for the parent's selectors (as `:is()`, so with its specificity), a selector without `&` relative
+  to the parent, and `@media`, `@supports` and named `@layer` blocks inside a rule applying to it. Nesting is
+  flattened when the sheet is read, so a nested sheet styles as fast as the flat one it stands for.
   `@layer` supports ordering statements, named and anonymous blocks, nested layers and cross-sheet merging.
   Later layers win normally; earlier layers win with `!important`. Inline styles win at either importance.
   Layer rollback also works with variables, generated content and keyframes.

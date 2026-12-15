@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 pub(crate) mod components;
 mod layers;
+mod nesting;
 mod supports;
 
 use sprig_dom::{Atoms, Diagnostic, SourceId, Span};
@@ -83,7 +84,7 @@ pub fn parse_sheet(
     atoms: &mut Atoms,
     diags: &mut Vec<Diagnostic>,
 ) -> StyleSheet {
-    let toks = tokenize(text);
+    let toks = nesting::flatten(tokenize(text), source, base, diags);
     let mut rules = Vec::new();
     let mut keyframes = Vec::new();
     let mut counter_styles = Vec::new();
