@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.104.0 — Code sites
+
+- **The widget inspector shows which line of the app's code built each widget**, as it shows where markup
+  was authored. The outline puts a widget's file and line beside it; the details say `Built at
+  examples/editor.rs:243:16`, say which widget a part (a label, a rail) belongs to, and list the containers
+  around it with their lines.
+- **Rust records it for you.** Immediate-mode widgets, retained widgets and every item of the `ui!` macro are
+  `#[track_caller]`, so a site is where the app called the widget (in `ui!`, the widget's own name), never a
+  line inside Sprig, including the parts a widget builds later. `Ui::site` names a site of your own for the
+  next immediate-mode widget, and `Document::set_site` and `Document::site` set and read any node's.
+- **C passes it**: `SPRIG_UI_SITE(ui);` before a widget, or `sprig_ui_site(ui, SPRIG_HERE)`, gives the file,
+  line and function; C++20's `sprig_site()` uses `std::source_location` and adds the column.
+  `sprig_document_set_site` and `sprig_document_site` set and read any node's site. A widget built from C
+  without one records none, rather than the binding's line in Rust.
+- Pages that never set a site pay nothing for them; a site is kept once however many nodes it built, and
+  copies keep their original's.
+
 ## 0.103.8 — A floating inspector
 
 - **The widget inspector floats as a window.** Drag its title bar off the right edge, or press Float, and it
