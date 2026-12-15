@@ -33,7 +33,7 @@
 use std::collections::HashSet;
 use std::fmt::Write as _;
 
-use sprig_document::{CodeSite, Document, EditError, EventKind, FocusFrom, NodeId, Rect};
+use sprig_document::{CodeSite, Document, EditError, EventKind, FocusFrom, NodeId, Rect, User};
 use sprig_widgets::{Reply, TreeMove, Ui, Var, ui};
 
 mod input;
@@ -607,6 +607,22 @@ impl Reflector {
     /// Where the picked element is drawn on the page, for the host to outline.
     pub fn highlight(&self, page: &Document) -> Option<Rect> {
         self.selected.peek().and_then(|n| page.element_rect(n))
+    }
+
+    /// The element whose outline row is under the pointer in panel document `panel`: the panel shows where it
+    /// is on the page, as pointing at the page shows its row.
+    pub fn pointed(&self, panel: &Document) -> Option<NodeId> {
+        let hovered = panel.hovered(User::FIRST)?;
+        let outline = tree::outline(panel)?;
+        let t = panel.tree();
+        let row = std::iter::once(hovered)
+            .chain(t.ancestors(hovered))
+            .find(|&n| t.get(n).and_then(|n| n.parent()) == Some(outline))?;
+        let i = t
+            .children(outline)
+            .filter(|&c| t.element(c).is_some())
+            .position(|c| c == row)?;
+        self.lines.with(|lines| lines.get(i).map(|l| l.node))
     }
 
     /// Scrolls the outline of panel document `panel` to show the picked element's line. False when the line

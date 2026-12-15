@@ -11,6 +11,8 @@ in. The arrow keys walk it: Up and Down move the selection, Left closes a row or
 and Right opens a row or goes into it. The filter box above it keeps the rows whose element or code line holds
 what's typed (`button`, `#save`, `editor.rs:243`), with the rows they're in dimmed around them. Hosts set the
 same from code with `Reflector::set_open` and `set_filter`, and read the rows shown with `rows`.
+Pointing at a row outlines its element on the page, dashed, without picking it, so the page can be searched from
+the tree as well as the tree from the page (`Reflector::pointed` says which).
 
 On a UI built in code, **Widgets only** shows just the widgets the code built, nested as they are in each other
 (a window, the group in it, the checkbox in that), and leaves out the elements each widget is made of. A pick

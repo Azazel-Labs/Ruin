@@ -8,6 +8,7 @@ html, body { margin:0; background:transparent; }
 #screen { position:fixed; left:0; top:0; right:0; bottom:0; pointer-events:none; }
 #highlight { position:fixed; pointer-events:none; border:2px solid #48bdff;
     background:rgba(72,189,255,0.12); display:none; box-sizing:border-box; }
+#highlight.pointed { border:2px dashed #ffd166; background:rgba(255,209,102,0.10); }
 #inspector { position:fixed; right:0; top:0; width:380px; max-width:100%; height:100vh;
     box-sizing:border-box; background:#20242c; color:#e7ebf2; border-left:1px solid #596273;
     display:flex; flex-direction:column; font-size:12px; }
@@ -61,6 +62,7 @@ pub struct InspectorPanel {
     panel: NodeId,
     highlight: NodeId,
     highlight_rect: Option<Rect>,
+    highlight_pointed: bool,
     dirty: bool,
     /// The picked element whose outline line was last scrolled into view.
     revealed: Option<NodeId>,
@@ -92,6 +94,7 @@ impl InspectorPanel {
             panel: doc.element_by_id("inspector").unwrap(),
             highlight: doc.element_by_id("highlight").unwrap(),
             highlight_rect: None,
+            highlight_pointed: false,
             dirty: true,
             revealed: None,
             chrome: Chrome {
@@ -213,11 +216,15 @@ impl InspectorPanel {
         if picked != self.revealed && self.reflector.reveal(overlay) {
             self.revealed = picked;
         }
-        let rect = self.reflector.highlight(page).map(|mut r| {
-            r.y -= scroll;
-            r
-        });
-        if rect != self.highlight_rect {
+        // A row under the pointer shows where its element is, dashed; otherwise the pick is outlined.
+        let pointed = self.reflector.pointed(overlay).filter(|&n| Some(n) != picked);
+        let rect = pointed
+            .map_or_else(|| self.reflector.highlight(page), |n| page.element_rect(n))
+            .map(|mut r| {
+                r.y -= scroll;
+                r
+            });
+        if rect != self.highlight_rect || pointed.is_some() != self.highlight_pointed {
             if let Some(r) = rect {
                 overlay.set_attr(
                     self.highlight,
@@ -230,7 +237,9 @@ impl InspectorPanel {
             } else {
                 overlay.set_attr(self.highlight, "style", Some("display:none"));
             }
+            overlay.set_attr(self.highlight, "class", pointed.map(|_| "pointed"));
             self.highlight_rect = rect;
+            self.highlight_pointed = pointed.is_some();
         }
         self.chrome.show(overlay, self.panel);
         overlay.set_screen_density(page.screen_density());

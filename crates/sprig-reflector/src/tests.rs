@@ -591,3 +591,44 @@ fn picks_add_the_page_offset_the_host_scrolls_by() {
     assert_eq!(panel.selected(), page.element_by_id("b"));
     assert!(!panel.picking());
 }
+
+/// Pointing at a row of the outline shows where its element is on the page, dashed, and leaving the outline
+/// shows the pick again.
+#[test]
+fn pointing_at_an_outline_row_shows_its_element_on_the_page() {
+    let mut page = Document::from_html(
+        "two.html",
+        "<body style='margin:0'><div id=a style='height:40px'></div><div id=b style='height:60px'></div></body>",
+    );
+    page.update(viewport());
+    let (a, b) = (page.element_by_id("a").unwrap(), page.element_by_id("b").unwrap());
+    let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
+    let frame = |overlay: &mut Document, panel: &mut InspectorPanel, page: &Document| {
+        panel.sync(overlay, page, false, 0.0);
+        overlay.update(viewport());
+    };
+    frame(&mut overlay, &mut panel, &page);
+    panel.pick(&page, 5.0, 5.0);
+    assert_eq!(panel.selected(), Some(a));
+    frame(&mut overlay, &mut panel, &page);
+    frame(&mut overlay, &mut panel, &page);
+    assert_eq!(panel.highlight_rect(), page.element_rect(a));
+    let i = panel.reflector.rows().iter().position(|l| l.node == b).unwrap();
+    let (row, _) = tree::row(&overlay, i).unwrap();
+    let at = overlay.element_rect(row).unwrap();
+    let p = Pointer::mouse(at.x + at.w - 4.0, at.y + at.h / 2.0);
+    overlay.input(User::FIRST, Input::PointerMove(p));
+    frame(&mut overlay, &mut panel, &page);
+    assert_eq!(
+        panel.highlight_rect(),
+        page.element_rect(b),
+        "the pointed row's element"
+    );
+    let highlight = overlay.element_by_id("highlight").unwrap();
+    assert!(overlay.selector(highlight).contains("pointed"));
+    assert_eq!(panel.selected(), Some(a), "pointing doesn't pick");
+    overlay.input(User::FIRST, Input::PointerLeave(p));
+    frame(&mut overlay, &mut panel, &page);
+    assert_eq!(panel.highlight_rect(), page.element_rect(a), "the pick again");
+    assert!(!overlay.selector(highlight).contains("pointed"));
+}
