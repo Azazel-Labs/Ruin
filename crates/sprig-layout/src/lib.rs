@@ -189,9 +189,30 @@ pub struct RunStyle {
     pub synthetic_italic: bool,
     pub spaces: sprig_text::SpaceHandling,
     pub letter_spacing: f32,
+    /// Its OpenType features: `font-variant-numeric`'s.
+    pub features: sprig_text::FontFeatures,
     pub line_height: f32,
     /// Where the run sits up and down in its line: its elements' `vertical-align`, added up.
     pub align: RunAlign,
+}
+
+/// The OpenType features `font-variant-numeric` turns on.
+pub fn font_features(v: sprig_style::computed::FontVariantNumeric) -> sprig_text::FontFeatures {
+    use sprig_style::computed::FontVariantNumeric as V;
+    use sprig_text::FontFeatures as F;
+    [
+        (V::LINING_NUMS, F::LINING_NUMS),
+        (V::OLDSTYLE_NUMS, F::OLDSTYLE_NUMS),
+        (V::PROPORTIONAL_NUMS, F::PROPORTIONAL_NUMS),
+        (V::TABULAR_NUMS, F::TABULAR_NUMS),
+        (V::DIAGONAL_FRACTIONS, F::DIAGONAL_FRACTIONS),
+        (V::STACKED_FRACTIONS, F::STACKED_FRACTIONS),
+        (V::ORDINAL, F::ORDINAL),
+        (V::SLASHED_ZERO, F::SLASHED_ZERO),
+    ]
+    .into_iter()
+    .filter(|&(v2, _)| v.contains(v2))
+    .fold(F::default(), |f, (_, bit)| f.with(bit))
 }
 
 /// Where a run sits up and down in its line (CSS `vertical-align`): raised, or at the line's top or bottom.

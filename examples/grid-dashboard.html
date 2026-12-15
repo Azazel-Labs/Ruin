@@ -38,6 +38,8 @@ h1 { font-size: 20px; margin: 0 0 16px }
 @media (prefers-reduced-motion: reduce) { .chart div, .dot { animation: none } }
 .list { display: grid; grid-template-columns: 1fr auto; row-gap: 8px; margin-top: 10px }
 .share { color: var(--muted); text-align: right }
+/* Figures one width apiece, so the numbers line up and don't shift as they change. */
+.value, .share { font-variant-numeric: tabular-nums }
 </style>
 </head>
 <body>

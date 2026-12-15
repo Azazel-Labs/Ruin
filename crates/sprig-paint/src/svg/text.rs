@@ -325,6 +325,7 @@ impl Builder<'_> {
                     match s.runs.last_mut() {
                         Some(r) if in_segment && r.style == index && r.range.end == a => r.range.end = b,
                         _ => s.runs.push(TextRun {
+                            features: sprig_layout::font_features(style.font_variant_numeric),
                             line_height: None,
                             range: a..b,
                             font: choice.font,

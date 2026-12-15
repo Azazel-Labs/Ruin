@@ -393,7 +393,7 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   `-color` longhands add centered outlines, inherited by generated text, controls and ellipses. Stroke color
   transitions and keyframes run on GPU tracks; widths switch discretely in keyframes and `allow-discrete`
   transitions. The `font` shorthand, `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `text-align`, `white-space`,
-  `overflow-wrap` and `word-break` (a word too wide for its line overflows it unless told to break), `letter-spacing` (in svg text too), `text-transform` (`uppercase`, `lowercase`, `capitalize`, in svg text too), `vertical-align` (`sub`, `super`, `middle`,
+  `overflow-wrap` and `word-break` (a word too wide for its line overflows it unless told to break), `letter-spacing` (in svg text too), `text-transform` (`uppercase`, `lowercase`, `capitalize`, in svg text too), `font-variant-numeric` (tabular, lining or old-style figures, fractions, ordinals, slashed zeros: where the font has the OpenType feature), `vertical-align` (`sub`, `super`, `middle`,
   `text-top`, `text-bottom`, `top`, `bottom`, lengths and percentages, on text and inline boxes alike; `sub` and
   `sup` elements use it). Line heights can be smaller than the font, with ink extending past the line box.
   `white-space: pre-line` collapses spaces/tabs while keeping newlines, including across inline elements.

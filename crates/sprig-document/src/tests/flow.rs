@@ -677,3 +677,24 @@ fn a_direction_change_moves_logical_margins_as_a_fresh_frame() {
     step(&mut doc, |d| _ = d.set_class(wrap, "rtl", false));
     assert_eq!(x(&doc), 30.0);
 }
+
+#[test]
+fn tabular_nums_give_every_figure_one_width_and_change_live() {
+    let html = r#"<html><head><style>
+        body { margin: 0; font-size: 20px } span { display: inline-block }
+        .tab { font-variant-numeric: tabular-nums slashed-zero }
+    </style></head><body><div id="p"><span id="ones">1111</span><span id="zeros">0000</span></div></body></html>"#;
+    let mut doc = Document::from_html("figures.html", html);
+    doc.update(viewport());
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let [p, ones, zeros] = ["p", "ones", "zeros"].map(|id| doc.element_by_id(id).unwrap());
+    let widths = |doc: &Document| [ones, zeros].map(|n| doc.element_rect(n).unwrap().w);
+    let [one, zero] = widths(&doc);
+    assert!(one < zero - 1.0, "proportional ones are narrower: {one} {zero}");
+    step(&mut doc, |d| _ = d.set_class(p, "tab", true));
+    let [one, zero] = widths(&doc);
+    assert!((one - zero).abs() < 0.01, "tabular figures share a width: {one} {zero}");
+    step(&mut doc, |d| _ = d.set_class(p, "tab", false));
+    let [one, zero] = widths(&doc);
+    assert!(one < zero - 1.0, "proportional again: {one} {zero}");
+}

@@ -51,6 +51,7 @@ fn mixed_run_heights_share_a_baseline_without_sharing_leading() {
     runs[0].range = 0..1;
     runs[0].line_height = Some(30.0);
     runs.push(TextRun {
+        features: Default::default(),
         range: 1..2,
         size: 20.0,
         ..runs[0].clone()

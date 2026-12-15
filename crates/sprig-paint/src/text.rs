@@ -750,6 +750,7 @@ impl<'a> Builder<'a> {
                 continue;
             };
             let run = [sprig_text::TextRun {
+                features: Default::default(),
                 line_height: None,
                 range: 0..ELLIPSIS.len(),
                 font: over.font,

@@ -410,6 +410,7 @@ impl TextEngine {
             && run.range == (0..text.len())
             && run.vertical_align == VerticalAlign::default()
             && run.edges == [0.0; 2]
+            && run.features.is_empty()
             && self.ascii_line(text, run, params.metrics, out)
         {
             return false;
@@ -437,6 +438,15 @@ impl TextEngine {
             });
         }
         let fallback = self.instance(self.builtin, 400);
+        // Each run's features over its own bytes (HarfBuzz's `tag[start:end]`), for this layout only.
+        for r in runs {
+            for tag in r.features.tags() {
+                let feature = format!("{tag}[{}:{}]", r.range.start, r.range.end);
+                self.shaper
+                    .features
+                    .push(feature.parse().expect("a feature in HarfBuzz's syntax"));
+            }
+        }
 
         let style = ParagraphStyle {
             width: params.width,
@@ -545,6 +555,7 @@ impl TextEngine {
             }
         }
         (self.ids, self.spans) = (ids, spans);
+        self.shaper.features.clear();
         rtl
     }
 

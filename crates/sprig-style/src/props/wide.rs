@@ -371,6 +371,7 @@ pub(super) fn apply(
         "word-break" => copy!(word_break),
         "text-overflow" => copy!(text_overflow),
         "text-transform" => copy!(text_transform),
+        "font-variant-numeric" => copy!(font_variant_numeric),
         "letter-spacing" => copy!(letter_spacing),
         "content" => copy!(content),
         "list-style-type" => copy!(list_style_type),

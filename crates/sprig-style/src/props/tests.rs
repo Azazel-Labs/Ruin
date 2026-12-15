@@ -1359,3 +1359,28 @@ fn translate_rotate_and_scale_parse() {
     assert_eq!(fns("scale", "none"), []);
     assert!(parse_str("scale", "1 2 3 4").is_err());
 }
+
+#[test]
+fn font_variant_numeric_parses() {
+    use crate::computed::FontVariantNumeric as V;
+    let v = |value: &str| match parse_str("font-variant-numeric", value).unwrap().as_slice() {
+        [Decl::FontVariantNumeric(v)] => *v,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(v("normal"), V(0));
+    assert_eq!(v("tabular-nums"), V::TABULAR_NUMS);
+    assert_eq!(
+        v("slashed-zero Oldstyle-Nums tabular-nums ordinal"),
+        V(V::SLASHED_ZERO.0 | V::OLDSTYLE_NUMS.0 | V::TABULAR_NUMS.0 | V::ORDINAL.0)
+    );
+    for bad in [
+        "tabular-nums proportional-nums",
+        "lining-nums oldstyle-nums",
+        "diagonal-fractions stacked-fractions",
+        "ordinal ordinal",
+        "normal tabular-nums",
+        "bold",
+    ] {
+        assert!(parse_str("font-variant-numeric", bad).is_err(), "{bad}");
+    }
+}

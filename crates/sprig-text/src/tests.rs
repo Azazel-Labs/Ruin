@@ -4,6 +4,7 @@ mod line_metrics;
 fn run(e: &mut TextEngine, text: &str, size: f32) -> Vec<TextRun> {
     let f = e.choose(&[Arc::from("sans-serif")], 400, false).font;
     vec![TextRun {
+        features: Default::default(),
         line_height: None,
         range: 0..text.len(),
         font: f,
@@ -340,6 +341,7 @@ fn finds_installed_families_only_when_asked() {
     // Text in it lays out with its glyphs.
     let text = "Installed";
     let runs = [TextRun {
+        features: Default::default(),
         line_height: None,
         range: 0..text.len(),
         font: upright.font,

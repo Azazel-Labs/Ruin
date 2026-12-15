@@ -693,6 +693,7 @@ impl Builder<'_> {
                 _ => sprig_text::SpaceHandling::Hang,
             },
             letter_spacing: style.letter_spacing,
+            features: font_features(style.font_variant_numeric),
             line_height: style.line_height_px(self.engine.metrics(choice.font).2),
             align: RunAlign::default(),
         };
@@ -942,6 +943,7 @@ impl InlineBuilder {
             if start < end {
                 let s = &self.styles[style as usize];
                 let run = |range: Range<usize>, inline_box| TextRun {
+                    features: s.features,
                     line_height: Some(s.line_height),
                     edges: if edges.is_empty() { [0.0; 2] } else { edged(&range) },
                     range,

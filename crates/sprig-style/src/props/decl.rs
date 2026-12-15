@@ -55,6 +55,7 @@ pub enum Decl {
     /// it applies to a right-to-left box.
     Logical(&'static str, Box<Decl>),
     /// `translate`, `rotate` and `scale`, as the transform functions each stands for (empty for `none`).
+    FontVariantNumeric(FontVariantNumeric),
     Translate(Arc<[TransformFn]>),
     Rotate(Arc<[TransformFn]>),
     Scale(Arc<[TransformFn]>),

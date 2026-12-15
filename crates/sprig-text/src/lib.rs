@@ -130,6 +130,48 @@ pub struct TextRun {
     pub edges: [f32; 2],
     /// Whether preserved spaces hang, retain their width or wrap individually.
     pub spaces: SpaceHandling,
+    /// OpenType features it turns on beyond the font's defaults.
+    pub features: FontFeatures,
+}
+
+/// OpenType features a run turns on beyond the font's defaults, one bit each: CSS `font-variant-numeric`'s.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct FontFeatures(pub u16);
+
+impl FontFeatures {
+    pub const LINING_NUMS: FontFeatures = FontFeatures(1);
+    pub const OLDSTYLE_NUMS: FontFeatures = FontFeatures(1 << 1);
+    pub const PROPORTIONAL_NUMS: FontFeatures = FontFeatures(1 << 2);
+    pub const TABULAR_NUMS: FontFeatures = FontFeatures(1 << 3);
+    pub const DIAGONAL_FRACTIONS: FontFeatures = FontFeatures(1 << 4);
+    pub const STACKED_FRACTIONS: FontFeatures = FontFeatures(1 << 5);
+    pub const ORDINAL: FontFeatures = FontFeatures(1 << 6);
+    pub const SLASHED_ZERO: FontFeatures = FontFeatures(1 << 7);
+
+    /// Each bit's OpenType tag.
+    const TAGS: [&str; 8] = ["lnum", "onum", "pnum", "tnum", "frac", "afrc", "ordn", "zero"];
+
+    pub const fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    pub const fn contains(self, other: FontFeatures) -> bool {
+        self.0 & other.0 == other.0
+    }
+
+    #[must_use]
+    pub const fn with(self, other: FontFeatures) -> FontFeatures {
+        FontFeatures(self.0 | other.0)
+    }
+
+    /// The OpenType tags of the features it turns on.
+    pub fn tags(self) -> impl Iterator<Item = &'static str> {
+        Self::TAGS
+            .into_iter()
+            .enumerate()
+            .filter(move |&(i, _)| self.0 & (1 << i) != 0)
+            .map(|(_, tag)| tag)
+    }
 }
 
 /// Physical alignment; the layout caller resolves CSS start/end using the containing block.
@@ -696,6 +738,7 @@ fn shaped_key(text: &str, runs: &[TextRun], metrics: [u32; 3], base_rtl: Option<
         }
         r.edges.map(f32::to_bits).hash(&mut h);
         r.spaces.hash(&mut h);
+        r.features.hash(&mut h);
         match r.vertical_align {
             VerticalAlign::Raise(by) => by.to_bits().hash(&mut h),
             VerticalAlign::Top => 1u8.hash(&mut h),

@@ -386,6 +386,38 @@ pub struct Generated {
     pub marker: Option<ComputedStyle>,
 }
 
+/// `font-variant-numeric`: the figures, fractions and zeros text uses, as OpenType features; empty for
+/// `normal`. One bit each.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct FontVariantNumeric(pub u8);
+
+impl FontVariantNumeric {
+    pub const LINING_NUMS: FontVariantNumeric = FontVariantNumeric(1);
+    pub const OLDSTYLE_NUMS: FontVariantNumeric = FontVariantNumeric(1 << 1);
+    pub const PROPORTIONAL_NUMS: FontVariantNumeric = FontVariantNumeric(1 << 2);
+    pub const TABULAR_NUMS: FontVariantNumeric = FontVariantNumeric(1 << 3);
+    pub const DIAGONAL_FRACTIONS: FontVariantNumeric = FontVariantNumeric(1 << 4);
+    pub const STACKED_FRACTIONS: FontVariantNumeric = FontVariantNumeric(1 << 5);
+    pub const ORDINAL: FontVariantNumeric = FontVariantNumeric(1 << 6);
+    pub const SLASHED_ZERO: FontVariantNumeric = FontVariantNumeric(1 << 7);
+
+    /// Its keywords, each with its value: one of each pair may be given, each at most once.
+    pub const KEYWORDS: [(&'static str, FontVariantNumeric); 8] = [
+        ("lining-nums", Self::LINING_NUMS),
+        ("oldstyle-nums", Self::OLDSTYLE_NUMS),
+        ("proportional-nums", Self::PROPORTIONAL_NUMS),
+        ("tabular-nums", Self::TABULAR_NUMS),
+        ("diagonal-fractions", Self::DIAGONAL_FRACTIONS),
+        ("stacked-fractions", Self::STACKED_FRACTIONS),
+        ("ordinal", Self::ORDINAL),
+        ("slashed-zero", Self::SLASHED_ZERO),
+    ];
+
+    pub const fn contains(self, other: FontVariantNumeric) -> bool {
+        self.0 & other.0 == other.0
+    }
+}
+
 /// `text-transform`: the case text is drawn in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextTransform {
@@ -875,6 +907,7 @@ pub struct ComputedStyle {
     pub overflow_wrap: OverflowWrap,
     pub word_break: WordBreak,
     pub text_transform: TextTransform,
+    pub font_variant_numeric: FontVariantNumeric,
     /// Shadows under the text, the first on top, their lengths in pixels (inherited as computed).
     pub text_shadow: Arc<[Shadow]>,
     /// Whether this element sets its own shadow rather than inheriting a live ancestor track.
@@ -1097,6 +1130,7 @@ impl ComputedStyle {
             overflow_wrap: OverflowWrap::Normal,
             word_break: WordBreak::Normal,
             text_transform: TextTransform::None,
+            font_variant_numeric: FontVariantNumeric(0),
             text_shadow: Arc::from([]),
             text_shadow_set: false,
             letter_spacing: 0.0,
@@ -1151,6 +1185,7 @@ impl ComputedStyle {
             overflow_wrap: parent.overflow_wrap,
             word_break: parent.word_break,
             text_transform: parent.text_transform,
+            font_variant_numeric: parent.font_variant_numeric,
             text_shadow: parent.text_shadow.clone(),
             letter_spacing: parent.letter_spacing,
             decorations: parent.decorations.clone(),
@@ -1360,6 +1395,7 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.overflow_wrap != b.overflow_wrap
         || a.word_break != b.word_break
         || a.text_transform != b.text_transform
+        || a.font_variant_numeric != b.font_variant_numeric
         || a.letter_spacing != b.letter_spacing
         || a.vertical_align != b.vertical_align
         || a.content != b.content

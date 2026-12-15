@@ -1137,6 +1137,29 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             };
             push(out, d);
         }
+        "font-variant-numeric" => {
+            let mut v = FontVariantNumeric(0);
+            if !i.eat_ident("normal") {
+                while let Some(word) = i.ident() {
+                    let word = lowercase(word);
+                    let (k, &(_, bit)) = FontVariantNumeric::KEYWORDS
+                        .iter()
+                        .enumerate()
+                        .find(|(_, (name, _))| *name == word.as_str())
+                        .ok_or(None)?;
+                    // Pairs (figures, spacing, fractions) take one of each; ordinal and slashed-zero stand alone.
+                    let group = if k < 6 { 0b11 << (k & !1) } else { bit.0 };
+                    if v.0 & group != 0 {
+                        return Err(None);
+                    }
+                    v.0 |= bit.0;
+                }
+                if v.0 == 0 {
+                    return Err(None);
+                }
+            }
+            push(out, Decl::FontVariantNumeric(v));
+        }
         "text-transform" => {
             if let Some(Tok::Ident(v)) = i.peek()
                 && matches!(lowercase(v).as_str(), "full-width" | "full-size-kana" | "math-auto")

@@ -7,6 +7,7 @@ impl Decl {
         match self {
             Self::Wide(name, _) | Self::Pending { name, .. } => canonical(name),
             Self::Logical(name, _) => name,
+            Self::FontVariantNumeric(..) => "font-variant-numeric",
             Self::Translate(..) => "translate",
             Self::Rotate(..) => "rotate",
             Self::Scale(..) => "scale",

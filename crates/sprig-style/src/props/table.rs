@@ -363,6 +363,11 @@ pub const PROPERTIES: &[PropSpec] = &[
         "baseline | sub | super | text-top | text-bottom | middle | top | bottom | <length> | <percentage>",
     ),
     inh("text-transform", "text", "none | uppercase | lowercase | capitalize"),
+    inh(
+        "font-variant-numeric",
+        "text",
+        "normal | [lining-nums | oldstyle-nums] || [proportional-nums | tabular-nums] || [diagonal-fractions | stacked-fractions] || ordinal || slashed-zero",
+    ),
     p(
         "content",
         "text",

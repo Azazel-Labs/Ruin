@@ -735,6 +735,7 @@
     "word-break": "keep-all aliases normal.",
     "direction": "See the writing-direction difference below; no complete browser bidi/writing-mode implementation.",
     "transform": "3D transforms draw through a projection, each box flattened into its parent (transform-style: flat); preserve-3d is planned.",
+    "font-variant-numeric": "Turns on the OpenType features (lnum, onum, pnum, tnum, frac, afrc, ordn, zero) for the run; a font without one draws its default figures, as in browsers.",
     "translate": "Applied before rotate, scale and transform. Transitions and keyframes animate it together with transform, rotate and scale as one transform.",
     "rotate": "Angles, x/y/z and three-number axes. Animates together with transform, translate and scale as one transform.",
     "scale": "One to three numbers or percentages. Animates together with transform, translate and rotate as one transform.",
