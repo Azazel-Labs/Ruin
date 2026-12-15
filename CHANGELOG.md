@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.115.0
+
+- Clip paths made of basic shapes (`ellipse()`, `circle()`, `inset()` and `polygon()`, on boxes or svg elements), and svg viewport and mask-region clips, are worked out exactly for each pixel, on the GPU and in the CPU renderer alike. They stay sharp at any zoom, pixel ratio or rotation, take no room in the mask atlas, and are updated in place when they change. Up to 8 parts and polygons of up to 16 edges combine by union, subtract, intersect and difference, inverted or faded, as masks do. `path()`, svg `clipPath` children and Lottie masks still draw from atlas masks.
+
 ## 0.114.1
 
 - The playground's Hide code button gives the drawing the whole width, to try a sample's UI rather than read its markup, and a link with `?hide-code` opens the playground that way. Full screen shows the drawing alone on the whole screen.
