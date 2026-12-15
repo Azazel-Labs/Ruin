@@ -1010,6 +1010,13 @@ is deliberately unsupported. The milestones below distinguish planned features f
   from per-thread pools. A display list's glyphs are all in one buffer, each glyph run a range of it: a patch
   rewrites a run in place when it has as many glyphs as before and adds it at the end otherwise, and the list is
   built again (without the glyphs no run holds) once those are more than its runs hold, and more than 16k.
+- **A big sheet that many documents use is parsed once.** A sheet of 2 KB or more is looked for by its text,
+  offset and origin among the ones open documents keep (`parse_sheet_shared`). The first document parses it as
+  usual; the second parses it again with a table of names of its own and keeps that; each later one copies it,
+  interning its names in the order parsing would and moving the selectors' atoms into its own, with its own source
+  on the sheet and its diagnostics. Rules share their declarations (`Rule::declarations` is an
+  `Arc<[Declaration]>`). The parse goes with the last document keeping it, and a reload is a new text. Tests check
+  that a sharing document draws, reports and interns what one parsing the text alone does.
 - **Paint and render records are retained.** Supported patches upload changed ranges, and supported scroll
   splices append new records while preserving draw order. Changes outside these paths rebuild; retention does
   not mean every mutation is a small upload.
