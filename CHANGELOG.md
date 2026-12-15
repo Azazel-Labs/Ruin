@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.109.3
+
+- The hero select example draws each hero as an inline-SVG silhouette (a dark fill, a rim in the hero's color,
+  glowing eyes and props) under `drop-shadow` filters, faded out with a `mask-image` gradient and cropped by its
+  panel until the panel grows. The README clip is re-recorded.
+
 ## 0.109.2
 
 - `Document::focus` on an element that a change not yet styled shows (a class taken off a hidden menu, say)
