@@ -47,7 +47,7 @@ pub fn patch(
         canvas_tag: atoms.get("canvas"),
         svg_tag: atoms.get("svg"),
         media,
-        strokes: strokes(media),
+        kinds: kinds(media),
         glyphs: std::mem::take(&mut index.patch_glyphs),
         prev: None,
         text_runs: std::mem::take(&mut index.work.text_runs),
@@ -588,7 +588,7 @@ pub(crate) fn patch_with(
             index.text_runs[runs.start as usize..runs.end as usize].copy_from_slice(&b.text_runs);
         } else if b.text_runs.iter().any(|r| match r {
             TextRun::Fragment { .. } | TextRun::TextShadow { .. } | TextRun::TextStroke { .. } => true,
-            TextRun::Glyphs { node, .. } => b.media.text_fill_track(b.tree, styles, *node).is_some(),
+            TextRun::Glyphs { node, .. } => b.text_fill_track(*node).is_some(),
             _ => false,
         }) {
             // Command metadata is needed to bind inline and foreground animations. Rebuild when its storage changes,

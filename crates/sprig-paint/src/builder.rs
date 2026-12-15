@@ -13,8 +13,9 @@ pub(crate) struct Builder<'a> {
     /// The `svg` tag.
     pub(crate) svg_tag: Option<Atom>,
     pub(crate) media: &'a Media,
-    /// Whether any track animates `-webkit-text-stroke-width`: without one, no text looks for its own.
-    pub(crate) strokes: bool,
+    /// Which properties the media's tracks animate (see [`kinds`]): a text looks for a track it inherits only
+    /// when one of its kind runs.
+    pub(crate) kinds: u32,
     /// Working memory for drawing animations, with spare paths.
     pub(crate) lottie: lottie::Scratch,
     /// Working memory for laying out svg text.
@@ -242,7 +243,7 @@ pub fn rebuild(
         canvas_tag: atoms.get("canvas"),
         svg_tag: atoms.get("svg"),
         media,
-        strokes: strokes(media),
+        kinds: kinds(media),
         glyphs,
         prev: Some(prev),
         text_runs,

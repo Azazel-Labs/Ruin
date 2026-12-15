@@ -5,11 +5,9 @@ use sprig_style::transition::{AnimatedValue, filter::FilterValue, shadow};
 
 impl Builder<'_> {
     fn shadow_count(&self, node: NodeId, style: &ComputedStyle) -> usize {
-        self.media
-            .text_shadow_track(self.tree, self.styles, node)
-            .map_or(style.text_shadow.len(), |k| {
-                shadow::lists(&self.media.tracks[k]).map(<[_]>::len).max().unwrap_or(0)
-            })
+        self.text_shadow_track(node).map_or(style.text_shadow.len(), |k| {
+            shadow::lists(&self.media.tracks[k]).map(<[_]>::len).max().unwrap_or(0)
+        })
     }
 
     fn shadow_slot(
@@ -19,7 +17,7 @@ impl Builder<'_> {
         slot: usize,
         first_cmd: usize,
     ) -> Option<(Color, [f32; 2], f32, bool)> {
-        if let Some(k) = self.media.text_shadow_track(self.tree, self.styles, node) {
+        if let Some(k) = self.text_shadow_track(node) {
             let track = lower(&self.media.tracks[k], slot, [1.0, 0.0, 0.0, 1.0]);
             let AnimatedValue::Filters(values) = &track.to else {
                 unreachable!()
@@ -52,12 +50,13 @@ impl Builder<'_> {
         let p = &t.paragraph;
         let (ox, oy) = self.text_at(t);
         let styles = self.styles;
-        let (media, tree) = (self.media, self.tree);
+        let (media, tree, animated) = (self.media, self.tree, self.animates(Animatable::TextShadow));
         let style_of = |s: u32| {
             let run = t.content.run_styles.get(s as usize)?;
             styles.get(run.node).filter(|st| {
                 st.visibility == Visibility::Visible
-                    && (!st.text_shadow.is_empty() || media.text_shadow_track(tree, styles, run.node).is_some())
+                    && (!st.text_shadow.is_empty()
+                        || animated && media.text_shadow_track(tree, styles, run.node).is_some())
             })
         };
         if !t

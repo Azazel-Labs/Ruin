@@ -599,7 +599,7 @@ impl<'a> Builder<'a> {
                 if t.content
                     .run_styles
                     .iter()
-                    .any(|r| self.media.text_shadow_track(self.tree, self.styles, r.node).is_some())
+                    .any(|r| self.text_shadow_track(r.node).is_some())
                 {
                     return None;
                 }

@@ -53,8 +53,49 @@ impl Media {
     }
 }
 
-/// Whether any of `media`'s tracks animates `-webkit-text-stroke-width`: once a build, so that texts look for their
-/// own only when one does.
-pub(crate) fn strokes(media: &Media) -> bool {
-    media.tracks.iter().any(|t| t.property == Animatable::TextStrokeWidth)
+/// Which properties `media`'s tracks animate, a bit for each ([`kind`]): worked out once a build, so that texts look
+/// for a track they inherit (a stroke's width, a shadow, a fill's color) only when one of its kind runs, not
+/// through every track for each glyph run.
+pub(crate) fn kinds(media: &Media) -> u32 {
+    media.tracks.iter().fold(0, |k, t| k | kind(t.property))
+}
+
+/// Property `p`'s bit in [`kinds`].
+#[inline]
+pub(crate) fn kind(p: Animatable) -> u32 {
+    1 << p as u32
+}
+
+impl Builder<'_> {
+    /// Whether a track animates property `p`.
+    #[inline]
+    pub(crate) fn animates(&self, p: Animatable) -> bool {
+        self.kinds & kind(p) != 0
+    }
+
+    /// [`Media::text_shadow_track`], when a text shadow animates.
+    #[inline]
+    pub(crate) fn text_shadow_track(&self, node: NodeId) -> Option<usize> {
+        self.animates(Animatable::TextShadow)
+            .then(|| self.media.text_shadow_track(self.tree, self.styles, node))
+            .flatten()
+    }
+
+    /// [`Media::text_fill_track`], when a text fill's color or a color animates (a fill can be `currentColor`).
+    #[inline]
+    pub(crate) fn text_fill_track(&self, node: NodeId) -> Option<usize> {
+        (self.kinds & (kind(Animatable::TextFillColor) | kind(Animatable::Color)) != 0)
+            .then(|| self.media.text_fill_track(self.tree, self.styles, node))
+            .flatten()
+    }
+
+    /// [`Media::text_stroke_width`], looking for a track only when a stroke's width animates.
+    #[inline]
+    pub(crate) fn text_stroke_width(&self, node: NodeId) -> f32 {
+        if self.animates(Animatable::TextStrokeWidth) {
+            self.media.text_stroke_width(self.tree, self.styles, node)
+        } else {
+            self.styles.get(node).map_or(0.0, |s| s.text_stroke_width)
+        }
+    }
 }

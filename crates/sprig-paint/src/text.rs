@@ -659,7 +659,7 @@ impl<'a> Builder<'a> {
     }
 
     fn stroke_last_glyphs(&mut self, node: NodeId, first_cmd: usize, style: &ComputedStyle) {
-        let width = self.media.text_stroke_width(self.tree, self.styles, node);
+        let width = self.text_stroke_width(node);
         if width <= 0.0 {
             return;
         }
@@ -1048,7 +1048,7 @@ impl<'a> Builder<'a> {
     }
 
     pub(crate) fn animated_stroke(&self, text: &TextLayout) -> bool {
-        self.strokes
+        self.animates(Animatable::TextStrokeWidth)
             && text.content.run_styles.iter().any(|r| {
                 self.media
                     .text_stroke_width_track(self.tree, self.styles, r.node)
@@ -1062,8 +1062,7 @@ impl<'a> Builder<'a> {
         self.styles.get(run.node).filter(|s| {
             drawn_in(s)
                 || (s.visibility == Visibility::Visible
-                    && (self.media.text_fill_track(self.tree, self.styles, run.node).is_some()
-                        || self.media.text_stroke_width(self.tree, self.styles, run.node) > 0.0))
+                    && (self.text_fill_track(run.node).is_some() || self.text_stroke_width(run.node) > 0.0))
         })
     }
 
