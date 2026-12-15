@@ -266,8 +266,8 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   set them, from C too. Mouse/pen range drags support Shift, Ctrl/Command and edge autoscroll, with per-user
   anchors and cancellation. [List selection](input.md#selecting-list-box-ranges) describes the input policy.
 - **Input:** `Document::input(user, Input)` takes every host's input and answers with what it did and what it
-  left (taken or not, what was activated or edited, what scrolled past the page, a pinch). Mouse, touch (taps, drags that
-  scroll and fling, two-finger pans and pinches, `touch-action`), pens (pressure, tilt, twist, the eraser), the
+  left (taken or not, what was activated or edited, what scrolled past the page, a pinch). Mouse, touch (taps, adjusted onto
+  small targets beside them, drags that scroll and fling, two-finger pans and pinches, `touch-action`), pens (pressure, tilt, twist, the eraser), the
   wheel and touchpad gestures, keys named as the web names them, on any layout, input methods, the clipboard,
   gamepads (d-pad and stick navigation with repeat, the right stick scrolling) and selecting text on the page where
   `user-select` allows, for up to eight users at once.

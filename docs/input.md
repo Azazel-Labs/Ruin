@@ -106,8 +106,31 @@ document's clock). Send `PointerMove`, `PointerDown`, `PointerUp`, `PointerLeave
   scroll container it landed in, when that element's `touch-action` allows the axis, and flings on when let go
   moving. Otherwise (`touch-action: none`, say, on a drawing surface or a virtual joystick) it's a drag that
   hovers and presses as it goes. A second finger turns both into a pan and pinch.
+- A finger covers more than the point the screen reports, so a touch that lands just beside a small button, on
+  nothing that takes taps, presses the button (touch adjustment, as browsers do for taps). See below.
 - `doc.pointer(user)` and `doc.pointers(user)` give back where each pointer is, its pressure and tilt, and whether
   it's down, for a drawing surface to read.
+
+**Touch adjustment.** When a touch goes down on nothing that takes taps, Sprig looks around its point for what
+does: a button, a link with an `href`, a field or select, a `<label>` for a checkbox or radio button, an open
+select's option, or anything with a `tabindex` or `draggable="true"`. How far it looks is the contact the host
+reported (`Pointer::with_size`, half its width and height each way; the web host passes Pointer Events'
+`width` and `height`), at most twice the default; with no size (1 by 1, as `Pointer::touch` and browsers leave it)
+it's about 4 mm on the glass by the [screen's density](#screen-density-inches-on-the-glass), or 12 CSS pixels
+while that's unknown. Of what that area covers, the one nearest the point wins (the larger part covered breaks a
+tie, then document order), at the point of it nearest the touch that hit testing really reaches there, so what's
+covered by something else, clipped by a scroll container or `pointer-events: none` isn't taken. The touch's point
+isn't moved toward anything (the system has already corrected it); the area only says where to look.
+
+- A touch that lands on something that takes taps (or inside it) keeps it, however near another's edge it is.
+- It's decided as the touch goes down. The press (`:active`), the tap's focus and click, a slider's drag along it
+  and the press's and drag's events go to what it was moved onto. Scrolling, `touch-action`, pans and pinches go
+  by where the touch really is, so a touch adjusted onto a button in a list still scrolls the list.
+- A mouse and a pen are never adjusted.
+- `EventKind::TouchAdjusted { x, y }` is logged on the element just before its `Press`, with where the touch
+  really was; the `Press` has the point it was moved to. The inspector's event history shows it.
+- `doc.set_touch_adjustment(false)` turns it off (`sprig_document_set_touch_adjustment` from C), for a host whose
+  touches are already exact. Live reload keeps the setting.
 
 **Selecting text on the page.** Outside fields, the page is unselectable, as an app's UI usually is, but its
 text blocks aren't: the user-agent sheet gives `html`, buttons and fields `user-select: none` and `p`, `h1` to
@@ -450,5 +473,6 @@ assert_eq!(outliner.focused(User::FIRST), None); // taken at once
 - `crates/sprig-cli/src/playground.html` maps a browser's: Pointer Events, the wheel and pinches, keys, a hidden
   text box over the field being typed into (for the input method and a phone's keyboard), the clipboard's
   events, the drag and drop events, and `navigator.getGamepads()`.
+- `crates/sprig-document/src/input/adjust.rs` is touch adjustment.
 - `crates/sprig-document/src/drag.rs` is drag and drop, and `examples/drag.html` shows it.
 - `crates/sprig-document/src/input/tests.rs` drives every kind of input against a page.

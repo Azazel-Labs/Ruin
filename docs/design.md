@@ -2150,6 +2150,13 @@ differences, not a claim of complete browser compatibility. The
   transformed/stencil-clipped Slate widgets and HDR windows fall back to texture presentation. Engine texture
   registration remains separate work. Native tests cover offset/clipped RGBA8/BGRA8 surfaces and preserved host
   pixels; HDR output is not a tested native Sprig pipeline.
+- **Touch adjustment** follows what browsers do for taps, which no standard specifies: a touch on nothing that
+  takes taps presses the nearest tap target its contact covers. It's decided when the touch goes down, so the
+  press, `:active` and drag events go to the adjusted target too, where a browser adjusts only the tap and
+  long-press gestures and leaves `pointerdown` on the touched element. Its candidates are focusable elements,
+  labels for checkboxes and radio buttons, open select options and `draggable` elements, not elements with
+  script click handlers, which Sprig doesn't have. The C pointer event has no contact size, so C hosts get the
+  default reach.
 - **Diagnostics** report many missing features, but recognized/aliased syntax and the limitations above still
   need semantic audits. A clean diagnostic result is not proof of browser equivalence. Historical milestone
   fallbacks in the property parser also need refinement into feature-specific statuses.
