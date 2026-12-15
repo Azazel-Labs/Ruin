@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.113.3
+
+- In immediate mode, a field that opens for editing (a drag number typed into, a picker's search box) has the focus and its text selected on the frame it appears, instead of one frame later. The same goes for focus moved by keys in list boxes and tree views, and for focus going back to a menu's button as it closes.
+
 ## 0.113.2
 
 - Inside `navkeys="dpad"`, Left and Right turn a checkbox off and on, as a pad's settings switch does, and keep the focus on it. Before, they moved the focus off the checkbox to whatever was beside it.
