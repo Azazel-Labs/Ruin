@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.109.4
+
+- `navkeys="dpad"`: inside it, a slider, a closed drop-down, a radio button and a one-line text field keep Left and
+  Right, and Up and Down move the focus on, as a game pad's d-pad does in a settings menu; with nowhere to go they
+  leave the control alone. Enter, a pad's confirm button, toggles a checkbox or radio button. A text area keeps
+  its arrows, and outside `navkeys="dpad"` controls take every arrow, as in a browser.
+
 ## 0.109.3
 
 - The hero select example draws each hero as an inline-SVG silhouette (a dark fill, a rim in the hero's color,
