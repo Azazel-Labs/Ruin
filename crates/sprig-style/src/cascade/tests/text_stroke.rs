@@ -61,10 +61,10 @@ fn text_stroke_parsing_rejects_duplicates_negative_lengths_and_percentages() {
 }
 
 #[test]
-fn unsupported_layout_animation_is_diagnosed_with_current_supported_families() {
+fn unsupported_text_metric_animation_is_diagnosed_with_current_supported_families() {
     let d = doc(
         "<div></div>",
-        "@keyframes width {to {width:3px}} div {transition:width 1s}",
+        "@keyframes grow {to {font-size:3px}} div {transition:font-size 1s}",
     );
     assert_eq!(d.diags.iter().filter(|d| d.code == "not-animated").count(), 2);
     for diag in &d.diags {

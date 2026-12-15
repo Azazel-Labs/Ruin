@@ -306,6 +306,22 @@ impl Document {
         // what was added, which is laid out from its new styles and text.
         moved.extend(changes.iter().filter(|c| c.layout).map(|c| c.node));
         moved.append(texts_changed);
+        // Layout transitions and animations move their boxes with the clock: the elements whose sampled values
+        // changed (or whose tracks started or ended) are laid out and painted again, as restyled ones are.
+        let sampled = moved.len();
+        frame
+            .styles
+            .layout_samples
+            .resample(&self.media.tracks, self.media.time, moved);
+        if moved.len() > sampled {
+            let (tree, styles) = (&self.tree, &frame.styles);
+            let animated: Vec<NodeId> = moved
+                .drain(sampled..)
+                .filter(|&n| tree.get(n).is_some() && styles.get(n).is_some())
+                .collect();
+            moved.extend_from_slice(&animated);
+            nodes.extend_from_slice(&animated);
+        }
         if spliced {
             let (tree, inserted) = (&self.tree, &self.splices.inserted);
             moved.retain(|&n| {
@@ -725,7 +741,7 @@ impl Document {
         // `@container` queries answer from the last layout: until a layout leaves every container answering as the
         // styles it was made with assumed, what's in a container whose answers changed is styled and laid out again.
         let mut passes = 0;
-        let (styles, layout, diagnostics) = loop {
+        let (mut styles, mut layout, diagnostics) = loop {
             passes += 1;
             let mut diagnostics = Vec::new();
             let styles = sprig_style::compute(
@@ -775,6 +791,10 @@ impl Document {
                 self.repainted.clear();
                 self.scroll_ranges.clear();
             }
+            // Running layout transitions and animations are laid out at the clock's time, live or fresh.
+            styles
+                .layout_samples
+                .resample(&self.media.tracks, self.media.time, &mut Vec::new());
             let layouter = if live { &mut self.layouter } else { &mut aside };
             watch.lap(Stage::Animate);
             let layout = layouter.layout(&self.tree, &self.atoms, &styles, &mut self.engine, viewport, None);
@@ -864,6 +884,48 @@ impl Document {
                     },
                     &mut Vec::new(),
                     true,
+                    &mut Vec::new(),
+                );
+            }
+            // Layout tracks this restyle started, turned or stopped: their boxes are laid out again at the values
+            // they have now, as a fresh frame lays them out.
+            let mut animated = Vec::new();
+            styles
+                .layout_samples
+                .resample(&self.media.tracks, self.media.time, &mut animated);
+            animated.retain(|&n| tree.get(n).is_some() && styles.get(n).is_some());
+            if !animated.is_empty() {
+                watch.lap(Stage::Animate);
+                if let Some(new) = self.layouter.update(
+                    &self.tree,
+                    &self.atoms,
+                    &styles,
+                    &mut self.engine,
+                    viewport,
+                    &animated,
+                    &mut layout,
+                    &mut Vec::new(),
+                    &mut Vec::new(),
+                ) {
+                    let old = std::mem::replace(&mut layout, new);
+                    self.layouter.recycle(old);
+                }
+                watch.lap(Stage::Layout);
+                // Transform animations of percentages of boxes that changed size are worked out again.
+                self.animating.resize(
+                    &mut self.media,
+                    &animate::Ctx {
+                        styles: &styles,
+                        sheets: &self.sheets,
+                        index: self.index.as_ref().expect("the rule index"),
+                        tree: &self.tree,
+                        #[cfg(feature = "event-trace")]
+                        atoms: &self.atoms,
+                        #[cfg(feature = "event-trace")]
+                        frame: self.events.frame,
+                        viewport: (viewport.width, viewport.height),
+                        layout: &layout,
+                    },
                     &mut Vec::new(),
                 );
             }

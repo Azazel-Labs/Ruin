@@ -279,6 +279,10 @@ pub struct Styles {
     /// animatable values before, for the caller to start transitions from. Restyles add to it; the caller takes
     /// them.
     pub transition_from: Vec<(NodeId, crate::transition::AnimatedValues)>,
+    /// The values of the elements' running layout transitions and animations at the document's time, which layout
+    /// reads in place of these styles' (see [`crate::transition::LayoutSamples`]). Restyles leave them; the
+    /// document samples them again before each layout.
+    pub layout_samples: crate::transition::LayoutSamples,
     /// Replaced elements' natural sizes in CSS pixels (an `img`'s image), set by whoever loads what they show:
     /// layout sizes them by these where CSS and their attributes leave it to them.
     pub natural_sizes: FastMap<NodeId, (f32, f32)>,

@@ -821,7 +821,13 @@ impl<'a> Builder<'a> {
             let (a, d, _) = self.engine.metrics(f);
             (a, d)
         });
-        let padding = map4(style.padding, |l| l.resolve(0.0, ctx));
+        // Its running padding transitions, as its text was laid out with them.
+        use sprig_style::transition::layout::PADDINGS;
+        let samples = &self.styles.layout_samples;
+        let padding = map4([0, 1, 2, 3], |i| {
+            let p = style.padding[i].resolve(0.0, ctx);
+            samples.px(span.node, PADDINGS[i], Some(p), 0.0, ctx).unwrap_or(0.0)
+        });
         let border = map4([0, 1, 2, 3], |i| style.border_px(i, ctx));
         SpanEdges {
             ascent,

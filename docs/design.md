@@ -1441,11 +1441,26 @@ canvas (the root's or body's) changes at once. Instances can name up to
 `-webkit-text-stroke-color`, `background-color`, the four `border-*-color` longhands (also selected by
 `border-color`/`border`), `box-shadow`, `text-shadow`, `filter`, `backdrop-filter` and `border-radius`.
 Gradient/image interpolation remains planned as described above.
-`transition` on any other property
-(`width`, `height`, `margin`, `padding`, `gap`, `font-size`, flex values), or one not built yet, is a warning
-naming what does transition, and the property changes at once.
-A later layout-animation mode can cover most of those with FLIP: lay out once at the end state, then animate a
-transform from the old box to the new one on the GPU. Text doesn't reflow during such an animation.
+Layout properties also animate (below): `width`, `height`, `min-`/`max-width`/`height`, the insets, `margin-*`,
+`padding-*`, `row-gap`, `column-gap`, `flex-basis`, `flex-grow` and `flex-shrink`, with their shorthands and logical
+names. `transition` or a keyframe on any other property (`font-size`, `letter-spacing`, …), or one not built yet,
+is a warning naming what does transition, and the property changes at once.
+
+**Layout properties.** A layout track is a track like the others (same clock, delays, easing, reversal shortening,
+events and keyframes), but nothing draws it: the computed style keeps the end value, and before every layout the
+document samples the running layout tracks at the clock into `Styles::layout_samples`, a sorted list of
+(element, property, value) that the layout builder lays over the style when it converts a box (and that inline
+margins and padding read for their edges). A frame built from scratch samples the same list, so a live frame is
+the fresh frame at the same time. On a clock-only update, the elements whose samples changed (or whose track ended)
+are laid out again in place, with their ancestors and siblings, and repainted; a frame with no running layout
+track costs nothing extra. Values mix by kind: a length and a percentage mix as a linear `calc()` of a pixel part
+and a fraction of the containing size, carried in the layout's own length handles (no interned `calc()` per
+frame), so a percentage keeps following its container mid-flight; `em`, `rem` and viewport units resolve to pixels
+when the value changes; `flex-grow`/`flex-shrink` mix as numbers. `auto`, `min-content`-style keywords, `none` and
+`calc()` with `min()`/`max()`/`clamp()` over percentages switch at the halfway point, and transitions between such
+a pair run only with `transition-behavior: allow-discrete`. Sizes, padding and gaps never go below zero during an
+overshooting curve; insets and margins may. `font-size` and `letter-spacing` are not layout tracks: they inherit,
+so a sample would have to restyle every descendant's text and `em` length each frame, which this path avoids.
 
 **The CPU evaluator.** Tracks are deterministic, so the CPU can compute any animated value at any time without
 asking the GPU. A clock-only animation does not restyle, lay out or repaint the page. The renderer still samples
@@ -2058,7 +2073,12 @@ differences, not a claim of complete browser compatibility. The
   expressions, 3D, round-corner/merge/repeater/offset/pucker/twist/zig-zag modifiers and rounded star points are
   incomplete and diagnosed. All elements play from the document clock; no individual play/pause/speed API.
 - **Animation:** the supported property families and fallback paths are listed in [Animation](#animation).
-  Gradient/image interpolation and layout animation remain missing.
+  Gradient/image interpolation remains missing. Layout properties animate by laying out again each frame they
+  move; `font-size`, `letter-spacing` and other inherited text metrics don't animate. In `transition-property`,
+  the inline-side logical names (`padding-inline-start`, `margin-inline-end`, `inset-inline-start`, …) select both
+  the left and right longhands, since the side depends on each element's `direction`; browsers select one.
+  `calc()` with `min()`/`max()`/`clamp()` over a percentage switches halfway rather than interpolating, and
+  `interpolate-size` is not supported, so `auto` and the sizing keywords switch discretely.
   Some shaded borders, currentColor backgrounds/borders and root canvas backgrounds change immediately.
   `linear()` follows the current Easing 2 draft; constant curves and discontinuous fill boundaries differ
   from captured Chrome 158 behavior, as recorded in the animation oracle above.

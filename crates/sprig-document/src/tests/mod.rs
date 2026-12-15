@@ -45,6 +45,7 @@ mod important;
 mod individual_transforms;
 mod language;
 mod layers;
+mod layout_animation;
 mod line_clamp;
 mod line_height;
 mod lists;

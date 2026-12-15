@@ -1204,9 +1204,9 @@ fn transitions() {
         Decl::TransitionTimingFunction(Arc::from([E::Steps(4, SP::Start)]))
     );
     assert_eq!(
-        parse_str("transition-property", "width, color").unwrap(),
+        parse_str("transition-property", "font-size, color").unwrap(),
         vec![Decl::TransitionProperty(Arc::from([
-            TP::Other("width".into()),
+            TP::Other("font-size".into()),
             TP::One(A::Color)
         ]))]
     );

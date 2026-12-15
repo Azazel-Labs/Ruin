@@ -168,8 +168,8 @@ pub(crate) fn transition(
                     (a != b).then_some((AnimatedValue::Transform(a), AnimatedValue::Transform(b), back))
                 }
             };
-            // Incompatible shadow/filter pairs need allow-discrete, just like discrete properties.
-            // Their existing list evaluators switch the entire pair at halfway eased progress.
+            // Incompatible shadow/filter/layout pairs need allow-discrete, just like discrete properties.
+            // Their existing evaluators switch the entire pair at halfway eased progress.
             let timing = style.transitions.as_ref().and_then(|t| t.of(p));
             let allow_discrete = timing
                 .as_ref()
@@ -183,6 +183,8 @@ pub(crate) fn transition(
                         (AnimatedValue::Filters(a), AnimatedValue::Filters(b)) => {
                             sprig_style::transition::filter::compatible(a, b)
                         }
+                        // `auto`, a keyword or a nonlinear math function with a percentage, against anything else.
+                        (AnimatedValue::Layout(a), AnimatedValue::Layout(b)) => a.interpolates(b),
                         _ => true,
                     }
             });

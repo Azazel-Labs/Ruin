@@ -5,9 +5,9 @@ use crate::transition::Animatable;
 /// The animatable longhands protected by important declarations. One bit per property,
 /// with no allocation or inherited priority.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Important(u32);
+pub struct Important(u64);
 
-const _: () = assert!(Animatable::ALL.len() <= u32::BITS as usize);
+const _: () = assert!(Animatable::ALL.len() <= u64::BITS as usize);
 
 impl Important {
     /// Marks the declaration's longhand as important after shorthand/var expansion.
@@ -23,11 +23,11 @@ impl Important {
     }
 }
 
-fn target(decl: &Decl) -> Option<u32> {
+fn target(decl: &Decl) -> Option<u64> {
     if let Decl::Logical(_, d) = decl {
         // Both sides an inline-side property can write, whichever the box's direction picks.
         let sides = [target(d), target(&crate::props::mirrored(d))];
         return sides.into_iter().flatten().reduce(|a, b| a | b);
     }
-    Animatable::of_decl(decl).map(|property| 1 << property as u32)
+    Animatable::of_decl(decl).map(|property| 1 << property as u64)
 }

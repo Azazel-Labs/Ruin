@@ -99,6 +99,94 @@ impl Lengths<'_> {
         }
     }
 
+    /// A sampled length's: pixels, a fraction of the basis, or the linear math function of both.
+    fn sampled(&self, px: f32, fraction: f32) -> Lp {
+        match (px, fraction) {
+            (_, 0.0) => Lp::Px(px),
+            (0.0, _) => Lp::Fraction(fraction),
+            _ => boxes::linear(px, fraction).map_or(Lp::Px(px), Lp::Calc),
+        }
+    }
+
+    /// A sampled layout value as a size ([`Lengths::dimension`]).
+    fn animated_dimension(&mut self, v: LayoutValue) -> sprig_flow::Dimension {
+        match v {
+            LayoutValue::Length { px, fraction } => match self.sampled(px, fraction) {
+                Lp::Px(v) => sprig_flow::Dimension::length(v),
+                Lp::Fraction(f) => sprig_flow::Dimension::percent(f),
+                Lp::Calc(h) => sprig_flow::Dimension::calc(h),
+            },
+            LayoutValue::Size(s) => self.dimension(s),
+            LayoutValue::Number(_) => sprig_flow::Dimension::auto(),
+        }
+    }
+
+    /// A sampled layout value as a margin or inset ([`Lengths::lpa`]), or a min or max size ([`Lengths::limit`]).
+    fn animated_lpa(&mut self, v: LayoutValue, limit: bool) -> sprig_flow::LengthPercentageAuto {
+        match v {
+            LayoutValue::Length { px, fraction } => match self.sampled(px, fraction) {
+                Lp::Px(v) => sprig_flow::LengthPercentageAuto::length(v),
+                Lp::Fraction(f) => sprig_flow::LengthPercentageAuto::percent(f),
+                Lp::Calc(h) => sprig_flow::LengthPercentageAuto::calc(h),
+            },
+            LayoutValue::Size(s) if limit => self.limit(s),
+            LayoutValue::Size(Size::Length(l)) => self.lpa(LengthAuto::Length(l)),
+            _ => sprig_flow::LengthPercentageAuto::auto(),
+        }
+    }
+
+    /// A sampled layout value as a padding or gap ([`Lengths::lp`]).
+    fn animated_lp(&mut self, v: LayoutValue) -> sprig_flow::LengthPercentage {
+        match v {
+            LayoutValue::Length { px, fraction } => match self.sampled(px, fraction) {
+                Lp::Px(v) => sprig_flow::LengthPercentage::length(v),
+                Lp::Fraction(f) => sprig_flow::LengthPercentage::percent(f),
+                Lp::Calc(h) => sprig_flow::LengthPercentage::calc(h),
+            },
+            LayoutValue::Size(Size::Length(l)) => self.lp(l),
+            _ => sprig_flow::LengthPercentage::length(0.0),
+        }
+    }
+
+    /// Puts the sampled values of the element's running layout transitions and animations (see
+    /// [`sprig_style::transition::LayoutSamples`]) in place of its style's.
+    fn animate(&mut self, t: &mut sprig_flow::Style, samples: &[LayoutSample]) {
+        use Animatable as A;
+        for &(_, p, v) in samples {
+            let v = if non_negative(p) { v.at_least_zero() } else { v };
+            let number = |v: LayoutValue, style: f32| match v {
+                LayoutValue::Number(n) => n,
+                _ => style,
+            };
+            match p {
+                A::Width => t.size.width = self.animated_dimension(v),
+                A::Height => t.size.height = self.animated_dimension(v),
+                A::MinWidth => t.min_size.width = self.animated_lpa(v, true),
+                A::MinHeight => t.min_size.height = self.animated_lpa(v, true),
+                A::MaxWidth => t.max_size.width = self.animated_lpa(v, true),
+                A::MaxHeight => t.max_size.height = self.animated_lpa(v, true),
+                A::Top => t.inset.top = self.animated_lpa(v, false),
+                A::Right => t.inset.right = self.animated_lpa(v, false),
+                A::Bottom => t.inset.bottom = self.animated_lpa(v, false),
+                A::Left => t.inset.left = self.animated_lpa(v, false),
+                A::MarginTop => t.margin.top = self.animated_lpa(v, false),
+                A::MarginRight => t.margin.right = self.animated_lpa(v, false),
+                A::MarginBottom => t.margin.bottom = self.animated_lpa(v, false),
+                A::MarginLeft => t.margin.left = self.animated_lpa(v, false),
+                A::PaddingTop => t.padding.top = self.animated_lp(v),
+                A::PaddingRight => t.padding.right = self.animated_lp(v),
+                A::PaddingBottom => t.padding.bottom = self.animated_lp(v),
+                A::PaddingLeft => t.padding.left = self.animated_lp(v),
+                A::RowGap => t.gap.height = self.animated_lp(v),
+                A::ColumnGap => t.gap.width = self.animated_lp(v),
+                A::FlexBasis => t.flex_basis = self.animated_dimension(v),
+                A::FlexGrow => t.flex_grow = number(v, t.flex_grow),
+                A::FlexShrink => t.flex_shrink = number(v, t.flex_shrink),
+                _ => {}
+            }
+        }
+    }
+
     pub(crate) fn min_breadth(&mut self, b: Breadth) -> sprig_flow::MinTrackSizingFunction {
         use sprig_flow::MinTrackSizingFunction as M;
         match b {
@@ -295,9 +383,28 @@ pub(crate) fn placement(l: &GridLine) -> sprig_flow::GridPlacement<String> {
 }
 
 /// Converts element `owner`'s computed style to sprig-flow's, resolving relative lengths through `ctx`, and noting in
-/// `out` what layout must keep (see [`Lengths`]). An inline element that gets a box of its own (at the root, or
-/// as a flex or grid item) is block-level.
-pub(crate) fn to_flow(s: &ComputedStyle, ctx: &LengthCtx, owner: NodeId, out: &mut Relative) -> sprig_flow::Style {
+/// `out` what layout must keep (see [`Lengths`]), with `samples` (its running layout tracks' values) in place of the
+/// style's. An inline element that gets a box of its own (at the root, or as a flex or grid item) is block-level.
+pub(crate) fn to_flow(
+    s: &ComputedStyle,
+    ctx: &LengthCtx,
+    owner: NodeId,
+    out: &mut Relative,
+    samples: &[LayoutSample],
+) -> sprig_flow::Style {
+    let mut t = style_to_flow(s, ctx, owner, out);
+    if !samples.is_empty() {
+        let mut l = Lengths { ctx, owner, out };
+        l.animate(&mut t, samples);
+        // CSS ignores the ratio when both sizes are given, as they are now.
+        t.aspect_ratio = s
+            .aspect_ratio
+            .filter(|_| !(definite(t.size.width) && definite(t.size.height)));
+    }
+    t
+}
+
+fn style_to_flow(s: &ComputedStyle, ctx: &LengthCtx, owner: NodeId, out: &mut Relative) -> sprig_flow::Style {
     let mut l = Lengths { ctx, owner, out };
     let size = sprig_flow::Size {
         width: l.dimension(s.width),

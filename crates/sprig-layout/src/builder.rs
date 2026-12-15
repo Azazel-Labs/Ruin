@@ -111,7 +111,7 @@ impl Replaced {
         ctx: &LengthCtx,
         rel: &mut Relative,
     ) -> sprig_flow::Style {
-        let mut t = to_flow(style, ctx, node, rel);
+        let mut t = to_flow(style, ctx, node, rel, styles.layout_samples.of(node));
         if self.is_img(tree, node) {
             self.img_size(tree, node, styles.natural_sizes.get(&node).copied(), &mut t);
             return t;
@@ -281,15 +281,17 @@ impl Builder<'_> {
             && let Some(run) = run
             && let Some(c) = self.leaf_content(node, run)
         {
-            let (styled, key) = match self.liked(style) {
+            // A box whose layout is animated has a style of its own, shared with none.
+            let samples = self.styles.layout_samples.of(node);
+            let (styled, key) = match self.liked(style).filter(|_| samples.is_empty()) {
                 Some(like) => (Styled::Like(like), None),
                 None => {
-                    let ts = to_flow(style, &ctx, node, &mut rel);
+                    let ts = to_flow(style, &ctx, node, &mut rel, samples);
                     self.built.boxes.set_calcs(node.index(), &ctx, &rel.calcs);
                     if rel.viewport {
                         self.built.uses_viewport(node);
                     }
-                    (Styled::Own(ts), absolute(&rel).then_some(style))
+                    (Styled::Own(ts), (absolute(&rel) && samples.is_empty()).then_some(style))
                 }
             };
             let n = self.new_leaf(node, run, c, styled, |leaf| Kind::TextBox(node, leaf));
@@ -314,7 +316,8 @@ impl Builder<'_> {
         self.flush(node, run.take());
 
         let strut = self.built.info[node.index()].marker.is_some() && self.kids.len() == base;
-        let sized = self.replaced.own_style(self.tree, node) || strut;
+        let sized =
+            self.replaced.own_style(self.tree, node) || strut || !self.styles.layout_samples.of(node).is_empty();
         let n = match self.liked(style).filter(|_| !sized) {
             Some(like) => self
                 .built
@@ -672,7 +675,7 @@ impl Builder<'_> {
                     let parent_style = self.styles.get(parent).expect("parent style");
                     b.align = outer.within(self.own_align(style, parent_style, false));
                 }
-                let [before, after] = self.inline_edges(style);
+                let [before, after] = self.inline_edges(node, style);
                 if before != 0.0 {
                     b.edge(false, before);
                 }
@@ -718,14 +721,18 @@ impl Builder<'_> {
     /// What an inline element (`style`) puts before and after its text, in logical order: its margin, border and
     /// padding at its inline start and end. Percentages are of nothing, as the text is built before its width is
     /// known.
-    fn inline_edges(&self, style: &ComputedStyle) -> [f32; 2] {
+    fn inline_edges(&self, node: NodeId, style: &ComputedStyle) -> [f32; 2] {
         let ctx = style.length_ctx(self.styles.root, (self.viewport.width, self.viewport.height));
+        let samples = &self.styles.layout_samples;
         let side = |i: usize| {
             let margin = match style.margin[i] {
                 LengthAuto::Length(l) => l.resolve(0.0, &ctx),
                 LengthAuto::Auto => 0.0,
             };
-            margin + style.border_px(i, &ctx) + style.padding[i].resolve(0.0, &ctx)
+            let margin = samples.px(node, MARGINS[i], Some(margin), 0.0, &ctx).unwrap_or(0.0);
+            let padding = style.padding[i].resolve(0.0, &ctx);
+            let padding = samples.px(node, PADDINGS[i], Some(padding), 0.0, &ctx).unwrap_or(0.0);
+            margin + style.border_px(i, &ctx) + padding
         };
         let (left, right) = (side(3), side(1));
         if style.direction == TextDirection::Rtl {

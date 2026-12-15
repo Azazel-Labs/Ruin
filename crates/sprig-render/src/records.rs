@@ -164,6 +164,8 @@ pub(crate) fn track_value(v: &AnimatedValue) -> [u32; 4] {
         AnimatedValue::Transform(_) | AnimatedValue::TextStrokeWidth(_) | AnimatedValue::Navigation(_) => [0; 4],
         // Lists are lowered to their individual drawing records before they are bound to commands.
         AnimatedValue::Shadows(_) | AnimatedValue::RadiusLengths(_) | AnimatedValue::Filters(_) => [0; 4],
+        // Laid out by the document: nothing draws with one.
+        AnimatedValue::Layout(_) => [0; 4],
         AnimatedValue::ShadowItem(s) => [s.value.x, s.value.y, s.value.blur, s.value.spread].map(f32::to_bits),
     }
 }

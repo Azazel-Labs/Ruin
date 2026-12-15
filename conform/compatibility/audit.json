@@ -273,7 +273,7 @@
         "@keyframes"
       ],
       "status": "subset",
-      "note": "Keyframes use Sprig's supported animatable properties. Gradient/image interpolation remains planned.",
+      "note": "Keyframes use Sprig's supported animatable properties, including the layout properties (sizes, insets, margins, padding, gaps, flex-basis/grow/shrink), which lay out again each frame they move. Gradient/image interpolation remains planned; font-size, letter-spacing and other inherited text metrics are refused with a warning.",
       "evidence": "crates/sprig-style/src/animation.rs"
     },
     {
@@ -779,7 +779,7 @@
     "flex-wrap": "balance follows the CSS Flexbox Level 2 editor draft; it is not a CSS3 baseline feature.",
     "contain": "Style containment scopes descendant quotation depth and counter increment/set effects, while allowing reads of outer counters. Size and inline-size containment size the box as if it had no content in those axes (inline is horizontal, as text is), then lay its content out in that size; contain-intrinsic-size is missing.",
     "transition": "Only the listed animatable families animate; see Animation coverage below. Rust/C frame notifications and inspector history expose run/start/end/cancel, including delays and interruption. Border-color and corner-radius longhands have independent timing and event names; no DOM bubbling/composite ordering or Web Animations objects. See docs/transition-events.md.",
-    "transition-behavior": "normal or allow-discrete, with list cycling and shorthand resets. Discrete transitions support text-stroke width, directional focus routes and incompatible shadow/filter pairs; other unsupported properties remain diagnosed.",
+    "transition-behavior": "normal or allow-discrete, with list cycling and shorthand resets. Discrete transitions support text-stroke width, directional focus routes, incompatible shadow/filter pairs and layout values that cannot mix (auto, sizing keywords, none, min()/max()/clamp() over percentages), which switch halfway; interpolate-size is not supported. Other unsupported properties remain diagnosed.",
     "animation": "Only the listed animatable families interpolate; see Animation coverage below.",
     "flex-line-count": "Follows the CSS Flexbox Level 2 editor draft; it is not a CSS3 baseline feature.",
     "all": "Resets supported longhands and Sprig additions, excluding direction and custom properties. Origin and layer rollback work per longhand, including variables and importance.",
@@ -900,7 +900,7 @@
     },
     {
       "name": "Animation coverage",
-      "note": "Transitions and keyframes animate a selected set of properties. Recognizing a property does not mean it can interpolate; gradient/image interpolation and CSS animation timelines are missing.",
+      "note": "Transitions and keyframes animate a selected set of properties. Recognizing a property does not mean it can interpolate; gradient/image interpolation and CSS animation timelines are missing. Layout properties (width/height and their min/max, insets, margins, padding, gaps, flex-basis/grow/shrink) animate by laying out again each frame; lengths and percentages mix as a linear calc(), em/rem/viewport units resolve when the value changes. font-size and letter-spacing do not animate. In transition-property, inline-side logical names (padding-inline-start, …) select both left and right longhands, where browsers select the one the direction picks.",
       "evidence": "crates/sprig-style/src/animation.rs"
     },
     {

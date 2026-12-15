@@ -512,7 +512,7 @@ mod tests {
     fn keyframes_parse() {
         let (s, diags) = sheet(
             "@keyframes pulse { from { opacity: 0 } 50%, 75% { opacity: 1; animation-timing-function: step-end; \
-             width: 10px } to { opacity: .5 } } p { color: red }",
+             font-size: 10px } to { opacity: .5 } } p { color: red }",
         );
         assert_eq!(s.rules.len(), 1);
         let k = &s.keyframes[0];
@@ -520,10 +520,10 @@ mod tests {
         let offsets: Vec<f32> = k.frames.iter().map(|f| f.offset).collect();
         assert_eq!(offsets, [0.0, 0.5, 0.75, 1.0]);
         assert_eq!(k.frames[1].easing, Some(Easing::Steps(1, StepPosition::End)));
-        assert_eq!(k.frames[1].declarations.len(), 1, "width is left out");
+        assert_eq!(k.frames[1].declarations.len(), 1, "font-size is left out");
         assert_eq!(diags.len(), 1, "{diags:?}");
         assert_eq!(diags[0].code, "not-animated");
-        assert!(diags[0].message.contains("`width`"), "{}", diags[0].message);
+        assert!(diags[0].message.contains("`font-size`"), "{}", diags[0].message);
         let (_, diags) = sheet("@keyframes { to { opacity: 0 } } @keyframes x { 120% { opacity: 0 } }");
         let codes: Vec<&str> = diags.iter().map(|d| d.code).collect();
         assert_eq!(codes, ["expected-keyframes-name", "bad-keyframe-selector"]);

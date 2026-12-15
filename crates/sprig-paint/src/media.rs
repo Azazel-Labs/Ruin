@@ -315,12 +315,15 @@ impl Media {
             .ok()
     }
 
-    /// Whether `node` has a transition running.
+    /// Whether `node` has a transition running of a property it draws with. Layout properties' (sorted after the
+    /// others) move its box, which layout takes in, and draw nothing of their own.
     #[inline]
     pub fn animates(&self, node: NodeId) -> bool {
         !self.tracks.is_empty() && {
             let at = self.tracks.partition_point(|t| t.node < node);
-            self.tracks.get(at).is_some_and(|t| t.node == node)
+            self.tracks
+                .get(at)
+                .is_some_and(|t| t.node == node && !t.property.is_layout())
         }
     }
 

@@ -14,13 +14,16 @@ use crate::values::{Color, Length, LengthCtx, TransformFn};
 #[cfg(test)]
 mod border;
 pub mod filter;
+pub mod layout;
 pub mod radius;
 pub mod shadow;
 mod transform;
 
+pub use layout::{LayoutSample, LayoutSamples, LayoutValue, LayoutValues};
 pub use transform::{MAX_PRIMS, Op, Ops, Prim, TransformValue, concat, decompose, transform_pair, transform_stops};
 
-/// A supported animated property. Discrete document properties are sampled before paint/input.
+/// A supported animated property. Discrete document properties are sampled before paint/input; layout
+/// properties (from [`Animatable::Width`] on) before layout ([`LayoutSamples`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Animatable {
     /// `color`, which the text of descendants that inherit it follows.
@@ -50,10 +53,34 @@ pub enum Animatable {
     NavDown,
     NavLeft,
     BackdropFilter,
+    // Layout properties, last, so an element's paint tracks come before them.
+    Width,
+    Height,
+    MinWidth,
+    MinHeight,
+    MaxWidth,
+    MaxHeight,
+    Top,
+    Right,
+    Bottom,
+    Left,
+    MarginTop,
+    MarginRight,
+    MarginBottom,
+    MarginLeft,
+    PaddingTop,
+    PaddingRight,
+    PaddingBottom,
+    PaddingLeft,
+    RowGap,
+    ColumnGap,
+    FlexBasis,
+    FlexGrow,
+    FlexShrink,
 }
 
 impl Animatable {
-    pub const ALL: [Animatable; 23] = [
+    pub const ALL: [Animatable; 46] = [
         Animatable::Color,
         Animatable::BackgroundColor,
         Animatable::BorderTopColor,
@@ -77,9 +104,38 @@ impl Animatable {
         Animatable::NavDown,
         Animatable::NavLeft,
         Animatable::BackdropFilter,
+        Animatable::Width,
+        Animatable::Height,
+        Animatable::MinWidth,
+        Animatable::MinHeight,
+        Animatable::MaxWidth,
+        Animatable::MaxHeight,
+        Animatable::Top,
+        Animatable::Right,
+        Animatable::Bottom,
+        Animatable::Left,
+        Animatable::MarginTop,
+        Animatable::MarginRight,
+        Animatable::MarginBottom,
+        Animatable::MarginLeft,
+        Animatable::PaddingTop,
+        Animatable::PaddingRight,
+        Animatable::PaddingBottom,
+        Animatable::PaddingLeft,
+        Animatable::RowGap,
+        Animatable::ColumnGap,
+        Animatable::FlexBasis,
+        Animatable::FlexGrow,
+        Animatable::FlexShrink,
     ];
 
     pub const NAVIGATION: [Self; 4] = [Self::NavUp, Self::NavRight, Self::NavDown, Self::NavLeft];
+
+    /// Whether it's laid out: sampled into [`LayoutSamples`] at each update, which lays its element out again.
+    #[inline]
+    pub fn is_layout(self) -> bool {
+        self >= Self::Width
+    }
 
     pub fn is_filter(self) -> bool {
         matches!(self, Self::Filter | Self::BackdropFilter)
@@ -136,7 +192,7 @@ impl Animatable {
             "border-bottom" => &[Self::BorderBottomColor],
             "border-left" => &[Self::BorderLeftColor],
             "-webkit-text-stroke" => &[Self::TextStrokeColor, Self::TextStrokeWidth],
-            _ => &[],
+            name => layout::shorthand(name),
         }
     }
 
@@ -172,7 +228,7 @@ impl Animatable {
             Decl::Filter(_) => Some(Animatable::Filter),
             Decl::BackdropFilter(_) => Some(Animatable::BackdropFilter),
             Decl::Pending { name, .. } | Decl::Wide(name, _) => Animatable::from_name(name),
-            _ => None,
+            d => layout::of_decl(d),
         }
     }
 
@@ -203,7 +259,7 @@ impl Animatable {
             "border-top-right-radius" => Animatable::BorderTopRightRadius,
             "border-bottom-right-radius" => Animatable::BorderBottomRightRadius,
             "border-bottom-left-radius" => Animatable::BorderBottomLeftRadius,
-            _ => return None,
+            name => return layout::from_name(name),
         })
     }
 
@@ -232,6 +288,7 @@ impl Animatable {
             Animatable::TextShadow => "text-shadow",
             Animatable::Filter => "filter",
             Animatable::BackdropFilter => "backdrop-filter",
+            p => layout::name(p),
         }
     }
 }
@@ -496,6 +553,8 @@ pub enum AnimatedValue {
     Shadows(Arc<[shadow::ShadowValue]>),
     /// A shadow list entry lowered for one draw, retaining absence and segment interpolation mode.
     ShadowItem(shadow::Item),
+    /// A layout property's computed value, sampled by the document before layout.
+    Layout(LayoutValue),
 }
 
 impl AnimatedValue {
@@ -545,6 +604,7 @@ impl AnimatedValue {
             (AnimatedValue::ShadowItem(a), AnimatedValue::ShadowItem(b)) => AnimatedValue::ShadowItem(a.mix(*b, e)),
             (AnimatedValue::Filters(a), AnimatedValue::Filters(b)) => AnimatedValue::Filters(filter::mix(a, b, e)),
             (AnimatedValue::FilterData(a), AnimatedValue::FilterData(b)) => AnimatedValue::FilterData(a.mix(*b, e)),
+            (AnimatedValue::Layout(a), AnimatedValue::Layout(b)) => AnimatedValue::Layout(a.mix(b, e)),
             _ => to.clone(),
         }
     }
@@ -698,6 +758,9 @@ pub struct AnimatedValues {
     pub backdrop_filter: Arc<[crate::values::FilterFn]>,
     /// The custom properties, as written: those that are a registered effect's parameters transition too.
     pub custom: Arc<[(Arc<str>, Arc<str>)]>,
+    /// Sizes, insets, margins, paddings, gaps and flex values, as written: their relative units are resolved
+    /// with the element's context ([`AnimatedValues::resolved`]).
+    pub layout: LayoutValues,
 }
 
 impl AnimatedValues {
@@ -722,11 +785,12 @@ impl AnimatedValues {
             filter: style.filter.clone(),
             backdrop_filter: style.backdrop_filter.clone(),
             custom: style.custom.clone(),
+            layout: LayoutValues::of(style),
         }
     }
 
     /// Property `p`'s value; `None` for a transform, whose lengths are resolved against the element's box
-    /// ([`Ops::of`]).
+    /// ([`Ops::of`]), and for those whose lengths need the element's context ([`AnimatedValues::resolved`]).
     pub fn get(&self, p: Animatable) -> Option<AnimatedValue> {
         Some(match p {
             Animatable::Color => AnimatedValue::Colors([self.color; 4]),
@@ -757,6 +821,7 @@ impl AnimatedValues {
             | Animatable::BackdropFilter => {
                 return None;
             }
+            _ => return None,
         })
     }
 
@@ -783,6 +848,7 @@ impl AnimatedValues {
             Animatable::TextShadow => same(&self.text_shadow, &to.text_shadow, color),
             Animatable::Filter => same(&self.filter, &to.filter, color),
             Animatable::BackdropFilter => same(&self.backdrop_filter, &to.backdrop_filter, color),
+            p if p.is_layout() => self.layout.unchanged(&to.layout, p),
             _ => self.get(p) == to.get(p),
         }
     }
@@ -790,6 +856,9 @@ impl AnimatedValues {
     /// A property's computed value. Corner percentages remain unresolved until paint knows each fragment;
     /// other lengths resolve here. Transforms are paired separately against `size`.
     pub fn resolved(&self, p: Animatable, _size: (f32, f32), ctx: &LengthCtx) -> Option<AnimatedValue> {
+        if p.is_layout() {
+            return Some(AnimatedValue::Layout(self.layout.resolved(p, ctx)));
+        }
         if let Some(corner) = p.radius_corner() {
             let length = self.border_radius[corner];
             if !length.has_percent() {

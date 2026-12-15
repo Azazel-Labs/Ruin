@@ -206,8 +206,15 @@ is a warning naming its milestone; CSS it won't support is a warning saying what
   Animated corners also update clipped images, border seam fills, host canvases and custom effects.
   Transforms with the same functions in the same order mix
   function by function (a turn of 720deg turns twice); others mix as matrices, turning the short way. One turned
-  back halfway returns from where it is, as quickly as it came (CSS's reversing rules). The other properties come
-  later; naming one in `transition-property` is a warning.
+  back halfway returns from where it is, as quickly as it came (CSS's reversing rules).
+  Layout properties transition and animate too: `width`, `height`, `min-`/`max-width`/`height`, `top`/`right`/
+  `bottom`/`left` (and `inset`), `margin`, `padding`, `row-gap`/`column-gap` (and `gap`), `flex-basis`,
+  `flex-grow` and `flex-shrink`, by their own or logical names (`inline-size`, `padding-inline`, `margin-block`,
+  …). Each frame they move, the page lays out again at the sampled values, so parents and siblings follow.
+  Lengths and percentages mix as a linear `calc()` (a percentage keeps following its container); `em`, `rem`
+  and viewport units resolve when the value changes; `auto` and other keywords switch halfway, in transitions
+  only with `allow-discrete`. `font-size` and `letter-spacing` don't animate (inherited, they'd restyle all text
+  below); naming one, or any other property not listed here, in `transition-property` or a keyframe is a warning.
 - **Text entry:** `<input>` (`value`, `placeholder`, `maxlength`, `type="password"`) is a one-line text field
   that up to eight users edit apart, even the same field at once: each has their own caret and selection, in
   their own color, and one user's typing shifts the others' carets rather than moving them. Arrow keys, Home,
