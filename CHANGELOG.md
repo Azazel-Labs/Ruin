@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.113.2
+
+- Inside `navkeys="dpad"`, Left and Right turn a checkbox off and on, as a pad's settings switch does, and keep the focus on it. Before, they moved the focus off the checkbox to whatever was beside it.
+- The HUD example's pause menu now runs on the built-in pad navigation (`navkeys="dpad"`, with `nav-up` and `nav-down` routes between the tabs and their panes) instead of about a hundred lines of its own key handling. The keys work the same: Up and Down walk the rows, Left and Right adjust them, and the tabs switch as the focus reaches them.
+
 ## 0.113.1
 
 - The README's settings clip shows the subtitles growing and shrinking smoothly when their size changes, now that `font-size` animates.
