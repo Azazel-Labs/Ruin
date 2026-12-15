@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.104.10 — Follow focus
+
+- The inspector's **Focus** button makes the selection follow the page's keyboard focus: each time focus moves,
+  the element it moved to is picked, so Tab and the arrow keys can be watched walking the page. A pick in between
+  holds until focus moves again. `Reflector::set_follow_focus` sets it from code.
+
 ## 0.104.9 — Pick what's painted
 
 - The inspector's **Painted** button makes picks find what's drawn under the pointer, so labels, badges and
