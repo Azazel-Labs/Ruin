@@ -2,7 +2,7 @@
 //! (or none, or all of each), so their coverage is worked out once. [`coverage`]'s own arithmetic finds where they
 //! are and what they're covered, so they draw what each pixel would on its own.
 
-use super::span::{EXACT_LIMIT, columns};
+use super::span::{EXACT_LIMIT, columns, exact};
 use super::*;
 
 /// Pixels `a..b` of a row, each covered `cov`.
@@ -98,7 +98,6 @@ pub(crate) fn flat(s: &RRect, xf: &Xf, y: usize, reg: Region) -> Runs {
     if s.is_rect() {
         // `coverage` multiplies how much of the pixel's width and height the rectangle spans: where the width is
         // exactly 1 ([`columns`]), the height alone, the same along the row.
-        let exact = |e: f32| e.abs() < EXACT_LIMIT && (e * 256.0).fract() == 0.0;
         if !exact(ex) || !exact(ey) || reg.x1 as f32 > EXACT_LIMIT || y as f32 >= EXACT_LIMIT {
             return runs;
         }

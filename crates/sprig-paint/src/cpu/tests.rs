@@ -89,6 +89,35 @@ fn floor_i32_is_floor_px_converted() {
     }
 }
 
+/// An opaque pixel's channel in RGBA8 is its value clamped, as `to8` makes it, for every float: here, all that
+/// round near each of the 256 steps, and a spread of every other kind.
+#[test]
+fn opaque8_is_to8_clamped() {
+    let reference = |c: f32| (c.clamp(0.0, 1.0) * 255.0 + 0.5) as i32 as u8;
+    let mut cs = vec![
+        f32::NAN,
+        -f32::NAN,
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+        0.0,
+        -0.0,
+        1.0,
+        f32::MAX,
+        f32::MIN,
+    ];
+    for k in 0..=256 {
+        let mut c = (k as f32 - 0.5) / 255.0;
+        for _ in 0..64 {
+            cs.extend([c, c.next_down()]);
+            c = c.next_up();
+        }
+    }
+    cs.extend((0..=u32::MAX).step_by(65_537).map(f32::from_bits));
+    for c in cs {
+        assert_eq!(opaque8(c), reference(c), "{c} ({:#x})", c.to_bits());
+    }
+}
+
 #[test]
 fn round_px_rounds_as_f32_round() {
     let mut xs = vec![

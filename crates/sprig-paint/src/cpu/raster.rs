@@ -109,7 +109,12 @@ impl Xf {
     /// Whether it moves by whole pixels only: masks then land on pixels exactly.
     #[inline]
     pub fn whole_pixels(&self) -> bool {
-        self.moves_only() && self.fwd[4].fract() == 0.0 && self.fwd[5].fract() == 0.0
+        // `fract() == 0`, without a call into libm: past 2^23 every finite float is whole.
+        let whole = |v: f32| match v.abs() < 8_388_608.0 {
+            true => v as i32 as f32 == v,
+            false => v.is_finite(),
+        };
+        self.moves_only() && whole(self.fwd[4]) && whole(self.fwd[5])
     }
 
     /// The device pixels the local rectangle `x0, y0, x1, y1` may touch: x0, y0, x1, y1. A transform that turns or
@@ -272,9 +277,10 @@ pub(crate) fn store_row(src: &[[f32; 4]], dst: &mut [u8]) {
     for (p, d) in src4.iter().zip(dst16.iter_mut()) {
         // Four opaque pixels, as most of a page is, in a row without a branch, which the compiler can do side by
         // side.
-        if p.iter().all(|p| p[3] == 1.0) {
-            for k in 0..4 {
-                d[k * 4..k * 4 + 4].copy_from_slice(&[opaque8(p[k][0]), opaque8(p[k][1]), opaque8(p[k][2]), 255]);
+        if (p[0][3] == 1.0) & (p[1][3] == 1.0) & (p[2][3] == 1.0) & (p[3][3] == 1.0) {
+            // Alpha too: 1 is 255.
+            for (d, &c) in d.iter_mut().zip(p.as_flattened()) {
+                *d = opaque8(c);
             }
         } else {
             for (p, d) in p.iter().zip(d.as_chunks_mut::<4>().0) {
@@ -287,11 +293,18 @@ pub(crate) fn store_row(src: &[[f32; 4]], dst: &mut [u8]) {
     }
 }
 
-/// A channel of an opaque pixel in RGBA8: divided by its alpha of 1, it's itself. As [`to8`] of it clamped: in
-/// 0.5..=255.5 (or NaN, which both make 0), converting through `i32` truncates as converting to `u8` does.
+/// A channel of an opaque pixel in RGBA8: divided by its alpha of 1, it's itself. As [`to8`] of it clamped (NaN
+/// makes 0), with arithmetic the compiler does side by side: `v`, in 0.5..=255.5, truncated is its floor, which
+/// adding 2^23 rounds to (ties to even) or to one above, and whose 2^23 more has it in its low bits.
 #[inline]
-fn opaque8(c: f32) -> u8 {
-    (c.clamp(0.0, 1.0) * 255.0 + 0.5) as i32 as u8
+// `clamp` keeps NaN, which the arithmetic doesn't take; `max` makes it 0.
+#[allow(clippy::manual_clamp)]
+pub(super) fn opaque8(c: f32) -> u8 {
+    const BIG: f32 = 8_388_608.0;
+    let v = c.max(0.0).min(1.0) * 255.0 + 0.5;
+    let r = (v + BIG) - BIG;
+    let floor = if r > v { r - 1.0 } else { r };
+    (floor + BIG).to_bits() as u8
 }
 
 /// A premultiplied pixel straight, in RGBA8.

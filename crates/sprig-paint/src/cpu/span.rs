@@ -28,7 +28,6 @@ pub(crate) fn interior(s: &RRect, xf: &Xf, y: usize, reg: Region) -> (usize, usi
         // `coverage` multiplies how much of the pixel's width and height the rectangle spans, each
         // `(f + 1).min(far) - f.max(near)`: exactly 1 where `f >= near` and `f + 1 <= far`, when `f` and `f + 1`
         // are exact.
-        let exact = |e: f32| e.abs() < EXACT_LIMIT && (e * 256.0).fract() == 0.0;
         if !exact(ex) || !exact(ey) || reg.x1 as f32 > EXACT_LIMIT || y as f32 >= EXACT_LIMIT {
             return NONE;
         }
@@ -101,9 +100,32 @@ pub(super) fn columns(r: crate::Rect, ex: f32, reg: Region) -> (usize, usize) {
     (a, b)
 }
 
+/// Whether `e` is a multiple of 1/256, small enough that adding it to page coordinates is exact. (`fract` would be
+/// a call into libm where the CPU has no rounding instruction; a whole `e * 256` this small converts to `i32` and
+/// back as itself.)
+#[inline]
+pub(super) fn exact(e: f32) -> bool {
+    e.abs() < EXACT_LIMIT && (e * 256.0) as i32 as f32 == e * 256.0
+}
+
+/// `v.floor()` and `v.ceil()` (but for the sign of a zero), without a call into libm where the CPU has no rounding
+/// instruction: a truncating conversion, a step down or up where it went the other way.
+#[inline]
+fn floor_ceil(v: f64, up: bool) -> f64 {
+    if v.is_nan() || v.abs() >= 4.0e15 {
+        return if up { v.ceil() } else { v.floor() };
+    }
+    let t = v as i64 as f64;
+    match up {
+        true if t < v => t + 1.0,
+        false if t > v => t - 1.0,
+        _ => t,
+    }
+}
+
 /// The first whole pixel at or past `v` (`up`), or the last at or before it, if it's on the page's side of 0.
 fn whole_pixel(v: f64, up: bool) -> Option<usize> {
-    let p = if up { v.ceil() } else { v.floor() };
+    let p = floor_ceil(v, up);
     if !p.is_finite() {
         return None;
     }
