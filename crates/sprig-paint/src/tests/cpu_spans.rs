@@ -570,6 +570,52 @@ fn changes_in_bands_draw_as_fresh() {
     assert!(banded_too > drawn / 2, "{banded_too} of {drawn} changes drawn in bands");
 }
 
+/// Clips, plain and rounded, moved and reshaped from drawing to drawing, drawn again in bands as a fresh drawing
+/// has them: what each covers whole, kept from piece to piece of a drawing, is never kept into the next.
+#[test]
+fn clips_moved_in_bands_draw_as_fresh() {
+    let mut rng = Rng(0x510e_527f);
+    let mut engine = TextEngine::new();
+    let (mut drawn, mut clips) = (0, 0);
+    for round in 0..10 {
+        let mut list = random_list(&mut rng).scaled(8.0);
+        let mut renderer = banded();
+        let first = renderer.render(&list, &mut engine, None).clone();
+        assert_same(&cpu::render(&list, &mut engine), &first, &format!("round {round}"));
+        for step in 0..3 {
+            let mut changed = Vec::new();
+            for i in 0..list.cmds.len() {
+                let Cmd::PushClip(shape) = &mut list.cmds[i] else {
+                    continue;
+                };
+                shape.rect.x += rng.coord(64.0) - 32.0;
+                shape.rect.y += rng.coord(64.0) - 32.0;
+                shape.rect.w = (shape.rect.w + rng.coord(64.0) - 32.0).max(1.0);
+                if rng.below(2) == 0 {
+                    shape.radii = [rng.coord(40.0); 4];
+                }
+                // Closed where it's opened, so all between draws again.
+                let close = list.cmds[i..].iter().scan(0i32, |open, c| {
+                    *open += match c {
+                        Cmd::PushClip(_) => 1,
+                        Cmd::PopClip => -1,
+                        _ => 0,
+                    };
+                    Some(*open)
+                });
+                let end = i + close.take_while(|&o| o > 0).count() + 1;
+                changed.push(i..end.min(list.cmds.len()));
+                clips += 1;
+            }
+            let actual = renderer.render(&list, &mut engine, Some(&changed)).clone();
+            let expected = cpu::render(&list, &mut engine);
+            assert_same(&expected, &actual, &format!("round {round}, step {step}"));
+            drawn += 1;
+        }
+    }
+    assert!(clips > drawn, "{clips} clips moved in {drawn} drawings");
+}
+
 /// Thirty random fills, borders, clips, fades and transforms over a white 100 by 100 page.
 fn random_list(rng: &mut Rng) -> DisplayList {
     {

@@ -74,6 +74,8 @@ pub(super) struct Workers {
     open: Vec<usize>,
     /// Empty masks for the rasters to hold between drawings, so the page's are its own.
     empty: Masks,
+    /// Which drawing this is, counted, so what a worker kept from another is known stale ([`Wholes`]).
+    drawing: u32,
 }
 
 /// A command that opens: the one that closes it, and where the commands between draw.
@@ -86,6 +88,29 @@ struct Worker {
     raster: Raster,
     near: Near,
     hiding: Hiding,
+    wholes: Wholes,
+}
+
+/// What each clip of a drawing covers whole ([`Whole::of`]), kept by command as a worker's raster opens it in one
+/// piece, for the next pieces to open it again without working it out: the drawing it's kept from, the transform it
+/// was opened through (the same in every piece, but checked), and what it covers.
+#[derive(Default)]
+pub(super) struct Wholes(Vec<(u32, Xf, Whole)>);
+
+impl Wholes {
+    /// What clip command `i` covers whole, if kept from drawing `drawing` and opened through `xf`.
+    pub(super) fn get(&self, i: usize, drawing: u32, xf: &Xf) -> Option<Whole> {
+        let &(d, ref x, whole) = self.0.get(i)?;
+        (d == drawing && x == xf).then_some(whole)
+    }
+
+    /// Keeps what clip command `i`, of `n` commands, opened through `xf` in drawing `drawing`, covers whole.
+    pub(super) fn keep(&mut self, (i, n): (usize, usize), drawing: u32, xf: Xf, whole: Whole) {
+        if self.0.len() < n {
+            self.0.resize(n, (0, Xf::IDENTITY, Whole::Rows));
+        }
+        self.0[i] = (drawing, xf, whole);
+    }
 }
 
 /// The commands that may draw in a band, in order: those that draw there, and those that open and close around
@@ -172,7 +197,11 @@ pub(super) fn draw(
         groups,
         open,
         empty,
+        drawing,
     } = workers;
+    // Never 0, which no worker's kept clips are from.
+    *drawing = drawing.wrapping_add(1).max(1);
+    let drawing = *drawing;
     group(list, bounds, groups, open);
     pieces.clear();
     places.clear();
@@ -237,6 +266,7 @@ pub(super) fn draw(
             raster: r,
             near,
             hiding,
+            wholes,
         } = &mut *worker;
         let mut engine = Missing(&missed);
         let pieces = &pieces[band.pieces.clone()];
@@ -252,6 +282,7 @@ pub(super) fn draw(
                 r,
                 list,
                 (bounds, groups, near, hiding),
+                (wholes, drawing),
                 (piece, covered),
                 (canvas, origin),
                 &mut engine,
@@ -327,11 +358,14 @@ fn origin_xf(origin: (f32, f32)) -> Xf {
 /// Draws `list` in `piece` alone, into `r`'s own pixels, the piece's size; `bounds` are where each command draws,
 /// `groups` what [`group`] worked out, `near` the commands that may draw in the piece's band and `hiding` the boxes
 /// that paint over what's under them there: what's all under them isn't drawn, and a box's or border's runs leave
-/// out what's under them. `covered` is whether the first command paints over the piece whole ([`first_cover`]).
+/// out what's under them. `wholes` are what clips cover whole kept from other pieces of drawing `drawing`, and
+/// `covered` is whether the first command paints over the piece whole ([`first_cover`]).
+#[allow(clippy::too_many_arguments)]
 fn draw_piece(
     r: &mut Raster,
     list: &DisplayList,
     (bounds, groups, near, hiding): (&[Option<Region>], &[Group], &Near, &Hiding),
+    (wholes, drawing): (&mut Wholes, u32),
     (piece, covered): (Region, bool),
     (canvas, origin): ([f32; 4], (f32, f32)),
     engine: &mut dyn GlyphSource,
@@ -376,12 +410,20 @@ fn draw_piece(
         let first = tied.partition_point(|&(c, _)| (c as usize) < i);
         tied = &tied[first..];
         let count = tied.partition_point(|&(c, _)| c as usize == i);
+        let clip = matches!(cmd, Cmd::PushClip(_));
+        if clip {
+            r.whole = wholes.get(i, drawing, &r.xf());
+        }
         if count > 0 {
             let cmd = crate::animated_tracks(cmd, &list.tracks, &tied[..count], list.time);
             r.cmd(&cmd, &list.glyphs, engine);
         } else {
             r.cmd(cmd, &list.glyphs, engine);
         }
+        if clip && let Some(c) = r.clips.last() {
+            wholes.keep((i, list.cmds.len()), drawing, c.xf, c.whole);
+        }
+        r.whole = None;
         r.hidden.clear();
         k += 1;
     }

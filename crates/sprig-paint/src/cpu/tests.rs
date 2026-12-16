@@ -292,3 +292,27 @@ fn bands_are_as_tall_as_their_places_are_narrow() {
     let many: Vec<_> = (0..65).map(|k| at(k, k, k + 1, k + 1)).collect();
     assert_eq!(band::widest(&many, 640), 640);
 }
+
+/// What a clip covers whole is kept for the drawing and the transform it was opened in alone: another drawing's,
+/// or the same command's opened through another transform, is worked out again.
+#[test]
+fn clips_kept_whole_are_for_their_drawing_and_transform() {
+    let mut wholes = band::Wholes::default();
+    let (xf, moved) = (Xf::IDENTITY, Xf::new([1.0, 0.0, 0.0, 1.0, 0.5, 0.0]));
+    let at = Region {
+        x0: 3,
+        y0: 4,
+        x1: 20,
+        y1: 9,
+    };
+    assert!(wholes.get(2, 1, &xf).is_none(), "nothing kept");
+    wholes.keep((2, 5), 1, xf, Whole::Rect(at));
+    assert!(matches!(wholes.get(2, 1, &xf), Some(Whole::Rect(r)) if r == at));
+    assert!(wholes.get(2, 2, &xf).is_none(), "another drawing's");
+    assert!(wholes.get(2, 1, &moved).is_none(), "through another transform");
+    assert!(wholes.get(1, 1, &xf).is_none(), "another command's");
+    assert!(wholes.get(7, 1, &xf).is_none(), "past the commands");
+    wholes.keep((2, 5), 2, moved, Whole::Rows);
+    assert!(matches!(wholes.get(2, 2, &moved), Some(Whole::Rows)));
+    assert!(wholes.get(2, 1, &xf).is_none(), "kept again for the next drawing");
+}

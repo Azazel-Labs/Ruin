@@ -290,6 +290,8 @@ pub(crate) struct Raster {
     /// The page's pixels (or the viewport's) in the base layer's: a capture's has filter input around it
     /// ([`viewport::start_capture`]), which a backdrop doesn't read, as the GPU's copy of its target doesn't.
     pub(crate) page: Region,
+    /// What the next clip opened covers whole, when it's known already ([`Clip::whole`]).
+    pub(crate) whole: Option<Whole>,
 }
 
 /// Writes premultiplied pixels `src` into `dst`, straight RGBA8.
@@ -786,7 +788,17 @@ impl Raster {
                 bounds[3].min(o[3]),
             ];
         }
-        self.clips.push(Clip::new(shape, xf, bounds, (self.w, self.h)));
+        let clip = match self.whole.take() {
+            // Worked out before, for this clip ([`band`]).
+            Some(whole) => Clip {
+                shape,
+                xf,
+                bounds,
+                whole,
+            },
+            None => Clip::new(shape, xf, bounds, (self.w, self.h)),
+        };
+        self.clips.push(clip);
     }
 
     /// A canvas: the host's image over its region. Through a transform that turns or stretches it, a canvas fills
