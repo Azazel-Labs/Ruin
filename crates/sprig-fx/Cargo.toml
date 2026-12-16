@@ -1,6 +1,6 @@
 [package]
 name = "sprig-fx"
-description = "Part of Sprig, a fast UI system styled with HTML and CSS conventions: fast vector effects, lines, polylines, discs, arcs, rings and rounded rectangles drawn as instances whose shader works out their coverage, with dashes, gradients, glow and additive light, and lightning built from them. Depend on sprig-ui with its `fx` feature, which brings in all of Sprig."
+description = "Part of Sprig, a fast UI system styled with HTML and CSS conventions: fast vector effects, lines, polylines, discs, arcs, rings and rounded rectangles drawn as instances whose shader works out their coverage, with dashes, gradients, glow and additive light, and lightning built from them. Depend on sprig-ui, which brings in all of Sprig as `sprig::fx`."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

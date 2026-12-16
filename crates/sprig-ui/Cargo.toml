@@ -55,8 +55,6 @@ inspect = ["sprig-document/inspect"]
 reflector = ["dep:sprig-reflector", "widgets", "event-trace", "inspect"]
 # The window host's Ctrl+Shift+W overlay, compiled out when this feature is omitted.
 inspector = ["reflector", "sprig-host?/inspector"]
-# Kept for older manifests: effects (`sprig::fx`) are always in, as pages draw the ones an app registers.
-fx = []
 
 [dependencies]
 sprig-document.workspace = true
