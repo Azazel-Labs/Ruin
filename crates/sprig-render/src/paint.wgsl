@@ -880,12 +880,19 @@ fn coverage_x(rect: vec4<f32>, radii: vec4<f32>, x: u32, p: vec2<f32>) -> f32 {
         return edge_coverage(pe.x / plen, pg / plen);
     }
     let e = edge(rect, radii, local(x, p + 0.5));
-    let g = vec2(f.im.x * e.y + f.im.y * e.z, f.im.z * e.y + f.im.w * e.z);
-    let len = sqrt(g.x * g.x + g.y * g.y);
-    if len <= 0.0 {
+    return affine_edge_coverage(e.x, vec2(f.im.x * e.y + f.im.y * e.z, f.im.z * e.y + f.im.w * e.z));
+}
+
+// `edge_coverage` of an edge d local units from a pixel's center, where g is how fast that distance changes across
+// the device (the local normal through the inverse's transpose): d / |g| device pixels away, along g / |g| (cpu.rs
+// `affine_edge_coverage`).
+fn affine_edge_coverage(d: f32, g: vec2<f32>) -> f32 {
+    let len2 = g.x * g.x + g.y * g.y;
+    if len2 <= 0.0 {
         return 0.0;
     }
-    return edge_coverage(e.x * len, g / len);
+    let k = 1.0 / sqrt(len2);
+    return edge_coverage(d * k, g * k);
 }
 
 // How much of device pixel p, its center at local point lc, an image's rectangle covers whose sides in flags meet
@@ -1130,11 +1137,7 @@ fn shape_coverage(kind: u32, at: u32, matrix: bool, x: u32, p: vec2<f32>) -> f32
     if !moves {
         g = vec2(f.im.x * n.x + f.im.y * n.y, f.im.z * n.x + f.im.w * n.y);
     }
-    let len = sqrt(g.x * g.x + g.y * g.y);
-    if len <= 0.0 {
-        return 0.0;
-    }
-    return edge_coverage(e.x * len, g / len);
+    return affine_edge_coverage(e.x, g);
 }
 
 // Distance from p to the edge of the ellipse centered at c with radii r (negative inside), to first order (exact
@@ -1568,8 +1571,9 @@ fn gradient_filtered(v: Varyings, kind: u32, param: f32, x: u32, lc: vec2<f32>) 
 }
 
 // How much of a pixel centered `along` a dotted side of width w and length len, and `across` from its outer edge,
-// its nearest dot covers (cpu.rs `dot_coverage`).
-fn dot_coverage(along: f32, across: f32, w: f32, len: f32) -> f32 {
+// its nearest dot covers, a local unit `scale` device pixels: antialiased over a device pixel (cpu.rs
+// `dot_coverage`).
+fn dot_coverage(along: f32, across: f32, w: f32, len: f32, scale: f32) -> f32 {
     let r = 0.5 * w;
     let steps = max(floor((len - w) / (2.0 * w) + 0.5), 0.0);
     var center = 0.5 * len;
@@ -1579,7 +1583,7 @@ fn dot_coverage(along: f32, across: f32, w: f32, len: f32) -> f32 {
     }
     let dx = along - center;
     let dy = across - r;
-    return clamp(r - sqrt(dx * dx + dy * dy) + 0.5, 0.0, 1.0);
+    return clamp((r - sqrt(dx * dx + dy * dy)) * scale + 0.5, 0.0, 1.0);
 }
 
 // A repeating gradient's t brought into its first repeat, from its first stop to its last (cpu.rs `wrap`).
@@ -1783,7 +1787,7 @@ fn shade(v: Varyings) -> vec4<f32> {
                     across = center.x - r.x;
                     len = r.w;
                 }
-                cov = min(cov, dot_coverage(along, across, ws[side], len));
+                cov = min(cov, dot_coverage(along, across, ws[side], len, pixel_scale(x)));
             }
             // Sides all of one color have it in `color`, so a recolor writes only that.
             src = premul(select(v.aux1[side], v.head.x, (v.tail.w & ONE_COLOR) != 0u));

@@ -259,11 +259,7 @@ pub fn shape_coverage(
     } else {
         [i[0] * n[0] + i[1] * n[1], i[2] * n[0] + i[3] * n[1]]
     };
-    let len = (g[0] * g[0] + g[1] * g[1]).sqrt();
-    if len <= 0.0 {
-        return 0.0;
-    }
-    edge_coverage(d * len, [g[0] / len, g[1] / len])
+    affine_edge_coverage(d, g)
 }
 
 /// Distance from `p` to an ellipse's edge (negative inside), to first order (exact for a circle), and the edge's

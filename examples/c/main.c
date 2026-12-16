@@ -431,14 +431,16 @@ static float coverage_x(const float rect[4], const float radii[4], uint32_t x, f
     float l[2], n[2];
     local(x, px + 0.5f, py + 0.5f, l);
     float d = edge(rect, radii, l[0], l[1], n);
+    /* How fast the distance changes across the device: d / len device pixels from the edge, along g / len. */
     float g[2] = {f.im[0] * n[0] + f.im[1] * n[1], f.im[2] * n[0] + f.im[3] * n[1]};
-    float len = sqrtf(g[0] * g[0] + g[1] * g[1]);
-    if (len <= 0.0f) {
+    float len2 = g[0] * g[0] + g[1] * g[1];
+    if (len2 <= 0.0f) {
         return 0.0f;
     }
-    g[0] /= len;
-    g[1] /= len;
-    return edge_coverage(d * len, g);
+    float k = 1.0f / sqrtf(len2);
+    g[0] *= k;
+    g[1] *= k;
+    return edge_coverage(d * k, g);
 }
 
 /* Mask texel (ix, iy) of a mask at atlas corner base, size big: 0 outside it. */
@@ -652,7 +654,8 @@ static void inset_radii(const float r[4], const float s[4], float out[4]) {
     out[3] = fmaxf(r[3] - fmaxf(s[3], s[2]), 0.0f);
 }
 
-static float dot_coverage(float along, float across, float w, float len) {
+/* A local unit is `scale` device pixels: the dot's edge is antialiased over a device pixel. */
+static float dot_coverage(float along, float across, float w, float len, float scale) {
     float r = 0.5f * w;
     float steps = fmaxf(floorf((len - w) / (2.0f * w) + 0.5f), 0.0f);
     float center = 0.5f * len;
@@ -661,7 +664,7 @@ static float dot_coverage(float along, float across, float w, float len) {
         center = r + fminf(fmaxf(floorf((along - r) / step + 0.5f), 0.0f), steps) * step;
     }
     float dx = along - center, dy = across - r;
-    return fminf(fmaxf(r - sqrtf(dx * dx + dy * dy) + 0.5f, 0.0f), 1.0f);
+    return fminf(fmaxf((r - sqrtf(dx * dx + dy * dy)) * scale + 0.5f, 0.0f), 1.0f);
 }
 
 /* What the vertex shader hands the fragment shader for one instance. */
@@ -728,7 +731,7 @@ static void shade(const Varyings *v, const Texture *layer, float px, float py, f
                 across = lc[0] - r[0];
                 len = r[3];
             }
-            cov = fminf(cov, dot_coverage(along, across, w[side], len));
+            cov = fminf(cov, dot_coverage(along, across, w[side], len, x == 0 ? 1.0f : xform(x).t[2]));
         }
         premul((c->flags & SPRIG_BORDER_ONE_COLOR) ? v->color : c->aux1[side], src);
         break;

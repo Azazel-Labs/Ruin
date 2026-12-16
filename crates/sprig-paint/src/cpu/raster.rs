@@ -949,7 +949,7 @@ impl Raster {
                             2 => (px - r.x, r.bottom() - py, r.w),
                             _ => (py - r.y, px - r.x, r.h),
                         };
-                        cov = cov.min(dot_coverage(along, across, widths[side], len));
+                        cov = cov.min(dot_coverage(along, across, widths[side], len, xf.scale_at(x, y)));
                         if cov <= 0.0 {
                             continue;
                         }

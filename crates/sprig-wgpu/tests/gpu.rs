@@ -34,3 +34,4 @@ mod text_fill;
 mod text_shadows;
 mod text_stroke;
 mod timing;
+mod transformed_edges;

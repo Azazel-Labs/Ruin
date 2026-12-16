@@ -191,14 +191,23 @@ pub(crate) fn coverage(s: &RRect, xf: &Xf, x: usize, y: usize) -> f32 {
     }
     let [lx, ly] = local(xf, x, y);
     let (d, n) = edge(s, lx, ly);
-    // The distance's gradient in device pixels: the normal through the inverse's transpose.
     let i = &xf.inv;
-    let g = [i[0] * n[0] + i[1] * n[1], i[2] * n[0] + i[3] * n[1]];
-    let len = (g[0] * g[0] + g[1] * g[1]).sqrt();
-    if len <= 0.0 {
+    affine_edge_coverage(d, [i[0] * n[0] + i[1] * n[1], i[2] * n[0] + i[3] * n[1]])
+}
+
+/// [`edge_coverage`] of an edge `d` local units from a pixel's center (negative inside), where `g` is how fast
+/// that distance changes across the device: the local normal through the inverse's transpose, whose length is how
+/// many local units a device pixel spans along the normal. The distance in device pixels is `d / |g|` (a transform
+/// that scales by 2 halves `|g|`, so an edge 1 local unit away is 2 pixels away), the direction `g / |g|`. As
+/// paint.wgsl's `affine_edge_coverage`.
+#[inline]
+pub(crate) fn affine_edge_coverage(d: f32, g: [f32; 2]) -> f32 {
+    let len2 = g[0] * g[0] + g[1] * g[1];
+    if len2 <= 0.0 {
         return 0.0;
     }
-    edge_coverage(d * len, [g[0] / len, g[1] / len])
+    let k = 1.0 / len2.sqrt();
+    edge_coverage(d * k, [g[0] * k, g[1] * k])
 }
 
 /// [`coverage`] through a transform seen in perspective, whose inverse is `inv`: the edge's distance and normal
@@ -323,8 +332,9 @@ pub(crate) fn gaussian(x: f32, sigma: f32) -> f32 {
 }
 
 /// How much of a pixel centered `along` a dotted side of width `w` and length `len`, and `across` from its outer
-/// edge, its nearest dot covers ([`Dash::Dotted`]; paint.wgsl `dot_coverage`).
-pub(crate) fn dot_coverage(along: f32, across: f32, w: f32, len: f32) -> f32 {
+/// edge, its nearest dot covers, where a local unit is `scale` device pixels ([`Xf::scale_at`]): the dot's edge
+/// is antialiased over a device pixel ([`Dash::Dotted`]; paint.wgsl `dot_coverage`).
+pub(crate) fn dot_coverage(along: f32, across: f32, w: f32, len: f32, scale: f32) -> f32 {
     let r = 0.5 * w;
     let steps = ((len - w) / (2.0 * w) + 0.5).floor().max(0.0);
     let mut center = 0.5 * len;
@@ -333,7 +343,7 @@ pub(crate) fn dot_coverage(along: f32, across: f32, w: f32, len: f32) -> f32 {
         center = r + ((along - r) / step + 0.5).floor().clamp(0.0, steps) * step;
     }
     let (dx, dy) = (along - center, across - r);
-    (r - (dx * dx + dy * dy).sqrt() + 0.5).clamp(0.0, 1.0)
+    ((r - (dx * dx + dy * dy).sqrt()) * scale + 0.5).clamp(0.0, 1.0)
 }
 
 pub(crate) fn rounded_box_shadow_x(x: f32, y: f32, sigma: f32, corner: f32, half: [f32; 2]) -> f32 {

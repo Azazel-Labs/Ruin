@@ -1375,8 +1375,11 @@ they drew, so a tick that moves a shape inside a matte patches its instances lik
 compose the ones that nest. Both renderers evaluate every item in its own coordinates: each device pixel's center
 is mapped back through the inverse to evaluate gradients, dashes, shadows and corner radii. This is not a
 guarantee of exact pixel-area coverage under every transform. Edge
-coverage comes from the signed distance scaled by the transform's area scale (the square root of its
-determinant), and a transform that only moves keeps exact area coverage. Glyph and path masks are filtered
+coverage comes from the signed distance in local units divided by how fast it changes across the device (the
+length of the edge's normal through the inverse's transpose), so an edge is a device pixel soft at any scale,
+turn or skew (exact for straight edges under any affine transform), and a transform that only moves keeps exact
+area coverage. Dots of dotted borders and text drawn from distance fields use the transform's area scale (the
+square root of its determinant) instead, exact for scales and turns. Glyph and path masks are filtered
 bilinearly through the transform, as a browser's compositor does while it animates one. A clip records the
 transform it was pushed under; an isolated opacity layer stays in page pixels. On the GPU each transform is a 64-byte
 record (forward, inverse, scale) that instances and clips refer to by index, so changing a transform rewrites that

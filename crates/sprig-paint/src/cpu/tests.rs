@@ -153,6 +153,48 @@ fn edge_coverage_is_the_area_inside_a_straight_edge() {
     }
 }
 
+/// Under a transform that scales by `s`, an edge `D` device pixels from a pixel's center (`D / s` local units) is
+/// covered as an untransformed edge `D` pixels away is: the ramp stays one device pixel wide, whatever the scale,
+/// turn or skew. Dots of a dotted border too.
+#[test]
+fn transformed_edges_ramp_over_one_device_pixel() {
+    // A box from local x = 0 rightward, big enough that only its left edge is near; device pixel 50's center sits
+    // D device pixels right of where that edge lands.
+    let shape = RRect::new(crate::Rect::new(0.0, -500.0, 1000.0, 1000.0), [0.0; 4]);
+    let shape_rounded = RRect::new(shape.rect, [40.0; 4]);
+    for s in [0.5, 1.5, 2.0, 4.0] {
+        for (degrees, skew) in [(0.0, 0.0), (30.0, 0.0), (0.0, 0.4)] {
+            let (sin, cos) = (degrees as f32).to_radians().sin_cos();
+            // Turned and scaled, then skewed along y.
+            let m = [s * cos, s * sin + skew * s * cos, -s * sin, s * cos - skew * s * sin];
+            for step in -8..=8 {
+                let d = step as f32 * 0.1;
+                // Where the edge must land in device pixels for pixel 50's center to be d pixels outside it, along
+                // the edge's device normal.
+                let n = [m[3], -m[2]];
+                let ln = (n[0] * n[0] + n[1] * n[1]).sqrt();
+                let n = [n[0] / ln, n[1] / ln];
+                let at = [50.5 + d * n[0], 20.5 + d * n[1]];
+                let xf = Xf::new([m[0], m[1], m[2], m[3], at[0], at[1]]);
+                let expected = edge_coverage(d, [-n[0], -n[1]]);
+                for (what, shape) in [("box", &shape), ("rounded box", &shape_rounded)] {
+                    let cov = coverage(shape, &xf, 50, 20);
+                    assert!(
+                        (cov - expected).abs() < 1e-3,
+                        "{what} scale {s}, turn {degrees}, skew {skew}, {d} px out: {cov}, not {expected}"
+                    );
+                }
+            }
+        }
+    }
+    // A dot 8 local units wide, its edge 0.25 device pixels from a pixel's center either way: 0.25 local units
+    // untransformed, 0.125 local units at scale 2.
+    for (scale, outside) in [(1.0, 0.25), (2.0, 0.125), (0.5, 0.5)] {
+        let cov = dot_coverage(4.0, 8.0 + outside, 8.0, 8.0, scale);
+        assert!((cov - 0.25).abs() < 1e-5, "dot at scale {scale}: {cov}");
+    }
+}
+
 #[test]
 fn image_export_clears_rgb_when_alpha_rounds_to_zero() {
     let mut engine = sprig_text::TextEngine::new();
