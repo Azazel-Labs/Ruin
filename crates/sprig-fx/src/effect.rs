@@ -386,6 +386,33 @@ pub struct Call {
 }
 
 impl Call {
+    /// A call of `effect`, registered as `name`, with its inputs' defaults: for an effect made in place (a
+    /// recorded frame's shapes, drawn again) rather than one a page names.
+    pub fn of(name: &str, effect: Arc<dyn Effect>, seed: u32) -> Call {
+        let params: Arc<[Param]> = effect.params().into();
+        let properties = params.iter().map(|p| format!("--{name}-{}", p.name).into()).collect();
+        let registered = Registered {
+            name: name.into(),
+            effect,
+            params,
+            properties,
+        };
+        registered.call(seed, |_, _| None)
+    }
+
+    /// The effect it draws.
+    pub fn effect(&self) -> &Arc<dyn Effect> {
+        &self.registered.effect
+    }
+
+    /// The same call (its inputs, transitions, seed and reach) drawn by `effect` instead: one that wraps this
+    /// one's, to record what it draws.
+    pub fn with_effect(&self, effect: Arc<dyn Effect>) -> Call {
+        let mut call = self.clone();
+        call.registered.effect = effect;
+        call
+    }
+
     pub fn name(&self) -> &str {
         &self.registered.name
     }

@@ -4,7 +4,7 @@
 use super::*;
 
 /// The most pixels a blur pass reads each way (paint.wgsl `MAX_BLUR_REACH`).
-const MAX_BLUR_REACH: u64 = 512;
+pub(crate) const MAX_BLUR_REACH: u64 = 512;
 
 /// The names of the instance kinds [`FrameStats::kinds`] counts, by index.
 pub const KIND_NAMES: [&str; 14] = [
@@ -170,12 +170,12 @@ impl Overdraw {
 }
 
 /// The rectangle `a` and `b` (x0, y0, x1, y1) share, or `None`.
-fn overlap(a: [f32; 4], b: [f32; 4]) -> Option<[f32; 4]> {
+pub(crate) fn overlap(a: [f32; 4], b: [f32; 4]) -> Option<[f32; 4]> {
     let r = [a[0].max(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].min(b[3])];
     (r[2] > r[0] && r[3] > r[1]).then_some(r)
 }
 
-fn area(r: [f32; 4]) -> u64 {
+pub(crate) fn area(r: [f32; 4]) -> u64 {
     ((r[2] - r[0]) as f64 * (r[3] - r[1]) as f64).round() as u64
 }
 
@@ -317,7 +317,7 @@ impl RenderCore {
 
     /// Calls `f` with each pass a backend draws, in its order (deeper textures first, then the frame), and
     /// whether it's a late one, drawn at its backdrop.
-    fn each_pass(&self, mut f: impl FnMut(usize, bool)) {
+    pub(crate) fn each_pass(&self, mut f: impl FnMut(usize, bool)) {
         for t in (0..=self.targets.len()).rev() {
             for i in (0..self.passes.len()).rev() {
                 let pass = &self.passes[i];
@@ -342,7 +342,7 @@ impl RenderCore {
     }
 
     /// The page pixels pass `i` may draw: the frame's for the root pass, else its bounds.
-    fn pass_rect(&self, i: usize) -> [f32; 4] {
+    pub(crate) fn pass_rect(&self, i: usize) -> [f32; 4] {
         if i == 0 {
             let ((x, y), (w, h)) = self.pass_frame(0);
             return [x, y, x + w as f32, y + h as f32];
@@ -350,7 +350,7 @@ impl RenderCore {
         self.passes[i].bounds.map(|v| v as f32)
     }
 
-    fn cold_of(&self, hot: &Hot) -> Cold {
+    pub(crate) fn cold_of(&self, hot: &Hot) -> Cold {
         if hot.kind & KIND == BARE_GLYPH {
             return Cold::default();
         }
@@ -359,6 +359,21 @@ impl RenderCore {
 
     /// Instance `k`'s quad in page pixels, as `sprig_vertex` in paint.wgsl places it, or `None` when it's empty.
     pub(crate) fn quad(&self, k: usize) -> Option<[f32; 4]> {
+        let hot = self.cpu_hot.get(k)?;
+        let b = self.raw_quad(k)?;
+        let cb = self.cpu_clips.get(hot.clip as usize)?.bounds;
+        let b = [
+            b[0].max(cb[0]).floor(),
+            b[1].max(cb[1]).floor(),
+            b[2].min(cb[2]).ceil(),
+            b[3].min(cb[3]).ceil(),
+        ];
+        (b[2] > b[0] && b[3] > b[1] && self.fade_now(hot.clip) > 0.0).then_some(b)
+    }
+
+    /// Instance `k`'s quad in page pixels before its clips' bounds trim it: its rectangle (a shadow's grown by
+    /// its blur) through its transform.
+    pub(crate) fn raw_quad(&self, k: usize) -> Option<[f32; 4]> {
         let hot = self.cpu_hot.get(k)?;
         let r = hot.rect;
         let mut b = [r[0], r[1], r[0] + r[2], r[1] + r[3]];
@@ -382,18 +397,11 @@ impl RenderCore {
                 b = [lo.0 - 1.0, lo.1 - 1.0, hi.0 + 1.0, hi.1 + 1.0];
             }
         }
-        let cb = self.cpu_clips.get(hot.clip as usize)?.bounds;
-        let b = [
-            b[0].max(cb[0]).floor(),
-            b[1].max(cb[1]).floor(),
-            b[2].min(cb[2]).ceil(),
-            b[3].min(cb[3]).ceil(),
-        ];
-        (b[2] > b[0] && b[3] > b[1] && self.fade_now(hot.clip) > 0.0).then_some(b)
+        Some(b)
     }
 
     /// Transform record `x`, composed with its parent's when it only moves from it (paint.wgsl `xform`).
-    fn xform_record(&self, x: u32) -> XformRecord {
+    pub(crate) fn xform_record(&self, x: u32) -> XformRecord {
         let f = self.cpu_xforms[x as usize];
         if f.it[3] == 0.0 {
             return f;
@@ -414,7 +422,7 @@ impl RenderCore {
 
     /// The alpha the fades around clip record `clip` multiply by now, their transitions at the time last set
     /// (paint.wgsl `fade_of`).
-    fn fade_now(&self, clip: u32) -> f32 {
+    pub(crate) fn fade_now(&self, clip: u32) -> f32 {
         let clips = &self.cpu_clips;
         let mut a = 1.0;
         let mut k = clips.get(clip as usize).map_or(0, |c| c.alpha);
@@ -445,7 +453,7 @@ impl RenderCore {
     }
 
     /// How many clip records the fragment shader tests for an instance in clip record `clip` (fades aren't).
-    fn clip_depth(&self, clip: u32) -> u32 {
+    pub(crate) fn clip_depth(&self, clip: u32) -> u32 {
         let mut n = 0;
         let mut i = clip;
         while i != 0 {

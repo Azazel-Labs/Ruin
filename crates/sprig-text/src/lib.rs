@@ -68,6 +68,19 @@ const GENERIC: &[&str] = &[
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct FontId(u32);
 
+impl FontId {
+    /// The id as a number, for a record that outlives the engine (a frame capture): [`FontId::from_bits`] makes
+    /// it again. It names the same font only in the engine it came from.
+    pub fn to_bits(self) -> u32 {
+        self.0
+    }
+
+    /// The id [`FontId::to_bits`] made `bits` of.
+    pub fn from_bits(bits: u32) -> FontId {
+        FontId(bits)
+    }
+}
+
 /// What a registered face is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FaceInfo {

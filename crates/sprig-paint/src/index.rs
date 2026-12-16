@@ -260,6 +260,40 @@ impl PaintIndex {
         &self.readers
     }
 
+    /// The element each of a list's `cmds` commands draws for, as `layout` laid it out: the innermost box whose
+    /// commands hold it, or for a text's the block its text flows in; `None` for what no box drew (the canvas,
+    /// a scroll container's chunk of children not drawn). What a frame capture links each draw to.
+    pub fn owners(&self, layout: &LayoutResult, cmds: usize) -> Vec<Option<NodeId>> {
+        let mut owners = vec![None; cmds];
+        let mut spans: Vec<(Range<usize>, NodeId)> = Vec::new();
+        for (i, b) in self.boxes.iter().enumerate() {
+            if !b.is_painted() || self.culled(i, false) || b.decor.start == NO_CMD {
+                continue;
+            }
+            let r = b.extent();
+            let (start, end) = (r.start as usize, (r.end as usize).min(cmds));
+            if let Some(node) = layout.boxes.get(i).map(|b| b.node)
+                && start < end
+            {
+                spans.push((start..end, node));
+            }
+        }
+        // Outer boxes first, so the boxes they hold write over them.
+        spans.sort_by_key(|(r, _)| (std::cmp::Reverse(r.len()), r.start));
+        for (r, node) in spans {
+            owners[r].fill(Some(node));
+        }
+        for (t, text) in layout.texts.iter().enumerate() {
+            if self.culled(t, true) {
+                continue;
+            }
+            if let Some(r) = self.text_cmds(t).filter(|r| r.end <= cmds) {
+                owners[r].fill(Some(text.owner));
+            }
+        }
+        owners
+    }
+
     /// Why a [`patch`], [`scroll`], [`slide`] or [`splice`] turned its change down (returned `None` or false)
     /// since this was last asked, or `None` when none did. Taking it clears it, so a reason read is the one
     /// the call just made gave.

@@ -77,6 +77,8 @@ pub use typeahead::TypeAhead;
 pub use virtual_list::{Row, VirtualList, VirtualListError};
 
 mod animate;
+mod capture;
+pub use capture::{CapturedDeclaration, CapturedDetail, CapturedElement, NO_ELEMENT, PageCapture};
 mod classes;
 mod clock;
 mod containers;

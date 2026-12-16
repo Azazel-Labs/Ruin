@@ -8,6 +8,8 @@ mod background_space;
 mod children_spliced;
 
 mod animation_buffers;
+mod capture;
+mod capture_replay;
 mod exact_clips;
 mod filters;
 mod frame_stats;

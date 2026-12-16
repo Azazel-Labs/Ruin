@@ -11,6 +11,7 @@
 mod animation;
 mod border_image;
 mod builder;
+pub mod capture;
 mod clip;
 pub mod cpu;
 mod decor;

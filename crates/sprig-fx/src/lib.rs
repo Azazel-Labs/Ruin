@@ -338,6 +338,11 @@ impl Fx {
         &self.instances
     }
 
+    /// Adds shapes as [`Fx::instances`] gives them: a frame's shapes, recorded, drawn again.
+    pub fn extend_instances(&mut self, instances: &[Instance]) {
+        self.instances.extend_from_slice(instances);
+    }
+
     /// Multiplies the alpha of the shapes from shape `from` on by `alpha` (an opacity around them).
     pub fn fade(&mut self, from: usize, alpha: f32) {
         if alpha >= 1.0 {

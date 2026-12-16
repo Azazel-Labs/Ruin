@@ -211,6 +211,27 @@ impl Image {
         Ok(image)
     }
 
+    /// An image of mip levels of premultiplied RGBA8 pixels, rows top to bottom: its first, and as many after
+    /// it as there are (each half the last's size, rounded down, at least 1); levels past them are made by
+    /// halving, as for any image. What a frame capture keeps of an image, so that it draws the same pixels.
+    pub fn from_premultiplied_levels(width: u32, height: u32, levels: Vec<Vec<u8>>) -> Result<Image, Error> {
+        check(width, height)?;
+        if levels.is_empty() || levels.len() > chain(width, height) {
+            return Err(Error::Malformed("an image needs from one level to a whole mip chain"));
+        }
+        for (i, level) in levels.iter().enumerate() {
+            let (w, h) = size_at(width, height, i as u32);
+            if level.len() != w as usize * h as usize * 4 {
+                return Err(Error::Malformed("a level's pixels aren't the bytes its size needs"));
+            }
+        }
+        let image = Image::new(width, height, Source::Rgba);
+        for (cache, level) in image.cache.iter().zip(levels) {
+            let _ = cache.set(level.into_boxed_slice());
+        }
+        Ok(image)
+    }
+
     /// An image of GPU blocks: its first mip level, and as many after it as there are (each half the last's
     /// size, rounded down, at least 1), each [`Format::level_bytes`] long. Its colors are sRGB-encoded, and
     /// multiplied by their alpha if `premultiplied`.

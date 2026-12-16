@@ -244,6 +244,11 @@ impl PartialEq for Path {
 }
 
 impl Path {
+    /// A path of these segments, as they are: what a [`PathBuilder`] finished, read back (a frame capture's).
+    pub fn from_segs(segs: Vec<Seg>) -> Path {
+        Path { key: key(&segs), segs }
+    }
+
     pub fn segs(&self) -> &[Seg] {
         &self.segs
     }
