@@ -780,11 +780,13 @@ impl<'a> Builder<'a> {
         units: &mut Vec<u32>,
     ) -> bool {
         let layout = self.layout;
+        // The nodes are mostly in order: their texts are found from where the last one's were.
+        let mut texts_of = Sorted::default();
         for &node in nodes {
             if let Some(i) = layout.box_index(node) {
                 units.extend(index.box_units.get(i).filter(|&&u| u != NO_CMD));
             }
-            let at = index.node_texts.partition_point(|&(n, _)| n < node);
+            let at = texts_of.seek(&index.node_texts, node, |&(n, _)| n);
             let of = index.node_texts[at..].iter().take_while(|&&(n, _)| n == node);
             units.extend(
                 of.filter_map(|&(_, t)| index.text_units.get(t as usize))

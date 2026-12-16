@@ -971,6 +971,38 @@ impl Default for Origins {
     }
 }
 
+/// Whether nodes are in a sorted list, asked about mostly in order: each answer starts where the last left off, so
+/// a patch of thousands of nodes walks the list once instead of searching it for each.
+#[derive(Default)]
+pub(crate) struct Sorted {
+    /// How many of the list's entries come before the node last asked about.
+    at: usize,
+}
+
+impl Sorted {
+    /// Whether `node` is in `sorted`.
+    #[inline]
+    pub(crate) fn contains(&mut self, sorted: &[NodeId], node: NodeId) -> bool {
+        let at = self.seek(sorted, node, |&n| n);
+        sorted.get(at) == Some(&node)
+    }
+
+    /// Where the first of `sorted` (in order of `key`) at or after `node` is.
+    #[inline]
+    pub(crate) fn seek<T>(&mut self, sorted: &[T], node: NodeId, key: impl Fn(&T) -> NodeId) -> usize {
+        // One before the last asked about is looked for from the start.
+        if self.at > sorted.len() || (self.at > 0 && key(&sorted[self.at - 1]) >= node) {
+            self.at = 0;
+        }
+        let rest = &sorted[self.at..];
+        self.at += match rest.iter().take(4).position(|t| key(t) >= node) {
+            Some(k) => k,
+            None => rest.partition_point(|t| key(t) < node),
+        };
+        self.at
+    }
+}
+
 /// Where the coordinates last asked about start in the layouts before and after a change, kept for the boxes
 /// and texts after in the same ones (see [`PaintIndex::box_moved_in`]): the two last, for a card's boxes and
 /// the next card, in what holds the cards.
