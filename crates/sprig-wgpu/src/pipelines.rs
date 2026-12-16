@@ -1,22 +1,18 @@
-//! The compiled pipelines, shared by every renderer on a device that draws into the same format.
+//! The compiled pipelines, shared by a renderer and its siblings.
 
-use std::sync::Arc;
-#[cfg(not(target_arch = "wasm32"))]
-use std::sync::{Mutex, PoisonError, Weak};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use sprig_render::{GLOBALS_SIZE, INSTANCE_STRIDE, SHADER};
 
 use crate::fx::fx_pipeline;
 
 /// What a renderer draws with that costs a shader compile, and the layouts its bind groups are made from:
-/// compiled once for a device and target format and shared by every renderer drawing there ([`Pipelines::shared`]),
-/// since compiling the paint shader takes seconds on some drivers (FXC, software Direct3D).
+/// compiled once and shared by a renderer's siblings ([`crate::Renderer::sibling`]), since compiling the paint
+/// shader takes seconds on some drivers (FXC, software Direct3D).
+///
+/// They're not found again by device: wgpu tells devices apart only within one instance, so a device from another
+/// instance can look like this one, and drawing with pipelines from another device panics.
 pub(crate) struct Pipelines {
-    /// Where they draw, to find them again ([`Pipelines::shared`]).
-    #[cfg(not(target_arch = "wasm32"))]
-    device: wgpu::Device,
-    #[cfg(not(target_arch = "wasm32"))]
-    format: wgpu::TextureFormat,
     pub pipeline: wgpu::RenderPipeline,
     pub layout0: wgpu::BindGroupLayout,
     pub layout1: wgpu::BindGroupLayout,
@@ -25,60 +21,21 @@ pub(crate) struct Pipelines {
     pub fx_layout: wgpu::BindGroupLayout,
 }
 
-/// The pipelines compiled in this process. Those on the shared headless device ([`crate::headless_device`]) are
-/// kept for the process's life, so tests that make renderer after renderer compile once; others are held weakly,
-/// shared by the renderers alive at once and let go with the last of them (and their device with them).
-#[cfg(not(target_arch = "wasm32"))]
-static COMPILED: Mutex<Vec<Held>> = Mutex::new(Vec::new());
+/// How many times this process compiled the paint shader.
+static COMPILES: AtomicUsize = AtomicUsize::new(0);
 
-#[cfg(not(target_arch = "wasm32"))]
-enum Held {
-    Kept(Arc<Pipelines>),
-    Weak(Weak<Pipelines>),
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-impl Held {
-    fn get(&self) -> Option<Arc<Pipelines>> {
-        match self {
-            Held::Kept(p) => Some(p.clone()),
-            Held::Weak(p) => p.upgrade(),
-        }
-    }
-}
+/// More compiles than this in one process says renderers are made afresh where siblings would do.
+const MANY_COMPILES: usize = 8;
 
 impl Pipelines {
-    /// The pipelines that draw into `format` targets on `device`: the ones compiled already, where they still
-    /// are, else compiled now. Compiling holds the lock, so renderers made at once on other threads wait for this
-    /// compile rather than each doing their own. (On the web a page has one renderer, which compiles its own.)
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn shared(device: &wgpu::Device, format: wgpu::TextureFormat) -> Arc<Pipelines> {
-        let mut compiled = COMPILED.lock().unwrap_or_else(PoisonError::into_inner);
-        compiled.retain(|held| held.get().is_some());
-        let found = compiled
-            .iter()
-            .filter_map(Held::get)
-            .find(|p| p.device == *device && p.format == format);
-        if let Some(pipelines) = found {
-            return pipelines;
-        }
-        let pipelines = Arc::new(Pipelines::new(device, format));
-        compiled.push(if crate::headless::is_shared(device) {
-            Held::Kept(pipelines.clone())
-        } else {
-            Held::Weak(Arc::downgrade(&pipelines))
-        });
-        pipelines
-    }
-
-    /// The pipelines that draw into `format` targets on `device`, compiled now.
-    #[cfg(target_arch = "wasm32")]
-    pub fn shared(device: &wgpu::Device, format: wgpu::TextureFormat) -> Arc<Pipelines> {
-        Arc::new(Pipelines::new(device, format))
-    }
-
     /// Compiles the pipelines that draw into `format` targets on `device`.
-    fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Pipelines {
+    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Pipelines {
+        if COMPILES.fetch_add(1, Ordering::Relaxed) + 1 == MANY_COMPILES {
+            eprintln!(
+                "sprig: the paint shader has compiled {MANY_COMPILES} times in this process, which takes seconds each on \
+                 some drivers; make further renderers with Renderer::sibling (or sprig_wgpu::headless_renderer) to share one compile"
+            );
+        }
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("sprig paint"),
             source: wgpu::ShaderSource::Wgsl(SHADER.into()),
@@ -176,10 +133,6 @@ impl Pipelines {
         });
         let (fx_pipeline, fx_layout) = fx_pipeline(device, format);
         Pipelines {
-            #[cfg(not(target_arch = "wasm32"))]
-            device: device.clone(),
-            #[cfg(not(target_arch = "wasm32"))]
-            format,
             pipeline,
             layout0,
             layout1,

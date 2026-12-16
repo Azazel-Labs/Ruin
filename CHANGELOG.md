@@ -10,7 +10,7 @@
 
 ## 0.117.1
 
-- Renderers on the same device and target format share one compile of the paint shader while any of them is alive, so a second view or overlay doesn't compile it again. That compile takes many seconds on FXC and software Direct3D. The headless device (`headless_device`, used by `sprig render --gpu` and tests) is now one device per process, and its compile is kept for the whole run.
+- The headless device (`headless_device`, used by `sprig render --gpu` and tests) is one device per process, and `headless_renderer(format)` hands out renderers on it that share one compile of the paint shader per format. That compile takes many seconds on FXC and software Direct3D, so tests and tools that make renderer after renderer no longer pay it each time. A process that compiles the paint shader many times gets a one-time warning pointing at `Renderer::sibling`. Renderers aren't matched up by device behind the scenes: wgpu tells devices apart only within one instance, so a device from another instance would be handed pipelines it can't draw with.
 
 ## 0.117.0
 

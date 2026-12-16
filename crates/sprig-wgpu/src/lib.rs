@@ -42,7 +42,7 @@ use std::sync::Arc;
 use uploads::{GpuBuffer, Uploads};
 
 #[cfg(not(target_arch = "wasm32"))]
-pub use headless::{block_on, headless_device};
+pub use headless::{block_on, headless_device, headless_renderer};
 pub use sprig_render::{ATLAS_BUDGET, ATLAS_PAGE, AtlasStats, IMAGE_ATLAS_BUDGET};
 pub use wgpu;
 
@@ -170,14 +170,14 @@ pub struct Renderer {
 impl Renderer {
     /// A renderer drawing into targets of `format`, which must not be an sRGB format.
     ///
-    /// Renderers on one device and format share their compiled pipelines while any of them is alive (natively),
-    /// so a second renderer doesn't compile the paint shader again; see [`Renderer::sibling`].
+    /// This compiles the paint shader, which takes seconds on some drivers: make further renderers on the same
+    /// device and format with [`Renderer::sibling`], which shares the compile.
     pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Renderer {
         assert!(
             !format.is_srgb(),
             "Sprig blends in sRGB: use a non-sRGB target format or view"
         );
-        Renderer::with_pipelines(device, format, Pipelines::shared(device, format))
+        Renderer::with_pipelines(device, format, Arc::new(Pipelines::new(device, format)))
     }
 
     /// Another renderer on this one's device and target format, with nothing drawn yet, that reuses its compiled
@@ -187,8 +187,7 @@ impl Renderer {
         Renderer::with_pipelines(&self.device, self.format, self.shared.clone())
     }
 
-    /// Whether this renderer and `other` draw with the same compiled pipelines. Renderers on one device and target
-    /// format do while any of them is alive, and on the headless device ([`headless_device`]) always.
+    /// Whether this renderer and `other` draw with the same compiled pipelines: siblings do.
     #[doc(hidden)]
     pub fn shares_pipelines(&self, other: &Renderer) -> bool {
         Arc::ptr_eq(&self.shared, &other.shared)

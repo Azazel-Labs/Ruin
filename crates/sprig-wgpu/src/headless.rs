@@ -15,12 +15,25 @@ pub fn headless_device() -> Option<(wgpu::Device, wgpu::Queue)> {
     SHARED.get_or_init(open).clone()
 }
 
-/// Whether `device` is the process's headless device.
-pub(crate) fn is_shared(device: &wgpu::Device) -> bool {
-    SHARED
-        .get()
-        .and_then(Option::as_ref)
-        .is_some_and(|(shared, _)| shared == device)
+/// A renderer drawing into `format` targets on the headless device ([`headless_device`]), with the device and its
+/// queue: a sibling of one renderer per format kept for the process, so tests and tools that make renderer after
+/// renderer compile the paint shader once per format. `None` without a GPU.
+pub fn headless_renderer(format: wgpu::TextureFormat) -> Option<(wgpu::Device, wgpu::Queue, crate::Renderer)> {
+    use std::sync::{Mutex, PoisonError};
+    static KEPT: Mutex<Vec<crate::Renderer>> = Mutex::new(Vec::new());
+    let (device, queue) = headless_device()?;
+    // Compiling holds the lock, so renderers asked for at once on other threads share this compile.
+    let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+    let renderer = match kept.iter().find(|r| r.format == format) {
+        Some(template) => template.sibling(),
+        None => {
+            let template = crate::Renderer::new(&device, format);
+            let renderer = template.sibling();
+            kept.push(template);
+            renderer
+        }
+    };
+    Some((device, queue, renderer))
 }
 
 fn open() -> Option<(wgpu::Device, wgpu::Queue)> {
