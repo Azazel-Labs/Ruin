@@ -26,7 +26,9 @@ What it shows:
 - An engine render target sampled by a rounded markup image through a 64-bit texture key, with no atlas copy
   or readback during normal rendering. The same scene updates on the GPU every frame.
 - Optional bindless batching: adjacent engine/atlas images and unmasked composites share instanced draws
-  on capable devices.
+  on capable devices. Without it, instances that opaque ones drawn after them hide in part are drawn scissored
+  to the rectangles of them that show (`sprig_core_pass_items_trimmed`): a page's background around a panel,
+  not under it.
 - Direct typed effect inputs: the AA width control also sets the custom effect's radius without editing CSS.
 
 `Source/Scene.slang` draws the host's triangle. The AA mode draws a padded quad, computes signed distances

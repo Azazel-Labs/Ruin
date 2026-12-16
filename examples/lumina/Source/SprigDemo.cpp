@@ -596,7 +596,11 @@ namespace
             {
                 ImageSelectors.Clear([](const auto& Buffer) { RHI::Retire(Buffer); });
             }
-            const auto PassItems = BatchTextures ? sprig_core_pass_items_bindless : sprig_core_pass_items;
+            // Unbatched, instances opaque ones drawn after them hide in part come as SPRIG_ITEM_TRIMMED items, each
+            // drawn scissored to a rectangle of it that shows (a page's background around a panel, not under it).
+            const auto PassItems = BatchTextures ? sprig_core_pass_items_bindless : sprig_core_pass_items_trimmed;
+            // A backdrop's passes are drawn whole, in the middle of another pass' items.
+            const auto LatePassItems = BatchTextures ? sprig_core_pass_items_bindless : sprig_core_pass_items;
 
             for (size_t T = Targets.size() + 1; T-- > 0;)
             {
@@ -685,7 +689,7 @@ namespace
                     const GPUPtr Was = Globals;
                     Globals = Buffers[SPRIG_BUFFER_GLOBALS].Gpu + Late.globals_offset;
                     size_t LateCount = 0;
-                    const SprigPassItem* LateItems = PassItems(Core, Q, &LateCount);
+                    const SprigPassItem* LateItems = LatePassItems(Core, Q, &LateCount);
                     for (size_t I = 0; I < LateCount; ++I)
                     {
                         const SprigPassItem& Item = LateItems[I];
@@ -736,6 +740,9 @@ namespace
                     // Backdrop replay calls the same scratch-array getter. Own the outer
                     // list so nested reads cannot invalidate the remaining items.
                     const std::vector<SprigPassItem> Items(View, View + ItemCount);
+                    size_t TrimCount = 0;
+                    const SprigTrim* TrimView = BatchTextures ? nullptr : sprig_core_pass_trims(Core, P, &TrimCount);
+                    const std::vector<SprigTrim> Trims(TrimView, TrimView + TrimCount);
                     for (size_t I = 0; I < ItemCount; ++I)
                     {
                         // Keep the item independent of nested backdrop replay.
@@ -748,6 +755,24 @@ namespace
                             {
                                 Open();
                                 RHI::CmdDraw(CL, Args(Empty.Slot, Empty.Slot), 4, Item.end - Item.first, 0, Item.first);
+                            }
+                            break;
+                        }
+                        case SPRIG_ITEM_TRIMMED:
+                        {
+                            // A rectangle of the instance that shows, in the pass' target texels, within its scissor.
+                            const SprigTrim& Trim = Trims[Item.index];
+                            const RHI::FRect Part {
+                                std::max((int)Trim.origin[0], Scissor.MinX),
+                                std::min((int)(Trim.origin[0] + Trim.size[0]), Scissor.MaxX),
+                                std::max((int)Trim.origin[1], Scissor.MinY),
+                                std::min((int)(Trim.origin[1] + Trim.size[1]), Scissor.MaxY) };
+                            if (Part.MinX < Part.MaxX && Part.MinY < Part.MaxY)
+                            {
+                                Open();
+                                RHI::CmdSetScissor(CL, Part);
+                                RHI::CmdDraw(CL, Args(Empty.Slot, Empty.Slot), 4, 1, 0, Item.first);
+                                RHI::CmdSetScissor(CL, Scissor);
                             }
                             break;
                         }
