@@ -1,4 +1,5 @@
-//! Drawing a page in bands of rows, side by side on several threads.
+//! Drawing a page in bands of rows, side by side on several threads (or one after another on one, for the
+//! band's pixels staying in the cache).
 //!
 //! Each band's raster draws into pixels of its own, the band's size, reading the glyph and path masks the page's
 //! raster drew before (it measured every command first, which draws their masks), and stores its rows straight into
@@ -14,6 +15,10 @@ use super::*;
 /// How many pixels a band has, about: few enough that they stay in a core's cache as each command is drawn over
 /// them, and that threads share the work evenly.
 const PIXELS: usize = 16 * 1024;
+
+/// How many a band has, about, on one thread: more, as the work needn't be shared, so each command is gone
+/// through for fewer bands.
+const ALONE: usize = 64 * 1024;
 
 /// The fewest pixels worth drawing in bands on several threads.
 pub(super) const LEAST: usize = 32 * 1024;
@@ -95,7 +100,8 @@ pub(super) fn draw(
     image: &mut Image,
 ) -> bool {
     let iw = image.width as usize;
-    let rows = (PIXELS / iw.max(1)).clamp(4, 64);
+    let pixels = if jobs.threads() > 1 { PIXELS } else { ALONE };
+    let rows = (pixels / iw.max(1)).clamp(4, 64);
     let Workers {
         rasters,
         pieces,

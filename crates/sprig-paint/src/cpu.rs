@@ -451,13 +451,14 @@ impl Renderer {
                 apart &= reach == 0.0 && self.rects.len() < MOST_APART;
                 if apart && dirty.is_some() {
                     disjoint(&mut self.rects);
-                    // Much to draw again is drawn in bands on several threads.
+                    // Much to draw again is drawn in bands on several threads; a little, on this one, in pieces
+                    // of their own, which stay in the cache as they're drawn, rather than in the page's pixels.
                     let area: usize = self.rects.iter().map(|r| r.area()).sum();
-                    if area >= band::LEAST
-                        && self.jobs.threads() > 1
-                        && band::bandable(list)
+                    let threaded = area >= band::LEAST && self.jobs.threads() > 1;
+                    let jobs: &dyn sprig_jobs::Jobs = if threaded { &*self.jobs } else { &sprig_jobs::Serial };
+                    if band::bandable(list)
                         && band::draw(
-                            &*self.jobs,
+                            jobs,
                             &mut self.workers,
                             r,
                             list,
@@ -469,7 +470,7 @@ impl Renderer {
                     {
                         #[cfg(test)]
                         {
-                            self.banded += 1;
+                            self.banded += usize::from(threaded);
                         }
                         return self.drawn(base, origin, list.time, filter_animation);
                     }
@@ -558,11 +559,16 @@ fn covers_first(list: &DisplayList, r: &Raster, rect: Region) -> bool {
         || r.per_pixel
         || list.animated.first().is_some_and(|&(i, _)| i == 0)
         || rect.x0 >= rect.x1
+        || rect.y0 >= rect.y1
     {
         return false;
     }
+    // A plain rectangle's interior is the same columns in each row it spans whole, which are an interval of rows:
+    // the first and last tell for all.
     let xf = r.xf();
-    (rect.y0..rect.y1).all(|y| interior(shape, &xf, y, rect) == (rect.x0, rect.x1))
+    [rect.y0, rect.y1 - 1]
+        .iter()
+        .all(|&y| interior(shape, &xf, y, rect) == (rect.x0, rect.x1))
 }
 
 /// Whether `cmd` draws, rather than opening or closing.
