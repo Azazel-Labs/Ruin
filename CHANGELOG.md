@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.119.2
+
+- What a big opaque box covers (a solid fill or opaque gradient drawn later in the same pass) is no longer drawn under it. It shows again as soon as the box moves, animates or turns translucent. Engine hosts get this through `RenderCore::draw_items` and `sprig_core_pass_items`.
+
 ## 0.119.1
 
 - Clips that can't cut anything, such as whole-pixel `overflow: hidden` boxes around content that fits inside them, are skipped when drawing. A HUD nested in three such clips draws about 4 ms faster at 2x on an integrated GPU, and pages look exactly the same. Content that moves out of such a clip turns it back on.
