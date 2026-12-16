@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.128.1
+
+- **Scrolling on the CPU renderer moves pixels instead of redrawing them.** When a scroller has moved by whole pixels and everything else that changed moves with it exactly, the CPU renderer shifts the drawn rows, in parallel bands, and draws only the strips that come into view. A scaled transform, rounded or fractional clips, a see-through or changing background under the scroller, or content that changes on its own falls back to an ordinary redraw. Scroll frames on the cloud bench drop from 207 to 29 µs, about a tenth of ThorVG's time.
+
 ## 0.128.0
 
 - **The CPU renderer skips what opaque boxes hide.** A box drawn later hides what is under it when it is a solid fill, fully opaque, at least 256 px, and not faded, layered, filtered or shaded per pixel. Commands and whole groups that sit entirely under such a box are not drawn, and partly hidden fills and borders skip the hidden part of each row. Rounded clips and see-through boxes hide nothing. Pixels are identical to drawing everything.
