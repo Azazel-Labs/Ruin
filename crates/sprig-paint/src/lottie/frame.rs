@@ -63,6 +63,8 @@ pub(crate) fn moved(c: &Cmd, [x, y]: [f32; 2]) -> Cmd {
                         | Cmd::PopMask
                         | Cmd::Image { .. }
                         | Cmd::PopTransform
+                        | Cmd::PushFilter(_)
+                        | Cmd::PopFilter
                 ),
                 "an animation drew {c:?}, which isn't moved"
             );

@@ -6,8 +6,10 @@
 //! pucker and bloat, zig-zags), solid layers, image layers, null layers, precompositions with time remapping,
 //! parenting, layer masks (every mode, inverted, expanded, with opacity), track mattes (alpha and luma, inverted or
 //! not), and every transform property, with Bézier easing, holds, curved motion paths and the loop, wiggle and time
-//! expressions. What a file uses beyond that is listed in [`Animation::warnings`] and left out: mask feathering,
-//! effects, text, other expressions, merge paths and twist.
+//! expressions, and the blur, drop shadow, fill, tint and stroke effects. What a file uses beyond that is listed in
+//! [`Animation::warnings`] and left out: mask feathering, other effects, text, other expressions, merge paths and
+//! twist.
+mod effects;
 mod expr;
 mod frame;
 mod image;
@@ -18,6 +20,7 @@ mod outline;
 mod shapes;
 mod star;
 
+use effects::*;
 use expr::*;
 pub use frame::*;
 use image::*;
@@ -325,7 +328,16 @@ impl Animation {
             return;
         }
         let world = vector::concat(base, &world(layers, i, f, &mut sc.worlds[at..], 0));
-        let masked = !layer.masks.is_empty() && push_masks(&layer.masks, lf, &world, out, sc);
+        // A stroke effect masks the layer in place of its masks, and the effects run inside them.
+        let stroked = stroke(&layer.effects).is_some_and(|s| push_stroke(s, &layer.masks, lf, &world, out, sc));
+        let masked = !stroked && !layer.masks.is_empty() && push_masks(&layer.masks, lf, &world, out, sc);
+        let filtered = !layer.effects.is_empty() && {
+            let steps = steps(&layer.effects, lf, &world);
+            !steps.is_empty() && {
+                out.push(Cmd::PushFilter(steps.into()));
+                true
+            }
+        };
         match &layer.content {
             Content::Shapes(items) => draw_shapes(items, lf, &world, o, out, sc),
             Content::Precomp { id, remap } => {
@@ -351,6 +363,12 @@ impl Animation {
                 }
             }
             Content::Null => {}
+        }
+        if filtered {
+            out.push(Cmd::PopFilter);
+        }
+        if stroked {
+            out.push(Cmd::PopMask);
         }
         if masked {
             out.push(Cmd::PopClip);

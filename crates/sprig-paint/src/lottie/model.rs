@@ -225,6 +225,8 @@ pub(crate) struct Layer {
     pub(crate) matte_parent: Option<i64>,
     /// Its masks, in order.
     pub(crate) masks: Vec<Mask>,
+    /// Its effects, in order.
+    pub(crate) effects: Vec<Effect>,
     pub(crate) content: Content,
 }
 
@@ -294,9 +296,6 @@ pub(crate) fn layer(v: &Value, w: &mut Warnings) -> Option<Layer> {
             None
         }
     };
-    if !v.at("ef").items().is_empty() {
-        w.add("effects aren't drawn");
-    }
     if v.at("ddd").as_f64() == Some(1.0) {
         w.add("3D layers are drawn flat");
     }
@@ -336,6 +335,7 @@ pub(crate) fn layer(v: &Value, w: &mut Warnings) -> Option<Layer> {
         track,
         matte_parent: int("tp"),
         masks: masks(v.at("masksProperties"), w),
+        effects: effects(v.at("ef"), w),
         content,
     })
 }

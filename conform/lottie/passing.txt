@@ -45,6 +45,11 @@ offset-path
 pucker-bloat
 zig-zag
 image-layer
+effect-drop-shadow
+effect-blur
+effect-fill
+effect-tint
+effect-stroke
 expression-loop
 expression-pingpong
 expression-time

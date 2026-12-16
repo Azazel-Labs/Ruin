@@ -1,4 +1,5 @@
 use super::*;
+use crate::filter::{self, FilterStep};
 
 /// A one-second, 10 fps animation of a 100 by 100 composition.
 fn anim(layers: &str) -> Animation {
@@ -876,4 +877,151 @@ fn image_layers_draw_their_assets() {
     a.draw_with(0.0, &IDENTITY, &mut after, &mut scratch);
     assert_eq!(after, paths(&a, 0.0));
     assert_eq!(after.len(), 3);
+}
+
+/// A solid layer scaled twice over, with `effects`.
+fn with_effects(effects: &str, masks: &str) -> Animation {
+    anim(&format!(
+        r##"{{"ty":1,"ind":1,"ip":0,"op":10,"st":0,"ks":{{"s":{{"a":0,"k":[200,200]}}}},"sc":"#ff0000","sw":20,
+        "sh":20,"hasMask":true,"masksProperties":[{masks}],"ef":[{effects}]}}"##
+    ))
+}
+
+/// An effect's parameter list.
+fn params(values: &[&str]) -> String {
+    let v: Vec<String> = values
+        .iter()
+        .map(|v| format!(r#"{{"ty":0,"v":{{"a":0,"k":{v}}}}}"#))
+        .collect();
+    v.join(",")
+}
+
+/// Blurs, drop shadows, fills and tints run over their layer as filter steps, in order and scaled as the layer is
+/// drawn; those that change nothing at a frame are left out, and turned-off effects and expression controls draw
+/// nothing.
+#[test]
+fn effects_filter_their_layer() {
+    let blur = r#"{"ty":29,"ef":[{"ty":0,"v":{"a":1,"k":[{"t":0,"s":[0]},{"t":9,"s":[10]}]}}]}"#;
+    let shadow = format!(
+        r#"{{"ty":25,"ef":[{}]}}"#,
+        params(&["[0,0,1,1]", "255", "90", "5", "10"])
+    );
+    let off = r#"{"ty":29,"en":0,"ef":[{"ty":0,"v":{"a":0,"k":50}}]}"#;
+    let slider = r#"{"ty":5,"ef":[{"ty":0,"v":{"a":0,"k":3}}]}"#;
+    let a = with_effects(&format!("{blur},{shadow},{off},{slider}"), "");
+    assert!(a.warnings.is_empty(), "{:?}", a.warnings);
+    let steps = |f: f32| {
+        let cmds = paths(&a, f);
+        let [Cmd::PushFilter(steps), Cmd::Path { .. }, Cmd::PopFilter] = &cmds[..] else {
+            panic!("{cmds:?}")
+        };
+        steps.to_vec()
+    };
+    let shadow = |s: &FilterStep| {
+        let FilterStep::Shadow { offset, sigma, color } = *s else {
+            return false;
+        };
+        let near = |a: f32, b: f32| (a - b).abs() < 1e-4;
+        near(offset[0], 10.0) && near(offset[1], 0.0) && near(sigma, 6.0) && color == Color::rgba(0.0, 0.0, 1.0, 1.0)
+    };
+    let first = steps(0.0);
+    assert!(matches!(&first[..], [s] if shadow(s)), "{first:?}");
+    let [FilterStep::Blur(sigma), s] = steps(9.0)[..] else {
+        panic!()
+    };
+    assert!((sigma - 6.0).abs() < 1e-4 && shadow(&s), "{sigma}");
+    same_kept(&a);
+    // A fill turns everything one color, at its opacity; a tint maps black and white to its two colors.
+    let fill = format!(
+        r#"{{"ty":21,"ef":[{}]}}"#,
+        params(&["0", "0", "[0,1,0,1]", "0", "0", "0", "0.5"])
+    );
+    let tint = format!(
+        r#"{{"ty":20,"ef":[{}]}}"#,
+        params(&["[0,0,0.5,1]", "[1,1,0.5,1]", "100"])
+    );
+    let a = with_effects(&format!("{fill},{tint}"), "");
+    assert!(a.warnings.is_empty(), "{:?}", a.warnings);
+    let cmds = paths(&a, 0.0);
+    let Cmd::PushFilter(steps) = &cmds[0] else {
+        panic!("{cmds:?}")
+    };
+    let [FilterStep::Matrix(fill), FilterStep::Matrix(tint)] = steps[..] else {
+        panic!("{steps:?}")
+    };
+    assert_eq!(filter::apply_matrix(&fill, [1.0, 0.0, 0.0, 1.0]), [0.0, 0.5, 0.0, 0.5]);
+    let near = |a: [f32; 4], b: [f32; 4]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-4);
+    assert!(near(
+        filter::apply_matrix(&tint, [0.0, 0.0, 0.0, 1.0]),
+        [0.0, 0.0, 0.5, 1.0]
+    ));
+    assert!(near(
+        filter::apply_matrix(&tint, [1.0, 1.0, 1.0, 1.0]),
+        [1.0, 1.0, 0.5, 1.0]
+    ));
+    // What isn't drawn is said.
+    let tritone = r#"{"ty":23,"ef":[]}"#;
+    let one_way = r#"{"ty":29,"ef":[{"ty":0,"v":{"a":0,"k":5}},{"ty":7,"v":{"a":0,"k":2}}]}"#;
+    assert_eq!(with_effects(&format!("{tritone},{one_way}"), "").warnings.len(), 2);
+}
+
+/// A stroke effect masks its layer by a stroke along the masks it names, trimmed, in place of the masks; a
+/// layer under a colored stroke turns that color.
+#[test]
+fn stroke_effects_mask_by_their_masks() {
+    let mask = r#"{"mode":"a","pt":{"a":0,"k":{"c":false,"v":[[0,0],[10,0]],"i":[[0,0],[0,0]],"o":[[0,0],[0,0]]}}}"#;
+    let stroke = |which: &str, color: &str| {
+        format!(
+            r#"{{"ty":22,"ef":[{},{{"ty":0,"v":{{"a":1,"k":[{{"t":0,"s":[0]}},{{"t":9,"s":[100]}}]}}}}]}}"#,
+            params(&[which, "0", "0", color, "3", "0", "1", "0"])
+        )
+    };
+    let a = with_effects(&stroke("1", "[1,1,1,1]"), mask);
+    assert_eq!(a.warnings.len(), 1, "{:?}", a.warnings);
+    let cmds = paths(&a, 9.0);
+    let [
+        Cmd::PushMask {
+            luminance: false,
+            inverted: false,
+        },
+        Cmd::Path {
+            path,
+            transform,
+            style: PathStyle::Stroke(s),
+            ..
+        },
+        Cmd::MaskContent,
+        Cmd::Path { .. },
+        Cmd::PopMask,
+    ] = &cmds[..]
+    else {
+        panic!("{cmds:?}")
+    };
+    assert_eq!(
+        (s.width, s.cap, s.join, transform[0]),
+        (6.0, LineCap::Round, LineJoin::Round, 2.0)
+    );
+    assert_eq!(bounds(path.segs()), ([0.0, 0.0], [10.0, 0.0]));
+    // Half way through, half the mask.
+    let Cmd::Path { path, .. } = &paths(&a, 4.5)[1] else {
+        panic!()
+    };
+    let (_, hi) = bounds(path.segs());
+    assert!((hi[0] - 5.0).abs() < 0.1, "{hi:?}");
+    same_kept(&a);
+    // A mask it doesn't have leaves the layer's masks; a color recolors the layer.
+    let cmds = paths(&with_effects(&stroke("2", "[0,0,1,1]"), mask), 9.0);
+    assert!(
+        matches!(
+            &cmds[..],
+            [
+                Cmd::PushClipPath(_),
+                Cmd::PushFilter(_),
+                Cmd::Path { .. },
+                Cmd::PopFilter,
+                Cmd::PopClip
+            ]
+        ),
+        "{cmds:?}"
+    );
 }
