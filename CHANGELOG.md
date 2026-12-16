@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.134.0
+
+- **Each `<lottie>` element can be controlled while it plays,** from Rust and C:
+  - Rust: `Document::pause_lottie`, `play_lottie`, `seek_lottie`, `set_lottie_speed`, `play_lottie_segment` (a stretch of frames), `play_lottie_marker` (a named marker) and `lottie_playback`.
+  - C: the matching `sprig_document_lottie_*` functions, plus `sprig_document_load_animation` for an animation the host read itself.
+
 ## 0.133.0
 
 - **Lottie image layers draw their images,** whether embedded in the file or loaded from beside it, the same way the page loads images.
