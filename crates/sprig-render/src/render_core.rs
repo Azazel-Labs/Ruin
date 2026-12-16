@@ -805,7 +805,8 @@ impl RenderCore {
     }
 
     /// Sets the size of the root target and the page pixel at its top-left corner. It's one small write:
-    /// scrolling and resizing the target don't need a new [`RenderCore::prepare`].
+    /// scrolling and resizing the target don't need a new [`RenderCore::prepare`]. A host may set it every frame:
+    /// the view as it was writes nothing.
     pub fn set_view(&mut self, size: (u32, u32), origin: (f32, f32)) {
         let was = self.view.replace((size, origin));
         if self.prepared {
@@ -819,8 +820,11 @@ impl RenderCore {
                 tracks: self.track_at,
                 pad: [0; 3],
             };
-            self.write_root_globals(&g);
-            self.write_effect_globals();
+            // What the view moves is written; a build or patch writes what it moves itself.
+            if was != self.view || self.cpu_globals[..size_of::<Globals>()] != *bytemuck::bytes_of(&g) {
+                self.write_root_globals(&g);
+                self.write_effect_globals();
+            }
         }
     }
 

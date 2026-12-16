@@ -143,3 +143,21 @@ fn a_view_off_whole_pixels_cuts_with_every_clip() {
         assert_eq!(drawn(&core), drawn(&fresh), "view {k}");
     }
 }
+
+/// A host sets the view every frame: the view as it was writes nothing, a moved one its uniforms.
+#[test]
+fn the_view_as_it_was_writes_nothing() {
+    let mut doc = Document::from_html("plain-view.html", NESTED);
+    doc.update(VIEW);
+    let list = doc.current().unwrap().display_list.clone();
+    let mut core = RenderCore::new(4096);
+    core.set_view((400, 300), (0.0, 0.0));
+    core.prepare(&list, doc.engine_mut());
+    core.clear_writes();
+    for _ in 0..3 {
+        core.set_view((400, 300), (0.0, 0.0));
+        assert_eq!(core.writes().count(), 0);
+    }
+    core.set_view((400, 300), (0.0, 8.0));
+    assert!(core.writes().any(|w| w.buffer == Buffer::Globals));
+}
