@@ -556,7 +556,7 @@ pub unsafe extern "C" fn sprig_core_pass(core: *mut SprigCore, pass: u32, out: *
                     } else {
                         u32::from(i == 0 || p.composited)
                     },
-                    item_count: p.items.len() as u32,
+                    item_count: c.core.draw_items(i).count() as u32,
                     globals_offset: pass * SPRIG_GLOBALS_STRIDE,
                 },
             );
@@ -565,7 +565,8 @@ pub unsafe extern "C" fn sprig_core_pass(core: *mut SprigCore, pass: u32, out: *
     }
 }
 
-/// Pass `pass`'s items, in the order they're drawn, and their count at `count`.
+/// Pass `pass`'s items, in the order they're drawn, and their count at `count`. Instances that opaque ones drawn
+/// after them in the pass hide are left out of their runs.
 ///
 /// # Safety
 ///
@@ -693,9 +694,9 @@ unsafe fn pass_items(core: *mut SprigCore, pass: u32, count: *mut usize, batched
                 }
             };
             match batched {
-                Batching::Images => items.extend(core.passes()[i].image_batches().map(|item| convert(&item))),
-                Batching::Textures => items.extend(core.passes()[i].texture_batches().map(|item| convert(&item))),
-                Batching::None => items.extend(core.passes()[i].items.iter().map(convert)),
+                Batching::Images => items.extend(core.image_batches(i).map(|item| convert(&item))),
+                Batching::Textures => items.extend(core.texture_batches(i).map(|item| convert(&item))),
+                Batching::None => items.extend(core.draw_items(i).map(|item| convert(&item))),
             }
             put(count, items.len());
             Ok(items.as_ptr())

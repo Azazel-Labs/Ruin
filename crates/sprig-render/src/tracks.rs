@@ -109,6 +109,10 @@ impl RenderCore {
     pub fn set_time(&mut self, seconds: f64) {
         self.uploaded = 0;
         self.advance(seconds);
+        // An animated filter may move what it draws (a drop shadow's offset).
+        if !self.animated_filters.is_empty() && !self.occluder_candidates.is_empty() {
+            self.occlude();
+        }
         self.make_effects(seconds, false);
     }
 

@@ -80,8 +80,8 @@ impl Renderer {
             let (w, h) = p.size();
             rp.set_scissor_rect(p.offset[0], p.offset[1], w, h);
             rp.set_bind_group(0, bind0, &[(i as u64 * GLOBALS_STRIDE) as u32]);
-            for item in &p.items {
-                match item {
+            for item in self.core.draw_items(i) {
+                match &item {
                     PassItem::Instances(range) => rp.draw(0..4, range.clone()),
                     PassItem::Layer(child, instance) => {
                         let Some(c) = self.pass_textures[*child] else { continue };

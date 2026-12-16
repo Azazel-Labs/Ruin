@@ -1,9 +1,9 @@
 //! Work the renderer skips draws what the CPU reference draws: clips that can't cut what's in them, patched as
-//! what's in them moves out of them.
+//! what's in them moves out of them, and what opaque boxes hide, as they turn translucent or move away.
 //!
 //! Without a GPU the tests say so and pass.
 
-use sprig_document::{Damage, Document, Viewport};
+use sprig_document::{Damage, Document, NodeId, Viewport};
 
 use crate::common::*;
 
@@ -71,6 +71,72 @@ fn clips_skipped_then_moved_out_of_draw_what_the_cpu_draws() {
             let frame = doc.current().unwrap().clone();
             let cpu = doc.render(&frame, scale);
             check(&format!("plain-clips-{k}"), &cpu, &image, scale);
+        }
+    }
+}
+
+/// A sky over the page with boxes under and over it, and a panel with a box under it.
+const SKY: &str = r##"<html><head><style>
+    body { margin: 0; background: #888 }
+    #app { position: absolute; inset: 0; overflow: hidden }
+    #under { position: absolute; left: 20px; top: 20px; width: 60px; height: 40px; background: #c33 }
+    #sky { position: absolute; inset: 0; background: linear-gradient(#124, #48c) }
+    #sky.thin { background: linear-gradient(#124, #48c8) }
+    #sky.low { top: 30px }
+    #low { position: absolute; left: 210px; top: 110px; width: 50px; height: 30px; background: #3c3 }
+    #panel { position: absolute; left: 200px; top: 100px; width: 150px; height: 150px; background: #eee }
+    #panel.away { left: 240px }
+    #panel.see { background: #eee8 }
+    #over { position: absolute; left: 40px; top: 200px; width: 80px; height: 30px; background: #36c }
+</style></head><body><div id="app">
+    <div id="under"></div><div id="sky"></div><div id="low"></div><div id="panel"></div><div id="over"></div>
+</div></body></html>"##;
+
+/// What the sky and the panel hide is left out, and shows again, as the CPU draws it, when they turn translucent
+/// or move off it, each a patch.
+#[test]
+fn what_opaque_boxes_hide_shows_again_when_they_change() {
+    let Some(mut gpu) = gpu() else { return };
+    let viewport = Viewport {
+        width: 400.0,
+        height: 300.0,
+        auto_height: false,
+    };
+    for scale in [1.0, 1.5] {
+        let mut doc = Document::from_html("occluders.html", SKY);
+        let sky = doc.element_by_id("sky").unwrap();
+        let panel = doc.element_by_id("panel").unwrap();
+        assert_eq!(doc.update(viewport), Damage::Full);
+        let mut list = doc.current().unwrap().display_list.scaled(scale);
+        gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+        let steps: [(&str, NodeId, &str, bool); 7] = [
+            ("first", sky, "", false),
+            ("thin", sky, "thin", true),
+            ("thick", sky, "thin", false),
+            ("low", sky, "low", true),
+            ("away", panel, "away", true),
+            ("see", panel, "see", true),
+            ("back", panel, "away", false),
+        ];
+        for (name, node, class, on) in steps {
+            if !class.is_empty() {
+                doc.set_class(node, class, on);
+                let Damage::Paint(ranges) = doc.update(viewport) else {
+                    panic!("{name}: expected a paint-only update")
+                };
+                list.patch_scaled(&doc.current().unwrap().display_list, &ranges, scale);
+                assert!(
+                    gpu.renderer
+                        .patch(&gpu.device, &gpu.queue, &list, &ranges, doc.engine_mut()),
+                    "{name}: patched"
+                );
+                doc.give_back(ranges);
+            }
+            let size = (list.size.0.ceil() as u32, list.size.1.ceil() as u32);
+            let image = gpu.renderer.capture(&gpu.device, &gpu.queue, size);
+            let frame = doc.current().unwrap().clone();
+            let cpu = doc.render(&frame, scale);
+            check(&format!("occluders-{name}"), &cpu, &image, scale);
         }
     }
 }

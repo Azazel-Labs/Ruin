@@ -12,6 +12,7 @@ mod exact_clips;
 mod filters;
 mod host_radii;
 mod moved_clips;
+mod occlusion;
 mod plain_clips;
 mod recolor;
 mod spliced_groups;
@@ -833,6 +834,12 @@ fresh {:?}",
                 fresh.passes[0].items
             );
         }
+        // What opaque instances hide is left out as a fresh core leaves it out.
+        let culled = occlusion::drawn_culled(&mut core);
+        assert!(
+            culled == occlusion::drawn_culled(&mut fresh),
+            "at {y}: other hidden instances"
+        );
         // Clips added by splices are numbered after the others; until one is, they're a fresh build's.
         let clips = |c: &RenderCore| bytemuck::cast_slice::<_, u8>(&c.cpu_clips).to_vec();
         assert!(

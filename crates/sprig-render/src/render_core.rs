@@ -88,6 +88,9 @@ pub struct RenderCore {
     pub(crate) view: Option<((u32, u32), (f32, f32))>,
     /// Whether the clips were marked [`PLAIN`] for a view whose origin is whole (see [`whole_origin`]).
     pub(crate) plain_view: bool,
+    /// The instances that may hide those drawn before them (see `occlusion.rs`), and what they hide, by pass.
+    pub(crate) occluder_candidates: Vec<u32>,
+    pub(crate) hidden: Vec<Vec<Range<u32>>>,
     /// The transitions uploaded, their records (in the cold records' buffer, after them, from record
     /// `track_at`), the time they're drawn at, and the time their records count from (an f32 from there keeps its
     /// precision however long the page has been open).
@@ -188,6 +191,8 @@ impl RenderCore {
             patch_clips: Vec::new(),
             view: None,
             plain_view: true,
+            occluder_candidates: Vec::new(),
+            hidden: Vec::new(),
             cpu_tracks: Vec::new(),
             track_bindings: Vec::new(),
             track_at: 0,
@@ -636,6 +641,9 @@ impl RenderCore {
         self.xf_info = xf_info;
         self.plain_view = whole_origin(self.view);
         self.mark_plain_clips(1);
+        self.occluder_candidates.clear();
+        self.find_occluders(std::iter::once(0..self.cpu_hot.len() as u32));
+        self.occlude();
         self.records = records;
         self.cpu_globals = globals;
         self.dead = 0;
@@ -769,9 +777,12 @@ impl RenderCore {
     /// Sets the size of the root target and the page pixel at its top-left corner. It's one small write:
     /// scrolling and resizing the target don't need a new [`RenderCore::prepare`].
     pub fn set_view(&mut self, size: (u32, u32), origin: (f32, f32)) {
-        self.view = Some((size, origin));
+        let was = self.view.replace((size, origin));
         if self.prepared {
-            self.view_moved();
+            // What shows, and so what's hidden, is what the view holds.
+            if self.view_moved() || (was != self.view && !self.occluder_candidates.is_empty()) {
+                self.occlude();
+            }
             let g = Globals {
                 size: [size.0.max(1) as f32, size.1.max(1) as f32],
                 origin: [origin.0, origin.1],

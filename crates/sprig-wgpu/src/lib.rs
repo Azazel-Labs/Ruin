@@ -793,8 +793,9 @@ impl Renderer {
                     // The first opens the target, clearing it or loading it.
                     None => open(&mut rp, encoder),
                 }
-                for item in &pass.items {
-                    match item {
+                // Without what opaque instances drawn later in the pass hide.
+                for item in self.core.draw_items(i) {
+                    match &item {
                         PassItem::Image(image, instance) => {
                             open(&mut rp, encoder);
                             let rp = rp.as_mut().expect("open");

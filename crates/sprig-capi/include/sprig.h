@@ -4127,7 +4127,8 @@ uint32_t sprig_core_pass_count(SprigCore *core);
 // `core` is null or a live core; `out` is null or writable.
 SprigStatus sprig_core_pass(SprigCore *core, uint32_t pass, SprigPass *out);
 
-// Pass `pass`'s items, in the order they're drawn, and their count at `count`.
+// Pass `pass`'s items, in the order they're drawn, and their count at `count`. Instances that opaque ones drawn
+// after them in the pass hide are left out of their runs.
 //
 // Safety:
 // `core` is null or a live core; `count` is null or writable.

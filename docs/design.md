@@ -1176,6 +1176,16 @@ inside three `overflow: hidden` boxes then costs nothing per pixel for them. The
 a patch that moves transforms marks the clips inside again as it bounds them, a splice marks the clips it adds, and
 a view whose origin leaves whole pixels (or comes back to them) marks them all again.
 
+**What opaque boxes hide isn't drawn.** A big fill, or a gradient whose stops are all opaque, with no corners,
+transform, transition or fade and only skipped clips around it, covers the whole pixels of its rectangle and its
+clip with full alpha. The core keeps up to 16 of the biggest such occluders (at least 128 by 128 device pixels)
+and leaves out of each pass's draws the instances drawn before one, in the same pass, that lie wholly under it in
+what the target shows: the canvas color under a full-screen sky, rows under an opaque panel. A backend draws
+`RenderCore::draw_items` (or its batched forms) instead of the pass's items. Nothing is left out of a pass with a
+backdrop or a custom effect, which may read what's under them, nor anything a transition moves. Candidates are
+found as instances are written; what's hidden is worked out again from the records after every build, patch and
+splice and when the view changes, so a patched core leaves out what a fresh one does.
+
 **Layers share textures.** Isolated opacity layers, masks and what they mask draw into textures before they're composited,
 but not one each: the render core packs the layers at one depth (how many layers enclose them) into one texture, a
 rectangle each, and the backend draws all of them in one render pass, switching only the scissor and the uniforms

@@ -10,8 +10,11 @@ impl RenderCore {
     /// unused instances draw nothing). A change that can't be patched (one that needs more instances than that,
     /// or draws outside its layer's texture) falls back to [`RenderCore::prepare`]; returns whether it patched.
     pub fn patch(&mut self, list: &DisplayList, ranges: &[Range<usize>], engine: &mut dyn GlyphSource) -> bool {
+        let hot_was = self.cpu_hot.len();
         let patched = self.try_patch(list, ranges, engine);
-        if !patched {
+        if patched {
+            self.occlude_after(hot_was);
+        } else {
             self.build(list, engine, false);
         }
         self.make_effects(list.time, true);
@@ -25,12 +28,14 @@ impl RenderCore {
     /// transform a transition moves, or splices left more behind than is drawn) falls back to
     /// [`RenderCore::prepare`], which compacts what they left; returns whether it spliced.
     pub fn splice(&mut self, list: &DisplayList, edit: &Splice, engine: &mut dyn GlyphSource) -> bool {
+        let hot_was = self.cpu_hot.len();
         let spliced = self
             .try_splice(list, edit, engine, false)
             .filter(|_| self.try_patch(list, edit.changed(), engine));
         let spliced = match spliced {
             Some(bytes) => {
                 self.uploaded += bytes;
+                self.occlude_after(hot_was);
                 true
             }
             None => {

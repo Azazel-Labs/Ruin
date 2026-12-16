@@ -101,11 +101,11 @@ impl RenderCore {
     }
 
     /// After the view changed: marks every clip again, and writes those that changed, if the view's origin stopped
-    /// or started being whole.
-    pub(crate) fn view_moved(&mut self) {
+    /// or started being whole. Returns whether it did.
+    pub(crate) fn view_moved(&mut self) -> bool {
         let whole = whole_origin(self.view);
         if whole == self.plain_view {
-            return;
+            return false;
         }
         self.plain_view = whole;
         for k in 1..self.cpu_clips.len() {
@@ -113,5 +113,6 @@ impl RenderCore {
                 self.write(Src::Clips, k..k + 1);
             }
         }
+        true
     }
 }

@@ -26,7 +26,8 @@
 //! 4. draws the targets from last to first, then the frame: deeper layers' textures come later, so a layer is
 //!    finished before the pass that composites it. Each target is one render pass, cleared to transparent and
 //!    drawn with the viewport its size, in which each of its passes draws scissored to its own rectangle
-//!    ([`Pass::offset`], [`Pass::size`]) with its own uniforms.
+//!    ([`Pass::offset`], [`Pass::size`]) with its own uniforms, drawing [`RenderCore::draw_items`] (its items
+//!    without the instances opaque ones drawn after them hide).
 //!
 //! Writes wait until then, so a backend may make several calls first: each write names its range of the core's
 //! own copy, and is read when it's copied.
@@ -60,6 +61,7 @@ mod filter;
 mod filter_animation;
 mod host_animation;
 mod image_batches;
+mod occlusion;
 mod passes;
 mod patch;
 mod plain;
@@ -77,6 +79,7 @@ use filter::*;
 use filter_animation::*;
 use host_animation::*;
 pub use image_batches::{ImageBatches, TextureBatches, TextureSource};
+pub use occlusion::Culled;
 pub use passes::*;
 use plain::*;
 use records::*;
