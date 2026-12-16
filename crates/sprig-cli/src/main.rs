@@ -8,6 +8,7 @@ use sprig::{Document, Severity, Viewport};
 
 mod canvases;
 mod capture;
+mod gpu_time;
 mod playground;
 mod record;
 mod samples;
@@ -49,7 +50,9 @@ capture  runs the page (a sample with its app) for --frames updates (default 30)
          first), and the costliest draws. -o saves the capture to open later in place of a page. --draw N
          describes draw N (and --png replays the frame up to it, outlined); --pixel X Y lists every draw that
          shaded that device pixel, bottom to top; --heat writes the overdraw heat map; --gpu-time times the
-         frame on this machine's GPU, and again without each top finding's draws (within noise says so)
+         frame on this machine's GPU against a fixed reference drawn with it, each render pass apart, and
+         again without each kind of draw and each top finding's draws (within noise says so). A sample's
+         canvases (an app's own drawing) are left empty
 check    reports every problem in the markup and styles; exits 1 if any is an error
 dump     prints the laid-out boxes and text with their positions
 playground  serves a page on this machine to edit markup in and see Sprig draw it as you type

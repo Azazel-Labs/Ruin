@@ -125,7 +125,8 @@ read back without waiting, so it's a frame or a few behind. Where the browser ha
 `gpu latency` instead: from submitting a frame to the GPU saying it's done, which takes in whatever waited ahead
 of it. The HUD sample's Performance panel shows the same GPU time. A host that draws with
 `sprig::gpu::Renderer` itself can time its frames the same way, with `Renderer::set_gpu_timing` and
-`Renderer::gpu_time`, on a device made with `wgpu::Features::TIMESTAMP_QUERY`. The **Gameplay in JavaScript**
+`Renderer::gpu_time` (or `Renderer::gpu_frame_time`, which also times each render pass: the frame's target,
+each layer target, each backdrop filter pass), on a device made with `wgpu::Features::TIMESTAMP_QUERY`. The **Gameplay in JavaScript**
 sample (`examples/gameplay.html`, with `gameplay.js` in a tab) is a small game whose logic runs on the page's
 thread and changes the page only with edits.
 

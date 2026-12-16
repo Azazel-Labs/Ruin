@@ -44,6 +44,7 @@ use uploads::{GpuBuffer, Uploads};
 #[cfg(not(target_arch = "wasm32"))]
 pub use headless::{block_on, headless_device, headless_renderer};
 pub use sprig_render::{ATLAS_BUDGET, ATLAS_PAGE, AtlasStats, IMAGE_ATLAS_BUDGET};
+pub use timing::{GpuFrameTime, GpuPass};
 pub use wgpu;
 
 /// What [`Renderer::render_with`] calls to draw a canvas.
@@ -760,7 +761,10 @@ impl Renderer {
                             },
                         })],
                         depth_stencil_attachment: None,
-                        timestamp_writes: self.timer.as_ref().and_then(timing::GpuTimer::pass_writes),
+                        timestamp_writes: self
+                            .timer
+                            .as_ref()
+                            .and_then(|timer| timer.pass_writes(GpuPass::Target(t))),
                         occlusion_query_set: None,
                         multiview_mask: None,
                     })

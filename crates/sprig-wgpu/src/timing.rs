@@ -1,7 +1,7 @@
 //! Frame times on the GPU: a timestamp at the start and end of each of a frame's render passes, resolved into a
 //! buffer that's mapped when its frame is done, and read a frame or a few later, without waiting for the GPU.
 
-use std::cell::Cell;
+use std::cell::RefCell;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering, fence};
 
@@ -29,8 +29,30 @@ struct Slot {
     /// Shared with the callback of the mapping it waits for.
     state: Arc<AtomicU8>,
     /// The passes timed in the frame it holds, and which frame it was.
-    passes: u32,
+    passes: Vec<GpuPass>,
     frame: u64,
+}
+
+/// What a render pass a frame times draws: see [`GpuFrameTime`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GpuPass {
+    /// Target `t` ([`sprig_render::RenderCore::targets`] index `t - 1`, or the frame's own target for 0): the
+    /// passes drawn into it, up to a backdrop or a canvas that breaks it, or all of them.
+    Target(usize),
+    /// Pass `i` ([`sprig_render::RenderCore::passes`]) of a backdrop filter, drawn into its own texture; a
+    /// backdrop's copy pass is cleared in one where the copy doesn't fill it.
+    Backdrop(usize),
+}
+
+/// A frame's time on the GPU, pass by pass: see [`Renderer::gpu_frame_time`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct GpuFrameTime {
+    /// Which frame it was, counted over the frames timed.
+    pub frame: u64,
+    /// From the first pass's start to the last one's end, in milliseconds.
+    pub ms: f64,
+    /// Each render pass in the order they were recorded, and its time from start to end.
+    pub passes: Vec<(GpuPass, f64)>,
 }
 
 /// Times a renderer's frames on the GPU (see [`Renderer::set_gpu_timing`]).
@@ -43,12 +65,12 @@ pub(crate) struct GpuTimer {
     /// The slot the frame being drawn reads back into, if it's timed.
     current: Option<usize>,
     /// The render passes the frame being drawn has begun.
-    passes: Cell<u32>,
+    passes: RefCell<Vec<GpuPass>>,
     frames: u64,
     /// Nanoseconds a timestamp tick.
     period: f64,
-    /// The newest frame read back, and its time in milliseconds.
-    last: Option<(u64, f64)>,
+    /// The newest frame read back.
+    last: Option<GpuFrameTime>,
 }
 
 impl GpuTimer {
@@ -60,7 +82,7 @@ impl GpuTimer {
             capacity: FIRST_PASSES,
             slots: Vec::new(),
             current: None,
-            passes: Cell::new(0),
+            passes: RefCell::new(Vec::new()),
             frames: 0,
             period: f64::from(queue.get_timestamp_period()),
             last: None,
@@ -70,7 +92,7 @@ impl GpuTimer {
     /// Starts a frame: it's timed if a read-back buffer is free.
     pub(crate) fn begin_frame(&mut self, device: &wgpu::Device) {
         self.collect();
-        self.passes.set(0);
+        self.passes.borrow_mut().clear();
         let size = u64::from(self.capacity) * PAIR;
         self.current = match self.slots.iter().position(|s| s.state.load(Ordering::Acquire) == IDLE) {
             Some(i) => {
@@ -83,7 +105,7 @@ impl GpuTimer {
                 self.slots.push(Slot {
                     buffer: readback(device, size),
                     state: Arc::new(AtomicU8::new(IDLE)),
-                    passes: 0,
+                    passes: Vec::new(),
                     frame: 0,
                 });
                 Some(self.slots.len() - 1)
@@ -92,11 +114,13 @@ impl GpuTimer {
         };
     }
 
-    /// Where the next render pass of the frame writes its timestamps, if the frame is timed and has room.
-    pub(crate) fn pass_writes(&self) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
+    /// Where the next render pass of the frame, drawing `what`, writes its timestamps, if the frame is timed and
+    /// has room.
+    pub(crate) fn pass_writes(&self, what: GpuPass) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
         self.current?;
-        let n = self.passes.get();
-        self.passes.set(n + 1);
+        let mut passes = self.passes.borrow_mut();
+        let n = passes.len() as u32;
+        passes.push(what);
         (n < self.capacity).then(|| wgpu::RenderPassTimestampWrites {
             query_set: &self.queries,
             beginning_of_pass_write_index: Some(2 * n),
@@ -108,7 +132,7 @@ impl GpuTimer {
     /// A frame with more passes than there was room for isn't timed, and the next have room for it.
     pub(crate) fn end_frame(&mut self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder) {
         let Some(i) = self.current.take() else { return };
-        let n = self.passes.get();
+        let n = self.passes.borrow().len() as u32;
         if n == 0 {
             return;
         }
@@ -124,7 +148,7 @@ impl GpuTimer {
         let slot = &mut self.slots[i];
         encoder.copy_buffer_to_buffer(&self.resolve, 0, &slot.buffer, 0, bytes);
         slot.state.store(WAITING, Ordering::Release);
-        slot.passes = n;
+        slot.passes.clone_from(&self.passes.borrow());
         slot.frame = self.frames;
         self.frames += 1;
         let state = slot.state.clone();
@@ -138,12 +162,21 @@ impl GpuTimer {
         for slot in &mut self.slots {
             match slot.state.load(Ordering::Acquire) {
                 MAPPED => {
-                    let bytes = u64::from(slot.passes) * PAIR;
-                    if let Ok(view) = slot.buffer.slice(..bytes).get_mapped_range() {
-                        let ms = span(&view) as f64 * self.period / 1e6;
-                        if self.last.is_none_or(|(frame, _)| frame < slot.frame) {
-                            self.last = Some((slot.frame, ms));
-                        }
+                    let bytes = slot.passes.len() as u64 * PAIR;
+                    if let Ok(view) = slot.buffer.slice(..bytes).get_mapped_range()
+                        && self.last.as_ref().is_none_or(|l| l.frame < slot.frame)
+                    {
+                        let ms = |ticks: u64| ticks as f64 * self.period / 1e6;
+                        let stamps = view.as_chunks::<16>().0.iter().map(|c| {
+                            let (begin, end) = c.split_at(8);
+                            let stamp = |b: &[u8]| u64::from_le_bytes(b.try_into().expect("8 bytes"));
+                            ms(stamp(end).saturating_sub(stamp(begin)))
+                        });
+                        self.last = Some(GpuFrameTime {
+                            frame: slot.frame,
+                            ms: ms(span(&view)),
+                            passes: slot.passes.iter().copied().zip(stamps).collect(),
+                        });
                     }
                     slot.buffer.unmap();
                     slot.state.store(IDLE, Ordering::Release);
@@ -163,7 +196,7 @@ impl GpuTimer {
 
     /// The newest frame's time, in milliseconds.
     pub(crate) fn last_ms(&self) -> Option<f64> {
-        self.last.map(|(_, ms)| ms)
+        self.last.as_ref().map(|l| l.ms)
     }
 }
 
@@ -231,6 +264,16 @@ impl Renderer {
         let _ = self.device.poll(wgpu::PollType::Poll);
         timer.collect();
         timer.last_ms()
+    }
+
+    /// [`Renderer::gpu_time`] with which frame it was (to tell a new time from the last one again) and each of
+    /// its render passes' times: what a backdrop's blur takes, say. Passes run one after another on most GPUs,
+    /// so their times add up to about the frame's.
+    pub fn gpu_frame_time(&mut self) -> Option<GpuFrameTime> {
+        let timer = self.timer.as_mut()?;
+        let _ = self.device.poll(wgpu::PollType::Poll);
+        timer.collect();
+        timer.last.clone()
     }
 }
 

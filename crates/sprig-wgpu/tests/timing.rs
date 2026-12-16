@@ -4,7 +4,7 @@
 //! Without a GPU the tests say so and pass.
 
 use sprig_document::{Document, Viewport};
-use sprig_wgpu::{Renderer, block_on, wgpu};
+use sprig_wgpu::{GpuPass, Renderer, block_on, wgpu};
 
 use crate::common::*;
 
@@ -57,11 +57,38 @@ fn timed_frames_draw_the_same_and_say_what_they_took() {
     }
     gpu.device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
     let time = gpu.renderer.gpu_time();
+    let frame = gpu.renderer.gpu_frame_time();
     if has {
         let ms = time.expect("a submitted, finished frame has its time");
         assert!(ms.is_finite() && (0.0..10_000.0).contains(&ms), "{ms} ms");
+        // Each pass has its own time: the frame's target, the filtered layer's, the backdrop's.
+        let frame = frame.expect("and its passes' times");
+        assert_eq!(frame.ms, ms);
+        assert!(frame.passes.len() >= 3, "{:?}", frame.passes);
+        assert!(
+            frame.passes.iter().any(|p| p.0 == GpuPass::Target(0)),
+            "{:?}",
+            frame.passes
+        );
+        assert!(
+            frame.passes.iter().any(|p| matches!(p.0, GpuPass::Backdrop(_))),
+            "{:?}",
+            frame.passes
+        );
+        let sum: f64 = frame.passes.iter().map(|p| p.1).sum();
+        assert!(
+            frame.passes.iter().all(|p| p.1 >= 0.0) && sum <= ms * 1.01 + 1e-6,
+            "{ms} ms: {:?}",
+            frame.passes
+        );
+        // Another frame comes after it.
+        gpu.renderer.capture(&gpu.device, &gpu.queue, (160, 120));
+        gpu.device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        let next = gpu.renderer.gpu_frame_time().expect("the next frame's time");
+        assert!(next.frame > frame.frame, "{} then {}", frame.frame, next.frame);
     } else {
         assert_eq!(time, None);
+        assert_eq!(frame, None);
     }
     // Off again, there's no time.
     assert!(!gpu.renderer.set_gpu_timing(&gpu.queue, false));

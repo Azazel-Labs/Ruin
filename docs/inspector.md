@@ -167,8 +167,18 @@ The section shows, top down:
 
 Costs are counted, not timed: a draw's fragments weighed by what the shader does for its kind, with each clip it
 tests, gradient stop it reads and blur tap it takes adding to it, in plain fill fragments. They rank draws and
-findings; `sprig capture --gpu-time` times the captured frame on a GPU, and again without each top finding's draws,
-and says "within noise" when the difference is.
+findings; `sprig capture --gpu-time` times the captured frame on a GPU, and says what each part really takes:
+
+- the frame at the fastest clock the GPU ran it at, the middle of the runs as they came, and its ratio to a fixed
+  reference drawn in the same submission (GPUs, integrated ones most, change clock speed from run to run; the
+  ratio holds still, and compares machines);
+- each render pass: the frame's target, each layer target and each backdrop filter pass, with the element it's for;
+- each kind of draw, and each top finding, by taking its draws out and timing the rest against the whole, run
+  by run in turns, with "within noise" when the difference is. Draws that composite a group (a filter's, a
+  layer's, a mask's) can't be taken out alone, and overdraw isn't timed this way: its passes say what it costs.
+
+A sample's canvases (the app's own drawing, such as a game world) are left empty in a capture; what's timed is
+Sprig's drawing over them.
 
 From code, `FrameCapture::next_frame(&mut doc, viewport, scale)` runs the next update and captures it, or
 `FrameCapture::current(&mut doc, scale)` the last (after `Document::record_update_detail` for what it touched);

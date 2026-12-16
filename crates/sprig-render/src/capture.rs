@@ -70,8 +70,11 @@ impl FrameCapture {
         let mut core = RenderCore::new(8192);
         let list = &page.list.list;
         core.prepare(list, &mut page.list.glyphs.clone());
+        // As a backend does: the atlas writes are copied once, and a next frame reads what they left.
+        core.clear_writes();
         core.passes_changed();
         core.set_time(list.time + 1.0 / 60.0);
+        core.clear_writes();
         let kept: Vec<bool> = core.passes_changed().iter().map(|&changed| !changed).collect();
         core.set_time(list.time);
         let table = DrawTable::of(&core, list, &kept);

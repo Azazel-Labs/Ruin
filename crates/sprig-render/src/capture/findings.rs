@@ -492,9 +492,18 @@ impl FrameCapture {
                 } else {
                     format!("Avoid the full rebuilds in {count} of the last {n} frames")
                 },
-                detail: format!("{count} of the last {n} frames: {reason}"),
+                detail: format!(
+                    "{count} of the last {n} frames, {:.3} ms of paint each: {reason}",
+                    ms / f64::from(count.max(1))
+                ),
                 gpu: 0.0,
-                cpu_ms: (ms / f64::from(count.max(1))).max(0.001),
+                // This frame's rebuild costs this frame; older ones cost the frames they're spread over.
+                cpu_ms: if now {
+                    ms / f64::from(count.max(1))
+                } else {
+                    ms / n.max(1) as f64
+                }
+                .max(0.001),
                 draws: Vec::new(),
                 elements: Vec::new(),
             });

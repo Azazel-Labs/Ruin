@@ -1867,8 +1867,10 @@ checks over the capture alone, ranked with CPU findings by a fixed exchange rate
 they don't report what the engine already does: the capture's core marks plain clips, works out what opaque
 rectangles hide, and is asked which layers it would keep on a next frame where nothing changes
 (`RenderCore::passes_changed` after a clock step); those draws are left out at no cost. Real GPU time comes from
-timestamp queries on a replay (`sprig capture --gpu-time`), repeated, with differences inside the runs' spread
-reported as within noise.
+timestamp queries on a replay (`sprig capture --gpu-time`): each run also draws a fixed reference workload, and
+times are read as ratios to it, since an integrated GPU's clock steps between runs (and with the CPU's load) far
+more than any one draw costs. Parts are timed by taking their draws out, alternating with the whole run by run,
+with differences inside the pairs' spread reported as within noise.
 
 ## Agent tooling
 

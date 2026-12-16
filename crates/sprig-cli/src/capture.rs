@@ -5,9 +5,11 @@
 use std::path::PathBuf;
 
 use sprig::Document;
-use sprig::render::capture::{FrameCapture, NONE};
+use sprig::render::capture::{FindingKind, FrameCapture, NONE};
 
+use crate::gpu_time::GpuClock;
 use crate::{Args, samples, write_png};
+use sprig::gpu::GpuPass;
 
 /// What `sprig capture` was asked besides the page.
 #[derive(Default)]
@@ -22,9 +24,6 @@ pub(crate) struct CaptureArgs {
     pub(crate) heat: Option<PathBuf>,
     pub(crate) gpu_time: bool,
 }
-
-/// How many times each GPU timing is repeated.
-const RUNS: usize = 15;
 
 pub(crate) fn run(args: &Args) -> Result<(), String> {
     let page = args.page.clone().ok_or("capture needs a page or a .sprigcap file")?;
@@ -92,6 +91,14 @@ fn capture_page(args: &Args, page: &std::path::Path) -> Result<FrameCapture, Str
     doc.set_system_fonts(args.system_fonts);
     doc.set_effects(samples::effects());
     let mut app = built.then(|| samples::app(&name, &mut doc)).flatten();
+    // An app that draws canvases changes the page for them (a game's world drops the still backdrop it covers),
+    // as it does in a window: the capture is of the page it draws over. The canvases themselves are the app's
+    // drawing, not Sprig's, and stay empty.
+    if let Some(app) = &mut app
+        && app.canvases(&mut doc).is_some()
+    {
+        eprintln!("the app draws canvases: they're left empty (the capture is Sprig's drawing over them)");
+    }
     let frames = args.capture.frames.max(1);
     for i in 0..frames {
         let time = args.time + f64::from(i) / 60.0;
@@ -106,76 +113,162 @@ fn capture_page(args: &Args, page: &std::path::Path) -> Result<FrameCapture, Str
     Ok(FrameCapture::next_frame(&mut doc, args.viewport, args.scale))
 }
 
-/// The GPU's time for `list`, `RUNS` times: sorted.
-fn time_list(
-    renderer: &mut sprig::gpu::Renderer,
-    device: &sprig::gpu::wgpu::Device,
-    queue: &sprig::gpu::wgpu::Queue,
-    capture: &FrameCapture,
-    list: &sprig::DisplayList,
-) -> Vec<f64> {
-    let mut times = Vec::with_capacity(RUNS);
-    // A first run warms up pipelines and the atlas.
-    for run in 0..=RUNS {
-        renderer.render_image(device, queue, list, &mut capture.page.list.glyphs.clone());
-        if let Some(t) = renderer.gpu_time()
-            && run > 0
-        {
-            times.push(t);
-        }
-    }
-    times.sort_by(f64::total_cmp);
-    times
+/// The commands `draws` (indices into the capture's draws) are drawn for, each once.
+fn cmds_of(capture: &FrameCapture, draws: impl IntoIterator<Item = usize>) -> Vec<u32> {
+    let mut cmds: Vec<u32> = draws
+        .into_iter()
+        .filter_map(|d| capture.table.draws.get(d))
+        .map(|d| d.cmd)
+        .filter(|&c| c != NONE)
+        .collect();
+    cmds.sort_unstable();
+    cmds.dedup();
+    cmds
 }
 
-fn median(t: &[f64]) -> f64 {
-    t.get(t.len() / 2).copied().unwrap_or(0.0)
-}
-
-/// How far apart the middle half of the runs are: what a difference must beat to be more than noise.
-fn spread(t: &[f64]) -> f64 {
-    match t.len() {
-        0 => 0.0,
-        n => t[(3 * n / 4).min(n - 1)] - t[n / 4],
-    }
-}
-
-/// Times the capture on this machine's GPU, then without each of the top findings' draws.
+/// Times the capture on this machine's GPU, then without each kind of draw and without each of the top findings'
+/// draws.
 fn gpu_time(capture: &FrameCapture) -> Result<(), String> {
-    let (device, queue) = sprig::gpu::headless_device().ok_or("no GPU adapter for --gpu-time")?;
-    let mut renderer = sprig::gpu::Renderer::new(&device, sprig::gpu::wgpu::TextureFormat::Rgba8Unorm);
-    if !renderer.set_gpu_timing(&queue, true) {
-        return Err("this GPU can't time its work (no timestamp queries)".into());
-    }
-    let whole = time_list(&mut renderer, &device, &queue, capture, &capture.page.list.list);
-    if whole.is_empty() {
-        return Err("the GPU reported no times".into());
-    }
-    let (m, noise) = (median(&whole), spread(&whole));
+    let mut clock = GpuClock::new(capture)?;
+    let info = clock.device.adapter_info();
+    let t = clock.frame();
     println!(
-        "\nGPU time: {m:.3} ms, the middle of {} runs ({:.3} to {:.3} ms; middle half within {noise:.3} ms)",
-        whole.len(),
-        whole[0],
-        whole[whole.len() - 1]
+        "\nGPU time on {} ({:?}): {:.3} ms at the fastest clock seen ({:.3} ms the middle of {} runs as they came); \
+         {:.2}x a fixed reference drawn with each run, which compares between runs and machines' clocks. Drawn again \
+         as it is, so layers the renderer keeps aren't drawn; what follows is at the fastest clock, each part timed \
+         against the whole by turns.",
+        info.name, info.backend, t.fastest, t.middle, t.runs, t.references
     );
-    for f in capture.findings().iter().filter(|f| !f.draws.is_empty()).take(3) {
-        let mut cmds: Vec<u32> = f
-            .draws
-            .iter()
-            .filter_map(|&d| capture.table.draws.get(d as usize))
-            .map(|d| d.cmd)
-            .filter(|&c| c != NONE)
-            .collect();
-        cmds.sort_unstable();
-        cmds.dedup();
-        let without = time_list(&mut renderer, &device, &queue, capture, &capture.list_without(&cmds));
-        let saved = m - median(&without);
-        let noise = noise.max(spread(&without));
-        if saved.abs() <= noise {
-            println!("  without the draws of \"{}\": within noise", f.title);
-        } else {
-            println!("  without the draws of \"{}\": {:+.3} ms", f.title, -saved);
+    if t.passes.len() > 1 {
+        println!("  by render pass:");
+        for &(what, ms) in &t.passes {
+            println!("    {ms:>7.3} ms  {}", pass_label(capture, what));
         }
+    }
+    let fastest = t.fastest;
+    let cost = capture.table.cost();
+    if cost > 0.0 {
+        println!(
+            "  {:.3} ns a plain fill fragment on this GPU, at the frame's estimated cost of {cost:.0}",
+            fastest * 1e6 / cost
+        );
+    }
+    // What each kind of draw takes: its draws taken out. A draw that composites a group (a filter's, a layer's,
+    // a mask's) can't go without what's in the group; its render pass above times it instead.
+    struct Kind {
+        kind: usize,
+        draws: Vec<usize>,
+        fixed: usize,
+        fragments: u64,
+        estimate: f64,
+    }
+    let mut kinds: Vec<Kind> = Vec::new();
+    for (i, d) in capture.table.draws.iter().enumerate().filter(|(_, d)| d.drawn()) {
+        let at = match kinds.iter().position(|e| e.kind == d.kind as usize) {
+            Some(at) => at,
+            None => {
+                kinds.push(Kind {
+                    kind: d.kind as usize,
+                    draws: Vec::new(),
+                    fixed: 0,
+                    fragments: 0,
+                    estimate: 0.0,
+                });
+                kinds.len() - 1
+            }
+        };
+        let k = &mut kinds[at];
+        k.estimate += d.cost();
+        if d.cmd != NONE && capture.can_take_out(d.cmd) {
+            k.draws.push(i);
+            k.fragments += d.fragments;
+        } else {
+            k.fixed += 1;
+        }
+    }
+    kinds.sort_by(|a, b| b.estimate.total_cmp(&a.estimate));
+    println!("  by kind, what taking its draws out saves:");
+    for k in kinds.iter().take(8) {
+        let name = sprig::render::KIND_NAMES.get(k.kind).copied().unwrap_or("?");
+        let share = k.estimate / cost.max(1.0) * 100.0;
+        let fixed = match k.fixed {
+            0 => String::new(),
+            n if k.draws.is_empty() => format!(
+                "{n} draws, estimated {share:.0}% of the frame: they composite groups (filters, layers, masks) \
+                 and can't be taken out alone; see the render passes"
+            ),
+            n => format!("; {n} more composite groups and stay"),
+        };
+        if k.draws.is_empty() {
+            println!("    {name:<7} not timed: {fixed}");
+            continue;
+        }
+        let saving = clock.without(&cmds_of(capture, k.draws.iter().copied()));
+        let rate = if k.fragments > 0 && saving.ms > saving.noise {
+            format!(", {:.2} ns a fragment", saving.ms * 1e6 / k.fragments as f64)
+        } else {
+            String::new()
+        };
+        println!(
+            "    {name:<7} {saving}: {} draws, {} fragments, estimated {share:.0}% of the frame{rate}{fixed}",
+            k.draws.len(),
+            k.fragments,
+        );
+    }
+    // Overdraw's fix thins its draws out rather than taking them all away (the page's background among them),
+    // so taking them out would say more than the fix saves.
+    let (overdraw, findings): (Vec<_>, Vec<_>) = capture
+        .findings()
+        .into_iter()
+        .filter(|f| !f.draws.is_empty() && f.gpu > 0.0)
+        .partition(|f| f.kind == FindingKind::Overdraw);
+    let findings: Vec<_> = findings.into_iter().take(3).collect();
+    if !findings.is_empty() {
+        println!("  by finding, what taking its draws out saves:");
+    }
+    if !overdraw.is_empty() {
+        println!(
+            "  ({} overdraw findings aren't timed: thinning their draws out saves less than taking them all away)",
+            overdraw.len()
+        );
+    }
+    for f in findings {
+        let saving = clock.without(&cmds_of(capture, f.draws.iter().map(|&d| d as usize)));
+        println!("    {saving}: \"{}\"", f.title);
     }
     Ok(())
+}
+
+/// What a timed render pass draws, in words: its target or backdrop pass, and the elements whose layers or
+/// filters it's for.
+fn pass_label(capture: &FrameCapture, what: GpuPass) -> String {
+    let table = &capture.table;
+    let element = |pass: u32| -> Option<String> {
+        // The draw that composites the pass, or else the first drawn in it.
+        let d =
+            (table.draws.iter().find(|d| d.source == pass)).or_else(|| table.draws.iter().find(|d| d.pass == pass))?;
+        capture.element_of_draw(d).map(|e| format!("`{}`", e.label))
+    };
+    match what {
+        GpuPass::Target(0) => "the frame's target".into(),
+        GpuPass::Target(t) => {
+            let passes: Vec<u32> = (table.passes.iter())
+                .filter(|p| p.target as usize == t && !p.late)
+                .map(|p| p.index)
+                .collect();
+            let mut who: Vec<String> = passes.iter().filter_map(|&p| element(p)).collect();
+            who.dedup();
+            format!("layer target {t} (passes {passes:?}) for {}", who.join(", "))
+        }
+        GpuPass::Backdrop(i) => {
+            let blur = (table.draws.iter())
+                .find(|d| d.pass == i as u32 && d.taps > 0)
+                .map(|d| format!(", a blur of {} taps a pixel", d.taps))
+                .unwrap_or_default();
+            format!(
+                "backdrop filter pass {i} for {}{blur}",
+                element(i as u32).unwrap_or_else(|| "(no element)".into())
+            )
+        }
+    }
 }

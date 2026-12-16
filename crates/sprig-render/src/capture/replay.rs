@@ -87,6 +87,12 @@ impl FrameCapture {
         self.list_keeping(|c| !cmds.contains(&(c as u32)))
     }
 
+    /// Whether [`FrameCapture::list_without`] takes command `cmd`'s draws out: it draws something, rather than
+    /// open or close a group (a filter, a layer, a mask) whose composite it's drawn for.
+    pub fn can_take_out(&self, cmd: u32) -> bool {
+        self.page.list.list.cmds.get(cmd as usize).is_some_and(draws)
+    }
+
     /// Which commands have drawn once draw `n` (in [`DrawTable::draws`]' order) is drawn: those with a draw at
     /// or before it, and those that draw nothing the table counts (an effect, a canvas) before its command;
     /// but nothing in a layer whose composite comes after it, which isn't on the page yet.
