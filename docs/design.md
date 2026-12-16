@@ -386,7 +386,13 @@ the loop's to within a 256th of an 8-bit step. An interval holding a stop where 
 stop, an end stop, or offsets the GPU could place on either side) is marked, and the loop colors it, so hard
 stops and repeating boundaries stay exact. The header also says where every stop the loop would mix is
 transparent, before one offset and past another, so those fragments are colored without reading any stop. A
-gradient with such a clear end has a header even without a strip. Recoloring a gradient, or moving its stops,
+gradient with such a clear end has a header even without a strip. The fragment shader tests the clear ends first,
+before shape coverage, tiles and clips: a pixel there draws nothing, exactly as the full path would color it.
+Small tiled gradients that are mostly transparent, such as a star field of dots in `background-size` tiles, then
+cost about what a solid fill does per pixel; on an Intel Arc, a HUD's three full-width star layers drew in less
+than half the time. Rendering each tile once into an atlas would still shade every covered pixel, and keeping that
+atlas updated when stops animate would cost more than this test. Spaced tiles and repeating linear gradients,
+which filter across the pixel, skip the test. Recoloring a gradient, or moving its stops,
 bakes the ramp again and writes it over the old one in place when it fits (the stop count is the same), so a
 patch uploads only those records; animated stops restyle and patch this way every frame. Path gradients
 (glyphs and SVG brushes), spaced tiles' nine samples and repeating linear gradients' pixel-wide filter keep the

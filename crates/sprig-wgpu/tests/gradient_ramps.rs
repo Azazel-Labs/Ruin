@@ -108,3 +108,41 @@ fn animated_stops_patch_their_ramps_in_place() {
         check(&format!("animated-{time}"), &cpu, &gpu_image, 1.0);
     }
 }
+
+/// Small tiled dots, mostly transparent, whose clear pixels draw nothing before coverage, tiles and clips are worked
+/// out: under rounded corners, a rotation, a clip and opacity they still match the CPU, which colors every pixel.
+#[test]
+fn tiled_dots_skip_their_clear_pixels_exactly() {
+    let Some(mut gpu) = gpu() else {
+        assert!(std::env::var_os("SPRIG_REQUIRE_GPU").is_none(), "GPU required");
+        return;
+    };
+    let html = r##"<html><head><style>
+        body { margin: 0; background: #0b1020 }
+        div { width: 180px; height: 90px; margin: 6px }
+        .stars { background: radial-gradient(circle, rgba(255, 255, 255, 0.9) 0 1px, transparent 1.6px) 0 0 / 13px 9px,
+            radial-gradient(circle, rgba(200, 220, 255, 0.7) 0 1px, transparent 1.5px) 5px 3px / 17px 11px,
+            radial-gradient(circle, rgba(255, 220, 240, 0.6) 0 0.8px, transparent 1.3px) 9px 6px / 7px 5px }
+        #round { border-radius: 24px 8px }
+        #turned { transform: rotate(7deg) scale(1.1) }
+        #cut { overflow: hidden; border-radius: 30px } #cut > div { margin: -10px; width: 220px; height: 110px }
+        #faded { opacity: 0.6 }
+        #rings { background: repeating-radial-gradient(circle at 30% 40%, transparent 0 4px, #ffb703 4px 5px,
+            transparent 5px 9px) }
+        #vignette { background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.7)) }
+    </style></head><body>
+        <div class="stars" id="round"></div><div class="stars" id="turned"></div>
+        <div id="cut"><div class="stars"></div></div><div class="stars" id="faded"></div>
+        <div id="rings"></div><div id="vignette"></div>
+    </body></html>"##;
+    let mut doc = Document::from_html("dots.html", html);
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    for scale in [1.0, 1.25, 2.0] {
+        let viewport = Viewport {
+            width: 220.0,
+            height: 640.0,
+            auto_height: false,
+        };
+        compare("tiled-dots", &mut doc, &mut gpu, viewport, scale);
+    }
+}

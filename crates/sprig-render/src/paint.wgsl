@@ -1451,9 +1451,14 @@ fn gradient_color(v: Varyings, kind: u32, q: vec2<f32>, width: f32) -> vec4<f32>
 // all of its stops.
 fn ramp(start: u32, count: u32, has: bool, t: f32) -> vec4<f32> {
     if !has { return sample(start, count, t); }
-    let h = start + count;
-    let clear = sprig_stop(h);
+    let clear = sprig_stop(start + count);
     if t < clear.offset || t > bitcast<f32>(clear.color) { return vec4(0.0); }
+    return strip_color(start, count, t);
+}
+
+// ramp() past its clear ends: from the strip, or the loop where there's none or t's interval bends.
+fn strip_color(start: u32, count: u32, t: f32) -> vec4<f32> {
+    let h = start + count;
     let head = sprig_stop(h + 1u);
     let scale = bitcast<f32>(head.color);
     if scale == 0.0 { return sample(start, count, t); }
@@ -1711,9 +1716,25 @@ fn shade(v: Varyings) -> vec4<f32> {
             src = premul(color);
         }
         case LINEAR, RADIAL, CONIC: {
+            // A gradient with a ramp, sampled once at the pixel's center (not spaced tiles' nine samples, nor a
+            // repeating linear gradient's pixel-wide filter): its t, once. Where every stop it would mix is
+            // transparent it draws nothing, with no coverage, tile or clip to work out; most of a field of small
+            // tiled dots is.
+            let once = (v.aux1.x & GRADIENT_RAMP) != 0u && v.tile_gap.x <= 0.0 && v.tile_gap.y <= 0.0
+                && !(kind == LINEAR && (v.aux1.x & REPEATING) != 0u);
+            var t = 0.0;
+            if once {
+                t = wrapped_t(v, kind, tiled(v.aux1, param, v.tile_gap, lc));
+                let clear = sprig_stop(v.tail.y + v.tail.w);
+                if t < clear.offset || t > bitcast<f32>(clear.color) { return vec4(0.0); }
+            }
             cov = fill_coverage(v.rect, v.radii, v.aux1.x, x, p, lc);
             let cut = tile_cut(v.aux1, param, v.rect, x, p) * tile_gaps(bitcast<vec2<f32>>(v.aux1.yz), vec2(bitcast<f32>(v.aux1.w), param), v.tile_gap, v.rect, x, lc);
-            src = gradient_filtered(v, kind, param, x, lc) * cut;
+            if once {
+                src = strip_color(v.tail.y, v.tail.w, t) * cut;
+            } else {
+                src = gradient_filtered(v, kind, param, x, lc) * cut;
+            }
         }
         case BORDER: {
             let w = v.aux0;
