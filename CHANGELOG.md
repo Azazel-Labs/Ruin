@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.117.2
+
+- Renderers that draw frames from a mirrored copy of the drawing no longer leave stale content after a splice, for example in a scrolled list. That covers the C API's frames, the host's pipeline thread, the software renderer and the inspector. A splice now carries what changed in place as well as what was cut and added.
+
 ## 0.117.1
 
 - Renderers on the same device and target format share one compile of the paint shader while any of them is alive, so a second view or overlay doesn't compile it again. That compile takes many seconds on FXC and software Direct3D. The headless device (`headless_device`, used by `sprig render --gpu` and tests) is now one device per process, and its compile is kept for the whole run.
