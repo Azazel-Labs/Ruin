@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.126.1
+
+- Long runs of plain fills and one-color text draw with a small shader of their own, which shades up to 2.5x faster per pixel on integrated GPUs than the full paint shader: dashboard pages draw about a fifth faster on the GPU, stacked translucent panels nearly 3x. Runs switch only when they shade enough pixels to pay for the switch. C embedders: regenerate the shader with the header (the ABI is unchanged).
+
 ## 0.126.0
 
 - Borders and box shadows no longer shade the inside they leave untouched: they draw as a ring around it. A big panel's border or shadow costs only its edge, cutting GPU time by 30–50% on pages of bordered panels (gallery and table at 2x on an Intel Arc iGPU: about half). Frame stats, capture fragment counts and the overdraw map count the ring. C embedders: instance ranges can draw `SPRIG_RING_VERTICES` vertices from `SPRIG_RING_FIRST_VERTEX` to get the rings; four vertices from 0 still draw the whole quad. Regenerate the shader with the header (the ABI is unchanged).
