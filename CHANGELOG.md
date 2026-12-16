@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.130.3
+
+- **Inset shadows skip the clear middle of their hole.** More than five blur radii inside the hole, clear of its largest corner, an inset shadow leaves less than 1/512 of its color. Both renderers now draw nothing there, which never moves an 8-bit channel by half a step. On the GPU that middle becomes the ring's hollow, as with borders and outer shadows. A game HUD's GPU time drops by about 9%. The CPU renderer, which blends in floating point, changes by one level in a few pixels.
+
 ## 0.130.2
 
 - **Gradients draw with the small plain shader.** Linear, radial and conic gradients that are sampled once per pixel, untransformed and unclipped, now join the plain shader's runs that plain fills and text already use. Repeating linear gradients and gradient tiles with gaps keep the full shader. A game menu's GPU time drops by about a quarter.
