@@ -156,11 +156,17 @@ impl PaintIndex {
         }
         let local = |r: Rect, o: (f32, f32)| (r.x - o.0, r.y - o.1, r.w, r.h);
         let space = if bc.space == NO_CMD { NO_CMD } else { map(bc.space) };
-        let (oa, ob) = (spaces.old.of(old, bc.space), spaces.new.of(new, space));
+        let (oa, ob) = (
+            Spaces::of(&mut spaces.old, old, bc.space),
+            Spaces::of(&mut spaces.new, new, space),
+        );
         if bc.group().is_none() {
             return local(a.rect, oa) != local(b.rect, ob);
         }
         let (ga, gb) = (group_origin(a.rect), group_origin(b.rect));
+        // What's in the group is drawn in its coordinates, asked about next.
+        Spaces::keep(&mut spaces.old, i as u32, ga);
+        Spaces::keep(&mut spaces.new, j as u32, gb);
         (ga.0 - oa.0, ga.1 - oa.1) != (gb.0 - ob.0, gb.1 - ob.1) || local(a.rect, ga) != local(b.rect, gb)
     }
 
@@ -216,8 +222,8 @@ impl PaintIndex {
             return a.rect != b.rect;
         };
         let (oa, ob) = (
-            spaces.old.of(old, space),
-            spaces.new.of(new, if space == NO_CMD { NO_CMD } else { map(space) }),
+            Spaces::of(&mut spaces.old, old, space),
+            Spaces::of(&mut spaces.new, new, if space == NO_CMD { NO_CMD } else { map(space) }),
         );
         (a.rect.x - oa.0, a.rect.y - oa.1) != (b.rect.x - ob.0, b.rect.y - ob.1) || (cut && a.rect != b.rect)
     }
@@ -966,11 +972,34 @@ impl Default for Origins {
 }
 
 /// Where the coordinates last asked about start in the layouts before and after a change, kept for the boxes
-/// and texts after in the same ones (see [`PaintIndex::box_moved_in`]).
+/// and texts after in the same ones (see [`PaintIndex::box_moved_in`]): the two last, for a card's boxes and
+/// the next card, in what holds the cards.
 #[derive(Clone, Copy, Default)]
 pub struct Spaces {
-    old: Origins,
-    new: Origins,
+    old: [Origins; 2],
+    new: [Origins; 2],
+}
+
+impl Spaces {
+    /// [`PaintIndex::origin`] for box `g` of `layout`, from `kept` when it's one of the last two.
+    #[inline]
+    fn of(kept: &mut [Origins; 2], layout: &LayoutResult, g: u32) -> (f32, f32) {
+        if kept[0].group != g {
+            if kept[1].group == g {
+                kept.swap(0, 1);
+            } else {
+                Self::keep(kept, g, PaintIndex::origin(layout, g));
+            }
+        }
+        kept[0].origin
+    }
+
+    /// Keeps `origin` as where box `g`'s coordinates start, the last asked about.
+    #[inline]
+    fn keep(kept: &mut [Origins; 2], g: u32, origin: (f32, f32)) {
+        kept[1] = kept[0];
+        kept[0] = Origins { group: g, origin };
+    }
 }
 
 impl Origins {
