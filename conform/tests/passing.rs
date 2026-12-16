@@ -25,3 +25,35 @@ fn every_case_listed_as_passing_still_passes() {
         lost.iter().take(20).cloned().collect::<Vec<_>>().join("\n  ")
     );
 }
+
+/// Every Lottie case `lottie/passing.txt` lists is still drawn like ThorVG draws it: a change that moves Sprig's
+/// drawing away from the reference fails here. `cargo run -p sprig-conform --release -- --lottie --bless` lists
+/// the cases that pass now.
+#[test]
+fn every_lottie_case_listed_as_passing_still_passes() {
+    use sprig_conform::lottie;
+    let home = lottie::home();
+    let listed = lottie::passing_list(&home);
+    let cases: Vec<_> = lottie::cases(&home)
+        .expect("cases.txt reads")
+        .into_iter()
+        .filter(|c| listed.contains(&c.name))
+        .collect();
+    assert_eq!(
+        cases.len(),
+        listed.len(),
+        "lottie/passing.txt lists cases cases.txt doesn't have"
+    );
+    let outcomes = lottie::run(&home, &cases);
+    let lost: Vec<String> = cases
+        .iter()
+        .zip(&outcomes)
+        .filter(|(c, o)| !o.passes(c))
+        .map(|(c, o)| format!("{}: {:?}", c.name, o.differs))
+        .collect();
+    assert!(
+        lost.is_empty(),
+        "Lottie cases in passing.txt don't pass now:\n  {}",
+        lost.join("\n  ")
+    );
+}

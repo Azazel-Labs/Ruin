@@ -8,3 +8,5 @@
 /examples/godot/project/.godot
 /bench/thorvg/subprojects/*/
 /bench/thorvg/subprojects/.wraplock
+/conform/lottie/thorvg/subprojects/*/
+/conform/lottie/thorvg/subprojects/.wraplock

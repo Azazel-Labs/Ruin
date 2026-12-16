@@ -9,6 +9,7 @@
 #![warn(missing_docs)]
 
 mod compatibility;
+pub mod lottie;
 
 use std::collections::HashMap;
 use std::fmt::Write as _;

@@ -1,0 +1,56 @@
+# The Lottie conformance cases: one small file per feature in cases/, drawn by ThorVG 1.1.4 into
+# reference/ and by Sprig's CPU renderer, then compared (see Conformance in docs/guide.md). The files
+# were written for this suite and are under the repository's license (MIT-0).
+# <name> <frames, from the in point> <tolerance: % of pixels that may differ>  # what it covers
+rect                     0,10,20      0.5   # rectangles, sharp and with animated size and corner radius
+ellipse                  0,10,20      0.5   # ellipses, filled with animated size and stroked
+star                     0,10,20      0.5   # a five-point star and a hexagon, turning
+path                     0,10,20      0.5   # a closed Bézier path filled and an open one stroked
+path-morph               0,10,20      0.5   # a path whose vertices and tangents animate
+stroke-styles            0,10,20      0.5   # butt, round and square caps; miter, round and bevel joins; animated width
+stroke-dash              0,10,20      0.5   # dashes with an animated offset, and round-capped dots
+gradient-linear          0            0.5   # linear gradient fill and stroke
+gradient-radial          0            0.5   # radial gradients, centered and with a highlight
+gradient-alpha           0            0.5   # a gradient whose opacity stops fade it out in the middle
+trim                     5,12,20      0.5   # a trim path drawing a circle's stroke on
+trim-individual          0,10,20      0.5   # trimming two shapes one at a time (individually)
+trim-together            0,10,20      0.5   # trimming two shapes as one path (simultaneously)
+trim-offset              0,10,20      0.5   # a trim whose offset carries it across the shape's start
+trim-reversed            0,10,20      0.5   # a trim whose start passes its end, on a path drawn reversed
+transform                0,10,20      0.5   # a layer's position, anchor, scale, rotation and opacity animating with easing
+skew                     0,10,20      0.5   # a layer skewed along a turned axis
+group-transform          0,10,20      0.5   # nested groups with their own transforms and opacity
+parenting                0,10,20      0.5   # a layer following its parent's turn
+solid                    0,10,20      0.5   # a solid layer, turning
+motion-path              0,6,10,14    0.5   # a layer moving along a curved motion path
+hold                     0,9,10,25    0.5   # hold keyframes jumping position and color
+fill-rule                0            0.5   # a self-crossing star filled even-odd
+fill-opacity             0,10,20      0.5   # fill opacity, animated, under layer opacity
+precomp                  0,10,20      0.5   # a precomposition with time remapped backwards
+precomp-stretch          0,10,20      0.5   # a precomposition stretched to half speed and started early
+masks                    0,10,20      0.5   # masks adding and subtracting, one of them moving
+mask-intersect           0,10,20      0.5   # a mask intersecting the one before it, moving
+mask-inverted            0,10,20      0.5   # an inverted mask whose opacity fades
+mask-modes               0            0.5   # difference, lighten and darken masks
+mask-expansion           0,10,20      0.5   # mask expansion, growing and shrinking a mask's outline
+matte-alpha              0,10,20      0.5   # an alpha track matte
+matte-alpha-inverted     0,10,20      0.5   # an inverted alpha track matte
+matte-luma               0,10,20      0.5   # a luma track matte
+matte-luma-inverted      0,10,20      0.5   # an inverted luma track matte
+repeater                 0,10,20      0.5   # a repeater turning copies around a center, fading from start to end opacity
+repeater-offset          0,10,20      0.5   # a repeater with an animated offset, stepping position and scale, copies stacked above
+round-corners            0,10,20      0.5   # round corners on a rectangle (animated), a polygon and an open path
+star-rounded             0,10,20      0.5   # rounded star and polygon points (inner and outer roundness)
+offset-path              0,10,20      0.5   # offset paths growing (miter, round joins) and shrinking (bevel)
+pucker-bloat             0,10,20      0.5   # bloat growing on a rectangle, pucker on a hexagon
+zig-zag                  0,10,20      0.5   # zig-zag ridges, corner and smooth, on a closed and an open path
+image-layer              0,10,20      3.0   # an image layer from an embedded PNG, scaled up and turning
+effect-drop-shadow       0,20         3.0   # a drop shadow effect
+effect-blur              0,10,20      3.0   # a gaussian blur effect
+effect-fill              0            0.5   # a fill effect recoloring the layer
+effect-tint              0            0.5   # a tint effect mapping black and white to two colors
+effect-tritone           0            0.5   # a tritone effect mapping shadows, midtones and highlights
+effect-stroke            0,10,20      2.0   # a stroke effect drawing a layer's mask path
+expression-loop          5,15,25      0.5   # loopOut('cycle') repeating a rotation
+expression-pingpong      5,15,25      0.5   # loopOut('pingpong') going back and forth
+expression-time          0,10,20      0.5   # a rotation of time*90

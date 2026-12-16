@@ -2051,6 +2051,7 @@ dependencies = [
 name = "sprig-conform"
 version = "0.130.3"
 dependencies = [
+ "png",
  "sprig-ui",
 ]
 

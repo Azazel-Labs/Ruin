@@ -1,6 +1,6 @@
 name: CI
 
-# Formatting, clippy, the API docs, conformance, the tests on Linux and Windows (they render and check
+# Formatting, clippy, the API docs, conformance (layout, and Lottie against ThorVG), the tests on Linux and Windows (they render and check
 # examples/), the C API and its example, and the minimum Rust version Cargo.toml declares. Auto release runs after this passes on main.
 
 on:
@@ -113,6 +113,36 @@ jobs:
         with:
           name: conformance-report
           path: ${{ runner.temp }}/conform
+
+  # Draws the Lottie suite in conform/lottie with the pinned ThorVG, checks its drawings still match the committed
+  # references, and compares Sprig's with them. The table goes in the summary; the report keeps each case's
+  # reference, Sprig's drawing and where they differ. `cargo test` already fails on a lost case.
+  lottie:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Build ThorVG's reference renderer
+        run: |
+          command -v meson >/dev/null || sudo apt-get install -y meson ninja-build
+          meson setup "$RUNNER_TEMP/thorvg-lottie" conform/lottie/thorvg
+          meson compile -C "$RUNNER_TEMP/thorvg-lottie" sprig-thorvg-lottie
+      - name: Draw the cases with ThorVG
+        run: |
+          "$RUNNER_TEMP/thorvg-lottie/sprig-thorvg-lottie" conform/lottie "$RUNNER_TEMP/thorvg-drawn" \
+            --font Inter=crates/sprig-text/fonts/InterVariable.ttf
+      - run: >-
+          cargo run --release --locked -p sprig-conform -- --lottie --references "$RUNNER_TEMP/thorvg-drawn"
+          --report "$RUNNER_TEMP/lottie" --summary "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: lottie-report
+          path: ${{ runner.temp }}/lottie
   test:
     strategy:
       fail-fast: false

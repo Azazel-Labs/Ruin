@@ -6,6 +6,8 @@
 //! `conform/passing.txt`; `--fails` lists every case that doesn't pass; `--summary` appends the tables, in Markdown,
 //! to a file (such as a CI job's summary). It exits with an error when a case in
 //! `passing.txt` doesn't pass.
+//!
+//! `--lottie` (first) runs the Lottie suite in `lottie/` instead: see [`sprig_conform::lottie::main`].
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -20,7 +22,11 @@ fn main() -> ExitCode {
     let mut summary = None;
     let mut bless = false;
     let mut fails = false;
-    let mut args = std::env::args().skip(1);
+    let mut args = std::env::args().skip(1).peekable();
+    if args.peek().is_some_and(|a| a == "--lottie") {
+        args.next();
+        return sprig_conform::lottie::main(args);
+    }
     while let Some(a) = args.next() {
         match a.as_str() {
             "--filter" => filter = args.next(),
@@ -30,6 +36,10 @@ fn main() -> ExitCode {
             "--fails" => fails = true,
             "-h" | "--help" => {
                 println!("sprig-conform [--filter <text>] [--report <dir>] [--summary <file>] [--bless] [--fails]");
+                println!(
+                    "sprig-conform --lottie [--filter <text>] [--report <dir>] [--summary <file>] [--bless] \\
+                     [--references <dir>] [--bless-references <dir>]"
+                );
                 return ExitCode::SUCCESS;
             }
             other => {

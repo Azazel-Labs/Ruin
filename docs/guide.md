@@ -1086,6 +1086,28 @@ boxes only, not overall CSS compatibility. CI runs it on every push, with the ta
 [`conform/passing.txt`](../conform/passing.txt) lists the cases that pass, and `cargo test` fails when one stops
 passing; `--bless` lists the ones that pass now.
 
+**Lottie.** [`conform/lottie/`](../conform/lottie) holds small Lottie files written for the suite, each about one
+feature ([`cases.txt`](../conform/lottie/cases.txt) lists them with the frames compared and what they cover).
+[ThorVG 1.1.4](https://github.com/thorvg/thorvg/releases/tag/v1.1.4) drew each at those frames, at twice its size,
+into `reference/`; Sprig's CPU renderer draws them the same way and compares every pixel. A pixel counts as
+different only when it's off by more than a little and outside the range of the reference's pixels around it, so
+edges antialiased differently don't count; each case allows a share of differing pixels, usually half a percent:
+
+```sh
+cargo run -p sprig-conform --release -- --lottie                        # the table: each case, how much differs
+cargo run -p sprig-conform --release -- --lottie --report target/lottie # and the reference, Sprig and the
+                                                                        # differences of each, one above the other
+```
+
+The reference renderer is [`conform/lottie/thorvg`](../conform/lottie/thorvg/main.cpp), a Meson project building
+the same pinned ThorVG release as the benchmark's. CI builds it, draws every case again, checks its drawings still
+match `reference/` (`--references <dir>`) and runs the comparison, with the table in the run's summary and the
+report as an artifact. To add a case, put its file in `cases/` and a line in `cases.txt`, draw it with ThorVG
+(`sprig-thorvg-lottie conform/lottie <dir> --font Inter=crates/sprig-text/fonts/InterVariable.ttf`) and import the
+drawings with `--bless-references <dir>`. [`lottie/passing.txt`](../conform/lottie/passing.txt) lists the cases
+Sprig draws like ThorVG, and `cargo test` fails when one stops; `--lottie --bless` lists the ones that pass now.
+What ThorVG leaves out (twist, merge paths, mask feathering) has no case here; Sprig's own tests cover it.
+
 ## Benchmarks
 
 [`bench/`](../bench/README.md) builds the same scenes in Sprig, Dear ImGui and egui (an idle dashboard, hover, live

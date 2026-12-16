@@ -1,0 +1,34 @@
+# Lottie cases Sprig draws like ThorVG; `cargo test -p sprig-conform` fails when one stops passing.
+# Written by `cargo run -p sprig-conform --release -- --lottie --bless`.
+rect
+ellipse
+star
+path
+path-morph
+stroke-styles
+gradient-linear
+gradient-radial
+gradient-alpha
+trim
+trim-individual
+trim-together
+trim-offset
+transform
+skew
+group-transform
+parenting
+solid
+motion-path
+hold
+fill-rule
+fill-opacity
+precomp
+precomp-stretch
+masks
+mask-intersect
+mask-inverted
+mask-modes
+matte-alpha
+matte-alpha-inverted
+matte-luma
+matte-luma-inverted
