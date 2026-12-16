@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.125.0
+
+- `opacity` works on inline elements, such as a `span` in a paragraph, still or animated by transitions and keyframes (the animation plays on the GPU from the clock). It fades the element's text, underlines, shadows, outlines, backgrounds and borders on every line it spans, and the inline elements and inline-blocks inside it. Each draw is faded on its own, as for a box without `isolation: isolate`.
+- `sprig check` warns when an inline element sets something it can't use: a transform, a width or height, `aspect-ratio`, a filter or backdrop filter, an effect, a clip path or mask, `isolation: isolate`, or `position: relative` insets. Each warning suggests `display: inline-block`. The Unreal demo's blurred word is an inline-block now, so its blur draws.
+
 ## 0.124.3
 
 - `radial-gradient()` and `repeating-radial-gradient()` accept explicit sizes, such as `circle 120px`, `ellipse 70% 45% at 50% 30%` and `400px 200px at 10px 20px`, with the shape before or after the size, drawn the same on the CPU and GPU. Forms CSS rejects (`circle 50%`, one length for an ellipse, negative radii) are errors. The shader is unchanged.
