@@ -103,7 +103,10 @@ pub fn passing_list(home: &Path) -> Vec<String> {
 pub fn draw(home: &Path, case: &Case) -> Result<(Image, Vec<String>), String> {
     let file = home.join("cases").join(format!("{}.json", case.name));
     let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-    let anim = Animation::parse(&text)?;
+    let mut anim = Animation::parse(&text)?;
+    // Text in fonts the file has no glyphs for is set in the engine's (Inter, as the references load it).
+    let mut engine = sprig::text::TextEngine::new();
+    anim.set_fonts(&mut engine);
     let (fw, fh) = (
         (anim.width * SCALE).round() as u32,
         (anim.height * SCALE).round() as u32,
@@ -114,7 +117,6 @@ pub fn draw(home: &Path, case: &Case) -> Result<(Image, Vec<String>), String> {
         height: fh,
         pixels: vec![0; (fw * n * fh * 4) as usize],
     };
-    let mut engine = sprig::text::TextEngine::new();
     for (k, f) in case.frames.iter().enumerate() {
         let mut cmds: Vec<Cmd> = Vec::new();
         anim.draw(anim.in_point + f, &[SCALE, 0.0, 0.0, SCALE, 0.0, 0.0], &mut cmds);

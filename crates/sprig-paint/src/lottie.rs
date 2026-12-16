@@ -6,9 +6,10 @@
 //! pucker and bloat, zig-zags), solid layers, image layers, null layers, precompositions with time remapping,
 //! parenting, layer masks (every mode, inverted, expanded, with opacity), track mattes (alpha and luma, inverted or
 //! not), and every transform property, with Bézier easing, holds, curved motion paths and the loop, wiggle and time
-//! expressions, and the blur, drop shadow, fill, tint and stroke effects. What a file uses beyond that is listed in
-//! [`Animation::warnings`] and left out: mask feathering, other effects, text, other expressions, merge paths and
-//! twist.
+//! expressions, the blur, drop shadow, fill, tint and stroke effects, and text layers set in the glyphs the file
+//! carries (aligned, tracked, wrapped in a box, stroked). What a file uses beyond that is listed in
+//! [`Animation::warnings`] and left out: mask feathering, other effects, text in fonts the file has no glyphs for,
+//! text animators, other expressions, merge paths and twist.
 mod effects;
 mod expr;
 mod frame;
@@ -20,6 +21,7 @@ mod outline;
 mod playback;
 mod shapes;
 mod star;
+mod text;
 
 use effects::*;
 use expr::*;
@@ -32,6 +34,7 @@ use outline::*;
 pub use playback::{Marker, Playback};
 use shapes::*;
 use star::*;
+use text::*;
 
 use sprig_hash::FastMap;
 use std::sync::Arc;
@@ -66,6 +69,8 @@ pub struct Animation {
     comps: FastMap<String, Vec<Layer>>,
     /// The image assets, by id.
     images: FastMap<String, ImageAsset>,
+    /// The fonts it lists, with the glyphs it carries for them.
+    fonts: Vec<Font>,
     /// The stretches of its timeline it names, in the file's order.
     pub markers: Vec<Marker>,
     /// What the file uses that isn't drawn, once each.
@@ -89,6 +94,7 @@ impl Animation {
             return Err("a Lottie file's `w`, `h` and `fr` must be positive".into());
         }
         let mut w = Warnings { list: Vec::new(), fps };
+        let fonts = fonts(v.at("fonts"), v.at("chars"), &mut w);
         let top = layers(v.at("layers"), &mut w);
         let (mut comps, mut images) = (FastMap::default(), FastMap::default());
         for a in v.at("assets").items() {
@@ -102,6 +108,7 @@ impl Animation {
                 _ => {}
             }
         }
+        check(top.iter().chain(comps.values().flatten()), &fonts, &mut w);
         Ok(Animation {
             width,
             height,
@@ -111,6 +118,7 @@ impl Animation {
             layers: top,
             comps,
             images,
+            fonts,
             markers: v
                 .at("markers")
                 .items()
@@ -383,6 +391,7 @@ impl Animation {
                     asset.draw(&world, o, out);
                 }
             }
+            Content::Text(text) => draw_text(text, &self.fonts, lf, &world, o, out),
             Content::Null => {}
         }
         if filtered {

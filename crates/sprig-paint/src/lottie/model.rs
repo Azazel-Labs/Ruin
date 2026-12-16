@@ -200,6 +200,7 @@ pub(crate) enum Content {
     },
     /// An image, by its asset's id.
     Image(String),
+    Text(Box<Text>),
     /// A solid's color, and its rectangle, made once.
     Solid {
         color: Color,
@@ -315,10 +316,7 @@ pub(crate) fn layer(v: &Value, w: &mut Warnings) -> Option<Layer> {
         }
         4 => Content::Shapes(items(v.at("shapes"), w)),
         2 => Content::Image(v.at("refId").as_str().unwrap_or_default().to_string()),
-        5 => {
-            w.add("text layers aren't drawn");
-            Content::Null
-        }
+        5 => Content::Text(Box::new(text(v.at("t"), w))),
         _ => Content::Null,
     };
     let sr = v.at("sr").as_f32().filter(|s| *s != 0.0).unwrap_or(1.0);

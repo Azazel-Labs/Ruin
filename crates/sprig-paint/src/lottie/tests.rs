@@ -1029,3 +1029,64 @@ fn stroke_effects_mask_by_their_masks() {
         "{cmds:?}"
     );
 }
+
+/// A file of one text layer showing `doc` (more of a text document's JSON) in a font of glyphs `A`, 60 wide, and
+/// a space, 20 wide.
+fn with_text(doc: &str, more: &str) -> Animation {
+    let text = format!(
+        r##"{{"v":"5.7.0","fr":10,"ip":0,"op":10,"w":100,"h":100,
+            "fonts":{{"list":[{{"fName":"F","fFamily":"Fam","fStyle":"Regular","ascent":70}}]}},
+            "chars":[{{"ch":"A","size":100,"style":"Regular","w":60,"fFamily":"Fam","data":{{"shapes":[{{"ty":"gr",
+                "it":[{{"ty":"sh","ks":{{"a":0,"k":{{"c":true,"v":[[0,-70],[50,-70],[50,0],[0,0]],
+                    "i":[[0,0],[0,0],[0,0],[0,0]],"o":[[0,0],[0,0],[0,0],[0,0]]}}}}}}]}}]}}}},
+                {{"ch":" ","size":100,"style":"Regular","w":20,"fFamily":"Fam","data":{{}}}}],
+            "layers":[{{"ty":5,"ind":1,"ip":0,"op":10,"st":0,"ks":{{}},
+                "t":{{"d":{{"k":[{{"t":0,"s":{{"s":10,"f":"F","fc":[1,0,0],"lh":12,{doc}}}}}]}},"p":{{}}{more}}}}}]}}"##
+    );
+    Animation::parse(&text).unwrap()
+}
+
+/// Where each command draws its path: its transform's scale and translation, and whether it strokes.
+fn placed(a: &Animation) -> Vec<(f32, f32, f32, bool)> {
+    paths(a, 0.0)
+        .iter()
+        .map(|c| match c {
+            Cmd::Path {
+                transform: t, style, ..
+            } => {
+                let r = |x: f32| (x * 1e4).round() / 1e4;
+                (r(t[0]), r(t[4]), r(t[5]), matches!(style, PathStyle::Stroke(_)))
+            }
+            c => panic!("{c:?}"),
+        })
+        .collect()
+}
+
+#[test]
+fn text_layers_set_their_glyphs() {
+    // A line, a space's advance, and a new line at the line height; at size 10, a tenth of the glyphs' size.
+    let a = with_text(r#""t":"A A\rA""#, "");
+    assert!(a.warnings.is_empty(), "{:?}", a.warnings);
+    assert_eq!(
+        placed(&a),
+        [(0.1, 0.0, 0.0, false), (0.1, 8.0, 0.0, false), (0.1, 0.0, 12.0, false)]
+    );
+    // Tracking adds to each advance; lines aligned right end at the origin.
+    let a = with_text(r#""t":"AA","tr":100,"j":1"#, "");
+    assert_eq!(placed(&a), [(0.1, -14.0, 0.0, false), (0.1, -7.0, 0.0, false)]);
+    // A box wraps at a space and drops the first baseline by the font's ascent; centered lines share its room.
+    let a = with_text(r#""t":"A A","sz":[10,40],"ps":[5,5],"j":2"#, "");
+    assert_eq!(placed(&a), [(0.1, 7.0, 12.0, false), (0.1, 7.0, 24.0, false)]);
+    // A stroke is drawn over the fill unless the file says otherwise, and small capitals are smaller.
+    let a = with_text(r#""t":"a","ca":2,"sc":[0,0,1],"sw":2,"of":false"#, "");
+    assert_eq!(placed(&a), [(0.07, 0.0, 0.0, true), (0.07, 0.0, 0.0, false)]);
+    // What isn't drawn is named.
+    let a = with_text(r#""t":"AB""#, r#","a":[{"s":{},"a":{}}]"#);
+    assert_eq!(
+        a.warnings,
+        [
+            "text animators aren't drawn",
+            "characters their font has no glyph for aren't drawn"
+        ]
+    );
+}

@@ -621,6 +621,35 @@ fn lottie_effects_match_the_cpu_reference() {
     }
 }
 
+/// Lottie text layers (glyphs the files carry, moving, wrapped, stroked, changing document; and text in the page's
+/// font) draw on the GPU as on the CPU, whole and as the clock moves them.
+#[test]
+fn lottie_text_matches_the_cpu_reference() {
+    let Some(mut gpu) = gpu() else { return };
+    let cases = ["text-glyphs", "text-box", "text-stroke", "text-documents", "text-font"];
+    let tags: String = cases
+        .iter()
+        .map(|c| format!(r#"<lottie src="{c}.json" width="100" height="100" loop></lottie>"#))
+        .collect();
+    let html = format!(r#"<html><body style="margin: 0; background: white">{tags}</body></html>"#);
+    let mut doc = Document::from_html("text.html", &html);
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conform/lottie/cases");
+    for c in cases {
+        let json = std::fs::read_to_string(dir.join(format!("{c}.json"))).unwrap();
+        let warnings = doc.set_animation(&format!("{c}.json"), &json).unwrap();
+        assert!(warnings.is_empty(), "{c}: {warnings:?}");
+    }
+    let viewport = Viewport {
+        width: 110.0,
+        height: 510.0,
+        auto_height: false,
+    };
+    for (i, t) in [0.0, 0.5].into_iter().enumerate() {
+        doc.set_time(t);
+        compare(&format!("text{i}"), &mut doc, &mut gpu, viewport, 1.5);
+    }
+}
+
 /// An animation's masks, new every frame, fill the atlas's path shelves until a patch can't place one: then
 /// they're let go of without the glyphs and the page's own paths, and what's drawn still matches, frame after
 /// frame, both sides of it.

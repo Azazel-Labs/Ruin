@@ -222,6 +222,9 @@ impl Document {
     /// what the file uses that isn't drawn.
     pub fn set_animation(&mut self, src: &str, json: &str) -> Result<Vec<String>, String> {
         let mut anim = Animation::parse(json)?;
+        if anim.uses_fonts() {
+            anim.set_fonts(&mut self.engine);
+        }
         let warnings = anim.warnings.clone();
         // The image files it names that are loaded already; the others are loaded as images are.
         let files: Vec<String> = anim.image_files().into_iter().map(str::to_string).collect();
@@ -622,7 +625,31 @@ impl Document {
     /// Adds a font face for `font-family: <family>`.
     pub fn add_font(&mut self, family: &str, data: Vec<u8>, info: FaceInfo) -> bool {
         self.current = None;
-        self.engine.add_face(family, data, info).is_some()
+        let added = self.engine.add_face(family, data, info).is_some();
+        if added {
+            self.set_animation_fonts();
+        }
+        added
+    }
+
+    /// Sets the text of animations in fonts their files carry no glyphs for again, in the fonts the page has now,
+    /// and repaints the `lottie` elements that play them.
+    fn set_animation_fonts(&mut self) {
+        let mut changed = Vec::new();
+        for (src, anim) in &mut self.media.animations {
+            if anim.uses_fonts() {
+                Arc::make_mut(anim).set_fonts(&mut self.engine);
+                changed.push(src.clone());
+            }
+        }
+        if changed.is_empty() {
+            return;
+        }
+        for src in changed {
+            let nodes: Vec<NodeId> = self.lotties().filter(|&n| self.attr(n, "src") == Some(&src)).collect();
+            self.svgs_changed.extend(nodes);
+        }
+        self.find_playing();
     }
 
     /// Whether font families are also looked for among the fonts installed on the machine, as a browser looks for
@@ -632,6 +659,7 @@ impl Document {
         if self.engine.system_fonts() != on {
             self.current = None;
             self.engine.set_system_fonts(on);
+            self.set_animation_fonts();
         }
     }
 

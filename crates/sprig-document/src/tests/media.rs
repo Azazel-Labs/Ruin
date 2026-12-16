@@ -990,3 +990,34 @@ fn lottie_elements_play_on_their_own() {
     assert!(!doc.play_lottie_marker(a, "missing"));
     assert!(!doc.pause_lottie(p) && doc.lottie_playback(p).is_none());
 }
+
+/// Text in fonts the file carries no glyphs for is set in the page's fonts, by family and style.
+#[test]
+fn lottie_text_sets_in_the_page_fonts() {
+    let html = r#"<html><body style="margin: 0"><lottie src="t.json" width="100" height="100"></lottie></body></html>"#;
+    let file = |family: &str| {
+        format!(
+            r#"{{"v":"5.7.0","fr":10,"ip":0,"op":10,"w":100,"h":100,
+                "fonts":{{"list":[{{"fName":"Body","fFamily":"{family}","fStyle":"Bold","ascent":70}}]}},
+                "layers":[{{"ty":5,"ind":1,"ip":0,"op":10,"st":0,"ks":{{"p":{{"a":0,"k":[10,50]}}}},
+                    "t":{{"d":{{"k":[{{"t":0,"s":{{"s":20,"f":"Body","t":"Hi","fc":[0,0,0]}}}}]}}}}}}]}}"#
+        )
+    };
+    let mut doc = Document::from_html("text.html", html);
+    let warnings = doc.set_animation("t.json", &file("Inter")).unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    step(&mut doc, |_| {});
+    let glyphs = |doc: &Document| {
+        let list = &doc.current().unwrap().display_list;
+        list.cmds.iter().filter(|c| matches!(c, Cmd::Path { .. })).count()
+    };
+    assert_eq!(glyphs(&doc), 2);
+    // A family the page doesn't have is set in its default font, and says so.
+    let warnings = doc.set_animation("t.json", &file("Nowhere Sans")).unwrap();
+    assert_eq!(
+        warnings,
+        ["text in font family `Nowhere Sans`, which isn't loaded, is set in the default font"]
+    );
+    step(&mut doc, |_| {});
+    assert_eq!(glyphs(&doc), 2);
+}

@@ -59,3 +59,8 @@ expression-loop          5,15,25      0.5   # loopOut('cycle') repeating a rotat
 expression-pingpong      5,15,25      0.5   # loopOut('pingpong') going back and forth
 expression-time          0,10,20      0.5   # a rotation of time*90
 expression-wiggle        0,7,13,25    0.5   # wiggle(2, 15) shaking a position
+text-glyphs              0,10,20      1.5   # text set in glyphs the file carries, moving, turning and tracked
+text-box                 0            1.5   # text wrapped and centered in a box, and right-aligned lines
+text-stroke              0            1.5   # stroked text, the stroke over and under its fill, and small capitals
+text-documents           0,15         1.5   # a text layer's documents changing over time
+text-font                0,20         3.0   # text in a font the file carries no glyphs for, set in the page's
