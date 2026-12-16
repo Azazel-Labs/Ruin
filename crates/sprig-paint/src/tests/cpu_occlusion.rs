@@ -439,3 +439,85 @@ fn hovered_buttons_draw_as_fresh() {
         }
     }
 }
+
+/// A list with nothing opening or closing in it, changed in place, as the clock moves its transitions, and turned
+/// into one with a group and back: each frame drawn again, in bands and on one thread, is as the list drawn fresh.
+#[test]
+fn flat_lists_changed_in_place_draw_as_fresh() {
+    use sprig_style::transition::{AnimatedValue, Easing};
+    let mut engine = TextEngine::new();
+    let track = Track {
+        node: sprig_dom::NodeId::from_bits(1 << 32).unwrap(),
+        property: Animatable::BackgroundColor,
+        from: AnimatedValue::Colors([Color::rgba(1.0, 0.0, 0.0, 1.0); 4]),
+        to: AnimatedValue::Colors([Color::rgba(0.0, 0.0, 1.0, 1.0); 4]),
+        start: 0.0,
+        duration: 1.0,
+        easing: Easing::LINEAR,
+        pivot: [0.0; 4],
+        perspective: [0.0; 3],
+        radii_mask: 15,
+        scale: 1.0,
+        animation: None,
+    };
+    let gray = Color::rgba(0.5, 0.5, 0.55, 1.0);
+    let mut cmds = vec![solid(Rect::new(0.0, 0.0, 400.0, 300.0), [0.0; 4], Color::WHITE)];
+    for k in 0..12 {
+        let (x, y) = ((k % 4) as f32 * 95.5 + 5.0, (k / 4) as f32 * 90.25 + 8.0);
+        cmds.push(solid(Rect::new(x, y, 160.0, 60.0), [k as f32; 4], gray));
+        cmds.push(Cmd::Border {
+            outer: RRect::new(Rect::new(x, y, 160.0, 60.0), [k as f32; 4]),
+            widths: [1.0 + k as f32 / 4.0; 4],
+            colors: Rgba8::pack4([Color::BLACK; 4]),
+            dash: [Dash::Solid; 4],
+        });
+    }
+    let mut list = DisplayList {
+        size: (400.0, 300.0),
+        canvas: Color::WHITE,
+        cmds,
+        tracks: vec![track],
+        animated: vec![(3, 0), (9, 0), (15, 0)],
+        ..DisplayList::default()
+    };
+    let (mut banded, mut serial) = (banded(), cpu::Renderer::new());
+    banded.render(&list, &mut engine, None);
+    serial.render(&list, &mut engine, None);
+    let fill = |list: &DisplayList, i: usize| list.cmds[i].clone();
+    let (opened, closed) = (fill(&list, 5), fill(&list, 8));
+    for step in 0..8 {
+        list.time = f64::from(step) * 0.15;
+        let changed: Vec<Range<usize>> = match step % 4 {
+            // Boxes moved.
+            0 => {
+                for i in [1, 11, 13] {
+                    if let Cmd::Fill { shape, .. } = &mut list.cmds[i] {
+                        shape.rect.x += 7.25;
+                        shape.rect.y -= 3.5;
+                    }
+                }
+                [1..2, 11..12, 13..14].into()
+            }
+            // Only the clock moved.
+            1 => Vec::new(),
+            // Two boxes became a group, faded.
+            2 => {
+                list.cmds[5] = Cmd::PushOpacity { opacity: 0.5 };
+                list.cmds[8] = Cmd::PopOpacity;
+                [5..6, 8..9].into()
+            }
+            // And boxes again.
+            _ => {
+                list.cmds[5] = opened.clone();
+                list.cmds[8] = closed.clone();
+                [5..6, 8..9].into()
+            }
+        };
+        let expected = cpu::render(&list, &mut engine);
+        let what = format!("step {step}");
+        let actual = banded.render(&list, &mut engine, Some(&changed)).clone();
+        assert_same(&expected, &actual, &format!("{what}, in bands"));
+        let actual = serial.render(&list, &mut engine, Some(&changed)).clone();
+        assert_same(&expected, &actual, &what);
+    }
+}

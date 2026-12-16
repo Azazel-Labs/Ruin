@@ -473,6 +473,18 @@ impl Renderer {
                             dirty = Region::union(dirty, grow(Some(b)));
                         }
                     }
+                    // What drew and now draws nothing (opens or closes, say): where it drew is drawn again.
+                    if self.changed[i]
+                        && !draws(cmd)
+                        && let Some(b) = self.bounds[i].take()
+                    {
+                        dirty = Region::union(dirty, grow(Some(b)));
+                        self.covers[i] = None;
+                        self.holes.set(i, None);
+                        if apart && self.rects.len() < MOST_APART {
+                            self.rects.push(b);
+                        }
+                    }
                     if opens(cmd) || closes(cmd) {
                         if shift
                             .as_mut()
