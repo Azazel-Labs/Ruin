@@ -18,12 +18,13 @@ pub(crate) fn layout_moves(
     }
     let budget = (new.boxes.len() + new.texts.len()) / 2;
     let mut moved = 0;
+    let mut spaces = sprig_paint::Spaces::default();
     for (i, (a, b)) in old.boxes.iter().zip(&new.boxes).enumerate() {
         if a.node != b.node || old.children(a) != new.children(b) {
             return false;
         }
         // Drawn in a group that moved with it, a box that moved is drawn the same.
-        if paint.box_moved(old, new, i) {
+        if paint.box_moved_in(old, new, i, &mut spaces) {
             nodes.push(b.node);
             moved += 1;
         }
@@ -37,7 +38,7 @@ pub(crate) fn layout_moves(
         if !same_content && !a.content.get().is_some_and(|x| sprig_layout::same_nodes(x, &b.content)) {
             return false;
         }
-        if !same_content || paint.text_moved(old, new, i) {
+        if !same_content || paint.text_moved_in(old, new, i, &mut spaces) {
             texts.push(i);
             moved += 1;
         }

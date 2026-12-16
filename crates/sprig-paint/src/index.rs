@@ -105,11 +105,18 @@ impl PaintIndex {
     /// with it is drawn the same; a group that moved has its transform rewritten.
     #[inline]
     pub fn box_moved(&self, old: &LayoutResult, new: &LayoutResult, i: usize) -> bool {
+        self.box_moved_in(old, new, i, &mut Spaces::default())
+    }
+
+    /// [`PaintIndex::box_moved`], keeping in `spaces` where the coordinates the last box asked about were drawn
+    /// in start, for boxes and texts after it in the same ones.
+    #[inline]
+    pub fn box_moved_in(&self, old: &LayoutResult, new: &LayoutResult, i: usize, spaces: &mut Spaces) -> bool {
         let (a, b) = (&old.boxes[i], &new.boxes[i]);
         if let Some(moved) = self.culled_moved(old, new, Item::Box(i), a.rect, b.rect) {
             return moved;
         }
-        self.drawn_box_moved(old, new, i, i, |g| g)
+        self.drawn_box_moved_in(old, new, i, i, |g| g, spaces)
     }
 
     /// [`PaintIndex::box_moved`] for a box that isn't in a scroll container's child that isn't drawn, at `i` in
@@ -123,6 +130,20 @@ impl PaintIndex {
         j: usize,
         map: impl Fn(u32) -> u32,
     ) -> bool {
+        self.drawn_box_moved_in(old, new, i, j, map, &mut Spaces::default())
+    }
+
+    /// [`PaintIndex::drawn_box_moved`], with the origins in `spaces`.
+    #[inline]
+    pub(crate) fn drawn_box_moved_in(
+        &self,
+        old: &LayoutResult,
+        new: &LayoutResult,
+        i: usize,
+        j: usize,
+        map: impl Fn(u32) -> u32,
+        spaces: &mut Spaces,
+    ) -> bool {
         let (a, b) = (&old.boxes[i], &new.boxes[j]);
         if a.border != b.border || a.padding != b.padding {
             return true;
@@ -135,7 +156,7 @@ impl PaintIndex {
         }
         let local = |r: Rect, o: (f32, f32)| (r.x - o.0, r.y - o.1, r.w, r.h);
         let space = if bc.space == NO_CMD { NO_CMD } else { map(bc.space) };
-        let (oa, ob) = (Self::origin(old, bc.space), Self::origin(new, space));
+        let (oa, ob) = (spaces.old.of(old, bc.space), spaces.new.of(new, space));
         if bc.group().is_none() {
             return local(a.rect, oa) != local(b.rect, ob);
         }
@@ -148,6 +169,12 @@ impl PaintIndex {
     /// counts alone only where its container may cut it short.
     #[inline]
     pub fn text_moved(&self, old: &LayoutResult, new: &LayoutResult, t: usize) -> bool {
+        self.text_moved_in(old, new, t, &mut Spaces::default())
+    }
+
+    /// [`PaintIndex::text_moved`], with the origins in `spaces` (see [`PaintIndex::box_moved_in`]).
+    #[inline]
+    pub fn text_moved_in(&self, old: &LayoutResult, new: &LayoutResult, t: usize, spaces: &mut Spaces) -> bool {
         let (a, b) = (&old.texts[t], &new.texts[t]);
         if !TextKey::same(a, b) {
             return true;
@@ -155,7 +182,7 @@ impl PaintIndex {
         if let Some(moved) = self.culled_moved(old, new, Item::Text(t), a.rect, b.rect) {
             return moved;
         }
-        self.drawn_text_moved(old, new, t, t, |g| g)
+        self.drawn_text_moved_in(old, new, t, t, |g| g, spaces)
     }
 
     /// [`PaintIndex::text_moved`] for a text whose paragraph and key are as they were, that isn't in a scroll
@@ -170,13 +197,27 @@ impl PaintIndex {
         u: usize,
         map: impl Fn(u32) -> u32,
     ) -> bool {
+        self.drawn_text_moved_in(old, new, t, u, map, &mut Spaces::default())
+    }
+
+    /// [`PaintIndex::drawn_text_moved`], with the origins in `spaces`.
+    #[inline]
+    pub(crate) fn drawn_text_moved_in(
+        &self,
+        old: &LayoutResult,
+        new: &LayoutResult,
+        t: usize,
+        u: usize,
+        map: impl Fn(u32) -> u32,
+        spaces: &mut Spaces,
+    ) -> bool {
         let (a, b) = (&old.texts[t], &new.texts[u]);
         let Some(&(space, cut)) = self.text_space.get(t) else {
             return a.rect != b.rect;
         };
         let (oa, ob) = (
-            Self::origin(old, space),
-            Self::origin(new, if space == NO_CMD { NO_CMD } else { map(space) }),
+            spaces.old.of(old, space),
+            spaces.new.of(new, if space == NO_CMD { NO_CMD } else { map(space) }),
         );
         (a.rect.x - oa.0, a.rect.y - oa.1) != (b.rect.x - ob.0, b.rect.y - ob.1) || (cut && a.rect != b.rect)
     }
@@ -922,6 +963,14 @@ impl Default for Origins {
             origin: (0.0, 0.0),
         }
     }
+}
+
+/// Where the coordinates last asked about start in the layouts before and after a change, kept for the boxes
+/// and texts after in the same ones (see [`PaintIndex::box_moved_in`]).
+#[derive(Clone, Copy, Default)]
+pub struct Spaces {
+    old: Origins,
+    new: Origins,
 }
 
 impl Origins {
