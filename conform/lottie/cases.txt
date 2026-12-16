@@ -57,3 +57,4 @@ effect-stroke            0,10,20      2.0   # a stroke effect drawing a layer's 
 expression-loop          5,15,25      0.5   # loopOut('cycle') repeating a rotation
 expression-pingpong      5,15,25      0.5   # loopOut('pingpong') going back and forth
 expression-time          0,10,20      0.5   # a rotation of time*90
+expression-wiggle        0,7,13,25    0.5   # wiggle(2, 15) shaking a position

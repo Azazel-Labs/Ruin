@@ -711,3 +711,114 @@ fn masks_expand_either_way() {
         same_kept(&a);
     }
 }
+
+/// Expressions a player can run without a script engine are recognized from their text, Bodymovin's helpers and
+/// all; others aren't.
+#[test]
+fn expressions_recognized_by_their_text() {
+    let parse = |s: &str| Expr::parse(s, 30.0);
+    assert_eq!(
+        parse("var $bm_rt;\n$bm_rt = loopOut('cycle');"),
+        Some(Expr::Loop {
+            out: true,
+            mode: LoopMode::Cycle,
+            n: 0
+        })
+    );
+    assert_eq!(
+        parse(r#"loopIn("pingpong", 2)"#),
+        Some(Expr::Loop {
+            out: false,
+            mode: LoopMode::PingPong,
+            n: 2
+        })
+    );
+    assert_eq!(
+        parse("$bm_rt = $bm_mul(time, 90);"),
+        Some(Expr::Time { k: 3.0, c: 0.0 })
+    );
+    assert_eq!(parse("90 * time + 10"), Some(Expr::Time { k: 3.0, c: 10.0 }));
+    assert_eq!(
+        parse("wiggle(3, 20)"),
+        Some(Expr::Wiggle {
+            freq: 0.1,
+            amp: 20.0,
+            octaves: 1,
+            amp_mult: 0.5
+        })
+    );
+    for other in [
+        "thisComp.layer('a').transform.position",
+        "loopOut('cycle'); x()",
+        "loopOut('sideways')",
+        "time * x",
+    ] {
+        assert_eq!(parse(other), None, "{other}");
+    }
+}
+
+/// Loops repeat a property's keyframes past their end or before their start: cycling, ping-ponging, going on by
+/// the change each time round, or on at the speed they ended at.
+#[test]
+fn expression_loops_repeat_keyframes() {
+    let prop = |keys: &str, x: &str| {
+        let mut w = Warnings::default();
+        let v = json::parse(&format!(r#"{{"a":1,"k":{keys},"x":"{x}"}}"#)).unwrap();
+        let p = Prop::parse(&v, &mut w).unwrap();
+        assert!(w.list.is_empty(), "{:?}", w.list);
+        p
+    };
+    let out = r#"[{"t":0,"s":[0]},{"t":10,"s":[90]}]"#;
+    for (mode, at12) in [
+        ("cycle", 18.0),
+        ("pingpong", 72.0),
+        ("offset", 108.0),
+        ("continue", 108.0),
+    ] {
+        let p = prop(out, &format!("loopOut('{mode}')"));
+        assert!((p.get(12.0, 0.0) - at12).abs() < 1e-2, "{mode}: {}", p.get(12.0, 0.0));
+        assert_eq!(p.get(5.0, 0.0), 45.0, "{mode}");
+    }
+    let before = r#"[{"t":10,"s":[0]},{"t":20,"s":[90]}]"#;
+    for (mode, at8) in [
+        ("cycle", 72.0),
+        ("pingpong", 18.0),
+        ("offset", -18.0),
+        ("continue", -18.0),
+    ] {
+        let p = prop(before, &format!("loopIn('{mode}')"));
+        assert!((p.get(8.0, 0.0) - at8).abs() < 1e-2, "{mode}: {}", p.get(8.0, 0.0));
+    }
+    // The last two keyframes only.
+    let p = prop(
+        r#"[{"t":0,"s":[50]},{"t":10,"s":[0]},{"t":20,"s":[90]}]"#,
+        "loopOut('cycle', 1)",
+    );
+    assert!((p.get(22.0, 0.0) - 18.0).abs() < 1e-2);
+    // Time, in seconds at the file's rate; a wiggle about the keyframes, the same at the same frame.
+    let mut w = Warnings::default();
+    let v = json::parse(r#"{"a":0,"k":5,"x":"time * 120"}"#).unwrap();
+    assert_eq!(Prop::parse(&v, &mut w).unwrap().get(30.0, 0.0), 60.0);
+    let wiggle = prop(out, "wiggle(2, 10)");
+    let values: Vec<f32> = (0..60).map(|f| wiggle.get(f as f32 + 10.5, 0.0)).collect();
+    assert!(values.iter().all(|v| (v - 90.0).abs() <= 15.0), "{values:?}");
+    assert!(values.iter().any(|v| (v - 90.0).abs() > 1.0), "{values:?}");
+    assert_eq!(wiggle.get(20.5, 0.0), values[10]);
+    // What isn't recognized is said, and the keyframes play.
+    let v = json::parse(r#"{"a":1,"k":[{"t":0,"s":[0]},{"t":10,"s":[90]}],"x":"value * 2"}"#).unwrap();
+    assert_eq!(Prop::parse(&v, &mut w).unwrap().get(5.0, 0.0), 45.0);
+    assert_eq!(w.list.len(), 1);
+}
+
+/// A path's keyframes loop too, and a looping property repaints as a fresh frame does.
+#[test]
+fn looped_paths_repeat() {
+    let a = shapes(
+        r#"{"ty":"sh","ks":{"a":1,"x":"loopOut('pingpong')","k":[
+            {"t":0,"s":[{"c":true,"v":[[0,0],[10,0],[0,10]],"i":[[0,0],[0,0],[0,0]],"o":[[0,0],[0,0],[0,0]]}]},
+            {"t":4,"s":[{"c":true,"v":[[0,0],[30,0],[0,30]],"i":[[0,0],[0,0],[0,0]],"o":[[0,0],[0,0],[0,0]]}]}]}}"#,
+    );
+    assert_eq!(segs_at(&a, 6.0), segs_at(&a, 2.0));
+    assert_eq!(segs_at(&a, 9.0), segs_at(&a, 1.0));
+    same_kept(&a);
+}

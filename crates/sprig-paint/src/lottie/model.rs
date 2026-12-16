@@ -31,7 +31,7 @@ pub(crate) enum Geo {
 impl Geo {
     /// Whether it's the same at every frame.
     pub(crate) fn is_static(&self) -> bool {
-        let fixed = |p: &Option<Prop>| !matches!(p, Some(Prop::Keys(_)));
+        let fixed = |p: &Option<Prop>| !p.as_ref().is_some_and(Prop::animated);
         match self {
             Geo::Path(s) => matches!(s, ShapeProp::Static(_)),
             Geo::Rect { p, s, r } => fixed(p) && fixed(s) && fixed(r),
@@ -248,7 +248,7 @@ pub(crate) fn masks(v: &Value, w: &mut Warnings) -> Vec<Mask> {
             "f" => ClipOp::Difference,
             _ => continue,
         };
-        let Some(shape) = ShapeProp::parse(m.at("pt")) else {
+        let Some(shape) = ShapeProp::parse(m.at("pt"), w) else {
             continue;
         };
         if m.get("f")
@@ -402,7 +402,7 @@ impl Line {
                 .collect(),
             still_dash: None,
         };
-        if line.dash.iter().all(|(_, p)| !matches!(p, Prop::Keys(_))) {
+        if line.dash.iter().all(|(_, p)| !p.animated()) {
             line.still_dash = Some(line.dash_at(0.0).map(Arc::new));
         }
         line
@@ -484,10 +484,7 @@ impl Grad {
 
     pub(crate) fn make_stops(&self, f: f32, alpha: f32, w: &mut Work) -> Option<Arc<[Stop]>> {
         let g = self.g.as_ref()?;
-        let n = match g {
-            Prop::Static(v) => v.len(),
-            Prop::Keys(k) => k.first().map_or(0, |k| k.s.len()),
-        };
+        let n = g.dims();
         let v = &mut w.values;
         v.clear();
         v.resize(n, 0.0);
@@ -648,7 +645,7 @@ pub(crate) fn item(v: &Value, w: &mut Warnings) -> Option<Item> {
             }
             Some(Item::Group { items: list, tr })
         }
-        "sh" => geo(Geo::Path(ShapeProp::parse(v.at("ks"))?)),
+        "sh" => geo(Geo::Path(ShapeProp::parse(v.at("ks"), w)?)),
         "rc" => geo(Geo::Rect {
             p: p("p", w),
             s: p("s", w),

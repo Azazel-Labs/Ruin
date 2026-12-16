@@ -5,9 +5,10 @@
 //! with dashes, linear and radial gradient fills and strokes; trim paths, repeaters, round corners, offset paths,
 //! pucker and bloat, zig-zags), solid layers, null layers, precompositions with time remapping, parenting, layer
 //! masks (every mode, inverted, expanded, with opacity), track mattes (alpha and luma, inverted or not), and every
-//! transform property, with Bézier easing, holds and curved motion paths. What a file uses beyond that is listed in
-//! [`Animation::warnings`] and left out: mask feathering, effects, images, text, expressions, merge paths and
-//! twist.
+//! transform property, with Bézier easing, holds, curved motion paths and the loop, wiggle and time expressions.
+//! What a file uses beyond that is listed in [`Animation::warnings`] and left out: mask feathering, effects,
+//! images, text, other expressions, merge paths and twist.
+mod expr;
 mod frame;
 mod keys;
 mod model;
@@ -16,6 +17,7 @@ mod outline;
 mod shapes;
 mod star;
 
+use expr::*;
 pub use frame::*;
 use keys::*;
 use model::*;
@@ -75,7 +77,7 @@ impl Animation {
         if !(width > 0.0 && height > 0.0 && fps > 0.0) {
             return Err("a Lottie file's `w`, `h` and `fr` must be positive".into());
         }
-        let mut w = Warnings::default();
+        let mut w = Warnings { list: Vec::new(), fps };
         let top = layers(v.at("layers"), &mut w);
         let mut comps = FastMap::default();
         for a in v.at("assets").items() {
@@ -95,7 +97,7 @@ impl Animation {
             out_point: num("op").unwrap_or(0.0),
             layers: top,
             comps,
-            warnings: w.0,
+            warnings: w.list,
             id: NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         })
     }

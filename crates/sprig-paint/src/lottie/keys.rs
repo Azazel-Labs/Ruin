@@ -2,17 +2,31 @@
 
 use super::*;
 
-/// Each warning once.
-#[derive(Default)]
-pub(crate) struct Warnings(pub(crate) Vec<String>);
+/// What parsing found it can't draw, each warning once, and the frame rate expressions that read the time use.
+pub(crate) struct Warnings {
+    pub(crate) list: Vec<String>,
+    pub(crate) fps: f32,
+}
 
-impl Warnings {
-    pub(crate) fn add(&mut self, w: &str) {
-        if !self.0.iter().any(|x| x == w) {
-            self.0.push(w.to_string());
+impl Default for Warnings {
+    fn default() -> Warnings {
+        Warnings {
+            list: Vec::new(),
+            fps: 60.0,
         }
     }
 }
+
+impl Warnings {
+    pub(crate) fn add(&mut self, w: &str) {
+        if !self.list.iter().any(|x| x == w) {
+            self.list.push(w.to_string());
+        }
+    }
+}
+
+/// What's said of an expression that isn't recognized.
+const UNKNOWN_EXPRESSION: &str = "expressions other than loopOut, loopIn, wiggle and time times a number are ignored";
 
 // ---------------------------------------------------------------------------------------------------------------
 // Animated values.
@@ -118,11 +132,12 @@ pub(crate) struct Key {
     pub(crate) ti: Option<Point>,
 }
 
-/// An animatable property: one value, or keyframes.
+/// An animatable property: one value, or keyframes, or either under an expression.
 #[derive(Clone, Debug)]
 pub(crate) enum Prop {
     Static(Vec<f32>),
     Keys(Vec<Key>),
+    Expr(Box<(Prop, Expr)>),
 }
 
 pub(crate) fn is_hold(k: &Value) -> bool {
@@ -139,9 +154,18 @@ impl Prop {
         if v.is_null() {
             return None;
         }
-        if v.at("x").as_str().is_some() {
-            w.add("expressions are ignored");
+        let base = Prop::parse_keys(v);
+        match v.at("x").as_str().map(|x| Expr::parse(x, w.fps)) {
+            Some(Some(e)) => base.map(|b| Prop::Expr(Box::new((b, e)))),
+            Some(None) => {
+                w.add(UNKNOWN_EXPRESSION);
+                base
+            }
+            None => base,
         }
+    }
+
+    fn parse_keys(v: &Value) -> Option<Prop> {
         let k = v.get("k").unwrap_or(v);
         if !keyframes(k) {
             let n = nums(k);
@@ -181,6 +205,7 @@ impl Prop {
         let keys = match self {
             Prop::Static(v) => return copy(v, out),
             Prop::Keys(k) => k,
+            Prop::Expr(e) => return e.1.value(&e.0, f, out),
         };
         if f <= keys[0].t {
             return copy(&keys[0].s, out);
@@ -220,6 +245,20 @@ impl Prop {
         for d in d0..dims {
             let e = ease(a.o.at(d, 0.0), a.i.at(d, 1.0), p);
             out[d] = a.s[d] + (end[d] - a.s[d]) * e;
+        }
+    }
+
+    /// Whether it changes from frame to frame.
+    pub(crate) fn animated(&self) -> bool {
+        !matches!(self, Prop::Static(_))
+    }
+
+    /// How many numbers it has.
+    pub(crate) fn dims(&self) -> usize {
+        match self {
+            Prop::Static(v) => v.len(),
+            Prop::Keys(k) => k.first().map_or(0, |k| k.s.len()),
+            Prop::Expr(e) => e.0.dims(),
         }
     }
 
@@ -368,15 +407,28 @@ pub(crate) struct ShapeKey {
     pub(crate) i: Handle,
 }
 
-/// An animatable path.
+/// An animatable path, its keyframes perhaps looped.
 #[derive(Clone, Debug)]
 pub(crate) enum ShapeProp {
     Static(Bez),
-    Keys(Vec<ShapeKey>),
+    Keys(Vec<ShapeKey>, Option<Box<Expr>>),
 }
 
 impl ShapeProp {
-    pub(crate) fn parse(v: &Value) -> Option<ShapeProp> {
+    pub(crate) fn parse(v: &Value, w: &mut Warnings) -> Option<ShapeProp> {
+        let looped = match v.at("x").as_str().map(|x| Expr::parse(x, w.fps)) {
+            Some(Some(
+                e @ Expr::Loop {
+                    mode: LoopMode::Cycle | LoopMode::PingPong,
+                    ..
+                },
+            )) => Some(Box::new(e)),
+            Some(_) => {
+                w.add("expressions on paths other than loopOut and loopIn cycling or ping-ponging are ignored");
+                None
+            }
+            None => None,
+        };
         let k = v.get("k")?;
         if !keyframes(k) {
             return Bez::parse(k).map(ShapeProp::Static);
@@ -395,14 +447,15 @@ impl ShapeProp {
                 })
             })
             .collect();
-        (!keys.is_empty()).then_some(ShapeProp::Keys(keys))
+        (!keys.is_empty()).then_some(ShapeProp::Keys(keys, looped))
     }
 
     /// Draws the path at frame `f`.
     pub(crate) fn build(&self, f: f32, reversed: bool, b: &mut PathBuilder) {
-        let keys = match self {
+        let (keys, f) = match self {
             ShapeProp::Static(bez) => return bez.path(reversed, b),
-            ShapeProp::Keys(k) => k,
+            ShapeProp::Keys(k, None) => (k, f),
+            ShapeProp::Keys(k, Some(e)) => (k, e.frame(|i| k[i].t, k.len(), f)),
         };
         let i = keys.partition_point(|k| k.t <= f);
         let held = if i == 0 {

@@ -1401,8 +1401,11 @@ of its own). The JSON is parsed once, by Sprig's own reader, into a model of lay
 properties; drawing a frame evaluates that model and emits `Path` commands with brushes, the same commands an
 svg makes, so masks, gradients and the GPU path cache are shared. Paths that aren't animated are built once at
 load. Keyframes ease along their cubic Bézier (Newton's method, then bisection), hold, and follow motion paths by
-arc length; layer transforms compose anchor, scale, skew, rotation and position, through parents; precomps
-recurse with their own start, stretch and time remap. Each fill or stroke draws the shapes before it in its group
+arc length; layer transforms compose anchor, scale, skew, rotation and position, through parents; precomps recurse
+with their own start, stretch and time remap. With no script engine, the expressions players meet most are
+recognized by their text and run natively: `loopOut` and `loopIn` (cycle, ping-pong, offset, continue; on paths,
+cycle and ping-pong), `wiggle` (smooth noise like ThorVG's, the same at the same frame), and `time` times a
+number; others are diagnosed and their keyframes play. Each fill or stroke draws the shapes before it in its group
 and the groups around it, in the paint's coordinates, so a group's transform carries a stroke's width with it.
 Trim paths cut the flattened shapes, one at a time or as one, at device resolution. A repeater replaces the
 shapes and paints before it in its group with its copies, as ThorVG makes them: copy `k` (counted on from the
@@ -2349,7 +2352,7 @@ differences, not a claim of complete browser compatibility. The
   decorations, text shadows and vertical writing are unsupported; some baseline positions are estimates.
   Patterns and markers are not implemented.
 - **Lottie:** masks and alpha/luma mattes work, but mask feathering, effects, image/text layers,
-  expressions, 3D, merge paths and twist are incomplete and diagnosed. All elements play from the document clock; no individual play/pause/speed API.
+  expressions beyond loops, wiggle and time, 3D, merge paths and twist are incomplete and diagnosed. All elements play from the document clock; no individual play/pause/speed API.
 - **Animation:** the supported property families and fallback paths are listed in [Animation](#animation).
   Gradient/image interpolation remains missing. Layout properties animate by laying out again each frame they
   move; `font-size` animates by restyling the element and its descendants each frame it moves, and

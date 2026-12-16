@@ -44,3 +44,7 @@ star-rounded
 offset-path
 pucker-bloat
 zig-zag
+expression-loop
+expression-pingpong
+expression-time
+expression-wiggle
