@@ -154,11 +154,17 @@ pub(crate) fn blend(dst: &mut [f32; 4], src: [f32; 4], cov: f32) {
     }
 }
 
-/// The center of device pixel (x, y) in `xf`'s local coordinates.
+/// Where a pixel behind the eye is taken to be in local coordinates: far from anything drawn.
+pub(crate) const BEHIND: [f32; 2] = [-1e9, -1e9];
+
+/// The center of device pixel (x, y) in `xf`'s local coordinates ([`BEHIND`] for one behind the eye).
 pub(crate) fn local(xf: &Xf, x: usize, y: usize) -> [f32; 2] {
     let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
     if xf.moves_only() {
         return [px - xf.fwd[4], py - xf.fwd[5]];
+    }
+    if let Some(p) = &xf.persp {
+        return vector::projective_frame(&p.inv, [px, py]).map_or(BEHIND, |f| f.0);
     }
     vector::apply(&xf.inv, [px, py])
 }
@@ -180,6 +186,9 @@ pub(crate) fn coverage(s: &RRect, xf: &Xf, x: usize, y: usize) -> f32 {
         let (d, n) = edge(s, fx + 0.5, fy + 0.5);
         return edge_coverage(d, n);
     }
+    if let Some(p) = &xf.persp {
+        return projective_coverage(s, &p.inv, x, y);
+    }
     let [lx, ly] = local(xf, x, y);
     let (d, n) = edge(s, lx, ly);
     // The distance's gradient in device pixels: the normal through the inverse's transpose.
@@ -190,6 +199,23 @@ pub(crate) fn coverage(s: &RRect, xf: &Xf, x: usize, y: usize) -> f32 {
         return 0.0;
     }
     edge_coverage(d * len, [g[0] / len, g[1] / len])
+}
+
+/// [`coverage`] through a transform seen in perspective, whose inverse is `inv`: the edge's distance and normal
+/// carried into device pixels through the inverse's Jacobian at the pixel's center, the distance divided by how
+/// many local units a device pixel is along the normal there. Nothing behind the eye. As paint.wgsl's
+/// `coverage_x`.
+pub(crate) fn projective_coverage(s: &RRect, inv: &Projective, x: usize, y: usize) -> f32 {
+    let Some(([lx, ly], j)) = vector::projective_frame(inv, [x as f32 + 0.5, y as f32 + 0.5]) else {
+        return 0.0;
+    };
+    let (d, n) = edge(s, lx, ly);
+    let g = [j[0] * n[0] + j[1] * n[1], j[2] * n[0] + j[3] * n[1]];
+    let len = (g[0] * g[0] + g[1] * g[1]).sqrt();
+    if len.is_nan() || len <= 0.0 {
+        return 0.0;
+    }
+    edge_coverage(d / len, [g[0] / len, g[1] / len])
 }
 
 /// How far past a joined side its rectangle is taken to reach, in its own units, so that side's antialiasing

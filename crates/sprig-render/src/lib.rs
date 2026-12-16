@@ -140,6 +140,9 @@ const LAYER_MATRIX: u32 = 1;
 /// A [`LAYER`] composite's flag: it reads its pass through the projection in the cold record its `stops` names
 /// (`LAYER_PROJECT` in `paint.wgsl`; see `projection.rs`).
 const LAYER_PROJECT: u32 = 4;
+/// An [`XformRecord`]'s `t.w` when it's a transform seen in perspective, its inverse whole (`PROJECTIVE` in
+/// `paint.wgsl`).
+const PROJECTIVE: f32 = 2.0;
 /// A glyph with nothing but its atlas corner (a text glyph, or a solid path's mask), in the instance buffer only:
 /// the shader draws it as a [`GLYPH`] (`BARE_GLYPH` in `paint.wgsl`).
 const BARE_GLYPH: u32 = 16;

@@ -425,6 +425,17 @@ impl XformRecord {
     }
 
     pub(crate) fn of(xf: &Xf) -> XformRecord {
+        // Seen in perspective, only its inverse, whole: `t.w` marks it (paint.wgsl `PROJECTIVE`), and the vertex
+        // stage inverts it again.
+        if let Some(p) = &xf.persp {
+            let i = p.inv;
+            return XformRecord {
+                m: [i[0], i[1], i[2], i[3]],
+                t: [i[4], i[5], xf.scale, PROJECTIVE],
+                im: [i[6], i[7], i[8], 0.0],
+                it: [0.0; 4],
+            };
+        }
         let [a, b, c, d, e, f] = xf.fwd;
         let [ia, ib, ic, id, ie, iff] = xf.inv;
         XformRecord {
@@ -439,8 +450,8 @@ impl XformRecord {
 /// Transform `local` inside `outer`. One that only moves is added to `outer`'s offset, as paint.wgsl `xform`
 /// composes a record [`XformRecord::relative`] to its parent's.
 pub(crate) fn compose(outer: &Xf, local: &vector::Transform) -> Xf {
-    if !vector::is_translation(local) {
-        return Xf::new(vector::concat(&outer.fwd, local));
+    if outer.persp.is_some() || !vector::is_translation(local) {
+        return outer.then(local);
     }
     let [a, b, c, d, e, f] = outer.fwd;
     let [ia, ib, ic, id, ie, iff] = outer.inv;
@@ -449,6 +460,15 @@ pub(crate) fn compose(outer: &Xf, local: &vector::Transform) -> Xf {
         fwd: [a, b, c, d, a * x + c * y + e, b * x + d * y + f],
         inv: [ia, ib, ic, id, ie - x, iff - y],
         scale: outer.scale,
+        persp: None,
+    }
+}
+
+/// Transform `info` inside `outer`: a projection's map ([`XfInfo::h`]), or its matrix ([`compose`]).
+pub(crate) fn compose_info(outer: &Xf, info: &XfInfo) -> Xf {
+    match &info.h {
+        Some(h) => outer.project(h),
+        None => compose(outer, &info.local),
     }
 }
 
@@ -491,6 +511,8 @@ pub(crate) struct XfInfo {
     pub(crate) parent: u32,
     /// Its own matrix, from the display list.
     pub(crate) local: vector::Transform,
+    /// For a projection drawn through it ([`Cmd::PushProjection`]), its map, which it's composed with instead.
+    pub(crate) h: Option<vector::Projective>,
     /// It composed with those around it, kept up to date for one that isn't [`XfInfo::relative`] ([`xf_at`]
     /// composes one that is: a patch that moves the transform around it leaves it as it is).
     pub(crate) xf: Xf,
@@ -578,6 +600,10 @@ pub(crate) const PREV_REACH: isize = 48;
 /// [`CmdRecord::first`] of a `PushLayer` that has no composite (yet): one built as a fade past the layer budget
 /// has its fade's clip record there, as a `PushOpacity` does.
 pub(crate) const NO_COMPOSITE: u32 = u32::MAX;
+
+/// [`CmdRecord::first`] of a `PushProjection` drawn into a pass of its own; one drawn directly has its transform
+/// record there, as a `PushTransform` does.
+pub(crate) const LAYERED: u32 = u32::MAX;
 
 /// [`CmdRecord::key`] of a glyph run a patch gave other glyphs (text that changes, a counter or a clock): it's
 /// written whole the next time it's patched without hashing its glyphs to compare, as the text most likely

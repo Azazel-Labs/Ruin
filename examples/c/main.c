@@ -322,7 +322,8 @@ static void to_device(const SprigXform *f, float x, float y, float out[2]) {
     out[1] = f->m[1] * x + f->m[3] * y + f->t[1];
 }
 
-/* The device point (cx, cy) in transform x's local coordinates. */
+/* The device point (cx, cy) in transform x's local coordinates. This page has no transform seen in perspective
+ * (t[3] == 2, which the shader takes back through its projective inverse in `frame`), which this port leaves out. */
 static void local(uint32_t x, float cx, float cy, float out[2]) {
     if (x == 0) {
         out[0] = cx;

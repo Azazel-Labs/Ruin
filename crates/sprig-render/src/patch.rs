@@ -89,6 +89,9 @@ impl RenderCore {
         {
             return None;
         }
+        if !self.same_projection_plan(list) {
+            return None;
+        }
         // A canvas or effect cut leaves a slot behind: a build drops it.
         if self.hosts.iter().any(|h| cut.iter().any(|r| r.contains(&h.cmd))) {
             return None;
@@ -233,6 +236,8 @@ impl RenderCore {
             faded: Vec::new(),
             filters: Vec::new(),
             projections: Vec::new(),
+            projection_plan: Vec::new(),
+            projection_next: 0,
             animated_filters: Vec::new(),
             backdrops: Vec::new(),
             clips_through: std::mem::take(&mut self.clips_through),
@@ -429,6 +434,13 @@ impl RenderCore {
         Some(bytes)
     }
 
+    /// Whether `list`'s projections are drawn as the last full build drew them ([`RenderCore::projection_plan`]):
+    /// one that comes to hold a canvas or a filter, or stops holding one, changes from drawn directly to drawn as a
+    /// pass, or back. With none, a patch or splice can't add one.
+    fn same_projection_plan(&self, list: &DisplayList) -> bool {
+        self.projection_plan.is_empty() || sprig_paint::projection_layers(&list.cmds) == self.projection_plan
+    }
+
     pub(crate) fn try_patch(
         &mut self,
         list: &DisplayList,
@@ -448,7 +460,8 @@ impl RenderCore {
             }
         }
         // A canvas color that comes or goes adds or takes away the first instance.
-        if !self.prepared
+        if !self.same_projection_plan(list)
+            || !self.prepared
             || self.records.len() != list.cmds.len()
             || list.canvas.is_transparent() != self.canvas.is_transparent()
         {
@@ -512,6 +525,8 @@ impl RenderCore {
             faded: Vec::new(),
             filters: Vec::new(),
             projections: Vec::new(),
+            projection_plan: Vec::new(),
+            projection_next: 0,
             animated_filters: Vec::new(),
             backdrops: Vec::new(),
             clips_through: Vec::new(),
@@ -675,9 +690,32 @@ impl RenderCore {
                     }
                     continue;
                 }
+                // A projection drawn directly is a transform record too: rewriting it turns all that's inside.
+                Cmd::PushProjection(h) if rec.first != LAYERED && !self.projection_plan.is_empty() => {
+                    let k = rec.first as usize;
+                    match b.xf_info.get_mut(k) {
+                        Some(info) if info.h == Some(*h) => {}
+                        Some(info) if info.h.is_some() && info.simple && k > 0 => {
+                            info.h = Some(*h);
+                            xforms_from = xforms_from.min(k);
+                            deep_from = deep_from.min(k);
+                        }
+                        _ => {
+                            ok = false;
+                            break;
+                        }
+                    }
+                    continue;
+                }
                 // The end of a transform holds nothing: one in a range is the end of a group the range was joined
-                // across.
+                // across. Nor does a projection's drawn directly (drawn through its record, which is open there).
                 Cmd::PopTransform => continue,
+                Cmd::PopProjection
+                    if !self.projection_plan.is_empty()
+                        && b.xf_info.get(rec.xform as usize).is_some_and(|x| x.h.is_some()) =>
+                {
+                    continue;
+                }
                 Cmd::PushClip(_)
                 | Cmd::PushClipPath(_)
                 | Cmd::PopClip
@@ -911,7 +949,7 @@ impl RenderCore {
             for &k in &self.xf_deep[deep..] {
                 let k = k as usize;
                 let info = self.xf_info[k];
-                self.xf_info[k].xf = compose(&self.xf_info[info.parent as usize].xf, &info.local);
+                self.xf_info[k].xf = compose_info(&self.xf_info[info.parent as usize].xf, &info);
                 let record = XformRecord::at(&self.xf_info, k);
                 if record != self.cpu_xforms[k] {
                     self.cpu_xforms[k] = record;

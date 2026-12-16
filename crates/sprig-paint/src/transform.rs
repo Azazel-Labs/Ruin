@@ -317,3 +317,40 @@ impl Placement {
         }
     }
 }
+
+/// For each [`Cmd::PushProjection`] of `cmds`, in order, whether it's drawn into a layer shown through it rather than
+/// directly: when what's inside, at any depth, reads or writes page pixels as they are, which a map that isn't
+/// affine can't take to its own coordinates. Filters and backdrops read what's drawn around a pixel; clip paths are
+/// placed on device pixels; canvases and effects draw into device pixels themselves. A projection around one
+/// that's drawn into a layer is too, so the layer's own transforms stay affine. Both renderers follow it.
+pub fn projection_layers(cmds: &[Cmd]) -> Vec<bool> {
+    let mut layers = Vec::new();
+    let mut open: Vec<usize> = Vec::new();
+    for cmd in cmds {
+        match cmd {
+            Cmd::PushProjection(_) => {
+                open.push(layers.len());
+                layers.push(false);
+            }
+            Cmd::PopProjection => {
+                if let Some(k) = open.pop()
+                    && layers[k]
+                    && let Some(&outer) = open.last()
+                {
+                    layers[outer] = true;
+                }
+            }
+            Cmd::PushFilter(_)
+            | Cmd::Backdrop { .. }
+            | Cmd::PushClipPath(_)
+            | Cmd::Host { .. }
+            | Cmd::Effect { .. } => {
+                if let Some(&k) = open.last() {
+                    layers[k] = true;
+                }
+            }
+            _ => {}
+        }
+    }
+    layers
+}

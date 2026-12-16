@@ -7,18 +7,40 @@ type GlyphMaskKey = (FontId, u32, u32, u8, u32, u32, u32);
 
 /// A transform as the rasterizers apply it: from local coordinates to device pixels and back, and how much it
 /// scales distances (the square root of its determinant's size; 0 when it flattens everything).
+///
+/// One seen in perspective ([`Cmd::PushProjection`] drawn directly) has its maps whole in `persp`; `fwd` and `inv`
+/// then hold their top rows, and `scale` is 1 (0 when it flattens everything). Each pixel is then taken back to
+/// local coordinates through the inverse ([`vector::projective_frame`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Xf {
     pub fwd: Transform,
     pub inv: Transform,
     pub scale: f32,
+    pub persp: Option<Persp>,
 }
+
+/// A transform seen in perspective, both ways: `inv` takes device points back to local ones, `fwd` is it inverted
+/// again ([`vector::invert_projective`]), as paint.wgsl's vertex stage inverts the record it reads.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Persp {
+    pub fwd: Projective,
+    pub inv: Projective,
+}
+
+/// What shows nothing: everything inside a transform that flattens it.
+const FLAT: Xf = Xf {
+    fwd: [0.0; 6],
+    inv: [0.0; 6],
+    scale: 0.0,
+    persp: None,
+};
 
 impl Xf {
     pub const IDENTITY: Xf = Xf {
         fwd: vector::IDENTITY,
         inv: vector::IDENTITY,
         scale: 1.0,
+        persp: None,
     };
 
     pub fn new(fwd: Transform) -> Xf {
@@ -27,19 +49,61 @@ impl Xf {
                 fwd,
                 inv,
                 scale: (fwd[0] * fwd[3] - fwd[1] * fwd[2]).abs().sqrt(),
+                persp: None,
             },
             None => Xf {
                 fwd,
                 inv: [0.0; 6],
                 scale: 0.0,
+                persp: None,
             },
         }
+    }
+
+    /// The projective map `m` (local coordinates to device pixels), seen in perspective.
+    pub fn projective(m: &Projective) -> Xf {
+        let Some(inv) = vector::invert_projective(m) else {
+            return FLAT;
+        };
+        let Some(fwd) = vector::invert_projective(&inv) else {
+            return FLAT;
+        };
+        if !inv.iter().chain(&fwd).all(|v| v.is_finite()) {
+            return FLAT;
+        }
+        let top = |m: &Projective| [m[0], m[1], m[2], m[3], m[4], m[5]];
+        Xf {
+            fwd: top(&fwd),
+            inv: top(&inv),
+            scale: 1.0,
+            persp: Some(Persp { fwd, inv }),
+        }
+    }
+
+    /// Transform `t` inside this one.
+    pub fn then(&self, t: &Transform) -> Xf {
+        match &self.persp {
+            Some(p) => Xf::projective(&vector::concat_projective(&p.fwd, &vector::projective_of(t))),
+            None => Xf::new(vector::concat(&self.fwd, t)),
+        }
+    }
+
+    /// Projective map `h` inside this one: what's inside seen in perspective.
+    pub fn project(&self, h: &Projective) -> Xf {
+        if self.scale <= 0.0 {
+            return FLAT;
+        }
+        let outer = match &self.persp {
+            Some(p) => p.fwd,
+            None => vector::projective_of(&self.fwd),
+        };
+        Xf::projective(&vector::concat_projective(&outer, h))
     }
 
     /// Whether it only moves things: coverage is then exact, as without one.
     #[inline]
     pub fn moves_only(&self) -> bool {
-        vector::is_translation(&self.fwd)
+        self.persp.is_none() && vector::is_translation(&self.fwd)
     }
 
     /// Whether it moves by whole pixels only: masks then land on pixels exactly.
@@ -49,16 +113,75 @@ impl Xf {
     }
 
     /// The device pixels the local rectangle `x0, y0, x1, y1` may touch: x0, y0, x1, y1. A transform that turns or
-    /// stretches grows them by a pixel, for the edges' antialiasing and masks' filtering.
+    /// stretches grows them by a pixel, for the edges' antialiasing and masks' filtering; one seen in perspective
+    /// grows the rectangle by [`Xf::grown`] and takes the bounds of the part of it in front of the eye (none:
+    /// empty bounds).
     #[inline]
     pub fn device_bounds(&self, r: [f32; 4]) -> [f32; 4] {
         if self.moves_only() {
             let [_, _, _, _, e, f] = self.fwd;
             return [r[0] + e, r[1] + f, r[2] + e, r[3] + f];
         }
+        if let Some(p) = &self.persp {
+            return vector::projective_bounds(&p.fwd, self.grown(r)).unwrap_or([
+                f32::INFINITY,
+                f32::INFINITY,
+                f32::NEG_INFINITY,
+                f32::NEG_INFINITY,
+            ]);
+        }
         let b = vector::bounds(&self.fwd, r);
         [b[0] - 1.0, b[1] - 1.0, b[2] + 1.0, b[3] + 1.0]
     }
+
+    /// The local rectangle `x0, y0, x1, y1` grown by how far drawing it may reach, through one seen in perspective
+    /// ([`vector::projective_reach`]): the pixels whose centers it holds are those it's drawn in, on both renderers
+    /// (paint.wgsl's vertex stage draws it as a quad).
+    #[inline]
+    pub fn grown(&self, r: [f32; 4]) -> [f32; 4] {
+        let Some(p) = &self.persp else { return r };
+        let m = vector::projective_reach(&p.fwd, &p.inv, r);
+        [r[0] - m, r[1] - m, r[2] + m, r[3] + m]
+    }
+
+    /// How local coordinates change across the device at pixel (x, y): `[dx/dpx, dy/dpx, dx/dpy, dy/dpy]`, the
+    /// inverse's linear part (zeros behind the eye).
+    #[inline]
+    pub fn axes(&self, x: usize, y: usize) -> [f32; 4] {
+        match &self.persp {
+            None => [self.inv[0], self.inv[1], self.inv[2], self.inv[3]],
+            Some(p) => vector::projective_frame(&p.inv, [x as f32 + 0.5, y as f32 + 0.5]).map_or([0.0; 4], |f| f.1),
+        }
+    }
+
+    /// Whether a glyph run `size` pixels to the em, blurred by `blur`, is drawn from its glyphs' distance fields
+    /// ([`draws_from_fields`]): seen in perspective, whenever it isn't blurred, as its scale changes across it.
+    #[inline]
+    pub fn draws_from_fields(&self, size: f32, blur: f32) -> bool {
+        match self.persp {
+            Some(_) => blur == 0.0,
+            None => draws_from_fields(size, self.scale, blur),
+        }
+    }
+
+    /// How many device pixels a local unit is at pixel (x, y): `scale`, or for one seen in perspective the square
+    /// root of the size of its forward Jacobian's determinant there.
+    #[inline]
+    pub fn scale_at(&self, x: usize, y: usize) -> f32 {
+        if self.persp.is_none() {
+            return self.scale;
+        }
+        let [a, b, c, d] = self.axes(x, y);
+        let det = (a * d - b * c).abs();
+        if det > 0.0 { 1.0 / det.sqrt() } else { 0.0 }
+    }
+}
+
+/// How far a pixel's square reaches along each local axis, from how local coordinates change across it
+/// ([`Xf::axes`]): as paint.wgsl's `tile_gaps` measures it.
+#[inline]
+pub(crate) fn tile_footprint(a: [f32; 4]) -> [f32; 2] {
+    [a[0].abs() + a[2].abs(), a[1].abs() + a[3].abs()]
 }
 
 /// A clip as pushed: its shape in its transform's coordinates, and the device bounds of it and the clips around it.
@@ -118,6 +241,16 @@ pub(crate) struct Raster {
     pub(crate) time: f64,
     /// What an effect's frame is built in, kept for the next.
     pub(crate) fx: sprig_fx::Fx,
+    /// Whether each projection of the list is drawn into a layer ([`crate::projection_layers`]), and which is next.
+    pub(crate) projection_plan: Vec<bool>,
+    pub(crate) projection_next: usize,
+    /// The projections open, innermost last, and how many of them are drawn into layers (or passed over).
+    pub(crate) projections_open: Vec<projection::Opened>,
+    pub(crate) layered_open: usize,
+    /// Seen in perspective, the inverse map the command being drawn is drawn through and the local rectangle it
+    /// reaches ([`Xf::grown`]): pixels whose centers aren't in it, or are behind the eye, aren't drawn, as
+    /// paint.wgsl draws a quad over that rectangle.
+    pub(crate) reach: std::cell::Cell<Option<(Projective, [f32; 4])>>,
 }
 
 /// An integer pixel region: x0..x1, y0..y1.
@@ -210,6 +343,14 @@ impl Raster {
         self.xfs.push(Xf::IDENTITY);
         self.alpha = 1.0;
         self.alphas.clear();
+        self.projection_next = 0;
+        self.projections_open.clear();
+        self.layered_open = 0;
+    }
+
+    /// Plans how `list`'s projections are drawn ([`crate::projection_layers`]), before drawing it.
+    pub(crate) fn plan(&mut self, list: &DisplayList) {
+        self.projection_plan = crate::projection_layers(&list.cmds);
     }
 
     /// Closes what's left open.
@@ -274,6 +415,7 @@ impl Raster {
 
     /// Draws `cmd`, of a list whose glyphs are `glyphs`.
     pub(crate) fn cmd(&mut self, cmd: &Cmd, glyphs: &[GlyphPos], engine: &mut dyn GlyphSource) {
+        self.reach.set(None);
         if self.xf().scale <= 0.0 && !matches!(cmd, Cmd::PopTransform | Cmd::PushTransform(_)) {
             // A transform that flattens everything: nothing inside shows (clips and layers still pair up).
             match cmd {
@@ -447,16 +589,16 @@ impl Raster {
             Cmd::Backdrop { rect, steps } => self.backdrop(rect, steps),
             Cmd::PopFilter => self.pop_filter(),
             Cmd::PushTransform(t) => {
-                let outer = self.xf();
-                self.xfs.push(Xf::new(vector::concat(&outer.fwd, t)));
+                let xf = self.xf().then(t);
+                self.xfs.push(xf);
             }
             Cmd::PopTransform => {
                 if self.xfs.len() > 1 {
                     self.xfs.pop();
                 }
             }
-            Cmd::PushProjection(h) => self.push_projection(h),
-            Cmd::PopProjection => self.pop_projection(),
+            Cmd::PushProjection(h) => self.open_projection(h),
+            Cmd::PopProjection => self.close_projection(),
             Cmd::Image {
                 image,
                 region,
@@ -590,7 +732,13 @@ impl Raster {
 
     /// The pixels a shape whose local bounds are `r` (x0, y0, x1, y1) may touch, inside the canvas and the clips.
     pub(crate) fn region(&self, r: [f32; 4]) -> Option<Region> {
-        self.device_region(self.xf().device_bounds(r))
+        let xf = self.xf();
+        if let Some(p) = &xf.persp {
+            let grown = xf.grown(r);
+            self.reach.set(Some((p.inv, grown)));
+            return self.device_region(vector::projective_bounds(&p.fwd, grown)?);
+        }
+        self.device_region(xf.device_bounds(r))
     }
 
     /// [`Raster::region`] for device pixels `x0, y0, x1, y1`.
@@ -644,6 +792,12 @@ impl Raster {
     }
 
     pub(crate) fn put(&mut self, x: usize, y: usize, color: [f32; 4], cov: f32) {
+        if let Some((inv, g)) = self.reach.get() {
+            match vector::projective_frame(&inv, [x as f32 + 0.5, y as f32 + 0.5]) {
+                Some(([lx, ly], _)) if lx >= g[0] && lx <= g[2] && ly >= g[1] && ly <= g[3] => {}
+                _ => return,
+            }
+        }
         let cov = cov * self.alpha * self.clip_coverage(x, y);
         if cov > 0.0 {
             let w = self.w;
@@ -671,10 +825,14 @@ impl Raster {
         };
         let cut = tile.and_then(|t| t.cut(r)).map(|c| RRect::new(c, [0.0; 4]));
         let spaced = tile.filter(Tile::has_gaps);
-        let footprint = [xf.inv[0].abs() + xf.inv[2].abs(), xf.inv[1].abs() + xf.inv[3].abs()];
-        let gradient_width = gradient::footprint(paint, &xf);
+        let mut footprint = tile_footprint(xf.axes(0, 0));
+        let mut gradient_width = gradient::footprint(paint, xf.axes(0, 0));
         for y in reg.y0..reg.y1 {
             for x in reg.x0..reg.x1 {
+                if xf.persp.is_some() {
+                    let axes = xf.axes(x, y);
+                    (footprint, gradient_width) = (tile_footprint(axes), gradient::footprint(paint, axes));
+                }
                 let mut cov = joined_coverage(shape, joins, &xf, x, y);
                 if let Some(t) = spaced {
                     cov *= t.gap_coverage(r, local(&xf, x, y), footprint);
@@ -710,19 +868,23 @@ impl Raster {
             return;
         }
         let r = shape.rect;
-        let bounds = tile.bounds(r);
+        let xf = self.xf();
+        // Seen in perspective, it's drawn over its shape grown, as paint.wgsl draws an image's quad.
+        let bounds = if xf.persp.is_some() { r } else { tile.bounds(r) };
         let Some(reg) = self.region([bounds.x, bounds.y, bounds.right(), bounds.bottom()]) else {
             return;
         };
-        let xf = self.xf();
         let s = image_sampling(image, region, tile, xf.scale, smooth);
         let rgba = image.rgba(s.level);
         let tint = tint_factors(tint);
         let cut = tile.cut(r).map(|r| RRect::new(r, [0.0; 4]));
         let spaced = tile.has_gaps();
-        let footprint = [xf.inv[0].abs() + xf.inv[2].abs(), xf.inv[1].abs() + xf.inv[3].abs()];
+        let mut footprint = tile_footprint(xf.axes(0, 0));
         for y in reg.y0..reg.y1 {
             for x in reg.x0..reg.x1 {
+                if xf.persp.is_some() {
+                    footprint = tile_footprint(xf.axes(x, y));
+                }
                 let mut cov = joined_coverage(shape, joins, &xf, x, y);
                 if spaced {
                     cov *= tile.gap_coverage(r, local(&xf, x, y), footprint);
@@ -854,7 +1016,7 @@ impl Raster {
         glyphs: &[GlyphPos],
     ) {
         let c = premul(color);
-        if !mask && draws_from_fields(size, self.xf().scale, blur) {
+        if !mask && self.xf().draws_from_fields(size, blur) {
             self.field_run(engine, font, size, c, [skew, stroke / size], origin, glyphs);
             return;
         }
@@ -929,12 +1091,11 @@ impl Raster {
         };
         let xf = self.xf();
         let texels = FIELD_EM / size;
-        let px_per_texel = xf.scale / texels;
         for y in reg.y0..reg.y1 {
             for x in reg.x0..reg.x1 {
                 let [lx, ly] = local(&xf, x, y);
                 let rgb = field.sample((lx - at[0]) * texels - 0.5, (ly - at[1]) * texels - 0.5);
-                let a = field_coverage(rgb, px_per_texel);
+                let a = field_coverage(rgb, xf.scale_at(x, y) / texels);
                 if a > 0.0 {
                     self.put(x, y, c, a);
                 }

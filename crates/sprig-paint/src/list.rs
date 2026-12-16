@@ -507,10 +507,13 @@ pub enum Cmd {
     /// coordinates too; layers stay in the page's.
     PushTransform(vector::Transform),
     PopTransform,
-    /// What comes until the matching [`Cmd::PopProjection`] is drawn as it would be without it, into a layer,
-    /// and that layer is shown through this projective map (a 3D transform seen in perspective), from its own
-    /// coordinates to those of the enclosing transform, inside the clips and fades around. Its rows are
-    /// `(a c e)`, `(b d f)`, `(g h i)` (see [`vector::project`]); only what lands in front of the eye shows.
+    /// What comes until the matching [`Cmd::PopProjection`] is drawn through this projective map (a 3D transform
+    /// seen in perspective), from its own coordinates to those of the enclosing transform, as through a
+    /// [`Cmd::PushTransform`]: each pixel taken back through the map, so edges, gradients, images and text are
+    /// exact at every depth. Its rows are `(a c e)`, `(b d f)`, `(g h i)` (see [`vector::project`]); only what lands
+    /// in front of the eye shows. One holding what reads or writes page pixels as they are (filters, backdrops,
+    /// clip paths, canvases, effects: see [`projection_layers`]) is drawn as it would be without it into a layer
+    /// instead, and the layer shown through the map, inside the clips and fades around.
     PushProjection(vector::Projective),
     PopProjection,
     /// A vector path, filled or stroked with a color or a gradient, drawn through `transform` (from the path's

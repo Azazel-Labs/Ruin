@@ -45,6 +45,9 @@ pub struct RenderCore {
     pub(crate) xf_deep: Vec<u32>,
     /// The clips opened inside a transform (see [`Build::clips_through`]).
     pub(crate) clips_through: Vec<(u32, bool)>,
+    /// How the last full build drew the list's projections ([`sprig_paint::projection_layers`]): a patch or splice
+    /// that would draw them otherwise builds again.
+    pub(crate) projection_plan: Vec<bool>,
     pub(crate) records: Vec<CmdRecord>,
     /// The atlas epoch `cpu_hot`'s glyphs were found in, if every one was.
     pub(crate) hot_epoch: Option<u32>,
@@ -161,6 +164,7 @@ impl RenderCore {
             xf_info: Vec::new(),
             xf_deep: Vec::new(),
             clips_through: Vec::new(),
+            projection_plan: Vec::new(),
             records: Vec::new(),
             hot_epoch: None,
             back_hot: Vec::new(),
@@ -503,9 +507,11 @@ impl RenderCore {
             backdrops,
             animated_filters,
             clips_through,
+            projection_plan,
             ..
         } = built;
         self.clips_through = clips_through;
+        self.projection_plan = projection_plan;
         self.backdrops = backdrops;
         self.animated_filters = animated_filters;
         (self.back_hot, self.back_records) = (prev.hot, prev.records);
@@ -679,7 +685,7 @@ impl RenderCore {
             while j < self.xf_info.len() && (j == k || self.xf_info[j].parent as usize >= k) {
                 let info = self.xf_info[j];
                 if !info.relative {
-                    let xf = compose(&self.xf_info[info.parent as usize].xf, &info.local);
+                    let xf = compose_info(&self.xf_info[info.parent as usize].xf, &info);
                     self.xf_info[j].xf = xf;
                     let record = XformRecord::of(&xf);
                     if record != self.cpu_xforms[j] {

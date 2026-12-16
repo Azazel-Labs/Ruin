@@ -1,7 +1,9 @@
-//! 3D transforms seen in perspective on the CPU ([`Cmd::PushProjection`]): what's inside draws into a layer as it
-//! would without the projection, under the transforms around it, and the layer is shown through the projection,
-//! each page pixel reading the layer where the projection takes it from (bilinearly, transparent outside the page),
-//! through the clips and fade around. The GPU renderer's composite does the same; this is what it's held to.
+//! 3D transforms seen in perspective on the CPU ([`Cmd::PushProjection`]). Most draw directly: the projection is
+//! the transform what's inside is drawn through ([`Xf::project`]), each pixel taken back through its inverse. One
+//! [`crate::projection_layers`] puts in a layer draws what's inside into a layer as it would without the
+//! projection, under the transforms around it, and the layer is shown through the projection, each page pixel
+//! reading the layer where the projection takes it from (bilinearly, transparent outside the page), through the
+//! clips and fade around. The GPU renderer does the same; this is what it's held to.
 
 use super::*;
 use crate::vector::{self, Projective};
@@ -43,7 +45,62 @@ pub(crate) fn sample(px: &[[f32; 4]], w: usize, h: usize, x: f32, y: f32) -> [f3
     lerp(top, bottom, ty)
 }
 
+/// How an open projection is drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Opened {
+    /// Through its transform.
+    Direct,
+    /// Into a layer shown through it.
+    Layer,
+    /// Passed over, while finding where a change reaches: what's inside may show anywhere.
+    Skipped,
+}
+
 impl Raster {
+    /// Whether the next projection is drawn into a layer.
+    pub(crate) fn next_projection_layered(&self) -> bool {
+        self.projection_plan.get(self.projection_next).copied().unwrap_or(false)
+    }
+
+    /// Opens projection `h`, as planned.
+    pub(crate) fn open_projection(&mut self, h: &Projective) {
+        if self.next_projection_layered() {
+            self.projection_next += 1;
+            self.projections_open.push(Opened::Layer);
+            self.layered_open += 1;
+            self.push_projection(h);
+        } else {
+            self.projection_next += 1;
+            self.projections_open.push(Opened::Direct);
+            let xf = self.xf().project(h);
+            self.xfs.push(xf);
+        }
+    }
+
+    /// Passes over the next projection, drawn into a layer, until it closes.
+    pub(crate) fn skip_projection(&mut self) {
+        self.projection_next += 1;
+        self.projections_open.push(Opened::Skipped);
+        self.layered_open += 1;
+    }
+
+    /// Closes the innermost projection.
+    pub(crate) fn close_projection(&mut self) {
+        match self.projections_open.pop() {
+            Some(Opened::Direct) => {
+                if self.xfs.len() > 1 {
+                    self.xfs.pop();
+                }
+            }
+            Some(Opened::Layer) => {
+                self.layered_open -= 1;
+                self.pop_projection();
+            }
+            Some(Opened::Skipped) => self.layered_open -= 1,
+            None => {}
+        }
+    }
+
     pub(crate) fn push_projection(&mut self, h: &Projective) {
         let from_page = from_page(&self.xf(), h);
         // What's inside isn't cut by the clips around (they cut what it comes to on the page) nor limited to

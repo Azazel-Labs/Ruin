@@ -1,4 +1,9 @@
-//! 3D transforms seen in perspective ([`Cmd::PushProjection`]) as passes: what's inside draws into a pass of its
+//! 3D transforms seen in perspective ([`Cmd::PushProjection`]). Most are drawn directly: the projection is a
+//! transform record like a `PushTransform`'s, holding its inverse whole ([`PROJECTIVE`]); the vertex stage draws
+//! each instance's quad through it in homogeneous coordinates (clipped where it passes behind the eye), and each
+//! pixel is taken back through the inverse, its antialiasing measured by the inverse's Jacobian there.
+//!
+//! One [`sprig_paint::projection_layers`] puts in a pass is drawn as passes: what's inside draws into a pass of its
 //! own, as it would without the projection, under the transforms around it and unclipped by the clips around (they
 //! cut what it comes to); the pass composites into the one it's in through the projection ([`LAYER_PROJECT`]),
 //! each page pixel reading it bilinearly where the projection takes it from, transparent outside it, through the
@@ -13,6 +18,8 @@ use sprig_paint::vector::{self, Projective};
 pub(crate) struct ProjectionOpen {
     pub(crate) from_page: Option<Projective>,
     pub(crate) clip: u32,
+    /// Whether it's drawn directly, through its transform record, rather than as a pass.
+    pub(crate) direct: bool,
 }
 
 /// A projection as the cold record a [`LAYER_PROJECT`] composite names: its map's rows `(a c e)`, `(b d f)`,
@@ -34,6 +41,28 @@ pub(crate) fn projection_cold(m: &Projective, pass: [i32; 4]) -> Cold {
 impl Build {
     /// Opens a projection: a pass for what's inside, clipped only to the pass it's in.
     pub(crate) fn push_projection(&mut self, h: &Projective) {
+        let layered = self.projection_plan.get(self.projection_next).copied().unwrap_or(true);
+        self.projection_next += 1;
+        if !layered {
+            let xf = self.xf().project(h);
+            self.xforms.push(XformRecord::of(&xf));
+            self.xf_info.push(XfInfo {
+                parent: self.xform,
+                local: vector::IDENTITY,
+                h: Some(*h),
+                xf,
+                relative: false,
+                simple: true,
+                moving: false,
+            });
+            self.xform = self.xf_info.len() as u32 - 1;
+            self.projections.push(ProjectionOpen {
+                from_page: None,
+                clip: self.clip,
+                direct: true,
+            });
+            return;
+        }
         // Its pass is where it is now: a transition can't move what's inside alone.
         self.pin_motions();
         self.bounds_through_transforms();
@@ -65,12 +94,20 @@ impl Build {
             late: false,
         });
         self.open.push((index, 1.0, [0.0; 4], self.records.len()));
-        self.projections.push(ProjectionOpen { from_page, clip: outer });
+        self.projections.push(ProjectionOpen {
+            from_page,
+            clip: outer,
+            direct: false,
+        });
     }
 
     /// Closes the innermost projection: composites its pass through it.
     pub(crate) fn pop_projection(&mut self) {
         let Some(p) = self.projections.pop() else { return };
+        if p.direct {
+            self.xform = self.xf_info[self.xform as usize].parent;
+            return;
+        }
         let (index, _, drawn, _) = self.open.pop().expect("a projection's pass is open");
         self.clip = p.clip;
         if is_empty(drawn) {

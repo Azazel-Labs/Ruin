@@ -26,6 +26,7 @@ mod parity;
 mod patches;
 mod pipelines_shared;
 mod positions;
+mod projective;
 mod seams;
 mod text_fill;
 mod text_shadows;

@@ -2,7 +2,8 @@
 
 use super::*;
 
-pub(super) fn footprint(paint: &Paint, xf: &Xf) -> f32 {
+/// `axes` is how local coordinates change across the device at the pixel ([`Xf::axes`]).
+pub(super) fn footprint(paint: &Paint, axes: [f32; 4]) -> f32 {
     let Paint::Linear {
         start,
         end,
@@ -17,7 +18,7 @@ pub(super) fn footprint(paint: &Paint, xf: &Xf) -> f32 {
     if len2 <= 0.0 {
         return 0.0;
     }
-    ((dx * xf.inv[0] + dy * xf.inv[1]).abs() + (dx * xf.inv[2] + dy * xf.inv[3]).abs()) / len2
+    ((dx * axes[0] + dy * axes[1]).abs() + (dx * axes[2] + dy * axes[3]).abs()) / len2
 }
 
 /// Integrate a straight premultiplied color ramp over its intersection with an interval.

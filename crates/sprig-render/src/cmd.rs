@@ -175,8 +175,8 @@ impl Build {
             } => {
                 let glyphs = &all_glyphs[run.range()];
                 let color = pack(*color);
-                let scale = if self.xform == 0 { 1.0 } else { self.xf().scale };
-                if !mask && sprig_text::draws_from_fields(*size, scale, *blur) {
+                let xf = if self.xform == 0 { Xf::IDENTITY } else { self.xf() };
+                if !mask && xf.draws_from_fields(*size, *blur) {
                     self.field_run(
                         atlas,
                         engine,
@@ -363,6 +363,7 @@ impl Build {
                 self.xf_info.push(XfInfo {
                     parent: self.xform,
                     local: *t,
+                    h: None,
                     xf,
                     relative: false,
                     simple: true,
@@ -378,6 +379,7 @@ impl Build {
                     && k + 1 == self.xf_info.len()
                     && !self.xf_info[k].moving
                     && vector::is_translation(&self.xf_info[k].local)
+                    && self.xf_info[self.xf_info[k].parent as usize].xf.persp.is_none()
                 {
                     self.xf_info[k].relative = true;
                     self.xforms[k] = XformRecord::at(&self.xf_info, k);

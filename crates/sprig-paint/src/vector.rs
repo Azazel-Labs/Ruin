@@ -149,6 +149,50 @@ pub fn invert_projective(m: &Projective) -> Option<Projective> {
     (big > 0.0 && big.is_finite()).then(|| inv.map(|v| v / k))
 }
 
+/// Where device point `p` lands in the coordinates a projective map draws from, its inverse being `inv`, and how
+/// those coordinates change across the device there: the inverse's Jacobian, `[dx/dpx, dy/dpx, dx/dpy, dy/dpy]` (a
+/// transform's order, as an affine inverse's first four). `None` for a point behind the eye. Both renderers draw
+/// through it, in this order of operations (paint.wgsl `frame`).
+#[inline]
+pub fn projective_frame(inv: &Projective, p: Point) -> Option<(Point, [f32; 4])> {
+    let [a, b, c, d, e, f, g, h, i] = *inv;
+    let w = g * p[0] + h * p[1] + i;
+    if w.is_nan() || w <= 0.0 {
+        return None;
+    }
+    let l = [(a * p[0] + c * p[1] + e) / w, (b * p[0] + d * p[1] + f) / w];
+    let j = [
+        (a - l[0] * g) / w,
+        (b - l[1] * g) / w,
+        (c - l[0] * h) / w,
+        (d - l[1] * h) / w,
+    ];
+    Some((l, j))
+}
+
+/// The most a projective map's reach past what it draws grows by, in local units ([`projective_reach`]).
+pub const MAX_PROJECTIVE_REACH: f32 = 4096.0;
+
+/// How far past the rectangle `x0, y0, x1, y1` what's drawn through a projective map may cover pixels, in the
+/// rectangle's own units: the size of a device pixel there (the inverse's Jacobian's Frobenius norm, which is at
+/// least its longest axis) at whichever corner in front of the eye has the largest, at most
+/// [`MAX_PROJECTIVE_REACH`]. `fwd` is `inv` inverted by [`invert_projective`], as paint.wgsl's vertex stage inverts
+/// it, so both renderers grow a draw by the same. Edges antialias within that of where they are.
+pub fn projective_reach(fwd: &Projective, inv: &Projective, r: [f32; 4]) -> f32 {
+    let [a, b, c, d, e, f, g, h, i] = *fwd;
+    let mut reach = 0.0f32;
+    for [x, y] in [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]] {
+        let w = g * x + h * y + i;
+        if w > NEAR_W {
+            let p = [(a * x + c * y + e) / w, (b * x + d * y + f) / w];
+            if let Some((_, j)) = projective_frame(inv, p) {
+                reach = reach.max((j[0] * j[0] + j[1] * j[1] + j[2] * j[2] + j[3] * j[3]).sqrt());
+            }
+        }
+    }
+    reach.min(MAX_PROJECTIVE_REACH)
+}
+
 /// The bounds of the rectangle `x0, y0, x1, y1` through `m`, of the part of it in front of the eye (its edges
 /// cut where they cross [`NEAR_W`]): `None` when none of it is.
 pub fn projective_bounds(m: &Projective, r: [f32; 4]) -> Option<[f32; 4]> {

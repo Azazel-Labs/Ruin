@@ -59,7 +59,7 @@ extern "C" {
 
 // The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader
 // contract changes incompatibly. Compare it with `sprig_abi_version`.
-#define SPRIG_ABI_VERSION 10u
+#define SPRIG_ABI_VERSION 11u
 
 // ffi -----------------------------------------------------------------------------------------------------------------
 //
@@ -657,11 +657,19 @@ typedef struct SprigClip {
 
 // A 2D transform, in `SPRIG_BUFFER_XFORMS`: 64 bytes. Record 0 is the identity. A point (x, y) goes to
 // (`m[0] x + m[2] y + t[0]`, `m[1] x + m[3] y + t[1]`); `im` and `it` undo it.
+//
+// A 3D transform seen in perspective has 2 in `t[3]` and holds only its inverse, a projective map, whole: rows
+// (`m[0] m[2] t[0]`), (`m[1] m[3] t[1]`), (`im[0] im[1] im[2]`), from device points to local ones (`it` is 0). A
+// device point c goes back to `l = (row0 · (c, 1), row1 · (c, 1)) / w`, `w = row2 · (c, 1)`, and is behind the
+// eye, drawing nothing, when `w <= 0`; edges antialias through that map's Jacobian at c. The vertex stage inverts
+// it again and draws each instance's rectangle, grown by how far its edges' antialiasing reaches, through it in
+// homogeneous coordinates (the shader's `forward`, `corner_reach` and `sprig_vertex`).
 typedef struct SprigXform {
     // The matrix: a, b, c, d.
     float m[4];
     // The translation in x, y; how much it scales distances in z (0 or less flattens everything, which then
-    // draws nothing); 0 in w when it only moves things, so coverage is exact, else 1.
+    // draws nothing); 0 in w when it only moves things, so coverage is exact, 2 when it's seen in perspective,
+    // else 1.
     float t[4];
     // The inverse's matrix.
     float im[4];

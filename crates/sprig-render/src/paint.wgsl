@@ -53,6 +53,11 @@ const LAYER_TINT: u32 = 2u;
 const LAYER_PROJECT: u32 = 4u;
 // How near the eye a point may come before it's taken as behind it (vector.rs NEAR_W).
 const NEAR_W: f32 = 0.0001;
+// A transform record's t.w when it's seen in perspective (lib.rs `PROJECTIVE`), and the most its quad grows past
+// what it draws, in local units (vector.rs `MAX_PROJECTIVE_REACH`). A pixel behind the eye is at BEHIND.
+const PROJECTIVE: f32 = 2.0;
+const MAX_PROJECTIVE_REACH: f32 = 4096.0;
+const BEHIND: vec2<f32> = vec2(-1e9, -1e9);
 // An image's flags (lib.rs `IMAGE_NEAREST`, `IMAGE_REPEAT_X`, `IMAGE_REPEAT_Y`).
 const IMAGE_NEAREST: u32 = 1u;
 const IMAGE_REPEAT_X: u32 = 2u;
@@ -98,7 +103,9 @@ const FADES: u32 = 1u;
 // A transform (cpu.rs `Xf`): x' = m.x x + m.z y + t.x, y' = m.y x + m.w y + t.y; `im` and `it` undo it. t.z is how
 // much it scales distances, t.w is 0 when it only moves things (coverage is then exact) and 1 otherwise. Record 0
 // is the identity. A record with it.w set only moves by t.xy from record it.z (its bits), its parent (lib.rs
-// `XformRecord::relative`): `xform` composes it.
+// `XformRecord::relative`): `xform` composes it. One seen in perspective has t.w PROJECTIVE and holds only its
+// inverse, whole, rows (m.x m.z t.x), (m.y m.w t.y), (im.x im.y im.z); t.z is then 1 (0 when it flattens
+// everything). Each pixel is taken back through it (`frame`).
 struct Xform {
     m: vec4<f32>,
     t: vec4<f32>,
@@ -185,6 +192,107 @@ fn xform(x: u32) -> Xform {
     return Xform(p.m, vec4(t, p.t.zw), p.im, vec4(p.it.xy - d, 0.0, 0.0));
 }
 
+// A device point c taken back through a record seen in perspective (vector.rs `projective_frame`, in its order of
+// operations): its local point l, how that changes across the device there (j: dx/dpx, dy/dpx, dx/dpy, dy/dpy),
+// and w, which isn't above 0 behind the eye.
+struct PixelFrame {
+    l: vec2<f32>,
+    j: vec4<f32>,
+    w: f32,
+}
+
+fn frame(f: Xform, c: vec2<f32>) -> PixelFrame {
+    var out: PixelFrame;
+    out.w = f.im.x * c.x + f.im.y * c.y + f.im.z;
+    if out.w <= 0.0 {
+        return out;
+    }
+    out.l = vec2((f.m.x * c.x + f.m.z * c.y + f.t.x) / out.w, (f.m.y * c.x + f.m.w * c.y + f.t.y) / out.w);
+    out.j = vec4(
+        (f.m.x - out.l.x * f.im.x) / out.w,
+        (f.m.y - out.l.y * f.im.x) / out.w,
+        (f.m.z - out.l.x * f.im.y) / out.w,
+        (f.m.w - out.l.y * f.im.y) / out.w,
+    );
+    return out;
+}
+
+// The forward map of a record seen in perspective, as rows: its inverse inverted again, scaled so its largest entry
+// is 1 and a point in front of the eye keeps w > 0 (vector.rs `invert_projective`).
+struct Rows {
+    r0: vec3<f32>,
+    r1: vec3<f32>,
+    r2: vec3<f32>,
+}
+
+fn forward(f: Xform) -> Rows {
+    let a = f.m.x;
+    let b = f.m.y;
+    let c = f.m.z;
+    let d = f.m.w;
+    let e = f.t.x;
+    let ff = f.t.y;
+    let g = f.im.x;
+    let h = f.im.y;
+    let i = f.im.z;
+    let r0 = vec3(d * i - ff * h, e * h - c * i, c * ff - e * d);
+    let r1 = vec3(ff * g - b * i, a * i - e * g, e * b - a * ff);
+    let r2 = vec3(b * h - d * g, c * g - a * h, a * d - c * b);
+    let det = a * r0.x + c * r1.x + e * r2.x;
+    let m = max(max(abs(r0), abs(r1)), abs(r2));
+    let big = max(max(m.x, m.y), m.z);
+    let k = big * sign(det);
+    var out: Rows;
+    out.r0 = r0 / k;
+    out.r1 = r1 / k;
+    out.r2 = r2 / k;
+    return out;
+}
+
+// How far past what it draws a record seen in perspective may cover pixels, in local units, at local corner p:
+// the size of a device pixel there, if p is in front of the eye (vector.rs `projective_reach`).
+fn corner_reach(f: Xform, m: Rows, p: vec2<f32>) -> f32 {
+    let w = m.r2.x * p.x + m.r2.y * p.y + m.r2.z;
+    if w > NEAR_W {
+        let d = vec2((m.r0.x * p.x + m.r0.y * p.y + m.r0.z) / w, (m.r1.x * p.x + m.r1.y * p.y + m.r1.z) / w);
+        let fr = frame(f, d);
+        if fr.w > 0.0 {
+            return sqrt(fr.j.x * fr.j.x + fr.j.y * fr.j.y + fr.j.z * fr.j.z + fr.j.w * fr.j.w);
+        }
+    }
+    return 0.0;
+}
+
+// The center of the pixel being shaded, which `pixel_axes` measures at.
+var<private> pixel_center: vec2<f32>;
+
+// How transform x's local coordinates change across the device at the pixel being shaded (cpu `Xf::axes`).
+fn pixel_axes(x: u32) -> vec4<f32> {
+    if x == 0u {
+        return vec4(1.0, 0.0, 0.0, 1.0);
+    }
+    let f = xform(x);
+    if f.t.w == PROJECTIVE {
+        let fr = frame(f, pixel_center);
+        return select(vec4(0.0), fr.j, fr.w > 0.0);
+    }
+    return f.im;
+}
+
+// How many device pixels a unit of transform x is at the pixel being shaded (cpu `Xf::scale_at`).
+fn pixel_scale(x: u32) -> f32 {
+    if x == 0u {
+        return 1.0;
+    }
+    let f = xform(x);
+    if f.t.w != PROJECTIVE {
+        return f.t.z;
+    }
+    let a = pixel_axes(x);
+    let det = abs(a.x * a.w - a.y * a.z);
+    return select(0.0, 1.0 / sqrt(det), det > 0.0);
+}
+
 fn to_device(f: Xform, p: vec2<f32>) -> vec2<f32> {
     return vec2(f.m.x * p.x + f.m.z * p.y + f.t.x, f.m.y * p.x + f.m.w * p.y + f.t.y);
 }
@@ -197,6 +305,10 @@ fn local(x: u32, c: vec2<f32>) -> vec2<f32> {
     let f = xform(x);
     if f.t.w == 0.0 {
         return c - f.t.xy;
+    }
+    if f.t.w == PROJECTIVE {
+        let fr = frame(f, c);
+        return select(BEHIND, fr.l, fr.w > 0.0);
     }
     return vec2(f.im.x * c.x + f.im.z * c.y + f.it.x, f.im.y * c.x + f.im.w * c.y + f.it.y);
 }
@@ -639,19 +751,42 @@ fn sprig_vertex(vi: u32, inst: Instance) -> Varyings {
         let pad = 3.0 * bitcast<f32>(out.tail.x) + 1.0;
         b += vec4(-pad, -pad, pad, pad);
     }
+    let alpha = fade_of(inst.head.y);
+    let corner = vec2(f32(vi & 1u), f32(vi >> 1u));
+    let g = sprig_globals();
+    out.alpha = alpha;
+    if inst.head.z != 0u {
+        let f = xform(inst.head.z);
+        if f.t.w == PROJECTIVE {
+            // Seen in perspective: the quad of what it draws, grown by how far its antialiasing reaches, through
+            // the forward map in homogeneous coordinates, so the rasterizer clips it where it passes behind the eye
+            // (cpu `Xf::grown`).
+            let m = forward(f);
+            let reach = min(
+                max(max(corner_reach(f, m, b.xy), corner_reach(f, m, b.zy)), max(corner_reach(f, m, b.zw), corner_reach(f, m, b.xw))),
+                MAX_PROJECTIVE_REACH,
+            );
+            let grown = b + vec4(-reach, -reach, reach, reach);
+            let lp = mix(grown.xy, grown.zw, corner);
+            let w = m.r2.x * lp.x + m.r2.y * lp.y + m.r2.z;
+            let x = m.r0.x * lp.x + m.r0.y * lp.y + m.r0.z;
+            let y = m.r1.x * lp.x + m.r1.y * lp.y + m.r1.z;
+            out.position = vec4((x - g.origin.x * w) / g.size.x * 2.0 - w, -((y - g.origin.y * w) / g.size.y * 2.0 - w), 0.0, w);
+            if alpha <= 0.0 || f.t.z <= 0.0 {
+                out.position = vec4(0.0, 0.0, 0.0, 1.0);
+            }
+            return out;
+        }
+    }
     b = device_bounds(inst.head.z, b);
     let cb = sprig_clip(inst.head.y).bounds;
     b = vec4(max(b.xy, cb.xy), min(b.zw, cb.zw));
     b = vec4(floor(b.xy), ceil(b.zw));
     b = vec4(b.xy, max(b.zw, b.xy));
-    let alpha = fade_of(inst.head.y);
     if alpha <= 0.0 { b = vec4(b.xy, b.xy); }
-    let corner = vec2(f32(vi & 1u), f32(vi >> 1u));
     let p = mix(b.xy, b.zw, corner);
-    let g = sprig_globals();
     let ndc = (p - g.origin) / g.size * 2.0 - 1.0;
     out.position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
-    out.alpha = alpha;
     return out;
 }
 
@@ -726,6 +861,21 @@ fn coverage_x(rect: vec4<f32>, radii: vec4<f32>, x: u32, p: vec2<f32>) -> f32 {
     let f = xform(x);
     if f.t.w == 0.0 {
         return coverage(rect, radii, p - f.t.xy);
+    }
+    if f.t.w == PROJECTIVE {
+        // The distance divided by how many local units a device pixel is along the normal (cpu
+        // `projective_coverage`).
+        let fr = frame(f, p + 0.5);
+        if fr.w <= 0.0 {
+            return 0.0;
+        }
+        let pe = edge(rect, radii, fr.l);
+        let pg = vec2(fr.j.x * pe.y + fr.j.y * pe.z, fr.j.z * pe.y + fr.j.w * pe.z);
+        let plen = sqrt(pg.x * pg.x + pg.y * pg.y);
+        if !(plen > 0.0) {
+            return 0.0;
+        }
+        return edge_coverage(pe.x / plen, pg / plen);
     }
     let e = edge(rect, radii, local(x, p + 0.5));
     let g = vec2(f.im.x * e.y + f.im.y * e.z, f.im.z * e.y + f.im.w * e.z);
@@ -1234,11 +1384,8 @@ fn gap_axis(origin: f32, size: f32, gap: f32, lo: f32, hi: f32, p: f32, footprin
 
 fn tile_gaps(origin: vec2<f32>, size: vec2<f32>, gap: vec2<f32>, rect: vec4<f32>, x: u32, lc: vec2<f32>) -> f32 {
     if gap.x <= 0.0 && gap.y <= 0.0 { return 1.0; }
-    var footprint = vec2(1.0);
-    if x != 0u {
-        let f = xform(x);
-        footprint = abs(f.im.xy) + abs(f.im.zw);
-    }
+    let a = pixel_axes(x);
+    let footprint = abs(a.xy) + abs(a.zw);
     return gap_axis(origin.x, size.x, gap.x, rect.x, rect.x + rect.z, lc.x, footprint.x)
         * gap_axis(origin.y, size.y, gap.y, rect.y, rect.y + rect.w, lc.y, footprint.y);
 }
@@ -1325,14 +1472,13 @@ fn gradient_filtered(v: Varyings, kind: u32, param: f32, x: u32, lc: vec2<f32>) 
         if kind == LINEAR && (v.aux1.x & REPEATING) != 0u {
             let d = v.aux0.zw - v.aux0.xy;
             let len2 = dot(d, d);
-            var axes = vec4(1.0, 0.0, 0.0, 1.0);
-            if x != 0u { axes = xform(x).im; }
+            let axes = pixel_axes(x);
             if len2 > 0.0 { width = (abs(dot(d, axes.xy)) + abs(dot(d, axes.zw))) / len2; }
         }
         return gradient_color(v, kind, q, width);
     }
-    var footprint = vec2(1.0);
-    if x != 0u { let f = xform(x); footprint = abs(f.im.xy) + abs(f.im.zw); }
+    let a = pixel_axes(x);
+    let footprint = abs(a.xy) + abs(a.zw);
     let origin = bitcast<vec2<f32>>(v.aux1.yz);
     let size = vec2(bitcast<f32>(v.aux1.w), param);
     let sx = tile_samples(origin.x, size.x, v.tile_gap.x, v.rect.x, v.rect.x + v.rect.z, lc.x, footprint.x, q.x);
@@ -1493,13 +1639,28 @@ fn shade(v: Varyings) -> vec4<f32> {
     // The page pixel this fragment covers, by its top-left corner (cpu.rs works in whole pixels).
     let p = floor(v.position.xy) + sprig_globals().origin;
     let center = p + 0.5;
+    pixel_center = center;
     let color = v.head.x;
     let kind = v.head.y;
     let param = bitcast<f32>(v.tail.x);
     let x = v.head.w;
-    if x != 0u && xform(x).t.z <= 0.0 {
-        // A transform that flattens everything.
-        return vec4(0.0);
+    if x != 0u {
+        let f = xform(x);
+        if f.t.z <= 0.0 {
+            // A transform that flattens everything.
+            return vec4(0.0);
+        }
+        // A quad seen in perspective isn't cut to its clip's bounds as a flat one is (`sprig_vertex`): what's past
+        // them, or behind the eye, is skipped here, before any work.
+        if f.t.w == PROJECTIVE {
+            let cb = sprig_clip(v.head.z).bounds;
+            if any(p + 1.0 <= cb.xy) || any(p >= cb.zw) {
+                return vec4(0.0);
+            }
+            if f.im.x * center.x + f.im.y * center.y + f.im.z <= 0.0 {
+                return vec4(0.0);
+            }
+        }
     }
     // The pixel's center in the item's own coordinates.
     let lc = local(x, center);
@@ -1617,7 +1778,7 @@ fn shade(v: Varyings) -> vec4<f32> {
             let bottom = mix(image_texel(base, size, 0u, k + vec2(0, 1), v.tail.z), image_texel(base, size, 0u, k + vec2(1, 1), v.tail.z), f.x);
             let s = mix(top, bottom, f.y);
             let d = max(min(s.r, s.g), min(max(s.r, s.g), s.b)) - 0.5;
-            let scale = select(1.0, xform(x).t.z, x != 0u);
+            let scale = pixel_scale(x);
             cov = clamp(d * FIELD_RANGE * scale / v.aux0.z + 0.5, 0.0, 1.0);
             src = premul(color);
         }

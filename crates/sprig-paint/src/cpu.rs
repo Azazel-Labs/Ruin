@@ -28,7 +28,9 @@ use sprig_text::{
 };
 use std::ops::Range;
 
-use crate::vector::{self, FillRule, Path, PathStyle, Polylines, Transform, flatten, max_scale, signed_area, stroke};
+use crate::vector::{
+    self, FillRule, Path, PathStyle, Polylines, Projective, Transform, flatten, max_scale, signed_area, stroke,
+};
 use crate::{Brush, ClipPath, Cmd, Dash, DisplayList, GlyphPos, NodeId, Paint, PathGradient, RRect, Rgba8, Stop, Tile};
 
 /// An image in straight-alpha RGBA8, rows top to bottom.
@@ -92,6 +94,7 @@ pub fn render_with(
         ..Raster::default()
     };
     let margin = viewport::filter_margin(list);
+    r.plan(list);
     viewport::start_capture(&mut r, w, h, list.canvas, margin);
     // A command a transition changes is drawn as it is at the list's time.
     let mut tied = list.animated.as_slice();
@@ -232,6 +235,7 @@ impl Renderer {
             && self.bounds.len() == list.cmds.len();
         let r = &mut self.raster;
         r.time = list.time;
+        r.plan(list);
         if r.glyphs.len() > KEPT_MASKS {
             r.glyphs.clear();
         }
@@ -291,9 +295,8 @@ impl Renderer {
                 let mut inside = 0;
                 let mut dirty: Option<Region> = None;
                 let (mut filters, mut spread, mut reach) = (Vec::new(), 0.0f32, 0.0f32);
-                // Inside a projection, what's drawn is where its layer has it, not where it shows: a change there
-                // may show anywhere.
-                let mut projected = 0usize;
+                // Inside a projection drawn into a layer, what's drawn is where its layer has it, not where it
+                // shows: a change there may show anywhere. One drawn directly draws where it shows.
                 // With backdrops, which read what filters drew and filters read, all they reach adds up.
                 let (mut backdrops, mut total) = (false, 0.0f32);
                 for_each_drawn(list, |i, cmd| {
@@ -311,8 +314,8 @@ impl Renderer {
                             total += by;
                         }
                         Cmd::PopFilter => spread -= filters.pop().unwrap_or(0.0),
-                        Cmd::PushProjection(_) => projected += 1,
-                        Cmd::PopProjection => projected = projected.saturating_sub(1),
+                        Cmd::PushProjection(_) if r.next_projection_layered() => r.skip_projection(),
+                        Cmd::PushProjection(_) | Cmd::PopProjection => r.cmd(cmd, &list.glyphs, engine),
                         _ => {}
                     }
                     let grow = |b: Option<Region>| b.map(|b| if spread > 0.0 { b.grown(spread, w, h) } else { b });
@@ -333,7 +336,7 @@ impl Renderer {
                         if self.open.pop() == Some(true) {
                             inside -= 1;
                         }
-                    } else if changed && draws(cmd) && projected > 0 {
+                    } else if changed && draws(cmd) && r.layered_open > 0 {
                         dirty = Some(Region::all(w, h));
                     } else if changed && draws(cmd) {
                         dirty = Region::union(dirty, grow(self.bounds[i]));
@@ -353,14 +356,8 @@ impl Renderer {
                     let around = if reach > 0.0 { dirty.grown(reach, w, h) } else { dirty };
                     r.start(w, h, base, around);
                     viewport::set_origin(r, 0, origin);
-                    let mut projected = 0usize;
                     for_each_drawn(list, |i, cmd| {
-                        match cmd {
-                            Cmd::PushProjection(_) => projected += 1,
-                            Cmd::PopProjection => projected = projected.saturating_sub(1),
-                            _ => {}
-                        }
-                        if !draws(cmd) || projected > 0 || self.bounds[i].is_some_and(|b| b.meets(around)) {
+                        if !draws(cmd) || r.layered_open > 0 || self.bounds[i].is_some_and(|b| b.meets(around)) {
                             r.cmd(cmd, &list.glyphs, engine);
                         }
                     });

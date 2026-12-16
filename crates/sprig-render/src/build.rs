@@ -59,6 +59,10 @@ pub(crate) struct Build {
     /// The filters open, innermost last.
     pub(crate) filters: Vec<FilterOpen>,
     pub(crate) projections: Vec<projection::ProjectionOpen>,
+    /// Whether each projection of the list is drawn into a pass of its own ([`sprig_paint::projection_layers`]),
+    /// and which is next: only a full build opens projections.
+    pub(crate) projection_plan: Vec<bool>,
+    pub(crate) projection_next: usize,
     pub(crate) animated_filters: Vec<AnimatedFilter>,
     /// The backdrops drawn, for [`PassItem::Backdrop`].
     pub(crate) backdrops: Vec<BackdropPasses>,
@@ -276,6 +280,7 @@ impl Build {
         xf_info.push(XfInfo {
             parent: 0,
             local: vector::IDENTITY,
+            h: None,
             xf: Xf::IDENTITY,
             relative: false,
             simple: false,
@@ -326,6 +331,8 @@ impl Build {
             faded,
             filters: Vec::new(),
             projections: Vec::new(),
+            projection_plan: sprig_paint::projection_layers(&list.cmds),
+            projection_next: 0,
             animated_filters: Vec::new(),
             backdrops: Vec::new(),
             clips_through,
@@ -437,6 +444,9 @@ impl Build {
             Cmd::PopLayer | Cmd::PopOpacity => (first, 0),
             Cmd::PushOpacity { .. } => (self.clip, 0),
             Cmd::PushTransform(_) => (self.xform, 0),
+            // One drawn directly has its transform record, as a `PushTransform`.
+            Cmd::PushProjection(_) if self.xform != xform => (self.xform, 0),
+            Cmd::PushProjection(_) => (LAYERED, 0),
             _ => (first, self.hot.len() as u32 - first),
         };
         let (key, at) = match cmd {
