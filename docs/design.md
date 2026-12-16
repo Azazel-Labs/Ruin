@@ -1047,8 +1047,12 @@ is deliberately unsupported. The milestones below distinguish planned features f
   `Arc<[Declaration]>`). The parse goes with the last document keeping it, and a reload is a new text. Tests check
   that a sharing document draws, reports and interns what one parsing the text alone does.
 - **Paint and render records are retained.** Supported patches upload changed ranges, and supported scroll
-  splices append new records while preserving draw order. Changes outside these paths rebuild; retention does
-  not mean every mutation is a small upload.
+  splices append new records while preserving draw order. Children added to or taken out of a box that isn't a
+  scroll container (a feed's lines, text written into an empty element) splice too: the box is drawn again
+  whole, with all it holds, in place of its run of commands (one that drew nothing goes in where the layout's
+  paint order puts it). A box whose subtree isn't one run of the layout (a child lifted out by `z-index` or out
+  of flow) or that holds a scroll container rebuilds. Changes outside these paths rebuild; retention does not
+  mean every mutation is a small upload.
 - **Eligible plain text edits skip surrounding layout.** A single-style, single-line run that still fits its
   retained layout can reshape and replace glyphs directly. Fixed box size alone is not sufficient: decorations,
   strokes and other rich-text cases take the general paths. Live numbers are
@@ -1986,8 +1990,11 @@ differences, not a claim of complete browser compatibility. The
   `set_offset` does not create a stacking context. An outline paints after its descendants, not last in the
   whole stacking context; inline outlines ring separate fragments.
 - **Fallbacks:** style/structure edits can rebuild layout or paint. Rich text, changed command topology, complex
-  clips/layers and content outside retained target bounds can miss patch paths. Ordinary scroll splices are
-  implemented on both document and GPU sides; supported splices upload appended/changed ranges rather than the full list.
+  clips/layers and content outside retained target bounds can miss patch paths. Ordinary scroll splices and
+  children added to or taken out of other boxes are implemented on both document and GPU sides; supported splices
+  upload appended/changed ranges rather than the full list. A splice that adds or cuts a layer, mask, filter,
+  clip path or canvas is a full upload, and so is one that moves a scroll container (content above it grew):
+  its clip moves, and clips aren't patched.
   Dead instance storage is periodically compacted by a full build.
 - **Floats:** left/right floats and clearing work, with text wrapping in narrowed line bands. Logical float sides,
   floats inside inline elements and inline boxes beside floats remain incomplete. Layout beside floats bypasses

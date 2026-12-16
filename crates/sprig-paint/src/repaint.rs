@@ -280,6 +280,7 @@ pub(crate) fn patch_with(
         resizes,
         redraws,
         near,
+        holders,
         ..
     } = work;
     edits.clear();
@@ -598,7 +599,22 @@ pub(crate) fn patch_with(
         b.origin = origins.of(layout, index.text_space.get(t as usize).map_or(NO_CMD, |s| s.0));
         b.text(t as usize);
         if b.cmds.len() - at != range.len() {
-            return None;
+            // Drawn in another number of commands (text that drew nothing shows up, say): the box it's in is
+            // drawn again whole.
+            b.cmds.truncate(at);
+            let owner = layout.texts[t as usize].owner;
+            let i = std::iter::once(owner)
+                .chain(b.tree.ancestors(owner))
+                .find_map(|n| layout.box_index(n))?;
+            // In a box that isn't drawn, it isn't either.
+            if !index.boxes[i].is_painted() {
+                continue;
+            }
+            redraw::queue(redraws, index, layout, i)?;
+            if !redraws.last().is_some_and(|r| r.holds_text(t as usize)) {
+                return None;
+            }
+            continue;
         }
         // Drawn now from a layout its key may not say (aligned in another width, say): a rebuild makes it again.
         if let Some(k) = index.keys.get_mut(t as usize) {
@@ -627,7 +643,7 @@ pub(crate) fn patch_with(
         for r in resizes.drain(..) {
             redraw::queue(redraws, index, layout, r.i as usize)?;
         }
-        if !redraw::plan(index, near, layout, b.tree, styles, redraws) {
+        if !redraw::plan(index, near, holders, layout, styles, redraws) {
             return None;
         }
     }
@@ -729,7 +745,7 @@ pub(crate) fn patch_with(
     if !resizes.is_empty() {
         resize::apply(list, index, near, layout, b.tree, styles, resizes, &mut b.cmds, changed);
     } else if !redraws.is_empty() {
-        redraw::apply(b, list, index, near, redraws, changed);
+        redraw::apply(b, list, index, near, holders, redraws, changed);
     }
     Some(merge_changes(changed, marks, &list.cmds, std::mem::take(spare)))
 }

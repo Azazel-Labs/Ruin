@@ -545,7 +545,8 @@ mod tests {
         // An element with its text, at the end; one before a child; a name written in capitals.
         let c = doc.create_element(l0, None, "li", &[("id", "c")]).unwrap();
         let text = doc.create_text(c, None, "c").unwrap();
-        assert_eq!(matches(&mut doc, &[&["a", "b", "c"], &[]]), Damage::Full);
+        // The list's new item is drawn into it with the list, not the page built again.
+        assert!(matches!(matches(&mut doc, &[&["a", "b", "c"], &[]]), Damage::Splice(_)));
         assert_eq!(id(&doc, "c"), c);
         let b = id(&doc, "b");
         let x = doc.create_element(l0, Some(b), "LI", &[("ID", "x")]).unwrap();
@@ -575,7 +576,8 @@ mod tests {
         // At the end, then before a child, several at once.
         let made = doc.insert_html(l0, None, r#"<li id="c">c</li>"#).unwrap();
         assert_eq!(made, vec![id(&doc, "c")]);
-        assert_eq!(matches(&mut doc, &[&["a", "b", "c"], &[]]), Damage::Full);
+        // The list's new item is drawn into it with the list, not the page built again.
+        assert!(matches!(matches(&mut doc, &[&["a", "b", "c"], &[]]), Damage::Splice(_)));
         let b = id(&doc, "b");
         let made = doc
             .insert_html(l0, Some(b), r#"<li id="x">x</li><li id="y">y</li>"#)

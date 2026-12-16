@@ -2,8 +2,10 @@
 
 use super::*;
 use sprig_document::{Damage, Document, User, Viewport};
+use sprig_paint::{FrameDelta, Mirror};
 
 mod background_space;
+mod children_spliced;
 
 mod animation_buffers;
 mod exact_clips;
@@ -748,7 +750,8 @@ fn splice_through(html: &str, ys: impl IntoIterator<Item = f32>) -> (usize, usiz
     splice_steps(doc, ys, |doc, &y| _ = doc.scroll_to(list, (0.0, y)))
 }
 
-/// [`splice_through`] for any change: `change` makes each of `steps` in `doc`.
+/// [`splice_through`] for any change: `change` makes each of `steps` in `doc`. A core on another thread, drawing
+/// from a [`Mirror`] the frames' deltas keep, must draw what a fresh one does too.
 fn splice_steps<T: std::fmt::Debug>(
     mut doc: Document,
     steps: impl IntoIterator<Item = T>,
@@ -759,12 +762,16 @@ fn splice_steps<T: std::fmt::Debug>(
         height: 300.0,
         auto_height: false,
     };
-    doc.update(viewport);
+    let damage = doc.update(viewport);
     let mut core = RenderCore::new(4096);
     let mut replay = Replay::default();
     let dl = doc.current().unwrap().display_list.clone();
     core.prepare(&dl, doc.engine_mut());
     replay.apply(&mut core, "first");
+    let (mut delta, mut mirror, mut far) = (FrameDelta::new(), Mirror::new(), RenderCore::new(4096));
+    doc.record_delta(&damage, 1.0, &mut delta);
+    mirror.apply(&delta);
+    far.prepare(&mirror.list, &mut mirror.glyphs);
     let (mut spliced, mut built) = (0, 0);
     for y in steps {
         change(&mut doc, &y);
@@ -783,7 +790,24 @@ fn splice_steps<T: std::fmt::Debug>(
             Damage::Full => core.prepare(&dl, doc.engine_mut()),
             Damage::None => {}
         }
-        replay.apply(&mut core, &format!("at {y}"));
+        replay.apply(&mut core, &y);
+        doc.record_delta(&damage, 1.0, &mut delta);
+        mirror.apply(&delta);
+        if delta.is_full() {
+            far.prepare(&mirror.list, &mut mirror.glyphs);
+        } else if let Some(edit) = delta.splice() {
+            far.splice(&mirror.list, edit, &mut mirror.glyphs);
+        } else if !delta.ranges().is_empty() {
+            far.patch(&mirror.list, delta.ranges(), &mut mirror.glyphs);
+        }
+        let mut fresh = RenderCore::new(4096);
+        std::mem::swap(&mut fresh.atlas, &mut far.atlas);
+        fresh.prepare(&mirror.list, &mut mirror.glyphs);
+        std::mem::swap(&mut fresh.atlas, &mut far.atlas);
+        assert!(
+            drawn(&far) == drawn(&fresh),
+            "{y}: a core drawing from the frames' deltas draws otherwise"
+        );
         // A fresh core with the same atlas, so each glyph is where the spliced core has it.
         let mut fresh = RenderCore::new(4096);
         std::mem::swap(&mut fresh.atlas, &mut core.atlas);
@@ -797,7 +821,7 @@ fn splice_steps<T: std::fmt::Debug>(
                 .position(|(a, b)| a != b)
                 .unwrap_or(have.len().min(want.len()));
             panic!(
-                "at {y}: the spliced core draws otherwise than a fresh one from {at} of {} / {}: {:?} / {:?}
+                "{y}: the spliced core draws otherwise than a fresh one from {at} of {} / {}: {:?} / {:?}
 items {:?}
 fresh {:?}",
                 have.len(),
@@ -812,9 +836,9 @@ fresh {:?}",
         let clips = |c: &RenderCore| bytemuck::cast_slice::<_, u8>(&c.cpu_clips).to_vec();
         assert!(
             core.cpu_clips.len() != fresh.cpu_clips.len() || clips(&core) == clips(&fresh),
-            "at {y}: other clips"
+            "{y}: other clips"
         );
-        assert_eq!(core.records.len(), dl.cmds.len(), "at {y}");
+        assert_eq!(core.records.len(), dl.cmds.len(), "{y}");
         doc.give_back_damage(damage);
     }
     (spliced, built)

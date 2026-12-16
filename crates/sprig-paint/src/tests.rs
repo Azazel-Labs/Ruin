@@ -5,6 +5,7 @@ use sprig_layout::Viewport;
 mod fields;
 mod filter;
 mod game_art;
+mod splices;
 mod viewport;
 
 /// A blurred mask keeps its coverage, spread three sigmas further each way, and is unchanged unblurred.

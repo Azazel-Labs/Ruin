@@ -465,7 +465,8 @@ mod tests {
         assert!(rows > 1);
         doc.set_attr(scroller, "style", Some("height: 200px"));
         step(&mut doc, &mut list);
-        assert_eq!(step(&mut doc, &mut list), Damage::Full);
+        // The rows it grows are drawn into the list where they go.
+        assert!(matches!(step(&mut doc, &mut list), Damage::Splice(_)));
         assert!(list.rows().len() > rows);
         assert_eq!(
             text(&doc, list.row_of(list.rows().len() - 1).unwrap().texts[0]),

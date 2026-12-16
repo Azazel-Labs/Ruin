@@ -361,6 +361,8 @@ pub(crate) struct PatchWork {
     /// The boxes a patch draws again whole, what they hold too (see [`redraw`](crate::redraw)).
     pub(crate) redraws: Vec<redraw::Redraw>,
     pub(crate) near: resize::Near,
+    /// The tree the layout's list is drawn in, to tell what's at the place of one drawn now and not before.
+    pub(crate) holders: resize::Holders,
 }
 
 /// One thing a text drew from (see `PaintIndex::text_runs`).

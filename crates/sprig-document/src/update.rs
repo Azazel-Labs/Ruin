@@ -478,8 +478,10 @@ impl Document {
         nodes.append(translated);
         nodes.append(repainted);
         let mut patchable = true;
-        // Whether the list took the layout's new shape in a splice: then the whole list is new to a renderer.
+        // Whether the list took the layout's new shape in a splice, and what it did to the list, for a renderer to
+        // splice in too (`None` when it can't: a layer came or went).
         let mut reshaped = false;
+        let mut reshape = None;
         // Whether the layout was made again rather than changed in place.
         let mut replaced = false;
         if relayout {
@@ -536,8 +538,8 @@ impl Document {
                         None,
                     );
                     self.extents_stale = false;
-                    // Rows added to a scroll container or taken out of it are spliced into the list, with
-                    // where they went, and what moved patched after.
+                    // Rows added to a scroll container or taken out of it, and children added to or taken out of
+                    // other boxes, are spliced into the list, with where they went, and what moved patched after.
                     if !patchable {
                         watch.lap(Stage::Layout);
                         reshaped = sprig_paint::splice(
@@ -555,6 +557,9 @@ impl Document {
                             &self.media,
                         );
                         patchable = reshaped;
+                        if reshaped {
+                            reshape = paint_index.take_splice(Vec::new());
+                        }
                         watch.lap(Stage::Paint);
                     }
                     self.layouter.recycle(old);
@@ -690,10 +695,36 @@ impl Document {
                 &self.media,
             ) {
                 if reshaped {
-                    if let Some(edit) = paint_index.take_splice(ranges) {
-                        paint_index.give_back_splice(edit);
+                    // The splice, then what the patch changed in place or spliced after it: one splice to a
+                    // renderer, unless either can't be spliced in (a layer came or went) or the canvas changed.
+                    let mut edit = match reshape {
+                        Some(edit) if frame.display_list.canvas == canvas => edit,
+                        edit => {
+                            if let Some(edit) = edit {
+                                paint_index.give_back_splice(edit);
+                            }
+                            if let Some(edit) = paint_index.take_splice(ranges) {
+                                paint_index.give_back_splice(edit);
+                            }
+                            return Damage::Full;
+                        }
+                    };
+                    if !paint_index.spliced() {
+                        edit.change(&ranges);
+                        paint_index.give_back(ranges);
+                        return Damage::Splice(edit);
                     }
-                    return Damage::Full;
+                    return match paint_index.take_splice(ranges) {
+                        Some(next) => {
+                            edit.then(&next, frame.display_list.cmds.len());
+                            paint_index.give_back_splice(next);
+                            Damage::Splice(edit)
+                        }
+                        None => {
+                            paint_index.give_back_splice(edit);
+                            Damage::Full
+                        }
+                    };
                 }
                 // A box's decor that took more commands or fewer (a background that shows on hover) was spliced.
                 if paint_index.spliced() {

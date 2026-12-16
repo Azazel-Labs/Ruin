@@ -4,10 +4,13 @@
 //! moved, as a fresh build would have them, rather than the list being built again.
 //!
 //! A box draws itself and what it holds in one run of the list: one that was drawn is drawn again in place of
-//! that run. One that wasn't goes right after the drawn item before it among the children of the box it's drawn
-//! in (its parent, or the box it's lifted to by a `z-index` or placed in out of flow), or else where those
-//! children start; everything else drawn at that place must be told to be before it or after it (as [`resize`]
-//! tells them apart for a decor that had no commands), or else the list is built again.
+//! that run. One that wasn't, or drew nothing, goes right after the drawn item before it among the children of
+//! the box it's drawn in (its parent, or the box it's lifted to by a `z-index` or placed in out of flow), or else
+//! where those children start; everything else drawn at that place must be told to be before it or after it (as
+//! [`resize`] tells them apart for a decor that had no commands), or else the list is built again.
+//!
+//! Text drawn in another number of commands than it was (text that drew nothing shows up) draws the box it's in
+//! again whole too.
 
 use super::*;
 
@@ -66,11 +69,12 @@ pub(crate) fn queue(redraws: &mut Vec<Redraw>, index: &PaintIndex, layout: &Layo
 pub(crate) fn plan(
     index: &PaintIndex,
     near: &mut resize::Near,
+    holders: &mut resize::Holders,
     layout: &LayoutResult,
-    tree: &Tree,
     styles: &Styles,
     redraws: &mut Vec<Redraw>,
 ) -> bool {
+    holders.reset();
     redraws.sort_unstable_by_key(|r| (r.i, std::cmp::Reverse(r.boxes)));
     let mut last = None;
     redraws.retain(|r| {
@@ -93,17 +97,19 @@ pub(crate) fn plan(
             return false;
         }
         let bc = &index.boxes[i];
-        if bc.is_painted() {
-            let run = bc.extent();
-            if run.is_empty() {
-                return false;
-            }
+        let run = bc.extent();
+        if bc.is_painted() && !run.is_empty() {
             (r.at, r.end, r.space) = (run.start, run.end, bc.space);
         } else {
-            let Some((at, space, parent, order)) = place(index, layout, tree, i) else {
+            // One that drew nothing goes where it is among what's drawn: where it was, if it was drawn.
+            holders.of(layout);
+            let Some((at, space, parent, order)) = place(index, layout, holders, i) else {
                 return false;
             };
-            near.find_placed(index, layout, tree, i, at);
+            if bc.is_painted() && run.start != at {
+                return false;
+            }
+            near.find_placed(index, holders, i, at);
             if !resize::told_apart(index, near, i, at) {
                 return false;
             }
@@ -120,12 +126,17 @@ pub(crate) fn plan(
     })
 }
 
-/// Where box `i`, which drew nothing, goes, the space it's drawn in, the box it's drawn in (see
-/// [`resize::holder`], [`NO_CMD`] for a top-level item), and which of that box's children it is: right after the
+/// Where box `i`, which drew nothing, goes, the space it's drawn in, the box it's drawn in (as `holders` have it,
+/// [`NO_CMD`] for a top-level item), and which of that box's children it is: right after the
 /// drawn item before it among them, or where they start. `None` when the box it's in isn't drawn, or draws its
 /// children in a scroll container's window.
-fn place(index: &PaintIndex, layout: &LayoutResult, tree: &Tree, i: usize) -> Option<(u32, u32, u32, u32)> {
-    let (p, k) = resize::holder(layout, tree, Item::Box(i))?;
+fn place(
+    index: &PaintIndex,
+    layout: &LayoutResult,
+    holders: &resize::Holders,
+    i: usize,
+) -> Option<(u32, u32, u32, u32)> {
+    let (p, k) = holders.get(Item::Box(i))?;
     let (children, start, space) = if p == NO_CMD {
         // The top-level items are drawn from the list's start, in the page's coordinates.
         (layout.root(), 0, NO_CMD)
@@ -153,10 +164,11 @@ pub(crate) fn apply(
     list: &mut DisplayList,
     index: &mut PaintIndex,
     near: &mut resize::Near,
+    holders: &resize::Holders,
     redraws: &[Redraw],
     changed: &mut Vec<Range<usize>>,
 ) {
-    let (layout, tree) = (b.layout, b.tree);
+    let layout = b.layout;
     let mut edit = std::mem::take(&mut index.edit);
     edit.cut.clear();
     edit.added.clear();
@@ -173,7 +185,7 @@ pub(crate) fn apply(
     for r in redraws.iter().rev() {
         let (i, s, e) = (r.i as usize, r.at, r.end);
         if s == e {
-            near.find_placed(index, layout, tree, i, s);
+            near.find_placed(index, holders, i, s);
         }
         forget(index, i..i + r.boxes as usize, r.texts.0 as usize..r.texts.1 as usize);
         let (db, dt, sorted) = (index.drawn_boxes.len(), index.drawn_texts.len(), index.node_texts.len());
@@ -241,7 +253,7 @@ pub(crate) fn apply(
 
 /// Puts where the boxes `boxes` and texts `texts` were in the index back to its defaults, as a fresh build
 /// leaves what it doesn't draw.
-fn forget(index: &mut PaintIndex, boxes: Range<usize>, texts: Range<usize>) {
+pub(crate) fn forget(index: &mut PaintIndex, boxes: Range<usize>, texts: Range<usize>) {
     let PaintIndex {
         boxes: box_cmds,
         drawn_boxes,

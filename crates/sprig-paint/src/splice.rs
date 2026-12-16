@@ -1,14 +1,19 @@
-//! Splicing a change in what scroll containers hold into a display list, rather than building it again: a row
-//! added to a long list, one taken out, the rows after it moved.
+//! Splicing a change in what boxes hold into a display list, rather than building it again: a row added to a
+//! long list, one taken out, the rows after it moved; a line added to a feed, a text that shows up.
 //!
 //! The old layout and the new are matched by element. Every box and text is in both, in the same order, but for
-//! whole children of scroll containers that clip (their [`Unit`]s) that are only in one. The index is renumbered
-//! to the new layout; the children taken out, or moved out of their container's window, have their commands
-//! taken out of the list; those added, or moved into the window, are drawn into it where they go. The children
-//! that only moved are left for [`patch`](crate::patch) to move, as a change that keeps the list's shape is: a
-//! row that's a group has its transform rewritten, and a child that isn't drawn has its reach moved with it.
+//! whole children of scroll containers that clip (their [`Unit`]s) that are only in one, and what's in boxes
+//! whose children changed otherwise, which are drawn again whole ([`redrawn`]). The index is renumbered to the
+//! new layout; the children taken out, or moved out of their container's window, have their commands taken out
+//! of the list; those added, or moved into the window, are drawn into it where they go; the boxes drawn again
+//! are drawn in place of what they drew. The children that only moved are left for [`patch`](crate::patch) to
+//! move, as a change that keeps the list's shape is: a row that's a group has its transform rewritten, and a
+//! child that isn't drawn has its reach moved with it.
 
 use super::*;
+
+mod redrawn;
+use redrawn::Root;
 
 /// A run of boxes (or texts) a change took out of the layout and the run it put in its place: at `at` in the old
 /// layout's numbering, `gone` of them out and `new` in. `shift` is how far the ones after it moved, counting
@@ -100,6 +105,11 @@ pub(crate) struct Work {
     added: Vec<(NodeId, u32)>,
     /// The units drawn now, each with where its commands go ([`draw_units`]).
     places: Vec<Place>,
+    /// The boxes whose children changed, drawn again whole, in box order.
+    roots: Vec<Root>,
+    /// What's drawn at the place of a root that drew nothing, and the tree of the layout it's found in.
+    near: resize::Near,
+    holders: resize::Holders,
 }
 
 /// A unit drawn into the list: where its commands go among those already there, its space, and the ends of
@@ -117,11 +127,13 @@ pub(crate) struct Place {
 }
 
 /// Brings `list` and `index`, built (and maybe patched) from `old`, to the shape of `layout`, a layout of the
-/// same page in which children of scroll containers that clip were added or taken out (and anything else may have
-/// moved or changed), as [`rebuild`] would have it but for what moved or changed: those boxes' elements are
-/// pushed to `nodes`, and those texts to `texts`, for a [`patch`] to finish with, as it does when the layout kept
-/// its shape. `nodes` holds the elements restyled since the list was drawn; `texts` must be empty. Returns false,
-/// changing nothing, when the change is another kind: then the list is built again.
+/// same page in which children of scroll containers that clip were added or taken out, or children of other
+/// boxes (and anything else may have moved or changed), as [`rebuild`] would have it but for what moved or
+/// changed: those boxes' elements are pushed to `nodes`, and those texts to `texts`, for a [`patch`] to finish
+/// with, as it does when the layout kept its shape. `nodes` holds the elements restyled since the list was drawn;
+/// `texts` must be empty. Returns false, changing nothing, when the change is another kind: then the list is
+/// built again. What it did to the list is recorded for [`PaintIndex::take_splice`], which hands it out when a
+/// renderer can splice it in.
 #[allow(clippy::too_many_arguments)]
 pub fn splice(
     list: &mut DisplayList,
@@ -143,7 +155,6 @@ pub fn splice(
     if index.reaches_hold
         || propagated != index.propagated
         || !texts.is_empty()
-        || index.windows.is_empty()
         || old.root() != layout.root()
         || index.boxes.len() != boxes
         || index.box_units.len() != boxes
@@ -440,9 +451,21 @@ pub(crate) fn extent(l: &LayoutResult, i: usize) -> Option<(usize, Range<usize>)
 }
 
 /// The seams between `old` and `new`, found by walking their boxes together: a box only in `old` starts a
-/// subtree taken out, one only in `new` a subtree added. False when there are none, or a box is in both but
-/// somewhere else.
-fn seams(old: &LayoutResult, new: &LayoutResult, boxes: &mut Vec<Seam>, texts: &mut Vec<Seam>) -> bool {
+/// subtree taken out, one only in `new` a subtree added, and what a box that isn't a scroll container holds is
+/// one when its children changed (it's one of `roots`, drawn again whole). False when there are none, or a box
+/// is in both but somewhere else, or a box whose children changed can't be drawn again whole.
+#[allow(clippy::too_many_arguments)]
+fn seams(
+    old: &LayoutResult,
+    new: &LayoutResult,
+    index: &PaintIndex,
+    styles: &Styles,
+    near: &mut resize::Near,
+    holders: &mut resize::Holders,
+    boxes: &mut Vec<Seam>,
+    texts: &mut Vec<Seam>,
+    roots: &mut Vec<Root>,
+) -> bool {
     let (ob, nb) = (&old.boxes, &new.boxes);
     let (mut i, mut j) = (0, 0);
     let mut shift = 0i64;
@@ -463,7 +486,37 @@ fn seams(old: &LayoutResult, new: &LayoutResult, boxes: &mut Vec<Seam>, texts: &
     let mut acc = 0i64;
     while i < ob.len() || j < nb.len() {
         if i < ob.len() && j < nb.len() && ob[i].node == nb[j].node {
-            (i, j) = (i + 1, j + 1);
+            if index.boxes[i].scroll().is_some() || redrawn::same_children(old, new, i, j) {
+                (i, j) = (i + 1, j + 1);
+                continue;
+            }
+            // What it holds is drawn again: one seam, after it.
+            let Some(root) = redrawn::root(old, new, index, styles, near, holders, i, j) else {
+                return false;
+            };
+            let (gone, added) = (root.boxes.0 - 1, root.boxes.1 - 1);
+            if gone > 0 || added > 0 {
+                acc += i64::from(added) - i64::from(gone);
+                boxes.push(Seam {
+                    at: i as u32 + 1,
+                    gone,
+                    new: added,
+                    shift: acc,
+                });
+            }
+            let (to, tn) = (root.old_texts(), root.new_texts());
+            if !to.is_empty() || !tn.is_empty() {
+                let at = if to.is_empty() {
+                    tn.start as i64 - texts.last().map_or(0, |l| l.shift)
+                } else {
+                    to.start as i64
+                };
+                if at < 0 || !text(texts, at as usize, to.len(), tn.len()) {
+                    return false;
+                }
+            }
+            roots.push(root);
+            (i, j) = (i + root.boxes.0 as usize, j + root.boxes.1 as usize);
             continue;
         }
         if i < ob.len() && new.box_index(ob[i].node).is_none() {
@@ -501,7 +554,7 @@ fn seams(old: &LayoutResult, new: &LayoutResult, boxes: &mut Vec<Seam>, texts: &
         }
         return false;
     }
-    !boxes.is_empty()
+    !boxes.is_empty() || !roots.is_empty()
 }
 
 /// Marks unit `u` (if it's one) as changed.
@@ -569,6 +622,9 @@ fn diff(
         cuts,
         added: _,
         places: _,
+        roots,
+        near,
+        holders,
     } = work;
     for v in [&mut *drop, &mut *draw, &mut *culled, &mut *map, &mut *from] {
         v.clear();
@@ -580,7 +636,9 @@ fn diff(
     units.clear();
     windows.clear();
     cuts.clear();
-    if !seams(old, new, box_seams, text_seams) {
+    roots.clear();
+    holders.reset();
+    if !seams(old, new, index, b.styles, near, holders, box_seams, text_seams, roots) || !redrawn::apart(roots, index) {
         return false;
     }
     fill(box_map, box_seams, old.boxes.len());
@@ -602,9 +660,10 @@ fn diff(
         Item::Box(r) => l.boxes[r].rect,
         Item::Text(r) => l.texts[r].rect,
     };
-    // The boxes in both, in order, with the same children but for whole children of windows added or taken out.
+    // The boxes in both, in order, with the same children but for whole children of windows added or taken out,
+    // and the roots, what they hold drawn again.
     let (ob, nb) = (&old.boxes, &new.boxes);
-    let (mut i, mut j, mut s) = (0, 0, 0);
+    let (mut i, mut j, mut s, mut r) = (0, 0, 0, 0);
     loop {
         while let Some(seam) = box_seams.get(s).filter(|seam| seam.at as usize == i) {
             i += seam.gone as usize;
@@ -618,6 +677,19 @@ fn diff(
             return false;
         }
         let (a, c) = (&ob[i], &nb[j]);
+        if roots.get(r).is_some_and(|root| root.old as usize == i) {
+            r += 1;
+            // Its child, if it's in one, reaches somewhere else; it moved, its parent may lay a seam under it.
+            change(was, index.box_units[i]);
+            let unit = index.units.get(index.box_units[i] as usize);
+            if unit.is_none_or(|unit| unit.drawn)
+                && index.drawn_box_moved(old, new, i, j, |g| mapped(box_map, g as usize) as u32)
+            {
+                nodes.push(c.node);
+            }
+            (i, j) = (i + 1, j + 1);
+            continue;
+        }
         let (ca, cc) = (old.children(a), new.children(c));
         let scroller = index.boxes[i].scroll().is_some();
         let start = ops.len();
@@ -679,7 +751,7 @@ fn diff(
         }
         (i, j) = (i + 1, j + 1);
     }
-    if j != nb.len() || s != box_seams.len() {
+    if j != nb.len() || s != box_seams.len() || r != roots.len() {
         return false;
     }
     // The texts in both, in order, from the same elements.
@@ -819,6 +891,9 @@ fn diff(
     }
     // What's drawn now holds no scroll container that clips: its window would be new.
     if draw.iter().any(|&k| clips(new, b.styles, units[k as usize].item)) {
+        return false;
+    }
+    if !redrawn::settle(roots, index, units, map, draw, culled) {
         return false;
     }
     drop.sort_unstable();
@@ -1149,14 +1224,32 @@ fn apply(work: &mut Work, b: &mut Builder<'_>, list: &mut DisplayList, index: &m
         cuts,
         added,
         places,
+        roots,
+        near,
+        holders,
         ..
     } = work;
-    // The commands of the children taken out or out of view.
+    // The commands of the children taken out or out of view, and of the boxes drawn again: what a renderer
+    // splices out.
+    redrawn::runs(roots, index);
     cuts.extend(drop.iter().map(|&u| {
         let s = index.units[u as usize].cmds;
         s.start..s.end
     }));
+    let mut edit = std::mem::take(&mut index.edit);
+    edit.cut.clear();
+    edit.added.clear();
+    edit.cut.extend(
+        cuts.iter()
+            .map(|r| r.start as usize..r.end as usize)
+            .chain(roots.iter().filter(|r| r.drawn).map(|r| r.at as usize..r.end as usize))
+            .filter(|r| !r.is_empty()),
+    );
+    edit.cut.sort_unstable_by_key(|r| r.start);
+    merge_touching(&mut edit.cut);
+    let mut draws_only = edit.cut.iter().all(|r| Cmd::splice_in_groups(&list.cmds[r.clone()]));
     let dead = cut(index, list, drop, cuts, units, windows);
+    redrawn::take(roots, index);
     // Renumbered to the new layout.
     for seam in box_seams.iter().rev() {
         let (r, n) = (seam.at as usize..(seam.at + seam.gone) as usize, seam.new as usize);
@@ -1197,6 +1290,9 @@ fn apply(work: &mut Work, b: &mut Builder<'_>, list: &mut DisplayList, index: &m
     for (_, t) in index.node_texts.iter_mut() {
         *t = mapped(text_map, *t as usize) as u32;
     }
+    for root in roots.iter_mut() {
+        root.space = to_box(root.space);
+    }
     for u in index.box_units.iter_mut().chain(index.text_units.iter_mut()) {
         if *u != NO_CMD {
             *u = map[*u as usize];
@@ -1208,7 +1304,20 @@ fn apply(work: &mut Work, b: &mut Builder<'_>, list: &mut DisplayList, index: &m
         let item = index.units[k as usize].item;
         mark_culled(layout, index, item, k);
     }
+    redrawn::draw(b, list, index, near, holders, roots);
     draw_units(b, list, index, draw, added, places);
+    edit.added.extend(
+        redrawn::drawn(roots, index).chain(
+            draw.iter()
+                .map(|&k| index.units[k as usize].cmds.range())
+                .filter(|r| !r.is_empty()),
+        ),
+    );
+    edit.added.sort_unstable_by_key(|r| r.start);
+    merge_touching(&mut edit.added);
+    draws_only &= edit.added.iter().all(|r| Cmd::splice_in_groups(&list.cmds[r.clone()]));
+    index.edit = edit;
+    (index.edit_ok, index.edit_whole) = (draws_only, false);
     index.dead += dead;
     index.splices += 1;
     index.reached = true;

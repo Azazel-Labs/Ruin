@@ -24,6 +24,7 @@ mod animation_breadth;
 mod attribute_case;
 mod backdrop_animation;
 mod bidi;
+mod children_splice;
 mod classes;
 mod containers;
 mod containment;

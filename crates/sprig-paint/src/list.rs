@@ -794,6 +794,57 @@ impl Splice {
         Some(at)
     }
 
+    /// Follows it with `next`, a splice of the list it made, `now` commands long after `next`: one splice from
+    /// the list before both to the list after both, with `next`'s changes in place. What it added that `next`
+    /// cut is neither cut nor added; what `next` cut of what it kept is cut. Its own changes in place are
+    /// dropped (a splice made before a patch has none).
+    pub fn then(&mut self, next: &Splice, now: usize) {
+        let between = next.len_before(now);
+        let before = self.len_before(between);
+        let (mut first, mut second) = (Vec::new(), Vec::new());
+        runs(self, between, &mut first);
+        runs(next, now, &mut second);
+        // Each run of the list now, where it was before both, or `None` when either added it.
+        let mut joined: Vec<(usize, usize, Option<usize>)> = Vec::with_capacity(first.len() + second.len());
+        let mut p = 0;
+        for &(s, e, from) in &second {
+            let Some(mut q) = from else {
+                joined.push((s, e, None));
+                continue;
+            };
+            let mut s = s;
+            while s < e {
+                while first[p].1 <= q {
+                    p += 1;
+                }
+                let (s1, e1, from1) = first[p];
+                let k = (e1 - q).min(e - s);
+                joined.push((s, s + k, from1.map(|o| o + (q - s1))));
+                (s, q) = (s + k, q + k);
+            }
+        }
+        self.cut.clear();
+        self.added.clear();
+        let mut kept = 0;
+        for &(s, e, from) in &joined {
+            match from {
+                None => self.added.push(s..e),
+                Some(o) => {
+                    if o > kept {
+                        self.cut.push(kept..o);
+                    }
+                    kept = o + (e - s);
+                }
+            }
+        }
+        if before > kept {
+            self.cut.push(kept..before);
+        }
+        splice::merge_touching(&mut self.added);
+        splice::merge_touching(&mut self.cut);
+        self.changed.clone_from(&next.changed);
+    }
+
     /// Splices `items`, parallel to the list before, to be parallel to the list now: what was cut goes, and
     /// `new(i)` makes item `i` of what was added.
     pub fn apply<T>(&self, items: &mut Vec<T>, mut new: impl FnMut(usize) -> T) {
@@ -812,6 +863,28 @@ impl Splice {
         for r in &self.added {
             items.splice(r.start..r.start, r.clone().map(&mut new));
         }
+    }
+}
+
+/// The runs of the list `edit` made, `len` commands long, in order: each run's start and end, and where it was in
+/// the list before, or `None` for one added.
+fn runs(edit: &Splice, len: usize, out: &mut Vec<(usize, usize, Option<usize>)>) {
+    let (cut, added) = (&edit.cut, &edit.added);
+    let (mut o, mut n, mut c, mut a) = (0, 0, 0, 0);
+    while n < len {
+        while c < cut.len() && cut[c].start <= o {
+            o = o.max(cut[c].end);
+            c += 1;
+        }
+        if let Some(r) = added.get(a).filter(|r| r.start == n) {
+            out.push((n, r.end, None));
+            (n, a) = (r.end, a + 1);
+            continue;
+        }
+        let to_add = added.get(a).map_or(len, |r| r.start) - n;
+        let k = cut.get(c).map_or(to_add, |r| (r.start - o).min(to_add));
+        out.push((n, n + k, Some(o)));
+        (n, o) = (n + k, o + k);
     }
 }
 
