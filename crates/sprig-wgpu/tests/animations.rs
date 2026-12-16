@@ -621,6 +621,60 @@ fn lottie_effects_match_the_cpu_reference() {
     }
 }
 
+/// Feathered Lottie masks (adding, in every mode, inverted; the feather growing from nothing) draw on the GPU as on
+/// the CPU, whole and ticked by the clock, prepared again when a patch can't be made.
+#[test]
+fn lottie_feathered_masks_match_the_cpu_reference() {
+    let Some(mut gpu) = gpu() else { return };
+    let cases = ["masks", "mask-modes", "mask-inverted"];
+    let tags: String = cases
+        .iter()
+        .map(|c| format!(r#"<lottie src="{c}.json" width="100" height="100" loop></lottie>"#))
+        .collect();
+    let html = format!(r#"<html><body style="margin: 0; background: white">{tags}</body></html>"#);
+    let mut doc = Document::from_html("feather.html", &html);
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conform/lottie/cases");
+    let feather = r#""f":{"a":1,"k":[{"t":0,"s":[0,0]},{"t":20,"s":[8,8]}]},"mode":"a""#;
+    for c in cases {
+        let json = std::fs::read_to_string(dir.join(format!("{c}.json"))).unwrap();
+        let json = json.replace(r#""mode":"a""#, feather);
+        doc.set_animation(&format!("{c}.json"), &json).unwrap();
+    }
+    let viewport = Viewport {
+        width: 110.0,
+        height: 310.0,
+        auto_height: false,
+    };
+    for (i, t) in [0.0, 0.4].into_iter().enumerate() {
+        doc.set_time(t);
+        compare(&format!("feather{i}"), &mut doc, &mut gpu, viewport, 1.0);
+    }
+    let scale = 1.5;
+    doc.set_time(0.0);
+    doc.update(viewport);
+    let mut list = doc.current().unwrap().display_list.scaled(scale);
+    gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+    for (i, t) in [0.2, 0.5, 0.9].into_iter().enumerate() {
+        doc.set_time(t);
+        let Damage::Paint(ranges) = doc.update(viewport) else {
+            panic!("tick {i}: expected a paint-only update")
+        };
+        let frame = doc.current().unwrap();
+        list.patch_scaled(&frame.display_list, &ranges, scale);
+        if !gpu
+            .renderer
+            .patch(&gpu.device, &gpu.queue, &list, &ranges, doc.engine_mut())
+        {
+            gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+        }
+        let size = (list.size.0.ceil() as u32, list.size.1.ceil() as u32);
+        let gpu_image = gpu.renderer.capture(&gpu.device, &gpu.queue, size);
+        let frame = doc.current().unwrap().clone();
+        let cpu = doc.render(&frame, scale);
+        check(&format!("feather-tick{i}"), &cpu, &gpu_image, scale);
+    }
+}
+
 /// Lottie text layers (glyphs the files carry, moving, wrapped, stroked, changing document; and text in the page's
 /// font) draw on the GPU as on the CPU, whole and as the clock moves them.
 #[test]

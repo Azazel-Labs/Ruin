@@ -383,7 +383,7 @@ API once the answer comes.
   layers (paths, rectangles, ellipses, stars and polygons with rounded points, groups), fills, strokes with dashes,
   linear and radial gradients, trim paths, repeaters, round corners, offset paths, pucker and bloat, zig-zags,
   solids, image layers (embedded, or files beside the animation, loaded as the page's images are), precomps with
-  time remapping, parenting, layer masks (every mode, inverted, animated, expanded, with opacity), track mattes
+  time remapping, parenting, layer masks (every mode, inverted, animated, expanded, feathered, with opacity), track mattes
   (alpha and luma, inverted or not), the blur, drop shadow, fill, tint and stroke effects, text layers (in the
   glyphs the file carries, or else in the page's fonts by family and style; aligned, tracked, wrapped in their box,
   stroked), every transform property, Bézier easing, holds and motion paths, and the `loopOut`, `loopIn`, `wiggle`

@@ -287,6 +287,43 @@ pub(crate) fn push_masks(masks: &[Mask], f: f32, world: &Transform, out: &mut Ve
     true
 }
 
+/// A mask's feather over the deviation of the Gaussian blur that fades its edge.
+const FEATHER_TO_SIGMA: f32 = 0.5;
+
+/// Pushes the masks of a layer when one is feathered: a content mask of their clip filling the frame, blurred by
+/// the largest feather. Returns false, pushing nothing, as [`push_masks`] does.
+pub(crate) fn push_feathered(masks: &[Mask], f: f32, world: &Transform, out: &mut Vec<Cmd>, sc: &mut Scratch) -> bool {
+    let feather = masks
+        .iter()
+        .map(|m| {
+            let [x, y] = opt2(&m.feather, f, [0.0; 2]);
+            x.abs().max(y.abs())
+        })
+        .fold(0.0f32, f32::max);
+    let at = out.len();
+    out.push(Cmd::PushMask {
+        luminance: false,
+        inverted: false,
+    });
+    let sigma = feather * FEATHER_TO_SIGMA * world[0].hypot(world[2]);
+    out.push(Cmd::PushFilter(Arc::from([crate::FilterStep::Blur(sigma)])));
+    if !push_masks(masks, f, world, out, sc) {
+        out.truncate(at);
+        return false;
+    }
+    let frame = sc.frame;
+    let mut path = Arc::default();
+    rebuild(&mut path, &mut sc.work.paths, |b| b.polyline(&frame, true));
+    out.push(Cmd::Path {
+        path,
+        transform: IDENTITY,
+        style: PathStyle::Fill(FillRule::NonZero),
+        brush: Brush::Solid(Color::WHITE),
+    });
+    out.extend([Cmd::PopClip, Cmd::PopFilter, Cmd::MaskContent]);
+    true
+}
+
 /// Layer `i`'s transform to its composition at comp frame `f`, through its parents.
 pub(crate) fn world(layers: &[Layer], i: usize, f: f32, worlds: &mut [Option<Transform>], depth: u32) -> Transform {
     if let Some(t) = worlds[i] {

@@ -1434,6 +1434,9 @@ animations that show it. A layer's masks are a `PushClipPath` around its command
 adding, subtracting, intersecting or differencing (lighten and darken are union and intersection), inverted or
 not, at its opacity, its outline expanded (or contracted) by a round-joined offset as ThorVG does. They start from
 nothing when the first adds, and from the composition's frame otherwise; the frame also bounds an inverted mask.
+When a mask is feathered (which ThorVG doesn't draw), the masks are a content mask instead: their clip around a
+path filling the frame, blurred by half the largest feather as the layer is drawn, so the edge fades as After
+Effects shows it; a feather larger across than down is diagnosed.
 On the GPU, a tick that changes a mask rewrites its clip record in place and rebuilds the instances inside it, so
 an animated mask doesn't upload the page again. A layer's effects run over what it draws, inside its masks, as one
 `PushFilter` with a step each, in order, as ThorVG draws them: a Gaussian blur and a drop shadow, scaled as the
@@ -2374,7 +2377,7 @@ differences, not a claim of complete browser compatibility. The
 - **SVG text:** uses only the first x/y/dx/dy list values. Text paths, textLength, per-character rotation,
   decorations, text shadows and vertical writing are unsupported; some baseline positions are estimates.
   Patterns and markers are not implemented.
-- **Lottie:** masks and alpha/luma mattes work, but mask feathering, tritone and other effects, text animators
+- **Lottie:** masks (feathered too) and alpha/luma mattes work, but tritone and other effects, text animators
   and text on a path, kerning of text in the page's fonts, expressions beyond loops, wiggle and time, 3D, merge
   paths and twist are incomplete and diagnosed.
 - **Animation:** the supported property families and fallback paths are listed in [Animation](#animation).

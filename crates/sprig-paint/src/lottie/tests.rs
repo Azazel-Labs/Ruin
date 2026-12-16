@@ -1090,3 +1090,40 @@ fn text_layers_set_their_glyphs() {
         ]
     );
 }
+
+#[test]
+fn feathered_masks_blur_their_clip() {
+    let a = anim(
+        r##"{"ty":1,"ind":1,"ip":0,"op":10,"st":0,"ks":{},"sw":100,"sh":100,"sc":"#ff0000",
+            "masksProperties":[{"mode":"a","pt":{"a":0,"k":{"c":true,"v":[[10,10],[90,10],[90,90]],
+                "i":[[0,0],[0,0],[0,0]],"o":[[0,0],[0,0],[0,0]]}},"o":{"a":0,"k":100},"f":{"a":0,"k":[8,4]}}]}"##,
+    );
+    assert_eq!(
+        a.warnings,
+        ["masks feathered differently across and down are feathered by the larger"]
+    );
+    let cmds = paths(&a, 0.0);
+    let kinds: Vec<&str> = cmds
+        .iter()
+        .map(|c| match c {
+            Cmd::PushMask { .. } => "mask",
+            Cmd::PushFilter(steps) => {
+                assert_eq!(**steps, [FilterStep::Blur(4.0)]);
+                "filter"
+            }
+            Cmd::PushClipPath(_) => "clip",
+            Cmd::Path { .. } => "path",
+            Cmd::PopClip => "/clip",
+            Cmd::PopFilter => "/filter",
+            Cmd::MaskContent => "content",
+            Cmd::PopMask => "/mask",
+            c => panic!("{c:?}"),
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            "mask", "filter", "clip", "path", "/clip", "/filter", "content", "path", "/mask"
+        ]
+    );
+}

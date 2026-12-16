@@ -240,6 +240,8 @@ pub(crate) struct Mask {
     pub(crate) opacity: Option<Prop>,
     /// How far its outline is moved out (in when negative), round-joined.
     pub(crate) expand: Option<Prop>,
+    /// How far its edge fades, across and down, when it's feathered at some frame.
+    pub(crate) feather: Option<Prop>,
 }
 
 /// A layer's masks, leaving out those whose mode is none.
@@ -256,10 +258,12 @@ pub(crate) fn masks(v: &Value, w: &mut Warnings) -> Vec<Mask> {
         let Some(shape) = ShapeProp::parse(m.at("pt"), w) else {
             continue;
         };
-        if m.get("f")
-            .is_some_and(|f| Prop::parse(f, w).is_some_and(|p| p.get(0.0, 0.0) != 0.0))
-        {
-            w.add("mask feathering isn't drawn");
+        let feather = Prop::parse(m.at("f"), w).filter(|p| p.animated() || p.get2(0.0, [0.0; 2]) != [0.0; 2]);
+        if feather.as_ref().is_some_and(|p| {
+            let [x, y] = p.get2(0.0, [0.0; 2]);
+            x != y
+        }) {
+            w.add("masks feathered differently across and down are feathered by the larger");
         }
         out.push(Mask {
             op,
@@ -267,6 +271,7 @@ pub(crate) fn masks(v: &Value, w: &mut Warnings) -> Vec<Mask> {
             shape,
             opacity: Prop::parse(m.at("o"), w),
             expand: Prop::parse(m.at("x"), w),
+            feather,
         });
     }
     out
