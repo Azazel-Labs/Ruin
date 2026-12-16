@@ -5,7 +5,7 @@
  * text input, and runs the render core each frame. Its backend follows the contract in sprig.h step by step, but
  * draws on the CPU instead of a GPU: each step says what a GPU backend does in its place. The fragment shading
  * below is a port of part of the paint shader (sprig_shader_wgsl), enough for this page: fills, borders, glyphs,
- * layers, clips, fades and transforms. Every frame is checked against Sprig's own CPU renderer, so the program
+ * layers, clips, clip paths, fades and transforms. Every frame is checked against Sprig's own CPU renderer, so the program
  * exits nonzero if the backend contract and the records drift apart.
  *
  * Build the static library, then compile this file against it (from the repository root):
@@ -38,8 +38,9 @@
 #include "sprig.h"
 
 /* The page: a panel with a button, a text field, a scrolling list, a faded note, an isolated layer, a rounded
- * clip, a tilted badge, two canvases the host draws in, one rounded, and frosted glass over the note and the layer. It
- * uses nothing this backend doesn't draw: no shadows, gradients, masks or effects. */
+ * clip, a tilted badge, shapes cut by clip paths (a circle, a star, and a tilted ellipse), two canvases the host draws
+ * in, one rounded, and frosted glass over the note and the layer. It uses nothing this backend doesn't draw: no
+ * shadows, gradients, masks or effects. */
 static const char PAGE[] =
     "<!doctype html><html><head><style>"
     "body { margin: 0; background: #1d2129; color: #e8e8e8; font: 15px sans-serif; }"
@@ -67,6 +68,13 @@ static const char PAGE[] =
     "canvas { position: absolute; top: 236px; width: 120px; height: 36px; }"
     "#flat { left: 16px; }"
     "#round { left: 150px; border-radius: 12px; }"
+    ".shape { position: absolute; top: 50px; width: 28px; height: 28px; background: #4ab3d9; }"
+    "#dot { left: 262px; clip-path: circle(45%); }"
+    "#star { left: 298px; background: #e0c24a;"
+    "        clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }"
+    "#egg { left: 336px; width: 40px; background: #c46ab0; transform: rotate(20deg);"
+    "       clip-path: ellipse(45% 35% at 50% 50%); }"
+    "#tab { left: 262px; top: 82px; width: 60px; height: 8px; background: #9fe0bb; clip-path: inset(0 4px round 4px); }"
     ".glass { position: absolute; left: 196px; top: 118px; width: 130px; height: 44px; border-radius: 8px;"
     "         backdrop-filter: blur(3px) saturate(1.6); background: rgba(255, 255, 255, 0.15); }"
     "</style></head><body>"
@@ -81,6 +89,8 @@ static const char PAGE[] =
     "<div class=\"note\">Faded by opacity, with no layer</div>"
     "<div class=\"layer\"><span>An isolated layer</span></div>"
     "<span class=\"moved\">Moved by a transform</span>"
+    "<div class=\"shape\" id=\"dot\"></div><div class=\"shape\" id=\"star\"></div>"
+    "<div class=\"shape\" id=\"egg\"></div><div class=\"shape\" id=\"tab\"></div>"
     "<canvas id=\"flat\"></canvas><canvas id=\"round\"></canvas><div class=\"glass\"></div>"
     "</body></html>";
 
@@ -266,10 +276,26 @@ static SprigXform xform_at(uint32_t i) {
     return r;
 }
 
+static float clamp01(float f) {
+    return f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f;
+}
+
+static SprigStop stop_at(uint32_t i) {
+    SprigStop r;
+    fetch(SPRIG_BUFFER_STOPS, i, SPRIG_STOP_STRIDE, &r, sizeof r);
+    return r;
+}
+
 static uint32_t bits_of(float f) {
     uint32_t u;
     memcpy(&u, &f, sizeof u);
     return u;
+}
+
+static float float_of(uint32_t u) {
+    float f;
+    memcpy(&f, &u, sizeof f);
+    return f;
 }
 
 /* A straight-alpha RGBA8 color, red in the low byte, premultiplied (the shader's `premul`). */
@@ -423,6 +449,18 @@ static float coverage(const float rect[4], const float radii[4], float px, float
     return edge_coverage(d, n);
 }
 
+/* `edge_coverage` of an edge d local units from a pixel's center, where g is how fast that distance changes across
+ * the device (the local normal through the inverse's transpose): d / |g| device pixels away, along g / |g|. */
+static float affine_edge_coverage(float d, const float g[2]) {
+    float len2 = g[0] * g[0] + g[1] * g[1];
+    if (len2 <= 0.0f) {
+        return 0.0f;
+    }
+    float k = 1.0f / sqrtf(len2);
+    float n[2] = {g[0] * k, g[1] * k};
+    return edge_coverage(d * k, n);
+}
+
 /* The same through transform x: the distance and normal carried into device pixels. */
 static float coverage_x(const float rect[4], const float radii[4], uint32_t x, float px, float py) {
     if (x == 0) {
@@ -435,16 +473,8 @@ static float coverage_x(const float rect[4], const float radii[4], uint32_t x, f
     float l[2], n[2];
     local(x, px + 0.5f, py + 0.5f, l);
     float d = edge(rect, radii, l[0], l[1], n);
-    /* How fast the distance changes across the device: d / len device pixels from the edge, along g / len. */
     float g[2] = {f.im[0] * n[0] + f.im[1] * n[1], f.im[2] * n[0] + f.im[3] * n[1]};
-    float len2 = g[0] * g[0] + g[1] * g[1];
-    if (len2 <= 0.0f) {
-        return 0.0f;
-    }
-    float k = 1.0f / sqrtf(len2);
-    g[0] *= k;
-    g[1] *= k;
-    return edge_coverage(d * k, g);
+    return affine_edge_coverage(d, g);
 }
 
 /* Mask texel (ix, iy) of a mask at atlas corner base, size big: 0 outside it. */
@@ -463,18 +493,278 @@ static float bilinear(const float base[2], const float size[2], float ux, float 
     return top * (1 - fy) + bottom * fy;
 }
 
+/* Clip paths covered exactly by a clip program in the stops (the shader's `exact_clip`): its parts' kinds in bits 0
+ * and 1 of each part's first stop's color word, the even-odd rule in bit 2, a polygon that's a cut in bit 3, the op
+ * in bits 5 and 6 (union, subtract, intersect, difference), inverted in bit 7, a transform after the shape in bit
+ * 8, and a polygon's point count from bit 16. */
+enum {
+    PART_POLYGON = 1u,
+    PART_ROUNDED = 3u,
+    PART_EVEN_ODD = 4u,
+    PART_WHOLE = 8u,
+    PART_INVERTED = 128u,
+    PART_MATRIX = 256u,
+};
+
+/* The two floats stop i holds: one in its offset, the other's bits in its color. */
+static void stop_pair(uint32_t i, float out[2]) {
+    SprigStop s = stop_at(i);
+    out[0] = s.offset;
+    out[1] = float_of(s.color);
+}
+
+/* Stop i's pair through transform f, to device pixels. */
+static void stop_device(const SprigXform *f, uint32_t i, float out[2]) {
+    float l[2];
+    stop_pair(i, l);
+    to_device(f, l[0], l[1], out);
+}
+
+/* The mean of u clamped to 0..1 as u goes evenly from u0 to u1. */
+static float mean_clamped(float u0, float u1) {
+    float lo = fminf(u0, u1), hi = fmaxf(u0, u1);
+    if (hi <= 0.0f) {
+        return 0.0f;
+    }
+    if (lo >= 1.0f) {
+        return 1.0f;
+    }
+    float span = hi - lo;
+    if (span < 1e-6f) {
+        return clamp01(0.5f * (lo + hi));
+    }
+    float t0 = clamp01(-lo / span), t1 = clamp01((1.0f - lo) / span);
+    return (t1 - t0) * 0.5f * (fmaxf(lo, 0.0f) + fminf(hi, 1.0f)) + (1.0f - t1);
+}
+
+/* The signed area of the pixel whose top-left corner is (px, py) to the right of the edge from p0 to p1, within the
+ * rows the edge spans: positive going down. */
+static float edge_area(const float p0[2], const float p1[2], float px, float py) {
+    if (p0[1] == p1[1]) {
+        return 0.0f;
+    }
+    float dir = 1.0f;
+    const float *a = p0, *b = p1;
+    if (p0[1] > p1[1]) {
+        dir = -1.0f;
+        a = p1;
+        b = p0;
+    }
+    float y0 = fmaxf(a[1], py), y1 = fminf(b[1], py + 1.0f);
+    if (y1 <= y0) {
+        return 0.0f;
+    }
+    float dx = b[0] - a[0], dy = b[1] - a[1];
+    float x0 = a[0] + (y0 - a[1]) / dy * dx;
+    float x1 = a[0] + (y1 - a[1]) / dy * dx;
+    return dir * (y1 - y0) * mean_clamped(px + 1.0f - x0, px + 1.0f - x1);
+}
+
+/* How much of the pixel whose top-left corner is (px, py) a polygon covers, its n points from stop at in transform
+ * x's coordinates: each edge's signed area to its right within the pixel, summed and taken by the fill rule. */
+static float polygon_coverage(uint32_t at, uint32_t n, int even_odd, uint32_t x, float px, float py) {
+    if (n == 0) {
+        return 0.0f;
+    }
+    SprigXform f = xform(x);
+    float prev[2], q[2];
+    stop_device(&f, at + n - 1, prev);
+    float a = 0.0f;
+    for (uint32_t i = 0; i < n; i++) {
+        stop_device(&f, at + i, q);
+        a += edge_area(prev, q, px, py);
+        prev[0] = q[0];
+        prev[1] = q[1];
+    }
+    if (!even_odd) {
+        return fminf(fabsf(a), 1.0f);
+    }
+    float s = fmodf(fabsf(a), 2.0f);
+    return s > 1.0f ? 2.0f - s : s;
+}
+
+/* How much of the pixel whose top-left corner is (px, py) a convex polygon covers, its n points from stop at in
+ * transform x's coordinates, each edge k covering it as bits 2k and 2k + 1 of edges say (0 by its center, 1 any of
+ * it, 2 antialiased), the pixel taking the least of them: a cut through a plane of a 3D scene. */
+static float cut_coverage(uint32_t at, uint32_t n, uint32_t edges, uint32_t x, float px, float py) {
+    if (n < 3) {
+        return 0.0f;
+    }
+    SprigXform f = xform(x);
+    float o[2], a[2], b[2];
+    stop_device(&f, at, o);
+    stop_device(&f, at + 1, a);
+    float area = 0.0f;
+    for (uint32_t i = 2; i < n; i++) {
+        stop_device(&f, at + i, b);
+        area += (a[0] - o[0]) * (b[1] - o[1]) - (b[0] - o[0]) * (a[1] - o[1]);
+        a[0] = b[0];
+        a[1] = b[1];
+    }
+    if (area == 0.0f) {
+        return 0.0f;
+    }
+    float turn = area > 0.0f ? 1.0f : -1.0f;
+    float cx = px + 0.5f, cy = py + 0.5f;
+    float v = 1.0f;
+    float prev[2] = {o[0], o[1]};
+    for (uint32_t i = 0; i < n; i++) {
+        float q[2];
+        stop_device(&f, at + (i + 1) % n, q);
+        float ex = q[0] - prev[0], ey = q[1] - prev[1];
+        float len = sqrtf(ex * ex + ey * ey);
+        if (len > 0.0f) {
+            float m[2] = {-ey * turn / len, ex * turn / len};
+            float d = (cx - prev[0]) * m[0] + (cy - prev[1]) * m[1];
+            uint32_t mode = (edges >> (2 * i)) & 3u;
+            float e = 0.0f;
+            if (mode == 0) {
+                if (d > 0.0f || (d == 0.0f && (m[0] > 0.0f || (m[0] == 0.0f && m[1] > 0.0f)))) {
+                    e = 1.0f;
+                }
+            } else if (mode == 1) {
+                if (d + 0.5f * (fabsf(m[0]) + fabsf(m[1])) > 0.0f) {
+                    e = 1.0f;
+                }
+            } else {
+                e = edge_coverage(-d, m);
+            }
+            v = fminf(v, e);
+        }
+        prev[0] = q[0];
+        prev[1] = q[1];
+    }
+    return v;
+}
+
+/* Distance from (px, py) to the edge of the ellipse centered at c with radii r (negative inside), to first order
+ * (exact for a circle), and the edge's outward normal there. */
+static float ellipse_edge(const float c[2], const float r[2], float px, float py, float n[2]) {
+    float ux = (px - c[0]) / r[0], uy = (py - c[1]) / r[1];
+    float gx = ux / r[0], gy = uy / r[1];
+    float k1 = sqrtf(ux * ux + uy * uy), k2 = sqrtf(gx * gx + gy * gy);
+    if (k2 <= 0.0f) {
+        n[0] = 1.0f;
+        n[1] = 0.0f;
+        return -fminf(r[0], r[1]);
+    }
+    n[0] = gx / k2;
+    n[1] = gy / k2;
+    return k1 * (k1 - 1.0f) / k2;
+}
+
+/* How much of device pixel (px, py) an ellipse or rounded rectangle covers, its shape from stop at in transform
+ * x's coordinates, or in those the transform after it takes them to. */
+static float shape_coverage(uint32_t kind, uint32_t at, int matrix, uint32_t x, float px, float py) {
+    float a[2], b[2];
+    stop_pair(at, a);
+    stop_pair(at + 1, b);
+    float rect[4] = {a[0], a[1], b[0], b[1]};
+    float radii[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    uint32_t m = at + 2;
+    if (kind == PART_ROUNDED) {
+        stop_pair(at + 2, radii);
+        stop_pair(at + 3, radii + 2);
+        m = at + 4;
+        if (!matrix) {
+            return coverage_x(rect, radii, x, px, py);
+        }
+    }
+    SprigXform f = xform(x);
+    int moves = f.t[3] == 0.0f;
+    float l[2];
+    if (moves) {
+        l[0] = px - f.t[0] + 0.5f;
+        l[1] = py - f.t[1] + 0.5f;
+    } else {
+        local(x, px + 0.5f, py + 0.5f, l);
+    }
+    float s[4] = {1.0f, 0.0f, 0.0f, 1.0f};
+    if (matrix) {
+        float st[2];
+        stop_pair(m, s);
+        stop_pair(m + 1, s + 2);
+        stop_pair(m + 2, st);
+        float lx = s[0] * l[0] + s[2] * l[1] + st[0];
+        float ly = s[1] * l[0] + s[3] * l[1] + st[1];
+        l[0] = lx;
+        l[1] = ly;
+    }
+    float e[2];
+    float d = kind == PART_ROUNDED ? edge(rect, radii, l[0], l[1], e) : ellipse_edge(a, b, l[0], l[1], e);
+    if (!matrix && moves) {
+        return edge_coverage(d, e);
+    }
+    /* The normal back through the shape's transform, then the page's: each inverse's transpose. */
+    float n[2] = {s[0] * e[0] + s[1] * e[1], s[2] * e[0] + s[3] * e[1]};
+    float g[2] = {n[0], n[1]};
+    if (!moves) {
+        g[0] = f.im[0] * n[0] + f.im[1] * n[1];
+        g[1] = f.im[2] * n[0] + f.im[3] * n[1];
+    }
+    return affine_edge_coverage(d, g);
+}
+
+/* A clip path covered exactly: the radii[1] parts of its program, from stop radii[0], each covering the pixel
+ * exactly and combined with those before it in order, from 0. */
+static float exact_clip(const SprigClip *k, float px, float py) {
+    uint32_t at = (uint32_t)k->radii[0];
+    uint32_t parts = (uint32_t)k->radii[1];
+    float c = 0.0f;
+    for (uint32_t i = 0; i < parts; i++) {
+        SprigStop head = stop_at(at);
+        uint32_t word = head.color, kind = word & 3u;
+        int matrix = (word & PART_MATRIX) != 0;
+        float v = 0.0f;
+        uint32_t next = at + 1;
+        if (kind == PART_POLYGON) {
+            uint32_t count = word >> 16;
+            if (word & PART_WHOLE) {
+                v = cut_coverage(at + 2, count, stop_at(at + 1).color, k->xform, px, py);
+                next = at + 2 + count;
+            } else {
+                v = polygon_coverage(at + 1, count, (word & PART_EVEN_ODD) != 0, k->xform, px, py);
+                next = at + 1 + count;
+            }
+        } else if (kind != 0) {
+            v = shape_coverage(kind, at + 1, matrix, k->xform, px, py);
+            next = at + (kind == PART_ROUNDED ? 5 : 3) + (matrix ? 3 : 0);
+        }
+        if (word & PART_INVERTED) {
+            v = 1.0f - v;
+        }
+        v *= head.offset;
+        uint32_t op = (word >> 5) & 3u;
+        if (op == 0) {
+            c = fmaxf(c, v);
+        } else if (op == 1) {
+            c = c * (1.0f - v);
+        } else if (op == 2) {
+            c = fminf(c, v);
+        } else {
+            c = fabsf(c - v);
+        }
+        at = next;
+    }
+    return c;
+}
+
 static float clip_coverage(uint32_t clip, float px, float py) {
     float c = 1.0f;
     for (uint32_t i = clip; i != 0 && c > 0.0f;) {
         SprigClip k = clip_at(i);
         if (k.flags & SPRIG_CLIP_FADES) {
             /* A fade, which doesn't clip. */
+        } else if (k.radii[3] < -1.5f) {
+            /* A clip path covered exactly by its program (-2). */
+            c *= exact_clip(&k, px, py);
         } else if (k.radii[3] < 0.0f) {
-            /* A clip path from its mask (-1). This page has none covered exactly by a clip program (-2, the
-             * shader's exact_clip), which this port leaves out. */
-            float l[2];
+            /* A clip path from its mask (-1). */
+            /* One too big for the atlas is kept at a lower resolution, radii[2] pixels a side to a texel. */
+            float l[2], sc = fmaxf(k.radii[2], 1.0f);
+            float size[2] = {k.rect[2] / sc, k.rect[3] / sc};
             local(k.xform, px + 0.5f, py + 0.5f, l);
-            c *= bilinear(k.radii, k.rect + 2, l[0] - k.rect[0] - 0.5f, l[1] - k.rect[1] - 0.5f);
+            c *= bilinear(k.radii, size, (l[0] - k.rect[0]) / sc - 0.5f, (l[1] - k.rect[1]) / sc - 0.5f);
         } else {
             c *= coverage_x(k.rect, k.radii, k.xform, px, py);
         }
@@ -488,15 +778,6 @@ static float clip_coverage(uint32_t clip, float px, float py) {
 
 static uint32_t tracks; /* the pass' SprigGlobals::tracks */
 
-static float float_of(uint32_t u) {
-    float f;
-    memcpy(&f, &u, sizeof f);
-    return f;
-}
-
-static float clamp01(float f) {
-    return f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f;
-}
 
 static SprigTrack track(uint32_t k) {
     SprigTrack r;
