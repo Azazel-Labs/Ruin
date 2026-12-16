@@ -304,6 +304,68 @@ fn bands_draw_as_one() {
     }
 }
 
+/// Fills whose colors and transforms whose offsets move with time, drawn in bands as in one, at times along the way.
+#[test]
+fn moving_bands_draw_as_one() {
+    use sprig_style::transition::{AnimatedValue, Easing, Ops};
+
+    let ctx = LengthCtx {
+        font_size: 16.0,
+        line_height: 19.2,
+        root_font_size: 16.0,
+        root_line_height: 19.2,
+        viewport: (400.0, 400.0),
+        container: (400.0, 400.0),
+    };
+    let matrix = |m| AnimatedValue::Transform(Ops::of(&[TransformFn::Matrix(m)], (0.0, 0.0), &ctx).value());
+    let track = |property, from, to| Track {
+        node: NodeId::from_bits(1 << 32).unwrap(),
+        property,
+        from,
+        to,
+        start: 0.0,
+        duration: 1.0,
+        easing: Easing::LINEAR,
+        pivot: [0.0; 4],
+        perspective: [0.0; 3],
+        radii_mask: 15,
+        scale: 1.0,
+        animation: None,
+    };
+    let mut rng = Rng(0x3c6e_f372);
+    let mut engine = TextEngine::new();
+    for round in 0..10 {
+        let mut list = random_list(&mut rng).scaled(4.0);
+        list.tracks.push(track(
+            Animatable::BackgroundColor,
+            AnimatedValue::Colors([Color::rgba(1.0, 0.0, 0.0, 1.0); 4]),
+            AnimatedValue::Colors([Color::rgba(0.0, 0.0, 1.0, 0.5); 4]),
+        ));
+        let (fills, moves) = (list.cmds.iter(), list.cmds.iter());
+        let fills = fills.enumerate().filter(|(_, c)| matches!(c, Cmd::Fill { .. }));
+        let moves = moves.enumerate().filter(|(_, c)| matches!(c, Cmd::PushTransform(_)));
+        let mut animated: Vec<(u32, u32)> = fills.step_by(2).map(|(i, _)| (i as u32, 0)).collect();
+        for (i, _) in moves {
+            let from = list.cmds[i].clone();
+            let Cmd::PushTransform(t) = from else { continue };
+            let mut far = t;
+            far[4] += rng.coord(200.0) - 100.0;
+            list.tracks.push(track(Animatable::Transform, matrix(t), matrix(far)));
+            animated.push((i as u32, list.tracks.len() as u32 - 1));
+        }
+        animated.sort_unstable();
+        list.animated = animated;
+        for time in [0.0, 0.4, 1.0] {
+            list.time = time;
+            let expected = cpu::render(&list, &mut engine);
+            let mut renderer = banded();
+            let actual = renderer.render(&list, &mut engine, None).clone();
+            assert_same(&expected, &actual, &format!("round {round} at {time}"));
+            assert_eq!(renderer.banded, 1, "round {round} drawn in bands");
+        }
+    }
+}
+
 /// Many changes in place, drawn again in bands on several threads, as a fresh drawing has them.
 #[test]
 fn changes_in_bands_draw_as_fresh() {

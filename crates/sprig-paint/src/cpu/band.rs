@@ -62,9 +62,16 @@ pub(super) struct Workers {
     /// places.
     pieces: Vec<Region>,
     bands: Vec<(usize, Range<usize>)>,
+    /// For each command that opens, the command that closes it and where the commands between draw, so a band
+    /// skips what opens, draws nothing in it and closes, whole.
+    groups: Vec<Group>,
+    open: Vec<usize>,
     /// Empty masks for the rasters to hold between drawings, so the page's are its own.
     empty: Masks,
 }
+
+/// A command that opens: the one that closes it, and where the commands between draw.
+type Group = (u32, Option<Region>);
 
 /// A raster's glyph masks, path masks and distance fields.
 type Masks = (
@@ -93,8 +100,11 @@ pub(super) fn draw(
         rasters,
         pieces,
         bands: places,
+        groups,
+        open,
         empty,
     } = workers;
+    group(list, bounds, groups, open);
     pieces.clear();
     places.clear();
     for k in 0..image.height as usize / rows + 1 {
@@ -142,7 +152,7 @@ pub(super) fn draw(
         }
     }
     let missed = AtomicBool::new(false);
-    let (free, pieces) = (&*rasters, &*pieces);
+    let (free, pieces, groups) = (&*rasters, &*pieces, &*groups);
     let canvas = premul(base);
     jobs.run(bands.len(), &|b| {
         let mut band = bands[b].lock().unwrap_or_else(PoisonError::into_inner);
@@ -154,7 +164,7 @@ pub(super) fn draw(
             .unwrap_or_else(|| free[b % free.len()].lock().unwrap_or_else(PoisonError::into_inner));
         let mut engine = Missing(&missed);
         for &piece in &pieces[band.pieces.clone()] {
-            draw_piece(&mut r, list, bounds, piece, (canvas, origin), &mut engine);
+            draw_piece(&mut r, list, (bounds, groups), piece, (canvas, origin), &mut engine);
             let px = &r.layers[0].px;
             let pw = piece.x1 - piece.x0;
             for y in piece.y0..piece.y1 {
@@ -173,11 +183,42 @@ pub(super) fn draw(
     !missed.load(Ordering::Relaxed)
 }
 
-/// Draws `list` in `piece` alone, into `r`'s own pixels, the piece's size.
+/// Works out, into `groups`, for each of `list`'s commands that opens, the one that closes it (the last command if
+/// none does) and the union of `bounds` of the commands between; `open` is room for the groups still open.
+fn group(list: &DisplayList, bounds: &[Option<Region>], groups: &mut Vec<Group>, open: &mut Vec<usize>) {
+    let n = list.cmds.len();
+    groups.clear();
+    groups.resize(n, (0, None));
+    open.clear();
+    for (i, cmd) in list.cmds.iter().enumerate() {
+        if opens(cmd) {
+            open.push(i);
+        } else if closes(cmd) {
+            if let Some(o) = open.pop() {
+                groups[o].0 = i as u32;
+                if let Some(&outer) = open.last() {
+                    groups[outer].1 = Region::union(groups[outer].1, groups[o].1);
+                }
+            }
+        } else if let Some(&o) = open.last() {
+            groups[o].1 = Region::union(groups[o].1, bounds[i]);
+        }
+    }
+    // What's never closed runs to the end, with what's in it.
+    while let Some(o) = open.pop() {
+        groups[o].0 = n as u32 - 1;
+        if let Some(&outer) = open.last() {
+            groups[outer].1 = Region::union(groups[outer].1, groups[o].1);
+        }
+    }
+}
+
+/// Draws `list` in `piece` alone, into `r`'s own pixels, the piece's size; `bounds` are where each command draws
+/// and `groups` what [`group`] worked out.
 fn draw_piece(
     r: &mut Raster,
     list: &DisplayList,
-    bounds: &[Option<Region>],
+    (bounds, groups): (&[Option<Region>], &[Group]),
     piece: Region,
     (canvas, origin): ([f32; 4], (f32, f32)),
     engine: &mut dyn GlyphSource,
@@ -188,10 +229,29 @@ fn draw_piece(
     (r.left, r.top, r.stride, r.limit) = (piece.x0, piece.y0, piece.x1 - piece.x0, piece);
     r.reset();
     viewport::set_origin(r, 0, origin);
-    for_each_drawn(list, |i, cmd| {
-        if !draws(cmd) || bounds[i].is_some_and(|b| b.meets(piece)) {
+    let mut tied = list.animated.as_slice();
+    let mut i = 0;
+    while let Some(cmd) = list.cmds.get(i) {
+        let skip = if opens(cmd) {
+            // A group that draws nothing here: opening and closing it changes no pixel.
+            !groups[i].1.is_some_and(|b| b.meets(piece))
+        } else {
+            draws(cmd) && !bounds[i].is_some_and(|b| b.meets(piece))
+        };
+        if skip {
+            i = if opens(cmd) { groups[i].0 as usize + 1 } else { i + 1 };
+            continue;
+        }
+        let first = tied.partition_point(|&(c, _)| (c as usize) < i);
+        tied = &tied[first..];
+        let count = tied.partition_point(|&(c, _)| c as usize == i);
+        if count > 0 {
+            let cmd = crate::animated_tracks(cmd, &list.tracks, &tied[..count], list.time);
+            r.cmd(&cmd, &list.glyphs, engine);
+        } else {
             r.cmd(cmd, &list.glyphs, engine);
         }
-    });
+        i += 1;
+    }
     r.finish();
 }
