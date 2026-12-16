@@ -97,6 +97,53 @@ fn interior_pixels_are_covered_whole() {
     assert!(found > 1_000_000, "only {found} interior pixels");
 }
 
+/// A row's coverage worked out at once ([`cpu::coverage_row`]) is each pixel's ([`cpu::coverage`]), bit for bit:
+/// plain and rounded boxes, of any corners, big and small, flat and empty, moved by any amount, far out and past
+/// the page, and with NaN and infinite sizes and corners.
+#[test]
+fn rows_of_coverage_are_each_pixels() {
+    let mut rng = Rng(0x0dd_ba11);
+    let odd = [0.0, -0.0, -3.0, f32::NAN, f32::INFINITY, 1e30, 0.5];
+    let pick = |rng: &mut Rng, max: f32| match rng.below(12) {
+        0 => odd[rng.below(odd.len() as u32) as usize],
+        _ => rng.coord(max),
+    };
+    let mut row = vec![0.0; 200];
+    let mut checked = 0;
+    for round in 0..6000 {
+        let rect = Rect::new(
+            pick(&mut rng, 140.0) - 20.0,
+            pick(&mut rng, 60.0) - 10.0,
+            pick(&mut rng, 150.0),
+            pick(&mut rng, 60.0),
+        );
+        let radii = match rng.below(4) {
+            0 => [0.0; 4],
+            1 => [rng.coord(12.0); 4],
+            2 => [pick(&mut rng, 30.0), pick(&mut rng, 3.0), 0.0, pick(&mut rng, 60.0)],
+            _ => [rng.coord(40.0), rng.coord(40.0), rng.coord(40.0), rng.coord(40.0)],
+        };
+        let shape = RRect::new(rect, radii);
+        let far = if rng.below(8) == 0 { 30_000.0 } else { 0.0 };
+        let xf = cpu::Xf::new([1.0, 0.0, 0.0, 1.0, rng.coord(20.0) - 10.0 - far, rng.coord(20.0) - 10.0]);
+        for y in 0..70 {
+            let (x0, len) = (rng.below(40) as usize, rng.below(160) as usize);
+            cpu::coverage_row(&shape, &xf, y, x0, &mut row[..len]);
+            for (k, &v) in row[..len].iter().enumerate() {
+                let each = cpu::coverage(&shape, &xf, x0 + k, y);
+                let same = v.to_bits() == each.to_bits() || (v.is_nan() && each.is_nan());
+                assert!(
+                    same,
+                    "round {round}: {shape:?} through {xf:?} at ({}, {y}): {v} for {each}",
+                    x0 + k
+                );
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 10_000_000, "{checked}");
+}
+
 /// A plain rectangle clip's pixels covered whole, worked out once as it's opened, are those [`cpu::interior`] finds
 /// row by row, within any region.
 #[test]

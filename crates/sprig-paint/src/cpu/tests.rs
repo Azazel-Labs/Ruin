@@ -316,3 +316,64 @@ fn clips_kept_whole_are_for_their_drawing_and_transform() {
     assert!(matches!(wholes.get(2, 2, &moved), Some(Whole::Rows)));
     assert!(wholes.get(2, 1, &xf).is_none(), "kept again for the next drawing");
 }
+
+/// A row of a mask blended where the clips cover whole makes what blending each pixel on its own ([`Raster::put`])
+/// does, bit for bit (but a negative zero's sign): masks covering nothing, in part, whole and past it, at any
+/// opacity, over any pixels, with clips around them or none.
+#[test]
+fn mask_rows_blend_as_each_pixel() {
+    let mut x = 0x9e37_79b9u32;
+    let mut next = move || {
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        x
+    };
+    let mut unit = move || (next() % 1001) as f32 / 1000.0;
+    let (w, h) = (40, 3);
+    let (mut fast, mut each) = (Raster::default(), Raster::default());
+    for round in 0..3000 {
+        let canvas = Color::rgba(unit(), unit(), unit(), [1.0, 0.0, unit()][round % 3]);
+        let c = premul(Color::rgba(unit(), unit(), unit(), [1.0, unit()][round % 2]));
+        let alpha = [1.0, unit(), 0.0][round % 3];
+        let clip = match round % 4 {
+            0 => Some(RRect::new(crate::Rect::new(3.5, 0.0, 30.0, 3.0), [0.0; 4])),
+            _ => None,
+        };
+        for r in [&mut fast, &mut each] {
+            r.start(w, h, canvas, Region::all(w, h));
+            r.alpha = alpha;
+            if let Some(clip) = clip {
+                r.push_clip(ClipShape::Rect(clip), [clip.rect.x, 0.0, clip.rect.right(), 3.0]);
+            }
+        }
+        let len = (next() % 38) as usize;
+        let x0 = (next() % (w - len) as u32) as usize;
+        let mut cov = Vec::with_capacity(len);
+        while cov.len() < len {
+            let run = 1 + (next() % 9) as usize;
+            let v = match next() % 6 {
+                0 | 1 => 0.0,
+                2 => 1.0,
+                3 => -unit(),
+                4 => 1.0 + unit(),
+                _ => unit(),
+            };
+            cov.extend(std::iter::repeat_n(v, run.min(len - cov.len())));
+        }
+        let whole = fast.clip_interior(1, Region::all(w, h));
+        fast.put_mask_row(1, x0, &cov, c, whole);
+        for (k, &v) in cov.iter().enumerate() {
+            if v > 0.0 {
+                each.put(x0 + k, 1, c, v);
+            }
+        }
+        for (k, (a, b)) in fast.layers[0].px.iter().zip(&each.layers[0].px).enumerate() {
+            let same = |a: f32, b: f32| a.to_bits() == b.to_bits() || (a == 0.0 && b == 0.0);
+            assert!(
+                (0..4).all(|i| same(a[i], b[i])),
+                "round {round}, pixel {k}: {a:?} for {b:?}, of {cov:?} from {x0} at {alpha}"
+            );
+        }
+    }
+}

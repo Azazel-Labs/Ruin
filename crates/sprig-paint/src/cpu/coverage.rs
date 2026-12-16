@@ -195,6 +195,66 @@ pub(crate) fn coverage(s: &RRect, xf: &Xf, x: usize, y: usize) -> f32 {
     affine_edge_coverage(d, [i[0] * n[0] + i[1] * n[1], i[2] * n[0] + i[3] * n[1]])
 }
 
+/// [`coverage`] of pixels `x0..` of row `y` by `s`, into `out`, through `xf`, which only moves: the same
+/// arithmetic, pixel by pixel, with what it branches on picked rather than branched on, so the compiler can work
+/// several out side by side and none is mispredicted. [`edge`]'s normal is taken without its signs, as
+/// [`edge_coverage`] takes it.
+pub(crate) fn coverage_row(s: &RRect, xf: &Xf, y: usize, x0: usize, out: &mut [f32]) {
+    debug_assert!(xf.moves_only());
+    let (ex, ey) = (xf.fwd[4], xf.fwd[5]);
+    let fy = y as f32 - ey;
+    let r = s.rect;
+    if s.is_rect() {
+        let h = ((fy + 1.0).min(r.bottom()) - fy.max(r.y)).clamp(0.0, 1.0);
+        let right = r.right();
+        for (x, o) in (x0..).zip(out.iter_mut()) {
+            let fx = x as f32 - ex;
+            let w = ((fx + 1.0).min(right) - fx.max(r.x)).clamp(0.0, 1.0);
+            *o = w * h;
+        }
+        return;
+    }
+    // `edge`'s, at the pixels' centers: what's the same along the row, for the left half and the right.
+    let (hw, hh) = (r.w / 2.0, r.h / 2.0);
+    let middle = r.x + hw;
+    let py = (fy + 0.5) - (r.y + hh);
+    let corners = if py < 0.0 { [0, 1] } else { [3, 2] };
+    let radius = corners.map(|k| s.radii[k].min(hw.min(hh)));
+    let qy = radius.map(|radius| py.abs() - hh + radius);
+    for (x, o) in (x0..).zip(out.iter_mut()) {
+        let px = (x as f32 - ex + 0.5) - middle;
+        // As `edge` picks the corner: the right's unless left of the middle.
+        let k = if px < 0.0 { 0 } else { 1 };
+        let (radius, qy) = (radius[k], qy[k]);
+        let qx = px.abs() - hw + radius;
+        // In a corner, out from its center; else to the nearest side, along an axis.
+        let corner = qx > 0.0 && qy > 0.0;
+        let l = (qx * qx + qy * qy).sqrt();
+        let d = if corner { l - radius } else { qx.max(qy) - radius };
+        let (nx, ny) = if corner { (qx / l, qy / l) } else { (1.0, 0.0) };
+        *o = edge_coverage_picked(d, nx, ny);
+    }
+}
+
+/// [`edge_coverage`] of an edge whose normal's parts are `nx` and `ny` without their signs, its cases picked
+/// rather than branched on.
+#[inline]
+fn edge_coverage_picked(d: f32, nx: f32, ny: f32) -> f32 {
+    let (a, b) = (nx.max(ny), nx.min(ny));
+    let (flat, end) = ((a - b) * 0.5, (a + b) * 0.5);
+    let t = d.abs();
+    let u = end - t;
+    let (straight, curved) = (0.5 + t / a, 1.0 - u * u / (2.0 * a * b));
+    let near = if t <= flat {
+        straight
+    } else if t < end {
+        curved
+    } else {
+        1.0
+    };
+    if d <= 0.0 { near } else { 1.0 - near }
+}
+
 /// [`edge_coverage`] of an edge `d` local units from a pixel's center (negative inside), where `g` is how fast
 /// that distance changes across the device: the local normal through the inverse's transpose, whose length is how
 /// many local units a device pixel spans along the normal. The distance in device pixels is `d / |g|` (a transform

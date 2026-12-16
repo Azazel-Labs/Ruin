@@ -294,6 +294,41 @@ impl Raster {
         self.put_mask_row(y, b, &row.cov[b - reg.x0..], c, clip);
     }
 
+    /// Blends `c` over the pixels of row `y`, within `reg`, outside `runs`, each covered as [`Raster::put`] would
+    /// have it: `shape` covers it, less what `inner` does (of a border), through `xf`, which only moves. Their
+    /// coverage is worked out a row at a time ([`coverage_row`]), and blended as a mask's where the clips cover
+    /// whole ([`Raster::put_mask_row`]); with nothing seen in perspective limiting what's drawn.
+    pub(crate) fn put_gaps(
+        &mut self,
+        (y, reg): (usize, Region),
+        runs: &flat::Runs,
+        (shape, inner): (&RRect, Option<&RRect>),
+        xf: &Xf,
+        c: [f32; 4],
+    ) {
+        debug_assert!(self.reach.get().is_none());
+        const CHUNK: usize = 64;
+        let (mut cov, mut less) = ([0.0; CHUNK], [0.0; CHUNK]);
+        let mut whole = None;
+        for gap in runs.gap_ranges(reg.x0, reg.x1) {
+            let mut x0 = gap.start;
+            while x0 < gap.end {
+                let n = (gap.end - x0).min(CHUNK);
+                let cov = &mut cov[..n];
+                coverage_row(shape, xf, y, x0, cov);
+                if let Some(inner) = inner {
+                    coverage_row(inner, xf, y, x0, &mut less[..n]);
+                    for (v, l) in cov.iter_mut().zip(&less) {
+                        *v -= l;
+                    }
+                }
+                let whole = *whole.get_or_insert_with(|| self.clip_interior(y, reg));
+                self.put_mask_row(y, x0, cov, c, whole);
+                x0 += n;
+            }
+        }
+    }
+
     /// Blends `c` through row `y` of a mask, `cov` being its coverage of pixels `x0..`, as [`Raster::put`]
     /// would each, where the clips cover pixels `whole.0..whole.1` whole.
     pub(crate) fn put_mask_row(&mut self, y: usize, x0: usize, cov: &[f32], c: [f32; 4], whole: (usize, usize)) {

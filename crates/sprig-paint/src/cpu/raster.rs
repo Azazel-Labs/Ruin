@@ -1027,6 +1027,10 @@ impl Raster {
                 }
                 _ => flat::Runs::default(),
             };
+            if let (true, Some(c), None, true) = (spans, solid, self.reach.get(), xf.moves_only()) {
+                self.put_gaps((y, reg), &runs, (shape, None), &xf, c);
+                continue;
+            }
             for x in runs.gaps(reg.x0, reg.x1) {
                 if xf.persp.is_some() {
                     let axes = xf.axes(x, y);
@@ -1143,6 +1147,10 @@ impl Raster {
                 }
                 true => flat::Runs::default(),
             };
+            if plain && !self.per_pixel && self.reach.get().is_none() && xf.moves_only() {
+                self.put_gaps((y, reg), &runs, (outer, Some(&inner)), &xf, colors[0]);
+                continue;
+            }
             for x in runs.gaps(reg.x0, reg.x1) {
                 let mut cov = coverage(outer, &xf, x, y) - coverage(&inner, &xf, x, y);
                 if cov <= 0.0 {

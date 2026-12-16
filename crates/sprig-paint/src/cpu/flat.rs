@@ -2,6 +2,8 @@
 //! (or none, or all of each), so their coverage is worked out once. [`coverage`]'s own arithmetic finds where they
 //! are and what they're covered, so they draw what each pixel would on its own.
 
+use std::ops::Range;
+
 use super::span::{EXACT_LIMIT, columns, exact};
 use super::*;
 
@@ -71,6 +73,11 @@ impl Runs {
 
     /// The pixels from `x0` to `x1` outside its runs, in order.
     pub(crate) fn gaps(&self, x0: usize, x1: usize) -> impl Iterator<Item = usize> + use<> {
+        self.gap_ranges(x0, x1).into_iter().flatten()
+    }
+
+    /// The pixels from `x0` to `x1` outside its runs, in order, as the ranges between them (some empty).
+    pub(crate) fn gap_ranges(&self, x0: usize, x1: usize) -> [Range<usize>; 5] {
         let mut gaps = [x1..x1, x1..x1, x1..x1, x1..x1, x1..x1];
         let mut at = x0;
         for (k, r) in self.as_slice().iter().enumerate() {
@@ -78,7 +85,7 @@ impl Runs {
             at = at.max(r.b);
         }
         gaps[self.n] = at..x1.max(at);
-        gaps.into_iter().flatten()
+        gaps
     }
 }
 
