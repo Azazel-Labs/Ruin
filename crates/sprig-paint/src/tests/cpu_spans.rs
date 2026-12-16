@@ -144,6 +144,59 @@ fn clip_interiors_are_worked_out_once() {
     assert!(found > 500_000, "only {found} interior pixels");
 }
 
+/// What a page's first box paints over whole, worked out once a drawing, holds a piece just where the box covers
+/// the piece's first and last rows whole, as [`cpu::interior`] finds them.
+#[test]
+fn first_covers_are_worked_out_once() {
+    let mut rng = Rng(0x1f83_d9ab);
+    let (w, h) = (140, 130);
+    let mut held = 0;
+    for _ in 0..3000 {
+        let rect = Rect::new(
+            rng.coord(40.0) - 10.0,
+            rng.coord(40.0) - 10.0,
+            rng.coord(150.0),
+            rng.coord(150.0),
+        );
+        let shape = RRect::new(rect, [0.0; 4]);
+        let list = DisplayList {
+            size: (w as f32, h as f32),
+            cmds: vec![Cmd::Fill {
+                shape,
+                paint: Paint::Solid(Color::WHITE),
+                joins: [false; 4],
+            }],
+            ..DisplayList::default()
+        };
+        let xf = match rng.below(3) {
+            0 => cpu::Xf::IDENTITY,
+            1 => cpu::Xf::new([1.0, 0.0, 0.0, 1.0, rng.coord(20.0), rng.coord(20.0)]),
+            _ => cpu::Xf::new([1.0, 0.0, 0.0, 1.0, rng.coord(20.0) - 10.0, rng.coord(20.0) - 10.0]),
+        };
+        let first = cpu::first_cover(&list, &xf, (w, h));
+        for _ in 0..20 {
+            let (x0, y0) = (rng.below(w as u32) as usize, rng.below(h as u32) as usize);
+            let piece = Region {
+                x0,
+                y0,
+                x1: x0 + 1 + rng.below((w - x0) as u32) as usize,
+                y1: y0 + 1 + rng.below((h - y0) as u32) as usize,
+            };
+            let rows = [piece.y0, piece.y1 - 1];
+            let expected = rows
+                .iter()
+                .all(|&y| cpu::interior(&shape, &xf, y, piece) == (piece.x0, piece.x1));
+            assert_eq!(
+                first.is_some_and(|f| f.holds(piece)),
+                expected,
+                "{shape:?} {xf:?} {piece:?}"
+            );
+            held += usize::from(expected);
+        }
+    }
+    assert!(held > 3000, "only {held} pieces held");
+}
+
 /// Every pixel of a row's flat runs is covered as its run says, bit for bit, and the runs that cover nothing
 /// cover nothing.
 #[test]

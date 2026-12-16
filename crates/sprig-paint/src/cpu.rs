@@ -26,7 +26,9 @@ pub use masks::*;
 pub use raster::*;
 #[cfg(test)]
 pub(crate) use scroll::shift;
-pub(crate) use span::{Whole, interior};
+pub(crate) use span::Whole;
+#[cfg(test)]
+pub(crate) use span::interior;
 
 use sprig_hash::FastMap;
 
@@ -620,33 +622,32 @@ fn for_each_drawn(list: &DisplayList, mut f: impl FnMut(usize, &Cmd)) {
 }
 
 /// Whether `list`'s first command paints every pixel of `rect` over, whatever's under it, as `r` (just reset, its
-/// origin set) draws it: an opaque box of one color, nothing open or moving with the clock, covering each of them
-/// whole ([`interior`]), which [`Raster::fill`] fills with its color. What was there needn't be cleared.
+/// origin set) draws it ([`first_cover`]). What was there needn't be cleared.
 fn covers_first(list: &DisplayList, r: &Raster, rect: Region) -> bool {
+    let some = !r.per_pixel && rect.x0 < rect.x1 && rect.y0 < rect.y1;
+    some && first_cover(list, &r.xf(), (r.w, r.h)).is_some_and(|f| f.holds(rect))
+}
+
+/// The pixels of a `w` by `h` page that `list`'s first command paints over, whatever's under them, drawn through
+/// `xf` (the page's): an opaque box of one color, nothing open or moving with the clock, covering each of them
+/// whole, which [`Raster::fill`] fills with its color. A plain rectangle's are the rows and columns [`interior`]
+/// finds whole ([`Whole::of`] works them out once).
+pub(crate) fn first_cover(list: &DisplayList, xf: &Xf, (w, h): (usize, usize)) -> Option<Region> {
     let Some(Cmd::Fill {
         shape,
         paint: Paint::Solid(c),
         joins,
     }) = list.cmds.first()
     else {
-        return false;
+        return None;
     };
-    if c.a != 1.0
-        || *joins != [false; 4]
-        || !shape.is_rect()
-        || r.per_pixel
-        || list.animated.first().is_some_and(|&(i, _)| i == 0)
-        || rect.x0 >= rect.x1
-        || rect.y0 >= rect.y1
-    {
-        return false;
+    if c.a != 1.0 || *joins != [false; 4] || !shape.is_rect() || list.animated.first().is_some_and(|&(i, _)| i == 0) {
+        return None;
     }
-    // A plain rectangle's interior is the same columns in each row it spans whole, which are an interval of rows:
-    // the first and last tell for all.
-    let xf = r.xf();
-    [rect.y0, rect.y1 - 1]
-        .iter()
-        .all(|&y| interior(shape, &xf, y, rect) == (rect.x0, rect.x1))
+    match Whole::of(&ClipShape::Rect(*shape), xf, w, h) {
+        Whole::Rect(r) if r.x0 < r.x1 && r.y0 < r.y1 => Some(r),
+        _ => None,
+    }
 }
 
 /// Whether `cmd` draws, rather than opening or closing.

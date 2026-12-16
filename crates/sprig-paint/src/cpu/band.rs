@@ -218,6 +218,8 @@ pub(super) fn draw(
     let missed = AtomicBool::new(false);
     let (free, pieces, groups) = (&*rasters, &*pieces, &*groups);
     let canvas = premul(base);
+    // What the first command paints over whole, found once for every piece.
+    let first = first_cover(list, &origin_xf(origin), (page.w, page.h));
     jobs.run(bands.len(), &|b| {
         let mut band = bands[b].lock().unwrap_or_else(PoisonError::into_inner);
         let band = &mut *band;
@@ -240,11 +242,12 @@ pub(super) fn draw(
         near.find(list, (bounds, groups), area);
         hiding.find(&near.cmds, covers, area);
         for &piece in pieces {
+            let covered = first.is_some_and(|f| f.holds(piece));
             draw_piece(
                 r,
                 list,
                 (bounds, groups, near, hiding),
-                piece,
+                (piece, covered),
                 (canvas, origin),
                 &mut engine,
             );
@@ -296,22 +299,26 @@ fn group(list: &DisplayList, bounds: &[Option<Region>], groups: &mut Vec<Group>,
     }
 }
 
+/// The page's transform with its pixel `origin` at the top-left corner ([`viewport::set_origin`]'s).
+fn origin_xf(origin: (f32, f32)) -> Xf {
+    Xf::new([1.0, 0.0, 0.0, 1.0, -origin.0, -origin.1])
+}
+
 /// Draws `list` in `piece` alone, into `r`'s own pixels, the piece's size; `bounds` are where each command draws,
 /// `groups` what [`group`] worked out, `near` the commands that may draw in the piece's band and `hiding` the boxes
 /// that paint over what's under them there: what's all under them isn't drawn, and a box's or border's runs leave
-/// out what's under them.
+/// out what's under them. `covered` is whether the first command paints over the piece whole ([`first_cover`]).
 fn draw_piece(
     r: &mut Raster,
     list: &DisplayList,
     (bounds, groups, near, hiding): (&[Option<Region>], &[Group], &Near, &Hiding),
-    piece: Region,
+    (piece, covered): (Region, bool),
     (canvas, origin): ([f32; 4], (f32, f32)),
     engine: &mut dyn GlyphSource,
 ) {
     (r.left, r.top, r.stride, r.limit) = (piece.x0, piece.y0, piece.x1 - piece.x0, piece);
     r.reset();
     viewport::set_origin(r, 0, origin);
-    let covered = covers_first(list, r, piece);
     let px = &mut r.layers[0].px;
     if covered {
         // Painted over whole by the first command: what's there is left.
