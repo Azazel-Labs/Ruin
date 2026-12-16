@@ -62,7 +62,7 @@ struct Band<'a> {
 /// The rasters that draw bands, and what's kept from drawing to drawing to split one into bands.
 #[derive(Default)]
 pub(super) struct Workers {
-    rasters: Vec<Mutex<Raster>>,
+    rasters: Vec<Mutex<Worker>>,
     /// The places to draw, each cut to its band, and the bands with places in them: the band's number, and which
     /// places.
     pieces: Vec<Region>,
@@ -77,6 +77,60 @@ pub(super) struct Workers {
 
 /// A command that opens: the one that closes it, and where the commands between draw.
 type Group = (u32, Option<Region>);
+
+/// A thread's raster, and the commands that draw in the band it's drawing ([`Near`]).
+#[derive(Default)]
+struct Worker {
+    raster: Raster,
+    near: Near,
+}
+
+/// The commands that may draw in a band, in order: those that draw there, and those that open and close around
+/// them, with where after each that opens its group ends. Each piece of the band goes through these alone.
+#[derive(Default)]
+struct Near {
+    cmds: Vec<u32>,
+    /// For each command that opens, the place in `cmds` after the one that closes it (or the end).
+    ends: Vec<u32>,
+    open: Vec<usize>,
+}
+
+impl Near {
+    /// The commands of `list` that may draw in `area`: `bounds` are where each draws, `groups` what [`group`] worked
+    /// out.
+    fn find(&mut self, list: &DisplayList, (bounds, groups): (&[Option<Region>], &[Group]), area: Region) {
+        let Near { cmds, ends, open } = self;
+        cmds.clear();
+        ends.clear();
+        open.clear();
+        let mut i = 0;
+        while let Some(cmd) = list.cmds.get(i) {
+            if opens(cmd) {
+                // A group that draws nothing here is passed over whole.
+                if !groups[i].1.is_some_and(|b| b.meets(area)) {
+                    i = groups[i].0 as usize + 1;
+                    continue;
+                }
+                open.push(cmds.len());
+            } else if draws(cmd) && !bounds[i].is_some_and(|b| b.meets(area)) {
+                i += 1;
+                continue;
+            }
+            cmds.push(i as u32);
+            ends.push(0);
+            if closes(cmd)
+                && let Some(k) = open.pop()
+            {
+                ends[k] = cmds.len() as u32;
+            }
+            i += 1;
+        }
+        // What's never closed runs to the end.
+        for k in open.drain(..) {
+            ends[k] = cmds.len() as u32;
+        }
+    }
+}
 
 /// A raster's glyph masks, path masks and distance fields.
 type Masks = (
@@ -139,10 +193,10 @@ pub(super) fn draw(
     }
     let count = (jobs.threads() + 1).min(bands.len()).max(1);
     if rasters.len() < count {
-        rasters.resize_with(count, || Mutex::new(Raster::default()));
+        rasters.resize_with(count, || Mutex::new(Worker::default()));
     }
     for worker in rasters.iter_mut() {
-        let r = worker.get_mut().unwrap_or_else(PoisonError::into_inner);
+        let r = &mut worker.get_mut().unwrap_or_else(PoisonError::into_inner).raster;
         (r.w, r.h, r.time, r.shared, r.per_pixel) = (page.w, page.h, page.time, true, false);
         r.glyphs = Arc::clone(&page.glyphs);
         r.paths = Arc::clone(&page.paths);
@@ -164,13 +218,20 @@ pub(super) fn draw(
         let mut band = bands[b].lock().unwrap_or_else(PoisonError::into_inner);
         let band = &mut *band;
         // Any raster that's free; one in use is waited for.
-        let mut r = free
+        let mut worker = free
             .iter()
             .find_map(|w| w.try_lock().ok())
             .unwrap_or_else(|| free[b % free.len()].lock().unwrap_or_else(PoisonError::into_inner));
+        let Worker { raster: r, near } = &mut *worker;
         let mut engine = Missing(&missed);
-        for &piece in &pieces[band.pieces.clone()] {
-            draw_piece(&mut r, list, (bounds, groups), piece, (canvas, origin), &mut engine);
+        let pieces = &pieces[band.pieces.clone()];
+        // Where in the band its pieces are, and the commands that draw there, found once for them all.
+        let area = pieces
+            .iter()
+            .fold(pieces[0], |a, p| Region::union(Some(a), Some(*p)).expect("regions"));
+        near.find(list, (bounds, groups), area);
+        for &piece in pieces {
+            draw_piece(r, list, (bounds, groups, near), piece, (canvas, origin), &mut engine);
             let px = &r.layers[0].px;
             let pw = piece.x1 - piece.x0;
             for y in piece.y0..piece.y1 {
@@ -183,7 +244,7 @@ pub(super) fn draw(
     // The masks are the page's own again, to keep more in.
     drop(bands);
     for worker in rasters.iter_mut() {
-        let r = worker.get_mut().unwrap_or_else(PoisonError::into_inner);
+        let r = &mut worker.get_mut().unwrap_or_else(PoisonError::into_inner).raster;
         (r.glyphs, r.paths, r.fields) = empty.clone();
     }
     !missed.load(Ordering::Relaxed)
@@ -219,12 +280,12 @@ fn group(list: &DisplayList, bounds: &[Option<Region>], groups: &mut Vec<Group>,
     }
 }
 
-/// Draws `list` in `piece` alone, into `r`'s own pixels, the piece's size; `bounds` are where each command draws
-/// and `groups` what [`group`] worked out.
+/// Draws `list` in `piece` alone, into `r`'s own pixels, the piece's size; `bounds` are where each command draws,
+/// `groups` what [`group`] worked out and `near` the commands that may draw in the piece's band.
 fn draw_piece(
     r: &mut Raster,
     list: &DisplayList,
-    (bounds, groups): (&[Option<Region>], &[Group]),
+    (bounds, groups, near): (&[Option<Region>], &[Group], &Near),
     piece: Region,
     (canvas, origin): ([f32; 4], (f32, f32)),
     engine: &mut dyn GlyphSource,
@@ -242,8 +303,10 @@ fn draw_piece(
         px.resize(piece.area(), canvas);
     }
     let mut tied = list.animated.as_slice();
-    let mut i = 0;
-    while let Some(cmd) = list.cmds.get(i) {
+    let mut k = 0;
+    while let Some(&i) = near.cmds.get(k) {
+        let i = i as usize;
+        let cmd = &list.cmds[i];
         let skip = if opens(cmd) {
             // A group that draws nothing here: opening and closing it changes no pixel.
             !groups[i].1.is_some_and(|b| b.meets(piece))
@@ -251,7 +314,7 @@ fn draw_piece(
             draws(cmd) && !bounds[i].is_some_and(|b| b.meets(piece))
         };
         if skip {
-            i = if opens(cmd) { groups[i].0 as usize + 1 } else { i + 1 };
+            k = if opens(cmd) { near.ends[k] as usize } else { k + 1 };
             continue;
         }
         let first = tied.partition_point(|&(c, _)| (c as usize) < i);
@@ -263,7 +326,7 @@ fn draw_piece(
         } else {
             r.cmd(cmd, &list.glyphs, engine);
         }
-        i += 1;
+        k += 1;
     }
     r.finish();
 }
