@@ -1196,6 +1196,21 @@ drawing there may assume. Their memory is capped: once a frame's layers and mask
 drawn as a plain fade instead, overlaps showing through. This bounds those layer allocations; it is not a limit on
 all renderer or host GPU memory.
 
+**Unchanged layers are kept.** A layer target is drawn again only when one of the passes drawn into it changed since
+the last frame (`RenderCore::passes_changed`, by target `RenderCore::targets_changed`); otherwise its texture still
+holds what it drew, and the frame composites that. Writes note the records they change; a build changes everything,
+and an atlas upload changes the passes that read the atlas (text, fields, masks). A layer pass reads its instances,
+their colors, cold records and stops, the clips, fades and clip programs around them, the transforms all of those are
+in, and its uniforms. When a write touches any of them, those words are compared with what the pass read last time,
+so a patch that writes a whole buffer again changes only the passes whose part of it differs. A pass also changes
+with its items, rectangle, hidden instances and the layers it composites. A pass that follows the clock in the shader (an
+instance or fade a transition sets) or draws what isn't in the records (a host's canvas or image, an effect, a
+backdrop) is drawn every frame, as are backdrops' passes. What the core works out from the clock itself (moving
+transforms, rounded clips' corners, animated filters) it writes, so a static layer, such as a game's projected
+floor, is kept while the page around it moves or scrolls. Nothing more is held than the textures the pool already
+keeps, so `set_layer_budget` caps the same memory. Pool textures are given out again only by a full build, which
+draws every target.
+
 **Filters are passes the size of the element.** `filter` draws the element into a layer of its own, covering what
 it draws, grown by as far as the filter carries it and cut to what can show. The element isn't clipped or faded
 there by what clips it: the result is, when it's composited. Each function is a 4x4 matrix over premultiplied

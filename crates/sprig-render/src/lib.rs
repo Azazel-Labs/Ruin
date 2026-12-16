@@ -68,6 +68,7 @@ mod plain;
 mod projection;
 mod records;
 mod render_core;
+mod reuse;
 mod tracks;
 
 pub use atlas::*;
@@ -84,6 +85,7 @@ pub use passes::*;
 use plain::*;
 use records::*;
 pub use render_core::*;
+use reuse::Reuse;
 
 use sprig_hash::{FastHasher, FastMap};
 use std::hash::{Hash, Hasher};

@@ -11,6 +11,7 @@ mod animation_buffers;
 mod exact_clips;
 mod filters;
 mod host_radii;
+mod layer_reuse;
 mod moved_clips;
 mod occlusion;
 mod plain_clips;
@@ -774,6 +775,8 @@ fn splice_steps<T: std::fmt::Debug>(
     doc.record_delta(&damage, 1.0, &mut delta);
     mirror.apply(&delta);
     far.prepare(&mirror.list, &mut mirror.glyphs);
+    let mut kept = Vec::new();
+    layer_reuse::look(&mut core, &mut kept, "first");
     let (mut spliced, mut built) = (0, 0);
     for y in steps {
         change(&mut doc, &y);
@@ -793,6 +796,7 @@ fn splice_steps<T: std::fmt::Debug>(
             Damage::None => {}
         }
         replay.apply(&mut core, &y);
+        layer_reuse::look(&mut core, &mut kept, &y);
         doc.record_delta(&damage, 1.0, &mut delta);
         mirror.apply(&delta);
         if delta.is_full() {

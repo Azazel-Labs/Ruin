@@ -161,6 +161,10 @@ pub struct Renderer {
     pass_textures: Vec<Option<usize>>,
     /// By layer target ([`RenderCore::targets`]), its pool texture.
     target_textures: Vec<usize>,
+    /// By layer target, whether its texture holds what its passes drew at the last render, which it keeps while
+    /// none of them changed ([`RenderCore::passes_changed`]); and whether one did, this frame.
+    kept: Vec<bool>,
+    target_changed: Vec<bool>,
     /// What the root target is cleared to first, if anything (see [`Renderer::set_backdrop`]).
     backdrop: Option<wgpu::Color>,
     /// Times frames on the GPU, when that's on (see [`Renderer::set_gpu_timing`]).
@@ -260,6 +264,8 @@ impl Renderer {
             pool_ids: 0,
             pass_textures: Vec::new(),
             target_textures: Vec::new(),
+            kept: Vec::new(),
+            target_changed: Vec::new(),
             backdrop: None,
             timer: None,
         }
@@ -470,6 +476,9 @@ impl Renderer {
             t.map(|t| targets[t])
         }));
         self.target_textures = targets;
+        // A texture given out holds nothing drawn yet.
+        self.kept.clear();
+        self.kept.resize(self.target_textures.len(), false);
         // What a mask masks samples its own texture and the mask's (often the same one, shared): bound together
         // once, and again only when it draws with another mask texture. Without a mask, it's the texture's own
         // binding.
@@ -704,6 +713,9 @@ impl Renderer {
         if !self.core.is_prepared() {
             return;
         }
+        // A layer target is drawn again only when a pass drawn into it changed since the last render.
+        self.target_changed.clear();
+        self.target_changed.extend_from_slice(self.core.targets_changed());
         if let Some(timer) = &mut self.timer {
             timer.begin_frame(&self.device);
         }
@@ -714,6 +726,12 @@ impl Renderer {
         // Deeper layers' targets come later: drawing from the last to the first, then the frame, finishes every
         // layer before the pass that composites it. A target is one render pass, whatever shares it.
         for t in (0..=self.target_textures.len()).rev() {
+            if let Some(k) = t.checked_sub(1) {
+                if self.kept[k] && !self.target_changed[k] {
+                    continue;
+                }
+                self.kept[k] = true;
+            }
             // A layer's target starts clear; the root starts as the backdrop, or as it is. The canvas color is an
             // instance of the root pass.
             let (view, first, size) = match t.checked_sub(1) {

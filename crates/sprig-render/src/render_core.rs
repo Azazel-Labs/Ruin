@@ -91,6 +91,8 @@ pub struct RenderCore {
     /// The instances that may hide those drawn before them (see `occlusion.rs`), and what they hide, by pass.
     pub(crate) occluder_candidates: Vec<u32>,
     pub(crate) hidden: Vec<Vec<Range<u32>>>,
+    /// What changed since a backend last looked at which passes did (see `reuse.rs`).
+    pub(crate) reuse: Reuse,
     /// The transitions uploaded, their records (in the cold records' buffer, after them, from record
     /// `track_at`), the time they're drawn at, and the time their records count from (an f32 from there keeps its
     /// precision however long the page has been open).
@@ -193,6 +195,7 @@ impl RenderCore {
             plain_view: true,
             occluder_candidates: Vec::new(),
             hidden: Vec::new(),
+            reuse: Reuse::default(),
             cpu_tracks: Vec::new(),
             track_bindings: Vec::new(),
             track_at: 0,
@@ -229,6 +232,7 @@ impl RenderCore {
         if range.is_empty() {
             return;
         }
+        self.reuse.note(src, &range);
         // One that starts where the last of the same records ends, or inside it, makes it longer instead: a page
         // of thousands of turning boxes writes each box's transform after the one before, and a backend copies
         // each write on its own. Writes copy the records as they are when flushed, so it copies the same bytes.
@@ -327,6 +331,7 @@ impl RenderCore {
 
     /// Forgets the writes waiting, once a backend copied them. Their memory is kept for the next.
     pub fn clear_writes(&mut self) {
+        self.note_atlas_writes();
         self.writes.clear();
         self.atlas.pending.clear();
         self.atlas.pixels.clear();
@@ -644,6 +649,7 @@ impl RenderCore {
         self.occluder_candidates.clear();
         self.find_occluders(std::iter::once(0..self.cpu_hot.len() as u32));
         self.occlude();
+        self.reuse.everything();
         self.records = records;
         self.cpu_globals = globals;
         self.dead = 0;

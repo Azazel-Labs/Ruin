@@ -1,5 +1,6 @@
 //! Work the renderer skips draws what the CPU reference draws: clips that can't cut what's in them, patched as
-//! what's in them moves out of them, and what opaque boxes hide, as they turn translucent or move away.
+//! what's in them moves out of them, what opaque boxes hide, as they turn translucent or move away, and layers
+//! kept from frame to frame until what they draw changes.
 //!
 //! Without a GPU the tests say so and pass.
 
@@ -137,6 +138,96 @@ fn what_opaque_boxes_hide_shows_again_when_they_change() {
             let frame = doc.current().unwrap().clone();
             let cpu = doc.render(&frame, scale);
             check(&format!("occluders-{name}"), &cpu, &image, scale);
+        }
+    }
+}
+
+/// A projected floor, an isolated panel, a blurred box and a mask, with a box that moves outside all of them.
+const LAYERS: &str = r##"<html><head><style>
+    body { margin: 0; background: #222 }
+    #floor { position: absolute; left: 20px; top: 150px; width: 300px; height: 120px;
+        transform: perspective(300px) rotateX(40deg); background: linear-gradient(#345, #789) }
+    #floor.far { left: 40px }
+    #tile { position: absolute; left: 10px; top: 10px; width: 60px; height: 40px; background: #c93 }
+    #tile.green { background: #3c6 }
+    #glass { position: absolute; left: 20px; top: 20px; width: 120px; height: 80px; isolation: isolate;
+        opacity: 0.8; background: #c33 }
+    #glass.blue { background: #33c }
+    #dot { position: absolute; left: 10px; top: 10px; width: 20px; height: 20px; background: #eee }
+    #blurred { position: absolute; left: 200px; top: 20px; width: 80px; height: 60px; filter: blur(3px);
+        background: #3c3 }
+    #blurred.red { background: #c33 }
+    #masked { position: absolute; left: 300px; top: 100px; width: 60px; height: 40px; background: #39c;
+        mask-image: linear-gradient(black, transparent) }
+    #spin { position: absolute; left: 340px; top: 20px; width: 30px; height: 30px; background: #fc3 }
+</style></head><body>
+    <div id="floor"><div id="tile"></div></div>
+    <div id="glass"><div id="dot"></div></div>
+    <div id="blurred"></div><div id="masked"></div><div id="spin"></div>
+</body></html>"##;
+
+/// Layers drawn once and kept while the page around them changes, then changed themselves, each a patch drawn
+/// twice: what's kept and what's drawn again is what the CPU draws.
+#[test]
+fn layers_kept_then_changed_draw_what_the_cpu_draws() {
+    let Some(mut gpu) = gpu() else { return };
+    let viewport = Viewport {
+        width: 400.0,
+        height: 300.0,
+        auto_height: false,
+    };
+    for scale in [1.0, 2.0] {
+        let mut doc = Document::from_html("layers-kept.html", LAYERS);
+        let glass = doc.element_by_id("glass").unwrap();
+        let dot = doc.element_by_id("dot").unwrap();
+        let floor = doc.element_by_id("floor").unwrap();
+        let tile = doc.element_by_id("tile").unwrap();
+        let blurred = doc.element_by_id("blurred").unwrap();
+        let spin = doc.element_by_id("spin").unwrap();
+        doc.set_translate(spin, Some((0.0, 0.0)));
+        doc.set_translate(dot, Some((0.0, 0.0)));
+        assert_eq!(doc.update(viewport), Damage::Full);
+        let mut list = doc.current().unwrap().display_list.scaled(scale);
+        gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+        type Step = (&'static str, Box<dyn Fn(&mut Document)>);
+        let steps: Vec<Step> = vec![
+            ("first", Box::new(|_| {})),
+            (
+                "spin",
+                Box::new(move |d| _ = d.set_translate(spin, Some((-30.0, 40.0)))),
+            ),
+            ("blue", Box::new(move |d| _ = d.set_class(glass, "blue", true))),
+            ("dot", Box::new(move |d| _ = d.set_translate(dot, Some((50.0, 30.0))))),
+            ("red", Box::new(move |d| _ = d.set_class(blurred, "red", true))),
+            ("green", Box::new(move |d| _ = d.set_class(tile, "green", true))),
+            ("far", Box::new(move |d| _ = d.set_class(floor, "far", true))),
+            (
+                "spin back",
+                Box::new(move |d| _ = d.set_translate(spin, Some((0.0, 0.0)))),
+            ),
+        ];
+        for (name, change) in steps {
+            if name != "first" {
+                change(&mut doc);
+                let Damage::Paint(ranges) = doc.update(viewport) else {
+                    panic!("{name}: expected a paint-only update")
+                };
+                list.patch_scaled(&doc.current().unwrap().display_list, &ranges, scale);
+                // Moving the projected floor may build whole.
+                let patched = gpu
+                    .renderer
+                    .patch(&gpu.device, &gpu.queue, &list, &ranges, doc.engine_mut());
+                assert!(patched || name == "far", "{name}: patched");
+                doc.give_back(ranges);
+            }
+            let frame = doc.current().unwrap().clone();
+            let cpu = doc.render(&frame, scale);
+            // Drawn after the change, then again with nothing changed: the second keeps every layer.
+            for again in ["", " again"] {
+                let size = (list.size.0.ceil() as u32, list.size.1.ceil() as u32);
+                let image = gpu.renderer.capture(&gpu.device, &gpu.queue, size);
+                check(&format!("layers-kept-{name}{again}"), &cpu, &image, scale);
+            }
         }
     }
 }

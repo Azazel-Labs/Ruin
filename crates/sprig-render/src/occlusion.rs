@@ -74,7 +74,7 @@ impl RenderCore {
         self.hidden_in(pass)
     }
 
-    fn hidden_in(&self, pass: usize) -> &[Range<u32>] {
+    pub(crate) fn hidden_in(&self, pass: usize) -> &[Range<u32>] {
         self.hidden.get(pass).map_or(&[], |h| h.as_slice())
     }
 
