@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.136.1
+
+- **Big blurs shrink in two one-way passes and grow back inside the composite that shows them, on the GPU.** The composite has a small fragment shader of its own. A frosted pause menu's GPU time drops by about a fifth on top of 0.130.0's savings (10.9 to 8.5, relative units), with other pages unchanged.
+
 ## 0.136.0
 
 - **The CPU renderer is faster on small changes and resizes:**
