@@ -1120,7 +1120,10 @@ report as an artifact. To add a case, put its file in `cases/` and a line in `ca
 (`sprig-thorvg-lottie conform/lottie <dir> --font Inter=crates/sprig-text/fonts/InterVariable.ttf`) and import the
 drawings with `--bless-references <dir>`. [`lottie/passing.txt`](../conform/lottie/passing.txt) lists the cases
 Sprig draws like ThorVG, and `cargo test` fails when one stops; `--lottie --bless` lists the ones that pass now.
-What ThorVG leaves out (twist, merge paths, mask feathering) has no case here; Sprig's own tests cover it.
+Known differences, where Sprig draws differently on purpose, have `known` for their tolerance: they're drawn and
+reported, but neither pass nor fail. They are an inverted mask whose opacity fades (Sprig fades what's outside the
+hole, as web players do; ThorVG fades the hole) and a turning image layer (ThorVG blurs its edges; Sprig keeps them
+sharp). What ThorVG leaves out (twist, merge paths, mask feathering) has no case here; Sprig's own tests cover it.
 
 ## Benchmarks
 

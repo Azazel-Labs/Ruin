@@ -7,6 +7,9 @@
 //! outside the range of the reference's pixels at and next to it (or the reference's outside the range of ours),
 //! so edges antialiased a little differently, or a hair apart, don't count; a case passes when no more of its
 //! pixels differ than its tolerance (a percentage) allows.
+//!
+//! A case whose tolerance is `known` shows a known difference: Sprig draws it differently on purpose (as web
+//! players do, say), so it's drawn and reported but neither passes nor fails.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -30,8 +33,10 @@ pub struct Case {
     pub name: String,
     /// The frames compared, from the animation's in point.
     pub frames: Vec<f32>,
-    /// The percentage of pixels that may differ.
+    /// The percentage of pixels that may differ; 0 for a known difference.
     pub tolerance: f32,
+    /// Whether Sprig draws it differently on purpose: reported, never passing or failing.
+    pub known: bool,
     /// What it covers.
     pub note: String,
 }
@@ -48,9 +53,9 @@ pub struct Outcome {
 }
 
 impl Outcome {
-    /// Whether it's within the case's tolerance.
+    /// Whether it's within the case's tolerance (a known difference never is).
     pub fn passes(&self, case: &Case) -> bool {
-        self.differs.as_ref().is_ok_and(|d| *d <= case.tolerance)
+        !case.known && self.differs.as_ref().is_ok_and(|d| *d <= case.tolerance)
     }
 }
 
@@ -59,7 +64,7 @@ pub fn home() -> PathBuf {
     crate::home().join("lottie")
 }
 
-/// Reads `cases.txt`: `<name> <frame>,<frame>... <tolerance>  # note` per line.
+/// Reads `cases.txt`: `<name> <frame>,<frame>... <tolerance or known>  # note` per line.
 pub fn cases(home: &Path) -> Result<Vec<Case>, String> {
     let file = home.join("cases.txt");
     let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
@@ -78,10 +83,16 @@ pub fn cases(home: &Path) -> Result<Vec<Case>, String> {
             .split(',')
             .map(|f| f.parse::<f32>().map_err(|_| bad()))
             .collect::<Result<_, _>>()?;
+        let known = tolerance == "known";
         out.push(Case {
             name: name.to_string(),
             frames,
-            tolerance: tolerance.parse().map_err(|_| bad())?,
+            tolerance: if known {
+                0.0
+            } else {
+                tolerance.parse().map_err(|_| bad())?
+            },
+            known,
             note: note.trim().to_string(),
         });
     }
@@ -351,10 +362,11 @@ pub fn main(mut args: impl Iterator<Item = String>) -> ExitCode {
     let mut table = String::from(
         "| Case | Differs | Tolerance | | What it covers | Sprig's warnings |\n|---|--:|--:|---|---|---|\n",
     );
-    let (mut pass, mut lost) = (0, Vec::new());
+    let (mut pass, mut known, mut lost) = (0, 0, Vec::new());
     for (c, o) in cases.iter().zip(&outcomes) {
         let ok = o.passes(c);
         pass += usize::from(ok);
+        known += usize::from(c.known);
         if !ok && listed.contains(&c.name) {
             lost.push(c.name.clone());
         }
@@ -362,19 +374,22 @@ pub fn main(mut args: impl Iterator<Item = String>) -> ExitCode {
             Ok(d) => format!("{d:.2}%"),
             Err(e) => e.clone(),
         };
+        let (tolerance, verdict) = match (c.known, ok) {
+            (true, _) => ("known".to_string(), "known difference"),
+            (false, true) => (format!("{}%", c.tolerance), "pass"),
+            (false, false) => (format!("{}%", c.tolerance), "**fail**"),
+        };
         let _ = writeln!(
             table,
-            "| {} | {differs} | {}% | {} | {} | {} |",
+            "| {} | {differs} | {tolerance} | {verdict} | {} | {} |",
             c.name,
-            c.tolerance,
-            if ok { "pass" } else { "**fail**" },
             c.note,
             o.warnings.join("; ")
         );
     }
     let head = format!(
-        "Lottie conformance: {pass} of {} cases draw like ThorVG 1.1.4\n",
-        cases.len()
+        "Lottie conformance: {pass} of {} cases draw like ThorVG 1.1.4, and {known} show known differences\n",
+        cases.len() - known
     );
     println!("{head}\n{table}");
     if let Some(s) = &summary {
