@@ -956,7 +956,8 @@ impl Raster {
                 && self.reach.get().is_none()
                 && let Some([k0, k1]) = flat::middle(shape, &xf, y)
             {
-                row.work_out([k0, k1, 0, 0], reg, |x| coverage(shape, &xf, x, y), |v| v == 1.0);
+                let run = flat::whole(shape, &xf, y, reg);
+                row.work_out([k0, k1, 0, 0], reg, |x| coverage(shape, &xf, x, y), (run, 1.0));
                 self.put_row(y, reg, &row, c, true);
                 continue;
             }
@@ -1063,7 +1064,9 @@ impl Raster {
                 && let (Some(o), Some(i)) = (flat::middle(outer, &xf, y), flat::middle(&inner, &xf, y))
             {
                 let cov = |x| coverage(outer, &xf, x, y) - coverage(&inner, &xf, x, y);
-                row.work_out([o[0], o[1], i[0], i[1]], reg, cov, |v| v <= 0.0);
+                // Where the inner box covers whole, the outer covers no more: nothing of the border.
+                let run = flat::whole(&inner, &xf, y, reg);
+                row.work_out([o[0], o[1], i[0], i[1]], reg, cov, (run, 0.0));
                 self.put_row(y, reg, &row, colors[0], false);
                 continue;
             }

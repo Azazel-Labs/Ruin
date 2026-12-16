@@ -177,6 +177,28 @@ fn middle_rows_are_covered_alike() {
                 continue;
             };
             let row: Vec<f32> = (0..120).map(|x| cpu::coverage(&shape, &xf, x, y)).collect();
+            // The run covered whole, found without working out each: all of them, for a rounded box (a plain
+            // rectangle's may be fewer, where it isn't moved exactly).
+            let reg = Region {
+                x0: 3,
+                y0: y,
+                x1: 117,
+                y1: y + 1,
+            };
+            let (a, b) = cpu::flat::whole(&shape, &xf, y, reg);
+            let whole: Vec<usize> = (reg.x0..reg.x1).filter(|&x| row[x] == 1.0).collect();
+            assert!(
+                (a..b).all(|x| row[x] == 1.0),
+                "{shape:?} through {xf:?}: row {y}'s run {a}..{b} isn't whole"
+            );
+            if !shape.is_rect() {
+                let all = whole.first().map_or((0, 0), |&a| (a, whole.last().unwrap() + 1));
+                assert_eq!(whole.len(), all.1 - all.0, "{shape:?} through {xf:?}: row {y} has gaps");
+                assert!(
+                    a >= b && whole.is_empty() || (a, b) == all,
+                    "{shape:?} through {xf:?}: row {y}'s run {a}..{b}, not {all:?}"
+                );
+            }
             match seen.iter().find(|(k, _)| *k == key) {
                 Some((_, first)) => {
                     let same = first.iter().zip(&row).all(|(a, b)| a.to_bits() == b.to_bits());

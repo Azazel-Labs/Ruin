@@ -178,6 +178,27 @@ pub(crate) fn middle(s: &RRect, xf: &Xf, y: usize) -> Option<[u32; 2]> {
     Some(key)
 }
 
+/// The pixels of `reg` that `s` (drawn through `xf`) covers whole in row `y`, which [`middle`] has a key for, as
+/// [`coverage`] has them; none, where that can't be told without working each out. A plain rectangle's are its
+/// [`columns`]. A rounded box's, on such a row, are where `edge`'s distance, `qx.max(qy) - radius`, is far enough
+/// in: across each half of the box `qx` shrinks, then grows, with `x`, so the pixels covered whole end the first
+/// half and start the second.
+pub(crate) fn whole(s: &RRect, xf: &Xf, y: usize, reg: Region) -> (usize, usize) {
+    let r = s.rect;
+    let [_, _, _, _, ex, ey] = xf.fwd;
+    if s.is_rect() {
+        if !exact(ex) || !exact(ey) || reg.x1 as f32 > EXACT_LIMIT || y as f32 >= EXACT_LIMIT {
+            return (0, 0);
+        }
+        return columns(r, ex, reg);
+    }
+    let hw = r.w / 2.0;
+    let px = |x: usize| (x as f32 - ex + 0.5) - (r.x + hw);
+    let middle = first(reg.x0, reg.x1, |x| px(x) >= 0.0);
+    let covered = |x: usize| coverage(s, xf, x, y) == 1.0;
+    (first(reg.x0, middle, covered), first(middle, reg.x1, |x| !covered(x)))
+}
+
 /// The first of `lo..hi` that `p` holds for, or `hi`: `p` fails, then holds.
 fn first(mut lo: usize, mut hi: usize, p: impl Fn(usize) -> bool) -> usize {
     while lo < hi {

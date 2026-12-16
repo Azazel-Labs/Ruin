@@ -158,18 +158,26 @@ impl Row {
         self.cov
     }
 
-    /// The row covered `f` of each pixel of `reg`, kept until the key changes, with its first run of pixels
-    /// `run` holds for.
-    pub(crate) fn work_out(&mut self, key: [u32; 4], reg: Region, f: impl Fn(usize) -> f32, run: impl Fn(f32) -> bool) {
+    /// The row covered `f` of each pixel of `reg`, kept until the key changes, with a run of pixels `run` that
+    /// `f` covers `inside` each, known without working each out.
+    pub(crate) fn work_out(
+        &mut self,
+        key: [u32; 4],
+        reg: Region,
+        f: impl Fn(usize) -> f32,
+        (run, inside): ((usize, usize), f32),
+    ) {
         if self.key == Some(key) {
             return;
         }
         self.key = Some(key);
+        let (a, b) = (run.0.clamp(reg.x0, reg.x1), run.1.clamp(reg.x0, reg.x1));
+        let (a, b) = if a < b { (a, b) } else { (reg.x1, reg.x1) };
         self.cov.clear();
-        self.cov.extend((reg.x0..reg.x1).map(f));
-        let a = self.cov.iter().position(|&v| run(v)).unwrap_or(self.cov.len());
-        let b = a + self.cov[a..].iter().take_while(|&&v| run(v)).count();
-        self.run = (reg.x0 + a, reg.x0 + b);
+        self.cov.extend((reg.x0..a).map(&f));
+        self.cov.resize(b - reg.x0, inside);
+        self.cov.extend((b..reg.x1).map(&f));
+        self.run = (a, b);
     }
 }
 
