@@ -91,6 +91,31 @@ fn strokes_cover_their_width() {
     assert!(close(signed_area(out.get(2).0).abs() / 2.0, 1.0));
 }
 
+#[test]
+fn round_joins_stay_inside_butt_ends() {
+    // A line bending a little just before its end: the round join there mustn't round the butt end off.
+    let lines = runs(&[(&[[0.0, 0.0], [10.0, 0.0], [10.5, 0.05]], false)]);
+    let mut out = Polylines::default();
+    let s = Stroke {
+        width: 4.0,
+        join: LineJoin::Round,
+        ..Stroke::default()
+    };
+    stroke(&lines, &s, 1.0, &mut out);
+    for (poly, _) in out.iter() {
+        assert!(poly.iter().all(|p| p[0] <= 10.8), "{poly:?}");
+    }
+    // A right angle's join is a quarter circle on the outside, and none inside.
+    let lines = runs(&[(&[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]], false)]);
+    out.clear();
+    stroke(&lines, &s, 1.0, &mut out);
+    let join = out.get(2).0;
+    // Drawn coarsely at this scale: a little under a quarter of the circle.
+    let a = signed_area(join).abs() / 2.0;
+    assert!(a > 2.5 && a <= PI, "{join:?}");
+    assert!(join.iter().all(|p| p[0] >= 10.0 - 1e-4 && p[1] <= 1e-4), "{join:?}");
+}
+
 fn area(path: &Path, t: &Transform, style: &PathStyle) -> f32 {
     let (_, _, sub) = crate::cpu::snap_path(t);
     crate::cpu::path_mask(path, t, style, sub).cov.iter().sum()

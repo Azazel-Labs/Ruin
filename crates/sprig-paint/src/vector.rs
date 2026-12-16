@@ -1077,7 +1077,25 @@ pub fn stroke(polylines: &Polylines, s: &Stroke, scale: f32, out: &mut Polylines
             let side = if n0[0] * d1[0] + n0[1] * d1[1] > 0.0 { -1.0 } else { 1.0 };
             let (q0, q1) = (add(p, n0, side * hw), add(p, n1, side * hw));
             match s.join {
-                LineJoin::Round => circle(p, out),
+                // The wedge on the outer side, from one offset to the other: a whole circle would also stand out
+                // past the ends of a short open line (a dash along a curve).
+                LineJoin::Round => {
+                    let (a0, a1) = ((q0[1] - p[1]).atan2(q0[0] - p[0]), (q1[1] - p[1]).atan2(q1[0] - p[0]));
+                    let mut sweep = (a1 - a0).rem_euclid(2.0 * PI);
+                    // The way round through the corner's outside, where the two directions part (a line that
+                    // turns back on itself has no other way to tell).
+                    let out_at = (d0[1] - d1[1]).atan2(d0[0] - d1[0]);
+                    if (a0 + sweep / 2.0 - out_at).cos() < 0.0 {
+                        sweep -= 2.0 * PI;
+                    }
+                    let steps = ((sweep.abs() / (2.0 * PI) * sides as f32).ceil() as usize).max(1);
+                    out.push(p);
+                    for k in 0..=steps {
+                        let (sn, cs) = (a0 + sweep * k as f32 / steps as f32).sin_cos();
+                        out.push([p[0] + hw * cs, p[1] + hw * sn]);
+                    }
+                    out.end(true);
+                }
                 LineJoin::Bevel => out.push_run([p, q0, q1], true),
                 LineJoin::Miter => {
                     // The miter's length over the stroke width is 1 / sin(half the angle between segments).

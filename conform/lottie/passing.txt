@@ -6,6 +6,7 @@ star
 path
 path-morph
 stroke-styles
+stroke-dash
 gradient-linear
 gradient-radial
 gradient-alpha
