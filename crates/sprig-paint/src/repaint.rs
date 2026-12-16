@@ -259,6 +259,33 @@ pub(crate) fn same_bars(cmds: &[Cmd], at: usize, n: usize) -> bool {
         && matches!(cmds.get(at + n), Some(Cmd::PopClip))
 }
 
+/// Whether nodes are in a sorted list, asked about mostly in order: each answer starts where the last left off, so
+/// a patch of thousands of nodes walks the list once instead of searching it for each.
+#[derive(Default)]
+struct Sorted {
+    /// How many of the list's nodes come before the node last asked about.
+    at: usize,
+}
+
+impl Sorted {
+    #[inline]
+    fn contains(&mut self, sorted: &[NodeId], node: NodeId) -> bool {
+        if sorted.is_empty() {
+            return false;
+        }
+        // One before the last asked about is looked for from the start.
+        if self.at > 0 && sorted.get(self.at - 1).is_some_and(|&n| n >= node) {
+            self.at = 0;
+        }
+        let rest = &sorted[self.at.min(sorted.len())..];
+        self.at += match rest.iter().take(4).position(|&n| n >= node) {
+            Some(k) => k,
+            None => rest.partition_point(|&n| n < node),
+        };
+        sorted.get(self.at) == Some(&node)
+    }
+}
+
 /// Whether the nearest box `node` is in wasn't drawn, so nothing in it was. The boxes that keep it from being
 /// drawn (fully transparent, or turned away) are stacking contexts, so what's in them is drawn inside them.
 fn in_undrawn(tree: &Tree, layout: &LayoutResult, index: &PaintIndex, node: NodeId) -> bool {
@@ -326,8 +353,10 @@ pub(crate) fn patch_with(
     // The last group's origin, as most boxes in a row are in the same group (a card's), or are the group the
     // next ones are in.
     let mut origins = Origins::default();
+    // Which of the nodes only moved or were only recolored, found by walking those lists along with them.
+    let (mut in_moved, mut in_recolored) = (Sorted::default(), Sorted::default());
     for &node in nodes {
-        let only_moved = !moved.is_empty() && moved.binary_search(&node).is_ok();
+        let only_moved = in_moved.contains(moved, node);
         if last.is_some_and(|l| node < l) {
             from = 0;
         }
@@ -371,10 +400,7 @@ pub(crate) fn patch_with(
             continue;
         }
         // Restyled in its colors alone, and where it was: its fills and borders take them in place.
-        if !recolored.is_empty()
-            && recolored.binary_search(&node).is_ok()
-            && b.recolor_box(list, bc, &layout.boxes[i], style, decor_colors)
-        {
+        if in_recolored.contains(recolored, node) && b.recolor_box(list, bc, &layout.boxes[i], style, decor_colors) {
             continue;
         }
         b.origin = origins.of(layout, bc.space);
