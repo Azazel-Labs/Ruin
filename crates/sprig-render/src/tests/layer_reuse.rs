@@ -9,7 +9,8 @@ const VIEW: Viewport = Viewport {
     auto_height: false,
 };
 
-/// A projected floor, an isolated panel, a blurred box and a mask, with a box that moves outside all of them.
+/// A projected floor (with a blurred patch of fog, so it's drawn into a layer that lands projected rather than
+/// drawn straight through its projection), an isolated panel, a blurred box and a mask, with a box that moves outside all of them.
 const LAYERS: &str = r##"<html><head><style>
     body { margin: 0; background: #222 }
     #floor { position: absolute; left: 20px; top: 150px; width: 300px; height: 120px;
@@ -17,6 +18,8 @@ const LAYERS: &str = r##"<html><head><style>
     #floor.far { left: 40px }
     #tile { position: absolute; left: 10px; top: 10px; width: 60px; height: 40px; background: #c93 }
     #tile.green { background: #3c6 }
+    #fog { position: absolute; left: 200px; top: 60px; width: 60px; height: 30px; background: #ddd;
+        filter: blur(2px) }
     #glass { position: absolute; left: 20px; top: 20px; width: 120px; height: 80px; isolation: isolate;
         opacity: 0.8; background: #c33; font-size: 14px }
     #glass.blue { background: #33c }
@@ -30,7 +33,7 @@ const LAYERS: &str = r##"<html><head><style>
         transition: transform 1s }
     #spin.turned { transform: rotate(90deg) }
 </style></head><body>
-    <div id="floor"><div id="tile"></div></div>
+    <div id="floor"><div id="tile"></div><div id="fog"></div></div>
     <div id="glass"><div id="dot"></div>Glass</div>
     <div id="blurred"></div><div id="masked"></div><div id="spin"></div>
 </body></html>"##;
