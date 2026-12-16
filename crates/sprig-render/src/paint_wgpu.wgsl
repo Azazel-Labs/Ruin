@@ -53,6 +53,11 @@ fn sprig_mask_layer(p: vec2<i32>) -> vec4<f32> {
     return textureLoad(mask_layer, p, 0);
 }
 
+@fragment
+fn fs_plain(v: Varyings) -> @location(0) vec4<f32> {
+    return sprig_plain_fragment(v);
+}
+
 @vertex
 fn vs(@builtin(vertex_index) vi: u32, inst: Instance) -> Varyings {
     return sprig_vertex(vi, inst);

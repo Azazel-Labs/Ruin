@@ -173,6 +173,11 @@ impl Overdraw {
 }
 
 /// The rectangle `a` and `b` (x0, y0, x1, y1) share, or `None`.
+/// The fragments a run of plain instances shades at least for [`RenderCore::plain_runs`] to draw it with the plain
+/// pipeline: a pipeline switch costs about what the whole shader takes on this many plain fragments (measured on an
+/// integrated GPU, where a switch drains it).
+pub const PLAIN_RUN: u64 = 32 * 1024;
+
 pub(crate) fn overlap(a: [f32; 4], b: [f32; 4]) -> Option<[f32; 4]> {
     let r = [a[0].max(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].min(b[3])];
     (r[2] > r[0] && r[3] > r[1]).then_some(r)
@@ -443,6 +448,52 @@ impl RenderCore {
             (h[3].floor() - 1.0).min(q[3]),
         ];
         (h[2] > h[0] && h[3] > h[1]).then_some(h)
+    }
+
+    /// Whether instance `k` is plain: a fill, or a glyph of one color, untransformed and in no clip the shader
+    /// tests, which `sprig_plain_fragment` in paint.wgsl draws as `sprig_fragment` does, with far less code.
+    pub fn plain(&self, k: usize) -> bool {
+        let Some(hot) = self.cpu_hot.get(k) else {
+            return false;
+        };
+        let kind = hot.kind & KIND;
+        let plain_kind = kind == FILL || kind == BARE_GLYPH || (kind == GLYPH && self.cold_of(hot).flags == 0);
+        plain_kind && hot.transform == 0 && self.clip_depth(hot.clip) == 0
+    }
+
+    /// Instance range `range` cut into the runs to draw with the plain pipeline (`true`: `sprig_plain_fragment`)
+    /// and those to draw with the whole shader, in order, into `out` (emptied first). A run of plain instances
+    /// draws plain only when it shades at least [`PLAIN_RUN`] fragments: switching pipelines costs more than a
+    /// small run saves.
+    pub fn plain_runs(&self, range: Range<u32>, out: &mut Vec<(Range<u32>, bool)>) {
+        out.clear();
+        let mut start = range.start;
+        let mut k = range.start;
+        while k < range.end {
+            if !self.plain(k as usize) {
+                k += 1;
+                continue;
+            }
+            let mut end = k;
+            let mut worth = 0;
+            while end < range.end && self.plain(end as usize) {
+                if worth < PLAIN_RUN {
+                    worth += self.quad(end as usize).map_or(0, area);
+                }
+                end += 1;
+            }
+            if worth >= PLAIN_RUN {
+                if start < k {
+                    out.push((start..k, false));
+                }
+                out.push((k..end, true));
+                start = end;
+            }
+            k = end;
+        }
+        if start < range.end {
+            out.push((start..range.end, false));
+        }
     }
 
     /// The fragments instance `k` shades inside `rect` (page pixels): its quad's pixels but its hollow's.

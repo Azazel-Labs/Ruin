@@ -1099,6 +1099,15 @@ replays the passes. `sprig-wgpu` implements this contract; Lumina uses its own b
 math. Other engines must supply a backend. A write names a range in the core's retained CPU data; consume or
 copy it before a later mutation invalidates the borrowed data. See [engines.md](engines.md).
 
+**Drawing less of each item.** The paint shader is one big fragment shader, and its size costs every fragment:
+on an Intel Arc iGPU, a fill drawn by it takes about twice what a shader of only fills takes, though the work
+done is the same. So `sprig-wgpu` draws long runs of plain items (fills and one-color glyphs, untransformed, in no
+clip the shader tests: `RenderCore::plain_runs`) with a second pipeline whose fragment shader is only that,
+`sprig_plain_fragment`. A run shades at least `PLAIN_RUN` fragments first: a pipeline switch drains that GPU, so
+small runs between other items stay with the whole shader (switching for every run cost more than it saved on a
+table page). Instance ranges are drawn with ten vertices from vertex 4, a ring around a border's inside or around
+the box an outer shadow is cut out around, so those insides aren't shaded at all.
+
 **What's resident:** instance records (one per fill, border, shadow or individual glyph, each compact and fixed-size),
 transforms (one per node that has or animates a transform, with its parent's index), clips, animation tracks,
 gradient stops, and glyph/image/path atlases owned by the render core. A record refers to its transform and

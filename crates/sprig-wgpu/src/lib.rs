@@ -170,6 +170,8 @@ pub struct Renderer {
     /// none of them changed ([`RenderCore::passes_changed`]); and whether one did, this frame.
     kept: Vec<bool>,
     target_changed: Vec<bool>,
+    /// An instance range's runs for the plain and the whole pipeline, kept for the next draw.
+    runs: Vec<(Range<u32>, bool)>,
     /// What the root target is cleared to first, if anything (see [`Renderer::set_backdrop`]).
     backdrop: Option<wgpu::Color>,
     /// Times frames on the GPU, when that's on (see [`Renderer::set_gpu_timing`]).
@@ -271,6 +273,7 @@ impl Renderer {
             target_textures: Vec::new(),
             kept: Vec::new(),
             target_changed: Vec::new(),
+            runs: Vec::new(),
             backdrop: None,
             timer: None,
         }
@@ -728,6 +731,7 @@ impl Renderer {
         let colors = &self.buffers[Buffer::Colors as usize].buffer;
         let effects = &self.buffers[Buffer::Effects as usize].buffer;
         let root_size = target.texture().size();
+        let mut runs = std::mem::take(&mut self.runs);
         // Deeper layers' targets come later: drawing from the last to the first, then the frame, finishes every
         // layer before the pass that composites it. A target is one render pass, whatever shares it.
         for t in (0..=self.target_textures.len()).rev() {
@@ -833,7 +837,17 @@ impl Renderer {
                         PassItem::Instances(range) => {
                             open(&mut rp, encoder);
                             let rp = rp.as_mut().expect("open");
-                            rp.draw(RING, range.clone());
+                            // Long runs of plain items draw with the small shader.
+                            self.core.plain_runs(range.clone(), &mut runs);
+                            for (run, plain) in runs.drain(..) {
+                                if plain {
+                                    rp.set_pipeline(&self.shared.plain);
+                                }
+                                rp.draw(RING, run);
+                                if plain {
+                                    rp.set_pipeline(&self.shared.pipeline);
+                                }
+                            }
                         }
                         PassItem::Layer(child, instance) => {
                             let Some(c) = self.pass_textures[*child] else { continue };
@@ -922,6 +936,7 @@ impl Renderer {
                 }
             }
         }
+        self.runs = runs;
         if let Some(timer) = &mut self.timer {
             timer.end_frame(&self.device, encoder);
         }

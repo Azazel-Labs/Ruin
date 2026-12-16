@@ -102,3 +102,34 @@ fn borders_and_shadows_count_only_their_ring() {
     let total: u64 = map.counts.iter().map(|&n| u64::from(n)).sum();
     assert_eq!(total, s.fragments);
 }
+
+#[test]
+fn long_runs_of_plain_items_draw_plain() {
+    // The canvas and a big fill are plain; a gradient isn't; a clipped fill isn't; small plain fills stay with the
+    // whole shader.
+    let core = prepared(
+        r#"<html><head><style>
+        body { margin: 0; background: white }
+        #big { position: absolute; width: 200px; height: 100px; background: #abc; border-radius: 6px }
+        #g { position: absolute; width: 20px; height: 20px; background: linear-gradient(red, blue) }
+        #s { position: absolute; left: 30px; width: 10px; height: 10px; background: red }
+        #c { position: absolute; left: 50px; width: 40px; height: 40px; overflow: hidden; border-radius: 9px }
+        #c div { width: 80px; height: 80px; background: green }
+        </style></head><body><div id="big"></div><div id="g"></div><div id="s"></div><div id="c"><div></div></div>
+        </body></html>"#,
+    );
+    let n = core.instance_count();
+    let mut runs = Vec::new();
+    core.plain_runs(0..n, &mut runs);
+    // In order, all of them, alternating.
+    assert_eq!(runs.first().map(|r| r.0.start), Some(0), "{runs:?}");
+    assert_eq!(runs.last().map(|r| r.0.end), Some(n), "{runs:?}");
+    assert!(
+        runs.windows(2).all(|w| w[0].0.end == w[1].0.start && w[0].1 != w[1].1),
+        "{runs:?}"
+    );
+    // The canvas and the big fill draw plain; the rest (the gradient, the small fill, the clipped one) don't.
+    assert_eq!(runs[0], (0..2, true), "{runs:?}");
+    assert_eq!(runs[1], (2..n, false), "{runs:?}");
+    assert!((2..n).all(|k| !core.plain(k as usize) || core.quad(k as usize).is_some_and(|q| area(q) < PLAIN_RUN)));
+}

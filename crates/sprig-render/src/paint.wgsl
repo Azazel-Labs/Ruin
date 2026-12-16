@@ -1738,6 +1738,20 @@ fn sprig_fragment(v: Varyings) -> vec4<f32> {
     return shade(v) * v.alpha;
 }
 
+// What `sprig_fragment` draws for a plain item (`RenderCore::plain`): a fill or a glyph, untransformed, in no clip
+// the shader tests. A pipeline of its own, so a small shader draws most of a page.
+fn sprig_plain_fragment(v: Varyings) -> vec4<f32> {
+    let p = floor(v.position.xy) + sprig_globals().origin;
+    pixel_center = p + 0.5;
+    var cov = 0.0;
+    if v.head.y == GLYPH {
+        cov = sprig_atlas(vec2<i32>(v.aux0.xy + (p - v.rect.xy)));
+    } else {
+        cov = fill_coverage(v.rect, v.radii, v.aux1.x, 0u, p, p + 0.5);
+    }
+    return premul(v.head.x) * (max(cov, 0.0) * v.alpha);
+}
+
 // The premultiplied color of the fragment v covers, before the fades it's in.
 fn shade(v: Varyings) -> vec4<f32> {
     // The page pixel this fragment covers, by its top-left corner (cpu.rs works in whole pixels).
