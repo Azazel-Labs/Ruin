@@ -1,0 +1,239 @@
+//! The CPU renderer's runs of pixels covered whole ([`cpu::Renderer`]) draw what it draws pixel by pixel.
+
+use super::*;
+use crate::cpu::Region;
+
+/// `list` drawn pixel by pixel, the reference, and as the renderer draws it, fresh.
+fn both(list: &DisplayList, engine: &mut TextEngine) -> (cpu::Image, cpu::Image) {
+    let mut reference = cpu::Renderer::new();
+    reference.raster.per_pixel = true;
+    let expected = reference.render(list, engine, None).clone();
+    let actual = cpu::render(list, engine);
+    (expected, actual)
+}
+
+fn assert_same(expected: &cpu::Image, actual: &cpu::Image, what: &str) {
+    assert_eq!(
+        (expected.width, expected.height),
+        (actual.width, actual.height),
+        "{what}"
+    );
+    if let Some(i) = (0..expected.pixels.len()).find(|&i| expected.pixels[i] != actual.pixels[i]) {
+        let p = i / 4;
+        let (x, y) = (p % expected.width as usize, p / expected.width as usize);
+        panic!(
+            "{what}: pixel ({x}, {y}) is {:?}, drawn pixel by pixel {:?}",
+            actual.pixel(x as u32, y as u32),
+            expected.pixel(x as u32, y as u32)
+        );
+    }
+}
+
+/// A small random generator, the same every run.
+struct Rng(u32);
+
+impl Rng {
+    fn next(&mut self) -> u32 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 17;
+        self.0 ^= self.0 << 5;
+        self.0
+    }
+
+    fn below(&mut self, n: u32) -> u32 {
+        self.next() % n
+    }
+
+    /// A coordinate: whole, a quarter, a 256th, or anything.
+    fn coord(&mut self, max: f32) -> f32 {
+        let v = (self.next() % 1_000_000) as f32 / 1_000_000.0 * max;
+        match self.below(4) {
+            0 => v.floor(),
+            1 => (v * 4.0).floor() / 4.0,
+            2 => (v * 256.0).floor() / 256.0,
+            _ => v,
+        }
+    }
+}
+
+#[test]
+fn interior_pixels_are_covered_whole() {
+    let mut rng = Rng(0x1234_5678);
+    let reg = Region {
+        x0: 0,
+        y0: 0,
+        x1: 120,
+        y1: 120,
+    };
+    let mut found = 0;
+    for _ in 0..4000 {
+        let rect = Rect::new(
+            rng.coord(60.0) - 10.0,
+            rng.coord(60.0) - 10.0,
+            rng.coord(90.0),
+            rng.coord(90.0),
+        );
+        let radii = match rng.below(3) {
+            0 => [0.0; 4],
+            1 => [rng.coord(12.0); 4],
+            _ => [rng.coord(30.0), rng.coord(3.0), 0.0, rng.coord(60.0)],
+        };
+        let shape = RRect::new(rect, radii);
+        let xf = match rng.below(4) {
+            0 => cpu::Xf::IDENTITY,
+            1 => cpu::Xf::new([1.0, 0.0, 0.0, 1.0, rng.coord(20.0), rng.coord(20.0)]),
+            2 => cpu::Xf::new([1.0, 0.0, 0.0, 1.0, rng.coord(20.0) - 10.0, rng.coord(20.0) - 10.0]),
+            _ => cpu::Xf::new([2.0, 0.0, 0.0, 2.0, rng.coord(20.0), 0.0]),
+        };
+        for y in reg.y0..reg.y1 {
+            let (a, b) = cpu::interior(&shape, &xf, y, reg);
+            for x in a..b {
+                found += 1;
+                let cov = cpu::coverage(&shape, &xf, x, y);
+                assert_eq!(cov, 1.0, "{shape:?} through {xf:?}, at ({x}, {y})");
+            }
+        }
+    }
+    assert!(found > 1_000_000, "only {found} interior pixels");
+}
+
+/// Boxes of every kind, rounded, bordered, clipped, faded, moved by fractions and turned, with text: drawn in
+/// runs as pixel by pixel, at three scales.
+#[test]
+fn runs_draw_what_pixels_do() {
+    let css = "body{margin:0;background:#f4f5f7;font-family:Inter;font-size:14px}
+        .b{display:inline-block;width:61.3px;height:23.7px;margin:2.25px;background:#fff;border:1px solid #dde0e8;border-radius:4px}
+        .r{border-radius:12px 0 3px 40px;border-width:3px 0.5px 7px 2px;background:#2a6}
+        .o{overflow:hidden;border-radius:9px;width:150px;height:70px;background:#eee;opacity:0.6}
+        .t{transform:translate(3.3px,1.7px)}
+        .s{transform:rotate(7deg)}
+        .h{overflow:hidden;width:83.5px;height:40.25px}
+        .f{opacity:0.5}";
+    let body = r#"<div class="b">One</div><div class="b r">Two</div><div class="b t">Three</div>
+        <div class="o"><div class="b">Four</div><div class="b r t">Five</div><div class="b s">Six</div></div>
+        <div class="h"><div class="b f">Seven</div><div class="b">Eight</div><div class="b r">Nine</div></div>
+        <div class="b s r">Ten</div>"#;
+    let (list, _, mut engine) = draw_with_engine(body, css, 330.0, 260.0);
+    for scale in [1.0, 1.5, 2.0] {
+        let list = list.scaled(scale);
+        let (expected, actual) = both(&list, &mut engine);
+        assert_same(&expected, &actual, &format!("at {scale}x"));
+    }
+}
+
+/// Random fills, borders and clips, moved by whole pixels, quarters, 256ths and anything, drawn in runs as pixel
+/// by pixel.
+#[test]
+fn random_boxes_draw_as_pixels_do() {
+    let mut rng = Rng(0x9e37_79b9);
+    let mut engine = TextEngine::new();
+    for round in 0..40 {
+        let list = random_list(&mut rng);
+        let (expected, actual) = both(&list, &mut engine);
+        assert_same(&expected, &actual, &format!("round {round}"));
+    }
+}
+
+/// Changes in place drawn again where they were and are, apart, as a fresh drawing has them.
+#[test]
+fn changes_apart_draw_as_fresh() {
+    let mut rng = Rng(0x2545_f491);
+    let mut engine = TextEngine::new();
+    for round in 0..40 {
+        let mut list = random_list(&mut rng);
+        let mut renderer = cpu::Renderer::new();
+        renderer.render(&list, &mut engine, None);
+        for step in 0..4 {
+            let mut changed = Vec::new();
+            for i in 0..list.cmds.len() {
+                if rng.below(5) != 0 {
+                    continue;
+                }
+                let (dx, dy) = (rng.coord(8.0) - 4.0, rng.coord(8.0) - 4.0);
+                match &mut list.cmds[i] {
+                    Cmd::Fill { shape, .. } | Cmd::Border { outer: shape, .. } => {
+                        shape.rect.x += dx;
+                        shape.rect.y += dy;
+                    }
+                    _ => continue,
+                }
+                changed.push(i..i + 1);
+            }
+            let actual = renderer.render(&list, &mut engine, Some(&changed)).clone();
+            let expected = cpu::render(&list, &mut engine);
+            assert_same(&expected, &actual, &format!("round {round}, step {step}"));
+        }
+    }
+}
+
+/// Thirty random fills, borders, clips, fades and transforms over a white 100 by 100 page.
+fn random_list(rng: &mut Rng) -> DisplayList {
+    {
+        let mut cmds = Vec::new();
+        let mut open = Vec::new();
+        for _ in 0..30 {
+            let shape = RRect::new(
+                Rect::new(rng.coord(70.0), rng.coord(70.0), rng.coord(50.0), rng.coord(50.0)),
+                match rng.below(3) {
+                    0 => [0.0; 4],
+                    1 => [rng.coord(10.0); 4],
+                    _ => [rng.coord(20.0), 0.0, rng.coord(5.0), rng.coord(20.0)],
+                },
+            );
+            let color = Color::rgba(
+                rng.below(256) as f32 / 255.0,
+                rng.below(256) as f32 / 255.0,
+                rng.below(256) as f32 / 255.0,
+                if rng.below(2) == 0 {
+                    1.0
+                } else {
+                    rng.below(256) as f32 / 255.0
+                },
+            );
+            match rng.below(9) {
+                0..=2 => cmds.push(Cmd::Fill {
+                    shape,
+                    paint: Paint::Solid(color),
+                    joins: [false; 4],
+                }),
+                3 => cmds.push(Cmd::Border {
+                    outer: shape,
+                    widths: [rng.coord(4.0), rng.coord(4.0), rng.coord(4.0), rng.coord(4.0)],
+                    colors: Rgba8::pack4([color; 4]),
+                    dash: [Dash::Solid; 4],
+                }),
+                4 => {
+                    cmds.push(Cmd::PushClip(shape));
+                    open.push(Cmd::PopClip);
+                }
+                5 => {
+                    cmds.push(Cmd::PushOpacity {
+                        opacity: rng.below(256) as f32 / 255.0,
+                    });
+                    open.push(Cmd::PopOpacity);
+                }
+                6 => {
+                    let t = match rng.below(3) {
+                        0 => [1.0, 0.0, 0.0, 1.0, rng.coord(10.0) - 5.0, rng.coord(10.0) - 5.0],
+                        1 => [1.0, 0.0, 0.0, 1.0, rng.coord(10.0), rng.coord(10.0)],
+                        _ => [0.9, 0.2, -0.2, 0.9, rng.coord(10.0), 0.0],
+                    };
+                    cmds.push(Cmd::PushTransform(t));
+                    open.push(Cmd::PopTransform);
+                }
+                _ => {
+                    if let Some(close) = open.pop() {
+                        cmds.push(close);
+                    }
+                }
+            }
+        }
+        cmds.extend(open.into_iter().rev());
+        DisplayList {
+            size: (100.0, 100.0),
+            canvas: Color::WHITE,
+            cmds,
+            ..DisplayList::default()
+        }
+    }
+}

@@ -251,6 +251,8 @@ pub(crate) struct Raster {
     /// reaches ([`Xf::grown`]): pixels whose centers aren't in it, or are behind the eye, aren't drawn, as
     /// paint.wgsl draws a quad over that rectangle.
     pub(crate) reach: std::cell::Cell<Option<(Projective, [f32; 4])>>,
+    /// Draws every pixel one by one, not runs of pixels covered whole together ([`span`]): the tests' reference.
+    pub(crate) per_pixel: bool,
 }
 
 /// An integer pixel region: x0..x1, y0..y1.
@@ -290,6 +292,10 @@ impl Region {
             (a, None) => a,
             (None, b) => b,
         }
+    }
+
+    pub(crate) fn area(self) -> usize {
+        (self.x1 - self.x0) * (self.y1 - self.y0)
     }
 
     pub(crate) fn meets(self, o: Region) -> bool {
@@ -348,6 +354,15 @@ impl Raster {
         self.layered_open = 0;
     }
 
+    /// Clears `region` of the page to `canvas`, to draw there again.
+    pub(crate) fn clear(&mut self, region: Region, canvas: Color) {
+        let (c, w) = (premul(canvas), self.w);
+        let base = &mut self.layers[0].px;
+        for y in region.y0..region.y1 {
+            base[y * w + region.x0..y * w + region.x1].fill(c);
+        }
+    }
+
     /// Plans how `list`'s projections are drawn ([`crate::projection_layers`]), before drawing it.
     pub(crate) fn plan(&mut self, list: &DisplayList) {
         self.projection_plan = crate::projection_layers(&list.cmds);
@@ -373,16 +388,27 @@ impl Raster {
     /// Stores a viewport from a capture padded on each side for filter input.
     pub(crate) fn store_offset(&self, image: &mut Image, region: Region, margin: usize) {
         let px = &self.layers[0].px;
+        let iw = image.width as usize;
         for y in region.y0..region.y1 {
             let row = (y + margin) * self.w + margin;
-            for x in region.x0..region.x1 {
-                let p = px[row + x];
+            let src = &px[row + region.x0..row + region.x1];
+            let dst = &mut image.pixels[(y * iw + region.x0) * 4..(y * iw + region.x1) * 4];
+            for (p, d) in src.iter().zip(dst.as_chunks_mut::<4>().0) {
+                // Opaque, as most of a page is: divided by 1, each channel is itself.
+                if p[3] == 1.0 {
+                    *d = [
+                        to8(p[0].clamp(0.0, 1.0)),
+                        to8(p[1].clamp(0.0, 1.0)),
+                        to8(p[2].clamp(0.0, 1.0)),
+                        255,
+                    ];
+                    continue;
+                }
                 let a = p[3].clamp(0.0, 1.0);
                 let alpha = to8(a);
                 // Match GPU readback: a pixel quantized to zero alpha has canonical zero RGB.
                 let un = |c: f32| if alpha > 0 { (c / a).clamp(0.0, 1.0) } else { 0.0 };
-                let i = (y * image.width as usize + x) * 4;
-                image.pixels[i..i + 4].copy_from_slice(&[to8(un(p[0])), to8(un(p[1])), to8(un(p[2])), alpha]);
+                *d = [to8(un(p[0])), to8(un(p[1])), to8(un(p[2])), alpha];
             }
         }
     }
@@ -827,8 +853,18 @@ impl Raster {
         let spaced = tile.filter(Tile::has_gaps);
         let mut footprint = tile_footprint(xf.axes(0, 0));
         let mut gradient_width = gradient::footprint(paint, xf.axes(0, 0));
+        // A solid box's pixels covered whole take its color in a run; the rest are worked out one by one.
+        let spans = solid.is_some() && joins == [false; 4] && !self.per_pixel;
         for y in reg.y0..reg.y1 {
-            for x in reg.x0..reg.x1 {
+            let whole = match (spans, solid) {
+                (true, Some(c)) => {
+                    let whole = self.whole(shape, &xf, y, reg);
+                    self.put_run(y, whole.a, whole.b, c);
+                    whole
+                }
+                _ => span::Whole { a: 0, b: 0 },
+            };
+            for x in whole.outside(reg.x0, reg.x1) {
                 if xf.persp.is_some() {
                     let axes = xf.axes(x, y);
                     (footprint, gradient_width) = (tile_footprint(axes), gradient::footprint(paint, axes));
@@ -910,7 +946,16 @@ impl Raster {
         let xf = self.xf();
         let colors = colors.map(premul);
         for y in reg.y0..reg.y1 {
-            for x in reg.x0..reg.x1 {
+            // Where both boxes cover a pixel whole, the border doesn't.
+            let (a, b) = match !self.per_pixel {
+                true => {
+                    let (a, b) = interior(&inner, &xf, y, reg);
+                    let (oa, ob) = interior(outer, &xf, y, reg);
+                    (a.max(oa), b.min(ob))
+                }
+                false => (0, 0),
+            };
+            for x in (span::Whole { a, b }).outside(reg.x0, reg.x1) {
                 let mut cov = coverage(outer, &xf, x, y) - coverage(&inner, &xf, x, y);
                 if cov <= 0.0 {
                     continue;
@@ -1139,6 +1184,16 @@ impl Raster {
             return;
         };
         let xf = self.xf();
+        if xf.whole_pixels() && gradient.is_none() && !self.per_pixel {
+            let (mx, my) = (mx + xf.fwd[4] as i32, my + xf.fwd[5] as i32);
+            for y in reg.y0..reg.y1 {
+                let row = (y as i32 - my) as usize * mask.w;
+                let (a, b) = (row + (reg.x0 as i32 - mx) as usize, row + (reg.x1 as i32 - mx) as usize);
+                let whole = self.clip_interior(y, reg);
+                self.put_mask_row(y, reg.x0, &mask.cov[a..b], c, whole);
+            }
+            return;
+        }
         if xf.whole_pixels() {
             let (mx, my) = (mx + xf.fwd[4] as i32, my + xf.fwd[5] as i32);
             for y in reg.y0..reg.y1 {

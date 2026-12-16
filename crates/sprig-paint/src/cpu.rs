@@ -12,6 +12,7 @@ mod gradient;
 mod masks;
 mod projection;
 mod raster;
+mod span;
 mod viewport;
 
 pub use coverage::*;
@@ -19,6 +20,7 @@ pub use exact::*;
 pub use glyph_stroke::*;
 pub use masks::*;
 pub use raster::*;
+pub(crate) use span::interior;
 
 use sprig_hash::FastMap;
 
@@ -167,6 +169,39 @@ pub struct Renderer {
     changed: Vec<bool>,
     /// What's open while finding what changed: whether each open command changed (what it holds changes with it).
     open: Vec<bool>,
+    /// Where what changed was and is, to draw again ([`disjoint`]).
+    rects: Vec<Region>,
+}
+
+/// The most places a drawing keeps apart to draw again; past them, it draws again all they span.
+const MOST_APART: usize = 1024;
+
+/// `rects` made into as few as don't overlap and cover them: each two that meet, or nearly do, taken together.
+fn disjoint(rects: &mut Vec<Region>) {
+    loop {
+        rects.sort_unstable_by_key(|r| r.y0);
+        let mut merged = false;
+        let mut i = 0;
+        while i < rects.len() {
+            let mut j = i + 1;
+            while j < rects.len() && rects[j].y0 <= rects[i].y1 {
+                let (a, b) = (rects[i], rects[j]);
+                let union = Region::union(Some(a), Some(b)).expect("two regions");
+                // Two that meet, or whose span is hardly bigger than both: one place.
+                if a.meets(b) || union.area() <= a.area() + b.area() + 64 {
+                    rects[i] = union;
+                    rects.swap_remove(j);
+                    merged = true;
+                } else {
+                    j += 1;
+                }
+            }
+            i += 1;
+        }
+        if !merged {
+            return;
+        }
+    }
 }
 
 /// How many glyph and path masks a [`Renderer`] keeps from drawing to drawing before starting over.
@@ -299,8 +334,21 @@ impl Renderer {
                 // shows: a change there may show anywhere. One drawn directly draws where it shows.
                 // With backdrops, which read what filters drew and filters read, all they reach adds up.
                 let (mut backdrops, mut total) = (false, 0.0f32);
+                // Where each change was and is, apart, while nothing draws into layers: drawn again in those
+                // places alone, rather than in all they span.
+                self.rects.clear();
+                let mut apart = true;
                 for_each_drawn(list, |i, cmd| {
                     let changed = self.changed[i] || inside > 0;
+                    apart &= !matches!(
+                        cmd,
+                        Cmd::PushLayer { .. }
+                            | Cmd::PushMask { .. }
+                            | Cmd::MaskContent
+                            | Cmd::PushFilter(_)
+                            | Cmd::PushProjection(_)
+                            | Cmd::Backdrop { .. }
+                    );
                     match cmd {
                         Cmd::PushClip(_) | Cmd::PushClipPath(_) | Cmd::PushTransform(_) => {
                             r.cmd(cmd, &list.glyphs, engine);
@@ -340,10 +388,15 @@ impl Renderer {
                         dirty = Some(Region::all(w, h));
                     } else if changed && draws(cmd) {
                         dirty = Region::union(dirty, grow(self.bounds[i]));
+                        let before = self.bounds[i];
                         r.touched.set(None);
                         r.cmd(cmd, &list.glyphs, engine);
                         self.bounds[i] = r.touched.get();
                         dirty = Region::union(dirty, grow(self.bounds[i]));
+                        if apart && self.rects.len() < MOST_APART {
+                            self.rects.extend(before);
+                            self.rects.extend(self.bounds[i]);
+                        }
                     }
                 });
                 r.finish();
@@ -352,7 +405,33 @@ impl Renderer {
                 }
                 // Then all that reaches there, drawn there (and as far around as filters reach, which they
                 // read).
-                if let Some(dirty) = dirty {
+                apart &= reach == 0.0 && self.rects.len() < MOST_APART;
+                if apart && dirty.is_some() {
+                    disjoint(&mut self.rects);
+                    r.start(w, h, base, Region::NONE);
+                    for &rect in &self.rects {
+                        r.clear(rect, base);
+                    }
+                    viewport::set_origin(r, 0, origin);
+                    let rects = &self.rects;
+                    for_each_drawn(list, |i, cmd| {
+                        if !draws(cmd) {
+                            r.cmd(cmd, &list.glyphs, engine);
+                            return;
+                        }
+                        let Some(b) = self.bounds[i] else { return };
+                        for &rect in rects {
+                            if b.meets(rect) {
+                                r.limit = rect;
+                                r.cmd(cmd, &list.glyphs, engine);
+                            }
+                        }
+                    });
+                    r.finish();
+                    for &rect in &self.rects {
+                        r.store(&mut self.image, rect);
+                    }
+                } else if let Some(dirty) = dirty {
                     let around = if reach > 0.0 { dirty.grown(reach, w, h) } else { dirty };
                     r.start(w, h, base, around);
                     viewport::set_origin(r, 0, origin);
