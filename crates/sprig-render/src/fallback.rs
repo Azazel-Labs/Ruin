@@ -62,8 +62,8 @@ pub enum RenderFallback {
     ExternalImage,
     /// A canvas or an effect was cut, which leaves its slot behind.
     HostCut,
-    /// A 3D-transformed group came to hold a canvas or a filter, or stopped holding one, so it changes between
-    /// drawn directly and drawn as a pass.
+    /// A 3D-transformed group came to hold a canvas, a filter or a clip path, or stopped holding one, so it changes
+    /// between drawn directly and drawn as a pass; or a splice cut or added one drawn as a pass.
     ProjectionPlanChanged,
     /// Splices and patches left more dead instances than live ones.
     DeadInstances,
@@ -158,7 +158,7 @@ impl RenderFallback {
             RenderFallback::HostCut => ("host-cut", "a canvas or an effect was cut from the list"),
             RenderFallback::ProjectionPlanChanged => (
                 "projection-plan-changed",
-                "a 3D-transformed group came to hold a canvas or a filter, or stopped holding one",
+                "a 3D-transformed group came to hold a canvas, filter or clip path, or stopped holding one, or one drawn as a pass was spliced",
             ),
             RenderFallback::DeadInstances => (
                 "dead-instances",

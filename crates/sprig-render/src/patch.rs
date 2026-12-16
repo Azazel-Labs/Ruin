@@ -110,9 +110,7 @@ impl RenderCore {
         {
             return Err(RenderFallback::ExternalImage);
         }
-        if !self.same_projection_plan(list) {
-            return Err(RenderFallback::ProjectionPlanChanged);
-        }
+        let (plan, projections_added) = self.spliced_projection_plan(list, edit)?;
         // A canvas or effect cut leaves a slot behind: a build drops it.
         if self.hosts.iter().any(|h| cut.iter().any(|r| r.contains(&h.cmd))) {
             return Err(RenderFallback::HostCut);
@@ -140,7 +138,10 @@ impl RenderCore {
                     cmd,
                     Cmd::PushTransform(_)
                         | Cmd::PopTransform
+                        | Cmd::PushProjection(_)
+                        | Cmd::PopProjection
                         | Cmd::PushClip(_)
+                        | Cmd::PushClipPath(_)
                         | Cmd::PopClip
                         | Cmd::PushOpacity { .. }
                         | Cmd::PopOpacity
@@ -172,6 +173,11 @@ impl RenderCore {
                     None => Some((0, 0)),
                     Some((Some(rec), Cmd::PushTransform(_))) => Some((rec.clip, rec.first)),
                     Some((Some(rec), Cmd::PopTransform)) => Some((rec.clip, self.xf_info[rec.xform as usize].parent)),
+                    // A projection drawn directly is a transform record, as a transform's is.
+                    Some((Some(rec), Cmd::PushProjection(_))) if rec.first != LAYERED => Some((rec.clip, rec.first)),
+                    Some((Some(rec), Cmd::PopProjection)) if self.xf_info[rec.xform as usize].h.is_some() => {
+                        Some((rec.clip, self.xf_info[rec.xform as usize].parent))
+                    }
                     Some((Some(rec), cmd)) if cmd.draws_only() => Some((rec.clip, rec.xform)),
                     _ => None,
                 },
@@ -194,8 +200,13 @@ impl RenderCore {
                 return Err(RenderFallback::NoAnchor);
             };
             // A transform added inside one a transition moves is numbered after every other, not with those
-            // inside it, which are the ones `move_transforms` moves with it.
-            if open.1 != 0 && in_motion(open.1) && cmds.iter().any(|c| matches!(c, Cmd::PushTransform(_))) {
+            // inside it, which are the ones `move_transforms` moves with it; a clip path pins it where it is.
+            if open.1 != 0
+                && in_motion(open.1)
+                && cmds
+                    .iter()
+                    .any(|c| matches!(c, Cmd::PushTransform(_) | Cmd::PushProjection(_) | Cmd::PushClipPath(_)))
+            {
                 self.splice_work = work;
                 return Err(RenderFallback::TransformInMotion);
             }
@@ -259,7 +270,8 @@ impl RenderCore {
             faded: Vec::new(),
             filters: Vec::new(),
             projections: Vec::new(),
-            projection_plan: Vec::new(),
+            // Every projection added is drawn directly (see `spliced_projection_plan`).
+            projection_plan: vec![false; projections_added],
             projection_next: 0,
             animated_filters: Vec::new(),
             backdrops: Vec::new(),
@@ -306,7 +318,9 @@ impl RenderCore {
             let x = work.opened[k].1 as usize;
             if x != 0
                 && self.xf_info[x].relative
-                && list.cmds[r.clone()].iter().any(|c| matches!(c, Cmd::PushTransform(_)))
+                && list.cmds[r.clone()]
+                    .iter()
+                    .any(|c| matches!(c, Cmd::PushTransform(_) | Cmd::PushProjection(_)))
             {
                 let xf = xf_at(&self.xf_info, x);
                 (self.xf_info[x].xf, self.xf_info[x].relative) = (xf, false);
@@ -373,6 +387,7 @@ impl RenderCore {
         }
         self.dead = dead;
         self.splice_work = work;
+        self.projection_plan = plan;
         // What was appended is written, or the whole buffer when it grew (it starts empty).
         let colds_len = self.cpu_colds.len();
         let tracks_moved = colds_len as u32 != self.track_at;
@@ -458,9 +473,51 @@ impl RenderCore {
         Ok(bytes)
     }
 
+    /// How `list`'s projections are drawn with `edit` spliced in, and how many of them it adds: those kept as they
+    /// were drawn ([`RenderCore::projection_plan`]), those added directly. One added that would be drawn as a pass
+    /// (it holds a clip path), one cut that was, or one kept that would now be drawn otherwise (a clip path
+    /// added inside it, or cut from it) builds again.
+    fn spliced_projection_plan(&self, list: &DisplayList, edit: &Splice) -> Result<(Vec<bool>, usize), RenderFallback> {
+        let added = edit.added();
+        let adds = |c: &Cmd| matches!(c, Cmd::PushProjection(_));
+        if self.projection_plan.is_empty() && !added.iter().any(|r| list.cmds[r.clone()].iter().any(adds)) {
+            return Ok((Vec::new(), 0));
+        }
+        // Only a projection's record is `LAYERED` of those a splice cuts (no layer is cut).
+        if edit
+            .cut()
+            .iter()
+            .any(|r| self.records[r.clone()].iter().any(|rec| rec.first == LAYERED))
+        {
+            return Err(RenderFallback::ProjectionPlanChanged);
+        }
+        let plan = sprig_paint::projection_layers(&list.cmds);
+        let (mut k, mut new, mut run) = (0, 0, 0);
+        for (i, c) in list.cmds.iter().enumerate() {
+            if !adds(c) {
+                continue;
+            }
+            while added.get(run).is_some_and(|r| r.end <= i) {
+                run += 1;
+            }
+            let layered = match added.get(run).is_some_and(|r| r.contains(&i)) {
+                true => {
+                    new += 1;
+                    false
+                }
+                false => edit.was(i).is_none_or(|j| self.records[j].first == LAYERED),
+            };
+            if plan[k] != layered {
+                return Err(RenderFallback::ProjectionPlanChanged);
+            }
+            k += 1;
+        }
+        Ok((plan, new))
+    }
+
     /// Whether `list`'s projections are drawn as the last full build drew them ([`RenderCore::projection_plan`]):
     /// one that comes to hold a canvas or a filter, or stops holding one, changes from drawn directly to drawn as a
-    /// pass, or back. With none, a patch or splice can't add one.
+    /// pass, or back. With none, a patch can't add one (a splice can: see `spliced_projection_plan`).
     fn same_projection_plan(&self, list: &DisplayList) -> bool {
         self.projection_plan.is_empty() || sprig_paint::projection_layers(&list.cmds) == self.projection_plan
     }

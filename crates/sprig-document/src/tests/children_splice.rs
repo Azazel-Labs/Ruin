@@ -297,11 +297,11 @@ fn lines_beside_and_holding_3d_scenes_splice_as_fresh_frames_do() {
     );
     let kinds = add_and_remove(&html, "c", LINE);
     assert!(kinds.iter().all(|k| *k == "splice"), "{kinds:?}");
-    // Lines that each hold a scene: the box is drawn again whole with them. A renderer takes the list whole when
-    // what's spliced in holds projections.
+    // Lines that each hold a scene: the box is drawn again whole with them, its projections and cuts spliced in
+    // for a renderer too.
     let line = format!("<div class='line'>#{}</div>", crossing(""));
     let kinds = add_and_remove(&html, "c", &line);
-    assert!(kinds.iter().all(|k| *k == "splice" || *k == "full"), "{kinds:?}");
+    assert!(kinds.iter().all(|k| *k == "splice"), "{kinds:?}");
 }
 
 #[test]
@@ -323,10 +323,10 @@ fn rows_holding_3d_scenes_in_a_scroll_container_splice_slide_and_turn_as_fresh_f
         &format!("{}<div class='list' id='list'>{rows}</div>", cube()),
     );
     let kinds = add_and_remove(&html, "list", &format!("<div class='row'>#{}</div>", crossing("")));
-    assert!(kinds.iter().all(|k| *k == "splice" || *k == "full"), "{kinds:?}");
-    // Plain rows: spliced for a renderer too, but when a row holding a scene is taken out.
+    assert!(kinds.iter().all(|k| *k == "splice"), "{kinds:?}");
+    // Plain rows: spliced for a renderer too, a row holding a scene taken out among them.
     let kinds = add_and_remove(&html, "list", "<div class='row'>#</div>");
-    assert!(kinds.iter().filter(|k| **k == "splice").count() >= 12, "{kinds:?}");
+    assert!(kinds.iter().all(|k| *k == "splice"), "{kinds:?}");
     let mut doc = Document::from_html("children.html", &html);
     changed(&mut doc, |_| {});
     let list = doc.element_by_id("list").unwrap();

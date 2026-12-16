@@ -22,6 +22,7 @@ mod plain_clips;
 mod recolor;
 mod scenes;
 mod spliced_groups;
+mod spliced_scenes;
 mod text_stroke;
 
 /// A backend's buffers, in memory.

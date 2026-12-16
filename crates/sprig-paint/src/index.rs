@@ -385,7 +385,7 @@ impl PaintIndex {
 
     /// What the [`slide`] or [`patch`] just made did to the list, with `changed` (what the [`scroll`] after it, or
     /// the patch, changed in place), when a renderer can splice it in: `None` (taking `changed` back) when the
-    /// slide or patch cut or added a layer, mask, filter, clip path or canvas.
+    /// slide or patch cut or added a layer, mask, filter or canvas.
     pub fn take_splice(&mut self, changed: Vec<Range<usize>>) -> Option<Splice> {
         if !std::mem::take(&mut self.edit_ok) | std::mem::take(&mut self.edit_whole) {
             self.give_back(changed);

@@ -729,8 +729,8 @@ impl DisplayList {
 /// commands taken out, others put in, and some changed in place, every other command the same. A renderer that
 /// kept what it drew of the list before can draw this one by dropping what was cut and drawing only what was
 /// added, rather than the whole list again. Every range cut or added only draws, or groups draws under
-/// transforms, fades and (rounded) rectangle clips it opens and closes itself ([`Cmd::splice_in_groups`]): none
-/// opens or closes a layer, mask, filter or clip path, and none is a canvas.
+/// transforms, projections, fades and clips it opens and closes itself ([`Cmd::splice_in_groups`]): none opens
+/// or closes a layer, mask or filter, and none is a canvas.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Splice {
     pub(crate) cut: Vec<Range<usize>>,
@@ -1028,19 +1028,21 @@ impl Cmd {
         depth == 0
     }
 
-    /// Whether `cmds` only draw, or group draws under transforms, fades ([`Cmd::PushOpacity`]) and rounded rectangle
-    /// clips ([`Cmd::PushClip`]) that they open and close themselves, each closed within them in the order
-    /// opened: what a renderer can splice into a list it drew (see [`Splice`]). No layer, mask, filter, clip
-    /// path or canvas.
+    /// Whether `cmds` only draw, or group draws under transforms, projections ([`Cmd::PushProjection`]), fades
+    /// ([`Cmd::PushOpacity`]) and clips (rounded rectangles, [`Cmd::PushClip`], and clip paths,
+    /// [`Cmd::PushClipPath`]) that they open and close themselves, each closed within them in the order opened:
+    /// what a renderer can splice into a list it drew (see [`Splice`]). No layer, mask, filter or canvas.
     pub fn splice_in_groups(cmds: &[Cmd]) -> bool {
         // The groups open, two bits each, innermost lowest: deeper than this many is turned away.
         const DEEPEST: u32 = 64;
         let (mut open, mut depth) = (0u128, 0u32);
         for c in cmds {
             let (push, kind) = match c {
+                Cmd::PushProjection(_) => (true, 0),
                 Cmd::PushTransform(_) => (true, 1),
                 Cmd::PushOpacity { .. } => (true, 2),
-                Cmd::PushClip(_) => (true, 3),
+                Cmd::PushClip(_) | Cmd::PushClipPath(_) => (true, 3),
+                Cmd::PopProjection => (false, 0),
                 Cmd::PopTransform => (false, 1),
                 Cmd::PopOpacity => (false, 2),
                 Cmd::PopClip => (false, 3),

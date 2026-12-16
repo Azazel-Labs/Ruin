@@ -112,9 +112,13 @@ impl Build {
                 parts += 1;
             }
         }
-        let device = self.xf().device_bounds(b);
+        // Bounded from its rect, as a patch that moves its transform bounds it again (`move_clips`).
+        let rect = [b[0], b[1], b[2] - b[0], b[3] - b[1]];
+        let device = self
+            .xf()
+            .device_bounds([rect[0], rect[1], rect[0] + rect[2], rect[1] + rect[3]]);
         ClipRecord {
-            rect: [b[0], b[1], b[2] - b[0], b[3] - b[1]],
+            rect,
             radii: [
                 start as f32,
                 parts as f32,

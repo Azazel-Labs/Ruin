@@ -1182,7 +1182,8 @@ otherwise the run is spliced. A scene in a scroll container's child is drawn aga
 the child, the child's run growing or shrinking with it. Splices and slides keep the scenes the index has: their
 runs move with the commands around them, their boxes, planes and copies are renumbered to the new layout, those
 in children cut go with them, and those drawn with children added or boxes drawn again come back with them (a
-renderer takes a splice whose runs hold a scene's projections or cut clips as a list built anew). A plane
+renderer splices runs holding a scene's projections and cut clips in as it does any others: a projection drawn
+directly is a transform record more, a cut a clip record and its program; one drawn as a pass builds again). A plane
 redrawn alone (it's copied), a box in a scene whose children change, and a window whose scroll container is in a
 scene (its children would go in among a plane's copies) still build the list again (`Fallback::Space3d`). Hit
 testing takes the scene the index keeps and tries its pieces from the front.
@@ -2240,9 +2241,11 @@ differences, not a claim of complete browser compatibility. The
 - **Fallbacks:** style/structure edits can rebuild layout or paint. Rich text, changed command topology, complex
   clips/layers and content outside retained target bounds can miss patch paths. Ordinary scroll splices and
   children added to or taken out of other boxes are implemented on both document and GPU sides; supported splices
-  upload appended/changed ranges rather than the full list. A splice that adds or cuts a layer, mask, filter,
-  clip path or canvas is a full upload, and so is one that moves a scroll container (content above it grew):
-  its clip moves, and clips aren't patched.
+  upload appended/changed ranges rather than the full list. Runs holding clip paths and projections drawn
+  directly splice too. A splice that adds or cuts a layer, mask, filter or canvas, or a projection drawn as a
+  pass (or changes whether a kept one is), is a full upload, and so is one that moves a scroll container (content
+  above it grew): its clip moves, and clips aren't patched. The clip programs splices append pile up in the stops
+  until a build compacts them, as the instances they leave behind do.
   Dead instance storage is periodically compacted by a full build.
 - **Floats:** left/right floats and clearing work, with text wrapping in narrowed line bands. Logical float sides,
   floats inside inline elements and inline boxes beside floats remain incomplete. Layout beside floats bypasses

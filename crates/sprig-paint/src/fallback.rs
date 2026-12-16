@@ -20,7 +20,7 @@ pub enum Fallback {
     LayoutReshaped,
     /// Selected text's highlights moved with a layout made again.
     HighlightsMoved,
-    /// A splice cut or added a layer, mask, filter, clip path or canvas: paint spliced the list, but a renderer
+    /// A splice cut or added a layer, mask, filter or canvas: paint spliced the list, but a renderer
     /// takes it whole.
     LayerSpliced,
     /// The canvas color changed with a layout's new shape: paint spliced the list, but a renderer takes it whole.
