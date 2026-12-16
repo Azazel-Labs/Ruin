@@ -158,19 +158,20 @@ impl Row {
         self.cov
     }
 
-    /// The row covered `f` of each pixel of `reg`, kept until the key changes, with a run of pixels `run` that
-    /// `f` covers `inside` each, known without working each out.
+    /// The row covered `f` of each pixel of `reg`, kept until the key changes, with a run of pixels `run` (worked
+    /// out then too) that `f` covers `inside` each, known without working each out.
     pub(crate) fn work_out(
         &mut self,
         key: [u32; 4],
         reg: Region,
         f: impl Fn(usize) -> f32,
-        (run, inside): ((usize, usize), f32),
+        (run, inside): (impl FnOnce() -> (usize, usize), f32),
     ) {
         if self.key == Some(key) {
             return;
         }
         self.key = Some(key);
+        let run = run();
         let (a, b) = (run.0.clamp(reg.x0, reg.x1), run.1.clamp(reg.x0, reg.x1));
         let (a, b) = if a < b { (a, b) } else { (reg.x1, reg.x1) };
         self.cov.clear();

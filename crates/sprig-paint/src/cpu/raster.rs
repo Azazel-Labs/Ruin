@@ -294,17 +294,17 @@ pub(crate) fn store_row(src: &[[f32; 4]], dst: &mut [u8]) {
 }
 
 /// A channel of an opaque pixel in RGBA8: divided by its alpha of 1, it's itself. As [`to8`] of it clamped (NaN
-/// makes 0), with arithmetic the compiler does side by side: `v`, in 0.5..=255.5, truncated is its floor, which
-/// adding 2^23 rounds to (ties to even) or to one above, and whose 2^23 more has it in its low bits.
+/// makes 0), with arithmetic the compiler does side by side: `v`, in 0.5..=255.5, truncated is its floor. Adding
+/// 2^23 rounds it (ties to even) into the low bits, one above its floor where that's above `v`.
 #[inline]
 // `clamp` keeps NaN, which the arithmetic doesn't take; `max` makes it 0.
 #[allow(clippy::manual_clamp)]
 pub(super) fn opaque8(c: f32) -> u8 {
     const BIG: f32 = 8_388_608.0;
     let v = c.max(0.0).min(1.0) * 255.0 + 0.5;
-    let r = (v + BIG) - BIG;
-    let floor = if r > v { r - 1.0 } else { r };
-    (floor + BIG).to_bits() as u8
+    let t = v + BIG;
+    let up = u32::from(t - BIG > v);
+    t.to_bits().wrapping_sub(up) as u8
 }
 
 /// A premultiplied pixel straight, in RGBA8.
@@ -956,7 +956,7 @@ impl Raster {
                 && self.reach.get().is_none()
                 && let Some([k0, k1]) = flat::middle(shape, &xf, y)
             {
-                let run = flat::whole(shape, &xf, y, reg);
+                let run = || flat::whole(shape, &xf, y, reg);
                 row.work_out([k0, k1, 0, 0], reg, |x| coverage(shape, &xf, x, y), (run, 1.0));
                 self.put_row(y, reg, &row, c, true);
                 continue;
@@ -1065,7 +1065,7 @@ impl Raster {
             {
                 let cov = |x| coverage(outer, &xf, x, y) - coverage(&inner, &xf, x, y);
                 // Where the inner box covers whole, the outer covers no more: nothing of the border.
-                let run = flat::whole(&inner, &xf, y, reg);
+                let run = || flat::whole(&inner, &xf, y, reg);
                 row.work_out([o[0], o[1], i[0], i[1]], reg, cov, (run, 0.0));
                 self.put_row(y, reg, &row, colors[0], false);
                 continue;
