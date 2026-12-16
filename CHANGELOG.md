@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.124.3
+
+- `radial-gradient()` and `repeating-radial-gradient()` accept explicit sizes, such as `circle 120px`, `ellipse 70% 45% at 50% 30%` and `400px 200px at 10px 20px`, with the shape before or after the size, drawn the same on the CPU and GPU. Forms CSS rejects (`circle 50%`, one length for an ellipse, negative radii) are errors. The shader is unchanged.
+
 ## 0.124.2
 
 - The features that did nothing are removed: sprig-host's `software` (the CPU renderer is always in) and sprig-ui's `fx` (effects are always in, as `sprig::fx`). A manifest that still names either fails to resolve; drop the name.
