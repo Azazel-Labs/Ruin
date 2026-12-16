@@ -284,8 +284,12 @@ pub fn placement_now(
     node: NodeId,
 ) -> Option<Placement> {
     let (style, b) = (styles.get(node)?, layout.box_of(node)?);
-    let ctx = style.length_ctx(styles.root, viewport);
     let track = media.track(node, Animatable::Transform);
+    // Nothing moves most boxes: no transform, transition of one or host's translate. Hit testing asks of each.
+    if track.is_none() && !media.translated(node) && style.transforms().is_empty() {
+        return None;
+    }
+    let ctx = style.length_ctx(styles.root, viewport);
     let off_plane = match track {
         Some(k) => track_is_3d(&media.tracks[k], media.time),
         None => style.transforms().iter().any(TransformFn::is_3d),
