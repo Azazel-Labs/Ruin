@@ -1,6 +1,6 @@
 //! The GPU renderer's tests, one binary: a software adapter (WARP, lavapipe) compiles the paint shader at a
 //! process's first draw, which takes seconds, so they share one device and its compiled renderer
-//! (`common::gpu`).
+//! (`common::gpu`); renderers on the headless device share its compile anyway (`pipelines_shared`).
 
 mod animations;
 mod backdrop_animation;
@@ -24,6 +24,7 @@ mod linear_easing;
 mod lists;
 mod parity;
 mod patches;
+mod pipelines_shared;
 mod positions;
 mod seams;
 mod text_fill;
