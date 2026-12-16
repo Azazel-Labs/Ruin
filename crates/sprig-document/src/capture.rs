@@ -47,7 +47,8 @@ pub struct CapturedDetail {
     pub passes: Vec<(PaintPath, Option<Fallback>)>,
 }
 
-/// A frame of a page, kept by value: see the [module docs](self).
+/// A frame of a page, kept by value: its baked display list, the elements its commands draw for and what the CPU
+/// did to make it (see [`Document::capture_page`]).
 #[derive(Clone, Debug)]
 pub struct PageCapture {
     /// The viewport in CSS pixels, the scale to device pixels the list is drawn at, and the clock's time.

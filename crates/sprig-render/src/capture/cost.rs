@@ -31,7 +31,7 @@ pub const STOP_WEIGHT: f64 = 0.05;
 pub const TAP_WEIGHT: f64 = 0.15;
 
 impl Draw {
-    /// Its estimated cost, in plain fill fragments (see the [module docs](self)): none when the renderer leaves it
+    /// Its estimated cost, in plain fill fragments (plain fills count one each, other kinds weigh what their branch of `paint.wgsl` does): none when the renderer leaves it
     /// out ([`Draw::left_out`]).
     pub fn cost(&self) -> f64 {
         if !self.drawn() {

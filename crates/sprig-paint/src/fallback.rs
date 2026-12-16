@@ -4,7 +4,7 @@
 use super::*;
 
 /// Why an update drew its display list again whole (or took a slower path than it could have) rather than
-/// patching, scrolling or splicing it in place. [`PaintIndex::fallback`] has the last one paint met; the document
+/// patching, scrolling or splicing it in place. [`PaintIndex::take_fallback`] hands over the last one paint met; the document
 /// adds the reasons it runs the whole pipeline for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
