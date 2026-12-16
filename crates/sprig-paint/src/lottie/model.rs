@@ -198,6 +198,8 @@ pub(crate) enum Content {
         id: String,
         remap: Option<Prop>,
     },
+    /// An image, by its asset's id.
+    Image(String),
     /// A solid's color, and its rectangle, made once.
     Solid {
         color: Color,
@@ -313,10 +315,7 @@ pub(crate) fn layer(v: &Value, w: &mut Warnings) -> Option<Layer> {
             }
         }
         4 => Content::Shapes(items(v.at("shapes"), w)),
-        2 => {
-            w.add("images aren't drawn");
-            Content::Null
-        }
+        2 => Content::Image(v.at("refId").as_str().unwrap_or_default().to_string()),
         5 => {
             w.add("text layers aren't drawn");
             Content::Null

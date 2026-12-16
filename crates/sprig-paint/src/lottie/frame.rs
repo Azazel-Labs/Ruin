@@ -48,13 +48,22 @@ pub(crate) fn moved(c: &Cmd, [x, y]: [f32; 2]) -> Cmd {
             // A gradient is in the path's own coordinates, which don't move.
             brush: brush.clone(),
         },
+        Cmd::PushTransform(m) => Cmd::PushTransform(t(m)),
         Cmd::PushClipPath(c) => Cmd::PushClipPath(ClipPath {
             parts: Arc::clone(&c.parts),
             transform: t(&c.transform),
         }),
         c => {
             debug_assert!(
-                matches!(c, Cmd::PopClip | Cmd::PushMask { .. } | Cmd::MaskContent | Cmd::PopMask),
+                matches!(
+                    c,
+                    Cmd::PopClip
+                        | Cmd::PushMask { .. }
+                        | Cmd::MaskContent
+                        | Cmd::PopMask
+                        | Cmd::Image { .. }
+                        | Cmd::PopTransform
+                ),
                 "an animation drew {c:?}, which isn't moved"
             );
             c.clone()

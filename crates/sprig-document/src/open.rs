@@ -204,8 +204,15 @@ impl Document {
     /// Loads (or replaces) the Lottie animation that `lottie` elements with `src` play, from its JSON. Returns
     /// what the file uses that isn't drawn.
     pub fn set_animation(&mut self, src: &str, json: &str) -> Result<Vec<String>, String> {
-        let anim = Animation::parse(json)?;
+        let mut anim = Animation::parse(json)?;
         let warnings = anim.warnings.clone();
+        // The image files it names that are loaded already; the others are loaded as images are.
+        let files: Vec<String> = anim.image_files().into_iter().map(str::to_string).collect();
+        for file in files {
+            if let Some(image) = self.media.sources.get(&animation_image(src, &file)) {
+                anim.set_image(&file, Arc::clone(image));
+            }
+        }
         self.media.animations.insert(src.to_string(), Arc::new(anim));
         let nodes: Vec<NodeId> = self.lotties().filter(|&n| self.attr(n, "src") == Some(src)).collect();
         self.svgs_changed.extend(nodes);
@@ -277,11 +284,20 @@ impl Document {
     }
 
     /// Calls `f` with every image file the page names (without its `#` fragment), where, and whether a border image
-    /// names it.
+    /// names it. The image files of the animations `lottie` elements play are named beside the animation's own.
     fn image_uses(&self, f: &mut dyn FnMut(&str, SourceId, Span, bool)) {
         let mut want = |src: &str, source, span, border| {
             f(src.split_once('#').map_or(src, |(file, _)| file), source, span, border)
         };
+        for n in self.lotties() {
+            let Some(src) = self.attr(n, "src") else { continue };
+            let Some(anim) = self.media.animations.get(src) else {
+                continue;
+            };
+            for file in anim.image_files() {
+                want(&animation_image(src, file), self.page, self.tree.node(n).span, false);
+            }
+        }
         for &n in &self.imgs {
             if let Some(src) = self.attr(n, "src") {
                 want(src, self.page, self.tree.node(n).span, false);
@@ -384,6 +400,7 @@ impl Document {
     /// `url(src)`, show: one decoded already, or made from pixels ([`sprig_image::Image::from_rgba8`]), or shared
     /// with other documents. Addresses that add a `#xywh=` fragment to `src` show regions of it.
     pub fn set_image(&mut self, src: &str, image: Arc<sprig_image::Image>) {
+        self.set_animation_images(src, &image);
         let picture = self.media.pictures.remove(src);
         let before = self.media.sources.insert(src.to_string(), image);
         if picture.is_some() || before.is_none_or(|b| !Arc::ptr_eq(&b, &self.media.sources[src])) {
@@ -400,6 +417,38 @@ impl Document {
             self.find_shown();
             self.repaint_backgrounds(src);
         }
+    }
+
+    /// Gives the animations whose image layers show image file `src` its pixels, and repaints the `lottie` elements
+    /// that play them.
+    fn set_animation_images(&mut self, src: &str, image: &Arc<sprig_image::Image>) {
+        let mut changed = Vec::new();
+        for (anim_src, anim) in &mut self.media.animations {
+            let files: Vec<String> = anim
+                .image_files()
+                .into_iter()
+                .filter(|f| animation_image(anim_src, f) == src)
+                .map(str::to_string)
+                .collect();
+            if !files.is_empty() {
+                let anim = Arc::make_mut(anim);
+                for file in &files {
+                    anim.set_image(file, Arc::clone(image));
+                }
+                changed.push(anim_src.clone());
+            }
+        }
+        if changed.is_empty() {
+            return;
+        }
+        for anim_src in changed {
+            let nodes: Vec<NodeId> = self
+                .lotties()
+                .filter(|&n| self.attr(n, "src") == Some(&anim_src))
+                .collect();
+            self.svgs_changed.extend(nodes);
+        }
+        self.find_playing();
     }
 
     /// Repaints the boxes whose background or border image shows the image `src` names (or a region of it), at
@@ -641,5 +690,17 @@ impl Document {
     /// Diagnostics as JSON.
     pub fn render_diagnostics_json(&self, diagnostics: &[Diagnostic]) -> String {
         diag::render_json(diagnostics, &self.sources)
+    }
+}
+
+/// The address of image file `file`, which the animation at `src` names, relative to it: beside it, unless it's a
+/// full address or a path from the root.
+fn animation_image(src: &str, file: &str) -> String {
+    if file.contains("://") || file.starts_with('/') || file.starts_with("data:") {
+        return file.to_string();
+    }
+    match src.rfind(['/', '\\']) {
+        Some(k) => format!("{}{file}", &src[..=k]),
+        None => file.to_string(),
     }
 }

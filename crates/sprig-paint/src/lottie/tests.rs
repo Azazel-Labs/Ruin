@@ -822,3 +822,58 @@ fn looped_paths_repeat() {
     assert_eq!(segs_at(&a, 9.0), segs_at(&a, 1.0));
     same_kept(&a);
 }
+
+/// Image layers draw their asset through the layer's transform at its opacity: embedded in the file as base64,
+/// or a file the host loads, which a kept frame then draws too.
+#[test]
+fn image_layers_draw_their_assets() {
+    const PNG: &str =
+        "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEUlEQVR42mP4z8DwH4QZYAwAR8oH+Rq28akAAAAASUVORK5CYII=";
+    let file = |asset: &str| {
+        Animation::parse(&format!(
+            r#"{{"fr":10,"ip":0,"op":10,"w":100,"h":100,"assets":[{{"id":"a","w":20,"h":10,{asset}}}],
+            "layers":[{{"ty":2,"ind":1,"refId":"a","ip":0,"op":10,"st":0,
+            "ks":{{"p":{{"a":0,"k":[30,40]}},"o":{{"a":0,"k":50}}}}}}]}}"#
+        ))
+        .unwrap()
+    };
+    let a = file(&format!(r#""e":1,"u":"","p":"data:image/png;base64,{PNG}""#));
+    assert!(a.warnings.is_empty() && a.image_files().is_empty(), "{:?}", a.warnings);
+    let cmds = paths(&a, 0.0);
+    let [
+        Cmd::PushTransform(t),
+        Cmd::Image {
+            image,
+            region,
+            tint,
+            tile,
+            ..
+        },
+        Cmd::PopTransform,
+    ] = &cmds[..]
+    else {
+        panic!("{cmds:?}")
+    };
+    assert_eq!(
+        ([t[4], t[5]], image.size(), *region),
+        ([30.0, 40.0], (2, 2), [0, 0, 2, 2])
+    );
+    assert_eq!((tint[3], tile.size), (128, [20.0, 10.0]));
+    // A file that isn't base64, or isn't an image, is said.
+    assert_eq!(file(r#""e":1,"p":"data:image/png;base64,@@""#).warnings.len(), 1);
+    assert_eq!(file(r#""e":1,"p":"data:image/png;base64,AAAA""#).warnings.len(), 1);
+    // A file beside the animation draws nothing until it's set.
+    let mut a = file(r#""e":0,"u":"images/","p":"a.png""#);
+    assert_eq!(a.image_files(), ["images/a.png"]);
+    let mut scratch = Scratch::default();
+    let mut before = Vec::new();
+    a.draw_with(0.0, &IDENTITY, &mut before, &mut scratch);
+    assert!(before.is_empty());
+    let red = sprig_image::Image::from_rgba8(1, 1, vec![255, 0, 0, 255]).unwrap();
+    a.set_image("images/a.png", Arc::new(red));
+    assert!(a.image_files().is_empty());
+    let mut after = Vec::new();
+    a.draw_with(0.0, &IDENTITY, &mut after, &mut scratch);
+    assert_eq!(after, paths(&a, 0.0));
+    assert_eq!(after.len(), 3);
+}

@@ -1407,26 +1407,29 @@ recognized by their text and run natively: `loopOut` and `loopIn` (cycle, ping-p
 cycle and ping-pong), `wiggle` (smooth noise like ThorVG's, the same at the same frame), and `time` times a
 number; others are diagnosed and their keyframes play. Each fill or stroke draws the shapes before it in its group
 and the groups around it, in the paint's coordinates, so a group's transform carries a stroke's width with it.
-Trim paths cut the flattened shapes, one at a time or as one, at device resolution. A repeater replaces the
-shapes and paints before it in its group with its copies, as ThorVG makes them: copy `k` (counted on from the
-offset) is moved by the repeater's position `k` times, scaled by its scale to the `k`th power and turned `k` times
-about its anchor, and faded from the start opacity to the end; the first copy is on top unless later ones go
-above. Shapes and paints after a repeater take all its copies as one. Shape modifiers remake the outline of each
-shape before them in their group (and in the groups before them), in the shape's own coordinates and in order,
-as ThorVG does: round corners cut each sharp vertex back along both sides, by up to the radius and half the side,
-and curve through it, make a sharp rectangle a rounded one, and leave ellipses as they are; offset paths move each
-side out (or in) and join them mitered, round or beveled, and grow an ellipse's radii; pucker and bloat pull the
-vertices toward the center of the shape's points and push the control points away, or the reverse; zig-zags set
-ridges along each segment, sharp or smooth. Twist and merge paths are diagnosed. The document keeps a clock:
-`set_time` marks the lottie elements whose frame moved, and the next update repaints their commands in place, the
-same patch a hover makes (a frame that adds or drops a shape rebuilds the list). `is_animating` tells the host to
-keep drawing, and `sprig view` advances the clock every frame while it's true. Layer opacity multiplies into
-colors, as on a single svg shape. A layer's masks are a `PushClipPath` around its commands: its mask paths in
-order, each adding, subtracting, intersecting or differencing (lighten and darken are union and intersection),
-inverted or not, at its opacity, its outline expanded (or contracted) by a round-joined offset as ThorVG does.
-They start from nothing when the first adds, and from the composition's frame otherwise; the frame also bounds an
-inverted mask. On the GPU, a tick that changes a mask rewrites its clip record in place and rebuilds the instances
-inside it, so an animated mask doesn't upload the page again.
+Trim paths cut the flattened shapes, one at a time or as one, at device resolution. A repeater replaces the shapes
+and paints before it in its group with its copies, as ThorVG makes them: copy `k` (counted on from the offset) is
+moved by the repeater's position `k` times, scaled by its scale to the `k`th power and turned `k` times about its
+anchor, and faded from the start opacity to the end; the first copy is on top unless later ones go above. Shapes
+and paints after a repeater take all its copies as one. Shape modifiers remake the outline of each shape before
+them in their group (and in the groups before them), in the shape's own coordinates and in order, as ThorVG does:
+round corners cut each sharp vertex back along both sides, by up to the radius and half the side, and curve
+through it, make a sharp rectangle a rounded one, and leave ellipses as they are; offset paths move each side out
+(or in) and join them mitered, round or beveled, and grow an ellipse's radii; pucker and bloat pull the vertices
+toward the center of the shape's points and push the control points away, or the reverse; zig-zags set ridges
+along each segment, sharp or smooth. Twist and merge paths are diagnosed. The document keeps a clock: `set_time`
+marks the lottie elements whose frame moved, and the next update repaints their commands in place, the same patch
+a hover makes (a frame that adds or drops a shape rebuilds the list). `is_animating` tells the host to keep
+drawing, and `sprig view` advances the clock every frame while it's true. Layer opacity multiplies into colors, as
+on a single svg shape. An image layer is a `PushTransform` around a `Cmd::Image` of its asset, faded by its tint's
+alpha: embedded as base64 in the file, or a file the document names beside the animation
+(`Animation::image_files`) and loads with the page's images, `Document::set_image` handing it to the animations
+that show it. A layer's masks are a `PushClipPath` around its commands: its mask paths in order, each adding,
+subtracting, intersecting or differencing (lighten and darken are union and intersection), inverted or not, at its
+opacity, its outline expanded (or contracted) by a round-joined offset as ThorVG does. They start from nothing
+when the first adds, and from the composition's frame otherwise; the frame also bounds an inverted mask. On the
+GPU, a tick that changes a mask rewrites its clip record in place and rebuilds the instances inside it, so an
+animated mask doesn't upload the page again.
 
 A track matte is a content mask: `PushMask { luminance, inverted }`, the matte layer's commands, `MaskContent`,
 the matted layer's, and `PopMask`. Each half draws into a layer of its own, and the second is composited where
@@ -2351,7 +2354,7 @@ differences, not a claim of complete browser compatibility. The
 - **SVG text:** uses only the first x/y/dx/dy list values. Text paths, textLength, per-character rotation,
   decorations, text shadows and vertical writing are unsupported; some baseline positions are estimates.
   Patterns and markers are not implemented.
-- **Lottie:** masks and alpha/luma mattes work, but mask feathering, effects, image/text layers,
+- **Lottie:** masks and alpha/luma mattes work, but mask feathering, effects, text layers,
   expressions beyond loops, wiggle and time, 3D, merge paths and twist are incomplete and diagnosed. All elements play from the document clock; no individual play/pause/speed API.
 - **Animation:** the supported property families and fallback paths are listed in [Animation](#animation).
   Gradient/image interpolation remains missing. Layout properties animate by laying out again each frame they

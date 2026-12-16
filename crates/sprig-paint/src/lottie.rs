@@ -3,13 +3,14 @@
 //!
 //! Drawn: shape layers (groups, paths, rectangles, ellipses, stars and polygons, rounded or not; fills, strokes
 //! with dashes, linear and radial gradient fills and strokes; trim paths, repeaters, round corners, offset paths,
-//! pucker and bloat, zig-zags), solid layers, null layers, precompositions with time remapping, parenting, layer
-//! masks (every mode, inverted, expanded, with opacity), track mattes (alpha and luma, inverted or not), and every
-//! transform property, with Bézier easing, holds, curved motion paths and the loop, wiggle and time expressions.
-//! What a file uses beyond that is listed in [`Animation::warnings`] and left out: mask feathering, effects,
-//! images, text, other expressions, merge paths and twist.
+//! pucker and bloat, zig-zags), solid layers, image layers, null layers, precompositions with time remapping,
+//! parenting, layer masks (every mode, inverted, expanded, with opacity), track mattes (alpha and luma, inverted or
+//! not), and every transform property, with Bézier easing, holds, curved motion paths and the loop, wiggle and time
+//! expressions. What a file uses beyond that is listed in [`Animation::warnings`] and left out: mask feathering,
+//! effects, text, other expressions, merge paths and twist.
 mod expr;
 mod frame;
+mod image;
 mod keys;
 mod model;
 mod modifiers;
@@ -19,6 +20,7 @@ mod star;
 
 use expr::*;
 pub use frame::*;
+use image::*;
 use keys::*;
 use model::*;
 use modifiers::*;
@@ -36,7 +38,7 @@ use crate::vector::{
     self, Dash, FillRule, IDENTITY, LineCap, LineJoin, Path, PathBuilder, PathStyle, Point, Polylines, Seg, Stroke,
     Transform,
 };
-use crate::{Brush, ClipOp, ClipPart, ClipPath, Cmd, PathGradient, Spread, Stop};
+use crate::{Brush, ClipOp, ClipPart, ClipPath, Cmd, PathGradient, RRect, Rect, Spread, Stop, Tile};
 
 /// How deep precompositions may nest, and parent chains run, before the rest is dropped (a file that loops).
 const MAX_DEPTH: u32 = 16;
@@ -57,6 +59,8 @@ pub struct Animation {
     pub out_point: f32,
     layers: Vec<Layer>,
     comps: FastMap<String, Vec<Layer>>,
+    /// The image assets, by id.
+    images: FastMap<String, ImageAsset>,
     /// What the file uses that isn't drawn, once each.
     pub warnings: Vec<String>,
     /// Which parse it came from (its clones share it), for [`Scratch`] to know its frames by.
@@ -79,13 +83,15 @@ impl Animation {
         }
         let mut w = Warnings { list: Vec::new(), fps };
         let top = layers(v.at("layers"), &mut w);
-        let mut comps = FastMap::default();
+        let (mut comps, mut images) = (FastMap::default(), FastMap::default());
         for a in v.at("assets").items() {
             match (a.at("id").as_str(), a.get("layers")) {
                 (Some(id), Some(l)) => {
                     comps.insert(id.to_string(), layers(l, &mut w));
                 }
-                _ if a.get("p").is_some() => w.add("images aren't drawn"),
+                (Some(id), None) if a.get("p").is_some() => {
+                    images.insert(id.to_string(), ImageAsset::parse(a, &mut w));
+                }
                 _ => {}
             }
         }
@@ -97,9 +103,40 @@ impl Animation {
             out_point: num("op").unwrap_or(0.0),
             layers: top,
             comps,
+            images,
             warnings: w.list,
             id: NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         })
+    }
+
+    /// The image files its image layers show that aren't loaded yet, each once: folder and name as the file
+    /// gives them, relative to the animation's own file. Images embedded in the file are loaded already.
+    pub fn image_files(&self) -> Vec<&str> {
+        let mut files: Vec<&str> = Vec::new();
+        for a in self.images.values() {
+            if let (Some(f), None) = (&a.file, &a.image)
+                && !files.contains(&f.as_str())
+            {
+                files.push(f);
+            }
+        }
+        files.sort_unstable();
+        files
+    }
+
+    /// Gives the image layers that show image file `file` (as [`Animation::image_files`] names it) its pixels.
+    /// Frames kept in a [`Scratch`] from before are drawn again.
+    pub fn set_image(&mut self, file: &str, image: Arc<sprig_image::Image>) {
+        let mut set = false;
+        for a in self.images.values_mut() {
+            if a.file.as_deref() == Some(file) {
+                a.image = Some(Arc::clone(&image));
+                set = true;
+            }
+        }
+        if set {
+            self.id = NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
     }
 
     /// How long it plays once, in seconds.
@@ -306,6 +343,11 @@ impl Animation {
                         style: PathStyle::Fill(FillRule::NonZero),
                         brush: Brush::Solid(c),
                     });
+                }
+            }
+            Content::Image(id) => {
+                if let Some(asset) = self.images.get(id) {
+                    asset.draw(&world, o, out);
                 }
             }
             Content::Null => {}

@@ -901,3 +901,26 @@ fn jpeg_gif_and_webp_files_show_and_an_animation_says_it_shows_one_frame() {
     let rendered = doc.render_diagnostics(&warnings);
     assert!(rendered.contains("background: url(anim.gif)"), "{rendered}");
 }
+
+/// An animation's image layers show image files named beside it, loaded as the page's images are: wanted until
+/// they're set, then drawn.
+#[test]
+fn lottie_images_load_beside_their_animation() {
+    let anim = r#"{"v":"5.7.0","fr":30,"ip":0,"op":30,"w":40,"h":40,"layers":[
+        {"ty":2,"ind":1,"refId":"pic","ip":0,"op":30,"st":0,"ks":{}}],
+        "assets":[{"id":"pic","w":40,"h":40,"u":"images/","p":"pic.png","e":0}]}"#;
+    let html = r#"<html><head><style>body { margin: 0 }</style></head><body>
+        <lottie src="anims/a.json" width="40" height="40"></lottie></body></html>"#;
+    let mut doc = Document::from_html("pics.html", html);
+    doc.update(viewport());
+    assert!(doc.set_animation("anims/a.json", anim).unwrap().is_empty());
+    assert_eq!(doc.wanted_images(), ["anims/images/pic.png"]);
+    step(&mut doc, |_| {});
+    let image = doc.render_on_white(&doc.current().unwrap().clone(), 1.0);
+    assert_eq!(image.pixel(20, 20), [255, 255, 255, 255]);
+    let red = sprig_image::Image::from_rgba8(2, 2, [255, 0, 0, 255].repeat(4)).unwrap();
+    step(&mut doc, |d| d.set_image("anims/images/pic.png", Arc::new(red)));
+    assert!(doc.wanted_images().is_empty());
+    let image = doc.render_on_white(&doc.current().unwrap().clone(), 1.0);
+    assert_eq!(image.pixel(20, 20), [255, 0, 0, 255]);
+}

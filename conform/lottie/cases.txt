@@ -47,7 +47,8 @@ star-rounded             0,10,20      0.5   # rounded star and polygon points (i
 offset-path              0,10,20      0.5   # offset paths growing (miter, round joins) and shrinking (bevel)
 pucker-bloat             0,10,20      0.5   # bloat growing on a rectangle, pucker on a hexagon
 zig-zag                  0,10,20      0.5   # zig-zag ridges, corner and smooth, on a closed and an open path
-image-layer              0,10,20      3.0   # an image layer from an embedded PNG, scaled up and turning
+image-layer              0,10,20      3.0   # an image layer from an embedded PNG, scaled up and moving
+image-layer-turned       0,10,20      3.0   # an image layer turning: ThorVG blurs a turned image's edges, Sprig keeps them sharp
 effect-drop-shadow       0,20         3.0   # a drop shadow effect
 effect-blur              0,10,20      3.0   # a gaussian blur effect
 effect-fill              0            0.5   # a fill effect recoloring the layer

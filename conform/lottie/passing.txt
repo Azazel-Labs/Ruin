@@ -44,6 +44,7 @@ star-rounded
 offset-path
 pucker-bloat
 zig-zag
+image-layer
 expression-loop
 expression-pingpong
 expression-time
