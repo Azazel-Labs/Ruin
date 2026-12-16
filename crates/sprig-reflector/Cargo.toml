@@ -11,6 +11,7 @@ categories = ["gui", "game-development", "development-tools::debugging"]
 
 [dependencies]
 sprig-document = { workspace = true, features = ["event-trace", "inspect"] }
+sprig-render = { workspace = true, features = ["inspect"] }
 sprig-style.workspace = true
 sprig-widgets.workspace = true
 

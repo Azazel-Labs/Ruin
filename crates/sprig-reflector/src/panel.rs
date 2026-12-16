@@ -139,6 +139,18 @@ impl InspectorPanel {
         self.reflector.take_open_request()
     }
 
+    /// Whether the Frame section's Capture frame was pressed since the host last asked: see
+    /// [`crate::Reflector::take_capture_request`].
+    pub fn take_capture_request(&mut self) -> bool {
+        self.reflector.take_capture_request()
+    }
+
+    /// Shows a captured frame in the Frame section.
+    pub fn show_capture(&mut self, capture: sprig_render::capture::FrameCapture) {
+        self.reflector.show_capture(capture);
+        self.dirty = true;
+    }
+
     pub fn selected(&self) -> Option<NodeId> {
         self.reflector.selected()
     }

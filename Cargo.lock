@@ -2173,6 +2173,7 @@ name = "sprig-reflector"
 version = "0.122.0"
 dependencies = [
  "sprig-document",
+ "sprig-render",
  "sprig-style",
  "sprig-widgets",
 ]

@@ -131,6 +131,49 @@ The panel shows the latest eight of at most 32 retained records and reports disc
 This bounds record count, not source bytes: declaration snapshots can include the selected element's ancestry.
 Clock-only updates reuse the base snapshot. Applied restyles replay the selected ancestry only while observed.
 
+## Why a frame cost what it did
+
+Open **Frame** and press **Capture frame**: the page's next update records what it touched, and the frame it makes
+is captured. The capture is the frame by value: its display list with glyph outlines and images, the element each
+command draws for (its `tag#id.class` label, path, the line that made it, and the declarations that styled what
+it draws, with their sites), the frame history, and every instance the GPU renderer draws, in order. Nothing in it
+points into the page, so it explains the frame after the page has moved on, and **Save** writes it to a
+`.sprigcap` file (in `SPRIG_CAPTURE_DIR`, or the working folder) to open later with `sprig capture`.
+
+The section shows, top down:
+
+- **What the CPU did and why.** The update's stage times; its paint path (none, scroll, patch, splice, reshape,
+  rebuild or full) and the named reason for a fallback, with what avoids it where something does (`the
+  viewport changed size and styles depend on it (vw, vh, a media query)`); how many elements were restyled and by
+  what (a class, a state, other), laid out, repainted, scrolled and moved, and each restyle's cause; what the
+  renderer did (patched, spliced, rebuilt and why, the bytes uploaded) when the host reports it; and the frame
+  history's paths with its slowest update.
+- **Findings**, costliest first, each phrased as what to change: a clip that trims nothing, a draw hidden under a
+  later opaque one, an offscreen layer drawn again unchanged (for a 3D transform's projected layer, a question
+  whether the perspective is needed), a mostly transparent gradient over much of the frame (one per element, its
+  layers summed), a shadow whose blur spreads far past its box, full rebuilds and why, text laid out every frame, and
+  regions shaded many times over. A finding's button jumps to its first draw.
+- **Playback.** The frame drawn again by the CPU renderer from the capture alone, up to a draw, with that draw
+  outlined in magenta (and on the page). The slider plays it back; Previous and Next step a draw; the list shows
+  the draws in order or **By cost**; **Select its element** selects the draw's element in the outline if it's
+  still in the page. **Overdraw** shows the heat map of how many times each pixel is shaded instead.
+- **The draw.** Its kind, call and pass, quad, fragments and estimated cost; its color; each clip it's tested
+  against, and which of them trim nothing; the element it's for and the declarations that styled it.
+- **The pixel.** Pick a point of the page, and every draw whose quad takes in that pixel is listed bottom to top,
+  with the pixel before and after it, how much of it the draw covered, and its cost.
+
+Costs are counted, not timed: a draw's fragments weighed by what the shader does for its kind, with each clip it
+tests, gradient stop it reads and blur tap it takes adding to it, in plain fill fragments. They rank draws and
+findings; `sprig capture --gpu-time` times the captured frame on a GPU, and again without each top finding's draws,
+and says "within noise" when the difference is.
+
+From code, `FrameCapture::next_frame(&mut doc, viewport, scale)` runs the next update and captures it, or
+`FrameCapture::current(&mut doc, scale)` the last (after `Document::record_update_detail` for what it touched);
+`summary`, `findings`, `describe_draw`, `replay`, `pixel_stack` and `overdraw` read it, and `save`/`load` keep it.
+Documents keep the last 240 frames' summaries whether the inspector is open or not (`Document::frame_history`;
+`set_frame_history(false)` turns it off): a fixed ring, filled in place, with no allocation per frame once full.
+C hosts call `sprig_document_capture_next_frame` before an update and `sprig_document_save_frame_capture` after it.
+
 ## Report API and shipping builds
 
 Enable `sprig-ui`'s `inspect` feature for `Document::inspect_cascade(node, viewport)`. It works without a window,

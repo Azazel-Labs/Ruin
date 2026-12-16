@@ -18,6 +18,8 @@ pub(crate) struct Inspector {
     panel: InspectorPanel,
     fresh: bool,
     scale: Option<f32>,
+    /// Whether the page's next update records what it touched, for the frame capture taken after it.
+    capturing: bool,
 }
 
 #[derive(Default)]
@@ -49,6 +51,7 @@ impl Inspector {
             panel,
             fresh: true,
             scale: None,
+            capturing: false,
         }
     }
 
@@ -96,6 +99,16 @@ impl Page {
                     "can't open {} in an editor (set SPRIG_EDITOR): {e}",
                     sprig_reflector::full_site(&site)
                 );
+            }
+            // Capture frame: the next update records what it touched, and the frame after it is captured.
+            if inspector.capturing {
+                inspector.capturing = false;
+                if let Some(capture) = sprig_render::capture::FrameCapture::current(&mut self.doc, self.scale) {
+                    inspector.panel.show_capture(capture);
+                }
+            } else if inspector.panel.take_capture_request() {
+                self.doc.record_update_detail();
+                inspector.capturing = true;
             }
             if inspector.panel.take_close_request() {
                 // The panel's Close button, as Ctrl+Shift+W: the next frame drops its scene.

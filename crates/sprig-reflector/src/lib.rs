@@ -47,6 +47,7 @@ mod cascade;
 mod editor;
 pub use editor::{DEFAULT_EDITOR, editor_command, open_in_editor};
 mod css;
+mod frame;
 mod motion;
 mod trace;
 mod tree;
@@ -342,6 +343,7 @@ pub struct Reflector {
     trace: trace::TraceView,
     cascade: cascade::CascadeView,
     motion: motion::MotionView,
+    frame: frame::FrameView,
 }
 
 impl Reflector {
@@ -485,6 +487,7 @@ impl Reflector {
         let trace = trace::TraceView::mount(&mut ui, panel, root, selected.clone());
         let cascade = cascade::CascadeView::mount(&mut ui, panel, root, selected.clone());
         let motion = motion::MotionView::mount(&mut ui, panel, root, selected.clone());
+        let frame = frame::FrameView::mount(&mut ui, panel, root, selected.clone());
         Ok(Reflector {
             ui,
             selected,
@@ -503,12 +506,41 @@ impl Reflector {
             trace,
             cascade,
             motion,
+            frame,
         })
     }
 
     /// Takes the panel's input and brings it in step: once a frame, before the panel's update.
     pub fn update(&mut self, panel: &mut Document) -> usize {
-        self.ui.update(panel)
+        let n = self.ui.update(panel);
+        if self.frame.step(panel) {
+            n + self.ui.update(panel)
+        } else {
+            n
+        }
+    }
+
+    /// Whether the Frame section's Capture frame was pressed since this was last asked: the host then
+    /// captures a frame of the page (`sprig_render::capture::FrameCapture`) and hands it to
+    /// [`Reflector::show_capture`].
+    pub fn take_capture_request(&mut self) -> bool {
+        self.frame.take_request()
+    }
+
+    /// Shows a captured frame in the Frame section: its costs and why, its findings, its draws to play back,
+    /// and the draws under the next picked pixel.
+    pub fn show_capture(&mut self, capture: sprig_render::capture::FrameCapture) {
+        self.frame.show(capture);
+    }
+
+    /// The frame the Frame section shows, if one was captured.
+    pub fn capture(&self) -> Option<&sprig_render::capture::FrameCapture> {
+        self.frame.capture()
+    }
+
+    /// Whether the Frame section is open.
+    pub fn frame_open(&self) -> bool {
+        self.frame.is_open()
     }
 
     /// Reads the page again: its outline, the picked element's details and its problems. Call it after an update
@@ -563,6 +595,7 @@ impl Reflector {
             self.open_to(hit);
         }
         self.picking.set(false);
+        self.frame.pick(x, y);
         hit
     }
 
@@ -698,6 +731,11 @@ impl Reflector {
 
     /// Where the picked element is drawn on the page, for the host to outline.
     pub fn highlight(&self, page: &Document) -> Option<Rect> {
+        if self.frame.is_open()
+            && let Some(quad) = self.frame.highlight()
+        {
+            return Some(quad);
+        }
         self.selected.peek().and_then(|n| page.element_rect(n))
     }
 
