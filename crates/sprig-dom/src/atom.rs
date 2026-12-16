@@ -95,7 +95,8 @@ impl Atoms {
     }
 
     /// How many names are interned: every atom's index is below it.
-    pub(crate) fn len(&self) -> usize {
+    #[allow(clippy::len_without_is_empty)]
+    pub fn len(&self) -> usize {
         self.names.len()
     }
 

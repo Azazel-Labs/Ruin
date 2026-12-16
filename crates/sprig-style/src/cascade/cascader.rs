@@ -36,16 +36,32 @@ impl<'a> Cascader<'a> {
             source,
             viewport,
         } = input;
-        scratch.svg_tags.clear();
-        if atoms.get("svg").is_some() {
-            scratch
-                .svg_tags
-                .extend(SVG_ELEMENTS.iter().filter_map(|n| atoms.get(n)));
-        }
-        scratch.presentation.clear();
-        scratch
-            .presentation
-            .extend(PRESENTATION.iter().filter_map(|&n| Some((atoms.get(n)?, n))));
+        // The names looked up are as they were while no name was added to the table.
+        let known = match scratch.known.take() {
+            Some(k) if k.len == atoms.len() && atoms.name(k.style) == "style" => k,
+            _ => {
+                scratch.svg_tags.clear();
+                if atoms.get("svg").is_some() {
+                    scratch
+                        .svg_tags
+                        .extend(SVG_ELEMENTS.iter().filter_map(|n| atoms.get(n)));
+                }
+                scratch.presentation.clear();
+                scratch
+                    .presentation
+                    .extend(PRESENTATION.iter().filter_map(|&n| Some((atoms.get(n)?, n))));
+                let (style, disabled) = (atoms.intern("style"), atoms.intern("disabled"));
+                let list_hints = crate::lists::hints::Hints::new(atoms);
+                KnownAtoms {
+                    style,
+                    disabled,
+                    replaced: ["img", "canvas", "lottie"].map(|t| atoms.get(t)),
+                    list_hints,
+                    len: atoms.len(),
+                }
+            }
+        };
+        scratch.known = Some(known);
         scratch.fixing = None;
         if scratch.vars.len() > SCRATCH_VARS || scratch.customs.len() > SCRATCH_CUSTOMS {
             scratch.vars.clear();
@@ -66,10 +82,10 @@ impl<'a> Cascader<'a> {
             index,
             source,
             viewport,
-            ma: MatchAtoms::new(atoms),
-            style_attr: atoms.intern("style"),
-            replaced: ["img", "canvas", "lottie"].map(|t| atoms.get(t)),
-            list_hints: crate::lists::hints::Hints::new(atoms),
+            ma: MatchAtoms::with(known.disabled),
+            style_attr: known.style,
+            replaced: known.replaced,
+            list_hints: known.list_hints,
             scratch,
         }
     }

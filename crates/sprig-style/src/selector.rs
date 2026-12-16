@@ -673,8 +673,13 @@ pub struct MatchAtoms {
 
 impl MatchAtoms {
     pub fn new(atoms: &mut Atoms) -> MatchAtoms {
+        MatchAtoms::with(atoms.intern("disabled"))
+    }
+
+    /// [`MatchAtoms::new`], `disabled` being the atom of its name.
+    pub(crate) fn with(disabled: Atom) -> MatchAtoms {
         MatchAtoms {
-            disabled: atoms.intern("disabled"),
+            disabled,
             nth: RefCell::default(),
             siblings: RefCell::default(),
             filtered: RefCell::default(),

@@ -372,6 +372,9 @@ struct Scratch {
     roots: Vec<RestyleRoot>,
     svg_tags: Vec<Atom>,
     presentation: Vec<(Atom, &'static str)>,
+    /// The atoms of the names the cascade looks for, `svg_tags` and `presentation` with them, found when the
+    /// table had `len` names.
+    known: Option<KnownAtoms>,
     /// See [`Work`].
     vars: FastMap<VarKey, Resolved>,
     /// Every set of custom properties an element has had, so an element that's back to a set it had (a theme
@@ -425,6 +428,16 @@ struct Shared {
     cq: (f32, f32),
     /// When it was last made or shared (see `Scratch::shared_clock`).
     used: u64,
+}
+
+/// The atoms of names the cascade looks for (see `Scratch::known`).
+#[derive(Clone, Copy, Debug)]
+struct KnownAtoms {
+    style: Atom,
+    disabled: Atom,
+    replaced: [Option<Atom>; 3],
+    list_hints: crate::lists::hints::Hints,
+    len: usize,
 }
 
 /// What an element matched as of its last match (see `Scratch::matched_of`).

@@ -5,7 +5,7 @@ use crate::{
     sheet::Declaration,
 };
 use sprig_dom::{Atom, Atoms, Element, Namespace, Span};
-#[derive(Clone)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Hints {
     ol: Atom,
     ul: Atom,

@@ -290,6 +290,49 @@ fn shared_styles_are_kept_between_restyles_while_they_hold() {
     assert_counted(&d.styles);
 }
 
+/// The names the cascade looks for are found again once the table has more: an svg drawing added after the first
+/// restyles has its presentation attributes.
+#[test]
+fn names_added_later_are_found() {
+    let mut d = doc(r#"<div id="a"></div>"#, "");
+    let a = d.node("a");
+    let restyled = |d: &mut Doc| {
+        restyle(
+            CascadeInput {
+                tree: &d.tree,
+                atoms: &mut d.atoms,
+                sheets: &d.sheets,
+                index: &d.index,
+                source: SourceId(0),
+                viewport: (800.0, 600.0),
+            },
+            &mut d.styles,
+            &[RestyleRoot { node: a, deep: true }],
+            &mut d.diags,
+        );
+    };
+    restyled(&mut d);
+    let svg_element = |d: &mut Doc, tag: &str| {
+        let mut e = sprig_dom::Element::new(d.atoms.intern(tag));
+        e.namespace = sprig_dom::Namespace::Svg;
+        e
+    };
+    let svg = svg_element(&mut d, "svg");
+    let svg = d.tree.create(NodeKind::Element(svg), Default::default());
+    d.tree.append(a, svg);
+    let mut rect = svg_element(&mut d, "rect");
+    rect.attrs.push(sprig_dom::Attr {
+        name: d.atoms.intern("fill"),
+        value: "red".into(),
+        value_span: Default::default(),
+    });
+    let rect = d.tree.create(NodeKind::Element(rect), Default::default());
+    d.tree.append(svg, rect);
+    restyled(&mut d);
+    assert_same_as_unshared(&mut d);
+    assert_ne!(d.styles.get(rect), d.styles.get(svg));
+}
+
 /// Elements restyled only for their parent's sake reuse the rules they matched; one that changed itself
 /// too, in the same restyle, is matched again.
 #[test]
