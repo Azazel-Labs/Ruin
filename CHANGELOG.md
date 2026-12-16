@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.137.3
+
+- **The CPU renderer keeps no page-sized pixel buffer while everything it draws is drawn in bands,** saving about 16 bytes a pixel: about 33 MB at 1920x1080. The buffer is allocated only when something can't be drawn in bands, such as an isolated layer.
+
 ## 0.137.2
 
 - **The CPU renderer writes columns where only the page's background shows straight into the image,** with no per-pixel drawing. Resize is 3–7% faster at 2x and 2.6% faster at 1x.
