@@ -369,8 +369,9 @@ API once the answer comes.
   even-odd), strokes with every join and cap and dashes, `linearGradient` and `radialGradient` (focal points,
   spread methods, `gradientTransform`, `href` chains) through `fill="url(#id)"`, `transform`, opacities and
   `currentColor`; `clipPath`, `symbol` and `use`, nested `svg` viewports, and group opacity; `fill`,
-  `stroke` and the rest are CSS properties too, so `.icon:hover path { stroke: red }` works. The CPU and GPU
-  draw the same pixels, and a path costs the GPU what a glyph does.
+  `stroke` and the rest are CSS properties too, so `.icon:hover path { stroke: red }` works. Shapes are covered
+  exactly per pixel from their edges, sharp at any zoom, turned or in perspective, with no atlas memory; a
+  translucent stroke that crosses itself isn't darker there. The CPU and GPU draw the same pixels.
 - **Clip paths:** `clip-path` on boxes and svg elements, with `inset()`, `circle()`, `ellipse()`, `polygon()`,
   `path()` and `url(#id)` of an svg `clipPath`, rotated with whatever they clip. Basic shapes are
   evaluated exactly per pixel, sharp at any zoom, with no atlas memory; `path()` and an svg `clipPath`'s
@@ -957,7 +958,7 @@ and a texture per layer, and after each call copies what the core lists, then re
 
 ```rust
 let mut core = sprig::render::RenderCore::new(max_texture_size);
-core.set_atlas_budget(8 << 20); // glyph and path masks: 16 MiB by default, least recently used pages go past it
+core.set_atlas_budget(8 << 20); // glyph and clip masks (and busy paths'): 16 MiB by default, least recently used pages go past it
 core.prepare(&list, &mut glyphs); // or core.patch(&list, ranges, &mut glyphs)
 for b in sprig::render::Buffer::ALL {
     my_gpu.ensure_buffer(b, core.capacity(b)); // a buffer that grows is written whole after

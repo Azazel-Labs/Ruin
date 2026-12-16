@@ -18,6 +18,7 @@ mod decor;
 mod delta;
 mod discrete;
 mod draw;
+pub mod edges;
 mod fade;
 mod fallback;
 mod filter;

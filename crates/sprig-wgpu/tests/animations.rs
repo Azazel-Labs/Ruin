@@ -704,16 +704,17 @@ fn lottie_text_matches_the_cpu_reference() {
     }
 }
 
-/// An animation's masks, new every frame, fill the atlas's path shelves until a patch can't place one: then
-/// they're let go of without the glyphs and the page's own paths, and what's drawn still matches, frame after
-/// frame, both sides of it.
+/// An animation's masks (a dashed stroke still draws from one), new every frame, fill the atlas's path
+/// shelves until a patch can't place one: then they're let go of without the glyphs and the page's own
+/// paths, and what's drawn still matches, frame after frame, both sides of it.
 #[test]
 fn animated_masks_that_fill_the_atlas_match_the_cpu_reference() {
     let Some(mut gpu) = gpu() else { return };
     let html = r##"<html><head><style>body { margin: 0; font-size: 14px; background: white }</style></head><body>
         <p>Words drawn before the animation, kept when its masks go.</p>
         <svg width="24" height="24"><path d="M2 2H22L12 22Z" fill="#c63"/></svg>
-        <svg width="300" height="300"><path id="m" d="M0 0H300L150 300Z" fill="#36c"/>
+        <svg width="300" height="300"><path id="m" d="M0 0H300L150 300Z" fill="#36c"
+            stroke="#025" stroke-width="6" stroke-dasharray="9 5"/>
             <defs><clipPath id="k"><path id="k1" d="M0 0H150V150Z"/><path id="k2" d="M300 300H150V150Z"/></clipPath>
             </defs><rect width="300" height="300" fill="#3a3" fill-opacity="0.5" clip-path="url(#k)"/></svg>
     </body></html>"##;

@@ -2,7 +2,10 @@
 
 #[test]
 fn shared_math_validates_with_portable_and_godot_bindings() {
-    let paint = include_str!("../../../sprig-render/src/paint.wgsl");
+    let paint = concat!(
+        include_str!("../../../sprig-render/src/paint.wgsl"),
+        include_str!("../../../sprig-render/src/paths.wgsl")
+    );
     let effects = include_str!("../../../sprig-fx/src/fx.wgsl");
     for (name, math, bindings) in [
         (

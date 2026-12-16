@@ -23,6 +23,7 @@ pub const KIND_WEIGHTS: [f64; KIND_NAMES.len()] = [
     1.2, // image
     1.0, // blur: its taps are counted apart
     1.2, // field
+    3.0, // path: the edges near it, each a closest point and a crossing
 ];
 
 /// What each clip record a fragment tests adds, each gradient stop it may read, and each blur tap.

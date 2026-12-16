@@ -497,7 +497,7 @@ fn svg_paint_is_css() {
         .children(d)
         .find(|&n| doc.tree().element(n).is_some())
         .unwrap();
-    step(&mut doc, |doc| _ = doc.set_attr(rect, "stroke-width", Some("1")));
+    step(&mut doc, |doc| _ = doc.set_attr(rect, "stroke-width", Some("2")));
     let frame = doc.current().unwrap().clone();
     let image = doc.render_on_white(&frame, 1.0);
     assert_eq!(image.pixel(5, 95), [255, 0, 255, 255]);

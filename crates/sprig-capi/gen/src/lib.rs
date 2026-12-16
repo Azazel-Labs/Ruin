@@ -59,7 +59,7 @@ pub fn outputs(crate_dir: &Path) -> Result<Vec<(PathBuf, String)>, String> {
     };
     let header = header(&crate_dir.join("src"))?;
     let paint = shaders::core_hlsl(
-        &read("sprig-render/src/paint.wgsl")?,
+        &(read("sprig-render/src/paint.wgsl")? + &read("sprig-render/src/paths.wgsl")?),
         &read("sprig-render/src/paint_wgpu.wgsl")?,
         PAINT,
         "SPRIG_PAINT_HLSL",

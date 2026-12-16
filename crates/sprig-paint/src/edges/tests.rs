@@ -1,0 +1,257 @@
+use super::*;
+use crate::cpu::Xf;
+use crate::vector::{Polylines, Stroke, flatten, parse_path_data};
+
+/// The fraction of each pixel's 16 x 16 samples the polygons cover by `rule`, through `t` (device pixels).
+fn supersampled(polys: &Polylines, rule: FillRule, t: &Transform, w: usize, h: usize) -> Vec<f32> {
+    let edges: Vec<(Point, Point)> = polys
+        .iter()
+        .flat_map(|(l, _)| {
+            let n = l.len();
+            (0..n).map(move |i| (vector::apply(t, l[i]), vector::apply(t, l[(i + 1) % n])))
+        })
+        .collect();
+    let mut out = vec![0.0; w * h];
+    const N: usize = 16;
+    for y in 0..h {
+        for x in 0..w {
+            let mut hits = 0;
+            for sy in 0..N {
+                for sx in 0..N {
+                    let p = [
+                        x as f32 + (sx as f32 + 0.5) / N as f32,
+                        y as f32 + (sy as f32 + 0.5) / N as f32,
+                    ];
+                    let mut wn = 0;
+                    for &(a, b) in &edges {
+                        if (a[1] <= p[1]) != (b[1] <= p[1]) {
+                            let xc = a[0] + (p[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0]);
+                            if xc > p[0] {
+                                wn += if b[1] > a[1] { 1 } else { -1 };
+                            }
+                        }
+                    }
+                    let inside = match rule {
+                        FillRule::NonZero => wn != 0,
+                        FillRule::EvenOdd => wn % 2 != 0,
+                    };
+                    hits += usize::from(inside);
+                }
+            }
+            out[y * w + x] = hits as f32 / (N * N) as f32;
+        }
+    }
+    out
+}
+
+/// Each pixel's coverage from the program made for `path` drawn with `style` through `t`.
+fn covered(path: &Path, style: &PathStyle, t: &Transform, w: usize, h: usize) -> Vec<f32> {
+    let xf = Xf::IDENTITY;
+    let unit = unit_of(&xf, t, [0.0, 0.0, w as f32, h as f32]).expect("a unit");
+    let prog = program(path, t, style, unit).expect("a program");
+    let mut out = vec![0.0; w * h];
+    for y in 0..h {
+        for x in 0..w {
+            out[y * w + x] = coverage(&prog.stops, [x as f32 + 0.5, y as f32 + 0.5], [1.0, 0.0, 0.0, 1.0]);
+        }
+    }
+    out
+}
+
+/// The polygons `style` fills: a fill's subpaths, or a stroke's outlines, in the path's units.
+fn outline(path: &Path, style: &PathStyle) -> (Polylines, FillRule) {
+    let fine = [16.0, 0.0, 0.0, 16.0, 0.0, 0.0];
+    let mut lines = Polylines::default();
+    match style {
+        PathStyle::Fill(rule) => {
+            flatten(path, &fine, &vector::IDENTITY, &mut lines);
+            (lines, *rule)
+        }
+        PathStyle::Stroke(s) => {
+            flatten(path, &fine, &vector::IDENTITY, &mut lines);
+            let mut polys = Polylines::default();
+            vector::stroke(&lines, s, 16.0, &mut polys);
+            for i in 0..polys.len() {
+                let p = polys.get_mut(i);
+                if vector::signed_area(p) < 0.0 {
+                    p.reverse();
+                }
+            }
+            (polys, FillRule::NonZero)
+        }
+    }
+}
+
+/// Asserts the program covers `path` as a supersampled reference does: within `mean` on average and `most` at
+/// any pixel (corners, where the nearest edge stands for two, differ most), and wholly inside and out.
+fn check(name: &str, d: &str, style: PathStyle, t: Transform, size: usize, mean: f32, most: f32) {
+    let (path, ok) = parse_path_data(d);
+    assert!(ok, "{name}: path data");
+    let got = covered(&path, &style, &t, size, size);
+    let (polys, rule) = outline(&path, &style);
+    let want = supersampled(&polys, rule, &t, size, size);
+    let (mut sum, mut worst, mut at) = (0.0, 0.0f32, 0);
+    for (i, (g, w)) in got.iter().zip(&want).enumerate() {
+        let e = (g - w).abs();
+        sum += e;
+        if e > worst {
+            (worst, at) = (e, i);
+        }
+        if *w == 1.0 || *w == 0.0 {
+            assert!(
+                (g - w).abs() < most.max(0.02),
+                "{name}: pixel {} {} is {g}, not {w}",
+                i % size,
+                i / size
+            );
+        }
+    }
+    let avg = sum / got.len() as f32;
+    assert!(
+        avg <= mean && worst <= most,
+        "{name}: mean error {avg}, worst {worst} at pixel {} {} ({} vs {})",
+        at % size,
+        at / size,
+        got[at],
+        want[at]
+    );
+}
+
+#[test]
+fn fills_cover_as_supersampling_does() {
+    let fill = PathStyle::Fill(FillRule::NonZero);
+    let odd = PathStyle::Fill(FillRule::EvenOdd);
+    let id = vector::IDENTITY;
+    check(
+        "square",
+        "M3.3 4.6 H27.2 V26.9 H3.3 Z",
+        fill.clone(),
+        id,
+        32,
+        0.002,
+        0.15,
+    );
+    let turned = [0.8, 0.6, -0.6, 0.8, 16.0, 2.0];
+    check("turned", "M0 0 H20 V20 H0 Z", fill.clone(), turned, 32, 0.004, 0.2);
+    let circle = "M16 4 C22.6 4 28 9.4 28 16 C28 22.6 22.6 28 16 28 C9.4 28 4 22.6 4 16 C4 9.4 9.4 4 16 4 Z";
+    check("circle", circle, fill.clone(), id, 32, 0.003, 0.05);
+    let quads = "M4 16 Q16 -4 28 16 Q16 36 4 16 Z";
+    check("quads", quads, fill.clone(), id, 32, 0.003, 0.05);
+    let star = "M16 2 L24 28 L3 11 H29 L8 28 Z";
+    check("star nonzero", star, fill.clone(), id, 32, 0.006, 0.3);
+    check("star even-odd", star, odd, id, 32, 0.006, 0.3);
+    // Two squares overlapping, wound the same way: no seam where one's edge crosses the other.
+    let overlap = "M4 4 H20 V20 H4 Z M12 12 H28 V28 H12 Z";
+    check("overlap", overlap, fill.clone(), id, 32, 0.004, 0.3);
+    // A ring: a hole wound the other way.
+    let ring = "M2 2 H30 V30 H2 Z M8 8 V24 H24 V8 Z";
+    check("ring", ring, fill, id, 32, 0.002, 0.02);
+}
+
+#[test]
+fn zoomed_fills_stay_sharp() {
+    let fill = PathStyle::Fill(FillRule::NonZero);
+    let zoom = [24.0, 0.0, 0.0, 24.0, -120.0, -100.0];
+    let circle = "M8 2 C11.3 2 14 4.7 14 8 C14 11.3 11.3 14 8 14 C4.7 14 2 11.3 2 8 C2 4.7 4.7 2 8 2 Z";
+    check("zoomed circle", circle, fill, zoom, 96, 0.002, 0.05);
+}
+
+#[test]
+fn strokes_cover_as_supersampling_does() {
+    let s = |width: f32, cap, join| {
+        PathStyle::Stroke(Stroke {
+            width,
+            cap,
+            join,
+            miter_limit: 4.0,
+            dash: None,
+        })
+    };
+    let id = vector::IDENTITY;
+    let zig = "M4 26 L12 6 L20 26 L28 6";
+    check("miter", zig, s(3.0, LineCap::Butt, LineJoin::Miter), id, 32, 0.008, 0.3);
+    check(
+        "round",
+        zig,
+        s(3.0, LineCap::Round, LineJoin::Round),
+        id,
+        32,
+        0.008,
+        0.3,
+    );
+    check(
+        "bevel",
+        zig,
+        s(3.0, LineCap::Square, LineJoin::Bevel),
+        id,
+        32,
+        0.008,
+        0.3,
+    );
+    let curve = "M4 20 C8 2 24 2 28 20";
+    check(
+        "curve",
+        curve,
+        s(4.0, LineCap::Round, LineJoin::Round),
+        id,
+        32,
+        0.006,
+        0.2,
+    );
+    check(
+        "closed",
+        "M6 6 H26 V26 H6 Z",
+        s(3.0, LineCap::Butt, LineJoin::Miter),
+        id,
+        32,
+        0.004,
+        0.3,
+    );
+    // Crossing itself, covered once.
+    let cross = "M4 4 L28 28 M28 4 L4 28";
+    check(
+        "cross",
+        cross,
+        s(4.0, LineCap::Butt, LineJoin::Miter),
+        id,
+        32,
+        0.006,
+        0.3,
+    );
+}
+
+#[test]
+fn thin_strokes_cover_their_width() {
+    let s = PathStyle::Stroke(Stroke {
+        width: 0.25,
+        ..Stroke::default()
+    });
+    let (path, _) = parse_path_data("M2 8.5 H30");
+    let got = covered(&path, &s, &vector::IDENTITY, 32, 16);
+    for x in 4..28 {
+        let c = got[8 * 32 + x];
+        assert!((c - 0.25).abs() < 0.02, "pixel {x}: {c}");
+    }
+}
+
+#[test]
+fn a_tile_over_its_budget_makes_no_program() {
+    // Hundreds of slivers through one spot.
+    let mut d = String::new();
+    for i in 0..400 {
+        let a = i as f32 * 0.0157;
+        let (s, c) = a.sin_cos();
+        d += &format!(
+            "M{} {} L{} {} L{} {} Z ",
+            16.0 + 15.0 * c,
+            16.0 + 15.0 * s,
+            16.0 - 15.0 * c,
+            16.0 - 15.0 * s,
+            16.0 - 15.0 * c + 0.01,
+            16.0 - 15.0 * s
+        );
+    }
+    let (path, _) = parse_path_data(&d);
+    let style = PathStyle::Fill(FillRule::NonZero);
+    assert_eq!(program(&path, &vector::IDENTITY, &style, 1.0), None);
+}

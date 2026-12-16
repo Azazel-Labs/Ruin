@@ -1,0 +1,171 @@
+//! Paths covered exactly from their edges (paths.wgsl, the CPU renderer's `edges`): fills by either rule with
+//! curves, several contours and gradients, strokes with every join and cap that cross themselves translucently,
+//! hairlines, and all of them zoomed, turned and seen in perspective, draw what the CPU draws. A path too busy
+//! for its tiles is drawn from a mask, as before; a Lottie animation's paths are rewritten in place each tick and
+//! draw what a fresh build draws.
+//!
+//! Without a GPU the tests say so and pass.
+
+use std::path::Path;
+
+use sprig_document::{Damage, Document, Viewport};
+
+use crate::common::*;
+
+/// [`sprig_render::KIND_NAMES`]'s indices of a mask's glyph and a path covered from its edges.
+const GLYPH: usize = 6;
+const PATH: usize = 14;
+
+const VIEW: Viewport = Viewport {
+    width: 480.0,
+    height: 360.0,
+    auto_height: false,
+};
+
+/// Every kind of path, in a group drawn as it is (plain), turned, zoomed, and in perspective.
+fn page(transform: &str) -> String {
+    format!(
+        r##"<html><head><style>
+body {{ margin: 0; background: #f4f0e8 }}
+.g {{ position: absolute; left: 10px; top: 10px; transform: {transform}; transform-origin: 120px 90px }}
+svg {{ display: block }}
+</style></head><body><div class="g">
+<svg width="460" height="340" viewBox="0 0 230 170">
+  <defs>
+    <linearGradient id="lg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#c33"/>
+      <stop offset="1" stop-color="#36c"/></linearGradient>
+    <radialGradient id="rg" fx="0.3" fy="0.3" spreadMethod="reflect" r="0.3"><stop offset="0" stop-color="#fc0"/>
+      <stop offset="1" stop-color="#063"/></radialGradient>
+  </defs>
+  <path d="M25 2 30.5 19.5H49L34 30.5 39.5 47.5 25 37 10.5 47.5 16 30.5 1 19.5H19.5Z" fill="#a33"/>
+  <path d="M75 2 80.5 19.5H99L84 30.5 89.5 47.5 75 37 60.5 47.5 66 30.5 51 19.5H69.5Z" fill="#3a3"
+    fill-rule="evenodd"/>
+  <path d="M51 2 99 47 51 47 99 2Z" fill="#33a" fill-opacity="0.5"/>
+  <circle cx="125" cy="25" r="22" fill="url(#lg)"/>
+  <path d="M150 5Q175 60 200 5T228 30L228 45Q190 20 150 45Z" fill="url(#rg)"/>
+  <path d="M5 55H45V95H5ZM15 65V85H35V65Z" fill="#963" fill-rule="evenodd"/>
+  <path d="M55 55H95V95H55ZM65 65V85H85V65Z" fill="#369"/>
+  <path d="M110 60C110 40 160 40 160 60S110 80 110 100" fill="none" stroke="#c63" stroke-width="6"
+    stroke-linecap="round"/>
+  <path d="M170 95 185 60 200 95 215 60" fill="none" stroke="#36c" stroke-width="5" stroke-linejoin="miter"/>
+  <path d="M5 110 20 140 35 110 50 140" fill="none" stroke="#3a6" stroke-width="5" stroke-linejoin="round"
+    stroke-linecap="square"/>
+  <path d="M60 110 75 140 90 110 105 140" fill="none" stroke="#a36" stroke-width="5" stroke-linejoin="bevel"
+    stroke-linecap="butt"/>
+  <path d="M115 110 165 160 165 110 115 160Z" fill="none" stroke="#039" stroke-width="7" stroke-opacity="0.5"
+    stroke-linejoin="miter" stroke-miterlimit="2"/>
+  <path d="M175 120C240 120 160 170 175 120" fill="none" stroke="#930" stroke-width="4" stroke-opacity="0.6"/>
+  <path d="M10 160H60M10 163.5H60M10 166.2L60 150" fill="none" stroke="#000" stroke-width="0.3"/>
+</svg></div></body></html>"##
+    )
+}
+
+/// Draws `html` at each scale on the GPU and the CPU, which must agree, and gives its frame's counts of path
+/// instances covered from their edges and of mask glyphs.
+fn draw(name: &str, html: &str, gpu: &mut Gpu, scales: &[f32]) -> (u64, u64) {
+    let mut doc = Document::from_html(&format!("{name}.html"), html);
+    doc.update(VIEW);
+    assert!(doc.diagnostics().is_empty(), "{name}: {:?}", doc.diagnostics());
+    for &scale in scales {
+        compare(name, &mut doc, gpu, VIEW, scale);
+    }
+    let stats = gpu.renderer.core().frame_stats();
+    (stats.kinds[PATH].instances, stats.kinds[GLYPH].instances)
+}
+
+#[test]
+fn edge_paths_draw_what_the_cpu_draws() {
+    let Some(mut gpu) = gpu() else { return };
+    for (name, transform, scales) in [
+        ("edge-paths", "none", &[1.0, 1.5, 3.0][..]),
+        ("edge-paths-turned", "rotate(23deg) skewX(-8deg)", &[1.0, 2.0][..]),
+        ("edge-paths-zoomed", "scale(7)", &[1.0][..]),
+        ("edge-paths-small", "scale(0.3)", &[1.0, 2.0][..]),
+        (
+            "edge-paths-perspective",
+            "perspective(500px) rotateY(38deg) rotateX(12deg)",
+            &[1.0, 2.0][..],
+        ),
+    ] {
+        let (paths, glyphs) = draw(name, &page(transform), &mut gpu, scales);
+        assert_eq!((paths, glyphs), (14, 0), "{name}: every path covered from its edges");
+    }
+}
+
+/// A path whose edges crowd a tile past its budget, even at the finest tiles, is drawn from a mask, as the CPU
+/// draws it; the paths beside it are still covered from their edges.
+#[test]
+fn a_path_too_busy_for_its_tiles_draws_from_a_mask() {
+    let Some(mut gpu) = gpu() else { return };
+    let mut d = String::new();
+    for i in 0..400 {
+        let x = 10.0 + i as f32 * 0.05;
+        d.push_str(&format!("M{x} 10L{} 60L{x} 60Z", x + 0.02));
+    }
+    let html = format!(
+        r##"<html><body style="margin: 0; background: white"><svg width="200" height="100">
+        <path d="{d}" fill="#36c"/><circle cx="120" cy="50" r="30" fill="#c63"/></svg></body></html>"##
+    );
+    let (paths, glyphs) = draw("edge-paths-busy", &html, &mut gpu, &[1.0, 2.0]);
+    assert_eq!(
+        (paths, glyphs),
+        (1, 1),
+        "the circle from its edges, the busy path from a mask"
+    );
+}
+
+/// A Lottie animation's shapes, ticked with patches, rewrite their programs where they were: no mask goes in the
+/// atlas, and each tick draws what the CPU, and a fresh build, draw.
+#[test]
+fn lottie_paths_patch_to_a_fresh_build() {
+    let Some(mut gpu) = gpu() else { return };
+    let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/loader.html");
+    let mut doc = Document::open(&page).unwrap();
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let viewport = Viewport {
+        width: 640.0,
+        height: 480.0,
+        auto_height: true,
+    };
+    let scale = 1.5;
+    doc.set_time(0.0);
+    doc.update(viewport);
+    let mut list = doc.current().unwrap().display_list.scaled(scale);
+    gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+    let masks = gpu.renderer.core().frame_stats().kinds[GLYPH].instances;
+    let mut patched = 0;
+    for (i, t) in [0.1, 0.35, 0.8, 1.27, 1.9].into_iter().enumerate() {
+        doc.set_time(t);
+        let ranges = match doc.update(viewport) {
+            Damage::Paint(ranges) => ranges,
+            Damage::None => continue,
+            other => panic!("tick {i}: expected a paint-only update, not {other:?}"),
+        };
+        let frame = doc.current().unwrap();
+        list.patch_scaled(&frame.display_list, &ranges, scale);
+        if gpu
+            .renderer
+            .patch(&gpu.device, &gpu.queue, &list, &ranges, doc.engine_mut())
+        {
+            patched += 1;
+        } else {
+            gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+        }
+        let stats = gpu.renderer.core().frame_stats();
+        assert!(
+            stats.kinds[PATH].instances > 0,
+            "tick {i}: paths covered from their edges"
+        );
+        assert_eq!(stats.kinds[GLYPH].instances, masks, "tick {i}: no more masks");
+        let size = (list.size.0.ceil() as u32, list.size.1.ceil() as u32);
+        let ticked = gpu.renderer.capture(&gpu.device, &gpu.queue, size);
+        let mut fresh = gpu.renderer.sibling();
+        fresh.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+        let built = fresh.capture(&gpu.device, &gpu.queue, size);
+        assert_within_rounding(&format!("lottie-paths tick {i}"), &built, &ticked);
+        let frame = doc.current().unwrap().clone();
+        let cpu = doc.render(&frame, scale);
+        check(&format!("lottie-paths-tick{i}"), &cpu, &ticked, scale);
+    }
+    assert!(patched >= 4, "{patched} ticks patched");
+}

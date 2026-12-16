@@ -272,6 +272,9 @@ impl Build {
                 style,
                 brush,
             } => {
+                if self.edge_path(path, transform, style, brush) {
+                    return;
+                }
                 let (ox, oy, sub) = snap_path(transform);
                 let key = vector::mask_key(path, transform, sub, style);
                 let known = atlas.known_path(&key).ok_or(());
@@ -296,26 +299,10 @@ impl Build {
                     aux0: [slot.u() as f32, slot.v() as f32, 0.0, 0.0],
                     ..Instance::default()
                 };
-                match brush {
-                    Brush::Solid(c) => inst.color = pack(*c),
-                    Brush::Gradient(g) => {
-                        // The mask's coverage, painted with the gradient (`path_paint` in paint.wgsl): the matrix
-                        // to unit space in radii and aux0.zw, the focal point and spread in aux1.
-                        let Some(u) = g.to_unit_through(transform) else {
-                            self.push_spare(1);
-                            return;
-                        };
-                        inst.radii = [u[0], u[1], u[2], u[3]];
-                        inst.aux0[2..].copy_from_slice(&u[4..]);
-                        let [fx, fy] = g.focal.unwrap_or([0.0; 2]);
-                        let spread = match g.spread {
-                            Spread::Pad => 0,
-                            Spread::Reflect => 1,
-                            Spread::Repeat => 2,
-                        };
-                        inst.aux1 = [fx.to_bits(), fy.to_bits(), u32::from(g.focal.is_some()), spread];
-                        (inst.stops, inst.flags) = self.stops(&g.stops);
-                    }
+                // The mask's coverage, painted with the brush.
+                if !self.path_brush(&mut inst, brush, transform) {
+                    self.push_spare(1);
+                    return;
                 }
                 self.push(inst, [x, y, x + w, y + h]);
             }

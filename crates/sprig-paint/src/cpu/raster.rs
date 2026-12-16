@@ -1357,6 +1357,9 @@ impl Raster {
     }
 
     pub(crate) fn path(&mut self, path: &Path, t: &Transform, style: &PathStyle, brush: &Brush) {
+        if self.edge_path(path, t, style, brush) {
+            return;
+        }
         let (ox, oy, sub) = snap_path(t);
         let key = vector::mask_key(path, t, sub, style);
         let cache = Arc::clone(&self.paths);

@@ -685,6 +685,15 @@ fn drawn_with(core: &RenderCore, atlas: Option<&AtlasReplay>) -> Vec<Vec<u32>> {
                 words.extend(a.image(cold.aux1[0], size & 0xffff, size >> 16));
                 cold.aux1[0] = 0;
             }
+            if h.kind & KIND == PATH {
+                // A path's program as it is, not where or with how much room (its header's second float is its
+                // length).
+                let at = cold.aux0[0] as usize;
+                let len = f32::from_bits(core.cpu_stops[at].color) as usize;
+                let program = &core.cpu_stops[at..at + len];
+                words.extend(program.iter().flat_map(|s| [s.offset.to_bits(), s.color]));
+                cold.aux0[..2].fill(0.0);
+            }
             let stops = match h.kind & KIND {
                 LINEAR | RADIAL | CONIC => Some(std::mem::take(&mut cold.stops) as usize),
                 _ => None,
@@ -1018,7 +1027,7 @@ fn effects_patched_and_ticked_are_what_a_fresh_core_makes() {
 
 #[test]
 fn examples_through_one_core_on_a_small_budget_draw_what_fresh_cores_do() {
-    // Every example at 1x then 2x through one core whose atlas has 64 pages: the 2x frame's masks crowd out the
+    // Every example at 1x then 2x through one core whose atlas has four pages: the 2x frame's masks crowd out the
     // 1x frame's. Each frame whose masks fit is what a fresh core draws, and every slot the atlas keeps is on a
     // page in use, apart from the rest.
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
@@ -1029,7 +1038,7 @@ fn examples_through_one_core_on_a_small_budget_draw_what_fresh_cores_do() {
         .collect();
     pages.sort();
     let mut core = RenderCore::new(8192);
-    core.set_atlas_budget(4 << 20);
+    core.set_atlas_budget(512 << 10);
     let mut atlas = AtlasReplay::default();
     let (mut evicted, mut compared, mut frames) = (0, 0, 0);
     for page in pages {
@@ -1089,13 +1098,14 @@ fn examples_through_one_core_on_a_small_budget_draw_what_fresh_cores_do() {
     assert!(compared * 4 >= frames * 3, "{compared} of {frames} frames fit");
 }
 
-/// A spinner as a Lottie animation: an arc that turns and lengthens, and a dot that swells, each frame's masks new
-/// until it loops after a second.
+/// A spinner as a Lottie animation: a dashed arc that turns and lengthens (dashes are drawn from masks), and a dot
+/// that swells (covered from its edges), each frame's masks and programs new until it loops after a second.
 const SPINNER: &str = r##"{"v":"5.7.0","fr":60,"ip":0,"op":60,"w":48,"h":48,"layers":[
   {"ty":4,"ind":1,"ip":0,"op":60,"st":0,
    "ks":{"p":{"a":0,"k":[24,24]},"r":{"a":1,"k":[{"t":0,"s":[0],"o":{"x":0,"y":0},"i":{"x":1,"y":1}},{"t":60,"s":[360]}]}},
    "shapes":[{"ty":"el","p":{"a":0,"k":[0,0]},"s":{"a":0,"k":[36,36]}},
-     {"ty":"st","c":{"a":0,"k":[0.36,0.36,0.84,1]},"o":{"a":0,"k":100},"w":{"a":0,"k":4},"lc":1,"lj":1},
+     {"ty":"st","c":{"a":0,"k":[0.36,0.36,0.84,1]},"o":{"a":0,"k":100},"w":{"a":0,"k":4},"lc":1,"lj":1,
+      "d":[{"n":"d","v":{"a":0,"k":6}},{"n":"g","v":{"a":0,"k":3}}]},
      {"ty":"tm","s":{"a":0,"k":0},"o":{"a":0,"k":0},"m":1,
       "e":{"a":1,"k":[{"t":0,"s":[8],"o":{"x":0,"y":0},"i":{"x":1,"y":1}},
                       {"t":30,"s":[75],"o":{"x":0,"y":0},"i":{"x":1,"y":1}},{"t":60,"s":[8]}]}}]},

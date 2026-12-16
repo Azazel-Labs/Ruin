@@ -7,6 +7,7 @@
 mod band;
 pub(crate) mod bare;
 mod coverage;
+mod edge_path;
 mod exact;
 mod filter;
 pub(crate) mod flat;

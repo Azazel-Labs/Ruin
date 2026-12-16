@@ -54,6 +54,8 @@ const BLUR_FLOOR: u32 = 16u;
 const BLUR_CEIL: u32 = 32u;
 const BLUR_LEVEL_SHIFT: u32 = 8u;
 const FIELD: u32 = 13u;
+// A path covered exactly from its edges, by the program in the stops aux0.x names (paths.wgsl `path_coverage`).
+const PATH: u32 = 14u;
 // How far a glyph field's distances reach, in texels (sprig-text `FIELD_RANGE`).
 const FIELD_RANGE: f32 = 8.0;
 // The least of an inset shadow that's drawn (cpu `INSET_CLEAR`): less moves no 8-bit channel by half a step. Five
@@ -2218,6 +2220,15 @@ fn shade(v: Varyings) -> vec4<f32> {
                 let bottom = mix(mask_texel(base, size, i + vec2(0.0, 1.0)), mask_texel(base, size, i + 1.0), f.x);
                 cov = mix(top, bottom, f.y);
             }
+            if v.tail.w != 0u {
+                src = path_paint(v, lc);
+            } else {
+                src = premul(color);
+            }
+        }
+        case PATH: {
+            // Covered from its edges (paths.wgsl), painted as a GLYPH is.
+            cov = path_coverage(u32(v.aux0.x), lc, pixel_axes(x));
             if v.tail.w != 0u {
                 src = path_paint(v, lc);
             } else {

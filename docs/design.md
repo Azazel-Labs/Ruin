@@ -1385,14 +1385,38 @@ stroke, and a brush: a color, or a shared gradient as a matrix from the path's o
 space (where a linear gradient runs along x and a radial one out to the unit circle, from its focal point), a
 spread method and stops. In the path's units, moving or scaling the command leaves the gradient as it is. `url(#id)` resolves when the svg paints: the id in the svg, then in the page, its `href` chain followed
 for stops and attributes, `objectBoundingBox` coordinates taken from the shape's bounds (cached with its parsed
-attributes), and the opacities multiplied into the stops. The mask is the same as for a color; only the paint
-differs, so the GPU's instance carries the matrix and a stop range where a color would be. Curves are flattened to a tenth of a device pixel, strokes are outlined (miter, round and
-bevel joins; butt, round and square caps; dashes, restarting on each subpath, up to eight lengths) before the transform so a stretched stroke stretches as SVG's does, and
-the outline is filled with the same signed-area rasterizer as glyphs. The mask is cached by the path's content
-hash, the transform's linear part and a quarter-pixel offset, and the GPU renderer draws it from the glyph atlas
-as one instance. Mask generation has its own CPU cost; CPU/GPU image tests check the shared coverage within
-rounding tolerances. Moving a drawing
-reuses its masks; scaling or rotating it rasterizes new ones. `currentColor` is the shape's CSS `color`, so a
+attributes), and the opacities multiplied into the stops.
+
+**Paths from their edges.** Both renderers cover a shape exactly, per pixel, from its edges, with nothing
+rasterized ahead (sprig-paint `edges`, paths.wgsl; the GPU runs the CPU's math in its order of operations). Its
+curves become quadratic Béziers (a cubic split until each piece is within 0.02 of a device pixel; a fill's split
+where they turn in y), and they go into a program in the stops buffer, binned into tiles 16 device pixels across
+at the scale the shape is drawn (at most 32 a side, halved down to 4 pixels while a tile lists too many). Each
+tile lists the edges within a pixel of it and, for a fill, those beside it that cross some of its rows, with the
+winding number of those that cross all of them counted ahead, along a ray toward whichever side lists fewer. A
+pixel reads its tile's entries: the winding number at its center, counted exactly over lines and curves (a
+curve's crossing from its quadratic), says whether it's inside, and the nearest edge that bounds the fill (on
+the side the winding number says), its distance carried into device pixels through the transform's Jacobian at
+the pixel, clamped to the pixel's footprint, covers it as a straight edge would (the trapezoid area clip edges
+use). A curve's nearest point is the root of a cubic, in closed form, polished by two Newton steps. A stroke is
+the union of its pieces: each line's or curve's body (round where it meets the next, cut flat for a bevel or a
+miter past its limit), each miter join's wedge, and butt, round or square caps at the ends of open subpaths, so a
+translucent stroke that crosses itself isn't darker there; one thinner than a pixel is covered as a band across
+its nearest centerline. So a drawing stays sharp at any zoom, turn or perspective. The GPU draws it as one
+instance over the rectangle its program covers, the paint (a color, or the gradient's matrix and stop range)
+where a glyph's would be. A shape that changes (a hover that sets `d`, a Lottie morph) writes its program over
+its old one when it fits in the room it was given (a quarter more than it took), so a tick uploads only that.
+Corners are covered from the nearer of their two edges, so a pixel at a sharp corner can be off its exact area
+by up to about a sixth, and edges of separate subpaths that coincide, facing each other, can leave a faint seam.
+
+A tile lists at most 64 edges, so a pixel reads at most that many. A shape whose tiles would list more even at 4
+pixels (dense hatching, hundreds of slivers in a few pixels) and a dashed stroke are drawn from a coverage mask
+instead: curves flattened to a tenth of a device pixel, strokes outlined (miter, round and bevel joins; butt,
+round and square caps; dashes, restarting on each subpath, up to eight lengths) before the transform so a
+stretched stroke stretches as SVG's does, and the outline filled with the same signed-area rasterizer as glyphs.
+The mask is cached by the path's content hash, the transform's linear part and a quarter-pixel offset, and the
+GPU renderer draws it from the glyph atlas as one instance; moving it reuses its mask, and scaling or rotating
+it rasterizes a new one. `currentColor` is the shape's CSS `color`, so a
 hover rule recolors an icon with a paint-only patch, and so does one that sets `fill` or `stroke`. Each element's parsed attributes are kept, keyed by a hash
 of the attributes, so a repaint doesn't parse again. This is the base Lottie animation builds on.
 
@@ -1445,7 +1469,7 @@ svg in place.
 then 300 by 150, with the animation fitted into its content box and centered (as web players do, it has no size
 of its own). The JSON is parsed once, by Sprig's own reader, into a model of layers, shape items and animated
 properties; drawing a frame evaluates that model and emits `Path` commands with brushes, the same commands an
-svg makes, so masks, gradients and the GPU path cache are shared. Paths that aren't animated are built once at
+svg makes, so edge programs, gradients and masks are shared. Paths that aren't animated are built once at
 load. Keyframes ease along their cubic Bézier (Newton's method, then bisection), hold, and follow motion paths by
 arc length; layer transforms compose anchor, scale, skew, rotation and position, through parents; precomps recurse
 with their own start, stretch and time remap. With no script engine, the expressions players meet most are
@@ -2422,8 +2446,9 @@ differences, not a claim of complete browser compatibility. The
 - **SVG:** focal radial gradients follow the SVG 1.1-style clamped focus and ignore `fr`. Clip reference-box
   keywords, nested clip-path clipping and non-shape uses inside clip paths are incomplete. Masks have one layer;
   file-image masks, mask positioning/repetition/compositing and mask-mode are not implemented. Gradient masks
-  cover the border box. Path coverage masks are capped at 2048 pixels per dimension, so larger paths/clips can
-  be cut off even when the overall atlas can grow larger.
+  cover the border box. Path coverage masks (paths too busy to cover from their edges, dashed strokes, clip
+  paths that aren't basic shapes) are capped at 2048 pixels per dimension, so larger ones can be cut off even when the overall
+  atlas can grow larger.
 - **SVG text:** uses only the first x/y/dx/dy list values. Text paths, textLength, per-character rotation,
   decorations, text shadows and vertical writing are unsupported; some baseline positions are estimates.
   Patterns and markers are not implemented.

@@ -67,6 +67,7 @@ mod image_batches;
 mod occlusion;
 mod passes;
 mod patch;
+mod path;
 mod plain;
 mod projection;
 mod records;
@@ -114,10 +115,14 @@ use sprig_text::{FontId, GlyphSource};
 
 /// The paint shader, in WGSL: one pipeline draws everything. Translate it with a shader compiler (naga, Tint)
 /// for a backend that doesn't take WGSL.
-pub const SHADER: &str = concat!(include_str!("paint.wgsl"), include_str!("paint_wgpu.wgsl"));
+pub const SHADER: &str = concat!(
+    include_str!("paint.wgsl"),
+    include_str!("paths.wgsl"),
+    include_str!("paint_wgpu.wgsl")
+);
 /// The paint math alone, without bindings or entry points: [`SHADER`] is it and the wgpu renderer's bindings.
 /// It reads its records through `sprig_*` accessors that whoever binds them defines (see paint_wgpu.wgsl).
-pub const SHADER_CORE: &str = include_str!("paint.wgsl");
+pub const SHADER_CORE: &str = concat!(include_str!("paint.wgsl"), include_str!("paths.wgsl"));
 
 /// The bytes of one instance in [`Buffer::Instances`].
 pub const INSTANCE_STRIDE: u64 = size_of::<Hot>() as u64;
@@ -146,6 +151,9 @@ const IMAGE: u32 = 11;
 const BLUR: u32 = 12;
 /// A glyph drawn from its distance field in the image atlas (paint.wgsl `FIELD`).
 const FIELD: u32 = 13;
+/// A path covered exactly from its edges, by the program in the stops its `aux0.x` names (paint.wgsl `PATH`; see
+/// `path.rs`).
+const PATH: u32 = 14;
 /// A [`BLUR`]'s flag: it blurs along y.
 const BLUR_DOWN: u32 = 1;
 /// A [`BLUR`]'s flag: it shrinks its layer by a whole factor, its param, along x (or y with [`BLUR_DOWN`])

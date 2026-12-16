@@ -4,9 +4,9 @@
 use super::*;
 
 /// The names of the instance kinds [`FrameStats::kinds`] counts, by index.
-pub const KIND_NAMES: [&str; 14] = [
+pub const KIND_NAMES: [&str; 15] = [
     "fill", "linear", "radial", "border", "shadow", "inset", "glyph", "layer", "host", "masked", "conic", "image",
-    "blur", "field",
+    "blur", "field", "path",
 ];
 
 /// The instances of one kind (see [`KIND_NAMES`]) a frame draws, and the fragments they shade.
