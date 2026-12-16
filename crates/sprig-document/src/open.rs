@@ -133,6 +133,7 @@ impl Document {
             selections: Default::default(),
             clipboard: None,
             timing: Default::default(),
+            history: Default::default(),
         };
         if read_fields {
             doc.find_fields(doc.tree.root(), true);
@@ -444,6 +445,7 @@ impl Document {
         markers.sort_unstable();
         markers.dedup();
         for n in markers {
+            self.history.cause(n, RestyleCause::ImageLoaded);
             self.queue_restyle(n, false);
         }
     }

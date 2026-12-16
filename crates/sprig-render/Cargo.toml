@@ -13,10 +13,12 @@ sprig-hash.workspace = true
 sprig-paint.workspace = true
 sprig-style.workspace = true
 sprig-text.workspace = true
+sprig-document.workspace = true
 bytemuck.workspace = true
 
-[dev-dependencies]
-sprig-document.workspace = true
+[features]
+# Frame captures name the declarations that style what each draw is for (sprig-document's cascade replay).
+inspect = ["sprig-document/inspect"]
 
 [lints]
 workspace = true

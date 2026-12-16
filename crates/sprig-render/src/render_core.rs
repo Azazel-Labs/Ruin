@@ -65,6 +65,12 @@ pub struct RenderCore {
     pub(crate) prepared_stops: usize,
     /// Bytes written to buffers by the last prepare or patch.
     pub(crate) uploaded: u64,
+    /// How the last change was taken in, why it was built whole if it fell back, the bytes it wrote with the
+    /// clock's after it, and whether the clock's write is still to come (see [`RenderCore::last_update`]).
+    pub(crate) path: RenderPath,
+    pub(crate) fallback: Option<RenderFallback>,
+    pub(crate) update_bytes: u64,
+    pub(crate) update_fresh: bool,
     /// The instance ranges a patch writes, whole or (`patch_colors`) only their colors, and the cold records it
     /// rewrites, kept for the next.
     pub(crate) patch_writes: Vec<Range<u32>>,
@@ -183,6 +189,10 @@ impl RenderCore {
             changing: Vec::new(),
             prepared_stops: 0,
             uploaded: 0,
+            path: RenderPath::None,
+            fallback: None,
+            update_bytes: 0,
+            update_fresh: false,
             patch_writes: Vec::new(),
             patch_colors: Vec::new(),
             patch_colds: Vec::new(),
@@ -420,6 +430,13 @@ impl RenderCore {
     pub fn prepare(&mut self, list: &DisplayList, engine: &mut dyn GlyphSource) {
         self.build(list, engine, true);
         self.make_effects(list.time, true);
+        self.took(RenderPath::Prepare, None);
+    }
+
+    /// Notes how a change was taken in, for [`RenderCore::last_update`].
+    pub(crate) fn took(&mut self, path: RenderPath, fallback: Option<RenderFallback>) {
+        (self.path, self.fallback) = (path, fallback);
+        (self.update_bytes, self.update_fresh) = (self.uploaded, true);
     }
 
     /// [`RenderCore::prepare`] as if no view was set, keeping the view for later: to draw the whole page once.

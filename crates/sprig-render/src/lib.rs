@@ -57,6 +57,7 @@ mod build;
 mod clip_animation;
 mod cmd;
 mod exact;
+mod fallback;
 mod filter;
 mod filter_animation;
 mod host_animation;
@@ -74,6 +75,7 @@ mod strip;
 mod tracks;
 
 pub use atlas::*;
+pub use fallback::*;
 pub use buffers::*;
 use build::*;
 use clip_animation::*;

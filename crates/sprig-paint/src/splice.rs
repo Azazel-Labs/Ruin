@@ -152,26 +152,16 @@ pub fn splice(
     let (_, propagated) = canvas_background(tree, atoms, styles);
     let (boxes, texts_now) = (old.boxes.len(), old.texts.len());
     // A window inside another's child would have to come and go with it: that's built again.
-    if index.reaches_hold
-        || propagated != index.propagated
-        || !texts.is_empty()
-        || old.root() != layout.root()
-        || index.boxes.len() != boxes
-        || index.box_units.len() != boxes
-        || [
-            index.texts.len(),
-            index.text_units.len(),
-            index.keys.len(),
-            index.run_ranges.len(),
-            index.text_space.len(),
-            index.glyph_room.len(),
-        ] != [texts_now; 6]
-        || index.dead > DEAD_GLYPHS.max(list.glyphs.len().saturating_sub(index.dead))
-        || index
-            .windows
-            .iter()
-            .any(|w| index.box_units[w.scroller as usize] != NO_CMD)
-    {
+    index.fallback = if index.reaches_hold {
+        Some(Fallback::ScrolledIntoNewChunk)
+    } else if !texts.is_empty() {
+        Some(Fallback::TextsPending)
+    } else if old.root() != layout.root() {
+        Some(Fallback::RootChanged)
+    } else {
+        index_mismatch(index, list, boxes, texts_now, propagated)
+    };
+    if index.fallback.is_some() {
         return false;
     }
     let mut work = std::mem::take(&mut index.splice);
@@ -205,7 +195,9 @@ pub fn splice(
         unit: NO_CMD,
     };
     let restyled = nodes.len();
-    let ok = diff(&mut work, &b, index, old, nodes, texts);
+    let diffed = diff(&mut work, &b, index, old, nodes, texts);
+    index.fallback = diffed.err();
+    let ok = diffed.is_ok();
     if ok {
         apply(&mut work, &mut b, list, index);
         debug_assert!(index.places_hold(&list.cmds), "a splice keeps every box's places");
@@ -247,24 +239,13 @@ pub fn slide(
 ) -> bool {
     let (_, propagated) = canvas_background(tree, atoms, styles);
     let (boxes, texts) = (layout.boxes.len(), layout.texts.len());
-    if !index.reaches_hold
-        || propagated != index.propagated
-        || index.boxes.len() != boxes
-        || index.box_units.len() != boxes
-        || [
-            index.texts.len(),
-            index.text_units.len(),
-            index.keys.len(),
-            index.run_ranges.len(),
-            index.text_space.len(),
-            index.glyph_room.len(),
-        ] != [texts; 6]
-        || index.dead > DEAD_GLYPHS.max(list.glyphs.len().saturating_sub(index.dead))
-        || index
-            .windows
-            .iter()
-            .any(|w| index.box_units[w.scroller as usize] != NO_CMD)
-    {
+    // Not scrolled into another chunk: [`scroll`](crate::scroll) said why.
+    if !index.reaches_hold {
+        index.fallback = index.fallback.or(Some(Fallback::NotAScroller));
+        return false;
+    }
+    index.fallback = index_mismatch(index, list, boxes, texts, propagated);
+    if index.fallback.is_some() {
         return false;
     }
     let mut work = std::mem::take(&mut index.splice);
@@ -310,6 +291,7 @@ pub fn slide(
     }
     if !fits {
         index.splice = work;
+        index.fallback = Some(Fallback::NewWindow);
         return false;
     }
     drop.sort_unstable();
@@ -602,7 +584,7 @@ fn diff(
     old: &LayoutResult,
     nodes: &mut Vec<NodeId>,
     texts: &mut Vec<usize>,
-) -> bool {
+) -> Result<(), Fallback> {
     let new = b.layout;
     let Work {
         boxes: box_seams,
@@ -639,7 +621,7 @@ fn diff(
     roots.clear();
     holders.reset();
     if !seams(old, new, index, b.styles, near, holders, box_seams, text_seams, roots) || !redrawn::apart(roots, index) {
-        return false;
+        return Err(Fallback::LayoutReshaped);
     }
     fill(box_map, box_seams, old.boxes.len());
     fill(text_map, text_seams, old.texts.len());
@@ -674,7 +656,7 @@ fn diff(
             break;
         }
         if j >= nb.len() || ob[i].node != nb[j].node {
-            return false;
+            return Err(Fallback::BoxMoved);
         }
         let (a, c) = (&ob[i], &nb[j]);
         if roots.get(r).is_some_and(|root| root.old as usize == i) {
@@ -702,7 +684,7 @@ fn diff(
                 && box_map[x] == NO_CMD
             {
                 if !scroller {
-                    return false;
+                    return Err(Fallback::LayoutReshaped);
                 }
                 ops.push(Op::Gone(p as u32));
                 (p, seamed_here) = (p + 1, true);
@@ -723,16 +705,18 @@ fn diff(
                 && old.box_index(nb[y].node).is_none()
             {
                 if !scroller {
-                    return false;
+                    return Err(Fallback::LayoutReshaped);
                 }
                 ops.push(Op::New(q as u32));
                 (q, seamed_here) = (q + 1, true);
                 continue;
             }
-            return false;
+            return Err(Fallback::BoxMoved);
         }
         if seamed_here {
-            let Some(w) = index.window(i) else { return false };
+            let Some(w) = index.window(i) else {
+                return Err(Fallback::LayoutReshaped);
+            };
             seamed.push((w as u32, start as u32, ops.len() as u32));
         } else {
             ops.truncate(start);
@@ -752,7 +736,7 @@ fn diff(
         (i, j) = (i + 1, j + 1);
     }
     if j != nb.len() || s != box_seams.len() || r != roots.len() {
-        return false;
+        return Err(Fallback::BoxMoved);
     }
     // The texts in both, in order, from the same elements.
     let (ot, nt) = (&old.texts, &new.texts);
@@ -767,15 +751,15 @@ fn diff(
             break;
         }
         let (Some(a), Some(c)) = (ot.get(t), nt.get(u)) else {
-            return false;
+            return Err(Fallback::TextCountChanged);
         };
         if a.owner != c.owner {
-            return false;
+            return Err(Fallback::TextOwnerChanged);
         }
         let same = Held::ptr_eq(&a.content, &c.content);
         // Another content, styled by the same nodes; one lent on to another text isn't known.
         if !same && !a.content.get().is_some_and(|x| sprig_layout::same_nodes(x, &c.content)) {
-            return false;
+            return Err(Fallback::TextOwnerChanged);
         }
         let redrawn = !same || !TextKey::same(a, c);
         let k = index.text_units[t];
@@ -796,12 +780,12 @@ fn diff(
         (t, u) = (t + 1, u + 1);
     }
     if u != nt.len() || s != text_seams.len() {
-        return false;
+        return Err(Fallback::TextCountChanged);
     }
     // A scroll container taken out (hidden, or removed) takes its window and what's in it: not a change a splice
     // takes.
     if index.windows.iter().any(|w| box_map[w.scroller as usize] == NO_CMD) {
-        return false;
+        return Err(Fallback::ScrollerRemoved);
     }
     // The units, window by window: those kept, reaching where they do now; those added; whether each is drawn.
     map.resize(index.units.len(), NO_CMD);
@@ -891,13 +875,13 @@ fn diff(
     }
     // What's drawn now holds no scroll container that clips: its window would be new.
     if draw.iter().any(|&k| clips(new, b.styles, units[k as usize].item)) {
-        return false;
+        return Err(Fallback::NewWindow);
     }
     if !redrawn::settle(roots, index, units, map, draw, culled) {
-        return false;
+        return Err(Fallback::LayoutReshaped);
     }
     drop.sort_unstable();
-    true
+    Ok(())
 }
 
 /// Whether `item` is or holds a scroll container that clips: drawn, its window would be new.

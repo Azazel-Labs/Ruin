@@ -86,6 +86,8 @@ pub struct PaintIndex {
     /// Set by a splice, which works out where every unit reaches and which are drawn, for the patch after it to
     /// take as they are.
     pub(crate) reached: bool,
+    /// Why the last [`patch`], [`scroll`], [`slide`] or [`splice`] turned its change down, if it did.
+    pub(crate) fallback: Option<Fallback>,
 }
 
 impl PaintIndex {
@@ -256,6 +258,13 @@ impl PaintIndex {
     /// `clip-path: url(#id)`, a gradient defined elsewhere. A change in any svg repaints them.
     pub fn readers(&self) -> &[NodeId] {
         &self.readers
+    }
+
+    /// Why a [`patch`], [`scroll`], [`slide`] or [`splice`] turned its change down (returned `None` or false)
+    /// since this was last asked, or `None` when none did. Taking it clears it, so a reason read is the one
+    /// the call just made gave.
+    pub fn take_fallback(&mut self) -> Option<Fallback> {
+        self.fallback.take()
     }
 
     /// How many times [`rebuild`] built the list whole, for telling what a change cost: a patch or a splice

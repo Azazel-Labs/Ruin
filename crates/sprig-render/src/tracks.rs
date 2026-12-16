@@ -114,6 +114,12 @@ impl RenderCore {
             self.occlude();
         }
         self.make_effects(seconds, false);
+        // After a patch or a splice of the same frame, its bytes count with theirs.
+        if std::mem::take(&mut self.update_fresh) {
+            self.update_bytes += self.uploaded;
+        } else {
+            (self.path, self.fallback, self.update_bytes) = (RenderPath::Time, None, self.uploaded);
+        }
     }
 
     /// Makes the effects' shapes for `seconds` and queues their write, unless they're made for it already and

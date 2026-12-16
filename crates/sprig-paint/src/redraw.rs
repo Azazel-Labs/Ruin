@@ -43,13 +43,18 @@ impl Redraw {
     }
 }
 
-/// Queues box `i` to be drawn again whole, with what it holds. `None` when it can't be: it's a scroll
+/// Queues box `i` to be drawn again whole, with what it holds. Fails when it can't be: it's a scroll
 /// container's child (drawn when in its window), or what it holds isn't a run of boxes and texts.
-pub(crate) fn queue(redraws: &mut Vec<Redraw>, index: &PaintIndex, layout: &LayoutResult, i: usize) -> Option<()> {
+pub(crate) fn queue(
+    redraws: &mut Vec<Redraw>,
+    index: &PaintIndex,
+    layout: &LayoutResult,
+    i: usize,
+) -> Result<(), Fallback> {
     if index.box_units.get(i) != Some(&NO_CMD) {
-        return None;
+        return Err(Fallback::RedrawInScroller);
     }
-    let (boxes, texts) = splice::extent(layout, i)?;
+    let (boxes, texts) = splice::extent(layout, i).ok_or(Fallback::RedrawNotARun)?;
     redraws.push(Redraw {
         i: i as u32,
         boxes: boxes as u32,
@@ -60,10 +65,10 @@ pub(crate) fn queue(redraws: &mut Vec<Redraw>, index: &PaintIndex, layout: &Layo
         parent: NO_CMD,
         order: 0,
     });
-    Some(())
+    Ok(())
 }
 
-/// Finds where each of `redraws` goes, before anything is written: false when one can't be drawn again in place
+/// Finds where each of `redraws` goes, before anything is written: fails when one can't be drawn again in place
 /// (it holds a scroll container, or what's at the place it goes can't be told apart), or two meet. Those drawn
 /// again with another are dropped.
 pub(crate) fn plan(
@@ -73,7 +78,7 @@ pub(crate) fn plan(
     layout: &LayoutResult,
     styles: &Styles,
     redraws: &mut Vec<Redraw>,
-) -> bool {
+) -> Result<(), Fallback> {
     holders.reset();
     redraws.sort_unstable_by_key(|r| (r.i, std::cmp::Reverse(r.boxes)));
     let mut last = None;
@@ -94,7 +99,7 @@ pub(crate) fn plan(
                 .iter()
                 .any(|b| styles.get(b.node).is_some_and(scrolls))
         {
-            return false;
+            return Err(Fallback::RedrawHoldsScroller);
         }
         let bc = &index.boxes[i];
         let run = bc.extent();
@@ -104,14 +109,14 @@ pub(crate) fn plan(
             // One that drew nothing goes where it is among what's drawn: where it was, if it was drawn.
             holders.of(layout);
             let Some((at, space, parent, order)) = place(index, layout, holders, i) else {
-                return false;
+                return Err(Fallback::RedrawUnplaced);
             };
             if bc.is_painted() && run.start != at {
-                return false;
+                return Err(Fallback::RedrawNotARun);
             }
             near.find_placed(index, holders, i, at);
             if !resize::told_apart(index, near, i, at) {
-                return false;
+                return Err(Fallback::RedrawUnplaced);
             }
             (r.at, r.end, r.space, r.parent, r.order) = (at, at, space, parent, order);
         }
@@ -120,10 +125,11 @@ pub(crate) fn plan(
     // commands there first, then the one that goes in before it. Those that go in at one place are children of
     // one box, in their order (with what's drawn between them drawing nothing); others there can't be told apart.
     redraws.sort_unstable_by_key(|r| (r.at, r.end, r.order));
-    redraws.windows(2).all(|w| {
+    let apart = redraws.windows(2).all(|w| {
         let together = w[0].at == w[0].end && w[1].at == w[1].end && w[0].at == w[1].at;
         w[0].end <= w[1].at && (!together || w[0].parent == w[1].parent)
-    })
+    });
+    if apart { Ok(()) } else { Err(Fallback::RedrawsOverlap) }
 }
 
 /// Where box `i`, which drew nothing, goes, the space it's drawn in, the box it's drawn in (as `holders` have it,

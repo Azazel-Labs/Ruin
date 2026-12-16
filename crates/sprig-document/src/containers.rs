@@ -50,6 +50,7 @@ impl Document {
         let mut queued = false;
         for node in changed {
             if self.tree.get(node).is_some() && self.tree.element(node).is_some() {
+                self.history.cause(node, RestyleCause::Container);
                 self.queue_restyle(node, true);
                 queued = true;
             }

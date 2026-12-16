@@ -152,3 +152,4 @@ const LAYOUT: &str = r#"<html><head><style>
 </body></html>"#;
 
 mod discrete;
+mod frame_history;

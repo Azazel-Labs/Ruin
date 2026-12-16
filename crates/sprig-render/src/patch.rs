@@ -12,13 +12,17 @@ impl RenderCore {
     pub fn patch(&mut self, list: &DisplayList, ranges: &[Range<usize>], engine: &mut dyn GlyphSource) -> bool {
         let hot_was = self.cpu_hot.len();
         let patched = self.try_patch(list, ranges, engine);
-        if patched {
+        if patched.is_ok() {
             self.occlude_after(hot_was);
         } else {
             self.build(list, engine, false);
         }
         self.make_effects(list.time, true);
-        patched
+        match patched {
+            Ok(()) => self.took(RenderPath::Patch, None),
+            Err(why) => self.took(RenderPath::Rebuilt, Some(why)),
+        }
+        patched.is_ok()
     }
 
     /// Draws `list`, the display list last drawn with `edit` spliced in ([`Damage::Splice`](Splice)): what was
@@ -31,14 +35,15 @@ impl RenderCore {
         let hot_was = self.cpu_hot.len();
         let spliced = self
             .try_splice(list, edit, engine, false)
-            .filter(|_| self.try_patch(list, edit.changed(), engine));
+            .and_then(|bytes| self.try_patch(list, edit.changed(), engine).map(|()| bytes));
+        let why = spliced.err();
         let spliced = match spliced {
-            Some(bytes) => {
+            Ok(bytes) => {
                 self.uploaded += bytes;
                 self.occlude_after(hot_was);
                 true
             }
-            None => {
+            Err(_) => {
                 // The commands patched before keep their room to grow in the list built in its place, as they do
                 // when it's spliced: text that changes each frame doesn't then outgrow it again and again.
                 let count = |r: &[Range<usize>]| r.iter().map(|r| r.len()).sum::<usize>();
@@ -54,10 +59,14 @@ impl RenderCore {
             }
         };
         self.make_effects(list.time, true);
+        match why {
+            None => self.took(RenderPath::Splice, None),
+            Some(why) => self.took(RenderPath::Rebuilt, Some(why)),
+        }
         spliced
     }
 
-    /// [`RenderCore::splice`] but for what changed in place: the bytes it wrote, or `None` when it can't. Until
+    /// [`RenderCore::splice`] but for what changed in place: the bytes it wrote, or why it can't. Until
     /// its records are spliced last, the instances it appends draw nothing and the core is as it was, for a
     /// build to move runs from. Transitions that changed are left to the patch after it.
     pub(crate) fn try_splice(
@@ -66,21 +75,28 @@ impl RenderCore {
         edit: &Splice,
         engine: &mut dyn GlyphSource,
         roomy: bool,
-    ) -> Option<u64> {
+    ) -> Result<u64, RenderFallback> {
         let (cut, added) = (edit.cut(), edit.added());
         let count = |r: &[Range<usize>]| r.iter().map(|r| r.len()).sum::<usize>();
         // Splices leave the records of the clips and transforms they cut behind, as they do instances.
         let (clips_built, xforms_built) = self.records_built;
-        if !self.prepared
-            || list.size != self.page
-            || list.cmds.len() + count(cut) != self.records.len() + count(added)
+        if !self.prepared {
+            return Err(RenderFallback::NotPrepared);
+        }
+        if list.size != self.page {
+            return Err(RenderFallback::PageResized);
+        }
+        if list.cmds.len() + count(cut) != self.records.len() + count(added)
             || cut.last().is_some_and(|r| r.end > self.records.len())
             || added.last().is_some_and(|r| r.end > list.cmds.len())
-            || self.passes[0].items.len() > 2 * self.items_built + 64
+        {
+            return Err(RenderFallback::CommandCountChanged);
+        }
+        if self.passes[0].items.len() > 2 * self.items_built + 64
             || self.cpu_clips.len() > 2 * clips_built + SPLICE_RECORDS
             || self.cpu_xforms.len() > 2 * xforms_built + SPLICE_RECORDS
         {
-            return None;
+            return Err(RenderFallback::TooManyLeftovers);
         }
         // External image draws have their own texture binding and are rebuilt across structural splices.
         if self
@@ -92,14 +108,14 @@ impl RenderCore {
                 .flat_map(|r| &list.cmds[r.clone()])
                 .any(|c| matches!(c, Cmd::Image { image, .. } if image.texture_key().is_some()))
         {
-            return None;
+            return Err(RenderFallback::ExternalImage);
         }
         if !self.same_projection_plan(list) {
-            return None;
+            return Err(RenderFallback::ProjectionPlanChanged);
         }
         // A canvas or effect cut leaves a slot behind: a build drops it.
         if self.hosts.iter().any(|h| cut.iter().any(|r| r.contains(&h.cmd))) {
-            return None;
+            return Err(RenderFallback::HostCut);
         }
         let gone: usize = cut
             .iter()
@@ -108,7 +124,7 @@ impl RenderCore {
             .sum();
         let dead = self.dead + gone;
         if dead > (self.cpu_hot.len() - self.dead).max(SPLICE_ROOM) {
-            return None;
+            return Err(RenderFallback::DeadInstances);
         }
         // Each run added draws in the root pass with what was open where it goes (what was open for the command
         // after it, or after the one before it), and in order: right after the instances of the nearest command
@@ -148,7 +164,7 @@ impl RenderCore {
             let cmds = &list.cmds[r.clone()];
             if !Cmd::splice_in_groups(cmds) {
                 self.splice_work = work;
-                return None;
+                return Err(RenderFallback::NotInGroups);
             }
             let open = match (r.end < list.cmds.len()).then(|| kept(r.end)).flatten() {
                 Some(rec) => Some((rec.clip, rec.xform)),
@@ -175,13 +191,13 @@ impl RenderCore {
             });
             let (Some(open), Some(anchor)) = (open, anchor) else {
                 self.splice_work = work;
-                return None;
+                return Err(RenderFallback::NoAnchor);
             };
             // A transform added inside one a transition moves is numbered after every other, not with those
             // inside it, which are the ones `move_transforms` moves with it.
             if open.1 != 0 && in_motion(open.1) && cmds.iter().any(|c| matches!(c, Cmd::PushTransform(_))) {
                 self.splice_work = work;
-                return None;
+                return Err(RenderFallback::TransformInMotion);
             }
             work.opened.push(open);
             work.anchors.push(anchor);
@@ -276,7 +292,7 @@ impl RenderCore {
             self.cpu_xforms.truncate(xforms_were);
             self.xf_info.truncate(xforms_were);
             self.splice_work = work;
-            return None;
+            return Err(RenderFallback::AtlasFull);
         }
         self.mark_plain_clips(clips_were);
         // The transforms added that a patch composes again (see `xf_deep`).
@@ -320,7 +336,7 @@ impl RenderCore {
                 .position(|item| matches!(item, PassItem::Instances(r) if r.contains(&at)))
             else {
                 self.splice_work = work;
-                return None;
+                return Err(RenderFallback::NoAnchor);
             };
             let PassItem::Instances(r) = items[i].clone() else {
                 unreachable!("an instance range")
@@ -439,7 +455,7 @@ impl RenderCore {
                 bytes += track_bytes as u64;
             }
         }
-        Some(bytes)
+        Ok(bytes)
     }
 
     /// Whether `list`'s projections are drawn as the last full build drew them ([`RenderCore::projection_plan`]):
@@ -454,26 +470,31 @@ impl RenderCore {
         list: &DisplayList,
         ranges: &[Range<usize>],
         engine: &mut dyn GlyphSource,
-    ) -> bool {
+    ) -> Result<(), RenderFallback> {
         // A changed image can change its texture binding even when its instance bytes stay identical.
         // Other commands, including transforms around external images, retain their incremental path.
         for r in ranges {
             for i in r.clone() {
                 if matches!(list.cmds.get(i), Some(Cmd::Image { image, .. }) if image.texture_key().is_some()) {
-                    return false;
+                    return Err(RenderFallback::ExternalImage);
                 }
                 if self.records.get(i).is_some_and(|r| r.external) {
-                    return false;
+                    return Err(RenderFallback::ExternalImage);
                 }
             }
         }
         // A canvas color that comes or goes adds or takes away the first instance.
-        if !self.same_projection_plan(list)
-            || !self.prepared
-            || self.records.len() != list.cmds.len()
-            || list.canvas.is_transparent() != self.canvas.is_transparent()
-        {
-            return false;
+        if !self.same_projection_plan(list) {
+            return Err(RenderFallback::ProjectionPlanChanged);
+        }
+        if !self.prepared {
+            return Err(RenderFallback::NotPrepared);
+        }
+        if self.records.len() != list.cmds.len() {
+            return Err(RenderFallback::CommandCountChanged);
+        }
+        if list.canvas.is_transparent() != self.canvas.is_transparent() {
+            return Err(RenderFallback::CanvasChanged);
         }
         // What a patch draws for the first time is mostly an animation's next frame.
         self.atlas.stable_paths = false;
@@ -481,7 +502,7 @@ impl RenderCore {
         // are uploaded with them.
         let retrack = self.cpu_tracks != list.tracks || self.track_bindings != list.animated;
         if retrack && self.host_radius_topology_changed(list) {
-            return false;
+            return Err(RenderFallback::HostRadius);
         }
         if retrack
             && self
@@ -491,11 +512,11 @@ impl RenderCore {
                 .any(|t| matches!(t.to, AnimatedValue::Filters(_)))
         {
             // Changed filter tracks can change pass topology or the maximum retained bounds.
-            return false;
+            return Err(RenderFallback::FilterTrack);
         }
         let needed = self.track_at as usize * size_of::<Cold>() + tracks::track_bytes(list);
         if needed as u64 > self.capacity(Buffer::Colds) {
-            return false;
+            return Err(RenderFallback::TrackRoom);
         }
         let mut colds_written = std::mem::take(&mut self.patch_colds);
         colds_written.clear();
@@ -572,17 +593,19 @@ impl RenderCore {
         let (mut xforms_from, mut deep_from) = (usize::MAX, usize::MAX);
         let (mut written_from, mut written_to) = (usize::MAX, 0);
         let mut ok = true;
+        // Why `ok` went false.
+        let mut why = RenderFallback::Outgrown;
         // The commands that outgrew their room, drawn anew once the rest is patched.
         let mut grown: Vec<Range<usize>> = Vec::new();
         for i in visit.iter().flat_map(|r| r.clone()) {
             let (Some(cmd), Some(&rec)) = (list.cmds.get(i), self.records.get(i)) else {
-                ok = false;
+                (ok, why) = (false, RenderFallback::CommandCountChanged);
                 break;
             };
             match cmd {
                 Cmd::PushClipPath(c) if closes.is_none() => {
                     let Some(end) = clip_end(&list.cmds, i) else {
-                        ok = false;
+                        (ok, why) = (false, RenderFallback::ClipPathChanged);
                         break;
                     };
                     // Only drawing inside: a clip, layer, transform or canvas there was built against the old one.
@@ -603,7 +626,7 @@ impl RenderCore {
                         )
                     });
                     if opens {
-                        ok = false;
+                        (ok, why) = (false, RenderFallback::ClipPathChanged);
                         break;
                     }
                     closes = Some(end);
@@ -617,7 +640,7 @@ impl RenderCore {
                     let from = b.stops.len();
                     let mut record = b.clip_path(c, &mut self.atlas);
                     if b.full || index >= b.clips.len() {
-                        ok = false;
+                        (ok, why) = (false, RenderFallback::ClipPathChanged);
                         break;
                     }
                     // One covered exactly that keeps its program's length writes it over the old.
@@ -658,7 +681,7 @@ impl RenderCore {
                             clip_writes.push(k);
                         }
                         _ => {
-                            ok = false;
+                            (ok, why) = (false, RenderFallback::ClipChanged);
                             break;
                         }
                     }
@@ -678,7 +701,7 @@ impl RenderCore {
                     };
                     match b.xf_info.get_mut(k) {
                         Some(info) if info.moving != motion.is_some() => {
-                            ok = false;
+                            (ok, why) = (false, RenderFallback::TransformChanged);
                             break;
                         }
                         // One the same (a range joined across it) changes nothing.
@@ -694,7 +717,7 @@ impl RenderCore {
                             }
                         }
                         _ => {
-                            ok = false;
+                            (ok, why) = (false, RenderFallback::TransformChanged);
                             break;
                         }
                     }
@@ -738,7 +761,7 @@ impl RenderCore {
                 | Cmd::PushProjection(_)
                 | Cmd::PopProjection
                 | Cmd::Backdrop { .. } => {
-                    ok = false;
+                    (ok, why) = (false, RenderFallback::PassChanged);
                     break;
                 }
                 Cmd::Host { node, shape } => {
@@ -748,7 +771,7 @@ impl RenderCore {
                     let page = self.passes[rec.pass as usize].bounds;
                     let bounds = host_bounds(shape, b.clips[rec.clip as usize].bounds, page);
                     let Some(h) = self.hosts.iter_mut().find(|h| h.cmd == i) else {
-                        ok = false;
+                        (ok, why) = (false, RenderFallback::HostChanged);
                         break;
                     };
                     if h.shape == *shape && h.node == *node {
@@ -760,7 +783,7 @@ impl RenderCore {
                             h.bounds = b;
                         }
                         _ => {
-                            ok = false;
+                            (ok, why) = (false, RenderFallback::HostChanged);
                             break;
                         }
                     }
@@ -783,7 +806,7 @@ impl RenderCore {
                         page,
                     );
                     let Some(h) = self.hosts.iter_mut().find(|h| h.cmd == i) else {
-                        ok = false;
+                        (ok, why) = (false, RenderFallback::HostChanged);
                         break;
                     };
                     match (&mut h.effect, bounds) {
@@ -792,7 +815,7 @@ impl RenderCore {
                             (h.shape, h.bounds) = (shape, bounds);
                         }
                         _ => {
-                            ok = false;
+                            (ok, why) = (false, RenderFallback::HostChanged);
                             break;
                         }
                     }
@@ -900,6 +923,9 @@ impl RenderCore {
                     continue;
                 }
                 ok = false;
+                if b.full || b.images_full {
+                    why = RenderFallback::AtlasFull;
+                }
                 break;
             }
             // The room it no longer fills draws nothing. It's written with the rest: runs side by side (a table of
@@ -978,7 +1004,7 @@ impl RenderCore {
                     (Some(_), Some(Cmd::Host { shape, .. })) => (shape, 0.0),
                     (Some(_), Some(Cmd::Effect { shape, scale, call, .. })) => (shape, call.reach * scale),
                     _ => {
-                        ok = false;
+                        (ok, why) = (false, RenderFallback::HostChanged);
                         break;
                     }
                 };
@@ -997,7 +1023,7 @@ impl RenderCore {
                         h.bounds = bounds;
                     }
                     _ => {
-                        ok = false;
+                        (ok, why) = (false, RenderFallback::HostChanged);
                         break;
                     }
                 }
@@ -1008,7 +1034,7 @@ impl RenderCore {
             self.patch_writes = writes;
             self.patch_colors = recolors;
             self.patch_colds = colds_written;
-            return false;
+            return Err(if ok { RenderFallback::StopsGrown } else { why });
         }
         // The records kept here are what the GPU has: writing a few unchanged ones between two runs of changed
         // ones costs less than another copy (a resize moves a little of everything).
@@ -1084,9 +1110,7 @@ impl RenderCore {
         }
         if !grown.is_empty() {
             let edit = Splice::redrawn(grown);
-            let Some(bytes) = self.try_splice(list, &edit, engine, true) else {
-                return false;
-            };
+            let bytes = self.try_splice(list, &edit, engine, true)?;
             self.uploaded += bytes;
             // They changed, and are likely to again: a build gives them room to grow too.
             self.changing.resize(self.changing.len().max(list.cmds.len()), false);
@@ -1094,7 +1118,7 @@ impl RenderCore {
                 self.changing[i] = true;
             }
         }
-        true
+        Ok(())
     }
 
     /// Works out again where the clips opened inside transforms are on the page, after a patch moved transforms,

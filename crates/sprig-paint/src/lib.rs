@@ -17,6 +17,7 @@ mod decor;
 mod delta;
 mod discrete;
 mod draw;
+mod fallback;
 mod filter;
 mod filter_animation;
 mod index;
@@ -66,6 +67,8 @@ use sprig_text::{FontId, Line, Paragraph, ParagraphParams, TextAlign, TextEngine
 pub use animation::{animated, animated_tracks};
 pub use builder::*;
 pub use decor::*;
+pub use fallback::Fallback;
+use fallback::index_mismatch;
 pub use filter::*;
 pub use filter_animation::*;
 pub use index::*;

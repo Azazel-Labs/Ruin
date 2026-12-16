@@ -17,10 +17,11 @@ impl Document {
     /// It also starts the next frame's [`Document::events`], and lists where animations got to in
     /// [`Document::animation_events`].
     pub fn update(&mut self, viewport: Viewport) -> Damage {
-        let total = Total::start(self.timing.on);
+        let total = Total::start(self.timing.on || self.history.on);
         if self.timing.on {
             self.timing.last = UpdateTimings::default();
         }
+        self.history.pending.resized = self.current.as_ref().is_some_and(|f| f.0.viewport != viewport);
         self.sync_focus_domain();
         self.next_frame_events();
         self.next_frame_drops();
@@ -50,6 +51,11 @@ impl Document {
         if self.timing.on {
             self.timing.last.total = total.elapsed();
         }
+        if self.history.on {
+            self.history.pending.timings.total = total.elapsed();
+            let cmds = self.current.as_ref().map_or(0, |f| f.0.display_list.cmds.len());
+            self.history.finish(self.media.time, cmds);
+        }
         damage
     }
 
@@ -70,11 +76,18 @@ impl Document {
         std::mem::swap(&mut self.repainted, &mut work.repainted);
         work.repainted.sort_unstable();
         work.repainted.dedup();
-        let mut watch = Stopwatch::start(self.timing.on);
+        self.note_asked(&work);
+        let mut watch = Stopwatch::start(self.timing.on || self.history.on);
         let damage = self.update_with(viewport, &mut work, &mut watch);
         // What an update does after its last lap is paint's.
         watch.lap(Stage::Paint);
-        watch.add_to(&mut self.timing.last);
+        if self.timing.on {
+            watch.add_to(&mut self.timing.last);
+        }
+        if self.history.on {
+            watch.add_to(&mut self.history.pending.timings);
+        }
+        self.note_done(&work, &damage);
         work.clear();
         self.work = work;
         #[cfg(feature = "inspect")]
@@ -115,6 +128,12 @@ impl Document {
             {
                 self.motion_captures.restyled = true;
             }
+            let why = if self.current.is_none() {
+                Fallback::FirstFrame
+            } else {
+                Fallback::Restructured
+            };
+            self.history.path(PaintPath::Full, Some(why));
             self.current = Some(self.run(viewport, true, watch));
             return Damage::Full;
         };
@@ -124,6 +143,7 @@ impl Document {
             {
                 self.motion_captures.restyled = true;
             }
+            self.history.path(PaintPath::Full, Some(Fallback::ViewportResized));
             self.current = Some(self.run(viewport, true, watch));
             return Damage::Full;
         }
@@ -478,6 +498,8 @@ impl Document {
         nodes.append(translated);
         nodes.append(repainted);
         let mut patchable = true;
+        // Why the list is built again, if it is.
+        let mut why = None;
         // Whether the list took the layout's new shape in a splice, and what it did to the list, for a renderer to
         // splice in too (`None` when it can't: a layer came or went).
         let mut reshaped = false;
@@ -559,6 +581,8 @@ impl Document {
                         patchable = reshaped;
                         if reshaped {
                             reshape = paint_index.take_splice(Vec::new());
+                        } else {
+                            why = paint_index.take_fallback();
                         }
                         watch.lap(Stage::Paint);
                     }
@@ -603,6 +627,7 @@ impl Document {
             watch.lap(Stage::Animate);
         } else if !restyled && !self.selections.stale {
             if scrolled.is_empty() {
+                self.history.path(PaintPath::None, None);
                 return Damage::None;
             }
             watch.lap(Stage::Layout);
@@ -615,12 +640,14 @@ impl Document {
                 &self.media,
                 scrolled,
             ) {
+                self.history.path(PaintPath::Scroll, None);
                 return if ranges.is_empty() {
                     Damage::None
                 } else {
                     Damage::Paint(ranges)
                 };
             }
+            let scroll_why = paint_index.take_fallback();
             // Into a chunk that draws other children: those that left go and those that came are drawn, and then
             // the content moves; a list that took other children is new whatever finishes it.
             reshaped = sprig_paint::slide(
@@ -645,8 +672,18 @@ impl Document {
                     scrolled,
                 )
             {
-                return paint_index.take_splice(ranges).map_or(Damage::Full, Damage::Splice);
+                return match paint_index.take_splice(ranges) {
+                    Some(edit) => {
+                        self.history.path(PaintPath::Splice, scroll_why);
+                        Damage::Splice(edit)
+                    }
+                    None => {
+                        self.history.path(PaintPath::Reshape, Some(Fallback::LayerSpliced));
+                        Damage::Full
+                    }
+                };
             }
+            why = paint_index.take_fallback().or(scroll_why);
         }
         // Selected text is highlighted where it's laid out now: the texts whose highlights changed are drawn
         // again, and every text when the layout was made again (their indices may have moved).
@@ -661,6 +698,7 @@ impl Document {
             );
             if replaced && (changed || !self.media.highlights.is_empty()) {
                 patchable = false;
+                why = Some(Fallback::HighlightsMoved);
             }
         }
         nodes.extend_from_slice(scrolled);
@@ -700,43 +738,63 @@ impl Document {
                     let mut edit = match reshape {
                         Some(edit) if frame.display_list.canvas == canvas => edit,
                         edit => {
+                            let why = match edit {
+                                Some(_) => Fallback::CanvasColorChanged,
+                                None => Fallback::LayerSpliced,
+                            };
                             if let Some(edit) = edit {
                                 paint_index.give_back_splice(edit);
                             }
                             if let Some(edit) = paint_index.take_splice(ranges) {
                                 paint_index.give_back_splice(edit);
                             }
+                            self.history.path(PaintPath::Reshape, Some(why));
                             return Damage::Full;
                         }
                     };
                     if !paint_index.spliced() {
                         edit.change(&ranges);
                         paint_index.give_back(ranges);
+                        self.history.path(PaintPath::Splice, None);
                         return Damage::Splice(edit);
                     }
                     return match paint_index.take_splice(ranges) {
                         Some(next) => {
                             edit.then(&next, frame.display_list.cmds.len());
                             paint_index.give_back_splice(next);
+                            self.history.path(PaintPath::Splice, None);
                             Damage::Splice(edit)
                         }
                         None => {
                             paint_index.give_back_splice(edit);
+                            self.history.path(PaintPath::Reshape, Some(Fallback::LayerSpliced));
                             Damage::Full
                         }
                     };
                 }
                 // A box's decor that took more commands or fewer (a background that shows on hover) was spliced.
                 if paint_index.spliced() {
-                    return paint_index.take_splice(ranges).map_or(Damage::Full, Damage::Splice);
+                    return match paint_index.take_splice(ranges) {
+                        Some(edit) => {
+                            self.history.path(PaintPath::Splice, None);
+                            Damage::Splice(edit)
+                        }
+                        None => {
+                            self.history.path(PaintPath::Reshape, Some(Fallback::LayerSpliced));
+                            Damage::Full
+                        }
+                    };
                 }
                 // A canvas color that changed alone is a patch of no commands.
                 return if ranges.is_empty() && frame.display_list.canvas == canvas {
+                    self.history.path(PaintPath::None, None);
                     Damage::None
                 } else {
+                    self.history.path(PaintPath::Patch, None);
                     Damage::Paint(ranges)
                 };
             }
+            why = paint_index.take_fallback().or(why);
         }
         sprig_paint::rebuild(
             &mut frame.display_list,
@@ -749,6 +807,7 @@ impl Document {
             size,
             &self.media,
         );
+        self.history.path(PaintPath::Rebuild, why);
         Damage::Full
     }
 
@@ -803,6 +862,9 @@ impl Document {
     /// Records that `node` must be restyled at the next update, with its whole subtree when selectors test any
     /// of `features` from an ancestor's position.
     pub(crate) fn restyle_from(&mut self, node: NodeId, features: &[Feature]) {
+        if let Some(&f) = features.first() {
+            self.history.cause(node, f.into());
+        }
         let deep = self
             .index
             .as_ref()

@@ -65,7 +65,7 @@ pub use sprig_jobs::{Jobs, Pool, Serial};
 pub use sprig_layout::{BoxLayout, Item, LayoutResult, Layouter, Rect, Viewport};
 pub use sprig_paint::cpu::Image;
 pub use sprig_paint::sprig_image;
-pub use sprig_paint::{Cmd, DisplayList, FrameDelta, Mirror, RRect, Splice, Translate};
+pub use sprig_paint::{Cmd, DisplayList, Fallback, FrameDelta, Mirror, RRect, Splice, Translate};
 pub use sprig_style::media::{
     ColorScheme, Environment as MediaEnvironment, InputCapabilities as MediaInput, PointerAccuracy,
     Preferences as MediaPreferences, Resolution as MediaResolution,
@@ -99,6 +99,8 @@ mod extent;
 mod field;
 mod focus;
 mod generated;
+mod history;
+pub use history::{CAUSE_CAPACITY, FrameRecord, HISTORY_CAPACITY, PaintPath, RenderNote, RestyleCause, UpdateDetail};
 #[cfg(feature = "inspect")]
 pub mod inspect;
 #[cfg(feature = "inspect")]
@@ -255,6 +257,7 @@ pub struct Document {
     clipboard: Option<Box<dyn Clipboard>>,
     /// Whether updates time their stages, and the last one's times.
     timing: timing::Timing,
+    history: history::History,
 }
 
 /// The lists an update fills, emptied after it so the next one reuses their memory: the changes it takes in
