@@ -444,11 +444,7 @@ impl RenderCore {
             }
             let was = self.capacity(buffer);
             self.fit(buffer, len * size + more);
-            let from = if self.capacity(buffer) > was || matches!(src, Src::Stops) {
-                0
-            } else {
-                from
-            };
+            let from = if self.capacity(buffer) > was { 0 } else { from };
             self.write(src, from..len);
             bytes += ((len - from) * size) as u64;
         }
@@ -577,6 +573,8 @@ impl RenderCore {
         }
         let mut colds_written = std::mem::take(&mut self.patch_colds);
         colds_written.clear();
+        // The stops the GPU has: a patch writes only what it appends or writes over, unless the buffer grows.
+        let (stops_were, stops_room) = (self.cpu_stops.len(), self.capacity(Buffer::Stops));
         let mut b = Build {
             hot: std::mem::take(&mut self.cpu_hot),
             colors: std::mem::take(&mut self.cpu_colors),
@@ -1116,18 +1114,19 @@ impl RenderCore {
         self.patch_colors = recolors;
         self.patch_writes = writes;
         self.patch_colds = colds_written;
-        if self.cpu_stops.len() > self.prepared_stops {
-            self.uploaded += size_of_val(self.cpu_stops.as_slice()) as u64;
-        }
         if written_from < written_to {
             self.write(Src::Xforms, written_from..written_to);
             self.uploaded += ((written_to - written_from) * size_of::<XformRecord>()) as u64;
         }
-        if self.cpu_stops.len() > self.prepared_stops {
+        self.fit(Buffer::Stops, size_of_val(self.cpu_stops.as_slice()));
+        if self.capacity(Buffer::Stops) > stops_room {
             // Written whole, so a bigger buffer can start empty.
-            self.fit(Buffer::Stops, size_of_val(self.cpu_stops.as_slice()));
+            self.uploaded += size_of_val(self.cpu_stops.as_slice()) as u64;
             self.write(Src::Stops, 0..self.cpu_stops.len());
         } else {
+            // What it appended, and what it wrote over in place.
+            let len = self.cpu_stops.len();
+            stop_writes.push(stops_were.min(len)..len);
             for r in stop_writes {
                 self.uploaded += (r.len() * size_of::<StopRecord>()) as u64;
                 self.write(Src::Stops, r);
