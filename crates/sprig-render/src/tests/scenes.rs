@@ -101,3 +101,18 @@ fn a_turning_cube_patches_each_step() {
         assert_eq!((u.path, u.fallback), (RenderPath::Patch, None), "step {}", k + 1);
     }
 }
+
+/// Three planes passing through each other, turning: their cuts change each step, clips holding the pieces'
+/// projections, and are patched over the old.
+#[test]
+fn crossing_planes_turning_patch_their_cuts() {
+    let crossing = page(
+        r#"<div class="stage"><div class="scene"><div class="plane a" style="transform: rotateY(40deg)">1</div>
+        <div class="plane b" style="transform: rotateY(-40deg)">2</div>
+        <div class="plane c" style="transform: rotateX(60deg)">3</div></div></div>"#,
+        TURN,
+    );
+    for (k, u) in turn(&crossing, 16).iter().enumerate() {
+        assert_eq!((u.path, u.fallback), (RenderPath::Patch, None), "step {}", k + 1);
+    }
+}

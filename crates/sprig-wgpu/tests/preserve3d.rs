@@ -1,8 +1,8 @@
 //! 3D scenes (`transform-style: preserve-3d`) draw what the CPU reference draws: planes that cross, cut where
 //! they meet; a plane reaching past the eye; faces turned away with `backface-visibility: hidden`; scenes held in
 //! scenes and in flattened planes; and the styles that flatten a scene, which draw as `flat` would. Hovering a
-//! face, which sorts and draws the scene again, draws what a fresh build does, and so does a cube turning, its
-//! scene written over in place and the renderer patched.
+//! face, which sorts and draws the scene again, draws what a fresh build does, and so do a cube and crossing planes
+//! turning, each scene written over in place and the renderer patched.
 //!
 //! Without a GPU the tests say so and pass.
 
@@ -222,68 +222,72 @@ fn a_hovered_plane_draws_what_a_fresh_build_does() {
     compare("preserve-3d-hover", &mut d, &mut gpu, VIEW, 1.0);
 }
 
-/// A cube turning by its animation, beside text outside it: each step sorts and draws its scene again, written over
-/// what it drew (its own box, through its middle, cuts no face), and the renderer patches its records. What it draws is what the
-/// CPU draws, and what a renderer given the list fresh draws.
+/// A cube turning by its animation, beside text outside it, and three planes passing through each other: each
+/// step sorts and draws its scene again, written over what it drew (the cube's own box, through its middle, cuts
+/// no face and takes no place), and the renderer patches its records, faces that change order and cuts that
+/// change included. What it draws is what the CPU draws, and what a renderer given the list fresh draws.
 #[test]
-fn a_turning_cube_patches_what_a_fresh_build_draws() {
+fn turning_scenes_patch_what_a_fresh_build_draws() {
     let Some(mut gpu) = gpu() else { return };
-    let html = page(
-        &format!(
-            r#"<div class="stage"><div class="scene">{}</div></div>
-<p style="position: absolute; left: 240px; top: 30px">Outside the scene</p>"#,
-            faces()
-        ),
-        ".scene { animation: turn 4s linear infinite }
-         @keyframes turn { from { transform: rotateX(-25deg) rotateY(0deg) } to { transform: rotateX(-25deg) rotateY(360deg) } }",
-    );
-    let mut d = doc(&html);
-    let scale = 1.5;
-    let mut list = d.current().unwrap().display_list.scaled(scale);
-    gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, d.engine_mut());
-    let mut patched = 0;
-    for k in 1..=10 {
-        d.set_time(f64::from(k) * 0.23);
-        let damage = d.update(VIEW);
-        let frame = d.current().unwrap().clone();
-        match &damage {
-            Damage::Paint(ranges) => {
-                list.patch_scaled(&frame.display_list, ranges, scale);
-                patched += usize::from(
+    let turn = ".scene { animation: turn 4s linear infinite }
+         @keyframes turn { from { transform: rotateX(-25deg) rotateY(0deg) } to { transform: rotateX(-25deg) rotateY(360deg) } }";
+    let crossing = r#"<div class="plane a" style="transform: rotateY(40deg)">1</div>
+        <div class="plane b" style="transform: rotateY(-40deg)">2</div>
+        <div class="plane c" style="transform: rotateX(60deg)">3</div>"#;
+    for (name, planes) in [("cube", faces()), ("crossing", crossing.to_string())] {
+        let html = page(
+            &format!(
+                r#"<div class="stage"><div class="scene">{planes}</div></div>
+<p style="position: absolute; left: 240px; top: 30px">Outside the scene</p>"#
+            ),
+            turn,
+        );
+        let mut d = doc(&html);
+        let scale = 1.5;
+        let mut list = d.current().unwrap().display_list.scaled(scale);
+        gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, d.engine_mut());
+        let mut patched = 0;
+        for k in 1..=10 {
+            d.set_time(f64::from(k) * 0.23);
+            let damage = d.update(VIEW);
+            let frame = d.current().unwrap().clone();
+            match &damage {
+                Damage::Paint(ranges) => {
+                    list.patch_scaled(&frame.display_list, ranges, scale);
+                    patched += usize::from(
+                        gpu.renderer
+                            .patch(&gpu.device, &gpu.queue, &list, ranges, d.engine_mut()),
+                    );
+                }
+                Damage::Splice(edit) => {
+                    list.splice_scaled(&frame.display_list, edit, scale);
                     gpu.renderer
-                        .patch(&gpu.device, &gpu.queue, &list, ranges, d.engine_mut()),
-                );
+                        .splice(&gpu.device, &gpu.queue, &list, edit, d.engine_mut());
+                }
+                Damage::Full => {
+                    list = frame.display_list.scaled(scale);
+                    gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, d.engine_mut());
+                }
+                Damage::None => panic!("{name} step {k}: the scene turns"),
             }
-            Damage::Splice(edit) => {
-                list.splice_scaled(&frame.display_list, edit, scale);
-                gpu.renderer
-                    .splice(&gpu.device, &gpu.queue, &list, edit, d.engine_mut());
-            }
-            Damage::Full => {
-                list = frame.display_list.scaled(scale);
-                gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, d.engine_mut());
-            }
-            Damage::None => panic!("step {k}: the cube turns"),
+            d.give_back_damage(damage);
+            assert_eq!(
+                list,
+                frame.display_list.scaled(scale),
+                "{name} step {k}: the list patched is the list"
+            );
+            let size = (list.size.0.ceil() as u32, list.size.1.ceil() as u32);
+            let image = gpu.renderer.capture(&gpu.device, &gpu.queue, size);
+            check(
+                &format!("preserve-3d-turning-{name}-{k}"),
+                &d.render(&frame, scale),
+                &image,
+                scale,
+            );
+            let mut fresh = gpu.renderer.sibling();
+            let expected = fresh.render_image(&gpu.device, &gpu.queue, &list, d.engine_mut());
+            assert_within_rounding(&format!("preserve-3d-turning-{name}-fresh-{k}"), &expected, &image);
         }
-        d.give_back_damage(damage);
-        assert_eq!(
-            list,
-            frame.display_list.scaled(scale),
-            "step {k}: the list patched is the list"
-        );
-        let size = (list.size.0.ceil() as u32, list.size.1.ceil() as u32);
-        let image = gpu.renderer.capture(&gpu.device, &gpu.queue, size);
-        check(
-            &format!("preserve-3d-turning-{k}"),
-            &d.render(&frame, scale),
-            &image,
-            scale,
-        );
-        let mut fresh = gpu.renderer.sibling();
-        let expected = fresh.render_image(&gpu.device, &gpu.queue, &list, d.engine_mut());
-        assert_within_rounding(&format!("preserve-3d-turning-fresh-{k}"), &expected, &image);
+        assert_eq!(patched, 10, "{name}: {patched} of 10 steps patched the renderer");
     }
-    // Steps where the faces' order changes put other commands where others were, which may outgrow their room:
-    // the renderer builds those whole.
-    assert!(patched >= 5, "{patched} of 10 steps patched the renderer");
 }

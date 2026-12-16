@@ -1166,8 +1166,11 @@ drawn in, and its sorted, cut planes. A change to anything in a scene, or to a p
 animation of a plane's transform included), or to an element holding one, draws the outermost scene it's in again
 whole as a patch's redraw does (`redraw.rs`): sorted and cut again, its old places in the index forgotten, the rest
 of the page patching as usual. When the scene draws as many commands as it did (a turning cube), they're written
-over the old ones in place and only those that differ are reported changed, so a renderer patches its records
-(transforms and projections rewritten; a changed cut, which holds a projection, rebuilds the renderer's list);
+over the old ones in place and only those that differ are reported changed, so a renderer patches its records:
+transforms and projections rewritten, and a changed cut's program written over its old one (a clip path whose
+inside opens only transforms and projections drawn directly is patched as one holding only draws). A hollow plane
+that draws nothing takes no place among the commands, so a cube's faces, drawing as many commands each, keep the
+same kinds of command in the same places whichever order they sort in, and a renderer patches them in place;
 otherwise the run is spliced. A plane redrawn alone (it's copied), a scene in a scroll container's window, and
 splices and slides while a scene is drawn still build the list again (`Fallback::Space3d`). Hit testing takes the
 scene the index keeps and tries its pieces from the front.

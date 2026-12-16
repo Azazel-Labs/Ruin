@@ -608,7 +608,8 @@ impl RenderCore {
                         (ok, why) = (false, RenderFallback::ClipPathChanged);
                         break;
                     };
-                    // Only drawing inside: a clip, layer, transform or canvas there was built against the old one.
+                    // Only drawing inside, through transforms and projections drawn directly (a piece of a 3D
+                    // scene, in the clip it was cut by): a clip, layer or canvas there was built against the old one.
                     let opens = list.cmds[i + 1..end].iter().any(|c| {
                         matches!(
                             c,
@@ -619,11 +620,12 @@ impl RenderCore {
                                 | Cmd::PushMask { .. }
                                 | Cmd::PushFilter(_)
                                 | Cmd::Backdrop { .. }
-                                | Cmd::PushTransform(_)
-                                | Cmd::PushProjection(_)
                                 | Cmd::Host { .. }
                                 | Cmd::Effect { .. }
                         )
+                    }) || (i + 1..end).any(|k| {
+                        matches!(list.cmds[k], Cmd::PushProjection(_))
+                            && (self.projection_plan.is_empty() || self.records[k].first == LAYERED)
                     });
                     if opens {
                         (ok, why) = (false, RenderFallback::ClipPathChanged);
