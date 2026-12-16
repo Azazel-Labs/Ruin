@@ -1169,8 +1169,9 @@ static void shade(const Varyings *v, const Texture *layer, float px, float py, f
         cov = coverage(v->rect, c->radii, px, py);
         break;
     default:
-        /* Gradients, shadows, masked composites and host canvases: the rest of the shader. */
-        skip("a gradient, shadow, masked composite or host canvas");
+        /* Gradients, shadows, masked composites, paths covered from their edges and host canvases: the rest of
+         * the shader. */
+        skip("a gradient, shadow, masked composite, path or host canvas");
         return;
     }
     cov = fmaxf(cov, 0.0f) * clip_coverage(v->clip, px, py);

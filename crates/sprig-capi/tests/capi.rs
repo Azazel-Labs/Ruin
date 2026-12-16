@@ -376,6 +376,7 @@ fn the_contract_matches_the_shaders() {
         ("IMAGE", SPRIG_KIND_IMAGE),
         ("BLUR", SPRIG_KIND_BLUR),
         ("FIELD", SPRIG_KIND_FIELD),
+        ("PATH", SPRIG_KIND_PATH),
         ("BLUR_DOWN", SPRIG_BLUR_DOWN),
         ("BLUR_SHRINK", SPRIG_BLUR_SHRINK),
         ("BLUR_GROW", SPRIG_BLUR_GROW),

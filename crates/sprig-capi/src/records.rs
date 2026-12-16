@@ -255,6 +255,11 @@ pub const SPRIG_KIND_BLUR: u32 = 12;
 /// green and blue, less 0.5, and the coverage `clamp(d * 8 * s / aux0.z + 0.5, 0, 1)`, where `s` is how much the
 /// instance's transform scales distances (1 for none). The color is the instance's.
 pub const SPRIG_KIND_FIELD: u32 = 13;
+/// A path covered exactly from its edges: its program is in [`SPRIG_BUFFER_STOPS`] from stop [`SprigCold::aux0`]
+/// x, with room for aux0 y stops, and the shader's `path_coverage` (in `sprig_shader_wgsl`) evaluates it at the
+/// pixel's center in the instance's coordinates. Its paint is a glyph's: the instance's color, or a gradient as
+/// [`SPRIG_KIND_GLYPH`] has it.
+pub const SPRIG_KIND_PATH: u32 = 14;
 /// A glyph with nothing but its atlas corner, in [`SprigInstance::more`], and no cold record: most of what a page
 /// draws.
 pub const SPRIG_KIND_BARE_GLYPH: u32 = 16;
@@ -488,7 +493,8 @@ pub struct SprigClip {
     pub rect: [f32; 4],
     /// The clip's corner radii, as [`SprigCold::radii`]. `radii[3] < 0` marks a clip path. -1: its mask is in the
     /// atlas at corner x, y, filtered bilinearly. -2: it's covered exactly by its clip program, in
-    /// [`SPRIG_BUFFER_STOPS`] from stop `radii[0]`, of `radii[1]` parts and `radii[2]` stops (see [`SprigStop`]).
+    /// [`SPRIG_BUFFER_STOPS`] from stop `radii[0]`, of `radii[1]` parts and `radii[2]` stops (see [`SprigStop`]);
+    /// a part that is a path has its own program after its header (the shader's `clip_path_coverage`).
     pub radii: [f32; 4],
     /// The device pixels it and its parents let through: x0, y0, x1, y1. Instances are drawn only inside these.
     pub bounds: [f32; 4],

@@ -59,7 +59,7 @@ extern "C" {
 
 // The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader
 // contract changes incompatibly. Compare it with `sprig_abi_version`.
-#define SPRIG_ABI_VERSION 14u
+#define SPRIG_ABI_VERSION 15u
 
 // ffi -----------------------------------------------------------------------------------------------------------------
 //
@@ -436,6 +436,12 @@ typedef uint32_t SprigBuffer;
 // instance's transform scales distances (1 for none). The color is the instance's.
 #define SPRIG_KIND_FIELD 13u
 
+// A path covered exactly from its edges: its program is in `SPRIG_BUFFER_STOPS` from stop `SprigCold::aux0`
+// x, with room for aux0 y stops, and the shader's `path_coverage` (in `sprig_shader_wgsl`) evaluates it at the
+// pixel's center in the instance's coordinates. Its paint is a glyph's: the instance's color, or a gradient as
+// `SPRIG_KIND_GLYPH` has it.
+#define SPRIG_KIND_PATH 14u
+
 // A glyph with nothing but its atlas corner, in `SprigInstance::more`, and no cold record: most of what a page
 // draws.
 #define SPRIG_KIND_BARE_GLYPH 16u
@@ -701,7 +707,8 @@ typedef struct SprigClip {
     float rect[4];
     // The clip's corner radii, as `SprigCold::radii`. `radii[3] < 0` marks a clip path. -1: its mask is in the
     // atlas at corner x, y, filtered bilinearly. -2: it's covered exactly by its clip program, in
-    // `SPRIG_BUFFER_STOPS` from stop `radii[0]`, of `radii[1]` parts and `radii[2]` stops (see `SprigStop`).
+    // `SPRIG_BUFFER_STOPS` from stop `radii[0]`, of `radii[1]` parts and `radii[2]` stops (see `SprigStop`);
+    // a part that is a path has its own program after its header (the shader's `clip_path_coverage`).
     float radii[4];
     // The device pixels it and its parents let through: x0, y0, x1, y1. Instances are drawn only inside these.
     float bounds[4];
