@@ -165,7 +165,8 @@ jobs:
       - name: Check the native software host and optional inspector
         shell: bash
         run: |
-          for features in software software,inspector; do
+          # Without the GPU, the CPU renderer is all the host has.
+          for features in "" inspector; do
             cargo test -p sprig-host --no-default-features --features "$features" --locked --lib
             if [ "$RUNNER_OS" = Linux ]; then
               xvfb-run -a cargo test -p sprig-host --no-default-features --features "$features" --locked software_presents_on_owner_and_render_threads -- --ignored
