@@ -885,7 +885,10 @@ renderer.render_with(&mut encoder, &target_view, |draw, encoder| {
 
 A rectangular canvas is drawn straight into the target; a rounded one, or one inside a rounded clip or an
 element's `opacity`, is drawn into a texture that Sprig composites with antialiased corners. See
-[`engine_canvas.rs`](../crates/sprig-wgpu/examples/engine_canvas.rs).
+[`engine_canvas.rs`](../crates/sprig-wgpu/examples/engine_canvas.rs), and the game HUD sample, whose world (sky,
+stars, floor, the boss, embers) is one full-screen pass of the game's own shader in a canvas under the HUD
+([`hud_world.rs`](../examples/rust/hud_world.rs), with the same pixels drawn on the CPU where there's no GPU). A
+`sprig::window` draws the canvases given in `Options::canvases`.
 
 The host chooses which thread owns the `Document` (parsing, input, style, layout and paint). It can share the game
 thread, use a dedicated UI thread, or run as an exclusively scheduled task. Rendering can share its thread or

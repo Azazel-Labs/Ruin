@@ -2,9 +2,11 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::{Arc, OnceLock};
 
 use sprig::{Document, Severity, Viewport};
 
+mod canvases;
 mod playground;
 mod record;
 mod samples;
@@ -321,9 +323,15 @@ fn run(args: Args) -> Result<ExitCode, String> {
             let built = samples::SAMPLES.iter().any(|(n, html)| *n == name && html.is_empty());
             if built && !page.exists() {
                 let doc = samples::document(&name, "");
+                // The app's canvases, once the page's thread has made it.
+                let canvases = Arc::new(OnceLock::new());
+                options.canvases = Some(sprig::window::SharedCanvases::new(canvases::Window(canvases.clone())));
                 let make = move |doc: &mut Document| -> sprig::window::FrameFn {
                     doc.set_event_log(true);
                     let mut app = samples::app(&name, doc).expect("a sample built from Rust");
+                    if let Some(drawn) = app.canvases(doc) {
+                        _ = canvases.set(drawn);
+                    }
                     Box::new(move |doc, time| app.frame(doc, time))
                 };
                 sprig::window::run_app(page.to_string_lossy().as_ref(), doc, options, Box::new(make))?;
@@ -392,7 +400,9 @@ fn run(args: Args) -> Result<ExitCode, String> {
             doc.set_effects(samples::effects());
             // A sample built from Rust runs a few frames first, as in a window: what it lays out one frame (a
             // popup's place, a log's lines in view) it reads back the next.
+            let mut canvases = None;
             if let Some(mut app) = built.then(|| samples::app(&name, doc)).flatten() {
+                canvases = app.canvases(doc);
                 for _ in 0..4 {
                     app.frame(doc, args.time);
                     doc.update(args.viewport);
@@ -442,7 +452,18 @@ fn run(args: Args) -> Result<ExitCode, String> {
                         let mut renderer =
                             sprig::gpu::Renderer::new(&device, sprig::gpu::wgpu::TextureFormat::Rgba8Unorm);
                         let list = frame.display_list.scaled(args.scale);
-                        renderer.render_image(&device, &queue, &list, doc.engine_mut())
+                        let canvases = canvases.as_deref();
+                        canvases::gpu_image(
+                            &mut renderer,
+                            (&device, &queue),
+                            &list,
+                            doc.engine_mut(),
+                            canvases,
+                            args.scale,
+                        )
+                    } else if let Some(canvases) = canvases.as_deref() {
+                        let list = frame.display_list.scaled(args.scale);
+                        canvases::cpu_image(&list, doc.engine_mut(), Some(canvases), args.scale)
                     } else {
                         doc.render(&frame, args.scale)
                     };

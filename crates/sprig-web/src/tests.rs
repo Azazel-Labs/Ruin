@@ -150,8 +150,16 @@ fn cpu_drawings_redrawn_in_part_match_fresh_ones() {
             let drawn = draw_on_cpu(&mut page, &canvas, &damage).unwrap().clone();
             let mut list = page.doc.current().unwrap().display_list.scaled(canvas.scale);
             list.size = (canvas.width as f32, canvas.height as f32);
-            // On white, as the page's renderer draws.
-            let fresh = on_white().render(&list, page.doc.engine_mut(), None).clone();
+            // On white, as the page's renderer draws, with what the app draws in its canvases.
+            let fresh = match page.canvases.clone() {
+                Some(canvases) => {
+                    let paint = &mut |slot: &_| canvases.paint(slot, list.time, canvas.scale);
+                    let mut image = sprig::paint::cpu::render_with(&list, page.doc.engine_mut(), paint);
+                    image.over(sprig::style::values::Color::WHITE);
+                    image
+                }
+                None => on_white().render(&list, page.doc.engine_mut(), None).clone(),
+            };
             assert!(drawn == fresh, "{name}, frame {frame}: {damage:?}");
         }
     }
@@ -232,6 +240,66 @@ fn screens_patched_frame_after_frame_draw_as_uploaded_afresh() {
             let want = fresh.renderer.capture(&device, &queue, (canvas.width, canvas.height));
             assert!(live.pixels == want.pixels, "{name} at {time}");
         }
+    }
+}
+
+/// The game HUD's world, which its app draws in a canvas under the HUD (a shader of its own on the GPU, the
+/// same math in Rust on the CPU), looks the same drawn either way, as it moves.
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn the_huds_world_draws_alike_on_the_gpu_and_the_cpu() {
+    let Some((device, queue)) = sprig::gpu::headless_device() else {
+        eprintln!("no GPU: skipped");
+        return;
+    };
+    let world = Page::new("hud.rs", "").canvases.expect("the HUD draws its world");
+    let mut doc = Document::from_html(
+        "world",
+        "<style>body { margin: 0 } canvas { display: block; width: 100%; height: 100vh }</style><canvas></canvas>",
+    );
+    let viewport = Viewport {
+        width: 640.0,
+        height: 360.0,
+        auto_height: false,
+    };
+    let scale = 1.5;
+    let mut renderer = Renderer::new(&device, wgpu::TextureFormat::Rgba8Unorm);
+    for time in [0.4, 2.9, 6.3] {
+        doc.set_time(time);
+        let frame = doc.frame(viewport);
+        let list = frame.display_list.scaled(scale);
+        renderer.prepare(&device, &queue, &list, doc.engine_mut());
+        let size = (list.size.0 as u32, list.size.1 as u32);
+        let gpu = renderer.capture_with(&device, &queue, size, |draw, encoder| {
+            let canvas = samples::CanvasDraw {
+                device: &device,
+                queue: &queue,
+                draw,
+                time,
+                scale,
+            };
+            world.draw(&canvas, encoder);
+        });
+        let paint = &mut |slot: &_| world.paint(slot, list.time, scale);
+        let cpu = sprig::paint::cpu::render_with(&list, doc.engine_mut(), paint);
+        assert_eq!((gpu.width, gpu.height), (cpu.width, cpu.height));
+        let diffs: Vec<u8> = gpu
+            .pixels
+            .iter()
+            .zip(&cpu.pixels)
+            .map(|(a, b)| a.abs_diff(*b))
+            .collect();
+        let most = diffs.iter().copied().max().unwrap_or(0);
+        let off = diffs.iter().filter(|&&d| d > 2).count();
+        let mean = diffs.iter().map(|&d| f64::from(d)).sum::<f64>() / diffs.len() as f64;
+        eprintln!(
+            "at {time}: most {most}, over 2 in {off} of {}, mean {mean:.4}",
+            diffs.len()
+        );
+        assert!(
+            mean < 0.05 && off * 2000 < diffs.len(),
+            "at {time}: most {most}, {off} over 2, mean {mean}"
+        );
     }
 }
 

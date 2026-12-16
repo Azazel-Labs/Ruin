@@ -87,11 +87,7 @@ impl HudDemo {
             self.health = (self.health - (raw - soaked) / 10_000.0).max(0.18);
             let m = self.rng.below(3);
             self.party[m].health = (self.party[m].health - self.rng.range(0.15, 0.4)).max(0.08);
-            self.hurt_flip = !self.hurt_flip;
-            doc.set_class_id(self.hurt, self.c.a, self.hurt_flip)
-                .expect("the hurt layer");
-            doc.set_class_id(self.hurt, self.c.b, !self.hurt_flip)
-                .expect("the hurt layer");
+            self.world.hurt(self.last);
             let mut amount = String::new();
             thousands(&mut amount, raw as u32);
             self.log_line("Hollow Star", "Void Lash hits Kaela for".into(), amount, "hurt");

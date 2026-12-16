@@ -1,6 +1,7 @@
-/* Emberfall: a game's HUD over a stylized scene, and its pause menu. The page is the HUD's shell; the Rust app
-   (examples/rust/hud_demo.rs) fills it with radar blips, foes, damage numbers and embers and moves them every
-   frame. Opened as a page, it's a still of the same HUD. */
+/* Emberfall: a game's HUD over its world, and its pause menu. The page is the HUD's shell; the Rust app
+   (examples/rust/hud_demo.rs) fills it with radar blips, foes and damage numbers and moves them every frame, and
+   draws the world itself, as a game does, in the canvas under everything. Opened as a page, it's a still of the
+   same HUD over a still sky. */
 
 :root {
   --ink: #eef2ff;
@@ -20,114 +21,26 @@
 #app.safe-colors { --foe: #ff9d2e; --green: #4cc3ff }
 
 html, body { margin: 0; height: 100%; overflow: hidden }
-body { background: #070914; color: var(--ink); font-family: inter; font-size: 13px; font-variant-numeric: tabular-nums }
+body { color: var(--ink); font-family: inter; font-size: 13px; font-variant-numeric: tabular-nums }
 #app { position: absolute; inset: 0; overflow: hidden }
 #game { position: absolute; inset: 0; overflow: hidden }
 #game:focus { outline: none }
 
-/* The scene: sky, moon, stars, mountains, the rift and a floor that runs to the horizon. */
+/* The scene: the game's world, then what's in it. The world is the game's drawing in #world (sky, moon, stars,
+   mountains, the floor running to the horizon, the rift, embers, the edge darkening), not the page's: the app
+   hands the host a painter for it and sets .world. A host that draws no canvases shows the still sky. */
 /* What moves under the pointer by itself takes no pointer: hovering it would change every frame. A press on the
    scene lands on #game, which shoots at what's there. */
+#app {
+  background: linear-gradient(180deg, #060818 0%, #121433 26%, #2c1d4f 44%, #6b2f5c 54%, #c4574e 60%, #2a1236 60.2%, #0c0814 100%);
+}
+#app.world { background: none }
 #scene { position: absolute; inset: 0; overflow: hidden; pointer-events: none }
-.sky {
-  position: absolute; inset: 0;
-  background: linear-gradient(180deg, #060818 0%, #121433 26%, #2c1d4f 44%, #6b2f5c 54%, #c4574e 60%, #3a1a33 60.2%, #12101f 72%, #07060d 100%);
-}
-.stars {
-  position: absolute; left: 0; right: 0; top: 0; height: 58%;
-  background:
-    radial-gradient(circle, rgba(255, 255, 255, 0.9) 0 1px, transparent 1.6px) 0 0 / 97px 61px,
-    radial-gradient(circle, rgba(200, 220, 255, 0.7) 0 1px, transparent 1.5px) 31px 17px / 143px 89px,
-    radial-gradient(circle, rgba(255, 220, 240, 0.6) 0 0.8px, transparent 1.3px) 70px 40px / 53px 47px;
-}
-.moon {
-  position: absolute; left: 71%; top: 15%; width: 96px; height: 96px; border-radius: 50%;
-  background: radial-gradient(circle at 38% 36%, #fff6e8, #ffd9b0 45%, #e79a83 75%, #b0607a);
-  box-shadow: 0 0 60px 18px rgba(255, 170, 140, 0.25), 0 0 160px 60px rgba(255, 120, 150, 0.12);
-}
-.haze {
-  position: absolute; left: 0; right: 0; top: 40%; height: 26%;
-  background: radial-gradient(ellipse farthest-side at 50% 100%, rgba(255, 110, 90, 0.45), transparent);
-}
-.ridge { position: absolute; left: -2%; right: -2%; bottom: 40%; height: 20%; }
-.ridge.far {
-  background: linear-gradient(180deg, #4a2a5c, #2a1838);
-  clip-path: polygon(0 70%, 6% 48%, 12% 60%, 19% 30%, 26% 52%, 33% 40%, 40% 58%, 47% 36%, 53% 55%, 60% 22%, 67% 50%, 74% 38%, 81% 58%, 88% 34%, 95% 54%, 100% 44%, 100% 100%, 0 100%);
-}
-.ridge.near {
-  height: 13%;
-  background: linear-gradient(180deg, #22142e, #130c1c);
-  clip-path: polygon(0 40%, 8% 62%, 15% 30%, 23% 56%, 30% 44%, 38% 70%, 46% 50%, 54% 72%, 62% 40%, 70% 64%, 78% 36%, 86% 60%, 93% 46%, 100% 66%, 100% 100%, 0 100%);
-}
-.floor {
-  position: absolute; left: -40%; right: -40%; top: 60%; height: 80%;
-  transform-origin: 50% 0;
-  transform: perspective(420px) rotateX(64deg);
-  background:
-    repeating-linear-gradient(90deg, transparent 0 58px, rgba(255, 120, 170, 0.32) 58px 60px),
-    repeating-linear-gradient(0deg, transparent 0 58px, rgba(255, 120, 170, 0.24) 58px 60px),
-    linear-gradient(180deg, #2a1236, #0c0814 70%);
-}
-.floor-glow {
-  position: absolute; left: 0; right: 0; top: 59%; height: 22%;
-  background: linear-gradient(180deg, rgba(255, 120, 120, 0.4), rgba(120, 40, 90, 0.12) 30%, transparent);
-}
+#world { position: absolute; left: 0; top: 0; width: 100%; height: 100% }
 
-/* The rift: the boss, rings turning in opposite directions around a pulsing core. */
+/* The rift, the boss: the world draws it; this marks where, for the app to aim and place damage numbers. */
 .rift { position: absolute; left: 50%; top: 36%; width: 0; height: 0 }
-.rift > * { position: absolute; border-radius: 50% }
-.rift .aura {
-  left: -170px; top: -170px; width: 340px; height: 340px;
-  background: radial-gradient(circle, rgba(255, 90, 160, 0.35), rgba(140, 60, 255, 0.12) 45%, transparent 70%);
-  animation: breathe 3.2s ease-in-out infinite alternate;
-}
-.rift .ring1 {
-  left: -96px; top: -96px; width: 192px; height: 192px; box-sizing: border-box;
-  border: 3px solid rgba(255, 140, 210, 0.75); border-left-color: transparent; border-right-color: rgba(140, 120, 255, 0.5);
-  animation: spin 7s linear infinite;
-}
-.rift .ring2 {
-  left: -74px; top: -74px; width: 148px; height: 148px; box-sizing: border-box;
-  border: 2px dashed rgba(255, 200, 120, 0.7);
-  animation: spin-back 11s linear infinite;
-}
-.rift .ring3 {
-  left: -120px; top: -120px; width: 240px; height: 240px; box-sizing: border-box;
-  border: 1px solid rgba(160, 140, 255, 0.35); border-top-color: rgba(255, 220, 255, 0.8);
-  animation: spin 4.5s linear infinite;
-}
-.rift .core {
-  left: -48px; top: -48px; width: 96px; height: 96px;
-  background: radial-gradient(circle at 50% 50%, #fff 0 8%, #ffd6f0 16%, #ff5fb4 38%, #7b2cff 70%, rgba(40, 10, 80, 0) 72%);
-  box-shadow: 0 0 40px 10px rgba(255, 80, 180, 0.45);
-  animation: pulse 1.6s ease-in-out infinite alternate;
-}
-.rift .eye {
-  left: -22px; top: -9px; width: 44px; height: 18px; border-radius: 50%;
-  background: radial-gradient(ellipse at 50% 50%, #1a0420 0 30%, #ff2a6a 34%, rgba(255, 42, 106, 0) 70%);
-  animation: blink 4s ease-in-out infinite;
-}
-.rift.hit .core { animation: pulse 1.6s ease-in-out infinite alternate, flash 0.25s ease-out }
 @keyframes spin { from { transform: rotate(0deg) } to { transform: rotate(360deg) } }
-@keyframes spin-back { from { transform: rotate(360deg) } to { transform: rotate(0deg) } }
-@keyframes breathe { from { transform: scale(0.9); opacity: 0.7 } to { transform: scale(1.1); opacity: 1 } }
-@keyframes pulse { from { transform: scale(0.94) } to { transform: scale(1.06) } }
-@keyframes blink { 0%, 44%, 52%, 100% { transform: scaleY(1) } 48% { transform: scaleY(0.1) } }
-@keyframes flash { from { opacity: 0.4 } to { opacity: 1 } }
-
-/* Embers rising from the floor: the app makes them, each with its own place, speed and delay. */
-#embers { position: absolute; inset: 0 }
-.ember {
-  position: absolute; bottom: 0; width: 4px; height: 4px; border-radius: 50%;
-  background: #ffc27a; box-shadow: 0 0 6px 2px rgba(255, 130, 60, 0.55);
-  opacity: 0; animation: rise 7s linear infinite;
-}
-@keyframes rise {
-  0% { transform: translate(0, 0) scale(1); opacity: 0 }
-  10% { opacity: 1 }
-  70% { opacity: 0.8 }
-  100% { transform: translate(60px, -520px) scale(0.3); opacity: 0 }
-}
 
 /* Foes in the field, each with its nameplate. The app moves them with Document::set_translate. */
 #foes, #numbers { position: absolute; left: 0; top: 0; width: 0; height: 0 }
@@ -200,20 +113,7 @@ body { background: #070914; color: var(--ink); font-family: inter; font-size: 13
 }
 #app.no-numbers #numbers { visibility: hidden }
 
-/* Over the scene: an edge darkening, and red when the player is hit. */
-.vignette, #hurt, .radar, .crosshair { pointer-events: none }
-.vignette {
-  position: absolute; inset: 0;
-  background: radial-gradient(ellipse at 50% 48%, transparent 48%, rgba(3, 2, 10, 0.7));
-}
-#hurt {
-  position: absolute; inset: 0; opacity: 0;
-  background: radial-gradient(ellipse at 50% 50%, transparent 42%, rgba(255, 20, 50, 0.5));
-}
-#hurt.a { animation: hurt-a 0.7s ease-out }
-#hurt.b { animation: hurt-b 0.7s ease-out }
-@keyframes hurt-a { from { opacity: 1 } to { opacity: 0 } }
-@keyframes hurt-b { from { opacity: 1 } to { opacity: 0 } }
+.radar, .crosshair { pointer-events: none }
 
 /* The HUD. Each corner scales from its own corner with the HUD scale setting. */
 #hud { position: absolute; inset: 0; transition: opacity 0.3s }

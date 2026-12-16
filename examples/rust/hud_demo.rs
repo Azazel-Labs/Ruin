@@ -1,10 +1,12 @@
 //! Emberfall: a game's HUD and pause menu, with the game simulated under it. The HUD is a page of markup and
 //! CSS (`examples/hud.html` and `hud.css`); this app plays the encounter and keeps the HUD up to date every frame,
-//! as a game's UI code would.
+//! as a game's UI code would. The world under it (sky, stars, floor, embers) is the game's own drawing, not the
+//! page's: a shader in a `canvas` under the HUD (`hud_world.rs`), as a game draws its view, so Sprig draws only the
+//! HUD over it.
 //!
 //! Everything moves on the paths Sprig makes cheap. Radar blips, foes, bar fills and damage-number spawns are
-//! placed with `Document::set_translate`, which restyles and lays out nothing. Damage numbers, embers, the rift,
-//! the kill feed and toasts animate on the GPU's clock: the app only starts them, by switching a class. Numbers
+//! placed with `Document::set_translate`, which restyles and lays out nothing. Damage numbers, the rift, the kill
+//! feed and toasts animate on the GPU's clock: the app only starts them, by switching a class. Numbers
 //! and labels change with `set_text`, a few states with classes, and the combat log is a `VirtualList` of
 //! thousands of lines with a screenful of rows. The readout in the corner counts what the app changed this frame,
 //! and measures what the frame cost; ×4 and ×16 multiply blips, foes, embers and hits to show it holding up.
@@ -19,6 +21,12 @@ use std::fmt::Write as _;
 mod game;
 #[path = "hud_menu.rs"]
 mod menu;
+#[path = "hud_world.rs"]
+mod world;
+
+use std::sync::Arc;
+
+use super::{CanvasDraw, Canvases, HostSlot, Image, wgpu};
 
 use sprig::{ClassId, Document, Event, EventCursor, EventKind, FocusFrom, Key, NodeId, Template, User, VirtualList};
 
@@ -126,7 +134,6 @@ struct Classes {
     ready_b: ClassId,
     used: ClassId,
     enraged: ClassId,
-    hit: ClassId,
     mine: ClassId,
 }
 
@@ -151,7 +158,6 @@ impl Classes {
             ready_b: c("ready-b"),
             used: c("used"),
             enraged: c("enraged"),
-            hit: c("hit"),
             mine: c("mine"),
         }
     }
@@ -375,8 +381,8 @@ pub struct HudDemo {
     numbers_layer: NodeId,
     numbers: Vec<Number>,
     next_number: usize,
-    embers_layer: NodeId,
-    embers: Vec<NodeId>,
+    /// The world under the HUD, which the game draws in the page's canvas.
+    world: Arc<world::World>,
     blips_layer: NodeId,
     blips: Vec<Blip>,
     fixed_blips: Vec<(NodeId, f32, f32)>,
@@ -408,6 +414,8 @@ pub struct HudDemo {
     enrage_left: f32,
     boss_attack: f32,
     rift_hit: f32,
+    /// Whether the rift's flashing from a hit, which the world draws.
+    rift_lit: bool,
     victory: Option<f32>,
 
     slots: Vec<Slot>,
@@ -428,8 +436,6 @@ pub struct HudDemo {
     hit_flip: bool,
     fire: f32,
     wide_for: f32,
-    hurt: NodeId,
-    hurt_flip: bool,
 
     feed: NodeId,
     kill_template: Template,
@@ -667,8 +673,7 @@ impl HudDemo {
             numbers_layer: id(doc, "numbers"),
             numbers: Vec::new(),
             next_number: 0,
-            embers_layer: id(doc, "embers"),
-            embers: Vec::new(),
+            world: Arc::new(world::World::new(LEVELS[0].embers)),
             blips_layer,
             blips: Vec::new(),
             fixed_blips: Vec::new(),
@@ -700,6 +705,7 @@ impl HudDemo {
             enrage_left: 300.0,
             boss_attack: 3.0,
             rift_hit: 0.0,
+            rift_lit: false,
             victory: None,
             slots,
             casting: None,
@@ -718,8 +724,6 @@ impl HudDemo {
             hit_flip: false,
             fire: 0.4,
             wide_for: 0.0,
-            hurt: id(doc, "hurt"),
-            hurt_flip: false,
             feed: id(doc, "feed"),
             kill_template,
             kills: VecDeque::new(),
@@ -841,30 +845,7 @@ impl HudDemo {
             });
         }
         self.target = self.target.min(self.foes.len() - 1);
-        while self.embers.len() > want.embers {
-            let e = self.embers.pop().expect("not empty");
-            let _ = doc.remove(e);
-        }
-        while self.embers.len() < want.embers {
-            let size = self.rng.range(2.0, 5.0);
-            self.text.clear();
-            let _ = write!(
-                self.text,
-                "left: {:.1}%; width: {size:.1}px; height: {size:.1}px; animation-duration: {:.2}s; animation-delay: -{:.2}s",
-                self.rng.range(-5.0, 100.0),
-                self.rng.range(5.0, 11.0),
-                self.rng.range(0.0, 11.0)
-            );
-            let node = doc
-                .create_element(
-                    self.embers_layer,
-                    None,
-                    "i",
-                    &[("class", "ember"), ("style", &self.text)],
-                )
-                .expect("the scene takes embers");
-            self.embers.push(node);
-        }
+        self.world.set_embers(want.embers);
         while self.numbers.len() > want.numbers {
             let n = self.numbers.pop().expect("not empty");
             let _ = doc.remove(n.node);
@@ -1026,7 +1007,11 @@ impl HudDemo {
             c.enraged,
             self.enrage_left == 0.0 || self.boss_hp < 0.33,
         );
-        w.class(doc, self.rift, c.hit, self.rift_hit > 0.0);
+        let lit = self.rift_hit > 0.0;
+        if lit && !self.rift_lit {
+            self.world.hit(self.last);
+        }
+        self.rift_lit = lit;
         // Abilities: the cooldown sweeps and counts, and which can't be paid for.
         for (i, s) in self.slots.iter_mut().enumerate() {
             let (_, cooldown, _, cost, _) = ABILITIES[i];
@@ -1284,7 +1269,7 @@ impl HudDemo {
             thousands(&mut t, w.changed as u32);
             doc.set_text(p.changed, &t);
             let live = self.numbers.iter().filter(|n| self.clock - n.born < 1.2).count();
-            let animated = 9 + 2 * self.foes.len() + self.embers.len() + live + self.kills.len();
+            let animated = 9 + 2 * self.foes.len() + LEVELS[self.level].embers + live + self.kills.len();
             t.clear();
             thousands(&mut t, animated as u32);
             doc.set_text(p.animated, &t);
@@ -1334,5 +1319,11 @@ impl super::App for HudDemo {
             self.perf.gpu.0 += ms;
             self.perf.gpu.1 += 1;
         }
+    }
+
+    /// The world, for a host that draws canvases: the page drops the still sky it shows without one.
+    fn canvases(&mut self, doc: &mut Document) -> Option<Arc<dyn Canvases>> {
+        doc.set_class(self.app, "world", true);
+        Some(self.world.clone())
     }
 }

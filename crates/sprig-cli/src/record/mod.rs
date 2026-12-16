@@ -641,6 +641,7 @@ pub fn run(o: &Options) -> Result<(), String> {
     doc.set_system_fonts(o.system_fonts);
     doc.set_effects(samples::effects());
     let mut app = built.then(|| samples::app(&name, &mut doc)).flatten();
+    let canvases = app.as_mut().and_then(|app| app.canvases(&mut doc));
     let full = (o.viewport.width, o.viewport.height);
     for step in &steps {
         if let Step::Resize(w, h, _) = step
@@ -721,10 +722,10 @@ pub fn run(o: &Options) -> Result<(), String> {
             }
             reported = true;
         }
-        let mut image = paint(&mut doc, &mut gpu, &mut page_renderer, o.scale)?;
+        let mut image = paint(&mut doc, &mut gpu, &mut page_renderer, canvases.as_deref(), o.scale)?;
         image.over(sprig::style::values::Color::WHITE);
         if let Some(panel) = player.inspect.update(&doc, changed, viewport) {
-            let panel = paint(panel, &mut gpu, &mut panel_renderer, o.scale)?;
+            let panel = paint(panel, &mut gpu, &mut panel_renderer, None, o.scale)?;
             layer(&mut image, &panel);
         }
         if (image.width, image.height) != (width, height) && player.size != full {
@@ -780,12 +781,13 @@ pub fn run(o: &Options) -> Result<(), String> {
 
 type Gpu = (sprig::gpu::wgpu::Device, sprig::gpu::wgpu::Queue);
 
-/// `doc`'s current frame drawn at `scale`: on the GPU with `renderer` (made at the first frame) when there's one,
-/// else on the CPU.
+/// `doc`'s current frame drawn at `scale`, `canvases` drawing its canvases: on the GPU with `renderer` (made at
+/// the first frame) when there's one, else on the CPU.
 fn paint(
     doc: &mut Document,
     gpu: &mut Option<Gpu>,
     renderer: &mut Option<sprig::gpu::Renderer>,
+    canvases: Option<&dyn samples::Canvases>,
     scale: f32,
 ) -> Result<sprig::paint::cpu::Image, String> {
     if let Some((device, queue)) = gpu {
@@ -796,13 +798,14 @@ fn paint(
             .scaled(scale);
         let renderer = renderer
             .get_or_insert_with(|| sprig::gpu::Renderer::new(device, sprig::gpu::wgpu::TextureFormat::Rgba8Unorm));
-        return Ok(renderer.render_image(device, queue, &list, doc.engine_mut()));
+        let image = crate::canvases::gpu_image(renderer, (device, queue), &list, doc.engine_mut(), canvases, scale);
+        return Ok(image);
     }
     let (frame, engine) = doc.current_with_engine().ok_or("the page drew no frame")?;
     Ok(if scale == 1.0 {
-        sprig::paint::cpu::render(&frame.display_list, engine)
+        crate::canvases::cpu_image(&frame.display_list, engine, canvases, scale)
     } else {
-        sprig::paint::cpu::render(&frame.display_list.scaled(scale), engine)
+        crate::canvases::cpu_image(&frame.display_list.scaled(scale), engine, canvases, scale)
     })
 }
 

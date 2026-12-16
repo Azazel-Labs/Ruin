@@ -111,7 +111,7 @@ impl Playground {
             Ok(gpu) => {
                 let canvas = Canvas::new(width, size, height, scale, gpu.max_side);
                 gpu.screen.upload(&gpu.device, &gpu.queue, page, damage, canvas.scale);
-                gpu.present(&canvas)?;
+                gpu.present(&canvas, page.canvases(), time)?;
                 (canvas, "webgpu")
             }
             Err(_) => {
@@ -290,8 +290,14 @@ impl Gpu {
         (!ms.is_nan()).then_some(GpuTime::Latency(ms))
     }
 
-    /// Sizes the canvas to `canvas` and draws what's uploaded into it.
-    fn present(&mut self, canvas: &Canvas) -> Result<(), String> {
+    /// Sizes the canvas to `canvas` and draws what's uploaded into it, the page's canvases by `canvases` as they
+    /// are at `time`.
+    fn present(
+        &mut self,
+        canvas: &Canvas,
+        canvases: Option<&dyn crate::samples::Canvases>,
+        time: f64,
+    ) -> Result<(), String> {
         let size = (canvas.width, canvas.height);
         if size != (self.config.width, self.config.height) {
             self.canvas.set_size(size);
@@ -324,7 +330,24 @@ impl Gpu {
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        self.screen.renderer.render(&mut encoder, &target);
+        match canvases {
+            Some(canvases) => {
+                let (device, queue, scale) = (&self.device, &self.queue, canvas.scale);
+                self.screen
+                    .renderer
+                    .render_with(&mut encoder, &target, |draw, encoder| {
+                        let canvas = crate::samples::CanvasDraw {
+                            device,
+                            queue,
+                            draw,
+                            time,
+                            scale,
+                        };
+                        canvases.draw(&canvas, encoder);
+                    });
+            }
+            None => self.screen.renderer.render(&mut encoder, &target),
+        }
         self.queue.submit([encoder.finish()]);
         if !self.timestamps {
             let (submitted, latency) = (now(), self.latency.clone());

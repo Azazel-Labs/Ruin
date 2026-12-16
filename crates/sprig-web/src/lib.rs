@@ -48,6 +48,10 @@ pub struct Page {
     pub animations: Vec<AnimationEvent>,
     /// The Rust that builds the page's UI, for a sample that has it: run each frame, before the update.
     app: Option<Box<dyn samples::App>>,
+    /// What draws the page's canvases, if its app draws any (a game's world under its HUD), and the last CPU
+    /// drawing of a page with them: drawn whole each frame, as they may change any frame.
+    canvases: Option<std::sync::Arc<dyn samples::Canvases>>,
+    hosted: sprig::Image,
     /// The diagnostics last sent with a drawing, which later drawings leave out while they're the same.
     sent_diagnostics: Option<String>,
     /// Markup inserted by edits, parsed once each as a template to copy.
@@ -63,9 +67,12 @@ impl Page {
         doc.load_links_with(|href| samples::file(href).map(|css| (href.to_string(), css.to_string())));
         doc.load_animations_with(|src| samples::file(src).map(str::to_string));
         doc.set_event_log(true);
-        let app = samples::app(name, &mut doc);
+        let mut app = samples::app(name, &mut doc);
+        let canvases = app.as_mut().and_then(|app| app.canvases(&mut doc));
         Page {
             app,
+            canvases,
+            hosted: sprig::Image::default(),
             sent_diagnostics: None,
             templates: Vec::new(),
             doc,
@@ -165,11 +172,18 @@ impl Page {
         let Some((drawn, drawn_scale)) = self.cpu_list.get() else {
             return true;
         };
-        !matches!(damage, Damage::None)
+        // What the app draws in its canvases may change any frame.
+        self.canvases.is_some()
+            || !matches!(damage, Damage::None)
             || scale != drawn_scale
             || list.time != drawn.time
                 && (!list.animated.is_empty()
                     || list.cmds.iter().any(|c| matches!(c, sprig::paint::Cmd::Effect { .. })))
+    }
+
+    /// What draws the page's canvases, if its app draws any.
+    pub fn canvases(&self) -> Option<&dyn samples::Canvases> {
+        self.canvases.as_deref()
     }
 
     /// Whether an animation or transition is running, so the next frame differs.
@@ -500,7 +514,8 @@ pub fn drawn_json(
 }
 
 /// Draws `page`'s live frame on the CPU on `canvas`: `None` before its first update. `damage` is what its last
-/// update changed: what it drew before is drawn again only where that was or is now.
+/// update changed: what it drew before is drawn again only where that was or is now, unless the page's app draws
+/// canvases, when it's drawn whole.
 pub fn draw_on_cpu<'a>(page: &'a mut Page, canvas: &Canvas, damage: &Damage) -> Option<&'a sprig::Image> {
     let full = matches!(
         page.cpu_list.update_for_size(
@@ -512,6 +527,12 @@ pub fn draw_on_cpu<'a>(page: &'a mut Page, canvas: &Canvas, damage: &Damage) -> 
         ListChange::Full(_)
     );
     let (list, _) = page.cpu_list.get().expect("just updated");
+    if let Some(canvases) = &page.canvases {
+        let paint = &mut |slot: &_| canvases.paint(slot, list.time, canvas.scale);
+        page.hosted = sprig::paint::cpu::render_with(list, page.doc.engine_mut(), paint);
+        page.hosted.over(sprig::style::values::Color::WHITE);
+        return Some(&page.hosted);
+    }
     let changed = match damage {
         _ if full => None,
         Damage::None => Some(&[][..]),

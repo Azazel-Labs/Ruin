@@ -8,24 +8,11 @@
 <div id="app">
   <div id="game" tabindex="-1" navkeys="app">
     <div id="scene">
-      <div class="sky"></div>
-      <div class="stars"></div>
-      <div class="moon"></div>
-      <div class="haze"></div>
-      <div class="ridge far"></div>
-      <div class="ridge near"></div>
-      <div class="floor"></div>
-      <div class="floor-glow"></div>
-      <div class="rift" id="rift">
-        <div class="aura"></div><div class="ring3"></div><div class="ring1"></div><div class="ring2"></div>
-        <div class="core"></div><div class="eye"></div>
-      </div>
-      <div id="embers"></div>
+      <canvas id="world"></canvas>
+      <div class="rift" id="rift"></div>
       <div id="foes"></div>
       <div id="numbers"></div>
     </div>
-    <div class="vignette"></div>
-    <div id="hurt"></div>
 
     <div id="hud">
       <div class="crosshair" id="crosshair">
