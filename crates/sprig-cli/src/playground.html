@@ -1064,20 +1064,23 @@ function fail(message) {
 
 // Frame times jump about from frame to frame, so the status shows each one through a Kalman filter: an estimate
 // of the steady time and how sure it is, moved toward each new frame's time by how far it can trust it. A frame
-// far over the estimate (by more than four of its standard deviations, and by a millisecond at least) is a hitch:
-// it's counted and kept out of the estimate. A run of them means the steady time itself changed: the estimate
-// starts again from there, and the run isn't counted after all. The noise is relative (the process drifts by
-// about 2% of the time a frame, a frame's time is off by about 20%), so fast and slow pages filter alike.
+// far over the estimate (by more than four of its standard deviations, and by a millisecond at least, unless the
+// filter is given its own test) is an outlier: it's kept out of the estimate, and `add` says so. A run of them
+// means the steady time itself changed: the estimate starts again from there, and `add` takes the run back. The
+// noise is relative (the process drifts by about 2% of the time a frame, a frame's time is off by about 20%), so
+// fast and slow pages filter alike.
 class Kalman {
-  constructor(q = 0.0004, r = 0.04, run = 5) { this.q = q; this.r = r; this.run = run; this.reset(); }
+  constructor(far = null, q = 0.0004, r = 0.04, run = 5) {
+    this.far = far; this.q = q; this.r = r; this.run = run; this.reset();
+  }
   reset() { this.x = null; this.p = 0; this.over = 0; }
-  // Takes one frame's time, and gives what that does to the count of hitches.
+  // Takes one frame's time, and gives what that does to the count of outliers.
   add(z) {
     const scale = Math.max(this.x ?? z, 0.1) ** 2;
     if (this.x === null) { this.x = z; this.p = this.r * scale; return 0; }
     const p = this.p + this.q * scale;
     const s = p + this.r * scale;
-    if (z - this.x > Math.max(4 * Math.sqrt(s), 1)) {
+    if (this.far ? this.far(z, this.x) : z - this.x > Math.max(4 * Math.sqrt(s), 1)) {
       if (++this.over < this.run) { this.p = p; return 1; }
       const counted = this.over - 1;
       this.over = 0;
@@ -1092,8 +1095,15 @@ class Kalman {
     return 0;
   }
 }
-const filters = { layout: new Kalman(), draw: new Kalman(), gpu: new Kalman(), took: new Kalman(), frame: new Kalman() };
-let hitches = 0, lastHitch = 0, lastStatus = 0, problemsKey = null;
+// A hitch is a frame presented late, one the display had to show the one before again for: more than one and a
+// half of the steady interval between frames, the display's refresh at full speed, since the last. What Sprig took
+// for a frame doesn't decide it, as a frame far over Sprig's usual time can still be well inside the display's.
+const late = (interval, steady) => interval > 1.5 * steady;
+const filters = {
+  layout: new Kalman(), draw: new Kalman(), gpu: new Kalman(), took: new Kalman(), frame: new Kalman(late),
+};
+let hitches = 0, lastHitch = 0, lastStatus = 0, problemsKey = null, resumed = false;
+document.addEventListener("visibilitychange", () => { if (!document.hidden) resumed = true; });
 function resetTimings() {
   for (const f of Object.values(filters)) f.reset();
   hitches = 0;
@@ -1121,38 +1131,42 @@ function show(r, label, took, interval = 0, last = true) {
   // With WebGPU, what the GPU took for the newest frame it finished, a frame or a few back: its own time where the
   // browser has timestamp queries, else from submitting the frame to done. Its hitches aren't counted.
   if (r.gpu_ms != null) filters.gpu.add(r.gpu_ms);
-  const counted = filters.took.add(took);
-  hitches += counted;
-  if (counted > 0) lastHitch = took;
+  filters.took.add(took);
   // How often frames are presented, from one to the next: what the browser manages with all of its own work, which
-  // the times above leave out.
-  if (interval) filters.frame.add(interval);
+  // the times above leave out. A page that was hidden had no frames for a while: that gap is a pause, not a hitch.
+  if (interval && !resumed) {
+    const counted = filters.frame.add(interval);
+    hitches += counted;
+    if (counted > 0) lastHitch = interval;
+  }
+  resumed = false;
   // The status line a few times a second, not every frame: text that changes makes the browser lay out and paint
   // the header again, work that would land on the very frames it measures.
   const now = performance.now();
   if (last && now - lastStatus >= 250) {
     lastStatus = now;
-    const fps = filters.frame.x ? ` · ${pad(Math.round(1000 / filters.frame.x), 4)} fps` : "";
+    const fps = filters.frame.x ? ` · ${pad(Math.round(1000 / filters.frame.x), 4)} fps · hitches ${pad(hitches, 3)}` : "";
     const gpuLabel = r.gpu === "latency" ? "gpu latency" : "gpu";
     const gpu = r.gpu_ms != null && filters.gpu.x !== null ? ` · ${gpuLabel} ${ms(filters.gpu.x)}` : "";
     // The numbers first, so a narrow header cuts the renderer's name rather than them.
     status.textContent =
       `layout ${ms(filters.layout.x)} · draw ${ms(filters.draw.x)}${gpu} · ${label} ${ms(filters.took.x)}${fps}` +
-      ` · hitches ${pad(hitches, 3)} · ${renderer}`;
+      ` · ${renderer}`;
     // The latest frame's own times, and what the page last reported, on hover.
     status.title =
       `This frame: layout ${r.layout_ms.toFixed(2)} ms, draw ${r.draw_ms.toFixed(2)} ms, ${label} ${took.toFixed(2)} ms` +
       ` at ${r.width}×${r.height}` +
       (gpu ? `; ${gpuLabel} ${r.gpu_ms.toFixed(2)} ms, for the newest frame the GPU finished` : "") +
-      "\nThe status shows them smoothed by a Kalman filter; a hitch is a frame far over the smoothed time." +
+      "\nThe status shows them smoothed by a Kalman filter." +
       `\nlayout and draw are Sprig's time on the CPU, ${sprig?.mode === "worker" ? "in its worker" : "on this page's thread"}: draw records and submits the GPU's work.` +
       (gpu && r.gpu !== "latency" ? "\ngpu is the GPU's own time for a frame, from the start of its first render pass to the end of its last, by timestamp queries (which the browser may round, to 0.1 ms in Chrome)." : "") +
       (gpu && r.gpu === "latency" ? "\ngpu latency is from submitting a frame to the GPU saying it's done: this browser has no timestamp queries, so it's the GPU's time plus whatever waited ahead of it, not the GPU's time alone." : "") +
-      (fps ? "\nfps is how often frames are presented: the browser's own work counts there, and the display's rate caps it." : "") +
+      (fps ? "\nfps is how often frames are presented: the browser's own work counts there, and the display's rate caps it." +
+        " A hitch is a frame presented late, more than 1.5 times the steady time between frames after the one before: a refresh the display had nothing new for." : "") +
       (fallbackNote ? `\nNot in a worker: ${fallbackNote}` : "") +
       (sprig?.mode === "worker" ? "\nSprig runs in a worker that owns the canvas: style, layout, paint and drawing all happen off this page's thread." : "") +
       (r.renderer === "wasm" && cpuReason ? `\nOn the CPU: ${cpuReason}` : "") +
-      (hitches ? `\nLast hitch: ${lastHitch.toFixed(2)} ms` : "") +
+      (hitches ? `\nLast hitch: ${lastHitch.toFixed(2)} ms between frames` : "") +
       (inputStatus ? `\nInput: ${inputStatus}` : "") + (animationStatus ? `\nAnimation: ${animationStatus}` : "");
   }
   serverAnimating = r.animating;
