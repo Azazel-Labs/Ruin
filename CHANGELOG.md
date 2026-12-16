@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.125.1
+
+- `bench/local.py`, and the VS Code task "Sprig: benchmark against everyone on this GPU", time everything the cloud bench compares on your own machine: Sprig's GPU and CPU renderers, Dear ImGui, egui, RmlUi through GL3 on the GPU, and ThorVG's CPU engine. It builds each runner (RmlUi with CMake; ThorVG with Meson, installed into `bench/results/meson-venv` when missing) and writes `bench/results/<time>/summary.md`, led by one table of every library's completed frames per scene. `--smoke` checks everything draws, without timings. The runners take `--local` for these runs.
+
 ## 0.125.0
 
 - `opacity` works on inline elements, such as a `span` in a paragraph, still or animated by transitions and keyframes (the animation plays on the GPU from the clock). It fades the element's text, underlines, shadows, outlines, backgrounds and borders on every line it spans, and the inline elements and inline-blocks inside it. Each draw is faded on its own, as for a box without `isolation: isolate`.
