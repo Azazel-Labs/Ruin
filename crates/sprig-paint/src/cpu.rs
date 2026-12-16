@@ -22,7 +22,6 @@ pub use exact::*;
 pub use glyph_stroke::*;
 pub use masks::*;
 pub use raster::*;
-#[cfg(test)]
 pub(crate) use span::interior;
 
 use sprig_hash::FastMap;
@@ -475,10 +474,12 @@ impl Renderer {
                         return self.drawn(base, origin, list.time, filter_animation);
                     }
                     r.start(w, h, base, Region::NONE);
-                    for &rect in &self.rects {
-                        r.clear(rect, base);
-                    }
                     viewport::set_origin(r, 0, origin);
+                    for &rect in &self.rects {
+                        if !covers_first(list, r, rect) {
+                            r.clear(rect, base);
+                        }
+                    }
                     let rects = &self.rects;
                     for_each_drawn(list, |i, cmd| {
                         if !draws(cmd) {
@@ -537,6 +538,31 @@ fn for_each_drawn(list: &DisplayList, mut f: impl FnMut(usize, &Cmd)) {
             f(i, cmd);
         }
     }
+}
+
+/// Whether `list`'s first command paints every pixel of `rect` over, whatever's under it, as `r` (just reset, its
+/// origin set) draws it: an opaque box of one color, nothing open or moving with the clock, covering each of them
+/// whole ([`interior`]), which [`Raster::fill`] fills with its color. What was there needn't be cleared.
+fn covers_first(list: &DisplayList, r: &Raster, rect: Region) -> bool {
+    let Some(Cmd::Fill {
+        shape,
+        paint: Paint::Solid(c),
+        joins,
+    }) = list.cmds.first()
+    else {
+        return false;
+    };
+    if c.a != 1.0
+        || *joins != [false; 4]
+        || !shape.is_rect()
+        || r.per_pixel
+        || list.animated.first().is_some_and(|&(i, _)| i == 0)
+        || rect.x0 >= rect.x1
+    {
+        return false;
+    }
+    let xf = r.xf();
+    (rect.y0..rect.y1).all(|y| interior(shape, &xf, y, rect) == (rect.x0, rect.x1))
 }
 
 /// Whether `cmd` draws, rather than opening or closing.

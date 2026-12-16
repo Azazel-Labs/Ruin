@@ -287,6 +287,54 @@ fn changes_apart_draw_as_fresh() {
     }
 }
 
+/// Pages whose first box covers them, or nearly, drawn in bands and changed in places, serially and in bands, as
+/// fresh drawings have them: the pixels under a box that covers them whole needn't be cleared, but all others do.
+#[test]
+fn first_boxes_paint_over_what_was_there() {
+    let mut rng = Rng(0x9b05_688c);
+    let mut engine = TextEngine::new();
+    for round in 0..24 {
+        let mut list = random_list(&mut rng);
+        let (x, w) = match rng.below(3) {
+            0 => (0.0, 100.0),
+            1 => (-3.0, 200.0),
+            _ => (rng.coord(1.0), 100.0 - rng.coord(2.0)),
+        };
+        let a = if rng.below(4) == 0 { 0.5 } else { 1.0 };
+        list.cmds.insert(
+            0,
+            Cmd::Fill {
+                shape: RRect::new(Rect::new(x, x, w, w), [0.0; 4]),
+                paint: Paint::Solid(Color::rgba(0.2, 0.6, 0.3, a)),
+                joins: [false; 4],
+            },
+        );
+        let scale = if round % 2 == 0 { 1.0 } else { 8.0 };
+        let mut list = list.scaled(scale);
+        for mut renderer in [cpu::Renderer::new(), banded()] {
+            let first = renderer.render(&list, &mut engine, None).clone();
+            assert_same(&cpu::render(&list, &mut engine), &first, &format!("round {round}"));
+            for step in 0..3 {
+                let mut changed = Vec::new();
+                for i in 1..list.cmds.len() {
+                    let (dx, dy) = (
+                        rng.coord(8.0 * scale) - 4.0 * scale,
+                        rng.coord(8.0 * scale) - 4.0 * scale,
+                    );
+                    if let Cmd::Fill { shape, .. } | Cmd::Border { outer: shape, .. } = &mut list.cmds[i] {
+                        shape.rect.x += dx;
+                        shape.rect.y += dy;
+                        changed.push(i..i + 1);
+                    }
+                }
+                let actual = renderer.render(&list, &mut engine, Some(&changed)).clone();
+                let expected = cpu::render(&list, &mut engine);
+                assert_same(&expected, &actual, &format!("round {round}, step {step}"));
+            }
+        }
+    }
+}
+
 /// A renderer that draws big pages in bands on four threads.
 fn banded() -> cpu::Renderer {
     let mut renderer = cpu::Renderer::new();

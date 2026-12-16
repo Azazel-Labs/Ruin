@@ -223,12 +223,18 @@ fn draw_piece(
     (canvas, origin): ([f32; 4], (f32, f32)),
     engine: &mut dyn GlyphSource,
 ) {
-    let px = &mut r.layers[0].px;
-    px.clear();
-    px.resize(piece.area(), canvas);
     (r.left, r.top, r.stride, r.limit) = (piece.x0, piece.y0, piece.x1 - piece.x0, piece);
     r.reset();
     viewport::set_origin(r, 0, origin);
+    let covered = covers_first(list, r, piece);
+    let px = &mut r.layers[0].px;
+    if covered {
+        // Painted over whole by the first command: what's there is left.
+        px.resize(piece.area(), canvas);
+    } else {
+        px.clear();
+        px.resize(piece.area(), canvas);
+    }
     let mut tied = list.animated.as_slice();
     let mut i = 0;
     while let Some(cmd) = list.cmds.get(i) {
