@@ -262,7 +262,7 @@ API once the answer comes.
   only what's in front of the eye shows. Hit testing goes back through the same projection, and changing the
   transform (a card flip) rewrites one GPU record. A box holding a `filter`, `backdrop-filter`, `clip-path`,
   canvas or effect is drawn flat into a layer first and the layer lands where the projection puts it. Each box
-  is flattened into its parent (`transform-style: flat`); `preserve-3d` is planned.
+  is flattened into its parent (`transform-style: flat`); `preserve-3d` is planned. See `examples/library.html`, a cover flow.
 - **Transitions:** `transition` and its longhands (`-property`, `-duration`, `-delay`, `-timing-function` with
   the named easings, `cubic-bezier()`, `steps()` and `linear()`, `-behavior`) on `color` (text that inherits it follows),
   `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color`, `opacity`, `transform`,
@@ -281,7 +281,7 @@ API once the answer comes.
   Layout properties transition and animate too: `width`, `height`, `min-`/`max-width`/`height`, `top`/`right`/
   `bottom`/`left` (and `inset`), `margin`, `padding`, `row-gap`/`column-gap` (and `gap`), `flex-basis`,
   `flex-grow` and `flex-shrink`, by their own or logical names (`inline-size`, `padding-inline`, `margin-block`,
-  …). Each frame they move, the page lays out again at the sampled values, so parents and siblings follow.
+  …). Each frame they move, the page lays out again at the sampled values, so parents and siblings follow (`examples/leaderboard.html` slides rows to new places with `top`).
   Lengths and percentages mix as a linear `calc()` (a percentage keeps following its container); `em`, `rem`
   and viewport units resolve when the value changes; `auto` and other keywords switch halfway, in transitions
   only with `allow-discrete`. `font-size` transitions and animates too: each
@@ -358,7 +358,7 @@ API once the answer comes.
 - **Clip paths:** `clip-path` on boxes and svg elements, with `inset()`, `circle()`, `ellipse()`, `polygon()`,
   `path()` and `url(#id)` of an svg `clipPath`, rotated with whatever they clip. Basic shapes are
   evaluated exactly per pixel, sharp at any zoom, with no atlas memory; `path()` and an svg `clipPath`'s
-  children are drawn as masks.
+  children are drawn as masks. See `examples/achievements.html`, whose badges morph between shapes.
 - **Masks:** `mask` or `mask-image` on boxes, with a gradient (its alpha) or `url(#id)` of an svg `mask`, and
   `mask="url(#id)"` on svg elements: by luminance or alpha (`mask-type`), in a region (`maskUnits`, `x`, `y`,
   `width`, `height`), with `maskContentUnits`. What a mask draws, and what it masks, repaint in place.
