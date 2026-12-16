@@ -344,7 +344,7 @@ impl Raster {
         }
         let i = self.at(a, y);
         let row = &mut self.layers.last_mut().expect("layer").px[i..i + b - a];
-        for (d, &v) in row.iter_mut().zip(&cov[a - x0..b - x0]) {
+        let put = |d: &mut [f32; 4], v: f32| {
             if v > 0.0 {
                 // `put`'s coverage, the clips' being 1.
                 let v = v * alpha;
@@ -352,6 +352,19 @@ impl Raster {
                     blend(d, c, v);
                 }
             }
+        };
+        // Four pixels at a time, passing over four the mask covers nothing of, as much of a shape's box is.
+        let (row4, row_rest) = row.as_chunks_mut::<4>();
+        let (cov4, cov_rest) = cov[a - x0..b - x0].as_chunks::<4>();
+        for (d, v) in row4.iter_mut().zip(cov4) {
+            if (v[0] > 0.0) | (v[1] > 0.0) | (v[2] > 0.0) | (v[3] > 0.0) {
+                for (d, &v) in d.iter_mut().zip(v) {
+                    put(d, v);
+                }
+            }
+        }
+        for (d, &v) in row_rest.iter_mut().zip(cov_rest) {
+            put(d, v);
         }
     }
 }

@@ -318,7 +318,7 @@ fn clips_kept_whole_are_for_their_drawing_and_transform() {
 }
 
 /// A row of a mask blended where the clips cover whole makes what blending each pixel on its own ([`Raster::put`])
-/// does, bit for bit (but a negative zero's sign): masks covering nothing, in part, whole and past it, at any
+/// does, bit for bit (but a negative zero's sign): masks covering nothing (or NaN), in part, whole and past it, at any
 /// opacity, over any pixels, with clips around them or none.
 #[test]
 fn mask_rows_blend_as_each_pixel() {
@@ -352,11 +352,12 @@ fn mask_rows_blend_as_each_pixel() {
         let mut cov = Vec::with_capacity(len);
         while cov.len() < len {
             let run = 1 + (next() % 9) as usize;
-            let v = match next() % 6 {
+            let v = match next() % 7 {
                 0 | 1 => 0.0,
                 2 => 1.0,
                 3 => -unit(),
                 4 => 1.0 + unit(),
+                5 => f32::NAN,
                 _ => unit(),
             };
             cov.extend(std::iter::repeat_n(v, run.min(len - cov.len())));
