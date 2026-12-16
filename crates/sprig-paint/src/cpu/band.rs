@@ -16,7 +16,7 @@ use super::*;
 const PIXELS: usize = 16 * 1024;
 
 /// The fewest pixels worth drawing in bands on several threads.
-pub(super) const LEAST: usize = 128 * 1024;
+pub(super) const LEAST: usize = 32 * 1024;
 
 /// Whether `list` can be drawn in bands: nothing in it draws into a layer, reads what's drawn under it or asks the
 /// host, which read and write pixels beyond a band.
