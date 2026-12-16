@@ -1096,8 +1096,8 @@ fn clip_mask(k: Clip, p: vec2<f32>) -> f32 {
 }
 
 // A clip path's part kinds in its program (exact.rs `PART_POLYGON`, ...), in bits 0 and 1 of its first stop's
-// word, and its flags: the even-odd rule in bit 2, a polygon covering each pixel wholly or not at all in bit 3, the
-// op in bits 5 and 6 (union, subtract, intersect, difference), inverted in bit 7, and in bit 8 a transform to the
+// word, and its flags: the even-odd rule in bit 2, a polygon that's a cut in bit 3 (covered edge by edge, a stop
+// with its edges word in its color before its points), the op in bits 5 and 6 (union, subtract, intersect, difference), inverted in bit 7, and in bit 8 a transform to the
 // shape's coordinates after its shape; a polygon's point count from bit 16.
 const PART_POLYGON: u32 = 1u;
 const PART_ROUNDED: u32 = 3u;
@@ -1128,11 +1128,12 @@ fn exact_clip(k: Clip, p: vec2<f32>) -> f32 {
         if kind == PART_POLYGON {
             let count = word >> 16u;
             if (word & PART_WHOLE) != 0u {
-                v = polygon_inside(at + 1u, count, k.xform, p);
+                v = cut_coverage(at + 2u, count, sprig_stop(at + 1u).color, k.xform, p);
+                next = at + 2u + count;
             } else {
                 v = polygon_coverage(at + 1u, count, (word & PART_EVEN_ODD) != 0u, k.xform, p);
+                next = at + 1u + count;
             }
-            next = at + 1u + count;
         } else if kind != 0u {
             v = shape_coverage(kind, at + 1u, matrix, k.xform, p);
             next = at + select(3u, 5u, kind == PART_ROUNDED) + select(0u, 3u, matrix);
@@ -1178,28 +1179,55 @@ fn polygon_coverage(at: u32, n: u32, even_odd: bool, x: u32, p: vec2<f32>) -> f3
     return select(s, 2.0 - s, s > 1.0);
 }
 
-// 1 where the center of the pixel whose top-left corner is p is inside a polygon, its n points from stop at in its
-// transform x's coordinates, by the nonzero rule, and 0 where it isn't (exact.rs `polygon_inside`): a cut through a
-// plane of a 3D scene, whose two pieces meet with no seam.
-fn polygon_inside(at: u32, n: u32, x: u32, p: vec2<f32>) -> f32 {
-    if n == 0u {
+// How much of the pixel whose top-left corner is p a convex polygon covers, its n points from stop at in its
+// transform x's coordinates, each edge k covering it as bits 2k and 2k + 1 of edges say (0 by its center, 1 any of
+// it, 2 antialiased), the pixel taking the least of them (exact.rs `cut_coverage`): a cut through a plane of a 3D
+// scene, whose two pieces meet with no seam.
+fn cut_coverage(at: u32, n: u32, edges: u32, x: u32, p: vec2<f32>) -> f32 {
+    if n < 3u {
         return 0.0;
     }
     let f = xform(x);
+    let o = to_device(f, stop_pair(at));
+    var area = 0.0;
+    var a = to_device(f, stop_pair(at + 1u));
+    for (var i = 2u; i < n; i++) {
+        let b = to_device(f, stop_pair(at + i));
+        area += (a.x - o.x) * (b.y - o.y) - (b.x - o.x) * (a.y - o.y);
+        a = b;
+    }
+    if area == 0.0 {
+        return 0.0;
+    }
+    let turn = select(-1.0, 1.0, area > 0.0);
     let c = p + 0.5;
-    var prev = to_device(f, stop_pair(at + n - 1u));
-    var winding = 0;
+    var v = 1.0;
+    var prev = o;
     for (var i = 0u; i < n; i++) {
-        let q = to_device(f, stop_pair(at + i));
-        if (prev.y <= c.y) != (q.y <= c.y) {
-            let cross = prev.x + (c.y - prev.y) / (q.y - prev.y) * (q.x - prev.x);
-            if cross > c.x {
-                winding += select(-1, 1, q.y > prev.y);
+        let q = to_device(f, stop_pair(at + (i + 1u) % n));
+        let e = q - prev;
+        let len = sqrt(e.x * e.x + e.y * e.y);
+        if len > 0.0 {
+            let m = vec2(-e.y * turn / len, e.x * turn / len);
+            let d = (c.x - prev.x) * m.x + (c.y - prev.y) * m.y;
+            let mode = (edges >> (2u * i)) & 3u;
+            var edge = 0.0;
+            if mode == 0u {
+                if d > 0.0 || (d == 0.0 && (m.x > 0.0 || (m.x == 0.0 && m.y > 0.0))) {
+                    edge = 1.0;
+                }
+            } else if mode == 1u {
+                if d + 0.5 * (abs(m.x) + abs(m.y)) > 0.0 {
+                    edge = 1.0;
+                }
+            } else {
+                edge = edge_coverage(-d, m);
             }
+            v = min(v, edge);
         }
         prev = q;
     }
-    return select(0.0, 1.0, winding != 0);
+    return v;
 }
 
 // The signed area of the pixel whose top-left corner is p to the right of the edge from p0 to p1, within the rows

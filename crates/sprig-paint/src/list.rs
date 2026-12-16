@@ -308,12 +308,43 @@ pub enum ExactShape {
     /// A polygon through its points, closed. One with more than [`cpu::MAX_EXACT_EDGES`] edges is drawn from its
     /// mask.
     Polygon(Arc<[vector::Point]>),
-    /// A polygon each pixel is wholly in or wholly out of, by whether its center is, rather than covered in part:
-    /// where a plane of a 3D scene is cut along another, so its two pieces meet with nothing showing between them
-    /// (two antialiased edges over each other would let what's under show through at half strength). Its own
-    /// edges aren't antialiased, so a cut's edges are best put far outside what it draws. Drawn exactly as a
-    /// polygon is.
-    Cut(Arc<[vector::Point]>),
+    /// A convex polygon each of whose edges covers pixels its own way ([`CutEdge`], `edges` holding edge k's,
+    /// from point k to the next, in bits 2k and 2k + 1): where a plane of a 3D scene is cut along another, so its
+    /// two pieces meet with nothing showing between them (two antialiased edges over each other would let what's
+    /// under show through at half strength), yet the line where the planes cross is drawn smooth. A pixel is
+    /// covered as much as the edge that covers it least covers it. Drawn exactly as a polygon is.
+    Cut { points: Arc<[vector::Point]>, edges: u32 },
+}
+
+/// How an edge of an [`ExactShape::Cut`] covers the pixels it crosses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum CutEdge {
+    /// Each pixel wholly or not at all, by whether its center is inside: both pieces of a plane cut where
+    /// nothing is drawn between them, so they meet with no seam and nothing drawn twice.
+    Whole = 0,
+    /// Each pixel any of which is inside, wholly: the piece of a plane drawn first where another passes through
+    /// it, reaching under the smooth edge of the piece drawn after.
+    Grown = 1,
+    /// Each pixel as much as is inside, antialiased: the piece drawn last where another passes through it, its
+    /// edge where the two planes cross.
+    Smooth = 2,
+}
+
+impl CutEdge {
+    /// The [`ExactShape::Cut`] edges word with edge `k` taking `self`.
+    pub fn at(self, k: usize) -> u32 {
+        (self as u32) << (2 * k)
+    }
+
+    /// Edge `k`'s in an [`ExactShape::Cut`] edges word.
+    pub fn of(edges: u32, k: usize) -> CutEdge {
+        match (edges >> (2 * k)) & 3 {
+            1 => CutEdge::Grown,
+            2 => CutEdge::Smooth,
+            _ => CutEdge::Whole,
+        }
+    }
 }
 
 /// How far along each side a cubic's control points reach to draw a quarter circle, as a fraction of its radius.
@@ -349,7 +380,7 @@ impl ExactShape {
                 }
                 b.close();
             }
-            ExactShape::Polygon(points) | ExactShape::Cut(points) => b.polyline(points, true),
+            ExactShape::Polygon(points) | ExactShape::Cut { points, .. } => b.polyline(points, true),
         }
         b.finish()
     }

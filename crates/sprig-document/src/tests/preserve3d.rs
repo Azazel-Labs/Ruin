@@ -240,3 +240,63 @@ fn a_scene_moved_along_the_list_is_drawn_again_where_it_is() {
         );
     }
 }
+
+/// Where two planes pass through each other, the line they cross along is antialiased, red shading into blue
+/// with nothing of the page showing through.
+#[test]
+fn where_planes_cross_the_line_is_smooth() {
+    let html = page(
+        "transform-style: preserve-3d",
+        "#red { transform: rotateZ(30deg) rotateY(30deg) } #blue { transform: rotateZ(30deg) rotateY(-30deg) }",
+    );
+    let mut doc = Document::from_html("smooth.html", &html);
+    let frame = doc.frame(viewport());
+    let image = doc.render_on_white(&frame, 1.0);
+    let mut mixed = 0;
+    for y in 76..125 {
+        for x in 76..125 {
+            let (dx, dy) = (x as f32 - 100.0, y as f32 - 100.0);
+            if dx * dx + dy * dy > 24.0 * 24.0 {
+                continue;
+            }
+            let [r, g, b, _] = image.pixel(x, y);
+            assert!(g < 8, "the page shows through at ({x}, {y}): {:?}", [r, g, b]);
+            if (40..216).contains(&r) && (40..216).contains(&b) {
+                mixed += 1;
+            }
+        }
+    }
+    assert!(mixed >= 30, "{mixed} pixels shade from red into blue");
+}
+
+/// A plane cut along another that draws nowhere along the cut takes each pixel by its center on both sides of it:
+/// a see-through plane's two pieces meet without a line drawn twice.
+#[test]
+fn a_cut_where_nothing_crosses_leaves_no_seam() {
+    let html = r#"<html><head><style>
+        body { margin: 0; background: #fff }
+        #stage { position: absolute; left: 50px; top: 50px; width: 100px; height: 100px; perspective: 400px }
+        #scene { width: 100px; height: 100px; position: relative; transform-style: preserve-3d }
+        #blue { position: absolute; left: 10px; top: -40px; width: 20px; height: 20px; background: #00f;
+            transform: rotateZ(20deg) rotateY(60deg) }
+        #red { position: absolute; inset: 0; background: #f00; opacity: 0.5 }
+    </style></head><body><div id="stage"><div id="scene"><div id="blue"></div><div id="red"></div></div></div>
+    </body></html>"#;
+    let mut doc = Document::from_html("seam.html", html);
+    let frame = doc.frame(viewport());
+    let cut = frame.display_list.cmds.iter().any(|c| {
+        matches!(c, Cmd::PushClipPath(p) if p.parts.iter().all(|p| matches!(p.exact, Some(sprig_paint::ExactShape::Cut { .. }))))
+    });
+    assert!(cut, "the red plane is cut along the blue one's");
+    let image = doc.render_on_white(&frame, 1.0);
+    let want = image.pixel(100, 100);
+    for y in [60, 100, 140] {
+        for x in 52..148 {
+            let p = image.pixel(x, y);
+            assert!(
+                p.iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 1),
+                "({x}, {y}): {p:?} against {want:?}"
+            );
+        }
+    }
+}

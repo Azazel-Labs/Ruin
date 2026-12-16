@@ -272,7 +272,8 @@ API once the answer comes.
   canvas or effect is drawn flat into a layer first and the layer lands where the projection puts it. Each box
   is flattened into its parent (`transform-style: flat`) unless the parent has `transform-style: preserve-3d`:
   then its boxes share one 3D space with it, drawn back to front and cut where they cross (a cube, cards passing
-  through each other), and hit in that order. Overflow other than `visible`, opacity below 1, `filter`,
+  through each other), and hit in that order. The line where two planes cross is antialiased; a plane's pieces
+  meet with no seam, see-through ones included. Overflow other than `visible`, opacity below 1, `filter`,
   `clip-path`, `mask` or `isolation: isolate` on it flatten it again. A change in a 3D scene sorts and draws
   that scene again (the rest of the page patches as usual), so a turning cube costs its own planes each frame,
   not a build of the page. See `examples/library.html`, a cover flow,

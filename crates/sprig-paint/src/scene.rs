@@ -3,8 +3,9 @@
 //! flat on its own plane: each is a plane of the scene, through its own transform and those of the planes holding
 //! it. The scene's planes are drawn in the order they're seen, back to front, from a tree that splits the space
 //! along their planes: where two cross, one is cut in two along the other and its pieces are drawn either side
-//! of it. A piece is drawn through its plane's projection like any box seen in perspective, inside a clip of
-//! whole pixels ([`ExactShape::Cut`]) where it was cut; the renderers know nothing of 3D.
+//! of it. A piece is drawn through its plane's projection like any box seen in perspective, inside a clip
+//! ([`ExactShape::Cut`]) where it was cut, antialiased where the planes cross and by whole pixels elsewhere (see
+//! [`SceneCut`]); the renderers know nothing of 3D.
 //!
 //! Sorting happens in the projected space, after each plane's perspective: there the viewer looks straight down
 //! z from z = +∞, so what's nearer has a larger z. Points behind the eye (w ≤ 0) are cut away before anything is
@@ -38,12 +39,22 @@ pub struct ScenePlane {
     pub hollow: bool,
 }
 
-/// One piece of a plane, as it's drawn: the plane, and the lines it was cut along, each in the plane's own
-/// coordinates (page pixels on its plane), `[a, b, c]` keeping what has `a x + b y + c >= 0`.
+/// One piece of a plane, as it's drawn: the plane, and the lines it was cut along.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScenePiece {
     pub plane: u32,
-    pub cuts: Vec<[f64; 3]>,
+    pub cuts: Vec<SceneCut>,
+}
+
+/// A line a plane was cut along, in the plane's own coordinates (page pixels on its plane): `[a, b, c]` keeping
+/// what has `a x + b y + c >= 0`, and how the piece's clip covers the pixels along it. Where the plane it was cut
+/// along draws, the line is where the two cross and is drawn smooth: the piece drawn first takes any pixel the line
+/// touches ([`CutEdge::Grown`]), the piece drawn after antialiases its edge over it ([`CutEdge::Smooth`]). Past
+/// where it draws, both pieces take pixels by their centers ([`CutEdge::Whole`]), meeting with no seam.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SceneCut {
+    pub line: [f64; 3],
+    pub edge: CutEdge,
 }
 
 /// A 3D scene: its planes, in the order the boxes are, and the pieces they're drawn in, back to front.
@@ -59,8 +70,8 @@ const ON_PLANE: f64 = 1.0 / 32.0;
 /// The pieces a scene may be cut into: past this, planes that cross are sorted as wholes by where most of them is.
 const MAX_PIECES: usize = 2048;
 
-/// How far past what its plane draws a cut's clip reaches, in pixels: room for shadows and outlines, as a cut's own
-/// edges aren't antialiased.
+/// How far past what its plane draws a cut's clip reaches, in pixels: room for shadows and outlines, as the clip's
+/// own sides aren't antialiased.
 const CUT_MARGIN: f32 = 512.0;
 
 /// How far from the page's origin a cut's clip reaches at most, in pixels.
@@ -374,7 +385,7 @@ fn split_by(
 struct Poly {
     plane: u32,
     points: Vec<[f64; 2]>,
-    cuts: Vec<[f64; 3]>,
+    cuts: Vec<SceneCut>,
 }
 
 /// Puts `polys` in `out` back to front: split along the first's plane, what's behind it, what's on it (in the
@@ -404,6 +415,7 @@ fn order(planes: &[ScenePlane], mut polys: Vec<Poly>, out: &mut Vec<ScenePiece>,
         });
         return order(planes, polys, out, budget);
     };
+    let by = &planes[first.plane as usize];
     let (mut front, mut back, mut on) = (Vec::new(), Vec::new(), vec![first]);
     for p in polys {
         let m = wide(&planes[p.plane as usize].m);
@@ -434,12 +446,24 @@ fn order(planes: &[ScenePlane], mut polys: Vec<Poly>, out: &mut Vec<ScenePiece>,
         } else {
             *budget -= 1;
             let (a, b) = split_by(&p.points, &f, distance, ON_PLANE);
-            let cut = |points: Vec<[f64; 2]>, l: [f64; 3]| Poly {
+            // Where the splitting plane draws across this one, the piece drawn first reaches under the other's
+            // smooth edge; past it, both cut by whole pixels.
+            let (first_drawn, last_drawn) = if crosses_drawn(by, &m, &a, &b) {
+                (CutEdge::Grown, CutEdge::Smooth)
+            } else {
+                (CutEdge::Whole, CutEdge::Whole)
+            };
+            let (front_edge, back_edge) = if s[2] >= 0.0 {
+                (last_drawn, first_drawn)
+            } else {
+                (first_drawn, last_drawn)
+            };
+            let cut = |points: Vec<[f64; 2]>, line: [f64; 3], edge: CutEdge| Poly {
                 plane: p.plane,
                 points,
-                cuts: p.cuts.iter().copied().chain([l]).collect(),
+                cuts: p.cuts.iter().copied().chain([SceneCut { line, edge }]).collect(),
             };
-            let (fa, fb) = (cut(a, line), cut(b, line.map(|v| -v)));
+            let (fa, fb) = (cut(a, line, front_edge), cut(b, line.map(|v| -v), back_edge));
             if fa.points.len() >= 3 {
                 front.push(fa);
             }
@@ -457,6 +481,86 @@ fn order(planes: &[ScenePlane], mut polys: Vec<Poly>, out: &mut Vec<ScenePiece>,
         cuts: p.cuts,
     }));
     order(planes, near, out, budget);
+}
+
+/// Whether plane `by` draws anywhere along the line a plane with matrix `m` was cut along by it, a pixel's
+/// reach either side: the line runs through the points pieces `front` and `back` (in that plane's coordinates)
+/// share, and lies on `by`'s plane, so it's taken to `by`'s coordinates through the page.
+fn crosses_drawn(by: &ScenePlane, m: &[f64; 16], front: &[[f64; 2]], back: &[[f64; 2]]) -> bool {
+    let Some(inv) = invert3(&flat_rows(&by.m)) else {
+        return true;
+    };
+    let mut ends = Vec::with_capacity(2);
+    for q in front.iter().filter(|q| back.contains(q)) {
+        let h = lift(m, q[0], q[1]);
+        let page = [h[0] / h[3], h[1] / h[3], 1.0];
+        let row = |r: usize| inv[r][0] * page[0] + inv[r][1] * page[1] + inv[r][2] * page[2];
+        let w = row(2);
+        if !(w > 0.0 && h[3] > 0.0) {
+            return true;
+        }
+        ends.push([row(0) / w, row(1) / w]);
+    }
+    let [x0, y0, x1, y1] = by.extent.map(f64::from);
+    let [x0, y0, x1, y1] = [x0 - 1.0, y0 - 1.0, x1 + 1.0, y1 + 1.0];
+    // Any of the segment between the shared points inside the extent (Liang–Barsky).
+    let (Some(&a), Some(&b)) = (
+        ends.iter()
+            .min_by(|p, q| p.partial_cmp(q).unwrap_or(std::cmp::Ordering::Equal)),
+        ends.iter()
+            .max_by(|p, q| p.partial_cmp(q).unwrap_or(std::cmp::Ordering::Equal)),
+    ) else {
+        return false;
+    };
+    let d = [b[0] - a[0], b[1] - a[1]];
+    let (mut t0, mut t1) = (0.0f64, 1.0f64);
+    for (p, q) in [
+        (-d[0], a[0] - x0),
+        (d[0], x1 - a[0]),
+        (-d[1], a[1] - y0),
+        (d[1], y1 - a[1]),
+    ] {
+        if p == 0.0 {
+            if q < 0.0 {
+                return false;
+            }
+        } else {
+            let r = q / p;
+            if p < 0.0 {
+                t0 = t0.max(r);
+            } else {
+                t1 = t1.min(r);
+            }
+        }
+    }
+    t0 <= t1
+}
+
+/// Convex polygon `points` (each with how the edge from it to the next covers pixels) where line `g` is at least
+/// 0, the edge along the line covering pixels as `edge` says.
+fn keep_side(points: &[([f64; 2], CutEdge)], g: [f64; 3], edge: CutEdge) -> Vec<([f64; 2], CutEdge)> {
+    let f = |q: [f64; 2]| g[0] * q[0] + g[1] * q[1] + g[2];
+    let n = points.len();
+    let mut out = Vec::with_capacity(n + 1);
+    for k in 0..n {
+        let ((a, e), (b, _)) = (points[k], points[(k + 1) % n]);
+        let (fa, fb) = (f(a), f(b));
+        let cross = || {
+            let t = fa / (fa - fb);
+            [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+        };
+        if fa >= 0.0 {
+            out.push((a, e));
+            if fb < 0.0 {
+                // Leaving: along the line to where it comes back in.
+                out.push((cross(), edge));
+            }
+        } else if fb >= 0.0 {
+            // Coming back in, along the edge it crossed.
+            out.push((cross(), e));
+        }
+    }
+    out
 }
 
 /// 3×3 matrix `f`'s inverse, both by rows.
@@ -512,28 +616,44 @@ impl Scene {
             [edge(x0, -CUT_MARGIN), edge(y1, CUT_MARGIN)],
         ];
         // On the page, line l of the plane is l F⁻¹: F⁻¹ takes a page point (x, y, 1) to (u, v, 1) / w, w > 0.
-        let lines: Vec<[f64; 3]> = piece
+        let lines: Vec<([f64; 3], CutEdge)> = piece
             .cuts
             .iter()
-            .map(|l| [0, 1, 2].map(|c| l[0] * inv[0][c] + l[1] * inv[1][c] + l[2] * inv[2][c]))
+            .map(|c| {
+                let l = c.line;
+                let g = [0, 1, 2].map(|k| l[0] * inv[0][k] + l[1] * inv[1][k] + l[2] * inv[2][k]);
+                (g, c.edge)
+            })
             .collect();
         let parts: Vec<ClipPart> = lines
             .chunks(CUT_LINES)
             .take(cpu::MAX_EXACT_PARTS)
             .enumerate()
             .map(|(n, chunk)| {
-                let mut points = rect.to_vec();
-                for g in chunk {
-                    let f = |q: [f64; 2]| g[0] * q[0] + g[1] * q[1] + g[2];
-                    points = split(&points, f, 0.0).0;
+                // Each point with how the edge from it to the next covers pixels: the rectangle's sides by their
+                // centers, each cut's as it says.
+                let mut points: Vec<([f64; 2], CutEdge)> = rect.iter().map(|&q| (q, CutEdge::Whole)).collect();
+                for &(g, edge) in chunk {
+                    points = keep_side(&points, g, edge);
                 }
+                let mut edges = 0;
                 let points: Vec<vector::Point> = points
                     .iter()
-                    .map(|q| [(q[0] - ox) as f32, (q[1] - oy) as f32])
+                    .enumerate()
+                    .map(|(k, &(q, e))| {
+                        edges |= e.at(k);
+                        [(q[0] - ox) as f32, (q[1] - oy) as f32]
+                    })
                     .collect();
                 ClipPart {
                     op: if n == 0 { ClipOp::Union } else { ClipOp::Intersect },
-                    ..ClipPart::exact(ExactShape::Cut(points.into()), vector::FillRule::NonZero)
+                    ..ClipPart::exact(
+                        ExactShape::Cut {
+                            points: points.into(),
+                            edges,
+                        },
+                        vector::FillRule::NonZero,
+                    )
                 }
             })
             .collect();
@@ -558,7 +678,7 @@ impl Scene {
         piece
             .cuts
             .iter()
-            .all(|l| l[0] * u + l[1] * v + l[2] >= 0.0)
+            .all(|c| c.line[0] * u + c.line[1] * v + c.line[2] >= 0.0)
             .then_some([u as f32, v as f32])
     }
 }
@@ -815,10 +935,10 @@ mod tests {
         // Each half's clip keeps its own side.
         for k in [0, 2] {
             let clip = s.cut_clip(k, (0.0, 0.0)).expect("a cut");
-            let Some(ExactShape::Cut(points)) = &clip.parts[0].exact else {
+            let Some(ExactShape::Cut { points, edges }) = &clip.parts[0].exact else {
                 panic!("a cut");
             };
-            let inside = |x: f32| cpu::polygon_inside(points, x, 100.0) > 0.5;
+            let inside = |x: f32| cpu::cut_coverage(points, *edges, x, 100.0) > 0.5;
             assert_eq!(inside(80.0), hit(k, 80.5), "piece {k}");
             assert_eq!(inside(120.0), hit(k, 120.5), "piece {k}");
         }

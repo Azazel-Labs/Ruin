@@ -59,7 +59,7 @@ extern "C" {
 
 // The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader
 // contract changes incompatibly. Compare it with `sprig_abi_version`.
-#define SPRIG_ABI_VERSION 13u
+#define SPRIG_ABI_VERSION 14u
 
 // ffi -----------------------------------------------------------------------------------------------------------------
 //

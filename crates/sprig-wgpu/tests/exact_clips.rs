@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use sprig_document::{Cmd, Document, RRect, Rect, Viewport};
 use sprig_paint::vector::{FillRule, Transform};
-use sprig_paint::{ClipOp, ClipPart, ClipPath, ExactShape};
+use sprig_paint::{ClipOp, ClipPart, ClipPath, CutEdge, ExactShape};
 
 use crate::common::*;
 
@@ -262,17 +262,24 @@ fn combined_exact_clip_parts_draw_what_the_cpu_draws() {
     }
 }
 
-/// Cuts, the clips that split 3D planes where they cross: each pixel wholly in or out by its center, on both
-/// renderers, through transforms that turn and skew them, alone and combined.
+/// Cuts, the clips that split 3D planes where they cross, on both renderers, through transforms that turn and skew
+/// them, alone and combined: edges taking pixels by their centers, any pixel they touch, and antialiased.
 #[test]
 fn cut_clips_draw_what_the_cpu_draws() {
     let Some(mut gpu) = gpu() else { return };
     let viewport = Viewport {
         width: 400.0,
-        height: 270.0,
+        height: 400.0,
         auto_height: false,
     };
-    let cut = |points: &[[f32; 2]]| ExactShape::Cut(Arc::from(points.to_vec()));
+    let cut = |points: &[[f32; 2]]| ExactShape::Cut {
+        points: Arc::from(points.to_vec()),
+        edges: 0,
+    };
+    let edged = |points: &[[f32; 2]], edges: u32| ExactShape::Cut {
+        points: Arc::from(points.to_vec()),
+        edges,
+    };
     let wedge = [[0.0, 0.0], [120.0, 0.0], [0.0, 97.3]];
     let rest = [[120.0, 0.0], [120.0, 120.0], [0.0, 120.0], [0.0, 97.3]];
     let clips: Vec<Vec<ClipPart>> = vec![
@@ -296,7 +303,36 @@ fn cut_clips_draw_what_the_cpu_draws() {
             1.0,
         )],
         vec![part(
-            ExactShape::Cut(Arc::from(Vec::new())),
+            ExactShape::Cut {
+                points: Arc::from(Vec::new()),
+                edges: 0,
+            },
+            FillRule::NonZero,
+            ClipOp::Union,
+            false,
+            1.0,
+        )],
+        // Along the diagonal, the wedge reaching into every pixel it touches, and the rest antialiased.
+        vec![part(
+            edged(&wedge, CutEdge::Grown.at(1)),
+            FillRule::NonZero,
+            ClipOp::Union,
+            false,
+            1.0,
+        )],
+        vec![part(
+            edged(&rest, CutEdge::Smooth.at(3)),
+            FillRule::NonZero,
+            ClipOp::Union,
+            false,
+            1.0,
+        )],
+        // Every edge smooth, turned the other way round, and one grown.
+        vec![part(
+            edged(
+                &[[3.0, 60.0], [60.0, 117.0], [117.0, 60.0], [60.0, 3.0]],
+                CutEdge::Smooth.at(0) | CutEdge::Smooth.at(1) | CutEdge::Grown.at(2) | CutEdge::Smooth.at(3),
+            ),
             FillRule::NonZero,
             ClipOp::Union,
             false,

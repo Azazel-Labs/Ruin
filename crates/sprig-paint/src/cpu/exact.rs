@@ -2,7 +2,7 @@
 //! mask. paint.wgsl's `exact_clip` evaluates the same parts, from the program sprig-render encodes them as.
 
 use super::*;
-use crate::{ClipOp, ClipPart, ExactShape};
+use crate::{ClipOp, ClipPart, CutEdge, ExactShape};
 
 /// The most edges a polygon covered exactly has: one with more is drawn from its mask.
 pub const MAX_EXACT_EDGES: usize = 16;
@@ -18,8 +18,10 @@ pub struct ExactPart {
     pub op: ClipOp,
     pub inverted: bool,
     pub alpha: f32,
-    /// Whether each pixel is wholly in it or out of it, by its center ([`ExactShape::Cut`]): only a polygon is.
+    /// Whether it's a cut ([`ExactShape::Cut`]), covered edge by edge as `edges` says: only a polygon is.
     pub whole: bool,
+    /// A cut's [`CutEdge`]s, two bits an edge (0 for any other part).
+    pub edges: u32,
 }
 
 /// An [`ExactPart`]'s shape.
@@ -71,7 +73,7 @@ pub fn exact_clip(c: &ClipPath) -> Option<ExactClip<'_>> {
         return None;
     }
     let fits = c.parts.iter().all(|p| match &p.exact {
-        Some(ExactShape::Polygon(points) | ExactShape::Cut(points)) => points.len() <= MAX_EXACT_EDGES,
+        Some(ExactShape::Polygon(points) | ExactShape::Cut { points, .. }) => points.len() <= MAX_EXACT_EDGES,
         Some(_) => true,
         None => false,
     });
@@ -95,7 +97,11 @@ impl ExactClip<'_> {
             op: p.op,
             inverted: p.inverted,
             alpha: p.alpha,
-            whole: matches!(p.exact, Some(ExactShape::Cut(_))),
+            whole: matches!(p.exact, Some(ExactShape::Cut { .. })),
+            edges: match &p.exact {
+                Some(ExactShape::Cut { edges, .. }) => *edges,
+                _ => 0,
+            },
         })
     }
 
@@ -105,7 +111,7 @@ impl ExactClip<'_> {
         let t = &self.t;
         let along_axes = t[1] == 0.0 && t[2] == 0.0;
         match shape {
-            ExactShape::Polygon(ps) | ExactShape::Cut(ps) => {
+            ExactShape::Polygon(ps) | ExactShape::Cut { points: ps, .. } => {
                 let mut points = [[0.0; 2]; MAX_EXACT_EDGES];
                 for (q, p) in points.iter_mut().zip(ps.iter()) {
                     *q = vector::apply(t, *p);
@@ -211,7 +217,7 @@ pub fn exact_coverage(parts: &[ExactPart], xf: &Xf, x: usize, y: usize) -> f32 {
     for p in parts {
         let v = match &p.geom {
             ExactGeom::Empty => 0.0,
-            ExactGeom::Polygon { points, len } if p.whole => polygon_inside(&points[..*len], x as f32, y as f32),
+            ExactGeom::Polygon { points, len } if p.whole => cut_coverage(&points[..*len], p.edges, x as f32, y as f32),
             ExactGeom::Polygon { points, len } => polygon_coverage(&points[..*len], p.rule, x as f32, y as f32),
             ExactGeom::Ellipse {
                 center,
@@ -297,27 +303,59 @@ pub fn polygon_coverage(points: &[vector::Point], rule: FillRule, px: f32, py: f
     fill_value(a, rule)
 }
 
-/// 1 where the center of the pixel whose top-left corner is (px, py) is inside a polygon (in device pixels), by the
-/// nonzero rule, and 0 where it isn't: [`ExactShape::Cut`]'s coverage. Each edge that crosses the center's row
-/// right of it, going down or up, counts. As paint.wgsl's `polygon_inside`.
-pub fn polygon_inside(points: &[vector::Point], px: f32, py: f32) -> f32 {
-    let Some(&last) = points.last() else {
+/// How much of the pixel whose top-left corner is (px, py) a convex polygon (in device pixels) covers, each edge
+/// k covering it as [`CutEdge::of`] `edges` says, the pixel taking the least of them: [`ExactShape::Cut`]'s
+/// coverage. A polygon with no area covers nothing. As paint.wgsl's `cut_coverage`.
+pub fn cut_coverage(points: &[vector::Point], edges: u32, px: f32, py: f32) -> f32 {
+    let n = points.len();
+    if n < 3 {
         return 0.0;
-    };
-    let (cx, cy) = (px + 0.5, py + 0.5);
-    let mut winding = 0;
-    let mut prev = last;
-    for &p in points {
-        let (a, b) = (prev, p);
-        if (a[1] <= cy) != (b[1] <= cy) {
-            let x = a[0] + (cy - a[1]) / (b[1] - a[1]) * (b[0] - a[0]);
-            if x > cx {
-                winding += if b[1] > a[1] { 1 } else { -1 };
-            }
-        }
-        prev = p;
     }
-    if winding != 0 { 1.0 } else { 0.0 }
+    // Which way round it goes, for which side of each edge is inside.
+    let o = points[0];
+    let mut area = 0.0;
+    for k in 1..n - 1 {
+        let (a, b) = (points[k], points[k + 1]);
+        area += (a[0] - o[0]) * (b[1] - o[1]) - (b[0] - o[0]) * (a[1] - o[1]);
+    }
+    if area == 0.0 {
+        return 0.0;
+    }
+    let turn = if area > 0.0 { 1.0 } else { -1.0 };
+    let c = [px + 0.5, py + 0.5];
+    let mut v: f32 = 1.0;
+    for k in 0..n {
+        let (a, b) = (points[k], points[(k + 1) % n]);
+        let e = [b[0] - a[0], b[1] - a[1]];
+        let len = (e[0] * e[0] + e[1] * e[1]).sqrt();
+        if len <= 0.0 {
+            continue;
+        }
+        // The inward normal, and how far inside the center is along it.
+        let m = [-e[1] * turn / len, e[0] * turn / len];
+        let d = (c[0] - a[0]) * m[0] + (c[1] - a[1]) * m[1];
+        let edge = match CutEdge::of(edges, k) {
+            // On the line, the side its normal points to the right (or down) of takes the pixel, so two pieces
+            // cut along it don't both.
+            CutEdge::Whole => {
+                if d > 0.0 || (d == 0.0 && (m[0] > 0.0 || (m[0] == 0.0 && m[1] > 0.0))) {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
+            CutEdge::Grown => {
+                if d + 0.5 * (m[0].abs() + m[1].abs()) > 0.0 {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
+            CutEdge::Smooth => edge_coverage(-d, m),
+        };
+        v = v.min(edge);
+    }
+    v
 }
 
 /// A winding number's integral over a pixel, as `rule` fills it (as [`path_mask`] takes its sums).

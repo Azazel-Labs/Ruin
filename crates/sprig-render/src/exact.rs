@@ -17,8 +17,8 @@ const PART_EMPTY: u32 = 0;
 const PART_POLYGON: u32 = 1;
 const PART_ELLIPSE: u32 = 2;
 const PART_ROUNDED: u32 = 3;
-/// After the kind: the fill rule (bit 2), whether a polygon covers each pixel wholly or not at all, by its center
-/// (bit 3, paint.wgsl `PART_WHOLE`), the op (bits 5 and 6), whether it's inverted (bit 7), and whether a transform
+/// After the kind: the fill rule (bit 2), whether a polygon is a cut, covered edge by edge (bit 3, paint.wgsl
+/// `PART_WHOLE`; a stop with its edges word in its color then comes before its points), the op (bits 5 and 6), whether it's inverted (bit 7), and whether a transform
 /// from the page's coordinates to the shape's follows its shape (bit 8, paint.wgsl `PART_MATRIX`); a polygon's
 /// point count from bit 16.
 const PART_RULE: u32 = 4;
@@ -38,7 +38,7 @@ fn pair(a: f32, b: f32) -> StopRecord {
 
 /// Appends part `p`'s program to `out`: a first stop with its alpha and its word (kind, rule, op, whether it's
 /// inverted and has a transform, and a polygon's point count), then its shape's numbers, two to a stop: a
-/// polygon's points; an ellipse's center and radii; a rounded rectangle's corner, size and radii; and the transform
+/// polygon's points (a cut's after a stop holding its edges); an ellipse's center and radii; a rounded rectangle's corner, size and radii; and the transform
 /// to the shape's coordinates, a b, c d, e f, when it has one.
 pub(crate) fn encode_part(p: &ExactPart, out: &mut Vec<StopRecord>) {
     let rule = match p.rule {
@@ -58,6 +58,12 @@ pub(crate) fn encode_part(p: &ExactPart, out: &mut Vec<StopRecord>) {
         }
         ExactGeom::Polygon { points, len } => {
             word |= PART_POLYGON | (*len as u32) << PART_COUNT;
+            if p.whole {
+                out.push(StopRecord {
+                    offset: 0.0,
+                    color: p.edges,
+                });
+            }
             out.extend(points[..*len].iter().map(|q| pair(q[0], q[1])));
             None
         }

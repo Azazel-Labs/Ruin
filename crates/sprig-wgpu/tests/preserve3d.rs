@@ -46,7 +46,7 @@ fn cuts(d: &Document) -> usize {
         .iter()
         .filter(|c| {
             matches!(c, Cmd::PushClipPath(p)
-            if p.parts.iter().all(|p| matches!(p.exact, Some(sprig_paint::ExactShape::Cut(_)))))
+            if p.parts.iter().all(|p| matches!(p.exact, Some(sprig_paint::ExactShape::Cut { .. }))))
         })
         .count()
 }

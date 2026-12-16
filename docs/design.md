@@ -1153,8 +1153,13 @@ border, shadow, outline, text, content or track other than its transform, as a c
 split along, and a plane crossing the splitting plane is cut in two along it (past 2048 pieces, sorted by where most of
 it is). It then draws each piece directly, as any box in perspective: a `PushTransform` or `PushProjection` of the
 plane's matrix around the plane's own commands, no layer, inside a clip path of `ExactShape::Cut` parts where it
-was cut. A cut covers each pixel wholly or not at all by its center, so two pieces of a plane meet with nothing
-showing between them; its edges are put 512 px past what the plane draws. The renderers know nothing of 3D. A
+was cut. A cut is a convex polygon whose edges each cover pixels their own way (`CutEdge`), a pixel taking the
+least its edges give it. Where the splitting plane draws along the cut (its extent, a pixel wider, reaches the
+line), the line is where the two planes cross and is drawn smooth: the piece drawn first takes every pixel the line
+touches (`Grown`) and the piece drawn after antialiases its edge over it (`Smooth`), so the crossing is antialiased
+and nothing under shows through. Past where it draws, both pieces take pixels by their centers (`Whole`), so a
+see-through plane's pieces meet with no seam and nothing drawn twice. The clip's own sides are put 512 px past
+what the plane draws. The renderers know nothing of 3D. A
 plane's commands are made for its first piece and copied for the others (`PaintIndex::copies`), whose animation
 ties follow the first's. The index keeps each scene drawn (`DrawnScene`): its run of commands, the space it's
 drawn in, and its sorted, cut planes. A change to anything in a scene, or to a plane's matrix (a transition or
@@ -1844,7 +1849,7 @@ a separate design decision.
 ## C API and front ends
 
 The generated [C header](../crates/sprig-capi/include/sprig.h) remains usable from **C99** and C++; C23 is not a
-requirement. Check `SPRIG_ABI_VERSION` against the linked library (currently 12). Breaking API changes are allowed
+requirement. Check `SPRIG_ABI_VERSION` against the linked library (currently 14). Breaking API changes are allowed
 when needed; a version check does not make differently versioned headers and libraries interchangeable.
 
 Both authoring paths exist: retained markup/tree APIs and the ImGui-style `SprigIm` callback builder. The latter
