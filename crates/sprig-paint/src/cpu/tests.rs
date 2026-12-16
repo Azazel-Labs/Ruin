@@ -453,3 +453,89 @@ fn commands_near_a_band_are_found_among_those_near_all() {
     }
     assert!(skipped > 10_000, "{skipped} passed over");
 }
+
+/// The columns of a piece left to the first box are those no other command's bounds meet, each run of them as
+/// wide as is worth it, all of them: checked column by column against random commands.
+#[test]
+fn bare_columns_are_those_no_other_command_meets() {
+    let mut x = 0x2545_f491u32;
+    let mut next = move |n: u32| {
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        x % n
+    };
+    let shape = RRect::new(crate::Rect::new(0.0, 0.0, 1.0, 1.0), [0.0; 4]);
+    let fill = Cmd::Fill {
+        shape,
+        paint: Paint::Solid(Color::WHITE),
+        joins: [false; 4],
+    };
+    let (mut near, mut bare, mut drawn) = (band::Near::default(), Vec::new(), Vec::new());
+    let (mut groups, mut open) = (Vec::new(), Vec::new());
+    let mut found = 0;
+    for round in 0..3000 {
+        let (mut cmds, mut bounds) = (vec![fill.clone()], vec![Some(Region::all(400, 400))]);
+        for _ in 0..next(12) {
+            let (x0, y0) = (next(380) as usize, next(380) as usize);
+            let b = Region {
+                x0,
+                y0,
+                x1: x0 + 1 + next(60) as usize,
+                y1: y0 + 1 + next(60) as usize,
+            };
+            match next(4) {
+                0 => {
+                    cmds.push(Cmd::PushOpacity { opacity: 0.5 });
+                    bounds.push(None);
+                    cmds.push(fill.clone());
+                    bounds.push(Some(b));
+                    cmds.push(Cmd::PopOpacity);
+                    bounds.push(None);
+                }
+                _ => {
+                    cmds.push(fill.clone());
+                    bounds.push(Some(b));
+                }
+            }
+        }
+        let list = DisplayList {
+            cmds,
+            ..DisplayList::default()
+        };
+        let (x0, y0) = (next(300) as usize, next(390) as usize);
+        let piece = Region {
+            x0,
+            y0,
+            x1: x0 + 1 + next(100) as usize,
+            y1: y0 + 1 + next(10) as usize,
+        };
+        band::group(&list, &bounds, &mut groups, &mut open);
+        near.find(&list, (&bounds, &groups), piece);
+        bare.clear();
+        band::bare_runs(&list, (&bounds, &near), piece, &mut bare, &mut drawn);
+        let met = |x: usize| {
+            let column = Region {
+                x0: x,
+                x1: x + 1,
+                ..piece
+            };
+            bounds[1..].iter().any(|b| b.is_some_and(|b| b.meets(column)))
+        };
+        let mut want = Vec::new();
+        let mut x = piece.x0;
+        while x < piece.x1 {
+            let start = x;
+            while x < piece.x1 && !met(x) {
+                x += 1;
+            }
+            if x - start >= band::BARE {
+                want.push(start..x);
+            }
+            x += 1;
+        }
+        assert_eq!(bare, want, "round {round}, {piece:?} of {bounds:?}");
+        found += bare.len();
+    }
+    assert!(found > 1000, "{found} runs found");
+}
