@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.123.2
+
+- Text turned far away in perspective no longer sits in a faint box behind each glyph: distance-field glyphs soften their edges over at least one pixel, however small they're drawn. C embedders: the shared shader changed; regenerate it with the header (the ABI is unchanged).
+- The README shows three new clips: a leaderboard whose rows slide to their new places when it's sorted, a game library's cover flow in perspective, and an achievements screen whose badges, cut exactly by clip-path shapes, morph from one shape to the next. The 3D cards clip is recorded again, sharper. Their pages are in `examples/` (`leaderboard.html`, `library.html`, `achievements.html`).
+
 ## 0.123.1
 
 - Boxes, rounded corners, borders, rounded clips and clip-path shapes under a 2D transform antialias their edges over one device pixel, as untransformed ones do. An element scaled up used to come out with blurred edges (about four pixels soft at `scale(2)`), and one scaled down came out jagged; turned and skewed elements that were also scaled were off the same way, some edges softer than others. Dotted borders' dots scale their antialiasing with the transform too. The GPU renderer, the CPU reference and the C example backend all match. C embedders: the shared shader changed; regenerate it with the header (the ABI is unchanged).
