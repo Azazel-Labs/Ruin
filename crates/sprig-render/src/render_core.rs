@@ -90,6 +90,8 @@ pub struct RenderCore {
     pub(crate) clip_motions: Vec<ClipMotion>,
     pub(crate) clip_bindings: Vec<(u32, u32)>,
     pub(crate) animated_filters: Vec<AnimatedFilter>,
+    /// The filters the last full build made passes for, by their `PushFilter` ([`FilterLog`]).
+    pub(crate) filter_logs: Vec<FilterLog>,
     pub(crate) moved: Vec<u32>,
     /// The root target's size and the page pixel at its top-left corner, when set with
     /// [`RenderCore::set_view`]; otherwise the target is the page's size, at the origin.
@@ -204,6 +206,7 @@ impl RenderCore {
             clip_motions: Vec::new(),
             clip_bindings: Vec::new(),
             animated_filters: Vec::new(),
+            filter_logs: Vec::new(),
             moved: Vec::new(),
             patch_clips: Vec::new(),
             view: None,
@@ -542,6 +545,7 @@ impl RenderCore {
             faded,
             backdrops,
             animated_filters,
+            filter_logs,
             clips_through,
             projection_plan,
             ..
@@ -550,6 +554,7 @@ impl RenderCore {
         self.projection_plan = projection_plan;
         self.backdrops = backdrops;
         self.animated_filters = animated_filters;
+        self.filter_logs = filter_logs;
         (self.back_hot, self.back_records) = (prev.hot, prev.records);
         self.build_scratch = Scratch {
             colds_written,

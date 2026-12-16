@@ -6,6 +6,8 @@
 //! Each pass covers what it draws, and no more than what can still reach the clips the result shows in.
 //! `backdrop-filter` ([`Cmd::Backdrop`]) runs the steps over a copy of what its pass's target holds under it.
 //! A big blur runs at a fraction of the size ([`shrink_factor`]): shrunk through a tent filter, blurred, grown back.
+//! What a filter leaves is logged ([`FilterLog`]), so a tick that only changes its steps' parameters (a Lottie
+//! effect animating) rewrites the records that hold them in place, as a patch, instead of building again.
 
 use super::*;
 use sprig_paint::{FilterStep, MAX_BLUR_REACH, blur_reach, mul_matrix, scaled_filter_reach, shadow_matrix};
@@ -17,6 +19,264 @@ pub(crate) struct FilterOpen {
     pub(crate) scale: f32,
     pub(crate) clip: u32,
     pub(crate) animation: Option<FilterAnimationOpen>,
+    /// Its `PushFilter`, and how far its passes reach, as a multiple of what its steps reach now (see
+    /// [`FILTER_ROOM`]).
+    pub(crate) cmd: usize,
+    pub(crate) room: f32,
+}
+
+/// How much farther than its steps reach a filter that changed before reaches: its passes are sized for blurs
+/// this many times as large and [`ROOM_SIGMA`] more, and shadows moved this many times as far and [`ROOM_MOVE`]
+/// more, so a blur that grows or a shadow that moves is patched in place, frame after frame, and built again only
+/// now and then.
+pub(crate) const FILTER_ROOM: f32 = 2.0;
+const ROOM_SIGMA: f32 = 2.0;
+const ROOM_MOVE: i32 = 4;
+
+/// The sigma (in device pixels) a blur of `sigma` is given room for.
+fn roomy_sigma(sigma: f32, room: f32) -> f32 {
+    if room > 1.0 { sigma * room + ROOM_SIGMA } else { sigma }
+}
+
+/// How much farther, each way, a shadow moved by `offset` (in device pixels) is given room to move.
+fn roomy_move(offset: [f32; 2], room: f32) -> i32 {
+    if room > 1.0 {
+        (offset[0].abs().max(offset[1].abs()) * (room - 1.0)).ceil() as i32 + ROOM_MOVE
+    } else {
+        0
+    }
+}
+
+/// How far `steps` reach, in whole pixels, their lengths times `scale`, with room (see [`FILTER_ROOM`]).
+fn roomy_reach(steps: &[FilterStep], scale: f32, room: f32) -> i32 {
+    if room <= 1.0 {
+        return steps_reach(steps, scale);
+    }
+    steps
+        .iter()
+        .map(|step| match *step {
+            FilterStep::Blur(sigma) => blur_reach(roomy_sigma(sigma * scale, room)) as i32,
+            FilterStep::Matrix(_) | FilterStep::Tritone { .. } => 0,
+            FilterStep::Shadow { offset, sigma, .. } | FilterStep::ShadowOnly { offset, sigma, .. } => {
+                let offset = offset.map(|v| v * scale);
+                offset[0].abs().max(offset[1].abs()).ceil() as i32
+                    + roomy_move(offset, room)
+                    + blur_reach(roomy_sigma(sigma * scale, room)) as i32
+            }
+        })
+        .sum()
+}
+
+/// What a filter built into passes left ([`Build::pop_filter`]): the steps it was built with, how far its passes
+/// reach, and the records that hold its steps' parameters, for [`FilterLog::rewrite`].
+pub(crate) struct FilterLog {
+    /// Its `PushFilter`.
+    pub(crate) cmd: usize,
+    steps: Arc<[FilterStep]>,
+    scale: f32,
+    slots: Vec<FilterSlot>,
+    /// The first step whose matrix the next composite applies (those before went into passes).
+    matrix_from: usize,
+    /// Whether every record it made is in `slots`: one left out (culled) can't be rewritten.
+    whole: bool,
+}
+
+/// A record of a filter's that holds parameters of its steps.
+enum FilterSlot {
+    /// A composite's cold records, from `cold`: the matrix of the steps `from..to` (when there's one, or a shadow),
+    /// times step `shadow`'s shadow color; then step `tritone`'s tritone.
+    Composite {
+        cold: u32,
+        from: usize,
+        to: usize,
+        shadow: Option<usize>,
+        tritone: Option<usize>,
+    },
+    /// The instances of step `step`'s blur whose param is its sigma (or, shrunk by `shrink`, what that makes it):
+    /// none when it reached nothing. Its passes are sized for a sigma of `room` (the step's times the scale), so it
+    /// can take one up to that, at the same level of shrinking.
+    Blur {
+        step: usize,
+        instances: Option<[u32; 2]>,
+        shrink: Option<i32>,
+        room: f32,
+    },
+    /// Step `step`'s shadow's composite, over `base` moved by its offset: as much of that as is inside `limit`
+    /// (what can still show) must stay inside `room`, its pass.
+    Moved {
+        step: usize,
+        instance: u32,
+        base: [f32; 4],
+        limit: [i32; 4],
+        room: [i32; 4],
+    },
+}
+
+/// The matrix of the steps' color matrices, in order, as [`Build::run_steps`] makes it.
+fn matrix_of(steps: &[FilterStep]) -> Option<[f32; 16]> {
+    let mut m: Option<[f32; 16]> = None;
+    for step in steps {
+        if let FilterStep::Matrix(n) = step {
+            m = Some(m.map_or(*n, |m| mul_matrix(n, &m)));
+        }
+    }
+    m
+}
+
+/// A blur step's sigma, or a shadow step's.
+fn sigma_of(step: &FilterStep) -> f32 {
+    match *step {
+        FilterStep::Blur(sigma) | FilterStep::Shadow { sigma, .. } | FilterStep::ShadowOnly { sigma, .. } => sigma,
+        _ => 0.0,
+    }
+}
+
+impl FilterLog {
+    fn new(cmd: usize, steps: &Arc<[FilterStep]>, scale: f32) -> FilterLog {
+        FilterLog {
+            cmd,
+            steps: steps.clone(),
+            scale,
+            slots: Vec::new(),
+            matrix_from: 0,
+            whole: true,
+        }
+    }
+
+    /// Rewrites its records for `steps` in place, when they differ from the steps it was built with only in
+    /// parameters its passes have room for: the same kinds of step in the same order, each blur's sigma at most the
+    /// one its passes are sized for and at the same level of shrinking, each shadow moved inside its pass. Written
+    /// records are added to `colds_written` and `writes`. Returns false, writing nothing, when they don't fit, so
+    /// the filter is built again; true when it's drawn as a frame built with `steps` would draw it.
+    pub(crate) fn rewrite(
+        &mut self,
+        steps: &Arc<[FilterStep]>,
+        hot: &mut [Hot],
+        colds: &mut [Cold],
+        colds_written: &mut Vec<Range<u32>>,
+        writes: &mut Vec<Range<u32>>,
+    ) -> bool {
+        if Arc::ptr_eq(steps, &self.steps) || **steps == *self.steps {
+            self.steps = steps.clone();
+            return true;
+        }
+        let same_kinds = steps.len() == self.steps.len()
+            && steps
+                .iter()
+                .zip(self.steps.iter())
+                .all(|(a, b)| std::mem::discriminant(a) == std::mem::discriminant(b));
+        if !self.whole || !same_kinds {
+            return false;
+        }
+        let s = self.scale;
+        let shifted = |base: [f32; 4], step: &FilterStep| {
+            let (FilterStep::Shadow { offset, .. } | FilterStep::ShadowOnly { offset, .. }) = *step else {
+                return base;
+            };
+            let [dx, dy] = offset.map(|v| (v * s).round());
+            [base[0] + dx, base[1] + dy, base[2], base[3]]
+        };
+        let fits = self.slots.iter().all(|slot| match *slot {
+            FilterSlot::Blur {
+                step,
+                instances,
+                shrink,
+                room,
+            } => {
+                let sigma = sigma_of(&steps[step]) * s;
+                let reaches = blur_reach(sigma) > 0;
+                sigma <= room && reaches == instances.is_some() && (!reaches || shrink_factor(sigma) == shrink)
+            }
+            FilterSlot::Moved {
+                step,
+                base,
+                limit,
+                room,
+                ..
+            } => {
+                let r = shifted(base, &steps[step]);
+                let px = [
+                    r[0].floor() as i32,
+                    r[1].floor() as i32,
+                    (r[0] + r[2]).ceil() as i32,
+                    (r[1] + r[3]).ceil() as i32,
+                ];
+                let px = intersect_px(px, limit);
+                empty_px(px) || (px[0] >= room[0] && px[1] >= room[1] && px[2] <= room[2] && px[3] <= room[3])
+            }
+            FilterSlot::Composite { .. } => true,
+        });
+        if !fits {
+            return false;
+        }
+        let write_cold = |colds: &mut [Cold], written: &mut Vec<Range<u32>>, at: u32, cold: Cold| {
+            if bytemuck::bytes_of(&colds[at as usize]) != bytemuck::bytes_of(&cold) {
+                colds[at as usize] = cold;
+                written.push(at..at + 1);
+            }
+        };
+        for slot in &self.slots {
+            match *slot {
+                FilterSlot::Composite {
+                    cold,
+                    from,
+                    to,
+                    shadow,
+                    tritone,
+                } => {
+                    let m = matrix_of(&steps[from..to]);
+                    let m = match shadow.map(|k| &steps[k]) {
+                        Some(FilterStep::Shadow { color, .. } | FilterStep::ShadowOnly { color, .. }) => Some(
+                            mul_matrix(&shadow_matrix(*color), &m.unwrap_or(sprig_paint::IDENTITY_MATRIX)),
+                        ),
+                        _ => m,
+                    };
+                    let mut at = cold;
+                    if let Some(m) = m {
+                        write_cold(colds, colds_written, at, matrix_cold(&m));
+                        at += 1;
+                    }
+                    if let Some(FilterStep::Tritone {
+                        dark,
+                        midtone,
+                        bright,
+                        blend,
+                    }) = tritone.map(|k| steps[k])
+                    {
+                        write_cold(colds, colds_written, at, tritone_cold(dark, midtone, bright, blend));
+                    }
+                }
+                FilterSlot::Blur {
+                    step,
+                    instances: Some(instances),
+                    shrink,
+                    ..
+                } => {
+                    let sigma = sigma_of(&steps[step]) * s;
+                    let param = shrink.map_or(sigma, |f| shrunk_sigma(sigma, f));
+                    for k in instances {
+                        let more = hot[k as usize].more;
+                        if colds[more as usize].param != param {
+                            colds[more as usize].param = param;
+                            colds_written.push(more..more + 1);
+                        }
+                    }
+                }
+                FilterSlot::Blur { instances: None, .. } => {}
+                FilterSlot::Moved {
+                    step, instance, base, ..
+                } => {
+                    let rect = shifted(base, &steps[step]);
+                    if hot[instance as usize].rect != rect {
+                        hot[instance as usize].rect = rect;
+                        writes.push(instance..instance + 1);
+                    }
+                }
+            }
+        }
+        self.steps = steps.clone();
+        true
+    }
 }
 
 /// What a blur leaves: its pass and the whole page pixels it covers, and for a big blur run shrunk
@@ -165,7 +425,8 @@ impl Build {
         self.pin_motions();
         self.bounds_through_transforms();
         let scale = self.xf().scale;
-        let reach = scaled_filter_reach(steps, scale);
+        let room = if self.roomy { FILTER_ROOM } else { 1.0 };
+        let reach = roomy_reach(steps, scale, room) as f32;
         let parent = self.passes[self.open.last().expect("the root pass is open").0].bounds;
         let c = intersect(self.clip_bounds(), parent.map(|v| v as f32));
         let e = [c[0] - reach, c[1] - reach, c[2] + reach, c[3] + reach];
@@ -203,6 +464,8 @@ impl Build {
             scale,
             clip: outer,
             animation: None,
+            cmd: self.index,
+            room,
         });
     }
 
@@ -226,15 +489,26 @@ impl Build {
             drawn[2].ceil() as i32,
             drawn[3].ceil() as i32,
         ];
-        let b = intersect_px(content, grow(view, steps_reach(&f.steps, f.scale)));
+        let b = intersect_px(content, grow(view, roomy_reach(&f.steps, f.scale, f.room)));
         if empty_px(b) {
             return;
         }
         self.passes[index].bounds = b;
         self.passes[index].composited = true;
         self.layer_texels += texels(b);
-        if let Some((cur, m)) = self.run_steps(index, b, &f.steps, f.scale, view) {
-            self.layer_composite(cur, rect_of(cur.bounds), m);
+        let mut log = FilterLog::new(f.cmd, &f.steps, f.scale);
+        if let Some((cur, m)) = self.run_steps(index, b, &f.steps, f.scale, f.room, view, &mut log) {
+            let cold = self.layer_composite(cur, rect_of(cur.bounds), m);
+            log.slots.push(FilterSlot::Composite {
+                cold,
+                from: log.matrix_from,
+                to: f.steps.len(),
+                shadow: None,
+                tritone: None,
+            });
+            if log.whole && self.patch.is_none() {
+                self.filter_logs.push(log);
+            }
         }
     }
 
@@ -277,7 +551,9 @@ impl Build {
             self.animated_filter_passes(copy, b.map(|v| v as f32), view, scale, animation);
         } else {
             self.layer_texels += texels(b);
-            if let Some((cur, m)) = self.run_steps(copy, b, steps, scale, view) {
+            // A backdrop isn't patched: its log is left.
+            let mut log = FilterLog::new(self.index, steps, scale);
+            if let Some((cur, m)) = self.run_steps(copy, b, steps, scale, 1.0, view, &mut log) {
                 self.layer_composite(cur, rect_of(cur.bounds), m);
             }
         }
@@ -290,19 +566,23 @@ impl Build {
 
     /// Runs `steps` (their lengths times `scale`) as passes over pass `src`, whose whole page pixels are
     /// `src_b`, for a result that shows in `view`: the last pass, and the matrix still to apply to it, or `None`
-    /// when it's nothing.
+    /// when it's nothing. The passes have `room` (see [`FILTER_ROOM`]); what holds
+    /// the steps' parameters goes in `log`.
+    #[allow(clippy::too_many_arguments)]
     fn run_steps(
         &mut self,
         src: usize,
         src_b: [i32; 4],
         steps: &[FilterStep],
         s: f32,
+        room: f32,
         view: [i32; 4],
+        log: &mut FilterLog,
     ) -> Option<(Blurred, Option<[f32; 16]>)> {
         // How far each step and those after it reach.
         let reaches: Vec<i32> = steps
             .iter()
-            .map(|step| steps_reach(std::slice::from_ref(step), s))
+            .map(|step| roomy_reach(std::slice::from_ref(step), s, room))
             .collect();
         let after = |k: usize| reaches[k..].iter().sum::<i32>();
         let mut cur = Blurred::whole(src, src_b);
@@ -311,7 +591,15 @@ impl Build {
             match *step {
                 FilterStep::Blur(sigma) => {
                     let (pass, b) = self.grown(cur);
-                    cur = self.blur(pass, b, sigma * s, grow(view, after(k)), grow(view, after(k + 1)))?;
+                    let (across, down) = (grow(view, after(k)), grow(view, after(k + 1)));
+                    cur = self.blur(
+                        pass,
+                        b,
+                        [sigma * s, roomy_sigma(sigma * s, room)],
+                        across,
+                        down,
+                        (log, k),
+                    )?;
                 }
                 FilterStep::Matrix(n) => m = Some(m.map_or(n, |m| mul_matrix(&n, &m))),
                 FilterStep::Tritone {
@@ -331,7 +619,15 @@ impl Build {
                     let saved = self.clip;
                     self.clip = 0;
                     let tritone = tritone_cold(dark, midtone, bright, blend);
-                    self.layer_composite_through(cur, rect_of(cur.bounds), m, Some(tritone));
+                    let cold = self.layer_composite_through(cur, rect_of(cur.bounds), m, Some(tritone));
+                    log.slots.push(FilterSlot::Composite {
+                        cold,
+                        from: log.matrix_from,
+                        to: k,
+                        shadow: None,
+                        tritone: Some(k),
+                    });
+                    log.matrix_from = k + 1;
                     self.clip = saved;
                     self.open.pop();
                     (cur, m) = (Blurred::whole(d, d_b), None);
@@ -340,24 +636,37 @@ impl Build {
                     let only = matches!(step, FilterStep::ShadowOnly { .. });
                     let limit = grow(view, after(k));
                     let (pass, cur_b) = self.grown(cur);
-                    let blurred = self.blur(pass, cur_b, sigma * s, limit, limit)?;
+                    let blurred = self.blur(
+                        pass,
+                        cur_b,
+                        [sigma * s, roomy_sigma(sigma * s, room)],
+                        limit,
+                        limit,
+                        (log, k),
+                    )?;
                     // Moved by whole pixels, so it reads its pass texel for texel (as cpu.rs does).
                     let [dx, dy] = offset.map(|v| (v * s).round());
                     let r = rect_of(blurred.bounds);
                     let shifted = [r[0] + dx, r[1] + dy, r[2], r[3]];
-                    let moved = [
-                        shifted[0].floor() as i32,
-                        shifted[1].floor() as i32,
-                        (shifted[0] + shifted[2]).ceil() as i32,
-                        (shifted[1] + shifted[3]).ceil() as i32,
-                    ];
+                    // With room, farther each way.
+                    let more = roomy_move(offset.map(|v| v * s), room);
+                    let moved = grow(
+                        [
+                            shifted[0].floor() as i32,
+                            shifted[1].floor() as i32,
+                            (shifted[0] + shifted[2]).ceil() as i32,
+                            (shifted[1] + shifted[3]).ceil() as i32,
+                        ],
+                        more,
+                    );
                     let both = [
                         cur_b[0].min(moved[0]),
                         cur_b[1].min(moved[1]),
                         cur_b[2].max(moved[2]),
                         cur_b[3].max(moved[3]),
                     ];
-                    let d_b = intersect_px(both, grow(view, after(k + 1)));
+                    let shows = grow(view, after(k + 1));
+                    let d_b = intersect_px(both, shows);
                     if empty_px(d_b) {
                         return None;
                     }
@@ -367,10 +676,34 @@ impl Build {
                     let saved = self.clip;
                     self.clip = 0;
                     let shadow = mul_matrix(&shadow_matrix(color), &m.unwrap_or(sprig_paint::IDENTITY_MATRIX));
-                    self.layer_composite(blurred, shifted, Some(shadow));
+                    let instance = self.hot.len() as u32;
+                    let cold = self.layer_composite(blurred, shifted, Some(shadow));
+                    log.whole &= self.hot.len() as u32 > instance;
+                    log.slots.push(FilterSlot::Composite {
+                        cold,
+                        from: log.matrix_from,
+                        to: k,
+                        shadow: Some(k),
+                        tritone: None,
+                    });
+                    log.slots.push(FilterSlot::Moved {
+                        step: k,
+                        instance,
+                        base: r,
+                        limit: shows,
+                        room: d_b,
+                    });
                     if !only {
-                        self.layer_composite(Blurred::whole(pass, cur_b), rect_of(cur_b), m);
+                        let cold = self.layer_composite(Blurred::whole(pass, cur_b), rect_of(cur_b), m);
+                        log.slots.push(FilterSlot::Composite {
+                            cold,
+                            from: log.matrix_from,
+                            to: k,
+                            shadow: None,
+                            tritone: None,
+                        });
                     }
+                    log.matrix_from = k + 1;
                     self.clip = saved;
                     self.open.pop();
                     (cur, m) = (Blurred::whole(d, d_b), None);
@@ -381,25 +714,52 @@ impl Build {
     }
 
     /// Pass `src`, whose whole page pixels are `src_b`, blurred by `sigma`: along x into a pass inside `across`,
-    /// then along y into one inside `down`. `None` when that's nothing.
-    fn blur(&mut self, src: usize, src_b: [i32; 4], sigma: f32, across: [i32; 4], down: [i32; 4]) -> Option<Blurred> {
-        let r = blur_reach(sigma) as i32;
-        if r == 0 {
+    /// then along y into one inside `down`, passes sized for a blur of `room` (`sigma` or more). `None` when that's
+    /// nothing. The instances that take the sigma go in the log, as step `k`'s.
+    fn blur(
+        &mut self,
+        src: usize,
+        src_b: [i32; 4],
+        [sigma, room]: [f32; 2],
+        across: [i32; 4],
+        down: [i32; 4],
+        (log, k): (&mut FilterLog, usize),
+    ) -> Option<Blurred> {
+        let shrink = shrink_factor(sigma);
+        let slot = |log: &mut FilterLog, instances: Option<[u32; 2]>, placed: bool| {
+            log.whole &= placed;
+            log.slots.push(FilterSlot::Blur {
+                step: k,
+                instances,
+                shrink,
+                room,
+            });
+        };
+        let r = blur_reach(room) as i32;
+        if blur_reach(sigma) == 0 {
+            slot(log, None, true);
             return Some(Blurred::whole(src, src_b));
         }
-        if let Some(f) = shrink_factor(sigma) {
-            return self.shrunk_blur(src, src_b, sigma, f, down);
+        if let Some(f) = shrink {
+            let (blurred, instances) = self.shrunk_blur(src, src_b, [sigma, room], f, down)?;
+            slot(log, instances, instances.is_some());
+            return Some(blurred);
         }
         let a_b = intersect_px([src_b[0] - r, src_b[1], src_b[2] + r, src_b[3]], across);
         if empty_px(a_b) {
             return None;
         }
+        let first = self.hot.len() as u32;
         let a = self.blur_pass(src, src_b, a_b, sigma, false);
         let d_b = intersect_px([a_b[0], a_b[1] - r, a_b[2], a_b[3] + r], down);
         if empty_px(d_b) {
             return None;
         }
-        Some(Blurred::whole(self.blur_pass(a, a_b, d_b, sigma, true), d_b))
+        let second = self.hot.len() as u32;
+        let d = self.blur_pass(a, a_b, d_b, sigma, true);
+        let placed = second == first + 1 && self.hot.len() as u32 == second + 1;
+        slot(log, placed.then_some([first, second]), placed);
+        Some(Blurred::whole(d, d_b))
     }
 
     /// [`Build::blur`] run at `1 / f` of the size: pass `src` shrunk by `f` through a tent filter
@@ -407,14 +767,24 @@ impl Build {
     /// `f (i + 1)`), then along y, blurred along x and y there by [`shrunk_sigma`], and left to grow back
     /// bilinearly ([`BLUR_GROW`]) over page pixels inside `down`: by the composite that reads it, or by a pass of
     /// its own ([`Build::grown`]). The blur's spread is what each step adds up to, so it's the one asked for.
-    fn shrunk_blur(&mut self, src: usize, src_b: [i32; 4], sigma: f32, f: i32, down: [i32; 4]) -> Option<Blurred> {
-        let r = blur_reach(sigma) as i32;
+    /// Its passes are sized for a blur of `room`; returns too the two instances that take the sigma, when both
+    /// were placed.
+    #[allow(clippy::type_complexity)]
+    fn shrunk_blur(
+        &mut self,
+        src: usize,
+        src_b: [i32; 4],
+        [sigma, room]: [f32; 2],
+        f: i32,
+        down: [i32; 4],
+    ) -> Option<(Blurred, Option<[u32; 2]>)> {
+        let r = blur_reach(room) as i32;
         let out_b = intersect_px([src_b[0] - r, src_b[1] - r, src_b[2] + r, src_b[3] + r], down);
         if empty_px(out_b) {
             return None;
         }
         let low = shrunk_sigma(sigma, f);
-        let rl = blur_reach(low) as i32;
+        let rl = blur_reach(shrunk_sigma(room, f)) as i32;
         // The shrunk pixels growing back reads: those around each of its pixels.
         let need = shrunk(out_b, f);
         // A shrunk pixel's tent reaches half of `f` past its own pixels each way.
@@ -439,17 +809,21 @@ impl Build {
         if empty_px(a_b) {
             return None;
         }
+        let first = self.hot.len() as u32;
         let a = self.blur_pass(s, s_b, a_b, low, false);
         let d_b = intersect_px([a_b[0], a_b[1] - rl, a_b[2], a_b[3] + rl], need);
         if empty_px(d_b) {
             return None;
         }
+        let second = self.hot.len() as u32;
         let d = self.blur_pass(a, a_b, d_b, low, true);
-        Some(Blurred {
+        let placed = second == first + 1 && self.hot.len() as u32 == second + 1;
+        let blurred = Blurred {
             pass: d,
             bounds: out_b,
             shrunk: Some((f, d_b)),
-        })
+        };
+        Some((blurred, placed.then_some([first, second])))
     }
 
     /// A blurred pass grown back to full size, when it's still shrunk: in a pass of its own, for what can't read
@@ -502,13 +876,20 @@ impl Build {
     /// Composites `b` over page rectangle `rect` (x, y, width, height; `b`'s bounds, or those moved) into the
     /// current pass, through matrix `m` when there's one, in the current clip. One still shrunk grows back as it's
     /// read ([`LAYER_GROW`]).
-    fn layer_composite(&mut self, b: Blurred, rect: [f32; 4], m: Option<[f32; 16]>) {
-        self.layer_composite_through(b, rect, m, None);
+    /// Returns where its cold records start, as [`Self::layer_composite_through`] does.
+    fn layer_composite(&mut self, b: Blurred, rect: [f32; 4], m: Option<[f32; 16]>) -> u32 {
+        self.layer_composite_through(b, rect, m, None)
     }
 
     /// [`Self::layer_composite`], and through `tritone` after the matrix: its cold record follows the matrix's,
-    /// or is the one `stops` names when there's no matrix.
-    fn layer_composite_through(&mut self, b: Blurred, rect: [f32; 4], m: Option<[f32; 16]>, tritone: Option<Cold>) {
+    /// or is the one `stops` names when there's no matrix. Returns where those cold records start.
+    fn layer_composite_through(
+        &mut self,
+        b: Blurred,
+        rect: [f32; 4],
+        m: Option<[f32; 16]>,
+        tritone: Option<Cold>,
+    ) -> u32 {
         let at = self.colds.len() as u32;
         let mut flags = 0;
         if let Some(m) = m {
@@ -546,5 +927,6 @@ impl Build {
             [rect[0], rect[1], rect[0] + rect[2], rect[1] + rect[3]],
         );
         self.composite(PassItem::Layer(b.pass, instance), instance);
+        at
     }
 }

@@ -1358,6 +1358,8 @@ easing overshoot. A clock tick changes parameters without rebuilding the element
 targets. Single blur sigmas and drop-shadow geometry use GPU tracks; color matrices and runs combining several
 blur functions are evaluated by the render core into retained records. A blur-only animation with one blur per
 run uploads only the four-byte clock. Starting, replacing or stopping a filter track can rebuild the pass graph.
+A patch that changes only a still filter's parameters (a restyle, or a Lottie effect's tick) rewrites its records in
+place when its passes still fit them, and otherwise rebuilds it with room for the next change.
 Animated backdrops retain the same envelope and parameter program, with the copy and filter passes kept late
 at their ordered backdrop boundary. They read the current target on every draw, including after source content
 changes. A clock-only blur backdrop also uploads just the four-byte clock. Starting/stopping or replacing a
@@ -1553,7 +1555,12 @@ each straight color's luminance onto its dark, midtone and bright colors (straig
 half), mixed its blend of the way back. A tritone isn't linear, so on the GPU it's a pass of its own that
 composites what came so far through the matrix so far and the tritone (`LAYER_TRITONE`). A stroke effect is a
 content mask in place of the layer's masks: the masks it names, trimmed, stroked with a round brush, which also
-recolors the layer when it isn't white. Other effects are diagnosed. A text layer's glyphs are `Path`s, one per glyph
+recolors the layer when it isn't white. Other effects are diagnosed. A tick that changes only effect parameters
+(a fill's color, a tint's amount, a blur's blurriness, a shadow's distance) rewrites them in place on the GPU: the
+render core keeps, per filter, where its matrices, tritone colors, blur deviations and shadow offset were written
+(`FilterLog`), and a patch writes the new values there when the passes still hold them (a blur no wider than its
+target was sized for, a shadow inside its pass). When they don't, that filter is rebuilt with room to spare (twice
+the reach and a few pixels more), so the ticks after patch again. A text layer's glyphs are `Path`s, one per glyph
 (a stroke drawn over or under its fill, as the file says): the file's own glyph shapes when it carries them
 (`chars`), and otherwise, set by `Animation::set_fonts` when the document loads the animation and again when it
 gains fonts, outlines from the page's fonts, the font's family and style choosing the face (a family it doesn't

@@ -76,6 +76,8 @@ impl RenderCore {
         engine: &mut dyn GlyphSource,
         roomy: bool,
     ) -> Result<u64, RenderFallback> {
+        // The commands after what it cuts or adds move: the filters' logs name them where they were.
+        self.filter_logs.clear();
         let (cut, added) = (edit.cut(), edit.added());
         let count = |r: &[Range<usize>]| r.iter().map(|r| r.len()).sum::<usize>();
         // Splices leave the records of the clips and transforms they cut behind, as they do instances.
@@ -274,6 +276,7 @@ impl RenderCore {
             projection_plan: vec![false; projections_added],
             projection_next: 0,
             animated_filters: Vec::new(),
+            filter_logs: Vec::new(),
             backdrops: Vec::new(),
             clips_through: std::mem::take(&mut self.clips_through),
         };
@@ -614,6 +617,7 @@ impl RenderCore {
             projection_plan: Vec::new(),
             projection_next: 0,
             animated_filters: Vec::new(),
+            filter_logs: Vec::new(),
             backdrops: Vec::new(),
             clips_through: Vec::new(),
         };
@@ -806,6 +810,29 @@ impl RenderCore {
                 {
                     continue;
                 }
+                // A filter whose steps only changed parameters its passes have room for rewrites them in place;
+                // its end holds nothing. One that can't is built again, with room to change more.
+                Cmd::PushFilter(steps) => {
+                    let log = self.filter_logs.binary_search_by_key(&i, |l| l.cmd);
+                    if let Ok(k) = log
+                        && self.filter_logs[k].rewrite(
+                            steps,
+                            &mut b.hot,
+                            &mut b.colds,
+                            &mut b.colds_written,
+                            &mut writes,
+                        )
+                    {
+                        continue;
+                    }
+                    if self.changing.len() < list.cmds.len() {
+                        self.changing.resize(list.cmds.len(), false);
+                    }
+                    self.changing[i] = true;
+                    (ok, why) = (false, RenderFallback::PassChanged);
+                    break;
+                }
+                Cmd::PopFilter => continue,
                 Cmd::PushClip(_)
                 | Cmd::PushClipPath(_)
                 | Cmd::PopClip
@@ -813,8 +840,6 @@ impl RenderCore {
                 | Cmd::PushMask { .. }
                 | Cmd::MaskContent
                 | Cmd::PopMask
-                | Cmd::PushFilter(_)
-                | Cmd::PopFilter
                 | Cmd::PushProjection(_)
                 | Cmd::PopProjection
                 | Cmd::Backdrop { .. } => {

@@ -911,3 +911,95 @@ fn lottie_merge_paths_match_the_cpu_reference() {
         check(&format!("merge-tick{i}"), &cpu, &gpu_image, scale);
     }
 }
+
+/// Lottie effects whose parameters animate (a fill's opacity, a tint's amount, a tritone's blend, a blur's
+/// blurriness, a drop shadow's direction and distance) are patched in place tick after tick, their passes kept, and
+/// draw as the CPU does; one that outgrows its passes is built again, with room to grow.
+#[test]
+fn lottie_effects_patch_their_parameters_in_place() {
+    let Some(mut gpu) = gpu() else { return };
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conform/lottie/cases");
+    let read = |c: &str| std::fs::read_to_string(dir.join(format!("{c}.json"))).unwrap();
+    let keys = |from: f32, to: f32| format!(r#"{{"a":1,"k":[{{"t":0,"s":[{from}]}},{{"t":20,"s":[{to}]}}]}}"#);
+    let blur = r#"{"ty":29,"ef":[{"ty":0,"v":{"a":0,"k":40}}]}"#;
+    let tint = r#"{"ty":20,"ef":[{"ty":2,"v":{"a":0,"k":[0,0,0.3,1]}},{"ty":2,"v":{"a":0,"k":[1,1,0.8,1]}},{"ty":0,"v":{"a":0,"k":70}}]}"#;
+    let cases = [
+        (
+            "fill",
+            read("effect-fill").replacen(
+                r#""nm":"Opacity","v":{"a":0,"k":0.8}"#,
+                &format!(r#""v":{}"#, keys(0.2, 1.0)),
+                1,
+            ),
+        ),
+        (
+            "tint",
+            read("effect-tint").replacen(
+                r#""nm":"Amount to Tint","v":{"a":0,"k":80}"#,
+                &format!(r#""v":{}"#, keys(10.0, 90.0)),
+                1,
+            ),
+        ),
+        (
+            "tritone",
+            read("effect-tritone")
+                .replacen(r#""ef":[{"ty":23"#, &format!(r#""ef":[{blur},{tint},{{"ty":23"#), 1)
+                .replacen(r#"{"a":0,"k":0}}]}]"#, &format!("{}}}]}}]", keys(0.0, 60.0)), 1),
+        ),
+        ("blur", read("effect-blur")),
+        (
+            "shadow",
+            read("effect-drop-shadow").replacen(
+                r#""nm":"Direction","v":{"a":0,"k":135}"#,
+                &format!(r#""v":{}"#, keys(135.0, 200.0)),
+                1,
+            ),
+        ),
+    ];
+    let tags: String = cases
+        .iter()
+        .map(|(c, _)| format!(r#"<lottie src="{c}.json" width="100" height="100" loop></lottie>"#))
+        .collect();
+    let html = format!("<html><body style='margin:0;background:white'>{tags}</body></html>");
+    let mut doc = Document::from_html("patched-effects.html", &html);
+    for (c, json) in &cases {
+        let warnings = doc.set_animation(&format!("{c}.json"), json).unwrap();
+        assert!(warnings.is_empty(), "{c}: {warnings:?}");
+    }
+    let viewport = Viewport {
+        width: 110.0,
+        height: 510.0,
+        auto_height: false,
+    };
+    let scale = 1.25;
+    doc.set_time(0.1);
+    doc.update(viewport);
+    let mut list = doc.current().unwrap().display_list.scaled(scale);
+    gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+    let (mut patched, mut built) = (0, Vec::new());
+    for tick in 0..12 {
+        let t = 0.12 + 0.04 * tick as f64;
+        doc.set_time(t);
+        let Damage::Paint(ranges) = doc.update(viewport) else {
+            panic!("tick {tick}: expected a paint-only update")
+        };
+        let frame = doc.current().unwrap();
+        list.patch_scaled(&frame.display_list, &ranges, scale);
+        if gpu
+            .renderer
+            .patch(&gpu.device, &gpu.queue, &list, &ranges, doc.engine_mut())
+        {
+            patched += 1;
+        } else {
+            built.push((tick, gpu.renderer.core().last_update().fallback));
+            gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+        }
+        let size = (list.size.0.ceil() as u32, list.size.1.ceil() as u32);
+        let gpu_image = gpu.renderer.capture(&gpu.device, &gpu.queue, size);
+        let frame = doc.current().unwrap().clone();
+        let cpu = doc.render(&frame, scale);
+        check(&format!("patched-effects-{tick}"), &cpu, &gpu_image, scale);
+    }
+    // The blur grows past its room now and then; everything else fits.
+    assert!(patched >= 9, "patched {patched} of 12, built at {built:?}");
+}

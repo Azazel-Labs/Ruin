@@ -69,6 +69,8 @@ pub(crate) struct Build {
     pub(crate) projection_plan: Vec<bool>,
     pub(crate) projection_next: usize,
     pub(crate) animated_filters: Vec<AnimatedFilter>,
+    /// The filters built into passes, by their `PushFilter`, for a patch to rewrite ([`FilterLog`]).
+    pub(crate) filter_logs: Vec<FilterLog>,
     /// The backdrops drawn, for [`PassItem::Backdrop`].
     pub(crate) backdrops: Vec<BackdropPasses>,
     /// The clips opened inside a transform, in order, each with whether its bounds were worked out through that
@@ -341,6 +343,7 @@ impl Build {
             projection_plan: sprig_paint::projection_layers(&list.cmds),
             projection_next: 0,
             animated_filters: Vec::new(),
+            filter_logs: Vec::new(),
             backdrops: Vec::new(),
             clips_through,
         };
@@ -386,6 +389,8 @@ impl Build {
         while b.open.len() > 1 {
             b.pop_layer();
         }
+        // Closed innermost first.
+        b.filter_logs.sort_unstable_by_key(|l| l.cmd);
         b
     }
 
