@@ -339,10 +339,7 @@ impl DrawTable {
         let cold = core.cold_of(hot);
         let (stops, taps) = match kind {
             LINEAR | RADIAL | CONIC => (cold.flags, 0),
-            BLUR => {
-                let reach = ((3.0 * cold.param).ceil().max(0.0) as u64).min(MAX_BLUR_REACH);
-                (0, (2 * reach + 1) as u32)
-            }
+            BLUR => (0, blur_taps(&cold) as u32),
             _ => (0, 0),
         };
         let trimming = self.trimming(hot.clip, raw);

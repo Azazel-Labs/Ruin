@@ -419,7 +419,9 @@ typedef uint32_t SprigBuffer;
 // `SprigCold::flags`: sigma in `SprigCold::param` (in device pixels), the blurred pass' rectangle on the page
 // in `SprigCold::aux0` (x, y, width, height; reads outside it are transparent) and its top-left texel in
 // `SprigCold::radii` x, y. Taps run from `-r` to `r`, `r = min(ceil(3 * sigma), 512)`, weighted
-// `exp(-i * i / (2 * sigma * sigma))` and divided by their sum.
+// `exp(-i * i / (2 * sigma * sigma))` and divided by their sum. A big blur runs at a fraction of the size: one
+// with `SPRIG_BLUR_SHRINK` shrinks the layer first, the blur runs in passes whose rectangles are in shrunk
+// pixels, and one with `SPRIG_BLUR_GROW` grows the result back; the factor is in `SprigCold::param`.
 #define SPRIG_KIND_BLUR 12u
 
 // A glyph of big or scaled text, drawn from its multi-channel signed distance field in the image atlas:
@@ -478,6 +480,17 @@ typedef uint32_t SprigBuffer;
 
 // A blur's `SprigCold::flags`: it blurs along y, not x.
 #define SPRIG_BLUR_DOWN 1u
+
+// A blur's `SprigCold::flags`: it shrinks the layer by the whole factor `f` in `SprigCold::param` each way
+// instead. Its rectangle is in shrunk pixels (pixel `i` covers `f i` to `f (i + 1)`), the layer's in
+// `SprigCold::aux0` in page pixels. Each of the `2f` by `2f` layer pixels around a shrunk pixel's center counts
+// `(f - |dx|) (f - |dy|) / f⁴`, `dx`, `dy` its center's distance from there.
+#define SPRIG_BLUR_SHRINK 2u
+
+// A blur's `SprigCold::flags`: it grows a layer shrunk by the factor `f` in `SprigCold::param` back
+// instead, bilinearly between the four shrunk pixels around `(p + 0.5) / f - 0.5`; the layer's rectangle in
+// `SprigCold::aux0` is in shrunk pixels.
+#define SPRIG_BLUR_GROW 4u
 
 // A layer composite's `SprigCold::flags`: its texel (premultiplied) is multiplied by the 4x4 color matrix in
 // cold record `SprigCold::stops`, whose rows are that record's `radii`, `aux0`, `aux1` (f32 bits) and its last
@@ -606,7 +619,7 @@ typedef struct SprigCold {
     // By kind: a gradient's stop count; a border's `SPRIG_BORDER_DASHED`, `SPRIG_BORDER_ONE_COLOR` and
     // `SPRIG_BORDER_DOTTED` bits; a glyph's path gradient stop count (0 for a solid glyph); a masked
     // composite's `SPRIG_MASKED_LUMINANCE` and `SPRIG_MASKED_INVERTED`; a layer composite's
-    // `SPRIG_LAYER_MATRIX`; a blur's `SPRIG_BLUR_DOWN`.
+    // `SPRIG_LAYER_MATRIX`; a blur's `SPRIG_BLUR_DOWN`, `SPRIG_BLUR_SHRINK` or `SPRIG_BLUR_GROW`.
     uint32_t flags;
 } SprigCold;
 

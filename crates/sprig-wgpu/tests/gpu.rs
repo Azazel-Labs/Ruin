@@ -5,6 +5,7 @@
 mod animations;
 mod backdrop_animation;
 mod background_space;
+mod big_blurs;
 mod big_clips;
 mod big_text;
 mod border_colors;

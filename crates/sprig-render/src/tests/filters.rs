@@ -162,7 +162,7 @@ fn text_shadow_animation_changes_only_the_clock_and_reuses_its_glyphs() {
 
 #[test]
 fn a_blur_is_two_passes_the_size_of_what_it_blurs() {
-    let mut doc = Document::from_html("blur.html", &page("blur(4px)"));
+    let mut doc = Document::from_html("blur.html", &page("blur(2px)"));
     doc.update(VIEW);
     let list = doc.current().unwrap().display_list.clone();
     let core = core_for(&mut doc, &list);
@@ -174,14 +174,60 @@ fn a_blur_is_two_passes_the_size_of_what_it_blurs() {
         [(0, 3, LAYER, 0), (2, 1, BLUR, 0), (3, 2, BLUR, BLUR_DOWN)],
         "{c:?}"
     );
-    // What's drawn (the two stripes), then grown by the blur's reach (12 pixels) along x, then along y.
+    // What's drawn (the two stripes), then grown by the blur's reach (6 pixels) along x, then along y.
     let bounds = |p: usize| core.passes[p].bounds;
     assert_eq!(
         [bounds(1), bounds(2), bounds(3)],
-        [[40, 40, 100, 80], [28, 40, 112, 80], [28, 28, 112, 92]]
+        [[40, 40, 100, 80], [34, 40, 106, 80], [34, 34, 106, 86]]
     );
     assert_eq!(c[1].3.aux0, [40.0, 40.0, 60.0, 40.0], "what the x pass reads");
-    assert_eq!(c[1].3.param, 4.0, "sigma");
+    assert_eq!(c[1].3.param, 2.0, "sigma");
+    check_order(&core);
+}
+
+#[test]
+fn a_big_blur_runs_at_a_fraction_of_the_size() {
+    let mut doc = Document::from_html("blur.html", &page("blur(4px)"));
+    doc.update(VIEW);
+    let list = doc.current().unwrap().display_list.clone();
+    let core = core_for(&mut doc, &list);
+    let c = composites(&core);
+    // The page composites what grows back, which reads the y pass, which blurs the x pass, which blurs what
+    // shrinking by 2 made of what's drawn.
+    let kinds: Vec<_> = c.iter().map(|&(p, r, k, cold)| (p, r, k, cold.flags)).collect();
+    assert_eq!(
+        kinds,
+        [
+            (0, 5, LAYER, 0),
+            (2, 1, BLUR, BLUR_SHRINK),
+            (3, 2, BLUR, 0),
+            (4, 3, BLUR, BLUR_DOWN),
+            (5, 4, BLUR, BLUR_GROW)
+        ],
+        "{c:?}"
+    );
+    // Shrunk pixel i covers page pixels 2i to 2i + 2. What's drawn shrinks to the pixels its tents reach, the
+    // shrunk blur (of reach 6) grows that along x and y as far as growing back reads, and what grows back covers
+    // what's drawn grown by the whole blur's reach (12 pixels).
+    let bounds = |p: usize| core.passes[p].bounds;
+    assert_eq!(
+        [bounds(1), bounds(2), bounds(3), bounds(4), bounds(5)],
+        [
+            [40, 40, 100, 80],
+            [19, 19, 51, 41],
+            [13, 19, 57, 41],
+            [13, 13, 57, 47],
+            [28, 28, 112, 92]
+        ]
+    );
+    assert_eq!(c[1].3.aux0, [40.0, 40.0, 60.0, 40.0], "what shrinking reads");
+    assert_eq!((c[1].3.param, c[4].3.param), (2.0, 2.0), "the factor");
+    // Shrinking and growing back blur as much as 2² / 6 + 1 / 12 each, so the shrunk blur is what's left.
+    let low = (16.0f32 / 4.0 - 1.0 / 3.0 - 1.0 / 24.0).sqrt();
+    assert!(
+        (c[2].3.param - low).abs() < 1e-6 && c[3].3.param == c[2].3.param,
+        "{c:?}"
+    );
     check_order(&core);
 }
 

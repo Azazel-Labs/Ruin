@@ -41,6 +41,10 @@ const IMAGE: u32 = 11u;
 // most (paint `blur_reach`).
 const BLUR: u32 = 12u;
 const BLUR_DOWN: u32 = 1u;
+// A BLUR that shrinks its layer by its param each way through a tent filter, or grows it back bilinearly (lib.rs
+// `BLUR_SHRINK`, `BLUR_GROW`): a big blur runs at a fraction of the size.
+const BLUR_SHRINK: u32 = 2u;
+const BLUR_GROW: u32 = 4u;
 const MAX_BLUR_REACH: i32 = 512;
 const FIELD: u32 = 13u;
 // How far a glyph field's distances reach, in texels (sprig-text `FIELD_RANGE`).
@@ -1763,6 +1767,45 @@ fn fade_of(c: u32) -> f32 {
 }
 
 // The premultiplied color fragment v gives its pixel, to blend source-over (One, OneMinusSrcAlpha).
+// A BLUR's layer at q, its pixel's offset from the corner of its rectangle (aux0): transparent outside it. In its
+// texture, the rectangle's corner is at radii.xy.
+fn blur_texel(v: Varyings, q: vec2<f32>) -> vec4<f32> {
+    if q.x >= 0.0 && q.y >= 0.0 && q.x < v.aux0.z && q.y < v.aux0.w {
+        return sprig_layer(vec2<i32>(q + v.radii.xy), v.tail.z);
+    }
+    return vec4(0.0);
+}
+
+// A BLUR that shrinks its layer by f each way, or grows it back (BLUR_SHRINK, BLUR_GROW; filter.rs `shrunk_blur`),
+// at pixel p: a pixel shrunk by f covers page pixels f p to f (p + 1). Shrinking, the layer's rectangle (aux0) is in
+// page pixels, and each of the 2f by 2f around the shrunk pixel's center counts f - |d| along each axis, d its
+// center's distance from there. Growing, it's in shrunk pixels, and page pixel p is between the four whose
+// centers are around its own, bilinearly.
+fn blur_resample(v: Varyings, p: vec2<f32>, f: f32) -> vec4<f32> {
+    if (v.tail.w & BLUR_SHRINK) != 0u {
+        let n = 2 * i32(f);
+        // The first page pixel the tent reaches, from the rectangle's corner.
+        let first = (p + 0.5) * f - f - v.aux0.xy;
+        var sum = vec4(0.0);
+        for (var j = 0; j < n; j++) {
+            let wy = f - abs(f32(j) + 0.5 - f);
+            for (var i = 0; i < n; i++) {
+                let w = wy * (f - abs(f32(i) + 0.5 - f));
+                sum += w * blur_texel(v, first + vec2(f32(i), f32(j)));
+            }
+        }
+        let area = f * f;
+        return sum / (area * area);
+    }
+    let u = (p + 0.5) / f - 0.5;
+    let k = floor(u);
+    let t = u - k;
+    let q = k - v.aux0.xy;
+    let top = mix(blur_texel(v, q), blur_texel(v, q + vec2(1.0, 0.0)), t.x);
+    let bottom = mix(blur_texel(v, q + vec2(0.0, 1.0)), blur_texel(v, q + vec2(1.0, 1.0)), t.x);
+    return mix(top, bottom, t.y);
+}
+
 fn sprig_fragment(v: Varyings) -> vec4<f32> {
     return shade(v) * v.alpha;
 }
@@ -1963,25 +2006,27 @@ fn shade(v: Varyings) -> vec4<f32> {
             }
         }
         case BLUR: {
-            // One pass of a Gaussian blur of standard deviation param (paint `blur_weight`): the layer, whose page
-            // rectangle is aux0 (x, y, width, height) and whose corner is at radii.xy in its texture, summed along
-            // x (or y) as far as its reach each way, transparent outside it, over the sum of the weights.
-            let sigma = param;
-            let reach = min(i32(ceil(3.0 * sigma)), MAX_BLUR_REACH);
-            let step = select(vec2(1.0, 0.0), vec2(0.0, 1.0), (v.tail.w & BLUR_DOWN) != 0u);
-            var sum = vec4(0.0);
-            var total = 0.0;
-            for (var i = -reach; i <= reach; i++) {
-                let x = f32(i);
-                let w = exp(-(x * x) / max(2.0 * sigma * sigma, 0.000000000001));
-                total += w;
-                let q = p + step * x - v.aux0.xy;
-                if q.x >= 0.0 && q.y >= 0.0 && q.x < v.aux0.z && q.y < v.aux0.w {
-                    sum += w * sprig_layer(vec2<i32>(q + v.radii.xy), v.tail.z);
-                }
-            }
-            src = sum / total;
             cov = 1.0;
+            if (v.tail.w & (BLUR_SHRINK | BLUR_GROW)) != 0u {
+                src = blur_resample(v, p, param);
+            } else {
+                // One pass of a Gaussian blur of standard deviation param (paint `blur_weight`): the layer, whose
+                // page rectangle is aux0 (x, y, width, height) and whose corner is at radii.xy in its texture,
+                // summed along x (or y) as far as its reach each way, transparent outside it, over the sum of the
+                // weights.
+                let sigma = param;
+                let reach = min(i32(ceil(3.0 * sigma)), MAX_BLUR_REACH);
+                let step = select(vec2(1.0, 0.0), vec2(0.0, 1.0), (v.tail.w & BLUR_DOWN) != 0u);
+                var sum = vec4(0.0);
+                var total = 0.0;
+                for (var i = -reach; i <= reach; i++) {
+                    let x = f32(i);
+                    let w = exp(-(x * x) / max(2.0 * sigma * sigma, 0.000000000001));
+                    total += w;
+                    sum += w * blur_texel(v, p + step * x - v.aux0.xy);
+                }
+                src = sum / total;
+            }
         }
         case MASKED: {
             // What a mask masks, its layer's top-left corner at rect.xy, shown as much as the mask's layer (at

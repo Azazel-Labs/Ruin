@@ -147,6 +147,11 @@ const BLUR: u32 = 12;
 const FIELD: u32 = 13;
 /// A [`BLUR`]'s flag: it blurs along y.
 const BLUR_DOWN: u32 = 1;
+/// A [`BLUR`]'s flag: it shrinks its layer by a whole factor, its param, each way through a tent filter, for a
+/// big blur to run at a fraction of the size (`filter.rs` `shrunk_blur`).
+const BLUR_SHRINK: u32 = 2;
+/// A [`BLUR`]'s flag: it grows its layer, shrunk by the factor its param holds, back to full size, bilinearly.
+const BLUR_GROW: u32 = 4;
 /// A [`LAYER`] composite's flag: its color goes through the matrix in the cold record its `stops` names (a
 /// filter's; `LAYER_MATRIX` in `paint.wgsl`).
 const LAYER_MATRIX: u32 = 1;

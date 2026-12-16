@@ -1282,9 +1282,14 @@ run of them between drop shadows folds into one blur (sigmas add as squares) and
 the composite that reads the run's last pass, so `filter: grayscale(1)` is one layer and one composite. A blur
 is two more passes, along x then y, each reading the one before (taps out to three sigmas, 512 pixels at most),
 and a drop shadow is a pass that composites the content blurred and moved, in its color, and the content over it.
-Values are clamped once per run, where browsers clamp after each function: a difference only where a run pushes
-a channel past its range and back. The CPU reference draws the same steps with the same taps, including input
-outside the requested image that a filter brings into view.
+A blur of four sigmas or more (up to the 512-pixel cap) runs at a half, quarter or eighth of the size (factor
+2 from 4, 4 from 14, 8 from 32 sigmas): a pass shrinks the source through a tent filter two factors wide, the
+two passes blur it there with the sigma left once the tent and the bilinear grow are counted (each adds a
+variance of f²/6 + 1/12), and a last pass grows it back bilinearly. The factors keep the result within about a
+level of 8 bits of the exact blur. Animated blurs keep the full-size passes, their structure fixed by the
+largest sigma. Values are clamped once per run, where browsers clamp after each function: a difference only
+where a run pushes a channel past its range and back. The CPU reference draws the same steps with exact taps at
+full size, including input outside the requested image that a filter brings into view.
 
 `filter` and `backdrop-filter` transitions and keyframes interpolate each function's arguments before combining them. Shorter lists
 pad with the matching identity functions; incompatible function orders switch at the midpoint of a keyframe

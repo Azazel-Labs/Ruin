@@ -4,9 +4,10 @@
 //! the composite that reads a pass applies the matrix still to come ([`LAYER_MATRIX`]), as linear steps commute.
 //! Each pass covers what it draws, and no more than what can still reach the clips the result shows in.
 //! `backdrop-filter` ([`Cmd::Backdrop`]) runs the steps over a copy of what its pass's target holds under it.
+//! A big blur runs at a fraction of the size ([`shrink_factor`]): shrunk through a tent filter, blurred, grown back.
 
 use super::*;
-use sprig_paint::{FilterStep, blur_reach, mul_matrix, scaled_filter_reach, shadow_matrix};
+use sprig_paint::{FilterStep, MAX_BLUR_REACH, blur_reach, mul_matrix, scaled_filter_reach, shadow_matrix};
 
 /// A filter open while building: its steps, how much the transform it opened in scales distances, and the clip
 /// it opened in (what its result composites through).
@@ -25,6 +26,55 @@ pub(crate) fn grow(b: [i32; 4], by: i32) -> [i32; 4] {
         b[2].saturating_add(by),
         b[3].saturating_add(by),
     ]
+}
+
+/// How much a blur of `sigma` shrinks what it blurs, each way, to run at a fraction of the size (see
+/// [`Build::shrunk_blur`]), or `None` to run at full size. The factor for each `sigma` keeps the result within
+/// three quarters of a level of 8 bits of the full-size blur on text, hairlines, stripes and noise: what
+/// shrinking loses, the blur would have spread out anyway. Never past [`MAX_BLUR_REACH`]'s cap, where the full-size blur leaves out its tails.
+pub(crate) fn shrink_factor(sigma: f32) -> Option<i32> {
+    if !(4.0..=MAX_BLUR_REACH as f32 / 3.0).contains(&sigma) {
+        return None;
+    }
+    Some(if sigma >= 32.0 {
+        8
+    } else if sigma >= 14.0 {
+        4
+    } else {
+        2
+    })
+}
+
+/// The blur that, in pixels shrunk by `f`, makes a blur of `sigma`: the tent shrinking and the bilinear growing
+/// each spread as much as a blur of variance `f² / 6 + 1 / 12`, so it's what's left of `sigma²`, scaled.
+pub(crate) fn shrunk_sigma(sigma: f32, f: i32) -> f32 {
+    let f = f as f32;
+    (sigma * sigma / (f * f) - 1.0 / 3.0 - 1.0 / (6.0 * f * f))
+        .max(0.0)
+        .sqrt()
+}
+
+/// The pixels shrunk by `f` that whole page pixels `b` need: those their pixels are between, and one more each way.
+fn shrunk(b: [i32; 4], f: i32) -> [i32; 4] {
+    [
+        b[0].div_euclid(f) - 1,
+        b[1].div_euclid(f) - 1,
+        -(-b[2]).div_euclid(f) + 1,
+        -(-b[3]).div_euclid(f) + 1,
+    ]
+}
+
+/// The taps a fragment of a [`BLUR`] reads, by its cold record: twice its reach and one, `(2f)²` shrinking by `f`,
+/// and four growing.
+pub(crate) fn blur_taps(cold: &Cold) -> u64 {
+    if cold.flags & BLUR_SHRINK != 0 {
+        let f = cold.param.max(0.0) as u64;
+        4 * f * f
+    } else if cold.flags & BLUR_GROW != 0 {
+        4
+    } else {
+        2 * u64::from(blur_reach(cold.param)) + 1
+    }
 }
 
 /// How far `steps` reach, in whole pixels, their lengths times `scale`: the sum of each one's.
@@ -267,6 +317,9 @@ impl Build {
         if r == 0 {
             return Some((src, src_b));
         }
+        if let Some(f) = shrink_factor(sigma) {
+            return self.shrunk_blur(src, src_b, sigma, f, down);
+        }
         let a_b = intersect_px([src_b[0] - r, src_b[1], src_b[2] + r, src_b[3]], across);
         if empty_px(a_b) {
             return None;
@@ -279,8 +332,56 @@ impl Build {
         Some((self.blur_pass(a, a_b, d_b, sigma, true), d_b))
     }
 
+    /// [`Build::blur`] run at `1 / f` of the size: pass `src` shrunk by `f` each way through a tent filter
+    /// ([`BLUR_SHRINK`]) into a pass whose bounds are in shrunk pixels (pixel `i` covers page pixels `f i` to
+    /// `f (i + 1)`), blurred along x and y there by [`shrunk_sigma`], and grown back bilinearly ([`BLUR_GROW`])
+    /// into a pass inside `down`. The blur's spread is what each step adds up to, so it's the one asked for.
+    fn shrunk_blur(
+        &mut self,
+        src: usize,
+        src_b: [i32; 4],
+        sigma: f32,
+        f: i32,
+        down: [i32; 4],
+    ) -> Option<(usize, [i32; 4])> {
+        let r = blur_reach(sigma) as i32;
+        let out_b = intersect_px([src_b[0] - r, src_b[1] - r, src_b[2] + r, src_b[3] + r], down);
+        if empty_px(out_b) {
+            return None;
+        }
+        let low = shrunk_sigma(sigma, f);
+        let rl = blur_reach(low) as i32;
+        // The shrunk pixels growing back reads: those around each of its pixels.
+        let need = shrunk(out_b, f);
+        // A shrunk pixel's tent reaches half of `f` past its own pixels each way.
+        let s_b = intersect_px(shrunk(src_b, f), grow(need, rl));
+        if empty_px(s_b) {
+            return None;
+        }
+        let s = self.blur_pass_of(src, src_b, s_b, f as f32, BLUR_SHRINK);
+        let a_b = intersect_px(
+            [s_b[0] - rl, s_b[1], s_b[2] + rl, s_b[3]],
+            [need[0], need[1] - rl, need[2], need[3] + rl],
+        );
+        if empty_px(a_b) {
+            return None;
+        }
+        let a = self.blur_pass(s, s_b, a_b, low, false);
+        let d_b = intersect_px([a_b[0], a_b[1] - rl, a_b[2], a_b[3] + rl], need);
+        if empty_px(d_b) {
+            return None;
+        }
+        let d = self.blur_pass(a, a_b, d_b, low, true);
+        Some((self.blur_pass_of(d, d_b, out_b, f as f32, BLUR_GROW), out_b))
+    }
+
     /// A pass over `bounds` holding one [`BLUR`] of pass `src` (over `src_b`) along x, or y when `down`.
     pub(crate) fn blur_pass(&mut self, src: usize, src_b: [i32; 4], bounds: [i32; 4], sigma: f32, down: bool) -> usize {
+        self.blur_pass_of(src, src_b, bounds, sigma, if down { BLUR_DOWN } else { 0 })
+    }
+
+    /// A pass over `bounds` holding one [`BLUR`] of pass `src` (over `src_b`) with `param` and `flags`.
+    fn blur_pass_of(&mut self, src: usize, src_b: [i32; 4], bounds: [i32; 4], param: f32, flags: u32) -> usize {
         let pass = self.open_pass(Some(bounds));
         self.passes[pass].composited = true;
         self.layer_texels += texels(bounds);
@@ -293,8 +394,8 @@ impl Build {
                 kind: BLUR,
                 rect,
                 aux0: rect_of(src_b),
-                param: sigma,
-                flags: if down { BLUR_DOWN } else { 0 },
+                param,
+                flags,
                 ..Instance::default()
             },
             [rect[0], rect[1], rect[0] + rect[2], rect[1] + rect[3]],

@@ -3,9 +3,6 @@
 
 use super::*;
 
-/// The most pixels a blur pass reads each way (paint.wgsl `MAX_BLUR_REACH`).
-pub(crate) const MAX_BLUR_REACH: u64 = 512;
-
 /// The names of the instance kinds [`FrameStats::kinds`] counts, by index.
 pub const KIND_NAMES: [&str; 14] = [
     "fill", "linear", "radial", "border", "shadow", "inset", "glyph", "layer", "host", "masked", "conic", "image",
@@ -260,10 +257,7 @@ impl RenderCore {
                     let cold = self.cold_of(hot);
                     match kind as u32 {
                         LINEAR | RADIAL | CONIC => s.stop_reads += n * u64::from(cold.flags),
-                        BLUR => {
-                            let reach = ((3.0 * cold.param).ceil().max(0.0) as u64).min(MAX_BLUR_REACH);
-                            s.blur_taps += n * (2 * reach + 1);
-                        }
+                        BLUR => s.blur_taps += n * blur_taps(&cold),
                         _ => {}
                     }
                 }
