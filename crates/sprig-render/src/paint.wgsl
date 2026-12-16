@@ -91,6 +91,8 @@ const IMAGE_GAPS: u32 = 256u;
 // How far past a joined side its rectangle is taken to reach (cpu.rs `JOIN_PAST`).
 const JOIN_PAST: f32 = 1024.0;
 const TAU: f32 = 6.2831855;
+// A gradient's clear end this far out or more is taken as none: it's infinite (stats.rs `REACH_FAR`).
+const REACH_FAR: f32 = 1e30;
 
 struct Globals {
     // The target's size in pixels, and the page pixel at its top-left corner.
@@ -846,6 +848,9 @@ fn sprig_vertex(vi: u32, inst: Instance) -> Varyings {
     if kind == SHADOW {
         let pad = 3.0 * bitcast<f32>(out.tail.x) + 1.0;
         b += vec4(-pad, -pad, pad, pad);
+    }
+    if kind == LINEAR || kind == RADIAL {
+        b = gradient_reach(out, kind, b);
     }
     let alpha = fade_of(inst.head.y);
     var quad = vi;
@@ -1611,6 +1616,58 @@ fn gradient_t(v: Varyings, kind: u32, q: vec2<f32>) -> f32 {
         t -= floor(t);
     }
     return t;
+}
+
+// The part of bounds b (x0, y0, x1, y1) a linear or radial fill gradient with a ramp can color: where its t is
+// between the ramp's clear ends, a pixel's past (stats.rs `gradient_reach`). A radial one fading out by its last
+// stops draws the box around the ellipse it colors; a linear one, the box around the band of the rectangle it
+// colors. The quad is cut to it, so the clear pixels of a big soft glow aren't shaded at all. One repeating, or
+// tiled across or down, colors all of b.
+fn gradient_reach(v: Varyings, kind: u32, b: vec4<f32>) -> vec4<f32> {
+    if (v.aux1.x & GRADIENT_RAMP) == 0u || (v.aux1.x & (REPEATING | TILE_X | TILE_Y | TILE_GAPS)) != 0u {
+        return b;
+    }
+    let clear = sprig_stop(v.tail.y + v.tail.w);
+    let lo = clear.offset;
+    let hi = bitcast<f32>(clear.color);
+    var r = vec4(b.zw, b.xy);
+    if kind == RADIAL {
+        let size = v.aux0.zw;
+        if !(hi < REACH_FAR && size.x > 0.0 && size.y > 0.0) {
+            return b;
+        }
+        let e = size * max(hi, 0.0);
+        r = vec4(v.aux0.xy - e, v.aux0.xy + e);
+    } else {
+        let s = v.aux0.xy;
+        let d = v.aux0.zw - s;
+        let len2 = dot(d, d);
+        if !(len2 > 0.0 && (hi < REACH_FAR || lo > -REACH_FAR)) {
+            return b;
+        }
+        // The band of the rectangle between t = lo and hi: the corners inside it, and where its sides cross the
+        // band's edges.
+        for (var i = 0u; i < 4u; i++) {
+            let a = vec2(select(b.x, b.z, i == 1u || i == 2u), select(b.y, b.w, i >= 2u));
+            let c = vec2(select(b.x, b.z, i == 0u || i == 1u), select(b.y, b.w, i == 1u || i == 2u));
+            let ta = dot(a - s, d) / len2;
+            let tc = dot(c - s, d) / len2;
+            if ta >= lo && ta <= hi {
+                r = vec4(min(r.xy, a), max(r.zw, a));
+            }
+            if abs(lo) < REACH_FAR && (ta - lo) * (tc - lo) < 0.0 {
+                let q = a + (c - a) * ((lo - ta) / (tc - ta));
+                r = vec4(min(r.xy, q), max(r.zw, q));
+            }
+            if abs(hi) < REACH_FAR && (ta - hi) * (tc - hi) < 0.0 {
+                let q = a + (c - a) * ((hi - ta) / (tc - ta));
+                r = vec4(min(r.xy, q), max(r.zw, q));
+            }
+        }
+    }
+    // A unit's margin for rounding: a pixel whose center is past it is clear.
+    r = vec4(max(r.xy - 1.0, b.xy), min(r.zw + 1.0, b.zw));
+    return vec4(r.xy, max(r.zw, r.xy));
 }
 
 fn wrapped_t(v: Varyings, kind: u32, q: vec2<f32>) -> f32 {

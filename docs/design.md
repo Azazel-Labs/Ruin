@@ -392,7 +392,11 @@ Small tiled gradients that are mostly transparent, such as a star field of dots 
 cost about what a solid fill does per pixel; on an Intel Arc, a HUD's three full-width star layers drew in less
 than half the time. Rendering each tile once into an atlas would still shade every covered pixel, and keeping that
 atlas updated when stops animate would cost more than this test. Spaced tiles and repeating linear gradients,
-which filter across the pixel, skip the test. Recoloring a gradient, or moving its stops,
+which filter across the pixel, skip the test. The vertex stage reads the clear ends too
+(`gradient_reach`): a linear or radial gradient that fades out before its box's edges, such as a page's soft
+glow, draws only the box around the band or ellipse it colors, a unit wider, so its clear pixels aren't shaded at
+all; on an Intel Arc, the achievements example, under two such glows, went from 4.50 to 4.23 times
+`sprig capture --gpu-time`'s fixed reference. Frame stats count the cut quad. Recoloring a gradient, or moving its stops,
 bakes the ramp again and writes it over the old one in place when it fits (the stop count is the same), so a
 patch uploads only those records; animated stops restyle and patch this way every frame. Path gradients
 (glyphs and SVG brushes), spaced tiles' nine samples and repeating linear gradients' pixel-wide filter keep the

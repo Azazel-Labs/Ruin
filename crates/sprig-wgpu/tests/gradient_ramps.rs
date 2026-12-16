@@ -146,3 +146,48 @@ fn tiled_dots_skip_their_clear_pixels_exactly() {
         compare("tiled-dots", &mut doc, &mut gpu, viewport, scale);
     }
 }
+
+/// Glows and fades that turn transparent before their box's edges draw only the box around what they color (the
+/// vertex stage's `gradient_reach`): ellipses and circles near corners, linear fades at either end and both, turned,
+/// seen in perspective, tiled without repeating and inside rounded clips, all as the CPU colors every pixel.
+#[test]
+fn fading_gradients_draw_only_where_they_color() {
+    let Some(mut gpu) = gpu() else {
+        assert!(std::env::var_os("SPRIG_REQUIRE_GPU").is_none(), "GPU required");
+        return;
+    };
+    let html = r##"<html><head><style>
+        body { margin: 0; background: #0b1020 }
+        div { width: 230px; height: 120px; margin: 4px }
+        #glow { background: radial-gradient(ellipse at 78% 40%, rgba(120, 60, 200, 0.8), transparent 60%),
+            radial-gradient(ellipse at 10% 100%, rgba(40, 90, 160, 0.7), transparent 55%), #112 }
+        #corner { background: radial-gradient(circle at 0 0, #ffb703, rgba(255, 183, 3, 0.4) 30px, transparent 41.3px) }
+        #turned { background: radial-gradient(closest-side, #e63946, transparent 70%); transform: rotate(23deg) scale(0.7) }
+        #round { border-radius: 40px 10px; overflow: hidden }
+        #round > div { margin: -8px; width: 260px; height: 140px;
+            background: radial-gradient(ellipse 90px 40px at 20% 30%, #8ecae6, transparent) }
+        #down { background: linear-gradient(#219ebc, rgba(33, 158, 188, 0.3) 20%, transparent 40.5%) }
+        #band { background: linear-gradient(117deg, transparent 31%, #fb8500 45%, transparent 58.3%) }
+        #late { background: linear-gradient(-30deg, transparent 63%, #e63946) }
+        #seen { background: radial-gradient(circle at 60% 50%, #ffb703, transparent 33%), linear-gradient(200deg,
+            transparent 50%, #8ecae6); transform: perspective(300px) rotateY(35deg) rotateX(-12deg) }
+        #tile { background: radial-gradient(circle, #e63946, transparent 70%) 37.5px 11px / 90px 70px no-repeat,
+            linear-gradient(transparent 20%, #219ebc 30%, transparent 61%) 120px 0 / 70px 100% no-repeat }
+        #past { background: radial-gradient(circle at 50% 50%, #fff, #8ecae6 80%, transparent 130%) }
+        #none { background: radial-gradient(transparent, transparent), linear-gradient(transparent, transparent) }
+    </style></head><body>
+        <div id="glow"></div><div id="corner"></div><div id="turned"></div><div id="round"><div></div></div>
+        <div id="down"></div><div id="band"></div><div id="late"></div><div id="seen"></div><div id="tile"></div>
+        <div id="past"></div><div id="none"></div>
+    </body></html>"##;
+    let mut doc = Document::from_html("fades.html", html);
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    for scale in [1.0, 1.25, 2.0] {
+        let viewport = Viewport {
+            width: 240.0,
+            height: 1400.0,
+            auto_height: false,
+        };
+        compare("fades", &mut doc, &mut gpu, viewport, scale);
+    }
+}

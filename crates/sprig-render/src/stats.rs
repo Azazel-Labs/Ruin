@@ -555,9 +555,13 @@ impl RenderCore {
         let hot = self.cpu_hot.get(k)?;
         let r = hot.rect;
         let mut b = [r[0], r[1], r[0] + r[2], r[1] + r[3]];
-        if hot.kind & KIND == SHADOW {
-            let pad = 3.0 * self.cold_of(hot).param + 1.0;
-            b = [b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad];
+        match hot.kind & KIND {
+            SHADOW => {
+                let pad = 3.0 * self.cold_of(hot).param + 1.0;
+                b = [b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad];
+            }
+            kind @ (LINEAR | RADIAL) => b = gradient_reach(kind, &self.cold_of(hot), &self.cpu_stops, b),
+            _ => {}
         }
         if hot.transform != 0 {
             let x = self.xform_record(hot.transform);
@@ -643,4 +647,60 @@ impl RenderCore {
         }
         n
     }
+}
+
+/// A gradient's clear end this far out or more is taken as none: it's infinite (paint.wgsl `REACH_FAR`).
+const REACH_FAR: f32 = 1e30;
+
+/// The part of bounds `b` (x0, y0, x1, y1) a linear or radial fill gradient with a ramp can color, as
+/// paint.wgsl's `gradient_reach` cuts its quad to: where its t is between the ramp's clear ends ([`strip::clear`]),
+/// a unit's margin round it. One without a ramp, repeating, or tiled across or down, colors all of `b`.
+pub(crate) fn gradient_reach(kind: u32, cold: &Cold, stops: &[StopRecord], b: [f32; 4]) -> [f32; 4] {
+    let flags = cold.aux1[0];
+    if flags & GRADIENT_RAMP == 0 || flags & (REPEATING | TILE_X | TILE_Y | TILE_GAPS) != 0 {
+        return b;
+    }
+    let Some(clear) = stops.get((cold.stops + cold.flags) as usize) else {
+        return b;
+    };
+    let (lo, hi) = (clear.offset, f32::from_bits(clear.color));
+    let a0 = cold.aux0;
+    let mut r = [b[2], b[3], b[0], b[1]];
+    let mut take = |q: [f32; 2]| r = [r[0].min(q[0]), r[1].min(q[1]), r[2].max(q[0]), r[3].max(q[1])];
+    if kind == RADIAL {
+        if !(hi < REACH_FAR && a0[2] > 0.0 && a0[3] > 0.0) {
+            return b;
+        }
+        let e = [a0[2] * hi.max(0.0), a0[3] * hi.max(0.0)];
+        take([a0[0] - e[0], a0[1] - e[1]]);
+        take([a0[0] + e[0], a0[1] + e[1]]);
+    } else {
+        let d = [a0[2] - a0[0], a0[3] - a0[1]];
+        let len2 = d[0] * d[0] + d[1] * d[1];
+        if !(len2 > 0.0 && (hi < REACH_FAR || lo > -REACH_FAR)) {
+            return b;
+        }
+        let t = |p: [f32; 2]| ((p[0] - a0[0]) * d[0] + (p[1] - a0[1]) * d[1]) / len2;
+        let corners = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]];
+        for i in 0..4 {
+            let (a, c) = (corners[i], corners[(i + 1) % 4]);
+            let (ta, tc) = (t(a), t(c));
+            if ta >= lo && ta <= hi {
+                take(a);
+            }
+            for l in [lo, hi] {
+                if l.abs() < REACH_FAR && (ta - l) * (tc - l) < 0.0 {
+                    let f = (l - ta) / (tc - ta);
+                    take([a[0] + (c[0] - a[0]) * f, a[1] + (c[1] - a[1]) * f]);
+                }
+            }
+        }
+    }
+    let r = [
+        (r[0] - 1.0).max(b[0]),
+        (r[1] - 1.0).max(b[1]),
+        (r[2] + 1.0).min(b[2]),
+        (r[3] + 1.0).min(b[3]),
+    ];
+    [r[0], r[1], r[2].max(r[0]), r[3].max(r[1])]
 }

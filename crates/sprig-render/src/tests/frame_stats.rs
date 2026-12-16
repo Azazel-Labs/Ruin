@@ -163,3 +163,25 @@ fn gradients_sampled_once_are_plain() {
         .collect();
     assert_eq!(plain, [true, true, true, true, true, false, false, false, false]);
 }
+
+/// A gradient that turns transparent before its box's edges shades only the box around what it colors, as the
+/// vertex stage cuts its quad (paint.wgsl `gradient_reach`): a circle's glow its circle's box, a fade down the top
+/// of its box; a repeating one all of its box.
+#[test]
+fn fading_gradients_shade_only_the_box_around_what_they_color() {
+    let core = prepared(
+        r#"<html><head><style>
+        body { margin: 0 }
+        div { position: absolute; top: 0; width: 100px; height: 100px }
+        #glow { left: 0; background: radial-gradient(circle 20px at 30px 40px, red, transparent) }
+        #fade { left: 100px; background: linear-gradient(red, transparent 25%) }
+        #ring { left: 0; background: repeating-radial-gradient(circle 20px at 30px 40px, red, transparent) }
+        </style></head><body><div id="glow"></div><div id="fade"></div><div id="ring"></div></body></html>"#,
+    );
+    let s = core.frame_stats();
+    // The glow's 40 by 40 box and the fade's top 25 rows, each a unit around; the rings all of their box.
+    let glow = 42 * 42;
+    let fade = 100 * 26;
+    assert_eq!(s.kinds[RADIAL as usize].fragments, glow + 100 * 100, "{s}");
+    assert_eq!(s.kinds[LINEAR as usize].fragments, fade, "{s}");
+}

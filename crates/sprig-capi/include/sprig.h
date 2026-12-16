@@ -212,7 +212,9 @@ SprigStatus sprig_last_status(void);
 // - Group `SPRIG_GROUP_PAINT`: `SPRIG_BINDING_GLOBALS` is `SPRIG_BUFFER_GLOBALS`, a uniform buffer bound
 //   `SPRIG_GLOBALS_SIZE` bytes at a time at a dynamic offset; `SPRIG_BINDING_CLIPS`,
 //   `SPRIG_BINDING_STOPS`, `SPRIG_BINDING_XFORMS` and `SPRIG_BINDING_COLDS` are read-only storage buffers;
-//   `SPRIG_BINDING_ATLAS` is the atlas and `SPRIG_BINDING_IMAGES` the image atlas, 2D float textures.
+//   `SPRIG_BINDING_ATLAS` is the atlas and `SPRIG_BINDING_IMAGES` the image atlas, 2D float textures. The
+//   uniform and the storage buffers are read by both the vertex and the fragment stage; the textures only by
+//   the fragment stage.
 // - Group `SPRIG_GROUP_LAYER`: `SPRIG_BINDING_LAYER` and `SPRIG_BINDING_MASK_LAYER`, 2D float textures.
 //
 // The effect pipeline draws six vertices per instance, as a triangle list, blended as the paint pipeline is. Its
