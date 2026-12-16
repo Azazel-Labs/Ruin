@@ -182,6 +182,8 @@ pub struct Renderer {
     pub(crate) holes: bare::Holes,
     /// What kinds of commands the last list had ([`kinds::Kinds`]).
     kinds: kinds::Kinds,
+    /// The clips, transforms and opacity around each command measured alone ([`kinds::Opened`]).
+    around: kinds::Opened,
     /// Which commands changed, for the drawing under way.
     changed: Vec<bool>,
     /// What's open while finding what changed: whether each open command changed (what it holds changes with it).
@@ -203,6 +205,9 @@ pub struct Renderer {
     pub(crate) banded: usize,
     #[cfg(test)]
     pub(crate) scrolled: usize,
+    /// How many drawings measured what changed inside what's around it alone ([`kinds::Kinds::plain`]).
+    #[cfg(test)]
+    pub(crate) plain: usize,
 }
 
 /// The most places a drawing keeps apart to draw again; past them, it draws again all they span.
@@ -439,15 +444,29 @@ impl Renderer {
                 // places alone, rather than in all they span.
                 self.rects.clear();
                 let mut apart = true;
+                // Nothing nesting but clips, transforms and opacity, none of them changed, each command that changed
+                // is measured inside those around it alone, as the walk below would. Where transforms put what they
+                // hold is as last noted, so it's this drawing's no more than that one's.
+                let plain = !flat && self.kinds.plain(list, &self.changed);
+                if plain {
+                    self.drawing = self.drawing.wrapping_sub(1);
+                    #[cfg(test)]
+                    {
+                        self.plain += 1;
+                    }
+                }
                 // A transform that moved what it holds by whole pixels: its pixels are moved, not drawn again.
-                let mut shift = match bandable {
+                let mut shift = match bandable && !plain {
                     true => scroll::Shift::find(list, &self.changed, (&self.placed, drawing), &mut self.opened),
                     false => None,
                 };
                 // Nothing opening or closing, each command is measured through the page's transform alone: only
                 // those that changed are, in order, as the walk below would.
-                if flat {
+                if flat || plain {
                     for i in (0..list.cmds.len()).filter(|&i| self.changed[i]) {
+                        if plain {
+                            self.around.to(i, (list, &self.kinds), r, engine);
+                        }
                         let now;
                         let cmd = match drawn_at(list, i) {
                             Some(c) => {
@@ -460,7 +479,10 @@ impl Renderer {
                         r.touched.set(None);
                         r.cmd(cmd, &list.glyphs, engine);
                         self.bounds[i] = r.touched.get();
-                        self.covers[i] = r.cover(cmd, self.bounds[i]);
+                        self.covers[i] = match self.around.fading {
+                            0 => r.cover(cmd, self.bounds[i]),
+                            _ => None,
+                        };
                         self.holes.set(i, r.hole(cmd, self.bounds[i]));
                         dirty = Region::union(Region::union(dirty, before), self.bounds[i]);
                         if self.rects.len() < MOST_APART {
@@ -468,8 +490,8 @@ impl Renderer {
                             self.rects.extend(self.bounds[i]);
                         }
                     }
-                }
-                if !flat {
+                    self.around.close_all(list, r, engine);
+                } else {
                     for_each_drawn(list, |i, cmd| {
                         let changed = self.changed[i] || inside > 0;
                         apart &= !matches!(

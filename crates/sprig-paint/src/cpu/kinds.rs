@@ -16,12 +16,24 @@ pub(super) const FILTERS: u8 = 4;
 pub(super) const PROJECTS: u8 = 8;
 /// An effect, drawn again as the clock moves.
 pub(super) const EFFECTS: u8 = 16;
+/// What nests other than clips, transforms and opacity, which are opened again around a command alone
+/// ([`Opened`]): a list with none is drawn command by command, each inside those around it alone.
+pub(super) const TANGLES: u8 = 32;
+
+/// No command: what a command outside every other has as its parent.
+const NONE: u32 = u32::MAX;
 
 /// The kinds of each of a list's commands, as bits, and how many commands have each.
 #[derive(Default)]
 pub(super) struct Kinds {
     of: Vec<u8>,
-    count: [u32; 5],
+    count: [u32; 6],
+    /// For each command, the clip, transform or opacity that holds it most closely ([`NONE`] if none does), while
+    /// `shaped`: worked out again once what nests changed. Empty if what nests doesn't pair up.
+    parents: Vec<u32>,
+    shaped: bool,
+    /// Whether what nests changed, in the list counted last.
+    reshaped: bool,
 }
 
 /// The kinds of `cmd`.
@@ -48,7 +60,20 @@ fn kinds(cmd: &Cmd) -> u8 {
     if matches!(cmd, Cmd::Effect { .. }) {
         k |= EFFECTS;
     }
+    if k & NESTS != 0 && plain(cmd).is_none() && !matches!(cmd, Cmd::PopClip | Cmd::PopTransform | Cmd::PopOpacity) {
+        k |= TANGLES;
+    }
     k
+}
+
+/// What closes `cmd`, if it's a clip, transform or opacity opening.
+fn plain(cmd: &Cmd) -> Option<Cmd> {
+    match cmd {
+        Cmd::PushClip(_) | Cmd::PushClipPath(_) => Some(Cmd::PopClip),
+        Cmd::PushTransform(_) => Some(Cmd::PopTransform),
+        Cmd::PushOpacity { .. } => Some(Cmd::PopOpacity),
+        _ => None,
+    }
 }
 
 impl Kinds {
@@ -58,16 +83,21 @@ impl Kinds {
         let n = list.cmds.len();
         match changed.filter(|_| self.of.len() == n) {
             Some(ranges) => {
+                self.reshaped = false;
                 for i in ranges.iter().flat_map(|r| r.start.min(n)..r.end.min(n)) {
-                    self.take(self.of[i], -1);
+                    let was = self.of[i];
+                    self.take(was, -1);
                     self.of[i] = kinds(&list.cmds[i]);
                     self.take(self.of[i], 1);
+                    self.reshaped |= (was | self.of[i]) & NESTS != 0;
                 }
+                self.shaped &= !self.reshaped;
             }
             None => {
+                (self.shaped, self.reshaped) = (false, true);
                 self.of.clear();
                 self.of.extend(list.cmds.iter().map(kinds));
-                self.count = [0; 5];
+                self.count = [0; 6];
                 for k in 0..self.of.len() {
                     self.take(self.of[k], 1);
                 }
@@ -92,6 +122,105 @@ impl Kinds {
     /// Whether nothing opens, closes or reads beyond itself ([`NESTS`]).
     pub(super) fn flat(&self) -> bool {
         !self.any(NESTS)
+    }
+
+    /// Whether the commands of `list` (counted) that `changed` are drawn each inside the clips, transforms and
+    /// opacity around it alone ([`Opened`]): nothing else nests, what nests pairs up, and none of those changed.
+    pub(super) fn plain(&mut self, list: &DisplayList, changed: &[bool]) -> bool {
+        if self.reshaped || self.any(TANGLES) || changed.iter().zip(&self.of).any(|(&c, &k)| c && k & NESTS != 0) {
+            return false;
+        }
+        if !self.shaped {
+            self.shape(list);
+        }
+        self.parents.len() == list.cmds.len()
+    }
+
+    /// Works out each command's parent ([`Kinds::parents`]).
+    fn shape(&mut self, list: &DisplayList) {
+        self.shaped = true;
+        self.parents.clear();
+        let mut open: Vec<u32> = Vec::new();
+        for (i, cmd) in list.cmds.iter().enumerate() {
+            self.parents.push(open.last().copied().unwrap_or(NONE));
+            if plain(cmd).is_some() {
+                open.push(i as u32);
+            } else if closes(cmd) {
+                // What closes must close what's open, and nothing else.
+                match open.pop().and_then(|o| plain(&list.cmds[o as usize])) {
+                    Some(c) if std::mem::discriminant(&c) == std::mem::discriminant(cmd) => {}
+                    _ => return self.parents.clear(),
+                }
+            }
+        }
+    }
+}
+
+/// The clips, transforms and opacity open in a raster ([`Kinds::plain`]): those around each command, opened in
+/// turn, as the walk through every command would have them open there.
+#[derive(Default)]
+pub(super) struct Opened {
+    /// What's open, outermost first, and the commands around the one to open to, innermost first.
+    open: Vec<u32>,
+    around: Vec<u32>,
+    /// How many of what's open are opacity.
+    pub(super) fading: usize,
+}
+
+impl Opened {
+    /// Opens in `r` what's around command `i` of `list`, as `kinds` has it, closing what isn't.
+    pub(super) fn to(
+        &mut self,
+        i: usize,
+        (list, kinds): (&DisplayList, &Kinds),
+        r: &mut Raster,
+        engine: &mut dyn GlyphSource,
+    ) {
+        self.around.clear();
+        let mut p = kinds.parents[i];
+        while p != NONE {
+            self.around.push(p);
+            p = kinds.parents[p as usize];
+        }
+        let kept = (self.open.iter().zip(self.around.iter().rev()))
+            .take_while(|(a, b)| a == b)
+            .count();
+        while self.open.len() > kept {
+            self.close(list, r, engine);
+        }
+        for k in (0..self.around.len() - kept).rev() {
+            let o = self.around[k] as usize;
+            match drawn_at(list, o) {
+                Some(cmd) => self.open(&cmd, list, r, engine),
+                None => self.open(&list.cmds[o], list, r, engine),
+            }
+            self.open.push(o as u32);
+        }
+    }
+
+    /// Closes all that's open in `r`.
+    pub(super) fn close_all(&mut self, list: &DisplayList, r: &mut Raster, engine: &mut dyn GlyphSource) {
+        while !self.open.is_empty() {
+            self.close(list, r, engine);
+        }
+    }
+
+    fn open(&mut self, cmd: &Cmd, list: &DisplayList, r: &mut Raster, engine: &mut dyn GlyphSource) {
+        // Opacity fades what's drawn, which then covers nothing whole: the raster measures through clips and
+        // transforms alone.
+        match cmd {
+            Cmd::PushOpacity { .. } => self.fading += 1,
+            _ => r.cmd(cmd, &list.glyphs, engine),
+        }
+    }
+
+    fn close(&mut self, list: &DisplayList, r: &mut Raster, engine: &mut dyn GlyphSource) {
+        let Some(o) = self.open.pop() else { return };
+        match plain(&list.cmds[o as usize]) {
+            Some(Cmd::PopOpacity) => self.fading -= 1,
+            Some(c) => r.cmd(&c, &list.glyphs, engine),
+            None => {}
+        }
     }
 }
 

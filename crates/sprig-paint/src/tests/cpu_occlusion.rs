@@ -521,3 +521,170 @@ fn flat_lists_changed_in_place_draw_as_fresh() {
         assert_same(&expected, &actual, &what);
     }
 }
+
+/// Changes in place inside clips, clip paths, transforms and opacity, which are opened again around each change
+/// alone, draw as a fresh drawing does: in bands and not, at two scales, as the clock moves a transform around
+/// changed boxes and colors with it, and as the clips, transforms and opacity themselves change.
+#[test]
+fn nested_lists_changed_in_place_draw_as_fresh() {
+    use sprig_style::transition::{AnimatedValue, Easing, Ops};
+    let css = "body{margin:7.5px;font-size:13px}
+        .b{display:inline-block;width:70px;height:24px;margin:3px;background:#dde;border:1px solid #889;border-radius:4px}
+        .o{opacity:0.6} .t{transform:translate(5.5px,2px) scale(1.25)}
+        .x{overflow:hidden;width:200px;height:70px;border-radius:9px;background:#eef}
+        .c{clip-path:polygon(0 0,100% 20%,60% 100%);width:150px;height:60px;background:#c42}
+        .y{background:#cdf;width:180px;height:20px}";
+    let body = r#"<div class="b">One</div><div class="o"><div class="y"></div><div class="b">Two</div></div><div class="x"><div class="b">Two</div><div class="b o">Three</div>
+        <div class="t"><div class="b">Four</div><div class="b">Five</div></div></div>
+        <div class="c"><div class="b">Six</div></div><div class="o t"><div class="x"><div class="b">Seven</div></div></div>"#;
+    let (page, _, mut engine) = draw_with_engine(body, css, 330.0, 260.0);
+    let ctx = LengthCtx {
+        font_size: 16.0,
+        line_height: 19.2,
+        root_font_size: 16.0,
+        root_line_height: 19.2,
+        viewport: (400.0, 400.0),
+        container: (400.0, 400.0),
+    };
+    let matrix = |m| AnimatedValue::Transform(Ops::of(&[TransformFn::Matrix(m)], (0.0, 0.0), &ctx).value());
+    let track = |property, from, to| Track {
+        node: NodeId::from_bits(1 << 32).unwrap(),
+        property,
+        from,
+        to,
+        start: 0.0,
+        duration: 1.0,
+        easing: Easing::LINEAR,
+        pivot: [0.0; 4],
+        perspective: [0.0; 3],
+        radii_mask: 15,
+        scale: 1.0,
+        animation: None,
+    };
+    let mut x = 0x510e_527fu32;
+    let mut next = move |n: u32| {
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        x % n
+    };
+    let (mut plain, mut drawn) = (0, 0);
+    for scale in [1.0, 1.5] {
+        let mut list = page.scaled(scale);
+        let is = |c: &Cmd, k: u32| match k {
+            0 => matches!(c, Cmd::Fill { .. } | Cmd::Border { .. } | Cmd::Glyphs { .. }),
+            1 => matches!(c, Cmd::PushTransform(_)),
+            _ => matches!(c, Cmd::PushClip(_) | Cmd::PushClipPath(_) | Cmd::PushOpacity { .. }),
+        };
+        let of = |list: &DisplayList, k| {
+            (0..list.cmds.len())
+                .filter(|&i| is(&list.cmds[i], k))
+                .collect::<Vec<_>>()
+        };
+        let (draws, moves, others) = (of(&list, 0), of(&list, 1), of(&list, 2));
+        assert!(moves.len() >= 3 && others.len() >= 4, "{moves:?} {others:?}");
+        // What draws inside the group command `o` opens.
+        let inside = |o: usize| {
+            let mut depth = 0;
+            let end = (o..list.cmds.len()).find(|&i| {
+                depth += i32::from(is(&list.cmds[i], 1) || is(&list.cmds[i], 2));
+                depth -= i32::from(matches!(
+                    list.cmds[i],
+                    Cmd::PopClip | Cmd::PopTransform | Cmd::PopOpacity
+                ));
+                depth == 0
+            });
+            draws
+                .iter()
+                .copied()
+                .filter(|&i| i > o && i < end.unwrap_or(usize::MAX))
+                .collect::<Vec<_>>()
+        };
+        let faded = others
+            .iter()
+            .find(|&&o| matches!(list.cmds[o], Cmd::PushOpacity { .. }));
+        // Boxes in the transform that moves with the clock, and in one faded, change at each step, and others.
+        let (moved, faded) = (inside(moves[1]), inside(*faded.expect("an opacity group")));
+        assert!(!moved.is_empty() && !faded.is_empty());
+        assert!(list.cmds.iter().any(|c| matches!(c, Cmd::PushClipPath(_))));
+        // The transform of the boxes in the clip moves with the clock, and some boxes' colors do.
+        let Cmd::PushTransform(t) = list.cmds[moves[1]] else {
+            unreachable!()
+        };
+        let mut far = t;
+        far[4] += 9.5;
+        list.tracks.push(track(Animatable::Transform, matrix(t), matrix(far)));
+        list.tracks.push(track(
+            Animatable::BackgroundColor,
+            AnimatedValue::Colors([Color::rgba(1.0, 0.0, 0.0, 1.0); 4]),
+            AnimatedValue::Colors([Color::rgba(0.0, 0.0, 1.0, 0.4); 4]),
+        ));
+        let mut animated = vec![(moves[1] as u32, 0)];
+        // Not those faded, which are each then a box of one color, to paint over what's under it whole if it weren't.
+        let fills = draws
+            .iter()
+            .filter(|&&i| matches!(list.cmds[i], Cmd::Fill { .. }) && !faded.contains(&i));
+        animated.extend(fills.step_by(3).map(|&i| (i as u32, 1)));
+        animated.sort_unstable();
+        list.animated = animated;
+        let (mut banded, mut serial) = (banded(), cpu::Renderer::new());
+        banded.render(&list, &mut engine, None);
+        serial.render(&list, &mut engine, None);
+        for step in 0..24 {
+            let mut changed: Vec<Range<usize>> = Vec::new();
+            match step % 4 {
+                // Boxes and text recolored and moved, wherever they are, with the clock still.
+                0 | 2 => {
+                    for k in 0..3 + next(2) {
+                        let i = match k {
+                            0 => moved[next(moved.len() as u32) as usize],
+                            1 => faded[next(faded.len() as u32) as usize],
+                            _ => draws[next(draws.len() as u32) as usize],
+                        };
+                        let gray = Color::rgba(next(256) as f32 / 255.0, 0.5, 0.6, 1.0);
+                        match &mut list.cmds[i] {
+                            Cmd::Fill { shape, paint, .. } => {
+                                *paint = Paint::Solid(gray);
+                                shape.rect.x += next(5) as f32 * 0.75 - 1.5;
+                            }
+                            Cmd::Border { colors, .. } => *colors = Rgba8::pack4([gray; 4]),
+                            Cmd::Glyphs { color, .. } => *color = gray,
+                            _ => unreachable!(),
+                        }
+                        changed.push(i..i + 1);
+                    }
+                }
+                // Only the clock moved.
+                1 => list.time += 0.15,
+                // A clip, clip path, opacity or transform changed.
+                _ => {
+                    let i = match next(2) {
+                        0 => others[next(others.len() as u32) as usize],
+                        _ => moves[2 * next(2) as usize],
+                    };
+                    match &mut list.cmds[i] {
+                        Cmd::PushClip(c) => c.rect.w -= 2.5,
+                        Cmd::PushClipPath(c) => c.transform[4] += 1.25,
+                        Cmd::PushOpacity { opacity } => *opacity *= 0.8,
+                        Cmd::PushTransform(t) => t[5] += 0.5,
+                        _ => unreachable!(),
+                    }
+                    changed.push(i..i + 1);
+                }
+            }
+            let expected = cpu::render(&list, &mut engine);
+            let what = format!("at {scale}x, step {step}");
+            let actual = banded.render(&list, &mut engine, Some(&changed)).clone();
+            assert_same(&expected, &actual, &format!("{what}, in bands"));
+            let actual = serial.render(&list, &mut engine, Some(&changed)).clone();
+            assert_same(&expected, &actual, &what);
+            drawn += 2;
+        }
+        plain += banded.plain + serial.plain;
+    }
+    // Boxes changed with the clock still, half the steps: those not after a clip or transform changed.
+    assert!(
+        plain >= drawn / 4,
+        "{plain} of {drawn} drawn changing what's around them alone"
+    );
+}
