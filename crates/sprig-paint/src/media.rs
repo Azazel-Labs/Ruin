@@ -331,12 +331,6 @@ impl Media {
         }
     }
 
-    /// Whether `node`'s transform is transitioning: it's then drawn through a transform, even at `none`.
-    #[inline]
-    pub(crate) fn moves(&self, node: NodeId) -> bool {
-        self.track(node, Animatable::Transform).is_some()
-    }
-
     /// Fill inherits its own animation until explicitly set; currentColor follows this element's color.
     pub(crate) fn text_fill_track(&self, tree: &Tree, styles: &Styles, node: NodeId) -> Option<usize> {
         self.text_paint_track(tree, styles, node, Animatable::TextFillColor)

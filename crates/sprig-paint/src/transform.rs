@@ -91,18 +91,17 @@ pub fn transform_pivot(style: &ComputedStyle, rect: Rect, ctx: &LengthCtx, trans
     [x + tx, y + ty, x, y]
 }
 
-/// The transform box `node` is drawn through: [`element_transform`], or while its transform transitions, at
-/// least the host's translate (the transition's value takes the place of the transform, see [`animated`]).
-pub(crate) fn drawn_transform(
+/// The transform a box is drawn through: [`element_transform`], or while its transform transitions (`moves`), at
+/// least the host's `translate` (the transition's value takes the place of the transform, see [`animated`]).
+fn drawn_transform(
     style: &ComputedStyle,
     rect: Rect,
     ctx: &LengthCtx,
-    media: &Media,
-    node: NodeId,
+    translate: Option<(f32, f32)>,
+    moves: bool,
 ) -> Option<vector::Transform> {
-    let translate = media.translate(node, rect.w, rect.h);
     element_transform(style, rect, ctx, translate).or_else(|| {
-        media.moves(node).then(|| {
+        moves.then(|| {
             let (x, y) = translate.unwrap_or_default();
             [1.0, 0.0, 0.0, 1.0, x, y]
         })
@@ -226,17 +225,19 @@ pub const HIDDEN: vector::Projective = [0.0; 9];
 
 /// How box `node` is drawn at the media's time ([`Placement`]): through [`drawn_transform`] when its transform is
 /// flat, else through its 4×4 matrix, a running transition's in place of its own, seen from the holder's `eye`
-/// ([`holder_eye`]). `None` for a box drawn untransformed.
-pub(crate) fn drawn_placement(
+/// ([`holder_eye`]). `None` for a box drawn untransformed. `track` is where its transform's track is in the
+/// media's tracks, if it has one.
+fn drawn_placement(
     style: &ComputedStyle,
     rect: Rect,
     ctx: &LengthCtx,
     media: &Media,
     node: NodeId,
     eye: Option<[f32; 3]>,
+    track: Option<usize>,
 ) -> Option<Placement> {
     let translate = media.translate(node, rect.w, rect.h);
-    if let Some(k) = media.track(node, Animatable::Transform) {
+    if let Some(k) = track {
         let track = &media.tracks[k];
         if track_is_3d(track, media.time) {
             let AnimatedValue::Transform(v) = track.at(media.time) else {
@@ -253,7 +254,7 @@ pub(crate) fn drawn_placement(
     } else if let Some(m) = box_matrix4(style, rect, ctx, translate, eye) {
         return Some(placement_of(style, &m));
     }
-    drawn_transform(style, rect, ctx, media, node).map(Placement::Flat)
+    drawn_transform(style, rect, ctx, translate, track.is_some()).map(Placement::Flat)
 }
 
 impl Builder<'_> {
@@ -262,10 +263,12 @@ impl Builder<'_> {
         holder_eye(self.tree, self.styles, self.layout, self.viewport, node, self.origin)
     }
 
-    /// [`drawn_placement`] for box `b` (in the coordinates being drawn in).
+    /// [`drawn_placement`] for box `b` (in the coordinates being drawn in), its track found as the builder's
+    /// others are (see [`Builder::track`]).
     pub(crate) fn placement(&self, style: &ComputedStyle, b: &BoxLayout) -> Option<Placement> {
         let eye = self.eye(b.node);
-        drawn_placement(style, b.rect, &self.ctx(style), self.media, b.node, eye)
+        let track = self.track(b.node, Animatable::Transform);
+        drawn_placement(style, b.rect, &self.ctx(style), self.media, b.node, eye, track)
     }
 }
 
@@ -282,13 +285,14 @@ pub fn placement_now(
 ) -> Option<Placement> {
     let (style, b) = (styles.get(node)?, layout.box_of(node)?);
     let ctx = style.length_ctx(styles.root, viewport);
-    let off_plane = match media.track(node, Animatable::Transform) {
+    let track = media.track(node, Animatable::Transform);
+    let off_plane = match track {
         Some(k) => track_is_3d(&media.tracks[k], media.time),
         None => style.transforms().iter().any(TransformFn::is_3d),
     };
     if off_plane {
         let eye = holder_eye(tree, styles, layout, viewport, node, (0.0, 0.0));
-        return match drawn_placement(style, b.rect, &ctx, media, node, eye)? {
+        return match drawn_placement(style, b.rect, &ctx, media, node, eye, track)? {
             Placement::Projected(HIDDEN) => Some(Placement::Hidden),
             p => Some(p),
         };
