@@ -5,7 +5,7 @@ use crate::Reflector;
 
 const PAGE: &str = r#"<style>body { margin: 0 } div { position: absolute; top: 0; left: 0 }
     #under { width: 100px; height: 100px; background: red }
-    #over { width: 200px; height: 200px; background: blue }</style><div id="under"></div><div id="over"></div>"#;
+    #over { width: 120px; height: 120px; background: blue }</style><div id="under"></div><div id="over"></div>"#;
 
 fn shown(panel: &Document, what: &str) -> bool {
     let tree = panel.tree();

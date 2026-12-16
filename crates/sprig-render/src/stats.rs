@@ -48,6 +48,9 @@ pub struct FrameStats {
     /// Instances drawn, and those of them whose quad is empty (clipped out, or faded out).
     pub instances: u64,
     pub empty: u64,
+    /// Instances left out: hidden under an opaque one drawn after them in their pass (see
+    /// [`RenderCore::draw_items`]). They aren't counted in the others.
+    pub hidden: u64,
     /// Fragments shaded, in all passes.
     pub fragments: u64,
     /// The frame's pixels, and the layer textures' (the passes' rectangles in them).
@@ -75,8 +78,8 @@ impl std::fmt::Display for FrameStats {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         writeln!(
             f,
-            "{} render passes, {} draws, {} pipeline switches; {} instances ({} empty)",
-            self.render_passes, self.draws, self.pipeline_switches, self.instances, self.empty
+            "{} render passes, {} draws, {} pipeline switches; {} instances ({} empty), {} hidden under opaque ones",
+            self.render_passes, self.draws, self.pipeline_switches, self.instances, self.empty, self.hidden
         )?;
         writeln!(
             f,
@@ -207,8 +210,13 @@ impl RenderCore {
                 targets[pass.target] = true;
                 s.render_passes += 1;
             }
-            for item in &pass.items {
-                let range = match item {
+            s.hidden += self
+                .hidden_in(i)
+                .iter()
+                .map(|r| u64::from(r.end - r.start))
+                .sum::<u64>();
+            for item in self.draw_items(i) {
+                let range = match &item {
                     PassItem::Instances(r) => r.clone(),
                     PassItem::Image(_, k) | PassItem::Layer(_, k) | PassItem::Masked(_, _, k) => *k..*k + 1,
                     PassItem::Effect(e) => {
@@ -276,8 +284,8 @@ impl RenderCore {
         let mut diff = vec![0i32; cols * rows];
         self.each_pass(|i, _| {
             let rect = self.pass_rect(i);
-            for item in &self.passes[i].items {
-                let range = match item {
+            for item in self.draw_items(i) {
+                let range = match &item {
                     PassItem::Instances(r) => r.clone(),
                     PassItem::Image(_, k) | PassItem::Layer(_, k) | PassItem::Masked(_, _, k) => *k..*k + 1,
                     _ => continue,

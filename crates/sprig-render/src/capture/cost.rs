@@ -31,8 +31,12 @@ pub const STOP_WEIGHT: f64 = 0.05;
 pub const TAP_WEIGHT: f64 = 0.15;
 
 impl Draw {
-    /// Its estimated cost, in plain fill fragments (see the [module docs](self)).
+    /// Its estimated cost, in plain fill fragments (see the [module docs](self)): none when the renderer leaves it
+    /// out ([`Draw::left_out`]).
     pub fn cost(&self) -> f64 {
+        if !self.drawn() {
+            return 0.0;
+        }
         self.fragments as f64 * self.cost_per_fragment()
     }
 
@@ -46,6 +50,9 @@ impl Draw {
 
     /// What its clips that trim nothing cost: tests every fragment pays for no pixel's sake.
     pub fn idle_clip_cost(&self) -> f64 {
+        if !self.drawn() {
+            return 0.0;
+        }
         self.fragments as f64 * f64::from(self.clip_depth.saturating_sub(self.trimming)) * CLIP_TEST_WEIGHT
     }
 }

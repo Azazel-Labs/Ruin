@@ -40,6 +40,16 @@ impl FrameCapture {
             s.layer_pixels,
             self.table.cost()
         );
+        let left = |why: LeftOut| self.table.draws.iter().filter(|d| d.left_out == why).count();
+        let (hidden, kept) = (left(LeftOut::Hidden), left(LeftOut::KeptLayer));
+        let plain = self.table.clips.iter().filter(|c| c.kind == ClipKind::Plain).count();
+        if hidden + kept + plain > 0 {
+            _ = writeln!(
+                out,
+                "Already skipped by the renderer: {hidden} draws hidden under opaque ones, {kept} in layers it keeps, \
+                 {plain} plain clips the shader passes over"
+            );
+        }
         let Some(r) = p.record() else {
             out.push_str("No frame history: Document::set_frame_history was off.\n");
             return out;
@@ -141,10 +151,14 @@ impl FrameCapture {
         };
         let who = self.element_of_draw(d).map_or("", |e| e.label.as_str());
         format!(
-            "#{n} {} {who} \u{b7} {} frags \u{b7} cost {:.0}",
+            "#{n} {} {who} \u{b7} {} frags \u{b7} {}",
             d.kind_name(),
             d.fragments,
-            d.cost()
+            match d.left_out {
+                LeftOut::No => format!("cost {:.0}", d.cost()),
+                LeftOut::Hidden => "hidden".into(),
+                LeftOut::KeptLayer => "kept".into(),
+            }
         )
     }
 
@@ -180,6 +194,9 @@ impl FrameCapture {
             d.cost(),
             d.cost_per_fragment()
         );
+        if !d.drawn() {
+            _ = writeln!(out, "Left out: {}, so it costs nothing", d.left_out.why());
+        }
         _ = writeln!(
             out,
             "Color {} at alpha {:.2}{}",
@@ -197,12 +214,18 @@ impl FrameCapture {
         );
         for (i, c) in self.table.clip_chain(d.clip) {
             let owner = self.page.element_of(c.cmd as usize).map_or("", |e| e.label.as_str());
-            let idle = c.kind != ClipKind::Fade && c.holds(d.raw);
+            let idle = c.tested() && c.holds(d.raw);
             _ = writeln!(
                 out,
                 "  clip {i}: {} {owner}{}",
                 c.kind.name(),
-                if idle { " (trims nothing here)" } else { "" }
+                if idle {
+                    " (trims nothing here)"
+                } else if c.kind == ClipKind::Plain {
+                    " (the shader skips it)"
+                } else {
+                    ""
+                }
             );
         }
         match self.element_of_draw(d) {

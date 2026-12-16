@@ -82,7 +82,14 @@ fn the_pixel_stack_lists_what_shaded_a_pixel_bottom_to_top() {
     // The layer's composite is last: it makes the pixel what the frame shows.
     let last = stack.last().unwrap();
     assert_eq!(last.after, capture.render().pixel(35, 35));
-    assert!(stack.iter().all(|l| l.cost > 0.0));
+    // What the renderer draws costs something; #c's layer it keeps, so drawing into it costs nothing.
+    assert!(
+        stack
+            .iter()
+            .all(|l| (l.cost > 0.0) == capture.table.draws[l.draw].drawn()),
+        "{stack:#?}"
+    );
+    assert!(!capture.table.draws[stack[at("div#c")].draw].drawn());
     // A pixel nothing but the canvas covers.
     let corner = capture.pixel_stack(79, 0);
     assert!(corner.iter().all(|l| {
@@ -91,11 +98,13 @@ fn the_pixel_stack_lists_what_shaded_a_pixel_bottom_to_top() {
             .element_of(l.cmd as usize)
             .is_none_or(|e| e.label == "body")
     }));
-    // The overdraw counts what the stack lists, and matches the core's.
+    // The overdraw counts what the stack lists that the renderer draws each frame; the core's, right after a
+    // build, the kept layer's draws too.
     let map = capture.overdraw();
+    let drawn = |l: &&PixelLayer| capture.table.draws[l.draw].drawn();
     assert_eq!(
         map.counts[35 * 80 + 35] as usize,
-        stack.iter().map(|l| l.draws as usize).sum::<usize>()
+        stack.iter().filter(drawn).map(|l| l.draws as usize).sum::<usize>()
     );
     let mut doc = Document::from_html("stack.html", STACK);
     let frame = doc.frame(Viewport {
@@ -105,6 +114,11 @@ fn the_pixel_stack_lists_what_shaded_a_pixel_bottom_to_top() {
     });
     let mut core = RenderCore::new(4096);
     core.prepare(&frame.display_list, doc.engine_mut());
-    assert_eq!(map, core.overdraw());
+    let built = core.overdraw();
+    assert_eq!(
+        built.counts[35 * 80 + 35] as usize,
+        stack.iter().map(|l| l.draws as usize).sum::<usize>()
+    );
+    assert_eq!(built.counts[79], map.counts[79]);
     assert_eq!(map.heat_map().len(), 80 * 80 * 4);
 }

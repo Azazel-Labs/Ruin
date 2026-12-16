@@ -4,6 +4,10 @@
 //! GPU findings are counted in plain fill fragments ([`Draw::cost`]), CPU ones in the milliseconds the frame
 //! history measured. They're ranked together by a rough exchange rate, [`FRAGMENT_NANOS`]: it orders them, it
 //! doesn't say what a GPU takes (time a capture on one for that).
+//!
+//! What the renderer already skips costs nothing and isn't found: plain clips the shader passes over, draws hidden
+//! under a big opaque rectangle, and layers it keeps while nothing in them changes ([`Draw::left_out`]). Only what
+//! it still spends is.
 
 use super::*;
 use sprig_document::{Fallback, NO_ELEMENT, PaintPath};
@@ -22,7 +26,7 @@ pub enum FindingKind {
     IdleClip,
     /// A draw a later opaque draw hides whole.
     Covered,
-    /// An offscreen layer drawn again though nothing in it changed.
+    /// An offscreen layer the renderer draws again every frame, though nothing in it changed.
     UnchangedLayer,
     /// A gradient over much of the frame that's mostly transparent.
     TransparentGradient,
@@ -84,8 +88,9 @@ impl FrameCapture {
     /// use sprig_document::{Document, Viewport};
     /// use sprig_render::capture::{FindingKind, FrameCapture};
     ///
-    /// let html = r#"<body style="margin: 0"><div style="width: 200px; height: 200px; background: red"></div>
-    ///     <div style="position: absolute; top: 0; width: 300px; height: 300px; background: blue"></div></body>"#;
+    /// // Too small for the renderer to leave what's under it out (a big one it does: that isn't found).
+    /// let html = r#"<body style="margin: 0"><div style="width: 100px; height: 100px; background: red"></div>
+    ///     <div style="position: absolute; top: 0; width: 120px; height: 120px; background: blue"></div></body>"#;
     /// let mut doc = Document::from_html("page.html", html);
     /// let viewport = Viewport { width: 320.0, height: 320.0, auto_height: false };
     /// let capture = FrameCapture::next_frame(&mut doc, viewport, 1.0);
@@ -131,9 +136,10 @@ impl FrameCapture {
     fn idle_clips(&self, out: &mut Vec<Finding>) {
         // By clip record: the draws it's tested for, those it trims, and what its idle tests cost.
         let mut by_clip: Vec<(u32, u32, f64, Vec<u32>)> = vec![(0, 0, 0.0, Vec::new()); self.table.clips.len()];
-        for (i, d) in self.table.draws.iter().enumerate() {
+        // What the renderer leaves out tests nothing, and plain clips aren't tested.
+        for (i, d) in self.table.draws.iter().enumerate().filter(|(_, d)| d.drawn()) {
             for (c, info) in self.table.clip_chain(d.clip) {
-                if info.kind == ClipKind::Fade {
+                if !info.tested() {
                     continue;
                 }
                 let e = &mut by_clip[c as usize];
@@ -183,12 +189,16 @@ impl FrameCapture {
     fn covered(&self, out: &mut Vec<Finding>) {
         let draws = &self.table.draws;
         let mut found: FastMap<(u32, u32), Finding> = FastMap::default();
+        // What the renderer already leaves out (hidden under a big opaque rectangle, or in a layer it keeps) costs
+        // nothing: only what it still draws is found.
         for (i, d) in draws.iter().enumerate() {
-            if d.fragments == 0 || self.table.passes.iter().any(|p| p.index == d.pass && p.backdrops > 0) {
+            if !d.drawn() || d.fragments == 0 || self.table.passes.iter().any(|p| p.index == d.pass && p.backdrops > 0)
+            {
                 continue;
             }
             let cover = draws[i + 1..].iter().enumerate().find(|(_, o)| {
                 o.pass == d.pass
+                    && o.drawn()
                     && o.opaque
                     && o.quad[0] <= d.quad[0]
                     && o.quad[1] <= d.quad[1]
@@ -219,8 +229,9 @@ impl FrameCapture {
         for f in found.values_mut() {
             let n = f.draws.len() - 1;
             f.detail = format!(
-                "{n} of its draws are wholly under an opaque fill drawn later: their {:.0} fragments never show. \
-                 Remove the background (or the element), or make the one on top not opaque if it should show.",
+                "{n} of its draws are wholly under an opaque fill drawn later: their {:.0} fragments never show, \
+                 and the renderer still draws them (it leaves out only what big plain rectangles hide). Remove the \
+                 background (or the element), or make the one on top not opaque if it should show.",
                 f.gpu
             );
         }
@@ -235,8 +246,10 @@ impl FrameCapture {
         let detail = self.page.detail.as_ref();
         let quiet = record.is_some_and(|r| r.changed == 0 && !r.resized && r.path <= PaintPath::Scroll);
         let animated = |cmd: u32| list.animated.binary_search_by_key(&cmd, |&(c, _)| c).is_ok();
+        // A layer the renderer keeps while nothing in it changes costs nothing: only one it draws again each frame
+        // anyway is found.
         for p in &self.table.passes {
-            if p.target == 0 {
+            if p.target == 0 || p.kept {
                 continue;
             }
             let Some((ci, composite)) = self.table.draws.iter().enumerate().find(|(_, d)| d.source == p.index) else {
@@ -282,28 +295,33 @@ impl FrameCapture {
             let (title, advice) = match projected {
                 true => (
                     format!(
-                        "Check {} needs its 3D transform: its projected layer is drawn again unchanged",
+                        "Check {} needs its 3D transform: its projected layer is drawn again every frame",
                         self.label(element)
                     ),
-                    "Its draws go to the layer only to be projected; with a 2D transform (or none) they'd draw \
-                     once into the frame. Keep it if the perspective is the point.",
+                    "Move that out of the transformed group, or with a 2D transform (or none) its draws go \
+                     straight into the frame. Keep it if the perspective is the point.",
                 ),
                 false => (
                     format!(
-                        "Draw {} straight into the frame: its layer is drawn again unchanged",
+                        "Draw {} straight into the frame: its layer is drawn again every frame",
                         self.label(element)
                     ),
-                    "Without the layer they'd draw once into the frame; keep it only for a group opacity, a \
-                     filter or a blend that needs it.",
+                    "Move that out of the group, or drop the layer: keep it only for a group opacity, a filter \
+                     or a blend that needs it.",
                 ),
+            };
+            let reason = if p.hosts + p.effects + p.backdrops > 0 {
+                "it holds a canvas, an effect or a backdrop, which the renderer draws again each frame"
+            } else {
+                "something in it follows the clock in the shader, or reads the glyph atlas after it changed"
             };
             let why = why.unwrap_or_else(|| "it".into());
             out.push(Finding {
                 kind: FindingKind::UnchangedLayer,
                 title,
                 detail: format!(
-                    "{why} puts its {} draws ({} fragments) in an offscreen layer, drawn again and composited \
-                     every frame though nothing in it changed or animates. {advice}",
+                    "{why} puts its {} draws ({} fragments) in an offscreen layer. Nothing in it changed, but \
+                     {reason}, so the renderer can't keep the layer and draws and composites it again. {advice}",
                     inside.len(),
                     p.fragments
                 ),
@@ -324,7 +342,7 @@ impl FrameCapture {
             let Some(cmd) = list.cmds.get(d.cmd as usize) else {
                 continue;
             };
-            if seen.insert((d.cmd, d.kind), ()).is_some() {
+            if !d.drawn() || seen.insert((d.cmd, d.kind), ()).is_some() {
                 continue;
             }
             let element = self.element_index(d.cmd);
@@ -592,6 +610,7 @@ impl FrameCapture {
                 .draws
                 .iter()
                 .enumerate()
+                .filter(|(_, d)| d.drawn())
                 .filter_map(|(i, d)| {
                     let q = overlap(d.quad, rect)?;
                     Some((i as u32, area(q) as f64 * d.cost_per_fragment()))

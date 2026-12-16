@@ -95,14 +95,15 @@ impl FrameCapture {
         layers
     }
 
-    /// How many fragments each pixel of the frame shades, from the draws' quads, as
-    /// [`RenderCore::overdraw`] counts them: [`Overdraw::heat_map`] shows it.
+    /// How many fragments each pixel of the frame shades, from the draws' quads, as [`RenderCore::overdraw`]
+    /// counts them but on a frame where nothing changed: draws in layers the renderer keeps aren't counted, nor are
+    /// hidden ones ([`Draw::left_out`]). [`Overdraw::heat_map`] shows it.
     pub fn overdraw(&self) -> Overdraw {
         let (w, h) = self.size;
         let (cols, rows) = (w as usize + 1, h as usize + 1);
         let mut diff = vec![0i32; cols * rows];
         let frame = [0.0, 0.0, w as f32, h as f32];
-        for d in &self.table.draws {
+        for d in self.table.draws.iter().filter(|d| d.drawn()) {
             let Some(q) = overlap(d.quad, frame) else { continue };
             let [x0, y0, x1, y1] = q.map(|v| v.round() as usize);
             diff[y0 * cols + x0] += 1;

@@ -39,12 +39,51 @@ pub struct Draw {
     pub opaque: bool,
     /// For a layer's or mask's composite, the pass it draws from; else [`NONE`].
     pub source: u32,
+    /// Whether the renderer leaves it out, and why: then it costs nothing.
+    pub left_out: LeftOut,
+}
+
+/// Why the renderer doesn't draw a [`Draw`] it was given.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LeftOut {
+    /// It's drawn.
+    #[default]
+    No,
+    /// An opaque instance drawn after it in its pass hides it whole (see [`RenderCore::draw_items`]).
+    Hidden,
+    /// It's in a layer the renderer keeps from frame to frame while nothing in it changes (see
+    /// [`RenderCore::passes_changed`]): drawn once, not every frame.
+    KeptLayer,
+}
+
+impl LeftOut {
+    /// Why, in words, or `""` when it's drawn.
+    pub fn why(self) -> &'static str {
+        match self {
+            LeftOut::No => "",
+            LeftOut::Hidden => "hidden under an opaque draw after it, which the renderer leaves it out for",
+            LeftOut::KeptLayer => {
+                "in a layer the renderer keeps while nothing in it changes: drawn once, not each frame"
+            }
+        }
+    }
+
+    fn from_index(i: u8) -> Option<LeftOut> {
+        [LeftOut::No, LeftOut::Hidden, LeftOut::KeptLayer]
+            .get(i as usize)
+            .copied()
+    }
 }
 
 impl Draw {
     /// Its kind's name.
     pub fn kind_name(&self) -> &'static str {
         KIND_NAMES.get(self.kind as usize).copied().unwrap_or("?")
+    }
+
+    /// Whether the renderer draws it each frame (see [`Draw::left_out`]).
+    pub fn drawn(&self) -> bool {
+        self.left_out == LeftOut::No
     }
 }
 
@@ -62,6 +101,9 @@ pub enum ClipKind {
     Fade,
     /// A pass's own bounds (a filter's, a projection's).
     Bounds,
+    /// A rectangle with whole-pixel edges that holds everything drawn in it, which the renderer found it can't cut
+    /// and the shader skips.
+    Plain,
 }
 
 impl ClipKind {
@@ -73,6 +115,7 @@ impl ClipKind {
             ClipKind::Exact => "exact",
             ClipKind::Fade => "fade",
             ClipKind::Bounds => "bounds",
+            ClipKind::Plain => "plain",
         }
     }
 
@@ -84,6 +127,7 @@ impl ClipKind {
             ClipKind::Exact,
             ClipKind::Fade,
             ClipKind::Bounds,
+            ClipKind::Plain,
         ]
         .get(i as usize)
         .copied()
@@ -123,6 +167,9 @@ pub struct PassInfo {
     pub late: bool,
     /// The page pixels it may draw.
     pub rect: [f32; 4],
+    /// Whether the renderer keeps its texture from frame to frame while nothing in it changes (see
+    /// [`RenderCore::passes_changed`]); the frame's own pass never is.
+    pub kept: bool,
     /// Draw calls, instances, fragments; and the effects, host canvases and backdrops in it.
     pub calls: u32,
     pub instances: u32,
@@ -143,8 +190,9 @@ pub struct DrawTable {
 }
 
 impl DrawTable {
-    /// The draws of `core`, prepared from `list`.
-    pub fn of(core: &RenderCore, list: &DisplayList) -> DrawTable {
+    /// The draws of `core`, prepared from `list`, with `kept` saying which passes the renderer keeps while
+    /// nothing changes (indexed by pass; missing ones aren't).
+    pub fn of(core: &RenderCore, list: &DisplayList, kept: &[bool]) -> DrawTable {
         let mut t = DrawTable {
             stats: core.frame_stats(),
             ..DrawTable::default()
@@ -184,7 +232,9 @@ impl DrawTable {
             .zip(&clip_owner)
             .enumerate()
             .map(|(i, (c, &cmd))| {
-                let kind = if c.flags & FADES != 0 {
+                let kind = if c.flags == FADES | PLAIN {
+                    ClipKind::Plain
+                } else if c.flags & FADES != 0 {
                     ClipKind::Fade
                 } else if c.radii[3] == MASK_CLIP {
                     ClipKind::Mask
@@ -220,8 +270,10 @@ impl DrawTable {
                 target: pass.target as u32,
                 late,
                 rect,
+                kept: i > 0 && kept.get(i).copied().unwrap_or(false),
                 ..PassInfo::default()
             };
+            let hidden = core.hidden_in(i);
             for item in &pass.items {
                 let (range, source) = match item {
                     PassItem::Instances(r) => (r.clone(), NONE),
@@ -248,9 +300,23 @@ impl DrawTable {
                     let Some(draw) = t.draw(core, k as usize, i, rect, &owner) else {
                         continue;
                     };
+                    let left_out = if p.kept {
+                        LeftOut::KeptLayer
+                    } else if hidden.iter().any(|h| h.contains(&k)) {
+                        LeftOut::Hidden
+                    } else {
+                        LeftOut::No
+                    };
                     p.instances += 1;
-                    p.fragments += draw.fragments;
-                    t.draws.push(Draw { call, source, ..draw });
+                    if left_out == LeftOut::No {
+                        p.fragments += draw.fragments;
+                    }
+                    t.draws.push(Draw {
+                        call,
+                        source,
+                        left_out,
+                        ..draw
+                    });
                 }
                 p.calls += 1;
                 call += 1;
@@ -309,6 +375,7 @@ impl DrawTable {
             alpha,
             opaque,
             source: NONE,
+            left_out: LeftOut::No,
         })
     }
 
@@ -316,7 +383,7 @@ impl DrawTable {
     /// whole is tested for nothing. A clip through a transform that turns, or a mask, is taken to trim.
     fn trimming(&self, clip: u32, raw: [f32; 4]) -> u32 {
         self.clip_chain(clip)
-            .filter(|&(_, c)| c.kind != ClipKind::Fade && !c.holds(raw))
+            .filter(|&(_, c)| c.tested() && !c.holds(raw))
             .count() as u32
     }
 
@@ -337,7 +404,7 @@ impl DrawTable {
     /// The clip records draw `d` is tested against that pass every fragment it shades.
     pub fn idle_clips(&self, d: &Draw) -> impl Iterator<Item = (u32, &ClipInfo)> {
         self.clip_chain(d.clip)
-            .filter(move |&(_, c)| c.kind != ClipKind::Fade && c.holds(d.raw))
+            .filter(move |&(_, c)| c.tested() && c.holds(d.raw))
     }
 
     /// The draws drawn for command `cmd`.
@@ -361,6 +428,7 @@ impl DrawTable {
             w.f32(d.alpha);
             w.bool(d.opaque);
             w.u32(d.source);
+            w.u8(d.left_out as u8);
         }
         w.len(self.passes.len());
         for p in &self.passes {
@@ -368,6 +436,7 @@ impl DrawTable {
             w.u32(p.target);
             w.bool(p.late);
             w.f32s(&p.rect);
+            w.bool(p.kept);
             w.u32(p.calls);
             w.u32(p.instances);
             w.u64(p.fragments);
@@ -395,6 +464,7 @@ impl DrawTable {
         for v in [
             s.instances,
             s.empty,
+            s.hidden,
             s.fragments,
             s.pixels,
             s.layer_pixels,
@@ -420,7 +490,7 @@ impl DrawTable {
     }
 
     pub(crate) fn read(r: &mut Reader<'_>) -> Result<DrawTable, CaptureError> {
-        let n = r.len(90)?;
+        let n = r.len(91)?;
         let mut draws = Vec::with_capacity(n);
         for _ in 0..n {
             let [instance, call, pass, cmd] = [r.u32()?, r.u32()?, r.u32()?, r.u32()?];
@@ -448,9 +518,13 @@ impl DrawTable {
                 alpha: r.f32()?,
                 opaque: r.bool()?,
                 source: r.u32()?,
+                left_out: {
+                    let i = r.u8()?;
+                    LeftOut::from_index(i).ok_or_else(|| r.error(format!("{i} isn't a reason a draw is left out")))?
+                },
             });
         }
-        let n = r.len(53)?;
+        let n = r.len(54)?;
         let mut passes = Vec::with_capacity(n);
         for _ in 0..n {
             passes.push(PassInfo {
@@ -458,6 +532,7 @@ impl DrawTable {
                 target: r.u32()?,
                 late: r.bool()?,
                 rect: r.f32s()?,
+                kept: r.bool()?,
                 calls: r.u32()?,
                 instances: r.u32()?,
                 fragments: r.u64()?,
@@ -492,6 +567,7 @@ impl DrawTable {
         for v in [
             &mut s.instances,
             &mut s.empty,
+            &mut s.hidden,
             &mut s.fragments,
             &mut s.pixels,
             &mut s.layer_pixels,
@@ -526,6 +602,11 @@ impl DrawTable {
 }
 
 impl ClipInfo {
+    /// Whether the fragment shader tests it: not a fade, which multiplies alpha, nor a plain clip, which it skips.
+    pub fn tested(&self) -> bool {
+        !matches!(self.kind, ClipKind::Fade | ClipKind::Plain)
+    }
+
     /// Whether it passes every pixel of quad `raw` (in page pixels): `raw` lies inside its rectangle and clear
     /// of its rounded corners. A clip that turns, a mask and a fade are taken not to.
     pub fn holds(&self, raw: [f32; 4]) -> bool {

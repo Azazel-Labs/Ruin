@@ -64,11 +64,17 @@ impl FrameCapture {
         doc.capture_page(scale).map(FrameCapture::of_page)
     }
 
-    /// Adds the renderer's side to a page's capture: its list prepared by a render core of its own.
+    /// Adds the renderer's side to a page's capture: its list prepared by a render core of its own, and which of
+    /// its layers that core keeps on a next frame where nothing changes.
     pub fn of_page(page: PageCapture) -> FrameCapture {
         let mut core = RenderCore::new(8192);
-        core.prepare(&page.list.list, &mut page.list.glyphs.clone());
-        let table = DrawTable::of(&core, &page.list.list);
+        let list = &page.list.list;
+        core.prepare(list, &mut page.list.glyphs.clone());
+        core.passes_changed();
+        core.set_time(list.time + 1.0 / 60.0);
+        let kept: Vec<bool> = core.passes_changed().iter().map(|&changed| !changed).collect();
+        core.set_time(list.time);
+        let table = DrawTable::of(&core, list, &kept);
         let ((_, _), size) = core.pass_frame(0);
         FrameCapture { page, size, table }
     }
