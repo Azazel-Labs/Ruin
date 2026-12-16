@@ -1,6 +1,7 @@
 //! The cascade: which declarations apply to each element, in which order, and the computed styles they make.
 mod cascader;
 mod has;
+mod inline_checks;
 mod siblings;
 pub use siblings::SiblingRestyle;
 #[cfg(feature = "inspect")]

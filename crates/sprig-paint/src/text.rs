@@ -29,6 +29,7 @@ pub(crate) fn moved_text_in_place(
         || runs.end as usize > index.text_runs.len()
         || range.end > list.cmds.len()
         || b.cut_limit(text).is_some()
+        || b.text_fades(text)
         || text
             .content
             .spans
@@ -47,7 +48,11 @@ pub(crate) fn moved_text_in_place(
     let mut drawn = 0;
     for r in runs {
         match *r {
-            TextRun::Cut | TextRun::Fragment { .. } | TextRun::TextShadow { .. } | TextRun::TextStroke { .. } => {
+            TextRun::Cut
+            | TextRun::Fragment { .. }
+            | TextRun::TextShadow { .. }
+            | TextRun::TextStroke { .. }
+            | TextRun::Fade { .. } => {
                 return false;
             }
             TextRun::Span(_) => {}
@@ -209,24 +214,29 @@ pub(crate) fn append_run(to: &mut Vec<GlyphPos>, glyphs: &[GlyphPos]) -> GlyphRu
 }
 
 /// Recolors a text whose commands are `cmds` from what it drew from, `runs`, when its color is all that changed:
-/// each run is drawn or not as it was, and no inline element draws a background or border now or did before.
-/// Pushes each run's command and color to `out`; returns false, pushing nothing, otherwise.
+/// each run is drawn or not as it was, and no inline element draws a background or border, or fades (`faded`),
+/// now or did before. Pushes each run's command and color to `out`; returns false, pushing nothing, otherwise.
 pub(crate) fn recolor_runs(
     styles: &Styles,
     runs: &[TextRun],
     cmds: Range<usize>,
+    faded: impl Fn(NodeId) -> bool,
     out: &mut Vec<(usize, Color)>,
 ) -> bool {
     let mark = out.len();
     let mut at = cmds.start;
     for &run in runs {
         match run {
-            TextRun::Cut | TextRun::Fragment { .. } | TextRun::TextShadow { .. } | TextRun::TextStroke { .. } => {
+            TextRun::Cut
+            | TextRun::Fragment { .. }
+            | TextRun::TextShadow { .. }
+            | TextRun::TextStroke { .. }
+            | TextRun::Fade { .. } => {
                 out.truncate(mark);
                 return false;
             }
             TextRun::Span(node) => {
-                if styles.get(node).is_some_and(span_decorated) {
+                if styles.get(node).is_some_and(span_decorated) || faded(node) {
                     out.truncate(mark);
                     return false;
                 }
@@ -478,6 +488,8 @@ impl<'a> Builder<'a> {
         let first_cmd = self.cmds.len();
         let (ox, oy) = self.text_at(t);
         let p = &t.paragraph;
+        // What inline elements draw is faded by those that fade, and by those around them.
+        let mut fades = self.fades_of(t);
 
         // Inline elements' backgrounds and borders, one fragment per line they touch.
         for span in &t.content.spans {
@@ -491,6 +503,7 @@ impl<'a> Builder<'a> {
             if style.visibility != Visibility::Visible || (!span_decorated(style) && !self.has_tracks(span.node)) {
                 continue;
             }
+            self.fade_to(t, &mut fades, Some(span.node), first_cmd);
             let ctx = self.ctx(style);
             let edges = self.span_edges(p, span, style, &ctx);
             for line in &p.lines {
@@ -519,6 +532,7 @@ impl<'a> Builder<'a> {
 
         // Selected text, over the inline backgrounds and under the glyphs: a rectangle on each line, as tall as
         // the line, from the first selected glyph the user can select to the last.
+        self.fade_to(t, &mut fades, None, first_cmd);
         let lit = self.highlights(i);
         if !lit.is_empty() {
             // Drawn again whenever it changes, rather than recolored or moved.
@@ -549,7 +563,7 @@ impl<'a> Builder<'a> {
         let mut line = 0;
         let mut shift = p.lines.first().map_or(0.0, |l| t.shift(l));
         self.cut_lines(t);
-        self.text_shadows(t, first_cmd);
+        self.text_shadows(t, first_cmd, &mut fades);
         let cuts = std::mem::take(&mut self.cuts);
         if !cuts.is_empty() {
             self.text_runs.push(TextRun::Cut);
@@ -561,6 +575,7 @@ impl<'a> Builder<'a> {
             let first = p.glyphs[i];
             let run = t.content.run_styles.get(first.style as usize);
             let style = self.run_style(t, first.style);
+            self.fade_to(t, &mut fades, run.map(|r| r.node), first_cmd);
             // Lines through the text, drawn even where its color is transparent: underlines and overlines go
             // under the glyphs, and line-throughs over them.
             let decorations = run
@@ -622,6 +637,8 @@ impl<'a> Builder<'a> {
                 let Some(&sprig_text::Glyph { font, size, .. }) = c.ellipsis.glyphs.first() else {
                     continue;
                 };
+                let node = t.content.run_styles[c.style as usize].node;
+                self.fade_to(t, &mut fades, Some(node), first_cmd);
                 self.text_runs.push(TextRun::Glyphs {
                     node: t.content.run_styles[c.style as usize].node,
                     drawn: true,
@@ -645,6 +662,7 @@ impl<'a> Builder<'a> {
             {
                 continue;
             }
+            self.fade_to(t, &mut fades, Some(span.node), first_cmd);
             let ctx = self.ctx(style);
             let edges = self.span_edges(p, span, style, &ctx);
             for line in &p.lines {
@@ -653,6 +671,7 @@ impl<'a> Builder<'a> {
                 }
             }
         }
+        self.fade_to(t, &mut fades, None, first_cmd);
     }
 
     fn stroke_last_glyphs(&mut self, node: NodeId, first_cmd: usize, style: &ComputedStyle) {
@@ -955,7 +974,8 @@ impl<'a> Builder<'a> {
         if self.prev.is_none() || !self.highlights(i).is_empty() || self.animated_stroke(t) {
             return false;
         }
-        let cut = self.cut_limit(t).is_some();
+        // Text an inline element fades draws its fades again.
+        let cut = self.cut_limit(t).is_some() || self.text_fades(t);
         let Some(prev) = &mut self.prev else {
             return false;
         };
@@ -986,9 +1006,11 @@ impl<'a> Builder<'a> {
                 .any(|r| styles.get(r.node).is_some_and(adorned))
             && !cut
             && old.iter().all(|r| match *r {
-                TextRun::Cut | TextRun::Fragment { .. } | TextRun::TextShadow { .. } | TextRun::TextStroke { .. } => {
-                    false
-                }
+                TextRun::Cut
+                | TextRun::Fragment { .. }
+                | TextRun::TextShadow { .. }
+                | TextRun::TextStroke { .. }
+                | TextRun::Fade { .. } => false,
                 TextRun::Span(_) => true,
                 TextRun::Glyphs { drawn: was, style, .. } => {
                     let now = t
@@ -1078,7 +1100,7 @@ impl<'a> Builder<'a> {
                 .run_styles
                 .iter()
                 .any(|r| self.styles.get(r.node).is_some_and(adorned));
-        if decorated || self.animated_stroke(t) {
+        if decorated || self.animated_stroke(t) || self.text_fades(t) {
             return false;
         }
         let mark = out.len();

@@ -249,7 +249,10 @@ API once the answer comes.
   between whole copies; images and gradients use one draw per layer), borders per side
   (solid, dashed, dotted, double, groove, ridge, inset, outset), radii per corner, outer and inset `box-shadow`, `outline` and `outline-offset`, `opacity`,
   `visibility`. `opacity` multiplies the alpha of what an element draws, with no offscreen pass; `isolation: isolate`
-  composites it as one layer instead, as a browser does. `filter` (blur, drop shadows, and the color functions, run
+  composites it as one layer instead, as a browser does. On an inline element (a `span` in a paragraph) it fades
+  its text, decorations, line fragments, the inline elements in it and the boxes it holds, still or animated. What
+  such an element can't use (a transform, a size, a filter, a clip path or mask, `isolation`, relative insets)
+  `sprig check` reports; make it `display: inline-block` to give it a box. `filter` (blur, drop shadows, and the color functions, run
   together as one matrix) draws into a pass the size of the element, a blur in two more. `backdrop-filter` runs the
   same functions over all that's under an element (frosted glass): the page, game canvases and the engine's frame.
 - **Transforms:** `transform` with `translate`, `scale`, `rotate`, `skew` (and their X and Y forms) and `matrix()`,

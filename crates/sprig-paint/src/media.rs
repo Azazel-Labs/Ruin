@@ -437,6 +437,60 @@ pub(crate) fn attach_tracks(
         if t.property == Animatable::Opacity {
             if let Some(l) = bc.and_then(|bc| bc.layer()) {
                 tie(&mut now, l, k);
+            } else if bc.is_none() {
+                // The layers of the boxes an inline element holds, its opacity times theirs and that of the
+                // inline elements between (a box whose own opacity runs keeps its own track).
+                let mut held = Vec::new();
+                fade::held_boxes(tree, layout, t.node, &mut held);
+                for i in held {
+                    let Some(l) = index
+                        .boxes
+                        .get(i)
+                        .filter(|bc| bc.is_painted())
+                        .and_then(|bc| bc.layer())
+                    else {
+                        continue;
+                    };
+                    let node = layout.boxes[i].node;
+                    if media.track(node, Animatable::Opacity).is_some() {
+                        continue;
+                    }
+                    let mut k_others = styles.get(node).map_or(1.0, |s| s.opacity);
+                    let mut at = tree.get(node).and_then(|n| n.parent());
+                    while let Some(n) = at.filter(|&n| layout.box_index(n).is_none()) {
+                        if n != t.node {
+                            k_others *= styles
+                                .get(n)
+                                .filter(|s| s.display.is_inline())
+                                .map_or(1.0, |s| s.opacity);
+                        }
+                        at = tree.get(n).and_then(|n| n.parent());
+                    }
+                    if k_others == 1.0 {
+                        tie(&mut now, l, k);
+                    } else {
+                        let at = list.tracks.len();
+                        list.tracks.push(fade::scaled_opacity(t, k_others));
+                        tie(&mut now, l, at);
+                    }
+                }
+                // An inline element's fades, in the texts it's in.
+                for text in texts_of(t.node) {
+                    let Some(range) = index.text_cmds(text) else { continue };
+                    let Some(runs) = index.run_ranges.get(text).filter(|r| **r != STALE_RUNS) else {
+                        continue;
+                    };
+                    for run in &index.text_runs[runs.start as usize..runs.end as usize] {
+                        if let &TextRun::Fade { node, command } = run
+                            && node == t.node
+                        {
+                            let c = range.start + command as usize;
+                            if c < range.end && matches!(cmds[c], Cmd::PushOpacity { .. }) {
+                                tie(&mut now, c, k);
+                            }
+                        }
+                    }
+                }
             }
             continue;
         }

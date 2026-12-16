@@ -46,7 +46,7 @@ impl Builder<'_> {
     }
     /// The shadows of text `t`, under all of it: each glyph run's shadows, the last first since the first is on
     /// top, drawn even where the text's color is transparent.
-    pub(crate) fn text_shadows(&mut self, t: &TextLayout, first_cmd: usize) {
+    pub(crate) fn text_shadows(&mut self, t: &TextLayout, first_cmd: usize, fades: &mut Fades) {
         let p = &t.paragraph;
         let (ox, oy) = self.text_at(t);
         let styles = self.styles;
@@ -82,6 +82,7 @@ impl Builder<'_> {
                 0.0
             };
             let node = t.content.run_styles[first.style as usize].node;
+            self.fade_to(t, fades, Some(node), first_cmd);
             let from = (line, shift);
             for slot in (0..self.shadow_count(node, style)).rev() {
                 let Some((color, offset, blur, filtered)) = self.shadow_slot(node, style, slot, first_cmd) else {
@@ -114,6 +115,7 @@ impl Builder<'_> {
                 continue;
             };
             let node = t.content.run_styles[c.style as usize].node;
+            self.fade_to(t, fades, Some(node), first_cmd);
             let skew = self.skew(t, c.style);
             let Some(&sprig_text::Glyph { font, size, .. }) = c.ellipsis.glyphs.first() else {
                 continue;

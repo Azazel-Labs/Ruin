@@ -96,7 +96,7 @@ impl Builder<'_> {
     /// nothing that moves it, fades it or draws it elsewhere, and nothing running that may.
     fn opaque_box(&self, b: &BoxLayout, style: &ComputedStyle) -> bool {
         if style.visibility != Visibility::Visible
-            || style.opacity < 1.0
+            || self.box_fade(b.node, style) != (1.0, false)
             || !style.filter.is_empty()
             || style.effect.is_some()
             || !matches!(style.clip_path, ClipPathValue::None)

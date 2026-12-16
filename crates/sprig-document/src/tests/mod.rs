@@ -46,6 +46,7 @@ mod geometry;
 mod has;
 mod important;
 mod individual_transforms;
+mod inline_opacity;
 mod language;
 mod layers;
 mod layout_animation;

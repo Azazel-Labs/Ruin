@@ -5,7 +5,7 @@ fn functional_specificity_and_bucket_unions_cascade_once() {
     let mut d = doc(
         "<div id='parent'><span id='x' class='a b'>x</span><span id='y'>y</span></div>",
         r"
-        span { color:green; width:20px }
+        span { display:inline-block; color:green; width:20px }
         :where(#x) { color:red }
         :is(.a, #unused) { color:blue }
         .a.b { color:red }
@@ -90,7 +90,7 @@ fn complex_alternatives_index_only_their_subject_and_share_cascade_rules() {
     let mut d = doc(
         "<div class='parent'><span id='x' class='a b'></span><span id='y'></span></div>",
         r"
-        span {color:green}
+        span {display:inline-block; color:green}
         :where(.parent > #x) {color:red}
         :is(.parent > .a, #unused > span) {color:blue}
         .a.b {color:red}

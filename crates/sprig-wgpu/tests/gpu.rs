@@ -21,6 +21,7 @@ mod float_metrics;
 mod game_art;
 mod gradient_ramps;
 mod gradient_repeat;
+mod inline_fades;
 mod linear_easing;
 mod lists;
 mod parity;

@@ -1193,6 +1193,15 @@ runs; every instance already names its clip, and the vertex shader multiplies th
 own drawing starts again from none, so what it masks isn't faded twice). A changed opacity rewrites that record and
 nothing inside it. The CPU reference multiplies the same alphas into its coverage.
 
+An inline element has no box to push a fade around: what it draws is spread through its block's text (fragment
+backgrounds and borders, glyph runs, decoration lines, shadows, outlines), interleaved with its neighbors'. So the
+text's drawing pushes a `PushOpacity` around each stretch belonging to a fading inline element, nested as the
+elements are, recorded in the paint index (`TextRun::Fade`) so a patch rewrites them and a transition or keyframes
+on the element tie to each. Boxes it holds (an inline-block, an image) fold the fading ancestors' opacity into
+their own layer command; an animated one ties its track there, scaled by any other opacity folded in. What an
+inline element can't use (transforms, sizes, filters, clip paths, masks, isolation, relative insets) is a
+`sprig check` warning at its declaration.
+
 **Clips that can't cut are skipped.** The vertex shader already cuts every quad to its clip's bounds, rounded out
 to whole pixels, and a clip's bounds lie inside those around it. So a clip with no corners whose rectangle has
 whole-pixel edges on the page, through a transform that only moves by whole pixels and no transition moves, covers
@@ -2190,6 +2199,11 @@ differences, not a claim of complete browser compatibility. The
 - **Opacity:** default fades multiply each draw's alpha. Overlapping children therefore differ from CSS group
   opacity; `isolation: isolate` requests grouped composition. Exhausting the layer budget falls back to plain
   fades, which changes overlap behavior. The default budget is 32 million texels, not unlimited layer storage.
+  An inline element always fades per draw: `isolation: isolate` doesn't group it (`sprig check` says so), and
+  its overlapping fragments, shadows and text show through one another. When opacity animates on more than one
+  of an inline box's fading inline ancestors at once, or on the box itself too, the box follows only one track.
+  Relative insets don't move inline elements, and filters, clip paths and masks aren't drawn on them (each a
+  `sprig check` warning).
 - **Colors:** every color is converted to sRGB as it's parsed, and colors outside sRGB are gamut mapped then,
   so wide-gamut displays show the mapped color. Transitions and animations interpolate in sRGB, where browsers
   interpolate colors written in `lab()`, `oklch()` and the other non-legacy forms in Oklab. `currentcolor` can't

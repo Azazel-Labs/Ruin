@@ -18,6 +18,7 @@ mod decor;
 mod delta;
 mod discrete;
 mod draw;
+mod fade;
 mod fallback;
 mod filter;
 mod filter_animation;
@@ -51,6 +52,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use discrete::Running;
+use fade::Fades;
 use sprig_dom::{Atom, Atoms, Tree};
 pub use sprig_layout::RRect;
 use sprig_layout::{BoxLayout, Held, InlineSpan, Item, LayoutResult, Rect, TextLayout};

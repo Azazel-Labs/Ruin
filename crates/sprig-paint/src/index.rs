@@ -482,6 +482,9 @@ pub(crate) enum TextRun {
     },
     /// Lines of the text end in an ellipsis, so it's drawn again rather than recolored or moved.
     Cut,
+    /// An inline element's fade (see `fade.rs`), relative to the text's first command, for its opacity's
+    /// track to be tied to.
+    Fade { node: NodeId, command: u32 },
 }
 
 /// Where a line of text overflowing a container that asks for an ellipsis is cut: its glyphs from `glyph` on

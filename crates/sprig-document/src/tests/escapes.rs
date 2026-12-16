@@ -27,11 +27,14 @@ fn escaped_stylesheets_render_all_examples_identically() {
         let plain = a.frame(viewport());
         let changed = b.frame(viewport());
         assert!(b.diagnostics().is_empty(), "{}", b.render_diagnostics(&b.diagnostics()));
-        assert!(
-            changed.diagnostics.is_empty(),
-            "{}: {:?}",
-            path.display(),
-            changed.diagnostics
+        // Escaped spellings report what the plain ones do (a page whose linked sheet isn't loaded here can
+        // warn about what that sheet would have changed), at the same places in their own source.
+        let said = |d: &[Diagnostic]| d.iter().map(|d| (d.code, d.message.clone())).collect::<Vec<_>>();
+        assert_eq!(
+            said(&plain.diagnostics),
+            said(&changed.diagnostics),
+            "{}",
+            path.display()
         );
         assert_eq!(plain.display_list, changed.display_list, "{}", path.display());
         checked += 1;

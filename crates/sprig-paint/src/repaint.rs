@@ -82,6 +82,9 @@ pub fn patch(
     // A child's change may change what its parent's border lays under its edges: the parent is patched too.
     let seam_nodes = seamed_parents(index, tree, nodes);
     let nodes = seam_nodes.as_deref().unwrap_or(nodes);
+    // An inline element's opacity is that of the boxes it holds too (see `fade.rs`): they're patched with it.
+    let held_nodes = inline_held(tree, layout, styles, nodes);
+    let nodes = held_nodes.as_deref().unwrap_or(nodes);
     // A change that would draw other children of a scroll container than it does is a rebuild.
     let mut result = if b.windows_hold(index, nodes, texts) {
         let changed = Changed {
@@ -147,6 +150,28 @@ fn seamed_parents(index: &mut PaintIndex, tree: &Tree, nodes: &[NodeId]) -> Opti
         .iter()
         .copied()
         .chain(nodes.iter().filter_map(|&n| parent(n)))
+        .collect();
+    all.sort_unstable();
+    all.dedup();
+    Some(all)
+}
+
+/// `nodes` with the boxes the inline elements among them hold (see [`fade::held_boxes`]), or `None` when they
+/// hold none.
+fn inline_held(tree: &Tree, layout: &LayoutResult, styles: &Styles, nodes: &[NodeId]) -> Option<Vec<NodeId>> {
+    let mut held = Vec::new();
+    for &n in nodes {
+        if layout.box_index(n).is_none() && styles.get(n).is_some_and(|s| s.display.is_inline()) {
+            fade::held_boxes(tree, layout, n, &mut held);
+        }
+    }
+    if held.is_empty() {
+        return None;
+    }
+    let mut all: Vec<NodeId> = nodes
+        .iter()
+        .copied()
+        .chain(held.into_iter().map(|i| layout.boxes[i].node))
         .collect();
     all.sort_unstable();
     all.dedup();
@@ -362,7 +387,8 @@ pub(crate) fn patch_with(
         }
         let style = styles.get(node).ok_or(Fallback::Unstyled)?;
         let fades = b.fades(node);
-        let (painted, layered) = (style.opacity > 0.0 || fades, style.opacity < 1.0 || fades);
+        let (opacity, faded) = b.box_fade(node, style);
+        let (painted, layered) = (style.opacity > 0.0 || fades, opacity < 1.0 || faded);
         // One drawn now and not before, or the other way, or that starts or ends a fade's layer, is drawn again
         // whole, with what it holds.
         if painted != bc.is_painted() || (painted && layered != bc.layer().is_some()) {
@@ -417,7 +443,6 @@ pub(crate) fn patch_with(
         }
         if let Some(l) = bc.layer() {
             // One that became isolated, or stopped being, is a pass more or less: a rebuild.
-            let opacity = style.opacity;
             let cmd = match list.cmds.get(l) {
                 Some(Cmd::PushLayer { .. }) if style.isolation == Isolation::Isolate => Cmd::PushLayer { opacity },
                 Some(Cmd::PushOpacity { .. }) if style.isolation == Isolation::Auto => Cmd::PushOpacity { opacity },
@@ -616,7 +641,7 @@ pub(crate) fn patch_with(
                 b.recolor(t as usize, &list.cmds[range.clone()], range.start, recolors)
             } else {
                 let runs = &index.text_runs[runs.start as usize..runs.end as usize];
-                recolor_runs(styles, runs, range.clone(), recolors)
+                recolor_runs(styles, runs, range.clone(), |n| b.inline_fades(n), recolors)
             };
             if recolored {
                 continue;
@@ -653,7 +678,10 @@ pub(crate) fn patch_with(
         if runs != STALE_RUNS && runs.len() == b.text_runs.len() {
             index.text_runs[runs.start as usize..runs.end as usize].copy_from_slice(&b.text_runs);
         } else if b.text_runs.iter().any(|r| match r {
-            TextRun::Fragment { .. } | TextRun::TextShadow { .. } | TextRun::TextStroke { .. } => true,
+            TextRun::Fragment { .. }
+            | TextRun::TextShadow { .. }
+            | TextRun::TextStroke { .. }
+            | TextRun::Fade { .. } => true,
             TextRun::Glyphs { node, .. } => b.text_fill_track(*node).is_some(),
             _ => false,
         }) {

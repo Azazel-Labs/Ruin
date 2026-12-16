@@ -14,6 +14,8 @@ pub(crate) struct Cascader<'a> {
     pub(crate) viewport: (f32, f32),
     pub(crate) ma: MatchAtoms,
     pub(crate) style_attr: Atom,
+    /// The replaced elements' tags other than svg's (`img`, `canvas`, `lottie`): made inline, each is a box.
+    replaced: [Option<Atom>; 3],
     list_hints: crate::lists::hints::Hints,
     /// Its lists: `svg_tags`, the svg elements, whose presentation attributes are declarations (see
     /// [`PRESENTATION`]); `presentation`, the presentation attributes in this document, with their property names;
@@ -66,6 +68,7 @@ impl<'a> Cascader<'a> {
             viewport,
             ma: MatchAtoms::new(atoms),
             style_attr: atoms.intern("style"),
+            replaced: ["img", "canvas", "lottie"].map(|t| atoms.get(t)),
             list_hints: crate::lists::hints::Hints::new(atoms),
             scratch,
         }
@@ -738,6 +741,23 @@ impl<'a> Cascader<'a> {
                     .with_help("make the float a child of a block, not of an inline element"),
                 );
             }
+        }
+        // A plain inline element (laid out in its parent's text, no box of its own) says what it doesn't use.
+        if !in_svg
+            && inline_checks::plain_inline(&style, parent_style)
+            && tree
+                .element(node)
+                .is_some_and(|e| !self.replaced.contains(&Some(e.tag)))
+        {
+            inline_checks::check(&style, |declares, code, message, help| {
+                let declared = decls().rfind(|(_, d, _, _)| match &d.decl {
+                    Decl::Logical(_, d) => declares(d),
+                    d => declares(d),
+                });
+                if let Some((src, d, _, _)) = declared {
+                    ctx.report(Diagnostic::warning(code, src, d.span, message).with_help(help));
+                }
+            });
         }
         if ctx.viewport_dependent {
             *viewport_dependent = true;

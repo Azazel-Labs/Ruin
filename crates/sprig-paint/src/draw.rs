@@ -57,13 +57,15 @@ impl<'a> Builder<'a> {
             None => false,
         };
         // Below full opacity, it multiplies the alpha of what it draws, unless it's isolated in a layer of its own.
-        let layer = style.opacity < 1.0 || fades;
+        // So does an inline element it's in.
+        let (opacity, faded) = self.box_fade(layout.boxes[i].node, style);
+        let layer = opacity < 1.0 || faded;
         let isolated = style.isolation == Isolation::Isolate;
         let layer_at = self.cmds.len();
         if layer {
             self.cmds.push(match isolated {
-                true => Cmd::PushLayer { opacity: style.opacity },
-                false => Cmd::PushOpacity { opacity: style.opacity },
+                true => Cmd::PushLayer { opacity },
+                false => Cmd::PushOpacity { opacity },
             });
         }
         let clip_path_at = self.cmds.len();
