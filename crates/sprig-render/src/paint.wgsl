@@ -1089,7 +1089,9 @@ fn host_masked(radii: vec4<f32>, alpha: f32, clip: u32) -> bool {
     return false;
 }
 
-fn clip_coverage(clip: u32, p: vec2<f32>) -> f32 {
+// How much of pixel p the clips from record `clip` out leave; clip paths' parts covered from their edges only when
+// `paths` is (`shade`).
+fn clip_coverage(clip: u32, p: vec2<f32>, paths: bool) -> f32 {
     var c = 1.0;
     var i = clip;
     while i != 0u && c > 0.0 {
@@ -1097,7 +1099,7 @@ fn clip_coverage(clip: u32, p: vec2<f32>) -> f32 {
         if (k.flags & FADES) != 0u {
             // A fade, which doesn't clip.
         } else if k.radii.w < -1.5 {
-            c *= exact_clip(k, p);
+            c *= exact_clip(k, p, paths);
         } else if k.radii.w < 0.0 {
             c *= clip_mask(k, p);
         } else {
@@ -1144,7 +1146,7 @@ fn stop_pair(i: u32) -> vec2<f32> {
 
 // A clip path covered exactly (cpu.rs `ClipShape::Exact`, exact.rs `exact_coverage`): the radii.y parts of its
 // program, from stop radii.x, each covering the pixel exactly and combined with those before it in order, from 0.
-fn exact_clip(k: Clip, p: vec2<f32>) -> f32 {
+fn exact_clip(k: Clip, p: vec2<f32>, paths: bool) -> f32 {
     var at = u32(k.radii.x);
     let parts = u32(k.radii.y);
     var c = 0.0;
@@ -1156,7 +1158,9 @@ fn exact_clip(k: Clip, p: vec2<f32>) -> f32 {
         var v = 0.0;
         var next = at + 1u;
         if (word & PART_PROGRAM) != 0u {
-            v = clip_path_coverage(at + 1u, k.xform, p + 0.5);
+            if paths {
+                v = clip_path_coverage(at + 1u, k.xform, p + 0.5);
+            }
             next = at + 1u + (word >> 16u);
         } else if kind == PART_POLYGON {
             let count = word >> 16u;
@@ -1997,6 +2001,11 @@ fn sprig_filtered(v: Varyings) -> bool {
 // What `sprig_fragment` draws for what `sprig_filtered` says is a filter's. Neither is transformed (build.rs
 // `push`).
 fn sprig_filter_fragment(v: Varyings) -> vec4<f32> {
+    return filter_shade(v, false);
+}
+
+// A filter's fragment, in a clip that covers paths from their edges when paths is (`sprig_fragment` draws those).
+fn filter_shade(v: Varyings, paths: bool) -> vec4<f32> {
     let p = floor(v.position.xy) + sprig_globals().origin;
     pixel_center = p + 0.5;
     let param = bitcast<f32>(v.tail.x);
@@ -2018,7 +2027,7 @@ fn sprig_filter_fragment(v: Varyings) -> vec4<f32> {
             src = color_matrix(sprig_cold(v.tail.y), src);
         }
     }
-    return src * (max(cov, 0.0) * clip_coverage(v.head.z, p) * v.alpha);
+    return src * (max(cov, 0.0) * clip_coverage(v.head.z, p, paths) * v.alpha);
 }
 
 // One pass of a Gaussian blur of standard deviation sigma (paint `blur_weight`) at pixel p: the layer, whose page
@@ -2040,15 +2049,19 @@ fn gaussian_pass(v: Varyings, p: vec2<f32>, sigma: f32) -> vec4<f32> {
 
 fn sprig_fragment(v: Varyings) -> vec4<f32> {
     if sprig_filtered(v) {
-        return sprig_filter_fragment(v);
+        return filter_shade(v, true);
     }
-    return sprig_page_fragment(v);
+    if v.head.y == PATH {
+        return sprig_path_fragment(v);
+    }
+    return shade(v, true) * v.alpha;
 }
 
-// What `sprig_fragment` draws for anything but what `sprig_filtered` says: the wgpu renderer's main pipeline, kept
-// free of a filter's blur loops, which would cost every fragment of a page some speed.
+// What `sprig_fragment` draws for anything but what `sprig_filtered` says, and not a path nor in a clip path
+// covered from its edges (`RenderCore::shading`): the wgpu renderer's main pipeline, kept free of a filter's blur
+// loops and of the code that covers paths, which take registers the rest of the shader then can't have.
 fn sprig_page_fragment(v: Varyings) -> vec4<f32> {
-    return shade(v) * v.alpha;
+    return shade(v, false) * v.alpha;
 }
 
 // What `sprig_fragment` draws for a plain item (`RenderCore::plain`): a fill, a glyph, or a gradient sampled once a
@@ -2083,8 +2096,44 @@ fn sprig_plain_fragment(v: Varyings) -> vec4<f32> {
     return premul(v.head.x) * (max(cov, 0.0) * v.alpha);
 }
 
-// The premultiplied color of the fragment v covers, before the fades it's in.
-fn shade(v: Varyings) -> vec4<f32> {
+// What `sprig_fragment` draws for a path (`RenderCore::runs`), with only the code a path needs: a pipeline of its
+// own, so its fragments don't run with the registers the rest of the shader takes.
+fn sprig_path_fragment(v: Varyings) -> vec4<f32> {
+    let p = floor(v.position.xy) + sprig_globals().origin;
+    let center = p + 0.5;
+    pixel_center = center;
+    let x = v.head.w;
+    if x != 0u {
+        let f = xform(x);
+        if f.t.z <= 0.0 {
+            // A transform that flattens everything.
+            return vec4(0.0);
+        }
+        // A quad seen in perspective isn't cut to its clip's bounds as a flat one is (`sprig_vertex`): what's past
+        // them, or behind the eye, is skipped here, before any work.
+        if f.t.w == PROJECTIVE {
+            let cb = sprig_clip(v.head.z).bounds;
+            if any(p + 1.0 <= cb.xy) || any(p >= cb.zw) {
+                return vec4(0.0);
+            }
+            if f.im.x * center.x + f.im.y * center.y + f.im.z <= 0.0 {
+                return vec4(0.0);
+            }
+        }
+    }
+    let lc = local(x, center);
+    let cov = max(path_coverage(u32(v.aux0.x), lc, pixel_axes(x)), 0.0) * clip_coverage(v.head.z, p, true);
+    var src = premul(v.head.x);
+    if v.tail.w != 0u {
+        src = path_paint(v, lc);
+    }
+    return src * cov * v.alpha;
+}
+
+// The premultiplied color of the fragment v covers, before the fades it's in (a path's is `sprig_path_fragment`);
+// clip paths' parts covered from their edges only when `paths` is (a constant at each call, so each entry point
+// has only the code it uses).
+fn shade(v: Varyings, paths: bool) -> vec4<f32> {
     // The page pixel this fragment covers, by its top-left corner (cpu.rs works in whole pixels).
     let p = floor(v.position.xy) + sprig_globals().origin;
     let center = p + 0.5;
@@ -2231,15 +2280,6 @@ fn shade(v: Varyings) -> vec4<f32> {
                 src = premul(color);
             }
         }
-        case PATH: {
-            // Covered from its edges (paths.wgsl), painted as a GLYPH is.
-            cov = path_coverage(u32(v.aux0.x), lc, pixel_axes(x));
-            if v.tail.w != 0u {
-                src = path_paint(v, lc);
-            } else {
-                src = premul(color);
-            }
-        }
         case FIELD: {
             // A glyph drawn from its multi-channel distance field in the image atlas (sprig-text
             // `field_coverage`): the field's top-left texel in aux1.x and size in aux1.y (16 bits each), its
@@ -2333,6 +2373,6 @@ fn shade(v: Varyings) -> vec4<f32> {
         }
         default: {}
     }
-    cov = max(cov, 0.0) * clip_coverage(v.head.z, p);
+    cov = max(cov, 0.0) * clip_coverage(v.head.z, p, paths);
     return src * cov;
 }

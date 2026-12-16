@@ -375,6 +375,9 @@ pub(crate) const FADES: u32 = 1;
 /// [`ClipRecord::flags`]' mark of a clip whose corners a transition changes (its binding in the high 16 bits):
 /// the core rewrites its radii each frame ([`RenderCore::animate_clips`]), so the shader reads them as they are.
 pub(crate) const RADIUS_CLIP: u32 = 2;
+/// [`ClipRecord::flags`]' mark of a clip path with a part covered from its edges (exact.rs `PART_PROGRAM`), which
+/// only the whole shader covers ([`RenderCore::shading`]). The shader doesn't read this bit.
+pub(crate) const PATH_CLIP: u32 = 8;
 
 impl ClipRecord {
     /// A record that multiplies the alpha of what's drawn in it by `opacity` (or that transition, which isn't 0),

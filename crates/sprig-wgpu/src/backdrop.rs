@@ -1,13 +1,15 @@
 //! Backdrop filters: a copy of what a pass's target holds under the box, filtered in passes of its own.
 
-use sprig_render::{GLOBALS_STRIDE, PassItem};
+use std::ops::Range;
+
+use sprig_render::{GLOBALS_STRIDE, PassItem, Shading};
 
 use crate::Renderer;
 
 impl Renderer {
     /// Does [`PassItem::Backdrop`] `backdrop` of pass `pass`, whose target is `source` (no render pass open on
     /// it): copies what it holds under the box into the copy pass's texture, then draws the filter passes after
-    /// it, each into its own texture, for the pass to composite the last one when it goes on.
+    /// it, each into its own texture, for the pass to composite the last one when it goes on. `runs` is scratch.
     pub(crate) fn draw_backdrop(
         &self,
         encoder: &mut wgpu::CommandEncoder,
@@ -15,6 +17,7 @@ impl Renderer {
         source: &wgpu::Texture,
         pass: usize,
         backdrop: usize,
+        runs: &mut Vec<(Range<u32>, Shading)>,
     ) {
         let passes = self.core.backdrop_passes(backdrop);
         let Some(copy_pass) = passes.start.checked_sub(1) else {
@@ -86,16 +89,23 @@ impl Renderer {
             let (w, h) = p.size();
             rp.set_scissor_rect(p.offset[0], p.offset[1], w, h);
             rp.set_bind_group(0, bind0, &[(i as u64 * GLOBALS_STRIDE) as u32]);
+            // begin_late binds the page pipeline.
+            let mut bound = Shading::Page;
             for item in self.core.draw_items(i) {
                 match &item {
-                    PassItem::Instances(range) => rp.draw(crate::RING, range.clone()),
+                    PassItem::Instances(range) => {
+                        self.core.runs(range.clone(), runs);
+                        self.shared.draw_runs(&mut rp, &mut bound, runs.drain(..));
+                    }
                     PassItem::Trimmed(instance, [x, y, w, h]) => {
                         rp.set_scissor_rect(*x, *y, *w, *h);
-                        rp.draw(crate::RING, *instance..*instance + 1);
+                        self.core.runs(*instance..*instance + 1, runs);
+                        self.shared.draw_runs(&mut rp, &mut bound, runs.drain(..));
                         rp.set_scissor_rect(p.offset[0], p.offset[1], p.size().0, p.size().1);
                     }
                     PassItem::Layer(child, instance) => {
                         let Some(c) = self.pass_textures[*child] else { continue };
+                        self.shared.bind_for(&mut rp, &mut bound, &self.core, *instance);
                         rp.set_bind_group(1, &self.pool[c].bind_group, &[]);
                         rp.draw(0..4, *instance..*instance + 1);
                         rp.set_bind_group(1, &self.no_layer, &[]);
@@ -136,7 +146,7 @@ impl Renderer {
                 multiview_mask: None,
             })
             .forget_lifetime();
-        rp.set_pipeline(&self.shared.pipeline);
+        rp.set_pipeline(&self.shared.page);
         rp.set_bind_group(1, &self.no_layer, &[]);
         rp.set_vertex_buffer(
             0,

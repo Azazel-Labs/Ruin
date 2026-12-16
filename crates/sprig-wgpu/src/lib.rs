@@ -33,7 +33,7 @@ mod timing;
 mod uploads;
 
 use sprig_paint::{DisplayList, NodeId, Splice};
-use sprig_render::{Buffer, GLOBALS_SIZE, GLOBALS_STRIDE, PassItem, RenderCore};
+use sprig_render::{Buffer, GLOBALS_SIZE, GLOBALS_STRIDE, PassItem, RenderCore, Shading};
 use sprig_text::GlyphSource;
 
 use fx::FX_GLOBALS_SIZE;
@@ -171,7 +171,7 @@ pub struct Renderer {
     kept: Vec<bool>,
     target_changed: Vec<bool>,
     /// An instance range's runs for the plain and the whole pipeline, kept for the next draw.
-    runs: Vec<(Range<u32>, bool)>,
+    runs: Vec<(Range<u32>, Shading)>,
     /// What the root target is cleared to first, if anything (see [`Renderer::set_backdrop`]).
     backdrop: Option<wgpu::Color>,
     /// Times frames on the GPU, when that's on (see [`Renderer::set_gpu_timing`]).
@@ -777,7 +777,7 @@ impl Renderer {
                         multiview_mask: None,
                     })
                     .forget_lifetime();
-                rp.set_pipeline(&self.shared.pipeline);
+                rp.set_pipeline(&self.shared.page);
                 // A target draws into the top-left corner of a texture that may be bigger.
                 if let Some((w, h)) = size {
                     rp.set_viewport(0.0, 0.0, w.max(1) as f32, h.max(1) as f32, 0.0, 1.0);
@@ -788,6 +788,8 @@ impl Renderer {
                 rp
             };
             let mut rp: Option<wgpu::RenderPass<'static>> = None;
+            // The shading of the pipeline bound in rp: a render pass starts page.
+            let mut bound = Shading::Page;
             let mut load = first;
             for (i, pass) in self.core.passes().iter().enumerate().rev() {
                 let drawn = if i == 0 {
@@ -821,49 +823,46 @@ impl Renderer {
                 match rp.as_mut() {
                     Some(rp) => enter(rp),
                     // The first opens the target, clearing it or loading it.
-                    None => open(&mut rp, encoder),
+                    None => {
+                        bound = Shading::Page;
+                        open(&mut rp, encoder);
+                    }
                 }
                 // Without what opaque instances drawn later in the pass hide.
                 for item in self.core.draw_items(i) {
                     match &item {
                         PassItem::Image(image, instance) => {
+                            if rp.is_none() {
+                                bound = Shading::Page;
+                            }
                             open(&mut rp, encoder);
                             let rp = rp.as_mut().expect("open");
+                            self.shared.bind_for(rp, &mut bound, &self.core, *instance);
                             let texture = &self.external[&image.id()];
                             rp.set_bind_group(0, &texture.bind, &[(i as u64 * GLOBALS_STRIDE) as u32]);
                             rp.draw(0..4, *instance..*instance + 1);
                             enter(rp);
                         }
                         PassItem::Instances(range) => {
+                            if rp.is_none() {
+                                bound = Shading::Page;
+                            }
                             open(&mut rp, encoder);
                             let rp = rp.as_mut().expect("open");
-                            // Long runs of plain items draw with the small shader.
-                            self.core.plain_runs(range.clone(), &mut runs);
-                            for (run, plain) in runs.drain(..) {
-                                if plain {
-                                    rp.set_pipeline(&self.shared.plain);
-                                }
-                                rp.draw(RING, run);
-                                if plain {
-                                    rp.set_pipeline(&self.shared.pipeline);
-                                }
-                            }
+                            // Long runs of plain items draw with the small shader, paths with the whole one.
+                            self.core.runs(range.clone(), &mut runs);
+                            self.shared.draw_runs(rp, &mut bound, runs.drain(..));
                         }
                         PassItem::Trimmed(instance, [x, y, w, h]) => {
                             // Only what shows of it: the rest is under opaque draws later in the pass.
+                            if rp.is_none() {
+                                bound = Shading::Page;
+                            }
                             open(&mut rp, encoder);
                             let rp = rp.as_mut().expect("open");
                             rp.set_scissor_rect(*x, *y, *w, *h);
-                            self.core.plain_runs(*instance..*instance + 1, &mut runs);
-                            for (run, plain) in runs.drain(..) {
-                                if plain {
-                                    rp.set_pipeline(&self.shared.plain);
-                                }
-                                rp.draw(RING, run);
-                                if plain {
-                                    rp.set_pipeline(&self.shared.pipeline);
-                                }
-                            }
+                            self.core.runs(*instance..*instance + 1, &mut runs);
+                            self.shared.draw_runs(rp, &mut bound, runs.drain(..));
                             match scissor {
                                 Some((x, y, w, h)) => rp.set_scissor_rect(x, y, w, h),
                                 None => rp.set_scissor_rect(0, 0, root_size.width, root_size.height),
@@ -871,17 +870,14 @@ impl Renderer {
                         }
                         PassItem::Layer(child, instance) => {
                             let Some(c) = self.pass_textures[*child] else { continue };
+                            if rp.is_none() {
+                                bound = Shading::Page;
+                            }
                             open(&mut rp, encoder);
                             let rp = rp.as_mut().expect("open");
+                            self.shared.bind_for(rp, &mut bound, &self.core, *instance);
                             rp.set_bind_group(1, &self.pool[c].bind_group, &[]);
-                            let filter = self.core.filter_shaded(*instance as usize);
-                            if filter {
-                                rp.set_pipeline(&self.shared.filter);
-                            }
                             rp.draw(0..4, *instance..*instance + 1);
-                            if filter {
-                                rp.set_pipeline(&self.shared.pipeline);
-                            }
                             rp.set_bind_group(1, &self.no_layer, &[]);
                         }
                         PassItem::Masked(content, mask, instance) => {
@@ -895,8 +891,12 @@ impl Renderer {
                                 },
                                 None => &self.pool[c].bind_group,
                             };
+                            if rp.is_none() {
+                                bound = Shading::Page;
+                            }
                             open(&mut rp, encoder);
                             let rp = rp.as_mut().expect("open");
+                            self.shared.bind_for(rp, &mut bound, &self.core, *instance);
                             rp.set_bind_group(1, bind, &[]);
                             rp.draw(0..4, *instance..*instance + 1);
                             rp.set_bind_group(1, &self.no_layer, &[]);
@@ -908,6 +908,9 @@ impl Renderer {
                             let Some([x, y, w, h]) = keep_to(place.scissor, t, root_size) else {
                                 continue;
                             };
+                            if rp.is_none() {
+                                bound = Shading::Page;
+                            }
                             open(&mut rp, encoder);
                             let rp = rp.as_mut().expect("open");
                             rp.set_pipeline(&self.shared.fx_pipeline);
@@ -916,7 +919,7 @@ impl Renderer {
                             rp.set_scissor_rect(x, y, w, h);
                             rp.draw(0..6, place.instances);
                             // Back to the paint pipeline, with the pass's bindings and rectangle.
-                            rp.set_pipeline(&self.shared.pipeline);
+                            rp.set_pipeline(self.shared.of(bound));
                             rp.set_bind_group(1, &self.no_layer, &[]);
                             rp.set_vertex_buffer(0, instances.slice(..));
                             rp.set_vertex_buffer(1, colors.slice(..));
@@ -934,7 +937,7 @@ impl Renderer {
                                 Some(k) => &self.pool[self.target_textures[k]].texture,
                                 None => target.texture(),
                             };
-                            self.draw_backdrop(encoder, bind0, source, i, *k);
+                            self.draw_backdrop(encoder, bind0, source, i, *k, &mut runs);
                         }
                         PassItem::Host(h) => {
                             let Some(host) = host.as_mut() else { continue };

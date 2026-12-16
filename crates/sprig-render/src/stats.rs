@@ -169,12 +169,40 @@ impl Overdraw {
     }
 }
 
-/// The rectangle `a` and `b` (x0, y0, x1, y1) share, or `None`.
-/// The fragments a run of plain instances shades at least for [`RenderCore::plain_runs`] to draw it with the plain
+/// The fragments a run of plain instances shades at least for [`RenderCore::runs`] to draw it with the plain
 /// pipeline: a pipeline switch costs about what the whole shader takes on this many plain fragments (measured on an
 /// integrated GPU, where a switch drains it).
 pub const PLAIN_RUN: u64 = 32 * 1024;
 
+/// The fragment shader a run of instances draws with ([`RenderCore::runs`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shading {
+    /// `sprig_plain_fragment`: plain items alone ([`RenderCore::plain`]).
+    Plain,
+    /// `sprig_page_fragment`: anything but a filter's passes ([`RenderCore::filter_shaded`]), paths, and what's in
+    /// clip paths covered from their edges.
+    Page,
+    /// `sprig_path_fragment`: paths alone.
+    Path,
+    /// `sprig_filter_fragment`: a filter's passes alone ([`RenderCore::filter_shaded`]).
+    Filter,
+    /// `sprig_fragment`: anything.
+    Whole,
+}
+
+/// Appends `run` to `out`, joined to the last run when that draws the same way and ends where it starts.
+fn push_run(out: &mut Vec<(Range<u32>, Shading)>, run: Range<u32>, shading: Shading) {
+    if let Some((last, s)) = out.last_mut()
+        && *s == shading
+        && last.end == run.start
+    {
+        last.end = run.end;
+        return;
+    }
+    out.push((run, shading));
+}
+
+/// The rectangle `a` and `b` (x0, y0, x1, y1) share, or `None`.
 pub(crate) fn overlap(a: [f32; 4], b: [f32; 4]) -> Option<[f32; 4]> {
     let r = [a[0].max(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].min(b[3])];
     (r[2] > r[0] && r[3] > r[1]).then_some(r)
@@ -517,12 +545,53 @@ impl RenderCore {
         }
     }
 
-    /// Instance range `range` cut into the runs to draw with the plain pipeline (`true`: `sprig_plain_fragment`)
-    /// and those to draw with the whole shader, in order, into `out` (emptied first). A run of plain instances
-    /// draws plain only when it shades at least [`PLAIN_RUN`] fragments: switching pipelines costs more than a
-    /// small run saves.
-    pub fn plain_runs(&self, range: Range<u32>, out: &mut Vec<(Range<u32>, bool)>) {
+    /// The shading instance `k` draws with when alone: a path's own shader for a path, the whole shader for
+    /// anything else in a clip path with a part covered from its edges (`PATH_CLIP`), the page's one
+    /// otherwise (never the plain one, which a run must earn: [`RenderCore::runs`]).
+    pub fn shading(&self, k: usize) -> Shading {
+        let Some(hot) = self.cpu_hot.get(k) else {
+            return Shading::Page;
+        };
+        if hot.kind & KIND == PATH {
+            return Shading::Path;
+        }
+        let mut i = hot.clip;
+        while i != 0 {
+            let Some(c) = self.cpu_clips.get(i as usize) else { break };
+            if c.flags & PATH_CLIP != 0 {
+                return Shading::Whole;
+            }
+            i = c.parent;
+        }
+        match self.filter_shaded(k) {
+            true => Shading::Filter,
+            false => Shading::Page,
+        }
+    }
+
+    /// Instance range `range` cut into runs, in order, each with the fragment shader to draw it with
+    /// ([`RenderCore::shading`]), into `out` (emptied first). Of what the page shader can draw, runs of plain
+    /// items that shade at least [`PLAIN_RUN`] fragments draw plain: switching pipelines costs more than a small
+    /// run saves.
+    pub fn runs(&self, range: Range<u32>, out: &mut Vec<(Range<u32>, Shading)>) {
         out.clear();
+        let mut k = range.start;
+        while k < range.end {
+            let shading = self.shading(k as usize);
+            let mut end = k + 1;
+            while end < range.end && self.shading(end as usize) == shading {
+                end += 1;
+            }
+            match shading {
+                Shading::Page => self.plain_runs(k..end, out),
+                _ => push_run(out, k..end, shading),
+            }
+            k = end;
+        }
+    }
+
+    /// Page range `range` cut into plain runs and page ones, appended to `out`.
+    fn plain_runs(&self, range: Range<u32>, out: &mut Vec<(Range<u32>, Shading)>) {
         let mut start = range.start;
         let mut k = range.start;
         while k < range.end {
@@ -540,15 +609,15 @@ impl RenderCore {
             }
             if worth >= PLAIN_RUN {
                 if start < k {
-                    out.push((start..k, false));
+                    push_run(out, start..k, Shading::Page);
                 }
-                out.push((k..end, true));
+                push_run(out, k..end, Shading::Plain);
                 start = end;
             }
             k = end;
         }
         if start < range.end {
-            out.push((start..range.end, false));
+            push_run(out, start..range.end, Shading::Page);
         }
     }
 

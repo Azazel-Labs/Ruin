@@ -2,7 +2,9 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use sprig_render::{GLOBALS_SIZE, INSTANCE_STRIDE, SHADER};
+use std::ops::Range;
+
+use sprig_render::{GLOBALS_SIZE, INSTANCE_STRIDE, SHADER, Shading};
 
 use crate::fx::fx_pipeline;
 
@@ -13,7 +15,13 @@ use crate::fx::fx_pipeline;
 /// They're not found again by device: wgpu tells devices apart only within one instance, so a device from another
 /// instance can look like this one, and drawing with pipelines from another device panics.
 pub(crate) struct Pipelines {
+    /// What draws anything, paths too ([`Shading::Whole`]).
     pub pipeline: wgpu::RenderPipeline,
+    /// What draws what doesn't need paths ([`Shading::Page`]), which is most of a page: the same vertices, the
+    /// whole fragment shader without the code that covers paths.
+    pub page: wgpu::RenderPipeline,
+    /// What draws paths ([`Shading::Path`]): the same vertices, a fragment shader with only what a path needs.
+    pub path: wgpu::RenderPipeline,
     /// What draws plain items ([`sprig_render::RenderCore::plain`]): the same vertices, a small fragment shader.
     pub plain: wgpu::RenderPipeline,
     /// What draws a filter's blurs and the composites that grow shrunk ones back
@@ -139,17 +147,69 @@ impl Pipelines {
             })
         };
         let pipeline = paint("fs");
+        let path = paint("fs_path");
+        let page = paint("fs_page");
         let plain = paint("fs_plain");
         let filter = paint("fs_filter");
         let (fx_pipeline, fx_layout) = fx_pipeline(device, format);
         Pipelines {
             pipeline,
+            page,
+            path,
             plain,
             filter,
             layout0,
             layout1,
             fx_pipeline,
             fx_layout,
+        }
+    }
+}
+
+impl Pipelines {
+    /// The pipeline that draws with `shading`.
+    pub fn of(&self, shading: Shading) -> &wgpu::RenderPipeline {
+        match shading {
+            Shading::Plain => &self.plain,
+            Shading::Page => &self.page,
+            Shading::Path => &self.path,
+            Shading::Filter => &self.filter,
+            Shading::Whole => &self.pipeline,
+        }
+    }
+
+    /// Binds the pipeline that draws with `shading` in `rp`, unless it's the one bound there (`bound`).
+    pub fn bind(&self, rp: &mut wgpu::RenderPass<'_>, bound: &mut Shading, shading: Shading) {
+        if *bound != shading {
+            rp.set_pipeline(self.of(shading));
+            *bound = shading;
+        }
+    }
+
+    /// Draws `runs` ([`sprig_render::RenderCore::runs`]) in `rp`, its pipeline `bound`, each with its shader.
+    pub fn draw_runs(
+        &self,
+        rp: &mut wgpu::RenderPass<'_>,
+        bound: &mut Shading,
+        runs: impl IntoIterator<Item = (Range<u32>, Shading)>,
+    ) {
+        for (run, shading) in runs {
+            self.bind(rp, bound, shading);
+            rp.draw(crate::RING, run);
+        }
+    }
+
+    /// Binds a pipeline that can draw instance `k` alone (a layer's, a filter's, an image's) in `rp`: the one
+    /// bound when it's the whole one or `k`'s own, `k`'s own otherwise ([`sprig_render::RenderCore::shading`]).
+    pub fn bind_for(
+        &self,
+        rp: &mut wgpu::RenderPass<'_>,
+        bound: &mut Shading,
+        core: &sprig_render::RenderCore,
+        k: u32,
+    ) {
+        if *bound != Shading::Whole {
+            self.bind(rp, bound, core.shading(k as usize));
         }
     }
 }

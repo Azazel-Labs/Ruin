@@ -124,8 +124,12 @@ impl Build {
         let start = self.stops.len();
         let b = e.bounds();
         let mut parts = 0;
+        let mut flags = 0;
         if !is_empty(b) {
             for p in e.parts() {
+                if matches!(p.geom, ExactGeom::Program(_)) {
+                    flags = PATH_CLIP;
+                }
                 encode_part(&p, &mut self.stops);
                 parts += 1;
             }
@@ -147,7 +151,7 @@ impl Build {
             parent: self.clip,
             xform: self.xform,
             alpha: self.clips[self.clip as usize].alpha,
-            flags: 0,
+            flags,
         }
     }
 }

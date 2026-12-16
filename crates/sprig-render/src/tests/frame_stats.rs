@@ -120,7 +120,7 @@ fn long_runs_of_plain_items_draw_plain() {
     );
     let n = core.instance_count();
     let mut runs = Vec::new();
-    core.plain_runs(0..n, &mut runs);
+    core.runs(0..n, &mut runs);
     // In order, all of them, alternating.
     assert_eq!(runs.first().map(|r| r.0.start), Some(0), "{runs:?}");
     assert_eq!(runs.last().map(|r| r.0.end), Some(n), "{runs:?}");
@@ -130,8 +130,8 @@ fn long_runs_of_plain_items_draw_plain() {
     );
     // The canvas and the big fill draw plain; the rest (the repeating gradient, the small fill, the clipped one)
     // don't.
-    assert_eq!(runs[0], (0..2, true), "{runs:?}");
-    assert_eq!(runs[1], (2..n, false), "{runs:?}");
+    assert_eq!(runs[0], (0..2, Shading::Plain), "{runs:?}");
+    assert_eq!(runs[1], (2..n, Shading::Page), "{runs:?}");
     assert!((2..n).all(|k| !core.plain(k as usize) || core.quad(k as usize).is_some_and(|q| area(q) < PLAIN_RUN)));
 }
 

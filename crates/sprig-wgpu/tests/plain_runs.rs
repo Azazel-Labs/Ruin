@@ -64,7 +64,7 @@ fn plain_gradients_draw_what_the_whole_shader_does() {
         let core = gpu.renderer.core();
         let n = core.instance_count();
         let mut runs = Vec::new();
-        core.plain_runs(0..n, &mut runs);
-        assert_eq!(runs, [(0..n, true)], "@{scale}x");
+        core.runs(0..n, &mut runs);
+        assert_eq!(runs, [(0..n, sprig_render::Shading::Plain)], "@{scale}x");
     }
 }
