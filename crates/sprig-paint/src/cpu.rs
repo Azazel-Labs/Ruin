@@ -12,6 +12,7 @@ mod filter;
 pub(crate) mod flat;
 mod glyph_stroke;
 mod gradient;
+mod kinds;
 mod masks;
 mod occlusion;
 mod projection;
@@ -179,6 +180,8 @@ pub struct Renderer {
     pub(crate) covers: Vec<Option<Region>>,
     /// What of those each border leaves alone ([`Raster::hole`]).
     pub(crate) holes: bare::Holes,
+    /// What kinds of commands the last list had ([`kinds::Kinds`]).
+    kinds: kinds::Kinds,
     /// Which commands changed, for the drawing under way.
     changed: Vec<bool>,
     /// What's open while finding what changed: whether each open command changed (what it holds changes with it).
@@ -292,7 +295,12 @@ impl Renderer {
             None => (list_size(list), (0.0, 0.0)),
         };
         let base = over(list.canvas, self.backdrop.unwrap_or(Color::TRANSPARENT));
-        let margin = viewport::filter_margin(list);
+        self.kinds.count(list, changed);
+        let flat = self.kinds.flat();
+        let margin = match self.kinds.any(kinds::FILTERS) {
+            true => viewport::filter_margin(list),
+            false => 0,
+        };
         let filter_animation = list.tracks.iter().any(|t| t.property.is_filter());
         // A shrinking animated filter must clear its old extent too. The software reference redraws its
         // retained layers whole; GPU backends keep fixed envelopes and only rewrite filter parameters.
@@ -306,11 +314,14 @@ impl Renderer {
             && self.bounds.len() == list.cmds.len();
         let r = &mut self.raster;
         r.time = list.time;
-        r.plan(list);
+        match self.kinds.any(kinds::PROJECTS) {
+            true => r.plan(list),
+            false => r.projection_plan.clear(),
+        }
         self.drawing = self.drawing.wrapping_add(1);
         let drawing = self.drawing;
         // What transforms move is noted only where they're all drawn as the list has them ([`scroll`]).
-        let bandable = band::bandable(list);
+        let bandable = !self.kinds.any(kinds::UNBANDABLE);
         if r.glyphs.len() > KEPT_MASKS {
             r.glyphs = Arc::default();
         }
@@ -353,7 +364,7 @@ impl Renderer {
                     let drawing = (base, origin);
                     let (jobs, workers) = (&*self.jobs, &mut self.workers);
                     let bounds = (&self.bounds[..], &self.covers[..], &self.holes);
-                    if band::draw(jobs, workers, r, list, bounds, &all, drawing, &mut self.image) {
+                    if band::draw(jobs, workers, (r, flat), list, bounds, &all, drawing, &mut self.image) {
                         #[cfg(test)]
                         {
                             self.banded += 1;
@@ -395,9 +406,11 @@ impl Renderer {
                     for &(c, _) in &list.animated {
                         self.changed[c as usize] = true;
                     }
-                    for (i, cmd) in list.cmds.iter().enumerate() {
-                        if matches!(cmd, Cmd::Effect { .. }) {
-                            self.changed[i] = true;
+                    if self.kinds.any(kinds::EFFECTS) {
+                        for (i, cmd) in list.cmds.iter().enumerate() {
+                            if matches!(cmd, Cmd::Effect { .. }) {
+                                self.changed[i] = true;
+                            }
                         }
                     }
                 }
@@ -431,106 +444,133 @@ impl Renderer {
                     true => scroll::Shift::find(list, &self.changed, (&self.placed, drawing), &mut self.opened),
                     false => None,
                 };
-                for_each_drawn(list, |i, cmd| {
-                    let changed = self.changed[i] || inside > 0;
-                    apart &= !matches!(
-                        cmd,
-                        Cmd::PushLayer { .. }
-                            | Cmd::PushMask { .. }
-                            | Cmd::MaskContent
-                            | Cmd::PushFilter(_)
-                            | Cmd::PushProjection(_)
-                            | Cmd::Backdrop { .. }
-                    );
-                    match cmd {
-                        Cmd::PushClip(_) | Cmd::PushClipPath(_) | Cmd::PushTransform(_) => {
-                            r.cmd(cmd, &list.glyphs, engine);
-                        }
-                        Cmd::PopClip | Cmd::PopTransform => r.cmd(cmd, &list.glyphs, engine),
-                        Cmd::PushFilter(steps) => {
-                            let by = crate::scaled_filter_reach(steps, r.xf().scale);
-                            filters.push(by);
-                            spread += by;
-                            reach = reach.max(spread);
-                            total += by;
-                        }
-                        Cmd::PopFilter => spread -= filters.pop().unwrap_or(0.0),
-                        // What's faded paints over nothing whole.
-                        Cmd::PushOpacity { .. } => fading += 1,
-                        Cmd::PopOpacity => fading = fading.saturating_sub(1),
-                        Cmd::PushProjection(_) if r.next_projection_layered() => r.skip_projection(),
-                        Cmd::PushProjection(_) | Cmd::PopProjection => r.cmd(cmd, &list.glyphs, engine),
-                        _ => {}
-                    }
-                    let grow = |b: Option<Region>| b.map(|b| if spread > 0.0 { b.grown(spread, w, h) } else { b });
-                    if let Cmd::Backdrop { steps, .. } = cmd {
-                        let by = crate::scaled_filter_reach(steps, r.xf().scale);
-                        (backdrops, total) = (true, total + spread + by);
-                        if !changed
-                            && let (Some(d), Some(b)) = (dirty, self.bounds[i])
-                            && b.grown(by, w, h).meets(d)
-                        {
-                            dirty = Region::union(dirty, grow(Some(b)));
-                        }
-                    }
-                    // What drew and now draws nothing (opens or closes, say): where it drew is drawn again.
-                    if self.changed[i]
-                        && !draws(cmd)
-                        && let Some(b) = self.bounds[i].take()
-                    {
-                        dirty = Region::union(dirty, grow(Some(b)));
-                        self.covers[i] = None;
-                        self.holes.set(i, None);
-                        if apart && self.rects.len() < MOST_APART {
-                            self.rects.push(b);
-                        }
-                    }
-                    if opens(cmd) || closes(cmd) {
-                        if shift
-                            .as_mut()
-                            .is_some_and(|s| !s.note(i, cmd, self.changed[i], r, &self.placed))
-                            && let Some(s) = shift.take()
-                        {
-                            self.opened = s.recycle();
-                        }
-                        if let (Cmd::PushTransform(_), true) = (cmd, bandable) {
-                            scroll::place(&mut self.placed, i, r, drawing);
-                        }
-                    }
-                    if opens(cmd) {
-                        self.open.push(changed);
-                        inside += usize::from(changed);
-                    } else if closes(cmd) {
-                        if self.open.pop() == Some(true) {
-                            inside -= 1;
-                        }
-                    } else if changed && draws(cmd) && r.layered_open > 0 {
-                        dirty = Some(Region::all(w, h));
-                        self.covers[i] = None;
-                        self.holes.set(i, None);
-                    } else if changed && draws(cmd) {
-                        dirty = Region::union(dirty, grow(self.bounds[i]));
+                // Nothing opening or closing, each command is measured through the page's transform alone: only
+                // those that changed are, in order, as the walk below would.
+                if flat {
+                    for i in (0..list.cmds.len()).filter(|&i| self.changed[i]) {
+                        let now;
+                        let cmd = match drawn_at(list, i) {
+                            Some(c) => {
+                                now = c;
+                                &now
+                            }
+                            None => &list.cmds[i],
+                        };
                         let before = self.bounds[i];
                         r.touched.set(None);
                         r.cmd(cmd, &list.glyphs, engine);
                         self.bounds[i] = r.touched.get();
-                        self.covers[i] = match fading {
-                            0 => r.cover(cmd, self.bounds[i]),
-                            _ => None,
-                        };
+                        self.covers[i] = r.cover(cmd, self.bounds[i]);
                         self.holes.set(i, r.hole(cmd, self.bounds[i]));
-                        dirty = Region::union(dirty, grow(self.bounds[i]));
-                        let after = self.bounds[i];
-                        let moves = (shift.as_mut())
-                            .is_some_and(|s| s.moves(i, cmd, self.changed[i], &r.xf(), [before, after]));
-                        if apart && self.rects.len() < MOST_APART && !moves {
+                        dirty = Region::union(Region::union(dirty, before), self.bounds[i]);
+                        if self.rects.len() < MOST_APART {
                             self.rects.extend(before);
-                            self.rects.extend(after);
-                            // Where its pixels are moved to.
-                            self.rects.extend(before.and_then(|b| shift.as_ref()?.moved(b)));
+                            self.rects.extend(self.bounds[i]);
                         }
                     }
-                });
+                }
+                if !flat {
+                    for_each_drawn(list, |i, cmd| {
+                        let changed = self.changed[i] || inside > 0;
+                        apart &= !matches!(
+                            cmd,
+                            Cmd::PushLayer { .. }
+                                | Cmd::PushMask { .. }
+                                | Cmd::MaskContent
+                                | Cmd::PushFilter(_)
+                                | Cmd::PushProjection(_)
+                                | Cmd::Backdrop { .. }
+                        );
+                        match cmd {
+                            Cmd::PushClip(_) | Cmd::PushClipPath(_) | Cmd::PushTransform(_) => {
+                                r.cmd(cmd, &list.glyphs, engine);
+                            }
+                            Cmd::PopClip | Cmd::PopTransform => r.cmd(cmd, &list.glyphs, engine),
+                            Cmd::PushFilter(steps) => {
+                                let by = crate::scaled_filter_reach(steps, r.xf().scale);
+                                filters.push(by);
+                                spread += by;
+                                reach = reach.max(spread);
+                                total += by;
+                            }
+                            Cmd::PopFilter => spread -= filters.pop().unwrap_or(0.0),
+                            // What's faded paints over nothing whole.
+                            Cmd::PushOpacity { .. } => fading += 1,
+                            Cmd::PopOpacity => fading = fading.saturating_sub(1),
+                            Cmd::PushProjection(_) if r.next_projection_layered() => r.skip_projection(),
+                            Cmd::PushProjection(_) | Cmd::PopProjection => r.cmd(cmd, &list.glyphs, engine),
+                            _ => {}
+                        }
+                        let grow = |b: Option<Region>| b.map(|b| if spread > 0.0 { b.grown(spread, w, h) } else { b });
+                        if let Cmd::Backdrop { steps, .. } = cmd {
+                            let by = crate::scaled_filter_reach(steps, r.xf().scale);
+                            (backdrops, total) = (true, total + spread + by);
+                            if !changed
+                                && let (Some(d), Some(b)) = (dirty, self.bounds[i])
+                                && b.grown(by, w, h).meets(d)
+                            {
+                                dirty = Region::union(dirty, grow(Some(b)));
+                            }
+                        }
+                        // What drew and now draws nothing (opens or closes, say): where it drew is drawn again.
+                        if self.changed[i]
+                            && !draws(cmd)
+                            && let Some(b) = self.bounds[i].take()
+                        {
+                            dirty = Region::union(dirty, grow(Some(b)));
+                            self.covers[i] = None;
+                            self.holes.set(i, None);
+                            if apart && self.rects.len() < MOST_APART {
+                                self.rects.push(b);
+                            }
+                        }
+                        if opens(cmd) || closes(cmd) {
+                            if shift
+                                .as_mut()
+                                .is_some_and(|s| !s.note(i, cmd, self.changed[i], r, &self.placed))
+                                && let Some(s) = shift.take()
+                            {
+                                self.opened = s.recycle();
+                            }
+                            if let (Cmd::PushTransform(_), true) = (cmd, bandable) {
+                                scroll::place(&mut self.placed, i, r, drawing);
+                            }
+                        }
+                        if opens(cmd) {
+                            self.open.push(changed);
+                            inside += usize::from(changed);
+                        } else if closes(cmd) {
+                            if self.open.pop() == Some(true) {
+                                inside -= 1;
+                            }
+                        } else if changed && draws(cmd) && r.layered_open > 0 {
+                            dirty = Some(Region::all(w, h));
+                            self.covers[i] = None;
+                            self.holes.set(i, None);
+                        } else if changed && draws(cmd) {
+                            dirty = Region::union(dirty, grow(self.bounds[i]));
+                            let before = self.bounds[i];
+                            r.touched.set(None);
+                            r.cmd(cmd, &list.glyphs, engine);
+                            self.bounds[i] = r.touched.get();
+                            self.covers[i] = match fading {
+                                0 => r.cover(cmd, self.bounds[i]),
+                                _ => None,
+                            };
+                            self.holes.set(i, r.hole(cmd, self.bounds[i]));
+                            dirty = Region::union(dirty, grow(self.bounds[i]));
+                            let after = self.bounds[i];
+                            let moves = (shift.as_mut())
+                                .is_some_and(|s| s.moves(i, cmd, self.changed[i], &r.xf(), [before, after]));
+                            if apart && self.rects.len() < MOST_APART && !moves {
+                                self.rects.extend(before);
+                                self.rects.extend(after);
+                                // Where its pixels are moved to.
+                                self.rects.extend(before.and_then(|b| shift.as_ref()?.moved(b)));
+                            }
+                        }
+                    });
+                }
                 r.finish();
                 if backdrops {
                     reach = reach.max(total);
@@ -561,11 +601,11 @@ impl Renderer {
                     let area: usize = self.rects.iter().map(|r| r.area()).sum();
                     let threaded = area >= band::LEAST && self.jobs.threads() > 1;
                     let jobs: &dyn sprig_jobs::Jobs = if threaded { &*self.jobs } else { &sprig_jobs::Serial };
-                    if band::bandable(list)
+                    if bandable
                         && band::draw(
                             jobs,
                             &mut self.workers,
-                            r,
+                            (r, flat),
                             list,
                             (&self.bounds, &self.covers, &self.holes),
                             &self.rects,
@@ -644,6 +684,13 @@ fn for_each_drawn(list: &DisplayList, mut f: impl FnMut(usize, &Cmd)) {
             f(i, cmd);
         }
     }
+}
+
+/// Command `i` of `list` as it's drawn at the list's time, if a transition ties it ([`for_each_drawn`]'s).
+fn drawn_at(list: &DisplayList, i: usize) -> Option<Cmd> {
+    let at = list.animated.partition_point(|&(c, _)| (c as usize) < i);
+    let count = list.animated[at..].partition_point(|&(c, _)| c as usize == i);
+    (count > 0).then(|| crate::animated_tracks(&list.cmds[i], &list.tracks, &list.animated[at..at + count], list.time))
 }
 
 /// Whether `list`'s first command paints every pixel of `rect` over, whatever's under it, as `r` (just reset, its

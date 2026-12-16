@@ -29,22 +29,21 @@ pub(super) const LEAST: usize = 32 * 1024;
 /// among those near it all ([`Near::find_in`]): as it spans more, few commands are passed over to pay for that.
 const AMONG: usize = 4;
 
-/// Whether `list` can be drawn in bands: nothing in it draws into a layer, reads what's drawn under it or asks the
-/// host, which read and write pixels beyond a band.
-pub(super) fn bandable(list: &DisplayList) -> bool {
-    !list.cmds.iter().any(|c| {
-        matches!(
-            c,
-            Cmd::PushLayer { .. }
-                | Cmd::PushMask { .. }
-                | Cmd::MaskContent
-                | Cmd::PushFilter(_)
-                | Cmd::PushProjection(_)
-                | Cmd::Backdrop { .. }
-                | Cmd::Host { .. }
-                | Cmd::Effect { .. }
-        )
-    })
+/// Whether a list with `cmd` in it can't be drawn in bands: it draws into a layer, reads what's drawn under it or
+/// asks the host, which read and write pixels beyond a band. A list with none such can ([`super::kinds`] counts
+/// them).
+pub(super) fn unbandable(cmd: &Cmd) -> bool {
+    matches!(
+        cmd,
+        Cmd::PushLayer { .. }
+            | Cmd::PushMask { .. }
+            | Cmd::MaskContent
+            | Cmd::PushFilter(_)
+            | Cmd::PushProjection(_)
+            | Cmd::Backdrop { .. }
+            | Cmd::Host { .. }
+            | Cmd::Effect { .. }
+    )
 }
 
 /// What a band's raster asks for a glyph's outline: it has none to give, as every glyph's mask was drawn before,
@@ -217,15 +216,16 @@ type Masks = (
     Arc<FastMap<(FontId, u32, u32, u32), GlyphField>>,
 );
 
-/// Draws `rects` (apart) of `list`, which [`bandable`] says can be, into `image`, in bands on `jobs`' threads, with
+/// Draws `rects` (apart) of `list`, which nothing [`unbandable`] is in, into `image`, in bands on `jobs`' threads, with
 /// `page`'s masks; `bounds` are where each command draws. Returns false, having drawn what it could, if a glyph's
 /// mask wasn't there to draw from: the page is to be drawn another way then. `covers` are what each command paints
-/// over whole ([`Raster::cover`]), and `holes` what each leaves alone ([`Raster::hole`]).
+/// over whole ([`Raster::cover`]), and `holes` what each leaves alone ([`Raster::hole`]). `flat` says nothing in
+/// `list` opens or closes ([`super::kinds::Kinds::flat`]).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn draw(
     jobs: &dyn Jobs,
     workers: &mut Workers,
-    page: &Raster,
+    (page, flat): (&Raster, bool),
     list: &DisplayList,
     (bounds, covers, holes): (&[Option<Region>], &[Option<Region>], &Holes),
     rects: &[Region],
@@ -253,7 +253,10 @@ pub(super) fn draw(
     // Never 0, which no worker's kept clips are from.
     *drawing = drawing.wrapping_add(1).max(1);
     let drawing = *drawing;
-    group(list, bounds, groups, open);
+    // What nothing opens in has no groups, which are looked up only for what opens.
+    if !flat {
+        group(list, bounds, groups, open);
+    }
     pieces.clear();
     places.clear();
     for k in 0..image.height as usize / rows + 1 {

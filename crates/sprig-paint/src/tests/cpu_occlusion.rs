@@ -447,10 +447,10 @@ fn flat_lists_changed_in_place_draw_as_fresh() {
     use sprig_style::transition::{AnimatedValue, Easing};
     let mut engine = TextEngine::new();
     let track = Track {
-        node: sprig_dom::NodeId::from_bits(1 << 32).unwrap(),
+        node: NodeId::from_bits(1 << 32).unwrap(),
         property: Animatable::BackgroundColor,
         from: AnimatedValue::Colors([Color::rgba(1.0, 0.0, 0.0, 1.0); 4]),
-        to: AnimatedValue::Colors([Color::rgba(0.0, 0.0, 1.0, 1.0); 4]),
+        to: AnimatedValue::Colors([Color::rgba(0.0, 0.0, 1.0, 0.4); 4]),
         start: 0.0,
         duration: 1.0,
         easing: Easing::LINEAR,
