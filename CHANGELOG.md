@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.138.2
+
+- **GPU time drops on pages with soft glows, round shadows and effect lines:**
+  - Gradients that fade out before their box's edges, such as soft glows, shade only the box around what they color.
+  - A round box's shadow, border or inset shadow leaves the square inside its circle unshaded, not just the band between its corners.
+  - Effect lines and lightning shade only as far as they color. A segment's quad no longer reaches twice its width past each end.
+- Output is unchanged.
+
+| Page | GPU time change |
+|---|---|
+| Effects | −32% |
+| Achievements | −6% |
+| Leaderboard | −7% |
+| Library, heroes, HUD | −3 to −4% |
+
 ## 0.138.1
 
 - **C hosts can draw an instance that is mostly under opaque panels only where it shows,** as the built-in renderer has since 0.130.1. Use `SPRIG_ITEM_TRIMMED`, `sprig_core_pass_items_trimmed` and `sprig_core_pass_trims`.
