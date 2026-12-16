@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.120.0
+
+- Offscreen layers (projected, filtered, isolated and masked content) are kept from frame to frame and drawn again only when something they draw changes, so a static projected floor under a live HUD no longer costs a redraw every frame. Patches that rewrite a buffer only redraw the layers whose part of it really differs. It takes no memory beyond what `set_layer_budget` already allows. Hosts can ask `RenderCore::passes_changed` and `targets_changed` which layers need drawing. With 0.119.1 and 0.119.2, the HUD sample's GPU frame at 2x is about 35% shorter on an integrated GPU.
+
 ## 0.119.2
 
 - What a big opaque box covers (a solid fill or opaque gradient drawn later in the same pass) is no longer drawn under it. It shows again as soon as the box moves, animates or turns translucent. Engine hosts get this through `RenderCore::draw_items` and `sprig_core_pass_items`.
