@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.117.1
+
+- Renderers on the same device and target format share one compile of the paint shader while any of them is alive, so a second view or overlay doesn't compile it again. That compile takes many seconds on FXC and software Direct3D. The headless device (`headless_device`, used by `sprig render --gpu` and tests) is now one device per process, and its compile is kept for the whole run.
+
 ## 0.117.0
 
 - The web playground runs Sprig in a Web Worker that owns the canvas, so style, layout, paint and drawing (WebGPU, or the CPU fallback) all happen off the page's thread. The status line shows which mode is running, e.g. "WebGPU · worker". Browsers that can't give a worker a canvas run Sprig in the page as before, and `?main-thread` forces that mode.
