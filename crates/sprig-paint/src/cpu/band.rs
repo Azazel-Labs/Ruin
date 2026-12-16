@@ -158,8 +158,13 @@ pub(super) fn draw(
     image: &mut Image,
 ) -> bool {
     let iw = image.width as usize;
-    let pixels = if jobs.threads() > 1 { PIXELS } else { ALONE };
-    let rows = (pixels / iw.max(1)).clamp(4, 64);
+    // On several threads, bands as wide as the image, so even a little to draw is shared among them; on one, as
+    // wide as what's drawn, so the fewer bands each go through the page's commands.
+    let rows = match jobs.threads() > 1 {
+        true => PIXELS / iw.max(1),
+        false => ALONE / widest(rects, iw),
+    }
+    .clamp(4, 64);
     let Workers {
         rasters,
         pieces,
@@ -297,6 +302,21 @@ fn group(list: &DisplayList, bounds: &[Option<Region>], groups: &mut Vec<Group>,
             groups[outer].1 = Region::union(groups[outer].1, groups[o].1);
         }
     }
+}
+
+/// How many pixels wide the most of `rects` (apart) side by side in any row are, about (at least one, at most the
+/// image's `iw`): a band of rows drawn on one thread is as tall as fits its pixels in the cache, so a band of narrow
+/// pieces is taller.
+pub(super) fn widest(rects: &[Region], iw: usize) -> usize {
+    // Many places: as wide as the image, rather than comparing each with each.
+    if rects.len() > 64 {
+        return iw.max(1);
+    }
+    let beside = |r: &Region| -> usize {
+        let rows = |o: &&Region| o.y0 < r.y1 && r.y0 < o.y1;
+        rects.iter().filter(rows).map(|o| o.x1 - o.x0).sum()
+    };
+    rects.iter().map(beside).max().unwrap_or(0).clamp(1, iw.max(1))
 }
 
 /// The page's transform with its pixel `origin` at the top-left corner ([`viewport::set_origin`]'s).

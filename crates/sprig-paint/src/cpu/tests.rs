@@ -278,3 +278,17 @@ fn rows_in_runs_store_as_each_pixel() {
         }
     }
 }
+
+/// A band is as tall as fits the pixels of the places beside one another in a row: narrow places side by side
+/// make tall bands, and many, or a whole page, as wide as the image.
+#[test]
+fn bands_are_as_tall_as_their_places_are_narrow() {
+    let at = |x0, y0, x1, y1| Region { x0, y0, x1, y1 };
+    let two = [at(10, 0, 160, 30), at(170, 0, 320, 30), at(10, 40, 160, 70)];
+    assert_eq!(band::widest(&two, 1280), 300);
+    assert_eq!(band::widest(&[at(0, 0, 1280, 720)], 1280), 1280);
+    assert_eq!(band::widest(&[], 1280), 1);
+    assert_eq!(band::widest(&[at(0, 0, 2000, 5)], 1280), 1280);
+    let many: Vec<_> = (0..65).map(|k| at(k, k, k + 1, k + 1)).collect();
+    assert_eq!(band::widest(&many, 640), 640);
+}
