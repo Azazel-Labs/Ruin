@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.137.1
+
+- **The CPU renderer hands work to its threads more cheaply.** Each thread takes the next band until none are left, so a thread slow to start leaves its share to the others. Work split across threads now runs partly on the calling thread, which spins briefly for the rest rather than sleeping. Layout work split across threads gains from this too. On the same runner, 2x hover is about 9–12% faster and spinners 3–16% faster.
+
 ## 0.137.0
 
 - **A change inside a `preserve-3d` scene redraws just that scene.** The rest of the page patches as usual. When the redraw has as many commands as before, it is written over the old ones and the renderer patches in place.
