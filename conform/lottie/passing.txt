@@ -14,6 +14,8 @@ trim
 trim-individual
 trim-together
 trim-offset
+trim-reversed
+trim-direction
 transform
 skew
 group-transform

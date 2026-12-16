@@ -17,6 +17,7 @@ trim-individual          0,10,20      0.5   # trimming two shapes one at a time 
 trim-together            0,10,20      0.5   # trimming two shapes as one path (simultaneously)
 trim-offset              0,10,20      0.5   # a trim whose offset carries it across the shape's start
 trim-reversed            0,10,20      0.5   # a trim whose start passes its end, on a path drawn reversed
+trim-direction           0,10,20      0.5   # where rectangles, ellipses and stars start and which way they run, reversed or not
 transform                0,10,20      0.5   # a layer's position, anchor, scale, rotation and opacity animating with easing
 skew                     0,10,20      0.5   # a layer skewed along a turned axis
 group-transform          0,10,20      0.5   # nested groups with their own transforms and opacity

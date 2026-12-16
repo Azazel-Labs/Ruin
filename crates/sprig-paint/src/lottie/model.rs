@@ -598,7 +598,9 @@ pub(crate) fn item(v: &Value, w: &mut Warnings) -> Option<Item> {
     } else {
         FillRule::NonZero
     };
-    let reversed = v.at("d").as_f64() == Some(3.0);
+    // A free path's points are already in the order it's drawn: only the shapes Lottie makes from parameters
+    // turn the other way (as players do).
+    let reversed = v.at("d").as_f64() == Some(3.0) && v.at("ty").as_str() != Some("sh");
     let geo = |geo: Geo| {
         let fixed = geo.is_static().then(|| {
             let mut b = PathBuilder::new();
