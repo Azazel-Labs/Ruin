@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.127.0
+
+- **The CPU renderer is 4–60x faster, with identical pixels.** It is what draws every window without a GPU, so this is what those machines see. It fills the fully covered middle of every box at once and works out box edges once per box instead of every row; converts pixels to 8 bits several at a time; draws big pages and changes in bands of rows on several threads (`cpu::Renderer::set_jobs`) and small changes in cache-sized pieces; and skips clearing what the page's background covers whole. On the cloud bench it now beats ThorVG's CPU engine on the numbers, scroll and spinners scenes (0.4–0.8x its time) and is within about 1.05–1.3x on resize and 2x on hover; before, it took 6–33x as long.
+
 ## 0.126.1
 
 - Long runs of plain fills and one-color text draw with a small shader of their own, which shades up to 2.5x faster per pixel on integrated GPUs than the full paint shader: dashboard pages draw about a fifth faster on the GPU, stacked translucent panels nearly 3x. Runs switch only when they shade enough pixels to pay for the switch. C embedders: regenerate the shader with the header (the ABI is unchanged).
