@@ -3,6 +3,7 @@ use sprig_dom::{SourceId, parse};
 use sprig_layout::Viewport;
 
 mod cpu_occlusion;
+mod cpu_scroll;
 mod cpu_spans;
 mod fields;
 mod filter;

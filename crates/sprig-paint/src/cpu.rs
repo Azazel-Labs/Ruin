@@ -15,6 +15,7 @@ mod masks;
 mod occlusion;
 mod projection;
 mod raster;
+mod scroll;
 mod span;
 mod viewport;
 
@@ -23,6 +24,8 @@ pub use exact::*;
 pub use glyph_stroke::*;
 pub use masks::*;
 pub use raster::*;
+#[cfg(test)]
+pub(crate) use scroll::shift;
 pub(crate) use span::{Whole, interior};
 
 use sprig_hash::FastMap;
@@ -180,9 +183,18 @@ pub struct Renderer {
     /// The threads big drawings are split across ([`band`]), and the rasters drawing their bands.
     jobs: sprig_jobs::Pool,
     workers: band::Workers,
-    /// How many drawings were drawn in bands, for the tests.
+    /// Where each transform put what it holds, the drawing under way's count, and memory for rows of pixels
+    /// moved ([`scroll`]).
+    placed: Vec<scroll::Placed>,
+    drawing: u32,
+    spare: Vec<u8>,
+    /// The groups open inside a scrolled transform, kept between frames.
+    opened: Vec<bool>,
+    /// How many drawings were drawn in bands, and how many moved pixels, for the tests.
     #[cfg(test)]
     pub(crate) banded: usize,
+    #[cfg(test)]
+    pub(crate) scrolled: usize,
 }
 
 /// The most places a drawing keeps apart to draw again; past them, it draws again all they span.
@@ -290,6 +302,10 @@ impl Renderer {
         let r = &mut self.raster;
         r.time = list.time;
         r.plan(list);
+        self.drawing = self.drawing.wrapping_add(1);
+        let drawing = self.drawing;
+        // What transforms move is noted only where they're all drawn as the list has them ([`scroll`]).
+        let bandable = band::bandable(list);
         if r.glyphs.len() > KEPT_MASKS {
             r.glyphs = Arc::default();
         }
@@ -305,8 +321,10 @@ impl Renderer {
                 self.bounds.resize(list.cmds.len(), None);
                 self.covers.clear();
                 self.covers.resize(list.cmds.len(), None);
+                self.placed.clear();
+                self.placed.resize(list.cmds.len(), scroll::Placed::default());
                 // A big page drawn in bands on several threads, once where each command draws is known.
-                if margin == 0 && w * h >= band::LEAST && self.jobs.threads() > 1 && band::bandable(list) {
+                if margin == 0 && w * h >= band::LEAST && self.jobs.threads() > 1 && bandable {
                     r.measure(w, h);
                     viewport::set_origin(r, 0, origin);
                     for_each_drawn(list, |i, cmd| {
@@ -315,6 +333,8 @@ impl Renderer {
                         if draws(cmd) {
                             self.bounds[i] = r.touched.get();
                             self.covers[i] = r.cover(cmd, self.bounds[i]);
+                        } else if let (Cmd::PushTransform(_), true) = (cmd, bandable) {
+                            scroll::place(&mut self.placed, i, r, drawing);
                         }
                     });
                     r.finish();
@@ -344,6 +364,9 @@ impl Renderer {
                         self.covers[i] = r.cover(cmd, self.bounds[i]);
                     } else {
                         r.cmd(cmd, &list.glyphs, engine);
+                        if let (Cmd::PushTransform(_), true) = (cmd, bandable) {
+                            scroll::place(&mut self.placed, i, r, drawing);
+                        }
                     }
                 });
                 r.finish();
@@ -390,6 +413,11 @@ impl Renderer {
                 // places alone, rather than in all they span.
                 self.rects.clear();
                 let mut apart = true;
+                // A transform that moved what it holds by whole pixels: its pixels are moved, not drawn again.
+                let mut shift = match bandable {
+                    true => scroll::Shift::find(list, &self.changed, (&self.placed, drawing), &mut self.opened),
+                    false => None,
+                };
                 for_each_drawn(list, |i, cmd| {
                     let changed = self.changed[i] || inside > 0;
                     apart &= !matches!(
@@ -432,6 +460,18 @@ impl Renderer {
                             dirty = Region::union(dirty, grow(Some(b)));
                         }
                     }
+                    if opens(cmd) || closes(cmd) {
+                        if shift
+                            .as_mut()
+                            .is_some_and(|s| !s.note(i, cmd, self.changed[i], r, &self.placed))
+                            && let Some(s) = shift.take()
+                        {
+                            self.opened = s.recycle();
+                        }
+                        if let (Cmd::PushTransform(_), true) = (cmd, bandable) {
+                            scroll::place(&mut self.placed, i, r, drawing);
+                        }
+                    }
                     if opens(cmd) {
                         self.open.push(changed);
                         inside += usize::from(changed);
@@ -453,9 +493,14 @@ impl Renderer {
                             _ => None,
                         };
                         dirty = Region::union(dirty, grow(self.bounds[i]));
-                        if apart && self.rects.len() < MOST_APART {
+                        let after = self.bounds[i];
+                        let moves = (shift.as_mut())
+                            .is_some_and(|s| s.moves(i, cmd, self.changed[i], &r.xf(), [before, after]));
+                        if apart && self.rects.len() < MOST_APART && !moves {
                             self.rects.extend(before);
-                            self.rects.extend(self.bounds[i]);
+                            self.rects.extend(after);
+                            // Where its pixels are moved to.
+                            self.rects.extend(before.and_then(|b| shift.as_ref()?.moved(b)));
                         }
                     }
                 });
@@ -466,7 +511,23 @@ impl Renderer {
                 // Then all that reaches there, drawn there (and as far around as filters reach, which they
                 // read).
                 apart &= reach == 0.0 && self.rects.len() < MOST_APART;
+                let moving = match (apart, &shift) {
+                    (true, Some(shift)) => shift.finish(list, (&self.bounds, &self.covers), &mut self.rects),
+                    _ => None,
+                };
+                if let Some(shift) = shift {
+                    self.opened = shift.recycle();
+                }
+                apart &= self.rects.len() < MOST_APART;
                 if apart && dirty.is_some() {
+                    if let Some((to, d)) = moving {
+                        let jobs: &dyn sprig_jobs::Jobs = &*self.jobs;
+                        scroll::shift(jobs, &mut self.image, to, d, &mut self.spare);
+                        #[cfg(test)]
+                        {
+                            self.scrolled += 1;
+                        }
+                    }
                     disjoint(&mut self.rects);
                     // Much to draw again is drawn in bands on several threads; a little, on this one, in pieces
                     // of their own, which stay in the cache as they're drawn, rather than in the page's pixels.
