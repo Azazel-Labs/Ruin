@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.138.0
+
+- **`preserve-3d` cut edges are antialiased.** Where planes of a 3D scene pass through each other, the line they cross along is smooth, while a plane's own pieces still meet with no seam. This lifts a limit noted in 0.129.0.
+- **A turning 3D scene patches the renderer every frame.** Planes that draw nothing of their own take no place in the commands, so faces that change order keep the same size, and cut clips through projections patch in place.
+- **Pages with 3D scenes splice and slide their lists** as other pages do. A scene turning inside a scrolling list redraws in place.
+- The C ABI is now 14.
+
 ## 0.137.3
 
 - **The CPU renderer keeps no page-sized pixel buffer while everything it draws is drawn in bands,** saving about 16 bytes a pixel: about 33 MB at 1920x1080. The buffer is allocated only when something can't be drawn in bands, such as an isolated layer.
