@@ -518,6 +518,13 @@ fn stopwatch() -> Option<std::time::Instant> {
 
 impl HudDemo {
     /// Puts the HUD's markup and style sheet on the page and finds its parts.
+    #[cfg_attr(
+        target_arch = "wasm32",
+        allow(
+            clippy::arc_with_non_send_sync,
+            reason = "the playground's canvases are an Arc on every target; on the web nothing is Send"
+        )
+    )]
     pub fn new(doc: &mut Document) -> HudDemo {
         doc.set_event_log(true);
         doc.set_update_timing(true);
