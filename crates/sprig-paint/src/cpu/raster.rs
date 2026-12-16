@@ -261,6 +261,8 @@ pub(crate) struct Raster {
     pub(crate) reach: std::cell::Cell<Option<(Projective, [f32; 4])>>,
     /// Draws every pixel one by one, not runs of pixels covered whole together ([`span`]): the tests' reference.
     pub(crate) per_pixel: bool,
+    /// A row of coverage's memory ([`span::Row`]).
+    pub(crate) row: Vec<f32>,
 }
 
 /// Writes premultiplied pixels `src` into `dst`, straight RGBA8.
@@ -934,7 +936,17 @@ impl Raster {
         let mut gradient_width = gradient::footprint(paint, xf.axes(0, 0));
         // A solid box's pixels covered alike take its color in runs; the rest are worked out one by one.
         let spans = solid.is_some() && joins == [false; 4] && !self.per_pixel;
+        // Rows covered as one worked out before are drawn as it is.
+        let mut row = span::Row::new(std::mem::take(&mut self.row));
         for y in reg.y0..reg.y1 {
+            if let (true, Some(c)) = (spans, solid)
+                && self.reach.get().is_none()
+                && let Some([k0, k1]) = flat::middle(shape, &xf, y)
+            {
+                row.work_out([k0, k1, 0, 0], reg, |x| coverage(shape, &xf, x, y), |v| v == 1.0);
+                self.put_row(y, reg, &row, c, true);
+                continue;
+            }
             let runs = match (spans, solid) {
                 (true, Some(c)) => {
                     let runs = self.runs(shape, &xf, y, reg);
@@ -970,6 +982,7 @@ impl Raster {
                 self.put(x, y, color, cov);
             }
         }
+        self.row = row.into_memory();
     }
 
     pub(crate) fn image(
@@ -1028,7 +1041,19 @@ impl Raster {
         let colors = colors.map(premul);
         // One color all round, solid: what's covered alike is drawn in runs, whichever side's nearest.
         let plain = colors.iter().all(|c| *c == colors[0]) && dash == [Dash::Solid; 4];
+        let mut row = span::Row::new(std::mem::take(&mut self.row));
         for y in reg.y0..reg.y1 {
+            // Rows covered as one worked out before, both boxes', are drawn as it is.
+            if plain
+                && !self.per_pixel
+                && self.reach.get().is_none()
+                && let (Some(o), Some(i)) = (flat::middle(outer, &xf, y), flat::middle(&inner, &xf, y))
+            {
+                let cov = |x| coverage(outer, &xf, x, y) - coverage(&inner, &xf, x, y);
+                row.work_out([o[0], o[1], i[0], i[1]], reg, cov, |v| v <= 0.0);
+                self.put_row(y, reg, &row, colors[0], false);
+                continue;
+            }
             // Where both boxes cover pixels alike, the border covers them alike: nothing, where both do whole.
             let runs = match self.per_pixel {
                 false => {
@@ -1094,6 +1119,7 @@ impl Raster {
                 self.put(x, y, colors[side], cov);
             }
         }
+        self.row = row.into_memory();
     }
 
     pub(crate) fn shadow(&mut self, shape: &RRect, color: Color, sigma: f32, clip_out: &RRect) {

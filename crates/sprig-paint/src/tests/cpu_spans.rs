@@ -148,6 +148,54 @@ fn flat_runs_are_covered_alike() {
     );
 }
 
+/// Middle rows with the same key are covered alike, pixel for pixel, bit for bit.
+#[test]
+fn middle_rows_are_covered_alike() {
+    let mut rng = Rng(0x5eed_1e55);
+    let (mut rows, mut shapes) = (0, 0);
+    for _ in 0..4000 {
+        let rect = Rect::new(
+            rng.coord(60.0) - 10.0,
+            rng.coord(60.0) - 10.0,
+            rng.coord(90.0),
+            rng.coord(90.0),
+        );
+        let radii = match rng.below(3) {
+            0 => [0.0; 4],
+            1 => [rng.coord(12.0); 4],
+            _ => [rng.coord(30.0), rng.coord(3.0), 0.0, rng.coord(60.0)],
+        };
+        let shape = RRect::new(rect, radii);
+        let xf = match rng.below(3) {
+            0 => cpu::Xf::IDENTITY,
+            1 => cpu::Xf::new([1.0, 0.0, 0.0, 1.0, rng.coord(20.0), rng.coord(20.0)]),
+            _ => cpu::Xf::new([1.0, 0.0, 0.0, 1.0, rng.coord(20.0) - 10.0, rng.coord(20.0) - 10.0]),
+        };
+        let mut seen: Vec<([u32; 2], Vec<f32>)> = Vec::new();
+        for y in 0..120 {
+            let Some(key) = cpu::flat::middle(&shape, &xf, y) else {
+                continue;
+            };
+            let row: Vec<f32> = (0..120).map(|x| cpu::coverage(&shape, &xf, x, y)).collect();
+            match seen.iter().find(|(k, _)| *k == key) {
+                Some((_, first)) => {
+                    let same = first.iter().zip(&row).all(|(a, b)| a.to_bits() == b.to_bits());
+                    assert!(
+                        same,
+                        "{shape:?} through {xf:?}: row {y} isn't covered as the first like it"
+                    );
+                    rows += 1;
+                }
+                None => {
+                    seen.push((key, row));
+                    shapes += 1;
+                }
+            }
+        }
+    }
+    assert!(rows > 100_000 && shapes > 2000, "only {rows} rows of {shapes} shapes");
+}
+
 /// Boxes of every kind, rounded, bordered, clipped, faded, moved by fractions and turned, with text: drawn in
 /// runs as pixel by pixel, at three scales.
 #[test]

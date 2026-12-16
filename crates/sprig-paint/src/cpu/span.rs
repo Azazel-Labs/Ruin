@@ -113,6 +113,44 @@ fn whole_pixel(v: f64, up: bool) -> Option<usize> {
     Some(p.min(f64::from(u32::MAX)) as usize)
 }
 
+/// A row of coverage, kept for the rows covered as it is ([`flat::middle`]), and its run of pixels covered whole
+/// (in a box) or not at all (in a border), in page pixels.
+pub(crate) struct Row {
+    key: Option<[u32; 4]>,
+    cov: Vec<f32>,
+    run: (usize, usize),
+}
+
+impl Row {
+    /// A row worked out in `cov`'s memory.
+    pub(crate) fn new(cov: Vec<f32>) -> Row {
+        Row {
+            key: None,
+            cov,
+            run: (0, 0),
+        }
+    }
+
+    /// Its memory, for the next.
+    pub(crate) fn into_memory(self) -> Vec<f32> {
+        self.cov
+    }
+
+    /// The row covered `f` of each pixel of `reg`, kept until the key changes, with its first run of pixels
+    /// `run` holds for.
+    pub(crate) fn work_out(&mut self, key: [u32; 4], reg: Region, f: impl Fn(usize) -> f32, run: impl Fn(f32) -> bool) {
+        if self.key == Some(key) {
+            return;
+        }
+        self.key = Some(key);
+        self.cov.clear();
+        self.cov.extend((reg.x0..reg.x1).map(f));
+        let a = self.cov.iter().position(|&v| run(v)).unwrap_or(self.cov.len());
+        let b = a + self.cov[a..].iter().take_while(|&&v| run(v)).count();
+        self.run = (reg.x0 + a, reg.x0 + b);
+    }
+}
+
 impl Raster {
     /// The pixels of row `y`, within `reg`, that every clip open covers exactly whole.
     pub(crate) fn clip_interior(&self, y: usize, reg: Region) -> (usize, usize) {
@@ -165,6 +203,23 @@ impl Raster {
                 blend(d, c, cov);
             }
         }
+    }
+
+    /// Blends `c` over row `y` of `reg`, each pixel covered as `row` has it, as [`Raster::put`] would each: its run
+    /// filled where the clips cover whole, when it's of pixels covered whole (`whole`), or passed over, when of
+    /// pixels covered not at all.
+    pub(crate) fn put_row(&mut self, y: usize, reg: Region, row: &Row, c: [f32; 4], whole: bool) {
+        let clip = self.clip_interior(y, reg);
+        let (mut a, mut b) = row.run;
+        if whole {
+            (a, b) = (a.max(clip.0), b.min(clip.1));
+            self.put_run(y, a, b, c, 1.0);
+        }
+        if a >= b {
+            (a, b) = (reg.x1, reg.x1);
+        }
+        self.put_mask_row(y, reg.x0, &row.cov[..a - reg.x0], c, clip);
+        self.put_mask_row(y, b, &row.cov[b - reg.x0..], c, clip);
     }
 
     /// Blends `c` through row `y` of a mask, `cov` being its coverage of pixels `x0..`, as [`Raster::put`]

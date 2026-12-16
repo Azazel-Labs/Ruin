@@ -142,6 +142,43 @@ pub(crate) fn flat(s: &RRect, xf: &Xf, y: usize, reg: Region) -> Runs {
     runs
 }
 
+/// What row `y` of `s`, drawn through `xf`, is covered by, when it's a middle row: one where [`coverage`] of each
+/// pixel comes from its column alone, the same in each middle row with the same key. A plain rectangle's rows
+/// covered whole down (its width's coverage times 1); a rounded box's away from the top, bottom and corners, where
+/// the distance is to the left or right side (the same down the column, for the same corner radius) or covers whole.
+pub(crate) fn middle(s: &RRect, xf: &Xf, y: usize) -> Option<[u32; 2]> {
+    let r = s.rect;
+    let [_, _, _, _, ex, ey] = xf.fwd;
+    let finite = [r.x, r.y, r.w, r.h, ex, ey]
+        .iter()
+        .chain(&s.radii)
+        .all(|v| v.is_finite());
+    if !xf.moves_only() || !finite {
+        return None;
+    }
+    let fy = y as f32 - ey;
+    if s.is_rect() {
+        let h = ((fy + 1.0).min(r.bottom()) - fy.max(r.y)).clamp(0.0, 1.0);
+        return (h == 1.0).then_some([0; 2]);
+    }
+    // `edge`'s corner radius left and right of the middle, for this half; where the distance is up or down
+    // (`qx <= qy`), it's `qy - radius`, which covers whole at -0.5 or less, as it does where it's to the side and
+    // `qx` is less still; no corner's square reaches a row where `qy <= 0`.
+    let (hw, hh) = (r.w / 2.0, r.h / 2.0);
+    let py = (fy + 0.5) - (r.y + hh);
+    let corners = if py < 0.0 { [0, 1] } else { [3, 2] };
+    let mut key = [0; 2];
+    for (k, corner) in corners.into_iter().enumerate() {
+        let radius = s.radii[corner].min(hw.min(hh));
+        let qy = py.abs() - hh + radius;
+        if !(qy <= 0.0 && qy - radius <= -0.5) {
+            return None;
+        }
+        key[k] = radius.to_bits();
+    }
+    Some(key)
+}
+
 /// The first of `lo..hi` that `p` holds for, or `hi`: `p` fails, then holds.
 fn first(mut lo: usize, mut hi: usize, p: impl Fn(usize) -> bool) -> usize {
     while lo < hi {
