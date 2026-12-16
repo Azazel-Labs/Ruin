@@ -172,6 +172,9 @@ fn split(
     }
 }
 
+/// How many of a bolt's points its halo skips to the next it follows.
+pub(crate) const HALO_STRIDE: usize = 4;
+
 /// A bolt's points (`s.points`) drawn: a glowing outer stroke and a hot core, both light, thinning toward the
 /// ends.
 fn draw(fx: &mut Fx, s: &mut Scratch, width: f32, style: &Bolt) {
@@ -189,10 +192,21 @@ fn draw(fx: &mut Fx, s: &mut Scratch, width: f32, style: &Bolt) {
     let widths = &s.widths;
     let fade = |c: Color| Color::rgba(c.r, c.g, c.b, c.a * style.brightness.clamp(0.0, 1.0));
     // A wide faint halo, the bolt's glowing body, and a hot core: all light, so they brighten what's under them.
+    // The halo glows far wider than the bolt's jags, so it follows every `HALO_STRIDE`th point: its few long
+    // segments shade a band about the bolt once, where a segment for each jag would shade it many times over.
     let halo = Color::rgba(style.color.r, style.color.g, style.color.b, style.color.a * 0.25);
+    s.next.clear();
+    s.core.clear();
+    for i in (0..n)
+        .step_by(HALO_STRIDE)
+        .chain((!(n - 1).is_multiple_of(HALO_STRIDE)).then_some(n - 1))
+    {
+        s.next.push(points[i]);
+        s.core.push(widths[i]);
+    }
     fx.polyline_widths(
-        points,
-        widths,
+        &s.next,
+        &s.core,
         false,
         &Stroke::new(width, fade(halo)).glow(style.glow * 2.5, 0.9).add(),
     );

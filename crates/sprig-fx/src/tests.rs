@@ -359,6 +359,28 @@ fn segments_color_nothing_past_their_turned_quads() {
 }
 
 #[test]
+fn a_bolts_halo_follows_every_fourth_point() {
+    // The halo glows far wider than the jags, so it takes a quarter of the segments the body and core do, its last
+    // point still the bolt's end.
+    let style = lightning::Bolt {
+        detail: 4,
+        fork: 0.0,
+        ..lightning::Bolt::default()
+    };
+    let mut fx = Fx::new();
+    lightning::bolt(&mut fx, [10.0, 10.0], [90.0, 30.0], 5, &style);
+    let glowing = |glow: f32| {
+        (fx.instances().iter())
+            .filter(|i| i.u[0] & 0xff == 0 && i.rg[2] == glow)
+            .collect::<Vec<_>>()
+    };
+    let halo = glowing(style.glow * 2.5);
+    assert_eq!((halo.len(), glowing(style.glow).len()), (4, 16));
+    assert_eq!(&halo[0].ab[..2], &[10.0, 10.0]);
+    assert_eq!(&halo[3].ab[2..], &[90.0, 30.0]);
+}
+
+#[test]
 fn lightning_reuses_its_buffers() {
     // A frame like the one before allocates nothing: the instances and the generators' buffers are kept.
     let shape = RRect::new(
