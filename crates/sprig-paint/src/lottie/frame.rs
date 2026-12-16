@@ -330,7 +330,11 @@ pub(crate) fn world(layers: &[Layer], i: usize, f: f32, worlds: &mut [Option<Tra
         return t;
     }
     let layer = &layers[i];
-    let local = layer.ks.matrix(layer.local(f));
+    let local = if layer.auto_orient {
+        layer.ks.oriented(layer.local(f))
+    } else {
+        layer.ks.matrix(layer.local(f))
+    };
     let parent = layer
         .parent
         .and_then(|p| layers.iter().position(|l| l.ind == Some(p)))

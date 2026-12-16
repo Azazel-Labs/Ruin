@@ -1,16 +1,20 @@
 //! Lottie (Bodymovin) animations: a file is parsed once into a model, then drawn at any frame as [`Cmd::Path`]s,
 //! so an animation is vector drawing like an svg's, with the same masks, gradients and caches.
 //!
+//! The parser reads to the Lottie Animation Format 1.0.1 (`spec`: each object, the spec's types it's made of, and
+//! the extensions it also reads), its defaults included; a key in neither is named in a warning.
+//!
 //! Drawn: shape layers (groups, paths, rectangles, ellipses, stars and polygons, rounded or not; fills, strokes
 //! with dashes, linear and radial gradient fills and strokes; trim paths, repeaters, round corners, offset paths,
-//! pucker and bloat, zig-zags, merge paths filled), solid layers, image layers, null layers, precompositions with time remapping,
-//! parenting, layer masks (every mode, inverted, expanded, feathered, with opacity), track mattes (alpha and luma,
-//! inverted or not), and every transform property, with Bézier easing, holds, curved motion paths and the loop,
-//! wiggle and time expressions, the blur, drop shadow, fill, tint, tritone and stroke effects, and text layers
-//! (aligned, tracked, wrapped in a box, stroked) set in the glyphs the file carries or, through
-//! [`Animation::set_fonts`], in a text engine's fonts. What a file uses beyond that is listed in
-//! [`Animation::warnings`] and left out: other effects, text animators and text on a path, other expressions,
-//! strokes of merged paths (they follow each shape's outline) and twist.
+//! pucker and bloat, zig-zags, merge paths filled), solid layers, image layers, null layers, precompositions with
+//! time remapping, clipped to their size, slots, auto-orient, parenting, layer masks (every mode, inverted,
+//! expanded, feathered, with opacity), track mattes (alpha and luma, inverted or not), and every transform
+//! property, with Bézier easing, holds, curved motion paths and the loop, wiggle and time expressions, the blur,
+//! drop shadow, fill, tint, tritone and stroke effects, and text layers (aligned, tracked, wrapped in a box,
+//! stroked) set in the glyphs the file carries or, through [`Animation::set_fonts`], in a text engine's fonts.
+//! What a file uses beyond that is listed in [`Animation::warnings`] and left out: other effects, text animators
+//! and text on a path, other expressions, 3D, blend modes, layer styles, strokes of merged paths (they follow each
+//! shape's outline) and twist.
 mod effects;
 mod expr;
 mod frame;
@@ -21,6 +25,7 @@ mod modifiers;
 mod outline;
 mod playback;
 mod shapes;
+mod spec;
 mod star;
 mod text;
 
@@ -34,6 +39,7 @@ use modifiers::*;
 use outline::*;
 pub use playback::{Marker, Playback};
 use shapes::*;
+use spec::*;
 use star::*;
 use text::*;
 
@@ -47,7 +53,7 @@ use crate::vector::{
     self, Dash, FillRule, IDENTITY, LineCap, LineJoin, Path, PathBuilder, PathStyle, Point, Polylines, Seg, Stroke,
     Transform,
 };
-use crate::{Brush, ClipOp, ClipPart, ClipPath, Cmd, PathGradient, RRect, Rect, Spread, Stop, Tile};
+use crate::{Brush, ClipOp, ClipPart, ClipPath, Cmd, ExactShape, PathGradient, RRect, Rect, Spread, Stop, Tile};
 
 /// How deep precompositions may nest, and parent chains run, before the rest is dropped (a file that loops).
 const MAX_DEPTH: u32 = 16;
@@ -84,7 +90,7 @@ pub struct Animation {
 static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 impl Animation {
-    /// Parses a Lottie JSON file.
+    /// Parses a Lottie JSON file (Composition § Animation).
     pub fn parse(text: &str) -> Result<Animation, String> {
         let v = json::parse(text).map_err(|e| format!("not JSON: {e}"))?;
         let num = |k: &str| v.at(k).as_f32().filter(|n| n.is_finite());
@@ -94,19 +100,39 @@ impl Animation {
         if !(width > 0.0 && height > 0.0 && fps > 0.0) {
             return Err("a Lottie file's `w`, `h` and `fr` must be positive".into());
         }
-        let mut w = Warnings { list: Vec::new(), fps };
-        let fonts = fonts(v.at("fonts"), v.at("chars"), &mut w);
-        let top = layers(v.at("layers"), &mut w);
+        let mut w = Warnings {
+            fps,
+            ..Warnings::default()
+        };
+        let o = w.obj(&v, &ANIMATION);
+        if let Some(ver) = o.int("ver") {
+            w.version(ver);
+        }
+        if o.get("ip").is_none() || o.get("op").is_none() {
+            w.add("the animation lacks `ip` or `op`, which Lottie 1.0.1 requires: it starts at 0 and has no frames");
+        }
+        if o.flag("ddd") == Some(true) {
+            w.add("3D layers (`ddd`, an extension) are drawn flat");
+        }
+        if let Value::Object(slots) = o.at("slots") {
+            for (sid, slot) in slots {
+                let slot = w.obj(slot, &SLOT);
+                w.slots.push((sid.clone(), slot.at("p").clone()));
+            }
+        }
+        let fonts = fonts(o.at("fonts"), o.at("chars"), &mut w);
+        let top = layers(o.at("layers"), &mut w);
         let (mut comps, mut images) = (FastMap::default(), FastMap::default());
-        for a in v.at("assets").items() {
+        for a in o.at("assets").items() {
             match (a.at("id").as_str(), a.get("layers")) {
                 (Some(id), Some(l)) => {
+                    w.obj(a, &PRECOMPOSITION);
                     comps.insert(id.to_string(), layers(l, &mut w));
                 }
-                (Some(id), None) if a.get("p").is_some() => {
+                (Some(id), None) => {
                     images.insert(id.to_string(), ImageAsset::parse(a, &mut w));
                 }
-                _ => {}
+                (None, _) => w.add("assets without an `id`, which Lottie 1.0.1 requires, are left out"),
             }
         }
         check(top.iter().chain(comps.values().flatten()), &fonts, &mut w);
@@ -120,11 +146,12 @@ impl Animation {
             comps,
             images,
             fonts,
-            markers: v
+            markers: o
                 .at("markers")
                 .items()
                 .iter()
                 .filter_map(|m| {
+                    let m = w.obj(m, &MARKER);
                     Some(Marker {
                         name: m.at("cm").as_str()?.to_string(),
                         start: m.at("tm").as_f32().filter(|t| t.is_finite())?,
@@ -377,10 +404,20 @@ impl Animation {
         };
         match &layer.content {
             Content::Shapes(items) => draw_shapes(items, lf, &world, o, out, sc),
-            Content::Precomp { id, remap } => {
+            Content::Precomp { id, remap, clip } => {
                 if let Some(comp) = self.comps.get(id) {
                     let cf = remap.as_ref().map_or(lf, |t| t.get(lf, 0.0) * self.fps);
+                    // Layers § Precomposition Layer: `w` and `h` clip what it draws.
+                    if let Some(parts) = clip {
+                        out.push(Cmd::PushClipPath(ClipPath {
+                            parts: Arc::clone(parts),
+                            transform: world,
+                        }));
+                    }
                     self.draw_comp(comp, cf, &world, o, depth + 1, out, sc);
+                    if clip.is_some() {
+                        out.push(Cmd::PopClip);
+                    }
                 }
             }
             Content::Solid { color, rect } => {
@@ -414,5 +451,7 @@ impl Animation {
     }
 }
 
+#[cfg(test)]
+mod coverage;
 #[cfg(test)]
 mod tests;

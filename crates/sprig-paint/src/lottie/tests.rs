@@ -197,9 +197,14 @@ fn parents_precomps_and_trims() {
             {"ty":4,"ind":3,"ip":0,"op":20,"st":0,"ks":{},"hasMask":true,"shapes":[]}]}"#;
     let a = Animation::parse(text).unwrap();
     assert!(a.warnings.is_empty(), "{:?}", a.warnings);
-    // The precomp starts at frame 5, so its trim is empty before then.
-    assert!(paths(&a, 4.0).is_empty());
-    let cmds = paths(&a, 10.0);
+    // The precomp starts at frame 5, so its trim is empty before then; its `w` and `h` clip it.
+    let clipped = |f| {
+        let cmds = paths(&a, f);
+        assert!(matches!(cmds.first(), Some(Cmd::PushClipPath(_))) && matches!(cmds.last(), Some(Cmd::PopClip)));
+        cmds[1..cmds.len() - 1].to_vec()
+    };
+    assert!(clipped(4.0).is_empty());
+    let cmds = clipped(10.0);
     assert_eq!(cmds.len(), 1);
     let Cmd::Path { path, transform, .. } = &cmds[0] else {
         panic!()
@@ -213,7 +218,7 @@ fn parents_precomps_and_trims() {
     assert!((len - std::f32::consts::PI * 5.0).abs() < 0.2, "{len}");
     let last = *lines.get(lines.len() - 1).0.last().unwrap();
     assert!(last[0].abs() < 0.01 && (last[1] - 5.0).abs() < 0.01, "{last:?}");
-    assert!(paths(&a, 19.0).len() == 1);
+    assert!(clipped(19.0).len() == 1);
 }
 
 /// Trims of shapes flattened before, by this animation or another, cut the same paths as fresh ones: a

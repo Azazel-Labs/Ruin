@@ -47,14 +47,21 @@ pub(crate) struct StrokeFx {
 pub(crate) fn effects(v: &Value, w: &mut Warnings) -> Vec<Effect> {
     let mut out = Vec::new();
     for e in v.items() {
-        if e.at("en").as_f64() == Some(0.0) {
+        let e = w.obj(e, &EFFECT);
+        if e.flag("en") == Some(false) {
             continue;
         }
-        let Some(ty) = e.at("ty").as_f64() else {
+        let Some(ty) = e.num("ty") else {
+            w.add("effects without a type (`ty`) aren't drawn");
             continue;
         };
         let params = e.at("ef").items();
-        let mut p = |i: usize| params.get(i).and_then(|x| Prop::parse(x.at("v"), w));
+        let mut p = |i: usize| {
+            params.get(i).and_then(|x| {
+                let x = w.obj(x, &EFFECT_VALUE);
+                x.prop("v", w)
+            })
+        };
         let set = |p: &Option<Prop>| p.as_ref().is_some_and(|p| p.animated() || p.get(0.0, 0.0) != 0.0);
         match ty as i64 {
             // Slider, angle, color, point, checkbox, group and dropdown controls: values for expressions.

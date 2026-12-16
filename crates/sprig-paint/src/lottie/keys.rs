@@ -2,10 +2,12 @@
 
 use super::*;
 
-/// What parsing found it can't draw, each warning once, and the frame rate expressions that read the time use.
+/// What parsing found it can't draw, each warning once; the frame rate expressions that read the time use; and
+/// the file's slots (Helpers § Slots), which properties naming them by `sid` take their values from.
 pub(crate) struct Warnings {
     pub(crate) list: Vec<String>,
     pub(crate) fps: f32,
+    pub(crate) slots: Vec<(String, Value)>,
 }
 
 impl Default for Warnings {
@@ -13,6 +15,7 @@ impl Default for Warnings {
         Warnings {
             list: Vec::new(),
             fps: 60.0,
+            slots: Vec::new(),
         }
     }
 }
@@ -22,6 +25,17 @@ impl Warnings {
         if !self.list.iter().any(|x| x == w) {
             self.list.push(w.to_string());
         }
+    }
+
+    /// The value of slot `sid`, when the file has it. One naming a slot itself isn't followed (it could name
+    /// its own), which is said.
+    pub(crate) fn slot(&mut self, sid: &str) -> Option<Value> {
+        let v = self.slots.iter().find(|(k, _)| k == sid).map(|(_, v)| v.clone())?;
+        if v.get("sid").is_some() {
+            self.add("slots whose values name a slot (`sid`) aren't followed: the property's own value is drawn");
+            return None;
+        }
+        Some(v)
     }
 }
 
@@ -53,10 +67,12 @@ pub(crate) struct Handle {
 }
 
 impl Handle {
-    pub(crate) fn parse(v: &Value) -> Handle {
+    /// Properties § Keyframe Easing.
+    pub(crate) fn parse(v: &Value, w: &mut Warnings) -> Handle {
+        let o = w.obj(v, &EASING);
         Handle {
-            x: nums(v.at("x")),
-            y: nums(v.at("y")),
+            x: nums(o.at("x")),
+            y: nums(o.at("y")),
         }
     }
 
@@ -117,7 +133,7 @@ pub(crate) fn ease(o: (f32, f32), i: (f32, f32), p: f32) -> f32 {
     bez(y1, y2, u)
 }
 
-/// A keyframe: its time, its value, and how it goes on to the next.
+/// A keyframe (Properties § Keyframes): its time, its value, and how it goes on to the next.
 #[derive(Clone, Debug)]
 pub(crate) struct Key {
     pub(crate) t: f32,
@@ -132,16 +148,13 @@ pub(crate) struct Key {
     pub(crate) ti: Option<Point>,
 }
 
-/// An animatable property: one value, or keyframes, or either under an expression.
+/// An animatable property (Properties § Scalar, Vector, Position, Color): one value, or keyframes, or (an
+/// extension) either under an expression.
 #[derive(Clone, Debug)]
 pub(crate) enum Prop {
     Static(Vec<f32>),
     Keys(Vec<Key>),
     Expr(Box<(Prop, Expr)>),
-}
-
-pub(crate) fn is_hold(k: &Value) -> bool {
-    k.at("h").as_f64() == Some(1.0) || k.at("h").as_bool() == Some(true)
 }
 
 pub(crate) fn keyframes(k: &Value) -> bool {
@@ -151,11 +164,24 @@ pub(crate) fn keyframes(k: &Value) -> bool {
 impl Prop {
     /// `{"a": 0, "k": value}` or `{"a": 1, "k": [keyframes]}` (or a bare value).
     pub(crate) fn parse(v: &Value, w: &mut Warnings) -> Option<Prop> {
+        Prop::parse_as(v, &PROPERTY, w)
+    }
+
+    /// [`Prop::parse`], of a property read as `def` ([`POSITION`] or [`GRADIENT_STOPS`]). One naming a slot the
+    /// file has (`sid`) takes the slot's value, and its own when the file hasn't.
+    pub(crate) fn parse_as(v: &Value, def: &'static Def, w: &mut Warnings) -> Option<Prop> {
         if v.is_null() {
             return None;
         }
-        let base = Prop::parse_keys(v);
-        match v.at("x").as_str().map(|x| Expr::parse(x, w.fps)) {
+        let o = w.obj(v, def);
+        if def.find("sid").is_some()
+            && let Some(slot) = o.str("sid").and_then(|sid| w.slot(sid))
+            && let Some(p) = Prop::parse_as(&slot, def, w)
+        {
+            return Some(p);
+        }
+        let base = Prop::parse_keys(v, w);
+        match o.at("x").as_str().map(|x| Expr::parse(x, w.fps)) {
             Some(Some(e)) => base.map(|b| Prop::Expr(Box::new((b, e)))),
             Some(None) => {
                 w.add(UNKNOWN_EXPRESSION);
@@ -165,7 +191,7 @@ impl Prop {
         }
     }
 
-    fn parse_keys(v: &Value) -> Option<Prop> {
+    fn parse_keys(v: &Value, w: &mut Warnings) -> Option<Prop> {
         let k = v.get("k").unwrap_or(v);
         if !keyframes(k) {
             let n = nums(k);
@@ -175,13 +201,14 @@ impl Prop {
             .items()
             .iter()
             .filter_map(|f| {
+                let f = w.obj(f, &KEYFRAME);
                 Some(Key {
                     t: f.at("t").as_f32()?,
                     s: nums(f.at("s")),
                     e: f.get("e").map(nums),
-                    hold: is_hold(f),
-                    o: Handle::parse(f.at("o")),
-                    i: Handle::parse(f.at("i")),
+                    hold: f.flag("h") == Some(true),
+                    o: Handle::parse(f.at("o"), w),
+                    i: Handle::parse(f.at("i"), w),
                     to: pair(f.at("to")),
                     ti: pair(f.at("ti")),
                 })
@@ -319,7 +346,7 @@ pub(crate) fn along_cubic(p0: Point, p1: Point, p2: Point, p3: Point, e: f32) ->
 // ---------------------------------------------------------------------------------------------------------------
 // Shapes.
 
-/// A Bézier path as Lottie writes one: vertices, with in and out tangents relative to them.
+/// A Bézier path as Lottie writes one (Values § Bezier Shape): vertices, with in and out tangents relative to them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Bez {
     pub(crate) closed: bool,
@@ -329,19 +356,20 @@ pub(crate) struct Bez {
 }
 
 impl Bez {
-    pub(crate) fn parse(v: &Value) -> Option<Bez> {
+    pub(crate) fn parse(v: &Value, w: &mut Warnings) -> Option<Bez> {
         // A keyframe holds its shape in a one-item array.
         let v = match v {
             Value::Array(a) => a.first()?,
             v => v,
         };
-        let pts = |k: &str| -> Vec<Point> { v.at(k).items().iter().filter_map(pair).collect() };
+        let b = w.obj(v, &BEZIER);
+        let pts = |k: &str| -> Vec<Point> { b.at(k).items().iter().filter_map(pair).collect() };
         let vs = pts("v");
         let (mut i, mut o) = (pts("i"), pts("o"));
         i.resize(vs.len(), [0.0; 2]);
         o.resize(vs.len(), [0.0; 2]);
         Some(Bez {
-            closed: v.at("c").as_bool().unwrap_or(false),
+            closed: b.flag("c").unwrap_or(false),
             v: vs,
             i,
             o,
@@ -407,7 +435,7 @@ pub(crate) struct ShapeKey {
     pub(crate) i: Handle,
 }
 
-/// An animatable path, its keyframes perhaps looped.
+/// An animatable path (Properties § Bezier Shape), its keyframes perhaps looped (an extension's expression).
 #[derive(Clone, Debug)]
 pub(crate) enum ShapeProp {
     Static(Bez),
@@ -416,7 +444,16 @@ pub(crate) enum ShapeProp {
 
 impl ShapeProp {
     pub(crate) fn parse(v: &Value, w: &mut Warnings) -> Option<ShapeProp> {
-        let looped = match v.at("x").as_str().map(|x| Expr::parse(x, w.fps)) {
+        if v.is_null() {
+            return None;
+        }
+        let o = w.obj(v, &PROPERTY);
+        if let Some(slot) = o.str("sid").and_then(|sid| w.slot(sid))
+            && let Some(p) = ShapeProp::parse(&slot, w)
+        {
+            return Some(p);
+        }
+        let looped = match o.at("x").as_str().map(|x| Expr::parse(x, w.fps)) {
             Some(Some(
                 e @ Expr::Loop {
                     mode: LoopMode::Cycle | LoopMode::PingPong,
@@ -429,21 +466,22 @@ impl ShapeProp {
             }
             None => None,
         };
-        let k = v.get("k")?;
+        let k = o.get("k")?;
         if !keyframes(k) {
-            return Bez::parse(k).map(ShapeProp::Static);
+            return Bez::parse(k, w).map(ShapeProp::Static);
         }
         let keys: Vec<ShapeKey> = k
             .items()
             .iter()
             .filter_map(|f| {
+                let f = w.obj(f, &KEYFRAME);
                 Some(ShapeKey {
                     t: f.at("t").as_f32()?,
-                    s: f.get("s").and_then(Bez::parse),
-                    e: f.get("e").and_then(Bez::parse),
-                    hold: is_hold(f),
-                    o: Handle::parse(f.at("o")),
-                    i: Handle::parse(f.at("i")),
+                    s: f.get("s").and_then(|s| Bez::parse(s, w)),
+                    e: f.get("e").and_then(|e| Bez::parse(e, w)),
+                    hold: f.flag("h") == Some(true),
+                    o: Handle::parse(f.at("o"), w),
+                    i: Handle::parse(f.at("i"), w),
                 })
             })
             .collect();

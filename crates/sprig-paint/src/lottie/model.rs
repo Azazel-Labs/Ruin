@@ -129,7 +129,7 @@ pub(crate) fn ellipse([x, y]: Point, [w, h]: Point, reversed: bool, b: &mut Path
 // ---------------------------------------------------------------------------------------------------------------
 // The model.
 
-/// Transform properties, of a layer or a group.
+/// Helpers § Transform: a layer's (`ks`), or a group's (Shapes § Transform).
 #[derive(Clone, Debug)]
 pub(crate) struct Xform {
     pub(crate) a: Option<Prop>,
@@ -145,24 +145,77 @@ pub(crate) struct Xform {
 }
 
 impl Xform {
-    pub(crate) fn parse(v: &Value, w: &mut Warnings) -> Xform {
-        let p = v.at("p");
+    /// Reads `v` as `def`, [`LAYER_TRANSFORM`] or [`SHAPE_TRANSFORM`].
+    pub(crate) fn parse(v: &Value, def: &'static Def, w: &mut Warnings) -> Xform {
+        let o = w.obj(v, def);
+        let p = o.at("p");
         let split = p.at("s").as_bool() == Some(true);
+        let (px, py) = if split {
+            let sp = w.obj(p, &SPLIT_POSITION);
+            (sp.prop("x", w), sp.prop("y", w))
+        } else {
+            (None, None)
+        };
+        let layer = std::ptr::eq(def, &LAYER_TRANSFORM);
+        if layer
+            && ["rx", "ry", "or"]
+                .iter()
+                .filter_map(|k| o.prop(k, w))
+                .any(|p| p.animated() || p.get2(0.0, [0.0; 2]) != [0.0; 2])
+        {
+            w.add("3D rotations (`rx`, `ry`, `or`, an extension) aren't drawn");
+        }
+        let r = o.prop("r", w);
         Xform {
-            a: Prop::parse(v.at("a"), w),
-            p: if split { None } else { Prop::parse(p, w) },
-            px: if split { Prop::parse(p.at("x"), w) } else { None },
-            py: if split { Prop::parse(p.at("y"), w) } else { None },
-            s: Prop::parse(v.at("s"), w),
-            r: Prop::parse(v.at("r"), w).or_else(|| Prop::parse(v.at("rz"), w)),
-            o: Prop::parse(v.at("o"), w).unwrap_or(Prop::Static(vec![100.0])),
-            sk: Prop::parse(v.at("sk"), w),
-            sa: Prop::parse(v.at("sa"), w),
+            a: Prop::parse_as(o.at("a"), &POSITION, w),
+            p: if split { None } else { Prop::parse_as(p, &POSITION, w) },
+            px,
+            py,
+            s: o.prop("s", w),
+            r: if r.is_none() && layer { o.prop("rz", w) } else { r },
+            o: o.prop("o", w).unwrap_or(Prop::Static(vec![100.0])),
+            sk: o.prop("sk", w),
+            sa: o.prop("sa", w),
         }
     }
 
     /// The matrix at frame `f`: from the anchor point, scaled, skewed, turned, then to the position.
     pub(crate) fn matrix(&self, f: f32) -> Transform {
+        self.turned(f, 0.0)
+    }
+
+    /// The matrix at frame `f` of a layer that auto-orients (Layers § Visual Layer, `ao`): turned further
+    /// along the direction its position moves in.
+    pub(crate) fn oriented(&self, f: f32) -> Transform {
+        // How far apart, in frames, the two points that give the direction are.
+        const STEP: f32 = 0.01;
+        let at = |f: f32| match &self.p {
+            Some(p) => p.get2(f, [0.0; 2]),
+            None => [opt(&self.px, f, 0.0), opt(&self.py, f, 0.0)],
+        };
+        let animated = self.p.as_ref().is_some_and(Prop::animated)
+            || self.px.as_ref().is_some_and(Prop::animated)
+            || self.py.as_ref().is_some_and(Prop::animated);
+        if !animated {
+            return self.matrix(f);
+        }
+        // Ahead of the frame, or behind it where the position has stopped (after its last key).
+        let here = at(f);
+        let [dx, dy] = [at(f + STEP), here, at(f - STEP)]
+            .windows(2)
+            .map(|w| [w[0][0] - w[1][0], w[0][1] - w[1][1]])
+            .find(|d| d[0] != 0.0 || d[1] != 0.0)
+            .unwrap_or([0.0; 2]);
+        let turn = if dx == 0.0 && dy == 0.0 {
+            0.0
+        } else {
+            dy.atan2(dx).to_degrees()
+        };
+        self.turned(f, turn)
+    }
+
+    /// The matrix at frame `f`, turned `turn` degrees more.
+    fn turned(&self, f: f32, turn: f32) -> Transform {
         let [ax, ay] = opt2(&self.a, f, [0.0; 2]);
         let [px, py] = match &self.p {
             Some(p) => p.get2(f, [0.0; 2]),
@@ -180,7 +233,7 @@ impl Xform {
             let shear = [1.0, 0.0, -sk.to_radians().tan(), 1.0, 0.0, 0.0];
             m = vector::concat(&rot(-sa), &vector::concat(&shear, &vector::concat(&rot(sa), &m)));
         }
-        let r = opt(&self.r, f, 0.0);
+        let r = opt(&self.r, f, 0.0) + turn;
         if r != 0.0 {
             m = vector::concat(&rot(r), &m);
         }
@@ -190,16 +243,21 @@ impl Xform {
     }
 }
 
+/// What a layer draws, by its type (Layers § Layer types).
 #[derive(Clone, Debug)]
 pub(crate) enum Content {
+    /// A null layer, or one of a type Lottie 1.0.1 doesn't define.
     Null,
     Shapes(Vec<Item>),
     Precomp {
         id: String,
         remap: Option<Prop>,
+        /// The rectangle from the origin it's clipped to (`w`, `h`), when the file gives one, made once.
+        clip: Option<Arc<[ClipPart]>>,
     },
     /// An image, by its asset's id.
     Image(String),
+    /// An extension: After Effects' text layer.
     Text(Box<Text>),
     /// A solid's color, and its rectangle, made once.
     Solid {
@@ -208,6 +266,7 @@ pub(crate) enum Content {
     },
 }
 
+/// Layers § Layer and Visual Layer: a layer of any type.
 #[derive(Clone, Debug)]
 pub(crate) struct Layer {
     pub(crate) ind: Option<i64>,
@@ -217,6 +276,8 @@ pub(crate) struct Layer {
     pub(crate) st: f32,
     pub(crate) sr: f32,
     pub(crate) ks: Xform,
+    /// Whether it turns to follow its position's motion (`ao`).
+    pub(crate) auto_orient: bool,
     pub(crate) hidden: bool,
     /// A track matte's source, which isn't drawn itself.
     pub(crate) matte: bool,
@@ -231,7 +292,8 @@ pub(crate) struct Layer {
     pub(crate) content: Content,
 }
 
-/// A layer mask: a path in the layer's coordinates, combined with the masks before it.
+/// Helpers § Mask: a path in the layer's coordinates, combined with the masks before it; expanded and feathered
+/// as extensions.
 #[derive(Clone, Debug)]
 pub(crate) struct Mask {
     pub(crate) op: ClipOp,
@@ -244,11 +306,13 @@ pub(crate) struct Mask {
     pub(crate) feather: Option<Prop>,
 }
 
-/// A layer's masks, leaving out those whose mode is none.
+/// A layer's masks, leaving out those whose mode is none. A mask without a mode intersects, as the spec's
+/// default has it.
 pub(crate) fn masks(v: &Value, w: &mut Warnings) -> Vec<Mask> {
     let mut out = Vec::new();
     for m in v.items() {
-        let op = match m.at("mode").as_str().unwrap_or("a") {
+        let m = w.obj(m, &MASK);
+        let op = match m.pick("mode", &MASK_MODE, w).unwrap_or("i") {
             "a" | "l" => ClipOp::Union,
             "s" => ClipOp::Subtract,
             "i" | "d" => ClipOp::Intersect,
@@ -256,9 +320,12 @@ pub(crate) fn masks(v: &Value, w: &mut Warnings) -> Vec<Mask> {
             _ => continue,
         };
         let Some(shape) = ShapeProp::parse(m.at("pt"), w) else {
+            w.add("masks without a path (`pt`), which Lottie 1.0.1 requires, are left out");
             continue;
         };
-        let feather = Prop::parse(m.at("f"), w).filter(|p| p.animated() || p.get2(0.0, [0.0; 2]) != [0.0; 2]);
+        let feather = m
+            .prop("f", w)
+            .filter(|p| p.animated() || p.get2(0.0, [0.0; 2]) != [0.0; 2]);
         if feather.as_ref().is_some_and(|p| {
             let [x, y] = p.get2(0.0, [0.0; 2]);
             x != y
@@ -267,10 +334,10 @@ pub(crate) fn masks(v: &Value, w: &mut Warnings) -> Vec<Mask> {
         }
         out.push(Mask {
             op,
-            inverted: m.at("inv").as_bool() == Some(true),
+            inverted: m.flag("inv") == Some(true),
             shape,
-            opacity: Prop::parse(m.at("o"), w),
-            expand: Prop::parse(m.at("x"), w),
+            opacity: m.prop("o", w),
+            expand: m.prop("x", w),
             feather,
         });
     }
@@ -288,57 +355,95 @@ pub(crate) fn layers(v: &Value, w: &mut Warnings) -> Vec<Layer> {
     v.items().iter().filter_map(|l| layer(l, w)).collect()
 }
 
+/// Layers § Layer types: a layer, read by its type.
 pub(crate) fn layer(v: &Value, w: &mut Warnings) -> Option<Layer> {
-    let ty = v.at("ty").as_f64()? as i64;
-    let int = |k: &str| v.at(k).as_f64().map(|n| n as i64);
-    let track = match int("tt") {
-        None | Some(0) => None,
-        Some(1) => Some((false, false)),
-        Some(2) => Some((false, true)),
-        Some(3) => Some((true, false)),
-        Some(4) => Some((true, true)),
-        Some(_) => {
-            w.add("track matte modes other than alpha and luma aren't drawn");
-            None
-        }
+    let Some(ty) = v.at("ty").as_f64() else {
+        w.add("layers without a type (`ty`), which Lottie 1.0.1 requires, are left out");
+        return None;
     };
-    if v.at("ddd").as_f64() == Some(1.0) {
-        w.add("3D layers are drawn flat");
+    let ty = ty as i64;
+    let def = match ty {
+        0 => &PRECOMPOSITION_LAYER,
+        1 => &SOLID_LAYER,
+        2 => &IMAGE_LAYER,
+        3 => &NULL_LAYER,
+        4 => &SHAPE_LAYER,
+        5 => &TEXT_LAYER,
+        _ => &UNKNOWN_LAYER,
+    };
+    let o = w.obj(v, def);
+    let track = match o.pick("tt", &MATTE_MODE, w) {
+        Some("1") => Some((false, false)),
+        Some("2") => Some((false, true)),
+        Some("3") => Some((true, false)),
+        Some("4") => Some((true, true)),
+        _ => None,
+    };
+    if o.flag("ddd") == Some(true) {
+        w.add("3D layers (`ddd`, an extension) are drawn flat");
+    }
+    if o.num("bm").is_some_and(|b| b != 0.0) {
+        w.add("blend modes (`bm`, an extension) aren't drawn: layers are drawn normally");
+    }
+    if !o.at("sy").items().is_empty() {
+        w.add("layer styles (`sy`, an extension) aren't drawn");
+    }
+    if o.get("ip").is_none() || o.get("op").is_none() {
+        w.add("layers without `ip` and `op`, which Lottie 1.0.1 requires, show throughout");
     }
     let content = match ty {
         0 => Content::Precomp {
-            id: v.at("refId").as_str().unwrap_or_default().to_string(),
-            remap: Prop::parse(v.at("tm"), w),
+            id: o.str("refId").unwrap_or_default().to_string(),
+            remap: o.prop("tm", w),
+            clip: o.num("w").zip(o.num("h")).map(|(w, h)| {
+                let corners = [[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]];
+                Arc::from([ClipPart::exact(
+                    ExactShape::Polygon(Arc::from(corners)),
+                    FillRule::NonZero,
+                )])
+            }),
         },
         1 => {
             let mut b = PathBuilder::new();
-            let (w, h) = (v.at("sw").as_f32().unwrap_or(0.0), v.at("sh").as_f32().unwrap_or(0.0));
+            let (w, h) = (o.num("sw").unwrap_or(0.0), o.num("sh").unwrap_or(0.0));
             b.rect(0.0, 0.0, w, h, 0.0, 0.0);
             Content::Solid {
-                color: hex(v.at("sc").as_str().unwrap_or("#000000")),
+                color: hex(o.str("sc").unwrap_or("#000000")),
                 rect: Arc::new(b.finish()),
             }
         }
-        4 => Content::Shapes(layer_items(v.at("shapes"), w)),
-        2 => Content::Image(v.at("refId").as_str().unwrap_or_default().to_string()),
-        5 => Content::Text(Box::new(text(v.at("t"), w))),
-        _ => Content::Null,
+        4 => Content::Shapes(layer_items(o.at("shapes"), w)),
+        2 => Content::Image(o.str("refId").unwrap_or_default().to_string()),
+        5 => Content::Text(Box::new(text(o.at("t"), w))),
+        3 => Content::Null,
+        // An audio layer (an extension): nothing to draw.
+        6 => {
+            w.add("audio layers (type 6, an extension) aren't played");
+            Content::Null
+        }
+        _ => {
+            w.add(&format!(
+                "layers of type {ty}, which Lottie 1.0.1 doesn't define, aren't drawn"
+            ));
+            Content::Null
+        }
     };
-    let sr = v.at("sr").as_f32().filter(|s| *s != 0.0).unwrap_or(1.0);
+    let sr = o.num("sr").filter(|s| *s != 0.0).unwrap_or(1.0);
     Some(Layer {
-        ind: int("ind"),
-        parent: int("parent"),
-        ip: v.at("ip").as_f32().unwrap_or(f32::NEG_INFINITY),
-        op: v.at("op").as_f32().unwrap_or(f32::INFINITY),
-        st: v.at("st").as_f32().unwrap_or(0.0),
+        ind: o.int("ind"),
+        parent: o.int("parent"),
+        ip: o.num("ip").unwrap_or(f32::NEG_INFINITY),
+        op: o.num("op").unwrap_or(f32::INFINITY),
+        st: o.num("st").unwrap_or(0.0),
         sr,
-        ks: Xform::parse(v.at("ks"), w),
-        hidden: v.at("hd").as_bool() == Some(true),
-        matte: v.at("td").as_f64().is_some_and(|n| n != 0.0),
+        ks: Xform::parse(o.at("ks"), &LAYER_TRANSFORM, w),
+        auto_orient: o.flag("ao") == Some(true),
+        hidden: o.flag("hd") == Some(true),
+        matte: o.flag("td") == Some(true),
         track,
-        matte_parent: int("tp"),
-        masks: masks(v.at("masksProperties"), w),
-        effects: effects(v.at("ef"), w),
+        matte_parent: o.int("tp"),
+        masks: masks(o.at("masksProperties"), w),
+        effects: effects(o.at("ef"), w),
         content,
     })
 }
@@ -348,13 +453,14 @@ pub(crate) fn hex(s: &str) -> Color {
     u32::from_str_radix(s.trim_start_matches('#'), 16).map_or(Color::BLACK, Color::from_hex)
 }
 
-/// How a stroke is drawn.
+/// Shapes § Stroke (Base Stroke): how a stroke is drawn.
 #[derive(Clone, Debug)]
 pub(crate) struct Line {
     pub(crate) w: Option<Prop>,
     pub(crate) cap: LineCap,
     pub(crate) join: LineJoin,
-    pub(crate) miter: f32,
+    /// The miter limit: `ml2`, animatable, or `ml`.
+    pub(crate) miter: Prop,
     /// Dash, gap and offset lengths in turn, as the file lists them.
     pub(crate) dash: Vec<(DashPart, Prop)>,
     /// The pattern, made once, when none of its lengths is animated: every frame shares it.
@@ -368,40 +474,44 @@ pub(crate) enum DashPart {
     Offset,
 }
 
-/// A stroke's or offset's corner join (`lj`): 1 miter, the default, 2 round, 3 bevel.
-fn join(v: &Value) -> LineJoin {
-    match v.at("lj").as_f64() {
-        Some(2.0) => LineJoin::Round,
-        Some(3.0) => LineJoin::Bevel,
-        _ => LineJoin::Miter,
+/// A corner join (`lj`, Constants § Line Join): 1 miter, 2 round, 3 bevel; `default` when it's left out.
+fn join(o: &Obj<'_>, default: LineJoin, w: &mut Warnings) -> LineJoin {
+    match o.pick("lj", &LINE_JOIN, w) {
+        Some("1") => LineJoin::Miter,
+        Some("2") => LineJoin::Round,
+        Some("3") => LineJoin::Bevel,
+        _ => default,
     }
 }
 
 impl Line {
-    pub(crate) fn parse(v: &Value, w: &mut Warnings) -> Line {
+    /// The stroke `o` describes. Left out, its cap and join are round and its miter limit 0, as the spec's
+    /// defaults are.
+    pub(crate) fn parse(o: &Obj<'_>, w: &mut Warnings) -> Line {
+        let mut dash = Vec::new();
+        for d in o.at("d").items() {
+            let d = w.obj(d, &STROKE_DASH);
+            let part = match d.pick("n", &STROKE_DASH_TYPE, w).unwrap_or("d") {
+                "g" => DashPart::Gap,
+                "o" => DashPart::Offset,
+                _ => DashPart::Dash,
+            };
+            if let Some(v) = d.prop("v", w) {
+                dash.push((part, v));
+            }
+        }
         let mut line = Line {
-            w: Prop::parse(v.at("w"), w),
-            cap: match v.at("lc").as_f64() {
-                Some(2.0) => LineCap::Round,
-                Some(3.0) => LineCap::Square,
-                _ => LineCap::Butt,
+            w: o.prop("w", w),
+            cap: match o.pick("lc", &LINE_CAP, w) {
+                Some("1") => LineCap::Butt,
+                Some("3") => LineCap::Square,
+                _ => LineCap::Round,
             },
-            join: join(v),
-            miter: v.at("ml").as_f32().unwrap_or(4.0),
-            dash: v
-                .at("d")
-                .items()
-                .iter()
-                .filter_map(|d| {
-                    let part = match d.at("n").as_str()? {
-                        "d" => DashPart::Dash,
-                        "g" => DashPart::Gap,
-                        "o" => DashPart::Offset,
-                        _ => return None,
-                    };
-                    Some((part, Prop::parse(d.at("v"), w)?))
-                })
-                .collect(),
+            join: join(o, LineJoin::Round, w),
+            miter: o
+                .prop("ml2", w)
+                .unwrap_or_else(|| Prop::Static(vec![o.num("ml").unwrap_or(0.0)])),
+            dash,
             still_dash: None,
         };
         if line.dash.iter().all(|(_, p)| !p.animated()) {
@@ -415,7 +525,7 @@ impl Line {
             width: opt(&self.w, f, 1.0),
             cap: self.cap,
             join: self.join,
-            miter_limit: self.miter,
+            miter_limit: self.miter.get(f, 0.0),
             dash: match &self.still_dash {
                 Some(d) => d.clone(),
                 None => self.dash_at(f).map(Arc::new),
@@ -441,7 +551,7 @@ impl Line {
     }
 }
 
-/// A gradient's properties.
+/// Shapes § Base Gradient: a gradient fill's or stroke's gradient.
 #[derive(Clone, Debug)]
 pub(crate) struct Grad {
     pub(crate) radial: bool,
@@ -458,16 +568,16 @@ pub(crate) struct Grad {
 }
 
 impl Grad {
-    pub(crate) fn parse(v: &Value, w: &mut Warnings) -> Grad {
-        let g = v.at("g");
+    pub(crate) fn parse(o: &Obj<'_>, w: &mut Warnings) -> Grad {
+        let g = o.obj("g", &GRADIENT, w);
         let mut grad = Grad {
-            radial: v.at("t").as_f64() == Some(2.0),
-            s: Prop::parse(v.at("s"), w),
-            e: Prop::parse(v.at("e"), w),
-            h: Prop::parse(v.at("h"), w),
-            a: Prop::parse(v.at("a"), w),
-            count: g.at("p").as_f64().unwrap_or(0.0).max(0.0) as usize,
-            g: Prop::parse(g.at("k"), w),
+            radial: o.pick("t", &GRADIENT_TYPE, w) == Some("2"),
+            s: Prop::parse_as(o.at("s"), &POSITION, w),
+            e: Prop::parse_as(o.at("e"), &POSITION, w),
+            h: o.prop("h", w),
+            a: o.prop("a", w),
+            count: g.num("p").unwrap_or(0.0).max(0.0) as usize,
+            g: Prop::parse_as(g.at("k"), &GRADIENT_STOPS, w),
             fixed: None,
         };
         if matches!(grad.g, Some(Prop::Static(_))) {
@@ -565,7 +675,8 @@ impl Grad {
     }
 }
 
-/// A shape layer's content.
+/// Shapes § Graphic Element: a shape layer's content, of the types the spec defines and extensions' (repeaters,
+/// modifiers and merge paths).
 #[derive(Clone, Debug)]
 pub(crate) enum Item {
     Group {
@@ -643,19 +754,50 @@ fn after_merges(items: &[Item], w: &mut Warnings) -> bool {
     merged
 }
 
+/// Shapes § Graphic Element: a shape layer's item, read by its type; `None` for one hidden, or one that draws
+/// nothing (which is said, unless the spec has it draw nothing).
 pub(crate) fn item(v: &Value, w: &mut Warnings) -> Option<Item> {
-    if v.at("hd").as_bool() == Some(true) {
+    let Some(ty) = v.at("ty").as_str() else {
+        w.add("shapes without a type (`ty`), which Lottie 1.0.1 requires, are left out");
+        return None;
+    };
+    let def = match ty {
+        "gr" => &GROUP,
+        "sh" => &PATH,
+        "rc" => &RECTANGLE,
+        "el" => &ELLIPSE,
+        "sr" => &POLYSTAR,
+        "fl" => &FILL,
+        "st" => &STROKE,
+        "gf" => &GRADIENT_FILL,
+        "gs" => &GRADIENT_STROKE,
+        "tm" => &TRIM_PATH,
+        "tr" => &SHAPE_TRANSFORM,
+        "rd" => &ROUNDED_CORNERS,
+        "mm" => &MERGE,
+        "rp" => &REPEATER,
+        "op" => &OFFSET_PATH,
+        "pb" => &PUCKER_BLOAT,
+        "zz" => &ZIG_ZAG,
+        "tw" => &TWIST,
+        _ => &UNKNOWN_SHAPE,
+    };
+    let o = w.obj(v, def);
+    if o.flag("hd") == Some(true) {
         return None;
     }
-    let p = |k: &str, w: &mut Warnings| Prop::parse(v.at(k), w);
-    let rule = if v.at("r").as_f64() == Some(2.0) {
-        FillRule::EvenOdd
-    } else {
-        FillRule::NonZero
+    if o.num("bm").is_some_and(|b| b != 0.0) {
+        w.add("blend modes (`bm`, an extension) aren't drawn: shapes are drawn normally");
+    }
+    let p = |k: &str, w: &mut Warnings| o.prop(k, w);
+    let position = |k: &str, w: &mut Warnings| Prop::parse_as(o.at(k), &POSITION, w);
+    let rule = |w: &mut Warnings| match o.pick("r", &FILL_RULE, w) {
+        Some("2") => FillRule::EvenOdd,
+        _ => FillRule::NonZero,
     };
     // A free path's points are already in the order it's drawn: only the shapes Lottie makes from parameters
     // turn the other way (as players do).
-    let reversed = v.at("d").as_f64() == Some(3.0) && v.at("ty").as_str() != Some("sh");
+    let reversed = matches!(ty, "el" | "rc" | "sr") && o.pick("d", &SHAPE_DIRECTION, w) == Some("3");
     let geo = |geo: Geo| {
         let fixed = geo.is_static().then(|| {
             let mut b = PathBuilder::new();
@@ -664,35 +806,35 @@ pub(crate) fn item(v: &Value, w: &mut Warnings) -> Option<Item> {
         });
         Some(Item::Geo { geo, reversed, fixed })
     };
-    match v.at("ty").as_str()? {
+    match ty {
         "gr" => {
             let mut tr = None;
             let mut list = Vec::new();
-            for i in v.at("it").items() {
+            for i in o.at("it").items() {
                 if i.at("ty").as_str() == Some("tr") {
-                    tr = Some(Xform::parse(i, w));
+                    tr = Some(Xform::parse(i, &SHAPE_TRANSFORM, w));
                 } else if let Some(it) = item(i, w) {
                     list.push(it);
                 }
             }
             Some(Item::Group { items: list, tr })
         }
-        "sh" => geo(Geo::Path(ShapeProp::parse(v.at("ks"), w)?)),
+        "sh" => geo(Geo::Path(ShapeProp::parse(o.at("ks"), w)?)),
         "rc" => geo(Geo::Rect {
-            p: p("p", w),
+            p: position("p", w),
             s: p("s", w),
             r: p("r", w),
         }),
         "el" => geo(Geo::Ellipse {
-            p: p("p", w),
+            p: position("p", w),
             s: p("s", w),
         }),
         "sr" => {
-            let star = v.at("sy").as_f64() != Some(2.0);
+            let star = o.pick("sy", &STAR_TYPE, w) != Some("2");
             geo(Geo::Star {
                 star,
                 points: p("pt", w),
-                p: p("p", w),
+                p: position("p", w),
                 r: p("r", w),
                 ir: if star { p("ir", w) } else { None },
                 or: p("or", w),
@@ -703,41 +845,46 @@ pub(crate) fn item(v: &Value, w: &mut Warnings) -> Option<Item> {
         "fl" => Some(Item::Fill {
             c: p("c", w),
             o: p("o", w),
-            rule,
+            rule: rule(w),
         }),
         "st" => Some(Item::Stroke {
             c: p("c", w),
             o: p("o", w),
-            line: Line::parse(v, w),
+            line: Line::parse(&o, w),
         }),
         "gf" => Some(Item::GradFill {
             o: p("o", w),
-            rule,
-            g: Grad::parse(v, w),
+            rule: rule(w),
+            g: Grad::parse(&o, w),
         }),
         "gs" => Some(Item::GradStroke {
             o: p("o", w),
-            line: Line::parse(v, w),
-            g: Grad::parse(v, w),
+            line: Line::parse(&o, w),
+            g: Grad::parse(&o, w),
         }),
         "tm" => Some(Item::Trim {
             s: p("s", w),
             e: p("e", w),
             o: p("o", w),
-            together: v.at("m").as_f64() == Some(2.0),
+            together: o.pick("m", &TRIM_MULTIPLE_SHAPES, w) == Some("2"),
         }),
+        // A group's transform outside a group's items, where it transforms nothing.
+        "tr" => {
+            w.add("transforms outside a group's items (`tr`) transform nothing");
+            None
+        }
         "rd" => Some(Item::Modifier(Modifier::Round(p("r", w)))),
-        "mm" => match v.at("mm").as_f64() {
+        "mm" => match o.num("mm") {
             Some(2.0) => Some(Item::Merge(ClipOp::Union)),
             Some(3.0) => Some(Item::Merge(ClipOp::Subtract)),
             Some(4.0) => Some(Item::Merge(ClipOp::Intersect)),
             Some(5.0) => Some(Item::Merge(ClipOp::Difference)),
             _ => None,
         },
-        "rp" => Some(Item::Repeater(Repeater::parse(v, w))),
+        "rp" => Some(Item::Repeater(Repeater::parse(&o, w))),
         "op" => Some(Item::Modifier(Modifier::Offset {
             a: p("a", w),
-            join: join(v),
+            join: join(&o, LineJoin::Miter, w),
             miter: p("ml", w),
         })),
         "pb" => Some(Item::Modifier(Modifier::Pucker(p("a", w)))),
@@ -747,10 +894,15 @@ pub(crate) fn item(v: &Value, w: &mut Warnings) -> Option<Item> {
             pt: p("pt", w),
         })),
         "tw" => {
-            w.add("twist isn't drawn");
+            w.add("twist (`tw`, an extension) isn't drawn");
             None
         }
-        _ => None,
+        _ => {
+            w.add(&format!(
+                "shapes of type `{ty}`, which neither Lottie 1.0.1 nor an extension Sprig reads defines, aren't drawn"
+            ));
+            None
+        }
     }
 }
 

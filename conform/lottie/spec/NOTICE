@@ -1,0 +1,11 @@
+lottie-1.0.1.schema.json is the JSON schema of the Lottie Animation Format specification, version 1.0.1,
+by the Lottie Animation Community (a working group of the Linux Foundation's Joint Development Foundation),
+copied unchanged from https://lottie.github.io/lottie-spec/1.0.1/lottie.schema.json
+(source repository: https://github.com/lottie/lottie-spec, tag 1.0.1).
+
+It is used under the Community Specification License 1.0
+(https://github.com/CommunitySpecification/1.0), which allows it to be reproduced and distributed with
+attribution to the working group: the material's name, version and source, as given above.
+
+Sprig's Lottie parser (crates/sprig-paint/src/lottie/spec.rs) implements the specification; a test walks
+this schema and checks every object type and property it defines against what the parser reads.

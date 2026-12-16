@@ -63,27 +63,26 @@ pub(crate) struct Doc {
 
 /// The fonts of a file's `fonts`, with the glyphs of its `chars` that are theirs.
 pub(crate) fn fonts(v: &Value, chars: &Value, w: &mut Warnings) -> Vec<Font> {
-    let mut fonts: Vec<Font> = v
-        .at("list")
-        .items()
-        .iter()
-        .map(|f| {
-            let s = |k: &str| f.at(k).as_str().unwrap_or_default().to_string();
-            Font {
-                name: s("fName"),
-                family: s("fFamily"),
-                style: s("fStyle"),
-                ascent: f.at("ascent").as_f32().filter(|a| a.is_finite()).unwrap_or(0.0),
-                glyphs: Vec::new(),
-                carried: false,
-            }
-        })
-        .collect();
+    let list = w.obj(v, &FONTS).at("list").items();
+    let mut fonts: Vec<Font> = Vec::with_capacity(list.len());
+    for f in list {
+        let f = w.obj(f, &FONT);
+        let s = |k: &str| f.str(k).unwrap_or_default().to_string();
+        fonts.push(Font {
+            name: s("fName"),
+            family: s("fFamily"),
+            style: s("fStyle"),
+            ascent: f.num("ascent").unwrap_or(0.0),
+            glyphs: Vec::new(),
+            carried: false,
+        });
+    }
     for c in chars.items() {
-        let (Some(ch), Some(family)) = (c.at("ch").as_str(), c.at("fFamily").as_str()) else {
+        let c = w.obj(c, &CHAR);
+        let (Some(ch), Some(family)) = (c.str("ch"), c.str("fFamily")) else {
             continue;
         };
-        let style = c.at("style").as_str().unwrap_or_default();
+        let style = c.str("style").unwrap_or_default();
         let Some(font) = fonts.iter_mut().find(|f| f.family == family && f.style == style) else {
             continue;
         };
@@ -93,8 +92,11 @@ pub(crate) fn fonts(v: &Value, chars: &Value, w: &mut Warnings) -> Vec<Font> {
         font.carried = true;
         font.glyphs.push(Glyph {
             ch: ch.to_string(),
-            advance: c.at("w").as_f32().filter(|a| a.is_finite()).unwrap_or(0.0),
-            path: outline(&items(c.at("data").at("shapes"), w), w),
+            advance: c.num("w").unwrap_or(0.0),
+            path: {
+                let data = c.obj("data", &CHAR_DATA, w);
+                outline(&items(data.at("shapes"), w), w)
+            },
         });
     }
     fonts
@@ -124,34 +126,30 @@ fn outline(items: &[Item], w: &mut Warnings) -> Option<Arc<Path>> {
 
 /// A text layer's `t`.
 pub(crate) fn text(v: &Value, w: &mut Warnings) -> Text {
-    if !v.at("a").items().is_empty() {
+    let t = w.obj(v, &TEXT_DATA);
+    if !t.at("a").items().is_empty() {
         w.add("text animators aren't drawn");
     }
-    if v.at("p").get("m").is_some() {
+    if t.at("p").get("m").is_some() {
         w.add("text on a path isn't drawn");
     }
-    let d = v.at("d");
+    let d = t.obj("d", &TEXT_DOCUMENTS, w);
     if d.get("x").is_some() {
         w.add("expressions on text aren't run");
     }
-    let mut docs: Vec<(f32, Doc)> = d
-        .at("k")
-        .items()
-        .iter()
-        .map(|k| {
-            (
-                k.at("t").as_f32().filter(|t| t.is_finite()).unwrap_or(0.0),
-                doc(k.at("s"), w),
-            )
-        })
-        .collect();
+    let mut docs: Vec<(f32, Doc)> = Vec::new();
+    for k in d.at("k").items() {
+        let k = w.obj(k, &TEXT_KEYFRAME);
+        docs.push((k.num("t").unwrap_or(0.0), doc(k.at("s"), w)));
+    }
     docs.sort_by(|a, b| a.0.total_cmp(&b.0));
     Text { docs }
 }
 
 /// A text document.
 fn doc(v: &Value, w: &mut Warnings) -> Doc {
-    let num = |k: &str| v.at(k).as_f32().filter(|n| n.is_finite());
+    let v = w.obj(v, &TEXT_DOCUMENT);
+    let num = |k: &str| v.num(k);
     let rgb = |k: &str| {
         let n = nums(v.at(k));
         (n.len() >= 3).then(|| {

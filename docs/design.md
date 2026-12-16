@@ -1485,11 +1485,25 @@ svg in place.
 **Lottie.** A `lottie` element is a box like an svg's: sized by CSS, then its `width` and `height` attributes,
 then 300 by 150, with the animation fitted into its content box and centered (as web players do, it has no size
 of its own). The JSON is parsed once, by Sprig's own reader, into a model of layers, shape items and animated
-properties; drawing a frame evaluates that model and emits `Path` commands with brushes, the same commands an
+properties. The reader follows the Lottie Animation Community's Lottie Animation Format 1.0.1, whose JSON schema is
+vendored in `conform/lottie/spec/` (Community Specification License 1.0, with its attribution). It's made of tables
+(`lottie/spec.rs`): each object it reads lists the spec's object types it's made of, by schema name, with each
+property they declare marked drawn, a label (names, counts) or warned, and the extensions it reads too (After
+Effects' text layers, effects, expressions, the shape modifiers 1.0.1 leaves out, 3D keys), each labeled as one. A
+key in neither, or an enumeration value the spec doesn't define, is named in a warning. A test walks the schema
+and fails when one of its object types, properties or enumeration values isn't in the tables, or the tables name
+one it doesn't have, and prints the coverage per section: every property of every 1.0.1 type is drawn, except
+names, a group's property count and an unknown type's `ty`. The spec's defaults are drawn (round caps and joins,
+a miter limit of 0, masks intersecting). Slots (`slots`, `sid`) give properties and image assets their values. A
+file targeting another major version, or a newer minor one, is diagnosed. Where the spec's text and the players
+all disagree, Sprig draws as the players do, and the difference is recorded: a stretched layer's time is
+(t − st) / sr, not the t / sr − st its Precomposition Layer section writes, and its skew matrix, read literally,
+is the transpose of the skew its text describes. Drawing a frame evaluates that model and emits `Path` commands with brushes, the same commands an
 svg makes, so edge programs, gradients and masks are shared. Paths that aren't animated are built once at
 load. Keyframes ease along their cubic Bézier (Newton's method, then bisection), hold, and follow motion paths by
-arc length; layer transforms compose anchor, scale, skew, rotation and position, through parents; precomps recurse
-with their own start, stretch and time remap. With no script engine, the expressions players meet most are
+arc length; layer transforms compose anchor, scale, skew, rotation and position, through parents, and a layer that
+auto-orients (`ao`) turns along its motion path; precomps recurse with their own start, stretch and time remap,
+clipped to their `w` and `h`. With no script engine, the expressions players meet most are
 recognized by their text and run natively: `loopOut` and `loopIn` (cycle, ping-pong, offset, continue; on paths,
 cycle and ping-pong), `wiggle` (smooth noise like ThorVG's, the same at the same frame), and `time` times a
 number; others are diagnosed and their keyframes play. Each fill or stroke draws the shapes before it in its group
@@ -1524,7 +1538,8 @@ asset, faded by its tint's alpha: embedded as base64 in the file, or a file the 
 animation (`Animation::image_files`) and loads with the page's images, `Document::set_image` handing it to the
 animations that show it. A layer's masks are a `PushClipPath` around its commands: its mask paths in order, each
 adding, subtracting, intersecting or differencing (lighten and darken are union and intersection), inverted or
-not, at its opacity, its outline expanded (or contracted) by a round-joined offset as ThorVG does. They start from
+not, at its opacity (an inverted mask's fades what's outside it, as the spec's Mask section has it; ThorVG
+fades the hole), its outline expanded (or contracted) by a round-joined offset as ThorVG does. They start from
 nothing when the first adds, and from the composition's frame otherwise; the frame also bounds an inverted mask.
 When a mask is feathered (which ThorVG doesn't draw), the masks are a content mask instead: their clip around a
 path filling the frame, blurred by half the largest feather as the layer is drawn, so the edge fades as After
@@ -2479,7 +2494,8 @@ differences, not a claim of complete browser compatibility. The
   Patterns and markers are not implemented.
 - **Lottie:** masks (feathered too) and alpha/luma mattes work, but effects other than blur, drop shadow, fill,
   tint, tritone and stroke, text animators and text on a path, kerning of text in the page's fonts, expressions
-  beyond loops, wiggle and time, 3D, strokes of merged paths and twist are incomplete and diagnosed.
+  beyond loops, wiggle and time, 3D, blend modes, layer styles, strokes of merged paths and twist are incomplete
+  and diagnosed. The reader covers every object type and property of Lottie 1.0.1 (a test measures it).
 - **Animation:** the supported property families and fallback paths are listed in [Animation](#animation).
   Gradient/image interpolation remains missing. Layout properties animate by laying out again each frame they
   move; `font-size` animates by restyling the element and its descendants each frame it moves, and

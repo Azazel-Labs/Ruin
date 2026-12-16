@@ -3,7 +3,7 @@
 
 use super::*;
 
-/// An image asset: its size in the composition, and its pixels, once they're read.
+/// Assets § Image: its size in the composition, and its pixels, once they're read.
 #[derive(Clone, Debug)]
 pub(crate) struct ImageAsset {
     pub(crate) size: [f32; 2],
@@ -13,9 +13,16 @@ pub(crate) struct ImageAsset {
 }
 
 impl ImageAsset {
+    /// The image asset `a` is ([`IMAGE`]): the slot it names (`sid`) instead, when the file has it.
     pub(crate) fn parse(a: &Value, w: &mut Warnings) -> ImageAsset {
-        let size = [a.at("w").as_f32().unwrap_or(0.0), a.at("h").as_f32().unwrap_or(0.0)];
-        let p = a.at("p").as_str().unwrap_or_default();
+        let o = w.obj(a, &IMAGE);
+        if let Some(slot) = o.str("sid").and_then(|sid| w.slot(sid))
+            && matches!(slot, Value::Object(_))
+        {
+            return ImageAsset::parse(&slot, w);
+        }
+        let size = [o.num("w").unwrap_or(0.0), o.num("h").unwrap_or(0.0)];
+        let p = o.str("p").unwrap_or_default();
         let (mut image, mut file) = (None, None);
         if let Some(data) = p.strip_prefix("data:") {
             let read = match data.split_once(',') {
@@ -27,7 +34,7 @@ impl ImageAsset {
                 Err(e) => w.add(&format!("an embedded image can't be read: {e}")),
             }
         } else {
-            file = Some(format!("{}{p}", a.at("u").as_str().unwrap_or_default()));
+            file = Some(format!("{}{p}", o.str("u").unwrap_or_default()));
         }
         ImageAsset { size, image, file }
     }

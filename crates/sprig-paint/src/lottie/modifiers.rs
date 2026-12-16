@@ -185,19 +185,26 @@ pub(crate) struct Repeater {
 }
 
 impl Repeater {
-    pub(crate) fn parse(v: &Value, w: &mut Warnings) -> Repeater {
-        let p = |v: &Value, k: &str, w: &mut Warnings| Prop::parse(v.at(k), w);
-        let tr = v.at("tr");
+    /// The repeater `o` describes ([`REPEATER`]).
+    pub(crate) fn parse(o: &Obj<'_>, w: &mut Warnings) -> Repeater {
+        let tr = o.obj("tr", &REPEATER_TRANSFORM, w);
+        if ["sk", "sa"]
+            .iter()
+            .filter_map(|k| tr.prop(k, w))
+            .any(|p| p.animated() || p.get(0.0, 0.0) != 0.0)
+        {
+            w.add("a repeater's skew isn't drawn");
+        }
         Repeater {
-            c: p(v, "c", w),
-            o: p(v, "o", w),
-            later_on_top: v.at("m").as_f64() == Some(2.0),
-            a: p(tr, "a", w),
-            p: p(tr, "p", w),
-            s: p(tr, "s", w),
-            r: p(tr, "r", w),
-            so: p(tr, "so", w),
-            eo: p(tr, "eo", w),
+            c: o.prop("c", w),
+            o: o.prop("o", w),
+            later_on_top: o.num("m") == Some(2.0),
+            a: Prop::parse_as(tr.at("a"), &POSITION, w),
+            p: Prop::parse_as(tr.at("p"), &POSITION, w),
+            s: tr.prop("s", w),
+            r: tr.prop("r", w),
+            so: tr.prop("so", w),
+            eo: tr.prop("eo", w),
         }
     }
 

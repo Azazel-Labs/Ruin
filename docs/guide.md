@@ -389,14 +389,18 @@ API once the answer comes.
   layers (paths, rectangles, ellipses, stars and polygons with rounded points, groups), fills, strokes with dashes,
   linear and radial gradients, trim paths, repeaters, round corners, offset paths, pucker and bloat, zig-zags,
   merge paths (filled; strokes follow each shape's outline), solids, image layers (embedded, or files beside the animation, loaded as the page's images are), precomps with
-  time remapping, parenting, layer masks (every mode, inverted, animated, expanded, feathered, with opacity), track mattes
+  time remapping (clipped to their size), parenting, auto-orient, slots, layer masks (every mode, inverted, animated, expanded, feathered, with opacity), track mattes
   (alpha and luma, inverted or not), the blur, drop shadow, fill, tint, tritone and stroke effects, text layers (in the
   glyphs the file carries, or else in the page's fonts by family and style; aligned, tracked, wrapped in their box,
   stroked), every transform property, Bézier easing, holds and motion paths, and the `loopOut`, `loopIn`, `wiggle`
   and `time` expressions. It draws through the same vector paths as svg, between the page's own boxes and text, and
   each clock tick repaints just its commands. Each element plays on its own: `pause_lottie`, `play_lottie`,
   `seek_lottie`, `set_lottie_speed`, `play_lottie_segment` and `play_lottie_marker` (by the file's markers) on the
-  `Document`, `sprig_document_lottie_*` from C. `sprig check` names what a file uses that isn't drawn.
+  `Document`, `sprig_document_lottie_*` from C. Files are read to the
+  [Lottie Animation Format 1.0.1](https://lottie.github.io/lottie-spec/1.0.1/) specification, its defaults included
+  (round caps and joins, intersecting masks), with After Effects' extensions besides (text, effects, expressions,
+  the shape modifiers the spec leaves out). `sprig check` names what a file uses that isn't drawn: a key that's in
+  neither, a value the spec doesn't define, a feature not drawn, or a file made for a newer spec version.
 - **Images:** `<img src="logo.png">` draws a PNG, JPEG, GIF, WebP, QOI, BMP, TGA, DDS or KTX2 file (block-compressed BC1–BC5
   and BC7 included, decoded on load; a camera's EXIF orientation turned upright, as browsers show it; an
   animation's first frame, with an `animated-image` warning), sized by its `width` and `height` attributes, its CSS size or the image's own,
@@ -1122,8 +1126,13 @@ drawings with `--bless-references <dir>`. [`lottie/passing.txt`](../conform/lott
 Sprig draws like ThorVG, and `cargo test` fails when one stops; `--lottie --bless` lists the ones that pass now.
 Known differences, where Sprig draws differently on purpose, have `known` for their tolerance: they're drawn and
 reported, but neither pass nor fail. They are an inverted mask whose opacity fades (Sprig fades what's outside the
-hole, as web players do; ThorVG fades the hole) and a turning image layer (ThorVG blurs its edges; Sprig keeps them
+hole, as the spec's Mask section has it; ThorVG fades the hole) and a turning image layer (ThorVG blurs its edges; Sprig keeps them
 sharp). What ThorVG leaves out (twist, merge paths, mask feathering) has no case here; Sprig's own tests cover it.
+
+The specification's [JSON schema](../conform/lottie/spec/lottie-1.0.1.schema.json) is in `conform/lottie/spec/`
+(Community Specification License 1.0; see its [NOTICE](../conform/lottie/spec/NOTICE)). A test walks it and checks
+every object type, property and enumeration value against what the reader knows, and prints the coverage per
+section: `cargo test -p sprig-paint coverage -- --nocapture`.
 
 ## Benchmarks
 

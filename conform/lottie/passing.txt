@@ -22,11 +22,14 @@ group-transform
 parenting
 solid
 motion-path
+auto-orient
 hold
+slots
 fill-rule
 fill-opacity
 precomp
 precomp-stretch
+precomp-clip
 masks
 mask-intersect
 mask-inverted
