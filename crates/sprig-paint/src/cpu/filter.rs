@@ -30,14 +30,11 @@ impl Raster {
         if let Some(outer) = clips.last() {
             let b = outer.bounds;
             let e = [b[0] - reach, b[1] - reach, b[2] + reach, b[3] + reach];
-            self.clips.push(Clip {
-                shape: ClipShape::Rect(RRect::new(
-                    crate::Rect::new(e[0], e[1], e[2] - e[0], e[3] - e[1]),
-                    [0.0; 4],
-                )),
-                xf: Xf::IDENTITY,
-                bounds: e,
-            });
+            let shape = ClipShape::Rect(RRect::new(
+                crate::Rect::new(e[0], e[1], e[2] - e[0], e[3] - e[1]),
+                [0.0; 4],
+            ));
+            self.clips.push(Clip::new(shape, Xf::IDENTITY, e, (self.w, self.h)));
         }
         let alpha = std::mem::replace(&mut self.alpha, 1.0);
         let drawn = self.drawn.replace(None);

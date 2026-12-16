@@ -195,6 +195,22 @@ pub(crate) struct Clip {
     pub(crate) shape: ClipShape,
     pub(crate) xf: Xf,
     pub(crate) bounds: [f32; 4],
+    /// What of the page it covers whole, worked out as it's opened ([`span::Whole`]).
+    pub(crate) whole: Whole,
+}
+
+impl Clip {
+    /// A clip of `shape` drawn through `xf`, its device bounds and those of the clips around it `bounds`, on a `w`
+    /// by `h` page.
+    pub(crate) fn new(shape: ClipShape, xf: Xf, bounds: [f32; 4], (w, h): (usize, usize)) -> Clip {
+        let whole = Whole::of(&shape, &xf, w, h);
+        Clip {
+            shape,
+            xf,
+            bounds,
+            whole,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -742,7 +758,7 @@ impl Raster {
                 bounds[3].min(o[3]),
             ];
         }
-        self.clips.push(Clip { shape, xf, bounds });
+        self.clips.push(Clip::new(shape, xf, bounds, (self.w, self.h)));
     }
 
     /// A canvas: the host's image over its region. Through a transform that turns or stretches it, a canvas fills

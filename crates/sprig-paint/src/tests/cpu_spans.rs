@@ -97,6 +97,53 @@ fn interior_pixels_are_covered_whole() {
     assert!(found > 1_000_000, "only {found} interior pixels");
 }
 
+/// A plain rectangle clip's pixels covered whole, worked out once as it's opened, are those [`cpu::interior`] finds
+/// row by row, within any region.
+#[test]
+fn clip_interiors_are_worked_out_once() {
+    let mut rng = Rng(0x5eed_c11b);
+    let (w, h) = (140, 130);
+    let mut found = 0;
+    for _ in 0..3000 {
+        let rect = Rect::new(
+            rng.coord(80.0) - 10.0,
+            rng.coord(80.0) - 10.0,
+            rng.coord(90.0),
+            rng.coord(90.0),
+        );
+        let shape = RRect::new(rect, [0.0; 4]);
+        let xf = match rng.below(4) {
+            0 => cpu::Xf::IDENTITY,
+            1 => cpu::Xf::new([1.0, 0.0, 0.0, 1.0, rng.coord(20.0), rng.coord(20.0)]),
+            2 => cpu::Xf::new([1.0, 0.0, 0.0, 1.0, rng.coord(20.0) - 10.0, rng.coord(20.0) - 10.0]),
+            _ => cpu::Xf::new([2.0, 0.0, 0.0, 2.0, rng.coord(20.0), 0.0]),
+        };
+        let cpu::Whole::Rect(whole) = cpu::Whole::of(&cpu::ClipShape::Rect(shape), &xf, w, h) else {
+            panic!("a plain rectangle's is worked out once");
+        };
+        let x0 = rng.below(w as u32) as usize;
+        let reg = Region {
+            x0,
+            y0: 0,
+            x1: x0 + 1 + rng.below((w - x0) as u32) as usize,
+            y1: h,
+        };
+        for y in 0..h {
+            let (a, b) = cpu::interior(&shape, &xf, y, reg);
+            let expected = if a < b { (a, b) } else { (0, 0) };
+            let (a, b) = (reg.x0.max(whole.x0), reg.x1.min(whole.x1));
+            let actual = if a < b && whole.y0 <= y && y < whole.y1 {
+                (a, b)
+            } else {
+                (0, 0)
+            };
+            assert_eq!(actual, expected, "{shape:?} through {xf:?}, row {y} of {reg:?}");
+            found += expected.1 - expected.0;
+        }
+    }
+    assert!(found > 500_000, "only {found} interior pixels");
+}
+
 /// Every pixel of a row's flat runs is covered as its run says, bit for bit, and the runs that cover nothing
 /// cover nothing.
 #[test]

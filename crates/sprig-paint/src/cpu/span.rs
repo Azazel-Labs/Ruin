@@ -182,15 +182,53 @@ impl Row {
     }
 }
 
+/// What of a page a clip covers whole, as [`interior`] finds it row by row: worked out once, as it's opened, but
+/// for a rounded box's.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Whole {
+    /// A plain rectangle's (or none, of a clip of another shape): the rows and columns of the region.
+    Rect(Region),
+    /// A rounded box's, worked out row by row.
+    Rows,
+}
+
+impl Whole {
+    /// What `shape`, drawn through `xf`, covers whole of a `w` by `h` page. A plain rectangle's is the columns
+    /// [`interior`] finds in the rows it finds any in, which are an interval: its arithmetic down is its arithmetic
+    /// across. Within a command's region it's the same as [`interior`] finds there, as those are an interval too.
+    pub(crate) fn of(shape: &ClipShape, xf: &Xf, w: usize, h: usize) -> Whole {
+        let ClipShape::Rect(s) = shape else {
+            return Whole::Rect(Region::NONE);
+        };
+        if !s.is_rect() {
+            return Whole::Rows;
+        }
+        let r = s.rect;
+        let [_, _, _, _, ex, ey] = xf.fwd;
+        if !xf.moves_only() || !exact(ex) || !exact(ey) || w as f32 > EXACT_LIMIT {
+            return Whole::Rect(Region::NONE);
+        }
+        let down = crate::Rect::new(r.y, r.x, r.h, r.w);
+        let tall = h.min(EXACT_LIMIT as usize);
+        let (y0, y1) = columns(down, ey, Region::all(tall, 1));
+        let (x0, x1) = columns(r, ex, Region::all(w, 1));
+        match y0 < y1 && x0 < x1 {
+            true => Whole::Rect(Region { x0, y0, x1, y1 }),
+            false => Whole::Rect(Region::NONE),
+        }
+    }
+}
+
 impl Raster {
     /// The pixels of row `y`, within `reg`, that every clip open covers exactly whole.
     pub(crate) fn clip_interior(&self, y: usize, reg: Region) -> (usize, usize) {
         let (mut a, mut b) = (reg.x0, reg.x1);
         for clip in &self.clips {
-            let ClipShape::Rect(shape) = &clip.shape else {
-                return (0, 0);
+            let (ca, cb) = match (clip.whole, &clip.shape) {
+                (Whole::Rect(w), _) if w.y0 <= y && y < w.y1 => (w.x0, w.x1),
+                (Whole::Rows, ClipShape::Rect(shape)) => interior(shape, &clip.xf, y, reg),
+                _ => return (0, 0),
             };
-            let (ca, cb) = interior(shape, &clip.xf, y, reg);
             (a, b) = (a.max(ca), b.min(cb));
             if a >= b {
                 return (0, 0);

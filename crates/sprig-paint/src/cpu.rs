@@ -22,7 +22,7 @@ pub use exact::*;
 pub use glyph_stroke::*;
 pub use masks::*;
 pub use raster::*;
-pub(crate) use span::interior;
+pub(crate) use span::{Whole, interior};
 
 use sprig_hash::FastMap;
 
