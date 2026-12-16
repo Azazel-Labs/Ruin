@@ -1810,16 +1810,34 @@ fn sprig_fragment(v: Varyings) -> vec4<f32> {
     return shade(v) * v.alpha;
 }
 
-// What `sprig_fragment` draws for a plain item (`RenderCore::plain`): a fill or a glyph, untransformed, in no clip
-// the shader tests. A pipeline of its own, so a small shader draws most of a page.
+// What `sprig_fragment` draws for a plain item (`RenderCore::plain`): a fill, a glyph, or a gradient sampled once a
+// pixel (no gaps between its tiles, not a repeating linear one), untransformed, in no clip the shader tests. A
+// pipeline of its own, so a small shader draws most of a page.
 fn sprig_plain_fragment(v: Varyings) -> vec4<f32> {
     let p = floor(v.position.xy) + sprig_globals().origin;
-    pixel_center = p + 0.5;
+    let center = p + 0.5;
+    pixel_center = center;
+    let kind = v.head.y;
+    if kind == LINEAR || kind == RADIAL || kind == CONIC {
+        let param = bitcast<f32>(v.tail.x);
+        let t = wrapped_t(v, kind, tiled(v.aux1, param, vec2(0.0), center));
+        var src = vec4(0.0);
+        if (v.aux1.x & GRADIENT_RAMP) != 0u {
+            // As `shade`'s `once`: where it's clear, nothing, with no coverage to work out.
+            let clear = sprig_stop(v.tail.y + v.tail.w);
+            if t < clear.offset || t > bitcast<f32>(clear.color) { return vec4(0.0); }
+            src = strip_color(v.tail.y, v.tail.w, t);
+        } else {
+            src = sample(v.tail.y, v.tail.w, t);
+        }
+        let cov = fill_coverage(v.rect, v.radii, v.aux1.x, 0u, p, center);
+        return src * tile_cut(v.aux1, param, v.rect, 0u, p) * (max(cov, 0.0) * v.alpha);
+    }
     var cov = 0.0;
-    if v.head.y == GLYPH {
+    if kind == GLYPH {
         cov = sprig_atlas(vec2<i32>(v.aux0.xy + (p - v.rect.xy)));
     } else {
-        cov = fill_coverage(v.rect, v.radii, v.aux1.x, 0u, p, p + 0.5);
+        cov = fill_coverage(v.rect, v.radii, v.aux1.x, 0u, p, center);
     }
     return premul(v.head.x) * (max(cov, 0.0) * v.alpha);
 }

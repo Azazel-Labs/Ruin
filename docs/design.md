@@ -1101,8 +1101,9 @@ copy it before a later mutation invalidates the borrowed data. See [engines.md](
 
 **Drawing less of each item.** The paint shader is one big fragment shader, and its size costs every fragment:
 on an Intel Arc iGPU, a fill drawn by it takes about twice what a shader of only fills takes, though the work
-done is the same. So `sprig-wgpu` draws long runs of plain items (fills and one-color glyphs, untransformed, in no
-clip the shader tests: `RenderCore::plain_runs`) with a second pipeline whose fragment shader is only that,
+done is the same. So `sprig-wgpu` draws long runs of plain items (fills, one-color glyphs and gradients sampled once
+a pixel, which is all but repeating linear ones and those with gaps between their tiles; untransformed, in no clip
+the shader tests: `RenderCore::plain_runs`) with a second pipeline whose fragment shader is only that,
 `sprig_plain_fragment`. A run shades at least `PLAIN_RUN` fragments first: a pipeline switch drains that GPU, so
 small runs between other items stay with the whole shader (switching for every run cost more than it saved on a
 table page). Instance ranges are drawn with ten vertices from vertex 4, a ring around a border's inside or around

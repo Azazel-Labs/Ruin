@@ -3716,21 +3716,65 @@ float4 sprig_fragment(Varyings v_15)
 
 float4 sprig_plain_fragment(Varyings v_16)
 {
+    bool local_78 = (bool)0;
+    bool local_79 = (bool)0;
+    float4 src_1 = (0.0).xxxx;
+    bool local_80 = (bool)0;
     float cov_1 = 0.0;
 
     const Globals _e4 = sprig_globals();
     float2 p_28 = (floor(v_16.position.xy) + _e4.origin);
-    pixel_center = (p_28 + (0.5).xx);
-    if (v_16.head.y == GLYPH) {
-        const float _e24 = sprig_atlas(naga_f2i32((v_16.aux0_.xy + (p_28 - v_16.rect.xy))));
-        cov_1 = _e24;
+    float2 center_2 = (p_28 + (0.5).xx);
+    pixel_center = center_2;
+    uint kind_9 = v_16.head.y;
+    if (!((kind_9 == LINEAR))) {
+        local_78 = (kind_9 == RADIAL);
     } else {
-        const float _e33 = fill_coverage(v_16.rect, v_16.radii, v_16.aux1_.x, 0u, p_28, (p_28 + (0.5).xx));
-        cov_1 = _e33;
+        local_78 = true;
     }
-    const float4 _e36 = premul(v_16.head.x);
-    float _e37 = cov_1;
-    return (_e36 * (max(_e37, 0.0) * v_16.alpha));
+    bool _e21 = local_78;
+    if (!(_e21)) {
+        local_79 = (kind_9 == CONIC);
+    } else {
+        local_79 = true;
+    }
+    bool _e28 = local_79;
+    if (_e28) {
+        float param_3 = asfloat(v_16.tail.x);
+        const float2 _e35 = tiled(v_16.aux1_, param_3, (0.0).xx, center_2);
+        const float _e36 = wrapped_t(v_16, kind_9, _e35);
+        if ((v_16.aux1_.x & GRADIENT_RAMP) != 0u) {
+            const Stop _e51 = sprig_stop((v_16.tail.y + v_16.tail.w));
+            if (!((_e36 < _e51.offset))) {
+                local_80 = (_e36 > asfloat(_e51.color));
+            } else {
+                local_80 = true;
+            }
+            bool _e61 = local_80;
+            if (_e61) {
+                return (0.0).xxxx;
+            }
+            const float4 _e68 = strip_color(v_16.tail.y, v_16.tail.w, _e36);
+            src_1 = _e68;
+        } else {
+            const float4 _e73 = sample_(v_16.tail.y, v_16.tail.w, _e36);
+            src_1 = _e73;
+        }
+        const float _e79 = fill_coverage(v_16.rect, v_16.radii, v_16.aux1_.x, 0u, p_28, center_2);
+        float4 _e80 = src_1;
+        const float _e84 = tile_cut(v_16.aux1_, param_3, v_16.rect, 0u, p_28);
+        return ((_e80 * _e84) * (max(_e79, 0.0) * v_16.alpha));
+    }
+    if (kind_9 == GLYPH) {
+        const float _e102 = sprig_atlas(naga_f2i32((v_16.aux0_.xy + (p_28 - v_16.rect.xy))));
+        cov_1 = _e102;
+    } else {
+        const float _e108 = fill_coverage(v_16.rect, v_16.radii, v_16.aux1_.x, 0u, p_28, center_2);
+        cov_1 = _e108;
+    }
+    const float4 _e111 = premul(v_16.head.x);
+    float _e112 = cov_1;
+    return (_e111 * (max(_e112, 0.0) * v_16.alpha));
 }
 
 #endif // SPRIG_PAINT_HLSL

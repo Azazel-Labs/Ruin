@@ -458,14 +458,23 @@ impl RenderCore {
         (h[2] > h[0] && h[3] > h[1]).then_some(h)
     }
 
-    /// Whether instance `k` is plain: a fill, or a glyph of one color, untransformed and in no clip the shader
-    /// tests, which `sprig_plain_fragment` in paint.wgsl draws as `sprig_fragment` does, with far less code.
+    /// Whether instance `k` is plain: a fill, a glyph of one color, or a gradient sampled once a pixel (no gaps
+    /// between its tiles, and not a repeating linear one, which is filtered), untransformed and in no clip the
+    /// shader tests, which `sprig_plain_fragment` in paint.wgsl draws as `sprig_fragment` does, with far less code.
     pub fn plain(&self, k: usize) -> bool {
         let Some(hot) = self.cpu_hot.get(k) else {
             return false;
         };
         let kind = hot.kind & KIND;
-        let plain_kind = kind == FILL || kind == BARE_GLYPH || (kind == GLYPH && self.cold_of(hot).flags == 0);
+        let plain_kind = match kind {
+            FILL | BARE_GLYPH => true,
+            GLYPH => self.cold_of(hot).flags == 0,
+            LINEAR | RADIAL | CONIC => {
+                let f = self.cold_of(hot).aux1[0];
+                f & TILE_GAPS == 0 && !(kind == LINEAR && f & REPEATING != 0)
+            }
+            _ => false,
+        };
         plain_kind && hot.transform == 0 && self.clip_depth(hot.clip) == 0
     }
 

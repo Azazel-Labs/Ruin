@@ -105,13 +105,13 @@ fn borders_and_shadows_count_only_their_ring() {
 
 #[test]
 fn long_runs_of_plain_items_draw_plain() {
-    // The canvas and a big fill are plain; a gradient isn't; a clipped fill isn't; small plain fills stay with the
-    // whole shader.
+    // The canvas and a big fill are plain; a repeating linear gradient isn't; a clipped fill isn't; small plain
+    // fills stay with the whole shader.
     let core = prepared(
         r#"<html><head><style>
         body { margin: 0; background: white }
         #big { position: absolute; width: 200px; height: 100px; background: #abc; border-radius: 6px }
-        #g { position: absolute; width: 20px; height: 20px; background: linear-gradient(red, blue) }
+        #g { position: absolute; width: 20px; height: 20px; background: repeating-linear-gradient(red, blue 5px) }
         #s { position: absolute; left: 30px; width: 10px; height: 10px; background: red }
         #c { position: absolute; left: 50px; width: 40px; height: 40px; overflow: hidden; border-radius: 9px }
         #c div { width: 80px; height: 80px; background: green }
@@ -128,8 +128,38 @@ fn long_runs_of_plain_items_draw_plain() {
         runs.windows(2).all(|w| w[0].0.end == w[1].0.start && w[0].1 != w[1].1),
         "{runs:?}"
     );
-    // The canvas and the big fill draw plain; the rest (the gradient, the small fill, the clipped one) don't.
+    // The canvas and the big fill draw plain; the rest (the repeating gradient, the small fill, the clipped one)
+    // don't.
     assert_eq!(runs[0], (0..2, true), "{runs:?}");
     assert_eq!(runs[1], (2..n, false), "{runs:?}");
     assert!((2..n).all(|k| !core.plain(k as usize) || core.quad(k as usize).is_some_and(|q| area(q) < PLAIN_RUN)));
+}
+
+#[test]
+fn gradients_sampled_once_are_plain() {
+    // Linear, radial and conic gradients, tiled or not, and repeating radial ones are plain, sampled once a pixel; a repeating
+    // linear one (filtered), one with gaps between its tiles, a transformed one and a clipped one aren't.
+    let core = prepared(
+        r#"<html><head><style>
+        body { margin: 0; background: white }
+        div { position: absolute; width: 20px; height: 20px }
+        #l { background: linear-gradient(red, blue) }
+        #r { left: 20px; background: radial-gradient(red, blue) }
+        #c { left: 40px; background: conic-gradient(red, blue) }
+        #t { left: 60px; background: linear-gradient(red, blue) 0 0 / 5px 5px }
+        #rr { left: 80px; background: repeating-radial-gradient(red, transparent 2px, blue 4px) }
+        #rl { left: 100px; background: repeating-linear-gradient(red, blue 4px) }
+        #g { left: 120px; background: linear-gradient(red, blue) space; background-size: 6px 6px }
+        #x { left: 140px; background: linear-gradient(red, blue); transform: rotate(10deg) }
+        #k { left: 160px; overflow: hidden; border-radius: 5px }
+        #k p { margin: 0; width: 40px; height: 40px; background: linear-gradient(red, blue) }
+        </style></head><body><div id="l"></div><div id="r"></div><div id="c"></div><div id="t"></div>
+        <div id="rr"></div><div id="rl"></div><div id="g"></div><div id="x"></div><div id="k"><p></p></div>
+        </body></html>"#,
+    );
+    let plain: Vec<bool> = (0..core.instance_count() as usize)
+        .filter(|&k| matches!(core.cpu_hot[k].kind & KIND, LINEAR | RADIAL | CONIC))
+        .map(|k| core.plain(k))
+        .collect();
+    assert_eq!(plain, [true, true, true, true, true, false, false, false, false]);
 }
