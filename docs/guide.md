@@ -269,7 +269,12 @@ API once the answer comes.
   only what's in front of the eye shows. Hit testing goes back through the same projection, and changing the
   transform (a card flip) rewrites one GPU record. A box holding a `filter`, `backdrop-filter`, `clip-path`,
   canvas or effect is drawn flat into a layer first and the layer lands where the projection puts it. Each box
-  is flattened into its parent (`transform-style: flat`); `preserve-3d` is planned. See `examples/library.html`, a cover flow.
+  is flattened into its parent (`transform-style: flat`) unless the parent has `transform-style: preserve-3d`:
+  then its boxes share one 3D space with it, drawn back to front and cut where they cross (a cube, cards passing
+  through each other), and hit in that order. Overflow other than `visible`, opacity below 1, `filter`,
+  `clip-path`, `mask` or `isolation: isolate` on it flatten it again. A change in a 3D scene sorts it again by
+  building the display list, so keep what changes often out of one. See `examples/library.html`, a cover flow,
+  and `examples/cube-3d.html`.
 - **Transitions:** `transition` and its longhands (`-property`, `-duration`, `-delay`, `-timing-function` with
   the named easings, `cubic-bezier()`, `steps()` and `linear()`, `-behavior`) on `color` (text that inherits it follows),
   `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color`, `opacity`, `transform`,

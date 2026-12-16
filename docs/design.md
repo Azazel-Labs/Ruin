@@ -601,7 +601,7 @@ locally. A FocusDomain is not a target registry; cross-document routing still ne
 See [input](input.md#directional-focus-routes-draft-css-ui) for syntax and limits. Routes support discrete
 animation, including escaped ID selectors. Cross-document routing remains the host's responsibility.
 
-Remaining standards work is tracked once in [Milestones](#milestones): animation breadth, `preserve-3d`,
+Remaining standards work is tracked once in [Milestones](#milestones): animation breadth,
 text/navigation gaps, conditional rules and writing modes. Fixes to existing support take
 priority over advertising new syntax. This source review is not a complete semantic audit of every CSS module;
 [Status](#status) and the compatibility report keep known differences visible.
@@ -1029,7 +1029,7 @@ resolving it is a multiply-add; any other names an entry in a per-element list t
 Viewport units are pixels in layout's styles, so a resize converts again the styles of the elements that have
 them, and nothing else.
 
-Not implemented: `transform-style: preserve-3d`; media queries support the responsive screen subset above. `display: table`
+Media queries support the responsive screen subset above. `display: table`
 is deliberately unsupported. The milestones below distinguish planned features from the implemented subset.
 
 ## Performance rules
@@ -1135,6 +1135,24 @@ behind the eye as the quad does. A projection whose contents read or write page 
 backdrops, clip paths, canvases, effects; `projection_layers`) still draws into a layer at its flat place and is
 resampled through the projection, and so do the projections around it. A changed projection patches by rewriting
 its record and composing those inside it again, as a changed 2D transform does.
+
+**3D scenes are sorted when the list is built.** A box with `transform-style: preserve-3d` that nothing flattens
+(`ComputedStyle::preserves_3d`: overflow other than visible, `contain: paint`, opacity below 1, `filter`,
+`backdrop-filter`, `clip-path`, `mask`, `isolation: isolate` or an effect draw it flat) starts a scene
+(`sprig_paint::scene`): its boxes are planes, each through its own matrix after those of the planes holding it,
+and a plane that preserves 3D itself carries the scene on. The builder sorts the planes back to front with a BSP
+tree in f64, in the projected space after each plane's perspective (the viewer looks down z from +∞): what of
+each plane is behind the eye (w at or below the near limit) is cut away first, planes seen edge on or turned away
+with `backface-visibility: hidden` are dropped (the planes they hold aren't), coplanar planes keep the boxes'
+order, and a plane crossing the splitting plane is cut in two along it (past 2048 pieces, sorted by where most of
+it is). It then draws each piece directly, as any box in perspective: a `PushTransform` or `PushProjection` of the
+plane's matrix around the plane's own commands, no layer, inside a clip path of `ExactShape::Cut` parts where it
+was cut. A cut covers each pixel wholly or not at all by its center, so two pieces of a plane meet with nothing
+showing between them; its edges are put 512 px past what the plane draws. The renderers know nothing of 3D. A
+plane's commands are made for its first piece and copied for the others (`PaintIndex::copies`), whose animation
+ties follow the first's. A change to anything in a scene, or to a plane's matrix (a transition or animation of a
+plane's transform included), builds the list again (`Fallback::Space3d`), as do splices and slides while a scene is
+drawn; changes outside it patch in place. Hit testing builds the same scene and tries its pieces from the front.
 
 **Glyph stroke coverage.** A `Cmd::Glyphs` with positive `stroke` draws a centered, miter-joined
 outline in its own color; zero draws the normal fill. A fill followed by a stroke uses two commands.
@@ -1916,7 +1934,7 @@ in [Status](#status).
 | M3 | Partial | CPU-culled scrolling, transitions, keyframes, animation/transition notifications, text entry and IME work. Compute culling, DOM event dispatch and Web Animations objects are not implemented. Remaining animation syntax may still report M3. |
 | M4 | Partial | C API, native window host, browser renderer and engine samples exist. Production mobile/console hosts and complete engine adapters remain; sharing an engine's GPU requires its backend integration. |
 | M5 | Superseded proposal | The original Speedline `<scene>` integration is no longer the target. Follow [Unified content and rendering direction](#unified-content-and-rendering-direction) and its delivery gates; useful animated/vector content belongs in the shared core. The element is still recognized but not executed. |
-| M6 | Partial | Floats, inline boxes/spacing, vertical alignment, generated text, filters, backdrop filters and flat 3D transforms work within the limits below. `preserve-3d` remains G19. An optional vello path was proposed, but is not implemented or a current dependency. |
+| M6 | Partial | Floats, inline boxes/spacing, vertical alignment, generated text, filters, backdrop filters and 3D transforms, `preserve-3d` scenes included, work within the limits below. An optional vello path was proposed, but is not implemented or a current dependency. |
 
 ### Unified content, HDR and emission roadmap
 
@@ -1975,7 +1993,7 @@ incremental path must match a fresh frame.
 | G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Static feature queries, viewport, color-scheme/reduced-motion, pointer/hover and resolution media queries work, and size container queries; other media features, style container queries and container-relative units remain gaps. |
 | G17 | Implemented subset | Nested complex-selector lists in `:not()`, `:is()` and `:where()` work with descendant, child and sibling combinators. Filtered `:nth-child()` and `:nth-last-child()` accept complex `of S` lists. `:lang()` supports inherited extended language ranges and registry normalization. CSS nesting (`&`, relative selectors, nested `@media`/`@supports`/`@layer`) is flattened as sheets are read. `:has()` takes relative selector lists and restyles its anchors when what they find changes. Column combinators remain unsupported. |
 | G18 | Partial | Shadow, radius, filter/backdrop-filter and generated-content animations work. Gradient/image interpolation remains. Layout animation/FLIP is still a proposal. |
-| G19 | Partial | 3D transform functions, `perspective`, `perspective-origin` and `backface-visibility` draw through a projection on the CPU and GPU, and hit testing follows it. `preserve-3d` (boxes sharing one 3D space, sorted by depth) remains. No equal-cost-to-2D guarantee. |
+| G19 | Done | 3D transform functions, `perspective`, `perspective-origin` and `backface-visibility` draw through a projection on the CPU and GPU, and hit testing follows it. `transform-style: preserve-3d` shares one 3D space: planes sorted back to front by a BSP tree, cut where they cross, each drawn directly through its projection, hit in the same order. No equal-cost-to-2D guarantee: a change inside a scene builds the list again. |
 | G20 | Partial | Text fill, centered text strokes with independent color/discrete-width animation, and animated local directional focus routes work. Escaped route IDs work; cross-document routing remains. |
 | G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina; Unreal draws registered effects and native RDG canvases. A reference D3D12 backend and Godot/Unreal texture hooks remain. Owned C frame handoffs, shared host job pools and serial execution are implemented. |
 
@@ -2238,8 +2256,12 @@ differences, not a claim of complete browser compatibility. The
 - **Individual transforms:** `translate`, `rotate` and `scale` animate as one transform with `transform`: a
   transition on any of the four starts for a change to any of them, and `!important` on one keeps animations off
   all four. Each interpolates as its functions would in `transform`.
-- **3D transforms:** each box is flattened into its parent, as `transform-style: flat`; `preserve-3d` is
-  planned. A box seen in perspective draws directly through a projective transform record (see The GPU scene).
+- **3D transforms:** `transform-style: preserve-3d` keeps a box's children in one 3D space with it, sorted back
+  to front and cut where they cross; the cuts aren't antialiased (pixels wholly in or out by their centers),
+  while planes' own edges are. `overflow: clip` flattens a scene as other clipping overflow does, and
+  `preserve-3d` alone doesn't make a box hold positioned descendants (its transform does). A change inside a scene, or to a plane's transform
+  (an animation turning a cube), builds the display list again, so a scene changing every frame costs a build a
+  frame; a scene drawn inside a projected box that layers (see below) is drawn in that layer. A box seen in perspective draws directly through a projective transform record (see The GPU scene).
   One holding a filter, backdrop, clip path, canvas or effect instead draws into a layer at its flat place and
   is resampled bilinearly through the projection, so what lies outside the page before projecting is lost there.
   A transition or animation with a 3D end repaints its box every frame and patches its projection's record (one
