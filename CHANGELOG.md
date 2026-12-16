@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.132.1
+
+- **Lottie `loopOut`, `loopIn`, `wiggle` and `time` expressions play, with no script engine.** They cover the cycle, ping-pong, offset and continue loop types. Other expressions are reported as ignored in diagnostics; their properties keep their keyframed values.
+
 ## 0.132.0
 
 - **Lottie shape modifiers draw.** These shapes and modifiers were ignored before:
