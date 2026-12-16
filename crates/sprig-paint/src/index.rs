@@ -947,6 +947,33 @@ impl PaintIndex {
         if drawn(self) != drawn(fresh) {
             out.push(format!("units {:?}, fresh {:?}", drawn(self), drawn(fresh)));
         }
+        // The 3D scenes: their runs and planes, the boxes drawn in them, and the copies of their planes.
+        let scenes = |ix: &PaintIndex| -> Vec<_> {
+            ix.scenes
+                .iter()
+                .map(|d| {
+                    let planes: Vec<u32> = d.scene.planes.iter().map(|p| p.i).collect();
+                    (d.node, d.i, d.cmds.clone(), d.space, planes)
+                })
+                .collect()
+        };
+        if scenes(self) != scenes(fresh) {
+            out.push(format!("scenes {:?}, fresh {:?}", scenes(self), scenes(fresh)));
+        }
+        if self.scene_boxes != fresh.scene_boxes {
+            out.push(format!(
+                "scene boxes {:?}, fresh {:?}",
+                self.scene_boxes, fresh.scene_boxes
+            ));
+        }
+        let copies = |ix: &PaintIndex| {
+            let mut c = ix.copies.clone();
+            c.sort_unstable();
+            c
+        };
+        if copies(self) != copies(fresh) {
+            out.push(format!("copies {:?}, fresh {:?}", copies(self), copies(fresh)));
+        }
         out
     }
 

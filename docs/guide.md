@@ -276,7 +276,8 @@ API once the answer comes.
   meet with no seam, see-through ones included. Overflow other than `visible`, opacity below 1, `filter`,
   `clip-path`, `mask` or `isolation: isolate` on it flatten it again. A change in a 3D scene sorts and draws
   that scene again (the rest of the page patches as usual), so a turning cube costs its own planes each frame,
-  not a build of the page. See `examples/library.html`, a cover flow,
+  not a build of the page, in a scrolling list's row too; rows and lines added and taken out beside scenes, or
+  holding them, are spliced in as on any page. See `examples/library.html`, a cover flow,
   and `examples/cube-3d.html`.
 - **Transitions:** `transition` and its longhands (`-property`, `-duration`, `-delay`, `-timing-function` with
   the named easings, `cubic-bezier()`, `steps()` and `linear()`, `-behavior`) on `color` (text that inherits it follows),

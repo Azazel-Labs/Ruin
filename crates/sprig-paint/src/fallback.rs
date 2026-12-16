@@ -80,8 +80,8 @@ pub enum Fallback {
     /// A scroll container was taken out (hidden or removed) with its window.
     ScrollerRemoved,
     /// A 3D scene (`transform-style: preserve-3d`) couldn't be drawn again in place: a plane changed that's
-    /// drawn alone (copied for its pieces), or one scrolled, or the list was spliced or slid while a scene is
-    /// drawn.
+    /// drawn alone (copied for its pieces), or one scrolled, or a box in one had children added or taken out, or
+    /// the list was spliced or slid with a scroll container drawn in one.
     Space3d,
 }
 
@@ -289,9 +289,9 @@ impl Fallback {
             ),
             Fallback::Space3d => (
                 "space-3d",
-                "a preserve-3d scene couldn't be drawn again in place (a plane drawn alone, or a splice or slide \
-                 while a scene is drawn)",
-                "keep preserve-3d scenes out of scroll containers and lists that grow and shrink, or flatten them",
+                "a preserve-3d scene couldn't be drawn again in place (a plane drawn alone, a box in one whose \
+                 children changed, or a scroll container inside one)",
+                "keep scroll containers and lists that grow and shrink out of preserve-3d scenes, or flatten them",
             ),
         }
     }
@@ -311,8 +311,12 @@ pub(crate) fn index_mismatch(
     texts: usize,
     propagated: Option<NodeId>,
 ) -> Option<Fallback> {
-    // A 3D scene's planes may be drawn in pieces, copies a splice doesn't keep up with.
-    if !index.scenes.is_empty() {
+    // A 3D scene's planes may be drawn in pieces, copies a window in one doesn't keep up with.
+    if index
+        .windows
+        .iter()
+        .any(|w| index.scene_boxes.binary_search(&w.scroller).is_ok())
+    {
         return Some(Fallback::Space3d);
     }
     if propagated != index.propagated {

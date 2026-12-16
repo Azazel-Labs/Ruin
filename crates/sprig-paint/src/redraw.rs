@@ -21,7 +21,7 @@ use super::*;
 /// A box a patch draws again whole, with what it holds: box `i` and the `boxes` after it, the texts `texts`,
 /// the run of commands it drew, `at..end` (empty where one that drew nothing goes), and the space it's drawn in.
 /// One that drew nothing goes in as its parent's child `order`, the box `parent`. `scene` when it starts a 3D
-/// scene the list draws.
+/// scene the list draws; `unit` the scroll container's child it's in, or [`NO_CMD`].
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Redraw {
     i: u32,
@@ -33,6 +33,7 @@ pub(crate) struct Redraw {
     parent: u32,
     order: u32,
     scene: bool,
+    unit: u32,
 }
 
 impl Redraw {
@@ -49,15 +50,17 @@ impl Redraw {
     }
 }
 
-/// Queues box `i` to be drawn again whole, with what it holds. Fails when it can't be: it's a scroll
-/// container's child (drawn when in its window), or what it holds isn't a run of boxes and texts.
+/// Queues box `i` to be drawn again whole, with what it holds. Fails when it can't be: it's in a scroll
+/// container's child (drawn when in its window), but for a 3D scene drawn in one, which is drawn again in its run;
+/// or what it holds isn't a run of boxes and texts.
 pub(crate) fn queue(
     redraws: &mut Vec<Redraw>,
     index: &PaintIndex,
     layout: &LayoutResult,
     i: usize,
 ) -> Result<(), Fallback> {
-    if index.box_units.get(i) != Some(&NO_CMD) {
+    let unit = *index.box_units.get(i).ok_or(Fallback::RedrawInScroller)?;
+    if unit != NO_CMD && index.drawn_scene(i).is_none_or(|s| s.cmds.is_empty()) {
         return Err(Fallback::RedrawInScroller);
     }
     let (boxes, texts) = splice::extent(layout, i).ok_or(Fallback::RedrawNotARun)?;
@@ -71,6 +74,7 @@ pub(crate) fn queue(
         parent: NO_CMD,
         order: 0,
         scene: false,
+        unit,
     });
     Ok(())
 }
@@ -217,7 +221,7 @@ pub(crate) fn apply(
         let (ds, glyphs_before) = (index.scenes.len(), list.glyphs.len());
         b.glyphs = std::mem::take(&mut list.glyphs);
         b.index = Some(std::mem::take(index));
-        (b.origin, b.space, b.unit) = (PaintIndex::origin(layout, r.space), r.space, NO_CMD);
+        (b.origin, b.space, b.unit) = (PaintIndex::origin(layout, r.space), r.space, r.unit);
         b.boxed(i);
         *index = b.index.take().expect("the index lent to the builder");
         list.glyphs = std::mem::take(&mut b.glyphs);

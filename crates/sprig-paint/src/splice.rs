@@ -113,7 +113,7 @@ pub(crate) struct Work {
 }
 
 /// A unit drawn into the list: where its commands go among those already there, its space, and the ends of
-/// what it drew (commands, boxes and texts) once drawn.
+/// what it drew (commands, boxes, texts and 3D scenes) once drawn.
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Place {
     at: u32,
@@ -122,6 +122,7 @@ pub(crate) struct Place {
     cmds: u32,
     boxes: u32,
     texts: u32,
+    scenes: u32,
     /// The drawn child of its window it goes right after, or [`NO_CMD`] at the start of the window.
     after: u32,
 }
@@ -365,6 +366,7 @@ pub fn slide(
         }
     }
     draw_units(&mut b, list, index, draw, added, places);
+    sort_scenes(index);
     let mut before = 0;
     for p in places.iter() {
         let (start, end) = ((p.at + before) as usize, (p.at + p.cmds) as usize);
@@ -392,6 +394,14 @@ pub fn slide(
     attach_tracks(list, index, tree, styles, layout, viewport, media, &mut Vec::new());
     debug_assert!(index.places_hold(&list.cmds), "a slide keeps every box's places");
     true
+}
+
+/// Puts the index's 3D scenes back in order, by the elements starting them, and the boxes drawn in them, once
+/// some were drawn anew.
+fn sort_scenes(index: &mut PaintIndex) {
+    index.scenes.sort_unstable_by_key(|d| d.node);
+    index.scene_boxes.sort_unstable();
+    index.scene_boxes.dedup();
 }
 
 /// Joins ranges, in order, that touch.
@@ -436,8 +446,9 @@ pub(crate) fn extent(l: &LayoutResult, i: usize) -> Option<(usize, Range<usize>)
 
 /// The seams between `old` and `new`, found by walking their boxes together: a box only in `old` starts a
 /// subtree taken out, one only in `new` a subtree added, and what a box that isn't a scroll container holds is
-/// one when its children changed (it's one of `roots`, drawn again whole). False when there are none, or a box
-/// is in both but somewhere else, or a box whose children changed can't be drawn again whole.
+/// one when its children changed (it's one of `roots`, drawn again whole). Fails when there are none, or a box
+/// is in both but somewhere else, or a box whose children changed can't be drawn again whole (one in a 3D scene's
+/// plane, which may be copied for its pieces, can't).
 #[allow(clippy::too_many_arguments)]
 fn seams(
     old: &LayoutResult,
@@ -449,7 +460,7 @@ fn seams(
     boxes: &mut Vec<Seam>,
     texts: &mut Vec<Seam>,
     roots: &mut Vec<Root>,
-) -> bool {
+) -> Result<(), Fallback> {
     let (ob, nb) = (&old.boxes, &new.boxes);
     let (mut i, mut j) = (0, 0);
     let mut shift = 0i64;
@@ -474,9 +485,13 @@ fn seams(
                 (i, j) = (i + 1, j + 1);
                 continue;
             }
+            // One drawn in a 3D scene is in a plane, which may be copied for its pieces.
+            if index.scene_boxes.binary_search(&(i as u32)).is_ok() {
+                return Err(Fallback::Space3d);
+            }
             // What it holds is drawn again: one seam, after it.
             let Some(root) = redrawn::root(old, new, index, styles, near, holders, i, j) else {
-                return false;
+                return Err(Fallback::LayoutReshaped);
             };
             let (gone, added) = (root.boxes.0 - 1, root.boxes.1 - 1);
             if gone > 0 || added > 0 {
@@ -496,7 +511,7 @@ fn seams(
                     to.start as i64
                 };
                 if at < 0 || !text(texts, at as usize, to.len(), tn.len()) {
-                    return false;
+                    return Err(Fallback::LayoutReshaped);
                 }
             }
             roots.push(root);
@@ -504,9 +519,11 @@ fn seams(
             continue;
         }
         if i < ob.len() && new.box_index(ob[i].node).is_none() {
-            let Some((n, t)) = extent(old, i) else { return false };
+            let Some((n, t)) = extent(old, i) else {
+                return Err(Fallback::LayoutReshaped);
+            };
             if !t.is_empty() && !text(texts, t.start, t.len(), 0) {
-                return false;
+                return Err(Fallback::LayoutReshaped);
             }
             acc -= n as i64;
             boxes.push(Seam {
@@ -519,12 +536,14 @@ fn seams(
             continue;
         }
         if j < nb.len() && old.box_index(nb[j].node).is_none() {
-            let Some((n, t)) = extent(new, j) else { return false };
+            let Some((n, t)) = extent(new, j) else {
+                return Err(Fallback::LayoutReshaped);
+            };
             // Where its texts go among the old ones: as far back as the texts added and taken out so far moved
             // them.
             let at = t.start as i64 - texts.last().map_or(0, |l| l.shift);
             if !t.is_empty() && (at < 0 || !text(texts, at as usize, 0, t.len())) {
-                return false;
+                return Err(Fallback::LayoutReshaped);
             }
             acc += n as i64;
             boxes.push(Seam {
@@ -536,9 +555,12 @@ fn seams(
             j += n;
             continue;
         }
-        return false;
+        return Err(Fallback::LayoutReshaped);
     }
-    !boxes.is_empty() || !roots.is_empty()
+    if boxes.is_empty() && roots.is_empty() {
+        return Err(Fallback::LayoutReshaped);
+    }
+    Ok(())
 }
 
 /// Marks unit `u` (if it's one) as changed.
@@ -622,7 +644,8 @@ fn diff(
     cuts.clear();
     roots.clear();
     holders.reset();
-    if !seams(old, new, index, b.styles, near, holders, box_seams, text_seams, roots) || !redrawn::apart(roots, index) {
+    seams(old, new, index, b.styles, near, holders, box_seams, text_seams, roots)?;
+    if !redrawn::apart(roots, index) {
         return Err(Fallback::LayoutReshaped);
     }
     fill(box_map, box_seams, old.boxes.len());
@@ -893,17 +916,18 @@ fn clips(l: &LayoutResult, styles: &Styles, item: Item) -> bool {
     styles.get(b.node).is_some_and(|s| scrolls(s) && s.clips()) || l.children(b).iter().any(|&c| clips(l, styles, c))
 }
 
-/// Moves every command place in the index's drawn boxes (the first `boxes` of them) and texts (the first
-/// `texts`), the drawn `units` (those that may be, in `windows`) and the list's `animated` commands, by `f`, and the
-/// ends of their ranges by `end` (which tells a range that ends where commands go in, and so doesn't take them,
-/// from one after it); an empty range is a place, moved by `f`. Each is given the unit the place is in (that of a
-/// box or a text, or the unit itself; [`NO_CMD`] for one in none, and for a command), so that the places at the end
-/// of a unit can stay before what goes in after it.
+/// Moves every command place in the index's drawn boxes (the first `boxes` of them), texts (the first `texts`)
+/// and 3D scenes' runs (the first `scenes`), the drawn `units` (those that may be, in `windows`) and the list's
+/// `animated` commands, by `f`, and the ends of their ranges by `end` (which tells a range that ends where commands
+/// go in, and so doesn't take them, from one after it); an empty range is a place, moved by `f`. Each is given the
+/// unit the place is in (that of a box, a text or a scene, or the unit itself; [`NO_CMD`] for one in none, and for
+/// a command), so that the places at the end of a unit can stay before what goes in after it.
 #[allow(clippy::too_many_arguments)]
 fn shift(
     index: &mut PaintIndex,
     boxes: usize,
     texts: usize,
+    scenes: usize,
     units: &mut [Unit],
     windows: &[Window],
     animated: &mut [(u32, u32)],
@@ -917,8 +941,19 @@ fn shift(
         texts: text_cmds,
         text_units,
         drawn_texts,
+        scenes: drawn_scenes,
         ..
     } = index;
+    // A scene's run is in the unit its box is in, as the planes drawn in it are.
+    for d in &mut drawn_scenes[..scenes] {
+        let u = box_units[d.i as usize];
+        let e = if d.cmds.is_empty() {
+            f(d.cmds.end, u)
+        } else {
+            end(d.cmds.end, u)
+        };
+        d.cmds = f(d.cmds.start, u)..e;
+    }
     for &i in &drawn_boxes[..boxes] {
         let u = box_units[i as usize];
         box_cmds[i as usize].shift(|v| f(v, u), |v| end(v, u));
@@ -978,8 +1013,14 @@ fn cut(
         text_space,
         glyph_room,
         node_texts,
+        scenes,
+        scene_boxes,
+        copies,
         ..
     } = index;
+    scenes.retain(|d| !gone(box_units[d.i as usize]));
+    scene_boxes.retain(|&j| !gone(box_units[j as usize]));
+    copies.retain(|&(j, _)| !gone(box_units[j as usize]));
     drawn_boxes.retain(|&i| {
         let out = gone(box_units[i as usize]);
         if out {
@@ -1047,11 +1088,12 @@ fn cut(
         let end = r.start + (r.end - before);
         v - before - (end.min(v) - r.start)
     };
-    let (nb, nt) = (index.drawn_boxes.len(), index.drawn_texts.len());
+    let (nb, nt, ns) = (index.drawn_boxes.len(), index.drawn_texts.len(), index.scenes.len());
     shift(
         index,
         nb,
         nt,
+        ns,
         units,
         windows,
         &mut list.animated,
@@ -1104,7 +1146,7 @@ fn draw_units(
     places.sort_unstable();
     // Drawn one after another, as they go in: each one's commands are where they go less where the first
     // goes, less those that go before it.
-    let (db, dt) = (index.drawn_boxes.len(), index.drawn_texts.len());
+    let (db, dt, ds) = (index.drawn_boxes.len(), index.drawn_texts.len(), index.scenes.len());
     b.cmds.clear();
     b.glyphs = std::mem::take(&mut list.glyphs);
     b.index = Some(std::mem::take(index));
@@ -1113,10 +1155,11 @@ fn draw_units(
         let item = b.index.as_ref().expect("the index lent to the builder").units[p.unit as usize].item;
         b.item(item);
         let lent = b.index.as_ref().expect("the index lent to the builder");
-        (p.cmds, p.boxes, p.texts) = (
+        (p.cmds, p.boxes, p.texts, p.scenes) = (
             b.cmds.len() as u32,
             lent.drawn_boxes.len() as u32,
             lent.drawn_texts.len() as u32,
+            lent.scenes.len() as u32,
         );
     }
     *index = b.index.take().expect("the index lent to the builder");
@@ -1144,6 +1187,7 @@ fn draw_units(
             index,
             db,
             dt,
+            ds,
             &mut units,
             &windows,
             &mut list.animated,
@@ -1153,9 +1197,12 @@ fn draw_units(
     }
     (index.units, index.windows) = (units, windows);
     // What each drew, where it went.
-    let (mut c, mut bi, mut ti) = (0u32, db, dt);
+    let (mut c, mut bi, mut ti, mut si) = (0u32, db, dt, ds);
     for p in places.iter() {
         let at = p.at;
+        for d in &mut index.scenes[si..p.scenes as usize] {
+            d.cmds = d.cmds.start + at..d.cmds.end + at;
+        }
         for &i in &index.drawn_boxes[bi..p.boxes as usize] {
             index.boxes[i as usize].add(at);
         }
@@ -1171,7 +1218,7 @@ fn draw_units(
                 end: at + p.cmds,
             },
         );
-        (c, bi, ti) = (p.cmds, p.boxes as usize, p.texts as usize);
+        (c, bi, ti, si) = (p.cmds, p.boxes as usize, p.texts as usize, p.scenes as usize);
     }
     // Into the list from the last, so the places before stay put.
     let mut from = b.cmds.len();
@@ -1276,6 +1323,19 @@ fn apply(work: &mut Work, b: &mut Builder<'_>, list: &mut DisplayList, index: &m
     for (_, t) in index.node_texts.iter_mut() {
         *t = mapped(text_map, *t as usize) as u32;
     }
+    // The 3D scenes kept, their planes, the boxes drawn in them and their planes' copies, all in boxes kept.
+    for d in index.scenes.iter_mut() {
+        (d.i, d.space) = (to_box(d.i), to_box(d.space));
+        for plane in d.scene.planes.iter_mut() {
+            plane.i = to_box(plane.i);
+        }
+    }
+    for j in index.scene_boxes.iter_mut() {
+        *j = to_box(*j);
+    }
+    for (j, _) in index.copies.iter_mut() {
+        *j = to_box(*j);
+    }
     for root in roots.iter_mut() {
         root.space = to_box(root.space);
     }
@@ -1292,6 +1352,7 @@ fn apply(work: &mut Work, b: &mut Builder<'_>, list: &mut DisplayList, index: &m
     }
     redrawn::draw(b, list, index, near, holders, roots);
     draw_units(b, list, index, draw, added, places);
+    sort_scenes(index);
     edit.added.extend(
         redrawn::drawn(roots, index).chain(
             draw.iter()

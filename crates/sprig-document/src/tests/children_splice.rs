@@ -72,7 +72,8 @@ fn add_and_remove(html: &str, id: &str, line: &str) -> Vec<&'static str> {
     let mut kinds = Vec::new();
     let mut check = |doc: &mut Document, what: &str, change: &dyn Fn(&mut Document)| {
         let (kind, built) = changed(doc, change);
-        assert!(!built, "{what} in #{id} built the list again");
+        let why = doc.frame_history().last().map(|r| r.fallback);
+        assert!(!built, "{what} in #{id} built the list again: {why:?}");
         kinds.push(kind);
     };
     check(&mut doc, "first", &|d| {
@@ -253,5 +254,94 @@ fn rows_whose_children_change_in_a_scroll_container_splice_as_fresh_frames_do() 
         }
         let (kind, built) = changed(&mut doc, |d| _ = d.remove(child(d, row, 1)));
         assert!(!built, "{id} at {y}: {kind}");
+    }
+}
+
+/// A small 3D scene: a cube's faces, or two planes passing through each other (one cut in pieces, its commands
+/// copied for each).
+const SCENES: &str = ".stage { width: 60px; height: 60px; margin: 4px; perspective: 300px } \
+     .scene { position: relative; width: 60px; height: 60px; transform-style: preserve-3d; \
+     transform: rotateX(-20deg) rotateY(30deg) } \
+     .face { position: absolute; inset: 0; background: #c33c; border: 1px solid #234 } \
+     .spin { animation: spin 2s linear infinite } \
+     @keyframes spin { from { transform: rotateY(0deg) } to { transform: rotateY(360deg) } }";
+
+fn cube() -> String {
+    let faces: String = [
+        "translateZ(30px)",
+        "rotateY(90deg) translateZ(30px)",
+        "rotateY(180deg) translateZ(30px)",
+    ]
+    .iter()
+    .map(|t| format!("<div class='face' style='transform: {t}'></div>"))
+    .collect();
+    format!("<div class='stage'><div class='scene'>{faces}</div></div>")
+}
+
+fn crossing(class: &str) -> String {
+    "<div class='stage'><div class='scene CLASS'><div class='face' style='transform: rotateY(40deg)'>a</div>\
+     <div class='face' style='transform: rotateY(-40deg); background: #36cc'>b</div></div></div>"
+        .replace("CLASS", class)
+}
+
+#[test]
+fn lines_beside_and_holding_3d_scenes_splice_as_fresh_frames_do() {
+    // Scenes before and after the box whose lines change, their runs and planes moved along.
+    let html = page(
+        SCENES,
+        &format!(
+            "{}<div class='card' id='c'><div class='line'>One</div></div>{}",
+            cube(),
+            crossing("")
+        ),
+    );
+    let kinds = add_and_remove(&html, "c", LINE);
+    assert!(kinds.iter().all(|k| *k == "splice"), "{kinds:?}");
+    // Lines that each hold a scene: the box is drawn again whole with them. A renderer takes the list whole when
+    // what's spliced in holds projections.
+    let line = format!("<div class='line'>#{}</div>", crossing(""));
+    let kinds = add_and_remove(&html, "c", &line);
+    assert!(kinds.iter().all(|k| *k == "splice" || *k == "full"), "{kinds:?}");
+}
+
+#[test]
+fn rows_holding_3d_scenes_in_a_scroll_container_splice_slide_and_turn_as_fresh_frames_do() {
+    // Every fifth row holds a scene, one of them turning; the rest are text, and slide in and out of view.
+    let rows: String = (0..60)
+        .map(|i| match i % 5 {
+            0 => format!(
+                "<div class='row' id='r{i}'>{}</div>",
+                crossing(if i == 10 { "spin" } else { "" })
+            ),
+            _ => format!("<div class='row' id='r{i}'><span>Row {i}</span></div>"),
+        })
+        .collect();
+    let html = page(
+        &format!(
+            ".list {{ height: 200px; overflow-y: scroll }} .row {{ padding: 2px 6px; border-bottom: 1px solid #ccc }} {SCENES}"
+        ),
+        &format!("{}<div class='list' id='list'>{rows}</div>", cube()),
+    );
+    let kinds = add_and_remove(&html, "list", &format!("<div class='row'>#{}</div>", crossing("")));
+    assert!(kinds.iter().all(|k| *k == "splice" || *k == "full"), "{kinds:?}");
+    // Plain rows: spliced for a renderer too, but when a row holding a scene is taken out.
+    let kinds = add_and_remove(&html, "list", "<div class='row'>#</div>");
+    assert!(kinds.iter().filter(|k| **k == "splice").count() >= 12, "{kinds:?}");
+    let mut doc = Document::from_html("children.html", &html);
+    changed(&mut doc, |_| {});
+    let list = doc.element_by_id("list").unwrap();
+    let mut slid = 0;
+    for y in [150.0, 400.0, 900.0, 300.0, 0.0] {
+        let (kind, built) = changed(&mut doc, |d| _ = d.scroll_to(list, (0.0, y)));
+        assert!(!built, "scrolled to {y}: {kind}");
+        slid += usize::from(kind == "splice");
+    }
+    assert!(slid >= 3, "{slid} of 5 scrolls slid");
+    // The turning scene in a row is drawn again in its run, in the row, each step.
+    for k in 1..8 {
+        let (kind, built) = changed(&mut doc, |d| d.set_time(f64::from(k) * 0.19));
+        assert!(!built, "step {k}: {kind}");
+        let record = *doc.frame_history().last().unwrap();
+        assert_eq!(record.fallback, None, "step {k}");
     }
 }

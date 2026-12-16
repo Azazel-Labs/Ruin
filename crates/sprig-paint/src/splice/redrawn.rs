@@ -206,6 +206,7 @@ pub(super) fn draw(
         }
         b.cmds.clear();
         let (db, dt, sorted) = (index.drawn_boxes.len(), index.drawn_texts.len(), index.node_texts.len());
+        let ds = index.scenes.len();
         b.glyphs = std::mem::take(&mut list.glyphs);
         b.index = Some(std::mem::take(index));
         (b.origin, b.space, b.unit) = (PaintIndex::origin(layout, root.space), root.space, root.new_unit);
@@ -215,6 +216,7 @@ pub(super) fn draw(
         let n = b.cmds.len() as u32;
         let new_boxes = index.drawn_boxes.split_off(db);
         let new_texts = index.drawn_texts.split_off(dt);
+        let new_scenes = index.scenes.split_off(ds);
         // What was after it moves past what goes in, then it goes in.
         if root.empty {
             resize::insert(list, index, near, root.new as usize, s, n, &mut []);
@@ -235,6 +237,10 @@ pub(super) fn draw(
         }
         index.drawn_boxes.extend(new_boxes);
         index.drawn_texts.extend(new_texts);
+        index.scenes.extend(new_scenes.into_iter().map(|mut d| {
+            d.cmds = d.cmds.start + s..d.cmds.end + s;
+            d
+        }));
         let mut drew = index.node_texts.split_off(sorted);
         drew.sort_unstable();
         drew.dedup();

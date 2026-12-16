@@ -1171,9 +1171,14 @@ transforms and projections rewritten, and a changed cut's program written over i
 inside opens only transforms and projections drawn directly is patched as one holding only draws). A hollow plane
 that draws nothing takes no place among the commands, so a cube's faces, drawing as many commands each, keep the
 same kinds of command in the same places whichever order they sort in, and a renderer patches them in place;
-otherwise the run is spliced. A plane redrawn alone (it's copied), a scene in a scroll container's window, and
-splices and slides while a scene is drawn still build the list again (`Fallback::Space3d`). Hit testing takes the
-scene the index keeps and tries its pieces from the front.
+otherwise the run is spliced. A scene in a scroll container's child is drawn again the same way, in its run in
+the child, the child's run growing or shrinking with it. Splices and slides keep the scenes the index has: their
+runs move with the commands around them, their boxes, planes and copies are renumbered to the new layout, those
+in children cut go with them, and those drawn with children added or boxes drawn again come back with them (a
+renderer takes a splice whose runs hold a scene's projections or cut clips as a list built anew). A plane
+redrawn alone (it's copied), a box in a scene whose children change, and a window whose scroll container is in a
+scene (its children would go in among a plane's copies) still build the list again (`Fallback::Space3d`). Hit
+testing takes the scene the index keeps and tries its pieces from the front.
 
 **Glyph stroke coverage.** A `Cmd::Glyphs` with positive `stroke` draws a centered, miter-joined
 outline in its own color; zero draws the normal fill. A fill followed by a stroke uses two commands.

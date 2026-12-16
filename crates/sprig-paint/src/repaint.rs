@@ -420,23 +420,24 @@ pub(crate) fn patch_with(
         let transform = b.placement(style, &outer);
         let projected = matches!(transform, Some(Placement::Projected(_)));
         // One turned away now is drawn no more, and a perspective its children are seen through (or were) is
-        // theirs too: a rebuild.
-        let holds_projected = || {
-            layout.children(&layout.boxes[i]).iter().any(|c| match c {
-                Item::Box(j) => index.boxes.get(*j).is_some_and(BoxCmds::projected),
-                _ => false,
+        // theirs too: a rebuild, unless each is drawn again anyway (a 3D scene it holds, which moved with it).
+        let children = || {
+            layout.children(&layout.boxes[i]).iter().filter_map(|c| match c {
+                Item::Box(j) => Some(*j),
+                _ => None,
             })
         };
+        let holds_projected = || {
+            children().any(|j| index.boxes.get(j).is_some_and(BoxCmds::projected))
+                && children().any(|j| !redraws.iter().any(|r| r.holds(j)))
+        };
+        let seen_through = || style.perspective.is_some() && children().any(|j| !redraws.iter().any(|r| r.holds(j)));
         // One that starts a 3D scene now is drawn again whole, its scene sorted.
         if style.preserves_3d() {
             redraw::queue(redraws, index, layout, i)?;
             continue;
         }
-        if transform == Some(Placement::Hidden)
-            || projected != bc.projected()
-            || style.perspective.is_some()
-            || holds_projected()
-        {
+        if transform == Some(Placement::Hidden) || projected != bc.projected() || seen_through() || holds_projected() {
             return Err(Fallback::Projection);
         }
         // One whose transform came or went (a transition that starts or ends) is drawn again whole.

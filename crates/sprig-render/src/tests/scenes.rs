@@ -116,3 +116,21 @@ fn crossing_planes_turning_patch_their_cuts() {
         assert_eq!((u.path, u.fallback), (RenderPath::Patch, None), "step {}", k + 1);
     }
 }
+
+/// A cube turning in a scrolling list's row: drawn again in its run in the row each step, and patched.
+#[test]
+fn a_turning_cube_in_a_scrolling_list_patches_each_step() {
+    let rows: String = (0..12).map(|k| format!("<p>Row {k}</p>")).collect();
+    let cube = page(
+        &format!(
+            r#"<div class="list"><p>Above</p><div class="row"><div class="stage"><div class="scene">{}</div></div></div>{rows}</div>"#,
+            faces()
+        ),
+        &format!(
+            ".list {{ width: 300px; height: 240px; overflow-y: scroll }} .row {{ position: relative; height: 200px }} {TURN}"
+        ),
+    );
+    for (k, u) in turn(&cube, 16).iter().enumerate() {
+        assert_eq!((u.path, u.fallback), (RenderPath::Patch, None), "step {}", k + 1);
+    }
+}
