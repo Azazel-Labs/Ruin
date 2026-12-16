@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.131.0
+
+- **Lottie is checked against ThorVG 1.1.4.** A conformance suite draws one small animation per feature with Sprig and with ThorVG and compares the frames. CI fails when a case that matched stops matching. 59 of its 63 cases now match.
+- **Lottie repeaters draw their copies.** Each copy is stepped on by the repeater's transform and faded from its start opacity to its end.
+- **Lottie paths marked to run the other way keep their points' order,** as players draw them, so trims along them start where they should.
+- **Round stroke joins draw only the wedge outside each turn,** so dashes along a curve keep their butt ends square. This applies to SVG strokes too.
+
 ## 0.130.3
 
 - **Inset shadows skip the clear middle of their hole.** More than five blur radii inside the hole, clear of its largest corner, an inset shadow leaves less than 1/512 of its color. Both renderers now draw nothing there, which never moves an 8-bit channel by half a step. On the GPU that middle becomes the ring's hollow, as with borders and outer shadows. A game HUD's GPU time drops by about 9%. The CPU renderer, which blends in floating point, changes by one level in a few pixels.
