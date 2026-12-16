@@ -653,15 +653,36 @@ fn hollow(kind: u32, v: Varyings) -> vec4<f32> {
     } else {
         return vec4(0.0);
     }
-    // Clear of the rounded corners across or down, whichever leaves more.
+    // Clear of the rounded corners across or down, or in from every side to where each corner's curve is at 45
+    // degrees, whichever leaves most.
     let across = vec4(inner.x + max(r.x, r.w), inner.y, inner.x + inner.z - max(r.y, r.z), inner.y + inner.w);
     let down = vec4(inner.x, inner.y + max(r.x, r.y), inner.x + inner.z, inner.y + inner.w - max(r.z, r.w));
     let a = max(across.zw - across.xy, vec2(0.0));
     let d = max(down.zw - down.xy, vec2(0.0));
+    var h = down;
     if a.x * a.y >= d.x * d.y {
-        return across;
+        h = across;
     }
-    return down;
+    return hollow_round(inner, r, h);
+}
+
+// The rectangle inside `inner`, whose corners are rounded by r, in from each side by its corners' curves at 45
+// degrees (1 - 1/sqrt(2) of the larger radius), or h when that leaves more: a round dial's shadow then skips the
+// square inside its circle, rather than only the band between its corners (stats.rs `hollow`).
+fn hollow_round(inner: vec4<f32>, r: vec4<f32>, h: vec4<f32>) -> vec4<f32> {
+    let k = r * (1.0 - 0.70710678);
+    let round = vec4(
+        inner.x + max(k.x, k.w),
+        inner.y + max(k.x, k.y),
+        inner.x + inner.z - max(k.y, k.z),
+        inner.y + inner.w - max(k.z, k.w),
+    );
+    let o = max(round.zw - round.xy, vec2(0.0));
+    let e = max(h.zw - h.xy, vec2(0.0));
+    if o.x * o.y > e.x * e.y {
+        return round;
+    }
+    return h;
 }
 
 // Item `inst`'s corner `vi`: where it is in clip space, +y up as in wgpu, Direct3D and Metal, and what the fragment

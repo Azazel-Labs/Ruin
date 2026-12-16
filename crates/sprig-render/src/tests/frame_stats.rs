@@ -185,3 +185,20 @@ fn fading_gradients_shade_only_the_box_around_what_they_color() {
     assert_eq!(s.kinds[RADIAL as usize].fragments, glow + 100 * 100, "{s}");
     assert_eq!(s.kinds[LINEAR as usize].fragments, fade, "{s}");
 }
+
+/// A round dial's shadow leaves out the square inside its circle, a unit in from where the circle's curve is at 45
+/// degrees, rather than only the band between its corners, which a circle hasn't got (paint.wgsl `hollow_round`).
+#[test]
+fn a_round_boxs_shadow_skips_the_square_inside_its_circle() {
+    let core = prepared(
+        r#"<html><head><style>
+        body { margin: 0 }
+        div { position: absolute; left: 20px; top: 20px; width: 60px; height: 60px; border-radius: 50%;
+            box-shadow: 0 0 10px #000 }
+        </style></head><body><div></div></body></html>"#,
+    );
+    let s = core.frame_stats();
+    // The quad reaches three blurs (sigma 5) and a unit past the box: 4 to 96. The circle's curve is at 45 degrees
+    // 8.79 in from its sides, so its hollow is 30 to 70.
+    assert_eq!(s.kinds[SHADOW as usize].fragments, 92 * 92 - 40 * 40, "{s}");
+}

@@ -454,8 +454,19 @@ impl RenderCore {
             inner[0] + inner[2],
             inner[1] + inner[3] - r[2].max(r[3]),
         ];
+        // Or in from every side to where each corner's curve is at 45 degrees (paint.wgsl `hollow_round`).
+        let c = r.map(|v| v * (1.0 - std::f32::consts::FRAC_1_SQRT_2));
+        let round = [
+            inner[0] + c[0].max(c[3]),
+            inner[1] + c[0].max(c[1]),
+            inner[0] + inner[2] - c[1].max(c[2]),
+            inner[1] + inner[3] - c[2].max(c[3]),
+        ];
         let size = |h: [f32; 4]| (h[2] - h[0]).max(0.0) * (h[3] - h[1]).max(0.0);
         let mut h = if size(across) >= size(down) { across } else { down };
+        if size(round) > size(h) {
+            h = round;
+        }
         if hot.transform != 0 {
             let x = self.xform_record(hot.transform);
             if x.t[3] != 0.0 {

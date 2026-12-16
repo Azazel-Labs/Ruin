@@ -1114,7 +1114,10 @@ table page). Instance ranges are drawn with ten vertices from vertex 4, a ring a
 the box an outer shadow is cut out around, or around the middle of an inset shadow's hole, so those insides aren't
 shaded at all. An inset shadow draws nothing where less than a 512th of it is left, on the GPU and the CPU alike
 (that moves no 8-bit channel by half a step); five blurs inside its hole, clear of its largest corner, less is
-always left, so that middle is its ring's hollow.
+always left, so that middle is its ring's hollow. A hollow is the inside clear of its rounded corners across or
+down, or in from every side to where each corner's curve is at 45 degrees, whichever is biggest: a round dial's
+shadow then skips the square inside its circle, where the band between its corners would be empty. On an Intel
+Arc, that took the HUD example from 3.09 to 2.97 times `sprig capture --gpu-time`'s fixed reference.
 
 **What's resident:** instance records (one per fill, border, shadow or individual glyph, each compact and fixed-size),
 transforms (one per node that has or animates a transform, with its parent's index), clips, animation tracks,
