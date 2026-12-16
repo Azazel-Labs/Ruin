@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.137.0
+
+- **A change inside a `preserve-3d` scene redraws just that scene.** The rest of the page patches as usual. When the redraw has as many commands as before, it is written over the old ones and the renderer patches in place.
+- **Hit testing uses the scene as drawn,** with no rebuild per query.
+- **Planes that draw nothing of their own,** such as a cube's own box, no longer cut the faces around them. A turning cube now draws whole faces, and on half its steps the renderer patches 452 bytes rather than rebuilding 3992.
+
 ## 0.136.2
 
 - **Animated blurs run shrunk too.** Each frame, the GPU picks the passes its blur's current size calls for, so a frosted panel fading in costs no more than a still one.
