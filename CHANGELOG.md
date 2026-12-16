@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.130.1
+
+- **Backgrounds partly under opaque panels are drawn only where they show, on the GPU.** An opaque box now hides what is under the union of later opaque boxes, including panels moved by a translate or inside moved rectangular clips. A mostly covered background is drawn as up to four scissored pieces when that saves at least 128x128 fragments. An editor layout's GPU time drops by about 15%, and a table's by about 8%. C API hosts still receive these draws whole.
+
 ## 0.130.0
 
 - **Big blurs run at a half, quarter or eighth of the size on the GPU.** Large `filter: blur()`, `backdrop-filter: blur()` and blurred shadows shrink their source with a proper filter, blur it at the smaller size with a radius scaled to match, and grow it back. The level is chosen so the result matches a full-size blur within 3 levels per channel. A frosted pause menu's GPU time drops by about two thirds, from 33 to 12 (relative units) at 1280x720 and from 66 to 19 at 1920x1080. Small blurs and animated blurs keep the full-size path.
