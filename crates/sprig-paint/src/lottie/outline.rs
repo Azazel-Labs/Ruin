@@ -30,6 +30,10 @@ pub(crate) struct Outline {
     pub(crate) segs: Vec<Cub>,
 }
 
+pub(crate) fn add(a: Point, b: Point) -> Point {
+    [a[0] + b[0], a[1] + b[1]]
+}
+
 pub(crate) fn sub(a: Point, b: Point) -> Point {
     [a[0] - b[0], a[1] - b[1]]
 }
@@ -392,4 +396,239 @@ pub(crate) fn cubic_tangent(p0: Point, p1: Point, p2: Point, p3: Point, t: f32) 
     let (a, b, c, d) = (-u * u, 1.0 - 4.0 * t + 3.0 * t * t, 2.0 * t - 3.0 * t * t, t * t);
     let k = |i: usize| 3.0 * (a * p0[i] + b * p1[i] + c * p2[i] + d * p3[i]);
     [k(0), k(1)]
+}
+
+/// A side of an offset outline: a segment's or control leg's ends, moved out along its normal.
+#[derive(Clone, Copy, Debug, Default)]
+struct Side {
+    a: Point,
+    b: Point,
+}
+
+/// The unit normal of the way from `a` to `b` (to its left, as drawn), or nothing when they're the same.
+fn normal(a: Point, b: Point) -> Point {
+    let d = sub(b, a);
+    let l = len(d);
+    if l <= 1e-6 { [0.0; 2] } else { [-d[1] / l, d[0] / l] }
+}
+
+fn shift(a: Point, b: Point, by: f32) -> Side {
+    let n = normal(a, b);
+    let n = [n[0] * by, n[1] * by];
+    Side {
+        a: [a[0] + n[0], a[1] + n[1]],
+        b: [b[0] + n[0], b[1] + n[1]],
+    }
+}
+
+/// Where the lines through two sides cross, and whether that's within both: none when they're parallel.
+fn cross(s: &Side, t: &Side) -> Option<(Point, bool)> {
+    if same(s.b, t.a) {
+        return Some((s.b, true));
+    }
+    const EPS: f32 = 1e-3;
+    let (d1, d2) = (sub(s.b, s.a), sub(t.b, t.a));
+    let denom = d1[0] * d2[1] - d1[1] * d2[0];
+    if denom.abs() < EPS {
+        return None;
+    }
+    let w = sub(t.a, s.a);
+    let u = (w[0] * d2[1] - w[1] * d2[0]) / denom;
+    let v = (w[0] * d1[1] - w[1] * d1[0]) / denom;
+    let inside = (-EPS..=1.0 + EPS).contains(&u) && (-EPS..=1.0 + EPS).contains(&v);
+    Some((lerp(s.a, s.b, u), inside))
+}
+
+/// Where an offset is in its outline.
+#[derive(Default)]
+struct OffsetState {
+    side: Side,
+    first: Side,
+    /// Whether the next point starts a contour.
+    moving: bool,
+    /// The last segment, when its end is to move to where the next piece's sides cross.
+    pending: Option<usize>,
+}
+
+/// Offsets `a` into `b` by `by` (outward, as a shape's points run, when positive): each side moved out along
+/// its normal, lines joined where they meet (`join`, up to `miter` for a miter) and curves cut into pieces flat
+/// enough to move as their control legs. As ThorVG offsets paths.
+pub(crate) fn offset(a: &Outline, b: &mut Outline, by: f32, join: LineJoin, miter: f32) {
+    b.clear();
+    if a.contours.is_empty() {
+        return;
+    }
+    // Which way the points run, over all of them.
+    let mut pts = Vec::with_capacity(a.segs.len() * 3 + a.contours.len());
+    for c in &a.contours {
+        pts.push(c.start);
+        for s in &a.segs[c.from..c.to] {
+            if !s.line {
+                pts.push(s.c1);
+                pts.push(s.c2);
+            }
+            pts.push(s.p);
+        }
+    }
+    let n = pts.len();
+    let area: f32 = (0..n)
+        .map(|k| {
+            let (p, q) = (pts[k], pts[(k + 1) % n]);
+            p[0] * q[1] - p[1] * q[0]
+        })
+        .sum();
+    let by = if area < 0.0 { by } else { -by };
+    let threshold = 1.0 / by.abs() + 1.0;
+    let mut st = OffsetState::default();
+    let corner = |b: &mut Outline, s: &Side, next: &Side, closing: bool| match cross(s, next) {
+        Some((x, true)) => {
+            if closing && let Some(c) = b.contours.last_mut() {
+                let (start, from, to) = (c.start, c.from, c.to);
+                c.start = x;
+                if to > from && same(b.segs[from].c1, start) {
+                    b.segs[from].c1 = x;
+                }
+            }
+            b.line_to(x);
+        }
+        Some((x, false)) => {
+            b.line_to(s.b);
+            match join {
+                LineJoin::Round => b.push(lerp(s.b, x, 0.5), lerp(next.a, x, 0.5), next.a),
+                LineJoin::Miter => {
+                    let (n1, n2) = (normal(s.a, s.b), normal(next.a, next.b));
+                    let m = add(n1, n2);
+                    let l = len(m);
+                    if l > 0.0 && 1.0 <= miter * ((m[0] * n1[0] + m[1] * n1[1]) / l).abs() {
+                        b.line_to(x);
+                    }
+                    b.line_to(next.a);
+                }
+                LineJoin::Bevel => b.line_to(next.a),
+            }
+        }
+        None => b.line_to(s.b),
+    };
+    for c in &a.contours {
+        let segs = &a.segs[c.from..c.to];
+        st.moving = true;
+        let mut prev = c.start;
+        let mut started = false;
+        for (j, s) in segs.iter().enumerate() {
+            let straight = s.line || (same(s.c1, prev) && same(s.c2, s.p));
+            if !straight {
+                offset_curve(b, [prev, s.c1, s.c2, s.p], &mut st, by, threshold);
+                started = true;
+                prev = s.p;
+                continue;
+            }
+            let q = s.p;
+            if same(prev, q) {
+                prev = q;
+                continue;
+            }
+            if j == 0 || !segs[j - 1].line {
+                st.side = shift(prev, q, by);
+            }
+            if st.moving {
+                b.move_to(st.side.a);
+                st.first = st.side;
+                st.moving = false;
+            }
+            started = true;
+            let next = segs.get(j + 1);
+            let last = next.is_none() && !c.closed;
+            let curve = next.is_some_and(|n| !n.line && !same(q, n.c1) && !same(n.c2, n.p));
+            if last || curve {
+                b.line_to(st.side.b);
+                prev = q;
+                continue;
+            }
+            let next_side = match next {
+                Some(n) if n.line => shift(q, n.p, by),
+                Some(n) => shift(n.c1, n.c2, by),
+                None if !same(q, c.start) => shift(q, c.start, by),
+                None => st.first,
+            };
+            corner(b, &st.side, &next_side, next.is_none());
+            st.side = next_side;
+            prev = q;
+        }
+        if c.closed && started {
+            if !same(prev, c.start) {
+                corner(b, &st.side, &st.first, true);
+            }
+            b.close();
+        }
+    }
+}
+
+/// Offsets one cubic segment onto `b`, in pieces flat enough (their control legs no longer than `threshold`
+/// times their length) to move as their legs: each piece's controls where its moved legs cross.
+fn offset_curve(b: &mut Outline, [p0, p1, p2, p3]: [Point; 4], st: &mut OffsetState, by: f32, threshold: f32) {
+    let mut stack = vec![[p0, p1, p2, p3]];
+    let mut x = [0.0; 2];
+    while let Some(&[s, c1, c2, e]) = stack.last() {
+        let legs = len(sub(c1, s)) + len(sub(c2, c1)) + len(sub(e, c2));
+        if legs > threshold * cubic_length(s, c1, c2, e) && legs > 1.0 {
+            // Split in half: the first half on top, done first.
+            let (ab, bc, cd) = (lerp(s, c1, 0.5), lerp(c1, c2, 0.5), lerp(c2, e, 0.5));
+            let (abc, bcd) = (lerp(ab, bc, 0.5), lerp(bc, cd, 0.5));
+            let mid = lerp(abc, bcd, 0.5);
+            let k = stack.len() - 1;
+            stack[k] = [mid, bcd, cd, e];
+            stack.push([s, ab, abc, mid]);
+            continue;
+        }
+        stack.pop();
+        let flat_in = same(s, c1);
+        let side1 = if flat_in { st.side } else { shift(s, c1, by) };
+        let side2 = shift(c1, c2, by);
+        // The last piece ended on a point: it moves to where this one's first side crosses the last side.
+        if let Some(k) = st.pending
+            && k + 1 == b.segs.len()
+            && !st.moving
+        {
+            let from = if flat_in { side2 } else { side1 };
+            x = cross(&from, &st.side).map_or(st.side.b, |(p, _)| p);
+            b.segs[k].c2 = x;
+            b.segs[k].p = x;
+        }
+        let flat_out = same(c2, e);
+        let side3 = if flat_out { side2 } else { shift(c2, e, by) };
+        st.side = side3;
+        if st.moving {
+            b.move_to(side1.a);
+            st.first = side1;
+            st.moving = false;
+        }
+        let ctrl1 = if flat_in {
+            b.last()
+        } else {
+            if let Some((p, _)) = cross(&side1, &side2) {
+                x = p;
+            }
+            x
+        };
+        if flat_out {
+            x = side3.b;
+            st.pending = Some(b.segs.len());
+        } else if let Some((p, _)) = cross(&side2, &side3) {
+            x = p;
+        }
+        b.push(ctrl1, x, side3.b);
+    }
+}
+
+/// A cubic's length, along 16 chords.
+fn cubic_length(p0: Point, p1: Point, p2: Point, p3: Point) -> f32 {
+    let mut at = p0;
+    (1..=16)
+        .map(|k| {
+            let p = cubic_at(p0, p1, p2, p3, k as f32 / 16.0);
+            let l = len(sub(p, at));
+            at = p;
+            l
+        })
+        .sum()
 }

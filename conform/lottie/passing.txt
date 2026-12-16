@@ -40,5 +40,6 @@ repeater-offset
 round-corners
 round-corners-path
 star-rounded
+offset-path
 pucker-bloat
 zig-zag

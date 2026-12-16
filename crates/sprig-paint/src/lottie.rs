@@ -2,12 +2,12 @@
 //! so an animation is vector drawing like an svg's, with the same masks, gradients and caches.
 //!
 //! Drawn: shape layers (groups, paths, rectangles, ellipses, stars and polygons, rounded or not; fills, strokes
-//! with dashes, linear and radial gradient fills and strokes; trim paths, repeaters, round corners, pucker and
-//! bloat, zig-zags), solid layers, null layers, precompositions with time remapping, parenting, layer masks (every
-//! mode, inverted, with opacity), track mattes (alpha and luma, inverted or not), and every transform property,
-//! with Bézier easing, holds and curved motion paths. What a file uses beyond that is listed in
-//! [`Animation::warnings`] and left out: mask expansion and feathering, effects, images, text, expressions, and
-//! some shape modifiers.
+//! with dashes, linear and radial gradient fills and strokes; trim paths, repeaters, round corners, offset paths,
+//! pucker and bloat, zig-zags), solid layers, null layers, precompositions with time remapping, parenting, layer
+//! masks (every mode, inverted, with opacity), track mattes (alpha and luma, inverted or not), and every transform
+//! property, with Bézier easing, holds and curved motion paths. What a file uses beyond that is listed in
+//! [`Animation::warnings`] and left out: mask expansion and feathering, effects, images, text, expressions, merge
+//! paths and twist.
 mod frame;
 mod keys;
 mod model;

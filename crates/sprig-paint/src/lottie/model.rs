@@ -367,6 +367,15 @@ pub(crate) enum DashPart {
     Offset,
 }
 
+/// A stroke's or offset's corner join (`lj`): 1 miter, the default, 2 round, 3 bevel.
+fn join(v: &Value) -> LineJoin {
+    match v.at("lj").as_f64() {
+        Some(2.0) => LineJoin::Round,
+        Some(3.0) => LineJoin::Bevel,
+        _ => LineJoin::Miter,
+    }
+}
+
 impl Line {
     pub(crate) fn parse(v: &Value, w: &mut Warnings) -> Line {
         let mut line = Line {
@@ -376,11 +385,7 @@ impl Line {
                 Some(3.0) => LineCap::Square,
                 _ => LineCap::Butt,
             },
-            join: match v.at("lj").as_f64() {
-                Some(2.0) => LineJoin::Round,
-                Some(3.0) => LineJoin::Bevel,
-                _ => LineJoin::Miter,
-            },
+            join: join(v),
             miter: v.at("ml").as_f32().unwrap_or(4.0),
             dash: v
                 .at("d")
@@ -699,14 +704,19 @@ pub(crate) fn item(v: &Value, w: &mut Warnings) -> Option<Item> {
             None
         }
         "rp" => Some(Item::Repeater(Repeater::parse(v, w))),
+        "op" => Some(Item::Modifier(Modifier::Offset {
+            a: p("a", w),
+            join: join(v),
+            miter: p("ml", w),
+        })),
         "pb" => Some(Item::Modifier(Modifier::Pucker(p("a", w)))),
         "zz" => Some(Item::Modifier(Modifier::ZigZag {
             s: p("s", w),
             r: p("r", w),
             pt: p("pt", w),
         })),
-        "op" | "tw" => {
-            w.add("offset and twist aren't drawn");
+        "tw" => {
+            w.add("twist isn't drawn");
             None
         }
         _ => None,

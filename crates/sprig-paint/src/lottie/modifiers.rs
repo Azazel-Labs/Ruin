@@ -8,6 +8,12 @@ use super::*;
 pub(crate) enum Modifier {
     /// Round corners (`rd`), up to this radius.
     Round(Option<Prop>),
+    /// Offset path (`op`): out by `a` (in when negative), its corners joined as `join` says.
+    Offset {
+        a: Option<Prop>,
+        join: LineJoin,
+        miter: Option<Prop>,
+    },
     /// Pucker and bloat (`pb`), by percent: bloat (above 0) pulls the vertices in and pushes the handles out.
     Pucker(Option<Prop>),
     /// Zig-zag (`zz`): ridges this high (`s`), this many to a segment (`r`), sharp or smooth (`pt` 2).
@@ -32,6 +38,7 @@ impl Modifier {
     fn apply(&self, f: f32, a: &Outline, b: &mut Outline, ridges: &mut Vec<Ridge>) {
         match self {
             Modifier::Round(r) => round(a, b, Reach::Radius(opt(r, f, 0.0))),
+            Modifier::Offset { a: by, join, miter } => offset(a, b, opt(by, f, 0.0), *join, opt(miter, f, 4.0)),
             Modifier::Pucker(amount) => pucker(a, b, opt(amount, f, 0.0)),
             Modifier::ZigZag { s, r, pt } => {
                 let n = opt(r, f, 0.0);
@@ -76,7 +83,7 @@ impl<'a> Chain<'a, '_> {
 /// less than a path's corners, and an ellipse ignores round corners and grows by an offset.
 pub(crate) fn modified(geo: &Geo, reversed: bool, f: f32, chain: &Chain<'_, '_>, w: &mut Work) -> Arc<Path> {
     let (mut taken, mut open) = (0, true);
-    let (mut corner, grow) = (None, 0.0);
+    let (mut corner, mut grow) = (None, 0.0);
     let sharp_star = |is: &Option<Prop>, os: &Option<Prop>| opt(is, f, 0.0) == 0.0 && opt(os, f, 0.0) == 0.0;
     chain.walk(f, &mut |m| {
         if !open {
@@ -92,6 +99,10 @@ pub(crate) fn modified(geo: &Geo, reversed: bool, f: f32, chain: &Chain<'_, '_>,
                 (taken, open) = (1, false);
             }
             (Geo::Ellipse { .. }, Modifier::Round(_)) => taken += 1,
+            (Geo::Ellipse { .. }, Modifier::Offset { a, .. }) => {
+                grow += opt(a, f, 0.0);
+                taken += 1;
+            }
             _ => open = false,
         }
     });

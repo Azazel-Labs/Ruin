@@ -593,6 +593,49 @@ fn same_kept(a: &Animation) {
 
 const SQUARE: &str = r#"{"ty":"rc","p":{"a":0,"k":[0,0]},"s":{"a":0,"k":[40,40]},"r":{"a":0,"k":0}}"#;
 
+/// Offset paths move each side out (or in) by the offset, the corners mitered, rounded or beveled; an ellipse
+/// grows its radii.
+#[test]
+fn offset_paths_grow_and_shrink() {
+    let grow = shapes(&format!(
+        r#"{SQUARE},{{"ty":"op","a":{{"a":1,"k":[{{"t":0,"s":[0]}},{{"t":9,"s":[9]}}]}},"lj":1,"ml":{{"a":0,"k":4}}}}"#
+    ));
+    let (lo, hi) = bounds(&segs_at(&grow, 5.0));
+    assert!(
+        (lo[0] + 25.0).abs() < 1e-3 && (hi[1] - 25.0).abs() < 1e-3,
+        "{lo:?} {hi:?}"
+    );
+    same_kept(&grow);
+    for lj in [2, 3] {
+        let shrink = shapes(&format!(r#"{SQUARE},{{"ty":"op","a":{{"a":0,"k":-5}},"lj":{lj}}}"#));
+        let (lo, hi) = bounds(&segs_at(&shrink, 0.0));
+        assert!(
+            (lo[0] + 15.0).abs() < 1e-3 && (hi[1] - 15.0).abs() < 1e-3,
+            "{lj}: {lo:?} {hi:?}"
+        );
+    }
+    // Round joins curve around the corners grown past.
+    let round = segs_at(
+        &shapes(&format!(r#"{SQUARE},{{"ty":"op","a":{{"a":0,"k":5}},"lj":2}}"#)),
+        0.0,
+    );
+    assert!(round.iter().any(|s| matches!(s, Seg::Cubic(..))), "{round:?}");
+    let ellipse = |s: f32, op: &str| {
+        segs_at(
+            &shapes(&format!(
+                r#"{{"ty":"el","p":{{"a":0,"k":[0,0]}},"s":{{"a":0,"k":[{s},20]}}}}{op}"#
+            )),
+            0.0,
+        )
+    };
+    let grown = ellipse(40.0, r#",{"ty":"op","a":{"a":0,"k":5},"lj":1}"#);
+    let (lo, hi) = bounds(&grown);
+    assert!(
+        (lo[0] + 25.0).abs() < 1e-3 && (hi[1] - 15.0).abs() < 1e-3,
+        "{lo:?} {hi:?}"
+    );
+}
+
 /// Pucker and bloat pull a path's points toward its center and push its control points away, or the reverse.
 #[test]
 fn pucker_and_bloat_move_points_and_handles() {

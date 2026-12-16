@@ -381,11 +381,11 @@ API once the answer comes.
   draws its glyphs' outlines. Clip paths, masks and `use` work on it, and changing its text repaints in place.
 - **Lottie:** `<lottie src="spinner.json" loop>` plays a Lottie (Bodymovin) animation, fitted into its box: shape
   layers (paths, rectangles, ellipses, stars and polygons with rounded points, groups), fills, strokes with dashes,
-  linear and radial gradients, trim paths, repeaters, round corners, pucker and bloat, zig-zags, solids, precomps
-  with time remapping, parenting, layer masks (every mode, inverted, animated, with opacity), track mattes (alpha
-  and luma, inverted or not), every transform property, Bézier easing, holds and motion paths. It draws through the
-  same vector paths as svg, between the page's own boxes and text, and each clock tick repaints just its commands.
-  `sprig check` names what a file uses that isn't drawn.
+  linear and radial gradients, trim paths, repeaters, round corners, offset paths, pucker and bloat, zig-zags,
+  solids, precomps with time remapping, parenting, layer masks (every mode, inverted, animated, with opacity), track
+  mattes (alpha and luma, inverted or not), every transform property, Bézier easing, holds and motion paths. It
+  draws through the same vector paths as svg, between the page's own boxes and text, and each clock tick repaints
+  just its commands. `sprig check` names what a file uses that isn't drawn.
 - **Images:** `<img src="logo.png">` draws a PNG, JPEG, GIF, WebP, QOI, BMP, TGA, DDS or KTX2 file (block-compressed BC1–BC5
   and BC7 included, decoded on load; a camera's EXIF orientation turned upright, as browsers show it; an
   animation's first frame, with an `animated-image` warning), sized by its `width` and `height` attributes, its CSS size or the image's own,
