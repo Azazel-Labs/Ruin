@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.138.3
+
+- **The playground's hitch count matches what you see:**
+  - A hitch is now a frame presented late: more than 1.5 times the steady time between frames, which means the display showed the previous frame again.
+  - Before, a frame counted as a hitch whenever Sprig's own time for it jumped past its usual time. On fast pages, a 2 ms frame at 120 Hz counted, even though it was well inside the 8.3 ms frame.
+  - A change in refresh rate is absorbed rather than counted, and the gap after a hidden tab comes back isn't counted either.
+  - The count shows only where there's a frame rate, so not for server round trips.
+
 ## 0.138.2
 
 - **GPU time drops on pages with soft glows, round shadows and effect lines:**
