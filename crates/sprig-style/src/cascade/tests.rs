@@ -171,8 +171,8 @@ fn assert_same_as_unshared(d: &mut Doc) {
     assert_counted(&fresh);
 }
 
-/// Between restyles, each style is held once by each element that has it (and the document's by the store),
-/// and the entries nothing holds are the free ones, each once.
+/// Between restyles, each style is held once by each element that has it (and the document's by the store, and
+/// those kept to share or compare by what keeps them), and the entries nothing holds are the free ones, each once.
 fn assert_counted(styles: &Styles) {
     let mut held = vec![0u32; styles.slab.len()];
     for &i in styles.by_slot.iter().filter(|&&i| i != NO_STYLE) {
@@ -180,6 +180,11 @@ fn assert_counted(styles: &Styles) {
     }
     if let Some(d) = styles.document {
         held[d.0 as usize] += 1;
+    }
+    let s = &styles.scratch;
+    let kept = s.shared.iter().flat_map(|e| [e.parent, e.style]).flatten();
+    for id in kept.chain(s.diffed.iter().flat_map(|d| [d.old, d.new])) {
+        held[id.0 as usize] += 1;
     }
     assert_eq!(held, styles.refs, "counts");
     let mut free = styles.free.clone();
@@ -230,6 +235,59 @@ fn shared_styles_match_unshared_ones() {
     assert_same_as_unshared(&mut d);
     d.add_class("p2", "x");
     assert_same_as_unshared(&mut d);
+}
+
+/// Styles made to share are kept from one restyle to the next while elements hold them, so an element going back
+/// and forth between two styles makes each once; they're made again at another viewport, whose size they may be
+/// of, and with the rules indexed again.
+#[test]
+fn shared_styles_are_kept_between_restyles_while_they_hold() {
+    let html = r#"<div id="a"><p id="b" class="x">x</p><p>y</p><p class="x">z</p></div>"#;
+    let css = "p { font-size: 2vw } .x { color: red } .y { color: blue }";
+    let mut d = doc(html, css);
+    let b = d.node("b");
+    let (x, y) = (d.atoms.intern("x"), d.atoms.intern("y"));
+    let toggle = |d: &mut Doc, class, viewport| {
+        let classes = &mut d.tree.element_mut(b).unwrap().classes;
+        classes.clear();
+        classes.push(class);
+        d.styles.scratch.made = 0;
+        restyle(
+            CascadeInput {
+                tree: &d.tree,
+                atoms: &mut d.atoms,
+                sheets: &d.sheets,
+                index: &d.index,
+                source: SourceId(0),
+                viewport,
+            },
+            &mut d.styles,
+            &[RestyleRoot { node: b, deep: false }],
+            &mut d.diags,
+        );
+        d.styles.scratch.made
+    };
+    let at = (800.0, 600.0);
+    assert_eq!(toggle(&mut d, y, at), 1);
+    assert_same_as_unshared(&mut d);
+    // Back to the style the third paragraph holds, then to the one made for `y`, kept since.
+    assert_eq!(toggle(&mut d, x, at), 0);
+    assert_same_as_unshared(&mut d);
+    assert_eq!(toggle(&mut d, y, at), 0);
+    assert_same_as_unshared(&mut d);
+    assert_eq!(d.by_id("b").font_size, 16.0);
+    // At another viewport the font size is another.
+    assert_eq!(toggle(&mut d, x, (1000.0, 600.0)), 1);
+    assert_eq!(d.by_id("b").font_size, 20.0);
+    // A style no element holds any more isn't kept: the one made there for `x`, the third paragraph's being of the
+    // other viewport.
+    assert_eq!(toggle(&mut d, y, (1000.0, 600.0)), 1);
+    assert_eq!(d.by_id("b").font_size, 20.0);
+    assert_eq!(toggle(&mut d, x, (1000.0, 600.0)), 1);
+    // With the rules indexed again, what was kept may be of other rules.
+    d.index = RuleIndex::new(&d.sheets, (1000.0, 600.0));
+    assert_eq!(toggle(&mut d, y, (1000.0, 600.0)), 1);
+    assert_counted(&d.styles);
 }
 
 /// Elements restyled only for their parent's sake reuse the rules they matched; one that changed itself
@@ -513,22 +571,29 @@ fn inline_styles_are_shared() {
     let a = d.node("a");
     let bad = d.diags.iter().filter(|g| g.code == "invalid-value").count();
     assert_eq!(bad, 2, "{:?}", d.diags);
-    d.styles.scratch.made = 0;
-    restyle(
-        CascadeInput {
-            tree: &d.tree,
-            atoms: &mut d.atoms,
-            sheets: &d.sheets,
-            index: &d.index,
-            source: SourceId(0),
-            viewport: (800.0, 600.0),
-        },
-        &mut d.styles,
-        &[RestyleRoot { node: a, deep: true }],
-        &mut d.diags,
-    );
-    // The outer div, a red and a blue box, the paragraph in each, and the two with a mistake each.
-    assert_eq!(d.styles.scratch.made, 7);
+    let made = |d: &mut Doc, viewport| {
+        d.styles.scratch.made = 0;
+        restyle(
+            CascadeInput {
+                tree: &d.tree,
+                atoms: &mut d.atoms,
+                sheets: &d.sheets,
+                index: &d.index,
+                source: SourceId(0),
+                viewport,
+            },
+            &mut d.styles,
+            &[RestyleRoot { node: a, deep: true }],
+            &mut d.diags,
+        );
+        d.styles.scratch.made
+    };
+    // At another viewport, none of the styles made before is shared: the outer div, a red and a blue box, the
+    // paragraph in each, and the two with a mistake each.
+    assert_eq!(made(&mut d, (801.0, 600.0)), 7);
+    // Restyled again, the elements share the styles made then, but for the two with a mistake.
+    assert_eq!(made(&mut d, (801.0, 600.0)), 2);
+    assert_same_as_unshared(&mut d);
     let boxes: Vec<NodeId> = d.tree.children(a).collect();
     let background = |n: NodeId| d.styles.get(n).unwrap().background_color;
     assert_eq!(background(boxes[0]), background(boxes[2]));

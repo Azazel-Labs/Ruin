@@ -84,6 +84,7 @@ impl<'a> Cascader<'a> {
         diags: &mut Vec<Diagnostic>,
         mut changes: Option<&mut Vec<StyleChange>>,
     ) {
+        self.check_kept(styles);
         let mut stack = std::mem::take(&mut self.scratch.stack);
         stack.clear();
         styles.container_units |= self.index.container_units();
@@ -199,17 +200,46 @@ impl<'a> Cascader<'a> {
             }
         }
         self.scratch.stack = stack;
-        // Let go of the styles, so the next restyle can fill the ones nothing shares in place.
+        self.keep_held(styles);
+    }
+
+    /// Lets go of the styles kept to share or compare from restyles of other rules or another viewport.
+    fn check_kept(&mut self, styles: &mut Styles) {
+        let (w, h) = self.viewport;
+        let epoch = (self.index.generation, [w.to_bits(), h.to_bits()]);
+        if self.scratch.epoch != epoch {
+            self.let_go(styles, |_, _| true);
+            self.scratch.epoch = epoch;
+        }
+    }
+
+    /// Keeps the styles kept to share or compare that elements still hold, and lets go of the rest, so the next
+    /// restyle can fill those that nothing holds in place.
+    fn keep_held(&mut self, styles: &mut Styles) {
+        self.let_go(styles, |styles, id| styles.refs[id.0 as usize] <= 1);
+    }
+
+    /// Lets go of the styles kept to share or compare where `gone` says so of one of them.
+    fn let_go(&mut self, styles: &mut Styles, gone: impl Fn(&Styles, StyleId) -> bool) {
         for e in &mut self.scratch.shared {
-            for id in [e.parent.take(), e.style.take()].into_iter().flatten() {
-                styles.release(id);
+            if [e.parent, e.style]
+                .iter()
+                .any(|id| id.is_none_or(|id| gone(styles, id)))
+            {
+                for id in [e.parent.take(), e.style.take()].into_iter().flatten() {
+                    styles.release(id);
+                }
             }
         }
         let mut diffed = std::mem::take(&mut self.scratch.diffed);
-        for d in diffed.drain(..) {
-            styles.release(d.new);
-            styles.release(d.old);
-        }
+        diffed.retain(|d| {
+            let keep = !gone(styles, d.old) && !gone(styles, d.new);
+            if !keep {
+                styles.release(d.new);
+                styles.release(d.old);
+            }
+            keep
+        });
         self.scratch.diffed = diffed;
         self.scratch.diffed_next = 0;
     }

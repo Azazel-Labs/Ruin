@@ -74,7 +74,17 @@ pub struct RuleIndex {
     container_units: bool,
     /// The query containers of the last layout, which `@container` groups are evaluated against.
     containers: crate::container::Containers,
+    /// Tells this index, as it is, from any other and from itself as it was: what a restyle keeps for the next
+    /// (styles made to share) is of the rules and environment it was made with (see `Scratch::epoch`).
+    generation: u64,
 }
+
+/// The next [`RuleIndex::generation`]: never 0, and never one before, in any index.
+fn next_generation() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 impl Default for RuleIndex {
     fn default() -> Self {
         let media = crate::media::Matches::default();
@@ -100,6 +110,7 @@ impl Default for RuleIndex {
             container_queries: false,
             container_units: false,
             containers: crate::container::Containers::default(),
+            generation: next_generation(),
         }
     }
 }
@@ -155,6 +166,7 @@ impl RuleIndex {
         self.host_properties = host;
         self.properties =
             crate::property::Registry::for_sheets(sheets, &self.media, &self.layers, &self.host_properties);
+        self.generation = next_generation();
     }
 
     /// Whether a rule in effect is in an `@container` group, so that a layout's container sizes are fed back to
@@ -194,6 +206,11 @@ impl RuleIndex {
         changed.extend(self.containers.keys().filter(|n| !next.contains_key(n)));
         changed[start..].sort_unstable();
         self.containers = next;
+        // An element's generated boxes' container units are of its own size, which isn't in what styles are kept
+        // to share by.
+        if changed.len() > start {
+            self.generation = next_generation();
+        }
         changed.len() > start
     }
 
@@ -364,12 +381,17 @@ struct Scratch {
     /// The last inherited set of custom properties checked for registered properties' fixing up, and whether
     /// it needs it (see [`crate::property::Registry`]). Cleared with each run: the registry may be another.
     fixing: Option<(CustomProperties, bool)>,
-    /// Styles made in this run, to share with the elements that would make the same one, in sets of
-    /// [`SHARED_WAYS`] by hash.
+    /// Styles made, to share with the elements that would make the same one, in sets of [`SHARED_WAYS`] by hash:
+    /// kept from restyle to restyle while elements hold them and the rules and viewport are those they were made
+    /// with (`epoch`), so an element going back and forth between two styles, as a hovered button does, makes
+    /// neither again.
     shared: Vec<Shared>,
+    /// What `shared` and `diffed` were kept with: the rule index's [`RuleIndex::generation`] and the viewport's
+    /// size, bit for bit.
+    epoch: (u64, [u32; 2]),
     /// Counts lookups in `shared`, to tell which style in a set was used longest ago.
     shared_clock: u64,
-    /// The last few changes from one held style to a shared one (see [`Cascader::diff`]).
+    /// The last few changes from one held style to a shared one (see [`Cascader::diff`]), kept as `shared` is.
     diffed: Vec<Diffed>,
     /// The entry in `diffed` to replace next.
     diffed_next: usize,
@@ -422,7 +444,7 @@ const MATCHED_SETS: usize = 4096;
 /// No set of matched rules: more than [`MATCHED_SETS`] were kept.
 const NO_SET: u32 = u32::MAX;
 
-/// How many styles a run keeps to share, by the hash of what made them.
+/// How many styles restyles keep to share, by the hash of what made them.
 const SHARED_SLOTS: usize = 64;
 
 /// A change from an element's old style to a shared one: whether they're the same, and if not, whether the
@@ -436,7 +458,7 @@ struct Diffed {
     recolor: bool,
 }
 
-/// How many such changes a run remembers.
+/// How many such changes restyles remember.
 const DIFFED: usize = 8;
 
 /// How many of them a hash may be in: the styles elements alternate between (a card's label, then its button)
