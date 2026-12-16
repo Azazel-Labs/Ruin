@@ -10,6 +10,7 @@ use std::sync::{Mutex, PoisonError};
 
 use sprig_jobs::Jobs;
 
+use super::bare::{Bares, Holes};
 use super::occlusion::Hiding;
 use super::*;
 
@@ -95,9 +96,8 @@ struct Worker {
     near: Near,
     hiding: Hiding,
     wholes: Wholes,
-    /// The runs of a piece's columns only the first box shows in, and room to find them ([`bare_runs`]).
-    bare: Vec<Range<usize>>,
-    gaps: Vec<Range<usize>>,
+    /// Where in a piece boxes show that nothing draws over ([`Bares`]).
+    bares: Bares,
 }
 
 /// What each clip of a drawing covers whole ([`Whole::of`]), kept by command as a worker's raster opens it in one
@@ -220,14 +220,14 @@ type Masks = (
 /// Draws `rects` (apart) of `list`, which [`bandable`] says can be, into `image`, in bands on `jobs`' threads, with
 /// `page`'s masks; `bounds` are where each command draws. Returns false, having drawn what it could, if a glyph's
 /// mask wasn't there to draw from: the page is to be drawn another way then. `covers` are what each command paints
-/// over whole ([`Raster::cover`]).
+/// over whole ([`Raster::cover`]), and `holes` what each leaves alone ([`Raster::hole`]).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn draw(
     jobs: &dyn Jobs,
     workers: &mut Workers,
     page: &Raster,
     list: &DisplayList,
-    (bounds, covers): (&[Option<Region>], &[Option<Region>]),
+    (bounds, covers, holes): (&[Option<Region>], &[Option<Region>], &Holes),
     rects: &[Region],
     (base, origin): (Color, (f32, f32)),
     image: &mut Image,
@@ -323,7 +323,7 @@ pub(super) fn draw(
                 &mut worker,
                 &mut band,
                 (list, bounds, covers, groups, all, among),
-                (pieces, first),
+                (pieces, first, holes),
                 (drawing, canvas, origin),
                 iw,
                 &missed,
@@ -352,7 +352,7 @@ fn draw_band(
         &Near,
         bool,
     ),
-    (pieces, first): (&[Region], Option<Region>),
+    (pieces, first, holes): (&[Region], Option<Region>, &Holes),
     (drawing, canvas, origin): (u32, [f32; 4], (f32, f32)),
     iw: usize,
     missed: &AtomicBool,
@@ -362,8 +362,7 @@ fn draw_band(
         near,
         hiding,
         wholes,
-        bare,
-        gaps,
+        bares,
     } = worker;
     let mut engine = Missing(missed);
     let pieces = &pieces[band.pieces.clone()];
@@ -378,42 +377,31 @@ fn draw_band(
     hiding.find(&near.cmds, covers, area);
     for &piece in pieces {
         let covered = first.is_some_and(|f| f.holds(piece));
-        bare.clear();
-        // Its pixels as they're stored: as `store_row` stores the first box's color, opaque.
-        let mut made = [0; 4];
-        if covered
-            && piece.x1 - piece.x0 >= WIDE
-            && let Some(Cmd::Fill {
-                paint: Paint::Solid(c), ..
-            }) = list.cmds.first()
-        {
-            bare_runs(list, (bounds, near), piece, bare, gaps);
-            made = straight8(&premul(*c));
-        }
+        bares.find(list, (bounds, covers, holes), &near.cmds, piece, first);
         draw_piece(
             r,
             list,
             (bounds, groups, near, hiding),
             (wholes, drawing),
-            (piece, covered, bare),
+            (piece, covered, bares),
             (canvas, origin),
             &mut engine,
         );
-        store(&r.layers[0].px, piece, bare, made, (band, iw));
+        store(&r.layers[0].px, piece, bares, (band, iw));
     }
 }
 
-/// Stores `px`, `piece`'s pixels, into `band`'s rows of an image `iw` wide: those of the `bare` columns as `made`,
-/// the rest as [`store_row`] does.
-fn store(px: &[[f32; 4]], piece: Region, bare: &[Range<usize>], made: [u8; 4], (band, iw): (&mut Band<'_>, usize)) {
+/// Stores `px`, `piece`'s pixels, into `band`'s rows of an image `iw` wide: those `bares` has as the color of the
+/// box that shows there, the rest as [`store_row`] does.
+fn store(px: &[[f32; 4]], piece: Region, bares: &mut Bares, (band, iw): (&mut Band<'_>, usize)) {
     let pw = piece.x1 - piece.x0;
     for y in piece.y0..piece.y1 {
         let src = &px[(y - piece.y0) * pw..(y - piece.y0 + 1) * pw];
         let at = ((y - band.y0) * iw + piece.x0) * 4;
         let dst = &mut band.rows[at..at + pw * 4];
         let mut x = 0;
-        for run in bare {
-            let (a, b) = (run.start - piece.x0, run.end - piece.x0);
+        for &(a, b, made) in bares.row(y) {
+            let (a, b) = (a - piece.x0, b - piece.x0);
             store_row(&src[x..a], &mut dst[x * 4..a * 4]);
             for d in dst[a * 4..b * 4].as_chunks_mut::<4>().0 {
                 *d = made;
@@ -421,45 +409,6 @@ fn store(px: &[[f32; 4]], piece: Region, bare: &[Range<usize>], made: [u8; 4], (
             x = b;
         }
         store_row(&src[x..], &mut dst[x * 4..]);
-    }
-}
-
-/// The fewest columns worth leaving to the first box ([`bare_runs`]): fewer cost more to pass over than to draw.
-pub(super) const BARE: usize = 16;
-
-/// The narrowest piece worth looking for columns left to the first box in ([`bare_runs`]): a narrow one has few.
-const WIDE: usize = 8 * BARE;
-
-/// Works out into `bare` the runs of `piece`'s columns that no command but the first draws in, by `bounds`, among
-/// `near`'s, in order and apart: what shows there is the first box, which covers the piece whole. `drawn` is room
-/// for the columns the others draw in.
-pub(super) fn bare_runs(
-    list: &DisplayList,
-    (bounds, near): (&[Option<Region>], &Near),
-    piece: Region,
-    bare: &mut Vec<Range<usize>>,
-    drawn: &mut Vec<Range<usize>>,
-) {
-    drawn.clear();
-    for &i in &near.cmds {
-        let i = i as usize;
-        if i == 0 || !draws(&list.cmds[i]) {
-            continue;
-        }
-        if let Some(b) = bounds[i].and_then(|b| b.meet(piece)) {
-            drawn.push(b.x0..b.x1);
-        }
-    }
-    drawn.sort_unstable_by_key(|r| r.start);
-    let mut x = piece.x0;
-    for r in drawn.iter() {
-        if r.start >= x + BARE {
-            bare.push(x..r.start);
-        }
-        x = x.max(r.end);
-    }
-    if piece.x1 >= x + BARE {
-        bare.push(x..piece.x1);
     }
 }
 
@@ -517,15 +466,15 @@ fn origin_xf(origin: (f32, f32)) -> Xf {
 /// `groups` what [`group`] worked out, `near` the commands that may draw in the piece's band and `hiding` the boxes
 /// that paint over what's under them there: what's all under them isn't drawn, and a box's or border's runs leave
 /// out what's under them. `wholes` are what clips cover whole kept from other pieces of drawing `drawing`, and
-/// `covered` is whether the first command paints over the piece whole ([`first_cover`]), and `bare` the columns
-/// it's left alone in, which it doesn't draw in ([`bare_runs`]).
+/// `covered` is whether the first command paints over the piece whole ([`first_cover`]), and `bares` where boxes
+/// show that nothing draws over, which they don't draw in: their color is stored there.
 #[allow(clippy::too_many_arguments)]
 fn draw_piece(
     r: &mut Raster,
     list: &DisplayList,
     (bounds, groups, near, hiding): (&[Option<Region>], &[Group], &Near, &Hiding),
     (wholes, drawing): (&mut Wholes, u32),
-    (piece, covered, bare): (Region, bool, &[Range<usize>]),
+    (piece, covered, bares): (Region, bool, &Bares),
     (canvas, origin): ([f32; 4], (f32, f32)),
     engine: &mut dyn GlyphSource,
 ) {
@@ -565,16 +514,8 @@ fn draw_piece(
             r.hidden.clear();
             r.hidden
                 .extend(after.iter().copied().filter(|&h| bounds[i].is_some_and(|b| b.meets(h))));
-            // The first box's columns nothing else draws in are stored as its color, without drawing them.
-            if i == 0 {
-                let (y0, y1) = (piece.y0, piece.y1);
-                r.hidden.extend(bare.iter().map(|b| Region {
-                    x0: b.start,
-                    x1: b.end,
-                    y0,
-                    y1,
-                }));
-            }
+            // Where it shows and nothing draws over it, its color is stored without drawing it.
+            r.hidden.extend(bares.of(i));
         }
         let first = tied.partition_point(|&(c, _)| (c as usize) < i);
         tied = &tied[first..];

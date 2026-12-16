@@ -62,6 +62,20 @@ impl Raster {
         Some(cover)
     }
 
+    /// The pixels of those `cmd`, just drawn, drew in (`bounds`) that it leaves as they were: a border's, covered
+    /// whole by its inner box ([`whole_rect`]). Its coverage there is the outer box's less the inner's, none, and
+    /// [`Raster::border`] puts nothing where it has none.
+    pub(crate) fn hole(&self, cmd: &Cmd, bounds: Option<Region>) -> Option<Region> {
+        let Cmd::Border { outer, widths, .. } = cmd else {
+            return None;
+        };
+        let reg = bounds?;
+        if self.per_pixel || self.layers.len() > 1 || self.reach.get().is_some() || reg.area() < LEAST_COVER {
+            return None;
+        }
+        whole_rect(&outer.inset(*widths), &self.xf(), reg)
+    }
+
     /// Blends `c` over pixels `a..b` of row `y`, each covered `cov`, as [`Raster::put_run`] does, but for those
     /// later commands paint over whole ([`Raster::hidden`]).
     pub(crate) fn put_shown(&mut self, y: usize, a: usize, b: usize, c: [f32; 4], cov: f32) {

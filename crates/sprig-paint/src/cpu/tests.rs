@@ -455,10 +455,12 @@ fn commands_near_a_band_are_found_among_those_near_all() {
     assert!(skipped > 10_000, "{skipped} passed over");
 }
 
-/// The columns of a piece left to the first box are those no other command's bounds meet, each run of them as
-/// wide as is worth it, all of them: checked column by column against random commands.
+/// A piece's bare pixels are where the last box of one opaque color over each pixel shows, nothing after it
+/// drawing there (a border drawing around its hole), each run of them as wide as is worth it, all of them while few
+/// enough: checked pixel by pixel against random boxes, borders and see-through boxes.
 #[test]
-fn bare_columns_are_those_no_other_command_meets() {
+fn bare_pixels_are_where_a_box_shows_that_nothing_draws_over() {
+    use super::bare::{BARE, Bares, Holes, WIDE};
     let mut x = 0x2545_f491u32;
     let mut next = move |n: u32| {
         x ^= x << 13;
@@ -466,37 +468,72 @@ fn bare_columns_are_those_no_other_command_meets() {
         x ^= x << 5;
         x % n
     };
-    let shape = RRect::new(crate::Rect::new(0.0, 0.0, 1.0, 1.0), [0.0; 4]);
-    let fill = Cmd::Fill {
-        shape,
-        paint: Paint::Solid(Color::WHITE),
+    let fill = |a: f32| Cmd::Fill {
+        shape: RRect::new(crate::Rect::new(0.0, 0.0, 1.0, 1.0), [0.0; 4]),
+        paint: Paint::Solid(Color::rgba(0.25, 0.5, 0.75, a)),
         joins: [false; 4],
     };
-    let (mut near, mut bare, mut drawn) = (band::Near::default(), Vec::new(), Vec::new());
+    let border = Cmd::Border {
+        outer: RRect::new(crate::Rect::new(0.0, 0.0, 1.0, 1.0), [0.0; 4]),
+        widths: [1.0; 4],
+        colors: [Rgba8::pack(Color::BLACK); 4],
+        dash: [Dash::Solid; 4],
+    };
+    fn rect(next: &mut impl FnMut(u32) -> u32, w: u32, h: u32) -> Region {
+        let (x0, y0) = (next(380) as usize, next(380) as usize);
+        Region {
+            x0,
+            y0,
+            x1: x0 + 1 + next(w) as usize,
+            y1: y0 + 1 + next(h) as usize,
+        }
+    }
+    let (mut near, mut bares, mut holes) = (band::Near::default(), Bares::default(), Holes::default());
     let (mut groups, mut open) = (Vec::new(), Vec::new());
-    let mut found = 0;
+    let (mut found, mut boxes) = (0, 0);
     for round in 0..3000 {
-        let (mut cmds, mut bounds) = (vec![fill.clone()], vec![Some(Region::all(400, 400))]);
-        for _ in 0..next(12) {
-            let (x0, y0) = (next(380) as usize, next(380) as usize);
-            let b = Region {
-                x0,
-                y0,
-                x1: x0 + 1 + next(60) as usize,
-                y1: y0 + 1 + next(60) as usize,
+        let (mut cmds, mut bounds, mut covers) = (vec![fill(1.0)], vec![Some(Region::all(400, 400))], vec![None]);
+        holes.clear();
+        let first = Some(Region::all(400, 400));
+        for _ in 0..next(7) {
+            let b = rect(&mut next, 200, 120);
+            // An inside, apart from the edges, for a box's cover or a border's hole.
+            let inside = |by: usize| {
+                Some(Region {
+                    x0: b.x0 + by,
+                    y0: b.y0 + by,
+                    x1: b.x1.saturating_sub(by),
+                    y1: b.y1.saturating_sub(by),
+                })
+                .filter(|r| r.x0 < r.x1 && r.y0 < r.y1)
             };
-            match next(4) {
+            match next(6) {
                 0 => {
                     cmds.push(Cmd::PushOpacity { opacity: 0.5 });
                     bounds.push(None);
-                    cmds.push(fill.clone());
+                    covers.push(None);
+                    cmds.push(fill(1.0));
                     bounds.push(Some(b));
+                    covers.push(None);
                     cmds.push(Cmd::PopOpacity);
                     bounds.push(None);
+                    covers.push(None);
+                }
+                1 => {
+                    cmds.push(fill(0.5));
+                    bounds.push(Some(b));
+                    covers.push(None);
+                }
+                2 => {
+                    holes.set(cmds.len(), inside(1 + next(4) as usize));
+                    cmds.push(border.clone());
+                    bounds.push(Some(b));
+                    covers.push(None);
                 }
                 _ => {
-                    cmds.push(fill.clone());
+                    cmds.push(fill(1.0));
                     bounds.push(Some(b));
+                    covers.push(inside(next(3) as usize));
                 }
             }
         }
@@ -504,39 +541,86 @@ fn bare_columns_are_those_no_other_command_meets() {
             cmds,
             ..DisplayList::default()
         };
-        let (x0, y0) = (next(300) as usize, next(390) as usize);
-        let piece = Region {
-            x0,
-            y0,
-            x1: x0 + 1 + next(100) as usize,
-            y1: y0 + 1 + next(10) as usize,
-        };
+        let piece = rect(&mut next, 300, 10);
         band::group(&list, &bounds, &mut groups, &mut open);
         near.find(&list, (&bounds, &groups), piece);
-        bare.clear();
-        band::bare_runs(&list, (&bounds, &near), piece, &mut bare, &mut drawn);
-        let met = |x: usize| {
-            let column = Region {
+        bares.find(&list, (&bounds, &covers, &holes), &near.cmds, piece, first);
+        let all = &bares.found;
+        // What's found is bare: in its box's cover and nothing after it draws there.
+        let drawn = |i: usize, x: usize, y: usize| {
+            let at = Region {
                 x0: x,
+                y0: y,
                 x1: x + 1,
-                ..piece
+                y1: y + 1,
             };
-            bounds[1..].iter().any(|b| b.is_some_and(|b| b.meets(column)))
+            bounds[i].is_some_and(|b| b.holds(at)) && !holes.get(i).is_some_and(|h| h.holds(at))
         };
-        let mut want = Vec::new();
-        let mut x = piece.x0;
-        while x < piece.x1 {
-            let start = x;
-            while x < piece.x1 && !met(x) {
-                x += 1;
+        let cover = |i: usize| if i == 0 { first } else { covers[i] };
+        for (k, b) in all.iter().enumerate() {
+            let i = b.cmd as usize;
+            assert!(b.at.x1 - b.at.x0 >= BARE, "round {round}: {b:?} narrow");
+            assert!(
+                piece.holds(b.at) && cover(i).is_some_and(|c| c.holds(b.at)),
+                "round {round}: {b:?}"
+            );
+            for o in &all[k + 1..] {
+                assert!(o.at.meet(b.at).is_none(), "round {round}: {b:?} meets {o:?}");
             }
-            if x - start >= band::BARE {
-                want.push(start..x);
+            for y in b.at.y0..b.at.y1 {
+                for x in b.at.x0..b.at.x1 {
+                    assert!(
+                        !(i + 1..list.cmds.len()).any(|j| drawn(j, x, y)),
+                        "round {round}: ({x}, {y}) of {b:?}"
+                    );
+                }
             }
-            x += 1;
         }
-        assert_eq!(bare, want, "round {round}, {piece:?} of {bounds:?}");
-        found += bare.len();
+        // All of it is found, row by row, while there are few boxes and rectangles.
+        if all.len() >= 64 || near.cmds.len() > 9 || piece.x1 - piece.x0 < WIDE {
+            continue;
+        }
+        for y in piece.y0..piece.y1 {
+            let mut want = Vec::new();
+            // The box that shows at a pixel, if what's drawn last there is one, covering it.
+            let top = |x: usize| {
+                let i = (0..list.cmds.len()).rev().find(|&i| drawn(i, x, y))?;
+                cover(i)
+                    .is_some_and(|c| c.x0 <= x && x < c.x1 && c.y0 <= y && y < c.y1)
+                    .then_some(i)
+            };
+            let mut x = piece.x0;
+            while x < piece.x1 {
+                let at = top(x);
+                let start = x;
+                while x < piece.x1 && top(x) == at {
+                    x += 1;
+                }
+                if let Some(i) = at
+                    && x - start >= BARE
+                {
+                    want.push((start, x, i));
+                }
+            }
+            let mut got: Vec<_> = all
+                .iter()
+                .filter(|b| b.at.y0 <= y && y < b.at.y1)
+                .map(|b| (b.at.x0, b.at.x1, b.cmd as usize))
+                .collect();
+            got.sort_unstable();
+            // Rectangles side by side, of one box, are one run.
+            got.dedup_by(|b, a| {
+                let joined = a.1 == b.0 && a.2 == b.2;
+                if joined {
+                    a.1 = b.1;
+                }
+                joined
+            });
+            assert_eq!(got, want, "round {round}, row {y} of {piece:?}: {bounds:?}, {covers:?}");
+            boxes += got.iter().filter(|g| g.2 > 0).count();
+        }
+        found += all.len();
     }
-    assert!(found > 1000, "{found} runs found");
+    assert!(found > 1000, "{found} bare rectangles found");
+    assert!(boxes > 300, "{boxes} runs of boxes but the first");
 }

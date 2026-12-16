@@ -5,6 +5,7 @@
 //! Evan Wallace's closed-form gaussian for rounded boxes. Glyph outlines are filled with a signed-area
 //! accumulation rasterizer and cached per glyph, size and quarter-pixel offset.
 mod band;
+pub(crate) mod bare;
 mod coverage;
 mod exact;
 mod filter;
@@ -176,6 +177,8 @@ pub struct Renderer {
     bounds: Vec<Option<Region>>,
     /// The pixels each paints over whole, whatever's under them ([`Raster::cover`]), of those.
     pub(crate) covers: Vec<Option<Region>>,
+    /// What of those each border leaves alone ([`Raster::hole`]).
+    pub(crate) holes: bare::Holes,
     /// Which commands changed, for the drawing under way.
     changed: Vec<bool>,
     /// What's open while finding what changed: whether each open command changed (what it holds changes with it).
@@ -323,6 +326,7 @@ impl Renderer {
                 self.bounds.resize(list.cmds.len(), None);
                 self.covers.clear();
                 self.covers.resize(list.cmds.len(), None);
+                self.holes.clear();
                 self.placed.clear();
                 self.placed.resize(list.cmds.len(), scroll::Placed::default());
                 // A big page drawn in bands on several threads, once where each command draws is known.
@@ -335,6 +339,7 @@ impl Renderer {
                         if draws(cmd) {
                             self.bounds[i] = r.touched.get();
                             self.covers[i] = r.cover(cmd, self.bounds[i]);
+                            self.holes.set(i, r.hole(cmd, self.bounds[i]));
                         } else if let (Cmd::PushTransform(_), true) = (cmd, bandable) {
                             scroll::place(&mut self.placed, i, r, drawing);
                         }
@@ -347,7 +352,7 @@ impl Renderer {
                     let all = [Region::all(w, h)];
                     let drawing = (base, origin);
                     let (jobs, workers) = (&*self.jobs, &mut self.workers);
-                    let bounds = (&self.bounds[..], &self.covers[..]);
+                    let bounds = (&self.bounds[..], &self.covers[..], &self.holes);
                     if band::draw(jobs, workers, r, list, bounds, &all, drawing, &mut self.image) {
                         #[cfg(test)]
                         {
@@ -364,6 +369,7 @@ impl Renderer {
                         r.cmd(cmd, &list.glyphs, engine);
                         self.bounds[i] = r.touched.get();
                         self.covers[i] = r.cover(cmd, self.bounds[i]);
+                        self.holes.set(i, r.hole(cmd, self.bounds[i]));
                     } else {
                         r.cmd(cmd, &list.glyphs, engine);
                         if let (Cmd::PushTransform(_), true) = (cmd, bandable) {
@@ -489,6 +495,7 @@ impl Renderer {
                     } else if changed && draws(cmd) && r.layered_open > 0 {
                         dirty = Some(Region::all(w, h));
                         self.covers[i] = None;
+                        self.holes.set(i, None);
                     } else if changed && draws(cmd) {
                         dirty = Region::union(dirty, grow(self.bounds[i]));
                         let before = self.bounds[i];
@@ -499,6 +506,7 @@ impl Renderer {
                             0 => r.cover(cmd, self.bounds[i]),
                             _ => None,
                         };
+                        self.holes.set(i, r.hole(cmd, self.bounds[i]));
                         dirty = Region::union(dirty, grow(self.bounds[i]));
                         let after = self.bounds[i];
                         let moves = (shift.as_mut())
@@ -547,7 +555,7 @@ impl Renderer {
                             &mut self.workers,
                             r,
                             list,
-                            (&self.bounds, &self.covers),
+                            (&self.bounds, &self.covers, &self.holes),
                             &self.rects,
                             (base, origin),
                             &mut self.image,

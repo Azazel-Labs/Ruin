@@ -312,3 +312,130 @@ fn panels_over_panels_draw_as_one() {
         );
     }
 }
+
+/// Borders leave their holes as they were, whatever their widths, corners, dashes and colors, at fractions of
+/// pixels: a box under one is stored there as its color, drawn in bands, as drawn pixel by pixel.
+#[test]
+fn borders_leave_their_holes_alone() {
+    let mut x = 0x9e37_79b9u32;
+    let mut next = move |n: u32| {
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        x % n
+    };
+    let mut engine = TextEngine::new();
+    let gray = Color::rgba(0.9, 0.91, 0.93, 1.0);
+    let mut holes = 0;
+    for round in 0..120 {
+        let mut f = |n: u32| next(n * 4) as f32 / 4.0;
+        let rect = Rect::new(f(150), f(100), 20.0 + f(220), 20.0 + f(180));
+        let radii = [f(30), f(30), f(30), f(30)];
+        let widths = [f(9), f(9), f(9), f(9)];
+        let dashes = [Dash::Solid, Dash::Solid, Dash::Dashed, Dash::Dotted];
+        let dash = match next(3) {
+            0 => [dashes[next(4) as usize]; 4],
+            _ => [Dash::Solid; 4],
+        };
+        let (r, b) = (next(256) as f32 / 255.0, next(256) as f32 / 255.0);
+        let color = |a: f32| Color::rgba(r, 0.3, b, a);
+        let colors = match next(3) {
+            0 => [color(1.0), Color::rgba(b, r, 0.5, 1.0), color(0.6), color(1.0)],
+            _ => [color(1.0); 4],
+        };
+        let mut list = DisplayList {
+            size: (400.0, 300.0),
+            canvas: Color::WHITE,
+            cmds: vec![
+                solid(Rect::new(0.0, 0.0, 400.0, 300.0), [0.0; 4], gray),
+                Cmd::Border {
+                    outer: RRect::new(rect, radii),
+                    widths,
+                    colors: Rgba8::pack4(colors),
+                    dash,
+                },
+            ],
+            ..DisplayList::default()
+        };
+        let renderer = check(
+            &mut list,
+            &[],
+            &format!("round {round}, {rect:?} {radii:?} {widths:?} {dash:?}"),
+        );
+        let mut serial = cpu::Renderer::new();
+        let image = serial.render(&list, &mut engine, None).clone();
+        let Some(hole) = serial.holes.get(1) else { continue };
+        assert_eq!(
+            renderer.holes.get(1),
+            Some(hole),
+            "round {round}: the hole drawn in bands"
+        );
+        let want = image.pixel(0, 0);
+        for y in hole.y0..hole.y1 {
+            for x in hole.x0..hole.x1 {
+                assert_eq!(
+                    image.pixel(x as u32, y as u32),
+                    want,
+                    "round {round}: ({x}, {y}) in {hole:?}"
+                );
+            }
+        }
+        holes += 1;
+    }
+    assert!(holes > 60, "{holes} borders with holes");
+}
+
+/// A page of buttons hovered one after another, each recolored and then back: every frame drawn again where they
+/// changed, in bands and on one thread, is as the page drawn fresh, at each scale.
+#[test]
+fn hovered_buttons_draw_as_fresh() {
+    let css = "body{margin:0;background:#f4f5f7;font-family:Inter;font-size:13px}
+        .b{display:inline-block;width:150.5px;height:30px;margin:2.25px;background:#fff;border:1px solid #c8ccd6;border-radius:4px}";
+    let mut body = String::new();
+    for i in 0..24 {
+        body.push_str(&format!("<div class=\"b\">Button {i}</div>"));
+    }
+    let (list, _, mut engine) = draw_with_engine(&body, css, 640.0, 200.0);
+    let hover = Color::rgba(0.86, 0.9, 0.98, 1.0);
+    for scale in [1.0, 1.5, 2.0] {
+        let mut list = list.scaled(scale);
+        let buttons: Vec<usize> = (1..list.cmds.len())
+            .filter(|&i| matches!(list.cmds[i], Cmd::Fill { paint: Paint::Solid(c), .. } if c == Color::WHITE))
+            .collect();
+        assert_eq!(buttons.len(), 24, "buttons at {scale}x");
+        let (mut banded, mut serial) = (banded(), cpu::Renderer::new());
+        banded.render(&list, &mut engine, None);
+        serial.render(&list, &mut engine, None);
+        assert!(
+            serial.holes.get(buttons[0] + 1).is_some(),
+            "a button's border has a hole"
+        );
+        let mut last: Option<usize> = None;
+        for &k in buttons.iter().step_by(3).chain([buttons[1], buttons[23]].iter()) {
+            let mut changed = Vec::new();
+            changed.push(k..k + 1);
+            if let Cmd::Fill { paint, .. } = &mut list.cmds[k] {
+                *paint = Paint::Solid(hover);
+            }
+            if let Some(l) = last.replace(k) {
+                if let Cmd::Fill { paint, .. } = &mut list.cmds[l] {
+                    *paint = Paint::Solid(Color::WHITE);
+                }
+                changed.push(l..l + 1);
+            }
+            changed.sort_by_key(|r| r.start);
+            let expected = cpu::render(&list, &mut engine);
+            let what = format!("button {k} hovered at {scale}x");
+            assert_same(
+                &expected,
+                &banded.render(&list, &mut engine, Some(&changed)).clone(),
+                &format!("{what}, in bands"),
+            );
+            assert_same(
+                &expected,
+                &serial.render(&list, &mut engine, Some(&changed)).clone(),
+                &what,
+            );
+        }
+    }
+}
