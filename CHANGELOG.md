@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.128.0
+
+- **The CPU renderer skips what opaque boxes hide.** A box drawn later hides what is under it when it is a solid fill, fully opaque, at least 256 px, and not faded, layered, filtered or shaded per pixel. Commands and whole groups that sit entirely under such a box are not drawn, and partly hidden fills and borders skip the hidden part of each row. Rounded clips and see-through boxes hide nothing. Pixels are identical to drawing everything.
+
 ## 0.127.1
 
 - **The CPU renderer does less work per band.** A rectangular clip's fully covered area is worked out once when the clip opens, not on every row. A run of one color is converted to 8 bits once instead of pixel by pixel. The commands that draw in a band are found once for all of that band's pieces. On the cloud bench, numbers, resize and spinners frames take 11–16% less time.
