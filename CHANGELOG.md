@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.130.2
+
+- **Gradients draw with the small plain shader.** Linear, radial and conic gradients that are sampled once per pixel, untransformed and unclipped, now join the plain shader's runs that plain fills and text already use. Repeating linear gradients and gradient tiles with gaps keep the full shader. A game menu's GPU time drops by about a quarter.
+
 ## 0.130.1
 
 - **Backgrounds partly under opaque panels are drawn only where they show, on the GPU.** An opaque box now hides what is under the union of later opaque boxes, including panels moved by a translate or inside moved rectangular clips. A mostly covered background is drawn as up to four scissored pieces when that saves at least 128x128 fragments. An editor layout's GPU time drops by about 15%, and a table's by about 8%. C API hosts still receive these draws whole.
