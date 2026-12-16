@@ -37,3 +37,4 @@ matte-luma
 matte-luma-inverted
 repeater
 repeater-offset
+star-rounded

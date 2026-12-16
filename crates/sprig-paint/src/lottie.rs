@@ -1,23 +1,25 @@
 //! Lottie (Bodymovin) animations: a file is parsed once into a model, then drawn at any frame as [`Cmd::Path`]s,
 //! so an animation is vector drawing like an svg's, with the same masks, gradients and caches.
 //!
-//! Drawn: shape layers (groups, paths, rectangles, ellipses, stars and polygons; fills, strokes with dashes,
-//! linear and radial gradient fills and strokes; trim paths, repeaters), solid layers, null layers, precompositions with time
-//! remapping, parenting, layer masks (every mode, inverted, with opacity), track mattes (alpha and luma, inverted
-//! or not), and every transform property, with Bézier easing, holds and curved motion paths. What a file uses
-//! beyond that is listed in [`Animation::warnings`] and left out: mask expansion and feathering, effects, images,
-//! text, expressions, and some shape modifiers.
+//! Drawn: shape layers (groups, paths, rectangles, ellipses, stars and polygons, rounded or not; fills, strokes with
+//! dashes, linear and radial gradient fills and strokes; trim paths, repeaters), solid layers, null layers,
+//! precompositions with time remapping, parenting, layer masks (every mode, inverted, with opacity), track mattes
+//! (alpha and luma, inverted or not), and every transform property, with Bézier easing, holds and curved motion paths.
+//! What a file uses beyond that is listed in [`Animation::warnings`] and left out: mask expansion and feathering,
+//! effects, images, text, expressions, and some shape modifiers.
 mod frame;
 mod keys;
 mod model;
 mod modifiers;
 mod shapes;
+mod star;
 
 pub use frame::*;
 use keys::*;
 use model::*;
 use modifiers::*;
 use shapes::*;
+use star::*;
 
 use sprig_hash::FastMap;
 use std::sync::Arc;

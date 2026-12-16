@@ -443,3 +443,49 @@ fn repeaters_copy_what_comes_before() {
         assert_eq!(again, paths(&a, f as f32), "frame {f}");
     }
 }
+
+/// Star and polygon points round by their roundness, and a star's count that isn't whole draws part of a point.
+#[test]
+fn stars_round_and_draw_part_points() {
+    let star = |sy: u8, pt: f32, round: f32| {
+        let a = anim(&format!(
+            r#"{{"ty":4,"ind":1,"ip":0,"op":10,"st":0,"ks":{{}},
+                "shapes":[{{"ty":"sr","sy":{sy},"pt":{{"a":0,"k":{pt}}},"p":{{"a":0,"k":[50,50]}},
+                    "r":{{"a":0,"k":0}},"or":{{"a":0,"k":40}},"ir":{{"a":0,"k":20}},
+                    "os":{{"a":0,"k":{round}}},"is":{{"a":0,"k":{round}}}}},
+                  {{"ty":"fl","c":{{"a":0,"k":[1,0,0,1]}},"o":{{"a":0,"k":100}}}}]}}"#
+        ));
+        assert!(a.warnings.is_empty(), "{:?}", a.warnings);
+        let cmds = paths(&a, 0.0);
+        let [Cmd::Path { path, .. }] = &cmds[..] else { panic!() };
+        let segs = path.segs().to_vec();
+        let curves = segs.iter().filter(|s| matches!(s, Seg::Cubic(..))).count();
+        let ends: Vec<Point> = segs
+            .iter()
+            .filter_map(|s| match *s {
+                Seg::Move(p) | Seg::Line(p) | Seg::Cubic(_, _, p) => Some(p),
+                _ => None,
+            })
+            .collect();
+        (curves, ends)
+    };
+    // Sharp: a five-point star's ten corners, from the top, and back.
+    let (curves, ends) = star(1, 5.0, 0.0);
+    assert_eq!((curves, ends.len()), (0, 11));
+    assert_eq!(ends[0], [50.0, 10.0]);
+    // Rounded: every side curves, the corners where they were.
+    let (curves, ends) = star(1, 5.0, 50.0);
+    assert_eq!((curves, ends.len()), (10, 11));
+    assert_eq!(ends[0], [50.0, 10.0]);
+    let (curves, _) = star(2, 6.0, 30.0);
+    assert_eq!(curves, 6);
+    // Four and a half points: five, the first only half way out and turned back to share the top with the last.
+    let (_, ends) = star(1, 4.5, 0.0);
+    assert_eq!(ends.len(), 11);
+    let r = |p: Point| (p[0] - 50.0).hypot(p[1] - 50.0);
+    assert!((r(ends[0]) - 30.0).abs() < 1e-3, "{:?}", ends[0]);
+    assert!((r(ends[2]) - 40.0).abs() < 1e-3);
+    // A polygon's count drops its fraction.
+    let (_, ends) = star(2, 6.7, 0.0);
+    assert_eq!(ends.len(), 7);
+}

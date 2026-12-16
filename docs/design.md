@@ -2342,8 +2342,8 @@ differences, not a claim of complete browser compatibility. The
   decorations, text shadows and vertical writing are unsupported; some baseline positions are estimates.
   Patterns and markers are not implemented.
 - **Lottie:** masks and alpha/luma mattes work, but mask expansion/feathering, effects, image/text layers,
-  expressions, 3D, round-corner/merge/offset/pucker/twist/zig-zag modifiers and rounded star points are
-  incomplete and diagnosed. All elements play from the document clock; no individual play/pause/speed API.
+  expressions, 3D, round-corner/merge/offset/pucker/twist/zig-zag modifiers are incomplete and
+  diagnosed. All elements play from the document clock; no individual play/pause/speed API.
 - **Animation:** the supported property families and fallback paths are listed in [Animation](#animation).
   Gradient/image interpolation remains missing. Layout properties animate by laying out again each frame they
   move; `font-size` animates by restyling the element and its descendants each frame it moves, and

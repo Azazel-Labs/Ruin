@@ -22,6 +22,9 @@ pub(crate) enum Geo {
         r: Option<Prop>,
         ir: Option<Prop>,
         or: Option<Prop>,
+        /// How round the inner and outer points are, in percent.
+        is: Option<Prop>,
+        os: Option<Prop>,
     },
 }
 
@@ -34,8 +37,15 @@ impl Geo {
             Geo::Rect { p, s, r } => fixed(p) && fixed(s) && fixed(r),
             Geo::Ellipse { p, s } => fixed(p) && fixed(s),
             Geo::Star {
-                points, p, r, ir, or, ..
-            } => [points, p, r, ir, or].into_iter().all(fixed),
+                points,
+                p,
+                r,
+                ir,
+                or,
+                is,
+                os,
+                ..
+            } => [points, p, r, ir, or, is, os].into_iter().all(fixed),
         }
     }
 
@@ -88,19 +98,27 @@ impl Geo {
                 r,
                 ir,
                 or,
+                is,
+                os,
             } => {
-                let n = opt(points, f, 5.0).round().clamp(3.0, 100.0) as usize;
                 let [x, y] = opt2(p, f, [0.0; 2]);
-                let turn = opt(r, f, 0.0).to_radians() - std::f32::consts::FRAC_PI_2;
-                let (outer, inner) = (opt(or, f, 0.0), opt(ir, f, 0.0));
-                let count = if *star { 2 * n } else { n };
-                let step = std::f32::consts::TAU / count as f32;
-                let vertex = |k: usize| {
-                    let rad = if *star && k % 2 == 1 { inner } else { outer };
-                    let a = turn + step * k as f32;
-                    ([x + rad * a.cos(), y + rad * a.sin()], z, z)
-                };
-                emit(true, count, reversed, vertex, b);
+                let turn = opt(r, f, 0.0).to_radians();
+                let (n, outer, inner) = (opt(points, f, 5.0), opt(or, f, 0.0), opt(ir, f, 0.0));
+                let round = (opt(os, f, 0.0) / 100.0, opt(is, f, 0.0) / 100.0);
+                let star = Star::new(*star, n, (outer, inner), round);
+                let (sin, cos) = turn.sin_cos();
+                let at = |p: Point| [x + p[0] * cos - p[1] * sin, y + p[0] * sin + p[1] * cos];
+                let by = |p: Point| [p[0] * cos - p[1] * sin, p[0] * sin + p[1] * cos];
+                emit(
+                    true,
+                    star.count,
+                    reversed,
+                    |k| {
+                        let (v, i, o) = star.vertex(k);
+                        (at(v), by(i), by(o))
+                    },
+                    b,
+                );
             }
         }
     }
@@ -634,17 +652,16 @@ pub(crate) fn item(v: &Value, w: &mut Warnings) -> Option<Item> {
             s: p("s", w),
         }),
         "sr" => {
-            let round = |k: &str| v.get(k).is_some_and(|r| nums(r.at("k")).iter().any(|n| *n != 0.0));
-            if round("is") || round("os") {
-                w.add("rounded star points are drawn sharp");
-            }
+            let star = v.at("sy").as_f64() != Some(2.0);
             geo(Geo::Star {
-                star: v.at("sy").as_f64() != Some(2.0),
+                star,
                 points: p("pt", w),
                 p: p("p", w),
                 r: p("r", w),
-                ir: p("ir", w),
+                ir: if star { p("ir", w) } else { None },
                 or: p("or", w),
+                is: if star { p("is", w) } else { None },
+                os: p("os", w),
             })
         }
         "fl" => Some(Item::Fill {
