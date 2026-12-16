@@ -227,3 +227,54 @@ pub(crate) fn round(a: &Outline, b: &mut Outline, reach: Reach) {
         }
     }
 }
+
+/// Puckers (`amount` below 0) or bloats (above) `a` into `b`: its vertices move toward the center of its points,
+/// by `amount` percent of the way, and its control points as far the other way, so its sides bow out or in.
+pub(crate) fn pucker(a: &Outline, b: &mut Outline, amount: f32) {
+    b.clear();
+    // The center: the mean of each segment's points (a line's two ends, a curve's four), the closing side too.
+    let (mut sum, mut count) = ([0.0f32; 2], 0.0f32);
+    let mut add = |p: Point| {
+        sum = [sum[0] + p[0], sum[1] + p[1]];
+        count += 1.0;
+    };
+    for c in &a.contours {
+        let mut at = c.start;
+        for s in &a.segs[c.from..c.to] {
+            add(at);
+            if !s.line {
+                add(s.c1);
+                add(s.c2);
+            }
+            add(s.p);
+            at = s.p;
+        }
+        if c.closed && !same(at, c.start) {
+            add(at);
+            add(c.start);
+        }
+    }
+    let center = if count > 0.0 {
+        [sum[0] / count, sum[1] / count]
+    } else {
+        [0.0; 2]
+    };
+    let t = amount / 100.0;
+    let toward = |p: Point| lerp(p, center, t);
+    let away = |p: Point| lerp(p, center, -t);
+    for c in &a.contours {
+        b.move_to(toward(c.start));
+        let mut at = c.start;
+        for s in &a.segs[c.from..c.to] {
+            let (c1, c2) = if s.line { (at, s.p) } else { (s.c1, s.c2) };
+            b.push(away(c1), away(c2), toward(s.p));
+            at = s.p;
+        }
+        if c.closed {
+            if !same(at, c.start) {
+                b.push(away(at), away(c.start), toward(c.start));
+            }
+            b.close();
+        }
+    }
+}

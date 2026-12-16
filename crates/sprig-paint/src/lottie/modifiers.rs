@@ -8,6 +8,8 @@ use super::*;
 pub(crate) enum Modifier {
     /// Round corners (`rd`), up to this radius.
     Round(Option<Prop>),
+    /// Pucker and bloat (`pb`), by percent: bloat (above 0) pulls the vertices in and pushes the handles out.
+    Pucker(Option<Prop>),
 }
 
 impl Modifier {
@@ -15,6 +17,7 @@ impl Modifier {
     fn active(&self, f: f32) -> bool {
         match self {
             Modifier::Round(r) => opt(r, f, 0.0) >= 1.0,
+            _ => true,
         }
     }
 
@@ -22,6 +25,7 @@ impl Modifier {
     fn apply(&self, f: f32, a: &Outline, b: &mut Outline) {
         match self {
             Modifier::Round(r) => round(a, b, Reach::Radius(opt(r, f, 0.0))),
+            Modifier::Pucker(amount) => pucker(a, b, opt(amount, f, 0.0)),
         }
     }
 }

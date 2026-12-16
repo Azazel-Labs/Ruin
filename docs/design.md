@@ -1411,7 +1411,9 @@ about its anchor, and faded from the start opacity to the end; the first copy is
 above. Shapes and paints after a repeater take all its copies as one. Shape modifiers remake the outline of each
 shape before them in their group (and in the groups before them), in the shape's own coordinates and in order,
 as ThorVG does: round corners cut each sharp vertex back along both sides, by up to the radius and half the side,
-and curve through it, make a sharp rectangle a rounded one, and leave ellipses as they are. The document keeps a clock:
+and curve through it, make a sharp rectangle a rounded one, and leave ellipses as they are; pucker and bloat pull
+the vertices toward the center of the shape's points and push the control points away, or the reverse. The
+document keeps a clock:
 `set_time` marks the lottie elements whose frame moved, and the next update repaints their commands in place, the
 same patch a hover makes (a frame that adds or drops a shape rebuilds the list). `is_animating` tells the host to
 keep drawing, and `sprig view` advances the clock every frame while it's true. Layer opacity multiplies into
@@ -2345,7 +2347,7 @@ differences, not a claim of complete browser compatibility. The
   decorations, text shadows and vertical writing are unsupported; some baseline positions are estimates.
   Patterns and markers are not implemented.
 - **Lottie:** masks and alpha/luma mattes work, but mask expansion/feathering, effects, image/text layers,
-  expressions, 3D, merge/offset/pucker/twist/zig-zag modifiers are incomplete and diagnosed. All elements play from the document clock; no individual play/pause/speed API.
+  expressions, 3D, merge/offset/twist/zig-zag modifiers are incomplete and diagnosed. All elements play from the document clock; no individual play/pause/speed API.
 - **Animation:** the supported property families and fallback paths are listed in [Animation](#animation).
   Gradient/image interpolation remains missing. Layout properties animate by laying out again each frame they
   move; `font-size` animates by restyling the element and its descendants each frame it moves, and

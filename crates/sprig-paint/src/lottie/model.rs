@@ -699,8 +699,9 @@ pub(crate) fn item(v: &Value, w: &mut Warnings) -> Option<Item> {
             None
         }
         "rp" => Some(Item::Repeater(Repeater::parse(v, w))),
-        "op" | "pb" | "tw" | "zz" => {
-            w.add("offset, pucker, twist and zig-zag aren't drawn");
+        "pb" => Some(Item::Modifier(Modifier::Pucker(p("a", w)))),
+        "op" | "tw" | "zz" => {
+            w.add("offset, twist and zig-zag aren't drawn");
             None
         }
         _ => None,

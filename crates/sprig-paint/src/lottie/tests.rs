@@ -562,3 +562,59 @@ fn round_corners_cut_sharp_corners() {
         plain
     );
 }
+
+/// The smallest and largest of the points (ends and control points) of `segs`.
+fn bounds(segs: &[Seg]) -> ([f32; 2], [f32; 2]) {
+    let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+    let mut grow = |p: [f32; 2]| {
+        lo = [lo[0].min(p[0]), lo[1].min(p[1])];
+        hi = [hi[0].max(p[0]), hi[1].max(p[1])];
+    };
+    for s in segs {
+        match *s {
+            Seg::Move(p) | Seg::Line(p) => grow(p),
+            Seg::Quad(c, p) => [c, p].into_iter().for_each(&mut grow),
+            Seg::Cubic(c1, c2, p) => [c1, c2, p].into_iter().for_each(&mut grow),
+            Seg::Close => {}
+        }
+    }
+    (lo, hi)
+}
+
+/// Frames drawn with kept memory draw what fresh ones do.
+fn same_kept(a: &Animation) {
+    let mut scratch = Scratch::default();
+    for f in 0..10 {
+        let mut again = Vec::new();
+        a.draw_with(f as f32, &IDENTITY, &mut again, &mut scratch);
+        assert_eq!(again, paths(a, f as f32), "frame {f}");
+    }
+}
+
+const SQUARE: &str = r#"{"ty":"rc","p":{"a":0,"k":[0,0]},"s":{"a":0,"k":[40,40]},"r":{"a":0,"k":0}}"#;
+
+/// Pucker and bloat pull a path's points toward its center and push its control points away, or the reverse.
+#[test]
+fn pucker_and_bloat_move_points_and_handles() {
+    let a = shapes(&format!(
+        r#"{SQUARE},{{"ty":"pb","a":{{"a":1,"k":[{{"t":0,"s":[-50]}},{{"t":9,"s":[50]}}]}}}}"#
+    ));
+    let segs = segs_at(&a, 9.0);
+    let Seg::Move(start) = segs[0] else { panic!("{segs:?}") };
+    // Halfway to the center, with handles half as far out again.
+    assert!(
+        (start[0].abs() - 10.0).abs() < 1e-3 && (start[1].abs() - 10.0).abs() < 1e-3,
+        "{start:?}"
+    );
+    let (lo, hi) = bounds(&segs);
+    assert!(
+        (lo[0] + 30.0).abs() < 1e-3 && (hi[0] - 30.0).abs() < 1e-3,
+        "{lo:?} {hi:?}"
+    );
+    // Puckered, the points go out and the handles in.
+    let Seg::Move(start) = segs_at(&a, 0.0)[0] else {
+        panic!()
+    };
+    assert!((start[0].abs() - 30.0).abs() < 1e-3, "{start:?}");
+    same_kept(&a);
+}
