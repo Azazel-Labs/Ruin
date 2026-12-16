@@ -17,7 +17,7 @@ pub trait App {
         dead_code,
         reason = "the playground's web build calls it; the bench leaves the app to its clock"
     )]
-    fn timing(&mut self, _update_ms: f64, _draw_ms: f64) {}
+    fn timing(&mut self, _update_ms: f64, _draw_ms: f64, _gpu_ms: Option<f64>) {}
 }
 
 /// The HUD's page, a game's screen: what it's laid out in.
