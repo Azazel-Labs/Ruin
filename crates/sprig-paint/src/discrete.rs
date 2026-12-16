@@ -3,6 +3,7 @@
 use super::*;
 use sprig_style::navigation::NavigationTarget;
 use sprig_style::transition::AnimatedValue;
+use std::cell::Cell;
 
 impl Media {
     /// The nearest live width track not hidden by an explicit declaration.
@@ -61,6 +62,8 @@ impl Media {
 pub(crate) struct Running {
     pub(crate) kinds: u64,
     pub(crate) keys: Vec<(NodeId, Animatable)>,
+    /// The last element looked for and where its keys are: a box looks for several of its properties in a row.
+    last: Cell<Option<(NodeId, u32, u32)>>,
 }
 
 impl Running {
@@ -69,7 +72,33 @@ impl Running {
         keys.clear();
         keys.extend(media.tracks.iter().map(|t| (t.node, t.property)));
         let kinds = keys.iter().fold(0, |k, &(_, p)| k | kind(p));
-        Running { kinds, keys }
+        Running {
+            kinds,
+            keys,
+            last: Cell::new(None),
+        }
+    }
+
+    /// Where `node`'s keys are, searched for once for the properties looked for after.
+    #[inline]
+    fn of_node(&self, node: NodeId) -> Range<usize> {
+        if let Some((n, start, end)) = self.last.get()
+            && n == node
+        {
+            return start as usize..end as usize;
+        }
+        let start = self.keys.partition_point(|&(n, _)| n < node);
+        let end = start + self.keys[start..].iter().take_while(|&&(n, _)| n == node).count();
+        self.last.set(Some((node, start as u32, end as u32)));
+        start..end
+    }
+
+    /// Where `node`'s track of `p` is.
+    #[inline]
+    fn find(&self, node: NodeId, p: Animatable) -> Option<usize> {
+        let r = self.of_node(node);
+        let at = self.keys[r.clone()].iter().position(|&(_, q)| q == p)?;
+        Some(r.start + at)
     }
 }
 
@@ -90,7 +119,7 @@ impl Builder<'_> {
     #[inline]
     pub(crate) fn track(&self, node: NodeId, p: Animatable) -> Option<usize> {
         if self.animates(p) {
-            self.running.keys.binary_search(&(node, p)).ok()
+            self.running.find(node, p)
         } else {
             None
         }
@@ -99,9 +128,7 @@ impl Builder<'_> {
     /// [`Media::animates`]: whether any track animates `node`.
     #[inline]
     pub(crate) fn has_tracks(&self, node: NodeId) -> bool {
-        let keys = &self.running.keys;
-        let at = keys.partition_point(|&(n, _)| n < node);
-        keys.get(at).is_some_and(|&(n, _)| n == node)
+        !self.running.keys.is_empty() && !self.running.of_node(node).is_empty()
     }
 
     /// Whether `node`'s opacity is transitioning: it's then painted, in a layer, whatever its opacity is.
