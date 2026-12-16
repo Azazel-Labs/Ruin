@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.119.0
+
+- Boxes turned in 3D and seen in perspective (`perspective` with `rotateX`/`rotateY` and friends) now draw directly through their projection, sharp at every depth, instead of being drawn flat to a layer and then warped. Tilted cards cost 20–30% less on the GPU and stay crisp up close. C embedders: render ABI 11 adds perspective transform records; rebuild with the new header and shader together.
+
 ## 0.118.0
 
 - Adding or removing children in ordinary containers, such as lines in a feed or log, now redraws only the container that changed instead of rebuilding the whole page's drawing. Boxes that drew nothing before are placed in exact paint order, and text that comes out in a different number of commands redraws its own box. The HUD sample re-uploads its whole drawing 28 times in 12 seconds instead of 66, and a splice frame uploads about 40% less than a full one.
