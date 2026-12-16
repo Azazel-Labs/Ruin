@@ -68,7 +68,7 @@ impl Gfx {
             || {
                 #[cfg(feature = "software")]
                 {
-                    crate::software::Software::open(window.clone()).map(|cpu| Backend::Software(Box::new(cpu)))
+                    crate::software::Software::open(window.clone(), options).map(|cpu| Backend::Software(Box::new(cpu)))
                 }
                 #[cfg(not(feature = "software"))]
                 {
@@ -159,8 +159,8 @@ impl Gfx {
         let shown = match &mut self.backend {
             #[cfg(feature = "gpu")]
             Backend::Gpu(gpu) => {
-                let _ = (list, glyphs);
-                gpu.present(view)
+                let _ = glyphs;
+                gpu.present(view, list.time)
             }
             #[cfg(feature = "software")]
             Backend::Software(cpu) => {

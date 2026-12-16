@@ -17,6 +17,7 @@ pub(crate) struct Gpu {
     /// The format Sprig draws in: the surface's, without sRGB encoding.
     pub(crate) view_format: wgpu::TextureFormat,
     pub(crate) renderer: Renderer,
+    canvases: Option<crate::SharedCanvases>,
     #[cfg(feature = "inspector")]
     pub(crate) inspector: Option<crate::inspector::InspectorGpu>,
 }
@@ -95,14 +96,15 @@ impl Gpu {
             config,
             view_format,
             renderer,
+            canvases: options.canvases.clone(),
             #[cfg(feature = "inspector")]
             inspector: None,
         })
     }
 
-    /// Draws what's prepared at `view` and presents it. Returns false when the surface had to be configured
-    /// again and nothing was drawn: the caller tries again.
-    pub(crate) fn present(&mut self, view: View) -> bool {
+    /// Draws what's prepared at `view` and presents it, the canvases as the page is at `time`. Returns false when
+    /// the surface had to be configured again and nothing was drawn: the caller tries again.
+    pub(crate) fn present(&mut self, view: View, time: f64) -> bool {
         if view.0 != (self.config.width, self.config.height) {
             (self.config.width, self.config.height) = view.0;
             self.surface.configure(&self.device, &self.config);
@@ -127,7 +129,23 @@ impl Gpu {
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        self.renderer.render(&mut encoder, &target);
+        match &self.canvases {
+            Some(canvases) => {
+                let (device, queue) = (&self.device, &self.queue);
+                let scale = self.window.scale_factor() as f32;
+                self.renderer.render_with(&mut encoder, &target, |draw, encoder| {
+                    let canvas = crate::CanvasDraw {
+                        device,
+                        queue,
+                        draw,
+                        time,
+                        scale,
+                    };
+                    canvases.0.draw(&canvas, encoder);
+                });
+            }
+            None => self.renderer.render(&mut encoder, &target),
+        }
         #[cfg(feature = "inspector")]
         self.render_inspector(view.0, &mut encoder, &target);
         self.queue.submit([encoder.finish()]);

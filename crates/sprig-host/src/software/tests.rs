@@ -12,7 +12,7 @@ const VP: Viewport = Viewport {
 fn queued_edits_resizes_scroll_and_reload_match_fresh_cpu_frames() {
     let mut doc = Document::from_html("software-test", HTML);
     let mut scaled = ScaledList::new();
-    let mut scene = Scene::new(true);
+    let mut scene = Scene::new(true, None);
     for step in 0..8 {
         let scale = if step >= 4 { 1.5 } else { 1.0 };
         let a = doc.element_by_id("a").unwrap();
@@ -29,7 +29,7 @@ fn queued_edits_resizes_scroll_and_reload_match_fresh_cpu_frames() {
             6 => {
                 doc = Document::from_html("reloaded", HTML);
                 scaled.forget();
-                scene = Scene::new(true);
+                scene = Scene::new(true, None);
             }
             _ => {}
         }
@@ -51,7 +51,7 @@ fn queued_edits_resizes_scroll_and_reload_match_fresh_cpu_frames() {
         fresh.set_view(size, origin);
         let expected = fresh.render(list, doc.engine_mut(), None).clone();
         assert_eq!(
-            scene.draw(list, doc.engine_mut(), (size, origin)),
+            scene.draw(list, doc.engine_mut(), (size, origin), scale),
             &expected,
             "step {step}"
         );
@@ -62,7 +62,11 @@ fn queued_edits_resizes_scroll_and_reload_match_fresh_cpu_frames() {
 fn gpu_only_content_is_diagnosed_and_reference_pixels_are_accepted() {
     let mut doc = Document::from_html("canvas", "<canvas id='c' width='20' height='20'></canvas>");
     let frame = doc.frame(VP);
-    assert!(validate(&frame.display_list.cmds).unwrap_err().contains("canvas node"));
+    assert!(
+        validate(&frame.display_list.cmds, false)
+            .unwrap_err()
+            .contains("canvas node")
+    );
     let image = sprig_paint::sprig_image::Image::external(1, 1, 7).unwrap();
     assert!(!image.has_cpu_pixels());
     let fallback = sprig_paint::sprig_image::Image::from_rgba8(1, 1, vec![255; 4])
@@ -73,12 +77,55 @@ fn gpu_only_content_is_diagnosed_and_reference_pixels_are_accepted() {
     let mut doc = Document::from_html("image", "<img src='host'>");
     doc.set_image("host", Arc::new(image));
     assert!(
-        validate(&doc.frame(VP).display_list.cmds)
+        validate(&doc.frame(VP).display_list.cmds, false)
             .unwrap_err()
             .contains("without a CPU reference")
     );
     doc.set_image("host", Arc::new(fallback));
-    validate(&doc.frame(VP).display_list.cmds).unwrap();
+    assert!(!validate(&doc.frame(VP).display_list.cmds, false).unwrap());
+}
+
+/// Fills its canvases with one color, on the CPU.
+struct Fill;
+
+impl crate::Canvases for Fill {
+    #[cfg(feature = "gpu")]
+    fn draw(&self, _: &crate::CanvasDraw<'_>, _: &mut sprig_wgpu::wgpu::CommandEncoder) {}
+
+    fn paint(&self, slot: &cpu::HostSlot, _: f64, _: f32) -> Option<Image> {
+        let (_, _, w, h) = slot.region;
+        Some(Image {
+            width: w,
+            height: h,
+            pixels: [20, 200, 90, 255].repeat((w * h) as usize),
+        })
+    }
+}
+
+#[test]
+fn canvases_are_painted_where_the_window_shows_them_when_something_draws_them() {
+    let html =
+        "<style>body{margin:0}canvas{display:block;width:40px;height:30px;margin-top:50px}</style><canvas></canvas>";
+    let mut doc = Document::from_html("canvas", html);
+    let tall = Viewport { height: 200.0, ..VP };
+    let frame = doc.frame(tall);
+    assert!(validate(&frame.display_list.cmds, true).unwrap());
+    let mut scene = Scene::new(true, Some(crate::SharedCanvases::new(Fill)));
+    let mut scaled = ScaledList::new();
+    let damage = doc.update(tall);
+    scene
+        .prepare(scaled.update(&doc.current().unwrap().display_list, &damage, 1.0))
+        .unwrap();
+    let list = scaled.get().unwrap().0;
+    // Scrolled 40 px down: the canvas's top is 10 px into the window.
+    let image = scene
+        .draw(list, doc.engine_mut(), ((120, 80), (0.0, 40.0)), 1.0)
+        .clone();
+    assert_eq!((image.width, image.height), (120, 80));
+    assert_eq!(image.pixel(5, 5), [255, 255, 255, 255]);
+    assert_eq!(image.pixel(5, 15), [20, 200, 90, 255]);
+    assert_eq!(image.pixel(39, 39), [20, 200, 90, 255]);
+    assert_eq!(image.pixel(45, 15), [255, 255, 255, 255]);
 }
 
 #[cfg(feature = "inspector")]

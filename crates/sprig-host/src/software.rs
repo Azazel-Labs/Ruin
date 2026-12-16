@@ -13,6 +13,7 @@ pub(crate) struct Software {
     window: Arc<Window>,
     size: (u32, u32),
     scene: Scene,
+    canvases: Option<crate::SharedCanvases>,
     #[cfg(feature = "inspector")]
     inspector: Option<Overlay>,
 }
@@ -22,10 +23,16 @@ pub(super) struct Scene {
     renderer: cpu::Renderer,
     full: bool,
     ranges: Vec<Range<usize>>,
+    opaque: bool,
+    /// What draws the canvases, and whether the list has any: a list with canvases is drawn whole each frame,
+    /// into `hosted`, as the canvases' drawing may change any frame.
+    canvases: Option<crate::SharedCanvases>,
+    hosts: bool,
+    hosted: Image,
 }
 
 impl Scene {
-    fn new(opaque: bool) -> Self {
+    fn new(opaque: bool, canvases: Option<crate::SharedCanvases>) -> Self {
         let mut renderer = cpu::Renderer::new();
         if opaque {
             renderer.set_backdrop(Color::WHITE);
@@ -34,20 +41,25 @@ impl Scene {
             renderer,
             full: true,
             ranges: Vec::new(),
+            opaque,
+            canvases,
+            hosts: false,
+            hosted: Image::default(),
         }
     }
 
     fn prepare(&mut self, change: ListChange<'_>) -> Result<(), String> {
+        let hosted = self.canvases.is_some();
         match change {
             ListChange::Time(_) => {}
             ListChange::Full(list) | ListChange::Splice(list, _) => {
-                validate(&list.cmds)?;
+                self.hosts = validate(&list.cmds, hosted)?;
                 self.full = true;
                 self.ranges.clear();
             }
             ListChange::Patch(list, ranges) => {
                 for range in ranges {
-                    validate(&list.cmds[range.clone()])?;
+                    self.hosts |= validate(&list.cmds[range.clone()], hosted)?;
                 }
                 if !self.full {
                     self.ranges.extend_from_slice(ranges);
@@ -57,7 +69,18 @@ impl Scene {
         Ok(())
     }
 
-    fn draw(&mut self, list: &DisplayList, glyphs: &mut dyn GlyphSource, view: View) -> &Image {
+    fn draw(&mut self, list: &DisplayList, glyphs: &mut dyn GlyphSource, view: View, scale: f32) -> &Image {
+        if self.hosts
+            && let Some(canvases) = &self.canvases
+        {
+            let mut image = cpu::render_with(list, glyphs, &mut |slot| canvases.0.paint(slot, list.time, scale));
+            if self.opaque {
+                image.over(Color::WHITE);
+            }
+            crop(&image, view, &mut self.hosted);
+            self.full = true;
+            return &self.hosted;
+        }
         self.renderer.set_view(view.0, view.1);
         let changes = (!self.full).then_some(self.ranges.as_slice());
         self.renderer.render(list, glyphs, changes);
@@ -67,9 +90,13 @@ impl Scene {
     }
 }
 
-fn validate(commands: &[Cmd]) -> Result<(), String> {
+/// Whether `commands` can be drawn here, and whether there's a canvas among them: there may be only when
+/// something draws them (`hosted`).
+fn validate(commands: &[Cmd], hosted: bool) -> Result<bool, String> {
+    let mut hosts = false;
     for cmd in commands {
         match cmd {
+            Cmd::Host { .. } if hosted => hosts = true,
             Cmd::Host { node, .. } => {
                 return Err(format!(
                     "software rendering cannot draw canvas node {node:?}: supply CPU content as an image"
@@ -84,7 +111,32 @@ fn validate(commands: &[Cmd]) -> Result<(), String> {
             _ => {}
         }
     }
-    Ok(())
+    Ok(hosts)
+}
+
+/// The part of `page` the window shows at `view`, into `out`: what's past the page's edge is transparent.
+fn crop(page: &Image, view: View, out: &mut Image) {
+    let ((w, h), origin) = view;
+    let (x0, y0) = (origin.0.round() as i64, origin.1.round() as i64);
+    out.width = w;
+    out.height = h;
+    out.pixels.clear();
+    out.pixels.resize((w * h * 4) as usize, 0);
+    for row in 0..i64::from(h) {
+        let y = y0 + row;
+        if y < 0 || y >= i64::from(page.height) {
+            continue;
+        }
+        let from = x0.max(0);
+        let to = (x0 + i64::from(w)).min(i64::from(page.width));
+        if from >= to {
+            continue;
+        }
+        let src = ((y * i64::from(page.width) + from) * 4) as usize;
+        let dst = ((row * i64::from(w) + from - x0) * 4) as usize;
+        let len = ((to - from) * 4) as usize;
+        out.pixels[dst..dst + len].copy_from_slice(&page.pixels[src..src + len]);
+    }
 }
 
 #[cfg(feature = "inspector")]
@@ -94,7 +146,7 @@ struct Overlay {
 }
 
 impl Software {
-    pub(crate) fn open(window: Arc<Window>) -> Result<Self, String> {
+    pub(crate) fn open(window: Arc<Window>, options: &crate::Options) -> Result<Self, String> {
         let context = softbuffer::Context::new(window.clone()).map_err(|e| format!("software display: {e}"))?;
         let surface =
             softbuffer::Surface::new(&context, window.clone()).map_err(|e| format!("software surface: {e}"))?;
@@ -103,14 +155,15 @@ impl Software {
             _context: context,
             window,
             size: (0, 0),
-            scene: Scene::new(true),
+            scene: Scene::new(true, options.canvases.clone()),
+            canvases: options.canvases.clone(),
             #[cfg(feature = "inspector")]
             inspector: None,
         })
     }
 
     pub(crate) fn forget(&mut self) {
-        self.scene = Scene::new(true);
+        self.scene = Scene::new(true, self.canvases.clone());
     }
 
     pub(crate) fn prepare(&mut self, change: ListChange<'_>) -> Result<(), String> {
@@ -126,7 +179,7 @@ impl Software {
         if frame.fresh || self.inspector.is_none() {
             self.inspector = Some(Overlay {
                 mirror: sprig_document::Mirror::new(),
-                scene: Scene::new(false),
+                scene: Scene::new(false, None),
             });
         }
         let overlay = self.inspector.as_mut().unwrap();
@@ -155,16 +208,20 @@ impl Software {
                 .map_err(|e| format!("software resize: {e}"))?;
             self.size = size;
         }
-        let image = self.scene.draw(list, glyphs, (size, view.1));
+        let scale = self.window.scale_factor() as f32;
+        let image = self.scene.draw(list, glyphs, (size, view.1), scale);
         let mut buffer = self.surface.buffer_mut().map_err(|e| format!("software buffer: {e}"))?;
         for (dest, rgba) in buffer.iter_mut().zip(image.pixels.as_chunks::<4>().0) {
             *dest = (u32::from(rgba[0]) << 16) | (u32::from(rgba[1]) << 8) | u32::from(rgba[2]);
         }
         #[cfg(feature = "inspector")]
         if let Some(overlay) = &mut self.inspector {
-            let image = overlay
-                .scene
-                .draw(&overlay.mirror.list, &mut overlay.mirror.glyphs, (size, (0.0, 0.0)));
+            let image = overlay.scene.draw(
+                &overlay.mirror.list,
+                &mut overlay.mirror.glyphs,
+                (size, (0.0, 0.0)),
+                1.0,
+            );
             composite(&mut buffer, image);
         }
         self.window.pre_present_notify();

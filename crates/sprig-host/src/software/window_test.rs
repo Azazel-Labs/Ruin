@@ -29,7 +29,7 @@ fn software_presents_on_owner_and_render_threads() {
                     .create_window(Window::default_attributes().with_visible(false))
                     .unwrap(),
             );
-            let mut software = Software::open(window).unwrap();
+            let mut software = Software::open(window, &crate::Options::default()).unwrap();
             exercise(&mut software);
             // The window stays owned by the event loop while the renderer moves, as in the host pipeline.
             std::thread::spawn(move || exercise(&mut software)).join().unwrap();

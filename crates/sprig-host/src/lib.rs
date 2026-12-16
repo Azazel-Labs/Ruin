@@ -39,6 +39,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
+#[cfg(feature = "gpu")]
+pub use canvas::CanvasDraw;
+pub use canvas::{Canvases, SharedCanvases};
 pub use clipboard::SharedClipboard;
 pub use repaint::RepaintHandle;
 /// What a clipboard given in [`Options::clipboard`] implements.
@@ -123,6 +126,9 @@ pub struct Options {
     pub media_input: Option<MediaInput>,
     /// Override media-query resolution; None uses the window output scale.
     pub media_resolution: Option<MediaResolution>,
+    /// What draws the page's `canvas` elements: none by default, when a canvas shows what's under it on the GPU
+    /// and the `software` backend can't draw the page.
+    pub canvases: Option<SharedCanvases>,
 }
 
 /// What builds an app's UI each frame, from Rust: called with the page and its clock in seconds before each
@@ -153,6 +159,7 @@ impl Default for Options {
             media_preferences: None,
             media_input: None,
             media_resolution: None,
+            canvases: None,
         }
     }
 }
@@ -971,6 +978,7 @@ impl ApplicationHandler<HostEvent> for App {
     }
 }
 
+mod canvas;
 mod clipboard;
 mod density;
 mod fps;
