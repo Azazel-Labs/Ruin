@@ -601,7 +601,7 @@ locally. A FocusDomain is not a target registry; cross-document routing still ne
 See [input](input.md#directional-focus-routes-draft-css-ui) for syntax and limits. Routes support discrete
 animation, including escaped ID selectors. Cross-document routing remains the host's responsibility.
 
-Remaining standards work is tracked once in [Milestones](#milestones): animation breadth, 3D transforms,
+Remaining standards work is tracked once in [Milestones](#milestones): animation breadth, `preserve-3d`,
 text/navigation gaps, conditional rules and writing modes. Fixes to existing support take
 priority over advertising new syntax. This source review is not a complete semantic audit of every CSS module;
 [Status](#status) and the compatibility report keep known differences visible.
