@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.123.0
+
+- Frame capture, so nobody has to wonder why a frame took 10 ms. Every update records its stage times and why it took the paint path it did (patch, splice or rebuild, and what forced a rebuild) in an always-on ring of the last 240 frames, with no allocation per frame; `Document::set_frame_history(false)` turns it off.
+- The inspector's new Frame section (Ctrl+Shift+W) captures a frame by value and lists findings ranked by estimated cost, each phrased as the change to make: full rebuilds and their cause, text laid out every frame, heavily overdrawn regions, mostly transparent full-screen gradients, oversized shadows, and layers drawn again and why. What the renderer already skips (clips that cut nothing, draws hidden under opaque boxes, layers kept from the last frame) costs nothing in a capture and isn't reported. A scrubber replays the frame draw by draw, and clicking a pixel lists every draw that shaded it, bottom to top, with its coverage, color and the element and declaration behind it.
+- `sprig capture <page|sample|file.sprigcap>` does the same from the command line: it saves and reopens captures, writes replay and heat-map images, and with `--gpu-time` reports what each top finding really costs on the GPU, or that it's within noise. `sprig render --overdraw` draws a heat map of how often each pixel is shaded, and `RenderCore::frame_stats` counts what a frame asks of the GPU.
+- C hosts can save captures with `sprig_document_capture_next_frame` and `sprig_document_save_frame_capture`.
+- `ui!` writes `img`, `input`, `br` and `hr` without an end tag, so pages built with it no longer warn about them.
+
 ## 0.122.0
 
 - Gradients with five or more color stops draw from a color strip baked when the page is built, instead of checking every stop at every pixel. Eight-stop skies and six-stop radial glows draw about 15–25% faster with the same colors, hard stops still exact. Recolored and animated gradients rewrite their strip in place, so only it is uploaded.
