@@ -77,19 +77,31 @@ impl Raster {
     }
 
     /// Draws what's under `rect` so far in this layer, run through `steps`, over itself in `rect` through the
-    /// clips and fade ([`Cmd::Backdrop`]). The steps read as far around it as they reach, inside the limit.
+    /// clips and fade ([`Cmd::Backdrop`]). The steps read as far around it as they reach, inside the limit and,
+    /// outside every filter, the page: past the page's edges they read transparent pixels, as the GPU's copy of
+    /// its target has, whatever the page's canvas is or what's drawn there for filters to read.
     pub(crate) fn backdrop(&mut self, rect: &crate::Rect, steps: &[FilterStep]) {
         let Some(out) = self.region([rect.x, rect.y, rect.right(), rect.bottom()]) else {
             return;
         };
         let scale = self.xf().scale;
         let (w, h, l) = (self.w, self.h, self.limit);
+        let l = match self.layers.iter().any(|l| l.filter.is_some()) {
+            true => l,
+            false => l.meet(self.page).unwrap_or(Region::NONE),
+        };
         let read = out.grown(scaled_filter_reach(steps, scale), w, h);
         let read = Region {
             x0: read.x0.max(l.x0),
             y0: read.y0.max(l.y0),
             x1: read.x1.min(l.x1),
             y1: read.y1.min(l.y1),
+        };
+        // Reading nothing, it filters transparent pixels.
+        let read = if read.x0 < read.x1 && read.y0 < read.y1 {
+            read
+        } else {
+            Region::NONE
         };
         let src = self.new_layer();
         let src = copy_region(src, &self.layers.last().expect("base layer").px, w, read);

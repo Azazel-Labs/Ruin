@@ -52,6 +52,12 @@ pub(super) fn filter_margin(list: &DisplayList) -> usize {
 pub(super) fn start_capture(r: &mut Raster, w: usize, h: usize, base: Color, margin: usize) {
     let (width, height) = (w + 2 * margin, h + 2 * margin);
     r.start(width, height, base, Region::all(width, height));
+    r.page = Region {
+        x0: margin,
+        y0: margin,
+        x1: margin + w,
+        y1: margin + h,
+    };
     set_origin(r, margin, (0.0, 0.0));
 }
 

@@ -199,3 +199,39 @@ fn redrawing_under_a_backdrop_matches_a_fresh_drawing() {
         assert!(redrawn.pixels == fresh.pixels, "{filter}: redrawn differs from fresh");
     }
 }
+
+/// Glass at the page's edges reads nothing past them, as the GPU's copy of its target does: what the page's
+/// canvas is (the root's background), or what's drawn past the edges, doesn't show through it.
+#[test]
+fn a_backdrop_at_the_page_edges_reads_nothing_past_them() {
+    let glass = |canvas: &str, (at, size): (i32, i32), past: &str| {
+        let css = format!(
+            "{BASE} html {{ background: {canvas} }} #l {{ position: absolute; left: {at}px; top: {at}px; width: {size}px; height: {size}px; background: linear-gradient(90deg, #f00 50%, #00f 50%) }} #p {{ position: absolute; left: 60px; top: 0; width: 30px; height: 60px; background: {past} }} #g {{ position: absolute; left: 0; top: 0; width: 60px; height: 60px; backdrop-filter: blur(4px) }} #h {{ position: absolute; left: 36px; top: 36px; width: 24px; height: 24px; backdrop-filter: blur(3px) invert(1) }}"
+        );
+        let body = "<div id=\"l\"></div><div id=\"p\"></div><div id=\"g\"></div><div id=\"h\"></div>";
+        draw(body, &css, 60.0, 60.0)
+    };
+    let page = (0, 60);
+    let (list, white) = glass("#fff", page, "#fff");
+    assert!(list.canvas.a > 0.0, "the root's background is the canvas's");
+    let (_, black) = glass("#000", page, "#fff");
+    assert!(
+        white.pixels == black.pixels,
+        "the canvas shows through the glass at the edges"
+    );
+    // What's drawn past the edges is past them too: a box beyond the right edge, or the page's own drawing
+    // reaching past all four.
+    let (_, green) = glass("#fff", page, "#0f0");
+    assert!(
+        white.pixels == green.pixels,
+        "a box past the edge shows through the glass"
+    );
+    let (_, wide) = glass("#fff", (-30, 120), "#fff");
+    let (_, wide_black) = glass("#000", (-30, 120), "#0f0");
+    assert!(wide.pixels == wide_black.pixels);
+    // At the edges the blur fades into what's past them, so what's under the glass shows more there: the page's
+    // blue under the inverted glass at the bottom-right corner is yellow, partly.
+    let corner = white.pixel(59, 59);
+    let middle = white.pixel(48, 48);
+    assert!(corner[2] > middle[2], "{corner:?} {middle:?}");
+}

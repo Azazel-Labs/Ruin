@@ -287,6 +287,9 @@ pub(crate) struct Raster {
     /// Where later commands paint over whole what the one being drawn would draw ([`occlusion`]): its runs
     /// leave those pixels be.
     pub(crate) hidden: Vec<Region>,
+    /// The page's pixels (or the viewport's) in the base layer's: a capture's has filter input around it
+    /// ([`viewport::start_capture`]), which a backdrop doesn't read, as the GPU's copy of its target doesn't.
+    pub(crate) page: Region,
 }
 
 /// Writes premultiplied pixels `src` into `dst`, straight RGBA8.
@@ -449,7 +452,7 @@ impl Raster {
                 base[y * w + limit.x0..y * w + limit.x1].fill(c);
             }
         }
-        (self.w, self.h, self.limit) = (w, h, limit);
+        (self.w, self.h, self.limit, self.page) = (w, h, limit, Region::all(w, h));
         (self.left, self.top, self.stride) = (0, 0, w);
         self.reset();
     }

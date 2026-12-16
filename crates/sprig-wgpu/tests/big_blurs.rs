@@ -1,8 +1,7 @@
 //! Big blurs run shrunk (sprig-render `filter.rs` `shrunk_blur`) and still draw what the CPU's full-size blur
 //! does: `filter: blur`, `drop-shadow` and `backdrop-filter`, over text, stripes and edges, at every factor, partly
 //! off the page's top-left corner and at odd positions, and patched frame by frame as a fresh frame draws them.
-//! The glass is kept as far from the page's edges as its blur reaches: past them, what it reads is transparent,
-//! and there the CPU shows what's under the glass differently.
+//! The glass sits over the page's edges, where what it reads past them is transparent on both.
 //!
 //! Without a GPU the tests say so and pass.
 
@@ -23,8 +22,10 @@ p { position: absolute; margin: 0; color: #111; width: 380px }
 .b26 { left: -20px; top: -15px; filter: blur(26px) }
 .ds { left: 301px; top: 11px; filter: drop-shadow(5px 7px 11px #000c) }
 .g { position: absolute; border-radius: 12px; background: rgba(255, 255, 255, 0.2); border: 1px solid white }
-.g14 { left: 61px; top: 131px; width: 150px; height: 90px; backdrop-filter: blur(14px) saturate(1.3) }
-.g30 { left: 203px; top: 127px; width: 181px; height: 101px; backdrop-filter: blur(30px) }
+.g14 { left: -9px; top: 131px; width: 150px; height: 90px; backdrop-filter: blur(14px) saturate(1.3) }
+.g30 { left: 353px; top: 271px; width: 181px; height: 101px; backdrop-filter: blur(30px) }
+.group { position: absolute; left: 300px; top: -8px; isolation: isolate; opacity: 0.8 }
+.g9 { position: relative; width: 120px; height: 60px; backdrop-filter: blur(9px) invert(1) }
 </style></head><body>
 <div class="stripes"></div>
 <p style="left: 10px; top: 96px">Text under the glass: the quick brown fox jumps over the lazy dog, again and
@@ -32,7 +33,7 @@ again, so that the blur has fine strokes and hairlines to spread out.</p>
 <p style="left: 14px; top: 170px; font-size: 10px">Small print | | | ||| :: ;; .. -- == ## the shrinking reads</p>
 <div class="f b3">Three</div><div class="f b7">Seven</div><div class="f b13">Thirteen</div>
 <div class="f b26">Off the corner</div><div class="f ds">Shadow</div>
-<div class="g g14"></div><div class="g g30"></div>
+<div class="g g14"></div><div class="g g30"></div><div class="group"><div class="g g9"></div></div>
 </body></html>"##;
 
 const VIEWPORT: Viewport = Viewport {
