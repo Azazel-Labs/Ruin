@@ -1,0 +1,314 @@
+//! What's under boxes that paint over it whole isn't drawn ([`cpu::Renderer`] in bands), and the pixels are the
+//! same as drawing it.
+
+use super::cpu_spans::{assert_same, banded};
+use super::*;
+
+fn solid(rect: Rect, radii: [f32; 4], color: Color) -> Cmd {
+    Cmd::Fill {
+        shape: RRect::new(rect, radii),
+        paint: Paint::Solid(color),
+        joins: [false; 4],
+    }
+}
+
+/// A 400 by 300 page: a background, boxes, borders and see-through boxes, `over` (whose `at`th command is the box
+/// that may hide what's under it), and boxes across its edges on top.
+fn page(over: Vec<Cmd>) -> DisplayList {
+    let blue = Color::rgba(0.2, 0.4, 0.9, 1.0);
+    let mut cmds = vec![
+        solid(
+            Rect::new(0.0, 0.0, 400.0, 300.0),
+            [0.0; 4],
+            Color::rgba(0.95, 0.95, 0.96, 1.0),
+        ),
+        solid(
+            Rect::new(20.0, 20.0, 200.0, 120.0),
+            [6.0; 4],
+            Color::rgba(0.8, 0.2, 0.2, 1.0),
+        ),
+        solid(
+            Rect::new(150.5, 90.25, 180.0, 150.0),
+            [0.0; 4],
+            Color::rgba(0.1, 0.7, 0.3, 0.6),
+        ),
+        Cmd::Border {
+            outer: RRect::new(Rect::new(60.0, 50.0, 250.0, 170.0), [10.0; 4]),
+            widths: [3.0; 4],
+            colors: Rgba8::pack4([blue; 4]),
+            dash: [Dash::Solid; 4],
+        },
+        Cmd::PushClip(RRect::new(Rect::new(30.0, 160.0, 120.0, 100.0), [0.0; 4])),
+        solid(
+            Rect::new(0.0, 0.0, 400.0, 300.0),
+            [0.0; 4],
+            Color::rgba(0.9, 0.8, 0.1, 1.0),
+        ),
+        Cmd::PopClip,
+    ];
+    cmds.extend(over);
+    // On top, across the edges of what's under.
+    cmds.push(solid(
+        Rect::new(35.0, 40.0, 60.0, 260.0),
+        [4.0; 4],
+        Color::rgba(0.3, 0.3, 0.3, 1.0),
+    ));
+    cmds.push(solid(
+        Rect::new(250.25, 10.0, 100.0, 70.5),
+        [0.0; 4],
+        Color::rgba(0.0, 0.0, 0.0, 0.4),
+    ));
+    DisplayList {
+        size: (400.0, 300.0),
+        canvas: Color::WHITE,
+        cmds,
+        ..DisplayList::default()
+    }
+}
+
+/// `list` drawn in bands on several threads, then on one, changed in place where `changes` change it.
+fn check(list: &mut DisplayList, changes: &[usize], what: &str) -> cpu::Renderer {
+    let mut engine = TextEngine::new();
+    let mut reference = cpu::Renderer::new();
+    reference.raster.per_pixel = true;
+    let expected = reference.render(list, &mut engine, None).clone();
+    assert_same(
+        &expected,
+        &cpu::render(list, &mut engine),
+        &format!("{what}, drawn whole"),
+    );
+    let mut renderer = banded();
+    let actual = renderer.render(list, &mut engine, None).clone();
+    assert_same(&expected, &actual, &format!("{what}, drawn in bands"));
+    assert_eq!(renderer.banded, 1, "{what} drawn in bands");
+    let mut serial = cpu::Renderer::new();
+    serial.render(list, &mut engine, None);
+    for step in 0..3 {
+        for &i in changes {
+            match &mut list.cmds[i] {
+                Cmd::Fill { shape, .. } | Cmd::Border { outer: shape, .. } => {
+                    shape.rect.x += 7.25;
+                    shape.rect.y += 3.5 - step as f32 * 4.0;
+                }
+                Cmd::PushTransform(t) => t[5] += 5.5,
+                Cmd::PushOpacity { opacity } => *opacity = 0.5,
+                _ => {}
+            }
+        }
+        let changed: Vec<_> = changes.iter().map(|&i| i..i + 1).collect();
+        let expected = cpu::render(list, &mut engine);
+        let actual = renderer.render(list, &mut engine, Some(&changed)).clone();
+        assert_same(&expected, &actual, &format!("{what}, step {step}, in bands"));
+        let actual = serial.render(list, &mut engine, Some(&changed)).clone();
+        assert_same(&expected, &actual, &format!("{what}, step {step}"));
+    }
+    renderer
+}
+
+/// An opaque box of one color hides what's under it, cut to where the clips around it are whole; one that's
+/// see-through, joined, faded, turned, or in a rounded clip hides nothing, and every page is drawn as without.
+#[test]
+fn boxes_hide_what_is_under_them() {
+    let gray = Color::rgba(0.5, 0.5, 0.55, 1.0);
+    let panel = Rect::new(40.0, 30.0, 300.0, 200.0);
+    let rect = |r: Rect| RRect::new(r, [0.0; 4]);
+    // The commands over what's under, which of them is the box, and whether it hides anything.
+    let cases: Vec<(&str, Vec<Cmd>, usize, bool)> = vec![
+        ("a box", vec![solid(panel, [0.0; 4], gray)], 0, true),
+        (
+            "a box at fractions of pixels",
+            vec![solid(Rect::new(40.3, 30.7, 299.6, 200.2), [0.0; 4], gray)],
+            0,
+            true,
+        ),
+        (
+            "a rounded box",
+            vec![solid(panel, [14.0, 3.0, 0.0, 22.0], gray)],
+            0,
+            true,
+        ),
+        (
+            "a see-through box",
+            vec![solid(panel, [0.0; 4], Color::rgba(0.5, 0.5, 0.5, 0.99))],
+            0,
+            false,
+        ),
+        (
+            "a joined box",
+            vec![Cmd::Fill {
+                shape: rect(panel),
+                paint: Paint::Solid(gray),
+                joins: [true, false, false, false],
+            }],
+            0,
+            false,
+        ),
+        (
+            "a box in a clip",
+            vec![
+                Cmd::PushClip(rect(Rect::new(10.0, 60.5, 200.0, 400.0))),
+                solid(panel, [0.0; 4], gray),
+                Cmd::PopClip,
+            ],
+            1,
+            true,
+        ),
+        (
+            "a box in a rounded clip",
+            vec![
+                Cmd::PushClip(RRect::new(Rect::new(10.0, 60.0, 200.0, 400.0), [8.0; 4])),
+                solid(panel, [0.0; 4], gray),
+                Cmd::PopClip,
+            ],
+            1,
+            false,
+        ),
+        (
+            "a box moved",
+            vec![
+                Cmd::PushTransform([1.0, 0.0, 0.0, 1.0, 12.5, -7.25]),
+                solid(panel, [0.0; 4], gray),
+                Cmd::PopTransform,
+            ],
+            1,
+            true,
+        ),
+        (
+            "a box turned",
+            vec![
+                Cmd::PushTransform([0.99, 0.1, -0.1, 0.99, 12.0, 0.0]),
+                solid(panel, [0.0; 4], gray),
+                Cmd::PopTransform,
+            ],
+            1,
+            false,
+        ),
+        (
+            "a box faded",
+            vec![
+                Cmd::PushOpacity { opacity: 0.8 },
+                solid(panel, [0.0; 4], gray),
+                Cmd::PopOpacity,
+            ],
+            1,
+            false,
+        ),
+        (
+            "a border",
+            vec![Cmd::Border {
+                outer: rect(panel),
+                widths: [100.0; 4],
+                colors: Rgba8::pack4([gray; 4]),
+                dash: [Dash::Solid; 4],
+            }],
+            0,
+            false,
+        ),
+        (
+            "boxes in a group under a box",
+            vec![
+                Cmd::PushClip(rect(Rect::new(60.0, 60.0, 100.0, 100.0))),
+                solid(
+                    Rect::new(50.0, 50.0, 50.0, 50.0),
+                    [0.0; 4],
+                    Color::rgba(1.0, 0.0, 1.0, 1.0),
+                ),
+                solid(
+                    Rect::new(80.0, 80.0, 50.0, 50.0),
+                    [0.0; 4],
+                    Color::rgba(0.0, 1.0, 1.0, 0.5),
+                ),
+                Cmd::PopClip,
+                solid(panel, [0.0; 4], gray),
+            ],
+            4,
+            true,
+        ),
+        (
+            "a box over boxes in its own group",
+            vec![
+                Cmd::PushClip(rect(Rect::new(20.0, 20.0, 360.0, 260.0))),
+                solid(
+                    Rect::new(50.0, 50.0, 50.0, 50.0),
+                    [0.0; 4],
+                    Color::rgba(1.0, 0.0, 1.0, 1.0),
+                ),
+                solid(panel, [0.0; 4], gray),
+                solid(
+                    Rect::new(80.0, 80.0, 50.0, 50.0),
+                    [0.0; 4],
+                    Color::rgba(0.0, 1.0, 1.0, 0.5),
+                ),
+                Cmd::PopClip,
+            ],
+            2,
+            true,
+        ),
+    ];
+    let under = 7;
+    for (what, over, at, hides) in cases {
+        let mut list = page(over);
+        let box_at = under + at;
+        // What's under it moves, and it moves.
+        let changes = [1, 3, box_at];
+        let renderer = check(&mut list, &changes, what);
+        assert_eq!(renderer.covers[box_at].is_some(), hides, "{what} hides what's under it");
+        if let Some(cover) = renderer.covers[box_at] {
+            assert!(cover.area() > 100 * 100, "{what} hides {cover:?}");
+        }
+    }
+}
+
+/// A box that's faded only after it's drawn first hides nothing then; one moved by a transform that changes
+/// hides what's under it where it is now.
+#[test]
+fn changes_around_boxes_change_what_they_hide() {
+    let gray = Color::rgba(0.5, 0.5, 0.55, 1.0);
+    let panel = Rect::new(40.0, 30.0, 300.0, 200.0);
+    let mut list = page(vec![
+        Cmd::PushOpacity { opacity: 1.0 },
+        solid(panel, [0.0; 4], gray),
+        Cmd::PopOpacity,
+    ]);
+    let renderer = check(&mut list, &[7], "a box faded later");
+    assert_eq!(renderer.covers[8], None, "a faded box hides nothing");
+    let mut list = page(vec![
+        Cmd::PushTransform([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]),
+        solid(panel, [0.0; 4], gray),
+        Cmd::PopTransform,
+    ]);
+    let renderer = check(&mut list, &[7], "a box moved later");
+    let cover = renderer.covers[8].expect("a moved box hides what's under it");
+    // Moved down 16.5 pixels, rows 46.5 to 246.5: those it covers whole.
+    assert_eq!((cover.y0, cover.y1), (47, 246), "where it's moved to");
+}
+
+/// Pages of panels over panels, drawn in bands, as on one thread.
+#[test]
+fn panels_over_panels_draw_as_one() {
+    let css = "body{margin:0;background:#f4f5f7;font-family:Inter;font-size:14px}
+        .p{position:absolute;background:#fff;border:1px solid #ccd;border-radius:6px}
+        .q{position:absolute;background:#345;opacity:0.7}
+        .r{position:absolute;background:#e83;transform:rotate(3deg)}
+        .c{position:absolute;background:#2a6;clip-path:circle(40%)}";
+    let body = r#"<div class="p" style="left:10px;top:10px;width:300px;height:200px">Under</div>
+        <div class="p" style="left:40.5px;top:30.25px;width:250px;height:150px">Over</div>
+        <div class="q" style="left:60px;top:60px;width:100px;height:100px"></div>
+        <div class="r" style="left:30px;top:160px;width:200px;height:60px"></div>
+        <div class="c" style="left:200px;top:20px;width:120px;height:120px"></div>
+        <div class="p" style="left:0;top:0;width:330px;height:240px;border-radius:0">Over all</div>
+        <div class="p" style="left:20px;top:200px;width:200px;height:30px">Last</div>"#;
+    let (list, _, mut engine) = draw_with_engine(body, css, 330.0, 240.0);
+    for scale in [1.0, 1.5, 2.0] {
+        let list = list.scaled(scale);
+        let expected = cpu::render(&list, &mut engine);
+        let mut renderer = banded();
+        let actual = renderer.render(&list, &mut engine, None).clone();
+        assert_same(&expected, &actual, &format!("at {scale}x"));
+        assert_eq!(renderer.banded, 1, "drawn in bands at {scale}x");
+        assert!(
+            renderer.covers.iter().flatten().count() >= 3,
+            "panels hide what's under them"
+        );
+    }
+}

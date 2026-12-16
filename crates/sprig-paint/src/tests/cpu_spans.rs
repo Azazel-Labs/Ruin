@@ -12,7 +12,7 @@ fn both(list: &DisplayList, engine: &mut TextEngine) -> (cpu::Image, cpu::Image)
     (expected, actual)
 }
 
-fn assert_same(expected: &cpu::Image, actual: &cpu::Image, what: &str) {
+pub(super) fn assert_same(expected: &cpu::Image, actual: &cpu::Image, what: &str) {
     assert_eq!(
         (expected.width, expected.height),
         (actual.width, actual.height),
@@ -383,7 +383,7 @@ fn first_boxes_paint_over_what_was_there() {
 }
 
 /// A renderer that draws big pages in bands on four threads.
-fn banded() -> cpu::Renderer {
+pub(super) fn banded() -> cpu::Renderer {
     let mut renderer = cpu::Renderer::new();
     renderer.set_jobs(sprig_jobs::Pool::new(sprig_jobs::Scoped(4)));
     renderer

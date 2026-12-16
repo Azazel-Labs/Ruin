@@ -5,7 +5,7 @@ use super::*;
 
 /// How far inside a rounded box's edges a pixel's center must be for [`coverage`] to find it covered whole, in
 /// pixels: half a pixel for the edge's antialiasing, and as much again for rounding, which is far less.
-const MARGIN: f64 = 1.0;
+pub(super) const MARGIN: f64 = 1.0;
 
 /// Coordinates below this keep a whole pixel's fraction to well under a hundredth through [`edge`]'s arithmetic.
 pub(super) const ROUNDED_LIMIT: f64 = 65_536.0;
@@ -256,6 +256,9 @@ impl Raster {
     pub(crate) fn put_run(&mut self, y: usize, a: usize, b: usize, c: [f32; 4], cov: f32) {
         if a >= b {
             return;
+        }
+        if !self.hidden.is_empty() {
+            return self.put_shown(y, a, b, c, cov);
         }
         // `put`'s coverage: times the opacity, times the clips' 1.
         let cov = cov * self.alpha;

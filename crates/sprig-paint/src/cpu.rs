@@ -12,6 +12,7 @@ pub(crate) mod flat;
 mod glyph_stroke;
 mod gradient;
 mod masks;
+mod occlusion;
 mod projection;
 mod raster;
 mod span;
@@ -168,6 +169,8 @@ pub struct Renderer {
     /// The pixels each of the last list's commands drew in, whatever the limit (none for what draws nothing, or
     /// only opens or closes).
     bounds: Vec<Option<Region>>,
+    /// The pixels each paints over whole, whatever's under them ([`Raster::cover`]), of those.
+    pub(crate) covers: Vec<Option<Region>>,
     /// Which commands changed, for the drawing under way.
     changed: Vec<bool>,
     /// What's open while finding what changed: whether each open command changed (what it holds changes with it).
@@ -300,6 +303,8 @@ impl Renderer {
             None => {
                 self.bounds.clear();
                 self.bounds.resize(list.cmds.len(), None);
+                self.covers.clear();
+                self.covers.resize(list.cmds.len(), None);
                 // A big page drawn in bands on several threads, once where each command draws is known.
                 if margin == 0 && w * h >= band::LEAST && self.jobs.threads() > 1 && band::bandable(list) {
                     r.measure(w, h);
@@ -309,6 +314,7 @@ impl Renderer {
                         r.cmd(cmd, &list.glyphs, engine);
                         if draws(cmd) {
                             self.bounds[i] = r.touched.get();
+                            self.covers[i] = r.cover(cmd, self.bounds[i]);
                         }
                     });
                     r.finish();
@@ -318,7 +324,8 @@ impl Renderer {
                     self.image.pixels.resize(w * h * 4, 0);
                     let all = [Region::all(w, h)];
                     let drawing = (base, origin);
-                    let (jobs, workers, bounds) = (&*self.jobs, &mut self.workers, &self.bounds);
+                    let (jobs, workers) = (&*self.jobs, &mut self.workers);
+                    let bounds = (&self.bounds[..], &self.covers[..]);
                     if band::draw(jobs, workers, r, list, bounds, &all, drawing, &mut self.image) {
                         #[cfg(test)]
                         {
@@ -334,6 +341,7 @@ impl Renderer {
                         r.touched.set(None);
                         r.cmd(cmd, &list.glyphs, engine);
                         self.bounds[i] = r.touched.get();
+                        self.covers[i] = r.cover(cmd, self.bounds[i]);
                     } else {
                         r.cmd(cmd, &list.glyphs, engine);
                     }
@@ -377,6 +385,7 @@ impl Renderer {
                 // shows: a change there may show anywhere. One drawn directly draws where it shows.
                 // With backdrops, which read what filters drew and filters read, all they reach adds up.
                 let (mut backdrops, mut total) = (false, 0.0f32);
+                let mut fading = 0usize;
                 // Where each change was and is, apart, while nothing draws into layers: drawn again in those
                 // places alone, rather than in all they span.
                 self.rects.clear();
@@ -405,6 +414,9 @@ impl Renderer {
                             total += by;
                         }
                         Cmd::PopFilter => spread -= filters.pop().unwrap_or(0.0),
+                        // What's faded paints over nothing whole.
+                        Cmd::PushOpacity { .. } => fading += 1,
+                        Cmd::PopOpacity => fading = fading.saturating_sub(1),
                         Cmd::PushProjection(_) if r.next_projection_layered() => r.skip_projection(),
                         Cmd::PushProjection(_) | Cmd::PopProjection => r.cmd(cmd, &list.glyphs, engine),
                         _ => {}
@@ -429,12 +441,17 @@ impl Renderer {
                         }
                     } else if changed && draws(cmd) && r.layered_open > 0 {
                         dirty = Some(Region::all(w, h));
+                        self.covers[i] = None;
                     } else if changed && draws(cmd) {
                         dirty = Region::union(dirty, grow(self.bounds[i]));
                         let before = self.bounds[i];
                         r.touched.set(None);
                         r.cmd(cmd, &list.glyphs, engine);
                         self.bounds[i] = r.touched.get();
+                        self.covers[i] = match fading {
+                            0 => r.cover(cmd, self.bounds[i]),
+                            _ => None,
+                        };
                         dirty = Region::union(dirty, grow(self.bounds[i]));
                         if apart && self.rects.len() < MOST_APART {
                             self.rects.extend(before);
@@ -462,7 +479,7 @@ impl Renderer {
                             &mut self.workers,
                             r,
                             list,
-                            &self.bounds,
+                            (&self.bounds, &self.covers),
                             &self.rects,
                             (base, origin),
                             &mut self.image,

@@ -284,6 +284,9 @@ pub(crate) struct Raster {
     pub(crate) per_pixel: bool,
     /// A row of coverage's memory ([`span::Row`]).
     pub(crate) row: Vec<f32>,
+    /// Where later commands paint over whole what the one being drawn would draw ([`occlusion`]): its runs
+    /// leave those pixels be.
+    pub(crate) hidden: Vec<Region>,
 }
 
 /// Writes premultiplied pixels `src` into `dst`, straight RGBA8.

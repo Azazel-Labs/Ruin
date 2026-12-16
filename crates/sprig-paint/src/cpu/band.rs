@@ -10,6 +10,7 @@ use std::sync::{Mutex, PoisonError};
 
 use sprig_jobs::Jobs;
 
+use super::occlusion::Hiding;
 use super::*;
 
 /// How many pixels a band has, about: few enough that they stay in a core's cache as each command is drawn over
@@ -78,11 +79,13 @@ pub(super) struct Workers {
 /// A command that opens: the one that closes it, and where the commands between draw.
 type Group = (u32, Option<Region>);
 
-/// A thread's raster, and the commands that draw in the band it's drawing ([`Near`]).
+/// A thread's raster, the commands that draw in the band it's drawing ([`Near`]) and the boxes that hide what's
+/// under them there ([`Hiding`]).
 #[derive(Default)]
 struct Worker {
     raster: Raster,
     near: Near,
+    hiding: Hiding,
 }
 
 /// The commands that may draw in a band, in order: those that draw there, and those that open and close around
@@ -141,14 +144,15 @@ type Masks = (
 
 /// Draws `rects` (apart) of `list`, which [`bandable`] says can be, into `image`, in bands on `jobs`' threads, with
 /// `page`'s masks; `bounds` are where each command draws. Returns false, having drawn what it could, if a glyph's
-/// mask wasn't there to draw from: the page is to be drawn another way then.
+/// mask wasn't there to draw from: the page is to be drawn another way then. `covers` are what each command paints
+/// over whole ([`Raster::cover`]).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn draw(
     jobs: &dyn Jobs,
     workers: &mut Workers,
     page: &Raster,
     list: &DisplayList,
-    bounds: &[Option<Region>],
+    (bounds, covers): (&[Option<Region>], &[Option<Region>]),
     rects: &[Region],
     (base, origin): (Color, (f32, f32)),
     image: &mut Image,
@@ -222,7 +226,11 @@ pub(super) fn draw(
             .iter()
             .find_map(|w| w.try_lock().ok())
             .unwrap_or_else(|| free[b % free.len()].lock().unwrap_or_else(PoisonError::into_inner));
-        let Worker { raster: r, near } = &mut *worker;
+        let Worker {
+            raster: r,
+            near,
+            hiding,
+        } = &mut *worker;
         let mut engine = Missing(&missed);
         let pieces = &pieces[band.pieces.clone()];
         // Where in the band its pieces are, and the commands that draw there, found once for them all.
@@ -230,8 +238,16 @@ pub(super) fn draw(
             .iter()
             .fold(pieces[0], |a, p| Region::union(Some(a), Some(*p)).expect("regions"));
         near.find(list, (bounds, groups), area);
+        hiding.find(&near.cmds, covers, area);
         for &piece in pieces {
-            draw_piece(r, list, (bounds, groups, near), piece, (canvas, origin), &mut engine);
+            draw_piece(
+                r,
+                list,
+                (bounds, groups, near, hiding),
+                piece,
+                (canvas, origin),
+                &mut engine,
+            );
             let px = &r.layers[0].px;
             let pw = piece.x1 - piece.x0;
             for y in piece.y0..piece.y1 {
@@ -281,11 +297,13 @@ fn group(list: &DisplayList, bounds: &[Option<Region>], groups: &mut Vec<Group>,
 }
 
 /// Draws `list` in `piece` alone, into `r`'s own pixels, the piece's size; `bounds` are where each command draws,
-/// `groups` what [`group`] worked out and `near` the commands that may draw in the piece's band.
+/// `groups` what [`group`] worked out, `near` the commands that may draw in the piece's band and `hiding` the boxes
+/// that paint over what's under them there: what's all under them isn't drawn, and a box's or border's runs leave
+/// out what's under them.
 fn draw_piece(
     r: &mut Raster,
     list: &DisplayList,
-    (bounds, groups, near): (&[Option<Region>], &[Group], &Near),
+    (bounds, groups, near, hiding): (&[Option<Region>], &[Group], &Near, &Hiding),
     piece: Region,
     (canvas, origin): ([f32; 4], (f32, f32)),
     engine: &mut dyn GlyphSource,
@@ -307,15 +325,26 @@ fn draw_piece(
     while let Some(&i) = near.cmds.get(k) {
         let i = i as usize;
         let cmd = &list.cmds[i];
+        // What draws nothing here, or only under boxes after it, changes no pixel that shows; nor does a group
+        // of such, opened and closed.
+        let shows = |b: Option<Region>, after: &[Region]| match b.and_then(|b| b.meet(piece)) {
+            Some(b) => !after.iter().any(|h| h.holds(b)),
+            None => false,
+        };
+        let after = hiding.after(k);
         let skip = if opens(cmd) {
-            // A group that draws nothing here: opening and closing it changes no pixel.
-            !groups[i].1.is_some_and(|b| b.meets(piece))
+            !shows(groups[i].1, hiding.after(near.ends[k] as usize - 1))
         } else {
-            draws(cmd) && !bounds[i].is_some_and(|b| b.meets(piece))
+            draws(cmd) && !shows(bounds[i], after)
         };
         if skip {
             k = if opens(cmd) { near.ends[k] as usize } else { k + 1 };
             continue;
+        }
+        if matches!(cmd, Cmd::Fill { .. } | Cmd::Border { .. }) {
+            r.hidden.clear();
+            r.hidden
+                .extend(after.iter().copied().filter(|&h| bounds[i].is_some_and(|b| b.meets(h))));
         }
         let first = tied.partition_point(|&(c, _)| (c as usize) < i);
         tied = &tied[first..];
@@ -326,6 +355,7 @@ fn draw_piece(
         } else {
             r.cmd(cmd, &list.glyphs, engine);
         }
+        r.hidden.clear();
         k += 1;
     }
     r.finish();
