@@ -897,7 +897,7 @@ fn params(values: &[&str]) -> String {
 }
 
 /// Blurs, drop shadows, fills and tints run over their layer as filter steps, in order and scaled as the layer is
-/// drawn; those that change nothing at a frame are left out, and turned-off effects and expression controls draw
+/// drawn; those that never change anything are left out, and turned-off effects and expression controls draw
 /// nothing.
 #[test]
 fn effects_filter_their_layer() {
@@ -924,8 +924,12 @@ fn effects_filter_their_layer() {
         let near = |a: f32, b: f32| (a - b).abs() < 1e-4;
         near(offset[0], 10.0) && near(offset[1], 0.0) && near(sigma, 6.0) && color == Color::rgba(0.0, 0.0, 1.0, 1.0)
     };
+    // A blur animated from nothing keeps its step, drawing as many commands each frame.
     let first = steps(0.0);
-    assert!(matches!(&first[..], [s] if shadow(s)), "{first:?}");
+    assert!(
+        matches!(&first[..], [FilterStep::Blur(0.0), s] if shadow(s)),
+        "{first:?}"
+    );
     let [FilterStep::Blur(sigma), s] = steps(9.0)[..] else {
         panic!()
     };

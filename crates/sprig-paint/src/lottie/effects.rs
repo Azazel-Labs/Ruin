@@ -102,20 +102,22 @@ fn scale(world: &Transform) -> f32 {
 }
 
 /// The filter steps `effects` run through at frame `f`, for a layer drawn through `world`; empty when none
-/// changes anything.
+/// changes anything. An animated effect keeps its step while it changes nothing, so that its frames draw as many
+/// commands and repaint in place.
 pub(crate) fn steps(effects: &[Effect], f: f32, world: &Transform) -> Vec<FilterStep> {
+    let animated = |p: &Option<Prop>| p.as_ref().is_some_and(Prop::animated);
     let mut out = Vec::new();
     for e in effects {
         match e {
             Effect::Blur(blur) => {
                 let sigma = opt(blur, f, 0.0) * BLUR_TO_SIGMA * scale(world);
-                if sigma > 0.0 {
-                    out.push(FilterStep::Blur(sigma));
+                if sigma > 0.0 || animated(blur) {
+                    out.push(FilterStep::Blur(sigma.max(0.0)));
                 }
             }
             Effect::Shadow([c, o, angle, distance, soft, only]) => {
                 let alpha = (opt(o, f, 0.0) / 255.0).clamp(0.0, 1.0);
-                if alpha <= 0.0 {
+                if alpha <= 0.0 && !animated(o) {
                     continue;
                 }
                 let (a, d) = (opt(angle, f, 0.0).to_radians(), opt(distance, f, 0.0));
@@ -135,7 +137,7 @@ pub(crate) fn steps(effects: &[Effect], f: f32, world: &Transform) -> Vec<Filter
             }
             Effect::Tint([black, white, amount]) => {
                 let t = (opt(amount, f, 100.0) / 100.0).clamp(0.0, 1.0);
-                if t > 0.0 {
+                if t > 0.0 || animated(amount) {
                     out.push(FilterStep::Matrix(tint(color(black, f, 1.0), color(white, f, 1.0), t)));
                 }
             }

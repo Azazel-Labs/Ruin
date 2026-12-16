@@ -559,6 +559,68 @@ fn lottie_masks_match_the_cpu_reference() {
     }
 }
 
+/// Lottie layer effects (an animated blur, a drop shadow growing, a fill, a tint, a stroke along a mask growing),
+/// drawn whole, then ticked by the clock alone: each tick is paint-only, and a filter whose steps changed is
+/// prepared again, as a host does when a patch can't be made.
+#[test]
+fn lottie_effects_match_the_cpu_reference() {
+    let Some(mut gpu) = gpu() else { return };
+    let cases = [
+        "effect-blur",
+        "effect-drop-shadow",
+        "effect-fill",
+        "effect-tint",
+        "effect-stroke",
+    ];
+    let tags: String = cases
+        .iter()
+        .map(|c| format!(r#"<lottie src="{c}.json" width="100" height="100" loop></lottie>"#))
+        .collect();
+    let html = format!("<html><body style='margin:0;background:white'>{tags}</body></html>");
+    let mut doc = Document::from_html("effects.html", &html);
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conform/lottie/cases");
+    for c in cases {
+        let json = std::fs::read_to_string(dir.join(format!("{c}.json"))).unwrap();
+        let warnings = doc.set_animation(&format!("{c}.json"), &json).unwrap();
+        // The stroke's brush is said to be drawn hard.
+        assert_eq!(warnings.len(), usize::from(c == "effect-stroke"), "{c}: {warnings:?}");
+    }
+    // Blocks, one under another.
+    let viewport = Viewport {
+        width: 110.0,
+        height: 510.0,
+        auto_height: false,
+    };
+    for (i, t) in [0.0, 0.2].into_iter().enumerate() {
+        doc.set_time(t);
+        compare(&format!("effects{i}"), &mut doc, &mut gpu, viewport, 1.0);
+    }
+    let scale = 1.5;
+    doc.set_time(0.0);
+    doc.update(viewport);
+    let mut list = doc.current().unwrap().display_list.scaled(scale);
+    gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+    for (i, t) in [0.1, 0.25, 0.4].into_iter().enumerate() {
+        doc.set_time(t);
+        let Damage::Paint(ranges) = doc.update(viewport) else {
+            panic!("tick {i}: expected a paint-only update")
+        };
+        let frame = doc.current().unwrap();
+        list.patch_scaled(&frame.display_list, &ranges, scale);
+        if !gpu
+            .renderer
+            .patch(&gpu.device, &gpu.queue, &list, &ranges, doc.engine_mut())
+        {
+            gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+        }
+        let size = (list.size.0.ceil() as u32, list.size.1.ceil() as u32);
+        let gpu_image = gpu.renderer.capture(&gpu.device, &gpu.queue, size);
+        let frame = doc.current().unwrap().clone();
+        let cpu = doc.render(&frame, scale);
+        check(&format!("effects-tick{i}"), &cpu, &gpu_image, scale);
+    }
+}
+
 /// An animation's masks, new every frame, fill the atlas's path shelves until a patch can't place one: then
 /// they're let go of without the glyphs and the page's own paths, and what's drawn still matches, frame after
 /// frame, both sides of it.
