@@ -290,6 +290,46 @@ fn shared_styles_are_kept_between_restyles_while_they_hold() {
     assert_counted(&d.styles);
 }
 
+/// A changed element's values are kept to start transitions from only when it transitions something before or
+/// after: not with `transition: none` both times, nor with no transitions at all.
+#[test]
+fn values_are_kept_for_transitions_only_of_elements_that_have_them() {
+    let css = ".n { transition: none } .t { transition: color 1s } .r { color: red }";
+    let mut d = doc(r#"<p id="a">x</p>"#, css);
+    let a = d.node("a");
+    let [n, t, r] = ["n", "t", "r"].map(|c| d.atoms.intern(c));
+    let restyled = |d: &mut Doc, classes: &[Atom]| {
+        let c = &mut d.tree.element_mut(a).unwrap().classes;
+        c.clear();
+        for &class in classes {
+            c.push(class);
+        }
+        d.styles.transition_from.clear();
+        restyle(
+            CascadeInput {
+                tree: &d.tree,
+                atoms: &mut d.atoms,
+                sheets: &d.sheets,
+                index: &d.index,
+                source: SourceId(0),
+                viewport: (800.0, 600.0),
+            },
+            &mut d.styles,
+            &[RestyleRoot { node: a, deep: false }],
+            &mut d.diags,
+        );
+        d.styles.transition_from.iter().map(|f| f.0).collect::<Vec<_>>()
+    };
+    assert_eq!(restyled(&mut d, &[r]), [], "no transitions");
+    assert_eq!(restyled(&mut d, &[]), [], "no transitions");
+    assert_eq!(restyled(&mut d, &[n]), [], "none after none");
+    assert_eq!(restyled(&mut d, &[n, r]), [], "none before and after");
+    assert_eq!(restyled(&mut d, &[t]), [a], "none before, color after");
+    assert_eq!(restyled(&mut d, &[t, r]), [a], "color before and after");
+    assert_eq!(restyled(&mut d, &[n]), [a], "color before, none after");
+    assert_eq!(restyled(&mut d, &[n, r]), [], "none before and after");
+}
+
 /// The names the cascade looks for are found again once the table has more: an svg drawing added after the first
 /// restyles has its presentation attributes.
 #[test]

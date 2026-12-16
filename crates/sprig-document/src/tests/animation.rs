@@ -283,6 +283,10 @@ fn transitions_run_from_the_lists_time() {
     );
     step(&mut doc, |d| _ = d.set_attr(b, "style", Some("transition: none")));
     assert_eq!(props(&doc), [Animatable::Opacity]);
+    // With `transition: none` before and after, a change starts nothing and is drawn at once.
+    step(&mut doc, |d| _ = d.set_class(b, "on", true));
+    assert_eq!(props(&doc), [Animatable::Opacity]);
+    assert_eq!(pixel(&mut doc, 1, 21), [0, 255, 0, 255]);
 }
 
 /// A keyframe animation runs in the renderer, from the list's time: moving the clock paints nothing. It starts

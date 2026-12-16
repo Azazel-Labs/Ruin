@@ -139,7 +139,8 @@ impl<'a> Cascader<'a> {
                 }
                 (None, _) => (false, true, false),
             };
-            // A change of an element with transitions starts them from what it was.
+            // A change of an element with transitions starts them from what it was. One with `transition: none`
+            // before and after has none to start, nor any running: they stopped when it changed to `none`.
             if !same
                 && changes.is_some()
                 && let Some(o) = old
@@ -149,7 +150,8 @@ impl<'a> Cascader<'a> {
                     Styled::Shared(id) => styles.style(id),
                 };
                 let o = styles.style(o);
-                let from = (o.display != Display::None && (o.transitions.is_some() || new.transitions.is_some()))
+                let some = |s: &ComputedStyle| s.transitions.as_ref().is_some_and(|t| !t.property.is_empty());
+                let from = (o.display != Display::None && (some(o) || some(new)))
                     .then(|| crate::transition::AnimatedValues::of(o));
                 if let Some(from) = from {
                     styles.transition_from.push((node, from));
