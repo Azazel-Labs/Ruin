@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.121.0
+
+- A window can draw an app's own canvases under its UI: give a painter for a `<canvas>` in `Options::canvases` and it records its own GPU pass between Sprig's, or paints with the software backend. `sprig render`, `record`, `view` and the playground pass sample canvases through too.
+- The HUD sample now draws its game world (sky, stars, moon, mountains, floor, rift, embers and vignette) in one shader pass under the UI, as a game would, and keeps only the real HUD in the page. At 2x on an integrated GPU its frame drops from about 29 ms to about 10 ms. The README's HUD clip is re-recorded with it.
+
 ## 0.120.0
 
 - Offscreen layers (projected, filtered, isolated and masked content) are kept from frame to frame and drawn again only when something they draw changes, so a static projected floor under a live HUD no longer costs a redraw every frame. Patches that rewrite a buffer only redraw the layers whose part of it really differs. It takes no memory beyond what `set_layer_budget` already allows. Hosts can ask `RenderCore::passes_changed` and `targets_changed` which layers need drawing. With 0.119.1 and 0.119.2, the HUD sample's GPU frame at 2x is about 35% shorter on an integrated GPU.
