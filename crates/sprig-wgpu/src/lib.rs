@@ -874,7 +874,14 @@ impl Renderer {
                             open(&mut rp, encoder);
                             let rp = rp.as_mut().expect("open");
                             rp.set_bind_group(1, &self.pool[c].bind_group, &[]);
+                            let filter = self.core.filter_shaded(*instance as usize);
+                            if filter {
+                                rp.set_pipeline(&self.shared.filter);
+                            }
                             rp.draw(0..4, *instance..*instance + 1);
+                            if filter {
+                                rp.set_pipeline(&self.shared.pipeline);
+                            }
                             rp.set_bind_group(1, &self.no_layer, &[]);
                         }
                         PassItem::Masked(content, mask, instance) => {

@@ -65,5 +65,10 @@ fn vs(@builtin(vertex_index) vi: u32, inst: Instance) -> Varyings {
 
 @fragment
 fn fs(v: Varyings) -> @location(0) vec4<f32> {
-    return sprig_fragment(v);
+    return sprig_page_fragment(v);
+}
+
+@fragment
+fn fs_filter(v: Varyings) -> @location(0) vec4<f32> {
+    return sprig_filter_fragment(v);
 }

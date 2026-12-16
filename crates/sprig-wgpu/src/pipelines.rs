@@ -16,6 +16,9 @@ pub(crate) struct Pipelines {
     pub pipeline: wgpu::RenderPipeline,
     /// What draws plain items ([`sprig_render::RenderCore::plain`]): the same vertices, a small fragment shader.
     pub plain: wgpu::RenderPipeline,
+    /// What draws a filter's blurs and the composites that grow shrunk ones back
+    /// ([`sprig_render::RenderCore::filter_shaded`]), so the whole pipeline goes without their loops.
+    pub filter: wgpu::RenderPipeline,
     pub layout0: wgpu::BindGroupLayout,
     pub layout1: wgpu::BindGroupLayout,
     /// What draws the effects' shapes, and its uniforms' layout.
@@ -137,10 +140,12 @@ impl Pipelines {
         };
         let pipeline = paint("fs");
         let plain = paint("fs_plain");
+        let filter = paint("fs_filter");
         let (fx_pipeline, fx_layout) = fx_pipeline(device, format);
         Pipelines {
             pipeline,
             plain,
+            filter,
             layout0,
             layout1,
             fx_pipeline,

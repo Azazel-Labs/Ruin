@@ -18,6 +18,26 @@ pub(crate) struct FilterOpen {
     pub(crate) animation: Option<FilterAnimationOpen>,
 }
 
+/// What a blur leaves: its pass and the whole page pixels it covers, and for a big blur run shrunk
+/// ([`Build::shrunk_blur`]), the factor it grows back by and the shrunk pixels its pass holds.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Blurred {
+    pass: usize,
+    bounds: [i32; 4],
+    shrunk: Option<(i32, [i32; 4])>,
+}
+
+impl Blurred {
+    /// Pass `pass`, at full size over `bounds`.
+    fn whole(pass: usize, bounds: [i32; 4]) -> Blurred {
+        Blurred {
+            pass,
+            bounds,
+            shrunk: None,
+        }
+    }
+}
+
 /// Whole page pixels grown by `by` each way.
 pub(crate) fn grow(b: [i32; 4], by: i32) -> [i32; 4] {
     [
@@ -55,7 +75,7 @@ pub(crate) fn shrunk_sigma(sigma: f32, f: i32) -> f32 {
 }
 
 /// The pixels shrunk by `f` that whole page pixels `b` need: those their pixels are between, and one more each way.
-fn shrunk(b: [i32; 4], f: i32) -> [i32; 4] {
+pub(crate) fn shrunk(b: [i32; 4], f: i32) -> [i32; 4] {
     [
         b[0].div_euclid(f) - 1,
         b[1].div_euclid(f) - 1,
@@ -64,16 +84,16 @@ fn shrunk(b: [i32; 4], f: i32) -> [i32; 4] {
     ]
 }
 
-/// The taps a fragment of a [`BLUR`] reads, by its cold record: twice its reach and one, `(2f)²` shrinking by `f`,
-/// and four growing.
+/// The taps a fragment of a [`BLUR`] reads, by its cold record: twice its reach and one, `2f` shrinking by `f`
+/// along one axis, and four growing.
 pub(crate) fn blur_taps(cold: &Cold) -> u64 {
+    let param = cold.param;
     if cold.flags & BLUR_SHRINK != 0 {
-        let f = cold.param.max(0.0) as u64;
-        4 * f * f
+        2 * param.max(0.0) as u64
     } else if cold.flags & BLUR_GROW != 0 {
         4
     } else {
-        2 * u64::from(blur_reach(cold.param)) + 1
+        2 * u64::from(blur_reach(param)) + 1
     }
 }
 
@@ -180,8 +200,8 @@ impl Build {
         self.passes[index].bounds = b;
         self.passes[index].composited = true;
         self.layer_texels += texels(b);
-        if let Some((cur, cur_b, m)) = self.run_steps(index, b, &f.steps, f.scale, view) {
-            self.layer_composite(cur, rect_of(cur_b), m);
+        if let Some((cur, m)) = self.run_steps(index, b, &f.steps, f.scale, view) {
+            self.layer_composite(cur, rect_of(cur.bounds), m);
         }
     }
 
@@ -224,8 +244,8 @@ impl Build {
             self.animated_filter_passes(copy, b.map(|v| v as f32), view, scale, animation);
         } else {
             self.layer_texels += texels(b);
-            if let Some((cur, cur_b, m)) = self.run_steps(copy, b, steps, scale, view) {
-                self.layer_composite(cur, rect_of(cur_b), m);
+            if let Some((cur, m)) = self.run_steps(copy, b, steps, scale, view) {
+                self.layer_composite(cur, rect_of(cur.bounds), m);
             }
         }
         let end = self.passes.len();
@@ -236,8 +256,8 @@ impl Build {
     }
 
     /// Runs `steps` (their lengths times `scale`) as passes over pass `src`, whose whole page pixels are
-    /// `src_b`, for a result that shows in `view`: the last pass, its pixels, and the matrix still to apply to
-    /// it, or `None` when it's nothing.
+    /// `src_b`, for a result that shows in `view`: the last pass, and the matrix still to apply to it, or `None`
+    /// when it's nothing.
     fn run_steps(
         &mut self,
         src: usize,
@@ -245,28 +265,30 @@ impl Build {
         steps: &[FilterStep],
         s: f32,
         view: [i32; 4],
-    ) -> Option<(usize, [i32; 4], Option<[f32; 16]>)> {
+    ) -> Option<(Blurred, Option<[f32; 16]>)> {
         // How far each step and those after it reach.
         let reaches: Vec<i32> = steps
             .iter()
             .map(|step| steps_reach(std::slice::from_ref(step), s))
             .collect();
         let after = |k: usize| reaches[k..].iter().sum::<i32>();
-        let (mut cur, mut cur_b) = (src, src_b);
+        let mut cur = Blurred::whole(src, src_b);
         let mut m: Option<[f32; 16]> = None;
         for (k, step) in steps.iter().enumerate() {
             match *step {
                 FilterStep::Blur(sigma) => {
-                    (cur, cur_b) = self.blur(cur, cur_b, sigma * s, grow(view, after(k)), grow(view, after(k + 1)))?;
+                    let (pass, b) = self.grown(cur);
+                    cur = self.blur(pass, b, sigma * s, grow(view, after(k)), grow(view, after(k + 1)))?;
                 }
                 FilterStep::Matrix(n) => m = Some(m.map_or(n, |m| mul_matrix(&n, &m))),
                 FilterStep::Shadow { offset, sigma, color } | FilterStep::ShadowOnly { offset, sigma, color } => {
                     let only = matches!(step, FilterStep::ShadowOnly { .. });
                     let limit = grow(view, after(k));
-                    let (src, src_b) = self.blur(cur, cur_b, sigma * s, limit, limit)?;
+                    let (pass, cur_b) = self.grown(cur);
+                    let blurred = self.blur(pass, cur_b, sigma * s, limit, limit)?;
                     // Moved by whole pixels, so it reads its pass texel for texel (as cpu.rs does).
                     let [dx, dy] = offset.map(|v| (v * s).round());
-                    let r = rect_of(src_b);
+                    let r = rect_of(blurred.bounds);
                     let shifted = [r[0] + dx, r[1] + dy, r[2], r[3]];
                     let moved = [
                         shifted[0].floor() as i32,
@@ -290,32 +312,25 @@ impl Build {
                     let saved = self.clip;
                     self.clip = 0;
                     let shadow = mul_matrix(&shadow_matrix(color), &m.unwrap_or(sprig_paint::IDENTITY_MATRIX));
-                    self.layer_composite(src, shifted, Some(shadow));
+                    self.layer_composite(blurred, shifted, Some(shadow));
                     if !only {
-                        self.layer_composite(cur, rect_of(cur_b), m);
+                        self.layer_composite(Blurred::whole(pass, cur_b), rect_of(cur_b), m);
                     }
                     self.clip = saved;
                     self.open.pop();
-                    (cur, cur_b, m) = (d, d_b, None);
+                    (cur, m) = (Blurred::whole(d, d_b), None);
                 }
             }
         }
-        Some((cur, cur_b, m))
+        Some((cur, m))
     }
 
     /// Pass `src`, whose whole page pixels are `src_b`, blurred by `sigma`: along x into a pass inside `across`,
-    /// then along y into one inside `down`. The last pass and its pixels, or `None` when they're nothing.
-    fn blur(
-        &mut self,
-        src: usize,
-        src_b: [i32; 4],
-        sigma: f32,
-        across: [i32; 4],
-        down: [i32; 4],
-    ) -> Option<(usize, [i32; 4])> {
+    /// then along y into one inside `down`. `None` when that's nothing.
+    fn blur(&mut self, src: usize, src_b: [i32; 4], sigma: f32, across: [i32; 4], down: [i32; 4]) -> Option<Blurred> {
         let r = blur_reach(sigma) as i32;
         if r == 0 {
-            return Some((src, src_b));
+            return Some(Blurred::whole(src, src_b));
         }
         if let Some(f) = shrink_factor(sigma) {
             return self.shrunk_blur(src, src_b, sigma, f, down);
@@ -329,21 +344,15 @@ impl Build {
         if empty_px(d_b) {
             return None;
         }
-        Some((self.blur_pass(a, a_b, d_b, sigma, true), d_b))
+        Some(Blurred::whole(self.blur_pass(a, a_b, d_b, sigma, true), d_b))
     }
 
-    /// [`Build::blur`] run at `1 / f` of the size: pass `src` shrunk by `f` each way through a tent filter
-    /// ([`BLUR_SHRINK`]) into a pass whose bounds are in shrunk pixels (pixel `i` covers page pixels `f i` to
-    /// `f (i + 1)`), blurred along x and y there by [`shrunk_sigma`], and grown back bilinearly ([`BLUR_GROW`])
-    /// into a pass inside `down`. The blur's spread is what each step adds up to, so it's the one asked for.
-    fn shrunk_blur(
-        &mut self,
-        src: usize,
-        src_b: [i32; 4],
-        sigma: f32,
-        f: i32,
-        down: [i32; 4],
-    ) -> Option<(usize, [i32; 4])> {
+    /// [`Build::blur`] run at `1 / f` of the size: pass `src` shrunk by `f` through a tent filter
+    /// ([`BLUR_SHRINK`]), along x into a pass whose bounds are shrunk across (pixel `i` covers page pixels `f i` to
+    /// `f (i + 1)`), then along y, blurred along x and y there by [`shrunk_sigma`], and left to grow back
+    /// bilinearly ([`BLUR_GROW`]) over page pixels inside `down`: by the composite that reads it, or by a pass of
+    /// its own ([`Build::grown`]). The blur's spread is what each step adds up to, so it's the one asked for.
+    fn shrunk_blur(&mut self, src: usize, src_b: [i32; 4], sigma: f32, f: i32, down: [i32; 4]) -> Option<Blurred> {
         let r = blur_reach(sigma) as i32;
         let out_b = intersect_px([src_b[0] - r, src_b[1] - r, src_b[2] + r, src_b[3] + r], down);
         if empty_px(out_b) {
@@ -358,7 +367,16 @@ impl Build {
         if empty_px(s_b) {
             return None;
         }
-        let s = self.blur_pass_of(src, src_b, s_b, f as f32, BLUR_SHRINK);
+        // Shrunk across, the rows shrinking down reads: from half of `f` before its first pixel's to as far after
+        // its last's.
+        let x_b = [
+            s_b[0],
+            src_b[1].max(s_b[1] * f - f / 2),
+            s_b[2],
+            src_b[3].min(s_b[3] * f + f / 2),
+        ];
+        let x = self.blur_pass_of(src, src_b, x_b, f as f32, BLUR_SHRINK);
+        let s = self.blur_pass_of(x, x_b, s_b, f as f32, BLUR_SHRINK | BLUR_DOWN);
         let a_b = intersect_px(
             [s_b[0] - rl, s_b[1], s_b[2] + rl, s_b[3]],
             [need[0], need[1] - rl, need[2], need[3] + rl],
@@ -372,7 +390,20 @@ impl Build {
             return None;
         }
         let d = self.blur_pass(a, a_b, d_b, low, true);
-        Some((self.blur_pass_of(d, d_b, out_b, f as f32, BLUR_GROW), out_b))
+        Some(Blurred {
+            pass: d,
+            bounds: out_b,
+            shrunk: Some((f, d_b)),
+        })
+    }
+
+    /// A blurred pass grown back to full size, when it's still shrunk: in a pass of its own, for what can't read
+    /// it shrunk (another blur, or what a shadow is drawn under). The pass and its whole page pixels.
+    fn grown(&mut self, b: Blurred) -> (usize, [i32; 4]) {
+        match b.shrunk {
+            Some((f, low)) => (self.blur_pass_of(b.pass, low, b.bounds, f as f32, BLUR_GROW), b.bounds),
+            None => (b.pass, b.bounds),
+        }
     }
 
     /// A pass over `bounds` holding one [`BLUR`] of pass `src` (over `src_b`) along x, or y when `down`.
@@ -381,7 +412,14 @@ impl Build {
     }
 
     /// A pass over `bounds` holding one [`BLUR`] of pass `src` (over `src_b`) with `param` and `flags`.
-    fn blur_pass_of(&mut self, src: usize, src_b: [i32; 4], bounds: [i32; 4], param: f32, flags: u32) -> usize {
+    pub(crate) fn blur_pass_of(
+        &mut self,
+        src: usize,
+        src_b: [i32; 4],
+        bounds: [i32; 4],
+        param: f32,
+        flags: u32,
+    ) -> usize {
         let pass = self.open_pass(Some(bounds));
         self.passes[pass].composited = true;
         self.layer_texels += texels(bounds);
@@ -406,21 +444,35 @@ impl Build {
         pass
     }
 
-    /// Composites pass `pass` over page rectangle `rect` (x, y, width, height) into the current pass, through
-    /// matrix `m` when there's one, in the current clip.
-    fn layer_composite(&mut self, pass: usize, rect: [f32; 4], m: Option<[f32; 16]>) {
-        let (flags, stops) = match m {
+    /// Composites `b` over page rectangle `rect` (x, y, width, height; `b`'s bounds, or those moved) into the
+    /// current pass, through matrix `m` when there's one, in the current clip. One still shrunk grows back as it's
+    /// read ([`LAYER_GROW`]).
+    fn layer_composite(&mut self, b: Blurred, rect: [f32; 4], m: Option<[f32; 16]>) {
+        let (mut flags, stops) = match m {
             Some(m) => {
                 self.colds.push(matrix_cold(&m));
                 (LAYER_MATRIX, self.colds.len() as u32 - 1)
             }
             None => (0, 0),
         };
+        let (mut aux0, mut aux1) = ([0.0; 4], [0; 4]);
+        if let Some((f, low)) = b.shrunk {
+            flags |= LAYER_GROW;
+            aux0 = rect_of(low);
+            aux1 = [
+                f as u32,
+                (b.bounds[0] as f32).to_bits(),
+                (b.bounds[1] as f32).to_bits(),
+                0,
+            ];
+        }
         let instance = self.hot.len() as u32;
         self.push(
             Instance {
                 kind: LAYER,
                 rect,
+                aux0,
+                aux1,
                 param: 1.0,
                 flags,
                 stops,
@@ -428,6 +480,6 @@ impl Build {
             },
             [rect[0], rect[1], rect[0] + rect[2], rect[1] + rect[3]],
         );
-        self.composite(PassItem::Layer(pass, instance), instance);
+        self.composite(PassItem::Layer(b.pass, instance), instance);
     }
 }

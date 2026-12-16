@@ -60,6 +60,9 @@ const LAYER_TINT: u32 = 2u;
 // holds its map's rows (a c e), (b d f), (g h i) in radii, aux0 and aux1.x, and the page rectangle its pass
 // covers in aux1.yzw and the param word.
 const LAYER_PROJECT: u32 = 4u;
+// A layer composite that reads a blur still shrunk by the factor in aux1.x, growing it back as it reads (lib.rs
+// `LAYER_GROW`, `grown_layer`).
+const LAYER_GROW: u32 = 8u;
 // How near the eye a point may come before it's taken as behind it (vector.rs NEAR_W).
 const NEAR_W: f32 = 0.0001;
 // A transform record's t.w when it's seen in perspective (lib.rs `PROJECTIVE`), and the most its quad grows past
@@ -1787,27 +1790,28 @@ fn blur_texel(v: Varyings, q: vec2<f32>) -> vec4<f32> {
     return vec4(0.0);
 }
 
-// A BLUR that shrinks its layer by f each way, or grows it back (BLUR_SHRINK, BLUR_GROW; filter.rs `shrunk_blur`),
-// at pixel p: a pixel shrunk by f covers page pixels f p to f (p + 1). Shrinking, the layer's rectangle (aux0) is in
-// page pixels, and each of the 2f by 2f around the shrunk pixel's center counts f - |d| along each axis, d its
-// center's distance from there. Growing, it's in shrunk pixels, and page pixel p is between the four whose
-// centers are around its own, bilinearly.
+// A BLUR that shrinks its layer by f along one axis, or grows it back (BLUR_SHRINK, BLUR_GROW; filter.rs
+// `shrunk_blur`), at pixel p: a pixel shrunk by f covers layer pixels f p to f (p + 1) along x, or along y with
+// BLUR_DOWN, and the layer's rectangle (aux0) is in the layer's own pixels. Shrinking, each of the 2f around the
+// shrunk pixel's center counts f - |d|, d its center's distance from there.
 fn blur_resample(v: Varyings, p: vec2<f32>, f: f32) -> vec4<f32> {
     if (v.tail.w & BLUR_SHRINK) != 0u {
         let n = 2 * i32(f);
-        // The first page pixel the tent reaches, from the rectangle's corner.
-        let first = (p + 0.5) * f - f - v.aux0.xy;
+        let step = select(vec2(1.0, 0.0), vec2(0.0, 1.0), (v.tail.w & BLUR_DOWN) != 0u);
+        // The first layer pixel the tent reaches, from the rectangle's corner.
+        let first = mix(p, (p + 0.5) * f - f, step) - v.aux0.xy;
         var sum = vec4(0.0);
-        for (var j = 0; j < n; j++) {
-            let wy = f - abs(f32(j) + 0.5 - f);
-            for (var i = 0; i < n; i++) {
-                let w = wy * (f - abs(f32(i) + 0.5 - f));
-                sum += w * blur_texel(v, first + vec2(f32(i), f32(j)));
-            }
+        for (var i = 0; i < n; i++) {
+            sum += (f - abs(f32(i) + 0.5 - f)) * blur_texel(v, first + step * f32(i));
         }
-        let area = f * f;
-        return sum / (area * area);
+        return sum / (f * f);
     }
+    return grown_texel(v, p, f);
+}
+
+// Page pixel p of a blur shrunk by f, grown back: bilinearly between the four shrunk pixels whose centers are
+// around its own; the shrunk rectangle (aux0) is in shrunk pixels.
+fn grown_texel(v: Varyings, p: vec2<f32>, f: f32) -> vec4<f32> {
     let u = (p + 0.5) / f - 0.5;
     let k = floor(u);
     let t = u - k;
@@ -1817,7 +1821,72 @@ fn blur_resample(v: Varyings, p: vec2<f32>, f: f32) -> vec4<f32> {
     return mix(top, bottom, t.y);
 }
 
+// What a LAYER_GROW composite shows at page pixel p: the blur it reads grown back, at the page pixel p shows of
+// it unmoved (its rectangle's corner shows aux1.yz).
+fn grown_layer(v: Varyings, p: vec2<f32>) -> vec4<f32> {
+    return grown_texel(v, p - v.rect.xy + bitcast<vec2<f32>>(v.aux1.yz), f32(v.aux1.x));
+}
+
+// Whether v is a filter's: a BLUR pass, or a LAYER composite growing a shrunk blur back (LAYER_GROW). The wgpu
+// renderer draws them with a pipeline of their own (`sprig_filter_fragment`).
+fn sprig_filtered(v: Varyings) -> bool {
+    return v.head.y == BLUR || (v.head.y == LAYER && (v.tail.w & LAYER_GROW) != 0u);
+}
+
+// What `sprig_fragment` draws for what `sprig_filtered` says is a filter's. Neither is transformed (build.rs
+// `push`).
+fn sprig_filter_fragment(v: Varyings) -> vec4<f32> {
+    let p = floor(v.position.xy) + sprig_globals().origin;
+    pixel_center = p + 0.5;
+    let param = bitcast<f32>(v.tail.x);
+    var src = vec4(0.0);
+    var cov = 1.0;
+    if v.head.y == BLUR {
+        if (v.tail.w & (BLUR_SHRINK | BLUR_GROW)) != 0u {
+            src = blur_resample(v, p, param);
+        } else {
+            src = gaussian_pass(v, p, param);
+        }
+    } else {
+        // As `shade`'s other LAYER composites, from the blur grown back.
+        cov = param;
+        src = grown_layer(v, p);
+        if (v.tail.w & LAYER_TINT) != 0u {
+            src = premul(v.head.x) * src.a;
+        } else if (v.tail.w & LAYER_MATRIX) != 0u {
+            src = color_matrix(sprig_cold(v.tail.y), src);
+        }
+    }
+    return src * (max(cov, 0.0) * clip_coverage(v.head.z, p) * v.alpha);
+}
+
+// One pass of a Gaussian blur of standard deviation sigma (paint `blur_weight`) at pixel p: the layer, whose page
+// rectangle is aux0 (x, y, width, height) and whose corner is at radii.xy in its texture, summed along x (or y,
+// BLUR_DOWN) as far as its reach each way, transparent outside it, over the sum of the weights.
+fn gaussian_pass(v: Varyings, p: vec2<f32>, sigma: f32) -> vec4<f32> {
+    let reach = min(i32(ceil(3.0 * sigma)), MAX_BLUR_REACH);
+    let step = select(vec2(1.0, 0.0), vec2(0.0, 1.0), (v.tail.w & BLUR_DOWN) != 0u);
+    var sum = vec4(0.0);
+    var total = 0.0;
+    for (var i = -reach; i <= reach; i++) {
+        let x = f32(i);
+        let w = exp(-(x * x) / max(2.0 * sigma * sigma, 0.000000000001));
+        total += w;
+        sum += w * blur_texel(v, p + step * x - v.aux0.xy);
+    }
+    return sum / total;
+}
+
 fn sprig_fragment(v: Varyings) -> vec4<f32> {
+    if sprig_filtered(v) {
+        return sprig_filter_fragment(v);
+    }
+    return sprig_page_fragment(v);
+}
+
+// What `sprig_fragment` draws for anything but what `sprig_filtered` says: the wgpu renderer's main pipeline, kept
+// free of a filter's blur loops, which would cost every fragment of a page some speed.
+fn sprig_page_fragment(v: Varyings) -> vec4<f32> {
     return shade(v) * v.alpha;
 }
 
@@ -2038,26 +2107,13 @@ fn shade(v: Varyings) -> vec4<f32> {
             }
         }
         case BLUR: {
+            // The wgpu renderer draws these with `sprig_filter_fragment`, as `sprig_fragment` does. The case stays:
+            // without it, this shader compiles to code that's slower for everything else on some GPUs.
             cov = 1.0;
             if (v.tail.w & (BLUR_SHRINK | BLUR_GROW)) != 0u {
                 src = blur_resample(v, p, param);
             } else {
-                // One pass of a Gaussian blur of standard deviation param (paint `blur_weight`): the layer, whose
-                // page rectangle is aux0 (x, y, width, height) and whose corner is at radii.xy in its texture,
-                // summed along x (or y) as far as its reach each way, transparent outside it, over the sum of the
-                // weights.
-                let sigma = param;
-                let reach = min(i32(ceil(3.0 * sigma)), MAX_BLUR_REACH);
-                let step = select(vec2(1.0, 0.0), vec2(0.0, 1.0), (v.tail.w & BLUR_DOWN) != 0u);
-                var sum = vec4(0.0);
-                var total = 0.0;
-                for (var i = -reach; i <= reach; i++) {
-                    let x = f32(i);
-                    let w = exp(-(x * x) / max(2.0 * sigma * sigma, 0.000000000001));
-                    total += w;
-                    sum += w * blur_texel(v, p + step * x - v.aux0.xy);
-                }
-                src = sum / total;
+                src = gaussian_pass(v, p, param);
             }
         }
         case MASKED: {

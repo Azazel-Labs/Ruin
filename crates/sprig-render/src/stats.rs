@@ -490,6 +490,19 @@ impl RenderCore {
         plain_kind && hot.transform == 0 && self.clip_depth(hot.clip) == 0
     }
 
+    /// Whether instance `k` is a filter's, which `sprig_filter_fragment` in paint.wgsl draws: a BLUR pass, or a
+    /// LAYER composite growing a shrunk blur back.
+    pub fn filter_shaded(&self, k: usize) -> bool {
+        let Some(hot) = self.cpu_hot.get(k) else {
+            return false;
+        };
+        match hot.kind & KIND {
+            BLUR => true,
+            LAYER => self.cold_of(hot).flags & LAYER_GROW != 0,
+            _ => false,
+        }
+    }
+
     /// Instance range `range` cut into the runs to draw with the plain pipeline (`true`: `sprig_plain_fragment`)
     /// and those to draw with the whole shader, in order, into `out` (emptied first). A run of plain instances
     /// draws plain only when it shades at least [`PLAIN_RUN`] fragments: switching pipelines costs more than a

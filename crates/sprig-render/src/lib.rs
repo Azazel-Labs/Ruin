@@ -148,8 +148,8 @@ const BLUR: u32 = 12;
 const FIELD: u32 = 13;
 /// A [`BLUR`]'s flag: it blurs along y.
 const BLUR_DOWN: u32 = 1;
-/// A [`BLUR`]'s flag: it shrinks its layer by a whole factor, its param, each way through a tent filter, for a
-/// big blur to run at a fraction of the size (`filter.rs` `shrunk_blur`).
+/// A [`BLUR`]'s flag: it shrinks its layer by a whole factor, its param, along x (or y with [`BLUR_DOWN`])
+/// through a tent filter, for a big blur to run at a fraction of the size (`filter.rs` `shrunk_blur`).
 const BLUR_SHRINK: u32 = 2;
 /// A [`BLUR`]'s flag: it grows its layer, shrunk by the factor its param holds, back to full size, bilinearly.
 const BLUR_GROW: u32 = 4;
@@ -159,6 +159,10 @@ const LAYER_MATRIX: u32 = 1;
 /// A [`LAYER`] composite's flag: it reads its pass through the projection in the cold record its `stops` names
 /// (`LAYER_PROJECT` in `paint.wgsl`; see `projection.rs`).
 const LAYER_PROJECT: u32 = 4;
+/// A [`LAYER`] composite's flag: it reads a blur still shrunk by the factor in `aux1.x`, whose shrunk pixels
+/// are `aux0`, growing it back bilinearly as [`BLUR_GROW`] does; `aux1.yz` (f32 bits) is the page pixel its
+/// rectangle's corner shows when not moved (`LAYER_GROW` in `paint.wgsl`; `filter.rs` `layer_composite`).
+const LAYER_GROW: u32 = 8;
 /// An [`XformRecord`]'s `t.w` when it's a transform seen in perspective, its inverse whole (`PROJECTIVE` in
 /// `paint.wgsl`).
 const PROJECTIVE: f32 = 2.0;

@@ -684,43 +684,46 @@ static void blur_texel(const SprigCold *c, const Texture *layer, float qx, float
     }
 }
 
-/* A BLUR that shrinks its layer by f each way (SPRIG_BLUR_SHRINK), or grows it back (SPRIG_BLUR_GROW), at page
- * pixel (px, py) (the shader's `blur_resample`). Shrinking, each of the 2f by 2f layer pixels around the shrunk
- * pixel's center counts f - |d| along each axis; growing, the pixel is between the four shrunk ones around
- * (p + 0.5) / f - 0.5, bilinearly. */
-static void blur_resample(const SprigCold *c, const Texture *layer, float px, float py, float out[4]) {
-    float f = c->param, t[4];
-    out[0] = out[1] = out[2] = out[3] = 0.0f;
-    if (c->flags & SPRIG_BLUR_SHRINK) {
-        int n = 2 * (int)f;
-        float fx = (px + 0.5f) * f - f - c->aux0[0], fy = (py + 0.5f) * f - f - c->aux0[1];
-        for (int j = 0; j < n; j++) {
-            float wy = f - fabsf((float)j + 0.5f - f);
-            for (int i = 0; i < n; i++) {
-                float w = wy * (f - fabsf((float)i + 0.5f - f));
-                blur_texel(c, layer, fx + (float)i, fy + (float)j, t);
-                for (int k = 0; k < 4; k++) {
-                    out[k] += w * t[k];
-                }
-            }
-        }
-        float area = f * f;
-        for (int k = 0; k < 4; k++) {
-            out[k] /= area * area;
-        }
-        return;
-    }
-    float ux = (px + 0.5f) / f - 0.5f, uy = (py + 0.5f) / f - 0.5f;
+/* A blur shrunk by f, grown back at its page pixel (qx, qy): bilinearly between the four shrunk pixels around
+ * (q + 0.5) / f - 0.5 (the shader's `grown_texel`); the shrunk rectangle (aux0) is in shrunk pixels. */
+static void grown_texel(const SprigCold *c, const Texture *layer, float qx, float qy, float f, float out[4]) {
+    float ux = (qx + 0.5f) / f - 0.5f, uy = (qy + 0.5f) / f - 0.5f;
     float kx = floorf(ux), ky = floorf(uy), tx = ux - kx, ty = uy - ky;
-    float qx = kx - c->aux0[0], qy = ky - c->aux0[1], a[4], b[4], d[4], e[4];
-    blur_texel(c, layer, qx, qy, a);
-    blur_texel(c, layer, qx + 1.0f, qy, b);
-    blur_texel(c, layer, qx, qy + 1.0f, d);
-    blur_texel(c, layer, qx + 1.0f, qy + 1.0f, e);
+    float sx = kx - c->aux0[0], sy = ky - c->aux0[1], a[4], b[4], d[4], e[4];
+    blur_texel(c, layer, sx, sy, a);
+    blur_texel(c, layer, sx + 1.0f, sy, b);
+    blur_texel(c, layer, sx, sy + 1.0f, d);
+    blur_texel(c, layer, sx + 1.0f, sy + 1.0f, e);
     for (int k = 0; k < 4; k++) {
         float top = a[k] + (b[k] - a[k]) * tx, bottom = d[k] + (e[k] - d[k]) * tx;
         out[k] = top + (bottom - top) * ty;
     }
+}
+
+/* A BLUR that shrinks its layer by f along x, or y with SPRIG_BLUR_DOWN (SPRIG_BLUR_SHRINK), or grows it back
+ * (SPRIG_BLUR_GROW), at page pixel (px, py) (the shader's `blur_resample`). Shrinking, each of the 2f layer pixels
+ * around the shrunk pixel's center along the axis counts f - |d|. */
+static void blur_resample(const SprigCold *c, const Texture *layer, float px, float py, float out[4]) {
+    float f = c->param, t[4];
+    out[0] = out[1] = out[2] = out[3] = 0.0f;
+    if (c->flags & SPRIG_BLUR_SHRINK) {
+        int n = 2 * (int)f, down = (c->flags & SPRIG_BLUR_DOWN) != 0;
+        /* The first layer pixel the tent reaches, from the rectangle's corner. */
+        float fx = (down ? px : (px + 0.5f) * f - f) - c->aux0[0];
+        float fy = (down ? (py + 0.5f) * f - f : py) - c->aux0[1];
+        for (int i = 0; i < n; i++) {
+            float w = f - fabsf((float)i + 0.5f - f);
+            blur_texel(c, layer, fx + (down ? 0.0f : (float)i), fy + (down ? (float)i : 0.0f), t);
+            for (int k = 0; k < 4; k++) {
+                out[k] += w * t[k];
+            }
+        }
+        for (int k = 0; k < 4; k++) {
+            out[k] /= f * f;
+        }
+        return;
+    }
+    grown_texel(c, layer, px, py, f, out);
 }
 
 /* The premultiplied color of page pixel (px, py) for instance v, before its fades (the shader's `shade`). */
@@ -797,7 +800,13 @@ static void shade(const Varyings *v, const Texture *layer, float px, float py, f
         break;
     case SPRIG_KIND_LAYER:
         /* The layer's top-left corner is at rect.xy on the page, and at radii.xy in its texture. */
-        texture_load(layer, (int)(px - v->rect[0] + c->radii[0]), (int)(py - v->rect[1] + c->radii[1]), src);
+        if (c->flags & SPRIG_LAYER_GROW) {
+            /* A blur still shrunk by aux1[0], grown back at the page pixel this one shows of it unmoved. */
+            grown_texel(c, layer, px - v->rect[0] + float_of(c->aux1[1]), py - v->rect[1] + float_of(c->aux1[2]),
+                        (float)c->aux1[0], src);
+        } else {
+            texture_load(layer, (int)(px - v->rect[0] + c->radii[0]), (int)(py - v->rect[1] + c->radii[1]), src);
+        }
         cov = c->param;
         if (c->flags & SPRIG_LAYER_MATRIX) {
             /* A filter's color matrix: its rows in the matrix record's radii, aux0, aux1 and its last four words

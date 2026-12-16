@@ -1292,11 +1292,15 @@ the composite that reads the run's last pass, so `filter: grayscale(1)` is one l
 is two more passes, along x then y, each reading the one before (taps out to three sigmas, 512 pixels at most),
 and a drop shadow is a pass that composites the content blurred and moved, in its color, and the content over it.
 A blur of four sigmas or more (up to the 512-pixel cap) runs at a half, quarter or eighth of the size (factor
-2 from 4, 4 from 14, 8 from 32 sigmas): a pass shrinks the source through a tent filter two factors wide, the
-two passes blur it there with the sigma left once the tent and the bilinear grow are counted (each adds a
-variance of f²/6 + 1/12), and a last pass grows it back bilinearly. The factors keep the result within about a
-level of 8 bits of the exact blur. Animated blurs keep the full-size passes, their structure fixed by the
-largest sigma. Values are clamped once per run, where browsers clamp after each function: a difference only
+2 from 4, 4 from 14, 8 from 32 sigmas): two passes shrink the source through a tent filter two factors wide,
+along x and then y (2f taps a pixel each, where one pass in both directions takes 4f²), the two blur passes run
+there with the sigma left once the tent and the bilinear grow are counted (each adds a variance of f²/6 + 1/12),
+and the composite that reads the result grows it back bilinearly as it draws (`LAYER_GROW`), with no pass at full
+size; only what can't read it shrunk (another blur after it, a drop shadow's content) gets a pass that grows it
+back. The factors keep the result within about a level of 8 bits of the exact blur. Animated blurs keep the full-size passes, their structure fixed by the largest sigma. The blur
+passes and the composites growing them back draw with a fragment shader of their own (`sprig_filter_fragment`),
+so the paint shader everything else draws with keeps its code. (The paint shader still holds a copy of the blur
+case: without it, the Intel Arc driver compiles code 3 to 10% slower for every page.) Values are clamped once per run, where browsers clamp after each function: a difference only
 where a run pushes a channel past its range and back. The CPU reference draws the same steps with exact taps at
 full size, including input outside the requested image that a filter brings into view.
 

@@ -192,40 +192,49 @@ fn a_big_blur_runs_at_a_fraction_of_the_size() {
     let list = doc.current().unwrap().display_list.clone();
     let core = core_for(&mut doc, &list);
     let c = composites(&core);
-    // The page composites what grows back, which reads the y pass, which blurs the x pass, which blurs what
-    // shrinking by 2 made of what's drawn.
+    // The page composites the y pass, growing it back as it reads it; that blurs the x pass, which blurs what
+    // shrinking by 2 across and then down made of what's drawn.
     let kinds: Vec<_> = c.iter().map(|&(p, r, k, cold)| (p, r, k, cold.flags)).collect();
     assert_eq!(
         kinds,
         [
-            (0, 5, LAYER, 0),
+            (0, 5, LAYER, LAYER_GROW),
             (2, 1, BLUR, BLUR_SHRINK),
-            (3, 2, BLUR, 0),
-            (4, 3, BLUR, BLUR_DOWN),
-            (5, 4, BLUR, BLUR_GROW)
+            (3, 2, BLUR, BLUR_SHRINK | BLUR_DOWN),
+            (4, 3, BLUR, 0),
+            (5, 4, BLUR, BLUR_DOWN)
         ],
         "{c:?}"
     );
-    // Shrunk pixel i covers page pixels 2i to 2i + 2. What's drawn shrinks to the pixels its tents reach, the
-    // shrunk blur (of reach 6) grows that along x and y as far as growing back reads, and what grows back covers
-    // what's drawn grown by the whole blur's reach (12 pixels).
+    // Shrunk pixel i covers page pixels 2i to 2i + 2. What's drawn shrinks across to the columns its tents reach,
+    // on the rows shrinking down reads, then down; the shrunk blur (of reach 6) grows that along x and y as far as
+    // growing back reads, and what grows back covers what's drawn grown by the whole blur's reach (12 pixels).
     let bounds = |p: usize| core.passes[p].bounds;
     assert_eq!(
         [bounds(1), bounds(2), bounds(3), bounds(4), bounds(5)],
         [
             [40, 40, 100, 80],
+            [19, 40, 51, 80],
             [19, 19, 51, 41],
             [13, 19, 57, 41],
-            [13, 13, 57, 47],
-            [28, 28, 112, 92]
+            [13, 13, 57, 47]
         ]
     );
-    assert_eq!(c[1].3.aux0, [40.0, 40.0, 60.0, 40.0], "what shrinking reads");
-    assert_eq!((c[1].3.param, c[4].3.param), (2.0, 2.0), "the factor");
+    assert_eq!(c[1].3.aux0, [40.0, 40.0, 60.0, 40.0], "what shrinking across reads");
+    assert_eq!(c[2].3.aux0, [19.0, 40.0, 32.0, 40.0], "what shrinking down reads");
+    assert_eq!((c[1].3.param, c[2].3.param), (2.0, 2.0), "the factor");
+    // Growing back: the shrunk pixels it reads, the factor, and the page pixel its corner shows.
+    assert_eq!(c[0].3.aux0, [13.0, 13.0, 44.0, 34.0]);
+    assert_eq!(c[0].3.aux1, [2, 28.0f32.to_bits(), 28.0f32.to_bits(), 0]);
+    let grow = core.passes[0].items.iter().find_map(|item| match *item {
+        PassItem::Layer(5, k) => Some(k as usize),
+        _ => None,
+    });
+    assert_eq!(core.cpu_hot[grow.unwrap()].rect, [28.0, 28.0, 84.0, 64.0]);
     // Shrinking and growing back blur as much as 2² / 6 + 1 / 12 each, so the shrunk blur is what's left.
     let low = (16.0f32 / 4.0 - 1.0 / 3.0 - 1.0 / 24.0).sqrt();
     assert!(
-        (c[2].3.param - low).abs() < 1e-6 && c[3].3.param == c[2].3.param,
+        (c[3].3.param - low).abs() < 1e-6 && c[4].3.param == c[3].3.param,
         "{c:?}"
     );
     check_order(&core);

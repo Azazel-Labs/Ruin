@@ -379,6 +379,7 @@ fn the_contract_matches_the_shaders() {
         ("BLUR_DOWN", SPRIG_BLUR_DOWN),
         ("BLUR_SHRINK", SPRIG_BLUR_SHRINK),
         ("BLUR_GROW", SPRIG_BLUR_GROW),
+        ("LAYER_GROW", SPRIG_LAYER_GROW),
         ("LAYER_MATRIX", SPRIG_LAYER_MATRIX),
         ("IMAGE_NEAREST", SPRIG_IMAGE_NEAREST),
         ("IMAGE_REPEAT_X", SPRIG_IMAGE_REPEAT_X),

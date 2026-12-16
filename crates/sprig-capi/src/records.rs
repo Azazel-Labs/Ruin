@@ -240,9 +240,10 @@ pub const SPRIG_KIND_IMAGE: u32 = 11;
 /// [`SprigCold::flags`]: sigma in [`SprigCold::param`] (in device pixels), the blurred pass' rectangle on the page
 /// in [`SprigCold::aux0`] (x, y, width, height; reads outside it are transparent) and its top-left texel in
 /// [`SprigCold::radii`] x, y. Taps run from `-r` to `r`, `r = min(ceil(3 * sigma), 512)`, weighted
-/// `exp(-i * i / (2 * sigma * sigma))` and divided by their sum. A big blur runs at a fraction of the size: one
-/// with [`SPRIG_BLUR_SHRINK`] shrinks the layer first, the blur runs in passes whose rectangles are in shrunk
-/// pixels, and one with [`SPRIG_BLUR_GROW`] grows the result back; the factor is in [`SprigCold::param`].
+/// `exp(-i * i / (2 * sigma * sigma))` and divided by their sum. A big blur runs at a fraction of the size: two
+/// with [`SPRIG_BLUR_SHRINK`] shrink the layer along x and then y, the blur runs in passes whose rectangles are in
+/// shrunk pixels, and the composite that reads it grows it back ([`SPRIG_LAYER_GROW`]), or one with
+/// [`SPRIG_BLUR_GROW`] does; the factor is in [`SprigCold::param`].
 pub const SPRIG_KIND_BLUR: u32 = 12;
 /// A glyph of big or scaled text, drawn from its multi-channel signed distance field in the image atlas:
 /// [`SprigCold::aux1`] is the field's top-left texel (u in the low 16 bits, v in the high) and its size (width
@@ -287,10 +288,11 @@ pub const SPRIG_FILL_JOIN_TOP: u32 = 32;
 pub const SPRIG_GRADIENT_RAMP: u32 = 512;
 /// A blur's [`SprigCold::flags`]: it blurs along y, not x.
 pub const SPRIG_BLUR_DOWN: u32 = 1;
-/// A blur's [`SprigCold::flags`]: it shrinks the layer by the whole factor `f` in [`SprigCold::param`] each way
-/// instead. Its rectangle is in shrunk pixels (pixel `i` covers `f i` to `f (i + 1)`), the layer's in
-/// [`SprigCold::aux0`] in page pixels. Each of the `2f` by `2f` layer pixels around a shrunk pixel's center counts
-/// `(f - |dx|) (f - |dy|) / f⁴`, `dx`, `dy` its center's distance from there.
+/// A blur's [`SprigCold::flags`]: it shrinks the layer by the whole factor `f` in [`SprigCold::param`] along x
+/// instead, or along y with [`SPRIG_BLUR_DOWN`]. Its rectangle is in pixels shrunk along that axis (pixel `i`
+/// covers `f i` to `f (i + 1)`), the layer's in [`SprigCold::aux0`] in the layer's own pixels. Each of the `2f`
+/// layer pixels around a shrunk pixel's center along the axis counts `(f - |d|) / f²`, `d` its center's distance
+/// from there.
 pub const SPRIG_BLUR_SHRINK: u32 = 2;
 /// A blur's [`SprigCold::flags`]: it grows a layer shrunk by the factor `f` in [`SprigCold::param`] back
 /// instead, bilinearly between the four shrunk pixels around `(p + 0.5) / f - 0.5`; the layer's rectangle in
@@ -303,6 +305,12 @@ pub const SPRIG_BLUR_GROW: u32 = 4;
 pub const SPRIG_LAYER_MATRIX: u32 = 1;
 /// A layer composite uses its texture's alpha tinted by its instance color, instead of its color matrix.
 pub const SPRIG_LAYER_TINT: u32 = 2;
+/// A layer composite's [`SprigCold::flags`]: its texture holds a blur still shrunk by the factor `f` in
+/// `aux1[0]`, over the shrunk pixels in [`SprigCold::aux0`] (x, y, width, height; reads outside it are
+/// transparent), and it grows it back as [`SPRIG_BLUR_GROW`] does: page pixel `p` shows the blur's page pixel
+/// `q = p - rect.xy + (aux1[1], aux1[2])` (f32 bits), bilinearly between the four shrunk pixels around
+/// `(q + 0.5) / f - 0.5`. Its other flags, param and clip apply as to any composite.
+pub const SPRIG_LAYER_GROW: u32 = 8;
 /// A masked composite's [`SprigCold::flags`]: the mask shows by its luminance, not its alpha.
 pub const SPRIG_MASKED_LUMINANCE: u32 = 1;
 /// A masked composite's [`SprigCold::flags`]: the mask is inverted.
@@ -407,7 +415,8 @@ pub struct SprigCold {
     /// By kind: a gradient's stop count; a border's [`SPRIG_BORDER_DASHED`], [`SPRIG_BORDER_ONE_COLOR`] and
     /// [`SPRIG_BORDER_DOTTED`] bits; a glyph's path gradient stop count (0 for a solid glyph); a masked
     /// composite's [`SPRIG_MASKED_LUMINANCE`] and [`SPRIG_MASKED_INVERTED`]; a layer composite's
-    /// [`SPRIG_LAYER_MATRIX`]; a blur's [`SPRIG_BLUR_DOWN`], [`SPRIG_BLUR_SHRINK`] or [`SPRIG_BLUR_GROW`].
+    /// [`SPRIG_LAYER_MATRIX`] or [`SPRIG_LAYER_GROW`]; a blur's [`SPRIG_BLUR_DOWN`], [`SPRIG_BLUR_SHRINK`] or
+    /// [`SPRIG_BLUR_GROW`].
     pub flags: u32,
 }
 
