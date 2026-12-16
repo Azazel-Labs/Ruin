@@ -261,3 +261,83 @@ fn combined_exact_clip_parts_draw_what_the_cpu_draws() {
         }
     }
 }
+
+/// Cuts, the clips that split 3D planes where they cross: each pixel wholly in or out by its center, on both
+/// renderers, through transforms that turn and skew them, alone and combined.
+#[test]
+fn cut_clips_draw_what_the_cpu_draws() {
+    let Some(mut gpu) = gpu() else { return };
+    let viewport = Viewport {
+        width: 400.0,
+        height: 270.0,
+        auto_height: false,
+    };
+    let cut = |points: &[[f32; 2]]| ExactShape::Cut(Arc::from(points.to_vec()));
+    let wedge = [[0.0, 0.0], [120.0, 0.0], [0.0, 97.3]];
+    let rest = [[120.0, 0.0], [120.0, 120.0], [0.0, 120.0], [0.0, 97.3]];
+    let clips: Vec<Vec<ClipPart>> = vec![
+        vec![part(cut(&wedge), FillRule::NonZero, ClipOp::Union, false, 1.0)],
+        vec![part(cut(&rest), FillRule::NonZero, ClipOp::Union, false, 1.0)],
+        vec![
+            part(cut(&rest), FillRule::NonZero, ClipOp::Union, false, 1.0),
+            part(
+                cut(&[[10.3, -5.0], [130.0, 40.7], [-20.0, 110.2]]),
+                FillRule::NonZero,
+                ClipOp::Intersect,
+                false,
+                1.0,
+            ),
+        ],
+        vec![part(
+            cut(&[[60.0, 3.0], [117.0, 60.0], [60.0, 117.0], [3.0, 60.0]]),
+            FillRule::NonZero,
+            ClipOp::Union,
+            true,
+            1.0,
+        )],
+        vec![part(
+            ExactShape::Cut(Arc::from(Vec::new())),
+            FillRule::NonZero,
+            ClipOp::Union,
+            false,
+            1.0,
+        )],
+    ];
+    let turned = |deg: f32| {
+        let (s, c) = deg.to_radians().sin_cos();
+        [c, s, -s, c, 0.0, 0.0]
+    };
+    let transforms: [(&str, Transform); 3] = [
+        ("moved", [1.0, 0.0, 0.0, 1.0, 0.25, 0.5]),
+        ("turned", turned(17.0)),
+        ("skewed", [1.0, 0.1, 0.35, 0.95, -10.0, 2.0]),
+    ];
+    for (name, t) in transforms {
+        let mut doc = Document::from_html("cut-clips.html", &boxes(clips.len()));
+        let mut list = doc.frame(viewport).display_list.clone();
+        let mut next = clips.iter();
+        for cmd in &mut list.cmds {
+            if let Cmd::PushClipPath(c) = cmd {
+                let parts = next.next().expect("a box for each clip");
+                let Some(ExactShape::Ellipse { center, .. }) = c.parts[0].exact else {
+                    panic!("{name}: the box's ellipse");
+                };
+                let mut transform = t;
+                transform[4] += center[0] - 60.0;
+                transform[5] += center[1] - 60.0;
+                *c = ClipPath {
+                    parts: parts.clone().into(),
+                    transform,
+                };
+            }
+        }
+        for scale in [1.0, 2.0, 3.0] {
+            let scaled = list.scaled(scale);
+            let cpu = sprig_paint::cpu::render(&scaled, doc.engine_mut());
+            let image = gpu
+                .renderer
+                .render_image(&gpu.device, &gpu.queue, &scaled, doc.engine_mut());
+            check(&format!("cut-clips-{name}"), &cpu, &image, scale);
+        }
+    }
+}

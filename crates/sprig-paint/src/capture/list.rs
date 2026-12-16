@@ -329,6 +329,13 @@ fn write_cmd(w: &mut Writer, cmd: &Cmd, list: &DisplayList, images: &mut ImageTa
                             w.f32s(p);
                         }
                     }
+                    Some(ExactShape::Cut(points)) => {
+                        w.u8(4);
+                        w.len(points.len());
+                        for p in points.iter() {
+                            w.f32s(p);
+                        }
+                    }
                 }
             }
         }
@@ -724,6 +731,11 @@ fn read_cmd(
                         let n = r.len(8)?;
                         let points: Result<Vec<_>, _> = (0..n).map(|_| r.f32s()).collect();
                         Some(ExactShape::Polygon(points?.into()))
+                    }
+                    4 => {
+                        let n = r.len(8)?;
+                        let points: Result<Vec<_>, _> = (0..n).map(|_| r.f32s()).collect();
+                        Some(ExactShape::Cut(points?.into()))
                     }
                     k => return Err(r.error(format!("{k} isn't an exact clip shape"))),
                 };

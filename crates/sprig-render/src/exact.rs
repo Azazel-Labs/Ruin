@@ -17,10 +17,12 @@ const PART_EMPTY: u32 = 0;
 const PART_POLYGON: u32 = 1;
 const PART_ELLIPSE: u32 = 2;
 const PART_ROUNDED: u32 = 3;
-/// After the kind: the fill rule (bit 2), the op (bits 5 and 6), whether it's inverted (bit 7), and whether a
-/// transform from the page's coordinates to the shape's follows its shape (bit 8, paint.wgsl `PART_MATRIX`); a
-/// polygon's point count from bit 16.
+/// After the kind: the fill rule (bit 2), whether a polygon covers each pixel wholly or not at all, by its center
+/// (bit 3, paint.wgsl `PART_WHOLE`), the op (bits 5 and 6), whether it's inverted (bit 7), and whether a transform
+/// from the page's coordinates to the shape's follows its shape (bit 8, paint.wgsl `PART_MATRIX`); a polygon's
+/// point count from bit 16.
 const PART_RULE: u32 = 4;
+const PART_WHOLE: u32 = 8;
 const PART_OP: u32 = 5;
 const PART_INVERTED: u32 = 128;
 const PART_MATRIX: u32 = 256;
@@ -43,7 +45,10 @@ pub(crate) fn encode_part(p: &ExactPart, out: &mut Vec<StopRecord>) {
         FillRule::NonZero => 0,
         FillRule::EvenOdd => PART_RULE,
     };
-    let mut word = rule | (p.op as u32) << PART_OP | if p.inverted { PART_INVERTED } else { 0 };
+    let mut word = rule
+        | (p.op as u32) << PART_OP
+        | if p.inverted { PART_INVERTED } else { 0 }
+        | if p.whole { PART_WHOLE } else { 0 };
     let head = out.len();
     out.push(pair(p.alpha, 0.0));
     let to_shape = match &p.geom {

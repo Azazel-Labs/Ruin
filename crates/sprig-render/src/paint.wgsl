@@ -1030,12 +1030,13 @@ fn clip_mask(k: Clip, p: vec2<f32>) -> f32 {
 }
 
 // A clip path's part kinds in its program (exact.rs `PART_POLYGON`, ...), in bits 0 and 1 of its first stop's
-// word, and its flags: the even-odd rule in bit 2, the op in bits 5 and 6 (union, subtract, intersect, difference),
-// inverted in bit 7, and in bit 8 a transform to the shape's coordinates after its shape; a polygon's point count
-// from bit 16.
+// word, and its flags: the even-odd rule in bit 2, a polygon covering each pixel wholly or not at all in bit 3, the
+// op in bits 5 and 6 (union, subtract, intersect, difference), inverted in bit 7, and in bit 8 a transform to the
+// shape's coordinates after its shape; a polygon's point count from bit 16.
 const PART_POLYGON: u32 = 1u;
 const PART_ROUNDED: u32 = 3u;
 const PART_EVEN_ODD: u32 = 4u;
+const PART_WHOLE: u32 = 8u;
 const PART_INVERTED: u32 = 128u;
 const PART_MATRIX: u32 = 256u;
 
@@ -1060,7 +1061,11 @@ fn exact_clip(k: Clip, p: vec2<f32>) -> f32 {
         var next = at + 1u;
         if kind == PART_POLYGON {
             let count = word >> 16u;
-            v = polygon_coverage(at + 1u, count, (word & PART_EVEN_ODD) != 0u, k.xform, p);
+            if (word & PART_WHOLE) != 0u {
+                v = polygon_inside(at + 1u, count, k.xform, p);
+            } else {
+                v = polygon_coverage(at + 1u, count, (word & PART_EVEN_ODD) != 0u, k.xform, p);
+            }
             next = at + 1u + count;
         } else if kind != 0u {
             v = shape_coverage(kind, at + 1u, matrix, k.xform, p);
@@ -1105,6 +1110,30 @@ fn polygon_coverage(at: u32, n: u32, even_odd: bool, x: u32, p: vec2<f32>) -> f3
     }
     let s = abs(a) % 2.0;
     return select(s, 2.0 - s, s > 1.0);
+}
+
+// 1 where the center of the pixel whose top-left corner is p is inside a polygon, its n points from stop at in its
+// transform x's coordinates, by the nonzero rule, and 0 where it isn't (exact.rs `polygon_inside`): a cut through a
+// plane of a 3D scene, whose two pieces meet with no seam.
+fn polygon_inside(at: u32, n: u32, x: u32, p: vec2<f32>) -> f32 {
+    if n == 0u {
+        return 0.0;
+    }
+    let f = xform(x);
+    let c = p + 0.5;
+    var prev = to_device(f, stop_pair(at + n - 1u));
+    var winding = 0;
+    for (var i = 0u; i < n; i++) {
+        let q = to_device(f, stop_pair(at + i));
+        if (prev.y <= c.y) != (q.y <= c.y) {
+            let cross = prev.x + (c.y - prev.y) / (q.y - prev.y) * (q.x - prev.x);
+            if cross > c.x {
+                winding += select(-1, 1, q.y > prev.y);
+            }
+        }
+        prev = q;
+    }
+    return select(0.0, 1.0, winding != 0);
 }
 
 // The signed area of the pixel whose top-left corner is p to the right of the edge from p0 to p1, within the rows

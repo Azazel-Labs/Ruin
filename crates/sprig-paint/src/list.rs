@@ -308,6 +308,12 @@ pub enum ExactShape {
     /// A polygon through its points, closed. One with more than [`cpu::MAX_EXACT_EDGES`] edges is drawn from its
     /// mask.
     Polygon(Arc<[vector::Point]>),
+    /// A polygon each pixel is wholly in or wholly out of, by whether its center is, rather than covered in part:
+    /// where a plane of a 3D scene is cut along another, so its two pieces meet with nothing showing between them
+    /// (two antialiased edges over each other would let what's under show through at half strength). Its own
+    /// edges aren't antialiased, so a cut's edges are best put far outside what it draws. Drawn exactly as a
+    /// polygon is.
+    Cut(Arc<[vector::Point]>),
 }
 
 /// How far along each side a cubic's control points reach to draw a quarter circle, as a fraction of its radius.
@@ -343,7 +349,7 @@ impl ExactShape {
                 }
                 b.close();
             }
-            ExactShape::Polygon(points) => b.polyline(points, true),
+            ExactShape::Polygon(points) | ExactShape::Cut(points) => b.polyline(points, true),
         }
         b.finish()
     }
