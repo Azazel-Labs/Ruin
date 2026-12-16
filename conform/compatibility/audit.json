@@ -178,7 +178,7 @@
         "repeating-conic-gradient()"
       ],
       "status": "subset",
-      "note": "Gradient backgrounds, with standard physical one/two/four-value radial/conic centers and edge offsets. No color-space interpolation clause. Gradient-stop animation remains planned.",
+      "note": "Gradient backgrounds, with standard physical one/two/four-value radial/conic centers and edge offsets. Radial sizes take an extent keyword, a circle's length or an ellipse's two lengths or percentages. No color-space interpolation clause. Gradient-stop animation remains planned.",
       "evidence": "crates/sprig-style/src/values/parse.rs"
     },
     {

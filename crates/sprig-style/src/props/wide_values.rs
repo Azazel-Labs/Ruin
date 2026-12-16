@@ -139,7 +139,10 @@ impl Inherited for Gradient {
             GradientKind::Linear { .. } => self.kind.clone(),
             GradientKind::Radial { circle, size, center } => GradientKind::Radial {
                 circle: *circle,
-                size: *size,
+                size: match size {
+                    RadialSize::Radii(x, y) => RadialSize::Radii(x.inherited(ctx, color), y.inherited(ctx, color)),
+                    s => *s,
+                },
                 center: center.inherited(ctx, color),
             },
             GradientKind::Conic { from, center } => GradientKind::Conic {

@@ -77,21 +77,23 @@ pub fn gradient(name: &str, args: &mut Input<'_, '_>) -> Option<Gradient> {
         "radial-gradient" => {
             let save = args.pos;
             let mut head = args.until_comma();
-            let mut circle = false;
-            let mut size = RadialSize::FarthestCorner;
+            let (mut circle, mut ellipse) = (false, false);
+            let mut size = None;
+            let mut radii = Vec::new();
             let mut center = (Length::Percent(50.0), Length::Percent(50.0));
             let mut any = false;
             while let Some(t) = head.peek() {
                 match t {
                     Tok::Ident(s) => {
                         head.next();
+                        let mut extent = |s: RadialSize| size.replace(s).is_none().then_some(());
                         match lowercase(s).as_str() {
-                            "circle" => circle = true,
-                            "ellipse" => {}
-                            "closest-side" => size = RadialSize::ClosestSide,
-                            "closest-corner" => size = RadialSize::ClosestCorner,
-                            "farthest-side" => size = RadialSize::FarthestSide,
-                            "farthest-corner" => size = RadialSize::FarthestCorner,
+                            "circle" if !circle && !ellipse => circle = true,
+                            "ellipse" if !circle && !ellipse => ellipse = true,
+                            "closest-side" => extent(RadialSize::ClosestSide)?,
+                            "closest-corner" => extent(RadialSize::ClosestCorner)?,
+                            "farthest-side" => extent(RadialSize::FarthestSide)?,
+                            "farthest-corner" => extent(RadialSize::FarthestCorner)?,
                             "at" => {
                                 center = position(&mut head)?;
                                 if !head.at_end() {
@@ -106,15 +108,37 @@ pub fn gradient(name: &str, args: &mut Input<'_, '_>) -> Option<Gradient> {
                         }
                         any = true;
                     }
-                    _ => {
-                        any = false;
-                        break;
-                    }
+                    // An explicit size, before `at`: a length or two, which no color stop starts with.
+                    _ => match head.length() {
+                        Some(l) if radii.len() < 2 && !negative(l) => {
+                            radii.push(l);
+                            any = true;
+                        }
+                        Some(_) => return None,
+                        None => {
+                            any = false;
+                            break;
+                        }
+                    },
                 }
             }
             if !any {
                 args.pos = save;
+                radii.clear();
+                (circle, ellipse, size) = (false, false, None);
             }
+            // A circle's size is one length; an ellipse's two lengths or percentages; with no shape, the size
+            // says which it is. A size is given once, as an extent or as lengths.
+            let size = match (radii.as_slice(), circle, ellipse) {
+                ([], ..) => size.unwrap_or(RadialSize::FarthestCorner),
+                (..) if size.is_some() => return None,
+                (&[r], _, false) if !matches!(r, Length::Percent(_)) => {
+                    circle = true;
+                    RadialSize::Radii(r, r)
+                }
+                (&[x, y], false, _) => RadialSize::Radii(x, y),
+                _ => return None,
+            };
             GradientKind::Radial { circle, size, center }
         }
         "conic-gradient" => {
@@ -175,6 +199,27 @@ pub fn gradient(name: &str, args: &mut Input<'_, '_>) -> Option<Gradient> {
         }
     }
     (stops.len() >= 2).then_some(Gradient { kind, stops, repeating })
+}
+
+/// Whether a length is below zero as written (a math function's sign isn't known until it's used).
+fn negative(l: Length) -> bool {
+    match l {
+        Length::Px(v)
+        | Length::Percent(v)
+        | Length::Em(v)
+        | Length::Rem(v)
+        | Length::Vw(v)
+        | Length::Vh(v)
+        | Length::Vmin(v)
+        | Length::Vmax(v)
+        | Length::Lh(v)
+        | Length::Rlh(v)
+        | Length::Cqw(v)
+        | Length::Cqh(v)
+        | Length::Cqmin(v)
+        | Length::Cqmax(v) => v < 0.0,
+        Length::Calc(_) => false,
+    }
 }
 
 /// A `box-shadow` list.

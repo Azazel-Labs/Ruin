@@ -118,6 +118,13 @@ pub(super) fn computed_image(image: &Option<BgImage>, ctx: &LengthCtx) -> Option
         if let GradientKind::Radial { center, .. } | GradientKind::Conic { center, .. } = &mut g.kind {
             *center = (px(center.0), px(center.1));
         }
+        if let GradientKind::Radial {
+            size: RadialSize::Radii(x, y),
+            ..
+        } = &mut g.kind
+        {
+            (*x, *y) = (px(*x), px(*y));
+        }
         for stop in &mut g.stops {
             stop.position = stop.position.map(px);
         }
@@ -130,6 +137,11 @@ pub(super) fn image_uses_viewport(image: &Option<BgImage>) -> bool {
     };
     g.stops.iter().filter_map(|s| s.position).any(|l| l.uses_viewport())
         || match g.kind {
+            GradientKind::Radial {
+                center,
+                size: RadialSize::Radii(x, y),
+                ..
+            } => center.0.uses_viewport() || center.1.uses_viewport() || x.uses_viewport() || y.uses_viewport(),
             GradientKind::Radial { center, .. } | GradientKind::Conic { center, .. } => {
                 center.0.uses_viewport() || center.1.uses_viewport()
             }

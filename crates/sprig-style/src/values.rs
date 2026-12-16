@@ -436,6 +436,9 @@ pub enum RadialSize {
     ClosestCorner,
     FarthestSide,
     FarthestCorner,
+    /// Radii as written, horizontal and vertical: a circle's one length twice, or an ellipse's two lengths or
+    /// percentages (of the gradient box's width and height).
+    Radii(Length, Length),
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -268,9 +268,13 @@ pub(crate) fn gradient(g: &Gradient, rect: Rect, current: Color, ctx: &LengthCtx
             let (sx, sy) = match size {
                 RadialSize::ClosestSide | RadialSize::ClosestCorner => (l.min(r), t.min(b)),
                 RadialSize::FarthestSide | RadialSize::FarthestCorner => (l.max(r), t.max(b)),
+                // Percentages of the gradient box's width and height.
+                RadialSize::Radii(x, y) => (x.resolve(rect.w, ctx).max(0.0), y.resolve(rect.h, ctx).max(0.0)),
             };
             let corner = matches!(size, RadialSize::ClosestCorner | RadialSize::FarthestCorner);
-            let radius = if *circle {
+            let radius = if let RadialSize::Radii(..) = size {
+                [sx, sy]
+            } else if *circle {
                 let r = if corner {
                     sx.hypot(sy)
                 } else if matches!(size, RadialSize::ClosestSide) {

@@ -572,6 +572,68 @@ fn repeating_gradients_repeat() {
     step(&mut doc, |doc| assert!(doc.set_class(n, "plain", false)));
 }
 
+/// A radial gradient sized by an ellipse's two radii (a percentage of the box's width, a length) or a circle's
+/// radius reaches that far along each axis, repeating ones too, and changing the size draws as a fresh frame
+/// does.
+#[test]
+fn radial_gradients_take_explicit_sizes() {
+    let html = r#"<html><head><style>
+        body { margin: 0; background: #fff }
+        div { width: 100px; height: 60px }
+        #e { background: radial-gradient(ellipse 40% 20px, #f00 0 50%, #00f 50%) }
+        #e.wide { background: radial-gradient(ellipse 80% 20px, #f00 0 50%, #00f 50%) }
+        #c { background: radial-gradient(circle 20px at 30px 30px, #f00 0 50%, #00f 50%) }
+        #k { background: repeating-radial-gradient(10px 5px, #f00 0 5px, #00f 5px 10px) }
+    </style></head><body><div id="e"></div><div id="c"></div><div id="k"></div></body></html>"#;
+    let mut doc = Document::from_html("radial-sizes.html", html);
+    assert_eq!(doc.update(viewport()), Damage::Full);
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let (red, blue) = ([255, 0, 0, 255], [0, 0, 255, 255]);
+    let at = |doc: &mut Document, id: &str, x: f32, y: f32| {
+        let r = doc
+            .current()
+            .unwrap()
+            .layout
+            .box_of(doc.element_by_id(id).unwrap())
+            .unwrap()
+            .rect;
+        let frame = doc.frame(viewport());
+        doc.render(&frame, 1.0).pixel((r.x + x) as u32, (r.y + y) as u32)
+    };
+    // Half of 40px across and of 20px down, from the middle (50, 30).
+    for (x, y, want) in [
+        (65.0, 30.0, red),
+        (75.0, 30.0, blue),
+        (50.0, 37.0, red),
+        (50.0, 43.0, blue),
+    ] {
+        assert_eq!(at(&mut doc, "e", x, y), want, "ellipse at {x}, {y}");
+    }
+    for (x, y, want) in [
+        (38.0, 30.0, red),
+        (42.0, 30.0, blue),
+        (30.0, 38.0, red),
+        (30.0, 42.0, blue),
+    ] {
+        assert_eq!(at(&mut doc, "c", x, y), want, "circle at {x}, {y}");
+    }
+    // Stops along the 10px radius across, half as far apart down.
+    for (x, y, want) in [
+        (53.0, 30.0, red),
+        (57.0, 30.0, blue),
+        (62.0, 30.0, red),
+        (50.0, 31.0, red),
+        (50.0, 33.0, blue),
+        (50.0, 36.0, red),
+    ] {
+        assert_eq!(at(&mut doc, "k", x, y), want, "repeating at {x}, {y}");
+    }
+    let e = doc.element_by_id("e").unwrap();
+    step(&mut doc, |doc| assert!(doc.set_class(e, "wide", true)));
+    assert_eq!(at(&mut doc, "e", 75.0, 30.0), red, "wider");
+    step(&mut doc, |doc| assert!(doc.set_class(e, "wide", false)));
+}
+
 /// Double borders are two rings of a third of the width each; inset and outset shade their sides darker and
 /// lighter, grooves and ridges both ways in two halves, borders and outlines alike; and switching styles
 /// draws as a fresh frame does.

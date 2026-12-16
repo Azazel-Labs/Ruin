@@ -67,6 +67,70 @@ fn gradients() {
     assert!(g("repeating-conic-gradient(red, blue)").unwrap().repeating);
     assert!(g("conic-gradient(red)").is_none());
     assert!(g("linear-gradient(red)").is_none());
+    // Explicit sizes: a circle's one length, an ellipse's two lengths or percentages, in either order with the
+    // shape, the shape implied by how many.
+    let radial = |s: &str| match g(s).map(|g| g.kind) {
+        Some(GradientKind::Radial { circle, size, center }) => Some((circle, size, center)),
+        _ => None,
+    };
+    let px = Length::Px;
+    let pc = Length::Percent;
+    assert_eq!(
+        radial("radial-gradient(ellipse 70% 45% at 50% 30%, red, blue)"),
+        Some((false, RadialSize::Radii(pc(70.0), pc(45.0)), (pc(50.0), pc(30.0))))
+    );
+    assert_eq!(
+        radial("radial-gradient(400px 200px at 10px 20px, red, blue)"),
+        Some((false, RadialSize::Radii(px(400.0), px(200.0)), (px(10.0), px(20.0))))
+    );
+    assert_eq!(
+        radial("radial-gradient(circle 120px, red, blue)"),
+        Some((true, RadialSize::Radii(px(120.0), px(120.0)), (pc(50.0), pc(50.0))))
+    );
+    assert_eq!(
+        radial("radial-gradient(120px circle at center, red, blue)").map(|r| (r.0, r.1)),
+        Some((true, RadialSize::Radii(px(120.0), px(120.0))))
+    );
+    assert_eq!(
+        radial("radial-gradient(3em, red, blue)").map(|r| (r.0, r.1)),
+        Some((true, RadialSize::Radii(Length::Em(3.0), Length::Em(3.0))))
+    );
+    assert_eq!(
+        radial("radial-gradient(10px 0 ellipse, red, blue)").map(|r| r.1),
+        Some(RadialSize::Radii(px(10.0), px(0.0)))
+    );
+    assert_eq!(
+        radial("radial-gradient(farthest-side circle, red, blue)").map(|r| (r.0, r.1)),
+        Some((true, RadialSize::FarthestSide))
+    );
+    let rep = g("repeating-radial-gradient(circle 20px at 0 0, red 0 4px, blue 4px 8px)").unwrap();
+    assert!(
+        rep.repeating
+            && matches!(
+                rep.kind,
+                GradientKind::Radial {
+                    size: RadialSize::Radii(..),
+                    ..
+                }
+            )
+    );
+    for bad in [
+        // A circle's size is one length, not a percentage; an ellipse's is two.
+        "radial-gradient(circle 50%, red, blue)",
+        "radial-gradient(circle 10px 20px, red, blue)",
+        "radial-gradient(ellipse 10px, red, blue)",
+        "radial-gradient(50%, red, blue)",
+        "radial-gradient(10px 20px 30px, red, blue)",
+        // Not negative; one size only.
+        "radial-gradient(-10px, red, blue)",
+        "radial-gradient(10px -20px, red, blue)",
+        "radial-gradient(circle closest-side 10px, red, blue)",
+        "radial-gradient(closest-side farthest-side, red, blue)",
+        "radial-gradient(circle circle, red, blue)",
+        "radial-gradient(10px red, blue)",
+    ] {
+        assert!(g(bad).is_none(), "{bad}");
+    }
 }
 
 #[test]
