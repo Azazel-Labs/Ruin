@@ -31,6 +31,7 @@ masks
 mask-intersect
 mask-inverted
 mask-modes
+mask-expansion
 matte-alpha
 matte-alpha-inverted
 matte-luma

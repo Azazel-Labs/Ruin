@@ -254,7 +254,15 @@ pub(crate) fn push_masks(masks: &[Mask], f: f32, world: &Transform, out: &mut Ve
         part.alpha = if full { 1.0 } else { 0.0 };
     }
     for (part, m) in rest.iter_mut().zip(masks) {
-        rebuild(&mut part.path, &mut sc.work.paths, |b| m.shape.build(f, false, b));
+        let work = &mut sc.work;
+        rebuild(&mut part.path, &mut work.paths, |b| m.shape.build(f, false, b));
+        let by = opt(&m.expand, f, 0.0);
+        if by != 0.0 {
+            // Expanded as ThorVG does: offset, round-joined.
+            work.outline.read(&part.path, true);
+            offset(&work.outline, &mut work.spare_outline, by, LineJoin::Round, 4.0);
+            rebuild(&mut part.path, &mut work.paths, |b| work.spare_outline.write(b));
+        }
         part.rule = FillRule::NonZero;
         part.exact = None;
         part.op = m.op;

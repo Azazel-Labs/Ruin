@@ -1420,9 +1420,10 @@ same patch a hover makes (a frame that adds or drops a shape rebuilds the list).
 keep drawing, and `sprig view` advances the clock every frame while it's true. Layer opacity multiplies into
 colors, as on a single svg shape. A layer's masks are a `PushClipPath` around its commands: its mask paths in
 order, each adding, subtracting, intersecting or differencing (lighten and darken are union and intersection),
-inverted or not, at its opacity. They start from nothing when the first adds, and from the composition's frame
-otherwise; the frame also bounds an inverted mask. On the GPU, a tick that changes a mask rewrites its clip
-record in place and rebuilds the instances inside it, so an animated mask doesn't upload the page again.
+inverted or not, at its opacity, its outline expanded (or contracted) by a round-joined offset as ThorVG does.
+They start from nothing when the first adds, and from the composition's frame otherwise; the frame also bounds an
+inverted mask. On the GPU, a tick that changes a mask rewrites its clip record in place and rebuilds the instances
+inside it, so an animated mask doesn't upload the page again.
 
 A track matte is a content mask: `PushMask { luminance, inverted }`, the matte layer's commands, `MaskContent`,
 the matted layer's, and `PopMask`. Each half draws into a layer of its own, and the second is composited where
@@ -2347,7 +2348,7 @@ differences, not a claim of complete browser compatibility. The
 - **SVG text:** uses only the first x/y/dx/dy list values. Text paths, textLength, per-character rotation,
   decorations, text shadows and vertical writing are unsupported; some baseline positions are estimates.
   Patterns and markers are not implemented.
-- **Lottie:** masks and alpha/luma mattes work, but mask expansion/feathering, effects, image/text layers,
+- **Lottie:** masks and alpha/luma mattes work, but mask feathering, effects, image/text layers,
   expressions, 3D, merge paths and twist are incomplete and diagnosed. All elements play from the document clock; no individual play/pause/speed API.
 - **Animation:** the supported property families and fallback paths are listed in [Animation](#animation).
   Gradient/image interpolation remains missing. Layout properties animate by laying out again each frame they

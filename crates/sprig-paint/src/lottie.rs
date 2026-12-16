@@ -4,10 +4,10 @@
 //! Drawn: shape layers (groups, paths, rectangles, ellipses, stars and polygons, rounded or not; fills, strokes
 //! with dashes, linear and radial gradient fills and strokes; trim paths, repeaters, round corners, offset paths,
 //! pucker and bloat, zig-zags), solid layers, null layers, precompositions with time remapping, parenting, layer
-//! masks (every mode, inverted, with opacity), track mattes (alpha and luma, inverted or not), and every transform
-//! property, with Bézier easing, holds and curved motion paths. What a file uses beyond that is listed in
-//! [`Animation::warnings`] and left out: mask expansion and feathering, effects, images, text, expressions, merge
-//! paths and twist.
+//! masks (every mode, inverted, expanded, with opacity), track mattes (alpha and luma, inverted or not), and every
+//! transform property, with Bézier easing, holds and curved motion paths. What a file uses beyond that is listed in
+//! [`Animation::warnings`] and left out: mask feathering, effects, images, text, expressions, merge paths and
+//! twist.
 mod frame;
 mod keys;
 mod model;

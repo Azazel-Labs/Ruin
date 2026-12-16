@@ -687,3 +687,27 @@ fn zig_zags_ridge_along_paths() {
     let smooth = segs_at(&zz(r#"{"a":0,"k":5}"#, 2), 0.0);
     assert!(smooth.iter().any(|s| matches!(s, Seg::Cubic(..))), "{smooth:?}");
 }
+
+/// Mask expansion moves a mask's outline out (or in, when negative) by its amount, whichever way the path runs.
+#[test]
+fn masks_expand_either_way() {
+    for v in ["[10,10],[30,10],[30,30],[10,30]", "[10,10],[10,30],[30,30],[30,10]"] {
+        let a = anim(&format!(
+            r##"{{"ty":1,"ind":1,"ip":0,"op":10,"st":0,"ks":{{}},"sc":"#ff0000","sw":100,"sh":100,"hasMask":true,
+            "masksProperties":[{{"mode":"a","x":{{"a":1,"k":[{{"t":0,"s":[-9]}},{{"t":9,"s":[9]}}]}},"pt":{{"a":0,
+            "k":{{"c":true,"v":[{v}],"i":[[0,0],[0,0],[0,0],[0,0]],"o":[[0,0],[0,0],[0,0],[0,0]]}}}}}}]}}"##
+        ));
+        assert!(a.warnings.is_empty(), "{:?}", a.warnings);
+        for (f, edge) in [(0.0, 19.0), (5.0, 9.0), (9.0, 1.0)] {
+            let Cmd::PushClipPath(c) = &paths(&a, f)[0] else {
+                panic!()
+            };
+            let (lo, hi) = bounds(c.parts[0].path.segs());
+            assert!(
+                (lo[0] - edge).abs() < 1e-3 && (hi[1] - (40.0 - edge)).abs() < 1e-3,
+                "{v} {f}: {lo:?} {hi:?}"
+            );
+        }
+        same_kept(&a);
+    }
+}

@@ -458,25 +458,20 @@ pub(crate) fn offset(a: &Outline, b: &mut Outline, by: f32, join: LineJoin, mite
     if a.contours.is_empty() {
         return;
     }
-    // Which way the points run, over all of them.
-    let mut pts = Vec::with_capacity(a.segs.len() * 3 + a.contours.len());
-    for c in &a.contours {
-        pts.push(c.start);
-        for s in &a.segs[c.from..c.to] {
-            if !s.line {
-                pts.push(s.c1);
-                pts.push(s.c2);
-            }
-            pts.push(s.p);
-        }
+    // Which way the points run, over all of them, as one polygon: so the offset goes out whichever way that is.
+    let mut points = a.contours.iter().flat_map(|c| {
+        let segs = a.segs[c.from..c.to].iter();
+        std::iter::once(c.start).chain(segs.flat_map(|s| {
+            let n = if s.line { 1 } else { 3 };
+            [s.c1, s.c2, s.p].into_iter().skip(3 - n)
+        }))
+    });
+    let Some(first) = points.next() else { return };
+    let (mut area, mut at) = (0.0f32, first);
+    for p in points.chain(std::iter::once(first)) {
+        area += at[0] * p[1] - at[1] * p[0];
+        at = p;
     }
-    let n = pts.len();
-    let area: f32 = (0..n)
-        .map(|k| {
-            let (p, q) = (pts[k], pts[(k + 1) % n]);
-            p[0] * q[1] - p[1] * q[0]
-        })
-        .sum();
     let by = if area < 0.0 { by } else { -by };
     let threshold = 1.0 / by.abs() + 1.0;
     let mut st = OffsetState::default();

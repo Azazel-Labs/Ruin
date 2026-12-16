@@ -233,6 +233,8 @@ pub(crate) struct Mask {
     pub(crate) inverted: bool,
     pub(crate) shape: ShapeProp,
     pub(crate) opacity: Option<Prop>,
+    /// How far its outline is moved out (in when negative), round-joined.
+    pub(crate) expand: Option<Prop>,
 }
 
 /// A layer's masks, leaving out those whose mode is none.
@@ -249,10 +251,6 @@ pub(crate) fn masks(v: &Value, w: &mut Warnings) -> Vec<Mask> {
         let Some(shape) = ShapeProp::parse(m.at("pt")) else {
             continue;
         };
-        let expands = Prop::parse(m.at("x"), w).is_some_and(|x| matches!(x, Prop::Keys(_)) || x.get(0.0, 0.0) != 0.0);
-        if expands {
-            w.add("mask expansion isn't drawn");
-        }
         if m.get("f")
             .is_some_and(|f| Prop::parse(f, w).is_some_and(|p| p.get(0.0, 0.0) != 0.0))
         {
@@ -263,6 +261,7 @@ pub(crate) fn masks(v: &Value, w: &mut Warnings) -> Vec<Mask> {
             inverted: m.at("inv").as_bool() == Some(true),
             shape,
             opacity: Prop::parse(m.at("o"), w),
+            expand: Prop::parse(m.at("x"), w),
         });
     }
     out
