@@ -216,10 +216,11 @@ fn screens_patched_frame_after_frame_draw_as_uploaded_afresh() {
         eprintln!("no GPU: skipped");
         return;
     };
-    let format = wgpu::TextureFormat::Rgba8Unorm;
+    // One compile of the paint shader for every sample: on software Direct3D each takes many seconds.
+    let base = Screen::new(&device, wgpu::TextureFormat::Rgba8Unorm);
     for (name, html) in samples() {
         let mut page = Page::new(name, html);
-        let mut screen = Screen::new(&device, format);
+        let mut screen = base.sibling();
         for time in [0.0, 0.1, 0.2, 0.4, 0.8, 1.5] {
             let damage = page.update(320.0, 200.0, time);
             let size = page.doc.current().unwrap().layout.size;
