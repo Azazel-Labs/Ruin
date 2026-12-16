@@ -51,46 +51,14 @@ impl Geo {
 
     /// Draws the shape at frame `f`.
     pub(crate) fn build(&self, f: f32, reversed: bool, b: &mut PathBuilder) {
-        let z = [0.0; 2];
         match self {
             Geo::Path(s) => s.build(f, reversed, b),
             Geo::Rect { p, s, r } => {
-                let [x, y] = opt2(p, f, [0.0; 2]);
                 let [w, h] = opt2(s, f, [0.0; 2]);
-                let (w2, h2) = (w / 2.0, h / 2.0);
-                let r = opt(r, f, 0.0).max(0.0).min(w2).min(h2);
-                // From the top right, clockwise.
-                let (l, t, rt, bt) = (x - w2, y - h2, x + w2, y + h2);
-                if r <= 0.0 {
-                    let v = [[rt, t], [rt, bt], [l, bt], [l, t]];
-                    return emit(true, 4, reversed, |k| (v[k], z, z), b);
-                }
-                let k = r * KAPPA;
-                let v = [
-                    [rt, t + r],
-                    [rt, bt - r],
-                    [rt - r, bt],
-                    [l + r, bt],
-                    [l, bt - r],
-                    [l, t + r],
-                    [l + r, t],
-                    [rt - r, t],
-                ];
-                let i = [[0.0, -k], z, [k, 0.0], z, [0.0, k], z, [-k, 0.0], z];
-                let o = [z, [0.0, k], z, [-k, 0.0], z, [0.0, -k], z, [k, 0.0]];
-                emit(true, 8, reversed, |n| (v[n], i[n], o[n]), b);
+                let r = opt(r, f, 0.0).max(0.0).min(w / 2.0).min(h / 2.0);
+                rect(opt2(p, f, [0.0; 2]), [w, h], [r, r], reversed, b);
             }
-            Geo::Ellipse { p, s } => {
-                let [x, y] = opt2(p, f, [0.0; 2]);
-                let [w, h] = opt2(s, f, [0.0; 2]);
-                let (rx, ry) = (w / 2.0, h / 2.0);
-                let (kx, ky) = (rx * KAPPA, ry * KAPPA);
-                // From the top, clockwise.
-                let v = [[x, y - ry], [x + rx, y], [x, y + ry], [x - rx, y]];
-                let i = [[-kx, 0.0], [0.0, -ky], [kx, 0.0], [0.0, ky]];
-                let o = [[kx, 0.0], [0.0, ky], [-kx, 0.0], [0.0, -ky]];
-                emit(true, 4, reversed, |n| (v[n], i[n], o[n]), b);
-            }
+            Geo::Ellipse { p, s } => ellipse(opt2(p, f, [0.0; 2]), opt2(s, f, [0.0; 2]), reversed, b),
             Geo::Star {
                 star,
                 points,
@@ -122,6 +90,40 @@ impl Geo {
             }
         }
     }
+}
+
+/// A rectangle about `[x, y]`, its corners rounded `rx` across and `ry` down: from the top right, clockwise.
+pub(crate) fn rect([x, y]: Point, [w, h]: Point, [rx, ry]: Point, reversed: bool, b: &mut PathBuilder) {
+    let z = [0.0; 2];
+    let (l, t, rt, bt) = (x - w / 2.0, y - h / 2.0, x + w / 2.0, y + h / 2.0);
+    if rx <= 0.0 && ry <= 0.0 {
+        let v = [[rt, t], [rt, bt], [l, bt], [l, t]];
+        return emit(true, 4, reversed, |k| (v[k], z, z), b);
+    }
+    let (kx, ky) = (rx * KAPPA, ry * KAPPA);
+    let v = [
+        [rt, t + ry],
+        [rt, bt - ry],
+        [rt - rx, bt],
+        [l + rx, bt],
+        [l, bt - ry],
+        [l, t + ry],
+        [l + rx, t],
+        [rt - rx, t],
+    ];
+    let i = [[0.0, -ky], z, [kx, 0.0], z, [0.0, ky], z, [-kx, 0.0], z];
+    let o = [z, [0.0, ky], z, [-kx, 0.0], z, [0.0, -ky], z, [kx, 0.0]];
+    emit(true, 8, reversed, |n| (v[n], i[n], o[n]), b);
+}
+
+/// An ellipse about `[x, y]`, `[w, h]` across: from the top, clockwise.
+pub(crate) fn ellipse([x, y]: Point, [w, h]: Point, reversed: bool, b: &mut PathBuilder) {
+    let (rx, ry) = (w / 2.0, h / 2.0);
+    let (kx, ky) = (rx * KAPPA, ry * KAPPA);
+    let v = [[x, y - ry], [x + rx, y], [x, y + ry], [x - rx, y]];
+    let i = [[-kx, 0.0], [0.0, -ky], [kx, 0.0], [0.0, ky]];
+    let o = [[kx, 0.0], [0.0, ky], [-kx, 0.0], [0.0, -ky]];
+    emit(true, 4, reversed, |n| (v[n], i[n], o[n]), b);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -601,6 +603,7 @@ pub(crate) enum Item {
         together: bool,
     },
     Repeater(Repeater),
+    Modifier(Modifier),
 }
 
 pub(crate) fn items(v: &Value, w: &mut Warnings) -> Vec<Item> {
@@ -690,10 +693,7 @@ pub(crate) fn item(v: &Value, w: &mut Warnings) -> Option<Item> {
             o: p("o", w),
             together: v.at("m").as_f64() == Some(2.0),
         }),
-        "rd" => {
-            w.add("round corners aren't drawn");
-            None
-        }
+        "rd" => Some(Item::Modifier(Modifier::Round(p("r", w)))),
         "mm" => {
             w.add("merge paths aren't drawn");
             None

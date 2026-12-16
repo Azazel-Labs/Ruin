@@ -1,6 +1,140 @@
-//! Shape items that change the shapes before them in their group: repeaters, which copy them.
+//! Shape items that change the shapes before them in their group (and in the groups before them): repeaters,
+//! which copy them, and modifiers, which remake their outlines.
 
 use super::*;
+
+/// A shape modifier: it remakes the outline of each shape before it in its group, after the ones before it.
+#[derive(Clone, Debug)]
+pub(crate) enum Modifier {
+    /// Round corners (`rd`), up to this radius.
+    Round(Option<Prop>),
+}
+
+impl Modifier {
+    /// Whether it changes anything at `f`: ThorVG leaves out round corners under a unit.
+    fn active(&self, f: f32) -> bool {
+        match self {
+            Modifier::Round(r) => opt(r, f, 0.0) >= 1.0,
+        }
+    }
+
+    /// Remakes `a` into `b` at frame `f`.
+    fn apply(&self, f: f32, a: &Outline, b: &mut Outline) {
+        match self {
+            Modifier::Round(r) => round(a, b, Reach::Radius(opt(r, f, 0.0))),
+        }
+    }
+}
+
+/// The modifiers that change a shape: those after it in its group, then those after its group in the groups
+/// around.
+#[derive(Clone, Copy)]
+pub(crate) struct Chain<'a, 'c> {
+    pub(crate) after: &'a [Item],
+    pub(crate) outer: Option<&'c Chain<'a, 'c>>,
+    /// Whether there are any.
+    pub(crate) any: bool,
+}
+
+impl<'a> Chain<'a, '_> {
+    /// Calls `f` with each modifier active at `f`, in the order they apply.
+    pub(crate) fn walk(&self, frame: f32, f: &mut impl FnMut(&'a Modifier)) {
+        if !self.any {
+            return;
+        }
+        for i in self.after {
+            if let Item::Modifier(m) = i
+                && m.active(frame)
+            {
+                f(m);
+            }
+        }
+        if let Some(o) = self.outer {
+            o.walk(frame, f);
+        }
+    }
+}
+
+/// Shape `geo` at frame `f`, remade by the modifiers in `chain`. As in ThorVG, the first may change how the
+/// shape is made instead: round corners make a sharp rectangle a rounded one and round a star's points a little
+/// less than a path's corners, and an ellipse ignores round corners and grows by an offset.
+pub(crate) fn modified(geo: &Geo, reversed: bool, f: f32, chain: &Chain<'_, '_>, w: &mut Work) -> Arc<Path> {
+    let (mut taken, mut open) = (0, true);
+    let (mut corner, grow) = (None, 0.0);
+    let sharp_star = |is: &Option<Prop>, os: &Option<Prop>| opt(is, f, 0.0) == 0.0 && opt(os, f, 0.0) == 0.0;
+    chain.walk(f, &mut |m| {
+        if !open {
+            return;
+        }
+        match (geo, m) {
+            (Geo::Rect { .. }, Modifier::Round(r)) => {
+                corner = Some(opt(r, f, 0.0));
+                (taken, open) = (1, false);
+            }
+            (Geo::Star { is, os, .. }, Modifier::Round(r)) if sharp_star(is, os) => {
+                corner = Some(opt(r, f, 0.0));
+                (taken, open) = (1, false);
+            }
+            (Geo::Ellipse { .. }, Modifier::Round(_)) => taken += 1,
+            _ => open = false,
+        }
+    });
+    let Work {
+        outline: a,
+        spare_outline: b,
+        paths,
+        ..
+    } = w;
+    let base = new_path(paths, |pb| match (geo, corner) {
+        (Geo::Rect { p, s, r }, Some(round)) => {
+            let [w, h] = opt2(s, f, [0.0; 2]);
+            let own = opt(r, f, 0.0);
+            let r = if own > 0.0 {
+                own.min(w / 2.0).min(h / 2.0)
+            } else {
+                round.min(w.max(h) / 2.0)
+            };
+            rect(
+                opt2(p, f, [0.0; 2]),
+                [w, h],
+                [r.min(w / 2.0), r.min(h / 2.0)],
+                reversed,
+                pb,
+            );
+        }
+        (Geo::Ellipse { p, s }, _) => {
+            let [w, h] = opt2(s, f, [0.0; 2]);
+            let grown = [(w + 2.0 * grow).max(0.0), (h + 2.0 * grow).max(0.0)];
+            ellipse(opt2(p, f, [0.0; 2]), grown, reversed, pb);
+        }
+        _ => geo.build(f, reversed, pb),
+    });
+    a.read(&base, matches!(geo, Geo::Path(_)));
+    recycle(paths, base);
+    if let (Geo::Star { .. }, Some(r)) = (geo, corner) {
+        // Each corner cut back the same part of its sides, from the length of the second.
+        let side = match &a.segs[..] {
+            [s0, s1, ..] => len(sub(s1.p, s0.p)),
+            _ => 0.0,
+        };
+        let t = if side > 0.0 {
+            0.47829 * (side / 2.0).min(r) / side
+        } else {
+            0.0
+        };
+        round(a, b, Reach::Fraction(t));
+        std::mem::swap(a, b);
+    }
+    let mut k = 0;
+    chain.walk(f, &mut |m| {
+        k += 1;
+        if k > taken {
+            m.apply(f, a, b);
+            std::mem::swap(a, b);
+        }
+    });
+    new_path(paths, |pb| a.write(pb))
+}
 
 /// Most copies a repeater makes, so a file asking for millions draws a few instead of stalling.
 const MAX_COPIES: usize = 1000;

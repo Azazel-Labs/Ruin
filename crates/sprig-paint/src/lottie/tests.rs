@@ -489,3 +489,76 @@ fn stars_round_and_draw_part_points() {
     let (_, ends) = star(2, 6.7, 0.0);
     assert_eq!(ends.len(), 7);
 }
+
+/// The path of the one shape `a` draws at frame `f`, as its segments.
+fn segs_at(a: &Animation, f: f32) -> Vec<Seg> {
+    let cmds = paths(a, f);
+    let [Cmd::Path { path, .. }] = &cmds[..] else {
+        panic!("{cmds:?}")
+    };
+    path.segs().to_vec()
+}
+
+/// A layer at the origin of one group of `items`, filled.
+fn shapes(items: &str) -> Animation {
+    let a = anim(&format!(
+        r#"{{"ty":4,"ind":1,"ip":0,"op":10,"st":0,"ks":{{}},
+            "shapes":[{{"ty":"gr","it":[{items},{{"ty":"fl","c":{{"a":0,"k":[1,0,0,1]}},"o":{{"a":0,"k":100}}}}]}}]}}"#
+    ));
+    assert!(a.warnings.is_empty(), "{:?}", a.warnings);
+    a
+}
+
+/// Round corners cut a path's sharp corners back along both sides and curve through them; a sharp rectangle
+/// becomes a rounded one, an ellipse stays as it is, and under a unit nothing changes.
+#[test]
+fn round_corners_cut_sharp_corners() {
+    let triangle = r#"{"ty":"sh","ks":{"a":0,"k":{"c":true,"v":[[0,0],[40,0],[0,30]],
+        "i":[[0,0],[0,0],[0,0]],"o":[[0,0],[0,0],[0,0]]}}}"#;
+    let a = shapes(&format!(
+        r#"{triangle},{{"ty":"rd","r":{{"a":1,"k":[{{"t":0,"s":[0.5]}},{{"t":9,"s":[9.5]}}]}}}}"#
+    ));
+    // Under a unit, the corners stay.
+    let sharp = segs_at(&a, 0.0);
+    assert!(!sharp.iter().any(|s| matches!(s, Seg::Cubic(..))), "{sharp:?}");
+    // Each of the three corners curves, starting and ending on its sides, no further than the radius along.
+    let segs = segs_at(&a, 5.0);
+    let r = 0.5 + 9.0 * 5.0 / 9.0;
+    let curves: Vec<_> = segs
+        .iter()
+        .filter_map(|s| match *s {
+            Seg::Cubic(_, _, p) => Some(p),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(curves.len(), 3, "{segs:?}");
+    let Seg::Move(start) = segs[0] else { panic!() };
+    // The first corner, at the origin, ends on the top side, the radius along.
+    assert!((start[0] - r).abs() < 1e-3 && start[1].abs() < 1e-3, "{start:?}");
+    for p in curves {
+        let on_side = p[1].abs() < 1e-3 || p[0].abs() < 1e-3 || (p[0] / 40.0 + p[1] / 30.0 - 1.0).abs() < 1e-3;
+        assert!(on_side, "{p:?}");
+    }
+    // Frames drawn with kept memory, as the radius changes, draw what a fresh one does.
+    let mut scratch = Scratch::default();
+    for f in 0..10 {
+        let mut again = Vec::new();
+        a.draw_with(f as f32, &IDENTITY, &mut again, &mut scratch);
+        assert_eq!(again, paths(&a, f as f32), "frame {f}");
+    }
+    // A sharp rectangle is drawn rounded, its corners as round as the radius allows across its height.
+    let a = shapes(
+        r#"{"ty":"rc","p":{"a":0,"k":[0,0]},"s":{"a":0,"k":[40,20]},"r":{"a":0,"k":0}},
+           {"ty":"rd","r":{"a":0,"k":30}}"#,
+    );
+    let segs = segs_at(&a, 0.0);
+    assert_eq!(segs[0], Seg::Move([20.0, 0.0]));
+    assert_eq!(segs.iter().filter(|s| matches!(s, Seg::Cubic(..))).count(), 4);
+    // An ellipse is round already.
+    let ellipse = r#"{"ty":"el","p":{"a":0,"k":[0,0]},"s":{"a":0,"k":[40,20]}}"#;
+    let plain = segs_at(&shapes(ellipse), 0.0);
+    assert_eq!(
+        segs_at(&shapes(&format!(r#"{ellipse},{{"ty":"rd","r":{{"a":0,"k":5}}}}"#)), 0.0),
+        plain
+    );
+}

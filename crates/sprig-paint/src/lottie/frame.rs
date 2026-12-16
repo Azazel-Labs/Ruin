@@ -128,6 +128,9 @@ pub(crate) struct Work {
     /// that mostly don't change, and copies of an animation draw the same ones.
     pub(crate) flats: Vec<Flat>,
     pub(crate) next_flat: usize,
+    /// A shape's outline as modifiers remake it, and the one they remake it into.
+    pub(crate) outline: Outline,
+    pub(crate) spare_outline: Outline,
 }
 
 /// A shape flattened for trimming: its path's key, the scale it was flattened for, the runs and their length.

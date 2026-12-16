@@ -37,4 +37,6 @@ matte-luma
 matte-luma-inverted
 repeater
 repeater-offset
+round-corners
+round-corners-path
 star-rounded

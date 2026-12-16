@@ -34,6 +34,7 @@ pub(crate) fn draw_shapes(
         world,
         IDENTITY,
         opacity,
+        None,
         &mut sc.geoms,
         &mut paints,
         &mut sc.work,
@@ -57,12 +58,20 @@ pub(crate) fn collect<'a>(
     world: &Transform,
     xform: Transform,
     opacity: f32,
+    outer: Option<&Chain<'a, '_>>,
     geoms: &mut Vec<Geom>,
     paints: &mut Vec<Paint<'a>>,
     w: &mut Work,
 ) {
     let (start, first) = (geoms.len(), paints.len());
-    for item in items {
+    // The last modifier here: the shapes before it are remade.
+    let last = items.iter().rposition(|i| matches!(i, Item::Modifier(_)));
+    for (k, item) in items.iter().enumerate() {
+        let chain = Chain {
+            after: &items[k + 1..],
+            outer,
+            any: last.is_some_and(|l| l > k) || outer.is_some_and(|o| o.any),
+        };
         match item {
             Item::Group { items, tr } => {
                 let (m, o) = match tr {
@@ -76,6 +85,7 @@ pub(crate) fn collect<'a>(
                         world,
                         vector::concat(&xform, &m),
                         opacity * o,
+                        Some(&chain),
                         geoms,
                         paints,
                         w,
@@ -84,6 +94,7 @@ pub(crate) fn collect<'a>(
             }
             Item::Geo { geo, reversed, fixed } => geoms.push(Geom {
                 path: match fixed {
+                    _ if chain.any => modified(geo, *reversed, f, &chain, w),
                     Some(p) => Arc::clone(p),
                     None => new_path(&mut w.paths, |b| geo.build(f, *reversed, b)),
                 },
@@ -96,6 +107,7 @@ pub(crate) fn collect<'a>(
                 *together,
                 w,
             ),
+            Item::Modifier(_) => {}
             Item::Repeater(r) => repeat(r, f, &xform, start, first, geoms, paints, w),
             _ => paints.push(Paint {
                 item,
