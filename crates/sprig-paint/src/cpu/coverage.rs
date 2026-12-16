@@ -302,6 +302,11 @@ pub(crate) fn edge(s: &RRect, x: f32, y: f32) -> (f32, [f32; 2]) {
     if qx > qy { (d, [sx, 0.0]) } else { (d, [0.0, sy]) }
 }
 
+/// The least of an inset shadow that's drawn (`INSET_CLEAR` in paint.wgsl): less moves no 8-bit channel by half a
+/// step. Five blurs inside its hole, the four samples down the blur ([`shadow_value`]) leave under a 600th, so the
+/// GPU leaves that middle out of the inset's ring and doesn't shade it at all.
+pub(crate) const INSET_CLEAR: f32 = 1.0 / 512.0;
+
 /// The blurred coverage of a rounded box at device pixel (x, y), blurred in the box's own coordinates.
 pub(crate) fn shadow_value(shape: &RRect, sigma: f32, xf: &Xf, x: usize, y: usize) -> f32 {
     if sigma < 0.05 {

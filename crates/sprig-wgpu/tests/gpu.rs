@@ -23,6 +23,7 @@ mod game_art;
 mod gradient_ramps;
 mod gradient_repeat;
 mod inline_fades;
+mod inset_rings;
 mod linear_easing;
 mod lists;
 mod parity;

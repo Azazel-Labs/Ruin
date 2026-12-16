@@ -49,6 +49,9 @@ const MAX_BLUR_REACH: i32 = 512;
 const FIELD: u32 = 13u;
 // How far a glyph field's distances reach, in texels (sprig-text `FIELD_RANGE`).
 const FIELD_RANGE: f32 = 8.0;
+// The least of an inset shadow that's drawn (cpu `INSET_CLEAR`): less moves no 8-bit channel by half a step. Five
+// blurs inside its hole, the four samples down the blur leave under a 600th, so that middle draws nothing.
+const INSET_CLEAR: f32 = 1.0 / 512.0;
 // A layer composite's flag: its color goes through the matrix in the cold record tail.y names (lib.rs
 // `LAYER_MATRIX`).
 const LAYER_MATRIX: u32 = 1u;
@@ -627,6 +630,14 @@ fn hollow(kind: u32, v: Varyings) -> vec4<f32> {
     } else if kind == SHADOW {
         inner = v.aux0;
         r = bitcast<vec4<f32>>(v.aux1);
+    } else if kind == INSET {
+        // The hole five blurs in from its sides and clear of its largest corner, where less than INSET_CLEAR of
+        // the shadow is left (stats.rs `hollow`).
+        let reach = 5.0 * bitcast<f32>(v.tail.x);
+        let hole = v.aux0;
+        let hr = bitcast<vec4<f32>>(v.aux1);
+        inner = vec4(hole.xy + reach, max(hole.zw - 2.0 * reach, vec2(0.0)));
+        r = vec4(max(max(hr.x, hr.y), max(hr.z, hr.w)));
     } else {
         return vec4(0.0);
     }
@@ -643,8 +654,8 @@ fn hollow(kind: u32, v: Varyings) -> vec4<f32> {
 
 // Item `inst`'s corner `vi`: where it is in clip space, +y up as in wgpu, Direct3D and Metal, and what the fragment
 // math needs. Vertices 0 to 3 are its quad, a triangle strip. Vertices 4 to 13, a strip of ten, are a ring around
-// its hollow (`hollow`), so a border's or a shadow's inside isn't shaded at all; an item with none draws its quad
-// with them, and the rest of the strip comes to nothing.
+// its hollow (`hollow`), so a border's or a shadow's inside, or an inset shadow's clear middle, isn't shaded at
+// all; an item with none draws its quad with them, and the rest of the strip comes to nothing.
 fn sprig_vertex(vi: u32, inst: Instance) -> Varyings {
     // The kind, and the transition it follows (lib.rs `tag`): its record, or 0 for none.
     var kind = inst.head.x & 0xffffu;
@@ -1962,7 +1973,10 @@ fn shade(v: Varyings) -> vec4<f32> {
         case INSET: {
             let inside = coverage_x(v.rect, v.radii, x, p);
             if inside > 0.0 {
-                cov = (1.0 - shadow_value(v.aux0, bitcast<vec4<f32>>(v.aux1), param, x, p)) * inside;
+                // Less than INSET_CLEAR is none (cpu.rs `inset_shadow`), so the hole's middle, its ring's hollow,
+                // draws nothing.
+                let open = 1.0 - shadow_value(v.aux0, bitcast<vec4<f32>>(v.aux1), param, x, p);
+                cov = select(0.0, open, open >= INSET_CLEAR) * inside;
             }
             src = premul(color);
         }

@@ -1106,8 +1106,11 @@ a pixel, which is all but repeating linear ones and those with gaps between thei
 the shader tests: `RenderCore::plain_runs`) with a second pipeline whose fragment shader is only that,
 `sprig_plain_fragment`. A run shades at least `PLAIN_RUN` fragments first: a pipeline switch drains that GPU, so
 small runs between other items stay with the whole shader (switching for every run cost more than it saved on a
-table page). Instance ranges are drawn with ten vertices from vertex 4, a ring around a border's inside or around
-the box an outer shadow is cut out around, so those insides aren't shaded at all.
+table page). Instance ranges are drawn with ten vertices from vertex 4, a ring around a border's inside, around
+the box an outer shadow is cut out around, or around the middle of an inset shadow's hole, so those insides aren't
+shaded at all. An inset shadow draws nothing where less than a 512th of it is left, on the GPU and the CPU alike
+(that moves no 8-bit channel by half a step); five blurs inside its hole, clear of its largest corner, less is
+always left, so that middle is its ring's hollow.
 
 **What's resident:** instance records (one per fill, border, shadow or individual glyph, each compact and fixed-size),
 transforms (one per node that has or animates a transform, with its parent's index), clips, animation tracks,

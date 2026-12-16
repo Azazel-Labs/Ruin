@@ -400,8 +400,8 @@ impl RenderCore {
     }
 
     /// The pixels inside instance `k`'s quad that its ring draw leaves out (paint.wgsl `hollow`, drawn by
-    /// `sprig_vertex` from vertex 4): a border's inside, or the box an outer shadow is cut out around, when it's
-    /// untransformed or only moved. `None` when there are none. From its records as prepared: a transition of
+    /// `sprig_vertex` from vertex 4): a border's inside, the box an outer shadow is cut out around, or the middle of
+    /// an inset shadow's hole, when it's untransformed or only moved. `None` when there are none. From its records as prepared: a transition of
     /// its corners isn't followed.
     pub(crate) fn hollow(&self, k: usize) -> Option<[f32; 4]> {
         let hot = self.cpu_hot.get(k)?;
@@ -425,6 +425,18 @@ impl RenderCore {
                 (inner, inset.map(|v| v.max(0.0)))
             }
             SHADOW => (cold.aux0, cold.aux1.map(f32::from_bits)),
+            INSET => {
+                // The hole five blurs in, clear of its largest corner: less than `INSET_CLEAR` is left there.
+                let (h, reach) = (cold.aux0, 5.0 * cold.param);
+                let r = cold.aux1.map(f32::from_bits).into_iter().fold(0.0f32, f32::max);
+                let inner = [
+                    h[0] + reach,
+                    h[1] + reach,
+                    (h[2] - 2.0 * reach).max(0.0),
+                    (h[3] - 2.0 * reach).max(0.0),
+                ];
+                (inner, [r; 4])
+            }
             _ => return None,
         };
         let across = [

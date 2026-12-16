@@ -1215,7 +1215,7 @@ impl Raster {
                     continue;
                 }
                 let v = 1.0 - shadow_value(hole, sigma, &xf, x, y);
-                if v > 0.0 {
+                if v >= INSET_CLEAR {
                     self.put(x, y, c, v * inside);
                 }
             }
