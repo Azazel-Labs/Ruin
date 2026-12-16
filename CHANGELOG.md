@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.138.1
+
+- **C hosts can draw an instance that is mostly under opaque panels only where it shows,** as the built-in renderer has since 0.130.1. Use `SPRIG_ITEM_TRIMMED`, `sprig_core_pass_items_trimmed` and `sprig_core_pass_trims`.
+
 ## 0.138.0
 
 - **`preserve-3d` cut edges are antialiased.** Where planes of a 3D scene pass through each other, the line they cross along is smooth, while a plane's own pieces still meet with no seam. This lifts a limit noted in 0.129.0.
