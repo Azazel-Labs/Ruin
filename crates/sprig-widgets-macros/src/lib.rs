@@ -975,7 +975,12 @@ impl Cx {
                         }
                     }
                 }
-                markup.push_str(&format!("></{tag}>"));
+                // A void element has no end tag: `</img>` is a parse warning.
+                if VOID.contains(&tag.to_string().as_str()) {
+                    markup.push('>');
+                } else {
+                    markup.push_str(&format!("></{tag}>"));
+                }
                 let markup = LitStr::new(&markup, tag.span());
                 let children = body.as_deref().map(|b| {
                     let inner = self.items(b);

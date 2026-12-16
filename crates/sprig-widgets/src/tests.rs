@@ -477,6 +477,23 @@ fn a_ui_needs_no_markup() {
     assert!(text.contains("3 clicks"), "{text}");
 }
 
+/// `ui!` writes elements that hold nothing without an end tag, so the page has nothing to warn about.
+#[test]
+fn void_elements_have_no_end_tag() {
+    let (mut doc, mut ui) = mounted();
+    let root = ui.root();
+    let src = ui.var(String::from("a.png"));
+    ui! { &mut ui, &mut doc, root; [src]
+        img.pic(src = src.get())
+        input.field(type = "text")
+    };
+    ui.update(&mut doc);
+    doc.update(viewport());
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let tags: Vec<_> = doc.tree().children(root).map(|n| doc.selector(n)).collect();
+    assert_eq!(tags, ["img.pic", "input.field"]);
+}
+
 /// `css!` puts the sheet's text back as it was written: tokens that touched still touch, the rest are a space or
 /// a line apart, comments are gone, and `0.5 em` and `# "..."` are what Rust can't read written apart.
 #[test]
