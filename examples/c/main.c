@@ -675,6 +675,54 @@ typedef struct {
     float alpha;
 } Varyings;
 
+/* A BLUR's layer at q, its pixel's offset from the corner of its rectangle (aux0): transparent outside it. In its
+ * texture, the rectangle's corner is at radii.xy (the shader's `blur_texel`). */
+static void blur_texel(const SprigCold *c, const Texture *layer, float qx, float qy, float out[4]) {
+    out[0] = out[1] = out[2] = out[3] = 0.0f;
+    if (qx >= 0.0f && qy >= 0.0f && qx < c->aux0[2] && qy < c->aux0[3]) {
+        texture_load(layer, (int)(qx + c->radii[0]), (int)(qy + c->radii[1]), out);
+    }
+}
+
+/* A BLUR that shrinks its layer by f each way (SPRIG_BLUR_SHRINK), or grows it back (SPRIG_BLUR_GROW), at page
+ * pixel (px, py) (the shader's `blur_resample`). Shrinking, each of the 2f by 2f layer pixels around the shrunk
+ * pixel's center counts f - |d| along each axis; growing, the pixel is between the four shrunk ones around
+ * (p + 0.5) / f - 0.5, bilinearly. */
+static void blur_resample(const SprigCold *c, const Texture *layer, float px, float py, float out[4]) {
+    float f = c->param, t[4];
+    out[0] = out[1] = out[2] = out[3] = 0.0f;
+    if (c->flags & SPRIG_BLUR_SHRINK) {
+        int n = 2 * (int)f;
+        float fx = (px + 0.5f) * f - f - c->aux0[0], fy = (py + 0.5f) * f - f - c->aux0[1];
+        for (int j = 0; j < n; j++) {
+            float wy = f - fabsf((float)j + 0.5f - f);
+            for (int i = 0; i < n; i++) {
+                float w = wy * (f - fabsf((float)i + 0.5f - f));
+                blur_texel(c, layer, fx + (float)i, fy + (float)j, t);
+                for (int k = 0; k < 4; k++) {
+                    out[k] += w * t[k];
+                }
+            }
+        }
+        float area = f * f;
+        for (int k = 0; k < 4; k++) {
+            out[k] /= area * area;
+        }
+        return;
+    }
+    float ux = (px + 0.5f) / f - 0.5f, uy = (py + 0.5f) / f - 0.5f;
+    float kx = floorf(ux), ky = floorf(uy), tx = ux - kx, ty = uy - ky;
+    float qx = kx - c->aux0[0], qy = ky - c->aux0[1], a[4], b[4], d[4], e[4];
+    blur_texel(c, layer, qx, qy, a);
+    blur_texel(c, layer, qx + 1.0f, qy, b);
+    blur_texel(c, layer, qx, qy + 1.0f, d);
+    blur_texel(c, layer, qx + 1.0f, qy + 1.0f, e);
+    for (int k = 0; k < 4; k++) {
+        float top = a[k] + (b[k] - a[k]) * tx, bottom = d[k] + (e[k] - d[k]) * tx;
+        out[k] = top + (bottom - top) * ty;
+    }
+}
+
 /* The premultiplied color of page pixel (px, py) for instance v, before its fades (the shader's `shade`). */
 static void shade(const Varyings *v, const Texture *layer, float px, float py, float out[4]) {
     float src[4] = {0, 0, 0, 0}, cov = 0.0f;
@@ -770,6 +818,11 @@ static void shade(const Varyings *v, const Texture *layer, float px, float py, f
         }
         break;
     case SPRIG_KIND_BLUR: {
+        if (c->flags & (SPRIG_BLUR_SHRINK | SPRIG_BLUR_GROW)) {
+            blur_resample(c, layer, px, py, src);
+            cov = 1.0f;
+            break;
+        }
         /* One pass of a Gaussian blur: the layer, whose page rectangle is aux0 and whose corner is at radii.xy
          * in its texture, summed along x (or y) as far as its reach each way, over the sum of the weights. */
         float sigma = c->param;
