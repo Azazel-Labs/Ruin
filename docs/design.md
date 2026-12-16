@@ -1996,7 +1996,9 @@ rectangles hide, and is asked which layers it would keep on a next frame where n
 timestamp queries on a replay (`sprig capture --gpu-time`): each run also draws a fixed reference workload, and
 times are read as ratios to it, since an integrated GPU's clock steps between runs (and with the CPU's load) far
 more than any one draw costs. Parts are timed by taking their draws out, alternating with the whole run by run,
-with differences inside the pairs' spread reported as within noise.
+with differences inside the pairs' spread reported as within noise. Every kind is timed: each kind of
+instance, and the commands that draw without instances of the paint pipeline (registered effects' shapes,
+canvases, backdrops), so the kinds account for the frame.
 
 ## Agent tooling
 

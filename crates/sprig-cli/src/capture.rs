@@ -5,6 +5,7 @@
 use std::path::PathBuf;
 
 use sprig::Document;
+use sprig::paint::Cmd;
 use sprig::render::capture::{FindingKind, FrameCapture, NONE};
 
 use crate::gpu_time::GpuClock;
@@ -188,7 +189,7 @@ fn gpu_time(capture: &FrameCapture) -> Result<(), String> {
     }
     kinds.sort_by(|a, b| b.estimate.total_cmp(&a.estimate));
     println!("  by kind, what taking its draws out saves:");
-    for k in kinds.iter().take(8) {
+    for k in &kinds {
         let name = sprig::render::KIND_NAMES.get(k.kind).copied().unwrap_or("?");
         let share = k.estimate / cost.max(1.0) * 100.0;
         let fixed = match k.fixed {
@@ -215,6 +216,23 @@ fn gpu_time(capture: &FrameCapture) -> Result<(), String> {
             k.fragments,
         );
     }
+    // What draws without an instance the table lists: an effect's shapes, drawn by a pipeline of their own; a
+    // canvas, which the host draws in; a backdrop, its copy and filter passes. Each kind timed as one, so the
+    // kinds account for the whole frame.
+    for (name, cmds, pixels) in drawn_apart(capture) {
+        let saving = clock.without(&cmds);
+        let area = if pixels > 0.0 {
+            format!(" within {pixels:.0} pixels")
+        } else {
+            String::new()
+        };
+        let what = match name {
+            "effect" => "effects, their shapes drawn by the effect pipeline",
+            "canvas" => "canvases the host draws in",
+            _ => "backdrops, each copied and filtered in passes of its own",
+        };
+        println!("    {name:<7} {saving}: {} {what}{area}", cmds.len());
+    }
     // Overdraw's fix thins its draws out rather than taking them all away (the page's background among them),
     // so taking them out would say more than the fix saves.
     let (overdraw, findings): (Vec<_>, Vec<_>) = capture
@@ -237,6 +255,36 @@ fn gpu_time(capture: &FrameCapture) -> Result<(), String> {
         println!("    {saving}: \"{}\"", f.title);
     }
     Ok(())
+}
+
+/// The commands that draw with no instance in the capture's table, by kind (`effect`, `canvas`, `backdrop`):
+/// each kind's commands, and the page pixels they may draw in (an effect's bounds, a canvas's box).
+fn drawn_apart(capture: &FrameCapture) -> Vec<(&'static str, Vec<u32>, f64)> {
+    let mut kinds: Vec<(&'static str, Vec<u32>, f64)> = Vec::new();
+    let area = |b: [f32; 4]| f64::from((b[2] - b[0]).max(0.0) * (b[3] - b[1]).max(0.0));
+    for (c, cmd) in capture.page.list.list.cmds.iter().enumerate() {
+        let c = c as u32;
+        if capture.table.draws_of(c).next().is_some() || !capture.can_take_out(c) {
+            continue;
+        }
+        let (name, pixels) = match cmd {
+            Cmd::Effect { shape, call, .. } => ("effect", area(call.bounds(shape))),
+            Cmd::Host { shape, .. } => {
+                let r = shape.rect;
+                ("canvas", area([r.x, r.y, r.x + r.w, r.y + r.h]))
+            }
+            Cmd::Backdrop { .. } => ("backdrop", 0.0),
+            _ => continue,
+        };
+        match kinds.iter_mut().find(|k| k.0 == name) {
+            Some(k) => {
+                k.1.push(c);
+                k.2 += pixels;
+            }
+            None => kinds.push((name, vec![c], pixels)),
+        }
+    }
+    kinds
 }
 
 /// What a timed render pass draws, in words: its target or backdrop pass, and the elements whose layers or
