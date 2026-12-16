@@ -290,22 +290,44 @@ pub(crate) struct Raster {
 pub(crate) fn store_row(src: &[[f32; 4]], dst: &mut [u8]) {
     let (src4, src_rest) = src.as_chunks::<4>();
     let (dst16, dst_rest) = dst.as_chunks_mut::<16>();
-    for (p, d) in src4.iter().zip(dst16.iter_mut()) {
-        // Four opaque pixels, as most of a page is, in a row without a branch, which the compiler can do side by
-        // side.
-        if (p[0][3] == 1.0) & (p[1][3] == 1.0) & (p[2][3] == 1.0) & (p[3][3] == 1.0) {
-            // Alpha too: 1 is 255.
-            for (d, &c) in d.iter_mut().zip(p.as_flattened()) {
-                *d = opaque8(c);
+    let mut chunks = src4.iter().zip(dst16.iter_mut());
+    if let Some((p, d)) = chunks.next() {
+        store4(p, d);
+        // Four pixels the same as the four before, bit for bit, as most of a page's are, in runs of a color, are
+        // what those made: comparing them is a few instructions, converting them many.
+        let (mut last, mut made) = (*p, *d);
+        for (p, d) in chunks {
+            let (a, b) = (p.as_flattened(), last.as_flattened());
+            let mut same = true;
+            for k in 0..16 {
+                same &= a[k].to_bits() == b[k].to_bits();
             }
-        } else {
-            for (p, d) in p.iter().zip(d.as_chunks_mut::<4>().0) {
-                *d = straight8(p);
+            if same {
+                *d = made;
+            } else {
+                store4(p, d);
+                (last, made) = (*p, *d);
             }
         }
     }
     for (p, d) in src_rest.iter().zip(dst_rest.as_chunks_mut::<4>().0) {
         *d = straight8(p);
+    }
+}
+
+/// Writes four premultiplied pixels `p` into `d`, straight RGBA8.
+#[inline]
+fn store4(p: &[[f32; 4]; 4], d: &mut [u8; 16]) {
+    // Four opaque pixels, as most of a page is, in a row without a branch, which the compiler can do side by side.
+    if (p[0][3] == 1.0) & (p[1][3] == 1.0) & (p[2][3] == 1.0) & (p[3][3] == 1.0) {
+        // Alpha too: 1 is 255.
+        for (d, &c) in d.iter_mut().zip(p.as_flattened()) {
+            *d = opaque8(c);
+        }
+    } else {
+        for (p, d) in p.iter().zip(d.as_chunks_mut::<4>().0) {
+            *d = straight8(p);
+        }
     }
 }
 
@@ -325,7 +347,7 @@ pub(super) fn opaque8(c: f32) -> u8 {
 
 /// A premultiplied pixel straight, in RGBA8.
 #[inline]
-fn straight8(p: &[f32; 4]) -> [u8; 4] {
+pub(super) fn straight8(p: &[f32; 4]) -> [u8; 4] {
     if p[3] == 1.0 {
         return [opaque8(p[0]), opaque8(p[1]), opaque8(p[2]), 255];
     }

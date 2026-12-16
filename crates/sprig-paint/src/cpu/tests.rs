@@ -236,3 +236,45 @@ fn image_export_clears_rgb_when_alpha_rounds_to_zero() {
         assert_eq!(render(&list, &mut engine).pixel(0, 0), expected);
     }
 }
+
+/// Rows of pixels in runs of a color, among others, are stored as each pixel is on its own: runs of four the same
+/// as the four before are what those made.
+#[test]
+fn rows_in_runs_store_as_each_pixel() {
+    let mut x = 0x2545_f491u32;
+    let mut next = move || {
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        x
+    };
+    let colors = [
+        [0.25, 0.5, 0.75, 1.0],
+        [0.1, 0.2, 0.3, 0.5],
+        [0.0, 0.0, 0.0, 0.0],
+        [-0.0, 0.0, -0.0, 1.0],
+        [0.5, 0.5, 0.5, 0.003],
+        [1.5, -0.25, f32::NAN, 1.0],
+    ];
+    for round in 0..2000 {
+        let len = (next() % 70) as usize;
+        let mut row: Vec<[f32; 4]> = Vec::with_capacity(len);
+        while row.len() < len {
+            let run = 1 + (next() % 13) as usize;
+            let c = match next() % 4 {
+                0 => std::array::from_fn(|_| (next() % 1000) as f32 / 999.0),
+                _ => colors[(next() % colors.len() as u32) as usize],
+            };
+            row.extend(std::iter::repeat_n(c, run.min(len - row.len())));
+        }
+        let mut stored = vec![0; len * 4];
+        store_row(&row, &mut stored);
+        for (i, p) in row.iter().enumerate() {
+            assert_eq!(
+                stored[i * 4..i * 4 + 4],
+                straight8(p),
+                "round {round}, pixel {i} of {row:?}"
+            );
+        }
+    }
+}
