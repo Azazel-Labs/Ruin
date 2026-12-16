@@ -87,6 +87,7 @@ fn every_supported_property_parses_something() {
         ("perspective", "800px"),
         ("perspective-origin", "left top"),
         ("backface-visibility", "hidden"),
+        ("transform-style", "preserve-3d"),
         ("text-overflow", "ellipsis"),
         ("background-repeat", "no-repeat"),
     ];
@@ -804,6 +805,15 @@ fn transforms_parse_in_order() {
     let Decl::Transform(t) = &d[0] else { panic!() };
     assert!(matches!(t[0], Matrix3d(m) if m[11] == -0.002));
     assert_eq!(parse_str("perspective", "none").unwrap(), [Decl::Perspective(None)]);
+    assert_eq!(
+        parse_str("transform-style", "preserve-3d").unwrap(),
+        [Decl::TransformStyle(TransformStyle::Preserve3d)]
+    );
+    assert_eq!(
+        parse_str("transform-style", "flat").unwrap(),
+        [Decl::TransformStyle(TransformStyle::Flat)]
+    );
+    assert!(parse_str("transform-style", "3d").is_err());
     assert!(parse_str("perspective", "50%").is_err() && parse_str("perspective", "-1px").is_err());
     assert_eq!(
         parse_str("perspective-origin", "right 10px").unwrap(),

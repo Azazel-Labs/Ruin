@@ -30,13 +30,6 @@ const fn inh(name: &'static str, group: &'static str, syntax: &'static str) -> P
     }
 }
 
-const fn later(name: &'static str, group: &'static str, syntax: &'static str, milestone: &'static str) -> PropSpec {
-    PropSpec {
-        status: Status::Planned(milestone),
-        ..p(name, group, syntax)
-    }
-}
-
 pub(crate) const LEN: &str = "<length> | <percentage>";
 pub(crate) const LEN_AUTO: &str = "<length> | <percentage> | auto";
 pub(crate) const SIZE: &str = "<length> | <percentage> | auto | min-content | max-content | fit-content | stretch";
@@ -315,6 +308,7 @@ pub const PROPERTIES: &[PropSpec] = &[
         "[left | center | right | <length>] [top | center | bottom | <length>]?",
     ),
     p("backface-visibility", "paint", "visible | hidden"),
+    p("transform-style", "paint", "flat | preserve-3d"),
     p(
         "clip-path",
         "paint",
@@ -549,8 +543,6 @@ pub const PROPERTIES: &[PropSpec] = &[
     inh("-webkit-text-stroke", "text", "<line-width> || <color>"),
     inh("-webkit-text-stroke-width", "text", "<line-width>"),
     inh("-webkit-text-stroke-color", "text", "<color>"),
-    // Planned.
-    later("transform-style", "paint", "flat | preserve-3d", "G19"),
 ];
 
 /// Properties Sprig deliberately leaves out, and what to use instead.

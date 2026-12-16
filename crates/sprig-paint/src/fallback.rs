@@ -79,11 +79,14 @@ pub enum Fallback {
     TextOwnerChanged,
     /// A scroll container was taken out (hidden or removed) with its window.
     ScrollerRemoved,
+    /// Something in a 3D scene (`transform-style: preserve-3d`) changed, or a scene came or went: its planes
+    /// are sorted and cut again.
+    Space3d,
 }
 
 impl Fallback {
     /// Every reason, in order.
-    pub const ALL: [Fallback; 34] = [
+    pub const ALL: [Fallback; 35] = [
         Fallback::FirstFrame,
         Fallback::Restructured,
         Fallback::ViewportResized,
@@ -118,6 +121,7 @@ impl Fallback {
         Fallback::BoxMoved,
         Fallback::TextOwnerChanged,
         Fallback::ScrollerRemoved,
+        Fallback::Space3d,
     ];
 
     /// A short name, kebab case, for a file or a log line.
@@ -282,6 +286,11 @@ impl Fallback {
                 "a scroll container was taken out with its window",
                 "",
             ),
+            Fallback::Space3d => (
+                "space-3d",
+                "something in a preserve-3d scene changed, so its planes are sorted and cut again",
+                "keep what changes often (hover colors, counters) out of preserve-3d scenes, or flatten them",
+            ),
         }
     }
 }
@@ -300,6 +309,10 @@ pub(crate) fn index_mismatch(
     texts: usize,
     propagated: Option<NodeId>,
 ) -> Option<Fallback> {
+    // A 3D scene's planes may be drawn in pieces, copies a splice doesn't keep up with.
+    if !index.scenes.is_empty() {
+        return Some(Fallback::Space3d);
+    }
     if propagated != index.propagated {
         return Some(Fallback::CanvasOwnerChanged);
     }

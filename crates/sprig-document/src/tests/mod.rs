@@ -65,6 +65,7 @@ mod positions;
 mod predefined_counters;
 mod preferences;
 mod preformatted;
+mod preserve3d;
 mod quiet_removal;
 mod quotes;
 mod radius_content;

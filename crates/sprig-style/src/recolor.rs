@@ -79,6 +79,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         perspective,
         perspective_origin,
         backface_visibility,
+        transform_style,
         clip_path,
         mask,
         mask_type,
@@ -212,6 +213,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *perspective == b.perspective
         && *perspective_origin == b.perspective_origin
         && *backface_visibility == b.backface_visibility
+        && *transform_style == b.transform_style
         && *clip_path == b.clip_path
         && *mask == b.mask
         && *mask_type == b.mask_type

@@ -705,13 +705,32 @@ pub(crate) fn attach_tracks(
             }
         }
     }
+    // A plane of a 3D scene drawn in pieces draws its commands again for each: they play what the first do.
+    let copies = |at: usize| {
+        index.copies.iter().filter_map(move |&(b, offset)| {
+            let bc = index.boxes.get(b as usize).filter(|bc| bc.is_painted())?;
+            bc.extent()
+                .contains(&cmd_index(at))
+                .then(|| (at as i64 + offset) as usize)
+        })
+    };
     for (at, m) in pinned {
-        if !matches!(&list.cmds[at], Cmd::PushTransform(t) if *t == m) {
-            list.cmds[at] = Cmd::PushTransform(m);
-            changed.push(at);
+        for at in std::iter::once(at).chain(copies(at)) {
+            if !matches!(&list.cmds[at], Cmd::PushTransform(t) if *t == m) {
+                list.cmds[at] = Cmd::PushTransform(m);
+                changed.push(at);
+            }
         }
     }
     text_shadow::attach(list, index, tree, styles, media, &mut now);
+    if !index.copies.is_empty() {
+        for j in 0..now.len() {
+            let (c, k) = now[j];
+            for at in copies(c as usize).collect::<Vec<_>>() {
+                now.push((cmd_index(at), k));
+            }
+        }
+    }
     // A pause, resume or timing change can leave every command and binding identical. The renderer
     // still needs the new track (including lowered tracks), so report its bound commands as changed.
     changed.extend(

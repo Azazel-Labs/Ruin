@@ -191,6 +191,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::Perspective(v) => s.perspective = *v,
         Decl::PerspectiveOrigin(x, y) => s.perspective_origin = (*x, *y),
         Decl::BackfaceVisibility(v) => s.backface_visibility = *v,
+        Decl::TransformStyle(v) => s.transform_style = *v,
         Decl::TextStrokeWidth(v) => {
             s.text_stroke_width_set = true;
             s.text_stroke_width = v.resolve(0.0, &s.length_ctx(root, viewport)).max(0.0);

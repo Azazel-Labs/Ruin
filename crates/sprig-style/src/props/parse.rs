@@ -787,6 +787,13 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 "hidden" => BackfaceVisibility::Hidden
             )),
         ),
+        "transform-style" => push(
+            out,
+            Decl::TransformStyle(kw!(
+                "flat" => TransformStyle::Flat,
+                "preserve-3d" => TransformStyle::Preserve3d
+            )),
+        ),
         "fill" | "stroke" => {
             let paint = if i.eat_ident("none") {
                 SvgFill::None

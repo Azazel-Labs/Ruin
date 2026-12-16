@@ -95,11 +95,18 @@ pub(crate) fn plan(
         // before, is a rebuild.
         let range = i..i + r.boxes as usize;
         if index.windows.iter().any(|w| range.contains(&(w.scroller as usize)))
-            || layout.boxes[range]
+            || layout.boxes[range.clone()]
                 .iter()
                 .any(|b| styles.get(b.node).is_some_and(scrolls))
         {
             return Err(Fallback::RedrawHoldsScroller);
+        }
+        // So is one that starts a 3D scene: a build keeps where its planes' copies are.
+        if layout.boxes[range.clone()]
+            .iter()
+            .any(|b| styles.get(b.node).is_some_and(ComputedStyle::preserves_3d))
+        {
+            return Err(Fallback::Space3d);
         }
         let bc = &index.boxes[i];
         let run = bc.extent();

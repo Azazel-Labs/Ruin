@@ -55,6 +55,8 @@ pub(crate) struct Builder<'a> {
     pub(crate) space: u32,
     /// The scroll container's child being drawn, in the index's units, or [`NO_CMD`] outside any.
     pub(crate) unit: u32,
+    /// The box being drawn as a plane of a 3D scene, the scene placing it (see [`Builder::scene`]).
+    pub(crate) plane: Option<u32>,
 }
 
 /// Glyphs a patch may leave in no run before the list is built again instead, at least; or as many as are in
@@ -200,6 +202,9 @@ pub fn rebuild(
         index_now.boxes.resize(layout.boxes.len(), BoxCmds::default());
     }
     index_now.drawn_boxes.clear();
+    index_now.scenes.clear();
+    index_now.scene_boxes.clear();
+    index_now.copies.clear();
     let last_nodes = index_now.node_texts.len();
     index_now.node_texts.clear();
     index_now.seamed.clear();
@@ -264,6 +269,7 @@ pub fn rebuild(
         origin: (0.0, 0.0),
         space: NO_CMD,
         unit: NO_CMD,
+        plane: None,
     };
     for &item in layout.root() {
         b.item(item);
@@ -283,6 +289,9 @@ pub fn rebuild(
     index.work.running = std::mem::take(&mut b.running.keys);
     index.node_texts.sort_unstable();
     index.node_texts.dedup();
+    index.scenes.sort_unstable();
+    index.scene_boxes.sort_unstable();
+    index.scene_boxes.dedup();
     index.lottie = b.lottie;
     index.svg_text = b.svg_text;
     index.readers = b.readers;

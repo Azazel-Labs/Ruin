@@ -76,21 +76,26 @@ impl Document {
             y: f32,
             seek: Seek,
         ) -> Option<NodeId> {
-            let Seek { skip, painted } = seek;
             let viewport = (frame.viewport.width, frame.viewport.height);
             for &item in items.iter().rev() {
                 let i = match item {
                     Item::Box(i) => i,
-                    Item::Text(t) => match inline_at(frame, t, x, y, painted) {
+                    Item::Text(t) => match inline_at(frame, t, x, y, seek.painted) {
                         Some(n) => return Some(n),
                         None => continue,
                     },
                 };
                 let b = &frame.layout.boxes[i];
-                if Some(b.node) == skip {
+                if Some(b.node) == seek.skip {
                     continue;
                 }
-                let style = frame.styles.get(b.node);
+                // A box starting a 3D scene is hit as the scene is drawn: its planes' pieces, the nearest first.
+                if frame.styles.get(b.node).is_some_and(ComputedStyle::preserves_3d) {
+                    match scene_at(tree, frame, media, i, x, y, seek) {
+                        Some(n) => return Some(n),
+                        None => continue,
+                    }
+                }
                 // The point in the box's own coordinates.
                 let (mut x, mut y) = (x, y);
                 if let Some(p) = sprig_paint::placement_now(tree, &frame.styles, &frame.layout, viewport, media, b.node)
@@ -102,20 +107,69 @@ impl Document {
                     };
                     [x, y] = q;
                 }
-                // What its overflow clips is hit only inside its padding box, and a scroll container's content
-                // where it's scrolled to.
-                let clips = style.is_some_and(ComputedStyle::clips);
-                if !clips || b.padding_box().contains(x, y) {
-                    let (sx, sy) = media.scroll_offset(b.node);
-                    if let Some(n) = search(tree, frame, media, frame.layout.children(b), x + sx, y + sy, seek) {
-                        return Some(n);
-                    }
+                if let Some(n) = within(tree, frame, media, i, x, y, seek, false) {
+                    return Some(n);
                 }
-                let Some(style) = style else {
+            }
+            None
+        }
+        /// What of box `i` is hit at (`x`, `y`), in its own coordinates: what it holds, then itself. A plane that
+        /// carries a 3D scene on (`planes`) holds planes the scene hits, and only its text here.
+        #[allow(clippy::too_many_arguments)]
+        fn within(
+            tree: &Tree,
+            frame: &Frame,
+            media: &Media,
+            i: usize,
+            x: f32,
+            y: f32,
+            seek: Seek,
+            planes: bool,
+        ) -> Option<NodeId> {
+            let b = &frame.layout.boxes[i];
+            let style = frame.styles.get(b.node);
+            // What its overflow clips is hit only inside its padding box, and a scroll container's content
+            // where it's scrolled to.
+            let clips = style.is_some_and(ComputedStyle::clips);
+            if !clips || b.padding_box().contains(x, y) {
+                let (sx, sy) = media.scroll_offset(b.node);
+                let children = frame.layout.children(b);
+                let found = if planes {
+                    let texts: Vec<Item> = children
+                        .iter()
+                        .copied()
+                        .filter(|c| matches!(c, Item::Text(_)))
+                        .collect();
+                    search(tree, frame, media, &texts, x + sx, y + sy, seek)
+                } else {
+                    search(tree, frame, media, children, x + sx, y + sy, seek)
+                };
+                if found.is_some() {
+                    return found;
+                }
+            }
+            let style = style?;
+            (b.rect.contains(x, y) && takes(style, seek.painted)).then_some(b.node)
+        }
+        /// What of the 3D scene box `i` starts is hit at (`x`, `y`): the pieces of its planes from the front, each
+        /// where it's drawn.
+        fn scene_at(tree: &Tree, frame: &Frame, media: &Media, i: usize, x: f32, y: f32, seek: Seek) -> Option<NodeId> {
+            let viewport = (frame.viewport.width, frame.viewport.height);
+            let scene = sprig_paint::scene(tree, &frame.styles, &frame.layout, viewport, media, i);
+            for k in (0..scene.pieces.len()).rev() {
+                let plane = &scene.planes[scene.pieces[k].plane as usize];
+                let node = frame.layout.boxes[plane.i as usize].node;
+                if seek
+                    .skip
+                    .is_some_and(|s| s == node || tree.ancestors(node).any(|a| a == s))
+                {
+                    continue;
+                }
+                let Some([x, y]) = scene.at(k, [x, y]) else {
                     continue;
                 };
-                if b.rect.contains(x, y) && takes(style, painted) {
-                    return Some(b.node);
+                if let Some(n) = within(tree, frame, media, plane.i as usize, x, y, seek, plane.extends) {
+                    return Some(n);
                 }
             }
             None

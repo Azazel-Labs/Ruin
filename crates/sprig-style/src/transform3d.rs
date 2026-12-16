@@ -1,6 +1,28 @@
 //! 3D transforms: 4×4 matrices, as `rotateX()`, `perspective()` and `matrix3d()` make them, and what they come
-//! to on the page. Sprig's boxes are flat (`transform-style: flat`), so a box's matrix is only ever applied to
-//! its own plane, z = 0: what it draws lands on the page through [`flatten`]'s 3×3 matrix, a projective map.
+//! to on the page. A box's matrix is only ever applied to its own plane, z = 0, even in a 3D scene
+//! (`transform-style: preserve-3d`), where it's the product of its own and its holders': what it draws lands on
+//! the page through [`flatten`]'s 3×3 matrix, a projective map.
+
+use crate::computed::{ClipPathValue, ComputedStyle, Isolation, MaskValue, TransformStyle};
+
+impl ComputedStyle {
+    /// Whether its children share the 3D space it's in rather than being flattened into its plane: the used
+    /// `transform-style`. `preserve-3d` is used as `flat` when what it draws has to be flattened first for a
+    /// property to apply (CSS Transforms 2's grouping properties): overflow that clips (`clip` too) or paint
+    /// containment, opacity below 1, a filter or backdrop filter, a clip path, a mask, `isolation: isolate`, or
+    /// a registered effect.
+    pub fn preserves_3d(&self) -> bool {
+        self.transform_style == TransformStyle::Preserve3d
+            && !self.clips()
+            && self.opacity >= 1.0
+            && self.filter.is_empty()
+            && self.backdrop_filter.is_empty()
+            && self.clip_path == ClipPathValue::None
+            && matches!(self.mask, MaskValue::None)
+            && self.isolation == Isolation::Auto
+            && self.effect.is_none()
+    }
+}
 
 /// A 4×4 matrix, column by column as `matrix3d()` lists it: entry (row r, column c) is `m[c * 4 + r]`. A point
 /// (x, y, z) goes to (x', y', z') / w' with (x', y', z', w') = m (x, y, z, 1).
@@ -142,6 +164,34 @@ mod tests {
 
     fn close(a: f32, b: f32) -> bool {
         (a - b).abs() < 1e-4
+    }
+
+    #[test]
+    fn grouping_properties_flatten_preserve_3d() {
+        let kept = ComputedStyle {
+            transform_style: TransformStyle::Preserve3d,
+            ..ComputedStyle::default()
+        };
+        assert!(kept.preserves_3d());
+        assert!(!ComputedStyle::default().preserves_3d());
+        let flattened = [
+            ComputedStyle {
+                opacity: 0.5,
+                ..kept.clone()
+            },
+            ComputedStyle {
+                isolation: Isolation::Isolate,
+                ..kept.clone()
+            },
+            ComputedStyle {
+                overflow_x: crate::computed::Overflow::Hidden,
+                overflow_y: crate::computed::Overflow::Hidden,
+                ..kept.clone()
+            },
+        ];
+        for s in flattened {
+            assert!(!s.preserves_3d());
+        }
     }
 
     #[test]

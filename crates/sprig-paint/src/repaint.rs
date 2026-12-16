@@ -77,6 +77,7 @@ pub fn patch(
         origin: (0.0, 0.0),
         space: NO_CMD,
         unit: NO_CMD,
+        plane: None,
     };
     let mut work = std::mem::take(&mut index.work);
     // A child's change may change what its parent's border lays under its edges: the parent is patched too.
@@ -85,15 +86,19 @@ pub fn patch(
     // An inline element's opacity is that of the boxes it holds too (see `fade.rs`): they're patched with it.
     let held_nodes = inline_held(tree, layout, styles, nodes);
     let nodes = held_nodes.as_deref().unwrap_or(nodes);
-    // A change that would draw other children of a scroll container than it does is a rebuild.
-    let mut result = if b.windows_hold(index, nodes, texts) {
-        let changed = Changed {
-            nodes,
-            recolored,
-            moved,
-            redrawn,
-            texts,
-        };
+    let changed = Changed {
+        nodes,
+        recolored,
+        moved,
+        redrawn,
+        texts,
+    };
+    // A change that would draw other children of a scroll container than it does is a rebuild, as is one that
+    // moves a 3D scene's planes.
+    let mut result = if index.changes_scene(tree, layout, &changed) {
+        index.fallback = Some(Fallback::Space3d);
+        None
+    } else if b.windows_hold(index, nodes, texts) {
         patch_with(&mut b, &mut work, list, index, changed, canvas)
             .map_err(|why| index.fallback = Some(why))
             .ok()
@@ -211,6 +216,10 @@ fn scroll_in_place(
     // Every one is checked first, so nothing changes when one can't be scrolled in place.
     for &node in nodes {
         let b = layout.box_index(node).ok_or(not)?;
+        // A plane of a 3D scene drawn in pieces scrolls in each.
+        if index.scene_boxes.binary_search(&(b as u32)).is_ok() {
+            return Err(Fallback::Space3d);
+        }
         let bc = index.boxes.get(b).ok_or(not)?;
         let i = bc.scroll().ok_or(not)?;
         matches!(list.cmds.get(i), Some(Cmd::PushTransform(_)))
@@ -414,6 +423,10 @@ pub(crate) fn patch_with(
                 _ => false,
             })
         };
+        // One that starts a 3D scene now is drawn in a build, which keeps where its planes' copies are.
+        if style.preserves_3d() {
+            return Err(Fallback::Space3d);
+        }
         if transform == Some(Placement::Hidden)
             || projected != bc.projected()
             || style.perspective.is_some()

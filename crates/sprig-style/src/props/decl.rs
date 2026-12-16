@@ -144,6 +144,7 @@ pub enum Decl {
     Perspective(Option<Length>),
     PerspectiveOrigin(Length, Length),
     BackfaceVisibility(BackfaceVisibility),
+    TransformStyle(TransformStyle),
     Color(ColorValue),
     TextFillColor(ColorValue),
     TextStrokeColor(ColorValue),

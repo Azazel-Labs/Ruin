@@ -582,6 +582,15 @@ pub enum BackfaceVisibility {
     Hidden,
 }
 
+/// `transform-style`: whether an element's children are drawn flat into its plane (`flat`), or share the 3D space
+/// it's in with it (`preserve-3d`), each a plane of its own. See [`ComputedStyle::preserves_3d`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TransformStyle {
+    #[default]
+    Flat,
+    Preserve3d,
+}
+
 /// `scrollbar-width`: how wide a scroll container's scrollbars are drawn, or that they aren't (it still scrolls).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ScrollbarWidth {
@@ -916,6 +925,7 @@ pub struct ComputedStyle {
     /// `perspective-origin`: where, over its border box, that eye is.
     pub perspective_origin: (Length, Length),
     pub backface_visibility: BackfaceVisibility,
+    pub transform_style: TransformStyle,
     pub clip_path: ClipPathValue,
     pub mask: MaskValue,
     pub mask_type: MaskType,
@@ -1161,6 +1171,7 @@ impl ComputedStyle {
             perspective: None,
             perspective_origin: (Length::Percent(50.0), Length::Percent(50.0)),
             backface_visibility: BackfaceVisibility::Visible,
+            transform_style: TransformStyle::Flat,
             clip_path: ClipPathValue::None,
             mask: MaskValue::None,
             mask_type: MaskType::Luminance,
@@ -1390,6 +1401,7 @@ pub fn stacks(s: &ComputedStyle) -> bool {
         || !s.backdrop_filter.is_empty()
         || s.has_transform()
         || s.perspective.is_some()
+        || s.transform_style == TransformStyle::Preserve3d
         || s.effect.is_some()
         || s.clip_path != ClipPathValue::None
         || !matches!(s.mask, MaskValue::None)

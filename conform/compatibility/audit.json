@@ -225,7 +225,7 @@
         "matrix3d()"
       ],
       "status": "subset",
-      "note": "Multi-argument functions use comma-separated arguments; scale accepts percentages. 3D functions are seen in perspective, each box flattened into its parent: no preserve-3d. 3D lists whose functions don't pair up change at once instead of interpolating.",
+      "note": "Multi-argument functions use comma-separated arguments; scale accepts percentages. 3D functions are seen in perspective; transform-style: preserve-3d shares one 3D space, its planes sorted back to front and cut where they cross. 3D lists whose functions don't pair up change at once instead of interpolating.",
       "evidence": "crates/sprig-style/src/values.rs",
       "module": "css-transforms"
     },
@@ -784,7 +784,7 @@
     "white-space": "pre-line collapses spaces/tabs and preserves newlines across inline runs. pre preserves trailing-space widths; break-spaces wraps after preserved spaces and uses those widths for intrinsic sizing. Tabs still expand to eight spaces; tab stops, conditional pre-wrap hanging and full mixed-inline/bidi whitespace handling remain incomplete.",
     "word-break": "keep-all aliases normal.",
     "direction": "See the writing-direction difference below; no complete browser bidi/writing-mode implementation.",
-    "transform": "3D transforms draw through a projection, each box flattened into its parent (transform-style: flat); preserve-3d is planned.",
+    "transform": "3D transforms draw through a projection. transform-style: preserve-3d keeps children in one 3D space, drawn back to front and cut where they cross (the cuts aren't antialiased); overflow: clip flattens as other clipping overflow does.",
     "text-fit": "grow and shrink with consistent, per-line and per-line-all, and a percentage limit, as the CSS Text 5 draft has them, plus Sprig's own box (see additions). Inline boxes keep their size; fixed letter-spacing scales with the text; floats turn it off. A limit out of range is a warning rather than no limit.",
     "line-clamp": "none or a number of lines, on a block's own text; cut lines are dropped and the last kept ends in an ellipsis. Text in nested blocks isn't counted; no block-ellipsis string.",
     "-webkit-line-clamp": "The same as line-clamp, without needing display: -webkit-box (which is a warning).",

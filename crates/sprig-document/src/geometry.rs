@@ -4,6 +4,9 @@
 
 use sprig_dom::NodeId;
 use sprig_layout::{Item, LayoutResult, Rect};
+use sprig_paint::Placement;
+use sprig_style::computed::ComputedStyle;
+use sprig_style::transform3d as t3;
 
 use crate::Document;
 
@@ -30,7 +33,6 @@ impl Document {
     pub fn drawn_rect(&self, node: NodeId) -> Option<Rect> {
         let rect = self.laid_out_rect(node)?;
         let (frame, _) = self.current.as_ref()?;
-        let viewport = (frame.viewport.width, frame.viewport.height);
         let mut corners = [
             [rect.x, rect.y],
             [rect.right(), rect.y],
@@ -39,7 +41,7 @@ impl Document {
         ];
         // From the element out, as hit testing goes in: each box's transform maps its own coordinates to its
         // holder's content, which its holder's scroll moves.
-        for a in self.holders(&frame.layout, node) {
+        for (a, placement) in self.placements(&frame.layout, node) {
             if a != node {
                 let (sx, sy) = self.media.scroll_offset(a);
                 for c in &mut corners {
@@ -47,8 +49,8 @@ impl Document {
                     c[1] -= sy;
                 }
             }
-            match sprig_paint::placement_now(&self.tree, &frame.styles, &frame.layout, viewport, &self.media, a) {
-                Some(sprig_paint::Placement::Flat(t)) => {
+            match placement {
+                Some(Placement::Flat(t)) => {
                     for c in &mut corners {
                         *c = sprig_paint::vector::apply(&t, *c);
                     }
@@ -110,14 +112,11 @@ impl Document {
     /// point away.
     fn to_laid_out(&self, node: NodeId, x: f32, y: f32) -> Option<(f32, f32)> {
         let (frame, _) = self.current.as_ref()?;
-        let viewport = (frame.viewport.width, frame.viewport.height);
-        let chain: Vec<NodeId> = self.holders(&frame.layout, node).collect();
+        let chain: Vec<(NodeId, Option<Placement>)> = self.placements(&frame.layout, node).collect();
         let mut p = [x, y];
         // From the outside in, undoing what drawn_rect does from the inside out.
-        for &a in chain.iter().rev() {
-            if let Some(placed) =
-                sprig_paint::placement_now(&self.tree, &frame.styles, &frame.layout, viewport, &self.media, a)
-            {
+        for &(a, placed) in chain.iter().rev() {
+            if let Some(placed) = placed {
                 p = placed.unproject(p)?;
             }
             if a != node {
@@ -127,6 +126,41 @@ impl Document {
             }
         }
         Some((p[0], p[1]))
+    }
+
+    /// [`Document::holders`] with how each is drawn ([`sprig_paint::placement_now`]). A plane of a 3D scene is
+    /// drawn through its own transform and those of the planes holding it, up to the box starting the scene: it
+    /// stands for them all, and they're passed over.
+    fn placements<'a>(
+        &'a self,
+        layout: &'a LayoutResult,
+        node: NodeId,
+    ) -> impl Iterator<Item = (NodeId, Option<Placement>)> + 'a {
+        let mut holders = self.holders(layout, node);
+        std::iter::from_fn(move || {
+            let a = holders.next()?;
+            let (frame, _) = self.current.as_ref()?;
+            let (styles, viewport) = (&frame.styles, (frame.viewport.width, frame.viewport.height));
+            let carries = |n: NodeId| styles.get(n).is_some_and(ComputedStyle::preserves_3d);
+            // The planes from `a` out to the box starting its scene.
+            let mut planes = vec![a];
+            while let Some(h) = self.holder(layout, *planes.last()?).filter(|&h| carries(h)) {
+                planes.push(h);
+            }
+            if planes.len() == 1 {
+                let placed = sprig_paint::placement_now(&self.tree, styles, layout, viewport, &self.media, a);
+                return Some((a, placed));
+            }
+            let m = planes.iter().rev().fold(t3::IDENTITY, |m, &p| {
+                let own = sprig_paint::scene_matrix(&self.tree, styles, layout, viewport, &self.media, p);
+                t3::mul(&m, &own)
+            });
+            for _ in 1..planes.len() {
+                holders.next();
+            }
+            let placed = styles.get(a).map(|s| sprig_paint::placement_of(s, &m));
+            Some((a, placed))
+        })
     }
 
     /// `node`, then the elements whose boxes hold it, from the innermost out: what it's drawn and hit in.

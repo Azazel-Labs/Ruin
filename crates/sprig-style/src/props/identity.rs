@@ -116,6 +116,7 @@ impl Decl {
             Self::Perspective(..) => "perspective",
             Self::PerspectiveOrigin(..) => "perspective-origin",
             Self::BackfaceVisibility(..) => "backface-visibility",
+            Self::TransformStyle(..) => "transform-style",
             Self::Color(..) => "color",
             Self::TextFillColor(..) => "-webkit-text-fill-color",
             Self::TextStrokeColor(..) => "-webkit-text-stroke-color",

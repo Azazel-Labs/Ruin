@@ -39,9 +39,15 @@ impl<'a> Builder<'a> {
         if style.opacity <= 0.0 && !fades {
             return;
         }
+        // A box starting a 3D scene draws it, itself among its planes; one of its planes is placed by it.
+        let plane = self.plane == Some(i as u32);
+        if !plane && style.preserves_3d() {
+            self.scene(i);
+            return;
+        }
         let outer = self.local(&layout.boxes[i]);
         let b = &outer;
-        let transform = self.placement(style, b);
+        let transform = if plane { None } else { self.placement(style, b) };
         let transform_at = self.cmds.len();
         let projected = match transform {
             // Turned away with `backface-visibility: hidden`: nothing of it or in it shows.
@@ -81,7 +87,8 @@ impl<'a> Builder<'a> {
         let filtered = filter.is_some();
         self.cmds.extend(filter);
         // A group draws itself and what it holds in its own coordinates.
-        let group = transform.is_none() && !layer && !clipped && !masked && !filtered && groups(layout, b, style);
+        let group =
+            transform.is_none() && !plane && !layer && !clipped && !masked && !filtered && groups(layout, b, style);
         let (origin, space) = (self.origin, self.space);
         let group_at = self.cmds.len();
         let inner;
@@ -103,6 +110,9 @@ impl<'a> Builder<'a> {
             }
             index.box_units[i] = self.unit;
             index.drawn_boxes.push(i as u32);
+            if self.plane.is_some() {
+                index.scene_boxes.push(i as u32);
+            }
             let flag = |on: bool, flag: u16| if on { flag } else { 0 };
             let flags = flag(transform.is_some(), BoxCmds::TRANSFORM)
                 | flag(layer, BoxCmds::LAYER)
@@ -204,7 +214,12 @@ impl<'a> Builder<'a> {
             _ => (0, children.len() as u32),
         };
         let first = first.map(|(first, ..)| first);
+        // A plane that carries its scene on holds planes of their own, which the scene draws.
+        let planes = plane && style.preserves_3d();
         for (k, &child) in children.iter().enumerate().take(to as usize).skip(from as usize) {
+            if planes && matches!(child, Item::Box(_)) {
+                continue;
+            }
             let start = self.cmds.len();
             if let (Some(first), Some(index)) = (first, &self.index) {
                 let u = first + k as u32;

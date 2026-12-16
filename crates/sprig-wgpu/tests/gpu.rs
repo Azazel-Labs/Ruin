@@ -29,6 +29,7 @@ mod patches;
 mod pipelines_shared;
 mod plain_runs;
 mod positions;
+mod preserve3d;
 mod projective;
 mod radial_sizes;
 mod rings;
