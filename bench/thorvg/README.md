@@ -37,7 +37,7 @@ bench/target/thorvg/sprig-thorvg --smoke --scale 1.5 --font crates/sprig-text/fo
 
 A smoke run checks every frame's pixels: each button's fill (and the hovered one's), its border, the gap after it
 and ink from its label; the list's rows where the frame's scroll puts them; each spinner's dot and the space around
-it. A frame that fails is saved as `<scene>-failed.bmp`. Timing runs require the `CI` environment and belong only
-on cloud runners; the Linux workflow builds and measures it at 1x and 2x, and the history records it as
+it. A frame that fails is saved as `<scene>-failed.bmp`. Timing runs require the `CI` environment (cloud runners)
+or `--local`, which [`bench/local.py`](../local.py) passes on a machine's owner's request; the Linux workflow builds and measures it at 1x and 2x, and the history records it as
 `thorvg-sw`. Each run writes `environment.txt` (version, threads, partial rendering) and a BMP capture per scene;
 timed runs also write `results.md` and `results.json`.

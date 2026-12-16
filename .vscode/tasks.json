@@ -63,6 +63,16 @@
       "options": { "cwd": "${workspaceFolder:Sprig}" },
       "problemMatcher": ["$rustc"],
       "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+    },
+    {
+      "label": "Sprig: benchmark against everyone on this GPU",
+      "detail": "Sprig (GPU and CPU), Dear ImGui, egui, RmlUi and ThorVG timed on this machine; leave it idle while it runs. Writes bench/target/local/<time>/summary.md",
+      "type": "process",
+      "command": "python",
+      "args": ["bench/local.py", "${input:benchMode}"],
+      "options": { "cwd": "${workspaceFolder:Sprig}" },
+      "problemMatcher": ["$rustc"],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
     }
   ],
   "inputs": [
@@ -102,6 +112,16 @@
         { "label": "uncapped", "value": "--no-vsync" }
       ],
       "default": "--vsync"
+    },
+    {
+      "id": "benchMode",
+      "type": "pickString",
+      "description": "Time everything, or only check every library builds and draws here?",
+      "options": [
+        { "label": "time everything (several minutes; keep the machine idle)", "value": "--scales=1,2" },
+        { "label": "check only, no timings", "value": "--smoke" }
+      ],
+      "default": "--scales=1,2"
     }
   ]
 }

@@ -60,6 +60,14 @@ libx264), each under a caption naming it, with `DIR/scenes.json` giving each sce
 [src/video.rs](src/video.rs)). The preparation scenes are drawn by Sprig's CPU renderer from the document each
 frame updated; the completed-frame scenes are the CPU backend's own frames.
 
+To see what every library does on your own GPU, run [local.py](local.py) (or the VS Code task "Sprig: benchmark
+against everyone on this GPU") on an otherwise idle machine. It builds and times everything the cloud bench does:
+Sprig's GPU and CPU renderers, Dear ImGui, egui, RmlUi on the GPU through GL3, and ThorVG's CPU engine. It writes
+`bench/results/<time>/summary.md`, which starts with one table of every library's completed frames per scene. RmlUi
+needs CMake and a C++ compiler; ThorVG needs Meson, which it installs into `bench/results/meson-venv` when missing.
+`--smoke` checks everything builds and draws, with no timings. These numbers stay on the machine; the history is the
+cloud's.
+
 Every release is measured and kept: see [history/README.md](history/README.md) and the
 [performance history page](https://azazel-labs.github.io/Sprig/history/).
 

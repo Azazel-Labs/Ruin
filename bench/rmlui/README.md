@@ -19,6 +19,6 @@ For local correctness only, pass `--smoke` (four warmup and four checked frames,
 bench/target/rmlui/sprig-rmlui --smoke --scale 1.5 --font crates/sprig-text/fonts/InterVariable.ttf --out rmlui-check
 ```
 
-Timing runs require the `CI` environment and belong only on cloud runners. The Linux workflow uses Xvfb and llvmpipe; `--software` verifies the actual GL renderer string. Without that flag the runner rejects known software renderers. Software GPU emulation is a separate category from Sprig's native CPU rasterizer. Hardware measurements require a GPU-equipped cloud runner. Do not set `CI` locally to bypass the timing guard.
+Timing runs require the `CI` environment (cloud runners) or `--local`, which [`bench/local.py`](../local.py) passes when a machine's owner times everything on their own GPU. The Linux workflow uses Xvfb and llvmpipe; `--software` verifies the actual GL renderer string. Without that flag the runner rejects known software renderers. Software GPU emulation is a separate category from Sprig's native CPU rasterizer. Hardware measurements require a GPU-equipped cloud runner. Do not set `CI` locally to bypass the timing guard; use `bench/local.py`.
 
 Each run writes adapter/version/AA metadata and nonblank opaque BMP captures. Timed runs also write `results.md` and `results.json`. `--scene`, `--frames`, `--out` and `--scale 1|1.5|2` select workloads. Font or RCSS diagnostics fail the run. Smoke runs check intermediate button positions and visible row counts, including resize frames, so skipped content cannot appear as a speedup.

@@ -125,7 +125,7 @@ static void write_bmp(const std::filesystem::path& path, const Pixels& p) {
 }
 
 int main(int argc, char** argv) try {
-    bool smoke = false, partial = true;
+    bool smoke = false, local = false, partial = true;
     float scale = 1;
     int frames = 120;
     unsigned threads = std::max(1u, std::thread::hardware_concurrency()) - 1;
@@ -134,6 +134,8 @@ int main(int argc, char** argv) try {
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--smoke") smoke = true;
+        // Timings on this machine, asked for by whoever runs bench/local.py on it.
+        else if (arg == "--local") local = true;
         else if (arg == "--full-redraw") partial = false;
         else {
             require(i + 1 < argc, "missing option value");
@@ -148,7 +150,7 @@ int main(int argc, char** argv) try {
             else throw std::runtime_error("unknown option " + arg);
         }
     }
-    require(smoke || std::getenv("CI"), "timings run only in cloud CI; use --smoke locally");
+    require(smoke || local || std::getenv("CI"), "timings run in cloud CI or through bench/local.py; use --smoke otherwise");
     require(scale == 1 || scale == 1.5f || scale == 2, "scale must be 1, 1.5, or 2");
     require(frames > 0 && frames < 10000 && !font.empty() && !spinner.empty(),
         "positive --frames, --font and --spinner required");

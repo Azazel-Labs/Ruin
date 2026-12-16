@@ -194,9 +194,11 @@ fn main() {
         stages::enable();
     }
     let video_dir = value("--video").map(std::path::PathBuf::from);
+    // --local: timings on this machine, asked for by whoever runs bench/local.py on it.
+    let local = args.iter().any(|a| a == "--local");
     assert!(
-        smoke || memory || video_dir.is_some() || std::env::var_os("CI").is_some(),
-        "timings run only in cloud CI; use --smoke, --memory or --video locally"
+        smoke || memory || local || video_dir.is_some() || std::env::var_os("CI").is_some(),
+        "timings run in cloud CI or through bench/local.py; use --smoke, --memory or --video otherwise"
     );
     TRACK.store(memory, Ordering::Relaxed);
     TIMING.store(!smoke && !memory && video_dir.is_none(), Ordering::Relaxed);
