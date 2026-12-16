@@ -5,7 +5,7 @@
 //! raster drew before (it measured every command first, which draws their masks), and stores its rows straight into
 //! the image. A band draws only the commands whose pixels meet it, and what opens and closes around them.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use sprig_jobs::Jobs;
@@ -309,49 +309,22 @@ pub(super) fn draw(
     let canvas = premul(base);
     // What the first command paints over whole, found once for every piece.
     let first = first_cover(list, &origin_xf(origin), (page.w, page.h));
-    jobs.run(bands.len(), &|b| {
-        let mut band = bands[b].lock().unwrap_or_else(PoisonError::into_inner);
-        let band = &mut *band;
-        // Any raster that's free; one in use is waited for.
-        let mut worker = free
-            .iter()
-            .find_map(|w| w.try_lock().ok())
-            .unwrap_or_else(|| free[b % free.len()].lock().unwrap_or_else(PoisonError::into_inner));
-        let Worker {
-            raster: r,
-            near,
-            hiding,
-            wholes,
-        } = &mut *worker;
-        let mut engine = Missing(&missed);
-        let pieces = &pieces[band.pieces.clone()];
-        // Where in the band its pieces are, and the commands that draw there, found once for them all.
-        let area = pieces
-            .iter()
-            .fold(pieces[0], |a, p| Region::union(Some(a), Some(*p)).expect("regions"));
-        match among {
-            true => near.find_in(all, list, (bounds, groups), area),
-            false => near.find(list, (bounds, groups), area),
-        }
-        hiding.find(&near.cmds, covers, area);
-        for &piece in pieces {
-            let covered = first.is_some_and(|f| f.holds(piece));
-            draw_piece(
-                r,
-                list,
-                (bounds, groups, near, hiding),
-                (wholes, drawing),
-                (piece, covered),
-                (canvas, origin),
-                &mut engine,
+    // A task for each raster, taking the next band to draw until none is left: a thread that's slow to start finds
+    // the others drew its share.
+    let next = AtomicUsize::new(0);
+    jobs.run(count, &|t| {
+        let mut worker = free[t].lock().unwrap_or_else(PoisonError::into_inner);
+        while let Some(band) = bands.get(next.fetch_add(1, Ordering::Relaxed)) {
+            let mut band = band.lock().unwrap_or_else(PoisonError::into_inner);
+            draw_band(
+                &mut worker,
+                &mut band,
+                (list, bounds, covers, groups, all, among),
+                (pieces, first),
+                (drawing, canvas, origin),
+                iw,
+                &missed,
             );
-            let px = &r.layers[0].px;
-            let pw = piece.x1 - piece.x0;
-            for y in piece.y0..piece.y1 {
-                let src = &px[(y - piece.y0) * pw..(y - piece.y0 + 1) * pw];
-                let at = ((y - band.y0) * iw + piece.x0) * 4;
-                store_row(src, &mut band.rows[at..at + pw * 4]);
-            }
         }
     });
     // The masks are the page's own again, to keep more in.
@@ -361,6 +334,62 @@ pub(super) fn draw(
         (r.glyphs, r.paths, r.fields) = empty.clone();
     }
     !missed.load(Ordering::Relaxed)
+}
+
+/// Draws `band` with `worker`'s raster: the commands of `list` near its pieces, found among `all`'s if `among`.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+fn draw_band(
+    worker: &mut Worker,
+    band: &mut Band<'_>,
+    (list, bounds, covers, groups, all, among): (
+        &DisplayList,
+        &[Option<Region>],
+        &[Option<Region>],
+        &[Group],
+        &Near,
+        bool,
+    ),
+    (pieces, first): (&[Region], Option<Region>),
+    (drawing, canvas, origin): (u32, [f32; 4], (f32, f32)),
+    iw: usize,
+    missed: &AtomicBool,
+) {
+    let Worker {
+        raster: r,
+        near,
+        hiding,
+        wholes,
+    } = worker;
+    let mut engine = Missing(missed);
+    let pieces = &pieces[band.pieces.clone()];
+    // Where in the band its pieces are, and the commands that draw there, found once for them all.
+    let area = pieces
+        .iter()
+        .fold(pieces[0], |a, p| Region::union(Some(a), Some(*p)).expect("regions"));
+    match among {
+        true => near.find_in(all, list, (bounds, groups), area),
+        false => near.find(list, (bounds, groups), area),
+    }
+    hiding.find(&near.cmds, covers, area);
+    for &piece in pieces {
+        let covered = first.is_some_and(|f| f.holds(piece));
+        draw_piece(
+            r,
+            list,
+            (bounds, groups, near, hiding),
+            (wholes, drawing),
+            (piece, covered),
+            (canvas, origin),
+            &mut engine,
+        );
+        let px = &r.layers[0].px;
+        let pw = piece.x1 - piece.x0;
+        for y in piece.y0..piece.y1 {
+            let src = &px[(y - piece.y0) * pw..(y - piece.y0 + 1) * pw];
+            let at = ((y - band.y0) * iw + piece.x0) * 4;
+            store_row(src, &mut band.rows[at..at + pw * 4]);
+        }
+    }
 }
 
 /// Works out, into `groups`, for each of `list`'s commands that opens, the one that closes it (the last command if

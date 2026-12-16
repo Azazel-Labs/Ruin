@@ -617,6 +617,80 @@ fn changes_in_bands_draw_as_fresh() {
     assert!(banded_too > drawn / 2, "{banded_too} of {drawn} changes drawn in bands");
 }
 
+/// Four threads that note how many tasks each batch has, all but the first slow to start.
+struct Counted(std::sync::Mutex<Vec<usize>>);
+
+impl sprig_jobs::Jobs for Counted {
+    fn threads(&self) -> usize {
+        4
+    }
+
+    fn run(&self, count: usize, task: &(dyn Fn(usize) + Sync)) {
+        self.0.lock().unwrap().push(count);
+        sprig_jobs::Scoped(4).run(count, &|i| {
+            if i > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            task(i);
+        });
+    }
+}
+
+/// Each raster's task draws bands until none are left, a page and changes to it, which draw as a fresh drawing
+/// does whichever task takes which band, the first taking more while the rest are slow to start.
+#[test]
+fn bands_draw_as_fresh_whichever_task_takes_them() {
+    let fill = |x: f32, w: f32, color: Color| Cmd::Fill {
+        shape: RRect::new(Rect::new(x, x, w, w), [w / 8.0; 4]),
+        paint: Paint::Solid(color),
+        joins: [false; 4],
+    };
+    let mut list = DisplayList {
+        size: (1000.0, 1000.0),
+        canvas: Color::WHITE,
+        cmds: vec![
+            fill(0.0, 1000.0, Color::rgba(0.9, 0.9, 0.95, 1.0)),
+            fill(100.0, 200.0, Color::rgba(0.2, 0.4, 0.8, 0.8)),
+            fill(500.0, 400.0, Color::rgba(0.8, 0.3, 0.2, 1.0)),
+        ],
+        ..DisplayList::default()
+    };
+    let mut engine = TextEngine::new();
+    let jobs = Arc::new(Counted(std::sync::Mutex::new(Vec::new())));
+    let mut renderer = cpu::Renderer::new();
+    renderer.set_jobs(sprig_jobs::Pool::new(Shared(jobs.clone())));
+    let first = renderer.render(&list, &mut engine, None).clone();
+    assert_same(&cpu::render(&list, &mut engine), &first, "fresh");
+    assert_eq!(
+        *jobs.0.lock().unwrap(),
+        [5],
+        "a whole page on every thread and the calling one"
+    );
+    // The small box moved a little, then the big one far.
+    for (i, x, w) in [(1, 110.0, 200.0), (2, 300.0, 600.0)] {
+        jobs.0.lock().unwrap().clear();
+        list.cmds[i] = fill(x, w, Color::rgba(0.1, 0.7, 0.3, 0.9));
+        let actual = renderer
+            .render(&list, &mut engine, Some(std::slice::from_ref(&(i..i + 1))))
+            .clone();
+        assert_same(&cpu::render(&list, &mut engine), &actual, &format!("box {i} moved"));
+        assert_eq!(*jobs.0.lock().unwrap(), [5], "box {i}'s tasks");
+    }
+}
+
+/// A [`sprig_jobs::Jobs`] shared with the test that looks at it.
+struct Shared(Arc<Counted>);
+
+impl sprig_jobs::Jobs for Shared {
+    fn threads(&self) -> usize {
+        self.0.threads()
+    }
+
+    fn run(&self, count: usize, task: &(dyn Fn(usize) + Sync)) {
+        self.0.run(count, task);
+    }
+}
+
 /// Clips, plain and rounded, moved and reshaped from drawing to drawing, drawn again in bands as a fresh drawing
 /// has them: what each covers whole, kept from piece to piece of a drawing, is never kept into the next.
 #[test]
