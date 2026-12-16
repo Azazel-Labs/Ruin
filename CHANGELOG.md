@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.137.2
+
+- **The CPU renderer writes columns where only the page's background shows straight into the image,** with no per-pixel drawing. Resize is 3–7% faster at 2x and 2.6% faster at 1x.
+- **The CPU renderer steps over parts of a path's mask that cover nothing,** four pixels at a time.
+
+On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is about 11% faster and 1x resize about 14% faster. 2x resize now matches ThorVG 1.1.4, and Sprig draws ahead on spinners, numbers, scrolling and 1x resize. Hover still takes about 2.1–2.3x ThorVG's time.
+
 ## 0.137.1
 
 - **The CPU renderer hands work to its threads more cheaply.** Each thread takes the next band until none are left, so a thread slow to start leaves its share to the others. Work split across threads now runs partly on the calling thread, which spins briefly for the rest rather than sleeping. Layout work split across threads gains from this too. On the same runner, 2x hover is about 9–12% faster and spinners 3–16% faster.
