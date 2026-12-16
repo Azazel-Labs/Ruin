@@ -676,6 +676,23 @@ fn bands_draw_as_fresh_whichever_task_takes_them() {
         assert_same(&cpu::render(&list, &mut engine), &actual, &format!("box {i} moved"));
         assert_eq!(*jobs.0.lock().unwrap(), [5], "box {i}'s tasks");
     }
+    // Drawn in bands alone, the page's own pixels were never needed.
+    assert_eq!(renderer.raster.layers[0].px.capacity(), 0, "the page's pixels");
+    // What draws into a layer isn't drawn in bands: its pixels are made, and what changes draws as fresh.
+    list.cmds.insert(2, Cmd::PushLayer { opacity: 0.5 });
+    list.cmds.push(Cmd::PopLayer);
+    for x in [0.0, 40.0, 80.0] {
+        let first = renderer.render(&list, &mut engine, None).clone();
+        assert_same(&cpu::render(&list, &mut engine), &first, "layered");
+        list.cmds[1] = fill(120.0 + x, 200.0, Color::rgba(0.7, 0.1, 0.3, 0.9));
+        list.cmds[3] = fill(320.0 + x, 300.0, Color::rgba(0.3, 0.2, 0.6, 1.0));
+        let actual = renderer.render(&list, &mut engine, Some(&[1..2, 3..4])).clone();
+        assert_same(
+            &cpu::render(&list, &mut engine),
+            &actual,
+            &format!("layered, moved {x}"),
+        );
+    }
 }
 
 /// A [`sprig_jobs::Jobs`] shared with the test that looks at it.

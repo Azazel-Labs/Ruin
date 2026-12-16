@@ -400,7 +400,12 @@ impl Renderer {
                 // changed inside filters reaches as far again as they do, and what's that far from where it
                 // reaches shows there through them. A backdrop that reads where something changed under it
                 // changes where it draws.
-                r.start(w, h, base, Region::NONE);
+                // What draws in bands needs none of the page's own pixels (each band has its own), so they're
+                // made only for what's drawn otherwise.
+                match bandable {
+                    true => r.measure(w, h),
+                    false => r.start(w, h, base, Region::NONE),
+                }
                 viewport::set_origin(r, 0, origin);
                 self.open.clear();
                 let mut inside = 0;
@@ -691,7 +696,7 @@ fn premul(c: Color) -> [f32; 4] {
 }
 
 pub(crate) struct Layer {
-    px: Vec<[f32; 4]>,
+    pub(crate) px: Vec<[f32; 4]>,
     opacity: f32,
     mask: LayerMask,
     /// A filter's, when it's one ([`Cmd::PushFilter`]).
