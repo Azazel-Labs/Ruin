@@ -174,6 +174,10 @@ const BLUR_LEVEL_SHIFT: u32 = 8;
 /// A [`LAYER`] composite's flag: its color goes through the matrix in the cold record its `stops` names (a
 /// filter's; `LAYER_MATRIX` in `paint.wgsl`).
 const LAYER_MATRIX: u32 = 1;
+/// A [`LAYER`] composite's flag: its color goes through the tritone in the cold record after its matrix's, or in
+/// the one its `stops` names when it has no [`LAYER_MATRIX`] (`LAYER_TRITONE` in `paint.wgsl`; see `filter.rs`
+/// `tritone_cold`).
+const LAYER_TRITONE: u32 = 16;
 /// A [`LAYER`] composite's flag: it reads its pass through the projection in the cold record its `stops` names
 /// (`LAYER_PROJECT` in `paint.wgsl`; see `projection.rs`).
 const LAYER_PROJECT: u32 = 4;

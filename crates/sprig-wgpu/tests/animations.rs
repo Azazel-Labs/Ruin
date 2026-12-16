@@ -559,8 +559,8 @@ fn lottie_masks_match_the_cpu_reference() {
     }
 }
 
-/// Lottie layer effects (an animated blur, a drop shadow growing, a fill, a tint, a stroke along a mask growing),
-/// drawn whole, then ticked by the clock alone: each tick is paint-only, and a filter whose steps changed is
+/// Lottie layer effects (an animated blur, a drop shadow growing, a fill, a tint, a tritone, a stroke along a mask
+/// growing, and a tritone after a big blur and a tint, mixing more of the color back as it plays), drawn whole, then ticked by the clock alone: each tick is paint-only, and a filter whose steps changed is
 /// prepared again, as a host does when a patch can't be made.
 #[test]
 fn lottie_effects_match_the_cpu_reference() {
@@ -570,7 +570,9 @@ fn lottie_effects_match_the_cpu_reference() {
         "effect-drop-shadow",
         "effect-fill",
         "effect-tint",
+        "effect-tritone",
         "effect-stroke",
+        "tritone-mixed",
     ];
     let tags: String = cases
         .iter()
@@ -580,7 +582,16 @@ fn lottie_effects_match_the_cpu_reference() {
     let mut doc = Document::from_html("effects.html", &html);
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conform/lottie/cases");
     for c in cases {
-        let json = std::fs::read_to_string(dir.join(format!("{c}.json"))).unwrap();
+        let json = if c == "tritone-mixed" {
+            let json = std::fs::read_to_string(dir.join("effect-tritone.json")).unwrap();
+            let blur = r#"{"ty":29,"ef":[{"ty":0,"v":{"a":0,"k":40}}]}"#;
+            let tint = r#"{"ty":20,"ef":[{"ty":2,"v":{"a":0,"k":[0,0,0.3,1]}},{"ty":2,"v":{"a":0,"k":[1,1,0.8,1]}},{"ty":0,"v":{"a":0,"k":70}}]}"#;
+            let blend = r#"{"a":1,"k":[{"t":0,"s":[0]},{"t":20,"s":[60]}]}}]}]"#;
+            json.replacen(r#""ef":[{"ty":23"#, &format!(r#""ef":[{blur},{tint},{{"ty":23"#), 1)
+                .replacen(r#"{"a":0,"k":0}}]}]"#, blend, 1)
+        } else {
+            std::fs::read_to_string(dir.join(format!("{c}.json"))).unwrap()
+        };
         let warnings = doc.set_animation(&format!("{c}.json"), &json).unwrap();
         // The stroke's brush is said to be drawn hard.
         assert_eq!(warnings.len(), usize::from(c == "effect-stroke"), "{c}: {warnings:?}");
@@ -588,7 +599,7 @@ fn lottie_effects_match_the_cpu_reference() {
     // Blocks, one under another.
     let viewport = Viewport {
         width: 110.0,
-        height: 510.0,
+        height: 710.0,
         auto_height: false,
     };
     for (i, t) in [0.0, 0.2].into_iter().enumerate() {

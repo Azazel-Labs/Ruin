@@ -964,9 +964,63 @@ fn effects_filter_their_layer() {
         [1.0, 1.0, 0.5, 1.0]
     ));
     // What isn't drawn is said.
-    let tritone = r#"{"ty":23,"ef":[]}"#;
+    let levels = r#"{"ty":24,"ef":[]}"#;
     let one_way = r#"{"ty":29,"ef":[{"ty":0,"v":{"a":0,"k":5}},{"ty":7,"v":{"a":0,"k":2}}]}"#;
-    assert_eq!(with_effects(&format!("{tritone},{one_way}"), "").warnings.len(), 2);
+    assert_eq!(with_effects(&format!("{levels},{one_way}"), "").warnings.len(), 2);
+}
+
+/// A tritone maps black, middle gray and white to its dark, midtone and bright colors by luminance, straight
+/// between them, mixing back as much of the color as it was as its blend says; one that mixes all of it back
+/// changes nothing and is left out.
+#[test]
+fn tritones_map_luminance_to_three_colors() {
+    let tritone = |blend: &str| {
+        format!(
+            r#"{{"ty":23,"ef":[{}]}}"#,
+            params(&["[1,1,0,1]", "[1,0,0,1]", "[0,0,1,1]", blend])
+        )
+    };
+    let a = with_effects(&tritone("25"), "");
+    assert!(a.warnings.is_empty(), "{:?}", a.warnings);
+    let cmds = paths(&a, 0.0);
+    let Cmd::PushFilter(steps) = &cmds[0] else {
+        panic!("{cmds:?}")
+    };
+    let [
+        FilterStep::Tritone {
+            dark,
+            midtone,
+            bright,
+            blend,
+        },
+    ] = steps[..]
+    else {
+        panic!("{steps:?}")
+    };
+    assert_eq!(
+        (dark, midtone, bright, blend),
+        (
+            Color::rgba(0.0, 0.0, 1.0, 1.0),
+            Color::rgba(1.0, 0.0, 0.0, 1.0),
+            Color::rgba(1.0, 1.0, 0.0, 1.0),
+            0.25
+        )
+    );
+    let near = |a: [f32; 4], b: [f32; 4]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-4);
+    let tone = |c: [f32; 4]| filter::apply_tritone(dark, midtone, bright, 0.0, c);
+    assert!(near(tone([0.0, 0.0, 0.0, 1.0]), [0.0, 0.0, 1.0, 1.0]));
+    assert!(near(tone([0.5, 0.5, 0.5, 1.0]), [1.0, 0.0, 0.0, 1.0]));
+    assert!(near(tone([1.0, 1.0, 1.0, 1.0]), [1.0, 1.0, 0.0, 1.0]));
+    // A quarter gray is halfway from dark to midtone; premultiplied, its alpha kept.
+    assert!(near(tone([0.125, 0.125, 0.125, 0.5]), [0.25, 0.0, 0.25, 0.5]));
+    // The blend mixes the color back in.
+    assert!(near(
+        filter::apply_tritone(dark, midtone, bright, 0.25, [1.0, 1.0, 1.0, 1.0]),
+        [1.0, 1.0, 0.25, 1.0]
+    ));
+    let a = with_effects(&tritone("100"), "");
+    assert!(a.warnings.is_empty(), "{:?}", a.warnings);
+    assert!(matches!(&paths(&a, 0.0)[..], [Cmd::Path { .. }]));
 }
 
 /// A stroke effect masks its layer by a stroke along the masks it names, trimmed, in place of the masks; a

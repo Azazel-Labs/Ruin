@@ -2,6 +2,7 @@
 //! x then y ([`BLUR`]); a drop shadow is a pass that composites the shadow and then what it's under; the result
 //! composites into the pass the filter is in, through the clips and fades around it. Color matrices aren't passes:
 //! the composite that reads a pass applies the matrix still to come ([`LAYER_MATRIX`]), as linear steps commute.
+//! A tritone is a pass that composites what came so far through it ([`LAYER_TRITONE`]).
 //! Each pass covers what it draws, and no more than what can still reach the clips the result shows in.
 //! `backdrop-filter` ([`Cmd::Backdrop`]) runs the steps over a copy of what its pass's target holds under it.
 //! A big blur runs at a fraction of the size ([`shrink_factor`]): shrunk through a tent filter, blurred, grown back.
@@ -142,6 +143,17 @@ pub(crate) fn matrix_cold(m: &[f32; 16]) -> Cold {
         stops: m[13].to_bits(),
         tracks: m[14].to_bits(),
         flags: m[15].to_bits(),
+    }
+}
+
+/// A tritone as the cold record a [`LAYER_TRITONE`] composite names: its dark color and blend in `radii`, its
+/// midtone in `aux0` and its bright color in `aux1` (f32 bits).
+pub(crate) fn tritone_cold(dark: Color, midtone: Color, bright: Color, blend: f32) -> Cold {
+    Cold {
+        radii: [dark.r, dark.g, dark.b, blend.clamp(0.0, 1.0)],
+        aux0: [midtone.r, midtone.g, midtone.b, 0.0],
+        aux1: [bright.r.to_bits(), bright.g.to_bits(), bright.b.to_bits(), 0],
+        ..Cold::default()
     }
 }
 
@@ -302,6 +314,28 @@ impl Build {
                     cur = self.blur(pass, b, sigma * s, grow(view, after(k)), grow(view, after(k + 1)))?;
                 }
                 FilterStep::Matrix(n) => m = Some(m.map_or(n, |m| mul_matrix(&n, &m))),
+                FilterStep::Tritone {
+                    dark,
+                    midtone,
+                    bright,
+                    blend,
+                } => {
+                    // What came so far, through the matrix so far and the tritone, into a pass of its own.
+                    let d_b = intersect_px(cur.bounds, grow(view, after(k + 1)));
+                    if empty_px(d_b) {
+                        return None;
+                    }
+                    let d = self.open_pass(Some(d_b));
+                    self.passes[d].composited = true;
+                    self.layer_texels += texels(d_b);
+                    let saved = self.clip;
+                    self.clip = 0;
+                    let tritone = tritone_cold(dark, midtone, bright, blend);
+                    self.layer_composite_through(cur, rect_of(cur.bounds), m, Some(tritone));
+                    self.clip = saved;
+                    self.open.pop();
+                    (cur, m) = (Blurred::whole(d, d_b), None);
+                }
                 FilterStep::Shadow { offset, sigma, color } | FilterStep::ShadowOnly { offset, sigma, color } => {
                     let only = matches!(step, FilterStep::ShadowOnly { .. });
                     let limit = grow(view, after(k));
@@ -469,13 +503,23 @@ impl Build {
     /// current pass, through matrix `m` when there's one, in the current clip. One still shrunk grows back as it's
     /// read ([`LAYER_GROW`]).
     fn layer_composite(&mut self, b: Blurred, rect: [f32; 4], m: Option<[f32; 16]>) {
-        let (mut flags, stops) = match m {
-            Some(m) => {
-                self.colds.push(matrix_cold(&m));
-                (LAYER_MATRIX, self.colds.len() as u32 - 1)
-            }
-            None => (0, 0),
-        };
+        self.layer_composite_through(b, rect, m, None);
+    }
+
+    /// [`Self::layer_composite`], and through `tritone` after the matrix: its cold record follows the matrix's,
+    /// or is the one `stops` names when there's no matrix.
+    fn layer_composite_through(&mut self, b: Blurred, rect: [f32; 4], m: Option<[f32; 16]>, tritone: Option<Cold>) {
+        let at = self.colds.len() as u32;
+        let mut flags = 0;
+        if let Some(m) = m {
+            self.colds.push(matrix_cold(&m));
+            flags |= LAYER_MATRIX;
+        }
+        if let Some(t) = tritone {
+            self.colds.push(t);
+            flags |= LAYER_TRITONE;
+        }
+        let stops = if flags == 0 { 0 } else { at };
         let (mut aux0, mut aux1) = ([0.0; 4], [0; 4]);
         if let Some((f, low)) = b.shrunk {
             flags |= LAYER_GROW;

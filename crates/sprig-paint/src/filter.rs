@@ -23,6 +23,15 @@ pub enum FilterStep {
     Shadow { offset: [f32; 2], sigma: f32, color: Color },
     /// A shadow without the source over it, used by retained text-shadow passes.
     ShadowOnly { offset: [f32; 2], sigma: f32, color: Color },
+    /// Each color mapped by its luminance: black to `dark`, middle gray to `midtone` and white to `bright`
+    /// (their alphas left out), straight between them, then mixed `blend` of the way back to the color as it was
+    /// (see [`apply_tritone`]). Lottie's tritone effect.
+    Tritone {
+        dark: Color,
+        midtone: Color,
+        bright: Color,
+        blend: f32,
+    },
 }
 
 impl FilterStep {
@@ -41,6 +50,7 @@ impl FilterStep {
                 sigma: sigma * s,
                 color,
             },
+            tritone @ FilterStep::Tritone { .. } => tritone,
         }
     }
 }
@@ -77,7 +87,7 @@ pub fn scaled_filter_reach(steps: &[FilterStep], scale: f32) -> f32 {
         .iter()
         .map(|s| match s.scaled(scale) {
             FilterStep::Blur(sigma) => blur_reach(sigma) as f32,
-            FilterStep::Matrix(_) => 0.0,
+            FilterStep::Matrix(_) | FilterStep::Tritone { .. } => 0.0,
             FilterStep::Shadow { offset, sigma, .. } | FilterStep::ShadowOnly { offset, sigma, .. } => {
                 offset[0].abs().max(offset[1].abs()).ceil() + blur_reach(sigma) as f32
             }
@@ -90,6 +100,33 @@ pub fn apply_matrix(m: &[f32; 16], c: [f32; 4]) -> [f32; 4] {
     let row = |r: usize| m[r * 4] * c[0] + m[r * 4 + 1] * c[1] + m[r * 4 + 2] * c[2] + m[r * 4 + 3] * c[3];
     let a = row(3).clamp(0.0, 1.0);
     [row(0).clamp(0.0, a), row(1).clamp(0.0, a), row(2).clamp(0.0, a), a]
+}
+
+/// Luminance from color (Rec. 709), as a tritone step takes it.
+pub const TRITONE_LUMA: [f32; 3] = [0.2126, 0.7152, 0.0722];
+
+/// A [`FilterStep::Tritone`] applied to premultiplied color `c`: its straight color's luminance `l` picks a tone
+/// between `dark` and `midtone` (`l` below a half, `2l` of the way) or `midtone` and `bright` (`2l - 1` of the
+/// way), which keeps `c`'s alpha and is mixed `blend` of the way back to `c`. The GPU's `tritone` does the same.
+pub fn apply_tritone(dark: Color, midtone: Color, bright: Color, blend: f32, c: [f32; 4]) -> [f32; 4] {
+    let a = c[3];
+    if a <= 0.0 {
+        return [0.0; 4];
+    }
+    let l = ((TRITONE_LUMA[0] * c[0] + TRITONE_LUMA[1] * c[1] + TRITONE_LUMA[2] * c[2]) / a).clamp(0.0, 1.0);
+    let (from, to, t) = if l < 0.5 {
+        (dark, midtone, 2.0 * l)
+    } else {
+        (midtone, bright, 2.0 * l - 1.0)
+    };
+    let tone = [
+        from.r + (to.r - from.r) * t,
+        from.g + (to.g - from.g) * t,
+        from.b + (to.b - from.b) * t,
+    ];
+    let blend = blend.clamp(0.0, 1.0);
+    let mix = |i: usize| (tone[i] * a + (c[i] - tone[i] * a) * blend).clamp(0.0, a);
+    [mix(0), mix(1), mix(2), a]
 }
 
 /// A drop shadow's matrix: any color to `color` (straight) at its alpha.

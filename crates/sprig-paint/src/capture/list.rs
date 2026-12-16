@@ -126,6 +126,18 @@ fn filter_steps(w: &mut Writer, steps: &[FilterStep]) {
                 w.f32(sigma);
                 color(w, c);
             }
+            FilterStep::Tritone {
+                dark,
+                midtone,
+                bright,
+                blend,
+            } => {
+                w.u8(4);
+                color(w, dark);
+                color(w, midtone);
+                color(w, bright);
+                w.f32(blend);
+            }
         }
     }
 }
@@ -550,6 +562,12 @@ fn read_steps(r: &mut Reader<'_>) -> Result<Arc<[FilterStep]>, CaptureError> {
                     offset: r.f32s()?,
                     sigma: r.f32()?,
                     color: read_color(r)?,
+                },
+                4 => FilterStep::Tritone {
+                    dark: read_color(r)?,
+                    midtone: read_color(r)?,
+                    bright: read_color(r)?,
+                    blend: r.f32()?,
                 },
                 k => return Err(r.error(format!("{k} isn't a filter step"))),
             })

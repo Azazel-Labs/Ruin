@@ -40,8 +40,8 @@
 
 /* The page: a panel with a button, a text field, a scrolling list, a faded note, an isolated layer, a rounded
  * clip, a tilted badge, shapes cut by clip paths (a circle, a star, and a tilted ellipse), two canvases the host draws
- * in, one rounded, and frosted glass over the note and the layer. It uses nothing this backend doesn't draw: no
- * shadows, gradients, masks or effects. */
+ * in, one rounded, frosted glass over the note and the layer, and a Lottie animation of three gray bars through a
+ * tritone. It uses nothing this backend doesn't draw: no shadows, gradients, masks or other effects. */
 static const char PAGE[] =
     "<!doctype html><html><head><style>"
     "body { margin: 0; background: #1d2129; color: #e8e8e8; font: 15px sans-serif; }"
@@ -78,6 +78,7 @@ static const char PAGE[] =
     "#tab { left: 262px; top: 82px; width: 60px; height: 8px; background: #9fe0bb; clip-path: inset(0 4px round 4px); }"
     ".glass { position: absolute; left: 196px; top: 118px; width: 130px; height: 44px; border-radius: 8px;"
     "         backdrop-filter: blur(3px) saturate(1.6); background: rgba(255, 255, 255, 0.15); }"
+    "lottie { position: absolute; left: 290px; top: 240px; width: 90px; height: 30px; }"
     "</style></head><body>"
     "<div class=\"panel\"><div></div></div><h1>Sprig from C</h1><span class=\"badge\">new</span>"
     "<button id=\"go\">Press me</button><span id=\"status\">Not pressed</span>"
@@ -93,7 +94,21 @@ static const char PAGE[] =
     "<div class=\"shape\" id=\"dot\"></div><div class=\"shape\" id=\"star\"></div>"
     "<div class=\"shape\" id=\"egg\"></div><div class=\"shape\" id=\"tab\"></div>"
     "<canvas id=\"flat\"></canvas><canvas id=\"round\"></canvas><div class=\"glass\"></div>"
+    "<lottie src=\"tones.json\"></lottie>"
     "</body></html>";
+
+/* The animation: a dark, a middle and a light gray bar, which a tritone maps to blue, red and yellow, mixing a
+ * fifth of the grays back in. */
+#define BAR(x, gray)                                                                                                 \
+    "{\"ty\":\"gr\",\"it\":[{\"ty\":\"rc\",\"p\":{\"a\":0,\"k\":[" x ",15]},\"s\":{\"a\":0,\"k\":[28,30]},"        \
+    "\"r\":{\"a\":0,\"k\":0}},{\"ty\":\"fl\",\"c\":{\"a\":0,\"k\":[" gray "," gray "," gray ",1]},"                \
+    "\"o\":{\"a\":0,\"k\":100}},{\"ty\":\"tr\"}]}"
+#define TONE(color) "{\"ty\":2,\"v\":{\"a\":0,\"k\":[" color "]}}"
+static const char TONES[] =
+    "{\"v\":\"5.7.0\",\"fr\":30,\"ip\":0,\"op\":30,\"w\":90,\"h\":30,\"layers\":[{\"ty\":4,\"ind\":1,\"ip\":0,"
+    "\"op\":30,\"st\":0,\"ks\":{},\"ef\":[{\"ty\":23,\"ef\":[" TONE("1,0.9,0.3,1") "," TONE("0.85,0.2,0.3,1") ","
+    TONE("0.1,0.15,0.5,1") ",{\"ty\":0,\"v\":{\"a\":0,\"k\":20}}]}],\"shapes\":["
+    BAR("15", "0.15") "," BAR("45", "0.5") "," BAR("75", "0.9") "]}]}";
 
 enum { WIDTH = 400, HEIGHT = 284 };
 
@@ -1130,6 +1145,26 @@ static void shade(const Varyings *v, const Texture *layer, float px, float py, f
             }
             src[3] = alpha;
         }
+        if (c->flags & SPRIG_LAYER_TRITONE) {
+            /* A tritone, in the record after the matrix's: the straight color's luminance picks a tone between
+             * the dark color (radii) and the midtone (aux0), or the midtone and the bright color (aux1, f32 bits),
+             * which keeps the alpha and is mixed radii[3] of the way back to the color. */
+            SprigCold t = cold_at(c->stops + ((c->flags & SPRIG_LAYER_MATRIX) ? 1u : 0u));
+            float a = src[3];
+            if (a <= 0.0f) {
+                src[0] = src[1] = src[2] = src[3] = 0.0f;
+            } else {
+                float l = clamp01((0.2126f * src[0] + 0.7152f * src[1] + 0.0722f * src[2]) / a);
+                float bright[3] = {float_of(t.aux1[0]), float_of(t.aux1[1]), float_of(t.aux1[2])};
+                const float *from = l < 0.5f ? t.radii : t.aux0, *to = l < 0.5f ? t.aux0 : bright;
+                float k = l < 0.5f ? 2.0f * l : 2.0f * l - 1.0f;
+                for (int r = 0; r < 3; r++) {
+                    float tone = (from[r] + (to[r] - from[r]) * k) * a;
+                    float mixed = tone + (src[r] - tone) * t.radii[3];
+                    src[r] = mixed < 0.0f ? 0.0f : mixed > a ? a : mixed;
+                }
+            }
+        }
         break;
     case SPRIG_KIND_BLUR: {
         if (c->flags & (SPRIG_BLUR_SHRINK | SPRIG_BLUR_GROW)) {
@@ -1555,6 +1590,7 @@ int main(int argc, char **argv) {
     /* The three calls: make a document and a core, then update both every frame. */
     SprigDocument *doc = sprig_document_from_html(PAGE, SPRIG_NUL);
     check(doc != NULL, "make the document");
+    check_status(sprig_document_load_animation(doc, "tones.json", 10, TONES, sizeof TONES - 1), "load the animation");
     SprigCore *core = sprig_core_new(8192);
     check(core != NULL, "make the core");
     SprigStr problems = sprig_document_diagnostics(doc);

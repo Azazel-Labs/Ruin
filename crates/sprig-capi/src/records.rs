@@ -336,6 +336,15 @@ pub const SPRIG_LAYER_TINT: u32 = 2;
 /// `q = p - rect.xy + (aux1[1], aux1[2])` (f32 bits), bilinearly between the four shrunk pixels around
 /// `(q + 0.5) / f - 0.5`. Its other flags, param and clip apply as to any composite.
 pub const SPRIG_LAYER_GROW: u32 = 8;
+/// A layer composite's [`SprigCold::flags`]: its texel (premultiplied, after any [`SPRIG_LAYER_MATRIX`]) goes
+/// through a tritone, in the cold record after the matrix's, or in [`SprigCold::stops`] when there's no matrix.
+/// The record holds the dark color and the blend in `radii`, the midtone in `aux0` (its first three) and the bright
+/// color in `aux1` (f32 bits, its first three). With `a` the texel's alpha and `l` the luminance (0.2126 r +
+/// 0.7152 g + 0.0722 b) of its straight color, clamped to 0..1, the tone is the dark color mixed `2l` of the way to
+/// the midtone below a half, or the midtone mixed `2l - 1` of the way to the bright color from a half; the texel
+/// becomes the tone times `a` mixed the blend of the way back to the texel, clamped to 0..`a`, with alpha `a` (a
+/// texel with no alpha stays transparent).
+pub const SPRIG_LAYER_TRITONE: u32 = 16;
 /// A masked composite's [`SprigCold::flags`]: the mask shows by its luminance, not its alpha.
 pub const SPRIG_MASKED_LUMINANCE: u32 = 1;
 /// A masked composite's [`SprigCold::flags`]: the mask is inverted.

@@ -86,6 +86,8 @@ through the inverse. Strides are unchanged. A backend that ports part of the sha
 draw the pages it shows without 3D transforms in perspective.
 The current ABI 12 bakes fill gradients' colors into ramps after their stops (`SPRIG_GRADIENT_RAMP` in
 `aux1[0]`). Upload the stops buffer as the core writes it; buffer sizes and bindings are unchanged.
+ABI 16 adds `SPRIG_LAYER_TRITONE`, a layer composite through a tritone (Lottie's tritone effect) whose cold
+record follows its matrix's; port it with the rest of the composite, as the C example does.
 Lumina retains immutable selector allocations across invocations. It compares the complete resolved table,
 including its length, and allocates a replacement when instance placement, target allocation or resolved slots change. Old
 allocations retire after queued readers finish; borrowed texture slots must obey the same lifetime contract.

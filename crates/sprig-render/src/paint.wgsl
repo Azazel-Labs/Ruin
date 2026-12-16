@@ -65,6 +65,9 @@ const INSET_CLEAR: f32 = 1.0 / 512.0;
 // `LAYER_MATRIX`).
 const LAYER_MATRIX: u32 = 1u;
 const LAYER_TINT: u32 = 2u;
+// A layer composite's flag: its color goes through the tritone in the cold record after its matrix's, or in the
+// one tail.y names when it has no matrix (lib.rs `LAYER_TRITONE`).
+const LAYER_TRITONE: u32 = 16u;
 // A layer composite that reads its pass through a projection (projection.rs): the cold record tail.y names
 // holds its map's rows (a c e), (b d f), (g h i) in radii, aux0 and aux1.x, and the page rectangle its pass
 // covers in aux1.yzw and the param word.
@@ -1479,6 +1482,22 @@ fn color_matrix(m: Cold, c: vec4<f32>) -> vec4<f32> {
     return vec4(clamp(rgb, vec3(0.0), vec3(a)), a);
 }
 
+// A tritone over premultiplied color c (paint `apply_tritone`): its straight color's luminance picks a tone
+// between the dark color (radii.rgb) and the midtone (aux0.rgb) below a half, or the midtone and the bright color
+// (aux1.rgb, f32 bits) above, which keeps c's alpha and is mixed radii.w of the way back to c.
+fn tritone(t: Cold, c: vec4<f32>) -> vec4<f32> {
+    if c.a <= 0.0 {
+        return vec4(0.0);
+    }
+    let l = clamp(dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)) / c.a, 0.0, 1.0);
+    var tone = mix(t.radii.rgb, t.aux0.rgb, 2.0 * l);
+    if l >= 0.5 {
+        tone = mix(t.aux0.rgb, bitcast<vec4<f32>>(t.aux1).rgb, 2.0 * l - 1.0);
+    }
+    let rgb = mix(tone * c.a, c.rgb, t.radii.w);
+    return vec4(clamp(rgb, vec3(0.0), vec3(c.a)), c.a);
+}
+
 // An image's color at local point c: its tile's origin in aux0.xy and the level's texels to a unit of it in
 // aux0.zw, the level's atlas corner in aux1.x and its size in aux1.y (16 bits each: the corner and size of the
 // image's region in that level), its flags in aux1.z (cpu.rs `image_color`).
@@ -2026,6 +2045,9 @@ fn filter_shade(v: Varyings, paths: bool) -> vec4<f32> {
         } else if (v.tail.w & LAYER_MATRIX) != 0u {
             src = color_matrix(sprig_cold(v.tail.y), src);
         }
+        if (v.tail.w & LAYER_TRITONE) != 0u {
+            src = tritone(sprig_cold(v.tail.y + select(0u, 1u, (v.tail.w & LAYER_MATRIX) != 0u)), src);
+        }
     }
     return src * (max(cov, 0.0) * clip_coverage(v.head.z, p, paths) * v.alpha);
 }
@@ -2314,6 +2336,9 @@ fn shade(v: Varyings, paths: bool) -> vec4<f32> {
                 src = premul(color) * src.a;
             } else if (v.tail.w & LAYER_MATRIX) != 0u {
                 src = color_matrix(sprig_cold(v.tail.y), src);
+            }
+            if (v.tail.w & LAYER_TRITONE) != 0u {
+                src = tritone(sprig_cold(v.tail.y + select(0u, 1u, (v.tail.w & LAYER_MATRIX) != 0u)), src);
             }
         }
         case BLUR: {

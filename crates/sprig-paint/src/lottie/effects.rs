@@ -1,4 +1,4 @@
-//! Layer effects (`ef`): Gaussian blur, drop shadow, fill, tint and stroke, drawn as ThorVG draws them, through
+//! Layer effects (`ef`): Gaussian blur, drop shadow, fill, tint, tritone and stroke, drawn as ThorVG draws them, through
 //! the filters (`Cmd::PushFilter`) and masks a page's elements use. A layer's effects run over what it draws,
 //! inside its masks.
 
@@ -23,6 +23,9 @@ pub(crate) enum Effect {
     Fill([Option<Prop>; 2]),
     /// The colors black and white map to, and how much (0 to 100).
     Tint([Option<Prop>; 3]),
+    /// The colors white, middle gray and black map to, and how much of the color as it was is mixed back
+    /// (0 to 100).
+    Tritone([Option<Prop>; 4]),
     /// The layer's masks drawn as a stroke, which the layer shows through.
     Stroke(Box<StrokeFx>),
 }
@@ -89,8 +92,8 @@ pub(crate) fn effects(v: &Value, w: &mut Warnings) -> Vec<Effect> {
                     end,
                 })));
             }
-            23 => w.add("tritone effects aren't drawn"),
-            _ => w.add("effects other than blur, drop shadow, fill, tint and stroke aren't drawn"),
+            23 => out.push(Effect::Tritone([p(0), p(1), p(2), p(3)])),
+            _ => w.add("effects other than blur, drop shadow, fill, tint, tritone and stroke aren't drawn"),
         }
     }
     out
@@ -139,6 +142,18 @@ pub(crate) fn steps(effects: &[Effect], f: f32, world: &Transform) -> Vec<Filter
                 let t = (opt(amount, f, 100.0) / 100.0).clamp(0.0, 1.0);
                 if t > 0.0 || animated(amount) {
                     out.push(FilterStep::Matrix(tint(color(black, f, 1.0), color(white, f, 1.0), t)));
+                }
+            }
+            Effect::Tritone([bright, midtone, dark, back]) => {
+                // All of the color as it was mixed back changes nothing.
+                let blend = (opt(back, f, 0.0) / 100.0).clamp(0.0, 1.0);
+                if blend < 1.0 || animated(back) {
+                    out.push(FilterStep::Tritone {
+                        dark: color(dark, f, 1.0),
+                        midtone: color(midtone, f, 1.0),
+                        bright: color(bright, f, 1.0),
+                        blend,
+                    });
                 }
             }
             Effect::Stroke(s) => {

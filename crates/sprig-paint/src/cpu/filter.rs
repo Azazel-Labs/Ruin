@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use super::*;
 use crate::filter::{
-    FilterStep, apply_matrix, blur_reach, blur_weight, mul_matrix, scaled_filter_reach, shadow_matrix,
+    FilterStep, apply_matrix, apply_tritone, blur_reach, blur_weight, mul_matrix, scaled_filter_reach, shadow_matrix,
 };
 
 /// What a filter's layer set aside while it's open: the clips and fade around it, which its result composites
@@ -152,6 +152,22 @@ impl Raster {
                     cur = self.blurred(cur, sigma * scale, area);
                 }
                 FilterStep::Matrix(n) => m = Some(m.map_or(n, |m| mul_matrix(&n, &m))),
+                FilterStep::Tritone {
+                    dark,
+                    midtone,
+                    bright,
+                    blend,
+                } => {
+                    // In place, after the matrix so far (the GPU composites into a pass of its own).
+                    for y in area.y0..area.y1 {
+                        for x in area.x0..area.x1 {
+                            let c = cur[y * w + x];
+                            let c = m.map_or(c, |m| apply_matrix(&m, c));
+                            cur[y * w + x] = apply_tritone(dark, midtone, bright, blend, c);
+                        }
+                    }
+                    m = None;
+                }
                 FilterStep::Shadow { offset, sigma, color } | FilterStep::ShadowOnly { offset, sigma, color } => {
                     let only = matches!(step, FilterStep::ShadowOnly { .. });
                     let source = self.new_layer();

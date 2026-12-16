@@ -1528,9 +1528,12 @@ On the GPU, a tick that changes a mask rewrites its clip record in place and reb
 an animated mask doesn't upload the page again. A layer's effects run over what it draws, inside its masks, as one
 `PushFilter` with a step each, in order, as ThorVG draws them: a Gaussian blur and a drop shadow, scaled as the
 layer is drawn (blurriness to a deviation of 0.3 times it); a fill, a matrix to one color at its opacity; and a
-tint, a matrix mapping luminance from black to white onto its two colors. A stroke effect is a content mask in
-place of the layer's masks: the masks it names, trimmed, stroked with a round brush, which also recolors the layer
-when it isn't white. Tritone and other effects are diagnosed. A text layer's glyphs are `Path`s, one per glyph
+tint, a matrix mapping luminance from black to white onto its two colors; and a tritone, a `Tritone` step mapping
+each straight color's luminance onto its dark, midtone and bright colors (straight between them, the midtone at
+half), mixed its blend of the way back. A tritone isn't linear, so on the GPU it's a pass of its own that
+composites what came so far through the matrix so far and the tritone (`LAYER_TRITONE`). A stroke effect is a
+content mask in place of the layer's masks: the masks it names, trimmed, stroked with a round brush, which also
+recolors the layer when it isn't white. Other effects are diagnosed. A text layer's glyphs are `Path`s, one per glyph
 (a stroke drawn over or under its fill, as the file says): the file's own glyph shapes when it carries them
 (`chars`), and otherwise, set by `Animation::set_fonts` when the document loads the animation and again when it
 gains fonts, outlines from the page's fonts, the font's family and style choosing the face (a family it doesn't
@@ -2469,9 +2472,9 @@ differences, not a claim of complete browser compatibility. The
 - **SVG text:** uses only the first x/y/dx/dy list values. Text paths, textLength, per-character rotation,
   decorations, text shadows and vertical writing are unsupported; some baseline positions are estimates.
   Patterns and markers are not implemented.
-- **Lottie:** masks (feathered too) and alpha/luma mattes work, but tritone and other effects, text animators
-  and text on a path, kerning of text in the page's fonts, expressions beyond loops, wiggle and time, 3D, merge
-  paths and twist are incomplete and diagnosed.
+- **Lottie:** masks (feathered too) and alpha/luma mattes work, but effects other than blur, drop shadow, fill,
+  tint, tritone and stroke, text animators and text on a path, kerning of text in the page's fonts, expressions
+  beyond loops, wiggle and time, 3D, merge paths and twist are incomplete and diagnosed.
 - **Animation:** the supported property families and fallback paths are listed in [Animation](#animation).
   Gradient/image interpolation remains missing. Layout properties animate by laying out again each frame they
   move; `font-size` animates by restyling the element and its descendants each frame it moves, and
