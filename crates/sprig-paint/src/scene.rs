@@ -798,6 +798,12 @@ impl Builder<'_> {
         let mut made: Vec<Option<(usize, usize)>> = vec![None; scene.planes.len()];
         for k in 0..scene.pieces.len() {
             let p = scene.pieces[k].plane as usize;
+            // A hollow plane draws nothing: nothing of it is drawn, so the pieces around it keep their places
+            // in the list whichever order it's sorted in.
+            if made[p] == Some((usize::MAX, usize::MAX)) {
+                continue;
+            }
+            let opened = self.cmds.len();
             let clip = scene.cut_clip(k, self.origin);
             let clipped = clip.is_some();
             self.cmds.extend(clip.map(Cmd::PushClipPath));
@@ -815,8 +821,17 @@ impl Builder<'_> {
             let start = self.cmds.len();
             match made[p] {
                 None => {
+                    let b = scene.planes[p].i as usize;
                     self.plane = Some(scene.planes[p].i);
-                    self.boxed(scene.planes[p].i as usize);
+                    self.boxed(b);
+                    if scene.planes[p].hollow && self.cmds.len() == start {
+                        self.cmds.truncate(opened);
+                        if let Some(index) = &mut self.index {
+                            index.boxes[b].shift(|_| opened as u32, |_| opened as u32);
+                        }
+                        made[p] = Some((usize::MAX, usize::MAX));
+                        continue;
+                    }
                     made[p] = Some((start, self.cmds.len()));
                 }
                 Some((from, to)) => {

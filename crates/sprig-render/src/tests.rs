@@ -20,6 +20,7 @@ mod moved_clips;
 mod occlusion;
 mod plain_clips;
 mod recolor;
+mod scenes;
 mod spliced_groups;
 mod text_stroke;
 
