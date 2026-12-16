@@ -681,6 +681,9 @@ pub struct TextEngine {
     /// keeps room for more than it holds, so it holds only an index.)
     shaped: FastMap<u64, u32>,
     entries: Vec<Shaped>,
+    /// What each of `entries` is: free, or laid out since the last [`TextEngine::trim`] or not. Apart from the
+    /// entries, so a trim reads one byte for each.
+    marks: Vec<Mark>,
     /// The places in `entries` no paragraph has, to fill again.
     free_entries: Vec<u32>,
     /// Entries [`TextEngine::trim`] dropped, oldest first, kept to fill again: their buffers, and their
@@ -824,8 +827,17 @@ struct Shaped {
     min_content: f32,
     /// Left-aligned layouts at widths it wraps at (as bits), the most recent last.
     wrapped: Option<Box<Wrapped>>,
-    /// Laid out since the last [`TextEngine::trim`].
-    used: bool,
+}
+
+/// What a place in the paragraph cache holds.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Mark {
+    /// No paragraph.
+    Free,
+    /// A paragraph not laid out since the last [`TextEngine::trim`].
+    Kept,
+    /// A paragraph laid out since then.
+    Used,
 }
 
 impl Default for Shaped {
@@ -838,7 +850,6 @@ impl Default for Shaped {
             unwrapped: None,
             min_content: f32::NAN,
             wrapped: None,
-            used: false,
         }
     }
 }
@@ -846,6 +857,11 @@ impl Default for Shaped {
 impl Shaped {
     fn is(&self, text: &str, runs: &[TextRun], metrics: [u32; 3], base_rtl: Option<bool>) -> bool {
         self.base_rtl == base_rtl && self.metrics == metrics && self.text == *text && *self.runs == *runs
+    }
+
+    /// Its key in the cache, worked out again.
+    fn key(&self) -> u64 {
+        shaped_key(&self.text, &self.runs, self.metrics, self.base_rtl)
     }
 
     /// Its wrapped layouts.
@@ -1011,6 +1027,7 @@ impl TextEngine {
             builtin: 0,
             shaped: FastMap::default(),
             entries: Vec::new(),
+            marks: Vec::new(),
             free_entries: Vec::new(),
             spare: VecDeque::new(),
             chosen: Vec::new(),

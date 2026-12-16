@@ -42,6 +42,7 @@ impl TextEngine {
         self.chosen.clear();
         self.shaped.clear();
         self.entries.clear();
+        self.marks.clear();
         self.free_entries.clear();
     }
 

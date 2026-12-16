@@ -291,6 +291,7 @@ impl TextEngine {
     pub(crate) fn remove(&mut self, key: u64) {
         if let Some(i) = self.shaped.remove(&key) {
             self.free_entries.push(i);
+            self.marks[i as usize] = Mark::Free;
             let s = std::mem::take(&mut self.entries[i as usize]);
             retire(&mut self.spare, &mut self.paragraphs, s);
         }
@@ -309,7 +310,7 @@ impl TextEngine {
         if let Some(&i) = self.shaped.get(&key)
             && self.entries[i as usize].is(text, runs, bits, base_rtl)
         {
-            self.entries[i as usize].used = true;
+            self.marks[i as usize] = Mark::Used;
             return key;
         }
         let params = ParagraphParams {
@@ -354,21 +355,23 @@ impl TextEngine {
         s.base_rtl = base_rtl;
         s.unwrapped = (!rtl).then_some(p);
         s.min_content = f32::NAN;
-        s.used = true;
         match self.shaped.get(&key) {
             // Another paragraph with the same key: this one takes its place.
             Some(&i) => {
                 let old = std::mem::replace(&mut self.entries[i as usize], s);
                 retire(&mut self.spare, &mut self.paragraphs, old);
+                self.marks[i as usize] = Mark::Used;
             }
             None => {
                 let i = match self.free_entries.pop() {
                     Some(i) => {
                         self.entries[i as usize] = s;
+                        self.marks[i as usize] = Mark::Used;
                         i
                     }
                     None => {
                         self.entries.push(s);
+                        self.marks.push(Mark::Used);
                         self.entries.len() as u32 - 1
                     }
                 };
@@ -382,24 +385,31 @@ impl TextEngine {
     pub fn reserve(&mut self, paragraphs: usize) {
         self.shaped.reserve(paragraphs);
         self.entries.reserve(paragraphs.saturating_sub(self.free_entries.len()));
+        self.marks.reserve(paragraphs.saturating_sub(self.free_entries.len()));
     }
 
     /// Forgets the paragraphs not laid out (or measured) since the last call, unless their unwrapped layout is
     /// still held (by a caller that keeps it, see [`TextEngine::unwrapped`]). A host that lays out every
     /// paragraph each pass calls this after one, so the cache holds what's on the page.
     pub fn trim(&mut self) {
-        let (spare, paragraphs) = (&mut self.spare, &mut self.paragraphs);
-        let (entries, free) = (&mut self.entries, &mut self.free_entries);
-        self.shaped.retain(|_, &mut i| {
-            let s = &mut entries[i as usize];
-            let used = std::mem::take(&mut s.used);
-            let held = s.unwrapped.as_ref().is_some_and(|p| Arc::strong_count(p) > 1);
-            if !used && !held {
-                retire(spare, paragraphs, std::mem::take(s));
-                free.push(i);
+        // Down the marks, not the map: an entry is looked at only when it wasn't laid out.
+        for (i, mark) in self.marks.iter_mut().enumerate() {
+            match *mark {
+                Mark::Used => *mark = Mark::Kept,
+                Mark::Free => {}
+                Mark::Kept => {
+                    let s = &mut self.entries[i];
+                    if s.unwrapped.as_ref().is_some_and(|p| Arc::strong_count(p) > 1) {
+                        continue;
+                    }
+                    let at = self.shaped.remove(&s.key());
+                    debug_assert_eq!(at, Some(i as u32), "an entry is under its key");
+                    retire(&mut self.spare, &mut self.paragraphs, std::mem::take(s));
+                    self.free_entries.push(i as u32);
+                    *mark = Mark::Free;
+                }
             }
-            used || held
-        });
+        }
     }
 
     /// Lays out with no cache, and says whether any line is right to left.
