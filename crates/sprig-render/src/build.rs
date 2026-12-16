@@ -14,6 +14,9 @@ pub(crate) struct Build {
     pub(crate) stops: Vec<StopRecord>,
     /// When patching: the stops written over their old ones (a recolored gradient's, and its strip).
     pub(crate) stops_written: Vec<Range<usize>>,
+    /// When patching: the instances whose stops were written over (their instance records may be unchanged), for
+    /// what they hide to be worked out again.
+    pub(crate) restopped: Vec<u32>,
     /// Transform records, the identity first, and what each came from.
     pub(crate) xforms: Vec<XformRecord>,
     pub(crate) xf_info: Vec<XfInfo>,
@@ -307,6 +310,7 @@ impl Build {
             clips,
             stops,
             stops_written: Vec::new(),
+            restopped: Vec::new(),
             xforms,
             xf_info,
             passes,
@@ -981,11 +985,9 @@ impl Build {
             color: pack(s.color),
         }));
         // What the patched instance had: its stops and header.
-        let old = self
-            .patch
-            .as_ref()
-            .filter(|p| p.at < p.end)
-            .and_then(|p| self.hot.get(p.at))
+        let instance = self.patch.as_ref().filter(|p| p.at < p.end).map(|p| p.at);
+        let old = instance
+            .and_then(|i| self.hot.get(i))
             .filter(|old| matches!(old.kind & KIND, LINEAR | RADIAL | CONIC) && old.more != 0)
             .and_then(|old| self.colds.get(old.more as usize))
             .filter(|cold| cold.flags as usize == count && cold.stops as usize + count <= start)
@@ -1004,6 +1006,7 @@ impl Build {
                 self.stops.copy_within(start.., at);
                 self.stops.truncate(start);
                 self.stops_written.push(at..at + made);
+                self.restopped.extend(instance.map(|i| i as u32));
                 return (at as u32, count as u32, has);
             }
         }

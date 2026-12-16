@@ -96,7 +96,11 @@ impl RenderCore {
         let writes = std::mem::take(&mut self.patch_writes);
         let colors = std::mem::take(&mut self.patch_colors);
         let added = added_from as u32..self.cpu_hot.len() as u32;
-        self.find_occluders(writes.iter().chain(&colors).cloned().chain([added]));
+        // A gradient recolored in place keeps its instance record, but may have turned opaque or translucent.
+        let restopped = std::mem::take(&mut self.patch_restopped);
+        let recolored = restopped.iter().map(|&i| i..i + 1);
+        self.find_occluders(writes.iter().chain(&colors).cloned().chain(recolored).chain([added]));
+        self.patch_restopped = restopped;
         (self.patch_writes, self.patch_colors) = (writes, colors);
         self.occlude();
     }

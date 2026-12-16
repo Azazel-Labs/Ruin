@@ -70,6 +70,8 @@ pub struct RenderCore {
     pub(crate) patch_writes: Vec<Range<u32>>,
     pub(crate) patch_colors: Vec<Range<u32>>,
     pub(crate) patch_colds: Vec<Range<u32>>,
+    /// The instances a patch wrote new stops for in place, with their records unchanged.
+    pub(crate) patch_restopped: Vec<u32>,
     /// A patch's commands to build again (its ranges, widened to whole mask clips) and the clip records it
     /// rewrites, kept for the next.
     pub(crate) patch_visit: Vec<Range<usize>>,
@@ -184,6 +186,7 @@ impl RenderCore {
             patch_writes: Vec::new(),
             patch_colors: Vec::new(),
             patch_colds: Vec::new(),
+            patch_restopped: Vec::new(),
             patch_visit: Vec::new(),
             motions: Vec::new(),
             clip_motions: Vec::new(),
