@@ -1504,7 +1504,12 @@ round corners cut each sharp vertex back along both sides, by up to the radius a
 through it, make a sharp rectangle a rounded one, and leave ellipses as they are; offset paths move each side out
 (or in) and join them mitered, round or beveled, and grow an ellipse's radii; pucker and bloat pull the vertices
 toward the center of the shape's points and push the control points away, or the reverse; zig-zags set ridges
-along each segment, sharp or smooth. Twist and merge paths are diagnosed. The document keeps a clock: `set_time`
+along each segment, sharp or smooth. Merge paths make the shapes before them in their group one shape: merging
+them as they are leaves the paths alone, and adding, subtracting, intersecting and excluding keep each shape, in
+the group's coordinates, as a clip part (`ClipOp` union, subtract, intersect, difference, the first adding). A
+fill after covers a merged shape as a rectangle around it clipped to its parts, so the boolean is exact at any
+size on both renderers without cutting paths. Strokes, trims and modifiers after a merge follow each shape's own
+outline, which waits for path booleans, and are diagnosed; so is twist. The document keeps a clock: `set_time`
 marks the lottie elements whose frame moved, and the next update repaints their commands in place, the same patch
 a hover makes (a frame that adds or drops a shape rebuilds the list). `is_animating` tells the host to keep
 drawing, and `sprig view` advances the clock every frame while it's true. Each element plays by that clock on its
@@ -2474,7 +2479,7 @@ differences, not a claim of complete browser compatibility. The
   Patterns and markers are not implemented.
 - **Lottie:** masks (feathered too) and alpha/luma mattes work, but effects other than blur, drop shadow, fill,
   tint, tritone and stroke, text animators and text on a path, kerning of text in the page's fonts, expressions
-  beyond loops, wiggle and time, 3D, merge paths and twist are incomplete and diagnosed.
+  beyond loops, wiggle and time, 3D, strokes of merged paths and twist are incomplete and diagnosed.
 - **Animation:** the supported property families and fallback paths are listed in [Animation](#animation).
   Gradient/image interpolation remains missing. Layout properties animate by laying out again each frame they
   move; `font-size` animates by restyling the element and its descendants each frame it moves, and

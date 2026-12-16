@@ -843,3 +843,71 @@ fn effects_match_the_cpu_reference() {
     }
     assert!(clock_only >= 3, "{clock_only} frames drawn from the clock alone");
 }
+
+/// Lottie merge paths filled (adding, subtracting, intersecting and excluding a moving circle from a square, one
+/// with a gradient, all of them repeated) draw on the GPU as on the CPU, whole and ticked by the clock.
+#[test]
+fn lottie_merge_paths_match_the_cpu_reference() {
+    let Some(mut gpu) = gpu() else { return };
+    let group = |mode: u32, x: f32, y: f32, fill: &str| {
+        format!(
+            r#"{{"ty":"gr","it":[{{"ty":"rc","p":{{"a":0,"k":[20,20]}},"s":{{"a":0,"k":[32,32]}},"r":{{"a":0,"k":4}}}},
+            {{"ty":"el","p":{{"a":1,"k":[{{"t":0,"s":[30,30]}},{{"t":20,"s":[12,34]}}]}},"s":{{"a":0,"k":[26,26]}}}},
+            {{"ty":"mm","mm":{mode}}},{fill},{{"ty":"tr","p":{{"a":0,"k":[{x},{y}]}},"a":{{"a":0,"k":[0,0]}},
+            "s":{{"a":0,"k":[100,100]}},"r":{{"a":0,"k":10}},"o":{{"a":0,"k":100}}}}]}}"#
+        )
+    };
+    let solid = |c: &str| format!(r#"{{"ty":"fl","c":{{"a":0,"k":[{c},1]}},"o":{{"a":0,"k":90}}}}"#);
+    let gradient = r#"{"ty":"gf","o":{"a":0,"k":100},"r":2,"t":1,"s":{"a":0,"k":[0,0]},"e":{"a":0,"k":[40,40]},
+        "g":{"p":2,"k":{"a":0,"k":[0,0.1,0.3,0.9,1,0.9,0.6,0.1]}}}"#;
+    let repeater = r#"{"ty":"rp","c":{"a":0,"k":2},"o":{"a":0,"k":0},"m":1,"tr":{"ty":"tr","p":{"a":0,"k":[8,0]},
+        "a":{"a":0,"k":[0,0]},"s":{"a":0,"k":[100,100]},"r":{"a":0,"k":0},"so":{"a":0,"k":100},"eo":{"a":0,"k":50}}}"#;
+    let shapes = [
+        group(2, 2.0, 2.0, &solid("0.9,0.2,0.2")),
+        group(3, 52.0, 2.0, &solid("0.2,0.6,0.9")),
+        group(4, 2.0, 52.0, gradient),
+        format!("{},{repeater}", group(5, 46.0, 52.0, &solid("0.3,0.7,0.3"))),
+    ]
+    .join(",");
+    let json = format!(
+        r#"{{"v":"5.7.0","fr":30,"ip":0,"op":30,"w":100,"h":100,"layers":[{{"ty":4,"ind":1,"ip":0,"op":30,"st":0,
+        "ks":{{}},"shapes":[{shapes}]}}]}}"#
+    );
+    let html = r#"<html><body style="margin: 0; background: white"><lottie src="merge.json" width="100" height="100" loop></lottie></body></html>"#;
+    let mut doc = Document::from_html("merge.html", html);
+    let warnings = doc.set_animation("merge.json", &json).unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let viewport = Viewport {
+        width: 110.0,
+        height: 110.0,
+        auto_height: false,
+    };
+    for (i, t) in [0.0, 0.4].into_iter().enumerate() {
+        doc.set_time(t);
+        compare(&format!("merge{i}"), &mut doc, &mut gpu, viewport, 1.0);
+    }
+    let scale = 1.5;
+    doc.set_time(0.0);
+    doc.update(viewport);
+    let mut list = doc.current().unwrap().display_list.scaled(scale);
+    gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+    for (i, t) in [0.2, 0.5].into_iter().enumerate() {
+        doc.set_time(t);
+        let Damage::Paint(ranges) = doc.update(viewport) else {
+            panic!("tick {i}: expected a paint-only update")
+        };
+        let frame = doc.current().unwrap();
+        list.patch_scaled(&frame.display_list, &ranges, scale);
+        if !gpu
+            .renderer
+            .patch(&gpu.device, &gpu.queue, &list, &ranges, doc.engine_mut())
+        {
+            gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+        }
+        let size = (list.size.0.ceil() as u32, list.size.1.ceil() as u32);
+        let gpu_image = gpu.renderer.capture(&gpu.device, &gpu.queue, size);
+        let frame = doc.current().unwrap().clone();
+        let cpu = doc.render(&frame, scale);
+        check(&format!("merge-tick{i}"), &cpu, &gpu_image, scale);
+    }
+}

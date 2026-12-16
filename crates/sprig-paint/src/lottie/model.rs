@@ -319,7 +319,7 @@ pub(crate) fn layer(v: &Value, w: &mut Warnings) -> Option<Layer> {
                 rect: Arc::new(b.finish()),
             }
         }
-        4 => Content::Shapes(items(v.at("shapes"), w)),
+        4 => Content::Shapes(layer_items(v.at("shapes"), w)),
         2 => Content::Image(v.at("refId").as_str().unwrap_or_default().to_string()),
         5 => Content::Text(Box::new(text(v.at("t"), w))),
         _ => Content::Null,
@@ -607,10 +607,40 @@ pub(crate) enum Item {
     },
     Repeater(Repeater),
     Modifier(Modifier),
+    /// Merge paths: the shapes before it in its group become one, the first's area combined with each next's by
+    /// this, in order. Merging them as they are ("merge") is the paths left alone, so it has none.
+    Merge(ClipOp),
 }
 
 pub(crate) fn items(v: &Value, w: &mut Warnings) -> Vec<Item> {
     v.items().iter().filter_map(|i| item(i, w)).collect()
+}
+
+/// A shape layer's items, saying what follows merged paths but doesn't see the shape they make.
+pub(crate) fn layer_items(v: &Value, w: &mut Warnings) -> Vec<Item> {
+    let list = items(v, w);
+    after_merges(&list, w);
+    list
+}
+
+/// Whether `items` merge paths that what comes after them sees, saying so of strokes, trims and modifiers that
+/// follow: they follow each shape's own outline.
+fn after_merges(items: &[Item], w: &mut Warnings) -> bool {
+    let mut merged = false;
+    for i in items {
+        match i {
+            Item::Merge(_) => merged = true,
+            Item::Group { items, .. } => merged |= after_merges(items, w),
+            Item::Stroke { .. } | Item::GradStroke { .. } if merged => {
+                w.add("strokes of merged paths follow each shape's own outline")
+            }
+            Item::Trim { .. } | Item::Modifier(_) if merged => {
+                w.add("trims and modifiers after merge paths follow each shape's own outline")
+            }
+            _ => {}
+        }
+    }
+    merged
 }
 
 pub(crate) fn item(v: &Value, w: &mut Warnings) -> Option<Item> {
@@ -697,10 +727,13 @@ pub(crate) fn item(v: &Value, w: &mut Warnings) -> Option<Item> {
             together: v.at("m").as_f64() == Some(2.0),
         }),
         "rd" => Some(Item::Modifier(Modifier::Round(p("r", w)))),
-        "mm" => {
-            w.add("merge paths aren't drawn");
-            None
-        }
+        "mm" => match v.at("mm").as_f64() {
+            Some(2.0) => Some(Item::Merge(ClipOp::Union)),
+            Some(3.0) => Some(Item::Merge(ClipOp::Subtract)),
+            Some(4.0) => Some(Item::Merge(ClipOp::Intersect)),
+            Some(5.0) => Some(Item::Merge(ClipOp::Difference)),
+            _ => None,
+        },
         "rp" => Some(Item::Repeater(Repeater::parse(v, w))),
         "op" => Some(Item::Modifier(Modifier::Offset {
             a: p("a", w),

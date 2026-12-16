@@ -254,6 +254,7 @@ pub(crate) fn repeat<'a>(
                 geoms.push(Geom {
                     path: Arc::clone(&g.path),
                     xform: vector::concat(&to, &g.xform),
+                    merge: g.merge.clone(),
                 });
             }
             for q in first..first + ps {

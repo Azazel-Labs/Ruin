@@ -1181,3 +1181,84 @@ fn feathered_masks_blur_their_clip() {
         ]
     );
 }
+
+/// A shape layer whose group holds a square and a circle over its corner, then merge paths in `mode`, then
+/// `paints`, the group moved by (10, 10).
+fn merged(mode: u8, paints: &str) -> Animation {
+    anim(&format!(
+        r#"{{"ty":4,"ind":1,"ip":0,"op":10,"st":0,"ks":{{}},"shapes":[{{"ty":"gr","it":[
+        {{"ty":"rc","p":{{"a":0,"k":[30,30]}},"s":{{"a":0,"k":[60,60]}},"r":{{"a":0,"k":0}}}},
+        {{"ty":"el","p":{{"a":0,"k":[60,60]}},"s":{{"a":0,"k":[40,40]}}}},
+        {{"ty":"mm","mm":{mode}}},{paints},
+        {{"ty":"tr","p":{{"a":0,"k":[10,10]}},"a":{{"a":0,"k":[0,0]}},"s":{{"a":0,"k":[100,100]}},"r":{{"a":0,"k":0}},
+        "o":{{"a":0,"k":100}}}}]}}]}}"#
+    ))
+}
+
+/// Merge paths combine the shapes before them in their group, and a fill after covers what that makes: the
+/// first's area with each next's added, taken away, kept where both are, or kept where one is but not both. A
+/// merge that merges as they are changes nothing, and strokes of merged shapes follow their outlines, as said.
+#[test]
+fn merge_paths_combine_the_shapes_a_fill_covers() {
+    let fill = r#"{"ty":"fl","c":{"a":0,"k":[1,0,0,1]},"o":{"a":0,"k":100}}"#;
+    // Inside the square only, inside both (its corner), inside the circle only, outside both.
+    let points = [(20, 20), (65, 65), (78, 78), (5, 95)];
+    let covered = |mode: u8| -> Vec<bool> {
+        let a = merged(mode, fill);
+        assert!(a.warnings.is_empty(), "{:?}", a.warnings);
+        let cmds = paths(&a, 0.0);
+        let [Cmd::PushClipPath(c), Cmd::Path { path, transform, .. }, Cmd::PopClip] = &cmds[..] else {
+            panic!("{cmds:?}")
+        };
+        // The rectangle filled reaches past the shapes.
+        let r = vector::bounds(transform, path_box(path));
+        assert!(r[0] < 10.0 && r[1] < 10.0 && r[2] > 90.0 && r[3] > 90.0, "{r:?}");
+        let m = crate::cpu::clip_mask(c, [0, 0]);
+        // The mask is placed from the clip's translation, here whole pixels.
+        let [dx, dy] = [c.transform[4] as i32, c.transform[5] as i32];
+        let at = |(x, y): (i32, i32)| {
+            let (x, y) = (x - dx - m.x, y - dy - m.y);
+            x >= 0 && y >= 0 && (x as usize) < m.w && (y as usize) < m.h && m.cov[y as usize * m.w + x as usize] > 0.5
+        };
+        points.map(at).to_vec()
+    };
+    assert_eq!(covered(2), [true, true, true, false], "add");
+    assert_eq!(covered(3), [true, false, false, false], "subtract");
+    assert_eq!(covered(4), [false, true, false, false], "intersect");
+    assert_eq!(covered(5), [true, false, true, false], "exclude");
+    // Merged as they are: the fill covers both paths, as one.
+    let a = merged(1, fill);
+    assert!(a.warnings.is_empty(), "{:?}", a.warnings);
+    assert!(matches!(&paths(&a, 0.0)[..], [Cmd::Path { .. }]));
+    // A stroke after draws along both shapes' outlines, and says so.
+    let stroke = r#"{"ty":"st","c":{"a":0,"k":[0,0,1,1]},"o":{"a":0,"k":100},"w":{"a":0,"k":2},"lc":1,"lj":1}"#;
+    let a = merged(3, &format!("{stroke},{fill}"));
+    assert_eq!(a.warnings.len(), 1, "{:?}", a.warnings);
+    let cmds = paths(&a, 0.0);
+    assert!(
+        matches!(
+            &cmds[..],
+            [
+                Cmd::PushClipPath(_),
+                Cmd::Path { .. },
+                Cmd::PopClip,
+                Cmd::Path {
+                    style: PathStyle::Stroke(_),
+                    ..
+                }
+            ]
+        ),
+        "{cmds:?}"
+    );
+}
+
+/// The box around a path's points: x0, y0, x1, y1.
+fn path_box(path: &Path) -> [f32; 4] {
+    let mut b = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+    for s in path.segs() {
+        if let Seg::Move(p) | Seg::Line(p) = *s {
+            b = [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])];
+        }
+    }
+    b
+}

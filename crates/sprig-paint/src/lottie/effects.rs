@@ -216,7 +216,11 @@ pub(crate) fn push_stroke(
     let work = &mut sc.work;
     for m in &masks[which] {
         let path = new_path(&mut work.paths, |b| m.shape.build(f, false, b));
-        sc.geoms.push(Geom { path, xform: IDENTITY });
+        sc.geoms.push(Geom {
+            path,
+            xform: IDENTITY,
+            merge: None,
+        });
     }
     let (a, b) = (opt(&s.start, f, 0.0), opt(&s.end, f, 100.0));
     trim(&mut sc.geoms, world, (a, b, 0.0), false, work);

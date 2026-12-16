@@ -7,6 +7,9 @@ use super::*;
 pub(crate) struct Geom {
     pub(crate) path: Arc<Path>,
     pub(crate) xform: Transform,
+    /// For shapes merge paths made one: the shapes, in the same coordinates, whose areas combine as clip parts do
+    /// (the first adding, each next by the merge's op), which a fill covers; `path` is them all, one after another.
+    pub(crate) merge: Option<Arc<[ClipPart]>>,
 }
 
 /// A fill or stroke: the shapes before it in its group (and in groups before it), its group's transform and the
@@ -99,6 +102,7 @@ pub(crate) fn collect<'a>(
                     None => new_path(&mut w.paths, |b| geo.build(f, *reversed, b)),
                 },
                 xform,
+                merge: None,
             }),
             Item::Trim { s, e, o, together } => trim(
                 &mut geoms[start..],
@@ -107,6 +111,7 @@ pub(crate) fn collect<'a>(
                 *together,
                 w,
             ),
+            Item::Merge(op) => merge(*op, xform, start, geoms, w),
             Item::Modifier(_) => {}
             Item::Repeater(r) => repeat(r, f, &xform, start, first, geoms, paints, w),
             _ => paints.push(Paint {
@@ -139,15 +144,26 @@ pub(crate) fn paint(p: &Paint<'_>, geoms: &[Geom], f: f32, world: &Transform, ou
     if shapes.is_empty() {
         return;
     }
+    let rule = match p.item {
+        Item::Fill { rule, .. } | Item::GradFill { rule, .. } => Some(*rule),
+        _ => None,
+    };
+    // A fill covers merged shapes through a clip of their parts, each on its own; a stroke follows their outlines.
+    let merged = |g: &Geom| rule.is_some() && g.merge.is_some();
+    if let Some(rule) = rule {
+        for g in shapes.iter().filter(|g| merged(g)) {
+            fill_merged(p, g, rule, f, world, out, w);
+        }
+    }
+    let mut plain = shapes.iter().filter(|g| !merged(g));
+    let Some(first) = plain.next() else { return };
     // One path in the paint's coordinates: a shape's own when there's one in the same group.
-    let path = if let [g] = shapes
-        && g.xform == p.xform
-    {
-        Arc::clone(&g.path)
+    let path = if first.xform == p.xform && plain.next().is_none() {
+        Arc::clone(&first.path)
     } else {
         let Some(inv) = vector::invert(&p.xform) else { return };
         new_path(&mut w.paths, |b| {
-            for g in shapes {
+            for g in shapes.iter().filter(|g| !merged(g)) {
                 append(b, &g.path, &vector::concat(&inv, &g.xform));
             }
         })
@@ -155,40 +171,147 @@ pub(crate) fn paint(p: &Paint<'_>, geoms: &[Geom], f: f32, world: &Transform, ou
     if path.is_empty() {
         return recycle(&mut w.paths, path);
     }
+    let Some((style, brush)) = look(p, f, world, w) else {
+        return recycle(&mut w.paths, path);
+    };
+    out.push(Cmd::Path {
+        path,
+        transform: vector::concat(world, &p.xform),
+        style,
+        brush,
+    });
+}
+
+/// How `p` draws at `f`, or `None` when it draws nothing.
+fn look(p: &Paint<'_>, f: f32, world: &Transform, w: &mut Work) -> Option<(PathStyle, Brush)> {
     let transform = vector::concat(world, &p.xform);
     let alpha = |o: &Option<Prop>| opt(o, f, 100.0) / 100.0 * p.opacity;
     let (style, brush) = match p.item {
         Item::Fill { c, o, rule } => (PathStyle::Fill(*rule), Brush::Solid(color(c, f, alpha(o)))),
         Item::Stroke { c, o, line } => (PathStyle::Stroke(line.at(f)), Brush::Solid(color(c, f, alpha(o)))),
-        Item::GradFill { o, rule, g } => {
-            let Some(b) = g.brush(f, &transform, alpha(o), w) else {
-                return recycle(&mut w.paths, path);
-            };
-            (PathStyle::Fill(*rule), b)
-        }
-        Item::GradStroke { o, line, g } => {
-            let Some(b) = g.brush(f, &transform, alpha(o), w) else {
-                return recycle(&mut w.paths, path);
-            };
-            (PathStyle::Stroke(line.at(f)), b)
-        }
-        _ => return recycle(&mut w.paths, path),
+        Item::GradFill { o, rule, g } => (PathStyle::Fill(*rule), g.brush(f, &transform, alpha(o), w)?),
+        Item::GradStroke { o, line, g } => (PathStyle::Stroke(line.at(f)), g.brush(f, &transform, alpha(o), w)?),
+        _ => return None,
     };
     if let Brush::Solid(c) = brush
         && c.is_transparent()
     {
-        return recycle(&mut w.paths, path);
+        return None;
     }
     if let PathStyle::Stroke(s) = &style
         && (s.width.is_nan() || s.width <= 0.0)
     {
-        return recycle(&mut w.paths, path);
+        return None;
     }
+    Some((style, brush))
+}
+
+/// Fills merged shape `g` for fill `p`: a rectangle around its parts, clipped to them combined, each part filled
+/// by `rule`.
+fn fill_merged(p: &Paint<'_>, g: &Geom, rule: FillRule, f: f32, world: &Transform, out: &mut Vec<Cmd>, w: &mut Work) {
+    let (Some(parts), Some(inv)) = (&g.merge, vector::invert(&p.xform)) else {
+        return;
+    };
+    let clip = vector::concat(world, &g.xform);
+    // Past the parts by two pixels, so the rectangle's own edge is never seen.
+    let Some(b) = path_bounds(&g.path) else { return };
+    let pad = 2.0 / vector::max_scale(&clip).max(1e-6);
+    let to = vector::concat(&inv, &g.xform);
+    let corners = [
+        [b[0] - pad, b[1] - pad],
+        [b[2] + pad, b[1] - pad],
+        [b[2] + pad, b[3] + pad],
+        [b[0] - pad, b[3] + pad],
+    ]
+    .map(|c| vector::apply(&to, c));
+    let Some((style, brush)) = look(p, f, world, w) else {
+        return;
+    };
+    let parts = if parts.iter().all(|q| q.rule == rule) {
+        Arc::clone(parts)
+    } else {
+        parts.iter().map(|q| ClipPart { rule, ..q.clone() }).collect()
+    };
+    out.push(Cmd::PushClipPath(ClipPath { parts, transform: clip }));
     out.push(Cmd::Path {
-        path,
-        transform,
+        path: new_path(&mut w.paths, |b| b.polyline(&corners, true)),
+        transform: vector::concat(world, &p.xform),
         style,
         brush,
+    });
+    out.push(Cmd::PopClip);
+}
+
+/// The box around `path`'s points and control points, or `None` when it has none.
+fn path_bounds(path: &Path) -> Option<[f32; 4]> {
+    let mut b = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+    let mut add = |p: Point| b = [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])];
+    for s in path.segs() {
+        match *s {
+            Seg::Move(p) | Seg::Line(p) => add(p),
+            Seg::Quad(c, p) => {
+                add(c);
+                add(p);
+            }
+            Seg::Cubic(c1, c2, p) => {
+                add(c1);
+                add(c2);
+                add(p);
+            }
+            Seg::Close => {}
+        }
+    }
+    (b[0] <= b[2] && b[1] <= b[3]).then_some(b)
+}
+
+/// Merge paths: the shapes from `start` become one in the group's coordinates (`xform` to the layer's), the
+/// first's area combined with each next's by `op`. A shape merged before keeps its parts when it comes first;
+/// later, it counts as its outlines.
+pub(crate) fn merge(op: ClipOp, xform: Transform, start: usize, geoms: &mut Vec<Geom>, w: &mut Work) {
+    if geoms.len() <= start {
+        return;
+    }
+    let Some(inv) = vector::invert(&xform) else {
+        return;
+    };
+    let n = geoms.len() - start;
+    let (mut parts, mut outlines) = (Vec::with_capacity(n), Vec::with_capacity(n));
+    for (k, g) in geoms.drain(start..).enumerate() {
+        let to = vector::concat(&inv, &g.xform);
+        let mut moved = |path: &Arc<Path>| {
+            if to == IDENTITY {
+                Arc::clone(path)
+            } else {
+                new_path(&mut w.paths, |b| append(b, path, &to))
+            }
+        };
+        let outline = moved(&g.path);
+        match &g.merge {
+            Some(inner) if k == 0 => parts.extend(inner.iter().map(|q| ClipPart {
+                path: moved(&q.path),
+                exact: None,
+                ..q.clone()
+            })),
+            _ => parts.push(ClipPart {
+                op: if k == 0 { ClipOp::Union } else { op },
+                ..ClipPart::new(Arc::clone(&outline), FillRule::NonZero)
+            }),
+        }
+        recycle(&mut w.paths, g.path);
+        outlines.push(outline);
+    }
+    let path = new_path(&mut w.paths, |b| {
+        for o in &outlines {
+            append(b, o, &IDENTITY);
+        }
+    });
+    for o in outlines {
+        recycle(&mut w.paths, o);
+    }
+    geoms.push(Geom {
+        path,
+        xform,
+        merge: Some(parts.into()),
     });
 }
 
@@ -207,7 +330,7 @@ pub(crate) fn append(b: &mut PathBuilder, path: &Path, t: &Transform) {
 }
 
 /// Trims `geoms` to the part from `s` to `e` percent of the way along, moved on by `o` degrees of a full turn
-/// (`seo`): each shape alike, or all of them as one path when `together`.
+/// (`seo`): each shape alike, or all of them as one path when `together`. Merged shapes become their outlines.
 pub(crate) fn trim(geoms: &mut [Geom], world: &Transform, (s, e, o): (f32, f32, f32), together: bool, w: &mut Work) {
     let (mut a, mut b) = (s / 100.0, e / 100.0);
     if a > b {
@@ -289,6 +412,8 @@ pub(crate) fn trim(geoms: &mut [Geom], world: &Transform, (s, e, o): (f32, f32, 
         before += len;
         let old = std::mem::replace(&mut g.path, cut_path);
         recycle(paths, old);
+        // A merged shape trimmed is its outlines trimmed.
+        g.merge = None;
     }
 }
 

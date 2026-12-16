@@ -3,14 +3,14 @@
 //!
 //! Drawn: shape layers (groups, paths, rectangles, ellipses, stars and polygons, rounded or not; fills, strokes
 //! with dashes, linear and radial gradient fills and strokes; trim paths, repeaters, round corners, offset paths,
-//! pucker and bloat, zig-zags), solid layers, image layers, null layers, precompositions with time remapping,
+//! pucker and bloat, zig-zags, merge paths filled), solid layers, image layers, null layers, precompositions with time remapping,
 //! parenting, layer masks (every mode, inverted, expanded, feathered, with opacity), track mattes (alpha and luma,
 //! inverted or not), and every transform property, with Bézier easing, holds, curved motion paths and the loop,
 //! wiggle and time expressions, the blur, drop shadow, fill, tint, tritone and stroke effects, and text layers
 //! (aligned, tracked, wrapped in a box, stroked) set in the glyphs the file carries or, through
 //! [`Animation::set_fonts`], in a text engine's fonts. What a file uses beyond that is listed in
 //! [`Animation::warnings`] and left out: other effects, text animators and text on a path, other expressions,
-//! merge paths and twist.
+//! strokes of merged paths (they follow each shape's outline) and twist.
 mod effects;
 mod expr;
 mod frame;
