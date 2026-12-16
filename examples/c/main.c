@@ -17,11 +17,12 @@
  *        target/release/libsprig_capi.a -lpthread -ldl -lm -o sprig-c
  *   Windows (MSVC, from a developer prompt):
  *     cl /O2 /W3 examples\c\main.c /Icrates\sprig-capi\include target\release\sprig_capi.lib ^
- *        kernel32.lib ntdll.lib userenv.lib ws2_32.lib dbghelp.lib synchronization.lib /Fe:sprig-c.exe
+ *        kernel32.lib ntdll.lib userenv.lib ws2_32.lib dbghelp.lib synchronization.lib user32.lib advapi32.lib ^
+ *        /Fe:sprig-c.exe
  *   Windows (clang, MSVC target):
  *     clang -std=c99 -O2 -Wall -Wextra -D_CRT_SECURE_NO_WARNINGS examples/c/main.c -Icrates/sprig-capi/include ^
  *        target/release/sprig_capi.lib -lkernel32 -lntdll -luserenv -lws2_32 -ldbghelp -lsynchronization ^
- *        -o sprig-c.exe
+ *        -luser32 -ladvapi32 -o sprig-c.exe
  *
  * The system libraries the static library needs on each platform (macOS included) are printed by
  *   cargo rustc -p sprig-capi --release --crate-type staticlib -- --print native-static-libs
