@@ -57,15 +57,23 @@ fn clip_paths_of_basic_shapes_take_no_atlas_pages() {
         assert_eq!(core.atlas_stats().used_pages, 0, "@{scale}x: {:?}", core.atlas_stats());
         assert!(core.atlas.paths.is_empty(), "@{scale}x: no clip masks");
     }
-    // A path() is covered from its edges, with no mask either; one too busy for its tiles is a mask, in the atlas.
-    let html = SHAPES.replace("ellipse(40% 30% at 50% 50%)", "path('M 0 0 L 80 0 Q 60 30 40 60 Z')");
-    let mut doc = Document::from_html("path-clip.html", &html);
-    doc.update(VIEW);
-    let mut core = RenderCore::new(8192);
-    let list = doc.current().unwrap().display_list.clone();
-    core.prepare(&list, doc.engine_mut());
-    assert_eq!(exact_records(&core), 4);
-    assert_eq!(core.atlas_stats().used_pages, 0, "{:?}", core.atlas_stats());
+    // A path() on a zoomed box is covered from its edges, with no mask either; drawn as it is, its mask, which
+    // isn't stretched, is drawn instead; one too busy for its tiles is a mask, in the atlas, however it's drawn.
+    let path = "path('M 0 0 L 80 0 Q 60 30 40 60 Z')";
+    for (transform, exact) in [("rotate(5deg) scale(1.1)", 4), ("none", 3)] {
+        let html = SHAPES.replace(
+            "ellipse(40% 30% at 50% 50%)",
+            &format!("{path}; transform: {transform}"),
+        );
+        let mut doc = Document::from_html("path-clip.html", &html);
+        doc.update(VIEW);
+        let mut core = RenderCore::new(8192);
+        let list = doc.current().unwrap().display_list.clone();
+        core.prepare(&list, doc.engine_mut());
+        assert_eq!(exact_records(&core), exact, "{transform}");
+        let pages = core.atlas_stats().used_pages;
+        assert_eq!(pages > 0, exact == 3, "{transform}: {:?}", core.atlas_stats());
+    }
     let mut busy = String::from("M 0 0");
     for i in 0..400 {
         busy.push_str(&format!(
@@ -74,7 +82,10 @@ fn clip_paths_of_basic_shapes_take_no_atlas_pages() {
             10.02 + i as f32 * 0.05
         ));
     }
-    let html = SHAPES.replace("ellipse(40% 30% at 50% 50%)", &format!("path('{busy} Z')"));
+    let html = SHAPES.replace(
+        "ellipse(40% 30% at 50% 50%)",
+        &format!("path('{busy} Z'); transform: rotate(5deg) scale(1.1)"),
+    );
     let mut doc = Document::from_html("mask-clip.html", &html);
     doc.update(VIEW);
     let mut core = RenderCore::new(8192);

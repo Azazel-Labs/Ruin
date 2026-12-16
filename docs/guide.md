@@ -369,12 +369,14 @@ API once the answer comes.
   even-odd), strokes with every join and cap and dashes, `linearGradient` and `radialGradient` (focal points,
   spread methods, `gradientTransform`, `href` chains) through `fill="url(#id)"`, `transform`, opacities and
   `currentColor`; `clipPath`, `symbol` and `use`, nested `svg` viewports, and group opacity; `fill`,
-  `stroke` and the rest are CSS properties too, so `.icon:hover path { stroke: red }` works. Shapes are covered
-  exactly per pixel from their edges, sharp at any zoom, turned or in perspective, with no atlas memory; a
-  translucent stroke that crosses itself isn't darker there. The CPU and GPU draw the same pixels.
+  `stroke` and the rest are CSS properties too, so `.icon:hover path { stroke: red }` works. Shapes zoomed in
+  or in perspective are covered exactly per pixel from their edges, sharp at any zoom, with no atlas memory;
+  drawn as they are, moved, turned or shrunk, they come from masks in the atlas, which are as sharp and draw
+  faster. A translucent stroke that crosses itself isn't darker there. The CPU and GPU draw the same pixels.
 - **Clip paths:** `clip-path` on boxes and svg elements, with `inset()`, `circle()`, `ellipse()`, `polygon()`,
   `path()` and `url(#id)` of an svg `clipPath`, rotated with whatever they clip. They're evaluated exactly per
-  pixel, sharp at any zoom, with no atlas memory (a clip of more than 8 parts is drawn as a mask). See
+  pixel, sharp at any zoom, with no atlas memory (a clip of more than 8 parts is drawn as a mask, and so is a
+  `path()` or svg `clipPath` that isn't zoomed in, which is as sharp). See
   `examples/achievements.html`, whose badges morph between shapes.
 - **Masks:** `mask` or `mask-image` on boxes, with a gradient (its alpha) or `url(#id)` of an svg `mask`, and
   `mask="url(#id)"` on svg elements: by luminance or alpha (`mask-type`), in a region (`maskUnits`, `x`, `y`,

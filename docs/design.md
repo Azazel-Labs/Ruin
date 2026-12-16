@@ -1415,8 +1415,15 @@ its old one when it fits in the room it was given (a quarter more than it took),
 Corners are covered from the nearer of their two edges, so a pixel at a sharp corner can be off its exact area
 by up to about a sixth, and edges of separate subpaths that coincide, facing each other, can leave a faint seam.
 
-A tile lists at most 64 edges, so a pixel reads at most that many. A shape whose tiles would list more even at 4
-pixels (dense hatching, hundreds of slivers in a few pixels) and a dashed stroke are drawn from a coverage mask
+Covering a pixel from its edges costs the GPU two to three times what reading a mask does (4.5 ns a fragment
+against 1.5 to 2 on an Intel Arc iGPU), so it's kept for where a mask falls short: a shape drawn through a
+transform that magnifies it in any direction, or in perspective, whose mask's texels would show
+(`edges::from_edges`). Drawn as it is, moved, turned or shrunk, as a page's icons, its svg images and its
+animations mostly are, a shape comes from its mask (below), filtered bilinearly, a texel to a pixel at most. Both
+renderers choose the same way from the transform alone, so a patched frame draws what a fresh one does.
+
+A tile lists at most 64 edges, so a pixel reads at most that many. A shape not magnified, one whose tiles would
+list more even at 4 pixels (dense hatching, hundreds of slivers in a few pixels) and a dashed stroke are drawn from a coverage mask
 instead: curves flattened to a tenth of a device pixel, strokes outlined (miter, round and bevel joins; butt,
 round and square caps; dashes, restarting on each subpath, up to eight lengths) before the transform so a
 stretched stroke stretches as SVG's does, and the outline filled with the same signed-area rasterizer as glyphs.
@@ -1439,10 +1446,11 @@ CPU run the same math: a polygon's exact area per pixel after its points go to t
 rounded rectangle's distance to its edge, antialiased the way rounded clips are. It needs no atlas page or upload
 and stays sharp at any scale or pixel ratio; a patch that changes it rewrites the record and its program in
 place. Any other part (`path()`, an svg `clipPath`'s children, a Lottie mask's path, a polygon of more edges) is
-covered from its edges, by the program a shape's fill is, made at the clip's scale: in the clip program, it
+covered from its edges when the clip is drawn through a transform that magnifies it, or in perspective, by the
+program a shape's fill is, made at the clip's scale: in the clip program, it
 follows its part's header, padded to an eighth of its size's power of two, so a mask that changes a little keeps
-its program's length and is written over in place. A clip of more parts, or with a part too busy for its tiles,
-is a mask: the CPU rasterizes the parts into one coverage mask, cached by content like a shape's, and multiplies
+its program's length and is written over in place. A clip of more parts, with a part too busy for its tiles, or
+with such a part not magnified (where a mask is as sharp and cheaper), is a mask: the CPU rasterizes the parts into one coverage mask, cached by content like a shape's, and multiplies
 it into everything inside; the GPU puts the same mask in the atlas, and a clip record that points at it, sampled
 the way the CPU samples it. A `clipPath`'s shapes are in the user space of what it clips (a box's is its border box,
 in pixels from its corner), or in its bounds with `clipPathUnits="objectBoundingBox"`. `use` draws the element

@@ -127,6 +127,24 @@ pub fn unit_of(xf: &Xf, t: &Transform, cmd_bounds: [f32; 4]) -> Option<f32> {
     (u.is_finite() && u > 0.0).then_some(u)
 }
 
+/// Whether a path drawn inside `xf` is covered from its edges rather than from a mask. A mask is rasterized in the
+/// command's coordinates and drawn through `xf`, filtered bilinearly: while `xf` doesn't stretch it (it moves,
+/// turns or shrinks it), a texel covers a pixel at most, and reading it costs a third of covering the pixel from
+/// the edges. Through a transform that magnifies it, or in perspective, its texels would show; such a path is
+/// covered from its edges, sharp at any zoom.
+pub fn from_edges(xf: &Xf) -> bool {
+    xf.persp.is_some() || max_scale(&xf.fwd) > 1.0 + 1e-4
+}
+
+/// How much `t` scales lengths at most (its largest singular value).
+fn max_scale(t: &Transform) -> f32 {
+    let [a, b, c, d, ..] = *t;
+    let s = a * a + b * b + c * c + d * d;
+    let det = a * d - b * c;
+    let disc = (s * s - 4.0 * det * det).max(0.0).sqrt();
+    ((s + disc) / 2.0).sqrt()
+}
+
 /// How much `t` scales lengths at least (its smallest singular value).
 fn min_scale(t: &Transform) -> f32 {
     let [a, b, c, d, ..] = *t;

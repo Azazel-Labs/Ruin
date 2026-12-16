@@ -96,6 +96,10 @@ pub fn exact_clip<'a>(c: &'a ClipPath, xf: &Xf) -> Option<ExactClip<'a>> {
             programs.push(None);
             continue;
         }
+        // Not magnified nor in perspective, a mask is as sharp and cheaper (`edges::from_edges`).
+        if !edges::from_edges(xf) {
+            return None;
+        }
         let t = &c.transform;
         let prog = match edges::bounds_through(&p.path, t) {
             Some(b) => edges::program(&p.path, t, &PathStyle::Fill(p.rule), edges::unit_of(xf, t, b)?)?,
