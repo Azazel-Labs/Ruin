@@ -242,7 +242,7 @@ impl RenderCore {
                         k => k,
                     } as usize;
                     p.instances += 1;
-                    let n = self.quad(k as usize).and_then(|q| overlap(q, rect)).map_or(0, area);
+                    let n = self.fragments_in(k as usize, rect);
                     if n == 0 {
                         s.empty += 1;
                     }
@@ -298,11 +298,18 @@ impl RenderCore {
                     else {
                         continue;
                     };
-                    let [x0, y0, x1, y1] = [q[0] - ox, q[1] - oy, q[2] - ox, q[3] - oy].map(|v| v.round() as usize);
-                    diff[y0 * cols + x0] += 1;
-                    diff[y0 * cols + x1] -= 1;
-                    diff[y1 * cols + x0] -= 1;
-                    diff[y1 * cols + x1] += 1;
+                    let mut add = |q: [f32; 4], n: i32| {
+                        let [x0, y0, x1, y1] = [q[0] - ox, q[1] - oy, q[2] - ox, q[3] - oy].map(|v| v.round() as usize);
+                        diff[y0 * cols + x0] += n;
+                        diff[y0 * cols + x1] -= n;
+                        diff[y1 * cols + x0] -= n;
+                        diff[y1 * cols + x1] += n;
+                    };
+                    add(q, 1);
+                    // A ring leaves its hollow out.
+                    if let Some(h) = self.hollow(k as usize).and_then(|h| overlap(h, q)) {
+                        add(h, -1);
+                    }
                 }
             }
         });
@@ -377,6 +384,73 @@ impl RenderCore {
             b[3].min(cb[3]).ceil(),
         ];
         (b[2] > b[0] && b[3] > b[1] && self.fade_now(hot.clip) > 0.0).then_some(b)
+    }
+
+    /// The pixels inside instance `k`'s quad that its ring draw leaves out (paint.wgsl `hollow`, drawn by
+    /// `sprig_vertex` from vertex 4): a border's inside, or the box an outer shadow is cut out around, when it's
+    /// untransformed or only moved. `None` when there are none. From its records as prepared: a transition of
+    /// its corners isn't followed.
+    pub(crate) fn hollow(&self, k: usize) -> Option<[f32; 4]> {
+        let hot = self.cpu_hot.get(k)?;
+        let cold = self.cold_of(hot);
+        let (inner, r) = match hot.kind & KIND {
+            BORDER => {
+                let (b, w) = (hot.rect, cold.aux0);
+                let inner = [
+                    b[0] + w[3],
+                    b[1] + w[0],
+                    (b[2] - w[1] - w[3]).max(0.0),
+                    (b[3] - w[2] - w[0]).max(0.0),
+                ];
+                let r = cold.radii;
+                let inset = [
+                    r[0] - w[3].max(w[0]),
+                    r[1] - w[1].max(w[0]),
+                    r[2] - w[1].max(w[2]),
+                    r[3] - w[3].max(w[2]),
+                ];
+                (inner, inset.map(|v| v.max(0.0)))
+            }
+            SHADOW => (cold.aux0, cold.aux1.map(f32::from_bits)),
+            _ => return None,
+        };
+        let across = [
+            inner[0] + r[0].max(r[3]),
+            inner[1],
+            inner[0] + inner[2] - r[1].max(r[2]),
+            inner[1] + inner[3],
+        ];
+        let down = [
+            inner[0],
+            inner[1] + r[0].max(r[1]),
+            inner[0] + inner[2],
+            inner[1] + inner[3] - r[2].max(r[3]),
+        ];
+        let size = |h: [f32; 4]| (h[2] - h[0]).max(0.0) * (h[3] - h[1]).max(0.0);
+        let mut h = if size(across) >= size(down) { across } else { down };
+        if hot.transform != 0 {
+            let x = self.xform_record(hot.transform);
+            if x.t[3] != 0.0 {
+                return None;
+            }
+            h = [h[0] + x.t[0], h[1] + x.t[1], h[2] + x.t[0], h[3] + x.t[1]];
+        }
+        let q = self.quad(k)?;
+        let h = [
+            (h[0].ceil() + 1.0).max(q[0]),
+            (h[1].ceil() + 1.0).max(q[1]),
+            (h[2].floor() - 1.0).min(q[2]),
+            (h[3].floor() - 1.0).min(q[3]),
+        ];
+        (h[2] > h[0] && h[3] > h[1]).then_some(h)
+    }
+
+    /// The fragments instance `k` shades inside `rect` (page pixels): its quad's pixels but its hollow's.
+    pub(crate) fn fragments_in(&self, k: usize, rect: [f32; 4]) -> u64 {
+        let Some(q) = self.quad(k).and_then(|q| overlap(q, rect)) else {
+            return 0;
+        };
+        area(q) - self.hollow(k).and_then(|h| overlap(h, q)).map_or(0, area)
     }
 
     /// Instance `k`'s quad in page pixels before its clips' bounds trim it: its rectangle (a shadow's grown by

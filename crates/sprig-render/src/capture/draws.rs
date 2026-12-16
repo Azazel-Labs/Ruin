@@ -335,7 +335,7 @@ impl DrawTable {
         };
         let raw = core.raw_quad(k).unwrap_or_default();
         let quad = core.quad(k).and_then(|q| overlap(q, rect)).unwrap_or_default();
-        let fragments = area(quad);
+        let fragments = core.fragments_in(k, rect);
         let cold = core.cold_of(hot);
         let (stops, taps) = match kind {
             LINEAR | RADIAL | CONIC => (cold.flags, 0),

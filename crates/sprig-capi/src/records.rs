@@ -153,6 +153,12 @@ pub const SPRIG_FX_INSTANCE_STRIDE: u32 = 80;
 pub const SPRIG_FX_GLOBALS_SIZE: u32 = 32;
 /// Vertices drawn per instance by the paint pipeline, a triangle strip.
 pub const SPRIG_VERTICES_PER_INSTANCE: u32 = 4;
+/// An instance range may be drawn with these vertices instead, from [`SPRIG_RING_FIRST_VERTEX`]: a strip around
+/// what a border or a box shadow leaves untouched inside it, so it isn't shaded; other instances draw their quad
+/// with them. Drawing four from 0 draws the same pixels.
+pub const SPRIG_RING_VERTICES: u32 = 10;
+/// The first vertex of a ring draw ([`SPRIG_RING_VERTICES`]).
+pub const SPRIG_RING_FIRST_VERTEX: u32 = 4;
 /// Vertices drawn per instance by the effect pipeline, a triangle list.
 pub const SPRIG_FX_VERTICES_PER_INSTANCE: u32 = 6;
 

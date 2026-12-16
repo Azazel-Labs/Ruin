@@ -80,3 +80,25 @@ fn layers_count_their_own_pass_and_composite() {
     assert_eq!(map.counts[30 * 200 + 30], 2);
     assert_eq!(map.counts[5 * 200 + 5], 0);
 }
+
+#[test]
+fn borders_and_shadows_count_only_their_ring() {
+    // A 100 by 60 border box with 2px sides, and a shadow around an 80 by 40 box: neither shades its inside.
+    let core = prepared(
+        r#"<html><head><style>
+        body { margin: 0 }
+        #b { position: absolute; left: 10px; top: 10px; width: 96px; height: 56px; border: 2px solid red }
+        #s { position: absolute; left: 140px; top: 20px; width: 40px; height: 40px; box-shadow: 0 0 4px black }
+        </style></head><body><div id="b"></div><div id="s"></div></body></html>"#,
+    );
+    let s = core.frame_stats();
+    // The border's hollow is its inside a pixel in from each side: 100x60 less 94x54.
+    assert_eq!(s.kinds[BORDER as usize].fragments, 100 * 60 - 94 * 54, "{s}");
+    // The shadow's quad reaches 3 sigma (6px) and a pixel past its box; its hollow is the box a pixel in.
+    assert_eq!(s.kinds[SHADOW as usize].fragments, 54 * 54 - 38 * 38, "{s}");
+    let map = core.overdraw();
+    assert_eq!(map.counts[40 * 200 + 50], 0);
+    assert_eq!(map.counts[11 * 200 + 50], 1);
+    let total: u64 = map.counts.iter().map(|&n| u64::from(n)).sum();
+    assert_eq!(total, s.fragments);
+}

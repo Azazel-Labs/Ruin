@@ -88,6 +88,10 @@ struct PoolTexture {
     masked: Option<(u64, wgpu::BindGroup)>,
 }
 
+/// The vertices an instance range is drawn with: the shader's ring around a border's or a shadow's hollow inside
+/// (`sprig_vertex`), its quad for the rest. Single instances (layers, images) draw their quad, `0..4`.
+pub(crate) const RING: Range<u32> = 4..14;
+
 /// Layer textures are made in steps of this many pixels a side, so a layer whose size changes a little each frame
 /// (an animated mask's) draws into the same texture.
 const POOL_STEP: u32 = 64;
@@ -829,7 +833,7 @@ impl Renderer {
                         PassItem::Instances(range) => {
                             open(&mut rp, encoder);
                             let rp = rp.as_mut().expect("open");
-                            rp.draw(0..4, range.clone());
+                            rp.draw(RING, range.clone());
                         }
                         PassItem::Layer(child, instance) => {
                             let Some(c) = self.pass_textures[*child] else { continue };

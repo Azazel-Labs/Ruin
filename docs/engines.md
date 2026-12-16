@@ -38,7 +38,10 @@ a 900-line hand port of the WGSL.
 
 A pass's globals are the 32 bytes at `globals_offset` in `SPRIG_BUFFER_GLOBALS`. In wgpu that's a dynamic offset.
 In a pointer-based engine it's the buffer's address plus the offset. An instance draw is four vertices as a
-triangle strip with `instanceCount = end - first` and `firstInstance = first`. The shader indexes records by
+triangle strip with `instanceCount = end - first` and `firstInstance = first`. Better, draw `SPRIG_RING_VERTICES`
+(10) from `firstVertex = SPRIG_RING_FIRST_VERTEX` (4): the same pixels, but borders and box shadows are drawn as a
+ring around their inside, which they leave untouched, so a big panel's border or shadow doesn't shade the whole
+panel. The shader indexes records by
 instance index, so the engine's instance index has to include `firstInstance`: `SV_VulkanInstanceID` in Slang,
 `instance_index` in WGSL, `[[instance_id]]` plus base instance in Metal. D3D12's `SV_InstanceID` doesn't
 include it, so pass `first` in a root constant there.

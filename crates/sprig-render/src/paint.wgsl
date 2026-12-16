@@ -611,8 +611,36 @@ fn track_radii(k: u32, r: vec4<f32>, base: vec4<f32>, rect: vec4<f32>) -> vec4<f
     return reduced * sign(r) * kept;
 }
 
-// Item `inst`'s corner `vi` (0 to 3, a triangle strip): where it is in clip space, +y up as in wgpu, Direct3D and
-// Metal, and what the fragment math needs.
+// The box, in the item's own coordinates (x0 y0 x1 y1), inside which an item of `kind` draws nothing: a border's
+// inside past its inner corners, or the box an outer shadow is cut out around. Empty (no area) for other kinds.
+fn hollow(kind: u32, v: Varyings) -> vec4<f32> {
+    var inner = vec4(0.0);
+    var r = vec4(0.0);
+    if kind == BORDER {
+        let w = v.aux0;
+        inner = vec4(v.rect.xy + w.wx, max(v.rect.zw - w.yz - w.wx, vec2(0.0)));
+        r = inset_radii(v.radii, w);
+    } else if kind == SHADOW {
+        inner = v.aux0;
+        r = bitcast<vec4<f32>>(v.aux1);
+    } else {
+        return vec4(0.0);
+    }
+    // Clear of the rounded corners across or down, whichever leaves more.
+    let across = vec4(inner.x + max(r.x, r.w), inner.y, inner.x + inner.z - max(r.y, r.z), inner.y + inner.w);
+    let down = vec4(inner.x, inner.y + max(r.x, r.y), inner.x + inner.z, inner.y + inner.w - max(r.z, r.w));
+    let a = max(across.zw - across.xy, vec2(0.0));
+    let d = max(down.zw - down.xy, vec2(0.0));
+    if a.x * a.y >= d.x * d.y {
+        return across;
+    }
+    return down;
+}
+
+// Item `inst`'s corner `vi`: where it is in clip space, +y up as in wgpu, Direct3D and Metal, and what the fragment
+// math needs. Vertices 0 to 3 are its quad, a triangle strip. Vertices 4 to 13, a strip of ten, are a ring around
+// its hollow (`hollow`), so a border's or a shadow's inside isn't shaded at all; an item with none draws its quad
+// with them, and the rest of the strip comes to nothing.
 fn sprig_vertex(vi: u32, inst: Instance) -> Varyings {
     // The kind, and the transition it follows (lib.rs `tag`): its record, or 0 for none.
     var kind = inst.head.x & 0xffffu;
@@ -754,7 +782,11 @@ fn sprig_vertex(vi: u32, inst: Instance) -> Varyings {
         b += vec4(-pad, -pad, pad, pad);
     }
     let alpha = fade_of(inst.head.y);
-    let corner = vec2(f32(vi & 1u), f32(vi >> 1u));
+    var quad = vi;
+    if vi >= 4u {
+        quad = min(vi - 4u, 3u);
+    }
+    let corner = vec2(f32(quad & 1u), f32(quad >> 1u));
     let g = sprig_globals();
     out.alpha = alpha;
     if inst.head.z != 0u {
@@ -786,7 +818,31 @@ fn sprig_vertex(vi: u32, inst: Instance) -> Varyings {
     b = vec4(floor(b.xy), ceil(b.zw));
     b = vec4(b.xy, max(b.zw, b.xy));
     if alpha <= 0.0 { b = vec4(b.xy, b.xy); }
-    let p = mix(b.xy, b.zw, corner);
+    var p = mix(b.xy, b.zw, corner);
+    if vi >= 4u {
+        // Untransformed or only moved, in whole device pixels a pixel in from where the shader's coverage first
+        // reaches 1, so every pixel in it shades to exactly 0.
+        var h = hollow(kind, out);
+        var flat = inst.head.z == 0u;
+        if !flat {
+            let f = xform(inst.head.z);
+            flat = f.t.w == 0.0;
+            h += vec4(f.t.xy, f.t.xy);
+        }
+        h = vec4(max(ceil(h.xy) + 1.0, b.xy), min(floor(h.zw) - 1.0, b.zw));
+        if flat && h.z > h.x && h.w > h.y {
+            // Around the ring: the quad's corner, then the hollow's, top left, top right, bottom right, bottom left
+            // and top left again.
+            let j = vi - 4u;
+            let c = (j >> 1u) & 3u;
+            let at = vec2(f32(c == 1u || c == 2u), f32(c >= 2u));
+            if (j & 1u) != 0u {
+                p = mix(h.xy, h.zw, at);
+            } else {
+                p = mix(b.xy, b.zw, at);
+            }
+        }
+    }
     let ndc = (p - g.origin) / g.size * 2.0 - 1.0;
     out.position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
     return out;

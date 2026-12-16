@@ -30,6 +30,7 @@ mod pipelines_shared;
 mod positions;
 mod projective;
 mod radial_sizes;
+mod rings;
 mod seams;
 mod skipped_work;
 mod text_fill;

@@ -301,6 +301,14 @@ typedef uint32_t SprigBuffer;
 // Vertices drawn per instance by the paint pipeline, a triangle strip.
 #define SPRIG_VERTICES_PER_INSTANCE 4u
 
+// An instance range may be drawn with these vertices instead, from `SPRIG_RING_FIRST_VERTEX`: a strip around
+// what a border or a box shadow leaves untouched inside it, so it isn't shaded; other instances draw their quad
+// with them. Drawing four from 0 draws the same pixels.
+#define SPRIG_RING_VERTICES 10u
+
+// The first vertex of a ring draw (`SPRIG_RING_VERTICES`).
+#define SPRIG_RING_FIRST_VERTEX 4u
+
 // Vertices drawn per instance by the effect pipeline, a triangle list.
 #define SPRIG_FX_VERTICES_PER_INSTANCE 6u
 
