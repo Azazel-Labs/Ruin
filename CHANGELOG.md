@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.118.0
+
+- Adding or removing children in ordinary containers, such as lines in a feed or log, now redraws only the container that changed instead of rebuilding the whole page's drawing. Boxes that drew nothing before are placed in exact paint order, and text that comes out in a different number of commands redraws its own box. The HUD sample re-uploads its whole drawing 28 times in 12 seconds instead of 66, and a splice frame uploads about 40% less than a full one.
+
 ## 0.117.2
 
 - Renderers that draw frames from a mirrored copy of the drawing no longer leave stale content after a splice, for example in a scrolled list. That covers the C API's frames, the host's pipeline thread, the software renderer and the inspector. A splice now carries what changed in place as well as what was cut and added.
