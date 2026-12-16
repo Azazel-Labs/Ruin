@@ -31,7 +31,8 @@ precomp                  0,10,20      0.5   # a precomposition with time remappe
 precomp-stretch          0,10,20      0.5   # a precomposition stretched to half speed and started early
 masks                    0,10,20      0.5   # masks adding and subtracting, one of them moving
 mask-intersect           0,10,20      0.5   # a mask intersecting the one before it, moving
-mask-inverted            0,10,20      0.5   # an inverted mask whose opacity fades
+mask-inverted            0,10,20      0.5   # an inverted mask
+mask-inverted-fade       0,10,20      0.5   # an inverted mask whose opacity fades: ThorVG fades the hole in, Sprig (as web players do) what is outside it
 mask-modes               0            0.5   # difference, lighten and darken masks
 mask-expansion           0,10,20      0.5   # mask expansion, growing and shrinking a mask's outline
 matte-alpha              0,10,20      0.5   # an alpha track matte
