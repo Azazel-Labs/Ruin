@@ -28,7 +28,8 @@ pub struct FrameDelta {
     time: f64,
     /// The commands that changed, merged and in order: all of them when `full`.
     ranges: Vec<Range<usize>>,
-    /// When `spliced`, what was cut and added before those changed (see [`Splice`]): its `changed` is unused.
+    /// When `spliced`, what was cut and added before those changed, and those (see [`Splice`]): a renderer splices
+    /// it in whole, what changed in place included.
     spliced: bool,
     edit: Splice,
     /// The added commands' values, then the changed ones', in order.
@@ -86,6 +87,7 @@ impl FrameDelta {
         self.spliced = false;
         self.edit.cut.clear();
         self.edit.added.clear();
+        self.edit.changed.clear();
         self.record_with(list, changed, scale, fonts, fonts_sent);
     }
 
@@ -101,6 +103,7 @@ impl FrameDelta {
         self.spliced = true;
         self.edit.cut.clone_from(&edit.cut);
         self.edit.added.clone_from(&edit.added);
+        self.edit.changed.clone_from(&edit.changed);
         self.record_with(list, Some(&edit.changed), scale, fonts, fonts_sent);
     }
 
@@ -166,8 +169,8 @@ impl FrameDelta {
         self.full
     }
 
-    /// What was cut and added, when the list was spliced: a renderer splices it in rather than patching
-    /// ([`FrameDelta::ranges`] are what changed after).
+    /// What was cut, added and changed in place, when the list was spliced: a renderer splices it in rather than
+    /// patching (its changed commands are [`FrameDelta::ranges`]).
     pub fn splice(&self) -> Option<&Splice> {
         (self.spliced && !self.full).then_some(&self.edit)
     }
