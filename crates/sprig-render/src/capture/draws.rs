@@ -315,7 +315,9 @@ impl DrawTable {
     /// How many clip records around `clip` trim quad `raw` (in page pixels): a clip whose shape holds it
     /// whole is tested for nothing. A clip through a transform that turns, or a mask, is taken to trim.
     fn trimming(&self, clip: u32, raw: [f32; 4]) -> u32 {
-        self.clip_chain(clip).filter(|&(_, c)| c.kind != ClipKind::Fade && !c.holds(raw)).count() as u32
+        self.clip_chain(clip)
+            .filter(|&(_, c)| c.kind != ClipKind::Fade && !c.holds(raw))
+            .count() as u32
     }
 
     /// Clip record `clip` and those it's inside, innermost first, with their indices.
@@ -334,7 +336,8 @@ impl DrawTable {
 
     /// The clip records draw `d` is tested against that pass every fragment it shades.
     pub fn idle_clips(&self, d: &Draw) -> impl Iterator<Item = (u32, &ClipInfo)> {
-        self.clip_chain(d.clip).filter(move |&(_, c)| c.kind != ClipKind::Fade && c.holds(d.raw))
+        self.clip_chain(d.clip)
+            .filter(move |&(_, c)| c.kind != ClipKind::Fade && c.holds(d.raw))
     }
 
     /// The draws drawn for command `cmd`.
@@ -543,8 +546,16 @@ impl ClipInfo {
         let [tl, tr, br, bl] = self.radii;
         let clear = |r: f32, left: bool, top: bool| {
             r <= 0.0
-                || if left { raw[0] >= rect[0] + r } else { raw[2] <= rect[2] - r }
-                || if top { raw[1] >= rect[1] + r } else { raw[3] <= rect[3] - r }
+                || if left {
+                    raw[0] >= rect[0] + r
+                } else {
+                    raw[2] <= rect[2] - r
+                }
+                || if top {
+                    raw[1] >= rect[1] + r
+                } else {
+                    raw[3] <= rect[3] - r
+                }
         };
         clear(tl, true, true) && clear(tr, false, true) && clear(br, false, false) && clear(bl, true, false)
     }

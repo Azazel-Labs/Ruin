@@ -1,0 +1,211 @@
+use super::*;
+use crate::capture::*;
+
+const VIEW: Viewport = Viewport {
+    width: 400.0,
+    height: 300.0,
+    auto_height: false,
+};
+
+/// Captures the frame after `frames` updates of `html`, `change` run before each update after the first.
+fn capture_after(html: &str, frames: usize, mut change: impl FnMut(&mut Document, usize)) -> FrameCapture {
+    let mut doc = Document::from_html("page.html", html);
+    for i in 0..frames.saturating_sub(1) {
+        if i > 0 {
+            change(&mut doc, i);
+        }
+        doc.set_time(i as f64 / 60.0);
+        doc.update(VIEW);
+    }
+    if frames > 1 {
+        change(&mut doc, frames - 1);
+    }
+    doc.set_time(frames as f64 / 60.0);
+    FrameCapture::next_frame(&mut doc, VIEW, 1.0)
+}
+
+fn kinds(capture: &FrameCapture) -> Vec<FindingKind> {
+    capture.findings().iter().map(|f| f.kind).collect()
+}
+
+fn found(capture: &FrameCapture, kind: FindingKind) -> Finding {
+    let findings = capture.findings();
+    findings
+        .iter()
+        .find(|f| f.kind == kind)
+        .cloned()
+        .unwrap_or_else(|| panic!("no {} finding in {findings:#?}", kind.name()))
+}
+
+fn labels(capture: &FrameCapture, f: &Finding) -> Vec<String> {
+    f.elements
+        .iter()
+        .map(|&e| capture.page.elements[e as usize].label.clone())
+        .collect()
+}
+
+/// A page with nothing to find: boxes side by side, text, a rounded clip that trims its child.
+const CLEAN: &str = r#"<style>
+    body { margin: 0; background: white; font: 14px sans-serif }
+    .row { display: flex; gap: 8px; padding: 8px }
+    .card { width: 100px; height: 60px; background: #ddeeff; border: 1px solid #89a }
+    .round { width: 80px; height: 80px; border-radius: 40px; overflow: hidden }
+    .round div { width: 80px; height: 80px; background: teal }
+    </style><div class="row"><div class="card">One</div><div class="card">Two</div>
+    <div class="round"><div></div></div></div><p>Some text under them.</p>"#;
+
+#[test]
+fn a_clean_page_has_no_findings() {
+    let capture = capture_after(CLEAN, 12, |_, _| {});
+    assert_eq!(capture.findings(), Vec::new());
+}
+
+#[test]
+fn a_clip_that_trims_nothing_is_found() {
+    let html = r#"<style>body { margin: 0 } #box { overflow: hidden; width: 300px; height: 200px }
+        #in { width: 200px; height: 100px; background: red }</style><div id="box"><div id="in"></div></div>"#;
+    let capture = capture_after(html, 1, |_, _| {});
+    let f = found(&capture, FindingKind::IdleClip);
+    assert_eq!(labels(&capture, &f), ["div#box"]);
+    assert!(f.gpu >= 200.0 * 100.0 * CLIP_TEST_WEIGHT, "{f:?}");
+    // A clip that trims its child isn't.
+    let trims = html.replace("height: 100px", "height: 400px");
+    assert!(!kinds(&capture_after(&trims, 1, |_, _| {})).contains(&FindingKind::IdleClip));
+}
+
+#[test]
+fn a_draw_hidden_under_an_opaque_one_is_found() {
+    let html = r#"<style>body { margin: 0 } div { position: absolute; top: 0; left: 0 }
+        #under { width: 100px; height: 100px; background: red }
+        #over { width: 200px; height: 200px; background: blue }</style><div id="under"></div><div id="over"></div>"#;
+    let capture = capture_after(html, 1, |_, _| {});
+    let f = found(&capture, FindingKind::Covered);
+    assert_eq!(labels(&capture, &f), ["div#under", "div#over"]);
+    assert_eq!(f.gpu, 100.0 * 100.0);
+    assert!(f.draws.len() == 2, "{f:?}");
+}
+
+#[test]
+fn a_layer_drawn_again_unchanged_is_found() {
+    let html = r#"<style>body { margin: 0 } #group { isolation: isolate; opacity: 0.5; width: 300px }
+        #group div { height: 100px; background: red }</style><div id="group"><div id="in"></div><div></div></div>"#;
+    let capture = capture_after(html, 3, |_, _| {});
+    let f = found(&capture, FindingKind::UnchangedLayer);
+    assert_eq!(labels(&capture, &f), ["div#group"]);
+    // Not when what's in it changes.
+    let mut doc = Document::from_html("page.html", html);
+    doc.update(VIEW);
+    let inner = doc.element_by_id("in").unwrap();
+    doc.set_attr(inner, "style", Some("background: green"));
+    let capture = FrameCapture::next_frame(&mut doc, VIEW, 1.0);
+    assert!(
+        !kinds(&capture).contains(&FindingKind::UnchangedLayer),
+        "{:#?}",
+        capture.findings()
+    );
+}
+
+#[test]
+fn a_mostly_transparent_full_frame_gradient_is_found() {
+    let html = r#"<style>body { margin: 0 } #veil { height: 300px;
+        background: linear-gradient(transparent, rgba(0, 0, 0, 0.2)) }</style><div id="veil"></div>"#;
+    let capture = capture_after(html, 1, |_, _| {});
+    let f = found(&capture, FindingKind::TransparentGradient);
+    assert_eq!(labels(&capture, &f), ["div#veil"]);
+    // A solid one isn't.
+    let solid = html.replace("transparent", "black").replace("0.2", "1");
+    assert!(!kinds(&capture_after(&solid, 1, |_, _| {})).contains(&FindingKind::TransparentGradient));
+    // Two layers on one element are one finding: one `background` to change.
+    let layered = html.replace(
+        "linear-gradient(transparent, rgba(0, 0, 0, 0.2))",
+        "linear-gradient(transparent, rgba(0, 0, 0, 0.2)), radial-gradient(rgba(0, 0, 0, 0.1), transparent)",
+    );
+    let capture = capture_after(&layered, 1, |_, _| {});
+    let all: Vec<_> = capture
+        .findings()
+        .into_iter()
+        .filter(|f| f.kind == FindingKind::TransparentGradient)
+        .collect();
+    assert_eq!(all.len(), 1, "{all:#?}");
+    assert_eq!(all[0].draws.len(), 2, "{all:#?}");
+    assert!(all[0].detail.contains("2 gradient layers"), "{}", all[0].detail);
+}
+
+#[test]
+fn a_projected_layer_drawn_again_unchanged_asks_about_its_3d_transform() {
+    let html = r#"<style>body { margin: 0 } #floor { width: 300px; height: 200px; background: red;
+        transform: perspective(400px) rotateX(50deg) }</style><div id="floor"></div>"#;
+    let capture = capture_after(html, 3, |_, _| {});
+    let f = found(&capture, FindingKind::UnchangedLayer);
+    assert_eq!(labels(&capture, &f), ["div#floor"]);
+    assert!(
+        f.title.starts_with("Check `div#floor` needs its 3D transform"),
+        "{}",
+        f.title
+    );
+    assert!(f.detail.contains("only to be projected"), "{}", f.detail);
+}
+
+#[test]
+fn a_huge_shadow_is_found() {
+    let html = r#"<style>body { margin: 0 } #dot { margin: 130px 180px; width: 40px; height: 40px;
+        background: white; box-shadow: 0 0 240px black }</style><div id="dot"></div>"#;
+    let capture = capture_after(html, 1, |_, _| {});
+    let f = found(&capture, FindingKind::HugeShadow);
+    assert_eq!(labels(&capture, &f), ["div#dot"]);
+    // A tight one isn't.
+    let tight = html.replace("240px", "4px");
+    assert!(!kinds(&capture_after(&tight, 1, |_, _| {})).contains(&FindingKind::HugeShadow));
+}
+
+#[test]
+fn a_full_rebuild_says_why() {
+    let html = r#"<style>body { margin: 0 } p { font-size: 4vw }</style><p>Grows with the window</p>"#;
+    let mut doc = Document::from_html("page.html", html);
+    doc.update(VIEW);
+    let capture = FrameCapture::next_frame(&mut doc, Viewport { width: 300.0, ..VIEW }, 1.0);
+    let f = found(&capture, FindingKind::FullRebuild);
+    assert!(
+        f.detail.contains(sprig_document::Fallback::ViewportResized.why()),
+        "{f:?}"
+    );
+    assert!(f.title.contains("this frame"), "{f:?}");
+}
+
+#[test]
+fn text_laid_out_every_frame_is_found() {
+    let html = r#"<style>body { margin: 0 }</style><p id="clock">0</p>"#;
+    let capture = capture_after(html, 12, |doc, i| {
+        let p = doc.element_by_id("clock").unwrap();
+        doc.set_text(p, &i.to_string());
+    });
+    let f = found(&capture, FindingKind::TextReshaped);
+    assert_eq!(labels(&capture, &f), ["p#clock"]);
+}
+
+#[test]
+fn a_region_shaded_many_times_is_found() {
+    let html = r#"<style>body { margin: 0 } div { position: absolute; left: 0; top: 0; width: 128px;
+        height: 128px; background: rgba(255, 0, 0, 0.1) }</style>"#
+        .to_string()
+        + &"<div></div>".repeat(8);
+    let capture = capture_after(&html, 1, |_, _| {});
+    let f = found(&capture, FindingKind::Overdraw);
+    assert!(f.title.contains("128x128 px at (0, 0)"), "{f:?}");
+    assert!(f.draws.len() >= 8, "{f:?}");
+}
+
+#[test]
+fn findings_come_costliest_first_and_from_a_loaded_capture_too() {
+    let html = r#"<style>body { margin: 0 } div { position: absolute; top: 0; left: 0 }
+        #under { width: 100px; height: 100px; background: red }
+        #over { width: 200px; height: 200px; background: blue }
+        #dot { left: 180px; top: 130px; width: 40px; height: 40px; box-shadow: 0 0 240px black }
+        </style><div id="under"></div><div id="over"></div><div id="dot"></div>"#;
+    let capture = capture_after(html, 1, |_, _| {});
+    let findings = capture.findings();
+    assert!(findings.len() >= 2, "{findings:#?}");
+    assert!(findings.windows(2).all(|w| w[0].estimate_us() >= w[1].estimate_us()));
+    let loaded = FrameCapture::load(&capture.save()).unwrap();
+    assert_eq!(loaded.findings(), findings);
+}

@@ -9,11 +9,14 @@
 
 mod cost;
 mod draws;
+mod findings;
 mod pixel;
 mod replay;
+mod report;
 
 pub use cost::*;
 pub use draws::*;
+pub use findings::*;
 pub use pixel::*;
 pub use replay::outline;
 
