@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.124.0
+
+- Restyling a page of thousands of elements is about 17% cheaper: toggling a dark theme on 1,500 cards went from 1.46 to 1.21 ms on CI, about 29% under Dear ImGui's 1.72 ms for the same scene. Node ids compare as one number, and repainting finds recolored and moved elements by walking its lists in step instead of searching them for each element.
+- Pages with many running animations paint about 8% faster: each element's running tracks, its transform's included, are found with one search. Moves inside culled scroll windows are checked by walking alongside them, a resize works out each card's coordinate origin once, and forgetting text no longer on the page no longer walks the whole text cache each layout.
+
 ## 0.123.2
 
 - Text turned far away in perspective no longer sits in a faint box behind each glyph: distance-field glyphs soften their edges over at least one pixel, however small they're drawn. C embedders: the shared shader changed; regenerate it with the header (the ABI is unchanged).
