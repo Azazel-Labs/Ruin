@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.124.2
+
+- The features that did nothing are removed: sprig-host's `software` (the CPU renderer is always in) and sprig-ui's `fx` (effects are always in, as `sprig::fx`). A manifest that still names either fails to resolve; drop the name.
+
 ## 0.124.1
 
 - **Every window falls back to Sprig's CPU renderer.** The CPU renderer is no longer an optional backend: an app built with `window` alone now draws with it where there's no GPU, or where the only adapter is a CPU standing in for one (WARP on Windows, lavapipe or llvmpipe on Linux), instead of freezing for minutes while the stand-in compiles the paint shader. `Renderer::Gpu` still takes the stand-in, for pages that need canvas nodes or external textures. `window-software` is now a window with only the CPU renderer and no wgpu; sprig-host's `software` feature is kept for older manifests and does nothing.
