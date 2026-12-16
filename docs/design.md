@@ -1083,6 +1083,24 @@ word is its atlas corner, so it is 36 bytes, and a page of changing numbers uplo
 what a single wide record would cost. Spaced images/gradients append a second 64-byte record for their gaps;
 ordinary tiles do not allocate it.
 
+**3D transforms in perspective draw directly.** A `Cmd::PushProjection` is a transform record like a
+`PushTransform`'s: it holds the projective inverse whole (`t.w` = 2), composed with the transforms around it (and
+inside it: a 2D transform in a projection, or a projection in a projection, multiplies the 3×3 maps). The vertex
+stage draws an instance's rectangle, grown by how far its antialiasing reaches (the inverse's Jacobian at its
+corners, in local units), through the forward map as homogeneous positions, so the rasterizer clips it where it
+passes behind the eye (back faces aren't culled: one turned past edge-on shows its back). The fragment stage takes
+the pixel's center back through the inverse to local coordinates, and every kind evaluates there as it does
+without a projection: edges, rounded corners, borders, shadows (blurred in the box's own units), gradients and
+images are exact at every depth, perspective-correct by construction. Antialiasing uses the inverse's Jacobian
+at the pixel (an edge's local distance divided by a device pixel's length along its normal), repeating gradients
+and tile gaps use the same Jacobian as their footprint, and text in perspective draws from distance fields
+whose sharpness follows the Jacobian's scale, so edges stay sharp near and far. The CPU reference does the same
+math per pixel (`Xf::persp`, `vector::projective_frame`), skipping pixels outside the grown rectangle or
+behind the eye as the quad does. A projection whose contents read or write page pixels as they are (filters,
+backdrops, clip paths, canvases, effects; `projection_layers`) still draws into a layer at its flat place and is
+resampled through the projection, and so do the projections around it. A changed projection patches by rewriting
+its record and composing those inside it again, as a changed 2D transform does.
+
 **Glyph stroke coverage.** A `Cmd::Glyphs` with positive `stroke` draws a centered, miter-joined
 outline in its own color; zero draws the normal fill. A fill followed by a stroke uses two commands.
 Small outlines use cached coverage masks. Large or scaled outlines use a distance field generated from
@@ -1656,7 +1674,7 @@ a separate design decision.
 ## C API and front ends
 
 The generated [C header](../crates/sprig-capi/include/sprig.h) remains usable from **C99** and C++; C23 is not a
-requirement. Check `SPRIG_ABI_VERSION` against the linked library (currently 10). Breaking API changes are allowed
+requirement. Check `SPRIG_ABI_VERSION` against the linked library (currently 11). Breaking API changes are allowed
 when needed; a version check does not make differently versioned headers and libraries interchangeable.
 
 Both authoring paths exist: retained markup/tree APIs and the ImGui-style `SprigIm` callback builder. The latter
@@ -2105,11 +2123,13 @@ differences, not a claim of complete browser compatibility. The
   transition on any of the four starts for a change to any of them, and `!important` on one keeps animations off
   all four. Each interpolates as its functions would in `transform`.
 - **3D transforms:** each box is flattened into its parent, as `transform-style: flat`; `preserve-3d` is
-  planned. A box seen in perspective draws into a layer at its flat place and is resampled bilinearly through
-  the projection, so what lies outside the page before projecting is lost, and it costs a layer, not a GPU
-  transform record. A transition or animation with a 3D end repaints its box every frame and rebuilds its GPU
-  instances rather than patching them. 3D lists whose functions don't pair up, `matrix3d()` among them, aren't
-  decomposed: they change at once instead of interpolating.
+  planned. A box seen in perspective draws directly through a projective transform record (see The GPU scene).
+  One holding a filter, backdrop, clip path, canvas or effect instead draws into a layer at its flat place and
+  is resampled bilinearly through the projection, so what lies outside the page before projecting is lost there.
+  A transition or animation with a 3D end repaints its box every frame and patches its projection's record (one
+  drawn into a layer rebuilds its GPU instances). Images in perspective sample the mip level for the box's
+  own scale, not per pixel, so far, strongly foreshortened images can alias. 3D lists whose functions don't pair
+  up, `matrix3d()` among them, aren't decomposed: they change at once instead of interpolating.
 - **Filters:** consecutive compatible color/blur steps are combined and clamped once per run; browsers clamp
   between functions. Blur support is bounded to three sigmas and at most 512 pixels. Backdrop capture requires
   a copyable target and only sees the content already drawn there. Both filter properties support retained animation.

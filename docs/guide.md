@@ -251,9 +251,12 @@ API once the answer comes.
   moves them this way.
 - **3D transforms:** `translateZ`, `translate3d`, `scaleZ`, `scale3d`, `rotateX`, `rotateY`, `rotate3d`,
   `perspective()` and `matrix3d()`, seen through the parent's `perspective` and `perspective-origin`, with
-  `backface-visibility`. A box turned off the page draws as it would flat, then lands where the projection puts
-  each pixel, so its corners match Chrome's; hit testing goes back through the same projection. Each box is
-  flattened into its parent (`transform-style: flat`); `preserve-3d` is planned.
+  `backface-visibility`. A box turned off the page is drawn through the projection itself: each pixel is taken
+  back to the box, so edges, text, gradients and images stay sharp and perspective-correct at every depth, and
+  only what's in front of the eye shows. Hit testing goes back through the same projection, and changing the
+  transform (a card flip) rewrites one GPU record. A box holding a `filter`, `backdrop-filter`, `clip-path`,
+  canvas or effect is drawn flat into a layer first and the layer lands where the projection puts it. Each box
+  is flattened into its parent (`transform-style: flat`); `preserve-3d` is planned.
 - **Transitions:** `transition` and its longhands (`-property`, `-duration`, `-delay`, `-timing-function` with
   the named easings, `cubic-bezier()`, `steps()` and `linear()`, `-behavior`) on `color` (text that inherits it follows),
   `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color`, `opacity`, `transform`,
