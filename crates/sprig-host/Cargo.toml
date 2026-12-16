@@ -10,7 +10,9 @@ repository.workspace = true
 [features]
 default = ["system-clipboard", "gpu"]
 gpu = ["dep:sprig-wgpu"]
-software = ["dep:softbuffer"]
+# Kept for older manifests: the CPU renderer is always in, so a machine without a GPU, or with only a CPU standing in
+# for one, draws with it.
+software = []
 # Copy and paste through the system's clipboard, with arboard. Without it the window keeps a clipboard of its own,
 # unless you give it yours (`Options::clipboard`).
 system-clipboard = ["dep:arboard"]
@@ -27,7 +29,7 @@ sprig-wgpu = { workspace = true, optional = true }
 sprig-paint.workspace = true
 sprig-render.workspace = true
 sprig-style.workspace = true
-softbuffer = { workspace = true, optional = true }
+softbuffer = { workspace = true }
 winit.workspace = true
 
 [lints]

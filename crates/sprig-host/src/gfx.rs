@@ -8,13 +8,13 @@ use winit::{dpi::LogicalSize, event_loop::ActiveEventLoop, window::Window};
 
 pub(crate) type View = ((u32, u32), (f32, f32));
 
-/// Which native renderer to use. Only enabled backends can be selected.
+/// Which native renderer to use. The CPU renderer is always in; the GPU one with feature `gpu`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Renderer {
-    /// Try the GPU when compiled in, falling back to native CPU presentation if initialization fails. With the
-    /// software backend compiled in, an adapter that is a CPU standing in for a GPU (WARP, lavapipe, llvmpipe) is
-    /// turned down for Sprig's own CPU renderer, which draws from its first frame where the stand-in first spends
-    /// seconds translating the paint shader. Canvas nodes and external textures need [`Renderer::Gpu`] there.
+    /// Try the GPU when compiled in, falling back to Sprig's CPU renderer if initialization fails. An adapter that
+    /// is a CPU standing in for a GPU (WARP, lavapipe, llvmpipe) is turned down for the CPU renderer too: it draws
+    /// from its first frame, where the stand-in first spends seconds to minutes translating the paint shader.
+    /// Canvas nodes and external textures need [`Renderer::Gpu`] there.
     #[default]
     Auto,
     /// Require a GPU adapter/device, a CPU standing in for one included; report initialization errors without
@@ -27,7 +27,6 @@ pub enum Renderer {
 enum Backend {
     #[cfg(feature = "gpu")]
     Gpu(Box<crate::gpu::Gpu>),
-    #[cfg(feature = "software")]
     Software(Box<crate::software::Software>),
 }
 
@@ -65,17 +64,7 @@ impl Gfx {
                     None
                 }
             },
-            || {
-                #[cfg(feature = "software")]
-                {
-                    crate::software::Software::open(window.clone(), options).map(|cpu| Backend::Software(Box::new(cpu)))
-                }
-                #[cfg(not(feature = "software"))]
-                {
-                    let _ = &window;
-                    Err("the software window backend is not compiled in".into())
-                }
-            },
+            || crate::software::Software::open(window.clone(), options).map(|cpu| Backend::Software(Box::new(cpu))),
         )
     }
 
@@ -92,12 +81,7 @@ impl Gfx {
         match &mut self.backend {
             #[cfg(feature = "gpu")]
             Backend::Gpu(gpu) => gpu.renderer.forget_glyphs(),
-            #[cfg(feature = "software")]
             Backend::Software(cpu) => cpu.forget(),
-            // With neither backend enabled, open always returns an error. References to an empty enum
-            // are nevertheless considered inhabited by exhaustiveness checking.
-            #[cfg(not(any(feature = "gpu", feature = "software")))]
-            _ => {}
         }
     }
 
@@ -119,15 +103,9 @@ impl Gfx {
                 }
                 Ok(())
             }
-            #[cfg(feature = "software")]
             Backend::Software(cpu) => {
                 let _ = glyphs;
                 cpu.prepare(change)
-            }
-            #[cfg(not(any(feature = "gpu", feature = "software")))]
-            _ => {
-                let _ = (change, glyphs);
-                Err("no native renderer is compiled in".into())
             }
         }
     }
@@ -140,13 +118,7 @@ impl Gfx {
                 gpu.prepare_inspector(frame);
                 Ok(())
             }
-            #[cfg(feature = "software")]
             Backend::Software(cpu) => cpu.prepare_inspector(frame),
-            #[cfg(not(any(feature = "gpu", feature = "software")))]
-            _ => {
-                let _ = frame;
-                Err("no native renderer is compiled in".into())
-            }
         }
     }
 
@@ -162,15 +134,9 @@ impl Gfx {
                 let _ = glyphs;
                 gpu.present(view, list.time)
             }
-            #[cfg(feature = "software")]
             Backend::Software(cpu) => {
                 cpu.present(list, glyphs, view)?;
                 true
-            }
-            #[cfg(not(any(feature = "gpu", feature = "software")))]
-            _ => {
-                let _ = (list, glyphs, view);
-                false
             }
         };
         if shown && let Some(fps) = &mut self.fps {
@@ -180,11 +146,11 @@ impl Gfx {
     }
 }
 
-/// Whether to turn down an adapter that is a CPU standing in for a GPU, for the software backend (see
-/// [`Renderer::Auto`]). Without that backend compiled in, the stand-in is all there is.
+/// Whether to turn down an adapter that is a CPU standing in for a GPU, for Sprig's CPU renderer (see
+/// [`Renderer::Auto`]).
 #[cfg(any(feature = "gpu", test))]
-pub(crate) fn declines_cpu_adapter(renderer: Renderer, software: bool) -> bool {
-    renderer == Renderer::Auto && software
+pub(crate) fn declines_cpu_adapter(renderer: Renderer) -> bool {
+    renderer == Renderer::Auto
 }
 
 /// Defer initialization so explicit software never enters GPU code. None means the GPU feature is absent.
@@ -223,10 +189,8 @@ mod tests {
 
     #[test]
     fn auto_declines_a_cpu_adapter_only_for_the_software_backend() {
-        assert!(declines_cpu_adapter(Renderer::Auto, true));
-        assert!(!declines_cpu_adapter(Renderer::Auto, false));
-        assert!(!declines_cpu_adapter(Renderer::Gpu, true));
-        assert!(!declines_cpu_adapter(Renderer::Gpu, false));
+        assert!(declines_cpu_adapter(Renderer::Auto));
+        assert!(!declines_cpu_adapter(Renderer::Gpu));
     }
 
     #[test]

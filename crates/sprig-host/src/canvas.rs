@@ -6,7 +6,7 @@ use std::sync::Arc;
 use sprig_paint::cpu::{HostSlot, Image};
 
 /// What draws a page's `canvas` elements in the window, given in [`Options::canvases`](crate::Options::canvases):
-/// on the GPU between Sprig's passes, and with the `software` backend as an image of the same pixels. Called on
+/// on the GPU between Sprig's passes, and with the CPU renderer as an image of the same pixels. Called on
 /// the thread that draws, so it's `Send` and `Sync`; the app it belongs to may share state with it (a game's
 /// world, the camera) through atomics or a lock.
 pub trait Canvases: Send + Sync {

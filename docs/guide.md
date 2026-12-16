@@ -40,8 +40,10 @@ sprig spec                                                             the suppo
 
 `sprig view --renderer software --event-driven page.html` draws and presents CPU pixels without creating a
 GPU device. The default `auto` tries the GPU and falls back to software on initialization failure; `gpu`
-requires the GPU backend. Both support the inspector and either threading mode. Rust apps enable
-`window-software` alone for a window without wgpu, or alongside `window` for automatic fallback. See
+requires the GPU backend. Both support the inspector and either threading mode. Every `window` has the CPU
+renderer as its fallback, also taken where the only adapter is a CPU standing in for a GPU (WARP, lavapipe,
+llvmpipe), which spends minutes compiling the paint shader. Rust apps enable `window-software` instead for a window
+without wgpu. See
 [native renderer selection](input.md#native-renderer-selection) for limitations.
 
 In VS Code, the Sprig folder's tasks (`.vscode/tasks.json`) run these samples in release builds: pick one with

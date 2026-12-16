@@ -1,8 +1,9 @@
 //! A window for a Sprig page, drawn on the GPU or CPU and reloaded live.
 //!
-//! Feature `gpu` (on by default) enables wgpu; feature `software` enables native CPU pixel presentation.
-//! [`Options::renderer`] selects either one explicitly or tries the GPU and falls back on initialization
-//! failure. With only `software`, automatic selection goes straight to the CPU without a GPU dependency.
+//! Feature `gpu` (on by default) enables wgpu; Sprig's CPU renderer, presenting through softbuffer, is always in.
+//! [`Options::renderer`] selects either one explicitly or tries the GPU and falls back to the CPU when
+//! initialization fails or the only adapter is a CPU standing in for a GPU. Without `gpu`, automatic selection
+//! goes straight to the CPU with no GPU dependency.
 //!
 //! [`run`] opens a page in a window. When the page or a style sheet it links to changes on disk, it's read
 //! again and the window shows the new version; if the new version has errors, they're printed and the
@@ -127,7 +128,7 @@ pub struct Options {
     /// Override media-query resolution; None uses the window output scale.
     pub media_resolution: Option<MediaResolution>,
     /// What draws the page's `canvas` elements: none by default, when a canvas shows what's under it on the GPU
-    /// and the `software` backend can't draw the page.
+    /// and the CPU renderer can't draw the page.
     pub canvases: Option<SharedCanvases>,
 }
 
@@ -990,7 +991,6 @@ mod input;
 mod inspector;
 mod pipeline;
 mod repaint;
-#[cfg(feature = "software")]
 mod software;
 
 #[cfg(test)]

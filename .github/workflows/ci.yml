@@ -65,7 +65,7 @@ jobs:
           fi
       - name: Check native software builds without GPU dependencies
         run: |
-          cargo clippy -p sprig-host --no-default-features --features software,inspector --all-targets --locked -- -D warnings
+          cargo clippy -p sprig-host --no-default-features --features inspector --all-targets --locked -- -D warnings
           for features in window-software window-software,inspector; do
             cargo check -p sprig-ui --no-default-features --features "$features" --locked
             cargo tree -p sprig-ui --no-default-features --features "$features" --edges normal --locked > "$RUNNER_TEMP/sprig-software.txt"

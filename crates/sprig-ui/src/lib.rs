@@ -17,8 +17,9 @@
 //!   wgpu.
 //! - Or read the [`DisplayList`] yourself: a short list of drawing commands, patched in place, with the ranges a
 //!   change touched.
-//! - [`window`] (features `window` for GPU, `window-software` for CPU, or both for fallback) opens a live-reloading
-//!   window, with the page and renderer each on a thread of their own, or together on the window thread.
+//! - [`window`] (feature `window`, on the GPU with the CPU renderer as fallback, or `window-software`, on the CPU
+//!   alone) opens a live-reloading window, with the page and renderer each on a thread of their own, or together on
+//!   the window thread.
 //!
 //! What writes the page is yours to choose too: markup and CSS, edits from Rust ([`Document::set_text`],
 //! [`Document::insert_template`] and the rest), or `im` (feature `im`), which builds it from Rust code every

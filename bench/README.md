@@ -106,8 +106,8 @@ The separate completed-frame suite runs actual renderers:
 
 - `sprig-cpu`: Sprig's retained native software renderer; no wgpu instance or graphics device is created when
   this is the only selected backend. Ordinary UI must remain usable without a GPU or working GPU API.
-  The optional `window-software` host presents CPU pixels through softbuffer without a wgpu device. With both
-  window backends, `Options::renderer = Renderer::Auto` tries GPU initialization and falls back to software.
+  Every native window can present CPU pixels through softbuffer; `window-software` alone has no wgpu device.
+  With `window`, `Options::renderer = Renderer::Auto` tries GPU initialization and falls back to software.
   This benchmark measures offscreen pixel generation; it excludes that host's conversion and presentation.
 - `sprig-gpu`: Sprig's actual wgpu renderer on the selected hardware device, enabled by `--rendered`.
 - `egui-wgpu`: the official renderer, on the same hardware device for `--rendered`, or a required CPU adapter

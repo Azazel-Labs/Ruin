@@ -1655,10 +1655,10 @@ the option is absent.
 page. The offscreen benchmark's idle case simulates host suppression and does not measure OS wakeups, power
 or actual window-event-loop CPU consumption. Test those separately on cloud hosts.
 
-**Native software windows.** `sprig-ui` feature `window-software` enables CPU rasterization and native
-pixel presentation through softbuffer. Alone it has no wgpu dependency or initialization. Combine it with
-`window` for `Options::renderer = Renderer::Auto`: try the GPU, then use software if adapter, device or surface
-initialization returns an error. Explicit `Software` bypasses GPU initialization; explicit `Gpu` reports its
+**Native software windows.** Every native window has CPU rasterization and native pixel presentation through
+softbuffer; `sprig-ui` feature `window-software` is a window with only that, no wgpu dependency or
+initialization. `window` adds the GPU for `Options::renderer = Renderer::Auto`: try the GPU, then use software if
+adapter, device or surface initialization returns an error, or the only adapter is a CPU standing in for one. Explicit `Software` bypasses GPU initialization; explicit `Gpu` reports its
 failure. The CLI includes both and accepts `--renderer auto|gpu|software`. This is startup fallback; switching
 an already running window after device loss remains unfinished.
 
@@ -2294,7 +2294,7 @@ differences, not a claim of complete browser compatibility. The
 
 ### Host and tooling boundaries
 
-- **Native software presentation:** implemented through optional `window-software`, including the inspector,
+- **Native software presentation:** in every native window (alone through `window-software`), including the inspector,
   retained viewport drawing and startup GPU fallback. Runtime device-loss switching and broader platform
   integration validation remain open; [the completion gates](#benchmarks) distinguish these from offscreen
   and native presentation correctness. No native presentation performance result is claimed.
