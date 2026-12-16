@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.129.0
+
+- **`transform-style: preserve-3d`: boxes share one 3D space.** This finishes 3D transforms (G19).
+  - Planes in a scene are sorted back to front by splitting them against each other, so planes that cross cut cleanly.
+  - Each piece still draws directly through its own projection, with no offscreen layer.
+  - A plane that crosses the viewer's eye is cut at the near plane, not wrapped.
+  - `backface-visibility` and hit testing use the accumulated 3D matrix, and hit testing follows the sorted order.
+  - As CSS requires, opacity below 1, filters, clip paths, masks, overflow clips and isolation flatten a box.
+  - Two limits remain: cut edges are not antialiased, and any change inside a scene rebuilds the page's commands.
+  - `examples/cube-3d.html` shows a spinning cube and two crossing cards.
+- **Polygon clip paths can cut by whole pixels,** so two pieces cut apart along the same edge meet with no seam.
+
 ## 0.128.1
 
 - **Scrolling on the CPU renderer moves pixels instead of redrawing them.** When a scroller has moved by whole pixels and everything else that changed moves with it exactly, the CPU renderer shifts the drawn rows, in parallel bands, and draws only the strips that come into view. A scaled transform, rounded or fractional clips, a see-through or changing background under the scroller, or content that changes on its own falls back to an ordinary redraw. Scroll frames on the cloud bench drop from 207 to 29 µs, about a tenth of ThorVG's time.
