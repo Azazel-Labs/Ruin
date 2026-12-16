@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.122.0
+
+- Gradients with five or more color stops draw from a color strip baked when the page is built, instead of checking every stop at every pixel. Eight-stop skies and six-stop radial glows draw about 15–25% faster with the same colors, hard stops still exact. Recolored and animated gradients rewrite their strip in place, so only it is uploaded.
+- Mostly transparent gradients, such as star fields of `radial-gradient` dots in `background-size` tiles, skip their transparent pixels before any shape or clip work: such star layers draw in under half the time.
+- C embedders: render ABI 12 adds `SPRIG_GRADIENT_RAMP`; rebuild with the new header and shader together.
+
 ## 0.121.0
 
 - A window can draw an app's own canvases under its UI: give a painter for a `<canvas>` in `Options::canvases` and it records its own GPU pass between Sprig's, or paints with the software backend. `sprig render`, `record`, `view` and the playground pass sample canvases through too.
