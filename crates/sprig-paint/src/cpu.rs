@@ -8,6 +8,7 @@ mod band;
 mod coverage;
 mod exact;
 mod filter;
+pub(crate) mod flat;
 mod glyph_stroke;
 mod gradient;
 mod masks;
@@ -21,6 +22,7 @@ pub use exact::*;
 pub use glyph_stroke::*;
 pub use masks::*;
 pub use raster::*;
+#[cfg(test)]
 pub(crate) use span::interior;
 
 use sprig_hash::FastMap;

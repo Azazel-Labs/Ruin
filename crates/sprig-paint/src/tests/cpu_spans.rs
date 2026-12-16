@@ -97,6 +97,57 @@ fn interior_pixels_are_covered_whole() {
     assert!(found > 1_000_000, "only {found} interior pixels");
 }
 
+/// Every pixel of a row's flat runs is covered as its run says, bit for bit, and the runs that cover nothing
+/// cover nothing.
+#[test]
+fn flat_runs_are_covered_alike() {
+    let mut rng = Rng(0x0bad_cafe);
+    let reg = Region {
+        x0: 0,
+        y0: 0,
+        x1: 120,
+        y1: 120,
+    };
+    let (mut found, mut partly) = (0, 0);
+    for _ in 0..4000 {
+        let rect = Rect::new(
+            rng.coord(60.0) - 10.0,
+            rng.coord(60.0) - 10.0,
+            rng.coord(90.0),
+            rng.coord(90.0),
+        );
+        let radii = match rng.below(3) {
+            0 => [0.0; 4],
+            1 => [rng.coord(12.0); 4],
+            _ => [rng.coord(30.0), rng.coord(3.0), 0.0, rng.coord(60.0)],
+        };
+        let shape = RRect::new(rect, radii);
+        let xf = match rng.below(4) {
+            0 => cpu::Xf::IDENTITY,
+            1 => cpu::Xf::new([1.0, 0.0, 0.0, 1.0, rng.coord(20.0), rng.coord(20.0)]),
+            2 => cpu::Xf::new([1.0, 0.0, 0.0, 1.0, rng.coord(20.0) - 10.0, rng.coord(20.0) - 10.0]),
+            _ => cpu::Xf::new([2.0, 0.0, 0.0, 2.0, rng.coord(20.0), 0.0]),
+        };
+        for y in reg.y0..reg.y1 {
+            for run in cpu::flat::flat(&shape, &xf, y, reg).as_slice() {
+                for x in run.a..run.b {
+                    let cov = cpu::coverage(&shape, &xf, x, y);
+                    match run.cov > 0.0 {
+                        true => assert_eq!(cov, run.cov, "{shape:?} through {xf:?}, at ({x}, {y})"),
+                        false => assert!(cov <= 0.0, "{shape:?} through {xf:?}, at ({x}, {y}): {cov}"),
+                    }
+                    found += 1;
+                    partly += usize::from(run.cov > 0.0 && run.cov < 1.0);
+                }
+            }
+        }
+    }
+    assert!(
+        found > 1_000_000 && partly > 20_000,
+        "only {found} pixels in runs, {partly} partly covered"
+    );
+}
+
 /// Boxes of every kind, rounded, bordered, clipped, faded, moved by fractions and turned, with text: drawn in
 /// runs as pixel by pixel, at three scales.
 #[test]

@@ -8,11 +8,11 @@ use super::*;
 const MARGIN: f64 = 1.0;
 
 /// Coordinates below this keep a whole pixel's fraction to well under a hundredth through [`edge`]'s arithmetic.
-const ROUNDED_LIMIT: f64 = 65_536.0;
+pub(super) const ROUNDED_LIMIT: f64 = 65_536.0;
 
 /// Coordinates below this, moved by a multiple of 1/256, take a whole pixel exactly: `x - e` and `x - e + 1` keep
 /// every bit (15 whole bits and 8 fractional fit in an `f32`'s 24).
-const EXACT_LIMIT: f32 = 16_384.0;
+pub(super) const EXACT_LIMIT: f32 = 16_384.0;
 
 /// The pixels `a..b` of row `y`, within `reg`, that [`coverage`] finds `s` covers exactly whole, drawn through
 /// `xf`. It finds them only through a transform that only moves, and may leave out pixels that are covered
@@ -36,27 +36,7 @@ pub(crate) fn interior(s: &RRect, xf: &Xf, y: usize, reg: Region) -> (usize, usi
         if !(fy >= r.y && fy + 1.0 <= r.bottom()) {
             return NONE;
         }
-        let whole = |x: usize| {
-            let fx = x as f32 - ex;
-            fx >= r.x && fx + 1.0 <= r.right()
-        };
-        // Whole for an interval of pixels (`f` grows with `x`): its ends from the arithmetic, then checked as
-        // `coverage` compares them.
-        let (Some(mut a), Some(mut b)) = (
-            whole_pixel(f64::from(r.x) + f64::from(ex), true),
-            whole_pixel(f64::from(r.right()) + f64::from(ex) - 1.0, false),
-        ) else {
-            return NONE;
-        };
-        a = a.max(reg.x0);
-        b = (b + 1).min(reg.x1);
-        while a < b && !whole(a) {
-            a += 1;
-        }
-        while a < b && !whole(b - 1) {
-            b -= 1;
-        }
-        return (a, b);
+        return columns(r, ex, reg);
     }
     // A rounded box: `coverage` takes the distance to the nearest edge, `edge`'s, which is the distance to the
     // straight sides wherever a pixel's center isn't in a corner's square. A center at least `MARGIN` inside the
@@ -95,6 +75,32 @@ pub(crate) fn interior(s: &RRect, xf: &Xf, y: usize, reg: Region) -> (usize, usi
     (a.max(reg.x0), (b + 1).min(reg.x1))
 }
 
+/// The pixels `a..b`, within `reg`, whose whole width a rectangle spans, moved across by `ex`, which
+/// [`interior`] has checked takes a whole pixel exactly.
+pub(super) fn columns(r: crate::Rect, ex: f32, reg: Region) -> (usize, usize) {
+    let whole = |x: usize| {
+        let fx = x as f32 - ex;
+        fx >= r.x && fx + 1.0 <= r.right()
+    };
+    // Whole for an interval of pixels (`f` grows with `x`): its ends from the arithmetic, then checked as
+    // `coverage` compares them.
+    let (Some(mut a), Some(mut b)) = (
+        whole_pixel(f64::from(r.x) + f64::from(ex), true),
+        whole_pixel(f64::from(r.right()) + f64::from(ex) - 1.0, false),
+    ) else {
+        return (0, 0);
+    };
+    a = a.max(reg.x0);
+    b = (b + 1).min(reg.x1);
+    while a < b && !whole(a) {
+        a += 1;
+    }
+    while a < b && !whole(b - 1) {
+        b -= 1;
+    }
+    (a, b)
+}
+
 /// The first whole pixel at or past `v` (`up`), or the last at or before it, if it's on the page's side of 0.
 fn whole_pixel(v: f64, up: bool) -> Option<usize> {
     let p = if up { v.ceil() } else { v.floor() };
@@ -105,23 +111,6 @@ fn whole_pixel(v: f64, up: bool) -> Option<usize> {
         return if up { Some(0) } else { None };
     }
     Some(p.min(f64::from(u32::MAX)) as usize)
-}
-
-/// The pixels `a..b` of a row that a shape and the clips open cover whole ([`Raster::whole`]).
-#[derive(Clone, Copy)]
-pub(crate) struct Whole {
-    pub(crate) a: usize,
-    pub(crate) b: usize,
-}
-
-impl Whole {
-    /// The row's pixels outside it, from `x0` to `x1`.
-    pub(crate) fn outside(self, x0: usize, x1: usize) -> std::iter::Chain<Range<usize>, Range<usize>> {
-        if self.a >= self.b {
-            return (x0..x1).chain(x1..x1);
-        }
-        (x0..self.a).chain(self.b..x1)
-    }
 }
 
 impl Raster {
@@ -141,31 +130,28 @@ impl Raster {
         (a, b)
     }
 
-    /// The pixels of row `y`, within `reg`, that `shape` (drawn through `xf`) and every clip open cover whole,
-    /// where nothing seen in perspective limits what's drawn.
-    pub(crate) fn whole(&self, shape: &RRect, xf: &Xf, y: usize, reg: Region) -> Whole {
+    /// The runs of row `y`, within `reg`, where `shape` (drawn through `xf`) covers each pixel alike
+    /// ([`flat::flat`]): those that cover something cut to where every clip open covers whole, where nothing seen
+    /// in perspective limits what's drawn.
+    pub(crate) fn runs(&self, shape: &RRect, xf: &Xf, y: usize, reg: Region) -> flat::Runs {
         if self.reach.get().is_some() {
-            return Whole { a: 0, b: 0 };
+            return flat::Runs::default();
         }
-        let (a, b) = interior(shape, xf, y, reg);
-        if a >= b {
-            return Whole { a: 0, b: 0 };
+        let runs = flat::flat(shape, xf, y, reg);
+        if runs.is_empty() {
+            return runs;
         }
-        let (ca, cb) = self.clip_interior(y, reg);
-        Whole {
-            a: a.max(ca),
-            b: b.min(cb),
-        }
+        runs.clipped(self.clip_interior(y, reg))
     }
 
-    /// Blends `c` over pixels `a..b` of row `y`, each covered whole: as [`Raster::put`] would with coverage 1
-    /// where the clips cover them whole.
-    pub(crate) fn put_run(&mut self, y: usize, a: usize, b: usize, c: [f32; 4]) {
+    /// Blends `c` over pixels `a..b` of row `y`, each covered `cov`: as [`Raster::put`] would where the clips
+    /// cover them whole.
+    pub(crate) fn put_run(&mut self, y: usize, a: usize, b: usize, c: [f32; 4], cov: f32) {
         if a >= b {
             return;
         }
-        // `put`'s coverage: 1 times the opacity, times the clips' 1.
-        let cov = self.alpha;
+        // `put`'s coverage: times the opacity, times the clips' 1.
+        let cov = cov * self.alpha;
         if cov <= 0.0 {
             return;
         }

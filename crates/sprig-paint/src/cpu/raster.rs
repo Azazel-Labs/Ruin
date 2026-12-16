@@ -932,18 +932,20 @@ impl Raster {
         let spaced = tile.filter(Tile::has_gaps);
         let mut footprint = tile_footprint(xf.axes(0, 0));
         let mut gradient_width = gradient::footprint(paint, xf.axes(0, 0));
-        // A solid box's pixels covered whole take its color in a run; the rest are worked out one by one.
+        // A solid box's pixels covered alike take its color in runs; the rest are worked out one by one.
         let spans = solid.is_some() && joins == [false; 4] && !self.per_pixel;
         for y in reg.y0..reg.y1 {
-            let whole = match (spans, solid) {
+            let runs = match (spans, solid) {
                 (true, Some(c)) => {
-                    let whole = self.whole(shape, &xf, y, reg);
-                    self.put_run(y, whole.a, whole.b, c);
-                    whole
+                    let runs = self.runs(shape, &xf, y, reg);
+                    for run in runs.as_slice() {
+                        self.put_run(y, run.a, run.b, c, run.cov);
+                    }
+                    runs
                 }
-                _ => span::Whole { a: 0, b: 0 },
+                _ => flat::Runs::default(),
             };
-            for x in whole.outside(reg.x0, reg.x1) {
+            for x in runs.gaps(reg.x0, reg.x1) {
                 if xf.persp.is_some() {
                     let axes = xf.axes(x, y);
                     (footprint, gradient_width) = (tile_footprint(axes), gradient::footprint(paint, axes));
@@ -1024,17 +1026,27 @@ impl Raster {
         };
         let xf = self.xf();
         let colors = colors.map(premul);
+        // One color all round, solid: what's covered alike is drawn in runs, whichever side's nearest.
+        let plain = colors.iter().all(|c| *c == colors[0]) && dash == [Dash::Solid; 4];
         for y in reg.y0..reg.y1 {
-            // Where both boxes cover a pixel whole, the border doesn't.
-            let (a, b) = match !self.per_pixel {
-                true => {
-                    let (a, b) = interior(&inner, &xf, y, reg);
-                    let (oa, ob) = interior(outer, &xf, y, reg);
-                    (a.max(oa), b.min(ob))
+            // Where both boxes cover pixels alike, the border covers them alike: nothing, where both do whole.
+            let runs = match self.per_pixel {
+                false => {
+                    let both = flat::flat(outer, &xf, y, reg).meet(&flat::flat(&inner, &xf, y, reg), |o, i| o - i);
+                    match plain && self.reach.get().is_none() {
+                        true => {
+                            let runs = both.clipped(self.clip_interior(y, reg));
+                            for run in runs.as_slice() {
+                                self.put_run(y, run.a, run.b, colors[0], run.cov);
+                            }
+                            runs
+                        }
+                        false => both.empty_only(),
+                    }
                 }
-                false => (0, 0),
+                true => flat::Runs::default(),
             };
-            for x in (span::Whole { a, b }).outside(reg.x0, reg.x1) {
+            for x in runs.gaps(reg.x0, reg.x1) {
                 let mut cov = coverage(outer, &xf, x, y) - coverage(&inner, &xf, x, y);
                 if cov <= 0.0 {
                     continue;
