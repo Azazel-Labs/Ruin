@@ -1,6 +1,6 @@
 //! 3D scenes (`transform-style: preserve-3d`): planes drawn and hit in the order they're seen, cut where they
-//! cross, and every change in a scene (a class, a hover, an animation's step) drawing as a fresh frame does, while
-//! changes outside it still patch in place.
+//! cross, and every change in a scene (a class, a hover, an animation's step) sorting and drawing that scene again
+//! in a patch, as a fresh frame draws it, while changes outside it patch in place.
 
 use super::*;
 
@@ -32,6 +32,29 @@ fn pixel(doc: &mut Document, x: u32, y: u32) -> [u8; 4] {
 
 fn last(doc: &Document) -> FrameRecord {
     *doc.frame_history().last().expect("a record")
+}
+
+/// Asserts the last update patched the list, the scene drawn again in it (spliced, a renderer taking it whole when
+/// its cuts came or went), and that `doc` is hit where `fresh`, built from scratch in the same state, is.
+fn patched_as_fresh(doc: &Document, mut fresh: Document, what: &str) {
+    let record = last(doc);
+    assert!(
+        matches!(record.fallback, None | Some(Fallback::LayerSpliced)),
+        "{what}: {:?}",
+        record.fallback
+    );
+    assert!(
+        matches!(record.path, PaintPath::Patch | PaintPath::Splice | PaintPath::Reshape),
+        "{what}: {:?}",
+        record.path
+    );
+    fresh.update(viewport());
+    for y in (40..170).step_by(6) {
+        for x in (40..170).step_by(6) {
+            let (x, y) = (x as f32 + 0.5, y as f32 + 0.5);
+            assert_eq!(doc.hit_test(x, y), fresh.hit_test(x, y), "{what}: ({x}, {y})");
+        }
+    }
 }
 
 #[test]
@@ -86,8 +109,16 @@ fn changes_in_a_scene_draw_as_fresh_frames() {
         doc.element_by_id("label").unwrap(),
     );
     step(&mut doc, |d| _ = d.set_class(blue, "on", true));
-    assert_eq!(last(&doc).fallback, Some(Fallback::Space3d));
+    let mut fresh = Document::from_html("scene.html", &html);
+    let b = fresh.element_by_id("blue").unwrap();
+    fresh.set_class(b, "on", true);
+    patched_as_fresh(&doc, fresh, "a plane turned");
     step(&mut doc, |d| d.set_hovered(User::FIRST, Some(red)));
+    assert_eq!(
+        last(&doc).path,
+        PaintPath::Patch,
+        "a hovered plane's colors are written over"
+    );
     assert_eq!(pixel(&mut doc, 80, 100), [0, 255, 0, 255]);
     step(&mut doc, |d| _ = d.set_class(label, "on", true));
     for t in [0.3, 0.6, 1.2] {
@@ -110,10 +141,39 @@ fn a_turning_scene_draws_each_step_as_a_fresh_frame() {
     );
     let mut doc = Document::from_html("turn.html", &html);
     doc.update(viewport());
+    let mut patches = 0;
     for k in 1..12 {
-        let damage = step(&mut doc, |d| d.set_time(f64::from(k) * 0.17));
+        let t = f64::from(k) * 0.17;
+        let damage = step(&mut doc, |d| d.set_time(t));
         assert_ne!(damage, Damage::None, "at step {k}");
+        // Drawn as many commands as before, the scene is written over what it drew: a patch.
+        patches += usize::from(matches!(damage, Damage::Paint(_)));
+        // Turned as far as the animation has turned it, built from scratch.
+        let still = page(
+            &format!("transform-style: preserve-3d; transform: rotateY({}deg)", t * 180.0),
+            "",
+        );
+        patched_as_fresh(&doc, Document::from_html("still.html", &still), &format!("step {k}"));
     }
+    assert!(patches >= 6, "{patches} of 11 steps patched");
+}
+
+/// A scene coming and going (`preserve-3d` set and taken away) is drawn again where its box is, the rest of the
+/// page patched.
+#[test]
+fn a_scene_that_comes_and_goes_is_drawn_again_in_place() {
+    let html = page("", "#scene.on { transform-style: preserve-3d }");
+    let mut doc = Document::from_html("toggle.html", &html);
+    doc.update(viewport());
+    let scene = doc.element_by_id("scene").unwrap();
+    for on in [true, false, true] {
+        step(&mut doc, |d| _ = d.set_class(scene, "on", on));
+        let mut fresh = Document::from_html("toggle.html", &html);
+        let s = fresh.element_by_id("scene").unwrap();
+        fresh.set_class(s, "on", on);
+        patched_as_fresh(&doc, fresh, &format!("on: {on}"));
+    }
+    assert_eq!(pixel(&mut doc, 110, 100), BLUE);
 }
 
 /// A plane cut in pieces draws its commands for each, and each piece's play its animations.
@@ -135,4 +195,47 @@ fn each_piece_of_a_cut_plane_plays_its_animations() {
         .count();
     assert_eq!(opacities, 2, "the red plane is drawn in two pieces");
     assert_eq!(list.animated.len(), 2, "each piece's opacity plays the transition");
+}
+
+/// Backgrounds that come and go before and after a scene move its commands, and the scene drawn again after
+/// them is drawn where it is now; a scene in a plane that flattens is drawn again with the outer one.
+#[test]
+fn a_scene_moved_along_the_list_is_drawn_again_where_it_is() {
+    let html = r#"<html><head><style>
+        body { margin: 0; background: #fff }
+        #stage { margin: 20px 50px; width: 100px; height: 100px; perspective: 400px }
+        #scene { width: 100px; height: 100px; position: relative; transform-style: preserve-3d }
+        .plane { position: absolute; inset: 0 }
+        #red { background: #ff0000; transform: rotateY(30deg) }
+        #blue { background: #0000ff; transform: rotateY(-30deg); opacity: 0.9 }
+        #inner { position: absolute; inset: 20px; transform-style: preserve-3d; transform: rotateX(20deg) }
+        #inner div { position: absolute; inset: 0; background: #0f0; transform: rotateY(50deg) }
+        #blue.on { transform: rotateY(-50deg) translateZ(10px) }
+        #inner.on div { background: #ff0 }
+        .lit { background: #fd0 }
+    </style></head><body><p id="before">Before</p><div id="stage"><div id="scene">
+    <div class="plane" id="red">x</div><div class="plane" id="blue"><div id="inner"><div></div></div></div>
+    </div></div><p id="after">After</p></body></html>"#;
+    let mut doc = Document::from_html("moved.html", html);
+    doc.update(viewport());
+    let [before, after, blue, inner] = ["before", "after", "blue", "inner"].map(|id| doc.element_by_id(id).unwrap());
+    let changes: [(NodeId, &str, bool); 7] = [
+        (before, "lit", true),
+        (blue, "on", true),
+        (after, "lit", true),
+        (inner, "on", true),
+        (before, "lit", false),
+        (blue, "on", false),
+        (inner, "on", false),
+    ];
+    for (n, class, on) in changes {
+        step(&mut doc, |d| _ = d.set_class(n, class, on));
+        let record = last(&doc);
+        assert_ne!(record.fallback, Some(Fallback::Space3d), "{class} {on}");
+        assert!(
+            matches!(record.path, PaintPath::Patch | PaintPath::Splice | PaintPath::Reshape),
+            "{class} {on}: {:?}",
+            record.path
+        );
+    }
 }

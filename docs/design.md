@@ -1154,9 +1154,16 @@ plane's matrix around the plane's own commands, no layer, inside a clip path of 
 was cut. A cut covers each pixel wholly or not at all by its center, so two pieces of a plane meet with nothing
 showing between them; its edges are put 512 px past what the plane draws. The renderers know nothing of 3D. A
 plane's commands are made for its first piece and copied for the others (`PaintIndex::copies`), whose animation
-ties follow the first's. A change to anything in a scene, or to a plane's matrix (a transition or animation of a
-plane's transform included), builds the list again (`Fallback::Space3d`), as do splices and slides while a scene is
-drawn; changes outside it patch in place. Hit testing builds the same scene and tries its pieces from the front.
+ties follow the first's. The index keeps each scene drawn (`DrawnScene`): its run of commands, the space it's
+drawn in, and its sorted, cut planes. A change to anything in a scene, or to a plane's matrix (a transition or
+animation of a plane's transform included), or to an element holding one, draws the outermost scene it's in again
+whole as a patch's redraw does (`redraw.rs`): sorted and cut again, its old places in the index forgotten, the rest
+of the page patching as usual. When the scene draws as many commands as it did (a turning cube), they're written
+over the old ones in place and only those that differ are reported changed, so a renderer patches its records
+(transforms and projections rewritten; a changed cut, which holds a projection, rebuilds the renderer's list);
+otherwise the run is spliced. A plane redrawn alone (it's copied), a scene in a scroll container's window, and
+splices and slides while a scene is drawn still build the list again (`Fallback::Space3d`). Hit testing takes the
+scene the index keeps and tries its pieces from the front.
 
 **Glyph stroke coverage.** A `Cmd::Glyphs` with positive `stroke` draws a centered, miter-joined
 outline in its own color; zero draws the normal fill. A fill followed by a stroke uses two commands.
@@ -2055,7 +2062,7 @@ incremental path must match a fresh frame.
 | G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Static feature queries, viewport, color-scheme/reduced-motion, pointer/hover and resolution media queries work, and size container queries; other media features, style container queries and container-relative units remain gaps. |
 | G17 | Implemented subset | Nested complex-selector lists in `:not()`, `:is()` and `:where()` work with descendant, child and sibling combinators. Filtered `:nth-child()` and `:nth-last-child()` accept complex `of S` lists. `:lang()` supports inherited extended language ranges and registry normalization. CSS nesting (`&`, relative selectors, nested `@media`/`@supports`/`@layer`) is flattened as sheets are read. `:has()` takes relative selector lists and restyles its anchors when what they find changes. Column combinators remain unsupported. |
 | G18 | Partial | Shadow, radius, filter/backdrop-filter and generated-content animations work. Gradient/image interpolation remains. Layout animation/FLIP is still a proposal. |
-| G19 | Done | 3D transform functions, `perspective`, `perspective-origin` and `backface-visibility` draw through a projection on the CPU and GPU, and hit testing follows it. `transform-style: preserve-3d` shares one 3D space: planes sorted back to front by a BSP tree, cut where they cross, each drawn directly through its projection, hit in the same order. No equal-cost-to-2D guarantee: a change inside a scene builds the list again. |
+| G19 | Done | 3D transform functions, `perspective`, `perspective-origin` and `backface-visibility` draw through a projection on the CPU and GPU, and hit testing follows it. `transform-style: preserve-3d` shares one 3D space: planes sorted back to front by a BSP tree, cut where they cross, each drawn directly through its projection, hit in the same order. No equal-cost-to-2D guarantee: a change inside a scene sorts and draws that scene again (a patch, the rest of the page untouched). |
 | G20 | Partial | Text fill, centered text strokes with independent color/discrete-width animation, and animated local directional focus routes work. Escaped route IDs work; cross-document routing remains. |
 | G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina; Unreal draws registered effects and native RDG canvases. A reference D3D12 backend and Godot/Unreal texture hooks remain. Owned C frame handoffs, shared host job pools and serial execution are implemented. |
 
@@ -2322,8 +2329,8 @@ differences, not a claim of complete browser compatibility. The
   to front and cut where they cross; the cuts aren't antialiased (pixels wholly in or out by their centers),
   while planes' own edges are. `overflow: clip` flattens a scene as other clipping overflow does, and
   `preserve-3d` alone doesn't make a box hold positioned descendants (its transform does). A change inside a scene, or to a plane's transform
-  (an animation turning a cube), builds the display list again, so a scene changing every frame costs a build a
-  frame; a scene drawn inside a projected box that layers (see below) is drawn in that layer. A box seen in perspective draws directly through a projective transform record (see The GPU scene).
+  (an animation turning a cube), sorts and draws that scene again in a patch, the rest of the list untouched, so a
+  scene changing every frame costs its own sort and draw a frame; a scene drawn inside a projected box that layers (see below) is drawn in that layer. A box seen in perspective draws directly through a projective transform record (see The GPU scene).
   One holding a filter, backdrop, clip path, canvas or effect instead draws into a layer at its flat place and
   is resampled bilinearly through the projection, so what lies outside the page before projecting is lost there.
   A transition or animation with a 3D end repaints its box every frame and patches its projection's record (one

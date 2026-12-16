@@ -79,8 +79,9 @@ pub enum Fallback {
     TextOwnerChanged,
     /// A scroll container was taken out (hidden or removed) with its window.
     ScrollerRemoved,
-    /// Something in a 3D scene (`transform-style: preserve-3d`) changed, or a scene came or went: its planes
-    /// are sorted and cut again.
+    /// A 3D scene (`transform-style: preserve-3d`) couldn't be drawn again in place: a plane changed that's
+    /// drawn alone (copied for its pieces), or one scrolled, or the list was spliced or slid while a scene is
+    /// drawn.
     Space3d,
 }
 
@@ -288,8 +289,9 @@ impl Fallback {
             ),
             Fallback::Space3d => (
                 "space-3d",
-                "something in a preserve-3d scene changed, so its planes are sorted and cut again",
-                "keep what changes often (hover colors, counters) out of preserve-3d scenes, or flatten them",
+                "a preserve-3d scene couldn't be drawn again in place (a plane drawn alone, or a splice or slide \
+                 while a scene is drawn)",
+                "keep preserve-3d scenes out of scroll containers and lists that grow and shrink, or flatten them",
             ),
         }
     }

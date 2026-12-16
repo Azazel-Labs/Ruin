@@ -88,9 +88,9 @@ pub struct PaintIndex {
     pub(crate) reached: bool,
     /// Why the last [`patch`], [`scroll`], [`slide`] or [`splice`] turned its change down, if it did.
     pub(crate) fallback: Option<Fallback>,
-    /// The elements that start 3D scenes ([`scene`]), sorted, and the boxes drawn in them, sorted: a change in
-    /// one builds the list again, its planes sorted and cut again.
-    pub(crate) scenes: Vec<NodeId>,
+    /// The 3D scenes drawn ([`scene`]), sorted by the elements starting them, and the boxes drawn in them,
+    /// sorted: a change in one draws it again whole, its planes sorted and cut again.
+    pub(crate) scenes: Vec<DrawnScene>,
     pub(crate) scene_boxes: Vec<u32>,
     /// The planes of 3D scenes drawn again after their first piece, each copy in order: the plane's box, and how
     /// far past the box's commands the copy is. Its commands play the tracks the first's do.

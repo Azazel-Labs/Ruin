@@ -368,6 +368,10 @@ pub(crate) fn fits(
 /// Whether everything drawn at the place `s`, where box `i` draws commands now and drew none (its decor, or the
 /// box whole when it drew nothing), can be told to be before them or after them, by what `near` found there.
 pub(crate) fn told_apart(index: &PaintIndex, near: &Near, i: usize, s: u32) -> bool {
+    // A 3D scene's run starts with no box's commands, so what goes in where it starts or ends isn't told apart.
+    if index.scene_at(i, s) {
+        return false;
+    }
     let boxes = index.drawn_boxes.iter().all(|&j| {
         let bc = &index.boxes[j as usize];
         j as usize == i || !touches(bc, s) || near.box_side(bc, j, s).is_some()
@@ -468,6 +472,7 @@ pub(crate) fn insert(
         drawn_texts,
         units,
         windows,
+        scenes,
         ..
     } = index;
     for &j in drawn_boxes.iter() {
@@ -500,6 +505,10 @@ pub(crate) fn insert(
         } else {
             past(r.start)..past(r.end)
         };
+    }
+    // A scene's run is told apart from what goes in (see `told_apart`): it starts and ends past it, or before.
+    for d in scenes.iter_mut() {
+        d.cmds = past(d.cmds.start)..past(d.cmds.end);
     }
     for run in drawn_units(windows) {
         for u in units[run].iter_mut().filter(|u| u.drawn) {
@@ -554,6 +563,7 @@ pub(crate) fn replace(
         drawn_texts,
         units,
         windows,
+        scenes,
         ..
     } = index;
     for &j in drawn_boxes.iter() {
@@ -562,6 +572,9 @@ pub(crate) fn replace(
     for &t in drawn_texts.iter() {
         let r = &mut texts[t as usize];
         *r = f(r.start)..f(r.end);
+    }
+    for d in scenes.iter_mut() {
+        d.cmds = f(d.cmds.start)..f(d.cmds.end);
     }
     for run in drawn_units(windows) {
         for u in units[run].iter_mut().filter(|u| u.drawn) {

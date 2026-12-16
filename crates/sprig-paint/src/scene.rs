@@ -508,20 +508,60 @@ impl Scene {
     }
 }
 
+/// A 3D scene the list draws: the element starting it and its box, the run of commands it drew, the space it's
+/// drawn in, and its planes sorted and cut, as hit testing takes them.
+#[derive(Clone, Debug)]
+pub(crate) struct DrawnScene {
+    pub(crate) node: NodeId,
+    pub(crate) i: u32,
+    pub(crate) cmds: Range<u32>,
+    pub(crate) space: u32,
+    pub(crate) scene: Scene,
+}
+
 impl PaintIndex {
-    /// Whether a change can't be painted in place for a 3D scene in the list: a change to an element in one (or
-    /// starting one) may move its planes, which are sorted and cut again; elements that hold one can be recolored
-    /// or moved but not drawn again.
-    pub(crate) fn changes_scene(&self, tree: &Tree, layout: &LayoutResult, changed: &Changed<'_>) -> bool {
+    /// The 3D scene element `node` starts, as the list draws it: its planes sorted and cut, for hit testing to take
+    /// rather than sort them again. `None` when the list draws no scene it starts.
+    pub fn scene_of(&self, node: NodeId) -> Option<&Scene> {
+        let k = self.scenes.binary_search_by_key(&node, |s| s.node).ok()?;
+        Some(&self.scenes[k].scene)
+    }
+
+    /// The scene box `i` starts, when the list draws one.
+    pub(crate) fn drawn_scene(&self, i: usize) -> Option<&DrawnScene> {
+        self.scenes.iter().find(|s| s.i as usize == i)
+    }
+
+    /// Whether a scene's run of commands starts or ends at `s`, other than one box `i` starts: what goes in there
+    /// can't be told to be before it or after it.
+    pub(crate) fn scene_at(&self, i: usize, s: u32) -> bool {
+        self.scenes
+            .iter()
+            .any(|d| d.i as usize != i && (d.cmds.start == s || d.cmds.end == s))
+    }
+
+    /// Adds to `out` the boxes starting the outermost 3D scenes a change is in, which a patch draws again whole,
+    /// sorted and cut again: those holding an element changed (or starting it), or text, and those held by an
+    /// element restyled or drawn anew (not only recolored or moved).
+    pub(crate) fn scenes_changed(
+        &self,
+        tree: &Tree,
+        layout: &LayoutResult,
+        changed: &Changed<'_>,
+        out: &mut Vec<usize>,
+    ) {
         if self.scenes.is_empty() {
-            return false;
+            return;
         }
-        let inside = |n: NodeId| {
+        let drawn = |n: NodeId| self.scenes.binary_search_by_key(&n, |s| s.node).ok();
+        // A scene in a plane of another is drawn with it, copied with its pieces.
+        let outermost = |n: NodeId| {
             std::iter::once(n)
                 .chain(tree.ancestors(n))
-                .any(|a| self.scenes.binary_search(&a).is_ok())
+                .filter_map(drawn)
+                .last()
+                .map(|k| self.scenes[k].i as usize)
         };
-        let holds = |n: NodeId| self.scenes.iter().any(|&r| tree.ancestors(r).any(|a| a == n));
         let Changed {
             nodes,
             recolored,
@@ -529,16 +569,28 @@ impl PaintIndex {
             redrawn,
             texts,
         } = *changed;
-        nodes
-            .iter()
-            .chain(recolored)
-            .chain(moved)
-            .chain(redrawn)
-            .any(|&n| inside(n))
-            || texts
+        out.extend(
+            nodes
                 .iter()
-                .any(|&t| layout.texts.get(t).is_some_and(|t| inside(t.owner)))
-            || nodes.iter().chain(redrawn).any(|&n| holds(n))
+                .chain(recolored)
+                .chain(moved)
+                .chain(redrawn)
+                .copied()
+                .chain(texts.iter().filter_map(|&t| layout.texts.get(t).map(|t| t.owner)))
+                .filter_map(outermost),
+        );
+        for s in &self.scenes {
+            if nodes
+                .iter()
+                .chain(redrawn)
+                .any(|&n| tree.ancestors(s.node).any(|a| a == n))
+                && let Some(i) = outermost(s.node)
+            {
+                out.push(i);
+            }
+        }
+        out.sort_unstable();
+        out.dedup();
     }
 }
 
@@ -547,7 +599,7 @@ impl Builder<'_> {
     /// the clip it was cut by. A plane's commands are made for its first piece; each later piece copies them.
     pub(crate) fn scene(&mut self, i: usize) {
         let scene = scene(self.tree, self.styles, self.layout, self.viewport, self.media, i);
-        let held = self.plane;
+        let (held, first) = (self.plane, self.cmds.len());
         // Where each plane's commands went, for its later pieces to copy.
         let mut made: Vec<Option<(usize, usize)>> = vec![None; scene.planes.len()];
         for k in 0..scene.pieces.len() {
@@ -590,7 +642,13 @@ impl Builder<'_> {
         }
         self.plane = held;
         if let Some(index) = &mut self.index {
-            index.scenes.push(self.layout.boxes[i].node);
+            index.scenes.push(DrawnScene {
+                node: self.layout.boxes[i].node,
+                i: i as u32,
+                cmds: first as u32..self.cmds.len() as u32,
+                space: self.space,
+                scene,
+            });
         }
     }
 }

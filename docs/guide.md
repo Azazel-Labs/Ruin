@@ -273,8 +273,9 @@ API once the answer comes.
   is flattened into its parent (`transform-style: flat`) unless the parent has `transform-style: preserve-3d`:
   then its boxes share one 3D space with it, drawn back to front and cut where they cross (a cube, cards passing
   through each other), and hit in that order. Overflow other than `visible`, opacity below 1, `filter`,
-  `clip-path`, `mask` or `isolation: isolate` on it flatten it again. A change in a 3D scene sorts it again by
-  building the display list, so keep what changes often out of one. See `examples/library.html`, a cover flow,
+  `clip-path`, `mask` or `isolation: isolate` on it flatten it again. A change in a 3D scene sorts and draws
+  that scene again (the rest of the page patches as usual), so a turning cube costs its own planes each frame,
+  not a build of the page. See `examples/library.html`, a cover flow,
   and `examples/cube-3d.html`.
 - **Transitions:** `transition` and its longhands (`-property`, `-duration`, `-delay`, `-timing-function` with
   the named easings, `cubic-bezier()`, `steps()` and `linear()`, `-behavior`) on `color` (text that inherits it follows),

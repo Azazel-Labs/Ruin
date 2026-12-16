@@ -11,12 +11,17 @@
 //!
 //! Text drawn in another number of commands than it was (text that drew nothing shows up) draws the box it's in
 //! again whole too.
+//!
+//! A 3D scene a change is in is drawn again whole the same way, in the run of commands it drew: sorted and cut
+//! again. When it draws as many commands as it did (a turning cube), they're written over the old ones, and only
+//! those that differ are changed.
 
 use super::*;
 
 /// A box a patch draws again whole, with what it holds: box `i` and the `boxes` after it, the texts `texts`,
 /// the run of commands it drew, `at..end` (empty where one that drew nothing goes), and the space it's drawn in.
-/// One that drew nothing goes in as its parent's child `order`, the box `parent`.
+/// One that drew nothing goes in as its parent's child `order`, the box `parent`. `scene` when it starts a 3D
+/// scene the list draws.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Redraw {
     i: u32,
@@ -27,6 +32,7 @@ pub(crate) struct Redraw {
     space: u32,
     parent: u32,
     order: u32,
+    scene: bool,
 }
 
 impl Redraw {
@@ -64,6 +70,7 @@ pub(crate) fn queue(
         space: NO_CMD,
         parent: NO_CMD,
         order: 0,
+        scene: false,
     });
     Ok(())
 }
@@ -101,11 +108,16 @@ pub(crate) fn plan(
         {
             return Err(Fallback::RedrawHoldsScroller);
         }
-        // So is one that starts a 3D scene: a build keeps where its planes' copies are.
-        if layout.boxes[range.clone()]
-            .iter()
-            .any(|b| styles.get(b.node).is_some_and(ComputedStyle::preserves_3d))
+        // A scene is drawn again in its run. A plane of one alone is a rebuild: it's copied for its pieces.
+        let scene = index.drawn_scene(i);
+        r.scene = scene.is_some();
+        if let Some(s) = scene
+            && !s.cmds.is_empty()
         {
+            (r.at, r.end, r.space) = (s.cmds.start, s.cmds.end, s.space);
+            continue;
+        }
+        if !r.scene && index.scene_boxes.binary_search(&(i as u32)).is_ok() {
             return Err(Fallback::Space3d);
         }
         let bc = &index.boxes[i];
@@ -185,8 +197,8 @@ pub(crate) fn apply(
     let mut edit = std::mem::take(&mut index.edit);
     edit.cut.clear();
     edit.added.clear();
-    let mut draws_only = true;
-    for r in redraws.iter().filter(|r| r.end > r.at) {
+    let (mut draws_only, mut in_place) = (true, false);
+    for r in redraws.iter().filter(|r| r.end > r.at && !r.scene) {
         let run = r.at as usize..r.end as usize;
         draws_only &= Cmd::splice_in_groups(&list.cmds[run.clone()]);
         edit.cut.push(run);
@@ -202,6 +214,7 @@ pub(crate) fn apply(
         }
         forget(index, i..i + r.boxes as usize, r.texts.0 as usize..r.texts.1 as usize);
         let (db, dt, sorted) = (index.drawn_boxes.len(), index.drawn_texts.len(), index.node_texts.len());
+        let (ds, glyphs_before) = (index.scenes.len(), list.glyphs.len());
         b.glyphs = std::mem::take(&mut list.glyphs);
         b.index = Some(std::mem::take(index));
         (b.origin, b.space, b.unit) = (PaintIndex::origin(layout, r.space), r.space, NO_CMD);
@@ -211,16 +224,31 @@ pub(crate) fn apply(
         let n = b.cmds.len() as u32;
         let new_boxes = index.drawn_boxes.split_off(db);
         let new_texts = index.drawn_texts.split_off(dt);
-        // What was there before moves past it, then it goes in.
-        if s == e {
-            resize::insert(list, index, near, i, s, n, changed);
-        } else {
+        let new_scenes = index.scenes.split_off(ds);
+        // A scene that drew as many commands as it did is written over what it drew, as a patch is.
+        let over = r.scene && n == e - s && s < e;
+        if over {
             changed.retain(|c| c.end <= s as usize || c.start >= e as usize);
-            resize::replace(list, index, i, s, e, n, changed);
-        }
-        for c in list.cmds.splice(s as usize..e as usize, b.cmds.drain(..)) {
-            if let Cmd::Glyphs { glyphs, .. } = c {
-                index.dead += glyphs.len();
+            write_over(list, index, &mut b.cmds, s as usize, glyphs_before, changed);
+            in_place = true;
+        } else {
+            // A scene's run is cut here, as it is where it was: those after it were drawn first.
+            if r.scene && e > s {
+                let run = s as usize..e as usize;
+                draws_only &= Cmd::splice_in_groups(&list.cmds[run.clone()]);
+                edit.cut.push(run);
+            }
+            // What was there before moves past it, then it goes in.
+            if s == e {
+                resize::insert(list, index, near, i, s, n, changed);
+            } else {
+                changed.retain(|c| c.end <= s as usize || c.start >= e as usize);
+                resize::replace(list, index, i, s, e, n, changed);
+            }
+            for c in list.cmds.splice(s as usize..e as usize, b.cmds.drain(..)) {
+                if let Cmd::Glyphs { glyphs, .. } = c {
+                    index.dead += glyphs.len();
+                }
             }
         }
         for &j in &new_boxes {
@@ -232,6 +260,10 @@ pub(crate) fn apply(
         }
         index.drawn_boxes.extend(new_boxes);
         index.drawn_texts.extend(new_texts);
+        index.scenes.extend(new_scenes.into_iter().map(|mut d| {
+            d.cmds = d.cmds.start + s..d.cmds.end + s;
+            d
+        }));
         let mut drew = index.node_texts.split_off(sorted);
         drew.sort_unstable();
         drew.dedup();
@@ -246,27 +278,104 @@ pub(crate) fn apply(
         for a in edit.added.iter_mut() {
             *a = (a.start as i64 + by) as usize..(a.end as i64 + by) as usize;
         }
-        if n > 0 {
+        if n > 0 && !over {
             let run = s as usize..(s + n) as usize;
             draws_only &= Cmd::splice_in_groups(&list.cmds[run.clone()]);
             edit.added.push(run);
         }
     }
     (b.cmds, b.glyphs) = (cmds, glyphs);
+    index.scenes.sort_unstable_by_key(|d| d.node);
+    index.scene_boxes.sort_unstable();
+    index.scene_boxes.dedup();
     edit.cut.sort_unstable_by_key(|r| r.start);
     edit.added.sort_unstable_by_key(|r| r.start);
     splice::merge_touching(&mut edit.cut);
     splice::merge_touching(&mut edit.added);
+    // Scenes written over what they drew alone are a patch, to a renderer.
+    let patch = in_place && edit.cut.is_empty() && edit.added.is_empty();
     index.edit = edit;
     // A splice a renderer can't take (a layer, mask or canvas cut or added) is a list built anew, to it.
-    index.edit_ok = draws_only;
+    index.edit_ok = draws_only && !patch;
     index.edit_whole = !draws_only;
     debug_assert!(index.places_hold(&list.cmds), "a redraw keeps every box's places");
 }
 
+/// Writes the commands a scene drew again, `cmds`, over those it drew at `s`, as many: those that differ go in
+/// and are `changed`. Text drawn as it was keeps its glyph run, the runs drawn again from `glyphs_before` on
+/// going (or, when one is kept, dead).
+fn write_over(
+    list: &mut DisplayList,
+    index: &mut PaintIndex,
+    cmds: &mut Vec<Cmd>,
+    s: usize,
+    glyphs_before: usize,
+    changed: &mut Vec<Range<usize>>,
+) {
+    let (mut kept, mut unused) = (false, 0);
+    for (k, cmd) in cmds.drain(..).enumerate() {
+        let at = s + k;
+        let old = &list.cmds[at];
+        if same(old, &cmd, &list.glyphs) {
+            if let Cmd::Glyphs { glyphs, .. } = cmd {
+                unused += glyphs.len();
+            }
+            continue;
+        }
+        kept |= matches!(cmd, Cmd::Glyphs { .. });
+        if let Cmd::Glyphs { glyphs, .. } = std::mem::replace(&mut list.cmds[at], cmd) {
+            index.dead += glyphs.len();
+        }
+        changed.push(at..at + 1);
+    }
+    if kept {
+        index.dead += unused;
+    } else {
+        list.glyphs.truncate(glyphs_before);
+    }
+}
+
+/// Whether command `a` draws what `b` does, their glyph runs in `glyphs`.
+fn same(a: &Cmd, b: &Cmd, glyphs: &[GlyphPos]) -> bool {
+    match (a, b) {
+        (
+            Cmd::Glyphs {
+                font,
+                size,
+                color,
+                skew,
+                blur,
+                stroke,
+                mask,
+                origin,
+                glyphs: x,
+            },
+            Cmd::Glyphs {
+                font: f,
+                size: sz,
+                color: c,
+                skew: sk,
+                blur: bl,
+                stroke: st,
+                mask: m,
+                origin: o,
+                glyphs: y,
+            },
+        ) => {
+            (font, size, color, skew, blur, stroke, mask, origin) == (f, sz, c, sk, bl, st, m, o)
+                && glyphs[x.range()] == glyphs[y.range()]
+        }
+        _ => a == b,
+    }
+}
+
 /// Puts where the boxes `boxes` and texts `texts` were in the index back to its defaults, as a fresh build
-/// leaves what it doesn't draw.
+/// leaves what it doesn't draw, with the 3D scenes started in them and their planes.
 pub(crate) fn forget(index: &mut PaintIndex, boxes: Range<usize>, texts: Range<usize>) {
+    let within = |j: u32| boxes.contains(&(j as usize));
+    index.scenes.retain(|d| !within(d.i));
+    index.scene_boxes.retain(|&j| !within(j));
+    index.copies.retain(|&(j, _)| !within(j));
     let PaintIndex {
         boxes: box_cmds,
         drawn_boxes,

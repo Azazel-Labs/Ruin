@@ -93,12 +93,8 @@ pub fn patch(
         redrawn,
         texts,
     };
-    // A change that would draw other children of a scroll container than it does is a rebuild, as is one that
-    // moves a 3D scene's planes.
-    let mut result = if index.changes_scene(tree, layout, &changed) {
-        index.fallback = Some(Fallback::Space3d);
-        None
-    } else if b.windows_hold(index, nodes, texts) {
+    // A change that would draw other children of a scroll container than it does is a rebuild.
+    let mut result = if b.windows_hold(index, nodes, texts) {
         patch_with(&mut b, &mut work, list, index, changed, canvas)
             .map_err(|why| index.fallback = Some(why))
             .ok()
@@ -355,6 +351,14 @@ pub(crate) fn patch_with(
     changed.clear();
     redraw.extend(texts.iter().map(|&t| (t as u32, true)));
     let texts = redraw;
+    // A 3D scene a change is in is sorted and drawn again whole, with what it holds.
+    if !index.scenes.is_empty() {
+        let mut scenes = Vec::new();
+        index.scenes_changed(b.tree, layout, &changed_now, &mut scenes);
+        for i in scenes {
+            redraw::queue(redraws, index, layout, i)?;
+        }
+    }
     // Nodes in order (as they usually are) find their texts from where the last left off.
     let (mut from, mut last) = (0, None);
     // The last group's origin, as most boxes in a row are in the same group (a card's), or are the group the
@@ -423,9 +427,10 @@ pub(crate) fn patch_with(
                 _ => false,
             })
         };
-        // One that starts a 3D scene now is drawn in a build, which keeps where its planes' copies are.
+        // One that starts a 3D scene now is drawn again whole, its scene sorted.
         if style.preserves_3d() {
-            return Err(Fallback::Space3d);
+            redraw::queue(redraws, index, layout, i)?;
+            continue;
         }
         if transform == Some(Placement::Hidden)
             || projected != bc.projected()

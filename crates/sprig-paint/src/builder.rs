@@ -289,7 +289,7 @@ pub fn rebuild(
     index.work.running = std::mem::take(&mut b.running.keys);
     index.node_texts.sort_unstable();
     index.node_texts.dedup();
-    index.scenes.sort_unstable();
+    index.scenes.sort_unstable_by_key(|s| s.node);
     index.scene_boxes.sort_unstable();
     index.scene_boxes.dedup();
     index.lottie = b.lottie;

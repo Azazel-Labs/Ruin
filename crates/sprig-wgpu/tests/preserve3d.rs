@@ -1,7 +1,7 @@
 //! 3D scenes (`transform-style: preserve-3d`) draw what the CPU reference draws: planes that cross, cut where
 //! they meet; a plane reaching past the eye; faces turned away with `backface-visibility: hidden`; scenes held in
 //! scenes and in flattened planes; and the styles that flatten a scene, which draw as `flat` would. Hovering a
-//! face, which builds the scene again, draws what a fresh build does.
+//! face, which sorts and draws the scene again, draws what a fresh build does.
 //!
 //! Without a GPU the tests say so and pass.
 
@@ -94,11 +94,9 @@ fn a_plane_past_the_eye_draws_what_the_cpu_draws() {
     }
 }
 
-/// A cube whose faces turned away are hidden, and one whose faces all show, seen through each other.
-#[test]
-fn a_cube_draws_what_the_cpu_draws() {
-    let Some(mut gpu) = gpu() else { return };
-    let faces: String = [
+/// A cube's six faces, classed a, b and c in turn and numbered.
+fn faces() -> String {
+    [
         "translateZ(60px)",
         "rotateY(180deg) translateZ(60px)",
         "rotateY(90deg) translateZ(60px)",
@@ -112,7 +110,14 @@ fn a_cube_draws_what_the_cpu_draws() {
         let class = ["a", "b", "c"][k % 3];
         format!(r#"<div class="plane {class}" style="transform: {t}">{k}</div>"#)
     })
-    .collect();
+    .collect()
+}
+
+/// A cube whose faces turned away are hidden, and one whose faces all show, seen through each other.
+#[test]
+fn a_cube_draws_what_the_cpu_draws() {
+    let Some(mut gpu) = gpu() else { return };
+    let faces = faces();
     let html = page(
         &format!(
             r#"<div class="stage"><div class="scene">{faces}</div></div>
@@ -209,8 +214,8 @@ fn a_hovered_plane_draws_what_a_fresh_build_does() {
     let mut fresh = Document::from_html("preserve-3d.html", &html.replace(".plane:hover", "#front"));
     fresh.update(VIEW);
     assert_eq!(
-        hovered.display_list.cmds,
-        fresh.current().unwrap().display_list.cmds,
+        hovered.display_list,
+        fresh.current().unwrap().display_list,
         "the hover draws what a fresh build does"
     );
     compare("preserve-3d-hover", &mut d, &mut gpu, VIEW, 1.0);

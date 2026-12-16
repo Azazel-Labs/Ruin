@@ -26,12 +26,14 @@ impl Document {
 
     /// [`Document::hit_test_without`], or with `painted`, [`Document::painted_at`].
     fn hit(&self, x: f32, y: f32, skip: Option<NodeId>, painted: bool) -> Option<NodeId> {
-        let (frame, _) = self.current.as_ref()?;
-        /// What a search passes over (`skip`, and everything in it) and whether it hits what's painted.
+        let (frame, index) = self.current.as_ref()?;
+        /// What a search passes over (`skip`, and everything in it), whether it hits what's painted, and the
+        /// paint index, which keeps the 3D scenes drawn.
         #[derive(Clone, Copy)]
-        struct Seek {
+        struct Seek<'a> {
             skip: Option<NodeId>,
             painted: bool,
+            index: &'a PaintIndex,
         }
         /// Whether style `s` is hit: visible, and taking the pointer unless what's painted is hit.
         fn takes(s: &ComputedStyle, painted: bool) -> bool {
@@ -74,7 +76,7 @@ impl Document {
             items: &[Item],
             x: f32,
             y: f32,
-            seek: Seek,
+            seek: Seek<'_>,
         ) -> Option<NodeId> {
             let viewport = (frame.viewport.width, frame.viewport.height);
             for &item in items.iter().rev() {
@@ -123,7 +125,7 @@ impl Document {
             i: usize,
             x: f32,
             y: f32,
-            seek: Seek,
+            seek: Seek<'_>,
             planes: bool,
         ) -> Option<NodeId> {
             let b = &frame.layout.boxes[i];
@@ -153,9 +155,25 @@ impl Document {
         }
         /// What of the 3D scene box `i` starts is hit at (`x`, `y`): the pieces of its planes from the front, each
         /// where it's drawn.
-        fn scene_at(tree: &Tree, frame: &Frame, media: &Media, i: usize, x: f32, y: f32, seek: Seek) -> Option<NodeId> {
-            let viewport = (frame.viewport.width, frame.viewport.height);
-            let scene = sprig_paint::scene(tree, &frame.styles, &frame.layout, viewport, media, i);
+        fn scene_at(
+            tree: &Tree,
+            frame: &Frame,
+            media: &Media,
+            i: usize,
+            x: f32,
+            y: f32,
+            seek: Seek<'_>,
+        ) -> Option<NodeId> {
+            // As the list draws it, sorted when it was drawn; one it doesn't draw is sorted here.
+            let sorted;
+            let scene = match seek.index.scene_of(frame.layout.boxes[i].node) {
+                Some(scene) => scene,
+                None => {
+                    let viewport = (frame.viewport.width, frame.viewport.height);
+                    sorted = sprig_paint::scene(tree, &frame.styles, &frame.layout, viewport, media, i);
+                    &sorted
+                }
+            };
             for k in (0..scene.pieces.len()).rev() {
                 let plane = &scene.planes[scene.pieces[k].plane as usize];
                 let node = frame.layout.boxes[plane.i as usize].node;
@@ -182,7 +200,7 @@ impl Document {
             frame.layout.root(),
             x,
             y,
-            Seek { skip, painted },
+            Seek { skip, painted, index },
         )
         .map(|n| self.tree.outside_generated(n))
     }
