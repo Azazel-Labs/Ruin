@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.117.0
+
+- The web playground runs Sprig in a Web Worker that owns the canvas, so style, layout, paint and drawing (WebGPU, or the CPU fallback) all happen off the page's thread. The status line shows which mode is running, e.g. "WebGPU · worker". Browsers that can't give a worker a canvas run Sprig in the page as before, and `?main-thread` forces that mode.
+- The page sends input and small edits to Sprig as compact messages: set text, set or toggle a class, set a style property, insert markup, remove a node. Nodes are named by `#id` or by a handle Sprig hands back. A new Gameplay sample drives its page from JavaScript this way.
+- The playground's GPU time is measured on the worker's own WebGPU device and shows in both modes.
+- Moving the keyboard from a Sprig text field to something else on the page no longer pulls it back. Returning to the canvas puts it back in the field.
+
 ## 0.116.0
 
 - The playground's status line shows how long the GPU takes to draw a frame on WebGPU (`gpu X ms`), next to layout and draw, which are CPU time. It's measured with timestamp queries, from the start of the frame's first render pass to the end of its last. Browsers without timestamp queries show `gpu latency` instead: the time from submitting a frame until the GPU says it's done. The HUD sample's Performance panel shows the same GPU time, averaged since the panel last updated.
