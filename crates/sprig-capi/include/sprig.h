@@ -59,7 +59,7 @@ extern "C" {
 
 // The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader
 // contract changes incompatibly. Compare it with `sprig_abi_version`.
-#define SPRIG_ABI_VERSION 11u
+#define SPRIG_ABI_VERSION 12u
 
 // ffi -----------------------------------------------------------------------------------------------------------------
 //
@@ -464,6 +464,10 @@ typedef uint32_t SprigBuffer;
 // Joined edges use a half-open partition instead of independently antialiasing both pieces.
 #define SPRIG_FILL_JOIN_TOP 32u
 
+// A gradient's flag in `aux1[0]` (LINEAR, RADIAL and CONIC), above the shared-edge flags: a ramp header follows
+// its stops in `SPRIG_BUFFER_STOPS` (see `SprigStop`). The shared shader reads it; nothing else needs to.
+#define SPRIG_GRADIENT_RAMP 512u
+
 // A blur's `SprigCold::flags`: it blurs along y, not x.
 #define SPRIG_BLUR_DOWN 1u
 
@@ -683,6 +687,11 @@ typedef struct SprigXform {
 } SprigXform;
 
 // A gradient stop, in `SPRIG_BUFFER_STOPS`: 8 bytes. Colors interpolate in premultiplied sRGB.
+//
+// A fill gradient with `SPRIG_GRADIENT_RAMP` has a ramp after its stops: a three-record header (its first
+// offset and the strip's intervals per unit, where it's all transparent, the interval count), then the strip's
+// points, its colors baked as 16-bit premultiplied channels, which the shader reads one interval of rather than
+// walking the stops. The core writes and patches them with the stops; a backend uploads the buffer as it is.
 //
 // The buffer also holds exact clip paths' programs (`SprigClip::radii`), as pairs of numbers: `offset` and the
 // f32 bits in `color`. Each part starts with its alpha and a word: its kind in bits 0 and 1 (0 nothing, 1 a polygon,

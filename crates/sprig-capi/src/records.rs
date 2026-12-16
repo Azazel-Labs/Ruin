@@ -274,6 +274,9 @@ pub const SPRIG_GRADIENT_TILE_GAPS: u32 = 16;
 /// FILL/LINEAR/RADIAL/CONIC aux1.x: shared top edge; shift left by 1/2/3 for right/bottom/left.
 /// Joined edges use a half-open partition instead of independently antialiasing both pieces.
 pub const SPRIG_FILL_JOIN_TOP: u32 = 32;
+/// A gradient's flag in `aux1[0]` (LINEAR, RADIAL and CONIC), above the shared-edge flags: a ramp header follows
+/// its stops in [`SPRIG_BUFFER_STOPS`] (see [`SprigStop`]). The shared shader reads it; nothing else needs to.
+pub const SPRIG_GRADIENT_RAMP: u32 = 512;
 /// A blur's [`SprigCold::flags`]: it blurs along y, not x.
 pub const SPRIG_BLUR_DOWN: u32 = 1;
 /// A layer composite's [`SprigCold::flags`]: its texel (premultiplied) is multiplied by the 4x4 color matrix in
@@ -482,6 +485,11 @@ pub struct SprigXform {
 }
 
 /// A gradient stop, in [`SPRIG_BUFFER_STOPS`]: 8 bytes. Colors interpolate in premultiplied sRGB.
+///
+/// A fill gradient with [`SPRIG_GRADIENT_RAMP`] has a ramp after its stops: a three-record header (its first
+/// offset and the strip's intervals per unit, where it's all transparent, the interval count), then the strip's
+/// points, its colors baked as 16-bit premultiplied channels, which the shader reads one interval of rather than
+/// walking the stops. The core writes and patches them with the stops; a backend uploads the buffer as it is.
 ///
 /// The buffer also holds exact clip paths' programs ([`SprigClip::radii`]), as pairs of numbers: `offset` and the
 /// f32 bits in `color`. Each part starts with its alpha and a word: its kind in bits 0 and 1 (0 nothing, 1 a polygon,

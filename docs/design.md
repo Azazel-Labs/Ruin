@@ -374,6 +374,26 @@ but engines must rebuild against the matching header and shared shader to evalua
 ABI 10 uses reserved radius-binding words for independent corner-track references. Follow each binding's next
 index; not every reserved binding slot is reachable. Rebuild the library, header and shader together.
 
+Fill gradients (linear, radial and conic backgrounds, repeating or not, tiled or not) bake their colors once,
+when built, into a ramp that follows their stops in the stops buffer ([strip.rs](../crates/sprig-render/src/strip.rs)).
+The ramp starts with a three-record header. For five stops or more, a strip of evenly spaced points over the
+stops' range follows: 16 bits per premultiplied channel, 16 intervals for each stretch between stops (at most
+1024). A fragment computes `t` as before, then reads the two points around it and mixes them, where the stop loop
+read every stop up to `t`. Fewer stops keep the loop, which is cheaper than reading a strip; on an Intel Arc,
+eight-stop and six-stop gradients drew about 15% faster from a strip, while two- to four-stop gradients drew no
+faster. Points are mixed from the same premultiplied 8-bit stop colors the loop mixes, so a strip color matches
+the loop's to within a 256th of an 8-bit step. An interval holding a stop where the colors bend or jump (a hard
+stop, an end stop, or offsets the GPU could place on either side) is marked, and the loop colors it, so hard
+stops and repeating boundaries stay exact. The header also says where every stop the loop would mix is
+transparent, before one offset and past another, so those fragments are colored without reading any stop. A
+gradient with such a clear end has a header even without a strip. Recoloring a gradient, or moving its stops,
+bakes the ramp again and writes it over the old one in place when it fits (the stop count is the same), so a
+patch uploads only those records; animated stops restyle and patch this way every frame. Path gradients
+(glyphs and SVG brushes), spaced tiles' nine samples and repeating linear gradients' pixel-wide filter keep the
+loop. The CPU renderer always walks the stops, and the parity tests compare against it. ABI 12 adds
+`SPRIG_GRADIENT_RAMP` to a gradient's `aux1[0]` flags: the ramp follows its stops. Records keep their sizes and
+bindings; rebuild the header and shared shader together.
+
 ## Bindless Advantage
 
 Review of the in-tree Lumina backend and the local Lumina Vulkan RHI, December 2026. These are implementation
@@ -911,7 +931,7 @@ preferences = sprig_document_media_preferences(doc);
 ```
 
 C rejects unknown color-scheme constants without partially changing preferences. These APIs were added without
-changing ABI version 5; the current render contract is ABI 10. Low-level query/index/keyframe lookup APIs accept
+changing ABI version 5; the current render contract is ABI 12. Low-level query/index/keyframe lookup APIs accept
 an environment or a viewport tuple using
 default preferences, no pointing devices and 1dppx resolution. The viewport used for media evaluation must match the cascade viewport.
 
@@ -1708,7 +1728,7 @@ a separate design decision.
 ## C API and front ends
 
 The generated [C header](../crates/sprig-capi/include/sprig.h) remains usable from **C99** and C++; C23 is not a
-requirement. Check `SPRIG_ABI_VERSION` against the linked library (currently 11). Breaking API changes are allowed
+requirement. Check `SPRIG_ABI_VERSION` against the linked library (currently 12). Breaking API changes are allowed
 when needed; a version check does not make differently versioned headers and libraries interchangeable.
 
 Both authoring paths exist: retained markup/tree APIs and the ImGui-style `SprigIm` callback builder. The latter

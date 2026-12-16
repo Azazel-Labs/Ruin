@@ -214,6 +214,7 @@ impl RenderCore {
             colds_written: Vec::new(),
             clips: std::mem::take(&mut self.cpu_clips),
             stops: std::mem::take(&mut self.cpu_stops),
+            stops_written: Vec::new(),
             xforms: std::mem::take(&mut self.cpu_xforms),
             xf_info: std::mem::take(&mut self.xf_info),
             passes,
@@ -504,6 +505,7 @@ impl RenderCore {
             colds_written,
             clips: std::mem::take(&mut self.cpu_clips),
             stops: std::mem::take(&mut self.cpu_stops),
+            stops_written: Vec::new(),
             xforms: std::mem::take(&mut self.cpu_xforms),
             xf_info: std::mem::take(&mut self.xf_info),
             passes: Vec::new(),
@@ -937,6 +939,8 @@ impl RenderCore {
         let mut colds_written = b.colds_written;
         self.cpu_clips = b.clips;
         self.cpu_stops = b.stops;
+        // Recolored gradients' stops and strips, written over their old ones.
+        stop_writes.extend(b.stops_written);
         self.cpu_xforms = b.xforms;
         self.xf_info = b.xf_info;
         self.patch_visit = visit;

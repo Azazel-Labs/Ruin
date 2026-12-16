@@ -24,6 +24,8 @@ const TILE_X: u32 = 4u;
 const TILE_Y: u32 = 8u;
 const TILE_GAPS: u32 = 16u;
 const FILL_JOIN_TOP: u32 = 32u;
+// A fill gradient's ramp header and strip follow its stops (`ramp`).
+const GRADIENT_RAMP: u32 = 512u;
 const SHADOW: u32 = 4u;
 const INSET: u32 = 5u;
 const GLYPH: u32 = 6u;
@@ -1437,7 +1439,44 @@ fn wrapped_t(v: Varyings, kind: u32, q: vec2<f32>) -> f32 {
 
 fn gradient_color(v: Varyings, kind: u32, q: vec2<f32>, width: f32) -> vec4<f32> {
     if kind == LINEAR && width > 0.0 { return repeated_filtered(v.tail.y, v.tail.w, gradient_t(v, kind, q), width); }
-    return sample(v.tail.y, v.tail.w, wrapped_t(v, kind, q));
+    return ramp(v.tail.y, v.tail.w, (v.aux1.x & GRADIENT_RAMP) != 0u, wrapped_t(v, kind, q));
+}
+
+// A fill gradient's header in the stops (strip.rs), right after its stops when it has GRADIENT_RAMP: where it's
+// clear, before an offset and past another (f32 bits), its stops there all transparent; its first stop's offset
+// and its strip's intervals per unit of t (f32 bits), 0 for no strip; and its strip's interval count. The strip's
+// points follow, two stops each: a premultiplied color as two pairs of 16-bit unorms, and in the first offset 1
+// when the interval the point starts holds a stop the colors bend at, which the loop then colors.
+// sample() at t, from the gradient's strip when it has one: the two points around t mixed, one stop read for
+// all of its stops.
+fn ramp(start: u32, count: u32, has: bool, t: f32) -> vec4<f32> {
+    if !has { return sample(start, count, t); }
+    let h = start + count;
+    let clear = sprig_stop(h);
+    if t < clear.offset || t > bitcast<f32>(clear.color) { return vec4(0.0); }
+    let head = sprig_stop(h + 1u);
+    let scale = bitcast<f32>(head.color);
+    if scale == 0.0 { return sample(start, count, t); }
+    let n = sprig_stop(h + 2u).offset;
+    let u = (t - head.offset) * scale;
+    // Before the first stop, the interval before the strip (the first stop's color); past the last, or at a
+    // NaN t, the one after it (the last's); between, the interval t is in and how far along it.
+    var k = n + 1.0;
+    var f = 0.0;
+    if u < n {
+        let i = max(floor(u), -1.0);
+        k = i + 1.0;
+        f = select(0.0, u - i, i >= 0.0);
+    }
+    let at = h + 3u + 2u * u32(k);
+    let a = sprig_stop(at);
+    let a2 = sprig_stop(at + 1u);
+    let b = sprig_stop(at + 2u);
+    let b2 = sprig_stop(at + 3u);
+    if a.offset != 0.0 { return sample(start, count, t); }
+    let ca = vec4(unpack2x16unorm(a.color), unpack2x16unorm(a2.color));
+    let cb = vec4(unpack2x16unorm(b.color), unpack2x16unorm(b2.color));
+    return mix(ca, cb, f);
 }
 
 fn pick3(v: vec3<f32>, i: u32) -> f32 {

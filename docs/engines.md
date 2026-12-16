@@ -76,11 +76,13 @@ ABI 9 additionally encodes independent border-color sides in existing track-head
 with the matching generated header and shared shader; record strides and the paint root remain unchanged.
 ABI 10 also uses radius-binding reserved words for independent corner-track references. Follow
 linked binding indices; skipped slots are not additional draws. Rebuild the C library and shader together.
-The current ABI 11 adds transform records seen in perspective (`t[3]` is 2, see `SprigXform`): they hold a
+ABI 11 adds transform records seen in perspective (`t[3]` is 2, see `SprigXform`): they hold a
 projective inverse, the vertex stage outputs homogeneous positions for their instances (`w` may be other than 1;
 keep the hardware's near clipping, and don't cull back faces), and the fragment stage takes each pixel back
 through the inverse. Strides are unchanged. A backend that ports part of the shader must port this too, or
 draw the pages it shows without 3D transforms in perspective.
+The current ABI 12 bakes fill gradients' colors into ramps after their stops (`SPRIG_GRADIENT_RAMP` in
+`aux1[0]`). Upload the stops buffer as the core writes it; buffer sizes and bindings are unchanged.
 Lumina retains immutable selector allocations across invocations. It compares the complete resolved table,
 including its length, and allocates a replacement when instance placement, target allocation or resolved slots change. Old
 allocations retire after queued readers finish; borrowed texture slots must obey the same lifetime contract.

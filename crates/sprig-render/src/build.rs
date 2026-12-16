@@ -12,6 +12,8 @@ pub(crate) struct Build {
     pub(crate) colds_written: Vec<Range<u32>>,
     pub(crate) clips: Vec<ClipRecord>,
     pub(crate) stops: Vec<StopRecord>,
+    /// When patching: the stops written over their old ones (a recolored gradient's, and its strip).
+    pub(crate) stops_written: Vec<Range<usize>>,
     /// Transform records, the identity first, and what each came from.
     pub(crate) xforms: Vec<XformRecord>,
     pub(crate) xf_info: Vec<XfInfo>,
@@ -304,6 +306,7 @@ impl Build {
             colds_written,
             clips,
             stops,
+            stops_written: Vec::new(),
             xforms,
             xf_info,
             passes,
@@ -955,6 +958,58 @@ impl Build {
         }
     }
 
+    /// A fill gradient's stops, followed by its ramp header and strip if it has them ([`strip`]): sets `inst`'s
+    /// first stop, stop count and [`GRADIENT_RAMP`] flag.
+    pub(crate) fn gradient(&mut self, inst: &mut Instance, stops: &[Stop]) {
+        let (at, count, ramp) = self.ramp(stops);
+        inst.stops = at;
+        inst.flags = count;
+        if ramp {
+            inst.aux1[0] |= GRADIENT_RAMP;
+        }
+    }
+
+    /// Where `stops` and their ramp go: their first stop, their count and whether a ramp header follows them. A
+    /// patched gradient whose stops are the ones its instance has keeps them; one recolored, or whose stops moved,
+    /// is written over its old ones when it fits in their room, its strip with them, so a patch uploads only those
+    /// records.
+    fn ramp(&mut self, stops: &[Stop]) -> (u32, u32, bool) {
+        let count = stops.len();
+        let start = self.stops.len();
+        self.stops.extend(stops.iter().map(|s| StopRecord {
+            offset: s.offset,
+            color: pack(s.color),
+        }));
+        // What the patched instance had: its stops and header.
+        let old = self
+            .patch
+            .as_ref()
+            .filter(|p| p.at < p.end)
+            .and_then(|p| self.hot.get(p.at))
+            .filter(|old| matches!(old.kind & KIND, LINEAR | RADIAL | CONIC) && old.more != 0)
+            .and_then(|old| self.colds.get(old.more as usize))
+            .filter(|cold| cold.flags as usize == count && cold.stops as usize + count <= start)
+            .map(|cold| (cold.stops as usize, cold.aux1[0] & GRADIENT_RAMP != 0));
+        if let Some((at, had)) = old
+            && same_stops(&self.stops[at..at + count], &self.stops[start..])
+        {
+            self.stops.truncate(start);
+            return (at as u32, count as u32, had);
+        }
+        let has = strip::extend(&mut self.stops, start);
+        let made = self.stops.len() - start;
+        if let Some((at, had)) = old {
+            let room = count + if had { strip::len_at(&self.stops, at + count) } else { 0 };
+            if made <= room && at + room <= start {
+                self.stops.copy_within(start.., at);
+                self.stops.truncate(start);
+                self.stops_written.push(at..at + made);
+                return (at as u32, count as u32, has);
+            }
+        }
+        (start as u32, count as u32, has)
+    }
+
     pub(crate) fn stops(&mut self, stops: &[Stop]) -> (u32, u32) {
         // A patched gradient whose stops are the ones its instance has keeps them, rather than appending them
         // again: a bar that changes width each frame then writes no stops.
@@ -980,4 +1035,9 @@ impl Build {
         }));
         (start, stops.len() as u32)
     }
+}
+
+/// Whether two runs of stops are the same, bit for bit.
+fn same_stops(a: &[StopRecord], b: &[StopRecord]) -> bool {
+    bytemuck::cast_slice::<_, u32>(a) == bytemuck::cast_slice::<_, u32>(b)
 }

@@ -1,0 +1,110 @@
+//! Gradients drawn from their ramps (strips baked from their stops) match the CPU reference, which walks the stops:
+//! many stops, hard and near-hard stops, transparent ends, repeating, tiled and conic gradients, and stops that
+//! animate, patched each frame.
+
+use crate::common::*;
+use sprig_document::{Damage, Document, Viewport};
+
+const PAGE: &str = r##"<html><head><style>
+    body { margin: 0; background: #fff }
+    div { width: 100%; height: 40px }
+    #two { background: linear-gradient(90deg, #e63946, #219ebc) }
+    #many { background: linear-gradient(90deg, #000, #f00 7%, #ff0 13%, #0f0 21%, #0ff 30%, #00f 38%, #f0f 45%,
+        #fff 52%, #888 60%, #f80 66%, #08f 73%, #8f0 80%, #f08 86%, #0f8 93%, #000) }
+    #hard { background: linear-gradient(90deg, #e63946 0 30%, #219ebc 30% 60%, #ffb703 60%) }
+    #sky { background: linear-gradient(180deg, #060818 0%, #121433 26%, #2c1d4f 44%, #6b2f5c 54%, #c4574e 60%,
+        #3a1a33 60.2%, #12101f 72%, #07060d 100%) }
+    #clear { background: linear-gradient(90deg, transparent 20%, rgba(33, 158, 188, 0.6) 50%, transparent 80%) }
+    #radial { background: radial-gradient(circle at 30% 50%, #fff 0 8%, #ffd6f0 16%, #ff5fb4 38%, #7b2cff 70%,
+        rgba(40, 10, 80, 0) 72%) }
+    #ellipse { background: radial-gradient(ellipse at 70% 40%, rgba(255, 246, 232, 0.9), rgba(255, 217, 176, 0.5) 45%,
+        rgba(176, 96, 122, 0.2)) }
+    #conic { background: conic-gradient(from 30deg at 30% 60%, #e63946, #ffb703 120deg, #219ebc 0.6turn, #e63946) }
+    #rradial { background: repeating-radial-gradient(circle at 20% 50%, #264653 0 6px, #e9c46a 6px 9px, #264653 14px) }
+    #rconic { background: repeating-conic-gradient(from 10deg, #e63946 0 15deg, #f1faee 15deg 30deg) }
+    #rlinear { background: repeating-linear-gradient(30deg, #264653 4px, #e9c46a 9px, #264653 14px) }
+    #stars { background: radial-gradient(circle, rgba(255, 255, 255, 0.9) 0 1px, transparent 1.6px) 0 0 / 23px 17px,
+        radial-gradient(circle, rgba(200, 220, 255, 0.7) 0 1px, transparent 1.5px) 7px 5px / 31px 19px, #123 }
+    #dots { background: radial-gradient(circle closest-side, #fb8500 80%, #0000) 0 0 / 14px 11px }
+    #grid { background: linear-gradient(#0000 7px, #8ecae6 7px) 3px 2px / 9px 9px,
+        linear-gradient(90deg, #0000 7px, #219ebc 7px) 0 0 / 9px 9px }
+    #turned { background: linear-gradient(90deg, #e63946, #ffb703 40%, #219ebc); transform: rotate(4deg) }
+</style></head><body>
+    <div id="two"></div><div id="many"></div><div id="hard"></div><div id="sky"></div><div id="clear"></div>
+    <div id="radial"></div><div id="ellipse"></div><div id="conic"></div><div id="rradial"></div>
+    <div id="rconic"></div><div id="rlinear"></div><div id="stars"></div><div id="dots"></div><div id="grid"></div>
+    <div id="turned"></div>
+</body></html>"##;
+
+/// Every kind of fill gradient, from its ramp on the GPU and its stops on the CPU, at fractional scales too.
+#[test]
+fn gradient_ramps_match_the_cpu_stop_loop() {
+    let Some(mut gpu) = gpu() else {
+        assert!(std::env::var_os("SPRIG_REQUIRE_GPU").is_none(), "GPU required");
+        return;
+    };
+    let mut doc = Document::from_html("ramps.html", PAGE);
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    for width in [240.0, 397.0] {
+        for scale in [1.0, 1.5, 2.0] {
+            let viewport = Viewport {
+                width,
+                height: 600.0,
+                auto_height: false,
+            };
+            compare(&format!("ramps-{width}"), &mut doc, &mut gpu, viewport, scale);
+        }
+    }
+}
+
+/// Stops animated through registered custom properties restyle each frame; each patch writes the gradient's ramp
+/// over its old one, uploading only that, and draws what the CPU does.
+#[test]
+fn animated_stops_patch_their_ramps_in_place() {
+    let Some(mut gpu) = gpu() else {
+        assert!(std::env::var_os("SPRIG_REQUIRE_GPU").is_none(), "GPU required");
+        return;
+    };
+    let html = r##"<html><head><style>
+        @property --c { syntax: '<color>'; inherits: false; initial-value: #e63946 }
+        @property --at { syntax: '<percentage>'; inherits: false; initial-value: 20% }
+        @keyframes shift { to { --c: #219ebc; --at: 70% } }
+        body { margin: 0; background: #fff }
+        div { width: 160px; height: 40px; margin: 2px }
+        #a { background: linear-gradient(90deg, #ffb703, #8ecae6 10%, var(--c) var(--at), #fb8500 85%, #023047);
+            animation: shift 1s linear }
+        #b { background: radial-gradient(circle, var(--c) 0 var(--at), transparent 80%); animation: shift 1s linear }
+        #s { background: linear-gradient(90deg, #8ecae6, #fb8500, #023047, #ffb703, #219ebc, #e63946) }
+    </style></head><body><div id="a"></div><div id="b"></div><div id="s"></div></body></html>"##;
+    let mut doc = Document::from_html("animated.html", html);
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let viewport = Viewport {
+        width: 200.0,
+        height: 140.0,
+        auto_height: false,
+    };
+    assert_eq!(doc.update(viewport), Damage::Full);
+    let mut list = doc.current().unwrap().display_list.clone();
+    gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+    let full = gpu.renderer.uploaded();
+    for time in [0.1, 0.35, 0.6, 0.85] {
+        doc.set_time(time);
+        let Damage::Paint(ranges) = doc.update(viewport) else {
+            panic!("{time}: expected a paint-only update")
+        };
+        list.patch_scaled(&doc.current().unwrap().display_list, &ranges, 1.0);
+        assert!(
+            gpu.renderer
+                .patch(&gpu.device, &gpu.queue, &list, &ranges, doc.engine_mut()),
+            "{time}: patched"
+        );
+        // The two gradients' stops and ramps, not every buffer (sprig-render's recolor tests check the writes).
+        let uploaded = gpu.renderer.uploaded();
+        assert!(uploaded < full, "{time}: {uploaded} of {full} bytes uploaded");
+        let size = (list.size.0.ceil() as u32, list.size.1.ceil() as u32);
+        let gpu_image = gpu.renderer.capture(&gpu.device, &gpu.queue, size);
+        let frame = doc.current().unwrap().clone();
+        let cpu = doc.render(&frame, 1.0);
+        check(&format!("animated-{time}"), &cpu, &gpu_image, 1.0);
+    }
+}

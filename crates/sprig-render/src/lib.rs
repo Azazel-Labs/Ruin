@@ -69,6 +69,7 @@ mod projection;
 mod records;
 mod render_core;
 mod reuse;
+mod strip;
 mod tracks;
 
 pub use atlas::*;
@@ -169,6 +170,8 @@ const TILE_Y: u32 = 8;
 // Shared-edge flags for FILL/LINEAR/RADIAL/CONIC in aux1.x, above tiling flags.
 const FILL_JOIN_TOP: u32 = 32;
 const TILE_GAPS: u32 = 16;
+/// A fill gradient's flag in aux1.x, after its joins: a ramp header and strip follow its stops ([`strip`]).
+const GRADIENT_RAMP: u32 = 512;
 /// An image's flags, in aux1.z: the nearest texel rather than four blended, and each axis that repeats.
 const IMAGE_NEAREST: u32 = 1;
 const IMAGE_REPEAT_X: u32 = 2;

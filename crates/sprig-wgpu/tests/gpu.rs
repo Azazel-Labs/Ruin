@@ -19,6 +19,7 @@ mod external;
 mod filters;
 mod float_metrics;
 mod game_art;
+mod gradient_ramps;
 mod gradient_repeat;
 mod linear_easing;
 mod lists;

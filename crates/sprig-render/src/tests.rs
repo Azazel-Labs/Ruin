@@ -685,7 +685,13 @@ fn drawn_with(core: &RenderCore, atlas: Option<&AtlasReplay>) -> Vec<Vec<u32>> {
             };
             words.extend_from_slice(bytemuck::cast_slice(&[cold]));
             if let Some(stops) = stops {
-                let records = &core.cpu_stops[stops..stops + cold.flags as usize];
+                // Its ramp too, when it has one.
+                let end = stops + cold.flags as usize;
+                let ramp = match cold.aux1[0] & GRADIENT_RAMP != 0 {
+                    true => strip::len_at(&core.cpu_stops, end),
+                    false => 0,
+                };
+                let records = &core.cpu_stops[stops..end + ramp];
                 words.extend(records.iter().flat_map(|s| [s.offset.to_bits(), s.color]));
             }
         }

@@ -53,3 +53,73 @@ fn boxes_recolored_patch_as_a_fresh_core_draws() {
     }
     assert!(patched >= 3, "{patched} of 4 patched");
 }
+
+/// Gradients (linear, radial, conic, repeating, tiled, hard-stopped) recolored: each patch writes their stops and
+/// ramps over their old ones, uploading only those, and draws what a fresh core does.
+#[test]
+fn gradients_recolored_write_their_ramps_in_place() {
+    let html = r##"<html id="h"><head><style>
+        body { margin: 0; background: white }
+        div { margin: 2px; width: 80px; height: 24px }
+        #l { background: linear-gradient(90deg, #f00, #0f0 30%, #ff0 60%, #0ff 80%, #00f) }
+        #r { background: radial-gradient(circle, #fff 0 20%, #f0c 40%, transparent 60%) }
+        #c { background: conic-gradient(#f00, #ff0 90deg, #0ff 200deg, #00f 300deg, #f00) }
+        #p { background: repeating-linear-gradient(45deg, #123 0 4px, #abc 4px 8px, #fed 12px) }
+        #t { background: radial-gradient(circle, #fff 0 1px, transparent 1.6px) 0 0 / 9px 7px }
+        .dark #l { background: linear-gradient(90deg, #800, #080 30%, #880 60%, #088 80%, #008) }
+        .dark #r { background: radial-gradient(circle, #000 0 20%, #c0f 40%, transparent 60%) }
+        .dark #c { background: conic-gradient(#0f0, #f0f 90deg, #00f 200deg, #f00 300deg, #0f0) }
+        .dark #p { background: repeating-linear-gradient(45deg, #321 0 4px, #cba 4px 8px, #def 12px) }
+        .dark #t { background: radial-gradient(circle, #fc0 0 1px, transparent 1.6px) 0 0 / 9px 7px }
+        .moved #l { background: linear-gradient(90deg, #f00, #0f0 50%, #ff0 70%, #0ff 85%, #00f) }
+    </style></head><body>
+        <div id="l"></div><div id="r"></div><div id="c"></div><div id="p"></div><div id="t"></div>
+    </body></html>"##;
+    let mut doc = Document::from_html("gradients.html", html);
+    doc.update(VIEW);
+    let mut list = doc.current().unwrap().display_list.clone();
+    let mut core = RenderCore::new(8192);
+    core.prepare(&list, doc.engine_mut());
+    let mut replay = Replay::default();
+    replay.apply(&mut core, "first");
+    assert!(
+        core.cpu_colds.iter().any(|c| c.aux1[0] & GRADIENT_RAMP != 0),
+        "the gradients have ramps"
+    );
+    let stops = core.cpu_stops.len();
+    let h = doc.element_by_id("h").unwrap();
+    // A step, its change, and what share of the stops' bytes it may upload at most.
+    type Step<'a> = (&'a str, &'a dyn Fn(&mut Document), u64);
+    let steps: [Step<'_>; 4] = [
+        ("dark", &|d| assert!(d.set_class(h, "dark", true)), 1),
+        ("light", &|d| assert!(d.set_class(h, "dark", false)), 1),
+        // A stop that moves bakes a new strip, the same size, in the same place.
+        ("moved", &|d| assert!(d.set_class(h, "moved", true)), 2),
+        ("back", &|d| assert!(d.set_class(h, "moved", false)), 2),
+    ];
+    for (name, step, divide) in steps {
+        step(&mut doc);
+        let Damage::Paint(ranges) = doc.update(VIEW) else {
+            panic!("{name} repaints");
+        };
+        list.patch_scaled(&doc.current().unwrap().display_list, &ranges, 1.0);
+        assert!(core.patch(&list, &ranges, doc.engine_mut()), "{name}: patched");
+        // In place: the stops buffer didn't grow, and only stops were written; one gradient's alone when only it
+        // changed.
+        assert_eq!(core.cpu_stops.len(), stops, "{name}: stops written over their old ones");
+        assert!(
+            core.writes().all(|w| w.buffer == Buffer::Stops),
+            "{name}: only stops written"
+        );
+        let bytes = (stops * size_of::<StopRecord>()) as u64;
+        assert!(
+            core.uploaded <= bytes / divide,
+            "{name}: {} of {bytes} bytes uploaded",
+            core.uploaded
+        );
+        replay.apply(&mut core, name);
+        let mut fresh = RenderCore::new(8192);
+        fresh.prepare(&list, doc.engine_mut());
+        assert_eq!(drawn(&core), drawn(&fresh), "{name}");
+    }
+}
