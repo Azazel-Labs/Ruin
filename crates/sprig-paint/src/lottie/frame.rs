@@ -131,6 +131,7 @@ pub(crate) struct Work {
     /// A shape's outline as modifiers remake it, and the one they remake it into.
     pub(crate) outline: Outline,
     pub(crate) spare_outline: Outline,
+    pub(crate) ridges: Vec<Ridge>,
 }
 
 /// A shape flattened for trimming: its path's key, the scale it was flattened for, the runs and their length.

@@ -618,3 +618,29 @@ fn pucker_and_bloat_move_points_and_handles() {
     assert!((start[0].abs() - 30.0).abs() < 1e-3, "{start:?}");
     same_kept(&a);
 }
+
+/// Zig-zags put ridges along each segment, out to either side in turn by the amplitude; none at all is no change.
+#[test]
+fn zig_zags_ridge_along_paths() {
+    let line = r#"{"ty":"sh","ks":{"a":0,"k":{"c":false,"v":[[-40,0],[40,0]],"i":[[0,0],[0,0]],"o":[[0,0],[0,0]]}}}"#;
+    let zz = |s: &str, pt: u8| {
+        shapes(&format!(
+            r#"{line},{{"ty":"zz","s":{s},"r":{{"a":0,"k":4}},"pt":{{"a":0,"k":{pt}}}}}"#
+        ))
+    };
+    let a = zz(r#"{"a":1,"k":[{"t":0,"s":[0]},{"t":9,"s":[9]}]}"#, 1);
+    assert_eq!(segs_at(&a, 0.0), segs_at(&shapes(line), 0.0));
+    let segs = segs_at(&a, 5.0);
+    let (lo, hi) = bounds(&segs);
+    assert!(
+        (lo[1] + 5.0).abs() < 1e-3 && (hi[1] - 5.0).abs() < 1e-3,
+        "{lo:?} {hi:?}"
+    );
+    assert!(
+        segs.len() > 4 && !segs.iter().any(|s| matches!(s, Seg::Cubic(..))),
+        "{segs:?}"
+    );
+    same_kept(&a);
+    let smooth = segs_at(&zz(r#"{"a":0,"k":5}"#, 2), 0.0);
+    assert!(smooth.iter().any(|s| matches!(s, Seg::Cubic(..))), "{smooth:?}");
+}

@@ -41,3 +41,4 @@ round-corners
 round-corners-path
 star-rounded
 pucker-bloat
+zig-zag

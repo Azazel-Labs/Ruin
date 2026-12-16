@@ -10,6 +10,12 @@ pub(crate) enum Modifier {
     Round(Option<Prop>),
     /// Pucker and bloat (`pb`), by percent: bloat (above 0) pulls the vertices in and pushes the handles out.
     Pucker(Option<Prop>),
+    /// Zig-zag (`zz`): ridges this high (`s`), this many to a segment (`r`), sharp or smooth (`pt` 2).
+    ZigZag {
+        s: Option<Prop>,
+        r: Option<Prop>,
+        pt: Option<Prop>,
+    },
 }
 
 impl Modifier {
@@ -17,15 +23,21 @@ impl Modifier {
     fn active(&self, f: f32) -> bool {
         match self {
             Modifier::Round(r) => opt(r, f, 0.0) >= 1.0,
+            Modifier::ZigZag { s, .. } => opt(s, f, 0.0) != 0.0,
             _ => true,
         }
     }
 
     /// Remakes `a` into `b` at frame `f`.
-    fn apply(&self, f: f32, a: &Outline, b: &mut Outline) {
+    fn apply(&self, f: f32, a: &Outline, b: &mut Outline, ridges: &mut Vec<Ridge>) {
         match self {
             Modifier::Round(r) => round(a, b, Reach::Radius(opt(r, f, 0.0))),
             Modifier::Pucker(amount) => pucker(a, b, opt(amount, f, 0.0)),
+            Modifier::ZigZag { s, r, pt } => {
+                let n = opt(r, f, 0.0);
+                let n = if n.is_finite() { n.clamp(0.0, 127.0) as u32 } else { 0 };
+                zigzag(a, b, opt(s, f, 0.0), n, opt(pt, f, 1.0) == 2.0, ridges);
+            }
         }
     }
 }
@@ -86,6 +98,7 @@ pub(crate) fn modified(geo: &Geo, reversed: bool, f: f32, chain: &Chain<'_, '_>,
     let Work {
         outline: a,
         spare_outline: b,
+        ridges,
         paths,
         ..
     } = w;
@@ -133,7 +146,7 @@ pub(crate) fn modified(geo: &Geo, reversed: bool, f: f32, chain: &Chain<'_, '_>,
     chain.walk(f, &mut |m| {
         k += 1;
         if k > taken {
-            m.apply(f, a, b);
+            m.apply(f, a, b, ridges);
             std::mem::swap(a, b);
         }
     });

@@ -278,3 +278,118 @@ pub(crate) fn pucker(a: &Outline, b: &mut Outline, amount: f32) {
         }
     }
 }
+
+/// A zig-zag ridge: where it peaks, and its in and out control points.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Ridge {
+    v: Point,
+    i: Point,
+    o: Point,
+}
+
+/// Zig-zags `a` into `b`: `ridges` ridges along each segment, between ridges at the vertices, `amp` out to
+/// either side in turn; sharp, or smooth (`smooth`), curving through each.
+pub(crate) fn zigzag(a: &Outline, b: &mut Outline, amp: f32, ridges: u32, smooth: bool, w: &mut Vec<Ridge>) {
+    b.clear();
+    let freq = ridges as f32;
+    // A ridge at `at`, out to the left of `dir` (by `sign`), with tangents `back` and `on` long along it.
+    let ridge = |at: Point, dir: Point, sign: f32, back: f32, on: f32| {
+        let l = len(dir);
+        if l < f32::EPSILON {
+            return Ridge { v: at, i: at, o: at };
+        }
+        let unit = [dir[0] / l, dir[1] / l];
+        let v = [at[0] - unit[1] * sign * amp, at[1] + unit[0] * sign * amp];
+        Ridge {
+            v,
+            i: sub(v, [unit[0] * back, unit[1] * back]),
+            o: [v[0] + unit[0] * on, v[1] + unit[1] * on],
+        }
+    };
+    for c in &a.contours {
+        // The contour's vertices and the control points on either side of them, absolute.
+        let segs = &a.segs[c.from..c.to];
+        let n0 = segs.len() + 1;
+        let vert = |k: usize| if k == 0 { c.start } else { segs[k - 1].p };
+        let into = |k: usize| {
+            if k == 0 {
+                c.start
+            } else if segs[k - 1].line {
+                segs[k - 1].p
+            } else {
+                segs[k - 1].c2
+            }
+        };
+        let out_of = |k: usize| match segs.get(k) {
+            Some(s) if !s.line => s.c1,
+            _ => vert(k),
+        };
+        // A closed contour back where it started counts that vertex once, coming in as the last did.
+        let dup = c.closed && n0 > 1 && same(vert(n0 - 1), c.start);
+        let n = if dup { n0 - 1 } else { n0 };
+        let into = |k: usize| if dup && k == 0 { into(n0 - 1) } else { into(k) };
+        if n < 2 {
+            continue;
+        }
+        let sides = if c.closed { n } else { n - 1 };
+        w.clear();
+        let corner = |k: usize, sign: f32, w: &mut Vec<Ridge>| {
+            let k = k % n;
+            let (prev, next) = ((k + n - 1) % n, (k + 1) % n);
+            let (back, on) = if smooth {
+                (
+                    len(sub(vert(prev), vert(k))) / ((freq + 1.0) * 2.0),
+                    len(sub(vert(next), vert(k))) / ((freq + 1.0) * 2.0),
+                )
+            } else {
+                (0.0, 0.0)
+            };
+            w.push(ridge(vert(k), sub(vert(next), vert(prev)), sign, back, on));
+        };
+        let mut sign = 1.0;
+        corner(0, sign, w);
+        for k in 0..sides {
+            sign = -sign;
+            if ridges > 0 {
+                let (p0, p1, p2, p3) = (vert(k), out_of(k), into((k + 1) % n), vert((k + 1) % n));
+                let reach = if smooth {
+                    len(sub(p3, p0)) / ((freq + 1.0) * 2.0)
+                } else {
+                    0.0
+                };
+                for r in 0..ridges {
+                    let t = (r + 1) as f32 / (freq + 1.0);
+                    w.push(ridge(
+                        cubic_at(p0, p1, p2, p3, t),
+                        cubic_tangent(p0, p1, p2, p3, t),
+                        sign,
+                        reach,
+                        reach,
+                    ));
+                    sign = -sign;
+                }
+            }
+            corner(k + 1, sign, w);
+        }
+        b.move_to(w[0].v);
+        for k in 1..w.len() {
+            b.push(w[k - 1].o, w[k].i, w[k].v);
+        }
+        if c.closed {
+            b.close();
+        }
+    }
+}
+
+pub(crate) fn cubic_at(p0: Point, p1: Point, p2: Point, p3: Point, t: f32) -> Point {
+    let a = lerp(lerp(p0, p1, t), lerp(p1, p2, t), t);
+    let b = lerp(lerp(p1, p2, t), lerp(p2, p3, t), t);
+    lerp(a, b, t)
+}
+
+pub(crate) fn cubic_tangent(p0: Point, p1: Point, p2: Point, p3: Point, t: f32) -> Point {
+    let u = 1.0 - t;
+    let (a, b, c, d) = (-u * u, 1.0 - 4.0 * t + 3.0 * t * t, 2.0 * t - 3.0 * t * t, t * t);
+    let k = |i: usize| 3.0 * (a * p0[i] + b * p1[i] + c * p2[i] + d * p3[i]);
+    [k(0), k(1)]
+}
