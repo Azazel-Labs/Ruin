@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.135.1
+
+- **Feathered Lottie masks fade their edges,** blurred by the feather as After Effects shows them.
+
 ## 0.135.0
 
 - **Lottie text layers draw.** They use the glyphs the file carries, or else the page's fonts chosen by family and style, laid out as ThorVG does:
