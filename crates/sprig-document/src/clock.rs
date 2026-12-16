@@ -1,21 +1,25 @@
 //! The document's clock: animations, transitions and the effects they draw with.
 
 use super::*;
+use sprig_paint::lottie::Playback;
 
 impl Document {
     /// Sets the clock animations play by, in seconds from when they start. The next [`Document::update`]
     /// repaints the ones whose frame moved.
     pub fn set_time(&mut self, seconds: f64) {
         let before = std::mem::replace(&mut self.media.time, seconds);
-        // Copies of an animation (a list of spinners) find whether its frame moved once.
-        let mut last: Option<(*const Animation, bool, bool)> = None;
+        // Copies of an animation playing alike (a list of spinners) find whether its frame moved once.
+        let mut last: Option<(*const Animation, bool, Playback, bool)> = None;
         let moved = self.media.playing.iter().filter_map(|(&n, p)| {
             let a = Arc::as_ptr(&p.animation);
             let moved = match last {
-                Some((b, looping, moved)) if b == a && looping == p.looping => moved,
+                Some((b, looping, playback, moved)) if b == a && looping == p.looping && playback == p.playback => {
+                    moved
+                }
                 _ => {
-                    let moved = p.animation.frame_at(before, p.looping) != p.animation.frame_at(seconds, p.looping);
-                    last = Some((a, p.looping, moved));
+                    let at = |t| p.playback.frame(&p.animation, t, p.looping);
+                    let moved = at(before) != at(seconds);
+                    last = Some((a, p.looping, p.playback, moved));
                     moved
                 }
             };
@@ -71,7 +75,7 @@ impl Document {
         self.media
             .playing
             .values()
-            .any(|p| p.looping || time < p.animation.duration())
+            .any(|p| p.playback.moving(&p.animation, time, p.looping))
             || self.animating.needs_clock()
             || !self.media.tracks.is_empty()
             || !self.media.ramps.is_empty()
@@ -146,8 +150,9 @@ impl Document {
     /// Finds again what each `lottie` element plays, for paint and the clock (see [`Media::playing`]).
     pub(crate) fn find_playing(&mut self) {
         let [src, looping] = self.lottie_attrs;
+        // How each element plays lasts while it plays an animation.
+        let was = std::mem::take(&mut self.media.playing);
         let playing = &mut self.media.playing;
-        playing.clear();
         for &n in &self.lotties {
             let Some(e) = self.tree.element(n) else { continue };
             let Some(animation) = e.attr(src).and_then(|s| self.media.animations.get(s.value.as_str())) else {
@@ -158,6 +163,7 @@ impl Document {
                 Playing {
                     animation: Arc::clone(animation),
                     looping: e.attr(looping).is_some_and(|a| a.value != "false"),
+                    playback: was.get(&n).map_or_else(Playback::default, |p| p.playback),
                 },
             );
         }

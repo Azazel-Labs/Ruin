@@ -60,6 +60,8 @@ pub mod preferences;
 
 pub mod media;
 
+pub mod lottie;
+
 pub mod jobs;
 
 pub mod tree;

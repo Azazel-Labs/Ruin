@@ -1746,6 +1746,78 @@ SprigStatus sprig_document_set_media_resolution(SprigDocument *doc, float dppx);
 // `doc` is null or a live document.
 float sprig_document_media_resolution(SprigDocument *doc);
 
+// lottie --------------------------------------------------------------------------------------------------------------
+//
+// Lottie animations: loading one a page's `lottie` elements play, and playing each element on its own: pausing,
+// seeking, speed, and stretches of frames or the file's markers.
+//
+// Every element plays by the document's clock (`sprig_document_set_time`).
+// The play functions fail with `SPRIG_ERROR_STATE` for a node that plays no loaded animation.
+
+// Loads (or replaces) the Lottie animation that `lottie` elements whose `src` is `src` play, from its JSON. What
+// the file uses that Sprig doesn't draw becomes diagnostics. Fails with `SPRIG_ERROR_FORMAT` when it isn't a
+// Lottie file.
+//
+// Safety:
+// `doc` is null or a live document; `src` and `json` point to as many readable bytes as their lengths say.
+SprigStatus sprig_document_load_animation(
+    SprigDocument *doc,
+    const char *src,
+    size_t src_len,
+    const char *json,
+    size_t json_len);
+
+// Plays `node`'s animation on from the frame it shows, or from the start of what it plays when it has finished.
+//
+// Safety:
+// `doc` is null or a live document.
+SprigStatus sprig_document_lottie_play(SprigDocument *doc, SprigNode node);
+
+// Pauses `node`'s animation on the frame it shows.
+//
+// Safety:
+// `doc` is null or a live document.
+SprigStatus sprig_document_lottie_pause(SprigDocument *doc, SprigNode node);
+
+// Shows frame `frame` (in the file's frames) of `node`'s animation, playing on from it unless paused.
+//
+// Safety:
+// `doc` is null or a live document.
+SprigStatus sprig_document_lottie_seek(SprigDocument *doc, SprigNode node, float frame);
+
+// Plays `node`'s animation `speed` times as fast as its file says, from the frame it shows: 0 holds it, and a
+// negative speed plays it backwards.
+//
+// Safety:
+// `doc` is null or a live document.
+SprigStatus sprig_document_lottie_set_speed(SprigDocument *doc, SprigNode node, double speed);
+
+// Plays frames `from` up to `to` (in the file's frames) of `node`'s animation, from the first (the last, playing
+// backwards), looping or holding the last as the element says.
+//
+// Safety:
+// `doc` is null or a live document.
+SprigStatus sprig_document_lottie_play_segment(SprigDocument *doc, SprigNode node, float from, float to);
+
+// Plays `node`'s whole animation again, from its start, after a segment or marker.
+//
+// Safety:
+// `doc` is null or a live document.
+SprigStatus sprig_document_lottie_play_all(SprigDocument *doc, SprigNode node);
+
+// Plays the stretch of `node`'s animation its marker `name` marks, as `sprig_document_lottie_play_segment`
+// does. Fails with `SPRIG_ERROR_STATE` too when the animation has no such marker.
+//
+// Safety:
+// `doc` is null or a live document; `name` points to `len` readable bytes.
+SprigStatus sprig_document_lottie_play_marker(SprigDocument *doc, SprigNode node, const char *name, size_t len);
+
+// The frame `node`'s animation shows (in the file's frames), or NaN when it plays none.
+//
+// Safety:
+// `doc` is null or a live document.
+float sprig_document_lottie_frame(SprigDocument *doc, SprigNode node);
+
 // jobs ----------------------------------------------------------------------------------------------------------------
 //
 // ## Worker job pools

@@ -924,3 +924,69 @@ fn lottie_images_load_beside_their_animation() {
     let image = doc.render_on_white(&doc.current().unwrap().clone(), 1.0);
     assert_eq!(image.pixel(20, 20), [255, 0, 0, 255]);
 }
+
+/// Each `lottie` element plays on its own: paused, sought, faster or slower, backwards, through a stretch of
+/// frames or a marker's, and kept so when the page changes; each repaint draws what a fresh frame does.
+#[test]
+fn lottie_elements_play_on_their_own() {
+    let html = r#"<html><body style="margin: 0">
+        <lottie id="a" src="slide.json" width="100" height="100"></lottie>
+        <lottie id="b" src="slide.json" width="100" height="100" loop></lottie>
+        <p id="p">not an animation</p>
+    </body></html>"#;
+    let mut doc = Document::from_html("play.html", html);
+    let slide = SLIDE.replacen(r#""layers""#, r#""markers":[{"cm":"end","tm":5,"dr":5}],"layers""#, 1);
+    doc.set_animation("slide.json", &slide).unwrap();
+    step(&mut doc, |_| {});
+    let [a, b, p] = ["a", "b", "p"].map(|id| doc.element_by_id(id).unwrap());
+    let at = |doc: &Document, n, frame: f32| {
+        let (_, shown) = doc.lottie_playback(n).unwrap();
+        assert!((shown - frame).abs() < 1e-3, "{shown} for {frame}");
+    };
+    step(&mut doc, |d| d.set_time(0.3));
+    at(&doc, a, 3.0);
+    // Paused, one holds its frame while the other plays on.
+    step(&mut doc, |d| assert!(d.pause_lottie(a)));
+    step(&mut doc, |d| d.set_time(0.6));
+    at(&doc, a, 3.0);
+    at(&doc, b, 6.0);
+    // Played again, it goes on from where it was, here at half speed.
+    step(&mut doc, |d| assert!(d.play_lottie(a) && d.set_lottie_speed(a, 0.5)));
+    step(&mut doc, |d| d.set_time(1.0));
+    at(&doc, a, 5.0);
+    step(&mut doc, |d| assert!(d.seek_lottie(a, 8.0)));
+    at(&doc, a, 8.0);
+    // A marker's stretch plays from its start, and holds its end, the element not looping.
+    step(&mut doc, |d| assert!(d.play_lottie_marker(a, "end")));
+    at(&doc, a, 5.0);
+    step(&mut doc, |d| d.set_time(1.4));
+    at(&doc, a, 7.0);
+    step(&mut doc, |d| d.set_time(3.0));
+    at(&doc, a, 10.0 - 1e-3);
+    // Backwards, it holds the stretch's start.
+    step(&mut doc, |d| assert!(d.set_lottie_speed(a, -1.0)));
+    step(&mut doc, |d| d.set_time(3.2));
+    at(&doc, a, 8.0);
+    step(&mut doc, |d| d.set_time(4.0));
+    at(&doc, a, 5.0);
+    _ = doc.set_attr(b, "loop", None);
+    assert!(!doc.is_animating());
+    // Finished, playing again starts over (from the end, backwards); the whole timeline plays again.
+    step(&mut doc, |d| assert!(d.play_lottie(a)));
+    at(&doc, a, 10.0 - 1e-3);
+    assert!(doc.is_animating());
+    step(&mut doc, |d| {
+        assert!(d.set_lottie_speed(a, 1.0) && d.play_lottie_segment(a, None))
+    });
+    at(&doc, a, 0.0);
+    step(&mut doc, |d| d.set_time(4.5));
+    at(&doc, a, 5.0);
+    // How it plays lasts through a new animation.
+    step(&mut doc, |d| assert!(d.pause_lottie(a)));
+    step(&mut doc, |d| _ = d.set_animation("slide.json", &slide).unwrap());
+    step(&mut doc, |d| d.set_time(5.0));
+    at(&doc, a, 5.0);
+    // Only elements playing an animation play, and only the markers it has.
+    assert!(!doc.play_lottie_marker(a, "missing"));
+    assert!(!doc.pause_lottie(p) && doc.lottie_playback(p).is_none());
+}

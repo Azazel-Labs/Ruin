@@ -17,6 +17,7 @@ mod keys;
 mod model;
 mod modifiers;
 mod outline;
+mod playback;
 mod shapes;
 mod star;
 
@@ -28,6 +29,7 @@ use keys::*;
 use model::*;
 use modifiers::*;
 use outline::*;
+pub use playback::{Marker, Playback};
 use shapes::*;
 use star::*;
 
@@ -64,6 +66,8 @@ pub struct Animation {
     comps: FastMap<String, Vec<Layer>>,
     /// The image assets, by id.
     images: FastMap<String, ImageAsset>,
+    /// The stretches of its timeline it names, in the file's order.
+    pub markers: Vec<Marker>,
     /// What the file uses that isn't drawn, once each.
     pub warnings: Vec<String>,
     /// Which parse it came from (its clones share it), for [`Scratch`] to know its frames by.
@@ -107,6 +111,18 @@ impl Animation {
             layers: top,
             comps,
             images,
+            markers: v
+                .at("markers")
+                .items()
+                .iter()
+                .filter_map(|m| {
+                    Some(Marker {
+                        name: m.at("cm").as_str()?.to_string(),
+                        start: m.at("tm").as_f32().filter(|t| t.is_finite())?,
+                        duration: m.at("dr").as_f32().filter(|d| d.is_finite()).unwrap_or(0.0).max(0.0),
+                    })
+                })
+                .collect(),
             warnings: w.list,
             id: NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         })
@@ -140,6 +156,11 @@ impl Animation {
         if set {
             self.id = NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
+    }
+
+    /// Its marker named `name`, the first when it has more than one.
+    pub fn marker(&self, name: &str) -> Option<&Marker> {
+        self.markers.iter().find(|m| m.name == name)
     }
 
     /// How long it plays once, in seconds.

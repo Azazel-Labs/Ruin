@@ -230,11 +230,13 @@ fn xywh(fragment: &str, w: u32, h: u32) -> Option<[u32; 4]> {
     Some(n.map(|v| v.round() as u32))
 }
 
-/// What a `lottie` element plays: its animation, and whether it loops (its `loop` attribute isn't `false`).
+/// What a `lottie` element plays: its animation, whether it loops (its `loop` attribute isn't `false`), and how
+/// (paused, at a speed, through a stretch of it; see `Document::pause_lottie`).
 #[derive(Clone, Debug)]
 pub struct Playing {
     pub animation: Arc<lottie::Animation>,
     pub looping: bool,
+    pub playback: lottie::Playback,
 }
 
 impl Media {

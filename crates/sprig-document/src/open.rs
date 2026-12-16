@@ -181,16 +181,8 @@ impl Document {
             }
         }
         for (src, span) in srcs {
-            let result = read(&src).and_then(|json| self.set_animation(&src, &json));
-            match result {
-                Ok(warnings) => self.parse_diagnostics.extend(warnings.iter().map(|w| {
-                    Diagnostic::warning(
-                        "lottie-unsupported",
-                        self.page,
-                        span,
-                        format!("the animation `{src}` uses what Sprig doesn't draw: {w}"),
-                    )
-                })),
+            match read(&src).and_then(|json| self.set_animation(&src, &json)) {
+                Ok(warnings) => self.unsupported(&src, span, &warnings),
                 Err(e) => self.parse_diagnostics.push(Diagnostic::error(
                     "missing-animation",
                     self.page,
@@ -199,6 +191,31 @@ impl Document {
                 )),
             }
         }
+    }
+
+    /// Loads (or replaces) the Lottie animation that `lottie` elements with `src` play, from its JSON, as
+    /// [`Document::set_animation`] does, and makes what the file uses that isn't drawn diagnostics: for a host
+    /// handing over files it read itself.
+    pub fn load_animation(&mut self, src: &str, json: &str) -> Result<(), String> {
+        let warnings = self.set_animation(src, json)?;
+        let span = self
+            .lotties()
+            .find(|&n| self.attr(n, "src") == Some(src))
+            .map_or_else(Span::default, |n| self.tree.node(n).span);
+        self.unsupported(src, span, &warnings);
+        Ok(())
+    }
+
+    /// Diagnoses what the animation `src` uses that isn't drawn, at `span`.
+    fn unsupported(&mut self, src: &str, span: Span, warnings: &[String]) {
+        self.parse_diagnostics.extend(warnings.iter().map(|w| {
+            Diagnostic::warning(
+                "lottie-unsupported",
+                self.page,
+                span,
+                format!("the animation `{src}` uses what Sprig doesn't draw: {w}"),
+            )
+        }));
     }
 
     /// Loads (or replaces) the Lottie animation that `lottie` elements with `src` play, from its JSON. Returns

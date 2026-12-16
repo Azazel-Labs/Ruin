@@ -387,7 +387,9 @@ API once the answer comes.
   (alpha and luma, inverted or not), the blur, drop shadow, fill, tint and stroke effects, every transform property,
   Bézier easing, holds and motion paths, and the `loopOut`, `loopIn`, `wiggle` and `time` expressions. It draws
   through the same vector paths as svg, between the page's own boxes and text, and each clock tick repaints just its
-  commands. `sprig check` names what a file uses that isn't drawn.
+  commands. Each element plays on its own: `pause_lottie`, `play_lottie`, `seek_lottie`, `set_lottie_speed`,
+  `play_lottie_segment` and `play_lottie_marker` (by the file's markers) on the `Document`,
+  `sprig_document_lottie_*` from C. `sprig check` names what a file uses that isn't drawn.
 - **Images:** `<img src="logo.png">` draws a PNG, JPEG, GIF, WebP, QOI, BMP, TGA, DDS or KTX2 file (block-compressed BC1–BC5
   and BC7 included, decoded on load; a camera's EXIF orientation turned upright, as browsers show it; an
   animation's first frame, with an `animated-image` warning), sized by its `width` and `height` attributes, its CSS size or the image's own,

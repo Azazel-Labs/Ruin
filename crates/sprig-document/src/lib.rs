@@ -18,7 +18,8 @@
 //!
 //! `lottie` elements play Lottie animations by the document's clock: [`Document::set_animation`] (or
 //! [`Document::open`]) loads them, [`Document::set_time`] moves the clock, and [`Document::update`] repaints
-//! what moved, as for any other change.
+//! what moved, as for any other change. Each element plays on its own: [`Document::pause_lottie`],
+//! [`Document::play_lottie_marker`] and the rest pause it, seek, change its speed or play a stretch of it.
 //!
 //! `img` elements show images: [`Document::load_image`] (or [`Document::set_image`], or [`Document::open`], which
 //! reads them from beside the page) loads what a `src` names, in any format [`sprig_image`] reads (PNG, QOI, BMP,
@@ -116,6 +117,7 @@ mod input;
 mod keep;
 mod navigation;
 mod open;
+mod playback;
 mod preferences;
 mod property;
 mod scaled;

@@ -1420,16 +1420,22 @@ toward the center of the shape's points and push the control points away, or the
 along each segment, sharp or smooth. Twist and merge paths are diagnosed. The document keeps a clock: `set_time`
 marks the lottie elements whose frame moved, and the next update repaints their commands in place, the same patch
 a hover makes (a frame that adds or drops a shape rebuilds the list). `is_animating` tells the host to keep
-drawing, and `sprig view` advances the clock every frame while it's true. Layer opacity multiplies into colors, as
-on a single svg shape. An image layer is a `PushTransform` around a `Cmd::Image` of its asset, faded by its tint's
-alpha: embedded as base64 in the file, or a file the document names beside the animation
-(`Animation::image_files`) and loads with the page's images, `Document::set_image` handing it to the animations
-that show it. A layer's masks are a `PushClipPath` around its commands: its mask paths in order, each adding,
-subtracting, intersecting or differencing (lighten and darken are union and intersection), inverted or not, at its
-opacity, its outline expanded (or contracted) by a round-joined offset as ThorVG does. They start from nothing
-when the first adds, and from the composition's frame otherwise; the frame also bounds an inverted mask. On the
-GPU, a tick that changes a mask rewrites its clip record in place and rebuilds the instances inside it, so an
-animated mask doesn't upload the page again. A layer's effects run over what it draws, inside its masks, as one
+drawing, and `sprig view` advances the clock every frame while it's true. Each element plays by that clock on its
+own (`Playing::playback`, a `lottie::Playback`): where it was at a moment, at a speed (negative plays backwards),
+paused or not, through a stretch of frames or the whole timeline, looping or holding the end as its `loop`
+attribute says. `Document::pause_lottie`, `play_lottie`, `seek_lottie`, `set_lottie_speed`, `play_lottie_segment`
+and `play_lottie_marker` (a stretch the file's `markers` name) change it from the frame shown, which only repaints
+when that frame moves; it lasts while the element plays an animation, through edits and a new file. C has the same
+as `sprig_document_lottie_*`, and `sprig_document_load_animation` for a file the host read. Layer opacity
+multiplies into colors, as on a single svg shape. An image layer is a `PushTransform` around a `Cmd::Image` of its
+asset, faded by its tint's alpha: embedded as base64 in the file, or a file the document names beside the
+animation (`Animation::image_files`) and loads with the page's images, `Document::set_image` handing it to the
+animations that show it. A layer's masks are a `PushClipPath` around its commands: its mask paths in order, each
+adding, subtracting, intersecting or differencing (lighten and darken are union and intersection), inverted or
+not, at its opacity, its outline expanded (or contracted) by a round-joined offset as ThorVG does. They start from
+nothing when the first adds, and from the composition's frame otherwise; the frame also bounds an inverted mask.
+On the GPU, a tick that changes a mask rewrites its clip record in place and rebuilds the instances inside it, so
+an animated mask doesn't upload the page again. A layer's effects run over what it draws, inside its masks, as one
 `PushFilter` with a step each, in order, as ThorVG draws them: a Gaussian blur and a drop shadow, scaled as the
 layer is drawn (blurriness to a deviation of 0.3 times it); a fill, a matrix to one color at its opacity; and a
 tint, a matrix mapping luminance from black to white onto its two colors. A stroke effect is a content mask in
@@ -2360,7 +2366,7 @@ differences, not a claim of complete browser compatibility. The
   decorations, text shadows and vertical writing are unsupported; some baseline positions are estimates.
   Patterns and markers are not implemented.
 - **Lottie:** masks and alpha/luma mattes work, but mask feathering, tritone and other effects, text layers,
-  expressions beyond loops, wiggle and time, 3D, merge paths and twist are incomplete and diagnosed. All elements play from the document clock; no individual play/pause/speed API.
+  expressions beyond loops, wiggle and time, 3D, merge paths and twist are incomplete and diagnosed.
 - **Animation:** the supported property families and fallback paths are listed in [Animation](#animation).
   Gradient/image interpolation remains missing. Layout properties animate by laying out again each frame they
   move; `font-size` animates by restyling the element and its descendants each frame it moves, and

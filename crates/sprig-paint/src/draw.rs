@@ -417,6 +417,7 @@ impl<'a> Builder<'a> {
         let Playing {
             animation: anim,
             looping,
+            playback,
         } = self.media.playing.get(&b.node)?;
         let content = b.rect.inset(b.border).inset(b.padding);
         if content.w <= 0.0 || content.h <= 0.0 {
@@ -431,7 +432,7 @@ impl<'a> Builder<'a> {
             content.x + (content.w - anim.width * s) / 2.0,
             content.y + (content.h - anim.height * s) / 2.0,
         ];
-        let frame = anim.frame_at(self.media.time, *looping);
+        let frame = playback.frame(anim, self.media.time, *looping);
         // The composition's frame clips it, as a web player's does; it also bounds what a mask draws into.
         let frame_rect = Rect {
             x: to_page[4],
