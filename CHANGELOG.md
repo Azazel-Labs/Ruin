@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.124.1
+
+- **Every window falls back to Sprig's CPU renderer.** The CPU renderer is no longer an optional backend: an app built with `window` alone now draws with it where there's no GPU, or where the only adapter is a CPU standing in for one (WARP on Windows, lavapipe or llvmpipe on Linux), instead of freezing for minutes while the stand-in compiles the paint shader. `Renderer::Gpu` still takes the stand-in, for pages that need canvas nodes or external textures. `window-software` is now a window with only the CPU renderer and no wgpu; sprig-host's `software` feature is kept for older manifests and does nothing.
+
 ## 0.124.0
 
 - Restyling a page of thousands of elements is about 17% cheaper: toggling a dark theme on 1,500 cards went from 1.46 to 1.21 ms on CI, about 29% under Dear ImGui's 1.72 ms for the same scene. Node ids compare as one number, and repainting finds recolored and moved elements by walking its lists in step instead of searching them for each element.
