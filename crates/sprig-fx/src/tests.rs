@@ -293,6 +293,72 @@ fn shapes_are_drawn_where_their_quads_are() {
 }
 
 #[test]
+fn segments_color_nothing_past_their_turned_quads() {
+    // A segment's quad is turned along it, so the bounds `shapes_are_drawn_where_their_quads_are` checks hold more
+    // than the GPU draws: every point a segment colors is inside the turned quad, through sharp joins, tapers,
+    // glows, feathers, dashes and thin lines, at several scales.
+    let mut fx = Fx::new();
+    fx.polyline_widths(
+        &[[10.0, 40.0], [30.0, 12.0], [33.0, 44.0], [12.0, 30.0], [60.0, 31.0]],
+        &[1.0, 9.0, 3.0, 0.2, 6.0],
+        false,
+        &Stroke::new(4.0, RED).glow(7.0, 1.0).feather(2.0),
+    );
+    fx.polyline(
+        &[[70.0, 10.0], [90.0, 40.0], [72.0, 12.0]],
+        false,
+        &Stroke::new(0.4, RED).glow(3.0, 1.0),
+    );
+    fx.polyline(
+        &[[20.0, 70.0], [80.0, 60.0]],
+        false,
+        &Stroke::new(3.0, RED).dash(4.0, 3.0),
+    );
+    let shape = RRect::new(
+        Rect {
+            x: 20.0,
+            y: 20.0,
+            w: 70.0,
+            h: 40.0,
+        },
+        [10.0; 4],
+    );
+    crackle(&mut fx, &shape, 0.4, 3, &Crackle::default());
+    let mut segments = 0;
+    for scale in [0.5, 1.0, 2.5] {
+        for i in fx.instances().iter().filter(|i| i.u[0] & 0xff == 0) {
+            segments += 1;
+            let q = shade::quad(i, scale);
+            // Inside the turned quad: on the inner side of each of its four sides.
+            let side =
+                |a: [f32; 2], b: [f32; 2], p: [f32; 2]| (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+            let inside = |p: [f32; 2]| {
+                let s = [
+                    side(q[0], q[1], p),
+                    side(q[1], q[3], p),
+                    side(q[3], q[2], p),
+                    side(q[2], q[0], p),
+                ];
+                s.iter().all(|&v| v >= 0.0) || s.iter().all(|&v| v <= 0.0)
+            };
+            for y in -40..280 {
+                for x in -40..280 {
+                    let p = [x as f32 * 0.5, y as f32 * 0.5];
+                    if !inside(p) {
+                        assert_eq!(
+                            shade::shade(i, p, scale),
+                            [0.0; 4],
+                            "colored past its quad at {p:?}: {i:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+    assert!(segments > 30, "{segments}");
+}
+
+#[test]
 fn lightning_reuses_its_buffers() {
     // A frame like the one before allocates nothing: the instances and the generators' buffers are kept.
     let shape = RRect::new(

@@ -1228,6 +1228,12 @@ Effect primitives use Sprig's analytic antialiasing. Host drawing owns its own A
 pixel coverage width, for both its background triangle and canvas. That switch affects the host triangle;
 it does not disable or change the UI shader's coverage.
 
+A polyline's segments are an instance each, cut where they join at the bisector of their directions, each colored
+from its own signed distance. A segment's quad reaches as far as its widest half-width, glow and feather, and at a
+joined end only to that bisector, a pixel past it: neighbors' quads then barely overlap, where they once covered
+twice their width past each end. On an Intel Arc, the effects example's lightning went from 3.51 to 2.40 times
+`sprig capture --gpu-time`'s fixed reference.
+
 **Drawing with the host.** A game or app draws its own content in a `canvas` element's box, between Sprig's
 drawing: UI, then a forward-rendered model, then more UI over it. The canvas paints a `Host` command at its content
 box, in paint order with everything else, and the GPU renderer's `render_with` stops there and hands the host the

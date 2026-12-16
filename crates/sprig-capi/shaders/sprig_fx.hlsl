@@ -73,13 +73,33 @@ float joint_side(float2 v_2, float2 d0_, float2 d1_, float2 p)
     return dot((p - v_2), _e12);
 }
 
-float2 thin(float r, float scale)
+float join_reach(float2 sum, float2 fallback, float2 dir, float r, float margin)
 {
-    float px = (r * scale);
+    float2 n_1 = (float2)0;
+
+    n_1 = sum;
+    float2 _e6 = n_1;
+    float2 _e7 = n_1;
+    if (dot(_e6, _e7) < 1e-12) {
+        n_1 = fallback;
+    }
+    float2 _e11 = n_1;
+    float along_1 = dot(_e11, dir);
+    if (along_1 <= 0.0) {
+        return r;
+    }
+    float _e16 = n_1.x;
+    float _e20 = n_1.y;
+    return min(r, (((r * abs(((_e16 * dir.y) - (_e20 * dir.x)))) / along_1) + margin));
+}
+
+float2 thin(float r_1, float scale)
+{
+    float px = (r_1 * scale);
     if (px < 0.5) {
         return float2((0.5 / scale), (2.0 * px));
     }
-    return float2(r, 1.0);
+    return float2(r_1, 1.0);
 }
 
 Vary sprig_fx_vertex(uint vi_1, Inst i_1)
@@ -88,6 +108,8 @@ Vary sprig_fx_vertex(uint vi_1, Inst i_1)
     bool local_1 = (bool)0;
     bool local_2 = (bool)0;
     float2 p_1 = (float2)0;
+    float before = (float)0;
+    float past = (float)0;
     float2 half_ = (float2)0;
     Vary out_ = (Vary)0;
 
@@ -118,9 +140,24 @@ Vary sprig_fx_vertex(uint vi_1, Inst i_1)
         float2 d_1 = (i_1.ab.zw - a);
         float l_1 = length(d_1);
         const float2 _e53 = unit(d_1);
-        float2 n_1 = float2(-(_e53.y), _e53.x);
-        float r_1 = (((2.0 * max(i_1.rg.x, i_1.rg.y)) + pad) + (0.5 / _e2.scale));
-        p_1 = ((a + (_e53 * lerp(-(r_1), (l_1 + r_1), corner.x))) + (n_1 * lerp(-(r_1), r_1, corner.y)));
+        float2 n_2 = float2(-(_e53.y), _e53.x);
+        float r_2 = ((max(i_1.rg.x, i_1.rg.y) + pad) + (0.5 / _e2.scale));
+        before = r_2;
+        past = r_2;
+        if ((i_1.u.x & JOIN_START) != 0u) {
+            const float2 _e79 = unit((a - i_1.pn.xy));
+            const float _e84 = join_reach((_e79 + _e53), _e53, _e53, r_2, (1.0 / _e2.scale));
+            before = _e84;
+        }
+        if ((i_1.u.x & JOIN_END) != 0u) {
+            const float2 _e96 = unit((i_1.pn.zw - i_1.ab.zw));
+            const float2 _e103 = unit((i_1.pn.zw - i_1.ab.zw));
+            const float _e107 = join_reach((_e53 + _e96), _e103, _e53, r_2, (1.0 / _e2.scale));
+            past = _e107;
+        }
+        float _e108 = before;
+        float _e110 = past;
+        p_1 = ((a + (_e53 * lerp(-(_e108), (l_1 + _e110), corner.x))) + (n_2 * lerp(-(r_2), r_2, corner.y)));
     } else {
         float2 c = i_1.ab.xy;
         if (kind == RECT) {
@@ -128,20 +165,20 @@ Vary sprig_fx_vertex(uint vi_1, Inst i_1)
         } else {
             half_ = ((((i_1.rg.x + i_1.rg.y) + pad) + (0.5 / _e2.scale))).xx;
         }
-        float2 _e108 = half_;
-        float2 _e110 = half_;
-        p_1 = (c + lerp(-(_e108), _e110, corner));
+        float2 _e148 = half_;
+        float2 _e150 = half_;
+        p_1 = (c + lerp(-(_e148), _e150, corner));
     }
-    float2 _e113 = p_1;
-    float2 px_1 = ((_e113 * _e2.scale) + _e2.offset);
+    float2 _e153 = p_1;
+    float2 px_1 = ((_e153 * _e2.scale) + _e2.offset);
     out_.pos = float4((((px_1 / _e2.size) * float2(2.0, -2.0)) + float2(-1.0, 1.0)), 0.0, 1.0);
     out_.u = i_1.u;
     out_.ab = i_1.ab;
     out_.pn = i_1.pn;
     out_.rg = i_1.rg;
     out_.dash = i_1.dash;
-    Vary _e143 = out_;
-    const Vary vary = _e143;
+    Vary _e183 = out_;
+    const Vary vary = _e183;
     return vary;
 }
 
@@ -202,7 +239,7 @@ float4 sprig_fx_fragment(Vary v_3)
         }
         float _e85 = t;
         const float2 _e88 = thin((v_3.rg.x + ((v_3.rg.y - v_3.rg.x) * _e85)), scale_1);
-        float r_2 = _e88.x;
+        float r_3 = _e88.x;
         alpha = _e88.y;
         along = max(-(u_2), (u_2 - l_2));
         if ((flags & DASHED) != 0u) {
@@ -228,15 +265,15 @@ float4 sprig_fx_fragment(Vary v_3)
         uint _e136 = cap;
         if (_e136 == 1u) {
             float _e139 = along;
-            d = max(_e139, (perp - r_2));
+            d = max(_e139, (perp - r_3));
         } else {
             uint _e142 = cap;
             if (_e142 == 2u) {
                 float _e145 = along;
-                d = max((_e145 - r_2), (perp - r_2));
+                d = max((_e145 - r_3), (perp - r_3));
             } else {
                 float _e149 = along;
-                d = (length(float2(max(_e149, 0.0), perp)) - r_2);
+                d = (length(float2(max(_e149, 0.0), perp)) - r_3);
             }
         }
     } else {
@@ -275,7 +312,7 @@ float4 sprig_fx_fragment(Vary v_3)
                 float _e231 = q.y;
                 float _e235 = q.x;
                 float cross_ = ((sc.x * _e231) - (sc.y * _e235));
-                float r_3 = v_3.rg.x;
+                float r_4 = v_3.rg.x;
                 if (kind_1 == ARC) {
                     if (half_1 > 0.0) {
                         t = clamp((0.5 + (angle / (2.0 * half_1))), 0.0, 1.0);
@@ -284,28 +321,28 @@ float4 sprig_fx_fragment(Vary v_3)
                     alpha = _e254.y;
                     if (cross_ > 0.0) {
                         float2 _e258 = q;
-                        d = (length((_e258 - (sc * r_3))) - _e254.x);
+                        d = (length((_e258 - (sc * r_4))) - _e254.x);
                     } else {
                         float2 _e264 = q;
-                        d = (abs((length(_e264) - r_3)) - _e254.x);
+                        d = (abs((length(_e264) - r_4)) - _e254.x);
                     }
                 } else {
-                    if (r_3 > 0.0) {
+                    if (r_4 > 0.0) {
                         float2 _e272 = q;
-                        t = min((length(_e272) / r_3), 1.0);
+                        t = min((length(_e272) / r_4), 1.0);
                     }
                     float2 _e277 = q;
-                    float l_3 = (length(_e277) - r_3);
+                    float l_3 = (length(_e277) - r_4);
                     float2 _e280 = q;
-                    float k = clamp(dot(_e280, sc), 0.0, r_3);
+                    float k = clamp(dot(_e280, sc), 0.0, r_4);
                     float2 _e284 = q;
                     float m_1 = length((_e284 - (sc * k)));
                     d = max(l_3, (m_1 * sign(cross_)));
                 }
             } else {
-                float r_4 = v_3.rg.x;
-                float2 q_2 = ((abs((p_2 - v_3.ab.xy)) - v_3.ab.zw) + (r_4).xx);
-                box_d = ((length(max(q_2, (0.0).xx)) + min(max(q_2.x, q_2.y), 0.0)) - r_4);
+                float r_5 = v_3.rg.x;
+                float2 q_2 = ((abs((p_2 - v_3.ab.xy)) - v_3.ab.zw) + (r_5).xx);
+                box_d = ((length(max(q_2, (0.0).xx)) + min(max(q_2.x, q_2.y), 0.0)) - r_5);
                 if (v_3.rg.y > 0.0) {
                     const float2 _e320 = thin(v_3.rg.y, scale_1);
                     alpha = _e320.y;

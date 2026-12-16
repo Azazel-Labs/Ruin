@@ -62,14 +62,25 @@ pub(crate) fn quad(i: &Instance, scale: f32) -> [V2; 4] {
         let l = len(d);
         let dir = if l > 0.0 { [d[0] / l, d[1] / l] } else { [1.0, 0.0] };
         let n = [-dir[1], dir[0]];
-        let r = 2.0 * i.rg[0].max(i.rg[1]) + pad + 0.5 / scale;
+        // Its widest half-width, its glow and feather, and a thin line's half pixel: the most any pixel it colors is
+        // from it.
+        let r = i.rg[0].max(i.rg[1]) + pad + 0.5 / scale;
+        let (mut before, mut past) = (r, r);
+        if i.u[0] & JOIN_START != 0 {
+            let d0 = unit(sub(a, [i.pn[0], i.pn[1]]));
+            before = join_reach([d0[0] + dir[0], d0[1] + dir[1]], dir, dir, r, 1.0 / scale);
+        }
+        if i.u[0] & JOIN_END != 0 {
+            let d1 = unit(sub([i.pn[2], i.pn[3]], b));
+            past = join_reach([dir[0] + d1[0], dir[1] + d1[1]], d1, dir, r, 1.0 / scale);
+        }
         let at = |along: f32, across: f32| {
             [
                 a[0] + dir[0] * along + n[0] * across,
                 a[1] + dir[1] * along + n[1] * across,
             ]
         };
-        [at(-r, -r), at(l + r, -r), at(-r, r), at(l + r, r)]
+        [at(-before, -r), at(l + past, -r), at(-before, r), at(l + past, r)]
     } else {
         let c = [i.ab[0], i.ab[1]];
         let half = if kind == RECT {
@@ -86,6 +97,18 @@ pub(crate) fn quad(i: &Instance, scale: f32) -> [V2; 4] {
             [c[0] + half[0], c[1] + half[1]],
         ]
     }
+}
+
+/// How far past a joined end a segment along `dir` colors, `sum` the sum of the two directions there: to the
+/// bisector [`shade`] cuts it at ([`joint_side`]), within its quad's half-width `r` across, and `margin` more; `r`
+/// at most. A segment's quad then barely overlaps its neighbors'.
+fn join_reach(sum: V2, fallback: V2, dir: V2, r: f32, margin: f32) -> f32 {
+    let n = if dot(sum, sum) < 1e-12 { fallback } else { sum };
+    let along = dot(n, dir);
+    if along <= 0.0 {
+        return r;
+    }
+    r.min(r * (n[0] * dir[1] - n[1] * dir[0]).abs() / along + margin)
 }
 
 /// Pixels under a half-width this thin draw it half a pixel and fade by how much thinner it is.

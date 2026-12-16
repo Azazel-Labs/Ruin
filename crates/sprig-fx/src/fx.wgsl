@@ -59,6 +59,21 @@ fn joint_side(v: vec2<f32>, d0: vec2<f32>, d1: vec2<f32>, p: vec2<f32>) -> f32 {
     return dot(p - v, n);
 }
 
+// How far past a joined end a segment along dir colors, n the sum of the two directions there: to the bisector the
+// fragment shader cuts it at (`joint_side`), within its quad's half-width r across, and `margin` more; r at most.
+// A segment's quad then barely overlaps its neighbors' (shade.rs `join_reach`).
+fn join_reach(sum: vec2<f32>, fallback: vec2<f32>, dir: vec2<f32>, r: f32, margin: f32) -> f32 {
+    var n = sum;
+    if dot(n, n) < 1e-12 {
+        n = fallback;
+    }
+    let along = dot(n, dir);
+    if along <= 0.0 {
+        return r;
+    }
+    return min(r, r * abs(n.x * dir.y - n.y * dir.x) / along + margin);
+}
+
 // Pixels under a half-width this thin draw it half a pixel and fade by how much thinner it is: (r, alpha).
 fn thin(r: f32, scale: f32) -> vec2<f32> {
     let px = r * scale;
@@ -83,8 +98,18 @@ fn sprig_fx_vertex(vi: u32, i: Inst) -> Vary {
         let l = length(d);
         let dir = unit(d);
         let n = vec2(-dir.y, dir.x);
-        let r = 2.0 * max(i.rg.x, i.rg.y) + pad + 0.5 / g.scale;
-        p = a + dir * mix(-r, l + r, corner.x) + n * mix(-r, r, corner.y);
+        // Its widest half-width, its glow and feather, and a thin line's half pixel: the most any pixel it colors is
+        // from it (shade.rs `quad`).
+        let r = max(i.rg.x, i.rg.y) + pad + 0.5 / g.scale;
+        var before = r;
+        var past = r;
+        if (i.u.x & JOIN_START) != 0u {
+            before = join_reach(unit(a - i.pn.xy) + dir, dir, dir, r, 1.0 / g.scale);
+        }
+        if (i.u.x & JOIN_END) != 0u {
+            past = join_reach(dir + unit(i.pn.zw - i.ab.zw), unit(i.pn.zw - i.ab.zw), dir, r, 1.0 / g.scale);
+        }
+        p = a + dir * mix(-before, l + past, corner.x) + n * mix(-r, r, corner.y);
     } else {
         let c = i.ab.xy;
         var half: vec2<f32>;
