@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.127.1
+
+- **The CPU renderer does less work per band.** A rectangular clip's fully covered area is worked out once when the clip opens, not on every row. A run of one color is converted to 8 bits once instead of pixel by pixel. The commands that draw in a band are found once for all of that band's pieces. On the cloud bench, numbers, resize and spinners frames take 11–16% less time.
+
 ## 0.127.0
 
 - **The CPU renderer is 4–60x faster, with identical pixels.** It is what draws every window without a GPU, so this is what those machines see. It fills the fully covered middle of every box at once and works out box edges once per box instead of every row; converts pixels to 8 bits several at a time; draws big pages and changes in bands of rows on several threads (`cpu::Renderer::set_jobs`) and small changes in cache-sized pieces; and skips clearing what the page's background covers whole. On the cloud bench it now beats ThorVG's CPU engine on the numbers, scroll and spinners scenes (0.4–0.8x its time) and is within about 1.05–1.3x on resize and 2x on hover; before, it took 6–33x as long.
