@@ -726,6 +726,25 @@ static void blur_resample(const SprigCold *c, const Texture *layer, float px, fl
     grown_texel(c, layer, px, py, f, out);
 }
 
+/* How much a blur of sigma runs shrunk: 1 for not at all (the shader's `blur_level`). */
+static uint32_t blur_level(float sigma) {
+    if (sigma < 4.0f || sigma > 512.0f / 3.0f) return 1;
+    return sigma >= 32.0f ? 8 : sigma >= 14.0f ? 4 : 2;
+}
+
+/* The param a gated blur (SPRIG_BLUR_GATED) draws with, from its sigma, or -1 while its sigma's level isn't its
+ * chain's (the shader's `gated_blur`). */
+static float gated_blur(const SprigCold *c) {
+    float sigma = c->param;
+    uint32_t f = (c->flags >> SPRIG_BLUR_LEVEL_SHIFT) & 0xff, level = blur_level(sigma);
+    int open = level == f || (level < f && (c->flags & SPRIG_BLUR_FLOOR)) || (level > f && (c->flags & SPRIG_BLUR_CEIL));
+    if (!open) return -1.0f;
+    if (f == 1) return sigma;
+    float ff = (float)f;
+    if (c->flags & (SPRIG_BLUR_SHRINK | SPRIG_BLUR_GROW)) return ff;
+    return sqrtf(fmaxf(sigma * sigma / (ff * ff) - 1.0f / 3.0f - 1.0f / (6.0f * ff * ff), 0.0f));
+}
+
 /* The premultiplied color of page pixel (px, py) for instance v, before its fades (the shader's `shade`). */
 static void shade(const Varyings *v, const Texture *layer, float px, float py, float out[4]) {
     float src[4] = {0, 0, 0, 0}, cov = 0.0f;
@@ -914,6 +933,14 @@ static void draw_instance(Texture *dst, const SprigGlobals *g, const uint32_t sc
             v.cold.flags &= ~SPRIG_BORDER_ONE_COLOR;
         } else {
             v.color = mix_color(m.a[0], m.b[0], m.e);
+        }
+    }
+
+    /* A pass of an animated blur's chain draws only while its sigma's level is the chain's. */
+    if (v.kind == SPRIG_KIND_BLUR && (v.cold.flags & SPRIG_BLUR_GATED)) {
+        v.cold.param = gated_blur(&v.cold);
+        if (v.cold.param < 0.0f) {
+            return;
         }
     }
 

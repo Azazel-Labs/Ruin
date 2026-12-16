@@ -125,3 +125,59 @@ fn patched_big_blurs_are_what_a_fresh_frame_draws() {
         check(&format!("patch-big-blurs-{name}"), &cpu, &patched, scale);
     }
 }
+
+/// An animated blur crossing every level of shrinking (sprig-render `filter_animation.rs` `retained_blur`): its
+/// chains take turns as its sigma moves, ticked by the clock alone, and each frame draws what the CPU's full-size
+/// blur does and what a fresh frame draws.
+#[test]
+fn animated_big_blurs_switch_levels_without_a_pop() {
+    let Some(mut gpu) = gpu() else { return };
+    let html = r##"<html><head><style>
+        body { margin: 0; background: white; font-family: inter; font-size: 13px }
+        .stripes { position: absolute; left: 0; top: 0; width: 420px; height: 300px;
+                   background: repeating-linear-gradient(45deg, #e33 0 3px, #fff 3px 7px, #39e 7px 11px) }
+        #f { position: absolute; left: 150px; top: 20px; width: 90px; height: 60px; padding: 4px; color: white;
+             background: linear-gradient(135deg, #e33, #39e); animation: blur 1s linear infinite alternate }
+        #g { position: absolute; left: 140px; top: 150px; width: 140px; height: 80px; border-radius: 12px;
+             background: rgba(255, 255, 255, 0.2); animation: glass 1s linear infinite alternate }
+        @keyframes blur { from { filter: blur(1px) } to { filter: blur(24px) } }
+        @keyframes glass { from { backdrop-filter: blur(0px) } to { backdrop-filter: blur(20px) } }
+    </style></head><body><div class="stripes"></div><div id="f">Blurred text</div><div id="g"></div>
+    </body></html>"##;
+    let viewport = Viewport {
+        width: 420.0,
+        height: 300.0,
+        auto_height: false,
+    };
+    let scale = 1.5;
+    let mut doc = Document::from_html("animated-big-blurs.html", html);
+    doc.update(viewport);
+    let list = doc.current().unwrap().display_list.scaled(scale);
+    gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+    let size = ((420.0 * scale) as u32, (300.0 * scale) as u32);
+    let mut clocks = 0;
+    // Sigmas at 1.5x from 1.5 to 36 and back: under 4, then shrunk by 2, 4 and 8, each side of each threshold.
+    for time in [0.0, 0.07, 0.1, 0.35, 0.42, 0.6, 0.9, 1.0, 1.2, 1.65, 1.95] {
+        doc.set_time(time);
+        match doc.update(viewport) {
+            Damage::None => {
+                gpu.renderer.set_time(time);
+                clocks += 1;
+            }
+            other => panic!("{time}: the clock alone should move the blurs, not {other:?}"),
+        }
+        let frame = doc.current().unwrap().clone();
+        let image = gpu.renderer.capture(&gpu.device, &gpu.queue, size);
+        check(
+            &format!("animated-big-blurs-{time}"),
+            &doc.render(&frame, scale),
+            &image,
+            scale,
+        );
+        let mut fresh = gpu.renderer.sibling();
+        let list = frame.display_list.scaled(scale);
+        let expected = fresh.render_image(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+        assert_within_rounding(&format!("animated-big-blurs-fresh-{time}"), &expected, &image);
+    }
+    assert_eq!(clocks, 11);
+}

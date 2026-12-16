@@ -243,7 +243,8 @@ pub const SPRIG_KIND_IMAGE: u32 = 11;
 /// `exp(-i * i / (2 * sigma * sigma))` and divided by their sum. A big blur runs at a fraction of the size: two
 /// with [`SPRIG_BLUR_SHRINK`] shrink the layer along x and then y, the blur runs in passes whose rectangles are in
 /// shrunk pixels, and the composite that reads it grows it back ([`SPRIG_LAYER_GROW`]), or one with
-/// [`SPRIG_BLUR_GROW`] does; the factor is in [`SprigCold::param`].
+/// [`SPRIG_BLUR_GROW`] does; the factor is in [`SprigCold::param`]. An animated blur's passes are gated
+/// ([`SPRIG_BLUR_GATED`]).
 pub const SPRIG_KIND_BLUR: u32 = 12;
 /// A glyph of big or scaled text, drawn from its multi-channel signed distance field in the image atlas:
 /// [`SprigCold::aux1`] is the field's top-left texel (u in the low 16 bits, v in the high) and its size (width
@@ -298,6 +299,23 @@ pub const SPRIG_BLUR_SHRINK: u32 = 2;
 /// instead, bilinearly between the four shrunk pixels around `(p + 0.5) / f - 0.5`; the layer's rectangle in
 /// [`SprigCold::aux0`] is in shrunk pixels.
 pub const SPRIG_BLUR_GROW: u32 = 4;
+/// A blur's [`SprigCold::flags`]: it's in one of the chains of passes an animated blur runs in, one for each
+/// level of shrinking its sigma may take. [`SprigCold::param`] is then the blur's sigma in page pixels, and the
+/// vertex shader draws it only while that sigma's level is its chain's, the factor in the bits from
+/// [`SPRIG_BLUR_LEVEL_SHIFT`] (1 for none): with [`SPRIG_BLUR_FLOOR`] also when the level is below it, with
+/// [`SPRIG_BLUR_CEIL`] when above. A sigma's level is 1 below 4 or above `512 / 3`, 8 from 32, 4 from 14 and 2
+/// otherwise. While it draws, its param is what its pass needs: the sigma itself at level 1, the factor `f` with
+/// [`SPRIG_BLUR_SHRINK`] or [`SPRIG_BLUR_GROW`], and otherwise the sigma left to blur shrunk,
+/// `sqrt(max(sigma² / f² - 1 / 3 - 1 / (6 f²), 0))`.
+pub const SPRIG_BLUR_GATED: u32 = 8;
+/// A gated blur's [`SprigCold::flags`] ([`SPRIG_BLUR_GATED`]): it also draws when its sigma's level is below its
+/// chain's.
+pub const SPRIG_BLUR_FLOOR: u32 = 16;
+/// A gated blur's [`SprigCold::flags`] ([`SPRIG_BLUR_GATED`]): it also draws when its sigma's level is above its
+/// chain's.
+pub const SPRIG_BLUR_CEIL: u32 = 32;
+/// The shift of a gated blur's chain factor in its [`SprigCold::flags`] (8 bits).
+pub const SPRIG_BLUR_LEVEL_SHIFT: u32 = 8;
 /// A layer composite's [`SprigCold::flags`]: its texel (premultiplied) is multiplied by the 4x4 color matrix in
 /// cold record [`SprigCold::stops`], whose rows are that record's `radii`, `aux0`, `aux1` (f32 bits) and its last
 /// four words (`param` and the f32 bits of `stops`, `tracks`, `flags`), then clamped (alpha to 0..1, color to
@@ -415,8 +433,8 @@ pub struct SprigCold {
     /// By kind: a gradient's stop count; a border's [`SPRIG_BORDER_DASHED`], [`SPRIG_BORDER_ONE_COLOR`] and
     /// [`SPRIG_BORDER_DOTTED`] bits; a glyph's path gradient stop count (0 for a solid glyph); a masked
     /// composite's [`SPRIG_MASKED_LUMINANCE`] and [`SPRIG_MASKED_INVERTED`]; a layer composite's
-    /// [`SPRIG_LAYER_MATRIX`] or [`SPRIG_LAYER_GROW`]; a blur's [`SPRIG_BLUR_DOWN`], [`SPRIG_BLUR_SHRINK`] or
-    /// [`SPRIG_BLUR_GROW`].
+    /// [`SPRIG_LAYER_MATRIX`] or [`SPRIG_LAYER_GROW`]; a blur's [`SPRIG_BLUR_DOWN`], [`SPRIG_BLUR_SHRINK`],
+    /// [`SPRIG_BLUR_GROW`] or [`SPRIG_BLUR_GATED`] and its level.
     pub flags: u32,
 }
 

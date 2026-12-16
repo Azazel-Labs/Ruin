@@ -388,6 +388,9 @@ impl RenderCore {
     /// Instance `k`'s quad in page pixels, as `sprig_vertex` in paint.wgsl places it, or `None` when it's empty.
     pub(crate) fn quad(&self, k: usize) -> Option<[f32; 4]> {
         let hot = self.cpu_hot.get(k)?;
+        if hot.kind & KIND == BLUR {
+            gated_blur(&self.cold_of(hot))?;
+        }
         let b = self.raw_quad(k)?;
         let cb = self.cpu_clips.get(hot.clip as usize)?.bounds;
         let b = [

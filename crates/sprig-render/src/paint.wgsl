@@ -46,6 +46,13 @@ const BLUR_DOWN: u32 = 1u;
 const BLUR_SHRINK: u32 = 2u;
 const BLUR_GROW: u32 = 4u;
 const MAX_BLUR_REACH: i32 = 512;
+// A BLUR in one of an animated blur's chains of passes, one for each level of shrinking (lib.rs `BLUR_GATED`,
+// `gated_blur`): its chain's factor in the bits from BLUR_LEVEL_SHIFT, the first chain also takes sigmas below its
+// level (BLUR_FLOOR), the last those above (BLUR_CEIL).
+const BLUR_GATED: u32 = 8u;
+const BLUR_FLOOR: u32 = 16u;
+const BLUR_CEIL: u32 = 32u;
+const BLUR_LEVEL_SHIFT: u32 = 8u;
 const FIELD: u32 = 13u;
 // How far a glyph field's distances reach, in texels (sprig-text `FIELD_RANGE`).
 const FIELD_RANGE: f32 = 8.0;
@@ -659,6 +666,40 @@ fn hollow(kind: u32, v: Varyings) -> vec4<f32> {
 // math needs. Vertices 0 to 3 are its quad, a triangle strip. Vertices 4 to 13, a strip of ten, are a ring around
 // its hollow (`hollow`), so a border's or a shadow's inside, or an inset shadow's clear middle, isn't shaded at
 // all; an item with none draws its quad with them, and the rest of the strip comes to nothing.
+// How much a blur of sigma runs shrunk (filter.rs `shrink_factor`): 1 for not at all.
+fn blur_level(sigma: f32) -> u32 {
+    if sigma < 4.0 || sigma > f32(MAX_BLUR_REACH) / 3.0 {
+        return 1u;
+    }
+    if sigma >= 32.0 {
+        return 8u;
+    }
+    if sigma >= 14.0 {
+        return 4u;
+    }
+    return 2u;
+}
+
+// The param a gated BLUR (BLUR_GATED) draws with, from the sigma its tail holds, or -1 when its sigma's level isn't
+// its chain's: the factor shrinking or growing, or the sigma left to blur shrunk (filter.rs `shrunk_sigma`).
+fn gated_blur(tail: vec4<u32>) -> f32 {
+    let sigma = bitcast<f32>(tail.x);
+    let f = (tail.w >> BLUR_LEVEL_SHIFT) & 0xffu;
+    let level = blur_level(sigma);
+    let open = level == f || (level < f && (tail.w & BLUR_FLOOR) != 0u) || (level > f && (tail.w & BLUR_CEIL) != 0u);
+    if !open {
+        return -1.0;
+    }
+    if f == 1u {
+        return sigma;
+    }
+    let ff = f32(f);
+    if (tail.w & (BLUR_SHRINK | BLUR_GROW)) != 0u {
+        return ff;
+    }
+    return sqrt(max(sigma * sigma / (ff * ff) - 1.0 / 3.0 - 1.0 / (6.0 * ff * ff), 0.0));
+}
+
 fn sprig_vertex(vi: u32, inst: Instance) -> Varyings {
     // The kind, and the transition it follows (lib.rs `tag`): its record, or 0 for none.
     var kind = inst.head.x & 0xffffu;
@@ -793,6 +834,13 @@ fn sprig_vertex(vi: u32, inst: Instance) -> Varyings {
             }
         }
     }
+    // A pass of an animated blur's chain draws only while its sigma's level is the chain's.
+    var shut = false;
+    if kind == BLUR && (out.tail.w & BLUR_GATED) != 0u {
+        let param = gated_blur(out.tail);
+        shut = param < 0.0;
+        out.tail.x = bitcast<u32>(param);
+    }
     // Geometry tracks must be evaluated before generating the quad, including a shadow's blur reach.
     var b = vec4(out.rect.xy, out.rect.xy + out.rect.zw);
     if kind == SHADOW {
@@ -835,7 +883,7 @@ fn sprig_vertex(vi: u32, inst: Instance) -> Varyings {
     b = vec4(max(b.xy, cb.xy), min(b.zw, cb.zw));
     b = vec4(floor(b.xy), ceil(b.zw));
     b = vec4(b.xy, max(b.zw, b.xy));
-    if alpha <= 0.0 { b = vec4(b.xy, b.xy); }
+    if alpha <= 0.0 || shut { b = vec4(b.xy, b.xy); }
     var p = mix(b.xy, b.zw, corner);
     if vi >= 4u {
         // Untransformed or only moved, in whole device pixels a pixel in from where the shader's coverage first

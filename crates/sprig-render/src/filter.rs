@@ -87,13 +87,34 @@ pub(crate) fn shrunk(b: [i32; 4], f: i32) -> [i32; 4] {
 /// The taps a fragment of a [`BLUR`] reads, by its cold record: twice its reach and one, `2f` shrinking by `f`
 /// along one axis, and four growing.
 pub(crate) fn blur_taps(cold: &Cold) -> u64 {
-    let param = cold.param;
+    let param = gated_blur(cold).unwrap_or(0.0);
     if cold.flags & BLUR_SHRINK != 0 {
         2 * param.max(0.0) as u64
     } else if cold.flags & BLUR_GROW != 0 {
         4
     } else {
         2 * u64::from(blur_reach(param)) + 1
+    }
+}
+
+/// The param a [`BLUR`] draws with: its own, or for one in an animated blur's chain ([`BLUR_GATED`]) what its
+/// sigma makes it, `None` while that sigma's level isn't its chain's (`gated_blur` in paint.wgsl).
+pub(crate) fn gated_blur(cold: &Cold) -> Option<f32> {
+    if cold.flags & BLUR_GATED == 0 {
+        return Some(cold.param);
+    }
+    let sigma = cold.param;
+    let f = (cold.flags >> BLUR_LEVEL_SHIFT & 0xff) as i32;
+    let level = shrink_factor(sigma).unwrap_or(1);
+    let open = level == f || (level < f && cold.flags & BLUR_FLOOR != 0) || (level > f && cold.flags & BLUR_CEIL != 0);
+    if !open {
+        None
+    } else if f == 1 {
+        Some(sigma)
+    } else if cold.flags & (BLUR_SHRINK | BLUR_GROW) != 0 {
+        Some(f as f32)
+    } else {
+        Some(shrunk_sigma(sigma, f))
     }
 }
 

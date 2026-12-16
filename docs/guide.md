@@ -255,7 +255,7 @@ API once the answer comes.
   such an element can't use (a transform, a size, a filter, a clip path or mask, `isolation`, relative insets)
   `sprig check` reports; make it `display: inline-block` to give it a box. `filter` (blur, drop shadows, and the color functions, run
   together as one matrix) draws into a pass the size of the element, a blur in two more (a big blur, four pixels or more, in four, at
-  a fraction of the size). `backdrop-filter` runs the
+  a fraction of the size, animated or not). `backdrop-filter` runs the
   same functions over all that's under an element (frosted glass): the page, game canvases and the engine's frame.
 - **Transforms:** `transform` with `translate`, `scale`, `rotate`, `skew` (and their X and Y forms) and `matrix()`,
   `transform-origin`, and the `translate`, `rotate` and `scale` properties, which apply before `transform` and

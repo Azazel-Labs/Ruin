@@ -1297,7 +1297,11 @@ along x and then y (2f taps a pixel each, where one pass in both directions take
 there with the sigma left once the tent and the bilinear grow are counted (each adds a variance of f²/6 + 1/12),
 and the composite that reads the result grows it back bilinearly as it draws (`LAYER_GROW`), with no pass at full
 size; only what can't read it shrunk (another blur after it, a drop shadow's content) gets a pass that grows it
-back. The factors keep the result within about a level of 8 bits of the exact blur. Animated blurs keep the full-size passes, their structure fixed by the largest sigma. The blur
+back. The factors keep the result within about a level of 8 bits of the exact blur. An animated blur runs a
+chain of passes for each level its sigmas reach (sized by the largest sigma of that level), all drawing into one
+full-size pass; each pass carries the sigma and its chain's level (`BLUR_GATED`), and the vertex shader draws
+only the chain whose level the sigma has now, so a clock tick still uploads only the clock, the level follows the
+sigma alone (nothing pops back and forth), and a blur growing from nothing runs shrunk once it's big. The blur
 passes and the composites growing them back draw with a fragment shader of their own (`sprig_filter_fragment`),
 so the paint shader everything else draws with keeps its code. (The paint shader still holds a copy of the blur
 case: without it, the Intel Arc driver compiles code 3 to 10% slower for every page.) Values are clamped once per run, where browsers clamp after each function: a difference only

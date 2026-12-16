@@ -153,6 +153,16 @@ const BLUR_DOWN: u32 = 1;
 const BLUR_SHRINK: u32 = 2;
 /// A [`BLUR`]'s flag: it grows its layer, shrunk by the factor its param holds, back to full size, bilinearly.
 const BLUR_GROW: u32 = 4;
+/// A [`BLUR`]'s flag: it's in one of the chains of passes an animated blur runs in, one for each level of
+/// shrinking its sigma may take (`filter_animation.rs` `retained_blur`). Its param is the blur's sigma in page
+/// pixels, and it draws only while that sigma's level ([`shrink_factor`], 1 for none) is its chain's, the factor
+/// in the bits from [`BLUR_LEVEL_SHIFT`]: with [`BLUR_FLOOR`] also below it, and with [`BLUR_CEIL`] above. The
+/// shader then takes the param its pass would have: the factor shrinking or growing, the sigma left to blur
+/// shrunk ([`shrunk_sigma`]) otherwise (`gated_blur` in `paint.wgsl`).
+const BLUR_GATED: u32 = 8;
+const BLUR_FLOOR: u32 = 16;
+const BLUR_CEIL: u32 = 32;
+const BLUR_LEVEL_SHIFT: u32 = 8;
 /// A [`LAYER`] composite's flag: its color goes through the matrix in the cold record its `stops` names (a
 /// filter's; `LAYER_MATRIX` in `paint.wgsl`).
 const LAYER_MATRIX: u32 = 1;

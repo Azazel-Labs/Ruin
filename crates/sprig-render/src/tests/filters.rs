@@ -86,6 +86,65 @@ fn a_blur_animation_keeps_targets_and_uploads_only_the_clock() {
 }
 
 #[test]
+fn an_animated_big_blur_runs_a_chain_for_each_level_it_reaches() {
+    let html = page("none")
+        .replace("filter: none", "animation:blur 1s linear infinite alternate")
+        .replace(
+            "</style>",
+            "@keyframes blur { from {filter:blur(1px)} to {filter:blur(20px)} }</style>",
+        );
+    let mut doc = Document::from_html("animated-big-blur.html", &html);
+    doc.update(VIEW);
+    let list = doc.current().unwrap().display_list.scaled(2.0);
+    let core = core_for(&mut doc, &list);
+    // From 2 to 40 device pixels: full size, and shrunk by 2, 4 and 8. Each chain's passes are gated to its level,
+    // the first also below it and the last above; the full-size chain blurs across and then down, the others
+    // shrink across and down, blur across and down, and grow back.
+    let gated: Vec<u32> = composites(&core)
+        .iter()
+        .filter(|c| c.2 == BLUR)
+        .map(|c| c.3.flags)
+        .collect();
+    let level = |f: u32, ends: u32| BLUR_GATED | f << BLUR_LEVEL_SHIFT | ends;
+    let shrunk = |f: u32, ends: u32| {
+        [
+            level(f, ends) | BLUR_SHRINK,
+            level(f, ends) | BLUR_SHRINK | BLUR_DOWN,
+            level(f, ends),
+            level(f, ends) | BLUR_DOWN,
+        ]
+    };
+    let mut want = vec![level(1, BLUR_FLOOR)];
+    want.extend(shrunk(2, 0));
+    want.extend(shrunk(4, 0));
+    want.extend(shrunk(8, BLUR_CEIL));
+    want.extend([
+        level(1, BLUR_FLOOR) | BLUR_DOWN,
+        level(2, 0) | BLUR_GROW,
+        level(4, 0) | BLUR_GROW,
+        level(8, BLUR_CEIL) | BLUR_GROW,
+    ]);
+    assert_eq!(gated, want);
+    // Each draws only at its level, with the param its pass needs.
+    let at = |flags: u32, sigma: f32| {
+        gated_blur(&Cold {
+            param: sigma,
+            flags,
+            ..Cold::default()
+        })
+    };
+    assert_eq!(at(level(1, BLUR_FLOOR), 3.0), Some(3.0));
+    assert_eq!(at(level(1, BLUR_FLOOR), 4.0), None);
+    assert_eq!(at(level(2, 0) | BLUR_SHRINK, 4.0), Some(2.0));
+    assert_eq!(at(level(2, 0), 4.0), Some(shrunk_sigma(4.0, 2)));
+    assert_eq!(at(level(2, 0), 14.0), None);
+    assert_eq!(at(level(4, 0) | BLUR_GROW, 14.0), Some(4.0));
+    assert_eq!(at(level(8, BLUR_CEIL), 31.9), None);
+    assert_eq!(at(level(8, BLUR_CEIL), 50.0), Some(shrunk_sigma(50.0, 8)));
+    check_order(&core);
+}
+
+#[test]
 fn backdrop_blur_retains_late_passes_and_uploads_only_the_clock() {
     let html = glass("none")
         .replace("backdrop-filter: none", "animation:glass 1s linear infinite alternate")
