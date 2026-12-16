@@ -1831,7 +1831,8 @@ fn shade(v: Varyings) -> vec4<f32> {
             // A glyph drawn from its multi-channel distance field in the image atlas (sprig-text
             // `field_coverage`): the field's top-left texel in aux1.x and size in aux1.y (16 bits each), its
             // texels to a unit in aux0.z. Sampled bilinearly, clamped to its edge texels; the median of red, green
-            // and blue is the distance, 0.5 on the outline, over FIELD_RANGE texels.
+            // and blue is the distance, 0.5 on the outline, over FIELD_RANGE texels, softened over a pixel or over
+            // the whole range when that's less, so a glyph drawn tiny doesn't sit in a faint box.
             let base = vec2<i32>(vec2(v.aux1.x & 0xffffu, v.aux1.x >> 16u));
             let size = vec2<i32>(vec2(v.aux1.y & 0xffffu, v.aux1.y >> 16u));
             let q = (lc - v.rect.xy) * v.aux0.z - 0.5;
@@ -1843,7 +1844,7 @@ fn shade(v: Varyings) -> vec4<f32> {
             let s = mix(top, bottom, f.y);
             let d = max(min(s.r, s.g), min(max(s.r, s.g), s.b)) - 0.5;
             let scale = pixel_scale(x);
-            cov = clamp(d * FIELD_RANGE * scale / v.aux0.z + 0.5, 0.0, 1.0);
+            cov = clamp(d * max(FIELD_RANGE * scale / v.aux0.z, 1.0) + 0.5, 0.0, 1.0);
             src = premul(color);
         }
         case LAYER: {

@@ -108,3 +108,30 @@ fn perspective_origin_moves_the_eye() {
     assert_eq!(pixel(&mut doc, 105, 105), WHITE);
     assert_eq!(pixel(&mut doc, 140, 140), WHITE);
 }
+
+/// Text pushed far back draws from its glyphs' distance fields at a fraction of a pixel to a field texel. A pixel
+/// in the middle of an O's counter, far from its outline, stays clear: the field's edge is never softened past a
+/// pixel, or every glyph would sit in a faint box of its own.
+#[test]
+fn text_pushed_far_back_leaves_no_box_around_its_glyphs() {
+    let html = r#"<html><head><style>
+        body { margin: 0; background: #fff }
+        #stage { position: absolute; left: 50px; top: 50px; width: 100px; height: 100px; perspective: 400px }
+        #card { width: 100px; height: 100px; font: 100px/100px inter; text-align: center; color: #000;
+          transform: translateZ(-5600px) rotateY(0.5deg) }
+    </style></head><body><div id="stage"><div id="card">O</div></div></body></html>"#;
+    let mut doc = Document::from_html("far.html", html);
+    doc.update(viewport());
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    // A fifteenth of its size about the stage's middle (100, 100): the O is about 7 px tall, its counter 3 px.
+    let mut darkest = 255;
+    for (x, y) in [(99, 99), (100, 99), (99, 100), (100, 100)] {
+        darkest = darkest.min(pixel(&mut doc, x, y)[0]);
+    }
+    assert!(darkest >= 250, "the counter's middle is {darkest} of 255");
+    let ink = (92..108)
+        .flat_map(|x| (92..108).map(move |y| (x, y)))
+        .map(|(x, y)| pixel(&mut doc, x, y)[0])
+        .min();
+    assert!(ink.unwrap() < 160, "the O itself is drawn");
+}

@@ -135,9 +135,11 @@ pub fn median(r: f32, g: f32, b: f32) -> f32 {
 }
 
 /// The coverage of a pixel whose sample of a field (red, green and blue, 0 to 1) is `rgb`, where a texel is
-/// `px_per_texel` device pixels: as paint.wgsl's `field_coverage` works it out.
+/// `px_per_texel` device pixels: as paint.wgsl's `field_coverage` works it out. The edge is softened over a pixel,
+/// or over the field's whole range when that's less (a glyph drawn smaller than a pixel to eight texels): the ends
+/// of the range then still cover nothing and everything, so the glyph's field doesn't show as a faint box.
 #[inline]
 pub fn field_coverage(rgb: [f32; 3], px_per_texel: f32) -> f32 {
     let d = median(rgb[0], rgb[1], rgb[2]) - 0.5;
-    (d * FIELD_RANGE * px_per_texel + 0.5).clamp(0.0, 1.0)
+    (d * (FIELD_RANGE * px_per_texel).max(1.0) + 0.5).clamp(0.0, 1.0)
 }
