@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.136.0
+
+- **The CPU renderer is faster on small changes and resizes:**
+  - It works out what the first box paints over, and what each clip covers whole, once per drawing, rather than once per piece.
+  - Narrow changes draw in taller bands.
+  - Box and border edges are covered a row at a time.
+  - A small change looks only at the commands near it.
+
+  On the same runner, against 0.135.1:
+
+  | Scene | Change |
+  |---|---|
+  | Hover | 9–11% faster |
+  | Resize | 8–13% faster |
+  | Spinners | 3–6% faster |
+
+  Against ThorVG 1.1.4, hover goes from 1.87x to 1.55x ThorVG's time at 1x, and from 2.7x to 2.2x at 2x. Resize at 2x goes from 1.42x to 1.33x. Sprig draws ahead on spinners, numbers, scrolling and 1x resize. Output is bit-identical.
+
 ## 0.135.2
 
 - **The CPU renderer's backdrop filters read nothing past the page's edges,** as the GPU's do, whatever the page's background. Frosted glass touching an edge of the window no longer darkens or tints there.
