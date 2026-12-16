@@ -27,7 +27,8 @@
 //!    finished before the pass that composites it. Each target is one render pass, cleared to transparent and
 //!    drawn with the viewport its size, in which each of its passes draws scissored to its own rectangle
 //!    ([`Pass::offset`], [`Pass::size`]) with its own uniforms, drawing [`RenderCore::draw_items`] (its items
-//!    without the instances opaque ones drawn after them hide).
+//!    without the instances opaque ones drawn after them hide, and those they hide in part scissored to the rest,
+//!    [`PassItem::Trimmed`]).
 //!
 //! Writes wait until then, so a backend may make several calls first: each write names its range of the core's
 //! own copy, and is read when it's copied.

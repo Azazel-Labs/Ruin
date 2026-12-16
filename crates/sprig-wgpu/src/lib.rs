@@ -849,6 +849,26 @@ impl Renderer {
                                 }
                             }
                         }
+                        PassItem::Trimmed(instance, [x, y, w, h]) => {
+                            // Only what shows of it: the rest is under opaque draws later in the pass.
+                            open(&mut rp, encoder);
+                            let rp = rp.as_mut().expect("open");
+                            rp.set_scissor_rect(*x, *y, *w, *h);
+                            self.core.plain_runs(*instance..*instance + 1, &mut runs);
+                            for (run, plain) in runs.drain(..) {
+                                if plain {
+                                    rp.set_pipeline(&self.shared.plain);
+                                }
+                                rp.draw(RING, run);
+                                if plain {
+                                    rp.set_pipeline(&self.shared.pipeline);
+                                }
+                            }
+                            match scissor {
+                                Some((x, y, w, h)) => rp.set_scissor_rect(x, y, w, h),
+                                None => rp.set_scissor_rect(0, 0, root_size.width, root_size.height),
+                            }
+                        }
                         PassItem::Layer(child, instance) => {
                             let Some(c) = self.pass_textures[*child] else { continue };
                             open(&mut rp, encoder);

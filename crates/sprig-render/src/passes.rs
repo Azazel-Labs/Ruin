@@ -55,6 +55,10 @@ pub enum PassItem {
     /// what the pass's target holds there into the backdrop's pass, draw the late passes after it in order, and
     /// go on drawing this pass over what it holds.
     Backdrop(usize),
+    /// One instance drawn only inside a scissor rectangle of its pass's target, in texels: x, y, width, height.
+    /// Only [`RenderCore::draw_items`] gives these, for an instance big opaque ones drawn after it hide in part:
+    /// it's drawn once for each rectangle of what they leave showing, and not at all under them.
+    Trimmed(u32, [u32; 4]),
 }
 
 /// What a [`PassItem::Backdrop`] does, from [`RenderCore::backdrop_copy`].
@@ -319,7 +323,8 @@ pub(crate) fn place_passes(
                 | PassItem::Effect(_)
                 | PassItem::Instances(_)
                 | PassItem::Image(_, _)
-                | PassItem::Backdrop(_) => continue,
+                | PassItem::Backdrop(_)
+                | PassItem::Trimmed(..) => continue,
             };
             for c in std::iter::once(c).chain(m) {
                 if depths[c] < d {

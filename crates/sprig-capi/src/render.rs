@@ -556,7 +556,7 @@ pub unsafe extern "C" fn sprig_core_pass(core: *mut SprigCore, pass: u32, out: *
                     } else {
                         u32::from(i == 0 || p.composited)
                     },
-                    item_count: c.core.draw_items(i).count() as u32,
+                    item_count: c.core.whole_draw_items(i).count() as u32,
                     globals_offset: pass * SPRIG_GLOBALS_STRIDE,
                 },
             );
@@ -660,6 +660,13 @@ unsafe fn pass_items(core: *mut SprigCore, pass: u32, count: *mut usize, batched
                         end: r.end,
                         ..none
                     },
+                    // The whole items have none; drawn whole, it's the same frame.
+                    PassItem::Trimmed(instance, _) => SprigPassItem {
+                        kind: SPRIG_ITEM_INSTANCES,
+                        first: instance,
+                        end: instance + 1,
+                        ..none
+                    },
                     PassItem::Layer(child, instance) => SprigPassItem {
                         kind: SPRIG_ITEM_LAYER,
                         pass: child as u32,
@@ -696,7 +703,7 @@ unsafe fn pass_items(core: *mut SprigCore, pass: u32, count: *mut usize, batched
             match batched {
                 Batching::Images => items.extend(core.image_batches(i).map(|item| convert(&item))),
                 Batching::Textures => items.extend(core.texture_batches(i).map(|item| convert(&item))),
-                Batching::None => items.extend(core.draw_items(i).map(|item| convert(&item))),
+                Batching::None => items.extend(core.whole_draw_items(i).map(|item| convert(&item))),
             }
             put(count, items.len());
             Ok(items.as_ptr())

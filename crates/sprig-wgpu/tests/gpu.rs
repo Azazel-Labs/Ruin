@@ -26,6 +26,7 @@ mod inline_fades;
 mod linear_easing;
 mod lists;
 mod parity;
+mod partly_hidden;
 mod patches;
 mod pipelines_shared;
 mod plain_runs;

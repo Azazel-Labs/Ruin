@@ -6,9 +6,9 @@
 //! their colors, cold records and stops, the clips and fades around them and their programs, the transforms all of
 //! those are in, and its uniforms. A pass none of whose records were written didn't change; one with a record
 //! written is compared word for word with what it read at the last look, since a write may cover records as
-//! they were (a buffer that grew is written whole). A pass whose items, rectangle or hidden instances changed
-//! (see `occlusion.rs`) changed, and so did one that composites a layer that changed, one that reads the atlas
-//! after an upload, and every pass after a build. One that follows the clock in the shader (an instance or a fade
+//! they were (a buffer that grew is written whole). A pass whose items, rectangle, or hidden or trimmed instances
+//! changed (see `occlusion.rs`) changed, and so did one that composites a layer that changed, one that reads the
+//! atlas after an upload, and every pass after a build. One that follows the clock in the shader (an instance or a fade
 //! a transition sets) or draws what isn't in the records (an image or canvas of the host's, an effect, a
 //! backdrop) changes every time. What the core works out from the clock itself (transforms, rounded clips'
 //! corners, animated filters) it writes, so a layer that holds none of that is kept while the page around it
@@ -53,19 +53,21 @@ struct Seen {
     composited: bool,
     items: Vec<PassItem>,
     hidden: Vec<Range<u32>>,
+    trims: Vec<(u32, [u32; 4])>,
     live: bool,
     atlas: bool,
     words: Option<Vec<u32>>,
 }
 
 impl Seen {
-    fn is(&self, pass: &Pass, hidden: &[Range<u32>]) -> bool {
+    fn is(&self, pass: &Pass, hidden: &[Range<u32>], trims: &[(u32, [u32; 4])]) -> bool {
         self.bounds == pass.bounds
             && self.offset == pass.offset
             && self.target == pass.target
             && self.composited == pass.composited
             && self.items == pass.items
             && self.hidden == hidden
+            && self.trims == trims
     }
 }
 
@@ -197,8 +199,8 @@ impl RenderCore {
             if pass.late {
                 continue;
             }
-            let hidden = self.hidden_in(i);
-            let same = r.seen[i].as_ref().is_some_and(|s| s.is(pass, hidden)) && !r.all;
+            let (hidden, trims) = (self.hidden_in(i), self.trims_in(i));
+            let same = r.seen[i].as_ref().is_some_and(|s| s.is(pass, hidden, trims)) && !r.all;
             if !same {
                 r.seen[i] = Some(Seen {
                     bounds: pass.bounds,
@@ -207,6 +209,7 @@ impl RenderCore {
                     composited: pass.composited,
                     items: pass.items.clone(),
                     hidden: hidden.to_vec(),
+                    trims: trims.to_vec(),
                     live: true,
                     atlas: true,
                     words: None,
@@ -306,7 +309,7 @@ impl RenderCore {
         for item in &self.passes[pass].items {
             let instances = match *item {
                 PassItem::Instances(ref range) => range.clone(),
-                PassItem::Layer(_, k) | PassItem::Masked(_, _, k) => k..k + 1,
+                PassItem::Layer(_, k) | PassItem::Masked(_, _, k) | PassItem::Trimmed(k, _) => k..k + 1,
                 PassItem::Image(..) | PassItem::Host(_) | PassItem::Effect(_) | PassItem::Backdrop(_) => return true,
             };
             r.reads.instances.push(instances.clone());

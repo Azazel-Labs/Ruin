@@ -217,10 +217,19 @@ impl RenderCore {
                 .iter()
                 .map(|r| u64::from(r.end - r.start))
                 .sum::<u64>();
+            let mut trimmed = None;
             for item in self.draw_items(i) {
+                // Where it draws: the pass, or a trimmed instance's rectangle there; a trimmed instance's rectangles
+                // after the first are more draws of it, not more instances.
+                let (mut within, mut again) = (rect, false);
                 let range = match &item {
                     PassItem::Instances(r) => r.clone(),
                     PassItem::Image(_, k) | PassItem::Layer(_, k) | PassItem::Masked(_, _, k) => *k..*k + 1,
+                    PassItem::Trimmed(k, t) => {
+                        within = overlap(self.trim_page(i, *t), rect).unwrap_or_default();
+                        again = trimmed.replace(*k) == Some(*k);
+                        *k..*k + 1
+                    }
                     PassItem::Effect(e) => {
                         if self.effect_place(i, *e).is_some() {
                             p.draws += 1;
@@ -243,14 +252,14 @@ impl RenderCore {
                         BARE_GLYPH => GLYPH,
                         k => k,
                     } as usize;
-                    p.instances += 1;
-                    let n = self.fragments_in(k as usize, rect);
-                    if n == 0 {
-                        s.empty += 1;
+                    let n = self.fragments_in(k as usize, within);
+                    if !again {
+                        p.instances += 1;
+                        s.empty += u64::from(n == 0);
                     }
                     p.fragments += n;
                     if let Some(c) = s.kinds.get_mut(kind) {
-                        c.instances += 1;
+                        c.instances += u64::from(!again);
                         c.fragments += n;
                     }
                     s.clip_tests += n * u64::from(self.clip_depth(hot.clip));
@@ -284,15 +293,20 @@ impl RenderCore {
         self.each_pass(|i, _| {
             let rect = self.pass_rect(i);
             for item in self.draw_items(i) {
+                let mut within = rect;
                 let range = match &item {
                     PassItem::Instances(r) => r.clone(),
                     PassItem::Image(_, k) | PassItem::Layer(_, k) | PassItem::Masked(_, _, k) => *k..*k + 1,
-                    _ => continue,
+                    PassItem::Trimmed(k, t) => {
+                        within = overlap(self.trim_page(i, *t), rect).unwrap_or_default();
+                        *k..*k + 1
+                    }
+                    PassItem::Host(_) | PassItem::Effect(_) | PassItem::Backdrop(_) => continue,
                 };
                 for k in range {
                     let Some(q) = self
                         .quad(k as usize)
-                        .and_then(|q| overlap(q, rect))
+                        .and_then(|q| overlap(q, within))
                         .and_then(|q| overlap(q, frame))
                     else {
                         continue;

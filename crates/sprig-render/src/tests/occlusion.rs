@@ -140,3 +140,120 @@ fn spliced_rows_under_an_opaque_header_are_left_out_as_fresh() {
     });
     assert!(spliced > 5 && cores_checked == 30, "{spliced} spliced");
 }
+
+/// An editor's panels over the page, 4 pixels apart, a document in one with a tab bar over its top, and a panel
+/// in a layer of its own, mostly covered.
+pub(super) const PANELS: &str = r##"<html><head><style>
+    body { margin: 0; background: #456 }
+    div { position: absolute }
+    #top { left: 0; top: 0; right: 0; height: 36px; background: #223 }
+    #left { left: 0; top: 40px; width: 150px; bottom: 44px; background: #eee }
+    #left.narrow { width: 120px }
+    #main { left: 154px; top: 40px; right: 104px; bottom: 44px; background: #fff; overflow: hidden }
+    #tabs { left: 0; top: 0; right: 0; height: 22px; background: #ddd }
+    #page { left: 6px; top: 26px; right: 6px; bottom: 6px; background: #fafafa }
+    #right { right: 0; top: 40px; width: 100px; bottom: 44px; background: #ccd }
+    #right.see { background: #ccd8 }
+    #bottom { left: 0; right: 0; bottom: 0; height: 40px; background: #ccc }
+    #group { left: 10px; top: 60px; width: 130px; height: 200px; isolation: isolate; opacity: 0.9;
+        background: #a33 }
+    #fill { left: 0; right: 0; top: 30px; bottom: 0; background: #3a3 }
+    #cover { left: 0; top: 0; right: 0; bottom: 0; background: #111; display: none }
+    #cover.on { display: block }
+</style></head><body>
+    <div id="top">Menu</div><div id="left">Files</div>
+    <div id="main"><div id="tabs">Tab</div><div id="page">Text</div></div>
+    <div id="right">Tools</div><div id="bottom">Log</div>
+    <div id="group"><div id="fill"></div></div><div id="cover"></div>
+</body></html>"##;
+
+/// The page's background shows only between the panels, the document's around its page, the layer's panel above
+/// what covers it: each is drawn scissored to what shows, and a patched core trims what a fresh one does as the
+/// panels change, and hides what a cover over them all hides.
+#[test]
+fn what_panels_leave_showing_is_all_that_is_drawn() {
+    let view = Viewport {
+        width: 480.0,
+        height: 320.0,
+        auto_height: false,
+    };
+    let trims = |core: &RenderCore, p: usize| {
+        let mut ids: Vec<u32> = core.trimmed(p).iter().map(|t| t.0).collect();
+        let pieces = ids.len();
+        ids.dedup();
+        (ids.len(), pieces)
+    };
+    for scale in [1.0, 1.5, 1.25] {
+        let mut doc = Document::from_html("panels.html", PANELS);
+        doc.update(view);
+        let list = doc.current().unwrap().display_list.scaled(scale);
+        let mut core = RenderCore::new(8192);
+        core.prepare(&list, doc.engine_mut());
+        // The canvas color between the five panels (four strips), and the document around its page (its top,
+        // under the tabs, its sides and its bottom).
+        assert_eq!(trims(&core, 0), (2, 8), "@{scale}x: {:?}", core.trimmed(0));
+        assert_eq!(core.trimmed(0)[0].0, 0, "@{scale}x: the canvas color is trimmed");
+        // In the layer, the panel above what covers it (and, between pixels, the column at its left edge too).
+        let layer = (1..core.passes.len()).find(|&p| !core.trimmed(p).is_empty());
+        let layer = layer.expect("a layer with a trimmed panel");
+        let px = |v: f32| (v * scale).round() as u32;
+        if scale != 1.25 {
+            assert_eq!(trims(&core, layer), (1, 1), "@{scale}x");
+            let [x, y, w, h] = core.trimmed(layer)[0].1;
+            let [ox, oy] = core.passes[layer].offset;
+            assert_eq!([x - ox, y - oy, w, h], [0, 0, px(130.0), px(30.0)], "@{scale}x");
+        }
+        // What's drawn is what's left of what was: the fragments the frame shades.
+        let stats = core.frame_stats();
+        let whole = (px(480.0) * px(320.0)) as u64;
+        assert!(stats.fragments < 2 * whole, "@{scale}x: {} fragments", stats.fragments);
+    }
+    let mut doc = Document::from_html("panels-change.html", PANELS);
+    doc.update(view);
+    let mut list = doc.current().unwrap().display_list.clone();
+    let mut core = RenderCore::new(8192);
+    let mut replay = Replay::default();
+    core.prepare(&list, doc.engine_mut());
+    replay.apply(&mut core, "first");
+    let [left, right, cover] = ["left", "right", "cover"].map(|id| doc.element_by_id(id).unwrap());
+    type Step = (&'static str, Box<dyn Fn(&mut Document)>);
+    let steps: [Step; 6] = [
+        ("see", Box::new(move |d| _ = d.set_class(right, "see", true))),
+        ("narrow", Box::new(move |d| _ = d.set_class(left, "narrow", true))),
+        ("solid", Box::new(move |d| _ = d.set_class(right, "see", false))),
+        ("cover", Box::new(move |d| _ = d.set_class(cover, "on", true))),
+        ("uncover", Box::new(move |d| _ = d.set_class(cover, "on", false))),
+        ("wide", Box::new(move |d| _ = d.set_class(left, "narrow", false))),
+    ];
+    for (name, change) in steps {
+        change(&mut doc);
+        match doc.update(view) {
+            Damage::Paint(ranges) => {
+                list.patch_scaled(&doc.current().unwrap().display_list, &ranges, 1.0);
+                if !core.patch(&list, &ranges, doc.engine_mut()) {
+                    core.prepare(&list, doc.engine_mut());
+                }
+                doc.give_back(ranges);
+            }
+            _ => {
+                list = doc.current().unwrap().display_list.clone();
+                core.prepare(&list, doc.engine_mut());
+            }
+        }
+        replay.apply(&mut core, name);
+        let mut fresh = RenderCore::new(8192);
+        fresh.prepare(&list, doc.engine_mut());
+        assert_eq!(
+            drawn_culled(&mut core),
+            drawn_culled(&mut fresh),
+            "{name}: what's left out and trimmed"
+        );
+        // Under the cover, the panels and the canvas color are hidden, each under several or one.
+        if name == "cover" {
+            assert!(core.trimmed(0).is_empty(), "{name}: {:?}", core.trimmed(0));
+            assert!(hidden_count(&core) >= 7, "{name}: {:?}", core.hidden(0));
+        } else {
+            assert!(!core.trimmed(0).is_empty(), "{name}");
+        }
+    }
+}

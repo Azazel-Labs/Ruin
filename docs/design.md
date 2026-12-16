@@ -1239,14 +1239,19 @@ a patch that moves transforms marks the clips inside again as it bounds them, a 
 a view whose origin leaves whole pixels (or comes back to them) marks them all again.
 
 **What opaque boxes hide isn't drawn.** A big fill, or a gradient whose stops are all opaque, with no corners,
-transform, transition or fade and only skipped clips around it, covers the whole pixels of its rectangle and its
-clip with full alpha. The core keeps up to 16 of the biggest such occluders (at least 128 by 128 device pixels)
-and leaves out of each pass's draws the instances drawn before one, in the same pass, that lie wholly under it in
-what the target shows: the canvas color under a full-screen sky, rows under an opaque panel. A backend draws
-`RenderCore::draw_items` (or its batched forms) instead of the pass's items. Nothing is left out of a pass with a
-backdrop or a custom effect, which may read what's under them, nor anything a transition moves. Candidates are
-found as instances are written; what's hidden is worked out again from the records after every build, patch and
-splice and when the view changes, so a patched core leaves out what a fresh one does.
+transform but a move, transition or fade and only skipped clips or moved rectangles around it, covers the whole
+pixels of its rectangle and its clip with full alpha. The core keeps up to 16 of the biggest such occluders (at
+least 128 by 128 device pixels) and leaves out of each pass's draws the instances drawn before them, in the same
+pass, that lie wholly under them in what the target shows, one or several together: the canvas color under a
+full-screen sky, rows under an opaque panel. One they cover only in part, saving at least 128 by 128 fragments,
+is drawn once for each of up to four rectangles of what shows of it, scissored to it (`PassItem::Trimmed`): an
+editor's background between its panels, a panel around the page in it. A scissor leaves out only pixels an opaque
+draw later in the pass writes over whole, so the frame is the same. A backend draws `RenderCore::draw_items`
+instead of the pass's items; the C API and the batched forms give the trimmed instances whole. Nothing is left
+out of a pass with a backdrop or a custom effect, which may read what's under them, nor anything a transition
+moves. Candidates are found as instances are written; what's hidden and trimmed is worked out again from the
+records after every build, patch and splice and when the view changes, so a patched core draws what a fresh one
+does.
 
 **Layers share textures.** Isolated opacity layers, masks and what they mask draw into textures before they're composited,
 but not one each: the render core packs the layers at one depth (how many layers enclose them) into one texture, a

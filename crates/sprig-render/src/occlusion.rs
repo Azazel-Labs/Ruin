@@ -1,13 +1,19 @@
-//! What opaque rectangles hide: instances drawn before a big opaque rectangle, in the same pass, wholly under it,
-//! which a backend then leaves out (see [`RenderCore::draw_items`]).
+//! What opaque rectangles hide: instances drawn before big opaque rectangles, in the same pass, wholly under them,
+//! which a backend then leaves out, and those big ones partly under them, which it draws scissored to the rest
+//! (see [`RenderCore::draw_items`]).
 //!
-//! An occluder is a fill, or a gradient whose stops are all opaque, with no corners, no transform, no transition,
-//! no fades and only plain clips around it ([`PLAIN`]): it covers each whole pixel inside its rectangle and its
-//! clip's bounds with full alpha, so what was there before it doesn't show. Only big ones count, and only a few of
-//! them, so finding them costs little: candidates are found when instances are written (a build, a splice, a
-//! patch's writes), and checked again each time what's hidden is worked out. What's hidden is worked out again
-//! whenever records or passes may have changed, from the records alone, so a patched core hides what a fresh one
-//! does.
+//! An occluder is a fill, or a gradient whose stops are all opaque, with no corners, no transform but one that
+//! moves it (and no transition does), no transition of its own, no fades and only plain clips ([`PLAIN`]) or
+//! rectangles moved the same way around it: it covers each whole pixel inside its rectangle and its clip's bounds
+//! with full alpha, so what was there before it doesn't show. Only big ones count, and only a few of them, so
+//! finding them costs little: candidates are found when instances are written (a build, a splice, a patch's
+//! writes), and checked again each time what's hidden is worked out. What's hidden is worked out again whenever
+//! records or passes may have changed, from the records alone, so a patched core hides what a fresh one does.
+//!
+//! What an instance shows is what it may draw less what the occluders drawn after it cover, a few rectangles of
+//! whole pixels: none, and it's hidden; a few, and enough under the occluders (a page's background around the
+//! panels over it), and it's drawn once for each, scissored to it. A scissor only leaves out pixels that an
+//! opaque draw later in the pass writes over whole, so the frame is the same.
 
 use super::*;
 
@@ -17,6 +23,12 @@ const OCCLUDER_AREA: i64 = 128 * 128;
 const OCCLUDERS: usize = 16;
 /// The most instances looked at, in all, for whether an occluder hides them.
 const HIDDEN_SCAN: usize = 8192;
+/// The most rectangles an instance partly hidden is drawn in, each a draw, and the fewest fragments under the
+/// occluders for it to be: an instance that shows in more, or saves less, is drawn whole.
+const TRIM_PIECES: usize = 4;
+const TRIM_SAVES: u64 = 128 * 128;
+/// The most rectangles what shows of an instance is cut into on the way, before it's taken as showing all over.
+const SHOWING_PIECES: usize = 8;
 
 /// An occluder found: its pass, its item and instance there, and the whole device pixels it covers.
 #[derive(Clone, Copy, Debug)]
@@ -28,10 +40,10 @@ struct Occluder {
 }
 
 /// Whether instance `i` is opaque wherever its rectangle covers a whole pixel, and big, whatever clips it: what
-/// a candidate occluder is, before its clips are looked at.
+/// a candidate occluder is, before its clips and its transform are looked at.
 fn opaque_rect(hot: &Hot, color: u32, colds: &[Cold], stops: &[StopRecord]) -> bool {
     let [_, _, w, h] = hot.rect;
-    if hot.kind & !KIND != 0 || hot.transform != 0 || f64::from(w) * f64::from(h) < OCCLUDER_AREA as f64 {
+    if hot.kind & !KIND != 0 || f64::from(w) * f64::from(h) < OCCLUDER_AREA as f64 {
         return false;
     }
     let cold = colds.get(hot.more as usize);
@@ -52,21 +64,82 @@ fn opaque_rect(hot: &Hot, color: u32, colds: &[Cold], stops: &[StopRecord]) -> b
     }
 }
 
+/// Whether rectangle `d` (whole pixels: x0, y0, x1, y1) shows past the rectangles `over`, and if so, what of it
+/// does into `out`, as few rectangles (none when they cover it all), using `spare`. `false` when they don't
+/// overlap it or it's cut into more than [`SHOWING_PIECES`] on the way.
+fn shows(
+    d: [i32; 4],
+    over: impl Iterator<Item = [i32; 4]>,
+    out: &mut Vec<[i32; 4]>,
+    spare: &mut Vec<[i32; 4]>,
+) -> bool {
+    let meets = |a: [i32; 4], b: [i32; 4]| a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+    out.clear();
+    out.push(d);
+    let mut cut = false;
+    for o in over {
+        if !out.iter().any(|&r| meets(r, o)) {
+            continue;
+        }
+        cut = true;
+        spare.clear();
+        for &r in out.iter() {
+            if !meets(r, o) {
+                spare.push(r);
+                continue;
+            }
+            // Above it and below it the whole width; beside it, between.
+            let (top, bottom) = (r[1].max(o[1]), r[3].min(o[3]));
+            for piece in [
+                [r[0], r[1], r[2], top],
+                [r[0], bottom, r[2], r[3]],
+                [r[0], top, o[0], bottom],
+                [o[2], top, r[2], bottom],
+            ] {
+                if piece[2] > piece[0] && piece[3] > piece[1] {
+                    spare.push(piece);
+                }
+            }
+        }
+        if spare.len() > SHOWING_PIECES {
+            return false;
+        }
+        std::mem::swap(out, spare);
+        if out.is_empty() {
+            break;
+        }
+    }
+    cut
+}
+
 impl RenderCore {
     /// Pass `pass`'s items as a backend draws them: [`Pass::items`] without the instances that opaque ones drawn
-    /// after them in the pass hide.
+    /// after them in the pass hide, and with those they hide in part drawn scissored to what shows of them
+    /// ([`PassItem::Trimmed`]).
     pub fn draw_items(&self, pass: usize) -> Culled<'_, std::iter::Cloned<std::slice::Iter<'_, PassItem>>> {
-        Culled::new(self.passes[pass].items.iter().cloned(), self.hidden_in(pass))
+        Culled::new(
+            self.passes[pass].items.iter().cloned(),
+            self.hidden_in(pass),
+            self.trims_in(pass),
+        )
     }
 
-    /// [`Pass::image_batches`] of pass `pass`, without what [`RenderCore::draw_items`] leaves out.
+    /// [`RenderCore::draw_items`] with the instances partly hidden drawn whole, for a backend without scissored
+    /// draws: no [`PassItem::Trimmed`].
+    pub fn whole_draw_items(&self, pass: usize) -> Culled<'_, std::iter::Cloned<std::slice::Iter<'_, PassItem>>> {
+        Culled::new(self.passes[pass].items.iter().cloned(), self.hidden_in(pass), &[])
+    }
+
+    /// [`Pass::image_batches`] of pass `pass`, without what [`RenderCore::draw_items`] leaves out (the instances
+    /// partly hidden drawn whole).
     pub fn image_batches(&self, pass: usize) -> Culled<'_, ImageBatches<'_>> {
-        Culled::new(self.passes[pass].image_batches(), self.hidden_in(pass))
+        Culled::new(self.passes[pass].image_batches(), self.hidden_in(pass), &[])
     }
 
-    /// [`Pass::texture_batches`] of pass `pass`, without what [`RenderCore::draw_items`] leaves out.
+    /// [`Pass::texture_batches`] of pass `pass`, without what [`RenderCore::draw_items`] leaves out (the instances
+    /// partly hidden drawn whole).
     pub fn texture_batches(&self, pass: usize) -> Culled<'_, TextureBatches<'_>> {
-        Culled::new(self.passes[pass].texture_batches(), self.hidden_in(pass))
+        Culled::new(self.passes[pass].texture_batches(), self.hidden_in(pass), &[])
     }
 
     /// The instances of pass `pass` that opaque ones drawn after them hide, in order.
@@ -76,6 +149,23 @@ impl RenderCore {
 
     pub(crate) fn hidden_in(&self, pass: usize) -> &[Range<u32>] {
         self.hidden.get(pass).map_or(&[], |h| h.as_slice())
+    }
+
+    /// The instances of pass `pass` that opaque ones drawn after them hide in part, in order, each with a
+    /// rectangle of what shows of it, in its target's texels (x, y, width, height): one for each rectangle.
+    pub fn trimmed(&self, pass: usize) -> &[(u32, [u32; 4])] {
+        self.trims_in(pass)
+    }
+
+    pub(crate) fn trims_in(&self, pass: usize) -> &[(u32, [u32; 4])] {
+        self.trims.get(pass).map_or(&[], |t| t.as_slice())
+    }
+
+    /// A trimmed rectangle of pass `pass` (in its target's texels: x, y, width, height) in page pixels.
+    pub(crate) fn trim_page(&self, pass: usize, t: [u32; 4]) -> [f32; 4] {
+        let ((ox, oy), _) = self.pass_frame(pass);
+        let [x, y, w, h] = t.map(|v| v as f32);
+        [x + ox, y + oy, x + w + ox, y + h + oy]
     }
 
     /// Adds the instances in `ranges` that could hide others to the candidates.
@@ -110,6 +200,9 @@ impl RenderCore {
         for h in &mut self.hidden {
             h.clear();
         }
+        for t in &mut self.trims {
+            t.clear();
+        }
         let mut candidates = std::mem::take(&mut self.occluder_candidates);
         candidates.sort_unstable();
         candidates.dedup();
@@ -133,6 +226,7 @@ impl RenderCore {
     /// The candidates that occlude now (their clips plain, no fades, big enough), where they're drawn.
     fn place_occluders(&self, candidates: &[u32]) -> Vec<Occluder> {
         let mut out = Vec::new();
+        let mut moving = Vec::new();
         for (p, pass) in self.passes.iter().enumerate() {
             // What's drawn before a backdrop or an effect may be read by it.
             if pass
@@ -148,7 +242,11 @@ impl RenderCore {
                 };
                 let from = candidates.partition_point(|&i| i < r.start);
                 for &i in candidates[from..].iter().take_while(|&&i| i < r.end) {
-                    if let Some(covers) = self.covers(i) {
+                    if let Some(mut covers) = self.covers(i, &mut moving) {
+                        // A view between page pixels shows a pixel at each edge only partly covered.
+                        if p == 0 && !whole_origin(self.view) {
+                            covers = [covers[0] + 1, covers[1] + 1, covers[2] - 1, covers[3] - 1];
+                        }
                         out.push(Occluder {
                             pass: p,
                             item: k,
@@ -162,22 +260,40 @@ impl RenderCore {
         out
     }
 
-    /// The whole device pixels candidate `i` covers with full alpha, if its clips are plain, nothing fades it and
-    /// that's big enough.
-    fn covers(&self, i: u32) -> Option<[i32; 4]> {
+    /// The whole device pixels candidate `i` covers with full alpha, if its clips are plain or rectangles, nothing
+    /// fades it, its transform and theirs only move them, where only a patch moves them, and that's big enough. `moving` is for
+    /// [`RenderCore::moved_by_clock`].
+    fn covers(&self, i: u32, moving: &mut Vec<u8>) -> Option<[i32; 4]> {
         let hot = &self.cpu_hot[i as usize];
         let mut c = hot.clip as usize;
         if self.cpu_clips[c].alpha != 0 {
             return None;
         }
         while c != 0 {
+            // Plain, or a rectangle without corners only moved, where only a patch moves it: whole pixels inside
+            // its bounds, which hold its rectangle where it's drawn, it covers whole.
             let clip = &self.cpu_clips[c];
-            if clip.flags != FADES | PLAIN {
+            let k = clip.xform as usize;
+            let square = clip.flags == 0
+                && clip.radii == [0.0; 4]
+                && (k == 0 || (moves_only_at(&self.xf_info, k) && !self.moved_by_clock(k, moving)));
+            if clip.flags != FADES | PLAIN && !square {
                 return None;
             }
             c = clip.parent as usize;
         }
         let [x, y, w, h] = hot.rect;
+        let (mut x, mut y, mut w, mut h) = (x, y, w, h);
+        let k = hot.transform as usize;
+        if k != 0 {
+            if !moves_only_at(&self.xf_info, k) || self.moved_by_clock(k, moving) {
+                return None;
+            }
+            // Moved, it covers what it covers there: the shader takes the move away from a pixel's place, a
+            // hundredth of a pixel from exact at worst, and whole pixels inside stay covered.
+            let r = device_bounds_at(&self.xf_info, k, [x, y, x + w, y + h]);
+            (x, y, w, h) = (r[0], r[1], r[2] - r[0], r[3] - r[1]);
+        }
         let b = self.cpu_clips[hot.clip as usize].bounds;
         let covers = [
             x.max(b[0]).ceil(),
@@ -191,13 +307,18 @@ impl RenderCore {
         (area >= OCCLUDER_AREA).then_some(covers)
     }
 
-    /// Hides what `occluders` (in paint order) cover, drawn before them in their passes.
+    /// Hides what `occluders` (in paint order) cover, drawn before them in their passes, and trims what they
+    /// cover in part.
     fn hide_under(&mut self, occluders: &[Occluder]) {
         if self.hidden.len() < self.passes.len() {
             self.hidden.resize_with(self.passes.len(), Vec::new);
         }
+        if self.trims.len() < self.passes.len() {
+            self.trims.resize_with(self.passes.len(), Vec::new);
+        }
         let mut scanned = 0;
         let mut moving = Vec::new();
+        let (mut showing, mut spare) = (Vec::new(), Vec::new());
         let mut at = 0;
         while at < occluders.len() {
             let p = occluders[at].pass;
@@ -206,13 +327,18 @@ impl RenderCore {
             at = end;
             let last = mine[mine.len() - 1];
             let mut hidden = std::mem::take(&mut self.hidden[p]);
+            let mut trims = std::mem::take(&mut self.trims[p]);
             // What the pass's target shows: the view, for the root pass.
-            let visible = if p == 0 {
-                let ((x, y), (w, h)) = self.pass_frame(0);
-                [x, y, x + w as f32, y + h as f32]
+            let visible = self.pass_rect(p);
+            // Page pixels to the target's texels, and the texels the pass draws in.
+            let ((ox, oy), _) = self.pass_frame(p);
+            let (w, h) = if p == 0 {
+                self.pass_frame(0).1
             } else {
-                self.passes[p].bounds.map(|v| v as f32)
+                self.passes[p].size()
             };
+            let [x0, y0] = if p == 0 { [0, 0] } else { self.passes[p].offset };
+            let texels = [x0 as f32, y0 as f32, (x0 + w) as f32, (y0 + h) as f32];
             'items: for (k, item) in self.passes[p].items.iter().enumerate().take(last.item + 1) {
                 let PassItem::Instances(r) = item else {
                     continue;
@@ -228,25 +354,51 @@ impl RenderCore {
                     let Some(d) = self.drawn_at(i, visible, &mut moving) else {
                         continue;
                     };
-                    // Under one drawn after it.
-                    let under = mine.iter().any(|o| {
-                        (o.item, o.index) > (k, i)
-                            && d[0] >= o.covers[0]
-                            && d[1] >= o.covers[1]
-                            && d[2] <= o.covers[2]
-                            && d[3] <= o.covers[3]
-                    });
-                    if under {
+                    // Under one drawn after it, or what those drawn after it leave showing.
+                    let over = mine.iter().filter(|o| (o.item, o.index) > (k, i)).map(|o| o.covers);
+                    let under = over
+                        .clone()
+                        .any(|c| d[0] >= c[0] && d[1] >= c[1] && d[2] <= c[2] && d[3] <= c[3]);
+                    if !under && !shows(d, over, &mut showing, &mut spare) {
+                        continue;
+                    }
+                    if under || showing.is_empty() {
                         match hidden.last_mut() {
                             Some(h) if h.end == i => h.end += 1,
                             _ => hidden.push(i..i + 1),
                         }
+                        continue;
+                    }
+                    // Drawn in what shows, when that's few rectangles and saves enough.
+                    let page = |r: [i32; 4]| r.map(|v| v as f32);
+                    let all = self.fragments_in(i as usize, page(d));
+                    let left: u64 = showing.iter().map(|&s| self.fragments_in(i as usize, page(s))).sum();
+                    if showing.len() > TRIM_PIECES || all < left + TRIM_SAVES {
+                        continue;
+                    }
+                    for &[a, b, c, e] in &showing {
+                        // Whole texels, out to any a pixel of what shows touches.
+                        let t = [
+                            (a as f32 - ox).floor().max(texels[0]),
+                            (b as f32 - oy).floor().max(texels[1]),
+                            (c as f32 - ox).ceil().min(texels[2]),
+                            (e as f32 - oy).ceil().min(texels[3]),
+                        ];
+                        if t[2] > t[0] && t[3] > t[1] {
+                            trims.push((
+                                i,
+                                [t[0] as u32, t[1] as u32, (t[2] - t[0]) as u32, (t[3] - t[1]) as u32],
+                            ));
+                        }
                     }
                 }
             }
-            // Sorted, for a backend's draws to find them by instance.
+            // Sorted, for a backend's draws to find them by instance (spliced instances come after the rest);
+            // a trimmed instance's rectangles stay in order.
             hidden.sort_unstable_by_key(|h| h.start);
+            trims.sort_by_key(|t| t.0);
             self.hidden[p] = hidden;
+            self.trims[p] = trims;
         }
     }
 
@@ -316,23 +468,29 @@ impl RenderCore {
     }
 }
 
-/// Draw items with the hidden instances left out of their runs ([`RenderCore::draw_items`]).
+/// Draw items with the hidden instances left out of their runs, and those trimmed drawn alone, scissored
+/// ([`RenderCore::draw_items`]).
 pub struct Culled<'a, I> {
     items: I,
     hidden: &'a [Range<u32>],
+    trims: &'a [(u32, [u32; 4])],
+    /// The next of a trimmed instance's rectangles, when it has more, and what's left of the run it's in.
+    piece: Option<usize>,
     rest: Option<Range<u32>>,
 }
 
 impl<'a, I> Culled<'a, I> {
-    fn new(items: I, hidden: &'a [Range<u32>]) -> Self {
+    fn new(items: I, hidden: &'a [Range<u32>], trims: &'a [(u32, [u32; 4])]) -> Self {
         Culled {
             items,
             hidden,
+            trims,
+            piece: None,
             rest: None,
         }
     }
 
-    /// The first run of `r` that isn't hidden, and what's left after it.
+    /// The first run of `r` that isn't hidden (or a trimmed instance's first rectangle), and what's left after it.
     fn split(&mut self, mut r: Range<u32>) -> Option<PassItem> {
         loop {
             if r.is_empty() {
@@ -340,17 +498,28 @@ impl<'a, I> Culled<'a, I> {
             }
             // The first hidden run that ends past r's start.
             let k = self.hidden.partition_point(|h| h.end <= r.start);
-            match self.hidden.get(k) {
-                Some(h) if h.start < r.end => {
-                    if h.start <= r.start {
-                        r.start = h.end.min(r.end);
-                        continue;
-                    }
-                    self.rest = Some(h.end.min(r.end)..r.end);
-                    return Some(PassItem::Instances(r.start..h.start));
-                }
-                _ => return Some(PassItem::Instances(r)),
+            let hidden = self.hidden.get(k).filter(|h| h.start < r.end).map(|h| h.start..h.end);
+            if let Some(h) = &hidden
+                && h.start <= r.start
+            {
+                r.start = h.end.min(r.end);
+                continue;
             }
+            // The first trimmed instance in it.
+            let t = self.trims.partition_point(|t| t.0 < r.start);
+            let trimmed = self.trims.get(t).map(|t| t.0).filter(|&i| i < r.end);
+            if trimmed == Some(r.start) {
+                self.piece = Some(t + 1);
+                self.rest = Some(r.start + 1..r.end);
+                return Some(PassItem::Trimmed(r.start, self.trims[t].1));
+            }
+            return match hidden.map(|h| h.start).into_iter().chain(trimmed).min() {
+                Some(cut) => {
+                    self.rest = Some(cut..r.end);
+                    Some(PassItem::Instances(r.start..cut))
+                }
+                None => Some(PassItem::Instances(r)),
+            };
         }
     }
 }
@@ -359,6 +528,14 @@ impl<I: Iterator<Item = PassItem>> Iterator for Culled<'_, I> {
     type Item = PassItem;
 
     fn next(&mut self) -> Option<PassItem> {
+        // A trimmed instance's other rectangles.
+        if let Some(t) = self.piece.take()
+            && let (Some(&(i, rect)), Some(&(was, _))) = (self.trims.get(t), self.trims.get(t.wrapping_sub(1)))
+            && i == was
+        {
+            self.piece = Some(t + 1);
+            return Some(PassItem::Trimmed(i, rect));
+        }
         if let Some(r) = self.rest.take()
             && let Some(item) = self.split(r)
         {
@@ -367,7 +544,7 @@ impl<I: Iterator<Item = PassItem>> Iterator for Culled<'_, I> {
         loop {
             let item = self.items.next()?;
             match item {
-                PassItem::Instances(r) if !self.hidden.is_empty() => {
+                PassItem::Instances(r) if !self.hidden.is_empty() || !self.trims.is_empty() => {
                     if let Some(item) = self.split(r) {
                         return Some(item);
                     }

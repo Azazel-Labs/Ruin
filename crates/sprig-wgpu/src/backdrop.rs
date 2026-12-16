@@ -89,6 +89,11 @@ impl Renderer {
             for item in self.core.draw_items(i) {
                 match &item {
                     PassItem::Instances(range) => rp.draw(crate::RING, range.clone()),
+                    PassItem::Trimmed(instance, [x, y, w, h]) => {
+                        rp.set_scissor_rect(*x, *y, *w, *h);
+                        rp.draw(crate::RING, *instance..*instance + 1);
+                        rp.set_scissor_rect(p.offset[0], p.offset[1], p.size().0, p.size().1);
+                    }
                     PassItem::Layer(child, instance) => {
                         let Some(c) = self.pass_textures[*child] else { continue };
                         rp.set_bind_group(1, &self.pool[c].bind_group, &[]);

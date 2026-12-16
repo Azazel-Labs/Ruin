@@ -729,6 +729,7 @@ fn drawn_with(core: &RenderCore, atlas: Option<&AtlasReplay>) -> Vec<Vec<u32>> {
                     let b = core.backdrops[k];
                     out.push(vec![u32::MAX - 5, b.copy as u32, b.end as u32]);
                 }
+                PassItem::Trimmed(i, s) => out.push([vec![u32::MAX - 7], s.to_vec(), instance(i)].concat()),
             }
         }
     }

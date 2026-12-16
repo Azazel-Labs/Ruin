@@ -96,9 +96,11 @@ pub struct RenderCore {
     pub(crate) view: Option<((u32, u32), (f32, f32))>,
     /// Whether the clips were marked [`PLAIN`] for a view whose origin is whole (see [`whole_origin`]).
     pub(crate) plain_view: bool,
-    /// The instances that may hide those drawn before them (see `occlusion.rs`), and what they hide, by pass.
+    /// The instances that may hide those drawn before them (see `occlusion.rs`), and what they hide, by pass: whole
+    /// instances, and the rest of those they hide in part, a scissor rectangle each.
     pub(crate) occluder_candidates: Vec<u32>,
     pub(crate) hidden: Vec<Vec<Range<u32>>>,
+    pub(crate) trims: Vec<Vec<(u32, [u32; 4])>>,
     /// What changed since a backend last looked at which passes did (see `reuse.rs`).
     pub(crate) reuse: Reuse,
     /// The transitions uploaded, their records (in the cold records' buffer, after them, from record
@@ -208,6 +210,7 @@ impl RenderCore {
             plain_view: true,
             occluder_candidates: Vec::new(),
             hidden: Vec::new(),
+            trims: Vec::new(),
             reuse: Reuse::default(),
             cpu_tracks: Vec::new(),
             track_bindings: Vec::new(),
@@ -582,7 +585,8 @@ impl RenderCore {
                     | PassItem::Effect(_)
                     | PassItem::Instances(_)
                     | PassItem::Image(_, _)
-                    | PassItem::Backdrop(_) => {
+                    | PassItem::Backdrop(_)
+                    | PassItem::Trimmed(..) => {
                         continue;
                     }
                 };

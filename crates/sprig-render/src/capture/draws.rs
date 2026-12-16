@@ -273,11 +273,11 @@ impl DrawTable {
                 kept: i > 0 && kept.get(i).copied().unwrap_or(false),
                 ..PassInfo::default()
             };
-            let hidden = core.hidden_in(i);
+            let (hidden, trims) = (core.hidden_in(i), core.trims_in(i));
             for item in &pass.items {
                 let (range, source) = match item {
                     PassItem::Instances(r) => (r.clone(), NONE),
-                    PassItem::Image(_, k) => (*k..*k + 1, NONE),
+                    PassItem::Image(_, k) | PassItem::Trimmed(k, _) => (*k..*k + 1, NONE),
                     PassItem::Layer(s, k) | PassItem::Masked(s, _, k) => (*k..*k + 1, *s as u32),
                     PassItem::Effect(e) => {
                         if core.effect_place(i, *e).is_some() {
@@ -308,6 +308,27 @@ impl DrawTable {
                         LeftOut::No
                     };
                     p.instances += 1;
+                    // One partly hidden is drawn once for each rectangle of what shows, each a call of its own.
+                    let from = trims.partition_point(|t| t.0 < k);
+                    let pieces = trims[from..].iter().take_while(|t| t.0 == k);
+                    if left_out == LeftOut::No && trims.get(from).is_some_and(|t| t.0 == k) {
+                        call += 1;
+                        for &(_, piece) in pieces {
+                            let within = overlap(core.trim_page(i, piece), rect).unwrap_or_default();
+                            let fragments = core.fragments_in(k as usize, within);
+                            p.fragments += fragments;
+                            p.calls += 1;
+                            t.draws.push(Draw {
+                                call,
+                                source,
+                                quad: overlap(draw.quad, within).unwrap_or_default(),
+                                fragments,
+                                ..draw
+                            });
+                            call += 1;
+                        }
+                        continue;
+                    }
                     if left_out == LeftOut::No {
                         p.fragments += draw.fragments;
                     }
