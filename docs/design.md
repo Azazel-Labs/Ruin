@@ -1148,7 +1148,9 @@ and a plane that preserves 3D itself carries the scene on. The builder sorts the
 tree in f64, in the projected space after each plane's perspective (the viewer looks down z from +∞): what of
 each plane is behind the eye (w at or below the near limit) is cut away first, planes seen edge on or turned away
 with `backface-visibility: hidden` are dropped (the planes they hold aren't), coplanar planes keep the boxes'
-order, and a plane crossing the splitting plane is cut in two along it (past 2048 pieces, sorted by where most of
+order, a plane that draws nothing of its own (`ScenePlane::hollow`: it carries the scene on, with no background,
+border, shadow, outline, text, content or track other than its transform, as a cube's own box) is sorted but never
+split along, and a plane crossing the splitting plane is cut in two along it (past 2048 pieces, sorted by where most of
 it is). It then draws each piece directly, as any box in perspective: a `PushTransform` or `PushProjection` of the
 plane's matrix around the plane's own commands, no layer, inside a clip path of `ExactShape::Cut` parts where it
 was cut. A cut covers each pixel wholly or not at all by its center, so two pieces of a plane meet with nothing

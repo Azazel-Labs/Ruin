@@ -32,6 +32,10 @@ pub struct ScenePlane {
     /// What it draws on its plane, page pixels `[x0, y0, x1, y1]`: its box, and for a plane that doesn't carry
     /// the scene on, what it holds.
     pub extent: [f32; 4],
+    /// Whether it draws nothing of its own: it carries the scene on, with no background, border, shadow,
+    /// outline, text or content. It's sorted with the rest, but nothing is cut along it (a cube's own box, through
+    /// its middle, cuts none of its faces).
+    pub hollow: bool,
 }
 
 /// One piece of a plane, as it's drawn: the plane, and the lines it was cut along, each in the plane's own
@@ -107,8 +111,30 @@ pub fn scene(
     media: &Media,
     root: usize,
 ) -> Scene {
+    sort_scene(tree, styles, layout, viewport, media, root, &|_, _| true)
+}
+
+/// [`scene`], a plane whose style draws nothing taken to be [hollow](ScenePlane::hollow) only when `may_be_hollow`
+/// says so too (it isn't drawn by its kind, and nothing animates it).
+pub(crate) fn sort_scene(
+    tree: &Tree,
+    styles: &Styles,
+    layout: &LayoutResult,
+    viewport: (f32, f32),
+    media: &Media,
+    root: usize,
+    may_be_hollow: &dyn Fn(NodeId, &ComputedStyle) -> bool,
+) -> Scene {
     let mut planes = Vec::new();
-    collect(tree, styles, layout, viewport, media, root, None, &mut planes);
+    let from = Collect {
+        tree,
+        styles,
+        layout,
+        viewport,
+        media,
+        may_be_hollow,
+    };
+    from.collect(root, None, &mut planes);
     let mut polys = Vec::with_capacity(planes.len());
     for (k, p) in planes.iter_mut().enumerate() {
         let poly = seen(p);
@@ -127,57 +153,78 @@ pub fn scene(
     Scene { planes, pieces }
 }
 
-/// Adds box `i` and, when it carries the scene on, the planes it holds to `out`, `held` the matrix of the plane
-/// holding it.
-#[allow(clippy::too_many_arguments)]
-fn collect(
-    tree: &Tree,
-    styles: &Styles,
-    layout: &LayoutResult,
+/// What [`sort_scene`] collects a scene's planes from.
+struct Collect<'a> {
+    tree: &'a Tree,
+    styles: &'a Styles,
+    layout: &'a LayoutResult,
     viewport: (f32, f32),
-    media: &Media,
-    i: usize,
-    held: Option<&M4>,
-    out: &mut Vec<ScenePlane>,
-) {
-    let b = &layout.boxes[i];
-    let Some(style) = styles.get(b.node) else {
-        return;
-    };
-    let own = scene_matrix(tree, styles, layout, viewport, media, b.node);
-    let m = held.map_or(own, |h| t3::mul(h, &own));
-    let extends = held.is_none() || style.preserves_3d();
-    let r = b.rect;
-    let mut extent = [r.x, r.y, r.right(), r.bottom()];
-    let mut add = |r: Rect| {
-        extent = [
-            extent[0].min(r.x),
-            extent[1].min(r.y),
-            extent[2].max(r.right()),
-            extent[3].max(r.bottom()),
-        ]
-    };
-    if extends {
-        for &item in layout.children(b) {
-            if let Item::Text(t) = item {
-                add(layout.texts[t].rect);
+    media: &'a Media,
+    may_be_hollow: &'a dyn Fn(NodeId, &ComputedStyle) -> bool,
+}
+
+impl Collect<'_> {
+    /// Adds box `i` and, when it carries the scene on, the planes it holds to `out`, `held` the matrix of the
+    /// plane holding it.
+    fn collect(&self, i: usize, held: Option<&M4>, out: &mut Vec<ScenePlane>) {
+        let Collect {
+            tree,
+            styles,
+            layout,
+            viewport,
+            media,
+            ..
+        } = *self;
+        let b = &layout.boxes[i];
+        let Some(style) = styles.get(b.node) else {
+            return;
+        };
+        let own = scene_matrix(tree, styles, layout, viewport, media, b.node);
+        let m = held.map_or(own, |h| t3::mul(h, &own));
+        let extends = held.is_none() || style.preserves_3d();
+        let r = b.rect;
+        let mut extent = [r.x, r.y, r.right(), r.bottom()];
+        let mut add = |r: Rect| {
+            extent = [
+                extent[0].min(r.x),
+                extent[1].min(r.y),
+                extent[2].max(r.right()),
+                extent[3].max(r.bottom()),
+            ]
+        };
+        let mut texts = false;
+        if extends {
+            for &item in layout.children(b) {
+                if let Item::Text(t) = item {
+                    add(layout.texts[t].rect);
+                    texts = true;
+                }
             }
+        } else {
+            reach(layout, b, &mut add);
         }
-    } else {
-        reach(layout, b, &mut add);
-    }
-    let hidden = style.backface_visibility == BackfaceVisibility::Hidden && t3::back_facing(&m);
-    out.push(ScenePlane {
-        i: i as u32,
-        m,
-        extends,
-        shown: !hidden,
-        extent,
-    });
-    if extends {
-        for &item in layout.children(b) {
-            if let Item::Box(c) = item {
-                collect(tree, styles, layout, viewport, media, c, Some(&m), out);
+        let hidden = style.backface_visibility == BackfaceVisibility::Hidden && t3::back_facing(&m);
+        let hollow = extends
+            && !texts
+            && !span_decorated(style)
+            && style.effect.is_none()
+            && style.backdrop_filter.is_empty()
+            && !media.playing.contains_key(&b.node)
+            && !media.images.contains_key(&b.node)
+            && (self.may_be_hollow)(b.node, style);
+        out.push(ScenePlane {
+            i: i as u32,
+            m,
+            extends,
+            shown: !hidden,
+            extent,
+            hollow,
+        });
+        if extends {
+            for &item in layout.children(b) {
+                if let Item::Box(c) = item {
+                    self.collect(c, Some(&m), out);
+                }
             }
         }
     }
@@ -341,7 +388,15 @@ fn order(planes: &[ScenePlane], mut polys: Vec<Poly>, out: &mut Vec<ScenePiece>,
         }));
         return;
     }
-    let first = polys.remove(0);
+    // Nothing is cut along a plane that draws nothing of its own: the first that draws splits the rest.
+    let Some(k) = polys.iter().position(|p| !planes[p.plane as usize].hollow) else {
+        out.extend(polys.into_iter().map(|p| ScenePiece {
+            plane: p.plane,
+            cuts: p.cuts,
+        }));
+        return;
+    };
+    let first = polys.remove(k);
     let Some(s) = plane_of(&wide(&planes[first.plane as usize].m)) else {
         out.push(ScenePiece {
             plane: first.plane,
@@ -598,7 +653,26 @@ impl Builder<'_> {
     /// Draws the 3D scene box `i` starts: its planes' pieces back to front, each through its plane's matrix and in
     /// the clip it was cut by. A plane's commands are made for its first piece; each later piece copies them.
     pub(crate) fn scene(&mut self, i: usize) {
-        let scene = scene(self.tree, self.styles, self.layout, self.viewport, self.media, i);
+        // A plane drawn by its kind (an svg, a canvas), or with something animating what it draws (its transform
+        // places it), may draw what its style doesn't say.
+        let keys = &self.running.keys;
+        let may_be_hollow = |n: NodeId, _: &ComputedStyle| {
+            let from = keys.partition_point(|&(k, _)| k < n);
+            !self.draws_by_kind(n)
+                && keys[from..]
+                    .iter()
+                    .take_while(|&&(k, _)| k == n)
+                    .all(|&(_, p)| p == Animatable::Transform)
+        };
+        let scene = sort_scene(
+            self.tree,
+            self.styles,
+            self.layout,
+            self.viewport,
+            self.media,
+            i,
+            &may_be_hollow,
+        );
         let (held, first) = (self.plane, self.cmds.len());
         // Where each plane's commands went, for its later pieces to copy.
         let mut made: Vec<Option<(usize, usize)>> = vec![None; scene.planes.len()];
@@ -664,6 +738,7 @@ mod tests {
             extends: false,
             shown: true,
             extent,
+            hollow: false,
         }
     }
 
@@ -747,6 +822,42 @@ mod tests {
             assert_eq!(inside(80.0), hit(k, 80.5), "piece {k}");
             assert_eq!(inside(120.0), hit(k, 120.5), "piece {k}");
         }
+    }
+
+    #[test]
+    fn nothing_is_cut_along_a_hollow_plane() {
+        // As above, but the flat one draws nothing of its own: the turned one is drawn whole.
+        let flat = ScenePlane {
+            extends: true,
+            hollow: true,
+            ..plane(0, eye(&t3::IDENTITY), [0.0, 0.0, 200.0, 200.0])
+        };
+        let turned = plane(
+            1,
+            eye(&sprig_style::transition::placed(
+                [100.0, 100.0, 100.0, 100.0],
+                [0.0; 3],
+                &t3::rotate(0.0, 1.0, 0.0, 60.0),
+            )),
+            [0.0, 0.0, 200.0, 200.0],
+        );
+        let s = sorted(vec![flat, turned.clone()]);
+        assert_eq!(
+            s.pieces.len(),
+            3,
+            "the hollow one is cut by the turned one: {:?}",
+            s.pieces
+        );
+        assert_eq!(s.pieces.iter().map(|p| p.plane).collect::<Vec<_>>(), [0, 1, 0]);
+        assert!(s.pieces[1].cuts.is_empty(), "the turned one is whole");
+        // Two hollow planes keep the boxes' order, cutting nothing.
+        let hollow = |p: ScenePlane| ScenePlane { hollow: true, ..p };
+        let s = sorted(vec![
+            hollow(turned),
+            hollow(plane(1, eye(&t3::IDENTITY), [0.0, 0.0, 200.0, 200.0])),
+        ]);
+        assert_eq!(s.pieces.iter().map(|p| p.plane).collect::<Vec<_>>(), [0, 1]);
+        assert!(s.pieces.iter().all(|p| p.cuts.is_empty()));
     }
 
     #[test]

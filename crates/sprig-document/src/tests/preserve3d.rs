@@ -176,24 +176,25 @@ fn a_scene_that_comes_and_goes_is_drawn_again_in_place() {
     assert_eq!(pixel(&mut doc, 110, 100), BLUE);
 }
 
-/// A plane cut in pieces draws its commands for each, and each piece's play its animations.
+/// A plane cut in pieces draws its commands for each, and each piece plays its animations: the red plane, sorted
+/// first, cuts the blue one through the middle.
 #[test]
 fn each_piece_of_a_cut_plane_plays_its_animations() {
     let html = page(
         "transform-style: preserve-3d",
-        "#red { opacity: 0.9; transition: opacity 1s } #red.on { opacity: 0.5 }",
+        "#blue { opacity: 0.9; transition: opacity 1s } #blue.on { opacity: 0.5 }",
     );
     let mut doc = Document::from_html("pieces.html", &html);
     doc.update(viewport());
-    let red = doc.element_by_id("red").unwrap();
-    step(&mut doc, |d| _ = d.set_class(red, "on", true));
+    let blue = doc.element_by_id("blue").unwrap();
+    step(&mut doc, |d| _ = d.set_class(blue, "on", true));
     let list = &doc.current().unwrap().display_list;
     let opacities = list
         .cmds
         .iter()
         .filter(|c| matches!(c, Cmd::PushOpacity { .. } | Cmd::PushLayer { .. }))
         .count();
-    assert_eq!(opacities, 2, "the red plane is drawn in two pieces");
+    assert_eq!(opacities, 2, "the blue plane is drawn in two pieces");
     assert_eq!(list.animated.len(), 2, "each piece's opacity plays the transition");
 }
 
