@@ -377,3 +377,79 @@ fn mask_rows_blend_as_each_pixel() {
         }
     }
 }
+
+/// The commands near a band found among those near all the places to draw are those found among all: random
+/// lists of boxes, some drawing nowhere, in clips and fades opened and closed, some never closed.
+#[test]
+fn commands_near_a_band_are_found_among_those_near_all() {
+    let mut x = 0x1b87_3593u32;
+    let mut next = move |n: u32| {
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        x % n
+    };
+    let at = |next: &mut dyn FnMut(u32) -> u32| {
+        let (x0, y0) = (next(200) as usize, next(200) as usize);
+        Region {
+            x0,
+            y0,
+            x1: x0 + next(80) as usize,
+            y1: y0 + next(80) as usize,
+        }
+    };
+    let shape = RRect::new(crate::Rect::new(0.0, 0.0, 1.0, 1.0), [0.0; 4]);
+    let (mut groups, mut open) = (Vec::new(), Vec::new());
+    let (mut all, mut found, mut among) = (band::Near::default(), band::Near::default(), band::Near::default());
+    let mut skipped = 0;
+    for round in 0..2000 {
+        let (mut cmds, mut bounds, mut closes) = (Vec::new(), Vec::new(), Vec::new());
+        for _ in 0..next(60) {
+            let (cmd, b) = match next(6) {
+                0 => {
+                    closes.push(Cmd::PopClip);
+                    (Cmd::PushClip(shape), None)
+                }
+                1 => {
+                    closes.push(Cmd::PopOpacity);
+                    (Cmd::PushOpacity { opacity: 0.5 }, None)
+                }
+                2 => match closes.pop() {
+                    Some(close) => (close, None),
+                    None => continue,
+                },
+                k => {
+                    let fill = Cmd::Fill {
+                        shape,
+                        paint: Paint::Solid(Color::WHITE),
+                        joins: [false; 4],
+                    };
+                    (fill, (k > 3).then(|| at(&mut next)))
+                }
+            };
+            cmds.push(cmd);
+            bounds.push(b);
+        }
+        let list = DisplayList {
+            cmds,
+            ..DisplayList::default()
+        };
+        band::group(&list, &bounds, &mut groups, &mut open);
+        let union = at(&mut next);
+        all.find(&list, (&bounds, &groups), union);
+        for _ in 0..4 {
+            let r = at(&mut next);
+            let area = Region {
+                x0: r.x0.clamp(union.x0, union.x1),
+                y0: r.y0.clamp(union.y0, union.y1),
+                x1: r.x1.clamp(union.x0, union.x1),
+                y1: r.y1.clamp(union.y0, union.y1),
+            };
+            found.find(&list, (&bounds, &groups), area);
+            among.find_in(&all, &list, (&bounds, &groups), area);
+            assert_eq!(among, found, "round {round}, {area:?} in {union:?} of {:?}", list.cmds);
+            skipped += list.cmds.len() - all.cmds.len();
+        }
+    }
+    assert!(skipped > 10_000, "{skipped} passed over");
+}

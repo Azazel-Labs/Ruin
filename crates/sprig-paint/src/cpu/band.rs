@@ -24,6 +24,10 @@ const ALONE: usize = 64 * 1024;
 /// The fewest pixels worth drawing in bands on several threads.
 pub(super) const LEAST: usize = 32 * 1024;
 
+/// What's to draw spans less than this part of the image (1 in this many) for its bands to look for their commands
+/// among those near it all ([`Near::find_in`]): as it spans more, few commands are passed over to pay for that.
+const AMONG: usize = 4;
+
 /// Whether `list` can be drawn in bands: nothing in it draws into a layer, reads what's drawn under it or asks the
 /// host, which read and write pixels beyond a band.
 pub(super) fn bandable(list: &DisplayList) -> bool {
@@ -76,6 +80,8 @@ pub(super) struct Workers {
     empty: Masks,
     /// Which drawing this is, counted, so what a worker kept from another is known stale ([`Wholes`]).
     drawing: u32,
+    /// The commands that may draw in any of the places to draw, which each band finds its own among.
+    near: Near,
 }
 
 /// A command that opens: the one that closes it, and where the commands between draw.
@@ -115,9 +121,9 @@ impl Wholes {
 
 /// The commands that may draw in a band, in order: those that draw there, and those that open and close around
 /// them, with where after each that opens its group ends. Each piece of the band goes through these alone.
-#[derive(Default)]
-struct Near {
-    cmds: Vec<u32>,
+#[derive(Default, Debug, PartialEq)]
+pub(super) struct Near {
+    pub(super) cmds: Vec<u32>,
     /// For each command that opens, the place in `cmds` after the one that closes it (or the end).
     ends: Vec<u32>,
     open: Vec<usize>,
@@ -126,7 +132,7 @@ struct Near {
 impl Near {
     /// The commands of `list` that may draw in `area`: `bounds` are where each draws, `groups` what [`group`] worked
     /// out.
-    fn find(&mut self, list: &DisplayList, (bounds, groups): (&[Option<Region>], &[Group]), area: Region) {
+    pub(super) fn find(&mut self, list: &DisplayList, (bounds, groups): (&[Option<Region>], &[Group]), area: Region) {
         let Near { cmds, ends, open } = self;
         cmds.clear();
         ends.clear();
@@ -156,6 +162,47 @@ impl Near {
         // What's never closed runs to the end.
         for k in open.drain(..) {
             ends[k] = cmds.len() as u32;
+        }
+    }
+
+    /// [`Near::find`] of `area`, among the commands `all` found of an area holding it: the same commands, found
+    /// without going through those that draw nowhere near it. A command that opens and was found draws in the area,
+    /// so the commands around it do, and were found too; one that was passed over is passed over here as well.
+    pub(super) fn find_in(
+        &mut self,
+        all: &Near,
+        list: &DisplayList,
+        (bounds, groups): (&[Option<Region>], &[Group]),
+        area: Region,
+    ) {
+        let Near { cmds, ends, open } = self;
+        cmds.clear();
+        ends.clear();
+        open.clear();
+        let mut k = 0;
+        while let Some(&i) = all.cmds.get(k) {
+            let cmd = &list.cmds[i as usize];
+            if opens(cmd) {
+                if !groups[i as usize].1.is_some_and(|b| b.meets(area)) {
+                    k = all.ends[k] as usize;
+                    continue;
+                }
+                open.push(cmds.len());
+            } else if draws(cmd) && !bounds[i as usize].is_some_and(|b| b.meets(area)) {
+                k += 1;
+                continue;
+            }
+            cmds.push(i);
+            ends.push(0);
+            if closes(cmd)
+                && let Some(o) = open.pop()
+            {
+                ends[o] = cmds.len() as u32;
+            }
+            k += 1;
+        }
+        for o in open.drain(..) {
+            ends[o] = cmds.len() as u32;
         }
     }
 }
@@ -198,6 +245,7 @@ pub(super) fn draw(
         open,
         empty,
         drawing,
+        near: all,
     } = workers;
     // Never 0, which no worker's kept clips are from.
     *drawing = drawing.wrapping_add(1).max(1);
@@ -249,8 +297,15 @@ pub(super) fn draw(
             });
         }
     }
+    // When what's to draw is a small part of the image, the commands that may draw anywhere in it, found once for
+    // every band to look among; most of the page's are passed over then. Otherwise each band goes through them all.
+    let union = rects.iter().fold(None, |a, r| Region::union(a, Some(*r)));
+    let among = union.is_some_and(|u| u.area() * AMONG < iw * image.height as usize);
+    if among {
+        all.find(list, (bounds, groups), union.unwrap_or(Region::NONE));
+    }
     let missed = AtomicBool::new(false);
-    let (free, pieces, groups) = (&*rasters, &*pieces, &*groups);
+    let (free, pieces, groups, all) = (&*rasters, &*pieces, &*groups, &*all);
     let canvas = premul(base);
     // What the first command paints over whole, found once for every piece.
     let first = first_cover(list, &origin_xf(origin), (page.w, page.h));
@@ -274,7 +329,10 @@ pub(super) fn draw(
         let area = pieces
             .iter()
             .fold(pieces[0], |a, p| Region::union(Some(a), Some(*p)).expect("regions"));
-        near.find(list, (bounds, groups), area);
+        match among {
+            true => near.find_in(all, list, (bounds, groups), area),
+            false => near.find(list, (bounds, groups), area),
+        }
         hiding.find(&near.cmds, covers, area);
         for &piece in pieces {
             let covered = first.is_some_and(|f| f.holds(piece));
@@ -307,7 +365,7 @@ pub(super) fn draw(
 
 /// Works out, into `groups`, for each of `list`'s commands that opens, the one that closes it (the last command if
 /// none does) and the union of `bounds` of the commands between; `open` is room for the groups still open.
-fn group(list: &DisplayList, bounds: &[Option<Region>], groups: &mut Vec<Group>, open: &mut Vec<usize>) {
+pub(super) fn group(list: &DisplayList, bounds: &[Option<Region>], groups: &mut Vec<Group>, open: &mut Vec<usize>) {
     let n = list.cmds.len();
     groups.clear();
     groups.resize(n, (0, None));
