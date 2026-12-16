@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.123.1
+
+- Boxes, rounded corners, borders, rounded clips and clip-path shapes under a 2D transform antialias their edges over one device pixel, as untransformed ones do. An element scaled up used to come out with blurred edges (about four pixels soft at `scale(2)`), and one scaled down came out jagged; turned and skewed elements that were also scaled were off the same way, some edges softer than others. Dotted borders' dots scale their antialiasing with the transform too. The GPU renderer, the CPU reference and the C example backend all match. C embedders: the shared shader changed; regenerate it with the header (the ABI is unchanged).
+
 ## 0.123.0
 
 - Frame capture, so nobody has to wonder why a frame took 10 ms. Every update records its stage times and why it took the paint path it did (patch, splice or rebuild, and what forced a rebuild) in an always-on ring of the last 240 frames, with no allocation per frame; `Document::set_frame_history(false)` turns it off.
