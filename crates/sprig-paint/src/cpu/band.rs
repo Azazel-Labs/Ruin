@@ -1,0 +1,197 @@
+//! Drawing a page in bands of rows, side by side on several threads.
+//!
+//! Each band's raster draws into pixels of its own, the band's size, reading the glyph and path masks the page's
+//! raster drew before (it measured every command first, which draws their masks), and stores its rows straight into
+//! the image. A band draws only the commands whose pixels meet it, and what opens and closes around them.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
+
+use sprig_jobs::Jobs;
+
+use super::*;
+
+/// How many pixels a band has, about: few enough that they stay in a core's cache as each command is drawn over
+/// them, and that threads share the work evenly.
+const PIXELS: usize = 16 * 1024;
+
+/// The fewest pixels worth drawing in bands on several threads.
+pub(super) const LEAST: usize = 128 * 1024;
+
+/// Whether `list` can be drawn in bands: nothing in it draws into a layer, reads what's drawn under it or asks the
+/// host, which read and write pixels beyond a band.
+pub(super) fn bandable(list: &DisplayList) -> bool {
+    !list.cmds.iter().any(|c| {
+        matches!(
+            c,
+            Cmd::PushLayer { .. }
+                | Cmd::PushMask { .. }
+                | Cmd::MaskContent
+                | Cmd::PushFilter(_)
+                | Cmd::PushProjection(_)
+                | Cmd::Backdrop { .. }
+                | Cmd::Host { .. }
+                | Cmd::Effect { .. }
+        )
+    })
+}
+
+/// What a band's raster asks for a glyph's outline: it has none to give, as every glyph's mask was drawn before,
+/// and notes that one was asked for.
+struct Missing<'a>(&'a AtomicBool);
+
+impl GlyphSource for Missing<'_> {
+    fn outline(&mut self, _: FontId, _: u32) -> sprig_text::Outline {
+        self.0.store(true, Ordering::Relaxed);
+        Vec::new().into()
+    }
+}
+
+/// A band of rows to draw: the image's rows, the first of them, and which of the places to draw are in it.
+struct Band<'a> {
+    rows: &'a mut [u8],
+    y0: usize,
+    pieces: Range<usize>,
+}
+
+/// The rasters that draw bands, and what's kept from drawing to drawing to split one into bands.
+#[derive(Default)]
+pub(super) struct Workers {
+    rasters: Vec<Mutex<Raster>>,
+    /// The places to draw, each cut to its band, and the bands with places in them: the band's number, and which
+    /// places.
+    pieces: Vec<Region>,
+    bands: Vec<(usize, Range<usize>)>,
+    /// Empty masks for the rasters to hold between drawings, so the page's are its own.
+    empty: Masks,
+}
+
+/// A raster's glyph masks, path masks and distance fields.
+type Masks = (
+    Arc<FastMap<GlyphMaskKey, GlyphMask>>,
+    Arc<FastMap<vector::MaskKey, GlyphMask>>,
+    Arc<FastMap<(FontId, u32, u32, u32), GlyphField>>,
+);
+
+/// Draws `rects` (apart) of `list`, which [`bandable`] says can be, into `image`, in bands on `jobs`' threads, with
+/// `page`'s masks; `bounds` are where each command draws. Returns false, having drawn what it could, if a glyph's
+/// mask wasn't there to draw from: the page is to be drawn another way then.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn draw(
+    jobs: &dyn Jobs,
+    workers: &mut Workers,
+    page: &Raster,
+    list: &DisplayList,
+    bounds: &[Option<Region>],
+    rects: &[Region],
+    (base, origin): (Color, (f32, f32)),
+    image: &mut Image,
+) -> bool {
+    let iw = image.width as usize;
+    let rows = (PIXELS / iw.max(1)).clamp(4, 64);
+    let Workers {
+        rasters,
+        pieces,
+        bands: places,
+        empty,
+    } = workers;
+    pieces.clear();
+    places.clear();
+    for k in 0..image.height as usize / rows + 1 {
+        let (y0, y1) = (k * rows, ((k + 1) * rows).min(image.height as usize));
+        let first = pieces.len();
+        pieces.extend(rects.iter().filter(|r| r.y0 < y1 && y0 < r.y1).map(|r| Region {
+            y0: r.y0.max(y0),
+            y1: r.y1.min(y1),
+            ..*r
+        }));
+        if pieces.len() > first {
+            places.push((k, first..pieces.len()));
+        }
+    }
+    let mut bands: Vec<Mutex<Band<'_>>> = Vec::with_capacity(places.len());
+    let mut chunks = image.pixels.chunks_mut(rows * iw * 4).enumerate();
+    for (k, range) in places.iter() {
+        let Some((_, pixels)) = chunks.find(|(i, _)| i == k) else {
+            break;
+        };
+        bands.push(Mutex::new(Band {
+            rows: pixels,
+            y0: k * rows,
+            pieces: range.clone(),
+        }));
+    }
+    let count = (jobs.threads() + 1).min(bands.len()).max(1);
+    if rasters.len() < count {
+        rasters.resize_with(count, || Mutex::new(Raster::default()));
+    }
+    for worker in rasters.iter_mut() {
+        let r = worker.get_mut().unwrap_or_else(PoisonError::into_inner);
+        (r.w, r.h, r.time, r.shared, r.per_pixel) = (page.w, page.h, page.time, true, false);
+        r.glyphs = Arc::clone(&page.glyphs);
+        r.paths = Arc::clone(&page.paths);
+        r.fields = Arc::clone(&page.fields);
+        if r.layers.is_empty() {
+            r.layers.push(Layer {
+                px: Vec::new(),
+                opacity: 1.0,
+                mask: LayerMask::None,
+                filter: None,
+                projection: None,
+            });
+        }
+    }
+    let missed = AtomicBool::new(false);
+    let (free, pieces) = (&*rasters, &*pieces);
+    let canvas = premul(base);
+    jobs.run(bands.len(), &|b| {
+        let mut band = bands[b].lock().unwrap_or_else(PoisonError::into_inner);
+        let band = &mut *band;
+        // Any raster that's free; one in use is waited for.
+        let mut r = free
+            .iter()
+            .find_map(|w| w.try_lock().ok())
+            .unwrap_or_else(|| free[b % free.len()].lock().unwrap_or_else(PoisonError::into_inner));
+        let mut engine = Missing(&missed);
+        for &piece in &pieces[band.pieces.clone()] {
+            draw_piece(&mut r, list, bounds, piece, (canvas, origin), &mut engine);
+            let px = &r.layers[0].px;
+            let pw = piece.x1 - piece.x0;
+            for y in piece.y0..piece.y1 {
+                let src = &px[(y - piece.y0) * pw..(y - piece.y0 + 1) * pw];
+                let at = ((y - band.y0) * iw + piece.x0) * 4;
+                store_row(src, &mut band.rows[at..at + pw * 4]);
+            }
+        }
+    });
+    // The masks are the page's own again, to keep more in.
+    drop(bands);
+    for worker in rasters.iter_mut() {
+        let r = worker.get_mut().unwrap_or_else(PoisonError::into_inner);
+        (r.glyphs, r.paths, r.fields) = empty.clone();
+    }
+    !missed.load(Ordering::Relaxed)
+}
+
+/// Draws `list` in `piece` alone, into `r`'s own pixels, the piece's size.
+fn draw_piece(
+    r: &mut Raster,
+    list: &DisplayList,
+    bounds: &[Option<Region>],
+    piece: Region,
+    (canvas, origin): ([f32; 4], (f32, f32)),
+    engine: &mut dyn GlyphSource,
+) {
+    let px = &mut r.layers[0].px;
+    px.clear();
+    px.resize(piece.area(), canvas);
+    (r.left, r.top, r.stride, r.limit) = (piece.x0, piece.y0, piece.x1 - piece.x0, piece);
+    r.reset();
+    viewport::set_origin(r, 0, origin);
+    for_each_drawn(list, |i, cmd| {
+        if !draws(cmd) || bounds[i].is_some_and(|b| b.meets(piece)) {
+            r.cmd(cmd, &list.glyphs, engine);
+        }
+    });
+    r.finish();
+}

@@ -169,8 +169,8 @@ impl Raster {
         if cov <= 0.0 {
             return;
         }
-        let w = self.w;
-        let row = &mut self.layers.last_mut().expect("layer").px[y * w + a..y * w + b];
+        let i = self.at(a, y);
+        let row = &mut self.layers.last_mut().expect("layer").px[i..i + b - a];
         if cov == 1.0 && c[3] == 1.0 {
             // What `blend` leaves: `c * 1 + d * 0`.
             row.fill(c);
@@ -184,7 +184,7 @@ impl Raster {
     /// Blends `c` through row `y` of a mask, `cov` being its coverage of pixels `x0..`, as [`Raster::put`]
     /// would each, where the clips cover pixels `whole.0..whole.1` whole.
     pub(crate) fn put_mask_row(&mut self, y: usize, x0: usize, cov: &[f32], c: [f32; 4], whole: (usize, usize)) {
-        let (w, alpha) = (self.w, self.alpha);
+        let alpha = self.alpha;
         let x1 = x0 + cov.len();
         let (a, b) = (whole.0.clamp(x0, x1), whole.1.clamp(x0, x1));
         let (a, b) = if a < b { (a, b) } else { (x1, x1) };
@@ -194,7 +194,8 @@ impl Raster {
                 self.put(x, y, c, v);
             }
         }
-        let row = &mut self.layers.last_mut().expect("layer").px[y * w + a..y * w + b];
+        let i = self.at(a, y);
+        let row = &mut self.layers.last_mut().expect("layer").px[i..i + b - a];
         for (d, &v) in row.iter_mut().zip(&cov[a - x0..b - x0]) {
             if v > 0.0 {
                 // `put`'s coverage, the clips' being 1.

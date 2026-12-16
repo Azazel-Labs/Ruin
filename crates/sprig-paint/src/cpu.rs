@@ -4,6 +4,7 @@
 //! get analytic coverage from a signed distance; plain rectangles get exact area coverage. Box shadows use
 //! Evan Wallace's closed-form gaussian for rounded boxes. Glyph outlines are filled with a signed-area
 //! accumulation rasterizer and cached per glyph, size and quarter-pixel offset.
+mod band;
 mod coverage;
 mod exact;
 mod filter;
@@ -29,6 +30,7 @@ use sprig_text::{
     FIELD_EM, FontId, GlyphField, GlyphSource, OutlineSegment, draws_from_fields, field_coverage, glyph_field,
 };
 use std::ops::Range;
+use std::sync::Arc;
 
 use crate::vector::{
     self, FillRule, Path, PathStyle, Polylines, Projective, Transform, flatten, max_scale, signed_area, stroke,
@@ -171,6 +173,12 @@ pub struct Renderer {
     open: Vec<bool>,
     /// Where what changed was and is, to draw again ([`disjoint`]).
     rects: Vec<Region>,
+    /// The threads big drawings are split across ([`band`]), and the rasters drawing their bands.
+    jobs: sprig_jobs::Pool,
+    workers: band::Workers,
+    /// How many drawings were drawn in bands, for the tests.
+    #[cfg(test)]
+    pub(crate) banded: usize,
 }
 
 /// The most places a drawing keeps apart to draw again; past them, it draws again all they span.
@@ -237,6 +245,13 @@ impl Renderer {
         self.view = None;
     }
 
+    /// Splits big drawings (a whole page, much of one changing) across `jobs`' threads, in bands of rows: rayon's
+    /// global pool by default with Sprig's `threads` feature, the calling thread alone otherwise. Each drawing is
+    /// the same, pixel for pixel, however it's split.
+    pub fn set_jobs(&mut self, jobs: sprig_jobs::Pool) {
+        self.jobs = jobs;
+    }
+
     /// The last drawing.
     pub fn image(&self) -> &Image {
         &self.image
@@ -272,18 +287,45 @@ impl Renderer {
         r.time = list.time;
         r.plan(list);
         if r.glyphs.len() > KEPT_MASKS {
-            r.glyphs.clear();
+            r.glyphs = Arc::default();
         }
         if r.paths.len() > KEPT_MASKS {
-            r.paths.clear();
+            r.paths = Arc::default();
         }
         if r.fields.len() > KEPT_MASKS {
-            r.fields.clear();
+            r.fields = Arc::default();
         }
         match changed.filter(|_| same) {
             None => {
                 self.bounds.clear();
                 self.bounds.resize(list.cmds.len(), None);
+                // A big page drawn in bands on several threads, once where each command draws is known.
+                if margin == 0 && w * h >= band::LEAST && self.jobs.threads() > 1 && band::bandable(list) {
+                    r.measure(w, h);
+                    viewport::set_origin(r, 0, origin);
+                    for_each_drawn(list, |i, cmd| {
+                        r.touched.set(None);
+                        r.cmd(cmd, &list.glyphs, engine);
+                        if draws(cmd) {
+                            self.bounds[i] = r.touched.get();
+                        }
+                    });
+                    r.finish();
+                    self.image.width = w as u32;
+                    self.image.height = h as u32;
+                    // Each pixel is stored, so what was there needn't be cleared.
+                    self.image.pixels.resize(w * h * 4, 0);
+                    let all = [Region::all(w, h)];
+                    let drawing = (base, origin);
+                    let (jobs, workers, bounds) = (&*self.jobs, &mut self.workers, &self.bounds);
+                    if band::draw(jobs, workers, r, list, bounds, &all, drawing, &mut self.image) {
+                        #[cfg(test)]
+                        {
+                            self.banded += 1;
+                        }
+                        return self.drawn(base, origin, list.time, filter_animation);
+                    }
+                }
                 viewport::start_capture(r, w, h, base, margin);
                 viewport::set_origin(r, margin, origin);
                 for_each_drawn(list, |i, cmd| {
@@ -408,6 +450,28 @@ impl Renderer {
                 apart &= reach == 0.0 && self.rects.len() < MOST_APART;
                 if apart && dirty.is_some() {
                     disjoint(&mut self.rects);
+                    // Much to draw again is drawn in bands on several threads.
+                    let area: usize = self.rects.iter().map(|r| r.area()).sum();
+                    if area >= band::LEAST
+                        && self.jobs.threads() > 1
+                        && band::bandable(list)
+                        && band::draw(
+                            &*self.jobs,
+                            &mut self.workers,
+                            r,
+                            list,
+                            &self.bounds,
+                            &self.rects,
+                            (base, origin),
+                            &mut self.image,
+                        )
+                    {
+                        #[cfg(test)]
+                        {
+                            self.banded += 1;
+                        }
+                        return self.drawn(base, origin, list.time, filter_animation);
+                    }
                     r.start(w, h, base, Region::NONE);
                     for &rect in &self.rects {
                         r.clear(rect, base);
@@ -445,9 +509,14 @@ impl Renderer {
                 }
             }
         }
+        self.drawn(base, origin, list.time, filter_animation)
+    }
+
+    /// Notes what the drawing just made was drawn with, and returns it.
+    fn drawn(&mut self, base: Color, origin: (f32, f32), time: f64, filter_animation: bool) -> &Image {
         self.canvas = Some(base);
         self.origin = origin;
-        self.time = list.time;
+        self.time = time;
         self.filter_animation = filter_animation;
         &self.image
     }

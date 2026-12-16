@@ -2350,6 +2350,7 @@ dependencies = [
  "sprig-fx",
  "sprig-hash",
  "sprig-image",
+ "sprig-jobs",
  "sprig-layout",
  "sprig-style",
  "sprig-text",

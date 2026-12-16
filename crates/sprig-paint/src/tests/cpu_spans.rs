@@ -166,6 +166,79 @@ fn changes_apart_draw_as_fresh() {
     }
 }
 
+/// A renderer that draws big pages in bands on four threads.
+fn banded() -> cpu::Renderer {
+    let mut renderer = cpu::Renderer::new();
+    renderer.set_jobs(sprig_jobs::Pool::new(sprig_jobs::Scoped(4)));
+    renderer
+}
+
+/// Pages drawn in bands on several threads as on one: boxes, text, clips and transforms, at two scales, and
+/// random boxes made big.
+#[test]
+fn bands_draw_as_one() {
+    let css = "body{margin:0;background:#f4f5f7;font-family:Inter;font-size:14px}
+        .b{display:inline-block;width:61.3px;height:23.7px;margin:2.25px;background:#fff;border:1px solid #dde0e8;border-radius:4px}
+        .o{overflow:hidden;border-radius:9px;width:150px;height:70px;background:#eee;opacity:0.6}
+        .s{transform:rotate(7deg)}
+        .c{clip-path:polygon(0 0,100% 20%,60% 100%);width:90px;height:60px;background:#c42}";
+    let body = r#"<p>Some text, wrapped across a line or two, to draw in bands of rows.</p>
+        <div class="b">One</div><div class="b s">Two</div><div class="o"><div class="b">Three</div></div>
+        <div class="c">Four</div><div class="b">Five</div>"#;
+    let (list, _, mut engine) = draw_with_engine(body, css, 330.0, 260.0);
+    for scale in [1.5, 2.0] {
+        let list = list.scaled(scale);
+        let expected = cpu::render(&list, &mut engine);
+        let mut renderer = banded();
+        let actual = renderer.render(&list, &mut engine, None).clone();
+        assert_same(&expected, &actual, &format!("at {scale}x"));
+        assert_eq!(renderer.banded, 1, "drawn in bands");
+    }
+    let mut rng = Rng(0x7f4a_7c15);
+    for round in 0..10 {
+        let list = random_list(&mut rng).scaled(4.0);
+        let expected = cpu::render(&list, &mut engine);
+        let mut renderer = banded();
+        let actual = renderer.render(&list, &mut engine, None).clone();
+        assert_same(&expected, &actual, &format!("round {round}"));
+        assert_eq!(renderer.banded, 1, "round {round} drawn in bands");
+    }
+}
+
+/// Many changes in place, drawn again in bands on several threads, as a fresh drawing has them.
+#[test]
+fn changes_in_bands_draw_as_fresh() {
+    let mut rng = Rng(0x6a09_e667);
+    let mut engine = TextEngine::new();
+    let (mut drawn, mut banded_too) = (0, 0);
+    for round in 0..10 {
+        let mut list = random_list(&mut rng).scaled(8.0);
+        let mut renderer = banded();
+        renderer.render(&list, &mut engine, None);
+        for step in 0..3 {
+            let mut changed = Vec::new();
+            for i in 0..list.cmds.len() {
+                let (dx, dy) = (rng.coord(64.0) - 32.0, rng.coord(64.0) - 32.0);
+                match &mut list.cmds[i] {
+                    Cmd::Fill { shape, .. } | Cmd::Border { outer: shape, .. } => {
+                        shape.rect.x += dx;
+                        shape.rect.y += dy;
+                    }
+                    _ => continue,
+                }
+                changed.push(i..i + 1);
+            }
+            let actual = renderer.render(&list, &mut engine, Some(&changed)).clone();
+            let expected = cpu::render(&list, &mut engine);
+            assert_same(&expected, &actual, &format!("round {round}, step {step}"));
+            drawn += 1;
+        }
+        // The first drawing, fresh, and the changes big enough.
+        banded_too += renderer.banded - 1;
+    }
+    assert!(banded_too > drawn / 2, "{banded_too} of {drawn} changes drawn in bands");
+}
+
 /// Thirty random fills, borders, clips, fades and transforms over a white 100 by 100 page.
 fn random_list(rng: &mut Rng) -> DisplayList {
     {

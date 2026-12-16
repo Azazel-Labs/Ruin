@@ -3,7 +3,7 @@
 use super::*;
 
 /// Font, glyph, size, subpixel offset, skew, blur and centered stroke width.
-type GlyphMaskKey = (FontId, u32, u32, u8, u32, u32, u32);
+pub(crate) type GlyphMaskKey = (FontId, u32, u32, u8, u32, u32, u32);
 
 /// A transform as the rasterizers apply it: from local coordinates to device pixels and back, and how much it
 /// scales distances (the square root of its determinant's size; 0 when it flattens everything).
@@ -220,10 +220,18 @@ pub(crate) struct Raster {
     pub(crate) clips: Vec<Clip>,
     /// The transforms open, outermost first; the page's identity is always at the bottom.
     pub(crate) xfs: Vec<Xf>,
-    pub(crate) glyphs: FastMap<GlyphMaskKey, GlyphMask>,
-    pub(crate) paths: FastMap<vector::MaskKey, GlyphMask>,
+    /// Glyph and path masks drawn before, shared with the rasters drawing bands of the page ([`band`]).
+    pub(crate) glyphs: Arc<FastMap<GlyphMaskKey, GlyphMask>>,
+    pub(crate) paths: Arc<FastMap<vector::MaskKey, GlyphMask>>,
     /// Glyphs' distance fields, by font, glyph, skew and stroke width/em: big and scaled text.
-    pub(crate) fields: FastMap<(FontId, u32, u32, u32), GlyphField>,
+    pub(crate) fields: Arc<FastMap<(FontId, u32, u32, u32), GlyphField>>,
+    /// A band's raster: it reads the masks drawn before, and keeps none it draws.
+    pub(crate) shared: bool,
+    /// The page pixel at the top-left of the base layer's pixels, and how many pixels a row of them has: a band's
+    /// own pixels start at the band, the page's at (0, 0).
+    pub(crate) left: usize,
+    pub(crate) top: usize,
+    pub(crate) stride: usize,
     /// The pixels drawing may change: all of them, but for drawing part of a page again.
     pub(crate) limit: Region,
     /// The pixels what's drawn reaches, inside the page and the clips, whatever the limit: set as it's drawn.
@@ -253,6 +261,48 @@ pub(crate) struct Raster {
     pub(crate) reach: std::cell::Cell<Option<(Projective, [f32; 4])>>,
     /// Draws every pixel one by one, not runs of pixels covered whole together ([`span`]): the tests' reference.
     pub(crate) per_pixel: bool,
+}
+
+/// Writes premultiplied pixels `src` into `dst`, straight RGBA8.
+pub(crate) fn store_row(src: &[[f32; 4]], dst: &mut [u8]) {
+    let (src4, src_rest) = src.as_chunks::<4>();
+    let (dst16, dst_rest) = dst.as_chunks_mut::<16>();
+    for (p, d) in src4.iter().zip(dst16.iter_mut()) {
+        // Four opaque pixels, as most of a page is, in a row without a branch, which the compiler can do side by
+        // side.
+        if p.iter().all(|p| p[3] == 1.0) {
+            for k in 0..4 {
+                d[k * 4..k * 4 + 4].copy_from_slice(&[opaque8(p[k][0]), opaque8(p[k][1]), opaque8(p[k][2]), 255]);
+            }
+        } else {
+            for (p, d) in p.iter().zip(d.as_chunks_mut::<4>().0) {
+                *d = straight8(p);
+            }
+        }
+    }
+    for (p, d) in src_rest.iter().zip(dst_rest.as_chunks_mut::<4>().0) {
+        *d = straight8(p);
+    }
+}
+
+/// A channel of an opaque pixel in RGBA8: divided by its alpha of 1, it's itself. As [`to8`] of it clamped: in
+/// 0.5..=255.5 (or NaN, which both make 0), converting through `i32` truncates as converting to `u8` does.
+#[inline]
+fn opaque8(c: f32) -> u8 {
+    (c.clamp(0.0, 1.0) * 255.0 + 0.5) as i32 as u8
+}
+
+/// A premultiplied pixel straight, in RGBA8.
+#[inline]
+fn straight8(p: &[f32; 4]) -> [u8; 4] {
+    if p[3] == 1.0 {
+        return [opaque8(p[0]), opaque8(p[1]), opaque8(p[2]), 255];
+    }
+    let a = p[3].clamp(0.0, 1.0);
+    let alpha = to8(a);
+    // Match GPU readback: a pixel quantized to zero alpha has canonical zero RGB.
+    let un = |c: f32| if alpha > 0 { (c / a).clamp(0.0, 1.0) } else { 0.0 };
+    [to8(un(p[0])), to8(un(p[1])), to8(un(p[2])), alpha]
 }
 
 /// An integer pixel region: x0..x1, y0..y1.
@@ -344,6 +394,33 @@ impl Raster {
             }
         }
         (self.w, self.h, self.limit) = (w, h, limit);
+        (self.left, self.top, self.stride) = (0, 0, w);
+        self.reset();
+    }
+
+    /// Starts going over a `w` by `h` page to find where its commands draw ([`Raster::touched`]), drawing nothing.
+    pub(crate) fn measure(&mut self, w: usize, h: usize) {
+        while self.layers.len() > 1 {
+            let top = self.layers.pop().expect("layer");
+            self.keep(top);
+        }
+        if self.layers.is_empty() {
+            self.layers.push(Layer {
+                px: Vec::new(),
+                opacity: 1.0,
+                mask: LayerMask::None,
+                filter: None,
+                projection: None,
+            });
+        }
+        (self.w, self.h, self.limit) = (w, h, Region::NONE);
+        (self.left, self.top, self.stride) = (0, 0, w);
+        self.reset();
+    }
+
+    /// Closes everything, to start drawing.
+    pub(crate) fn reset(&mut self) {
+        self.drawn.set(None);
         self.clips.clear();
         self.xfs.clear();
         self.xfs.push(Xf::IDENTITY);
@@ -368,6 +445,13 @@ impl Raster {
         self.projection_plan = crate::projection_layers(&list.cmds);
     }
 
+    /// Keeps a path's mask for the next drawing, but in a band's raster.
+    pub(crate) fn keep_path(&mut self, key: vector::MaskKey, mask: GlyphMask) {
+        if !self.shared {
+            Arc::make_mut(&mut self.paths).insert(key, mask);
+        }
+    }
+
     /// Closes what's left open.
     pub(crate) fn finish(&mut self) {
         while self.layers.len() > 1 {
@@ -375,7 +459,7 @@ impl Raster {
         }
         while let Some(clip) = self.clips.pop() {
             if let ClipShape::Mask { mask, key, .. } = clip.shape {
-                self.paths.insert(key, mask);
+                self.keep_path(key, mask);
             }
         }
     }
@@ -392,24 +476,10 @@ impl Raster {
         for y in region.y0..region.y1 {
             let row = (y + margin) * self.w + margin;
             let src = &px[row + region.x0..row + region.x1];
-            let dst = &mut image.pixels[(y * iw + region.x0) * 4..(y * iw + region.x1) * 4];
-            for (p, d) in src.iter().zip(dst.as_chunks_mut::<4>().0) {
-                // Opaque, as most of a page is: divided by 1, each channel is itself.
-                if p[3] == 1.0 {
-                    *d = [
-                        to8(p[0].clamp(0.0, 1.0)),
-                        to8(p[1].clamp(0.0, 1.0)),
-                        to8(p[2].clamp(0.0, 1.0)),
-                        255,
-                    ];
-                    continue;
-                }
-                let a = p[3].clamp(0.0, 1.0);
-                let alpha = to8(a);
-                // Match GPU readback: a pixel quantized to zero alpha has canonical zero RGB.
-                let un = |c: f32| if alpha > 0 { (c / a).clamp(0.0, 1.0) } else { 0.0 };
-                *d = [to8(un(p[0])), to8(un(p[1])), to8(un(p[2])), alpha];
-            }
+            store_row(
+                src,
+                &mut image.pixels[(y * iw + region.x0) * 4..(y * iw + region.x1) * 4],
+            );
         }
     }
 
@@ -528,7 +598,11 @@ impl Raster {
                 }
                 let (ox, oy, sub) = snap_path(&c.transform);
                 let key = clip_key(c, sub);
-                let mask = self.paths.remove(&key).unwrap_or_else(|| clip_mask(c, sub));
+                let mask = match self.shared {
+                    true => self.paths.get(&key).cloned(),
+                    false => Arc::make_mut(&mut self.paths).remove(&key),
+                };
+                let mask = mask.unwrap_or_else(|| clip_mask(c, sub));
                 let at = [ox + mask.x as f32, oy + mask.y as f32];
                 let r = [at[0], at[1], at[0] + mask.w as f32, at[1] + mask.h as f32];
                 self.push_clip(ClipShape::Mask { mask, at, key }, r);
@@ -539,7 +613,7 @@ impl Raster {
                     ..
                 }) = self.clips.pop()
                 {
-                    self.paths.insert(key, mask);
+                    self.keep_path(key, mask);
                 }
             }
             Cmd::PushLayer { opacity } => {
@@ -817,6 +891,12 @@ impl Raster {
         c
     }
 
+    /// Where page pixel (`x`, `y`) is in the layers' pixels.
+    #[inline]
+    pub(crate) fn at(&self, x: usize, y: usize) -> usize {
+        (y - self.top) * self.stride + x - self.left
+    }
+
     pub(crate) fn put(&mut self, x: usize, y: usize, color: [f32; 4], cov: f32) {
         if let Some((inv, g)) = self.reach.get() {
             match vector::projective_frame(&inv, [x as f32 + 0.5, y as f32 + 0.5]) {
@@ -826,9 +906,8 @@ impl Raster {
         }
         let cov = cov * self.alpha * self.clip_coverage(x, y);
         if cov > 0.0 {
-            let w = self.w;
-            let px = &mut self.layers.last_mut().expect("layer").px[y * w + x];
-            blend(px, color, cov);
+            let i = self.at(x, y);
+            blend(&mut self.layers.last_mut().expect("layer").px[i], color, cov);
         }
     }
 
@@ -1065,6 +1144,7 @@ impl Raster {
             self.field_run(engine, font, size, c, [skew, stroke / size], origin, glyphs);
             return;
         }
+        let mut cache = Arc::clone(&self.glyphs);
         for g in glyphs {
             let (ox, oy, sub) = snap_glyph_at(origin, g.x, g.y);
             let key = (
@@ -1076,20 +1156,25 @@ impl Raster {
                 blur.to_bits(),
                 stroke.to_bits(),
             );
-            // Out of the cache while drawing, so blending can borrow the raster.
-            let mask = match self.glyphs.remove(&key) {
-                Some(m) => m,
-                None => blur_mask(
-                    if stroke > 0.0 {
-                        glyph_stroke_mask(engine, font, g.glyph, size, skew, stroke, sub)
-                    } else {
-                        glyph_mask(engine, font, g.glyph, size, skew, sub)
-                    },
-                    blur,
-                ),
-            };
+            if let Some(mask) = cache.get(&key) {
+                self.mask(mask, ox as i32 + mask.x, oy as i32 + mask.y, c, None);
+                continue;
+            }
+            let mask = blur_mask(
+                if stroke > 0.0 {
+                    glyph_stroke_mask(engine, font, g.glyph, size, skew, stroke, sub)
+                } else {
+                    glyph_mask(engine, font, g.glyph, size, skew, sub)
+                },
+                blur,
+            );
             self.mask(&mask, ox as i32 + mask.x, oy as i32 + mask.y, c, None);
-            self.glyphs.insert(key, mask);
+            if !self.shared {
+                // Kept with the cache held only here, so it isn't copied.
+                drop(cache);
+                Arc::make_mut(&mut self.glyphs).insert(key, mask);
+                cache = Arc::clone(&self.glyphs);
+            }
         }
     }
 
@@ -1107,23 +1192,28 @@ impl Raster {
         glyphs: &[GlyphPos],
     ) {
         let k = size / FIELD_EM;
+        let mut cache = Arc::clone(&self.fields);
         for g in glyphs {
             let key = (font, g.glyph, skew.to_bits(), stroke_em.to_bits());
-            let field = match self.fields.remove(&key) {
-                Some(f) => f,
-                None => {
-                    if stroke_em > 0.0 {
-                        glyph_stroke_field(engine, font, g.glyph, skew, stroke_em)
-                    } else {
-                        glyph_field(engine, font, g.glyph, skew)
-                    }
+            if let Some(field) = cache.get(&key) {
+                if field.w > 0 {
+                    self.field(field, field_corner(origin, g, field, k), size, c);
                 }
+                continue;
+            }
+            let field = if stroke_em > 0.0 {
+                glyph_stroke_field(engine, font, g.glyph, skew, stroke_em)
+            } else {
+                glyph_field(engine, font, g.glyph, skew)
             };
             if field.w > 0 {
-                let at = field_corner(origin, g, &field, k);
-                self.field(&field, at, size, c);
+                self.field(&field, field_corner(origin, g, &field, k), size, c);
             }
-            self.fields.insert(key, field);
+            if !self.shared {
+                drop(cache);
+                Arc::make_mut(&mut self.fields).insert(key, field);
+                cache = Arc::clone(&self.fields);
+            }
         }
     }
 
@@ -1151,24 +1241,31 @@ impl Raster {
     pub(crate) fn path(&mut self, path: &Path, t: &Transform, style: &PathStyle, brush: &Brush) {
         let (ox, oy, sub) = snap_path(t);
         let key = vector::mask_key(path, t, sub, style);
-        let mask = match self.paths.remove(&key) {
-            Some(m) => m,
-            None => path_mask(path, t, style, sub),
+        let cache = Arc::clone(&self.paths);
+        let fresh = match cache.contains_key(&key) {
+            true => None,
+            false => Some(path_mask(path, t, style, sub)),
         };
+        let mask = fresh.as_ref().or_else(|| cache.get(&key)).expect("a path's mask");
         let (mx, my) = (ox as i32 + mask.x, oy as i32 + mask.y);
         match brush {
-            Brush::Solid(c) => self.mask(&mask, mx, my, premul(*c), None),
+            Brush::Solid(c) => self.mask(mask, mx, my, premul(*c), None),
             Brush::Gradient(g) => {
                 if let Some(to_unit) = g.to_unit_through(t) {
                     let g = PathGradient {
                         to_unit,
                         ..(**g).clone()
                     };
-                    self.mask(&mask, mx, my, [0.0; 4], Some(&g));
+                    self.mask(mask, mx, my, [0.0; 4], Some(&g));
                 }
             }
         }
-        self.paths.insert(key, mask);
+        if let Some(fresh) = fresh
+            && !self.shared
+        {
+            drop(cache);
+            Arc::make_mut(&mut self.paths).insert(key, fresh);
+        }
     }
 
     /// Blends `c`, or `gradient` when there is one, through `mask`, with its top-left pixel at (`mx`, `my`) in
