@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.135.2
+
+- **The CPU renderer's backdrop filters read nothing past the page's edges,** as the GPU's do, whatever the page's background. Frosted glass touching an edge of the window no longer darkens or tints there.
+
 ## 0.135.1
 
 - **Feathered Lottie masks fade their edges,** blurred by the feather as After Effects shows them.
