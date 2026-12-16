@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.135.0
+
+- **Lottie text layers draw.** They use the glyphs the file carries, or else the page's fonts chosen by family and style, laid out as ThorVG does:
+  - Size and tracking apply.
+  - Lines break at line breaks, and at spaces where the next word would leave the text box.
+  - Lines align to the start, middle or end.
+  - A stroke is drawn over the fill unless the file says otherwise.
+  - Text that changes over time shows the latest version that has started.
+  - A family the page lacks falls back to the default font, with a warning.
+- **Not yet drawn, and reported in diagnostics:** text animators, text on a path and justified alignment. Text in the page's fonts isn't kerned and has no ligatures yet.
+
 ## 0.134.0
 
 - **Each `<lottie>` element can be controlled while it plays,** from Rust and C:
