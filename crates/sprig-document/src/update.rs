@@ -443,12 +443,28 @@ impl Document {
             moved.extend_from_slice(&animated);
             nodes.extend_from_slice(&animated);
         }
-        if spliced {
+        if spliced && !self.splices.inserted.is_empty() {
             let (tree, inserted) = (&self.tree, &self.splices.inserted);
+            // Siblings are in what was added or not alike: the answer for the last one's parent is kept.
+            let mut last: Option<(NodeId, bool)> = None;
             moved.retain(|&n| {
-                !std::iter::once(n)
-                    .chain(tree.ancestors(n))
-                    .any(|a| inserted.binary_search(&a).is_ok())
+                if inserted.binary_search(&n).is_ok() {
+                    return false;
+                }
+                let Some(p) = tree.get(n).and_then(|n| n.parent()) else {
+                    return true;
+                };
+                let added = match last {
+                    Some((q, added)) if q == p => added,
+                    _ => {
+                        let added = std::iter::once(p)
+                            .chain(tree.ancestors(p))
+                            .any(|a| inserted.binary_search(&a).is_ok());
+                        last = Some((p, added));
+                        added
+                    }
+                };
+                !added
             });
         }
         let relayout = resized || spliced || !moved.is_empty();
