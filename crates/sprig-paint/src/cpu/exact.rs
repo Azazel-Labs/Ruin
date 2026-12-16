@@ -1,17 +1,22 @@
-//! Clip paths of basic shapes ([`ExactShape`]): covered exactly, per pixel, from their geometry, rather than from a
-//! mask. paint.wgsl's `exact_clip` evaluates the same parts, from the program sprig-render encodes them as.
+//! Clip paths covered exactly, per pixel, rather than from a mask: basic shapes ([`ExactShape`]) from their
+//! geometry, and any other path from its edges ([`crate::edges`]). paint.wgsl's `exact_clip` evaluates the same
+//! parts, from the program sprig-render encodes them as.
 
 use super::*;
+use crate::edges::{self, PathProgram};
 use crate::{ClipOp, ClipPart, CutEdge, ExactShape};
 
-/// The most edges a polygon covered exactly has: one with more is drawn from its mask.
+/// The most edges a polygon covered from its points has: one with more is covered from its edges.
 pub const MAX_EXACT_EDGES: usize = 16;
 /// The most parts a clip path covered exactly has: one with more is drawn from its mask.
 pub const MAX_EXACT_PARTS: usize = 8;
+/// The most stops a part's edge program takes: a part whose program is longer is drawn from its mask (paint.wgsl
+/// reads its length from 16 bits).
+pub const MAX_PART_STOPS: usize = 0xffff;
 
 /// A clip path's part as renderers cover it exactly ([`exact_clip`]): its shape in the page's coordinates (those
 /// its clip's transform takes its own to), and how it combines with the parts before it, as [`ClipPart`]'s.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ExactPart {
     pub geom: ExactGeom,
     pub rule: FillRule,
@@ -25,7 +30,7 @@ pub struct ExactPart {
 }
 
 /// An [`ExactPart`]'s shape.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ExactGeom {
     /// A shape with no area: an ellipse with a radius of 0, an empty rectangle.
     Empty,
@@ -43,6 +48,8 @@ pub enum ExactGeom {
     },
     /// A rectangle with circular corners, in the coordinates `to_shape` takes the page's to.
     Rounded { shape: RRect, to_shape: Option<Transform> },
+    /// Any other path, covered from its edges: its program from the page's coordinates.
+    Program(Arc<PathProgram>),
 }
 
 impl ExactPart {
@@ -58,31 +65,51 @@ impl ExactPart {
 }
 
 /// A clip path whose parts renderers cover exactly (see [`exact_clip`]).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct ExactClip<'a> {
     parts: &'a [ClipPart],
+    /// Each part's edge program, for those not covered from their shape.
+    programs: Vec<Option<Arc<PathProgram>>>,
     t: Transform,
     inv: Transform,
 }
 
-/// A clip path renderers cover exactly, from its parts' geometry: one whose parts are all [`ExactShape`]s, at most
-/// [`MAX_EXACT_PARTS`] of them, its polygons of at most [`MAX_EXACT_EDGES`] edges, through a transform that doesn't
-/// flatten them. `None` for any other, which is drawn from its mask ([`clip_mask`]).
-pub fn exact_clip(c: &ClipPath) -> Option<ExactClip<'_>> {
+/// A clip path renderers cover exactly, drawn through `xf`: at most [`MAX_EXACT_PARTS`] parts, through a transform
+/// that doesn't flatten them, each an [`ExactShape`] (a polygon of at most [`MAX_EXACT_EDGES`] edges) or a path
+/// whose edges make a program ([`edges::program`], at most [`MAX_PART_STOPS`] long). `None` for any other, which
+/// is drawn from its mask ([`clip_mask`]).
+pub fn exact_clip<'a>(c: &'a ClipPath, xf: &Xf) -> Option<ExactClip<'a>> {
     if c.parts.len() > MAX_EXACT_PARTS {
         return None;
     }
-    let fits = c.parts.iter().all(|p| match &p.exact {
-        Some(ExactShape::Polygon(points) | ExactShape::Cut { points, .. }) => points.len() <= MAX_EXACT_EDGES,
-        Some(_) => true,
-        None => false,
-    });
-    if !fits {
-        return None;
-    }
     let inv = vector::invert(&c.transform)?;
+    let mut programs = Vec::new();
+    for p in c.parts.iter() {
+        let program = match &p.exact {
+            Some(ExactShape::Polygon(points)) if points.len() > MAX_EXACT_EDGES => true,
+            // A cut, covered edge by edge, which a program doesn't do: past its edges, a mask.
+            Some(ExactShape::Cut { points, .. }) if points.len() > MAX_EXACT_EDGES => return None,
+            Some(_) => false,
+            None => true,
+        };
+        if !program {
+            programs.push(None);
+            continue;
+        }
+        let t = &c.transform;
+        let prog = match edges::bounds_through(&p.path, t) {
+            Some(b) => edges::program(&p.path, t, &PathStyle::Fill(p.rule), edges::unit_of(xf, t, b)?)?,
+            // No points: nothing.
+            None => edges::program(&p.path, t, &PathStyle::Fill(p.rule), 1.0)?,
+        };
+        if prog.stops.len() > MAX_PART_STOPS {
+            return None;
+        }
+        programs.push(Some(Arc::new(prog)));
+    }
     Some(ExactClip {
         parts: &c.parts,
+        programs,
         t: c.transform,
         inv,
     })
@@ -91,8 +118,12 @@ pub fn exact_clip(c: &ClipPath) -> Option<ExactClip<'_>> {
 impl ExactClip<'_> {
     /// Its parts, in order, in the page's coordinates.
     pub fn parts(&self) -> impl Iterator<Item = ExactPart> + '_ {
-        self.parts.iter().map(|p| ExactPart {
-            geom: self.geom(p.exact.as_ref().expect("exact_clip takes exact shapes only")),
+        self.parts.iter().zip(&self.programs).map(|(p, prog)| ExactPart {
+            geom: match prog {
+                Some(prog) if prog.is_empty() => ExactGeom::Empty,
+                Some(prog) => ExactGeom::Program(Arc::clone(prog)),
+                None => self.geom(p.exact.as_ref().expect("exact_clip takes exact shapes or programs")),
+            },
             rule: p.rule,
             op: p.op,
             inverted: p.inverted,
@@ -199,6 +230,7 @@ impl ExactClip<'_> {
                     let r = [s.x, s.y, s.right(), s.bottom()];
                     if to_shape.is_some() { vector::bounds(t, r) } else { r }
                 }
+                ExactGeom::Program(prog) => prog.bounds,
             };
             b = Some(match b {
                 Some(b) => [b[0].min(r[0]), b[1].min(r[1]), b[2].max(r[2]), b[3].max(r[3])],
@@ -229,6 +261,7 @@ pub fn exact_coverage(parts: &[ExactPart], xf: &Xf, x: usize, y: usize) -> f32 {
                 shape,
                 to_shape: Some(s),
             } => shape_coverage(xf, Some(s), x, y, |q| edge(shape, q[0], q[1])),
+            ExactGeom::Program(prog) => edges::coverage(&prog.stops, local(xf, x, y), xf.axes(x, y)),
         };
         let v = if p.inverted { 1.0 - v } else { v };
         c = p.op.apply(c, v * p.alpha);

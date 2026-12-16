@@ -1133,6 +1133,8 @@ const PART_EVEN_ODD: u32 = 4u;
 const PART_WHOLE: u32 = 8u;
 const PART_INVERTED: u32 = 128u;
 const PART_MATRIX: u32 = 256u;
+// A part covered from its edges, its program after it, as many stops as its count (paths.wgsl `path_coverage`).
+const PART_PROGRAM: u32 = 512u;
 
 // The two floats stop i holds: one in its offset, the other's bits in its color (exact.rs `pair`).
 fn stop_pair(i: u32) -> vec2<f32> {
@@ -1153,7 +1155,10 @@ fn exact_clip(k: Clip, p: vec2<f32>) -> f32 {
         let matrix = (word & PART_MATRIX) != 0u;
         var v = 0.0;
         var next = at + 1u;
-        if kind == PART_POLYGON {
+        if (word & PART_PROGRAM) != 0u {
+            v = clip_path_coverage(at + 1u, k.xform, p + 0.5);
+            next = at + 1u + (word >> 16u);
+        } else if kind == PART_POLYGON {
             let count = word >> 16u;
             if (word & PART_WHOLE) != 0u {
                 v = cut_coverage(at + 2u, count, sprig_stop(at + 1u).color, k.xform, p);

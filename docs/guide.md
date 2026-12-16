@@ -373,9 +373,9 @@ API once the answer comes.
   exactly per pixel from their edges, sharp at any zoom, turned or in perspective, with no atlas memory; a
   translucent stroke that crosses itself isn't darker there. The CPU and GPU draw the same pixels.
 - **Clip paths:** `clip-path` on boxes and svg elements, with `inset()`, `circle()`, `ellipse()`, `polygon()`,
-  `path()` and `url(#id)` of an svg `clipPath`, rotated with whatever they clip. Basic shapes are
-  evaluated exactly per pixel, sharp at any zoom, with no atlas memory; `path()` and an svg `clipPath`'s
-  children are drawn as masks. See `examples/achievements.html`, whose badges morph between shapes.
+  `path()` and `url(#id)` of an svg `clipPath`, rotated with whatever they clip. They're evaluated exactly per
+  pixel, sharp at any zoom, with no atlas memory (a clip of more than 8 parts is drawn as a mask). See
+  `examples/achievements.html`, whose badges morph between shapes.
 - **Masks:** `mask` or `mask-image` on boxes, with a gradient (its alpha) or `url(#id)` of an svg `mask`, and
   `mask="url(#id)"` on svg elements: by luminance or alpha (`mask-type`), in a region (`maskUnits`, `x`, `y`,
   `width`, `height`), with `maskContentUnits`. What a mask draws, and what it masks, repaint in place.
@@ -958,7 +958,7 @@ and a texture per layer, and after each call copies what the core lists, then re
 
 ```rust
 let mut core = sprig::render::RenderCore::new(max_texture_size);
-core.set_atlas_budget(8 << 20); // glyph and clip masks (and busy paths'): 16 MiB by default, least recently used pages go past it
+core.set_atlas_budget(8 << 20); // glyph masks (and busy paths'): 16 MiB by default, least recently used pages go past it
 core.prepare(&list, &mut glyphs); // or core.patch(&list, ranges, &mut glyphs)
 for b in sprig::render::Buffer::ALL {
     my_gpu.ensure_buffer(b, core.capacity(b)); // a buffer that grows is written whole after

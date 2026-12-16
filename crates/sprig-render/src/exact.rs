@@ -3,7 +3,7 @@
 //! writes its records again rather than drawing a mask.
 
 use super::*;
-use sprig_paint::cpu::{ExactClip, ExactGeom, ExactPart, exact_clip};
+use sprig_paint::cpu::{ExactClip, ExactGeom, ExactPart, MAX_PART_STOPS, exact_clip};
 use sprig_paint::vector::FillRule;
 
 /// `radii[3]` of a clip path's record drawn from its mask in the atlas (`clip_mask` in paint.wgsl).
@@ -18,15 +18,25 @@ const PART_POLYGON: u32 = 1;
 const PART_ELLIPSE: u32 = 2;
 const PART_ROUNDED: u32 = 3;
 /// After the kind: the fill rule (bit 2), whether a polygon is a cut, covered edge by edge (bit 3, paint.wgsl
-/// `PART_WHOLE`; a stop with its edges word in its color then comes before its points), the op (bits 5 and 6), whether it's inverted (bit 7), and whether a transform
-/// from the page's coordinates to the shape's follows its shape (bit 8, paint.wgsl `PART_MATRIX`); a polygon's
-/// point count from bit 16.
+/// `PART_WHOLE`; a stop with its edges word in its color then comes before its points), the op (bits 5 and 6),
+/// whether it's inverted (bit 7), whether a transform from the page's coordinates to the shape's follows its shape
+/// (bit 8, paint.wgsl `PART_MATRIX`), and whether it's a path covered from its edges, its program after it (bit 9,
+/// paint.wgsl `PART_PROGRAM`); a polygon's point count, or the stops its program takes, from bit 16.
 const PART_RULE: u32 = 4;
 const PART_WHOLE: u32 = 8;
 const PART_OP: u32 = 5;
 const PART_INVERTED: u32 = 128;
 const PART_MATRIX: u32 = 256;
+const PART_PROGRAM: u32 = 512;
 const PART_COUNT: u32 = 16;
+
+/// The stops a part's program of `len` takes: rounded up to an eighth of its size's power of two, so a path that
+/// changes a little (an animated mask) most often keeps its program's length, and is written over its old one
+/// ([`reuse_program`]).
+fn program_room(len: usize) -> usize {
+    let step = (len.next_power_of_two() / 8).max(1);
+    len.div_ceil(step) * step
+}
 
 /// Two floats as a stop holds them: one in its offset, the other's bits in its color.
 fn pair(a: f32, b: f32) -> StopRecord {
@@ -82,6 +92,14 @@ pub(crate) fn encode_part(p: &ExactPart, out: &mut Vec<StopRecord>) {
             out.extend([pair(r.x, r.y), pair(r.w, r.h), pair(k[0], k[1]), pair(k[2], k[3])]);
             to_shape.as_ref()
         }
+        ExactGeom::Program(prog) => {
+            // At most MAX_PART_STOPS, so its room fits in 16 bits.
+            let room = program_room(prog.stops.len()).min(MAX_PART_STOPS);
+            word |= PART_EMPTY | PART_PROGRAM | (room as u32) << PART_COUNT;
+            out.extend(prog.stops.iter().map(|&[a, b]| pair(a, b)));
+            out.resize(head + 1 + room, pair(0.0, 0.0));
+            None
+        }
     };
     if let Some(s) = to_shape {
         word |= PART_MATRIX;
@@ -94,7 +112,7 @@ impl Build {
     /// The record of a clip path inside the current clip and transform: covered exactly when it can be
     /// ([`Build::exact_clip`]), from its mask otherwise ([`Build::mask_clip`]).
     pub(crate) fn clip_path(&mut self, c: &ClipPath, atlas: &mut Atlas) -> ClipRecord {
-        match exact_clip(c) {
+        match exact_clip(c, &self.xf()) {
             Some(e) => self.exact_clip(&e),
             None => self.mask_clip(c, atlas),
         }

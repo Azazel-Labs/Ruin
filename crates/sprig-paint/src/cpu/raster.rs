@@ -646,8 +646,8 @@ impl Raster {
                 self.push_clip(ClipShape::Rect(*c), [r.x, r.y, r.right(), r.bottom()]);
             }
             Cmd::PushClipPath(c) => {
-                if let Some(e) = exact_clip(c) {
-                    let xf = self.xf();
+                let xf = self.xf();
+                if let Some(e) = exact_clip(c, &xf) {
                     let b = e.bounds();
                     // One that reaches nowhere has no parts, and covers nothing (as sprig-render encodes it).
                     let parts = match b == [0.0; 4] {

@@ -169,3 +169,40 @@ fn lottie_paths_patch_to_a_fresh_build() {
     }
     assert!(patched >= 4, "{patched} ticks patched");
 }
+
+/// Clip paths that aren't basic shapes, covered from their edges: `path()` with curves, a star of more points
+/// than a polygon is covered from, an svg clipPath of several paths, turned, skewed and in perspective, faded.
+const CLIPS: &str = r##"<html><head><style>
+body { margin: 0; background: #f4f0e8 }
+.b { position: absolute; width: 100px; height: 80px; background: linear-gradient(135deg, #c33, #36c) }
+#a { left: 5px; top: 5px; clip-path: path('M10 10C60 -10 110 40 60 70Q30 90 10 60Z') }
+#b { left: 125px; top: 5px; transform: rotate(-21deg) skewX(10deg);
+    clip-path: path(evenodd, 'M0 0H100V80H0ZM20 20Q50 0 80 20T80 60H20Z') }
+#c { left: 245px; top: 5px; transform: perspective(300px) rotateY(35deg);
+    clip-path: path('M50 2L58 30 88 22 66 42 94 60 62 58 50 78 38 58 6 60 34 42 12 22 42 30Z') }
+#d { left: 5px; top: 105px; opacity: 0.7; clip-path: polygon(50% 0, 60% 10%, 75% 5%, 78% 20%, 95% 22%, 90% 38%,
+    100% 50%, 90% 62%, 95% 78%, 78% 80%, 75% 95%, 60% 90%, 50% 100%, 40% 90%, 25% 95%, 22% 80%, 5% 78%, 10% 62%,
+    0 50%, 10% 38%, 5% 22%, 22% 20%, 25% 5%, 40% 10%) }
+svg { position: absolute; left: 125px; top: 105px }
+</style></head><body>
+<div class="b" id="a"></div><div class="b" id="b"></div><div class="b" id="c"></div><div class="b" id="d"></div>
+<svg width="240" height="120" viewBox="0 0 120 60">
+  <defs><clipPath id="k"><path d="M5 5C40 -5 40 55 5 55Z"/><path d="M60 30A25 25 0 1 0 110 30A25 25 0 1 0 60 30Z"/>
+  </clipPath></defs>
+  <rect width="120" height="60" fill="#396" clip-path="url(#k)"/>
+  <g transform="rotate(8 60 30)"><rect x="50" width="70" height="60" fill="#c63" fill-opacity="0.6"
+    clip-path="url(#k)"/></g>
+</svg></body></html>"##;
+
+#[test]
+fn path_clips_draw_what_the_cpu_draws() {
+    let Some(mut gpu) = gpu() else { return };
+    let mut doc = Document::from_html("edge-clips.html", CLIPS);
+    doc.update(VIEW);
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    for scale in [1.0, 1.5, 3.0] {
+        compare("edge-clips", &mut doc, &mut gpu, VIEW, scale);
+        let atlas = gpu.renderer.core().atlas_stats();
+        assert_eq!(atlas.masks, 0, "@{scale}x: no clip masks: {atlas:?}");
+    }
+}

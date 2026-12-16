@@ -1432,10 +1432,13 @@ rounded rectangle and, under a rotation or skew, the matrix from the page to the
 CPU run the same math: a polygon's exact area per pixel after its points go to the screen, and an ellipse's or a
 rounded rectangle's distance to its edge, antialiased the way rounded clips are. It needs no atlas page or upload
 and stays sharp at any scale or pixel ratio; a patch that changes it rewrites the record and its program in
-place. Anything else (`path()`, an svg `clipPath`'s children, a Lottie mask, more parts or edges) is a
-mask: the CPU rasterizes the parts into one coverage mask, cached by content like a shape's, and multiplies it
-into everything inside; the GPU puts the same mask in the atlas, and a clip record that points at it, sampled the
-way the CPU samples it. A `clipPath`'s shapes are in the user space of what it clips (a box's is its border box,
+place. Any other part (`path()`, an svg `clipPath`'s children, a Lottie mask's path, a polygon of more edges) is
+covered from its edges, by the program a shape's fill is, made at the clip's scale: in the clip program, it
+follows its part's header, padded to an eighth of its size's power of two, so a mask that changes a little keeps
+its program's length and is written over in place. A clip of more parts, or with a part too busy for its tiles,
+is a mask: the CPU rasterizes the parts into one coverage mask, cached by content like a shape's, and multiplies
+it into everything inside; the GPU puts the same mask in the atlas, and a clip record that points at it, sampled
+the way the CPU samples it. A `clipPath`'s shapes are in the user space of what it clips (a box's is its border box,
 in pixels from its corner), or in its bounds with `clipPathUnits="objectBoundingBox"`. `use` draws the element
 its `href` names, moved by `x` and `y`, inheriting the use's paint where the target doesn't set its own; a
 `symbol` draws in a viewport the use's size, and a nested `svg` in its own `x`, `y`, `width` and `height`, both
@@ -2446,8 +2449,8 @@ differences, not a claim of complete browser compatibility. The
 - **SVG:** focal radial gradients follow the SVG 1.1-style clamped focus and ignore `fr`. Clip reference-box
   keywords, nested clip-path clipping and non-shape uses inside clip paths are incomplete. Masks have one layer;
   file-image masks, mask positioning/repetition/compositing and mask-mode are not implemented. Gradient masks
-  cover the border box. Path coverage masks (paths too busy to cover from their edges, dashed strokes, clip
-  paths that aren't basic shapes) are capped at 2048 pixels per dimension, so larger ones can be cut off even when the overall
+  cover the border box. Path coverage masks (paths too busy to cover from their edges, dashed strokes, clips of
+  more than 8 parts) are capped at 2048 pixels per dimension, so larger ones can be cut off even when the overall
   atlas can grow larger.
 - **SVG text:** uses only the first x/y/dx/dy list values. Text paths, textLength, per-character rotation,
   decorations, text shadows and vertical writing are unsupported; some baseline positions are estimates.

@@ -57,8 +57,24 @@ fn clip_paths_of_basic_shapes_take_no_atlas_pages() {
         assert_eq!(core.atlas_stats().used_pages, 0, "@{scale}x: {:?}", core.atlas_stats());
         assert!(core.atlas.paths.is_empty(), "@{scale}x: no clip masks");
     }
-    // A path() is a mask, in the atlas.
-    let html = SHAPES.replace("ellipse(40% 30% at 50% 50%)", "path('M 0 0 L 80 0 L 40 60 Z')");
+    // A path() is covered from its edges, with no mask either; one too busy for its tiles is a mask, in the atlas.
+    let html = SHAPES.replace("ellipse(40% 30% at 50% 50%)", "path('M 0 0 L 80 0 Q 60 30 40 60 Z')");
+    let mut doc = Document::from_html("path-clip.html", &html);
+    doc.update(VIEW);
+    let mut core = RenderCore::new(8192);
+    let list = doc.current().unwrap().display_list.clone();
+    core.prepare(&list, doc.engine_mut());
+    assert_eq!(exact_records(&core), 4);
+    assert_eq!(core.atlas_stats().used_pages, 0, "{:?}", core.atlas_stats());
+    let mut busy = String::from("M 0 0");
+    for i in 0..400 {
+        busy.push_str(&format!(
+            " L {} 60 L {} 0",
+            10.0 + i as f32 * 0.05,
+            10.02 + i as f32 * 0.05
+        ));
+    }
+    let html = SHAPES.replace("ellipse(40% 30% at 50% 50%)", &format!("path('{busy} Z')"));
     let mut doc = Document::from_html("mask-clip.html", &html);
     doc.update(VIEW);
     let mut core = RenderCore::new(8192);

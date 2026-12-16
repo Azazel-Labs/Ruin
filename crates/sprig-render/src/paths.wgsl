@@ -666,6 +666,21 @@ fn stroke_point(base: u32, p: vec2<f32>, e: u32, hw: f32, limit: f32, cap: u32, 
     return hit;
 }
 
+// How much of the pixel centered at device point c a clip path's part covers, from its program at stop base in
+// transform x's coordinates (exact.rs `exact_coverage`).
+fn clip_path_coverage(base: u32, x: u32, c: vec2<f32>) -> f32 {
+    var j = vec4(1.0, 0.0, 0.0, 1.0);
+    if x != 0u {
+        let f = xform(x);
+        j = f.im;
+        if f.t.w == PROJECTIVE {
+            let fr = frame(f, c);
+            j = select(vec4(0.0), fr.j, fr.w > 0.0);
+        }
+    }
+    return path_coverage(base, local(x, c), j);
+}
+
 // How much of the pixel framed by f a stroke's tile covers (stroke.rs `coverage`).
 fn stroke_coverage(base: u32, mode: u32, f: PathFrame, start: u32, count: u32, entries: u32) -> f32 {
     let s = stop_pair(base + H_STROKE);
