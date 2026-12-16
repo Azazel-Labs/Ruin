@@ -196,6 +196,11 @@ To see where a frame's time goes, `sprig_document_set_update_timing` has each up
 other nanoseconds. They all run on the thread that calls `sprig_document_update`; what the renderer does after, the
 host times itself. It's always built in and off until turned on.
 
+To see why, capture a frame: `sprig_document_capture_next_frame` has the next update record what it touched, and
+`sprig_document_save_frame_capture(doc, path, len)` after it writes the frame to a `.sprigcap` file, by value (its
+list, the elements it draws for, what the update did and why, every draw in order). `sprig capture frame.sprigcap`
+prints what it cost and the findings, and replays it draw by draw; see [inspection](inspector.md#why-a-frame-cost-what-it-did).
+
 ### Custom effects from C and C++
 
 `sprig_document_register_effect` registers a name, typed parameters, a reach callback and a paint callback.

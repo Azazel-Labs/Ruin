@@ -7,6 +7,7 @@ use std::sync::{Arc, OnceLock};
 use sprig::{Document, Severity, Viewport};
 
 mod canvases;
+mod capture;
 mod playground;
 mod record;
 mod samples;
@@ -21,6 +22,8 @@ usage:
   sprig record <page.html | im.rs | ...> [-o clip.webp | -o frames/] [--size WxH] [--scale N] [--fps N] [--seconds S]
                [--script steps.txt] [--do \"move #play; click\"] [--quality N] [--no-cursor] [--gpu]
                [--encoder auto|ffmpeg|builtin] [--system-fonts]
+  sprig capture <page.html | hud.rs | ... | frame.sprigcap> [-o frame.sprigcap] [--frames N] [--size WxH] [--scale N]
+               [--time S] [--top N] [--draw N] [--pixel X Y] [--png out.png] [--heat out.png] [--gpu-time]
   sprig check  <page.html> [--json] [--size WxH|Wxauto] [--system-fonts] [--browser]
   sprig dump   <page.html> [--json] [--size WxH|Wxauto] [--system-fonts] [--browser]
   sprig playground [--port N] [--no-open] [--export DIR]
@@ -40,6 +43,13 @@ record   plays the page over time, doing what a script says (glide the pointer t
            resize W H [S] (the page narrows or widens at the clip's top left; --size is the clip)
          key Ctrl+Shift+W opens the widget inspector over the page, as in view, and steps aim into it first
          where AT is #id, X Y, or \"text\" an element shows (\"text\":2 for the second one drawn)
+capture  runs the page (a sample with its app) for --frames updates (default 30), captures the next frame and
+         prints what it cost and why: the update's stage times, its paint path and the named reason for any
+         fallback, what was restyled and why, the GPU work estimated, the findings (what to change, costliest
+         first), and the costliest draws. -o saves the capture to open later in place of a page. --draw N
+         describes draw N (and --png replays the frame up to it, outlined); --pixel X Y lists every draw that
+         shaded that device pixel, bottom to top; --heat writes the overdraw heat map; --gpu-time times the
+         frame on this machine's GPU, and again without each top finding's draws (within noise says so)
 check    reports every problem in the markup and styles; exits 1 if any is an error
 dump     prints the laid-out boxes and text with their positions
 playground  serves a page on this machine to edit markup in and see Sprig draw it as you type
@@ -108,6 +118,7 @@ struct Args {
     quality: record::webp::Quality,
     cursor: bool,
     encoder: record::Encoder,
+    capture: capture::CaptureArgs,
 }
 
 fn parse_size(s: &str) -> Option<Viewport> {
@@ -160,6 +171,11 @@ fn parse_args() -> Result<Args, String> {
         quality: record::webp::Quality::Lossless,
         encoder: record::Encoder::Auto,
         cursor: true,
+        capture: capture::CaptureArgs {
+            frames: 30,
+            top: 10,
+            ..Default::default()
+        },
     };
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -223,6 +239,33 @@ fn parse_args() -> Result<Args, String> {
                 args.quality = record::webp::Quality::Lossy(q);
             }
             "--no-cursor" => args.cursor = false,
+            "--frames" => {
+                let v = it.next().ok_or("--frames needs a number")?;
+                args.capture.frames = v
+                    .parse()
+                    .ok()
+                    .filter(|n: &u32| (1..=10_000).contains(n))
+                    .ok_or_else(|| format!("bad --frames `{v}`: expected 1 to 10000"))?;
+            }
+            "--top" => {
+                let v = it.next().ok_or("--top needs a number")?;
+                args.capture.top = v.parse().map_err(|_| format!("bad --top `{v}`: expected a number"))?;
+            }
+            "--draw" => {
+                let v = it.next().ok_or("--draw needs a draw's number")?;
+                args.capture.draw = Some(v.parse().map_err(|_| format!("bad --draw `{v}`: expected a number"))?);
+            }
+            "--pixel" => {
+                let (x, y) = (it.next(), it.next());
+                let parse = |v: Option<String>| v.and_then(|v| v.parse::<u32>().ok());
+                args.capture.pixel = Some((
+                    parse(x).ok_or("--pixel needs X Y")?,
+                    parse(y).ok_or("--pixel needs X Y")?,
+                ));
+            }
+            "--png" => args.capture.png = Some(it.next().ok_or("--png needs a file")?.into()),
+            "--heat" => args.capture.heat = Some(it.next().ok_or("--heat needs a file")?.into()),
+            "--gpu-time" => args.capture.gpu_time = true,
             "--encoder" => {
                 args.encoder = match it.next().as_deref() {
                     Some("auto") => record::Encoder::Auto,
@@ -370,6 +413,10 @@ fn run(args: Args) -> Result<ExitCode, String> {
                 gpu: args.gpu,
                 encoder: args.encoder,
             })?;
+            Ok(ExitCode::SUCCESS)
+        }
+        "capture" => {
+            capture::run(&args)?;
             Ok(ExitCode::SUCCESS)
         }
         "render" | "check" | "dump" => {

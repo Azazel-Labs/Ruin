@@ -1833,11 +1833,36 @@ reads its colors, type and sizes from the tokens, and a page can set any token i
 a log and a status bar, with a flavor picker in the toolbar. `sprig view gallery.rs` shows every control, with the
 same picker.
 
+## Frame capture
+
+Nobody should have to wonder why a frame took 10 ms. Every update records a fixed-size summary (stage times, the
+paint path and the named `Fallback` that forced it, restyle causes by kind, what was relaid, repainted, scrolled,
+how many commands changed) into a 240-frame ring kept in place, and the render core says how it took the list
+(`RenderPath`, and a `RenderFallback` when it built again) for hosts to attach (`Document::note_render`). Fallbacks
+are enums, not strings: each has a name, what it means and what avoids it, and nothing falls back without one.
+
+A `FrameCapture` holds one frame by value: the baked display list (glyph outlines recorded, images by pixels) with
+the element each command draws for as text, the frame history, and the render core's draws in backend order with
+their pass, quad, fragments, clip chain and which clips trim them. It points into nothing live; element ids are
+kept as bits, to find an element again if it still exists. It saves to a versioned binary of its own (`SPRIGCAP`,
+version 1, no new dependencies), and a version it doesn't read is an error that says so.
+
+Playback draws the capture's list on the CPU renderer with only the commands drawn by draw N kept (layers whose
+composite is later left out), so the GPU's order is what's replayed; it reproduces the live frame pixel for pixel.
+The pixel stack renders those prefixes culled to the pixel's neighborhood. Costs are estimates in plain fill
+fragments (per-kind weights from the shader's work, plus clip tests, gradient stops and blur taps); findings are
+checks over the capture alone, ranked with CPU findings by a fixed exchange rate. Real GPU time comes from
+timestamp queries on a replay (`sprig capture --gpu-time`), repeated, with differences inside the runs' spread
+reported as within noise.
+
 ## Agent tooling
 
 - `sprig render page.html --size 800x600 -o page.png`: a deterministic PNG from the CPU reference renderer, and
   with `--time`, a chosen moment of the page's transitions.
 - `sprig check page.html`: diagnostics as text or JSON, each with a file, line, column, and what to use instead.
+- `sprig capture page.html`: what a frame cost and why (stage times, paint path and fallback reasons, findings
+  as what to change, costliest draws), from a page or a saved `.sprigcap`; `--pixel X Y` and `--draw N` explain
+  a pixel or a draw.
 - `sprig dump page.html`: the node tree with computed styles and laid-out boxes, for checking layout without pixels.
 - `sprig spec`: the supported subset as JSON, so an agent can look up a property before using it.
 - `sprig playground`: a local page with an editor beside Sprig's drawing, for trying the subset by hand (its completions and hovers come from `sprig spec`, so it offers only what Sprig

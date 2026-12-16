@@ -24,6 +24,11 @@ sprig record page.html -o clip.webp [--do "move #play; click"]         play the 
                                                                        resize W H S lays the page out again
                                                                        at a new size inside the clip;
                                                                        key Ctrl+Shift+W opens the inspector)
+sprig capture page.html | hud.rs | frame.sprigcap [-o frame.sprigcap] what a frame cost and why: the update's stage
+                                                                       times, paint path and fallback reasons, the
+                                                                       findings (what to change, costliest first),
+                                                                       the costliest draws (--draw N, --pixel X Y,
+                                                                       --png, --heat, --gpu-time, --frames N)
 sprig check  page.html [--json]                                        report every problem; exit 1 on errors
                                                                        (--browser on render, check and dump, experimental: read a
                                                                        page written for browsers, as the Browser component does)
@@ -961,6 +966,17 @@ and prints the counts:
 
 ```
 sprig render hud.rs --size 1585x854 --overdraw -o hud-overdraw.png
+```
+
+To see why a frame costs what it does, capture it: `sprig::render::capture::FrameCapture::next_frame(&mut doc,
+viewport, scale)` keeps the frame by value (its list, the elements it draws for, what the update did and why, every
+draw in order with its clips and cost), draws it again on the CPU up to any draw, lists what shaded a pixel, and
+finds what to change (`capture.findings()`). `sprig capture` prints the same for a page or a saved capture, and the
+inspector's **Frame** section shows it; see [inspection](inspector.md#why-a-frame-cost-what-it-did).
+
+```
+sprig capture hud.rs --size 1585x854 -o hud.sprigcap
+sprig capture hud.sprigcap --pixel 400 300 --draw 12 --png draw12.png
 ```
 
 The wgpu renderer is under 900 lines over the core: the model for a backend of your own.

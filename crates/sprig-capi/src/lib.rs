@@ -54,6 +54,8 @@ pub mod density;
 
 pub mod timing;
 
+pub mod capture;
+
 pub mod preferences;
 
 pub mod media;

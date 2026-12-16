@@ -1615,6 +1615,28 @@ bool sprig_document_update_timing(SprigDocument *doc);
 // `doc` is null or a live document; `out` is null or writable.
 SprigStatus sprig_document_update_timings(SprigDocument *doc, SprigUpdateTimings *out);
 
+// capture -------------------------------------------------------------------------------------------------------------
+//
+// Frame captures: one frame of a document kept by value in a file, to see later, with `sprig capture <file>`,
+// what it cost and why (what the CPU did, every draw in order, the findings).
+
+// Has the document's next `sprig_document_update` record what it
+// touched (the elements it restyled, laid out, repainted, by element), for the capture saved after it. Without
+// it a capture still holds the update's counts and why it took its paint path.
+//
+// Safety:
+// `doc` is null or a live document.
+SprigStatus sprig_document_capture_next_frame(SprigDocument *doc);
+
+// Saves the document's frame, as its last update left it, to a capture file at `path` (UTF-8; `.sprigcap` by
+// convention): its display list drawn at the last update's scale, with its glyphs and images, the elements it
+// draws for, the frame history, and every draw in order. `SPRIG_ERROR_STATE` before the first update,
+// `SPRIG_ERROR_IO` when the file can't be written.
+//
+// Safety:
+// `doc` is null or a live document; `path` points to `len` readable bytes (to a NUL byte, for `SPRIG_NUL`).
+SprigStatus sprig_document_save_frame_capture(SprigDocument *doc, const char *path, size_t len);
+
 // preferences ---------------------------------------------------------------------------------------------------------
 //
 // ## Host preferences for CSS media queries

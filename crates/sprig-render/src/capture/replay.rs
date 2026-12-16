@@ -81,6 +81,12 @@ impl FrameCapture {
         out
     }
 
+    /// The frame's list without commands `cmds`' draws (what they open and close stays): what the frame would
+    /// draw had they not been there, to time against the whole on a GPU.
+    pub fn list_without(&self, cmds: &[u32]) -> DisplayList {
+        self.list_keeping(|c| !cmds.contains(&(c as u32)))
+    }
+
     /// Which commands have drawn once draw `n` (in [`DrawTable::draws`]' order) is drawn: those with a draw at
     /// or before it, and those that draw nothing the table counts (an effect, a canvas) before its command;
     /// but nothing in a layer whose composite comes after it, which isn't on the page yet.
