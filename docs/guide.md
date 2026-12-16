@@ -381,8 +381,8 @@ API once the answer comes.
   draws its glyphs' outlines. Clip paths, masks and `use` work on it, and changing its text repaints in place.
 - **Lottie:** `<lottie src="spinner.json" loop>` plays a Lottie (Bodymovin) animation, fitted into its box:
   shape layers (paths, rectangles, ellipses, stars, groups), fills, strokes with dashes, linear and radial
-  gradients, trim paths, solids, precomps with time remapping, parenting, layer masks (every mode, inverted,
-  animated, with opacity), track mattes (alpha and luma, inverted or not), every transform property, BÃ©zier
+  gradients, trim paths, repeaters, solids, precomps with time remapping, parenting, layer masks (every mode, inverted,
+  animated, with opacity), track mattes (alpha and luma, inverted or not), every transform property, Bézier
   easing, holds and motion paths. It draws through the same vector paths as svg, between the page's own boxes
   and text, and each clock tick repaints just its commands. `sprig check` names what a file uses that
   isn't drawn.

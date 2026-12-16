@@ -582,6 +582,7 @@ pub(crate) enum Item {
         /// Whether the shapes are trimmed as one path, one after another, instead of each on its own.
         together: bool,
     },
+    Repeater(Repeater),
 }
 
 pub(crate) fn items(v: &Value, w: &mut Warnings) -> Vec<Item> {
@@ -680,10 +681,7 @@ pub(crate) fn item(v: &Value, w: &mut Warnings) -> Option<Item> {
             w.add("merge paths aren't drawn");
             None
         }
-        "rp" => {
-            w.add("repeaters aren't drawn");
-            None
-        }
+        "rp" => Some(Item::Repeater(Repeater::parse(v, w))),
         "op" | "pb" | "tw" | "zz" => {
             w.add("offset, pucker, twist and zig-zag aren't drawn");
             None

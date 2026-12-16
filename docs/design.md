@@ -1404,7 +1404,11 @@ load. Keyframes ease along their cubic Bézier (Newton's method, then bisection)
 arc length; layer transforms compose anchor, scale, skew, rotation and position, through parents; precomps
 recurse with their own start, stretch and time remap. Each fill or stroke draws the shapes before it in its group
 and the groups around it, in the paint's coordinates, so a group's transform carries a stroke's width with it.
-Trim paths cut the flattened shapes, one at a time or as one, at device resolution. The document keeps a clock:
+Trim paths cut the flattened shapes, one at a time or as one, at device resolution. A repeater replaces the
+shapes and paints before it in its group with its copies, as ThorVG makes them: copy `k` (counted on from the
+offset) is moved by the repeater's position `k` times, scaled by its scale to the `k`th power and turned `k` times
+about its anchor, and faded from the start opacity to the end; the first copy is on top unless later ones go
+above. Shapes and paints after a repeater take all its copies as one. The document keeps a clock:
 `set_time` marks the lottie elements whose frame moved, and the next update repaints their commands in place, the
 same patch a hover makes (a frame that adds or drops a shape rebuilds the list). `is_animating` tells the host to
 keep drawing, and `sprig view` advances the clock every frame while it's true. Layer opacity multiplies into
@@ -2338,7 +2342,7 @@ differences, not a claim of complete browser compatibility. The
   decorations, text shadows and vertical writing are unsupported; some baseline positions are estimates.
   Patterns and markers are not implemented.
 - **Lottie:** masks and alpha/luma mattes work, but mask expansion/feathering, effects, image/text layers,
-  expressions, 3D, round-corner/merge/repeater/offset/pucker/twist/zig-zag modifiers and rounded star points are
+  expressions, 3D, round-corner/merge/offset/pucker/twist/zig-zag modifiers and rounded star points are
   incomplete and diagnosed. All elements play from the document clock; no individual play/pause/speed API.
 - **Animation:** the supported property families and fallback paths are listed in [Animation](#animation).
   Gradient/image interpolation remains missing. Layout properties animate by laying out again each frame they

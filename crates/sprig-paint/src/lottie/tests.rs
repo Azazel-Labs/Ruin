@@ -389,3 +389,57 @@ fn frames_loop_or_hold() {
     assert!(Animation::parse("{}").is_err());
     assert!(Animation::parse("[").is_err());
 }
+
+/// A repeater draws its copies of the shapes and paints before it, each stepped on by its transform and faded
+/// from its start opacity to its end, the first on top unless later copies go above.
+#[test]
+fn repeaters_copy_what_comes_before() {
+    let layer = |m: u8, count: &str| {
+        anim(&format!(
+            r#"{{"ty":4,"ind":1,"ip":0,"op":10,"st":0,"ks":{{"p":{{"a":0,"k":[50,50]}}}},
+                "shapes":[{{"ty":"gr","it":[
+                    {{"ty":"rc","p":{{"a":0,"k":[0,0]}},"s":{{"a":0,"k":[4,4]}},"r":{{"a":0,"k":0}}}},
+                    {{"ty":"fl","c":{{"a":0,"k":[1,0,0,1]}},"o":{{"a":0,"k":100}},"r":1}},
+                    {{"ty":"rp","c":{count},"o":{{"a":0,"k":1}},"m":{m},
+                     "tr":{{"p":{{"a":0,"k":[10,0]}},"a":{{"a":0,"k":[0,0]}},"s":{{"a":0,"k":[100,100]}},
+                           "r":{{"a":0,"k":0}},"so":{{"a":0,"k":100}},"eo":{{"a":0,"k":40}}}}}},
+                    {{"ty":"tr","p":{{"a":0,"k":[0,5]}},"a":{{"a":0,"k":[0,0]}},"s":{{"a":0,"k":[100,100]}},
+                     "r":{{"a":0,"k":0}},"o":{{"a":0,"k":100}}}}]}}]}}"#
+        ))
+    };
+    let drawn = |a: &Animation, f: f32| {
+        paths(a, f)
+            .iter()
+            .map(|c| {
+                let Cmd::Path { transform, brush, .. } = c else {
+                    panic!()
+                };
+                let Brush::Solid(c) = brush else { panic!() };
+                (transform[4], transform[5], (c.a * 100.0).round())
+            })
+            .collect::<Vec<_>>()
+    };
+    let a = layer(1, r#"{"a":0,"k":3}"#);
+    assert!(a.warnings.is_empty(), "{:?}", a.warnings);
+    // Copies 0, 1 and 2, moved on one step to start with; copy 0 on top, so drawn last.
+    assert_eq!(
+        drawn(&a, 0.0),
+        [(80.0, 55.0, 40.0), (70.0, 55.0, 60.0), (60.0, 55.0, 80.0)]
+    );
+    let a = layer(2, r#"{"a":0,"k":3}"#);
+    assert_eq!(
+        drawn(&a, 0.0),
+        [(60.0, 55.0, 80.0), (70.0, 55.0, 60.0), (80.0, 55.0, 40.0)]
+    );
+    // No copies draw nothing; the count drops its fraction.
+    let a = layer(1, r#"{"a":1,"k":[{"t":0,"s":[0]},{"t":9,"s":[4.5]}]}"#);
+    assert!(drawn(&a, 0.0).is_empty());
+    assert_eq!(drawn(&a, 5.0).len(), 2);
+    // Frames drawn with kept memory, as the count changes, draw what a fresh one does.
+    let mut scratch = Scratch::default();
+    for f in 0..10 {
+        let mut again = Vec::new();
+        a.draw_with(f as f32, &IDENTITY, &mut again, &mut scratch);
+        assert_eq!(again, paths(&a, f as f32), "frame {f}");
+    }
+}

@@ -61,7 +61,7 @@ pub(crate) fn collect<'a>(
     paints: &mut Vec<Paint<'a>>,
     w: &mut Work,
 ) {
-    let start = geoms.len();
+    let (start, first) = (geoms.len(), paints.len());
     for item in items {
         match item {
             Item::Group { items, tr } => {
@@ -96,6 +96,7 @@ pub(crate) fn collect<'a>(
                 *together,
                 w,
             ),
+            Item::Repeater(r) => repeat(r, f, &xform, start, first, geoms, paints, w),
             _ => paints.push(Paint {
                 item,
                 geoms: start..geoms.len(),

@@ -39,7 +39,7 @@ matte-alpha-inverted     0,10,20      0.5   # an inverted alpha track matte
 matte-luma               0,10,20      0.5   # a luma track matte
 matte-luma-inverted      0,10,20      0.5   # an inverted luma track matte
 repeater                 0,10,20      0.5   # a repeater turning copies around a center, fading from start to end opacity
-repeater-offset          0,10,20      0.5   # a repeater with an animated offset, stepping position and scale, copies stacked above
+repeater-offset          0,10,20      0.5   # repeaters with an animated offset, stepping position, scale and rotation, copies stacked either way
 round-corners            0,10,20      0.5   # round corners on a rectangle (animated), a polygon and an open path
 star-rounded             0,10,20      0.5   # rounded star and polygon points (inner and outer roundness)
 offset-path              0,10,20      0.5   # offset paths growing (miter, round joins) and shrinking (bevel)

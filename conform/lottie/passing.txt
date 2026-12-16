@@ -35,3 +35,5 @@ matte-alpha
 matte-alpha-inverted
 matte-luma
 matte-luma-inverted
+repeater
+repeater-offset
