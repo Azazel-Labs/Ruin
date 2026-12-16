@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.139.0
+
+- **Hovering costs about a third of what it did on the CPU:**
+  - Restyles keep the styles that elements share, so a button that's hovered and then left doesn't build either of its styles again.
+  - The cascade looks names up again only when the document has new ones.
+  - Elements with `transition: none` skip transition bookkeeping.
+  - Hit testing skips working out lengths for boxes that nothing moves.
+- **Small changes redraw faster on the CPU renderer:**
+  - It keeps count of what kinds of commands a page has, and keeps each group's contents between drawings while nothing in the group moves.
+  - A small change inside clips, transforms and opacity is measured on its own, opening only the groups around it, instead of walking every command.
+  - It stores the color of an opaque box that nothing draws over, inside borders too, without drawing it.
+- **Fix:** when a drawing command is patched into one that draws nothing, such as the start of a group, the CPU renderer now redraws the pixels the old command covered.
+
+Same runner, against 0.138.2, median µs:
+
+| Scene | Update | Render | Frame |
+|---|---|---|---|
+| Hover 1x | 15.3 → 4.5 | 42 → 34 | 57 → 39 |
+| Hover 2x | 18.7 → 5.8 | 72 → 64 | 91 → 74 |
+| Resize 1x | same | 1200 → 1080 | 1340 → 1230 |
+
 ## 0.138.3
 
 - **The playground's hitch count matches what you see:**
