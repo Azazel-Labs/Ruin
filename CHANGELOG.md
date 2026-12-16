@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.136.2
+
+- **Animated blurs run shrunk too.** Each frame, the GPU picks the passes its blur's current size calls for, so a frosted panel fading in costs no more than a still one.
+
 ## 0.136.1
 
 - **Big blurs shrink in two one-way passes and grow back inside the composite that shows them, on the GPU.** The composite has a small fragment shader of its own. A frosted pause menu's GPU time drops by about a fifth on top of 0.130.0's savings (10.9 to 8.5, relative units), with other pages unchanged.
