@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.133.0
+
+- **Lottie image layers draw their images,** whether embedded in the file or loaded from beside it, the same way the page loads images.
+- **Lottie layer effects draw, as ThorVG does:** Gaussian blur, drop shadow, fill, tint and stroke. They reuse Sprig's own blur, color matrix and shadow steps. Unsupported options are reported in diagnostics: the stroke effect's hardness, paint style and spacing, and the fill effect's mask, invert and feather.
+- **An animated effect keeps its filter while the effect changes nothing,** so a tick repaints just the animation.
+
 ## 0.132.1
 
 - **Lottie `loopOut`, `loopIn`, `wiggle` and `time` expressions play, with no script engine.** They cover the cycle, ping-pong, offset and continue loop types. Other expressions are reported as ignored in diagnostics; their properties keep their keyframed values.
