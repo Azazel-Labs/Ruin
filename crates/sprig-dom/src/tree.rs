@@ -11,14 +11,57 @@ use crate::diag::{SourceId, Span};
 use crate::site::{CodeSite, SiteId, Sites};
 use sprig_hash::{FastMap, Few, Packed, SmallString};
 
-/// A node's address in a [`Tree`]. Its generation is never zero, so an `Option<NodeId>` is no bigger.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+/// A node's address in a [`Tree`]. Its generation is never zero, so an `Option<NodeId>` is no bigger. Ids order by
+/// index, then generation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct NodeId {
     index: u32,
     generation: NonZeroU32,
 }
 
+impl Ord for NodeId {
+    #[inline(always)]
+    fn cmp(&self, other: &NodeId) -> std::cmp::Ordering {
+        self.order_key().cmp(&other.order_key())
+    }
+}
+
+impl PartialOrd for NodeId {
+    #[inline(always)]
+    fn partial_cmp(&self, other: &NodeId) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+
+    #[inline(always)]
+    fn lt(&self, other: &NodeId) -> bool {
+        self.order_key() < other.order_key()
+    }
+
+    #[inline(always)]
+    fn le(&self, other: &NodeId) -> bool {
+        self.order_key() <= other.order_key()
+    }
+
+    #[inline(always)]
+    fn gt(&self, other: &NodeId) -> bool {
+        self.order_key() > other.order_key()
+    }
+
+    #[inline(always)]
+    fn ge(&self, other: &NodeId) -> bool {
+        self.order_key() >= other.order_key()
+    }
+}
+
 impl NodeId {
+    /// The id as one number that orders as ids do: its index in the high 32 bits and its generation in the low.
+    /// Comparing it is one comparison, where comparing the fields in turn is two and a branch, in the sorts and
+    /// searches over thousands of ids a frame makes.
+    #[inline(always)]
+    fn order_key(self) -> u64 {
+        (u64::from(self.index) << 32) | u64::from(self.generation.get())
+    }
+
     /// Index of the node's slot: dense, so per-node side tables can be vectors.
     #[inline]
     pub fn index(self) -> usize {
