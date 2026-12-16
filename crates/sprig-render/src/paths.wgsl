@@ -271,14 +271,6 @@ fn path_coverage(base: u32, l: vec2<f32>, j: vec4<f32>) -> f32 {
     let m1 = stop_pair(base + H_MATRIX + 1u);
     let m2 = stop_pair(base + H_MATRIX + 2u);
     let p = vec2(m0.x * l.x + m1.x * l.y + m2.x, m0.y * l.x + m1.y * l.y + m2.y);
-    let jp = vec4(
-        m0.x * j.x + m1.x * j.y,
-        m0.y * j.x + m1.y * j.y,
-        m0.x * j.z + m1.x * j.w,
-        m0.y * j.z + m1.y * j.w,
-    );
-    let ext = jacobian_extents(jp);
-    let f = PathFrame(p, jp, ext.x, ext.y);
     let origin = stop_pair(base + H_ORIGIN);
     let inv = stop_pair(base + H_INV_TILE);
     let tx = floor((p.x - origin.x) * inv.x);
@@ -294,6 +286,26 @@ fn path_coverage(base: u32, l: vec2<f32>, j: vec4<f32>) -> f32 {
     let word = u32(tile.y);
     let count = min(word % TILE_LEFT, MAX_TILE_ENTRIES);
     let mode = u32(stop_pair(base + H_MODE).x);
+    if count == 0u {
+        // A tile no edge reaches: a stroke covers none of it, a fill all of it or none, by its winding number
+        // (what the rest makes of no entries, without the pixel's frame).
+        if (mode & 3u) == MODE_STROKE {
+            return 0.0;
+        }
+        let w0 = i32(word / TILE_BACKDROP) - BACKDROP_BIAS;
+        if (mode & 3u) == MODE_EVEN_ODD {
+            return select(0.0, 1.0, w0 % 2 != 0);
+        }
+        return select(0.0, 1.0, w0 != 0);
+    }
+    let jp = vec4(
+        m0.x * j.x + m1.x * j.y,
+        m0.y * j.x + m1.y * j.y,
+        m0.x * j.z + m1.x * j.w,
+        m0.y * j.z + m1.y * j.w,
+    );
+    let ext = jacobian_extents(jp);
+    let f = PathFrame(p, jp, ext.x, ext.y);
     if (mode & 3u) == MODE_STROKE {
         return stroke_coverage(base, mode, f, start, count, entries);
     }
@@ -712,6 +724,11 @@ fn stroke_coverage(base: u32, mode: u32, f: PathFrame, start: u32, count: u32, e
         if d < best {
             best = d;
             best_n = near.n;
+        }
+        // Wholly inside one piece, the pixel is covered whatever the rest are, unless the stroke may be thin
+        // enough for its centerline's band, which needs them all (never at half a pixel wide or more).
+        if best <= -CULL && hw >= 0.5 * f.smax {
+            break;
         }
         if hit.c >= 0.0 {
             let c = device_distance(f, hit.c, hit.cn);

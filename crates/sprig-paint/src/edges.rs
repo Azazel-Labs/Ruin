@@ -587,14 +587,6 @@ pub fn coverage(prog: &[[f32; 2]], l: Point, j: [f32; 4]) -> f32 {
         prog[H_MATRIX + 2][1],
     ];
     let p = [m[0] * l[0] + m[2] * l[1] + m[4], m[1] * l[0] + m[3] * l[1] + m[5]];
-    let jp = [
-        m[0] * j[0] + m[2] * j[1],
-        m[1] * j[0] + m[3] * j[1],
-        m[0] * j[2] + m[2] * j[3],
-        m[1] * j[2] + m[3] * j[3],
-    ];
-    let (smin, smax) = jacobian_extents(jp);
-    let f = Frame { p, j: jp, smin, smax };
     let tx = ((p[0] - prog[H_ORIGIN][0]) * prog[H_INV_TILE][0]).floor();
     let ty = ((p[1] - prog[H_ORIGIN][1]) * prog[H_INV_TILE][1]).floor();
     let (cols, rows) = (prog[H_GRID][0], prog[H_GRID][1]);
@@ -607,6 +599,25 @@ pub fn coverage(prog: &[[f32; 2]], l: Point, j: [f32; 4]) -> f32 {
     let word = tile[1] as u32;
     let count = (word % TILE_LEFT) as usize;
     let mode = prog[H_MODE][0] as u32 & 3;
+    if count == 0 {
+        // A tile no edge reaches: a stroke covers none of it, a fill all of it or none, by its winding number
+        // (what the rest makes of no entries, without the pixel's frame).
+        let w = (word / TILE_BACKDROP) as i32 - BACKDROP_BIAS;
+        let inside = match mode {
+            MODE_STROKE => false,
+            MODE_EVEN_ODD => w % 2 != 0,
+            _ => w != 0,
+        };
+        return if inside { 1.0 } else { 0.0 };
+    }
+    let jp = [
+        m[0] * j[0] + m[2] * j[1],
+        m[1] * j[0] + m[3] * j[1],
+        m[0] * j[2] + m[2] * j[3],
+        m[1] * j[2] + m[3] * j[3],
+    ];
+    let (smin, smax) = jacobian_extents(jp);
+    let f = Frame { p, j: jp, smin, smax };
     let entry = |k: usize| {
         let i = start + k;
         prog[entries + i / 2][i % 2] as u32

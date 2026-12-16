@@ -390,6 +390,11 @@ pub(super) fn coverage(prog: &[[f32; 2]], f: &Frame, count: usize, entry: impl F
         if d < best {
             (best, best_n) = (d, near.n);
         }
+        // Wholly inside one piece, the pixel is covered whatever the rest are, unless the stroke may be thin enough
+        // for its centerline's band, which needs them all (never at half a pixel wide or more).
+        if best <= -CULL && st.hw >= 0.5 * f.smax {
+            break;
+        }
         if h.c >= 0.0 {
             let c = f.device(h.c, h.cn);
             if c.d < line.d {

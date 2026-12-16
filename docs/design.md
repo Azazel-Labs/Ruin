@@ -1408,7 +1408,9 @@ miter past its limit), each miter join's wedge, and butt, round or square caps a
 translucent stroke that crosses itself isn't darker there; one thinner than a pixel is covered as a band across
 its nearest centerline. So a drawing stays sharp at any zoom, turn or perspective. The GPU draws it as one
 instance over the rectangle its program covers, the paint (a color, or the gradient's matrix and stop range)
-where a glyph's would be. A shape that changes (a hover that sets `d`, a Lottie morph) writes its program over
+where a glyph's would be. A pixel in a tile no edge reaches is inside or not by the tile's winding number alone,
+and one wholly inside a piece of a stroke at least half a pixel wide is covered, whatever the rest are, so
+neither reads further. A shape that changes (a hover that sets `d`, a Lottie morph) writes its program over
 its old one when it fits in the room it was given (a quarter more than it took), so a tick uploads only that.
 Corners are covered from the nearer of their two edges, so a pixel at a sharp corner can be off its exact area
 by up to about a sixth, and edges of separate subpaths that coincide, facing each other, can leave a faint seam.
