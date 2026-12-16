@@ -87,6 +87,18 @@ pub(super) struct Workers {
 /// A command that opens: the one that closes it, and where the commands between draw.
 type Group = (u32, Option<Region>);
 
+/// What [`draw`] knows of a list's groups ([`group`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Groups {
+    /// Nothing opens: there are none.
+    None,
+    /// As worked out for the list drawn last, which nothing that opens or closes changed in, nor where any
+    /// command draws.
+    Kept,
+    /// To work out.
+    New,
+}
+
 /// A thread's raster, the commands that draw in the band it's drawing ([`Near`]) and the boxes that hide what's
 /// under them there ([`Hiding`]).
 #[derive(Default)]
@@ -225,7 +237,7 @@ type Masks = (
 pub(super) fn draw(
     jobs: &dyn Jobs,
     workers: &mut Workers,
-    (page, flat): (&Raster, bool),
+    (page, known): (&Raster, Groups),
     list: &DisplayList,
     (bounds, covers, holes): (&[Option<Region>], &[Option<Region>], &Holes),
     rects: &[Region],
@@ -254,7 +266,7 @@ pub(super) fn draw(
     *drawing = drawing.wrapping_add(1).max(1);
     let drawing = *drawing;
     // What nothing opens in has no groups, which are looked up only for what opens.
-    if !flat {
+    if known == Groups::New {
         group(list, bounds, groups, open);
     }
     pieces.clear();

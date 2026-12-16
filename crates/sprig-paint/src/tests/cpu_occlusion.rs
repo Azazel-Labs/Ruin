@@ -537,7 +537,7 @@ fn nested_lists_changed_in_place_draw_as_fresh() {
     let body = r#"<div class="b">One</div><div class="o"><div class="y"></div><div class="b">Two</div></div><div class="x"><div class="b">Two</div><div class="b o">Three</div>
         <div class="t"><div class="b">Four</div><div class="b">Five</div></div></div>
         <div class="c"><div class="b">Six</div></div><div class="o t"><div class="x"><div class="b">Seven</div></div></div>"#;
-    let (page, _, mut engine) = draw_with_engine(body, css, 330.0, 260.0);
+    let (page, _, mut engine) = draw_with_engine(body, css, 330.0, 400.0);
     let ctx = LengthCtx {
         font_size: 16.0,
         line_height: 19.2,
@@ -606,6 +606,11 @@ fn nested_lists_changed_in_place_draw_as_fresh() {
         // Boxes in the transform that moves with the clock, and in one faded, change at each step, and others.
         let (moved, faded) = (inside(moves[1]), inside(*faded.expect("an opacity group")));
         assert!(!moved.is_empty() && !faded.is_empty());
+        let first = draws
+            .iter()
+            .copied()
+            .find(|&i| matches!(list.cmds[i], Cmd::Fill { .. }))
+            .unwrap();
         assert!(list.cmds.iter().any(|c| matches!(c, Cmd::PushClipPath(_))));
         // The transform of the boxes in the clip moves with the clock, and some boxes' colors do.
         let Cmd::PushTransform(t) = list.cmds[moves[1]] else {
@@ -635,6 +640,12 @@ fn nested_lists_changed_in_place_draw_as_fresh() {
             match step % 4 {
                 // Boxes and text recolored and moved, wherever they are, with the clock still.
                 0 | 2 => {
+                    // The first box, outside all but the page's transform, goes past all else on the page, and back.
+                    let Cmd::Fill { shape, .. } = &mut list.cmds[first] else {
+                        unreachable!()
+                    };
+                    shape.rect.y += if step % 8 == 0 { 300.0 } else { -300.0 };
+                    changed.push(first..first + 1);
                     for k in 0..3 + next(2) {
                         let i = match k {
                             0 => moved[next(moved.len() as u32) as usize],

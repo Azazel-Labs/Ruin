@@ -184,6 +184,9 @@ pub struct Renderer {
     kinds: kinds::Kinds,
     /// The clips, transforms and opacity around each command measured alone ([`kinds::Opened`]).
     around: kinds::Opened,
+    /// Whether the groups the workers worked out ([`band::group`]) are right for the list drawn last and where its
+    /// commands draw.
+    grouped: bool,
     /// Which commands changed, for the drawing under way.
     changed: Vec<bool>,
     /// What's open while finding what changed: whether each open command changed (what it holds changes with it).
@@ -336,6 +339,8 @@ impl Renderer {
         if r.fields.len() > KEPT_MASKS {
             r.fields = Arc::default();
         }
+        // What's drawn other than in bands may move what's drawn, without working the groups out again.
+        let grouped = std::mem::take(&mut self.grouped);
         match changed.filter(|_| same) {
             None => {
                 self.bounds.clear();
@@ -369,7 +374,9 @@ impl Renderer {
                     let drawing = (base, origin);
                     let (jobs, workers) = (&*self.jobs, &mut self.workers);
                     let bounds = (&self.bounds[..], &self.covers[..], &self.holes);
-                    if band::draw(jobs, workers, (r, flat), list, bounds, &all, drawing, &mut self.image) {
+                    let groups = if flat { band::Groups::None } else { band::Groups::New };
+                    if band::draw(jobs, workers, (r, groups), list, bounds, &all, drawing, &mut self.image) {
+                        self.grouped = !flat;
                         #[cfg(test)]
                         {
                             self.banded += 1;
@@ -461,7 +468,9 @@ impl Renderer {
                     false => None,
                 };
                 // Nothing opening or closing, each command is measured through the page's transform alone: only
-                // those that changed are, in order, as the walk below would.
+                // those that changed are, in order, as the walk below would. What opens and closes is as it was,
+                // so the groups are too, unless what changed draws elsewhere.
+                let mut regroup = !grouped;
                 if flat || plain {
                     for i in (0..list.cmds.len()).filter(|&i| self.changed[i]) {
                         if plain {
@@ -484,6 +493,7 @@ impl Renderer {
                             _ => None,
                         };
                         self.holes.set(i, r.hole(cmd, self.bounds[i]));
+                        regroup |= before != self.bounds[i];
                         dirty = Region::union(Region::union(dirty, before), self.bounds[i]);
                         if self.rects.len() < MOST_APART {
                             self.rects.extend(before);
@@ -492,6 +502,7 @@ impl Renderer {
                     }
                     self.around.close_all(list, r, engine);
                 } else {
+                    regroup = true;
                     for_each_drawn(list, |i, cmd| {
                         let changed = self.changed[i] || inside > 0;
                         apart &= !matches!(
@@ -594,6 +605,8 @@ impl Renderer {
                     });
                 }
                 r.finish();
+                // Nothing that opens or closes changed, nor where anything draws: the groups are still right.
+                self.grouped = !flat && !regroup;
                 if backdrops {
                     reach = reach.max(total);
                 }
@@ -623,11 +636,16 @@ impl Renderer {
                     let area: usize = self.rects.iter().map(|r| r.area()).sum();
                     let threaded = area >= band::LEAST && self.jobs.threads() > 1;
                     let jobs: &dyn sprig_jobs::Jobs = if threaded { &*self.jobs } else { &sprig_jobs::Serial };
+                    let groups = match (flat, regroup) {
+                        (true, _) => band::Groups::None,
+                        (false, true) => band::Groups::New,
+                        (false, false) => band::Groups::Kept,
+                    };
                     if bandable
                         && band::draw(
                             jobs,
                             &mut self.workers,
-                            (r, flat),
+                            (r, groups),
                             list,
                             (&self.bounds, &self.covers, &self.holes),
                             &self.rects,
@@ -635,6 +653,7 @@ impl Renderer {
                             &mut self.image,
                         )
                     {
+                        self.grouped = !flat;
                         #[cfg(test)]
                         {
                             self.banded += usize::from(threaded);
