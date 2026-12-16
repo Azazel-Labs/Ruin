@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.126.0
+
+- Borders and box shadows no longer shade the inside they leave untouched: they draw as a ring around it. A big panel's border or shadow costs only its edge, cutting GPU time by 30–50% on pages of bordered panels (gallery and table at 2x on an Intel Arc iGPU: about half). Frame stats, capture fragment counts and the overdraw map count the ring. C embedders: instance ranges can draw `SPRIG_RING_VERTICES` vertices from `SPRIG_RING_FIRST_VERTEX` to get the rings; four vertices from 0 still draw the whole quad. Regenerate the shader with the header (the ABI is unchanged).
+
 ## 0.125.2
 
 - `sprig capture --gpu-time` holds still while the GPU's clock changes: each run draws a fixed reference workload in the same submission and reads times against it. It reports what each render pass (labeled with its element), each kind of draw and each top finding really costs. Captures of samples include the app's canvases, layers that read the glyph or path atlas are no longer reported as drawn again every frame, and draws that composite filters, layers or masks say they can't be timed alone. `Renderer::gpu_frame_time` gives a frame's GPU time pass by pass.
