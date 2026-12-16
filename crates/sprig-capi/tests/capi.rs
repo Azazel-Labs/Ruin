@@ -604,6 +604,69 @@ fn passes_and_items_hang_together() {
     }
 }
 
+/// Panels over a page's background: what shows of the background, between them, comes as trimmed items, each
+/// naming its rectangle, and the trimmed items draw the instances the whole ones do.
+#[test]
+fn trimmed_items_name_what_shows_of_partly_hidden_instances() {
+    let doc = page(
+        r#"<html><head><style>
+        body { margin: 0; background: #456 } div { position: absolute }
+        #top { left: 0; top: 0; right: 0; height: 36px; background: #223 }
+        #left { left: 0; top: 40px; width: 150px; bottom: 44px; background: #eee }
+        #main { left: 154px; top: 40px; right: 104px; bottom: 44px; background: #fff }
+        #right { right: 0; top: 40px; width: 100px; bottom: 44px; background: #ccd }
+        #bottom { left: 0; right: 0; bottom: 0; height: 40px; background: #ccc }
+        </style></head><body><div id="top">Menu</div><div id="left">Files</div><div id="main">Text</div>
+        <div id="right">Tools</div><div id="bottom">Log</div></body></html>"#,
+    );
+    // SAFETY: the handles are live until freed.
+    unsafe {
+        let core = sprig_core_new(4096);
+        assert_eq!(sprig_core_update(core, doc), SPRIG_OK);
+        let mut count = 0;
+        let mut trimmed = 0;
+        for p in 0..sprig_core_pass_count(core) {
+            let mut pass = std::mem::zeroed::<SprigPass>();
+            assert_eq!(sprig_core_pass(core, p, &mut pass), SPRIG_OK);
+            let trims = array(sprig_core_pass_trims(core, p, &mut count), count);
+            let whole = array(sprig_core_pass_items(core, p, &mut count), count);
+            let items = array(sprig_core_pass_items_trimmed(core, p, &mut count), count);
+            let drawn = |items: &[SprigPassItem]| {
+                let mut v: Vec<u32> = items
+                    .iter()
+                    .filter(|i| matches!(i.kind, SPRIG_ITEM_INSTANCES | SPRIG_ITEM_TRIMMED))
+                    .flat_map(|i| i.first..i.end)
+                    .collect();
+                v.dedup();
+                v
+            };
+            assert_eq!(drawn(&items), drawn(&whole), "pass {p}");
+            let mut seen = Vec::new();
+            for item in items.iter().filter(|i| i.kind == SPRIG_ITEM_TRIMMED) {
+                let t = trims[item.index as usize];
+                assert_eq!((t.instance, item.end), (item.first, item.first + 1));
+                assert!(t.size[0] > 0 && t.size[1] > 0);
+                assert!(
+                    t.origin[0] + t.size[0] <= 400 && t.origin[1] + t.size[1] <= 240,
+                    "{t:?}"
+                );
+                seen.push(item.index);
+            }
+            assert_eq!(
+                seen,
+                (0..trims.len() as u32).collect::<Vec<_>>(),
+                "each rectangle once, in order"
+            );
+            assert!(whole.iter().all(|i| i.kind != SPRIG_ITEM_TRIMMED));
+            trimmed += seen.len();
+        }
+        assert!(trimmed >= 2, "the background shows between the panels in pieces");
+        assert!(sprig_core_pass_trims(core, 99, &mut count).is_null());
+        sprig_core_free(core);
+        sprig_document_free(doc);
+    }
+}
+
 #[test]
 fn input_comes_back_as_outcomes() {
     let doc = page(PAGE);

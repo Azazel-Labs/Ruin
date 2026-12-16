@@ -44,6 +44,9 @@ static const char PAGE[] =
     "<!doctype html><html><head><style>"
     "body { margin: 0; background: #1d2129; color: #e8e8e8; font: 15px sans-serif; }"
     "h1 { position: absolute; left: 16px; top: 8px; margin: 0; font-size: 20px; color: #ffffff; }"
+    ".panel { position: absolute; left: 0; top: 120px; width: 210px; height: 164px; background: #232833;"
+    "         isolation: isolate; opacity: 0.95; }"
+    ".panel div { position: absolute; left: 4px; top: 4px; width: 200px; height: 150px; background: #20252f; }"
     "#go { position: absolute; left: 16px; top: 44px; width: 120px; height: 34px; background: #2f8f5b;"
     "      color: #ffffff; border: 2px solid #9fe0bb; border-radius: 8px; font: 15px sans-serif; }"
     "#go:hover { background: #c4632f; border-color: #ffd0b0; }"
@@ -67,7 +70,7 @@ static const char PAGE[] =
     ".glass { position: absolute; left: 196px; top: 118px; width: 130px; height: 44px; border-radius: 8px;"
     "         backdrop-filter: blur(3px) saturate(1.6); background: rgba(255, 255, 255, 0.15); }"
     "</style></head><body>"
-    "<h1>Sprig from C</h1><span class=\"badge\">new</span>"
+    "<div class=\"panel\"><div></div></div><h1>Sprig from C</h1><span class=\"badge\">new</span>"
     "<button id=\"go\">Press me</button><span id=\"status\">Not pressed</span>"
     "<input id=\"name\">"
     "<div class=\"list\" id=\"list\">"
@@ -129,6 +132,7 @@ static size_t layer_count; /* allocated */
 static size_t target_count; /* in use */
 static Texture screen; /* target 0: the backend's own */
 static unsigned canvases; /* drawn by the host, in the last frame */
+static unsigned trimmed; /* instances drawn scissored to what shows of them, in the last frame */
 static unsigned unsupported; /* things this backend doesn't draw, in the last frame */
 static const char *skipped; /* the last of them */
 
@@ -1060,8 +1064,11 @@ static unsigned draw_pass(SprigCore *core, uint32_t p, long target) {
         scissor[2] = pass.offset[0] + pass.size[0];
         scissor[3] = pass.offset[1] + pass.size[1];
     }
+    /* The trimmed getter: an instance that opaque ones drawn after it hide in part comes as SPRIG_ITEM_TRIMMED
+     * items, one for each rectangle of it that shows. A backend that draws them whole may use
+     * sprig_core_pass_items instead, which has none: the frame is the same. */
     size_t count = 0;
-    const SprigPassItem *items = sprig_core_pass_items(core, p, &count);
+    const SprigPassItem *items = sprig_core_pass_items_trimmed(core, p, &count);
     for (size_t i = 0; i < count; i++) {
         /* A backdrop's passes read items too, which reuses the list: keep this one's item by value. */
         SprigPassItem item = items[i];
@@ -1069,6 +1076,20 @@ static unsigned draw_pass(SprigCore *core, uint32_t p, long target) {
             for (uint32_t k = item.first; k < item.end; k++) {
                 draw_instance(dst, &g, scissor, k, NULL);
             }
+        } else if (item.kind == SPRIG_ITEM_TRIMMED) {
+            /* A GPU backend sets the scissor to the rectangle (within the pass' own), draws the one instance, and
+             * sets the pass' scissor back. */
+            size_t trims = 0;
+            const SprigTrim *trim = sprig_core_pass_trims(core, p, &trims);
+            check(item.index < trims && trim[item.index].instance == item.first, "a trimmed item names its rectangle");
+            const SprigTrim t = trim[item.index];
+            uint32_t cut[4] = {t.origin[0], t.origin[1], t.origin[0] + t.size[0], t.origin[1] + t.size[1]};
+            for (int k = 0; k < 2; k++) {
+                if (cut[k] < scissor[k]) cut[k] = scissor[k];
+                if (cut[k + 2] > scissor[k + 2]) cut[k + 2] = scissor[k + 2];
+            }
+            draw_instance(dst, &g, cut, item.first, NULL);
+            trimmed++;
         } else if (item.kind == SPRIG_ITEM_LAYER) {
             /* A composite: bind the child pass' target texture at group 1, draw its one instance. */
             SprigPass child;
@@ -1089,7 +1110,7 @@ static unsigned draw_pass(SprigCore *core, uint32_t p, long target) {
             }
         } else if (item.kind == SPRIG_ITEM_BACKDROP) {
             drawn += draw_backdrop(core, p, &item, dst);
-            items = sprig_core_pass_items(core, p, &count);
+            items = sprig_core_pass_items_trimmed(core, p, &count);
         } else {
             /* SPRIG_ITEM_MASKED binds a mask's texture too; SPRIG_ITEM_EFFECT switches to the effect pipeline
              * (sprig_core_effect_place). This page has neither. */
@@ -1153,6 +1174,7 @@ static void frame(SprigDocument *doc, SprigCore *core, const char *what) {
     backend_targets(core);
     unsupported = 0;
     canvases = 0;
+    trimmed = 0;
     unsigned items = backend_draw(core);
     if (unsupported) {
         fprintf(stderr, "FAILED: %s: %u things this backend doesn't draw, such as %s\n", what, unsupported, skipped);
@@ -1160,6 +1182,7 @@ static void frame(SprigDocument *doc, SprigCore *core, const char *what) {
     }
 
     check(canvases == 2, "the host draws both canvases");
+    check(trimmed > 0, "a layer's background is drawn only around the panel over it");
 
     /* The CPU renderer shows what's under a canvas, so the canvases are compared with the host's stripes, at
      * their middles (inside the rounded one's corners), and left out of the comparison with it. */

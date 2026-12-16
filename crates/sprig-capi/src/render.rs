@@ -4,7 +4,7 @@
 //! Arrays a core returns (writes, atlas writes, targets, a pass' items) stay valid until the next call that changes
 //! it ([`sprig_core_update`], [`sprig_core_apply_frame`](crate::frames::sprig_core_apply_frame), [`sprig_core_clear_writes`], [`sprig_core_set_view`], [`sprig_core_set_time`],
 //! [`sprig_core_forget_glyphs`] and the budgets' setters) or the next call of the same function, and the bytes
-//! they point to as long. The ordinary and batched pass-item getters share scratch storage;
+//! they point to as long. The ordinary, trimmed and batched pass-item getters share scratch storage;
 //! calling any invalidates the array returned by any pass-item getter.
 
 mod frames;
@@ -16,8 +16,8 @@ use crate::document::{SprigDocument, SprigNode, handle_of};
 use crate::ffi::{Fail, Handle, SPRIG_ERROR_STATE, SprigStatus, free, guard, handle, put, with, with_status};
 use crate::records::{
     SPRIG_GLOBALS_STRIDE, SPRIG_ITEM_BACKDROP, SPRIG_ITEM_EFFECT, SPRIG_ITEM_HOST, SPRIG_ITEM_IMAGE,
-    SPRIG_ITEM_INSTANCES, SPRIG_ITEM_LAYER, SPRIG_ITEM_MASKED, SPRIG_NO_PASS, SprigBuffer, SprigImageSource,
-    SprigPassItem, SprigTextureSource, buffer_number, buffer_of,
+    SPRIG_ITEM_INSTANCES, SPRIG_ITEM_LAYER, SPRIG_ITEM_MASKED, SPRIG_ITEM_TRIMMED, SPRIG_NO_PASS, SprigBuffer,
+    SprigImageSource, SprigPassItem, SprigTextureSource, SprigTrim, buffer_number, buffer_of,
 };
 
 /// The render core: the draw data of a document's frames, kept up to date by [`sprig_core_update`]. It owns no GPU
@@ -41,6 +41,7 @@ pub struct SprigCore {
     image_writes: Vec<SprigAtlasWrite>,
     targets: Vec<SprigSize>,
     items: Vec<SprigPassItem>,
+    trims: Vec<SprigTrim>,
     image_sources: Vec<SprigImageSource>,
     texture_sources: Vec<SprigTextureSource>,
     poisoned: bool,
@@ -242,6 +243,7 @@ pub extern "C" fn sprig_core_new(max_texture: u32) -> *mut SprigCore {
             image_writes: Vec::new(),
             targets: Vec::new(),
             items: Vec::new(),
+            trims: Vec::new(),
             image_sources: Vec::new(),
             texture_sources: Vec::new(),
             poisoned: false,
@@ -626,8 +628,55 @@ pub unsafe extern "C" fn sprig_core_pass_items_bindless(
     unsafe { pass_items(core, pass, count, Batching::Textures) }
 }
 
+/// Pass `pass`'s items as [`sprig_core_pass_items`] returns them, but for instances that opaque ones drawn after
+/// them in the pass hide in part: each comes as [`SPRIG_ITEM_TRIMMED`] items, one for each rectangle of it that
+/// shows (see [`sprig_core_pass_trims`]), for a backend to draw scissored to it. What's left out is only ever
+/// drawn over whole later in the pass, so the frame is the same; a big panel over a page's background draws the
+/// background once around it rather than under it too. The count can differ from `SprigPass.item_count`.
+///
+/// # Safety
+///
+/// `core` is null or a live core; `count` is null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_core_pass_items_trimmed(
+    core: *mut SprigCore,
+    pass: u32,
+    count: *mut usize,
+) -> *const SprigPassItem {
+    // SAFETY: this function and the helper have the same pointer contract.
+    unsafe { pass_items(core, pass, count, Batching::Trimmed) }
+}
+
+/// The rectangles of pass `pass`'s instances that show, of those opaque ones drawn after them in the pass hide in
+/// part, in order, and their count at `count`: what a [`SPRIG_ITEM_TRIMMED`] item's `index` names. The array stays
+/// valid as a pass' items do, but isn't shared with them.
+///
+/// # Safety
+///
+/// `core` is null or a live core; `count` is null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_core_pass_trims(core: *mut SprigCore, pass: u32, count: *mut usize) -> *const SprigTrim {
+    // SAFETY: the caller promises `core` is null or live, and `count` null or writable.
+    unsafe {
+        put(count, 0);
+        with(core, std::ptr::null(), |c| {
+            let i = pass_index(c, pass)?;
+            let SprigCore { core, trims, .. } = c;
+            trims.clear();
+            trims.extend(core.trimmed(i).iter().map(|&(instance, [x, y, w, h])| SprigTrim {
+                instance,
+                origin: [x, y],
+                size: [w, h],
+            }));
+            put(count, trims.len());
+            Ok(trims.as_ptr())
+        })
+    }
+}
+
 enum Batching {
     None,
+    Trimmed,
     Images,
     Textures,
 }
@@ -640,7 +689,9 @@ unsafe fn pass_items(core: *mut SprigCore, pass: u32, count: *mut usize, batched
             let i = pass_index(c, pass)?;
             let SprigCore { core, items, .. } = c;
             items.clear();
-            let convert = |item: &PassItem| {
+            // A trimmed instance's rectangles come in the order they're kept.
+            let (trims, mut trim) = (core.trimmed(i), 0usize);
+            let mut convert = |item: &PassItem| {
                 let none = SprigPassItem {
                     pass: SPRIG_NO_PASS,
                     mask_pass: SPRIG_NO_PASS,
@@ -660,13 +711,21 @@ unsafe fn pass_items(core: *mut SprigCore, pass: u32, count: *mut usize, batched
                         end: r.end,
                         ..none
                     },
-                    // The whole items have none; drawn whole, it's the same frame.
-                    PassItem::Trimmed(instance, _) => SprigPassItem {
-                        kind: SPRIG_ITEM_INSTANCES,
-                        first: instance,
-                        end: instance + 1,
-                        ..none
-                    },
+                    PassItem::Trimmed(instance, rect) => {
+                        let k = trim
+                            + trims[trim..]
+                                .iter()
+                                .position(|&t| t == (instance, rect))
+                                .expect("a trimmed item's rectangle is kept");
+                        trim = k + 1;
+                        SprigPassItem {
+                            kind: SPRIG_ITEM_TRIMMED,
+                            first: instance,
+                            end: instance + 1,
+                            index: k as u32,
+                            ..none
+                        }
+                    }
                     PassItem::Layer(child, instance) => SprigPassItem {
                         kind: SPRIG_ITEM_LAYER,
                         pass: child as u32,
@@ -704,6 +763,7 @@ unsafe fn pass_items(core: *mut SprigCore, pass: u32, count: *mut usize, batched
                 Batching::Images => items.extend(core.image_batches(i).map(|item| convert(&item))),
                 Batching::Textures => items.extend(core.texture_batches(i).map(|item| convert(&item))),
                 Batching::None => items.extend(core.whole_draw_items(i).map(|item| convert(&item))),
+                Batching::Trimmed => items.extend(core.draw_items(i).map(|item| convert(&item))),
             }
             put(count, items.len());
             Ok(items.as_ptr())

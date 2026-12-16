@@ -834,6 +834,11 @@ SPRIG_STATIC_ASSERT(sizeof(SprigFxGlobals) == 32, SprigFxGlobals_is_32_bytes);
 // Draw `first..end` using `texture` as the image texture, then restore the image atlas.
 #define SPRIG_ITEM_IMAGE 6u
 
+// One instance, `first`, partly hidden by opaque ones drawn after it in the pass: draw it scissored to the
+// rectangle `sprig_core_pass_trims` holds at `index`, then set the pass' scissor again. An instance may come
+// as several, one for each rectangle of it that shows. Only `sprig_core_pass_items_trimmed` returns these.
+#define SPRIG_ITEM_TRIMMED 7u
+
 // No pass: a masked composite whose mask drew nothing.
 #define SPRIG_NO_PASS 0xffffffffu
 
@@ -848,7 +853,8 @@ typedef struct SprigPassItem {
     // `SPRIG_NO_PASS`.
     uint32_t mask_pass;
     // For `SPRIG_ITEM_HOST`, the canvas, for `sprig_core_host_place`; for `SPRIG_ITEM_EFFECT`, the effect, for
-    // `sprig_core_effect_place`; for `SPRIG_ITEM_BACKDROP`, the backdrop, for `sprig_core_backdrop_copy`; else 0.
+    // `sprig_core_effect_place`; for `SPRIG_ITEM_BACKDROP`, the backdrop, for `sprig_core_backdrop_copy`; for
+    // `SPRIG_ITEM_TRIMMED`, its rectangle in `sprig_core_pass_trims`; else 0.
     uint32_t index;
     // The first instance it draws (for a composite, its one instance).
     uint32_t first;
@@ -859,6 +865,19 @@ typedef struct SprigPassItem {
 } SprigPassItem;
 
 SPRIG_STATIC_ASSERT(sizeof(SprigPassItem) == 32, SprigPassItem_is_32_bytes);
+
+// What shows of an instance that opaque ones drawn after it in its pass hide in part
+// (`SPRIG_ITEM_TRIMMED`): a rectangle of its pass' target, in texels.
+typedef struct SprigTrim {
+    // The instance.
+    uint32_t instance;
+    // The rectangle's top left, x then y.
+    uint32_t origin[2];
+    // Its width and height.
+    uint32_t size[2];
+} SprigTrim;
+
+SPRIG_STATIC_ASSERT(sizeof(SprigTrim) == 20, SprigTrim_is_20_bytes);
 
 // One external image's opaque texture key, indexed by its global paint instance.
 // Other image instances sample the image atlas. The host resolves these keys to
@@ -4030,7 +4049,7 @@ bool sprig_document_unregister_effect(SprigDocument *doc, const char *name, size
 // Arrays a core returns (writes, atlas writes, targets, a pass' items) stay valid until the next call that changes
 // it (`sprig_core_update`, `sprig_core_apply_frame`, `sprig_core_clear_writes`, `sprig_core_set_view`, `sprig_core_set_time`,
 // `sprig_core_forget_glyphs` and the budgets' setters) or the next call of the same function, and the bytes
-// they point to as long. The ordinary and batched pass-item getters share scratch storage;
+// they point to as long. The ordinary, trimmed and batched pass-item getters share scratch storage;
 // calling any invalidates the array returned by any pass-item getter.
 
 // The render core: the draw data of a document's frames, kept up to date by `sprig_core_update`. It owns no GPU
@@ -4318,6 +4337,24 @@ const SprigPassItem *sprig_core_pass_items_batched(SprigCore *core, uint32_t pas
 // Safety:
 // `core` is null or a live core; `count` is null or writable.
 const SprigPassItem *sprig_core_pass_items_bindless(SprigCore *core, uint32_t pass, size_t *count);
+
+// Pass `pass`'s items as `sprig_core_pass_items` returns them, but for instances that opaque ones drawn after
+// them in the pass hide in part: each comes as `SPRIG_ITEM_TRIMMED` items, one for each rectangle of it that
+// shows (see `sprig_core_pass_trims`), for a backend to draw scissored to it. What's left out is only ever
+// drawn over whole later in the pass, so the frame is the same; a big panel over a page's background draws the
+// background once around it rather than under it too. The count can differ from `SprigPass.item_count`.
+//
+// Safety:
+// `core` is null or a live core; `count` is null or writable.
+const SprigPassItem *sprig_core_pass_items_trimmed(SprigCore *core, uint32_t pass, size_t *count);
+
+// The rectangles of pass `pass`'s instances that show, of those opaque ones drawn after them in the pass hide in
+// part, in order, and their count at `count`: what a `SPRIG_ITEM_TRIMMED` item's `index` names. The array stays
+// valid as a pass' items do, but isn't shared with them.
+//
+// Safety:
+// `core` is null or a live core; `count` is null or writable.
+const SprigTrim *sprig_core_pass_trims(SprigCore *core, uint32_t pass, size_t *count);
 
 // The current instance address space, including unused reserved slots. A per-instance
 // texture-selector buffer needs this many entries, independently of retained buffer capacity.

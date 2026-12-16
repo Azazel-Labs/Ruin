@@ -1061,7 +1061,10 @@ for (;;) {
    `sprig_core_clear_writes`.
 3. Make a texture for each of `sprig_core_targets`.
 4. Draw each target's passes (`sprig_core_pass`, `sprig_core_pass_items`) with one pipeline running
-   `sprig_shader_wgsl`. Translate the shader with naga or Tint if your API doesn't take WGSL.
+   `sprig_shader_wgsl`. Translate the shader with naga or Tint if your API doesn't take WGSL. With
+   `sprig_core_pass_items_trimmed` instead, an instance mostly under opaque panels drawn after it comes as
+   `SPRIG_ITEM_TRIMMED` items, drawn scissored to the rectangles of it that show (`sprig_core_pass_trims`): a
+   page's background between its panels is drawn there only.
 
 The header spells out every record, binding and step, and asserts each record's size on both sides.
 [`examples/c/main.c`](../examples/c/main.c) is a complete backend in plain C. It draws on the CPU, with each step

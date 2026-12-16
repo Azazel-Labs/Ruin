@@ -655,6 +655,10 @@ pub const SPRIG_ITEM_EFFECT: u32 = 4;
 pub const SPRIG_ITEM_BACKDROP: u32 = 5;
 /// Draw `first..end` using `texture` as the image texture, then restore the image atlas.
 pub const SPRIG_ITEM_IMAGE: u32 = 6;
+/// One instance, `first`, partly hidden by opaque ones drawn after it in the pass: draw it scissored to the
+/// rectangle `sprig_core_pass_trims` holds at `index`, then set the pass' scissor again. An instance may come
+/// as several, one for each rectangle of it that shows. Only `sprig_core_pass_items_trimmed` returns these.
+pub const SPRIG_ITEM_TRIMMED: u32 = 7;
 /// No pass: a masked composite whose mask drew nothing.
 pub const SPRIG_NO_PASS: u32 = u32::MAX;
 
@@ -671,7 +675,8 @@ pub struct SprigPassItem {
     /// [`SPRIG_NO_PASS`].
     pub mask_pass: u32,
     /// For [`SPRIG_ITEM_HOST`], the canvas, for `sprig_core_host_place`; for [`SPRIG_ITEM_EFFECT`], the effect, for
-    /// `sprig_core_effect_place`; for [`SPRIG_ITEM_BACKDROP`], the backdrop, for `sprig_core_backdrop_copy`; else 0.
+    /// `sprig_core_effect_place`; for [`SPRIG_ITEM_BACKDROP`], the backdrop, for `sprig_core_backdrop_copy`; for
+    /// [`SPRIG_ITEM_TRIMMED`], its rectangle in `sprig_core_pass_trims`; else 0.
     pub index: u32,
     /// The first instance it draws (for a composite, its one instance).
     pub first: u32,
@@ -682,6 +687,21 @@ pub struct SprigPassItem {
 }
 
 const _: () = assert!(size_of::<SprigPassItem>() == 32);
+
+/// What shows of an instance that opaque ones drawn after it in its pass hide in part
+/// ([`SPRIG_ITEM_TRIMMED`]): a rectangle of its pass' target, in texels.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SprigTrim {
+    /// The instance.
+    pub instance: u32,
+    /// The rectangle's top left, x then y.
+    pub origin: [u32; 2],
+    /// Its width and height.
+    pub size: [u32; 2],
+}
+
+const _: () = assert!(size_of::<SprigTrim>() == 20);
 
 /// One external image's opaque texture key, indexed by its global paint instance.
 /// Other image instances sample the image atlas. The host resolves these keys to

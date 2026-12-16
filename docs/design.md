@@ -1273,7 +1273,9 @@ full-screen sky, rows under an opaque panel. One they cover only in part, saving
 is drawn once for each of up to four rectangles of what shows of it, scissored to it (`PassItem::Trimmed`): an
 editor's background between its panels, a panel around the page in it. A scissor leaves out only pixels an opaque
 draw later in the pass writes over whole, so the frame is the same. A backend draws `RenderCore::draw_items`
-instead of the pass's items; the C API and the batched forms give the trimmed instances whole. Nothing is left
+instead of the pass's items. The C API's `sprig_core_pass_items_trimmed` gives them as `SPRIG_ITEM_TRIMMED`
+items naming their rectangles in `sprig_core_pass_trims`, which `examples/c/main.c` draws scissored; its other
+getters, and the batched forms, give the trimmed instances whole. Nothing is left
 out of a pass with a backdrop or a custom effect, which may read what's under them, nor anything a transition
 moves. Candidates are found as instances are written; what's hidden and trimmed is worked out again from the
 records after every build, patch and splice and when the view changes, so a patched core draws what a fresh one
