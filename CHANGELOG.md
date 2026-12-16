@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.132.0
+
+- **Lottie shape modifiers draw.** These shapes and modifiers were ignored before:
+  - Rounded star and polygon points, and the partial point of a star whose point count isn't whole.
+  - Round corners, which curve the sharp corners of the shapes before them and round a sharp rectangle.
+  - Pucker and bloat.
+  - Zig-zag, with sharp or smooth ridges.
+  - Offset paths, which grow or shrink shapes and join their corners as the file asks.
+- **Lottie mask expansion,** so a mask can grow past its path or shrink inside it.
+
 ## 0.131.0
 
 - **Lottie is checked against ThorVG 1.1.4.** A conformance suite draws one small animation per feature with Sprig and with ThorVG and compares the frames. CI fails when a case that matched stops matching. 59 of its 63 cases now match.
