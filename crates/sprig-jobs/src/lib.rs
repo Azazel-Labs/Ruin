@@ -58,6 +58,10 @@ impl Jobs for Scoped {
     }
 }
 
+/// How long [`Rayon`]'s calling thread waits for the other tasks to be done before it sleeps till they are.
+#[cfg(feature = "rayon")]
+const SPIN: std::time::Duration = std::time::Duration::from_micros(50);
+
 /// Tasks on rayon's global thread pool.
 #[cfg(feature = "rayon")]
 #[derive(Clone, Copy, Debug, Default)]
@@ -70,8 +74,30 @@ impl Jobs for Rayon {
     }
 
     fn run(&self, count: usize, task: &(dyn Fn(usize) + Sync)) {
-        use rayon::prelude::*;
-        (0..count).into_par_iter().with_max_len(1).for_each(task);
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        if count <= 1 {
+            return (0..count).for_each(task);
+        }
+        // The calling thread runs the first task itself rather than handing them all over and sleeping till they're
+        // done, then waits a moment for the rest without sleeping: being put to sleep and woken again costs more
+        // than a short batch takes.
+        let left = AtomicUsize::new(count - 1);
+        rayon::in_place_scope(|s| {
+            for i in 1..count {
+                let left = &left;
+                s.spawn(move |_| {
+                    task(i);
+                    left.fetch_sub(1, Ordering::Release);
+                });
+            }
+            task(0);
+            let start = std::time::Instant::now();
+            while left.load(Ordering::Acquire) > 0 && start.elapsed() < SPIN {
+                for _ in 0..64 {
+                    std::hint::spin_loop();
+                }
+            }
+        });
     }
 }
 
@@ -200,6 +226,41 @@ mod tests {
             assert_eq!(std::thread::current().id(), caller);
         });
         assert_eq!(runs, 1);
+    }
+
+    /// Every task runs once, however many there are against the threads, the calling thread taking part.
+    #[test]
+    fn every_task_once() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let pool = Pool::default();
+        for jobs in [&Serial as &dyn Jobs, &Scoped(3), &*pool] {
+            for count in [0, 1, 2, 3, 7, 40] {
+                let runs: Vec<AtomicUsize> = (0..count).map(|_| AtomicUsize::new(0)).collect();
+                jobs.run(count, &|i| {
+                    runs[i].fetch_add(1, Ordering::Relaxed);
+                });
+                assert!(runs.iter().all(|r| r.load(Ordering::Relaxed) == 1), "{count} tasks");
+            }
+        }
+    }
+
+    /// A task that panics on the pool, the first (on the calling thread) or another, panics the caller once the
+    /// rest are done.
+    #[cfg(feature = "rayon")]
+    #[test]
+    fn a_task_that_panics_on_rayon_panics_the_caller() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        for bad in [0, 3] {
+            let done = AtomicUsize::new(0);
+            let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                Rayon.run(6, &|i| {
+                    assert!(i != bad, "task {i}");
+                    done.fetch_add(1, Ordering::Relaxed);
+                });
+            }));
+            assert!(caught.is_err(), "task {bad}'s panic");
+            assert_eq!(done.load(Ordering::Relaxed), 5, "the other tasks ran");
+        }
     }
 
     #[test]
