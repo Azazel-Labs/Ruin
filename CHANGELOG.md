@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.125.2
+
+- `sprig capture --gpu-time` holds still while the GPU's clock changes: each run draws a fixed reference workload in the same submission and reads times against it. It reports what each render pass (labeled with its element), each kind of draw and each top finding really costs. Captures of samples include the app's canvases, layers that read the glyph or path atlas are no longer reported as drawn again every frame, and draws that composite filters, layers or masks say they can't be timed alone. `Renderer::gpu_frame_time` gives a frame's GPU time pass by pass.
+
 ## 0.125.1
 
 - `bench/local.py`, and the VS Code task "Sprig: benchmark against everyone on this GPU", time everything the cloud bench compares on your own machine: Sprig's GPU and CPU renderers, Dear ImGui, egui, RmlUi through GL3 on the GPU, and ThorVG's CPU engine. It builds each runner (RmlUi with CMake; ThorVG with Meson, installed into `bench/results/meson-venv` when missing) and writes `bench/results/<time>/summary.md`, led by one table of every library's completed frames per scene. `--smoke` checks everything draws, without timings. The runners take `--local` for these runs.
