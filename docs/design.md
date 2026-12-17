@@ -1213,9 +1213,12 @@ testing takes the scene the index keeps and tries its pieces from the front.
 
 **Glyph stroke coverage.** A `Cmd::Glyphs` with positive `stroke` draws a centered, miter-joined
 outline in its own color; zero draws the normal fill. A fill followed by a stroke uses two commands.
-Small outlines use cached coverage masks. Large or scaled outlines use a distance field generated from
-the stroked geometry, including its expanded bounds, rather than widening the original field's finite
-range. Mask keys include width in pixels; field keys include width divided by font size, so equivalent
+The stroke follows the outline the glyph's contours make together: a variable font keeps strokes as
+contours that overlap (an R's leg over its bowl, an A's bar across its sides), and their edges inside the
+glyph aren't outlined (`sprig_text::merged_outline`). Small outlines use cached coverage masks. Large or
+scaled outlines use a distance field of their own: the merged outline's multi-channel field, read as
+half the width less the distance from the outline, with a range that reaches past the stroke, so its
+corners stay mitered (`sprig_text::stroke_field`). Mask keys include width in pixels; field keys include width divided by font size, so equivalent
 scaled outlines reuse the field. CPU and GPU renderers share these shapes and retain the existing mask
 and MSDF sampling shader. CSS `-webkit-text-stroke*` uses this path for ordinary HTML text, generated text,
 controls and ellipses. SVG text continues to use its separate SVG `stroke` properties.

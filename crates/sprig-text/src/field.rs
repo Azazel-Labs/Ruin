@@ -2,7 +2,7 @@
 
 use glyphux_gpu::glyphux::{
     Bitmap, ColoringStrategy, Contour, DEFAULT_ANGLE_THRESHOLD, Edge, FillRule, GeneratorConfig, Projection, Range,
-    Shape, Transform, Vec2, edge_coloring, float_to_byte, generate_msdf,
+    Segment, Shape, Transform, Vec2, edge_coloring, float_to_byte, generate_msdf,
 };
 
 use crate::{FontId, GlyphSource, OutlineSegment};
@@ -58,6 +58,22 @@ pub fn glyph_field(engine: &mut dyn GlyphSource, font: FontId, glyph: u32, skew:
 /// A distance field of an outline in em units, with the same orientation and padding as [`glyph_field`].
 /// Hosts can use this for derived glyph outlines while retaining the normal field sampling contract.
 pub fn outline_field(outline: &[Vec<OutlineSegment>], skew: f32) -> GlyphField {
+    field_of(outline, skew, 0.0)
+}
+
+/// The field of the stroke `width_em` wide (in ems) centered on `outline` (as `-webkit-text-stroke` has it), skewed
+/// like [`outline_field`]: how far a texel is inside the band within half the width of the outline the glyph's
+/// contours make together, so it outlines neither the edges buried where they overlap nor anything twice. Its
+/// corners are mitered: the outline's field keeps them sharp. Empty for a width that isn't positive.
+pub fn stroke_field(outline: &[Vec<OutlineSegment>], skew: f32, width_em: f32) -> GlyphField {
+    if !(width_em > 0.0 && width_em.is_finite()) {
+        return GlyphField::default();
+    }
+    field_of(outline, skew, width_em)
+}
+
+/// [`outline_field`] with no stroke (`stroke` 0), else [`stroke_field`].
+fn field_of(outline: &[Vec<OutlineSegment>], skew: f32, stroke: f32) -> GlyphField {
     let skew = f64::from(skew);
     let p = |q: [f32; 2]| {
         let (x, y) = (f64::from(q[0]), f64::from(q[1]));
@@ -89,7 +105,10 @@ pub fn outline_field(outline: &[Vec<OutlineSegment>], skew: f32) -> GlyphField {
     }
     shape.orient_contours(FillRule::NonZero);
     edge_coloring(&mut shape, ColoringStrategy::InkTrap, DEFAULT_ANGLE_THRESHOLD, 0);
-    let (em, pad) = (f64::from(FIELD_EM), f64::from(FIELD_RANGE) / 2.0 + 1.0);
+    let em = f64::from(FIELD_EM);
+    // Half the stroke in texels; the field reaches past the stroke's edge as a glyph's reaches past its outline.
+    let half = f64::from(stroke) * em / 2.0;
+    let pad = half + f64::from(FIELD_RANGE) / 2.0 + 1.0;
     let left = (bounds.left * em - pad).floor();
     let right = (bounds.right * em + pad).ceil();
     let bottom = (bounds.bottom * em - pad).floor();
@@ -97,7 +116,13 @@ pub fn outline_field(outline: &[Vec<OutlineSegment>], skew: f32) -> GlyphField {
     let (w, h) = ((right - left) as u32, (top - bottom) as u32);
     // Texel (x, y), y up from the bottom row, is at (shape + translate) * em.
     let projection = Projection::uniform(em, Vec2::new(-left / em, -bottom / em));
-    let transform = Transform::new(projection, Range::symmetric(f64::from(FIELD_RANGE) / em));
+    // A stroke's band is measured from the outline out to where the field ends: its distances reach that far.
+    let reach = if stroke > 0.0 {
+        2.0 * pad
+    } else {
+        f64::from(FIELD_RANGE)
+    };
+    let transform = Transform::new(projection, Range::symmetric(reach / em));
     let mut msdf = Bitmap::<3>::new(w, h);
     let config = GeneratorConfig {
         sign_correction: Some(FillRule::NonZero),
@@ -107,7 +132,14 @@ pub fn outline_field(outline: &[Vec<OutlineSegment>], skew: f32) -> GlyphField {
     generate_msdf(&mut msdf, &shape, &transform, &config);
     let mut rgba = Vec::with_capacity(w as usize * h as usize * 4);
     for t in msdf.data().as_chunks::<3>().0 {
-        rgba.extend_from_slice(&[float_to_byte(t[0]), float_to_byte(t[1]), float_to_byte(t[2]), 255]);
+        if stroke > 0.0 {
+            // Texels from the outline, inside or out, then from the band's edge: the same in every channel.
+            let d = (f64::from(median(t[0], t[1], t[2])) - 0.5) * reach;
+            let v = float_to_byte(((half - d.abs()) / f64::from(FIELD_RANGE) + 0.5) as f32);
+            rgba.extend_from_slice(&[v, v, v, 255]);
+        } else {
+            rgba.extend_from_slice(&[float_to_byte(t[0]), float_to_byte(t[1]), float_to_byte(t[2]), 255]);
+        }
     }
     GlyphField {
         x: left as i32,
@@ -116,6 +148,49 @@ pub fn outline_field(outline: &[Vec<OutlineSegment>], skew: f32) -> GlyphField {
         h,
         rgba,
     }
+}
+
+/// The outline of the region `outline`'s contours fill (nonzero), where they overlap: a variable font keeps a
+/// glyph's strokes as contours of their own (an R's bowl, stem and leg), or one contour that crosses itself (a
+/// P's bowl over its stem), whose edges run inside it. A stroke
+/// along every contour outlines those buried edges too; along this one it outlines only the glyph. `None` when
+/// the contours don't overlap, or don't link up into a cleaner outline.
+pub fn merged_outline(outline: &[Vec<OutlineSegment>]) -> Option<Vec<Vec<OutlineSegment>>> {
+    let p = |q: [f32; 2]| Vec2::new(f64::from(q[0]), f64::from(q[1]));
+    let mut shape = Shape::new();
+    for contour in outline {
+        let mut c = Contour::new();
+        for seg in contour {
+            c.add_edge(match *seg {
+                OutlineSegment::Line([a, b]) => Edge::line(p(a), p(b)),
+                OutlineSegment::Quad([a, b, d]) => Edge::quadratic(p(a), p(b), p(d)),
+                OutlineSegment::Cubic([a, b, d, e]) => Edge::cubic(p(a), p(b), p(d), p(e)),
+            });
+        }
+        if !c.edges.is_empty() {
+            shape.add_contour(c);
+        }
+    }
+    if !shape.resolve_overlaps(FillRule::NonZero) {
+        return None;
+    }
+    let q = |v: Vec2| [v.x as f32, v.y as f32];
+    let merged = shape
+        .contours
+        .iter()
+        .map(|c| {
+            c.edges
+                .iter()
+                .map(|e| match e.segment {
+                    Segment::Linear([a, b]) => OutlineSegment::Line([q(a), q(b)]),
+                    Segment::Quadratic([a, b, d]) => OutlineSegment::Quad([q(a), q(b), q(d)]),
+                    Segment::Cubic([a, b, d, e]) => OutlineSegment::Cubic([q(a), q(b), q(d), q(e)]),
+                })
+                .collect()
+        })
+        .filter(|c: &Vec<OutlineSegment>| !c.is_empty())
+        .collect();
+    Some(merged)
 }
 
 /// Whether a run of glyphs `size` pixels to the em, drawn `scale` times as big by the transforms it's in and
