@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.148.6
+
+- **A drag selection no longer flips while the pointer crosses a gap.** Between two paragraphs, the text nearest the pointer could be another column's (a sidebar beside the gap), which turned the selection round until the pointer reached the next paragraph. A drag now keeps to the text of the element under the pointer when it has some.
+
 ## 0.148.5
 
 - **Outlined text is outlined once.** `-webkit-text-stroke` stroked every contour of a glyph, and a variable font keeps a glyph's strokes as contours that overlap, so an R, A or P showed boxes and lines inside it where its leg, bar or bowl crossed its stem. Strokes now follow the outline the contours make together (`sprig_text::merged_outline`), and big outlined text is drawn from that outline's own distance field (`sprig_text::stroke_field`), which also clears the faint specks it had.
