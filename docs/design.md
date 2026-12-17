@@ -1567,8 +1567,11 @@ gains fonts, outlines from the page's fonts, the font's family and style choosin
 have is set in the default font, diagnosed). Either way the layout is ThorVG's: the document's size scales glyphs
 made at size 100, tracking adds to each advance, lines break at `\r` and at spaces where the next word would leave
 a text box, and each line is aligned to the start, middle or end of the box (justified lines are diagnosed and set
-at the start); the box drops the first baseline by the font's ascent. Each character is shaped on its own, so
-there's no kerning or ligatures. The document shown at a frame is the last that starts by then. Text animators
+at the start); the box drops the first baseline by the font's ascent. In the page's fonts, each line of a
+document is shaped as one run when the fonts are set, so it's kerned and its ligatures and marks join, each
+cluster a path of its own (a cluster of one glyph shared by every document); right-to-left text is set left to
+right and diagnosed. The file's own glyphs are set one character at a time, unkerned, as ThorVG sets them. The
+document shown at a frame is the last that starts by then. Text animators
 and text on a path are diagnosed.
 
 A track matte is a content mask: `PushMask { luminance, inverted }`, the matte layer's commands, `MaskContent`,
@@ -2500,7 +2503,7 @@ differences, not a claim of complete browser compatibility. The
   decorations, text shadows and vertical writing are unsupported; some baseline positions are estimates.
   Patterns and markers are not implemented.
 - **Lottie:** masks (feathered too) and alpha/luma mattes work, but effects other than blur, drop shadow, fill,
-  tint, tritone and stroke, text animators and text on a path, kerning of text in the page's fonts, expressions
+  tint, tritone and stroke, text animators and text on a path, right-to-left text, expressions
   beyond loops, wiggle and time, 3D, blend modes, layer styles, strokes of merged paths and twist are incomplete
   and diagnosed. The reader covers every object type and property of Lottie 1.0.1 (a test measures it).
 - **Animation:** the supported property families and fallback paths are listed in [Animation](#animation).

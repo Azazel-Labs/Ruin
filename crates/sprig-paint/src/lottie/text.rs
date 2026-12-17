@@ -3,7 +3,7 @@
 
 use super::*;
 
-use sprig_text::{OutlineSegment, ParagraphParams, TextAlign, TextEngine, TextRun};
+use sprig_text::{FontId, OutlineSegment, ParagraphParams, TextAlign, TextEngine, TextRun};
 
 /// A font the file lists, and the glyphs it carries for it.
 #[derive(Clone, Debug)]
@@ -59,6 +59,19 @@ pub(crate) struct Doc {
     /// Its text box's corner and size: a width of 0 sets each line on one line.
     pub(crate) pos: Point,
     pub(crate) size: Point,
+    /// Its text shaped in a text engine's fonts by [`Animation::set_fonts`], when its font is one the file carries no
+    /// glyphs for: its clusters in order.
+    pub(crate) shaped: Option<Arc<[Cluster]>>,
+}
+
+/// A cluster of shaped text: the bytes of its document's text it sets, how far it advances (kerned) and its
+/// glyphs as one path, at size 100.
+#[derive(Clone, Debug)]
+pub(crate) struct Cluster {
+    start: u32,
+    len: u32,
+    advance: f32,
+    path: Option<Arc<Path>>,
 }
 
 /// The fonts of a file's `fonts`, with the glyphs of its `chars` that are theirs.
@@ -184,6 +197,7 @@ fn doc(v: &Value, w: &mut Warnings) -> Doc {
         stroke_over: v.at("of").as_bool().or(v.at("of").as_f64().map(|n| n != 0.0)) != Some(false),
         pos: pair(v.at("ps")).unwrap_or([0.0; 2]),
         size: pair(v.at("sz")).unwrap_or([0.0; 2]),
+        shaped: None,
     }
 }
 
@@ -195,39 +209,56 @@ impl Text {
     }
 }
 
-impl Font {
-    /// The glyph `text` starts with, its scale (smaller for a small capital) and how many bytes of `text` it
-    /// sets.
-    fn glyph(&self, text: &str, doc: &Doc) -> (Option<&Glyph>, f32, usize) {
-        let Some(c) = text.chars().next() else {
-            return (None, 1.0, 0);
-        };
-        if doc.caps && c.is_ascii_lowercase() {
-            let upper = c.to_ascii_uppercase();
-            let g = self.glyphs.iter().find(|g| g.ch.len() == 1 && g.ch.starts_with(upper));
-            return (g, if doc.small { 0.7 } else { 1.0 }, 1);
-        }
-        match self.glyphs.iter().find(|g| text.starts_with(g.ch.as_str())) {
-            Some(g) => (Some(g), 1.0, g.ch.len()),
-            None => (None, 1.0, c.len_utf8()),
-        }
-    }
+/// What sets `doc`'s text from byte `p` on in `font`: its outline and advance at size 100 (`None` where nothing
+/// sets it), its scale (smaller for a small capital) and how many bytes it sets.
+type Piece<'a> = (Option<(Option<&'a Arc<Path>>, f32)>, f32, usize);
 
-    /// How far the word `text` starts with reaches, at size 100.
-    fn word_width(&self, mut text: &str, doc: &Doc) -> f32 {
-        let mut width = 0.0;
-        while let Some(c) = text.chars().next() {
-            if c == ' ' || breaks(c) {
-                break;
-            }
-            let (g, k, n) = self.glyph(text, doc);
-            if let Some(g) = g {
-                width += (g.advance + doc.tracking) * k;
-            }
-            text = &text[n..];
-        }
-        width
+fn piece<'a>(font: &'a Font, doc: &'a Doc, p: usize) -> Piece<'a> {
+    let text = &doc.text[p..];
+    let Some(c) = text.chars().next() else {
+        return (None, 1.0, 0);
+    };
+    if let Some(shaped) = &doc.shaped {
+        let k = if doc.caps && doc.small && c.is_ascii_lowercase() {
+            0.7
+        } else {
+            1.0
+        };
+        return match shaped.binary_search_by_key(&(p as u32), |c| c.start) {
+            Ok(i) => (
+                Some((shaped[i].path.as_ref(), shaped[i].advance)),
+                k,
+                shaped[i].len as usize,
+            ),
+            Err(_) => (None, 1.0, c.len_utf8()),
+        };
     }
+    let found = |g: &'a Glyph| (g.path.as_ref(), g.advance);
+    if doc.caps && c.is_ascii_lowercase() {
+        let upper = c.to_ascii_uppercase();
+        let g = font.glyphs.iter().find(|g| g.ch.len() == 1 && g.ch.starts_with(upper));
+        return (g.map(found), if doc.small { 0.7 } else { 1.0 }, 1);
+    }
+    match font.glyphs.iter().find(|g| text.starts_with(g.ch.as_str())) {
+        Some(g) => (Some(found(g)), 1.0, g.ch.len()),
+        None => (None, 1.0, c.len_utf8()),
+    }
+}
+
+/// How far the word starting at byte `p` of `doc`'s text reaches, at size 100.
+fn word_width(font: &Font, doc: &Doc, mut p: usize) -> f32 {
+    let mut width = 0.0;
+    while let Some(c) = doc.text[p..].chars().next() {
+        if c == ' ' || breaks(c) {
+            break;
+        }
+        let (g, k, n) = piece(font, doc, p);
+        if let Some((_, advance)) = g {
+            width += (advance + doc.tracking) * k;
+        }
+        p += n;
+    }
+    width
 }
 
 /// Whether `c` ends a line.
@@ -279,15 +310,15 @@ pub(crate) fn draw_text(text: &Text, fonts: &[Font], f: f32, world: &Transform, 
             (line, x, start, wrapped) = (line + 1.0, 0.0, out.len(), false);
             continue;
         }
-        let (glyph, k, n) = font.glyph(&t[p..], doc);
-        let advance = glyph.map_or(0.0, |g| (g.advance + doc.tracking) * k);
+        let (glyph, k, n) = piece(font, doc, p);
+        let advance = glyph.map_or(0.0, |(_, a)| (a + doc.tracking) * k);
         // A space where the next word wouldn't fit any more ends the line.
-        if c == Some(' ') && box_w > 0.0 && (x + advance + font.word_width(&t[p + 1..], doc)) * s >= box_w {
+        if c == Some(' ') && box_w > 0.0 && (x + advance + word_width(font, doc, p + 1)) * s >= box_w {
             p += 1;
             wrapped = true;
             continue;
         }
-        let Some(g) = glyph else {
+        let Some((path, _)) = glyph else {
             p += n;
             continue;
         };
@@ -296,7 +327,7 @@ pub(crate) fn draw_text(text: &Text, fonts: &[Font], f: f32, world: &Transform, 
             wrapped = true;
             continue;
         }
-        if let Some(path) = &g.path {
+        if let Some(path) = path {
             let at = [s * k, 0.0, 0.0, s * k, s * x, baseline + line * doc.line_height];
             let transform = vector::concat(world, &at);
             let line = stroke.map(|(color, width)| Cmd::Path {
@@ -343,13 +374,13 @@ pub(crate) fn check<'l>(layers: impl Iterator<Item = &'l Layer>, fonts: &[Font],
                 w.add(NO_GLYPHS);
                 continue;
             }
-            let mut t = doc.text.as_str();
-            while let Some(c) = t.chars().next() {
-                let (g, _, n) = font.glyph(t, doc);
+            let mut p = 0;
+            while let Some(c) = doc.text[p..].chars().next() {
+                let (g, _, n) = piece(font, doc, p);
                 if g.is_none() && !breaks(c) {
                     w.add(NO_GLYPH);
                 }
-                t = &t[n..];
+                p += n;
             }
         }
     }
@@ -395,118 +426,53 @@ impl Animation {
     }
 
     /// Sets the text that's in fonts the file carries no glyphs for in `engine`'s fonts, as a page's text is: each
-    /// font by its family and style, its glyphs drawn from their outlines. Text in fonts the engine doesn't have
-    /// is set in its default font. Call it again when the engine has new fonts; frames kept in a [`Scratch`] from
-    /// before are drawn again.
+    /// font by its family and style, each line of a document shaped as one run, so it's kerned and its ligatures
+    /// and marks are joined, a cluster of glyphs drawn from their outlines as one path. Text in fonts the engine
+    /// doesn't have is set in its default font. Call it again when the engine has new fonts; frames kept in a
+    /// [`Scratch`] from before are drawn again.
     pub fn set_fonts(&mut self, engine: &mut TextEngine) {
-        // The characters each font without glyphs sets.
-        let mut wanted: Vec<Vec<char>> = vec![Vec::new(); self.fonts.len()];
-        for l in self.layers.iter().chain(self.comps.values().flatten()) {
-            let Content::Text(text) = &l.content else { continue };
-            for (_, doc) in &text.docs {
-                let Some(i) = self.fonts.iter().position(|f| f.name == doc.font && !f.carried) else {
-                    continue;
-                };
-                for c in doc.text.chars().filter(|&c| !breaks(c)) {
-                    wanted[i].push(if doc.caps { c.to_ascii_uppercase() } else { c });
-                }
-            }
-        }
-        if wanted.iter().all(Vec::is_empty) {
-            return;
-        }
-        let params = ParagraphParams {
-            width: None,
-            wrap: false,
-            break_words: sprig_text::BreakWords::Overflowing,
-            align: TextAlign::Left,
-            metrics: (None).into(),
-            base_rtl: None,
-            max_lines: None,
-            fit: None,
-        };
         let mut warnings = Vec::new();
-        let mut text = String::new();
-        for (font, mut chars) in self.fonts.iter_mut().zip(wanted) {
-            if chars.is_empty() {
-                continue;
-            }
-            chars.sort_unstable();
-            chars.dedup();
-            let (weight, italic) = weight_of(&font.style);
-            let choice = engine.choose(&[font.family.as_str().into()], weight, italic);
-            if choice.font == engine.choose(&["sans-serif".into()], weight, italic).font
-                && !font.family.eq_ignore_ascii_case("inter")
-                && !font.family.eq_ignore_ascii_case("sans-serif")
-            {
-                warnings.push(format!(
-                    "text in font family `{}`, which isn't loaded, is set in the default font",
-                    font.family
-                ));
-            }
-            let skew = if choice.synthetic_italic {
-                crate::text::ITALIC_SKEW
-            } else {
-                0.0
-            };
-            font.glyphs.clear();
-            for c in chars {
-                text.clear();
-                text.push(c);
-                let run = TextRun {
-                    features: Default::default(),
-                    line_height: None,
-                    range: 0..text.len(),
-                    font: choice.font,
-                    size: 100.0,
-                    style: 0,
-                    letter_spacing: 0.0,
-                    inline_box: None,
-                    vertical_align: sprig_text::VerticalAlign::default(),
-                    edges: [0.0; 2],
-                    spaces: Default::default(),
-                };
-                let p = engine.layout(&text, &[run], &params);
-                if p.glyphs.is_empty() || p.glyphs.iter().any(|g| g.glyph == 0) {
-                    if c != ' ' {
-                        warnings.push(NO_GLYPH.to_string());
-                    }
+        // Each font's choice in the engine, its skew when the engine slants it, chosen when a document needs it.
+        let mut chosen: Vec<Option<(FontId, f32)>> = vec![None; self.fonts.len()];
+        // The outlines of clusters of one glyph, slanted or not, shared by every document.
+        let mut paths: FastMap<(FontId, u32, bool), Option<Arc<Path>>> = FastMap::default();
+        let mut set = false;
+        let fonts = &mut self.fonts;
+        for l in self.layers.iter_mut().chain(self.comps.values_mut().flatten()) {
+            let Content::Text(text) = &mut l.content else { continue };
+            for (_, doc) in &mut text.docs {
+                let Some(i) = fonts.iter().position(|f| f.name == doc.font && !f.carried) else {
                     continue;
-                }
-                let baseline = p.lines.first().map_or(0.0, |l| l.baseline);
-                let mut b = PathBuilder::new();
-                for g in &p.glyphs {
-                    let outline = engine.outline(g.font, g.glyph);
-                    // Em units, y up, to the glyph's at size 100, y down.
-                    let at = |q: [f32; 2]| [g.x + (q[0] + skew * q[1]) * g.size, g.y - baseline - q[1] * g.size];
-                    for contour in outline.iter() {
-                        let start = match contour.first() {
-                            Some(OutlineSegment::Line(q)) => q[0],
-                            Some(OutlineSegment::Quad(q)) => q[0],
-                            Some(OutlineSegment::Cubic(q)) => q[0],
-                            None => continue,
-                        };
-                        b.move_to(at(start));
-                        for seg in contour {
-                            match *seg {
-                                OutlineSegment::Line([_, q]) => b.line_to(at(q)),
-                                OutlineSegment::Quad([_, k, q]) => b.quad_to(at(k), at(q)),
-                                OutlineSegment::Cubic([_, k1, k2, q]) => b.cubic_to(at(k1), at(k2), at(q)),
-                            }
-                        }
-                        b.close();
+                };
+                let (font, skew) = *chosen[i].get_or_insert_with(|| {
+                    let f = &mut fonts[i];
+                    let (weight, italic) = weight_of(&f.style);
+                    let choice = engine.choose(&[f.family.as_str().into()], weight, italic);
+                    if choice.font == engine.choose(&["sans-serif".into()], weight, italic).font
+                        && !f.family.eq_ignore_ascii_case("inter")
+                        && !f.family.eq_ignore_ascii_case("sans-serif")
+                    {
+                        warnings.push(format!(
+                            "text in font family `{}`, which isn't loaded, is set in the default font",
+                            f.family
+                        ));
                     }
-                }
-                let path = b.finish();
-                font.glyphs.push(Glyph {
-                    ch: text.clone(),
-                    advance: p.glyphs.iter().map(|g| g.advance).sum(),
-                    path: (!path.is_empty()).then(|| Arc::new(path)),
+                    if f.ascent <= 0.0 {
+                        f.ascent = engine.metrics(choice.font).0 * 100.0;
+                    }
+                    let skew = if choice.synthetic_italic {
+                        crate::text::ITALIC_SKEW
+                    } else {
+                        0.0
+                    };
+                    (choice.font, skew)
                 });
+                doc.shaped = Some(shape(doc, font, skew, engine, &mut paths, &mut warnings).into());
+                set = true;
             }
-            if font.ascent <= 0.0 {
-                font.ascent = engine.metrics(choice.font).0 * 100.0;
-            }
+        }
+        if !set {
+            return;
         }
         self.warnings.retain(|w| w != NO_GLYPHS);
         for w in warnings {
@@ -516,4 +482,128 @@ impl Animation {
         }
         self.id = NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
+}
+
+/// `doc`'s text shaped in `font` at size 100, each line as one left-to-right run: its clusters in order, those
+/// with a glyph `font` and its fallbacks lack left out (and named in `warnings`).
+fn shape(
+    doc: &Doc,
+    font: FontId,
+    skew: f32,
+    engine: &mut TextEngine,
+    paths: &mut FastMap<(FontId, u32, bool), Option<Arc<Path>>>,
+    warnings: &mut Vec<String>,
+) -> Vec<Cluster> {
+    let params = ParagraphParams {
+        width: None,
+        wrap: false,
+        break_words: sprig_text::BreakWords::Overflowing,
+        align: TextAlign::Left,
+        metrics: (None).into(),
+        base_rtl: Some(false),
+        max_lines: None,
+        fit: None,
+    };
+    // Capitals stand in for lowercase letters byte for byte, so clusters keep their places in the text.
+    let text = if doc.caps {
+        doc.text.to_ascii_uppercase()
+    } else {
+        doc.text.clone()
+    };
+    let mut clusters = Vec::new();
+    let mut start = 0;
+    for line in text.split(breaks) {
+        let at = start;
+        start += line.len() + text[at + line.len()..].chars().next().map_or(0, char::len_utf8);
+        if line.is_empty() {
+            continue;
+        }
+        let run = TextRun {
+            features: Default::default(),
+            line_height: None,
+            range: 0..line.len(),
+            font,
+            size: 100.0,
+            style: 0,
+            letter_spacing: 0.0,
+            inline_box: None,
+            vertical_align: sprig_text::VerticalAlign::default(),
+            edges: [0.0; 2],
+            spaces: Default::default(),
+        };
+        let p = engine.layout(line, &[run], &params);
+        let baseline = p.lines.first().map_or(0.0, |l| l.baseline);
+        let mut glyphs = p.glyphs.as_slice();
+        if glyphs.windows(2).any(|g| g[1].cluster < g[0].cluster) {
+            warnings.push("right-to-left text is set left to right".to_string());
+        }
+        while let Some(first) = glyphs.first() {
+            let n = glyphs.iter().take_while(|g| g.cluster == first.cluster).count();
+            let (cluster, rest) = glyphs.split_at(n);
+            glyphs = rest;
+            let begin = first.cluster as usize;
+            let end = rest
+                .iter()
+                .map(|g| g.cluster as usize)
+                .filter(|&c| c > begin)
+                .min()
+                .unwrap_or(line.len());
+            if cluster.iter().any(|g| g.glyph == 0) {
+                if !line[begin..end].chars().all(char::is_whitespace) {
+                    warnings.push(NO_GLYPH.to_string());
+                }
+                continue;
+            }
+            let path = match cluster {
+                [g] if g.x - first.x == 0.0 && g.y == baseline => paths
+                    .entry((g.font, g.glyph, skew != 0.0))
+                    .or_insert_with(|| outline_of(engine, cluster, first.x, baseline, skew))
+                    .clone(),
+                _ => outline_of(engine, cluster, first.x, baseline, skew),
+            };
+            clusters.push(Cluster {
+                start: (at + begin) as u32,
+                len: (end - begin) as u32,
+                advance: cluster.iter().map(|g| g.advance).sum(),
+                path,
+            });
+        }
+    }
+    clusters.sort_by_key(|c| c.start);
+    clusters
+}
+
+/// The outlines of `glyphs` as one path, from `x` on the `baseline`, at size 100, y down.
+fn outline_of(
+    engine: &mut TextEngine,
+    glyphs: &[sprig_text::Glyph],
+    x: f32,
+    baseline: f32,
+    skew: f32,
+) -> Option<Arc<Path>> {
+    let mut b = PathBuilder::new();
+    for g in glyphs {
+        let outline = engine.outline(g.font, g.glyph);
+        // Em units, y up, to the glyph's at size 100, y down.
+        let at = |q: [f32; 2]| [g.x - x + (q[0] + skew * q[1]) * g.size, g.y - baseline - q[1] * g.size];
+        for contour in outline.iter() {
+            let start = match contour.first() {
+                Some(OutlineSegment::Line(q)) => q[0],
+                Some(OutlineSegment::Quad(q)) => q[0],
+                Some(OutlineSegment::Cubic(q)) => q[0],
+                None => continue,
+            };
+            b.move_to(at(start));
+            for seg in contour {
+                match *seg {
+                    OutlineSegment::Line([_, q]) => b.line_to(at(q)),
+                    OutlineSegment::Quad([_, k, q]) => b.quad_to(at(k), at(q)),
+                    OutlineSegment::Cubic([_, k1, k2, q]) => b.cubic_to(at(k1), at(k2), at(q)),
+                }
+            }
+            b.close();
+        }
+    }
+    let path = b.finish();
+    (!path.is_empty()).then(|| Arc::new(path))
 }

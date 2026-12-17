@@ -1150,6 +1150,33 @@ fn text_layers_set_their_glyphs() {
     );
 }
 
+/// Text in a font the file carries no glyphs for, `text` set in the engine's Inter at size 100.
+fn in_engine_font(text: &str) -> Vec<(f32, f32, f32, bool)> {
+    let mut a = Animation::parse(&format!(
+        r#"{{"v":"5.7.0","fr":10,"ip":0,"op":10,"w":100,"h":100,
+            "fonts":{{"list":[{{"fName":"F","fFamily":"Inter","fStyle":"Regular","ascent":70}}]}},
+            "layers":[{{"ty":5,"ind":1,"ip":0,"op":10,"st":0,"ks":{{}},
+                "t":{{"d":{{"k":[{{"t":0,"s":{{"s":100,"f":"F","fc":[1,0,0],"lh":120,"t":"{text}"}}}}]}},"p":{{}}}}}}]}}"#
+    ))
+    .unwrap();
+    a.set_fonts(&mut sprig_text::TextEngine::new());
+    assert!(a.warnings.is_empty(), "{:?}", a.warnings);
+    placed(&a)
+}
+
+#[test]
+fn text_in_engine_fonts_is_shaped() {
+    // Each line is shaped as one run, so a pair the font kerns sits closer than the same letters apart.
+    let x = |text: &str| in_engine_font(text)[1].1;
+    assert!(x("AV") < x("AH"), "{} {}", x("AV"), x("AH"));
+    assert!(x("To") < x("Th"), "{} {}", x("To"), x("Th"));
+    // A line break starts a new run on the next line.
+    let lines = in_engine_font(r"AV\rAV");
+    assert_eq!(lines.len(), 4);
+    assert_eq!((lines[2].1, lines[2].2), (0.0, 120.0));
+    assert_eq!(lines[3].1, lines[1].1);
+}
+
 #[test]
 fn feathered_masks_blur_their_clip() {
     let a = anim(
