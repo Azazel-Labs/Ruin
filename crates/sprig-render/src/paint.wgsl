@@ -35,6 +35,10 @@ const BARE_GLYPH: u32 = 16u;
 const LAYER: u32 = 7u;
 const HOST: u32 = 8u;
 const MASKED: u32 = 9u;
+// A MASKED composite's flag: its second layer is a copy of what's under it, which it mixes with by the blend mode
+// in the flags from MASKED_BLEND_SHIFT (lib.rs `MASKED_BLEND`, `blend_mixed`).
+const MASKED_BLEND: u32 = 4u;
+const MASKED_BLEND_SHIFT: u32 = 8u;
 const CONIC: u32 = 10u;
 const IMAGE: u32 = 11u;
 // One pass of a filter's blur (lib.rs `BLUR`), along y with flag BLUR_DOWN, as far each way as MAX_BLUR_REACH at
@@ -1534,6 +1538,116 @@ fn color_matrix(m: Cold, c: vec4<f32>) -> vec4<f32> {
     return vec4(clamp(rgb, vec3(0.0), vec3(a)), a);
 }
 
+// What a layer's premultiplied color s becomes over premultiplied backdrop b once blend mode `mode` has mixed them,
+// to composite over b as any color is (cpu `mix::mixed`, which this ports): (1 - b.a) s + b.a B(cb, cs), straight,
+// times s.a. The modes are numbered as `BlendMode`'s.
+fn blend_mixed(mode: u32, b: vec4<f32>, s: vec4<f32>) -> vec4<f32> {
+    if mode == 0u || s.a <= 0.0 {
+        return s;
+    }
+    let cs = clamp(s.rgb / s.a, vec3(0.0), vec3(1.0));
+    var cb = vec3(0.0);
+    if b.a > 0.0 {
+        cb = clamp(b.rgb / b.a, vec3(0.0), vec3(1.0));
+    }
+    let m = blended(mode, cb, cs);
+    let ab = clamp(b.a, 0.0, 1.0);
+    return vec4(((1.0 - ab) * cs + ab * m) * s.a, s.a);
+}
+
+// B(cb, cs) of blend mode `mode` (cpu `mix::blended`).
+fn blended(mode: u32, cb: vec3<f32>, cs: vec3<f32>) -> vec3<f32> {
+    switch mode {
+        case 1u: { return cb * cs; }
+        case 2u: { return blend_screen(cb, cs); }
+        case 3u: { return blend_hard_light(cs, cb); }
+        case 4u: { return min(cb, cs); }
+        case 5u: { return max(cb, cs); }
+        case 6u: { return vec3(blend_dodge(cb.r, cs.r), blend_dodge(cb.g, cs.g), blend_dodge(cb.b, cs.b)); }
+        case 7u: { return vec3(blend_burn(cb.r, cs.r), blend_burn(cb.g, cs.g), blend_burn(cb.b, cs.b)); }
+        case 8u: { return blend_hard_light(cb, cs); }
+        case 9u: { return vec3(blend_soft(cb.r, cs.r), blend_soft(cb.g, cs.g), blend_soft(cb.b, cs.b)); }
+        case 10u: { return abs(cb - cs); }
+        case 11u: { return cb + cs - 2.0 * cb * cs; }
+        case 12u: { return blend_set_lum(blend_set_sat(cs, blend_sat(cb)), blend_lum(cb)); }
+        case 13u: { return blend_set_lum(blend_set_sat(cb, blend_sat(cs)), blend_lum(cb)); }
+        case 14u: { return blend_set_lum(cs, blend_lum(cb)); }
+        case 15u: { return blend_set_lum(cb, blend_lum(cs)); }
+        default: { return cs; }
+    }
+}
+
+fn blend_screen(b: vec3<f32>, s: vec3<f32>) -> vec3<f32> {
+    return b + s - b * s;
+}
+
+// B(cb, cs) for hard-light: overlay is it with the two swapped.
+fn blend_hard_light(b: vec3<f32>, s: vec3<f32>) -> vec3<f32> {
+    return select(blend_screen(b, 2.0 * s - 1.0), b * 2.0 * s, s <= vec3(0.5));
+}
+
+fn blend_dodge(b: f32, s: f32) -> f32 {
+    if b <= 0.0 {
+        return 0.0;
+    }
+    if s >= 1.0 {
+        return 1.0;
+    }
+    return min(b / (1.0 - s), 1.0);
+}
+
+fn blend_burn(b: f32, s: f32) -> f32 {
+    if b >= 1.0 {
+        return 1.0;
+    }
+    if s <= 0.0 {
+        return 0.0;
+    }
+    return 1.0 - min((1.0 - b) / s, 1.0);
+}
+
+fn blend_soft(b: f32, s: f32) -> f32 {
+    if s <= 0.5 {
+        return b - (1.0 - 2.0 * s) * b * (1.0 - b);
+    }
+    var d = sqrt(b);
+    if b <= 0.25 {
+        d = ((16.0 * b - 12.0) * b + 4.0) * b;
+    }
+    return b + (2.0 * s - 1.0) * (d - b);
+}
+
+fn blend_lum(c: vec3<f32>) -> f32 {
+    return dot(c, vec3(0.3, 0.59, 0.11));
+}
+
+fn blend_set_lum(c: vec3<f32>, l: f32) -> vec3<f32> {
+    var o = c + (l - blend_lum(c));
+    let ol = blend_lum(o);
+    let n = min(min(o.r, o.g), o.b);
+    let x = max(max(o.r, o.g), o.b);
+    if n < 0.0 && ol - n > 0.0 {
+        o = ol + (o - ol) * ol / (ol - n);
+    }
+    if x > 1.0 && x - ol > 0.0 {
+        o = ol + (o - ol) * (1.0 - ol) / (x - ol);
+    }
+    return o;
+}
+
+fn blend_sat(c: vec3<f32>) -> f32 {
+    return max(max(c.r, c.g), c.b) - min(min(c.r, c.g), c.b);
+}
+
+fn blend_set_sat(c: vec3<f32>, s: f32) -> vec3<f32> {
+    let n = min(min(c.r, c.g), c.b);
+    let x = max(max(c.r, c.g), c.b);
+    if x <= n {
+        return vec3(0.0);
+    }
+    return (c - n) * s / (x - n);
+}
+
 // A tritone over premultiplied color c (paint `apply_tritone`): its straight color's luminance picks a tone
 // between the dark color (radii.rgb) and the midtone (aux0.rgb) below a half, or the midtone and the bright color
 // (aux1.rgb, f32 bits) above, which keeps c's alpha and is mixed radii.w of the way back to c.
@@ -2404,26 +2518,35 @@ fn shade(v: Varyings, paths: bool) -> vec4<f32> {
             }
         }
         case MASKED: {
-            // What a mask masks, its layer's top-left corner at rect.xy, shown as much as the mask's layer (at
-            // aux0.xy, aux0.zw in size) says: by its alpha, or by its luminance (flag 1), inverted (flag 2).
-            // Outside the mask's layer, the mask is empty. As `mask_value` in cpu.rs. In their textures, the
-            // layers' corners are at radii.xy and radii.zw.
-            let mp = p - v.aux0.xy;
-            var m = 0.0;
-            if mp.x >= 0.0 && mp.y >= 0.0 && mp.x < v.aux0.z && mp.y < v.aux0.w {
-                let s = sprig_mask_layer(vec2<i32>(mp + v.radii.zw));
-                if (v.tail.w & 1u) != 0u {
-                    m = 0.2125 * s.r + 0.7154 * s.g + 0.0721 * s.b;
-                } else {
-                    m = s.a;
+            if (v.tail.w & MASKED_BLEND) != 0u {
+                // A layer (its corner at rect.xy on the page, radii.xy in its texture) mixed with the copy of what's
+                // under it, over the same page pixels (its corner at radii.zw in its texture).
+                let k = p - v.rect.xy;
+                let b = sprig_mask_layer(vec2<i32>(k + v.radii.zw));
+                cov = param;
+                src = blend_mixed(v.tail.w >> MASKED_BLEND_SHIFT, b, sprig_layer(vec2<i32>(k + v.radii.xy), v.tail.z));
+            } else {
+                // What a mask masks, its layer's top-left corner at rect.xy, shown as much as the mask's layer (at
+                // aux0.xy, aux0.zw in size) says: by its alpha, or by its luminance (flag 1), inverted (flag 2).
+                // Outside the mask's layer, the mask is empty. As `mask_value` in cpu.rs. In their textures, the
+                // layers' corners are at radii.xy and radii.zw.
+                let mp = p - v.aux0.xy;
+                var m = 0.0;
+                if mp.x >= 0.0 && mp.y >= 0.0 && mp.x < v.aux0.z && mp.y < v.aux0.w {
+                    let s = sprig_mask_layer(vec2<i32>(mp + v.radii.zw));
+                    if (v.tail.w & 1u) != 0u {
+                        m = 0.2125 * s.r + 0.7154 * s.g + 0.0721 * s.b;
+                    } else {
+                        m = s.a;
+                    }
+                    m = clamp(m, 0.0, 1.0);
                 }
-                m = clamp(m, 0.0, 1.0);
+                if (v.tail.w & 2u) != 0u {
+                    m = 1.0 - m;
+                }
+                cov = param * m;
+                src = sprig_layer(vec2<i32>(p - v.rect.xy + v.radii.xy), v.tail.z);
             }
-            if (v.tail.w & 2u) != 0u {
-                m = 1.0 - m;
-            }
-            cov = param * m;
-            src = sprig_layer(vec2<i32>(p - v.rect.xy + v.radii.xy), v.tail.z);
         }
         case IMAGE: {
             // Times its tint, sRGB with straight alpha in aux1.w's bytes, red lowest (cpu.rs `tint_factors`).

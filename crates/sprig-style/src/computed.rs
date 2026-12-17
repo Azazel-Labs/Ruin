@@ -1,5 +1,8 @@
 //! Computed styles: one compact struct per element, every property a typed field.
 
+mod blend;
+pub use blend::BlendMode;
+
 use std::sync::{Arc, LazyLock};
 
 use crate::values::{
@@ -907,6 +910,7 @@ pub struct ComputedStyle {
     pub outline_offset: Length,
     pub opacity: f32,
     pub isolation: Isolation,
+    pub mix_blend_mode: BlendMode,
     /// `filter`: what the element and what it holds pass through as a whole, in order; empty for `none`.
     pub filter: Arc<[FilterFn]>,
     /// `backdrop-filter`: what's drawn under the element (in its stacking context's layer, so far) passes
@@ -1162,6 +1166,7 @@ impl ComputedStyle {
             outline_offset: zero,
             opacity: 1.0,
             isolation: Isolation::Auto,
+            mix_blend_mode: BlendMode::Normal,
             filter: Arc::from([]),
             backdrop_filter: Arc::from([]),
             effect: None,
@@ -1397,6 +1402,7 @@ impl ComputedStyle {
 pub fn stacks(s: &ComputedStyle) -> bool {
     s.opacity < 1.0
         || s.isolation == Isolation::Isolate
+        || s.mix_blend_mode != BlendMode::Normal
         || !s.filter.is_empty()
         || !s.backdrop_filter.is_empty()
         || s.has_transform()

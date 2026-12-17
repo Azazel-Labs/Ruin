@@ -335,6 +335,7 @@ pub(super) fn apply(
         }
         "opacity" => copy!(opacity),
         "isolation" => copy!(isolation),
+        "mix-blend-mode" => copy!(mix_blend_mode),
         "filter" => resolved!(filter),
         "backdrop-filter" => resolved!(backdrop_filter),
         "effect" => copy!(effect),

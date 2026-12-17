@@ -438,6 +438,7 @@ impl Raster {
             self.layers.push(Layer {
                 px: Vec::new(),
                 opacity: 1.0,
+                blend: BlendMode::Normal,
                 mask: LayerMask::None,
                 filter: None,
                 projection: None,
@@ -469,6 +470,7 @@ impl Raster {
             self.layers.push(Layer {
                 px: Vec::new(),
                 opacity: 1.0,
+                blend: BlendMode::Normal,
                 mask: LayerMask::None,
                 filter: None,
                 projection: None,
@@ -677,11 +679,12 @@ impl Raster {
                     self.keep_path(key, mask);
                 }
             }
-            Cmd::PushLayer { opacity } => {
+            Cmd::PushLayer { opacity, blend } => {
                 let px = self.new_layer();
                 self.layers.push(Layer {
                     px,
                     opacity: *opacity,
+                    blend: *blend,
                     mask: LayerMask::None,
                     filter: None,
                     projection: None,
@@ -702,6 +705,7 @@ impl Raster {
                 self.layers.push(Layer {
                     px,
                     opacity: 1.0,
+                    blend: BlendMode::Normal,
                     mask: LayerMask::Source {
                         luminance: *luminance,
                         inverted: *inverted,
@@ -723,6 +727,7 @@ impl Raster {
                     self.layers.push(Layer {
                         px,
                         opacity: 1.0,
+                        blend: BlendMode::Normal,
                         mask: LayerMask::Masked {
                             px: source.px,
                             luminance,
@@ -876,10 +881,18 @@ impl Raster {
         for y in l.y0..l.y1 {
             let row = y * w + l.x0..y * w + l.x1;
             match &top.mask {
-                LayerMask::None => {
+                LayerMask::None if top.blend == BlendMode::Normal => {
                     for (d, s) in dst[row.clone()].iter_mut().zip(&top.px[row]) {
                         if s[3] > 0.0 {
                             blend(d, *s, top.opacity);
+                        }
+                    }
+                }
+                // Mixed with what's under it, then composited over it.
+                LayerMask::None => {
+                    for (d, s) in dst[row.clone()].iter_mut().zip(&top.px[row]) {
+                        if s[3] > 0.0 {
+                            blend(d, mix::mixed(top.blend, *d, *s), top.opacity);
                         }
                     }
                 }

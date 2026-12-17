@@ -113,6 +113,7 @@ impl Raster {
         self.layers.push(Layer {
             px,
             opacity: 1.0,
+            blend: BlendMode::Normal,
             mask: LayerMask::None,
             filter: None,
             projection: Some(Box::new(ProjectionLayer {

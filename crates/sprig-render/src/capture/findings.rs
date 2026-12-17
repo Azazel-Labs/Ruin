@@ -289,7 +289,8 @@ impl FrameCapture {
             let why = if projected {
                 self.declared(element, "transform")
             } else {
-                self.declared(element, "isolation")
+                self.declared(element, "mix-blend-mode")
+                    .or_else(|| self.declared(element, "isolation"))
                     .or_else(|| self.declared(element, "opacity"))
                     .or_else(|| self.declared(element, "filter"))
             };

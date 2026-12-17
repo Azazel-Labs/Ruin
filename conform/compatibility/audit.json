@@ -957,6 +957,11 @@
       "name": "Registered custom property animation",
       "note": "Transitions and keyframe animations of @property values restyle each animated element (and what inherits from it) every update instead of running as GPU tracks; nothing restyles once they stop. A length and a percentage switch halfway rather than mixing as calc(). Registered relative lengths resolve after the element's font size, so font-size: var(--x) with --x: 2em uses the parent's font size where browsers detect a cycle. Unregistered custom properties animate with keyframes (switching halfway) but transition only as effect inputs, even with allow-discrete.",
       "evidence": "docs/design.md"
+    },
+    {
+      "name": "Blend modes",
+      "note": "mix-blend-mode supports all sixteen separable and non-separable modes on the CPU and GPU, mixing sRGB-encoded 8-bit values. A blended element mixes with the nearest layer below it (an isolated, masked or filtered ancestor) or the page, not the nearest stacking context: z-index and transforms don't isolate it. Inline elements aren't blended. plus-lighter and plus-darker are missing, and background-blend-mode is not implemented.",
+      "evidence": "docs/design.md"
     }
   ]
 }

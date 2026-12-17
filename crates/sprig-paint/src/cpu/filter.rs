@@ -42,6 +42,7 @@ impl Raster {
         self.layers.push(Layer {
             px,
             opacity: 1.0,
+            blend: BlendMode::Normal,
             mask: LayerMask::None,
             filter: Some(Box::new(FilterLayer {
                 steps: steps.clone(),

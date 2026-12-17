@@ -19,6 +19,7 @@ command -v ffmpeg >/dev/null || echo "warning: no ffmpeg on the path; the built-
 # earlier frames behind wherever fine detail changes.
 clips=(
   "effects|examples/effects.html|960x600|--quality 90"
+  "blend|examples/blend.html|880x550|--fps 20 --quality 90"
   "editor|editor.rs|960x600|"
   "dock|editor.rs|960x600|"
   "gallery|gallery.rs|960x600|"

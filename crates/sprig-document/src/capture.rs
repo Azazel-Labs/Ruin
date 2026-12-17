@@ -186,7 +186,7 @@ impl Document {
     /// Each element's winning declarations for what it draws.
     #[cfg(feature = "inspect")]
     fn declarations(&self, elements: &mut [CapturedElement], viewport: Viewport) {
-        const DRAWN: [&str; 16] = [
+        const DRAWN: [&str; 17] = [
             "background",
             "border",
             "box-shadow",
@@ -201,6 +201,7 @@ impl Document {
             "text-shadow",
             "overflow",
             "isolation",
+            "mix-blend-mode",
             "effect",
             "-webkit-text-stroke",
         ];

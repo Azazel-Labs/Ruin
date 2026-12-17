@@ -623,6 +623,16 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             out,
             Decl::Isolation(kw!("auto" => Isolation::Auto, "isolate" => Isolation::Isolate)),
         ),
+        "mix-blend-mode" => {
+            let mode = i.ident().map(lowercase);
+            match mode.as_deref() {
+                Some(m) => match BlendMode::from_name(m) {
+                    Some(v) => push(out, Decl::MixBlendMode(v)),
+                    None => return Err(None),
+                },
+                None => return Err(None),
+            }
+        }
         "effect" => {
             let v = if i.eat_ident("none") {
                 None

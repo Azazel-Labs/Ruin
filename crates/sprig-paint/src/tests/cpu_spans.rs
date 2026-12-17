@@ -679,7 +679,13 @@ fn bands_draw_as_fresh_whichever_task_takes_them() {
     // Drawn in bands alone, the page's own pixels were never needed.
     assert_eq!(renderer.raster.layers[0].px.capacity(), 0, "the page's pixels");
     // What draws into a layer isn't drawn in bands: its pixels are made, and what changes draws as fresh.
-    list.cmds.insert(2, Cmd::PushLayer { opacity: 0.5 });
+    list.cmds.insert(
+        2,
+        Cmd::PushLayer {
+            opacity: 0.5,
+            blend: BlendMode::Normal,
+        },
+    );
     list.cmds.push(Cmd::PopLayer);
     for x in [0.0, 40.0, 80.0] {
         let first = renderer.render(&list, &mut engine, None).clone();

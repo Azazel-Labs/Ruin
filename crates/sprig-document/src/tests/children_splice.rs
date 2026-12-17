@@ -345,3 +345,29 @@ fn rows_holding_3d_scenes_in_a_scroll_container_splice_slide_and_turn_as_fresh_f
         assert_eq!(record.fallback, None, "step {k}");
     }
 }
+
+#[test]
+fn blended_boxes_change_and_splice_as_fresh_frames_do() {
+    // A box's blend mode comes, changes and goes, with and without opacity, and its children change under it.
+    let html = page(
+        ".mul { mix-blend-mode: multiply } .scr { mix-blend-mode: screen } .half { opacity: 0.5 }",
+        "<div class='card' id='a'><div class='line'>A</div></div>\
+         <div class='card mul' id='b'><div class='line'>B</div></div>",
+    );
+    let mut doc = Document::from_html("children.html", &html);
+    changed(&mut doc, |_| {});
+    let [a, b] = ["a", "b"].map(|id| doc.element_by_id(id).unwrap());
+    for (class, on) in [
+        ("mul", true),
+        ("half", true),
+        ("scr", true),
+        ("mul", false),
+        ("half", false),
+        ("scr", false),
+    ] {
+        changed(&mut doc, |d| _ = d.set_class(a, class, on));
+    }
+    add_and_remove(&html, "b", LINE);
+    changed(&mut doc, |d| _ = d.set_class(b, "half", true));
+    changed(&mut doc, |d| _ = d.set_class(b, "mul", false));
+}

@@ -95,6 +95,7 @@ impl Decl {
             Self::TextShadow(..) => "text-shadow",
             Self::Opacity(..) => "opacity",
             Self::Isolation(..) => "isolation",
+            Self::MixBlendMode(..) => "mix-blend-mode",
             Self::Filter(..) => "filter",
             Self::BackdropFilter(..) => "backdrop-filter",
             Self::Effect(..) => "effect",

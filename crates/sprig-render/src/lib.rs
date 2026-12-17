@@ -109,6 +109,7 @@ use sprig_paint::vector::{self, MaskKey};
 use sprig_paint::{
     Brush, ClipPath, Cmd, Dash, DisplayList, GlyphPos, NodeId, Paint, RRect, Rgba8, Splice, Spread, Stop, Tile, fit,
 };
+use sprig_style::computed::BlendMode;
 use sprig_style::transition::{AnimatedValue, Easing, StepPosition, Track};
 use sprig_style::values::Color;
 use sprig_text::{FontId, GlyphSource};
@@ -144,6 +145,10 @@ const GLYPH: u32 = 6;
 const LAYER: u32 = 7;
 const HOST: u32 = 8;
 const MASKED: u32 = 9;
+/// A [`MASKED`] composite's flag: its second layer is a copy of what's under it, which its layer mixes with by
+/// the blend mode in the flags from [`MASKED_BLEND_SHIFT`] (paint.wgsl `blend_mixed`, cpu `mix::mixed`).
+const MASKED_BLEND: u32 = 4;
+const MASKED_BLEND_SHIFT: u32 = 8;
 const CONIC: u32 = 10;
 const IMAGE: u32 = 11;
 /// One pass of a filter's blur, of the layer it's drawn with: along x, or along y with flag [`BLUR_DOWN`]

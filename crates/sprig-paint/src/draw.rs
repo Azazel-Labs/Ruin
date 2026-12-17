@@ -64,13 +64,15 @@ impl<'a> Builder<'a> {
         };
         // Below full opacity, it multiplies the alpha of what it draws, unless it's isolated in a layer of its own.
         // So does an inline element it's in.
+        // A blend mode draws it into a layer too, mixed with what's under it as the layer's composited.
         let (opacity, faded) = self.box_fade(layout.boxes[i].node, style);
-        let layer = opacity < 1.0 || faded;
-        let isolated = style.isolation == Isolation::Isolate;
+        let blend = style.mix_blend_mode;
+        let layer = opacity < 1.0 || faded || blend != BlendMode::Normal;
+        let isolated = style.isolation == Isolation::Isolate || blend != BlendMode::Normal;
         let layer_at = self.cmds.len();
         if layer {
             self.cmds.push(match isolated {
-                true => Cmd::PushLayer { opacity },
+                true => Cmd::PushLayer { opacity, blend },
                 false => Cmd::PushOpacity { opacity },
             });
         }

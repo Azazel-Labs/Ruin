@@ -314,6 +314,7 @@ pub(super) fn draw(
             r.layers.push(Layer {
                 px: Vec::new(),
                 opacity: 1.0,
+                blend: BlendMode::Normal,
                 mask: LayerMask::None,
                 filter: None,
                 projection: None,

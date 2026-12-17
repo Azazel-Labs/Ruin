@@ -401,7 +401,9 @@ pub(crate) fn patch_with(
         let style = styles.get(node).ok_or(Fallback::Unstyled)?;
         let fades = b.fades(node);
         let (opacity, faded) = b.box_fade(node, style);
-        let (painted, layered) = (style.opacity > 0.0 || fades, opacity < 1.0 || faded);
+        let blend = style.mix_blend_mode;
+        let layered = opacity < 1.0 || faded || blend != BlendMode::Normal;
+        let painted = style.opacity > 0.0 || fades;
         // One drawn now and not before, or the other way, or that starts or ends a fade's layer, is drawn again
         // whole, with what it holds.
         if painted != bc.is_painted() || (painted && layered != bc.layer().is_some()) {
@@ -461,10 +463,14 @@ pub(crate) fn patch_with(
             continue;
         }
         if let Some(l) = bc.layer() {
-            // One that became isolated, or stopped being, is a pass more or less: a rebuild.
+            // One that became isolated, or stopped being, is a pass more or less, and one blended another way
+            // copies what's under it or stops: a rebuild.
+            let isolated = style.isolation == Isolation::Isolate || blend != BlendMode::Normal;
             let cmd = match list.cmds.get(l) {
-                Some(Cmd::PushLayer { .. }) if style.isolation == Isolation::Isolate => Cmd::PushLayer { opacity },
-                Some(Cmd::PushOpacity { .. }) if style.isolation == Isolation::Auto => Cmd::PushOpacity { opacity },
+                Some(Cmd::PushLayer { blend: was, .. }) if isolated && *was == blend => {
+                    Cmd::PushLayer { opacity, blend }
+                }
+                Some(Cmd::PushOpacity { .. }) if !isolated => Cmd::PushOpacity { opacity },
                 _ => {
                     redraw::queue(redraws, index, layout, i)?;
                     continue;

@@ -126,6 +126,8 @@ typing, and recorded frame by frame.
 <b>Backdrop filters</b>: blur and saturation that animate (<a href="examples/backdrop-animation.html"><code>backdrop-animation.html</code></a>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/effects.webp" width="100%" alt="Cards ringed by animated lightning in blue, amber, green and violet, and cards circled by orbiting comets; the pointer hovers a card and its lightning eases in"><br>
 <b>Effects written in Rust</b>, registered by name and set from CSS: <code>effect: lightning</code>, with custom properties for color, count and reach that transitions ease (<a href="examples/effects.html"><code>effects.html</code></a>).</td></tr>
+<tr><td colspan="2"><img src="docs/readme/blend.webp" width="100%" alt="A four by four grid of tiles, each the same sunset over a striped sea with two glowing rings, cyan and magenta, and the letters Aa drifting across it; each tile mixes the rings and letters into the sunset by a different blend mode, from normal, multiply and screen to difference, hue and luminosity, and tiles lift as the pointer passes over them"><br>
+<b>Blend modes</b>: all sixteen of CSS's <code>mix-blend-mode</code>s, from multiply to luminosity, on the GPU and CPU alike (<a href="examples/blend.html"><code>blend.html</code></a>, <a href="https://azazel-labs.github.io/Sprig/#blend.html">try it live</a>).</td></tr>
 </table>
 
 ## Write it your way

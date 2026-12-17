@@ -1,0 +1,114 @@
+<!doctype html>
+<html>
+<head>
+<title>Blend modes</title>
+<style>
+  /* Every CSS blend mode, side by side: each tile has the same backdrop (a sunset over the sea), and over it the
+     same ink (two glowing rings and a letter) mixed in by its tile's `mix-blend-mode`. The ink drifts, so each
+     mode is seen over the dark water, the bright sun and the sky. Hover a tile to lift it. */
+  :root {
+    --ink: oklch(96% 0.01 250);
+    --dim: oklch(70% 0.03 255);
+    --accent: oklch(82% 0.13 75);
+  }
+  body {
+    margin: 0; height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+    color: var(--ink); font-family: sans-serif; user-select: none;
+    background: radial-gradient(ellipse 90% 80% at 50% 30%, oklch(25% 0.03 280), oklch(12% 0.02 270) 80%);
+  }
+  header {
+    display: flex; align-items: baseline; gap: 16px; padding: 16px 26px 8px;
+    h1 { margin: 0; font-size: 22px; font-weight: normal; letter-spacing: 1px }
+    .kind { font-size: 12px; color: var(--accent); letter-spacing: 3px; text-transform: uppercase }
+    .note { margin-left: auto; font-size: 12px; color: var(--dim) }
+  }
+  .grid {
+    flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(4, 1fr);
+    gap: 12px; padding: 4px 26px 22px; min-height: 0;
+  }
+  figure {
+    margin: 0; display: flex; flex-direction: column; gap: 5px; min-height: 0;
+    transform: translateY(0) scale(1); transition: transform 160ms ease-out;
+  }
+  figure:hover { transform: translateY(-3px) scale(1.03) }
+  figcaption {
+    font-size: 11px; letter-spacing: 1.5px; color: var(--dim); text-transform: uppercase;
+  }
+  figure:hover figcaption { color: var(--accent) }
+  .scene {
+    position: relative; flex: 1; min-height: 0; border-radius: 12px; overflow: hidden;
+    border: 1px solid oklch(100% 0 0 / 0.1);
+    background:
+      radial-gradient(circle at 62% 58%, oklch(95% 0.09 90) 0, oklch(82% 0.17 60) 9%, transparent 24%),
+      linear-gradient(to bottom, oklch(38% 0.12 290) 0%, oklch(64% 0.17 20) 45%, oklch(84% 0.13 70) 58%,
+        oklch(32% 0.07 250) 60%, oklch(20% 0.05 255) 100%);
+  }
+  /* Glints on the water, under the ink. */
+  .sea {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 40%;
+    background: repeating-linear-gradient(to bottom, transparent 0 7px, oklch(85% 0.1 70 / 0.35) 7px 8px);
+  }
+  .ink {
+    position: absolute; left: 6%; top: 12%; width: 58%; height: 76%;
+    animation: drift 4s ease-in-out infinite alternate;
+  }
+  .ring {
+    position: absolute; width: 62%; aspect-ratio: 1; border-radius: 50%;
+    border: 7px solid oklch(78% 0.16 200);
+    background: radial-gradient(circle, oklch(70% 0.2 200 / 0.55), transparent 70%);
+  }
+  .ring.two {
+    left: 36%; top: 26%; border-color: oklch(72% 0.24 340);
+    background: radial-gradient(circle, oklch(66% 0.25 340 / 0.55), transparent 70%);
+  }
+  .letter {
+    position: absolute; right: 4%; top: 2%; font-size: 40px; font-weight: bold; color: oklch(93% 0.14 105);
+  }
+  @keyframes drift {
+    from { transform: translateX(0) }
+    to { transform: translateX(58%) }
+  }
+  .normal { mix-blend-mode: normal }
+  .multiply { mix-blend-mode: multiply }
+  .screen { mix-blend-mode: screen }
+  .overlay { mix-blend-mode: overlay }
+  .darken { mix-blend-mode: darken }
+  .lighten { mix-blend-mode: lighten }
+  .color-dodge { mix-blend-mode: color-dodge }
+  .color-burn { mix-blend-mode: color-burn }
+  .hard-light { mix-blend-mode: hard-light }
+  .soft-light { mix-blend-mode: soft-light }
+  .difference { mix-blend-mode: difference }
+  .exclusion { mix-blend-mode: exclusion }
+  .hue { mix-blend-mode: hue }
+  .saturation { mix-blend-mode: saturation }
+  .color { mix-blend-mode: color }
+  .luminosity { mix-blend-mode: luminosity }
+</style>
+</head>
+<body>
+<header>
+  <h1>Blend modes</h1>
+  <span class="kind">mix-blend-mode · all sixteen</span>
+  <span class="note">The same ink over the same sunset, mixed sixteen ways</span>
+</header>
+<div class="grid">
+  <figure><div class="scene"><div class="sea"></div><div class="ink normal"><div class="ring"></div><div class="ring two"></div><div class="letter">Aa</div></div></div><figcaption>normal</figcaption></figure>
+  <figure><div class="scene"><div class="sea"></div><div class="ink multiply"><div class="ring"></div><div class="ring two"></div><div class="letter">Aa</div></div></div><figcaption>multiply</figcaption></figure>
+  <figure><div class="scene"><div class="sea"></div><div class="ink screen"><div class="ring"></div><div class="ring two"></div><div class="letter">Aa</div></div></div><figcaption>screen</figcaption></figure>
+  <figure><div class="scene"><div class="sea"></div><div class="ink overlay"><div class="ring"></div><div class="ring two"></div><div class="letter">Aa</div></div></div><figcaption>overlay</figcaption></figure>
+  <figure><div class="scene"><div class="sea"></div><div class="ink darken"><div class="ring"></div><div class="ring two"></div><div class="letter">Aa</div></div></div><figcaption>darken</figcaption></figure>
+  <figure><div class="scene"><div class="sea"></div><div class="ink lighten"><div class="ring"></div><div class="ring two"></div><div class="letter">Aa</div></div></div><figcaption>lighten</figcaption></figure>
+  <figure><div class="scene"><div class="sea"></div><div class="ink color-dodge"><div class="ring"></div><div class="ring two"></div><div class="letter">Aa</div></div></div><figcaption>color-dodge</figcaption></figure>
+  <figure><div class="scene"><div class="sea"></div><div class="ink color-burn"><div class="ring"></div><div class="ring two"></div><div class="letter">Aa</div></div></div><figcaption>color-burn</figcaption></figure>
+  <figure><div class="scene"><div class="sea"></div><div class="ink hard-light"><div class="ring"></div><div class="ring two"></div><div class="letter">Aa</div></div></div><figcaption>hard-light</figcaption></figure>
+  <figure><div class="scene"><div class="sea"></div><div class="ink soft-light"><div class="ring"></div><div class="ring two"></div><div class="letter">Aa</div></div></div><figcaption>soft-light</figcaption></figure>
+  <figure><div class="scene"><div class="sea"></div><div class="ink difference"><div class="ring"></div><div class="ring two"></div><div class="letter">Aa</div></div></div><figcaption>difference</figcaption></figure>
+  <figure><div class="scene"><div class="sea"></div><div class="ink exclusion"><div class="ring"></div><div class="ring two"></div><div class="letter">Aa</div></div></div><figcaption>exclusion</figcaption></figure>
+  <figure><div class="scene"><div class="sea"></div><div class="ink hue"><div class="ring"></div><div class="ring two"></div><div class="letter">Aa</div></div></div><figcaption>hue</figcaption></figure>
+  <figure><div class="scene"><div class="sea"></div><div class="ink saturation"><div class="ring"></div><div class="ring two"></div><div class="letter">Aa</div></div></div><figcaption>saturation</figcaption></figure>
+  <figure><div class="scene"><div class="sea"></div><div class="ink color"><div class="ring"></div><div class="ring two"></div><div class="letter">Aa</div></div></div><figcaption>color</figcaption></figure>
+  <figure><div class="scene"><div class="sea"></div><div class="ink luminosity"><div class="ring"></div><div class="ring two"></div><div class="letter">Aa</div></div></div><figcaption>luminosity</figcaption></figure>
+</div>
+</body>
+</html>

@@ -123,6 +123,7 @@ pub enum Decl {
     TextShadow(Arc<[Shadow]>),
     Opacity(f32),
     Isolation(Isolation),
+    MixBlendMode(BlendMode),
     Filter(Arc<[FilterFn]>),
     BackdropFilter(Arc<[FilterFn]>),
     Effect(Option<Arc<[Arc<str>]>>),

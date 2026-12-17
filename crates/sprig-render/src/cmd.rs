@@ -376,7 +376,7 @@ impl Build {
             Cmd::PopClip => {
                 self.clip = self.clips[self.clip as usize].parent;
             }
-            Cmd::PushLayer { opacity } => {
+            Cmd::PushLayer { opacity, blend } => {
                 // Inside a transform that moves, it covers its clips (see `pop_layer`).
                 if !self.in_motion() {
                     self.bounds_through_transforms();
@@ -394,6 +394,7 @@ impl Build {
                     late: false,
                 });
                 self.open.push((index, *opacity, [0.0; 4], self.records.len()));
+                self.blends.push(*blend);
             }
             Cmd::PushFilter(steps) => self.push_filter(steps),
             Cmd::PopFilter => self.pop_filter(),

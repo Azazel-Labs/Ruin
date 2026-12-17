@@ -14,8 +14,8 @@ use std::sync::Arc;
 use sprig_dom::{Atoms, NodeId, NodeKind, Tree};
 use sprig_layout::{BoxLayout, Rect};
 use sprig_style::computed::{
-    self, ClipPathValue, ComputedStyle, Display, DominantBaseline, FontStyle, Isolation, MaskType, MaskValue, SvgFill,
-    SvgPaint, TextAnchor, Visibility,
+    self, BlendMode, ClipPathValue, ComputedStyle, Display, DominantBaseline, FontStyle, Isolation, MaskType,
+    MaskValue, SvgFill, SvgPaint, TextAnchor, Visibility,
 };
 use sprig_style::transition::{Animatable, AnimatedValue};
 use sprig_style::values::{Color, ColorValue, Length};
@@ -697,10 +697,15 @@ impl Builder<'_> {
             Role::Use => target.is_some_and(|t| self.svg_parsed(t, basis).is_some_and(|tp| tp.role != Role::Shape)),
             _ => false,
         };
-        // A group fades what it draws, or with `isolation: isolate` is a layer faded whole (as a box is).
-        let layer = (own < 1.0 && many).then_some(style.isolation == Isolation::Isolate);
+        // A group fades what it draws, or with `isolation: isolate` is a layer faded whole (as a box is). One
+        // with a blend mode, group or not, is a layer mixed with what's under it.
+        let blend = style.mix_blend_mode;
+        let layer = match blend {
+            BlendMode::Normal => (own < 1.0 && many).then_some(style.isolation == Isolation::Isolate),
+            _ => Some(true),
+        };
         match layer {
-            Some(true) => self.cmds.push(Cmd::PushLayer { opacity: own }),
+            Some(true) => self.cmds.push(Cmd::PushLayer { opacity: own, blend }),
             Some(false) => self.cmds.push(Cmd::PushOpacity { opacity: own }),
             None => {}
         }

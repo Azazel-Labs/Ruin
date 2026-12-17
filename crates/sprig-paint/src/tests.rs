@@ -367,7 +367,7 @@ fn opacity_fades_each_child_but_isolate_composites_them_once() {
     assert!((126..=129).contains(&one), "{one}");
     assert!((62..=65).contains(&both), "{both}");
     let (list, img) = draw(html, &format!("{base} #g {{ isolation: isolate }}"), 20.0, 10.0);
-    assert!(matches!(list.cmds[0], Cmd::PushLayer { opacity: 0.5 }));
+    assert!(matches!(list.cmds[0], Cmd::PushLayer { opacity: 0.5, .. }));
     let both = img.pixel(7, 5)[0];
     assert!((126..=129).contains(&both), "{both}");
 }

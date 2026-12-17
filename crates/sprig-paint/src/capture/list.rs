@@ -353,9 +353,17 @@ fn write_cmd(w: &mut Writer, cmd: &Cmd, list: &DisplayList, images: &mut ImageTa
             }
         }
         Cmd::PopClip => w.u8(8),
-        Cmd::PushLayer { opacity } => {
+        Cmd::PushLayer {
+            opacity,
+            blend: BlendMode::Normal,
+        } => {
             w.u8(9);
             w.f32(*opacity);
+        }
+        Cmd::PushLayer { opacity, blend } => {
+            w.u8(27);
+            w.f32(*opacity);
+            w.u8(*blend as u8);
         }
         Cmd::PopLayer => w.u8(10),
         Cmd::PushOpacity { opacity } => {
@@ -776,7 +784,19 @@ fn read_cmd(
             })
         }
         8 => Cmd::PopClip,
-        9 => Cmd::PushLayer { opacity: r.f32()? },
+        9 => Cmd::PushLayer {
+            opacity: r.f32()?,
+            blend: BlendMode::Normal,
+        },
+        27 => {
+            let opacity = r.f32()?;
+            let n = r.u8()?;
+            let blend = BlendMode::ALL
+                .get(n as usize)
+                .copied()
+                .ok_or_else(|| r.error(format!("blend mode {n}, which there isn't")))?;
+            Cmd::PushLayer { opacity, blend }
+        }
         10 => Cmd::PopLayer,
         11 => Cmd::PushOpacity { opacity: r.f32()? },
         12 => Cmd::PopOpacity,

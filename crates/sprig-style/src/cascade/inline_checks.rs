@@ -3,7 +3,7 @@
 //! one set is reported, at its declaration, rather than ignored.
 
 use super::*;
-use crate::computed::{ClipPathValue, Isolation, MaskValue, Position};
+use crate::computed::{BlendMode, ClipPathValue, Isolation, MaskValue, Position};
 use crate::values::{LengthAuto, Size};
 
 /// Whether `style` (its parent's `parent`) is a plain inline element: `display: inline`, not floated or
@@ -112,6 +112,13 @@ const UNUSED: &[Unused] = &[
         declares: |d| matches!(d, Decl::Isolation(Isolation::Isolate)),
         code: "unsupported-value",
         message: "an inline element's `isolation` doesn't group what it draws: its opacity fades each part on its own",
+        help: BOXED,
+    },
+    Unused {
+        set: |s| s.mix_blend_mode != BlendMode::Normal,
+        declares: |d| matches!(d, Decl::MixBlendMode(m) if *m != BlendMode::Normal),
+        code: "unsupported-value",
+        message: "an inline element isn't blended by its `mix-blend-mode`",
         help: BOXED,
     },
 ];

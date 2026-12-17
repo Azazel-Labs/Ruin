@@ -3,13 +3,13 @@
 //! (`transform-style: preserve-3d`), where it's the product of its own and its holders': what it draws lands on
 //! the page through [`flatten`]'s 3×3 matrix, a projective map.
 
-use crate::computed::{ClipPathValue, ComputedStyle, Isolation, MaskValue, TransformStyle};
+use crate::computed::{BlendMode, ClipPathValue, ComputedStyle, Isolation, MaskValue, TransformStyle};
 
 impl ComputedStyle {
     /// Whether its children share the 3D space it's in rather than being flattened into its plane: the used
     /// `transform-style`. `preserve-3d` is used as `flat` when what it draws has to be flattened first for a
     /// property to apply (CSS Transforms 2's grouping properties): overflow that clips (`clip` too) or paint
-    /// containment, opacity below 1, a filter or backdrop filter, a clip path, a mask, `isolation: isolate`, or
+    /// containment, opacity below 1, a filter or backdrop filter, a clip path, a mask, `isolation: isolate`, a blend mode, or
     /// a registered effect.
     pub fn preserves_3d(&self) -> bool {
         self.transform_style == TransformStyle::Preserve3d
@@ -20,6 +20,7 @@ impl ComputedStyle {
             && self.clip_path == ClipPathValue::None
             && matches!(self.mask, MaskValue::None)
             && self.isolation == Isolation::Auto
+            && self.mix_blend_mode == BlendMode::Normal
             && self.effect.is_none()
     }
 }

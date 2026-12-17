@@ -84,9 +84,9 @@ struct PoolTexture {
     id: u64,
     /// The passes since one last drew into it: one idle for [`POOL_IDLE`] is let go of.
     idle: u32,
-    /// For what a mask masks, drawn into it: it and the mask's texture (by id) bound
-    /// together, kept while the mask's texture stays the same.
-    masked: Option<(u64, wgpu::BindGroup)>,
+    /// For what a mask masks, or a blended layer, drawn into it: it and the mask's texture (or the copy of what's
+    /// under the layer), by id, bound together, one for each such texture, kept while it's still drawn with.
+    masked: Vec<(u64, wgpu::BindGroup)>,
 }
 
 /// The vertices an instance range is drawn with: the shader's ring around a border's or a shadow's hollow inside
@@ -175,6 +175,8 @@ pub struct Renderer {
     /// root target's size and whether it could be copied then: a backdrop the core keeps
     /// ([`RenderCore::backdrops_kept`]) isn't drawn again while those hold.
     backdrops_drawn: Vec<bool>,
+    /// The pool textures and second textures (by id) masked composites draw with this frame, kept for its storage.
+    masked_used: Vec<(usize, u64)>,
     backdrop_source: Option<(wgpu::Extent3d, bool)>,
     /// An instance range's runs for the plain and the whole pipeline, kept for the next draw.
     runs: Vec<(Range<u32>, Shading)>,
@@ -286,6 +288,7 @@ impl Renderer {
             kept: Vec::new(),
             target_changed: Vec::new(),
             backdrops_drawn: Vec::new(),
+            masked_used: Vec::new(),
             backdrop_source: None,
             runs: Vec::new(),
             backdrop: None,
@@ -507,7 +510,23 @@ impl Renderer {
         self.kept.resize(self.target_textures.len(), false);
         // What a mask masks samples its own texture and the mask's (often the same one, shared): bound together
         // once, and again only when it draws with another mask texture. Without a mask, it's the texture's own
-        // binding.
+        // binding. A blended layer samples its texture and the copy of what's under it, as a mask's. Bindings no
+        // longer drawn with are let go of.
+        let mut used = std::mem::take(&mut self.masked_used);
+        used.clear();
+        for pass in self.core.passes() {
+            for item in &pass.items {
+                if let PassItem::Masked(content, Some(mask), _) = *item
+                    && let (Some(t), Some(m)) = (textures[content], textures[mask])
+                {
+                    used.push((t, self.pool[m].id));
+                }
+            }
+        }
+        for (t, texture) in self.pool.iter_mut().enumerate() {
+            texture.masked.retain(|(id, _)| used.contains(&(t, *id)));
+        }
+        self.masked_used = used;
         for p in 0..self.core.passes().len() {
             for i in 0..self.core.passes()[p].items.len() {
                 let PassItem::Masked(content, mask, _) = self.core.passes()[p].items[i] else {
@@ -518,11 +537,11 @@ impl Renderer {
                     continue;
                 };
                 let id = self.pool[mask].id;
-                if self.pool[t].masked.as_ref().is_some_and(|(was, _)| *was == id) {
+                if self.pool[t].masked.iter().any(|(was, _)| *was == id) {
                     continue;
                 }
                 let bind = self.layer_bind(device, &self.pool[t].view, &self.pool[mask].view);
-                self.pool[t].masked = Some((id, bind));
+                self.pool[t].masked.push((id, bind));
             }
         }
         self.pass_textures = textures;
@@ -695,7 +714,7 @@ impl Renderer {
             in_use: true,
             id: self.pool_ids,
             idle: 0,
-            masked: None,
+            masked: Vec::new(),
         });
         self.pool.len() - 1
     }
@@ -984,10 +1003,13 @@ impl Renderer {
                                     continue;
                                 }
                                 let bind = match mask.and_then(|m| self.pass_textures[m]) {
-                                    Some(_) => match &self.pool[c].masked {
-                                        Some((_, bind)) => bind,
-                                        None => continue,
-                                    },
+                                    Some(m) => {
+                                        let id = self.pool[m].id;
+                                        match self.pool[c].masked.iter().find(|(was, _)| *was == id) {
+                                            Some((_, bind)) => bind,
+                                            None => continue,
+                                        }
+                                    }
                                     None => &self.pool[c].bind_group,
                                 };
                                 if rp.is_none() {

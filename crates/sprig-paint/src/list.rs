@@ -503,9 +503,11 @@ pub enum Cmd {
     PushClipPath(ClipPath),
     PopClip,
     /// Draws what comes until the matching [`Cmd::PopLayer`] into a layer of its own, composited at `opacity`
-    /// (`isolation: isolate`): an offscreen pass, so keep these few.
+    /// (`isolation: isolate`), mixed with what's under it by `blend` (`mix-blend-mode`): an offscreen pass (and
+    /// for a blend, a copy of what's under it), so keep these few.
     PushLayer {
         opacity: f32,
+        blend: BlendMode,
     },
     PopLayer,
     /// Multiplies the alpha of everything drawn until the matching [`Cmd::PopOpacity`] by `opacity`, inside the

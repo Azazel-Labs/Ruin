@@ -237,6 +237,7 @@ impl Build {
     /// Closes the innermost layer and composites it into its parent.
     pub(crate) fn pop_layer(&mut self) {
         let (index, opacity, drawn, cmd) = self.open.pop().expect("a layer is open");
+        let blend = self.blends.pop().unwrap_or_default();
         if is_empty(drawn) {
             return;
         }
@@ -261,6 +262,10 @@ impl Build {
         self.passes[index].bounds = b;
         self.passes[index].composited = true;
         self.layer_texels += texels(b);
+        if blend != BlendMode::Normal {
+            self.blended_composite(index, opacity, blend, b, cmd);
+            return;
+        }
         // The composite isn't clipped: the layer's contents were, as they were drawn (as in cpu.rs).
         let saved = self.clip;
         self.clip = 0;
@@ -277,6 +282,53 @@ impl Build {
         );
         self.clip = saved;
         if !self.composite(PassItem::Layer(index, instance), instance) {
+            return;
+        }
+        if let Some(r) = self.records.get_mut(cmd) {
+            r.first = instance;
+            r.count = 1;
+        }
+    }
+}
+
+impl Build {
+    /// Composites layer pass `index`, over page pixels `b`, mixed by `blend` with what's under it: what the
+    /// parent's target holds there is copied into a pass of its own when it's drawn (a [`PassItem::Backdrop`]
+    /// with no filter passes after it), and the composite reads the layer and the copy (a [`MASKED`] with
+    /// [`MASKED_BLEND`]), mixing them as `mix::mixed` in cpu.rs does.
+    fn blended_composite(&mut self, index: usize, opacity: f32, blend: BlendMode, b: [i32; 4], cmd: usize) {
+        let parent = self.open.last().expect("the root pass is open").0;
+        let copy = self.passes.len();
+        let items = self.item_pool.pop().unwrap_or_default();
+        self.passes.push(Pass {
+            bounds: b,
+            items,
+            composited: true,
+            target: 0,
+            offset: [0; 2],
+            late: true,
+        });
+        self.layer_texels += texels(b);
+        let backdrop = self.backdrops.len();
+        self.passes[parent].items.push(PassItem::Backdrop(backdrop));
+        self.backdrops.push(BackdropPasses { copy, end: copy + 1 });
+        let saved = self.clip;
+        self.clip = 0;
+        let instance = self.hot.len() as u32;
+        let rect = [b[0] as f32, b[1] as f32, (b[2] - b[0]) as f32, (b[3] - b[1]) as f32];
+        self.push(
+            Instance {
+                kind: MASKED,
+                rect,
+                aux0: rect,
+                param: opacity,
+                flags: MASKED_BLEND | (blend as u32) << MASKED_BLEND_SHIFT,
+                ..Instance::default()
+            },
+            [rect[0], rect[1], rect[0] + rect[2], rect[1] + rect[3]],
+        );
+        self.clip = saved;
+        if !self.composite(PassItem::Masked(index, Some(copy), instance), instance) {
             return;
         }
         if let Some(r) = self.records.get_mut(cmd) {

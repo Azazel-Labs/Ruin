@@ -61,8 +61,8 @@ pub use sprig_layout::RRect;
 use sprig_layout::{BoxLayout, Held, InlineSpan, Item, LayoutResult, Rect, TextLayout};
 use sprig_style::Styles;
 use sprig_style::computed::{
-    BorderStyle, ClipPathValue, ComputedStyle, Decoration, DecorationStyle, ImageRendering, Isolation, MaskValue,
-    ObjectFit, Overflow, ScrollbarWidth, TextOverflow, UserSelect, Visibility,
+    BlendMode, BorderStyle, ClipPathValue, ComputedStyle, Decoration, DecorationStyle, ImageRendering, Isolation,
+    MaskValue, ObjectFit, Overflow, ScrollbarWidth, TextOverflow, UserSelect, Visibility,
 };
 use sprig_style::transition::{Animatable, Track};
 use sprig_style::values::{

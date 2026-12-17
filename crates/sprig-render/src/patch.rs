@@ -270,6 +270,7 @@ impl RenderCore {
             layer_budget: self.layer_budget,
             layer_texels: 0,
             faded: Vec::new(),
+            blends: Vec::new(),
             filters: Vec::new(),
             projections: Vec::new(),
             // Every projection added is drawn directly (see `spliced_projection_plan`).
@@ -612,6 +613,7 @@ impl RenderCore {
             layer_budget: self.layer_budget,
             layer_texels: 0,
             faded: Vec::new(),
+            blends: Vec::new(),
             filters: Vec::new(),
             projections: Vec::new(),
             projection_plan: Vec::new(),
@@ -716,7 +718,7 @@ impl RenderCore {
                     closes = None;
                     continue;
                 }
-                Cmd::PushLayer { opacity } if rec.count == 1 || rec.first == NO_COMPOSITE => {
+                Cmd::PushLayer { opacity, .. } if rec.count == 1 || rec.first == NO_COMPOSITE => {
                     // The composite's opacity is in its cold record, and the transition of it in its kind.
                     if rec.count == 1 {
                         let at = rec.first as usize;
@@ -730,7 +732,7 @@ impl RenderCore {
                     continue;
                 }
                 // A layer built as a fade past the budget has its fade's record, as a `PushOpacity` does.
-                Cmd::PushOpacity { opacity } | Cmd::PushLayer { opacity }
+                Cmd::PushOpacity { opacity } | Cmd::PushLayer { opacity, .. }
                     if matches!(cmd, Cmd::PushOpacity { .. }) || (rec.count == 0 && rec.first != NO_COMPOSITE) =>
                 {
                     // Everything inside refers to its record: rewriting that fades it all.

@@ -15,6 +15,7 @@ mod glyph_stroke;
 mod gradient;
 mod kinds;
 mod masks;
+pub mod mix;
 mod occlusion;
 mod projection;
 mod raster;
@@ -35,6 +36,7 @@ pub(crate) use span::interior;
 
 use sprig_hash::FastMap;
 
+use sprig_style::computed::BlendMode;
 use sprig_style::values::Color;
 use sprig_text::{
     FIELD_EM, FontId, GlyphField, GlyphSource, OutlineSegment, draws_from_fields, field_coverage, glyph_field,
@@ -807,6 +809,8 @@ fn premul(c: Color) -> [f32; 4] {
 pub(crate) struct Layer {
     pub(crate) px: Vec<[f32; 4]>,
     opacity: f32,
+    /// How it mixes with what's under it ([`Cmd::PushLayer`]'s `blend`).
+    blend: BlendMode,
     mask: LayerMask,
     /// A filter's, when it's one ([`Cmd::PushFilter`]).
     filter: Option<Box<filter::FilterLayer>>,

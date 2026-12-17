@@ -73,7 +73,7 @@ fn apply_animated(cmd: &Cmd, track: &Track, value: AnimatedValue) -> Cmd {
                 *colors = packed;
             }
         }
-        (Cmd::PushLayer { opacity } | Cmd::PushOpacity { opacity }, V::Opacity(o)) => *opacity = o,
+        (Cmd::PushLayer { opacity, .. } | Cmd::PushOpacity { opacity }, V::Opacity(o)) => *opacity = o,
         (Cmd::PushTransform(m), V::Transform(v)) => *m = track.pivoted(&v.matrix()),
         (
             Cmd::Fill { shape, .. }

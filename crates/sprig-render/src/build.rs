@@ -61,6 +61,8 @@ pub(crate) struct Build {
     pub(crate) layer_budget: u64,
     pub(crate) layer_texels: u64,
     pub(crate) faded: Vec<bool>,
+    /// The blend mode of each open `PushLayer` built as a layer, innermost last.
+    pub(crate) blends: Vec<BlendMode>,
     /// The filters open, innermost last.
     pub(crate) filters: Vec<FilterOpen>,
     pub(crate) projections: Vec<projection::ProjectionOpen>,
@@ -338,6 +340,7 @@ impl Build {
             layer_budget,
             layer_texels: 0,
             faded,
+            blends: Vec::new(),
             filters: Vec::new(),
             projections: Vec::new(),
             projection_plan: sprig_paint::projection_layers(&list.cmds),
@@ -369,8 +372,9 @@ impl Build {
             // Past the budget, a layer is built as a fade: its contents draw in the pass it's in.
             let fade;
             let cmd = match cmd {
-                Cmd::PushLayer { opacity } => {
-                    let over = b.layer_texels >= b.layer_budget;
+                // A blended layer isn't left out: as a fade, it wouldn't be blended.
+                Cmd::PushLayer { opacity, blend } => {
+                    let over = *blend == BlendMode::Normal && b.layer_texels >= b.layer_budget;
                     b.faded.push(over);
                     if over {
                         fade = Cmd::PushOpacity { opacity: *opacity };

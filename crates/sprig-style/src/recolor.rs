@@ -70,6 +70,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         outline_offset,
         opacity,
         isolation,
+        mix_blend_mode,
         filter,
         backdrop_filter,
         effect,
@@ -204,6 +205,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *outline_offset == b.outline_offset
         && *opacity == b.opacity
         && *isolation == b.isolation
+        && *mix_blend_mode == b.mix_blend_mode
         && *filter == b.filter
         && *backdrop_filter == b.backdrop_filter
         && *effect == b.effect
