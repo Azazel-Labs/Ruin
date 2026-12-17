@@ -357,3 +357,38 @@ fn keyboard_context_requests_restore_a_focused_descendant() {
     assert_eq!(doc.focused(two), Some(m.before));
     assert!(!has_class(&doc, popup, "open"));
 }
+#[test]
+fn a_submenu_opens_leftward_when_the_view_has_no_room_on_the_right() {
+    let (mut doc, mut ui, m) = setup();
+    doc.set_stylesheet("away", ".sp-menubar { margin-left: 400px }");
+    settle(&mut doc, &mut ui);
+    doc.focus(User::FIRST, Some(m.file), FocusFrom::Keyboard);
+    for k in [Key::Down, Key::Down, Key::Down, Key::Right] {
+        send(&mut doc, &mut ui, User::FIRST, k, false);
+    }
+    assert_eq!(doc.focused(User::FIRST), Some(m.one));
+    let popup = |doc: &Document, item: NodeId| {
+        let menu = doc.tree().get(item).unwrap().parent().unwrap();
+        doc.drawn_rect(menu).unwrap()
+    };
+    let (file, recent) = (popup(&doc, m.first), popup(&doc, m.one));
+    assert!(
+        recent.x >= file.x + file.w - 10.0,
+        "right of its menu: {file:?} {recent:?}"
+    );
+    // A view just wider than the File menu: the submenu has no room on the right, so it opens on the left of
+    // the item it came from, over little of the File menu.
+    let narrow = sprig_document::Viewport {
+        width: (file.x + file.w + recent.w * 0.5).round(),
+        ..viewport()
+    };
+    for _ in 0..3 {
+        ui.update(&mut doc);
+        doc.update(narrow);
+    }
+    let (file, recent) = (popup(&doc, m.first), popup(&doc, m.one));
+    assert!(
+        recent.x < file.x && recent.x + recent.w <= file.x + 10.0,
+        "{file:?} {recent:?}"
+    );
+}

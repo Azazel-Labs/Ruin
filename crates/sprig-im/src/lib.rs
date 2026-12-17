@@ -51,10 +51,10 @@ use std::fmt::{Display, Write as _};
 use std::hash::Hasher as _;
 use std::panic::Location;
 
-use sprig_components::{Parts, TreeRow};
+use sprig_components::{Parts, PopupSide, TreeRow};
 use sprig_document::{
     AnimationEvent, CodeSite, Document, EditError, ElementState, Event, EventCursor, EventKind, FocusFrom, Key,
-    Modifiers, NodeId, Template, TextInputHints, Translate, User,
+    Modifiers, NodeId, Rect, Template, TextInputHints, Translate, User,
 };
 use sprig_hash::{FastHasher, FastMap, Packed};
 
@@ -346,6 +346,8 @@ pub struct Context {
     /// The menu bars and menus being built, innermost last, by id, and whether each is a bar: whose open menu a
     /// menu is.
     menu_owners: Vec<(u64, bool)>,
+    /// Where this frame's popups were placed, so the next ones open beside them.
+    placed: Vec<Rect>,
     /// The splits being built, innermost last.
     splits: Vec<SplitAt>,
     /// The stacks of the docks being built, outermost first.
@@ -454,6 +456,7 @@ impl Context {
             filters: FastMap::default(),
             pending_icon: String::new(),
             menu_owners: Vec::new(),
+            placed: Vec::new(),
             splits: Vec::new(),
         })
     }
@@ -464,6 +467,7 @@ impl Context {
     pub fn frame<R>(&mut self, doc: &mut Document, build: impl FnOnce(&mut Ui<'_>) -> R) -> R {
         self.frame += 1;
         self.problems.clear();
+        self.placed.clear();
         self.take_input(doc);
         self.menu_nav.begin(doc);
         self.menu_keys(doc);
@@ -1061,9 +1065,11 @@ impl Ui<'_> {
             .is_some_and(|n| n.state.contains(ElementState::HOVER))
     }
 
-    /// Places popup `popup` with its top-left at `(x, y)`: see [`sprig_components::place_popup`].
-    fn place_popup(&mut self, popup: NodeId, at: (f32, f32), flip: f32) {
-        sprig_components::place_popup(self.doc, popup, at, flip);
+    /// Places popup `popup` beside `anchor`, away from the popups placed before it this frame: see
+    /// [`sprig_components::place_popup`].
+    fn place_popup(&mut self, popup: NodeId, anchor: Rect, side: PopupSide, gap: f32) {
+        let placed = sprig_components::place_popup(self.doc, popup, anchor, side, gap, &self.cx.placed);
+        self.cx.placed.extend(placed);
     }
 
     /// The modifier keys the last user to give input holds: Ctrl or Shift on a click that adds to a selection.

@@ -1,7 +1,8 @@
 //! Menus: a menu bar, its menus and submenus, their items, and context menus.
 
+use sprig_components::PopupSide;
 use sprig_components::menu::{self, Focus};
-use sprig_document::{Document, EventKind, FocusFrom, Key, NodeId};
+use sprig_document::{Document, EventKind, FocusFrom, Key, NodeId, Rect};
 
 use crate::{Context, Kind, Response, Ui, mix, shown_part};
 
@@ -85,9 +86,10 @@ impl Ui<'_> {
         }
         if open && let Some(r) = self.doc.drawn_rect(head) {
             if submenu {
-                self.place_popup(popup, (r.x + r.w, r.y - 5.0), 0.0);
+                // Its first item level with the item it opens from.
+                self.place_popup(popup, Rect { y: r.y - 5.0, ..r }, PopupSide::Right, 0.0);
             } else {
-                self.place_popup(popup, (r.x, r.y + r.h), r.h);
+                self.place_popup(popup, r, PopupSide::Below, 0.0);
             }
         }
         self.cx.menu_owners.push((id, false));
@@ -190,7 +192,8 @@ impl Ui<'_> {
         let (open, at) = (st.open, st.pos);
         self.doc.set_class(popup, "open", open);
         if open {
-            self.place_popup(popup, at, 0.0);
+            let (x, y) = at;
+            self.place_popup(popup, Rect { x, y, w: 0.0, h: 0.0 }, PopupSide::Below, 0.0);
         }
         self.cx.menu_owners.push((id, false));
         self.cx.popups += 1;

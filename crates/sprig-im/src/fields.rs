@@ -1,6 +1,6 @@
 //! Fields of tool UIs: toggles, number fields dragged to scrub them, vectors, pickers and search boxes.
 
-use sprig_components::{DRAG_THRESHOLD, DragSpec, SEARCH_FROM, contains_folded};
+use sprig_components::{DRAG_THRESHOLD, DragSpec, PopupSide, SEARCH_FROM, contains_folded};
 use sprig_document::{FocusFrom, Key};
 
 use crate::{Kind, Response, Ui, mix, shown_part};
@@ -271,7 +271,7 @@ impl Ui<'_> {
         let open = st.open;
         self.doc.set_class(popup, "open", open);
         if open && let Some(r) = self.doc.drawn_rect(handle) {
-            self.place_popup(popup, (r.x, r.y + r.h + 2.0), r.h + 4.0);
+            self.place_popup(popup, r, PopupSide::Below, 2.0);
             let width = r.w.round();
             if self.slot(s).shown != width {
                 self.cx.slots[s as usize].shown = width;

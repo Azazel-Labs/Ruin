@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 
-use sprig_components::{TOOLTIP_FRAMES, split_fraction, split_percent};
+use sprig_components::{PopupSide, TOOLTIP_FRAMES, split_fraction, split_percent};
 
 use crate::{Kind, Response, SplitAt, Ui, mix, shown_part};
 
@@ -193,7 +193,7 @@ impl Ui<'_> {
         let shown = hovered && frame >= st.since + u64::from(TOOLTIP_FRAMES);
         self.doc.set_class(node, "open", shown);
         if shown && let Some(r) = self.doc.drawn_rect(of.node) {
-            self.place_popup(node, (r.x, r.y + r.h + 4.0), r.h + 8.0);
+            self.place_popup(node, r, PopupSide::Below, 4.0);
         }
     }
 }

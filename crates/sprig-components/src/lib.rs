@@ -55,7 +55,7 @@ pub use flavor::{FLAVOR_NAME, Flavor, set_flavor};
 pub use lists::{
     Column, MIN_COLUMN, Sort, column_width, list_key, select_click, write_cell_style, write_column_widths,
 };
-pub use place::{place_popup, set_icon};
+pub use place::{PopupSide, place_popup, set_icon};
 pub use resize::{Edge, resize_rect};
 pub use spin::{SpinControl, SpinSpec};
 

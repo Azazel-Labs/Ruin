@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use sprig_bind::Var;
 use sprig_components::{
-    self as c, Component, DRAG_THRESHOLD, DragSpec, Made, SEARCH_FROM, contains_folded, place_popup,
+    self as c, Component, DRAG_THRESHOLD, DragSpec, Made, PopupSide, SEARCH_FROM, contains_folded, place_popup,
 };
 use sprig_document::{Document, EventKind, FocusFrom, Key, NodeId, User};
 
@@ -409,14 +409,14 @@ impl Ui {
             head: Some(handle),
             hover: Hover::Off,
             back: self.var(Some(handle)),
-            place: Box::new(move |doc| {
-                let Some(r) = doc.drawn_rect(handle) else { return };
-                place_popup(doc, popup, (r.x, r.y + r.h + 2.0), r.h + 4.0);
+            place: Box::new(move |doc, avoid| {
+                let r = doc.drawn_rect(handle)?;
                 let w = r.w.round();
                 if width.get() != w {
                     width.set(w);
                     doc.set_attr(popup, "style", Some(&format!("min-width: {w}px")));
                 }
+                place_popup(doc, popup, r, PopupSide::Below, 2.0, avoid)
             }),
             was: false,
         });

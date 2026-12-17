@@ -3,7 +3,7 @@
 
 use sprig_bind::Var;
 use sprig_components::menu::{self, Focus, Navigation};
-use sprig_document::{Document, ElementState, Event, EventKind, FocusFrom, Key, NodeId, User};
+use sprig_document::{Document, ElementState, Event, EventKind, FocusFrom, Key, NodeId, Rect, User};
 
 use crate::{Shared, Ui};
 
@@ -19,6 +19,9 @@ pub(crate) enum Hover {
 }
 
 /// A popup the UI closes for the page: what opens it is its widget's.
+/// Places a popup away from the boxes of those placed before it, giving its own box if it's drawn.
+pub(crate) type Place = dyn FnMut(&mut Document, &[Rect]) -> Option<Rect>;
+
 pub(crate) struct Popup {
     pub(crate) menu: bool,
     pub(crate) scope: u32,
@@ -32,8 +35,9 @@ pub(crate) struct Popup {
     pub(crate) hover: Hover,
     /// Where the focus goes back to when a choice closes it.
     pub(crate) back: Var<Option<NodeId>>,
-    /// Places it while it's open, each update (it keeps in view as it's drawn).
-    pub(crate) place: Box<dyn FnMut(&mut Document)>,
+    /// Places it while it's open, each update (it keeps in view as it's drawn), away from the popups placed
+    /// before it: where it went, if it's drawn.
+    pub(crate) place: Box<Place>,
     /// Whether it was open after the last update.
     pub(crate) was: bool,
 }
@@ -221,13 +225,14 @@ impl Popups {
                 p.open.set(false);
             }
         }
+        let mut placed = Vec::new();
         for p in &mut self.list {
             if p.menu && p.head.is_some() {
                 menu::tab_stop(doc, p.area);
             }
             p.was = p.open.peek();
             if p.was {
-                (p.place)(doc);
+                placed.extend((p.place)(doc, &placed));
             }
         }
     }

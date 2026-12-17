@@ -1,8 +1,8 @@
 //! Menus: a menu bar, its menus and submenus, their items, and context menus.
 
 use sprig_bind::Var;
-use sprig_components::{self as c, place_popup};
-use sprig_document::{Document, EventKind, NodeId};
+use sprig_components::{self as c, PopupSide, place_popup};
+use sprig_document::{Document, EventKind, NodeId, Rect};
 
 use crate::basic::set_label;
 use crate::popups::{Hover, Popup};
@@ -67,12 +67,14 @@ impl Ui {
             head: Some(head),
             hover,
             back: self.var((!submenu).then_some(head)),
-            place: Box::new(move |doc| {
-                let Some(r) = doc.drawn_rect(head) else { return };
+            place: Box::new(move |doc, avoid| {
+                let r = doc.drawn_rect(head)?;
                 if submenu {
-                    place_popup(doc, popup, (r.x + r.w, r.y - 5.0), 0.0);
+                    // Its first item level with the item it opens from.
+                    let at = Rect { y: r.y - 5.0, ..r };
+                    place_popup(doc, popup, at, PopupSide::Right, 0.0, avoid)
                 } else {
-                    place_popup(doc, popup, (r.x, r.y + r.h), r.h);
+                    place_popup(doc, popup, r, PopupSide::Below, 0.0, avoid)
                 }
             }),
             was: false,
@@ -175,7 +177,10 @@ impl Ui {
             head: None,
             hover: Hover::Off,
             back,
-            place: Box::new(move |doc| place_popup(doc, popup, at.get(), 0.0)),
+            place: Box::new(move |doc, avoid| {
+                let (x, y) = at.get();
+                place_popup(doc, popup, Rect { x, y, w: 0.0, h: 0.0 }, PopupSide::Below, 0.0, avoid)
+            }),
             was: false,
         });
         popup

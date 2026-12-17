@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::fmt::Write as _;
 
 use sprig_bind::Var;
-use sprig_components::{self as c, TOOLTIP_FRAMES, place_popup, set_icon, split_fraction, split_percent};
+use sprig_components::{self as c, PopupSide, TOOLTIP_FRAMES, place_popup, set_icon, split_fraction, split_percent};
 use sprig_document::{Document, ElementState, EventKind, NodeId};
 
 use crate::basic::set_label;
@@ -203,7 +203,7 @@ impl Ui {
                     shown.set(true);
                 }
                 if let Some(r) = doc.drawn_rect(of) {
-                    place_popup(doc, node, (r.x, r.y + r.h + 4.0), r.h + 8.0);
+                    place_popup(doc, node, r, PopupSide::Below, 4.0, &[]);
                 }
             }
         });

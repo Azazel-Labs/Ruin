@@ -927,6 +927,11 @@ or `ui.textarea(doc, parent, "Notes", &notes)` with a retained `Var<String>` (al
 selection and IME behavior, with Enter inserting a line break. Size them with `.sp-textarea` CSS.
 Menus in both Rust front ends and the C immediate API support arrows, Home/End, Enter, nested Escape and
 Tab exit and per-user Unicode label type-ahead. Context Menu and Shift+F10 open context menus from focus. [Menu input](menus.md) describes the controls and remaining gaps.
+Menus, pickers and tooltips stay in view at the screen's edges: one with no room on its side of what it opens from
+(under its header, right of a submenu's item) opens on the other side, and one that would run past the view along
+its header lines up with the header's far edge instead, so a context menu at the right edge opens leftward from
+the pointer. Where both sides have room, it opens away from the other popups open, so a submenu doesn't cover its
+menu. `components::place_popup(doc, popup, anchor, side, gap, avoid)` places a popup of your own the same way.
 `components::set_flavor` restyles every control at once: `Editor` (dark and dense),
 `EditorLight`, `App` (light and roomy), `AppDark`, `Hud` (for game overlays) and `Base`. `sprig view editor.rs` opens
 an editor built this way, `sprig view gallery.rs` shows every control, and `sprig view table.rs` a table of
