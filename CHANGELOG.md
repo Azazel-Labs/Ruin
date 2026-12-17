@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.142.8
+
+- **Very large SVG shapes draw on the GPU at high pixel ratios.** A shape whose mask would pass a million texels, such as a map's continent or a full-page fog layer at 2x, is now covered from its edges instead of rasterized into the atlas. Before, one frame's big masks could fill the atlas and the GPU renderer dropped the rest without a word, so fog and a minimap's land went missing at 2x. The CPU renderer makes the same choice, so the two still match.
+- **The design notes list touch game controls as planned (G22):** virtual sticks, buttons and pads that are modular, resizable and themeable.
+
 ## 0.142.7
 
 - **Frosted glass over an unchanged page reuses last frame's blur:** when nothing under the glass changed, the copy and blur passes are skipped and the blur from the previous frame is composited again. Everything feeding the glass is checked first: its records, the passes and layers before it, the clear color, and no images, canvases, effects or clock-driven draws under it. A new GPU test draws every step twice against the CPU. GPU time: hero.html −21%, decoration.html −52%.
