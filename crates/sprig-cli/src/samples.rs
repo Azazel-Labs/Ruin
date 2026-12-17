@@ -35,20 +35,44 @@ pub const SAMPLES: &[(&str, &str)] = &[
     ("gallery.rs", ""),
     ("table.rs", ""),
     ("hud.rs", ""),
-    ("effects.html", include_str!("../../../examples/effects.html")),
-    ("flex-cards.html", include_str!("../../../examples/flex-cards.html")),
+    ("title-screen.html", include_str!("../../../examples/title-screen.html")),
+    ("hero.html", include_str!("../../../examples/hero.html")),
+    ("carousel-3d.html", include_str!("../../../examples/carousel-3d.html")),
+    ("library.html", include_str!("../../../examples/library.html")),
+    ("heroes.html", include_str!("../../../examples/heroes.html")),
+    ("character.html", include_str!("../../../examples/character.html")),
+    ("store.html", include_str!("../../../examples/store.html")),
+    ("map.html", include_str!("../../../examples/map.html")),
+    ("journal.html", include_str!("../../../examples/journal.html")),
+    ("achievements.html", include_str!("../../../examples/achievements.html")),
+    ("leaderboard.html", include_str!("../../../examples/leaderboard.html")),
+    ("squad.html", include_str!("../../../examples/squad.html")),
+    ("loadout.html", include_str!("../../../examples/loadout.html")),
+    ("settings.html", include_str!("../../../examples/settings.html")),
+    ("players.html", include_str!("../../../examples/players.html")),
+    ("menu.html", include_str!("../../../examples/menu.html")),
+    ("music.html", include_str!("../../../examples/music.html")),
+    ("dashboard.html", include_str!("../../../examples/dashboard.html")),
     (
         "grid-dashboard.html",
         include_str!("../../../examples/grid-dashboard.html"),
     ),
+    ("effects.html", include_str!("../../../examples/effects.html")),
+    ("flex-cards.html", include_str!("../../../examples/flex-cards.html")),
     ("text-styles.html", include_str!("../../../examples/text-styles.html")),
     ("decoration.html", include_str!("../../../examples/decoration.html")),
     ("transforms.html", include_str!("../../../examples/transforms.html")),
+    ("cube-3d.html", include_str!("../../../examples/cube-3d.html")),
     ("animation.html", include_str!("../../../examples/animation.html")),
+    ("property.html", include_str!("../../../examples/property.html")),
     ("stress.html", include_str!("../../../examples/stress.html")),
-    ("dashboard.html", include_str!("../../../examples/dashboard.html")),
     ("clips.html", include_str!("../../../examples/clips.html")),
+    (
+        "backdrop-animation.html",
+        include_str!("../../../examples/backdrop-animation.html"),
+    ),
     ("text.html", include_str!("../../../examples/text.html")),
+    ("text-fit.html", include_str!("../../../examples/text-fit.html")),
     ("loader.html", include_str!("../../../examples/loader.html")),
     ("input.html", include_str!("../../../examples/input.html")),
     ("drag.html", include_str!("../../../examples/drag.html")),
@@ -106,6 +130,10 @@ doc.set_effects(effects);
 pub fn group(name: &str) -> &'static str {
     match name {
         "im.rs" | "widgets.rs" | "both.rs" | "editor.rs" | "gallery.rs" | "table.rs" | "hud.rs" => "Built from Rust",
+        "title-screen.html" | "hero.html" | "carousel-3d.html" | "library.html" | "heroes.html" | "character.html"
+        | "store.html" | "map.html" | "journal.html" | "achievements.html" | "leaderboard.html" | "squad.html"
+        | "loadout.html" | "settings.html" | "players.html" | "menu.html" => "Game screens",
+        "music.html" | "dashboard.html" | "grid-dashboard.html" => "App screens",
         "effects.html" => "Effects",
         "gameplay.html" => "Played from JavaScript",
         _ => "Pages",
@@ -189,9 +217,33 @@ pub fn app(name: &str, doc: &mut Document) -> Option<Box<dyn App>> {
 /// The files pages can link to by name: style sheets and animations.
 pub const FILES: &[(&str, &str)] = &[
     ("dashboard.css", include_str!("../../../examples/dashboard.css")),
+    ("hero.css", include_str!("../../../examples/hero.css")),
     ("loader.json", include_str!("../../../examples/loader.json")),
     ("reveal.json", include_str!("../../../examples/reveal.json")),
+    ("starfold.json", include_str!("../../../examples/starfold.json")),
 ];
+
+/// The images pages can name, in `img` elements and `url()`s.
+pub const IMAGES: &[(&str, &[u8])] = &[
+    ("hero-button.png", include_bytes!("../../../examples/hero-button.png")),
+    ("hero-frame.png", include_bytes!("../../../examples/hero-frame.png")),
+    ("moba-face.png", include_bytes!("../../../examples/moba-face.png")),
+    ("moba-frame.png", include_bytes!("../../../examples/moba-frame.png")),
+    ("moba-icons.png", include_bytes!("../../../examples/moba-icons.png")),
+    ("moba-ring.png", include_bytes!("../../../examples/moba-ring.png")),
+    ("moba-slot.png", include_bytes!("../../../examples/moba-slot.png")),
+];
+
+/// Loads the images `doc` names that are built into the playground. One it doesn't have is left undrawn, as it is
+/// in a browser that can't find it: the playground reads no files, so a page typed into it can't bring its own.
+pub fn load_images(doc: &mut Document) {
+    for src in doc.wanted_images() {
+        if let Some((_, bytes)) = IMAGES.iter().find(|(n, _)| *n == src) {
+            // The built-in images are the examples' own, which decode.
+            let _ = doc.load_image(&src, bytes);
+        }
+    }
+}
 
 /// The samples as JSON, `[["name", "markup", "group", [["file", "source"], ...]], ...]` in menu order, with their
 /// style sheets inlined and safe to put in a script element.

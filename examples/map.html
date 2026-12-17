@@ -1,0 +1,341 @@
+<!doctype html>
+<html>
+<head>
+<title>World map</title>
+<style>
+  /* A game's world map, open over play. The land is inline SVG: coastlines over a shallow-water halo, regions
+     clipped to the continent by a clipPath, rivers, dashed roads, mountains and towns, with labels as SVG text
+     on a stroked halo. Fog of war covers what the hero hasn't seen: a fog layer under an SVG mask whose soft
+     radial holes are the explored land. Quest pins pulse with keyframes and show their card on hover, paint
+     only. The filter panel is frosted glass (backdrop-filter), and its checkboxes hide and show each kind of
+     pin through :has(). The minimap is cut round by clip-path: circle(), and its compass rose swings as a
+     needle settles. No code. */
+  :root {
+    --ink: oklch(95% 0.02 85);
+    --dim: oklch(75% 0.03 80);
+    --gold: oklch(84% 0.14 85);
+    --side: oklch(78% 0.11 235);
+    --shop: oklch(80% 0.15 150);
+    --dungeon: oklch(68% 0.19 28);
+    --glass: oklch(18% 0.02 250 / 0.55);
+  }
+  body {
+    margin: 0; height: 100vh; overflow: hidden; position: relative; color: var(--ink); font-family: sans-serif;
+    background: oklch(22% 0.03 250);
+  }
+  /* The map keeps its size and stays centered, so pins sit on their towns at any window size. */
+  .world {
+    position: absolute; left: 50%; top: 50%; width: 1100px; height: 640px; margin: -320px 0 0 -550px;
+    background: linear-gradient(oklch(34% 0.07 240), oklch(24% 0.06 250));
+  }
+  .world > svg { position: absolute; inset: 0; width: 1100px; height: 640px }
+  .label { font-size: 13px; font-weight: bold; letter-spacing: 6px }
+  .label.big { font-size: 17px; letter-spacing: 9px }
+  .town { font-size: 11px; font-weight: bold; letter-spacing: 1px }
+
+  /* Pins: a diamond and a ring that pulses out from it. */
+  .pin { position: absolute; width: 0; height: 0; transition: opacity 300ms, scale 300ms cubic-bezier(0.3, 1.5, 0.5, 1) }
+  .pin .mark {
+    position: absolute; left: -9px; top: -9px; width: 14px; height: 14px; rotate: 45deg; border-radius: 3px;
+    background: var(--c); border: 2px solid oklch(20% 0.03 60); box-shadow: 0 2px 6px oklch(0% 0 0 / 0.6);
+    transition: scale 200ms;
+  }
+  .pin .ring {
+    position: absolute; left: -16px; top: -16px; width: 28px; height: 28px; border-radius: 50%;
+    border: 2px solid var(--c); opacity: 0; animation: pulse 2.2s ease-out infinite;
+  }
+  .pin.main .ring { animation-duration: 1.6s }
+  .pin:nth-child(2n) .ring { animation-delay: 0.7s }
+  .pin:nth-child(3n) .ring { animation-delay: 1.3s }
+  @keyframes pulse { 0% { scale: 0.4; opacity: 0.9 } 100% { scale: 1.6; opacity: 0 } }
+  .quest { --c: var(--gold) }
+  .side { --c: var(--side) }
+  .shop { --c: var(--shop) }
+  .dungeon { --c: var(--dungeon) }
+  .shop .mark { border-radius: 50% }
+  .dungeon .mark { border-radius: 0 }
+
+  /* Each pin's card, shown on hover: only opacity and a slide, so nothing is laid out again. */
+  .tip {
+    position: absolute; z-index: 5; pointer-events: none; left: 18px; top: -26px; width: 210px; padding: 10px 12px; border-radius: 10px;
+    background: oklch(16% 0.02 250 / 0.92); border: 1px solid oklch(from var(--c) l c h / 0.6);
+    box-shadow: 0 10px 24px oklch(0% 0 0 / 0.5);
+    opacity: 0; translate: -8px 0; transition: opacity 160ms, translate 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    small { display: block; font-size: 9px; letter-spacing: 2px; font-weight: bold; color: var(--c) }
+    b { display: block; margin-top: 3px; font-size: 14px }
+    p { margin: 4px 0 0; font-size: 11px; line-height: 1.4; color: var(--dim) }
+    .reward { display: flex; gap: 10px; margin-top: 8px; font-size: 11px; color: var(--gold); font-variant-numeric: tabular-nums }
+  }
+  .pin.left .tip { left: auto; right: 18px; translate: 8px 0 }
+  .pin:hover .tip { opacity: 1; translate: 0 0 }
+  .pin:hover .mark { scale: 1.3 }
+
+  /* The hero: an arrow and the cone they face. */
+  .hero { position: absolute; left: 478px; top: 292px; width: 0; height: 0 }
+  .hero .cone {
+    position: absolute; left: -60px; top: -60px; width: 120px; height: 120px; border-radius: 50%;
+    background: conic-gradient(from -30deg, transparent, oklch(95% 0.05 90 / 0.4) 30deg, transparent 60deg, transparent);
+    mask-image: radial-gradient(circle, black 15%, transparent 70%);
+    rotate: 20deg; animation: look 6s ease-in-out infinite alternate;
+  }
+  @keyframes look { to { rotate: 70deg } }
+  .hero .dot {
+    position: absolute; left: -8px; top: -8px; width: 12px; height: 12px; border-radius: 50%;
+    background: oklch(97% 0.02 90); border: 2px solid oklch(30% 0.05 60); box-shadow: 0 0 12px oklch(95% 0.1 90);
+  }
+
+  /* Over the map: a title, the filters and the minimap. */
+  header { position: absolute; left: 28px; top: 22px; text-shadow: 0 2px 6px oklch(0% 0 0 / 0.7) }
+  header h1 { margin: 0; font-size: 22px; letter-spacing: 6px }
+  header p { margin: 4px 0 0; font-size: 12px; letter-spacing: 2px; color: var(--dim) }
+  .panel {
+    position: absolute; left: 28px; top: 96px; width: 210px; padding: 14px; border-radius: 14px;
+    background: var(--glass); border: 1px solid oklch(100% 0 0 / 0.14);
+    backdrop-filter: blur(14px) saturate(1.3);
+    h2 { margin: 0 0 8px; font-size: 11px; letter-spacing: 3px; color: var(--dim) }
+    label {
+      display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; font-size: 13px;
+      background: oklch(100% 0 0 / 0.025);
+      transition: background-color 150ms;
+    }
+    label:hover { background: oklch(100% 0 0 / 0.1) }
+    label i { width: 10px; height: 10px; rotate: 45deg; border-radius: 2px; background: var(--c); transition: opacity 200ms }
+    label span { flex: 1 }
+    label em { font-style: normal; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums }
+    label:has(input:not(:checked)) { color: var(--dim) }
+    label:has(input:not(:checked)) i { opacity: 0.3 }
+    input { margin: 0 }
+    hr { height: 1px; margin: 10px 0; border: 0; background: oklch(100% 0 0 / 0.12) }
+    .progress { font-size: 11px; color: var(--dim) }
+    .bar { height: 5px; margin-top: 6px; border-radius: 3px; background: oklch(100% 0 0 / 0.12) }
+    .bar div { width: 42%; height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--gold), oklch(90% 0.1 95)) }
+  }
+  body:has(#f-quest:not(:checked)) .pin.quest,
+  body:has(#f-side:not(:checked)) .pin.side,
+  body:has(#f-shop:not(:checked)) .pin.shop,
+  body:has(#f-dungeon:not(:checked)) .pin.dungeon { opacity: 0; scale: 0.3 }
+
+  .minimap { position: absolute; right: 28px; bottom: 54px; width: 176px; height: 176px }
+  .minimap .face {
+    position: absolute; inset: 14px; clip-path: circle(50%);
+    background: oklch(36% 0.07 235);
+    svg { position: absolute; left: 0; top: 0; width: 148px; height: 148px }
+  }
+  .minimap .rim {
+    position: absolute; inset: 0; border-radius: 50%;
+    background: radial-gradient(circle, transparent 58%, oklch(22% 0.03 70) 59%, oklch(40% 0.06 75) 68%, oklch(24% 0.03 70) 70%);
+    box-shadow: 0 8px 20px oklch(0% 0 0 / 0.5);
+  }
+  .minimap .rose { position: absolute; inset: 0; animation: settle 7s ease-in-out infinite; svg { width: 176px; height: 176px } }
+  @keyframes settle {
+    0% { rotate: -14deg } 20% { rotate: 9deg } 38% { rotate: -5deg } 55% { rotate: 3deg }
+    70% { rotate: -1deg } 85%, 100% { rotate: -14deg }
+  }
+  .minimap .you {
+    position: absolute; left: 82px; top: 80px; width: 0; height: 0;
+    border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 14px solid oklch(97% 0.03 90);
+  }
+  footer {
+    position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 18px; justify-content: center;
+    padding: 10px; font-size: 12px; color: var(--dim);
+    background: linear-gradient(transparent, oklch(10% 0.02 250 / 0.7));
+  }
+  kbd {
+    display: inline-block; padding: 1px 6px; margin-right: 6px; border-radius: 4px; font-size: 11px; color: var(--ink);
+    border: 1px solid oklch(100% 0 0 / 0.3); border-bottom-width: 2px;
+  }
+  /* Narrow windows see the whole map, smaller. */
+  @media (max-width: 1000px) {
+    .world { scale: 0.8; mask-image: radial-gradient(closest-side, black 78%, transparent) }
+  }
+  @media (max-width: 800px) { .world { scale: 0.68 } }
+  @media (max-width: 800px) { .panel { top: 84px; width: 180px; padding: 10px } .minimap { scale: 0.8; transform-origin: 100% 100% } }
+  @media (prefers-reduced-motion: reduce) { .ring, .rose, .cone { animation: none } }
+</style>
+</head>
+<body>
+<div class="world">
+  <svg viewBox="0 0 1100 640">
+    <defs>
+      <linearGradient id="grass" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="oklch(62% 0.1 135)"/><stop offset="1" stop-color="oklch(52% 0.09 120)"/>
+      </linearGradient>
+      <linearGradient id="sand" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="oklch(78% 0.09 80)"/><stop offset="1" stop-color="oklch(68% 0.11 60)"/>
+      </linearGradient>
+      <linearGradient id="snow" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="oklch(96% 0.01 240)"/><stop offset="1" stop-color="oklch(84% 0.03 230)"/>
+      </linearGradient>
+      <radialGradient id="cloud">
+        <stop offset="0" stop-color="oklch(46% 0.02 250)" stop-opacity="0.6"/><stop offset="1" stop-color="oklch(46% 0.02 250)" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="hole">
+        <stop offset="0" stop-color="black"/><stop offset="0.5" stop-color="black"/><stop offset="1" stop-color="black" stop-opacity="0"/>
+      </radialGradient>
+      <clipPath id="land">
+        <path d="M180 120 C260 70 380 90 450 70 C540 45 640 80 700 60 C780 40 860 90 900 150 C940 210 900 260 930 320 C960 380 900 450 840 480 C780 510 720 560 640 540 C560 520 520 580 430 560 C340 540 300 490 240 470 C170 445 130 380 150 310 C165 250 120 180 180 120 Z"/>
+      </clipPath>
+      <!-- White is fog; the radial holes are land the hero has explored. -->
+      <mask id="explored">
+        <rect width="1100" height="640" fill="white"/>
+        <circle cx="440" cy="310" r="190" fill="url(#hole)"/>
+        <circle cx="260" cy="380" r="170" fill="url(#hole)"/>
+        <circle cx="330" cy="500" r="120" fill="url(#hole)"/>
+        <circle cx="600" cy="170" r="150" fill="url(#hole)"/>
+        <circle cx="660" cy="420" r="130" fill="url(#hole)"/>
+        <circle cx="110" cy="530" r="70" fill="url(#hole)"/>
+        <circle cx="1000" cy="300" r="90" fill="url(#hole)"/>
+      </mask>
+    </defs>
+    <!-- Faint lines of latitude and longitude. -->
+    <g fill="oklch(80% 0.04 230 / 0.12)">
+      <rect y="160" width="1100" height="1"/><rect y="320" width="1100" height="1"/><rect y="480" width="1100" height="1"/>
+      <rect x="220" width="1" height="640"/><rect x="440" width="1" height="640"/><rect x="660" width="1" height="640"/><rect x="880" width="1" height="640"/>
+    </g>
+    <!-- Shallow water round every coast. -->
+    <g fill="none" stroke="oklch(52% 0.08 220 / 0.55)" stroke-width="22" stroke-linejoin="round">
+      <path d="M180 120 C260 70 380 90 450 70 C540 45 640 80 700 60 C780 40 860 90 900 150 C940 210 900 260 930 320 C960 380 900 450 840 480 C780 510 720 560 640 540 C560 520 520 580 430 560 C340 540 300 490 240 470 C170 445 130 380 150 310 C165 250 120 180 180 120 Z"/>
+      <path d="M980 420 C1010 400 1060 420 1050 470 C1040 510 990 520 970 490 C950 460 960 435 980 420 Z" transform="translate(0 -150)"/>
+      <path d="M90 520 C110 505 140 515 135 540 C128 560 95 560 85 545 C80 535 82 526 90 520 Z"/>
+    </g>
+    <!-- The continent and its regions, cut to its coast. -->
+    <path d="M180 120 C260 70 380 90 450 70 C540 45 640 80 700 60 C780 40 860 90 900 150 C940 210 900 260 930 320 C960 380 900 450 840 480 C780 510 720 560 640 540 C560 520 520 580 430 560 C340 540 300 490 240 470 C170 445 130 380 150 310 C165 250 120 180 180 120 Z" fill="url(#grass)"/>
+    <g clip-path="url(#land)">
+      <path d="M120 250 C200 235 280 280 330 262 C380 244 400 320 362 380 C330 430 262 440 200 500 L80 520 Z" fill="oklch(42% 0.08 150)"/>
+      <path d="M600 380 C680 360 760 382 820 342 C880 306 960 360 960 420 L960 620 L560 620 C556 520 560 420 600 380 Z" fill="url(#sand)"/>
+      <path d="M120 40 L960 40 L960 190 C800 212 700 168 600 200 C500 228 380 180 300 212 C230 232 180 200 120 212 Z" fill="url(#snow)"/>
+      <!-- Forest: rows of round crowns. -->
+      <g fill="oklch(34% 0.07 150)">
+        <circle cx="190" cy="300" r="9"/><circle cx="210" cy="312" r="10"/><circle cx="232" cy="298" r="8"/><circle cx="250" cy="318" r="9"/>
+        <circle cx="180" cy="340" r="10"/><circle cx="204" cy="352" r="9"/><circle cx="270" cy="296" r="8"/><circle cx="300" cy="306" r="9"/>
+        <circle cx="196" cy="392" r="9"/><circle cx="222" cy="404" r="10"/><circle cx="168" cy="420" r="8"/><circle cx="312" cy="350" r="8"/>
+        <circle cx="290" cy="380" r="9"/><circle cx="240" cy="430" r="8"/><circle cx="160" cy="372" r="8"/><circle cx="330" cy="326" r="7"/>
+      </g>
+      <!-- Mountains: lit faces and shaded ones. -->
+      <g>
+        <path d="M600 300 L632 238 L664 300 Z M640 296 L676 226 L712 296 Z M690 310 L724 250 L758 310 Z M736 296 L766 240 L796 296 Z M560 290 L588 244 L616 290 Z" fill="oklch(50% 0.04 60)"/>
+        <path d="M632 238 L664 300 L644 300 Z M676 226 L712 296 L690 296 Z M724 250 L758 310 L738 310 Z M766 240 L796 296 L778 296 Z M588 244 L616 290 L600 290 Z" fill="oklch(38% 0.04 60)"/>
+        <path d="M632 238 L640 254 L624 254 Z M676 226 L686 246 L666 246 Z M724 250 L732 266 L716 266 Z M766 240 L774 256 L758 256 Z" fill="oklch(96% 0.01 240)"/>
+      </g>
+      <!-- Dunes. -->
+      <g fill="none" stroke="oklch(62% 0.1 60 / 0.7)" stroke-width="2" stroke-linecap="round">
+        <path d="M720 440 q20 -10 40 0 M780 470 q20 -10 40 0 M690 500 q20 -10 40 0 M840 420 q16 -8 32 0 M760 520 q20 -10 40 0"/>
+      </g>
+    </g>
+    <!-- The islands. -->
+    <path d="M980 420 C1010 400 1060 420 1050 470 C1040 510 990 520 970 490 C950 460 960 435 980 420 Z" transform="translate(0 -150)" fill="url(#sand)"/>
+    <path d="M90 520 C110 505 140 515 135 540 C128 560 95 560 85 545 C80 535 82 526 90 520 Z" fill="url(#grass)"/>
+    <!-- The coast drawn over it all. -->
+    <path d="M180 120 C260 70 380 90 450 70 C540 45 640 80 700 60 C780 40 860 90 900 150 C940 210 900 260 930 320 C960 380 900 450 840 480 C780 510 720 560 640 540 C560 520 520 580 430 560 C340 540 300 490 240 470 C170 445 130 380 150 310 C165 250 120 180 180 120 Z" fill="none" stroke="oklch(28% 0.04 60)" stroke-width="2.5"/>
+    <!-- A river from the mountains, through the lake, to the sea. -->
+    <g fill="none" stroke="oklch(62% 0.1 235)" stroke-linecap="round">
+      <path d="M600 210 C560 240 580 270 560 290" stroke-width="2"/>
+      <path d="M548 316 C520 360 540 400 510 440 C484 476 520 510 500 556" stroke-width="3.5"/>
+    </g>
+    <ellipse cx="555" cy="302" rx="26" ry="15" fill="oklch(62% 0.1 235)" stroke="oklch(45% 0.08 235)" stroke-width="1.5"/>
+    <!-- Roads between the towns. -->
+    <g fill="none" stroke="oklch(36% 0.06 55)" stroke-width="2.5" stroke-dasharray="7 5" stroke-linecap="round">
+      <path d="M232 330 Q330 296 430 300"/>
+      <path d="M430 300 Q520 220 640 150"/>
+      <path d="M430 300 Q600 360 760 430"/>
+      <path d="M430 300 Q370 400 330 482"/>
+    </g>
+    <!-- Towns. -->
+    <g fill="oklch(96% 0.02 85)" stroke="oklch(25% 0.04 60)" stroke-width="2">
+      <rect x="424" y="294" width="12" height="12" rx="2"/>
+      <circle cx="232" cy="330" r="5"/><circle cx="640" cy="150" r="5"/><circle cx="760" cy="430" r="5"/><circle cx="330" cy="482" r="5"/>
+    </g>
+    <!-- Fog over all that isn't explored yet. -->
+    <g mask="url(#explored)">
+      <rect width="1100" height="640" fill="oklch(26% 0.02 250 / 0.88)"/>
+      <circle cx="900" cy="140" r="160" fill="url(#cloud)"/>
+      <circle cx="990" cy="440" r="170" fill="url(#cloud)"/>
+      <circle cx="800" cy="580" r="140" fill="url(#cloud)"/>
+      <circle cx="120" cy="90" r="150" fill="url(#cloud)"/>
+    </g>
+    <!-- Labels on a halo: the stroked copy under the filled one. -->
+    <g text-anchor="middle" stroke="oklch(20% 0.03 60 / 0.7)" stroke-width="3.5" stroke-linejoin="round" fill="none">
+      <text class="label big" x="520" y="126">THE PALE REACH</text>
+      <text class="label" x="250" y="428">VERDANT MARCH</text>
+      <text class="label" x="740" y="392">EMBER WASTES</text>
+      <text class="label" x="1004" y="236">SUNKEN ISLES</text>
+      <text class="town" x="430" y="328">HIGHMERE</text>
+      <text class="town" x="232" y="352">Thornwall</text>
+      <text class="town" x="640" y="172">Frostgate</text>
+      <text class="town" x="760" y="452">Sunreach</text>
+      <text class="town" x="330" y="504">Duskport</text>
+    </g>
+    <g text-anchor="middle" fill="oklch(96% 0.02 85)">
+      <text class="label big" x="520" y="126">THE PALE REACH</text>
+      <text class="label" x="250" y="428">VERDANT MARCH</text>
+      <text class="label" x="740" y="392" fill="oklch(92% 0.06 75)">EMBER WASTES</text>
+      <text class="label" x="1004" y="236" fill="oklch(80% 0.02 250)">SUNKEN ISLES</text>
+      <text class="town" x="430" y="328" fill="var(--gold)">HIGHMERE</text>
+      <text class="town" x="232" y="352">Thornwall</text>
+      <text class="town" x="640" y="172">Frostgate</text>
+      <text class="town" x="760" y="452">Sunreach</text>
+      <text class="town" x="330" y="504">Duskport</text>
+    </g>
+  </svg>
+
+  <div class="hero"><div class="cone"></div><div class="dot"></div></div>
+
+  <div class="pin quest main" style="left: 652px; top: 210px"><div class="ring"></div><div class="mark"></div>
+    <div class="tip"><small>MAIN QUEST</small><b>The Frozen Crown</b><p>Climb the Spine to the old king's barrow before the pass snows shut.</p>
+      <div class="reward"><span>1,200 XP</span><span>350 gold</span></div></div></div>
+  <div class="pin side" style="left: 262px; top: 390px"><div class="ring"></div><div class="mark"></div>
+    <div class="tip"><small>SIDE QUEST</small><b>Wolves at the Mill</b><p>Something has been dragging sheep into the March. Find out what.</p>
+      <div class="reward"><span>240 XP</span><span>60 gold</span></div></div></div>
+  <div class="pin side" style="left: 540px; top: 438px"><div class="ring"></div><div class="mark"></div>
+    <div class="tip"><small>SIDE QUEST</small><b>A Ferryman's Debt</b><p>Old Hob owes the river guild more than coin. Settle it, one way or another.</p>
+      <div class="reward"><span>180 XP</span><span>Rare rod</span></div></div></div>
+  <div class="pin shop" style="left: 392px; top: 276px"><div class="ring"></div><div class="mark"></div>
+    <div class="tip"><small>MERCHANT</small><b>Ida's Forge</b><p>Repairs, whetstones, and a steel sword she won't sell to just anyone.</p></div></div>
+  <div class="pin shop" style="left: 312px; top: 462px"><div class="ring"></div><div class="mark"></div>
+    <div class="tip"><small>MERCHANT</small><b>The Salt Market</b><p>Spices, maps and rumors, all from ships that dock at Duskport.</p></div></div>
+  <div class="pin dungeon left" style="left: 726px; top: 280px"><div class="ring"></div><div class="mark"></div>
+    <div class="tip"><small>DUNGEON · LEVEL 14</small><b>Hollowdeep Mine</b><p>Its miners went down for silver and came back up changed.</p>
+      <div class="reward"><span>Boss: The Foreman</span></div></div></div>
+  <div class="pin dungeon left" style="left: 830px; top: 470px"><div class="ring"></div><div class="mark"></div>
+    <div class="tip"><small>DUNGEON · LEVEL 20</small><b>Tomb of Sunken Glass</b><p>Half buried by dunes, it opens only when the wind blows east.</p>
+      <div class="reward"><span>Unexplored</span></div></div></div>
+</div>
+
+<header><h1>ALDERMERE</h1><p>CHAPTER II · THE LONG WINTER</p></header>
+
+<div class="panel">
+  <h2>SHOW ON MAP</h2>
+  <label class="quest"><input type="checkbox" id="f-quest" checked><i></i><span>Main quests</span><em>1</em></label>
+  <label class="side"><input type="checkbox" id="f-side" checked><i></i><span>Side quests</span><em>2</em></label>
+  <label class="shop"><input type="checkbox" id="f-shop" checked><i></i><span>Merchants</span><em>2</em></label>
+  <label class="dungeon"><input type="checkbox" id="f-dungeon" checked><i></i><span>Dungeons</span><em>2</em></label>
+  <hr>
+  <div class="progress">Explored 42%</div>
+  <div class="bar"><div></div></div>
+</div>
+
+<div class="minimap">
+  <div class="face">
+    <svg viewBox="380 250 140 140">
+      <rect x="380" y="250" width="140" height="140" fill="oklch(36% 0.07 235)"/>
+      <path d="M180 120 C260 70 380 90 450 70 C540 45 640 80 700 60 C780 40 860 90 900 150 C940 210 900 260 930 320 C960 380 900 450 840 480 C780 510 720 560 640 540 C560 520 520 580 430 560 C340 540 300 490 240 470 C170 445 130 380 150 310 C165 250 120 180 180 120 Z" fill="oklch(58% 0.09 130)"/>
+      <ellipse cx="555" cy="302" rx="26" ry="15" fill="oklch(62% 0.1 235)"/>
+      <g fill="none" stroke="oklch(36% 0.06 55)" stroke-width="2" stroke-dasharray="5 4">
+        <path d="M232 330 Q330 296 430 300"/><path d="M430 300 Q520 220 640 150"/><path d="M430 300 Q600 360 760 430"/><path d="M430 300 Q370 400 330 482"/>
+      </g>
+      <rect x="424" y="294" width="12" height="12" rx="2" fill="oklch(96% 0.02 85)" stroke="oklch(25% 0.04 60)" stroke-width="2"/>
+      <circle cx="392" cy="276" r="4" fill="var(--shop)"/>
+    </svg>
+  </div>
+  <div class="rim"></div>
+  <div class="rose"><svg viewBox="-88 -88 176 176">
+    <path d="M0 -86 L6 -70 L0 -74 L-6 -70 Z" fill="oklch(70% 0.2 28)"/>
+    <path d="M0 86 L5 72 L-5 72 Z M86 0 L72 5 L72 -5 Z M-86 0 L-72 5 L-72 -5 Z" fill="oklch(85% 0.06 80)"/>
+    <text x="0" y="-60" text-anchor="middle" font-size="11" font-weight="bold" fill="oklch(92% 0.05 80)">N</text>
+  </svg></div>
+  <div class="you"></div>
+</div>
+
+<footer><span><kbd>M</kbd>Close map</span><span><kbd>F</kbd>Fast travel</span><span><kbd>Q</kbd>Track quest</span></footer>
+</body>
+</html>

@@ -13,7 +13,7 @@ sprig render page.html [-o page.png] [--size WxH|Wxauto] [--scale N]   draw the 
                                                                        --overdraw: a heat map of GPU overdraw)
 sprig view   page.html [--size WxH] [--renderer auto|gpu|software]                                    a live window that reloads as you edit
 sprig view   im.rs | widgets.rs | both.rs | editor.rs | gallery.rs |  the samples built from Rust, in a window as an
-             table.rs
+             table.rs | hud.rs
                                                                        app runs them (--fps: rate in the title,
                                                                        --no-vsync: uncapped)
 sprig record page.html -o clip.webp [--do "move #play; click"]         play the page as a user would (glide the
@@ -79,7 +79,12 @@ it automatically from Shipping.
 `sprig playground` serves a page on `http://127.0.0.1:8642/` and opens it in your browser: markup on one side,
 Sprig's drawing of it on the other, redrawn as you type, with every diagnostic under the editor (click one to
 select its source). The menu holds the pages in [`examples/`](../examples), with their linked style sheets
-inlined so you can edit them too; edits are kept in the browser per sample until you press Reset. It draws on
+inlined so you can edit them too, and the images and Lottie files they name built in. The game and app screens
+come first, each a believable screen that shows off a feature or two: a Lottie title screen
+(`title-screen.html`), a hero carousel in one `preserve-3d` scene (`carousel-3d.html`), a store built on
+cascade layers and container queries (`store.html`), a character sheet (`character.html`), a world map with
+fog of war (`map.html`), a quest journal (`journal.html`) and a music player (`music.html`), with the README's
+hero and showcase pages; edits are kept in the browser per sample until you press Reset. It draws on
 the GPU when there is one (tick CPU for the reference renderer), at the browser's pixel ratio, and shows how
 long layout and drawing took. The server reads no files and only answers to this machine. Sprig draws every
 frame, as a game's or an app's UI does: animations run with the clock from when the markup loads, and a frame
