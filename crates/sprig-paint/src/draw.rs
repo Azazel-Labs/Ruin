@@ -289,6 +289,28 @@ impl<'a> Builder<'a> {
         self.svg_content(b, style);
         self.lottie_content(b, style);
         self.image_content(b, style);
+        self.view_content(b, style);
+    }
+
+    /// A 3D view's shapes, through its camera, in its content box and clipped to it, rounded as the padding
+    /// edge's corners continue inward.
+    pub(crate) fn view_content(&mut self, b: &BoxLayout, style: &ComputedStyle) {
+        if self.media.views.is_empty() || style.visibility != Visibility::Visible {
+            return;
+        }
+        let Some(view) = self.media.views.get(&b.node) else {
+            return;
+        };
+        let ctx = self.ctx(style);
+        let content = RRect::new(b.rect, radii(style, b.rect, &ctx))
+            .inset(b.border)
+            .inset(b.padding);
+        if !(content.rect.w > 0.0 && content.rect.h > 0.0) {
+            return;
+        }
+        self.cmds.push(Cmd::PushClip(content));
+        view.draw(content.rect, &mut self.cmds);
+        self.cmds.push(Cmd::PopClip);
     }
 
     /// An `img` element's image, sized and placed in its content box by `object-fit` and `object-position`, and
@@ -561,6 +583,7 @@ impl<'a> Builder<'a> {
         !by_kind
             && (self.media.playing.is_empty() || !self.media.playing.contains_key(&node))
             && (self.media.images.is_empty() || !self.media.images.contains_key(&node))
+            && (self.media.views.is_empty() || !self.media.views.contains_key(&node))
             && !self.has_tracks(node)
     }
 

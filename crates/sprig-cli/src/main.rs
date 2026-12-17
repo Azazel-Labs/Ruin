@@ -12,6 +12,8 @@ mod capture;
 mod carousel_tests;
 mod gpu_time;
 mod playground;
+#[cfg(test)]
+mod radar_tests;
 mod record;
 mod samples;
 

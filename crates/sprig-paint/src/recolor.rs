@@ -45,6 +45,7 @@ impl Builder<'_> {
             || bc.content().len() != 0
             || (!self.media.playing.is_empty() && self.media.playing.contains_key(&b.node))
             || (!self.media.images.is_empty() && self.media.images.contains_key(&b.node))
+            || (!self.media.views.is_empty() && self.media.views.contains_key(&b.node))
         {
             return false;
         }

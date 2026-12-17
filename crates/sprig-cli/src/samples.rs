@@ -21,6 +21,8 @@ mod im_demo;
 mod menu_demo;
 #[path = "../../../examples/rust/orbit.rs"]
 mod orbit;
+#[path = "../../../examples/rust/radar_demo.rs"]
+mod radar_demo;
 #[path = "../../../examples/rust/servers_demo.rs"]
 mod servers_demo;
 #[path = "../../../examples/rust/sparkle.rs"]
@@ -43,6 +45,7 @@ pub const SAMPLES: &[(&str, &str)] = &[
     ("title-screen.html", include_str!("../../../examples/title-screen.html")),
     ("hero.html", include_str!("../../../examples/hero.html")),
     ("carousel-3d.html", include_str!("../../../examples/carousel-3d.html")),
+    ("radar.html", include_str!("../../../examples/radar.html")),
     ("library.html", include_str!("../../../examples/library.html")),
     ("heroes.html", include_str!("../../../examples/heroes.html")),
     ("character.html", include_str!("../../../examples/character.html")),
@@ -126,6 +129,7 @@ pub fn sources(name: &str) -> &'static [(&'static str, &'static str)] {
             "carousel_demo.rs",
             include_str!("../../../examples/rust/carousel_demo.rs"),
         )],
+        "radar.html" => &[("radar_demo.rs", include_str!("../../../examples/rust/radar_demo.rs"))],
         // The web playground runs a sample's JavaScript on the page's thread, as its gameplay.
         "gameplay.html" => &[("gameplay.js", include_str!("../../../examples/gameplay.js"))],
         _ => &[],
@@ -148,9 +152,9 @@ pub fn group(name: &str) -> &'static str {
         "im.rs" | "widgets.rs" | "both.rs" | "editor.rs" | "gallery.rs" | "table.rs" | "hud.rs" | "servers.rs" => {
             "Built from Rust"
         }
-        "title-screen.html" | "hero.html" | "carousel-3d.html" | "library.html" | "heroes.html" | "character.html"
-        | "store.html" | "map.html" | "journal.html" | "achievements.html" | "leaderboard.html" | "squad.html"
-        | "loadout.html" | "settings.html" | "players.html" | "menu.html" => "Game screens",
+        "title-screen.html" | "hero.html" | "carousel-3d.html" | "radar.html" | "library.html" | "heroes.html"
+        | "character.html" | "store.html" | "map.html" | "journal.html" | "achievements.html" | "leaderboard.html"
+        | "squad.html" | "loadout.html" | "settings.html" | "players.html" | "menu.html" => "Game screens",
         "music.html" | "dashboard.html" | "grid-dashboard.html" => "App screens",
         "effects.html" | "goat-garden.html" => "Effects",
         "gameplay.html" => "Played from JavaScript",
@@ -230,6 +234,7 @@ pub fn app(name: &str, doc: &mut Document) -> Option<Box<dyn App>> {
         "hud.rs" => Some(Box::new(hud_demo::HudDemo::new(doc))),
         "servers.rs" => Some(Box::new(servers_demo::ServersDemo::new(doc))),
         "carousel-3d.html" => Some(Box::new(carousel_demo::CarouselDemo::new(doc))),
+        "radar.html" => Some(Box::new(radar_demo::RadarDemo::new(doc))),
         _ => None,
     }
 }

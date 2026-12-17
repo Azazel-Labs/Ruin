@@ -66,6 +66,8 @@ pub use sprig_jobs::{Jobs, Pool, Serial};
 pub use sprig_layout::{BoxLayout, Item, LayoutResult, Layouter, Rect, Viewport};
 pub use sprig_paint::cpu::Image;
 pub use sprig_paint::sprig_image;
+/// 3D views: cameras, lengths, strokes and the recorder [`Document::draw3d`] hands its closure.
+pub use sprig_paint::view3d;
 pub use sprig_paint::{Cmd, DisplayList, Fallback, FrameDelta, Mirror, RRect, Splice, Translate};
 pub use sprig_style::media::{
     ColorScheme, Environment as MediaEnvironment, InputCapabilities as MediaInput, PointerAccuracy,
@@ -130,6 +132,7 @@ mod transition;
 mod tree;
 mod typeahead;
 mod update;
+mod views3d;
 mod virtual_list;
 
 use svg::*;

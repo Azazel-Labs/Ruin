@@ -42,6 +42,7 @@ mod text_shadow;
 mod tile;
 mod transform;
 pub mod vector;
+pub mod view3d;
 mod windows;
 
 pub use delta::{FrameDelta, Mirror};

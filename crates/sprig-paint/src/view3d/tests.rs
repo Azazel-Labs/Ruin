@@ -1,0 +1,387 @@
+use super::*;
+use crate::vector::{PathStyle, Seg};
+use crate::{Brush, Cmd};
+
+const BOX: Rect = Rect {
+    x: 0.0,
+    y: 0.0,
+    w: 200.0,
+    h: 200.0,
+};
+
+/// A camera 10 units in front of the origin, looking at it, 90 degrees top to bottom: a unit at the origin's
+/// depth is 10 pixels, and the origin is the box's middle.
+fn front() -> Camera {
+    Camera::look_at([0.0, 0.0, 10.0], [0.0, 0.0, 0.0]).fov_deg(90.0)
+}
+
+fn drawn(view: &View3d) -> Vec<Cmd> {
+    let mut cmds = Vec::new();
+    view.draw(BOX, &mut cmds);
+    cmds
+}
+
+fn record(camera: Camera, f: impl FnOnce(&mut Draw3d<'_>)) -> View3d {
+    let mut v = View3d::new(camera);
+    v.record(f);
+    v
+}
+
+fn points(cmd: &Cmd) -> Vec<Point> {
+    let Cmd::Path { path, .. } = cmd else {
+        panic!("not a path: {cmd:?}")
+    };
+    path.segs()
+        .iter()
+        .filter_map(|s| match *s {
+            Seg::Move(p) | Seg::Line(p) | Seg::Quad(_, p) => Some(p),
+            Seg::Cubic(_, _, p) => Some(p),
+            Seg::Close => None,
+        })
+        .collect()
+}
+
+fn near(a: Point, b: Point, tol: f32) -> bool {
+    (a[0] - b[0]).abs() <= tol && (a[1] - b[1]).abs() <= tol
+}
+
+#[test]
+fn a_segment_projects_through_the_camera() {
+    let v = record(front(), |d| {
+        d.segment([0.0, 0.0, 0.0], [5.0, 5.0, 0.0]);
+    });
+    let cmds = drawn(&v);
+    assert_eq!(cmds.len(), 1);
+    let p = points(&cmds[0]);
+    // y up in the scene is up the page.
+    assert!(near(p[0], [100.0, 100.0], 1e-3), "{p:?}");
+    assert!(near(p[1], [150.0, 50.0], 1e-3), "{p:?}");
+    let Cmd::Path {
+        style: PathStyle::Stroke(s),
+        brush,
+        ..
+    } = &cmds[0]
+    else {
+        panic!()
+    };
+    assert_eq!(s.width, 1.0);
+    assert_eq!(*brush, Brush::Solid(Color::WHITE));
+}
+
+#[test]
+fn a_line_through_the_near_plane_ends_there() {
+    // From the origin to well behind the camera: what's drawn stops where it reaches the near plane.
+    let cam = front().near(1.0);
+    let v = record(cam, |d| {
+        d.segment([0.0, -0.5, 0.0], [0.0, -0.5, 20.0]);
+    });
+    let p = points(&drawn(&v)[0]);
+    assert_eq!(p.len(), 2);
+    // At the near plane (depth 1, z = 9), y = -0.5 is 0.5 * 100 pixels below the middle.
+    assert!(near(p[1], [100.0, 150.0], 1e-2), "{p:?}");
+    // Wholly behind the camera, nothing.
+    let v = record(cam, |d| {
+        d.segment([0.0, 0.0, 12.0], [1.0, 0.0, 15.0]);
+    });
+    assert!(drawn(&v).is_empty());
+}
+
+#[test]
+fn a_ring_seen_head_on_is_a_circle_within_a_twentieth_of_a_pixel() {
+    let v = record(front(), |d| {
+        d.ring([0.0, 0.0, 0.0], World(5.0)).normal([0.0, 0.0, 1.0]);
+    });
+    let cmds = drawn(&v);
+    let Cmd::Path { path, .. } = &cmds[0] else { panic!() };
+    let mut lines = crate::vector::Polylines::default();
+    crate::vector::flatten(path, &crate::vector::IDENTITY, &crate::vector::IDENTITY, &mut lines);
+    let (pts, closed) = lines.get(0);
+    assert!(closed);
+    for p in pts {
+        let r = (p[0] - 100.0).hypot(p[1] - 100.0);
+        assert!((r - 50.0).abs() < 0.12, "radius {r}");
+    }
+}
+
+#[test]
+fn a_tilted_ring_fits_its_projection() {
+    // A ring on the ground seen from above at an angle, in perspective: an ellipse-like curve the quadratics
+    // follow closely. Check the fitted curves' points against the projected circle's.
+    let cam = Camera::orbit([0.0, 0.0, 0.0], 30.0, 35.0, 12.0).fov_deg(60.0);
+    let v = record(cam, |d| {
+        d.ring([0.0, 0.0, 0.0], World(4.0));
+    });
+    let cmds = drawn(&v);
+    let Cmd::Path { path, .. } = &cmds[0] else { panic!() };
+    let p = Projection::new(&cam, BOX).unwrap();
+    let truth: Vec<Point> = (0..20_000)
+        .map(|i| {
+            let t = i as f32 / 20_000.0 * TURN;
+            p.point([4.0 * t.cos(), 0.0, -4.0 * t.sin()]).unwrap()
+        })
+        .collect();
+    let mut lines = crate::vector::Polylines::default();
+    crate::vector::flatten(path, &crate::vector::IDENTITY, &crate::vector::IDENTITY, &mut lines);
+    for q in lines.get(0).0 {
+        let d = truth
+            .iter()
+            .map(|t| (t[0] - q[0]).hypot(t[1] - q[1]))
+            .fold(f32::INFINITY, f32::min);
+        assert!(d < 0.12, "{q:?} strays {d}");
+    }
+}
+
+#[test]
+fn a_disc_through_the_near_plane_is_closed_along_it() {
+    // A big floor disc the camera stands inside: the part in front is filled up to the near plane.
+    let cam = Camera::orbit([0.0, 0.0, 0.0], 0.0, 20.0, 5.0).near(0.5);
+    let v = record(cam, |d| {
+        d.fill(Color::WHITE).no_stroke().disc([0.0, 0.0, 0.0], World(50.0));
+    });
+    let cmds = drawn(&v);
+    assert_eq!(cmds.len(), 1);
+    let Cmd::Path { path, style, .. } = &cmds[0] else {
+        panic!()
+    };
+    assert!(matches!(style, PathStyle::Fill(_)));
+    assert!(
+        path.segs()
+            .iter()
+            .all(|s| s.iter_points().all(|p| p.iter().all(|c| c.is_finite())))
+    );
+    assert!(matches!(path.segs().last(), Some(Seg::Close)));
+    // The middle of the box, looking down at the ground, is covered.
+    assert_eq!(v.pick(BOX, [100.0, 150.0], 0.0), None, "no pick id: nothing picked");
+    let v = record(cam, |d| {
+        d.pick(7).fill(Color::WHITE).disc([0.0, 0.0, 0.0], World(50.0));
+    });
+    assert_eq!(v.pick(BOX, [100.0, 150.0], 0.0), Some(7));
+}
+
+trait SegPoints {
+    fn iter_points(&self) -> impl Iterator<Item = Point>;
+}
+
+impl SegPoints for Seg {
+    fn iter_points(&self) -> impl Iterator<Item = Point> {
+        let v: Vec<Point> = match *self {
+            Seg::Move(p) | Seg::Line(p) => vec![p],
+            Seg::Quad(c, p) => vec![c, p],
+            Seg::Cubic(a, b, p) => vec![a, b, p],
+            Seg::Close => vec![],
+        };
+        v.into_iter()
+    }
+}
+
+#[test]
+fn lengths_in_pixels_stay_and_in_units_shrink_with_distance() {
+    let width = |z: f32, w: Length| {
+        let v = record(front(), |d| {
+            d.stroke(Stroke::new(w)).segment([-1.0, 0.0, z], [1.0, 0.0, z]);
+        });
+        match &drawn(&v)[0] {
+            Cmd::Path {
+                style: PathStyle::Stroke(s),
+                ..
+            } => s.width,
+            _ => panic!(),
+        }
+    };
+    assert_eq!(width(0.0, Px(3.0)), 3.0);
+    assert_eq!(width(-10.0, Px(3.0)), 3.0);
+    assert!((width(0.0, World(0.5)) - 5.0).abs() < 1e-4);
+    assert!((width(-10.0, World(0.5)) - 2.5).abs() < 1e-4);
+    assert!((width(-10.0, View(0.01)) - 2.0).abs() < 1e-4);
+}
+
+#[test]
+fn a_dot_facing_the_camera_keeps_its_pixel_radius() {
+    for z in [0.0, -30.0, 5.0] {
+        let v = record(front(), |d| {
+            d.fill(Color::WHITE)
+                .no_stroke()
+                .disc([2.0, 1.0, z], Px(6.0))
+                .facing_camera();
+        });
+        let cmds = drawn(&v);
+        let c = v.project(BOX, [2.0, 1.0, z]).unwrap();
+        for p in points(&cmds[0]) {
+            let r = (p[0] - c[0]).hypot(p[1] - c[1]);
+            assert!((r - 6.0).abs() < 1e-2, "z {z}: radius {r}");
+        }
+    }
+}
+
+#[test]
+fn a_dashed_ring_comes_out_in_whole_dashes() {
+    let v = record(front(), |d| {
+        d.stroke(Stroke::px(1.0).dash(Px(7.0), Px(7.0)))
+            .ring([0.0, 0.0, 0.0], World(5.0))
+            .normal([0.0, 0.0, 1.0]);
+    });
+    let Cmd::Path {
+        style: PathStyle::Stroke(s),
+        ..
+    } = &drawn(&v)[0]
+    else {
+        panic!()
+    };
+    let period: f32 = s.dash.as_ref().unwrap().lengths().iter().sum();
+    let around = TURN * 50.0;
+    let n = around / period;
+    assert!((n - n.round()).abs() < 0.01, "{n} periods");
+}
+
+#[test]
+fn picking_finds_the_last_shape_drawn_with_an_id() {
+    let v = record(front(), |d| {
+        d.pick(1)
+            .stroke(Stroke::px(2.0))
+            .segment([-5.0, 0.0, 0.0], [5.0, 0.0, 0.0]);
+        d.pick(2)
+            .fill(Color::WHITE)
+            .disc([0.0, 0.0, 0.0], Px(4.0))
+            .facing_camera();
+        d.no_pick().segment([0.0, -5.0, 0.0], [0.0, 5.0, 0.0]);
+    });
+    assert_eq!(v.pick(BOX, [100.0, 100.0], 0.0), Some(2));
+    assert_eq!(v.pick(BOX, [140.0, 100.5], 0.0), Some(1));
+    assert_eq!(v.pick(BOX, [140.0, 103.0], 0.0), None);
+    assert_eq!(v.pick(BOX, [140.0, 103.0], 3.0), Some(1));
+    assert_eq!(
+        v.pick(BOX, [100.0, 140.0], 4.0),
+        None,
+        "the unpicked line can't be clicked"
+    );
+}
+
+#[test]
+fn an_arrow_has_a_head_at_its_tip() {
+    let v = record(front(), |d| {
+        d.arrow([0.0, 0.0, 0.0], [5.0, 0.0, 0.0], Px(10.0));
+    });
+    let cmds = drawn(&v);
+    assert_eq!(cmds.len(), 2);
+    let head = points(&cmds[1]);
+    assert!(near(head[0], [150.0, 100.0], 1e-3));
+    assert!(
+        near(head[1], [140.0, 104.5], 1e-3) || near(head[1], [140.0, 95.5], 1e-3),
+        "{head:?}"
+    );
+}
+
+#[test]
+fn a_sector_runs_from_its_center_round_its_arc_and_back() {
+    let cam = Camera::look_at([0.0, 10.0, 0.0], [0.0, 0.0, 0.0])
+        .up([0.0, 0.0, -1.0])
+        .fov_deg(90.0);
+    let v = record(cam, |d| {
+        d.fill(Color::WHITE)
+            .no_stroke()
+            .sector([0.0, 0.0, 0.0], World(5.0), 0.0, 90.0);
+    });
+    let p = points(&drawn(&v)[0]);
+    // Seen from above with -z up the page: from the center, out along +x, round to -z (up the page).
+    assert!(near(p[0], [100.0, 100.0], 1e-3), "{p:?}");
+    assert!(near(p[1], [150.0, 100.0], 1e-3), "{p:?}");
+    assert!(
+        near(*p.last().unwrap(), [100.0, 100.0], 1e-3) || near(p[p.len() - 2], [100.0, 50.0], 1e-2),
+        "{p:?}"
+    );
+    assert!(p.iter().any(|q| near(*q, [100.0, 50.0], 1e-2)), "{p:?}");
+}
+
+#[test]
+fn nothing_is_drawn_through_a_camera_that_cant_see() {
+    let mut cam = front();
+    cam.target = cam.eye;
+    let v = record(cam, |d| {
+        d.segment([0.0, 0.0, 0.0], [1.0, 1.0, 0.0]);
+    });
+    assert!(drawn(&v).is_empty());
+    let v = record(front().fov_deg(f32::NAN), |d| {
+        d.segment([0.0, 0.0, 0.0], [1.0, 1.0, 0.0]);
+    });
+    assert!(drawn(&v).is_empty());
+}
+
+/// The corners of what `cmd`'s path reaches.
+fn bounds(cmd: &Cmd) -> [f32; 4] {
+    let Cmd::Path { path, .. } = cmd else { panic!() };
+    path.segs()
+        .iter()
+        .flat_map(|s| s.iter_points())
+        .fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| {
+            [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]
+        })
+}
+
+#[test]
+fn a_floor_under_the_camera_is_cut_to_the_view() {
+    // A disc 80 units across with the camera a unit above it: past the box's edges it would run tens of thousands
+    // of pixels. It's kept to the box, and covers what it did there.
+    let cam = Camera::orbit([0.0, 0.0, 6.0], 0.0, 12.0, 6.0).fov_deg(70.0).near(0.5);
+    let wide = Rect {
+        x: 0.0,
+        y: 0.0,
+        w: 440.0,
+        h: 150.0,
+    };
+    let v = record(cam, |d| {
+        d.pick(1).no_stroke().fill(Color::WHITE).disc([0.0; 3], World(80.0));
+        d.pick(2).no_fill().stroke(Stroke::px(2.0)).grid(
+            [-40.0, 0.0, -40.0],
+            [4.0, 0.0, 0.0],
+            [0.0, 0.0, 4.0],
+            [20, 20],
+        );
+    });
+    let mut cmds = Vec::new();
+    v.draw(wide, &mut cmds);
+    assert_eq!(cmds.len(), 2);
+    let [x0, y0, x1, y1] = bounds(&cmds[0]);
+    assert!(
+        x0 >= -3.0 && y0 >= -3.0 && x1 <= 443.0 && y1 <= 153.0,
+        "{:?}",
+        bounds(&cmds[0])
+    );
+    let [x0, y0, x1, y1] = bounds(&cmds[1]);
+    assert!(
+        x0 >= -6.0 && y0 >= -6.0 && x1 <= 446.0 && y1 <= 156.0,
+        "{:?}",
+        bounds(&cmds[1])
+    );
+    let Cmd::Path { path, .. } = &cmds[0] else { panic!() };
+    assert!(path.segs().len() < 100, "{} pieces", path.segs().len());
+    // Below the horizon is floor; above it isn't.
+    assert!(v.pick(wide, [220.0, 140.0], 0.0).is_some());
+    assert!(v.pick(wide, [20.0, 145.0], 0.0).is_some());
+    assert_eq!(v.pick(wide, [220.0, 10.0], 0.0), None);
+}
+
+#[test]
+fn clamping_a_fill_keeps_what_it_covers_in_the_box() {
+    // A triangle with corners far off two sides: the clamped path winds round the same points of the box.
+    let cam = front();
+    let v = record(cam, |d| {
+        d.fill(Color::WHITE)
+            .no_stroke()
+            .polygon(&[[-300.0, -30.0, 0.0], [40.0, 300.0, 0.0], [9.0, -9.0, 0.0]]);
+    });
+    let full = Projection::new(&cam, BOX).unwrap();
+    let mut cmds = Vec::new();
+    v.draw(BOX, &mut cmds);
+    let Cmd::Path { path, .. } = &cmds[0] else { panic!() };
+    let mut clamped = crate::vector::Polylines::default();
+    crate::vector::flatten(path, &crate::vector::IDENTITY, &crate::vector::IDENTITY, &mut clamped);
+    let corners = [[-300.0, -30.0, 0.0], [40.0, 300.0, 0.0], [9.0, -9.0, 0.0]].map(|p| full.point(p).unwrap());
+    let mut whole = crate::vector::Polylines::default();
+    whole.push_run(corners, true);
+    for y in (0..200).step_by(7) {
+        for x in (0..200).step_by(7) {
+            let p = [x as f32 + 0.5, y as f32 + 0.5];
+            assert_eq!(project::winding(&clamped, p), project::winding(&whole, p), "at {p:?}");
+        }
+    }
+}

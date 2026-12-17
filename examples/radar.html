@@ -1,0 +1,116 @@
+<!doctype html>
+<html>
+<head>
+<title>Radar</title>
+<style>
+  /* A tactical radar: the scope and the axis gizmo in its corner are 3D views, boxes with cameras of their own
+     that a small Rust app (radar_demo.rs) draws into each frame: range rings, the sweep, contacts on their stalks
+     and their headings, all projected exactly at any angle. Drag the scope to look round it, click a contact
+     there or in the list, or click an axis of the gizmo to look along it. The rest is the page: the list, the
+     readout and the buttons are markup and CSS. */
+  :root {
+    --ink: oklch(95% 0.02 190);
+    --dim: oklch(68% 0.04 200);
+    --teal: oklch(82% 0.13 185);
+    --hostile: oklch(72% 0.17 35);
+    --friend: oklch(78% 0.13 240);
+    --panel: oklch(19% 0.025 230 / 0.92);
+  }
+  body {
+    margin: 0; height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+    color: var(--ink); font-family: sans-serif; user-select: none;
+    background: radial-gradient(ellipse 70% 60% at 38% 55%, oklch(22% 0.04 210), oklch(11% 0.02 230) 75%);
+  }
+  header {
+    display: flex; align-items: baseline; gap: 18px; padding: 16px 26px 10px;
+    h1 { margin: 0; font-size: 17px; letter-spacing: 5px; color: var(--teal) }
+    span { font-size: 12px; color: var(--dim); letter-spacing: 1px }
+    .clock { margin-left: auto; font-variant-numeric: tabular-nums }
+  }
+  main { flex: 1; display: flex; gap: 16px; padding: 0 22px 22px; min-height: 0 }
+
+  .scope {
+    position: relative; flex: 1; min-width: 0; border-radius: 18px; overflow: hidden;
+    background: radial-gradient(circle at 50% 55%, oklch(20% 0.05 200), oklch(13% 0.03 220) 70%);
+    border: 1px solid oklch(60% 0.08 190 / 0.35);
+    box-shadow: inset 0 0 60px oklch(0% 0 0 / 0.55);
+    cursor: grab;
+  }
+  .scope .views { position: absolute; left: 14px; top: 12px; display: flex; gap: 6px }
+  .views button {
+    font: inherit; font-size: 12px; letter-spacing: 1px; color: var(--dim); padding: 5px 11px;
+    background: oklch(100% 0 0 / 0.05); border: 1px solid oklch(100% 0 0 / 0.1); border-radius: 7px;
+    transition: color 120ms, background-color 120ms;
+  }
+  .views button:hover { color: var(--ink); background: oklch(100% 0 0 / 0.1) }
+  .views button.on { color: oklch(15% 0.03 200); background: var(--teal); border-color: transparent }
+  .gizmo {
+    position: absolute; right: 12px; bottom: 12px; width: 96px; height: 96px; border-radius: 50%;
+    background: oklch(10% 0.02 220 / 0.6); border: 1px solid oklch(100% 0 0 / 0.08); cursor: pointer;
+  }
+  .scope .hint { position: absolute; left: 16px; bottom: 14px; font-size: 11px; color: var(--dim); letter-spacing: 1px }
+
+  aside { width: 270px; flex: none; display: flex; flex-direction: column; gap: 12px }
+  section { background: var(--panel); border: 1px solid oklch(100% 0 0 / 0.07); border-radius: 14px; padding: 12px 14px }
+  h2 { margin: 0 0 8px; font-size: 11px; letter-spacing: 3px; color: var(--dim); font-weight: normal }
+  .contacts { display: flex; flex-direction: column; gap: 4px }
+  .contacts button {
+    display: flex; align-items: center; gap: 9px; padding: 7px 9px; border-radius: 8px; text-align: left;
+    font: inherit; font-size: 13px; color: var(--ink); background: transparent; border: 1px solid transparent;
+    transition: background-color 120ms, border-color 120ms;
+  }
+  .contacts button:hover { background: oklch(100% 0 0 / 0.06) }
+  .contacts button.picked { background: oklch(82% 0.13 185 / 0.14); border-color: oklch(82% 0.13 185 / 0.5) }
+  .contacts i { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--friend) }
+  .contacts .hostile i { background: var(--hostile) }
+  .contacts .unknown i { background: oklch(85% 0.02 90) }
+  .contacts b { font-weight: normal; flex: 1 }
+  .contacts small { color: var(--dim); font-variant-numeric: tabular-nums }
+
+  .readout dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13px }
+  .readout dt { color: var(--dim); font-size: 11px; letter-spacing: 2px; align-self: center }
+  .readout dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums }
+  .readout .name { font-size: 18px; margin-bottom: 8px; color: var(--teal) }
+</style>
+</head>
+<body>
+<header>
+  <h1>SECTOR WATCH</h1>
+  <span>NORTH RIDGE · GRID 7</span>
+  <span class="clock" id="clock">00:00</span>
+</header>
+<main>
+  <div class="scope" id="scope">
+    <div class="views">
+      <button id="v-orbit" class="on">ORBIT</button>
+      <button id="v-top">TOP</button>
+      <button id="v-low">LOW</button>
+    </div>
+    <div class="gizmo" id="gizmo"></div>
+    <div class="hint">DRAG TO LOOK · CLICK A CONTACT</div>
+  </div>
+  <aside>
+    <section>
+      <h2>CONTACTS</h2>
+      <div class="contacts">
+        <button id="c0" class="friend picked"><i></i><b>Kestrel 1</b><small id="r0">--</small></button>
+        <button id="c1" class="friend"><i></i><b>Kestrel 2</b><small id="r1">--</small></button>
+        <button id="c2" class="hostile"><i></i><b>Bandit A</b><small id="r2">--</small></button>
+        <button id="c3" class="hostile"><i></i><b>Bandit B</b><small id="r3">--</small></button>
+        <button id="c4" class="unknown"><i></i><b>Unknown</b><small id="r4">--</small></button>
+      </div>
+    </section>
+    <section class="readout">
+      <h2>TRACK</h2>
+      <div class="name" id="t-name">Kestrel 1</div>
+      <dl>
+        <dt>RANGE</dt><dd id="t-range">--</dd>
+        <dt>BEARING</dt><dd id="t-bearing">--</dd>
+        <dt>ALTITUDE</dt><dd id="t-alt">--</dd>
+        <dt>HEADING</dt><dd id="t-heading">--</dd>
+      </dl>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

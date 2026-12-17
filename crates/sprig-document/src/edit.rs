@@ -406,6 +406,7 @@ impl Document {
         self.media.scroll.retain(|n, _| live(n));
         self.media.translate.retain(|n, _| live(n));
         self.media.effect_inputs.retain(|n, _| live(n));
+        self.media.views.retain(|n, _| live(n));
         self.animating.retain(
             &self.media,
             &self.tree,

@@ -799,6 +799,47 @@ The page is a `Document` of its own, so its style sheets can't restyle the host'
 the host's page (`browser::BROWSER`) with `Renderer::render_with`. Tables, frames and video get stand-ins of
 about the right size until Sprig lays them out or plays them.
 
+### 3D views
+
+An element's content box can be a 3D view: a camera of its own, and lines, rings, discs and arrows a game or tool
+draws in it each frame, for a radar, a minimap, a gizmo or a level editor's overlay. CSS sizes, clips, rounds,
+transforms and fades the box as any other; the shapes are projected onto it exactly, curves as curves, on the
+CPU and the GPU alike. `examples/radar.html` with `examples/rust/radar_demo.rs` is one (the playground's Radar).
+
+```rust
+use sprig::view3d::{Camera, Color, Px, Stroke, World};
+
+let radar = doc.element_by_id("radar").unwrap();
+// Looking at the origin from 30° round and 40° up, 80 units away, y up.
+doc.set_camera(radar, Camera::orbit([0.0; 3], 30.0, 40.0, 80.0).fov_deg(38.0));
+doc.draw3d(radar, |d| {
+    d.stroke(Stroke::px(1.0).color(Color::from_hex(0x4fe0cf)).dash(Px(6.0), Px(5.0)));
+    for km in [10.0, 20.0, 30.0] {
+        d.ring([0.0; 3], World(km));
+    }
+    d.no_stroke().fill(Color::from_hex(0x4fe0cf).with_alpha(0.2)).sector([0.0; 3], World(30.0), 20.0, 40.0);
+    d.pick(7).fill(Color::WHITE).disc([4.0, 3.0, -8.0], Px(6.0)).facing_camera();
+});
+// Which shape a click hit, the last drawn of those with a pick id.
+let hit: Option<u64> = doc.pick3d(radar, x, y);
+```
+
+`draw3d` records what the view draws: what its closure adds replaces the last frame's, and a frame that draws the
+same repaints nothing. The recorder keeps a fill, a stroke and a pick id that each shape after takes, as a 2D
+canvas does. Its shapes are segments, polylines and polygons, rings and arcs, discs and sectors, grids and
+arrows; round ones lie on the ground (y up, angles counterclockwise from +x seen from above) unless `.normal(n)`
+turns them, or `.facing_camera()` keeps them square to it, as a dot is. Each length says what it's measured in:
+`Px` stays the same on the screen at any depth (line widths, dots, dashes, arrowheads), `World` is in the
+scene's units and shrinks with distance, and `View` is a fraction of the view's height. A shape is drawn in the
+order it was recorded, with its lengths taken at its middle's depth; what's behind the camera's near plane is cut
+away, a fill closing along the plane, so a floor under the camera still covers what's in front of it. A dashed
+loop's dashes are fitted to come out whole.
+
+`pick3d` takes a page point, as `Event`s give them, through whatever transforms the view is drawn under, and
+tests fills by their inside and strokes within a few pixels of their line. `view3d(node)` has the view's camera
+and shapes, and `project3d(node, point)` says where a scene point falls in the box, to put a label there. `remove_view3d` makes
+the box plain again.
+
 ### Immediate mode
 
 <img alt="Two windows drawn by sprig-im: Performance, with a frame-time plot, a progress bar and an inventory list in a collapsing section, and Settings, with a text field, a checkbox, a slider, radio buttons in a grid and two buttons" src="readme/im.png" width="100%">

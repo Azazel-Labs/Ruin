@@ -1,0 +1,492 @@
+//! 3D views: a box with a camera of its own, and the lines, rings, discs, sectors and grids a game or tool
+//! draws in it from code (a transform gizmo, a radar, an orbit, a chart's floor).
+//!
+//! What's drawn is recorded each frame ([`Draw3d`]), as shapes in the scene's own units ([`Shape3d`]). Painting
+//! a view projects each shape through its [`Camera`] into its content box, cutting away what's at or behind
+//! the camera's near plane, and draws it as a vector path ([`crate::Cmd::Path`]) in the page's pixels: straight
+//! edges as lines, circles and arcs as quadratic curves fitted to their projection to within a twentieth of a
+//! pixel. So the GPU and the CPU renderer cover a 3D shape's pixels exactly as they cover an SVG path's, sharp at
+//! any depth, and a click on a shape is tested against the same paths ([`View3d::pick`]).
+//!
+//! Lengths come in three kinds ([`Length`]): pixels on screen at any depth, the scene's own units (which
+//! shrink with distance), or a fraction of the view's height. Shapes are drawn in the order they were recorded,
+//! each over those before it.
+
+mod project;
+
+#[cfg(test)]
+mod tests;
+
+use std::sync::Arc;
+
+use crate::vector::Point;
+pub use crate::vector::{LineCap, LineJoin};
+use crate::{Cmd, Rect};
+use project::Projection;
+/// The colors, caps and joins a stroke takes, here with the rest of what a 3D view is drawn with.
+pub use sprig_style::values::Color;
+
+/// A point or a direction in a 3D view's scene: x to the right, y up, z toward the viewer of an unturned
+/// camera.
+pub type Vec3 = [f32; 3];
+
+/// A length in a 3D view.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Length {
+    /// Pixels on screen, the same at any depth: for strokes, dots and handles.
+    Px(f32),
+    /// The scene's own units, so it shrinks with distance: for rings, ranges and radii.
+    World(f32),
+    /// A fraction of the view's content height: for marks that grow with the panel.
+    View(f32),
+}
+
+pub use Length::{Px, View, World};
+
+impl Length {
+    /// The length in pixels, at a depth where one scene unit is `px_per_unit` pixels, in a view `height` high.
+    pub(crate) fn px(self, px_per_unit: f32, height: f32) -> f32 {
+        match self {
+            Px(v) => v,
+            World(v) => v * px_per_unit,
+            View(v) => v * height,
+        }
+    }
+
+    /// The length in scene units, at such a depth.
+    pub(crate) fn units(self, px_per_unit: f32, height: f32) -> f32 {
+        match self {
+            World(v) => v,
+            other => other.px(px_per_unit, height) / px_per_unit.max(f32::MIN_POSITIVE),
+        }
+    }
+
+    fn finite(self) -> bool {
+        let (Px(v) | World(v) | View(v)) = self;
+        v.is_finite()
+    }
+}
+
+/// Where a 3D view looks from, and how wide: a perspective camera at `eye` looking at `target`, with `up`
+/// toward the top of the view, `fov_deg` degrees of the scene from its top edge to its bottom, and nothing
+/// nearer than `near` (in scene units) drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Camera {
+    pub eye: Vec3,
+    pub target: Vec3,
+    pub up: Vec3,
+    pub fov_deg: f32,
+    pub near: f32,
+}
+
+impl Camera {
+    /// A camera at `eye` looking at `target`, y up, 45 degrees from top to bottom, with a near plane a hundredth
+    /// of the way to the target.
+    pub fn look_at(eye: Vec3, target: Vec3) -> Camera {
+        let d = project::sub(target, eye);
+        Camera {
+            eye,
+            target,
+            up: [0.0, 1.0, 0.0],
+            fov_deg: 45.0,
+            near: (project::len(d) * 0.01).max(1e-4),
+        }
+    }
+
+    /// A camera `distance` from `target`, turned `yaw_deg` degrees round it (0 looks along -z, from +z; 90
+    /// from +x) and raised `pitch_deg` degrees above it (90 looks straight down).
+    pub fn orbit(target: Vec3, yaw_deg: f32, pitch_deg: f32, distance: f32) -> Camera {
+        let (sy, cy) = yaw_deg.to_radians().sin_cos();
+        let (sp, cp) = pitch_deg.clamp(-89.9, 89.9).to_radians().sin_cos();
+        let eye = [
+            target[0] + distance * cp * sy,
+            target[1] + distance * sp,
+            target[2] + distance * cp * cy,
+        ];
+        Camera::look_at(eye, target)
+    }
+
+    /// The camera with `fov_deg` degrees from the top of the view to its bottom.
+    pub fn fov_deg(self, fov_deg: f32) -> Camera {
+        Camera { fov_deg, ..self }
+    }
+
+    /// The camera drawing nothing nearer than `near` scene units.
+    pub fn near(self, near: f32) -> Camera {
+        Camera { near, ..self }
+    }
+
+    /// The camera with `up` toward the top of the view.
+    pub fn up(self, up: Vec3) -> Camera {
+        Camera { up, ..self }
+    }
+
+    /// Whether it can draw: finite, its eye apart from its target, a field of view between 0 and 180 degrees,
+    /// and a near plane in front of it.
+    pub fn valid(&self) -> bool {
+        let finite = |v: Vec3| v.iter().all(|c| c.is_finite());
+        finite(self.eye)
+            && finite(self.target)
+            && finite(self.up)
+            && project::len(project::sub(self.target, self.eye)) > 0.0
+            && self.fov_deg > 0.0
+            && self.fov_deg < 180.0
+            && self.near > 0.0
+            && self.near.is_finite()
+    }
+}
+
+/// How a 3D shape's lines are drawn: their width, color, dashes, ends and corners.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stroke {
+    pub width: Length,
+    pub color: Color,
+    /// Dash and gap lengths, or `None` for a solid line. A closed loop's dashes are fitted to come out whole.
+    pub dash: Option<[Length; 2]>,
+    pub cap: LineCap,
+    pub join: LineJoin,
+}
+
+impl Stroke {
+    /// A white line `width`, round-capped and round-joined.
+    pub fn new(width: Length) -> Stroke {
+        Stroke {
+            width,
+            color: Color::WHITE,
+            dash: None,
+            cap: LineCap::Round,
+            join: LineJoin::Round,
+        }
+    }
+
+    /// A line `width` pixels wide at any depth.
+    pub fn px(width: f32) -> Stroke {
+        Stroke::new(Px(width))
+    }
+
+    /// A line `width` scene units wide, thinner with distance.
+    pub fn world(width: f32) -> Stroke {
+        Stroke::new(World(width))
+    }
+
+    pub fn color(self, color: Color) -> Stroke {
+        Stroke { color, ..self }
+    }
+
+    /// Dashes `on` long with gaps `off` long.
+    pub fn dash(self, on: Length, off: Length) -> Stroke {
+        Stroke {
+            dash: Some([on, off]),
+            ..self
+        }
+    }
+
+    pub fn cap(self, cap: LineCap) -> Stroke {
+        Stroke { cap, ..self }
+    }
+
+    pub fn join(self, join: LineJoin) -> Stroke {
+        Stroke { join, ..self }
+    }
+}
+
+/// A circle, or an arc of one, in a 3D view: round `center` with `radius`, in the plane through it whose
+/// normal is `normal` (or, for `None`, facing the camera), from `from` (a direction in that plane) `sweep`
+/// radians round the normal, counterclockwise as seen from its tip.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Round {
+    pub center: Vec3,
+    pub normal: Option<Vec3>,
+    pub radius: Length,
+    pub from: Vec3,
+    pub sweep: f32,
+}
+
+/// What a 3D shape is.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Geometry {
+    /// A straight line between two points.
+    Segment([Vec3; 2]),
+    /// A line through points in turn, closed back to the first when `closed` (and then filled).
+    Polyline { points: Arc<[Vec3]>, closed: bool },
+    /// A circle's outline, or an arc of one.
+    Ring(Round),
+    /// A filled circle, or a sector of one: the region between its arc and its center.
+    Disc(Round),
+    /// Lines `cells[0]` steps of `u` by `cells[1]` steps of `v` from `origin`: a floor's grid.
+    Grid {
+        origin: Vec3,
+        u: Vec3,
+        v: Vec3,
+        cells: [u16; 2],
+    },
+    /// A line from the first point to the second with a head at the second, `head` long, facing the camera.
+    Arrow { ends: [Vec3; 2], head: Length },
+}
+
+impl Geometry {
+    /// Whether it encloses a region its fill covers.
+    pub fn has_area(&self) -> bool {
+        matches!(self, Geometry::Disc(_) | Geometry::Polyline { closed: true, .. })
+    }
+}
+
+/// A shape recorded in a 3D view: what it is, its fill and stroke (either may be missing), and the id a click
+/// on it is picked as.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shape3d {
+    pub geometry: Geometry,
+    pub fill: Option<Color>,
+    pub stroke: Option<Stroke>,
+    pub pick: Option<u64>,
+}
+
+/// What a 3D view draws: its camera and its shapes, in order.
+#[derive(Clone, Debug, PartialEq)]
+pub struct View3d {
+    pub camera: Camera,
+    pub shapes: Vec<Shape3d>,
+}
+
+/// A shape's longest sweep, a whole turn.
+const TURN: f32 = std::f32::consts::TAU;
+
+impl View3d {
+    /// A view through `camera`, drawing nothing yet.
+    pub fn new(camera: Camera) -> View3d {
+        View3d {
+            camera,
+            shapes: Vec::new(),
+        }
+    }
+
+    /// Records the view's shapes again: what `f` draws replaces what was there.
+    pub fn record(&mut self, f: impl FnOnce(&mut Draw3d<'_>)) {
+        self.shapes.clear();
+        let mut d = Draw3d {
+            shapes: &mut self.shapes,
+            fill: None,
+            stroke: Some(Stroke::px(1.0)),
+            pick: None,
+        };
+        f(&mut d);
+    }
+
+    /// Draws the view's shapes into content box `content` (in the list's coordinates) as path commands, after
+    /// what `cmds` holds.
+    pub fn draw(&self, content: Rect, cmds: &mut Vec<Cmd>) {
+        let Some(p) = Projection::new(&self.camera, content) else {
+            return;
+        };
+        for shape in &self.shapes {
+            p.shape(shape, cmds);
+        }
+    }
+
+    /// The pick id of the shape at point `at` (in the coordinates `content` is in) drawn last, of those with one:
+    /// a point inside its fill, or on its stroke or within `slop` pixels of it.
+    pub fn pick(&self, content: Rect, at: Point, slop: f32) -> Option<u64> {
+        let p = Projection::new(&self.camera, content)?;
+        self.shapes
+            .iter()
+            .rev()
+            .filter(|s| s.pick.is_some())
+            .find(|s| p.hits(s, at, slop))
+            .and_then(|s| s.pick)
+    }
+
+    /// Where scene point `point` is drawn in content box `content`, if it's in front of the near plane.
+    pub fn project(&self, content: Rect, point: Vec3) -> Option<Point> {
+        Projection::new(&self.camera, content)?.point(point)
+    }
+}
+
+/// Records what a 3D view draws ([`View3d::record`]). Like a 2D canvas's context, it keeps a fill, a stroke
+/// and a pick id that each shape it adds takes: lines are stroked, and discs, sectors and closed polylines are
+/// filled and then stroked. It starts with no fill, a white stroke one pixel wide and no pick id.
+pub struct Draw3d<'a> {
+    shapes: &'a mut Vec<Shape3d>,
+    fill: Option<Color>,
+    stroke: Option<Stroke>,
+    pick: Option<u64>,
+}
+
+/// The shape a [`Draw3d`] just added, to place: which plane a round shape lies in, and where its arc starts.
+pub struct Added<'d> {
+    shape: Option<&'d mut Shape3d>,
+}
+
+impl Added<'_> {
+    fn round(&mut self) -> Option<&mut Round> {
+        match &mut self.shape.as_mut()?.geometry {
+            Geometry::Ring(r) | Geometry::Disc(r) => Some(r),
+            _ => None,
+        }
+    }
+
+    /// Lays a ring, an arc, a disc or a sector in the plane through its center whose normal is `normal` (it lies
+    /// in the ground plane, normal +y, unless told otherwise).
+    pub fn normal(mut self, normal: Vec3) -> Self {
+        if let Some(r) = self.round()
+            && project::len(normal) > 0.0
+        {
+            r.normal = Some(normal);
+        }
+        self
+    }
+
+    /// Turns a ring, an arc, a disc or a sector to face the camera wherever it is: a dot or a halo, round on
+    /// screen.
+    pub fn facing_camera(mut self) -> Self {
+        if let Some(r) = self.round() {
+            r.normal = None;
+        }
+        self
+    }
+
+    /// Starts an arc or a sector at direction `from` (in its plane; +x unless told otherwise).
+    pub fn from(mut self, from: Vec3) -> Self {
+        if let Some(r) = self.round()
+            && project::len(from) > 0.0
+        {
+            r.from = from;
+        }
+        self
+    }
+}
+
+impl<'a> Draw3d<'a> {
+    /// Fills the shapes that follow with `color`.
+    pub fn fill(&mut self, color: Color) -> &mut Self {
+        self.fill = Some(color);
+        self
+    }
+
+    /// Fills nothing from here on.
+    pub fn no_fill(&mut self) -> &mut Self {
+        self.fill = None;
+        self
+    }
+
+    /// Strokes the shapes that follow with `stroke`.
+    pub fn stroke(&mut self, stroke: Stroke) -> &mut Self {
+        self.stroke = Some(stroke);
+        self
+    }
+
+    /// Strokes nothing from here on.
+    pub fn no_stroke(&mut self) -> &mut Self {
+        self.stroke = None;
+        self
+    }
+
+    /// Picks a click on the shapes that follow as `id` ([`View3d::pick`]).
+    pub fn pick(&mut self, id: u64) -> &mut Self {
+        self.pick = Some(id);
+        self
+    }
+
+    /// The shapes that follow can't be clicked.
+    pub fn no_pick(&mut self) -> &mut Self {
+        self.pick = None;
+        self
+    }
+
+    fn add(&mut self, geometry: Geometry) -> Added<'_> {
+        let filled = geometry.has_area();
+        let fill = self.fill.filter(|_| filled);
+        if fill.is_none() && self.stroke.is_none() {
+            return Added { shape: None };
+        }
+        self.shapes.push(Shape3d {
+            geometry,
+            fill,
+            stroke: self.stroke,
+            pick: self.pick,
+        });
+        Added {
+            shape: self.shapes.last_mut(),
+        }
+    }
+
+    fn round(center: Vec3, radius: Length, from_deg: f32, sweep_deg: f32) -> Option<Round> {
+        let ok =
+            center.iter().all(|c| c.is_finite()) && radius.finite() && sweep_deg.is_finite() && from_deg.is_finite();
+        let (s, c) = from_deg.to_radians().sin_cos();
+        // From +x toward -z: counterclockwise round +y, seen from above.
+        ok.then_some(Round {
+            center,
+            normal: Some([0.0, 1.0, 0.0]),
+            radius,
+            from: [c, 0.0, -s],
+            sweep: sweep_deg.to_radians().clamp(-TURN, TURN),
+        })
+    }
+
+    /// A straight line from `a` to `b`.
+    pub fn segment(&mut self, a: Vec3, b: Vec3) -> Added<'_> {
+        self.add(Geometry::Segment([a, b]))
+    }
+
+    /// A line through `points` in turn.
+    pub fn polyline(&mut self, points: &[Vec3]) -> Added<'_> {
+        self.add(Geometry::Polyline {
+            points: points.into(),
+            closed: false,
+        })
+    }
+
+    /// A polygon through `points`, closed back to the first: filled, then stroked.
+    pub fn polygon(&mut self, points: &[Vec3]) -> Added<'_> {
+        self.add(Geometry::Polyline {
+            points: points.into(),
+            closed: true,
+        })
+    }
+
+    /// A circle's outline round `center`, in the ground plane unless [`Added::normal`] or
+    /// [`Added::facing_camera`] says otherwise.
+    pub fn ring(&mut self, center: Vec3, radius: Length) -> Added<'_> {
+        match Self::round(center, radius, 0.0, 360.0) {
+            Some(r) => self.add(Geometry::Ring(r)),
+            None => Added { shape: None },
+        }
+    }
+
+    /// An arc of a circle round `center`: from `from_deg` degrees (0 along +x) `sweep_deg` degrees
+    /// counterclockwise, seen from above.
+    pub fn arc(&mut self, center: Vec3, radius: Length, from_deg: f32, sweep_deg: f32) -> Added<'_> {
+        match Self::round(center, radius, from_deg, sweep_deg) {
+            Some(r) => self.add(Geometry::Ring(r)),
+            None => Added { shape: None },
+        }
+    }
+
+    /// A filled circle round `center`: a dot when its radius is in pixels and it faces the camera
+    /// ([`Added::facing_camera`]).
+    pub fn disc(&mut self, center: Vec3, radius: Length) -> Added<'_> {
+        match Self::round(center, radius, 0.0, 360.0) {
+            Some(r) => self.add(Geometry::Disc(r)),
+            None => Added { shape: None },
+        }
+    }
+
+    /// A filled sector of a circle round `center`, from `from_deg` degrees `sweep_deg` degrees round, as
+    /// [`Draw3d::arc`] measures them: a radar's sweep.
+    pub fn sector(&mut self, center: Vec3, radius: Length, from_deg: f32, sweep_deg: f32) -> Added<'_> {
+        match Self::round(center, radius, from_deg, sweep_deg) {
+            Some(r) => self.add(Geometry::Disc(r)),
+            None => Added { shape: None },
+        }
+    }
+
+    /// Grid lines `cells[0]` steps of `u` across and `cells[1]` steps of `v` from `origin`.
+    pub fn grid(&mut self, origin: Vec3, u: Vec3, v: Vec3, cells: [u16; 2]) -> Added<'_> {
+        self.add(Geometry::Grid { origin, u, v, cells })
+    }
+
+    /// A line from `from` to `to` with a head at `to`, `head` long, facing the camera: a gizmo's axis.
+    pub fn arrow(&mut self, from: Vec3, to: Vec3, head: Length) -> Added<'_> {
+        self.add(Geometry::Arrow { ends: [from, to], head })
+    }
+}

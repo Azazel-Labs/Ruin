@@ -222,6 +222,7 @@ impl Collect<'_> {
             && style.backdrop_filter.is_empty()
             && !media.playing.contains_key(&b.node)
             && !media.images.contains_key(&b.node)
+            && !media.views.contains_key(&b.node)
             && (self.may_be_hollow)(b.node, style);
         out.push(ScenePlane {
             i: i as u32,

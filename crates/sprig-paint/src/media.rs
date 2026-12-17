@@ -59,6 +59,8 @@ pub struct Media {
     pub sources: FastMap<String, Arc<sprig_image::Image>>,
     /// Loaded vector images (SVG files) by the address that names them, as `sources` has images.
     pub pictures: FastMap<String, Arc<Picture>>,
+    /// The 3D views, by the element whose content box each draws in (see [`crate::view3d`]).
+    pub views: FastMap<NodeId, Arc<view3d::View3d>>,
     /// Seconds since the animations started.
     pub time: f64,
     /// Each scrolled scroll container's offset, `(x, y)`: how far its content is moved left and up. Those
