@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.144.0
+
+- **Text fields ask for the keyboard they want.** `inputmode`, `type`, `enterkeyhint`, `autocapitalize` and `autocorrect` now reach every keyboard a field can open:
+  - **Sprig's on-screen keyboard** (the one a gamepad opens) changes its layout to suit the field: a digit pad for `numeric`, a phone pad with `+ * #`, digits and a point for `decimal`, letters with `@` and `.` for email, and `/` and `.com` for a URL. Its Enter key reads Next, Go, Search, Send or Done and does that. Shift turns on by itself where a name's words start.
+  - **System keyboards** get the same hints. The web host sets them on its hidden input, so phones open the matching keyboard. The desktop host passes them to the input method. `Document::input_hints` returns them for an engine's own keyboard: Steam's, a console's, or iOS and Android.
+  - **The C API** has `sprig_document_input_hints`. C ABI 17: recompile against the new header.
+  - `FieldKind`, `TextInput::kind` and `Action::Done` are removed. Use `TextInputHints` and the Enter key's action instead.
+- **examples/input.html has a Keyboards card** with one field for each kind of keyboard.
+- **`sprig record --on-screen-keyboard`** records clips in which Sprig's own keyboard opens when a field is clicked.
+
 ## 0.143.0
 
 - **The web playground opens with game and app screens.** Two new menu groups:
