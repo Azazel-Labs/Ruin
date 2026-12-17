@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.148.0
+
+- **Sprig's windows and the web playground draw again only what changed.** The GPU renderer keeps the frame it drew and copies it into the window, drawing the page again only inside the rectangles where something changed: a counter that ticks, a button hovered, a caret blinking or an animation playing shades a few small pieces instead of the whole window. Builds, scrolling, and anything the renderer can't place (a host's canvas, a backdrop filter, a 3D face) still draw the whole frame. `Renderer::set_retained` turns it on for your own renderer (it needs a backdrop and a target it can copy into), and the render core's `set_root_damage` and `root_damage` give any backend the rectangles. Kept frames match fresh ones pixel for pixel through patches, animations, scrolling and every example.
+
 ## 0.147.3
 
 - **3D transforms (`cards-3d.html`) is a playground sample**, on the web too: cards flip in perspective, each face hidden while it is turned away, beside a swaying quest log.
