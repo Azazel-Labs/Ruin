@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.142.6
+
+- **`backdrop-filter` works in windows and on the web:** the window's and the web canvas's surfaces didn't allow copying, so glass on the root pass blurred nothing. Captures and tests draw into copyable textures, which is why it didn't show there. Allowing the copy costs nothing measurable.
+
 ## 0.142.5
 
 - **Draws inside clips skip the clip tests on the GPU when every clip holds them whole.** Rounded corners and translated clips count, so pages in fractional or rounded clips, such as docked editors, draw much faster. GPU time against a fixed reference:
