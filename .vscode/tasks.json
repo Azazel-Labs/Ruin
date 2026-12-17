@@ -107,6 +107,7 @@
         "examples/animation.html",
         "examples/transforms.html",
         "examples/directions.html",
+        "examples/cards-3d.html",
         "examples/loader.html",
         "examples/text.html",
         "examples/stress.html"
