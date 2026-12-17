@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.153.0
+
+- **Text in 3D views.** `Draw3d::text(at, text, size)` sets text in the view element's font and draws its glyph outlines as a shape in the scene, filled and outlined in the recorder's style, each line centered on its point with the first's baseline through it. It faces the camera (a `Px` size stays the same at any distance, a `World` one shrinks with it), and `.along(across, up)` lays it in a plane, such as the ground. A click anywhere in its box picks it, and it's drawn the same by the CPU and GPU renderers. From C: `sprig_view3d_text`. `View3d::add_with` and `Document::letters3d` record text outside `Document::draw3d`.
+- **The radar sample labels its rings.** Range labels and the cardinal points lie on the ground of the scope.
+
 ## 0.152.0
 
 - **Lit spheres and capsules in 3D views.** `Draw3d::sphere(center, radius)` and `Draw3d::capsule(a, b, radius)` are solids shaded by one far light, set with `Draw3d::light(toward)`, with a highlight where they face both the light and the eye. A sphere is its exact outline as the camera sees it, filled with a radial gradient over the ellipse it projects to; a capsule is shaded across as a rod. Both are picked inside their outline, and drawn the same by the CPU and GPU renderers. From C: `sprig_view3d_sphere`, `sprig_view3d_capsule` and `sprig_view3d_light`.
