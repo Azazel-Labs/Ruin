@@ -859,6 +859,11 @@
   ],
   "differences": [
     {
+      "name": "Overlay scrollbars",
+      "note": "Scrollbars are drawn over the content, as on macOS and phones, and reserve no space; a browser with classic scrollbars (Windows, Linux) gives overflow: scroll a gutter of about 15 pixels. A setting for classic scrollbars, and scrollbar-gutter, are planned.",
+      "evidence": "docs/design.md"
+    },
+    {
       "name": "Circular border radii",
       "note": "One circular radius per corner; percentages resolve against width. CSS elliptical pairs, slash syntax and independent height-relative percentage radii are missing. Independent longhand timing, keyframes and events are implemented; sampled corners are combined before overlap reduction. Pixel-radius browser fixtures cover timing, not full elliptical rendering parity.",
       "evidence": "docs/design.md"

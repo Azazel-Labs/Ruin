@@ -289,6 +289,9 @@ fn run_case(dir: &Path, case: &Case, html: &str, font: &[u8]) -> CaseResult {
         .into_iter()
         .chain(frame.diagnostics.iter().cloned())
         .filter(|d| matches!(d.severity, Severity::Warning | Severity::Error))
+        // Some of Taffy's pages write `<head/>` for `</head>`: Chrome leaves that second head out as Sprig does, so it
+        // isn't why a page differs.
+        .filter(|d| d.code != "duplicate-head")
         .map(|d| format!("{}: {}", d.code, d.message))
         .collect();
     diagnostics.sort();

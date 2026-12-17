@@ -122,6 +122,7 @@ a { color: var(--cyan); }
       <div><div id="summary" class="num"></div><div class="legend" id="legend"></div></div>
     </div>
     <div class="bar tall" id="allbar"></div>
+    <p><a href="#compatibility" id="cov-headline"></a></p>
   </header>
 
   <section>
@@ -140,6 +141,18 @@ a { color: var(--cyan); }
     <p class="muted" id="compat-source"></p>
     <p><b>Implemented subset is not full CSS conformance.</b> Accepted syntax is shown alongside known gaps and the specification grammar. Grammar entries describe value productions, not implementation status. Drafts and legacy aliases remain visible; missing features are never dropped from this list.</p>
     <p class="muted" id="compat-summary"></p>
+    <h3>Coverage by module</h3>
+    <p class="muted" style="max-width:72ch">How much of each CSS module Sprig supports, by its features' status below. Pick a module to list its features.</p>
+    <div class="filters">
+      <select id="cov-kind" aria-label="Feature category for coverage"><option value="property" selected>Properties</option><option value="function">Functions</option><option value="selector">Selectors</option><option value="at-rule">At-rules</option><option value="descriptor">Descriptors</option></select>
+      <label><input type="checkbox" id="cov-everywhere" checked> Only what every major browser ships</label>
+    </div>
+    <div class="panel" style="display:grid;gap:12px">
+      <div class="headline"><div class="big" id="cov-pct">–</div><div><div id="cov-summary" class="num"></div><div class="legend" id="cov-legend"></div></div></div>
+      <div id="cov-bar"></div>
+    </div>
+    <div class="panel scroll"><table id="cov-modules"></table></div>
+    <h3>Every feature</h3>
     <div class="filters">
       <input id="compat-query" type="search" placeholder="Search names, values, modules or gaps" aria-label="Search CSS compatibility">
       <select id="compat-kind" aria-label="Feature category"><option value="">All categories</option></select>

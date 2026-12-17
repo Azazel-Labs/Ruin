@@ -77,7 +77,8 @@ test('filters search gaps, standardized values, modules and hidden entries witho
 test('all categories render, including descriptor contexts stored as strings', (t) => {
   const elements = new Map();
   global.$ = id => {
-    if (!elements.has(id)) elements.set(id, {value: '', innerHTML: '', textContent: '',
+    if (!elements.has(id)) elements.set(id, {value: id === 'cov-kind' ? 'property' : '', checked: true,
+      innerHTML: '', textContent: '', querySelectorAll: () => [], scrollIntoView() {},
       insertAdjacentHTML(_where, html) { this.innerHTML += html; },
       addEventListener(name, handler) { this[name] = handler; }});
     return elements.get(id);
@@ -93,6 +94,8 @@ test('all categories render, including descriptor contexts stored as strings', (
   assert.match($('compat-body').innerHTML, /No matching entries/);
   $('compat-reset').click();
   assert.equal(($('compat-body').innerHTML.match(/<tr>/g) || []).length, rows.length);
+  assert.match($('cov-pct').textContent, /^\d+%$/);
+  assert.match($('cov-modules').innerHTML, /Writing modes/);
 });
 
 
@@ -170,4 +173,17 @@ test('predefined counter coverage lists its standard version and browser differe
   assert.match(grammar.note, /Newer draft names/);
   assert.match(find('property', 'list-style-type').note, /live alias\/fallback dependencies/);
   assert(audit.differences.some(d => d.name === 'Predefined counter ranges and glyphs'));
+});
+
+test('coverage bars count each module once per feature, without its level', () => {
+  const {moduleCoverage, moduleOf} = require('./view.js');
+  assert.equal(moduleOf(find('property', 'writing-mode')), 'css-writing-modes');
+  const {total, modules} = moduleCoverage(rows, {kind: 'property', everywhere: false});
+  assert.equal(modules.reduce((n, m) => n + m.n, 0), total.n);
+  assert.equal(total.n, total.supported + total.differs + total.planned + total.excluded + total.missing);
+  const writing = modules.find(m => m.module === 'css-writing-modes');
+  assert(writing.missing > 0);
+  assert(!modules.some(m => /-\d+$/.test(m.module)));
+  const everywhere = moduleCoverage(rows, {kind: 'property'}).total.n;
+  assert(everywhere > 0 && everywhere < total.n);
 });

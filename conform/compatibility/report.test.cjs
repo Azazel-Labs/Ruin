@@ -78,3 +78,10 @@ test('counter inventory includes properties, generated functions and the sourced
     assert(rows.some(r => r.name === name && r.status === 'subset'), name);
   }
 });
+
+test('the checked-in CSS backlog is the one this report makes', () => {
+  const {backlog} = require('./backlog.js');
+  const file = path.join(__dirname, '../../docs/css-backlog.md');
+  assert.equal(fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'), backlog(report),
+    'docs/css-backlog.md is out of date: run node conform/compatibility/backlog.js');
+});

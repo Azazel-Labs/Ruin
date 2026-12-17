@@ -111,6 +111,85 @@ function shipsText(row) {
   return {label: row.ships === "limited" ? "Not in every browser" : `In every browser${since}`, versions};
 }
 
+/* Coverage by specification module, for the bars: a row's module is its first definition's spec, without its
+   level (css-flexbox-2 is Flexbox). Grammar references and Sprig's own additions aren't counted. */
+const COVERAGE = [
+  ["supported", "Supported", "var(--pass)", ["subset"]],
+  ["differs", "Supported, behaves differently", "var(--near)", ["difference"]],
+  ["planned", "Planned", "var(--cyan)", ["planned"]],
+  ["excluded", "Deliberately unsupported", "var(--crash)", ["excluded"]],
+  ["missing", "Missing", "var(--fail)", ["missing"]],
+];
+
+function moduleOf(row) {
+  const href = (row.definitions || []).map(d => d.href || "").find(Boolean) || "";
+  const spec = href.split("/")[3] || "";
+  return spec.replace(/-\d+$/, "") || "other";
+}
+
+function moduleName(module) {
+  const names = {svgwg: "SVG", css2: "CSS 2", "fill-stroke": "Fill and stroke", "mathml-core": "MathML", specs: "Other"};
+  if (names[module]) return names[module];
+  const words = module.replace(/^css-/, "").replace(/-/g, " ");
+  return words[0].toUpperCase() + words.slice(1);
+}
+
+/* Each module's counts of rows of `kind` by coverage, most rows first; `everywhere` keeps only what every major
+   browser ships. Returns the modules and the total. */
+function moduleCoverage(rows, {kind = "property", everywhere = true} = {}) {
+  const counted = rows.filter(r => r.kind === kind && COVERAGE.some(c => c[3].includes(r.status)) &&
+    (!everywhere || ["high", "low"].includes(r.ships)));
+  const tally = list => {
+    const t = {n: list.length};
+    for (const [key, , , statuses] of COVERAGE) t[key] = list.filter(r => statuses.includes(r.status)).length;
+    return t;
+  };
+  const modules = new Map();
+  for (const row of counted) {
+    const m = moduleOf(row);
+    if (!modules.has(m)) modules.set(m, []);
+    modules.get(m).push(row);
+  }
+  return {
+    total: tally(counted),
+    modules: [...modules].map(([module, list]) => ({module, name: moduleName(module), ...tally(list)}))
+      .sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)),
+  };
+}
+
+function coverageBar(t, cls = "") {
+  const share = t.n ? Math.round(100 * (t.supported + t.differs) / t.n) : 0;
+  return `<div class="bar ${cls}" role="img" aria-label="${share}% supported">` +
+    COVERAGE.map(([key, label, color]) => t[key] ? `<i title="${t[key]} ${label.toLowerCase()}" ` +
+      `style="width:${100 * t[key] / t.n}%;background:${color}"></i>` : "").join("") + "</div>";
+}
+
+function renderCoverage(rows, filterTo) {
+  const draw = () => {
+    const kind = $("cov-kind").value, everywhere = $("cov-everywhere").checked;
+    const {total, modules} = moduleCoverage(rows, {kind, everywhere});
+    const share = t => t.n ? Math.round(100 * (t.supported + t.differs) / t.n) : 0;
+    $("cov-pct").textContent = `${share(total)}%`;
+    $("cov-summary").textContent = `${total.supported + total.differs} of ${total.n} ` +
+      `${kind === "property" ? "properties" : kind + "s"}${everywhere ? " that every major browser ships" : ""} are supported`;
+    $("cov-bar").innerHTML = coverageBar(total, "tall");
+    if (kind === "property" && everywhere) {
+      $("cov-headline").textContent = `CSS: ${share(total)}% of the properties every major browser ships are supported. Coverage by module →`;
+    }
+    $("cov-modules").innerHTML = `<tr><th>Module</th><th class="r">Of</th><th style="width:45%">Coverage</th><th class="r">Supported</th></tr>` +
+      modules.map(m => `<tr class="click" data-m="${esc(m.module)}" tabindex="0"><td><b>${esc(m.name)}</b></td>` +
+        `<td class="r muted">${m.n}</td><td>${coverageBar(m)}</td><td class="r">${share(m)}%</td></tr>`).join("");
+    for (const tr of $("cov-modules").querySelectorAll("tr.click")) {
+      const go = () => filterTo(tr.dataset.m, kind, everywhere);
+      tr.addEventListener("click", go);
+      tr.addEventListener("keydown", e => { if (e.key === "Enter") go(); });
+    }
+  };
+  $("cov-legend").innerHTML = COVERAGE.map(([, label, color]) => `<span style="--c:${color}">${esc(label)}</span>`).join("");
+  for (const id of ["cov-kind", "cov-everywhere"]) $(id).addEventListener("input", draw);
+  draw();
+}
+
 function renderCompatibility(spec, data) {
   const rows = compatibilityRows(spec, data);
   const source = path => `https://github.com/azazel-labs/Sprig/blob/main/${path}`;
@@ -163,6 +242,11 @@ function renderCompatibility(spec, data) {
       `<p class="muted">${link(source(entry.evidence), "Implementation / documentation")}</p></article>`).join("");
   }
   draw();
+  renderCoverage(rows, (module, kind, everywhere) => {
+    $("compat-query").value = module; $("compat-kind").value = kind; $("compat-status").value = "";
+    $("compat-ships").value = everywhere ? "everywhere" : ""; draw();
+    $("compat-count").scrollIntoView({block: "start"});
+  });
 }
 
-if (typeof module !== "undefined") module.exports = {compatibilityRows, filterCompatibility, renderCompatibility, shipsText};
+if (typeof module !== "undefined") module.exports = {compatibilityRows, filterCompatibility, moduleCoverage, moduleName, moduleOf, renderCompatibility, shipsText};

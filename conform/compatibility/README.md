@@ -66,7 +66,10 @@ the exact catalog, audit, property statuses and library version used for that re
 
 ## Updating and checking
 
-When support changes, update the property registry and any affected audit entries.
+When support changes, update the property registry and any affected audit entries,
+then regenerate the [CSS backlog](../../docs/css-backlog.md) from a fresh report
+(`node conform/compatibility/backlog.js`): every feature not yet supported, by module, what
+every browser ships first. `report.test.cjs` fails when it's out of date.
 Unknown standard properties must stay in the inventory. Document new nonstandard
 properties in `audit.json`; a Rust test rejects unexplained additions. Keep test
 coverage for real value behavior in the style/document crates.
