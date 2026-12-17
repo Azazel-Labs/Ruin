@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.147.1
+
+- **Right to left (`directions.html`) is a playground sample**, on the web too, like the other pages the README shows clips of.
+
 ## 0.147.0
 
 - **CSS animations play on the shapes inside an svg.** `transform`, `opacity` and `stroke-dashoffset` animate and transition on paths, groups and every other shape. A shape's CSS transform takes the place of its `transform` attribute, about a `transform-origin` of `0 0` in its user units unless one is set, as browsers draw them. The clock repaints an svg only while one of its shapes' values moves, and a live frame matches a fresh one.
