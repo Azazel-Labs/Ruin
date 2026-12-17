@@ -87,6 +87,7 @@
         "editor.rs",
         "gallery.rs",
         "table.rs",
+        "servers.rs",
         "examples/title-screen.html",
         "examples/carousel-3d.html",
         "examples/store.html",

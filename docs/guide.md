@@ -13,7 +13,7 @@ sprig render page.html [-o page.png] [--size WxH|Wxauto] [--scale N]   draw the 
                                                                        --overdraw: a heat map of GPU overdraw)
 sprig view   page.html [--size WxH] [--renderer auto|gpu|software]                                    a live window that reloads as you edit
 sprig view   im.rs | widgets.rs | both.rs | editor.rs | gallery.rs |  the samples built from Rust, in a window as an
-             table.rs | hud.rs
+             table.rs | hud.rs | servers.rs
                                                                        app runs them (--fps: rate in the title,
                                                                        --no-vsync: uncapped)
 sprig record page.html -o clip.webp [--do "move #play; click"]         play the page as a user would (glide the
@@ -104,7 +104,9 @@ effects it names (lightning, and two small ones written for it in [`examples/rus
 `sprig::im`), a quest board built once with the `ui!` macro ([`widgets_demo.rs`](../examples/rust/widgets_demo.rs),
 with `sprig::widgets`), which hands the page its own style sheet from Rust, and both on one page
 ([`menu_demo.rs`](../examples/rust/menu_demo.rs)): a game menu in widgets under an immediate-mode debug overlay that
-shows what each costs a frame and writes the menu's values. The web playground runs the apps
+shows what each costs a frame and writes the menu's values. A server browser
+([`servers_demo.rs`](../examples/rust/servers_demo.rs)) lists 250,000 servers in a `VirtualList` styled by its
+own CSS, searched, filtered and sorted as you type, with live player counts. The web playground runs the apps
 every frame, so you can click, type and drag their windows there; the local server draws them as a still. An
 address like `#effects.html/orbit.rs` opens a sample at one of its tabs.
 
@@ -633,6 +635,9 @@ list.sync(&mut doc, |doc, row, i| {
 let damage = doc.update(viewport);
 let clicked = doc.hit_test(x, y).and_then(|n| list.item_at(&doc, n));
 ```
+
+[`servers_demo.rs`](../examples/rust/servers_demo.rs) is a whole one: a server browser of 250,000 rows, filtered
+and sorted from a search field, region buttons and headings, with bars placed by `set_translate`.
 
 Markup inserted again and again (a row, a card, a widget) is parsed once as a `Template` and copied in after:
 

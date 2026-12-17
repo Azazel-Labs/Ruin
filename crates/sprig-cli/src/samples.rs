@@ -19,6 +19,8 @@ mod im_demo;
 mod menu_demo;
 #[path = "../../../examples/rust/orbit.rs"]
 mod orbit;
+#[path = "../../../examples/rust/servers_demo.rs"]
+mod servers_demo;
 #[path = "../../../examples/rust/sparkle.rs"]
 mod sparkle;
 #[path = "../../../examples/rust/table_demo.rs"]
@@ -35,6 +37,7 @@ pub const SAMPLES: &[(&str, &str)] = &[
     ("gallery.rs", ""),
     ("table.rs", ""),
     ("hud.rs", ""),
+    ("servers.rs", ""),
     ("title-screen.html", include_str!("../../../examples/title-screen.html")),
     ("hero.html", include_str!("../../../examples/hero.html")),
     ("carousel-3d.html", include_str!("../../../examples/carousel-3d.html")),
@@ -95,6 +98,10 @@ pub fn sources(name: &str) -> &'static [(&'static str, &'static str)] {
             include_str!("../../../examples/rust/gallery_demo.rs"),
         )],
         "table.rs" => &[("table_demo.rs", include_str!("../../../examples/rust/table_demo.rs"))],
+        "servers.rs" => &[(
+            "servers_demo.rs",
+            include_str!("../../../examples/rust/servers_demo.rs"),
+        )],
         "hud.rs" => &[
             ("hud_demo.rs", include_str!("../../../examples/rust/hud_demo.rs")),
             ("hud_game.rs", include_str!("../../../examples/rust/hud_game.rs")),
@@ -129,7 +136,9 @@ doc.set_effects(effects);
 /// Which heading of the sample menu a page is under.
 pub fn group(name: &str) -> &'static str {
     match name {
-        "im.rs" | "widgets.rs" | "both.rs" | "editor.rs" | "gallery.rs" | "table.rs" | "hud.rs" => "Built from Rust",
+        "im.rs" | "widgets.rs" | "both.rs" | "editor.rs" | "gallery.rs" | "table.rs" | "hud.rs" | "servers.rs" => {
+            "Built from Rust"
+        }
         "title-screen.html" | "hero.html" | "carousel-3d.html" | "library.html" | "heroes.html" | "character.html"
         | "store.html" | "map.html" | "journal.html" | "achievements.html" | "leaderboard.html" | "squad.html"
         | "loadout.html" | "settings.html" | "players.html" | "menu.html" => "Game screens",
@@ -210,6 +219,7 @@ pub fn app(name: &str, doc: &mut Document) -> Option<Box<dyn App>> {
         "gallery.rs" => Some(Box::new(gallery_demo::GalleryDemo::new(doc))),
         "table.rs" => Some(Box::new(table_demo::TableDemo::new(doc))),
         "hud.rs" => Some(Box::new(hud_demo::HudDemo::new(doc))),
+        "servers.rs" => Some(Box::new(servers_demo::ServersDemo::new(doc))),
         _ => None,
     }
 }
