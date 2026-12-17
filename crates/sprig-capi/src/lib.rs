@@ -108,6 +108,8 @@ pub mod effect_shapes;
 
 pub mod effects;
 
+pub mod views3d;
+
 pub mod render;
 
 pub mod frames;

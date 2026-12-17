@@ -5,7 +5,7 @@
 <style>
   /* A tactical radar: the scope and the axis gizmo in its corner are 3D views, boxes with cameras of their own
      that a small Rust app (radar_demo.rs) draws into each frame: range rings, the sweep, contacts on their stalks
-     and their headings, all projected exactly at any angle. Drag the scope to look round it, click a contact
+     and their headings, all projected exactly at any angle, with each callsign pinned over its contact. Drag the scope to look round it, click a contact
      there or in the list, or click an axis of the gizmo to look along it. The rest is the page: the list, the
      readout and the buttons are markup and CSS. */
   :root {
@@ -48,6 +48,16 @@
     position: absolute; right: 12px; bottom: 12px; width: 96px; height: 96px; border-radius: 50%;
     background: oklch(10% 0.02 220 / 0.6); border: 1px solid oklch(100% 0 0 / 0.08); cursor: pointer;
   }
+  /* Callsigns, pinned by the app to where each contact is seen; the padding under them clears the dot. */
+  .tag { position: absolute; left: 0; top: 0; padding-bottom: 11px; pointer-events: none }
+  .tag b {
+    display: block; font-weight: normal; font-size: 10px; letter-spacing: 1px; padding: 2px 5px; border-radius: 4px;
+    color: var(--friend); background: oklch(14% 0.03 230 / 0.75); border: 1px solid oklch(100% 0 0 / 0.08);
+  }
+  .tag.hostile b { color: var(--hostile) }
+  .tag.unknown b { color: oklch(85% 0.02 90) }
+  .tag.picked { z-index: 1 }
+  .tag.picked b { color: oklch(15% 0.03 200); background: var(--teal); border-color: transparent }
   .scope .hint { position: absolute; left: 16px; bottom: 14px; font-size: 11px; color: var(--dim); letter-spacing: 1px }
 
   aside { width: 270px; flex: none; display: flex; flex-direction: column; gap: 12px }
@@ -81,6 +91,11 @@
 </header>
 <main>
   <div class="scope" id="scope">
+    <span class="tag picked" id="k0"><b>KS1</b></span>
+    <span class="tag" id="k1"><b>KS2</b></span>
+    <span class="tag hostile" id="k2"><b>BDA</b></span>
+    <span class="tag hostile" id="k3"><b>BDB</b></span>
+    <span class="tag unknown" id="k4"><b>UNK</b></span>
     <div class="views">
       <button id="v-orbit" class="on">ORBIT</button>
       <button id="v-top">TOP</button>

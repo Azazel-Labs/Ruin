@@ -4258,6 +4258,195 @@ SprigStatus sprig_document_register_lightning(SprigDocument *doc, const char *na
 // `doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `SPRIG_NUL`).
 bool sprig_document_unregister_effect(SprigDocument *doc, const char *name, size_t len);
 
+// views3d -------------------------------------------------------------------------------------------------------------
+//
+// 3D views: an element's content box with a camera of its own, where the host draws lines, rings, discs,
+// sectors, grids and arrows each frame, projected exactly onto the page (a radar, a minimap, a gizmo). Set a
+// camera with `sprig_view3d_set_camera`, then record a frame's shapes between `sprig_view3d_begin` and
+// `sprig_view3d_end`, each taking the style last given to `sprig_view3d_style`. A frame recorded the same as the
+// last repaints nothing.
+
+// A length in pixels on screen, the same at any depth: for line widths, dots and arrowheads.
+#define SPRIG_LENGTH3D_PX 0u
+
+// A length in the scene's own units, shrinking with distance: for rings, ranges and radii.
+#define SPRIG_LENGTH3D_WORLD 1u
+
+// A length as a fraction of the view's content height.
+#define SPRIG_LENGTH3D_VIEW 2u
+
+// A whole circle.
+#define SPRIG_ROUND3D_RING 0u
+
+// Part of a circle, `from_deg` and `sweep_deg`.
+#define SPRIG_ROUND3D_ARC 1u
+
+// A filled circle.
+#define SPRIG_ROUND3D_DISC 2u
+
+// A filled slice of a circle, `from_deg` and `sweep_deg`.
+#define SPRIG_ROUND3D_SECTOR 3u
+
+// A round shape lies on the ground, normal +y.
+#define SPRIG_ORIENT3D_GROUND 0u
+
+// A round shape lies in the plane whose normal is `normal`.
+#define SPRIG_ORIENT3D_NORMAL 1u
+
+// A round shape faces the camera, as a dot does.
+#define SPRIG_ORIENT3D_FACING 2u
+
+// A point or direction in a 3D view's scene.
+typedef struct SprigVec3 {
+    float x;
+    float y;
+    float z;
+} SprigVec3;
+
+// A length and what it's measured in (`SPRIG_LENGTH3D_*`).
+typedef struct SprigLength3d {
+    float value;
+    uint32_t unit;
+} SprigLength3d;
+
+// A perspective camera at `eye` looking at `target`, with `up` toward the top of the view, `fov_deg` degrees of
+// the scene from the view's top edge to its bottom, and nothing nearer than `near` scene units drawn.
+typedef struct SprigCamera {
+    SprigVec3 eye;
+    SprigVec3 target;
+    SprigVec3 up;
+    float fov_deg;
+    float near;
+} SprigCamera;
+
+// How shapes are drawn: a fill for those with an inside (discs, sectors, closed polylines) and a stroke, each
+// used only where `fill_on` or `stroke_on` says, and the id a click on the shape picks (0 for none). Colors are
+// straight-alpha RGBA8 with red in the low byte. A dash `on` of 0 is a solid line. `cap`: 0 butt, 1 round,
+// 2 square; `join`: 0 miter, 1 round, 2 bevel.
+typedef struct SprigStyle3d {
+    bool fill_on;
+    uint32_t fill;
+    bool stroke_on;
+    uint32_t stroke;
+    SprigLength3d width;
+    SprigLength3d dash_on;
+    SprigLength3d dash_off;
+    uint32_t cap;
+    uint32_t join;
+    uint64_t pick;
+} SprigStyle3d;
+
+// A ring, arc, disc or sector (`SPRIG_ROUND3D_*`) round `center`, lying as `orient` says (`SPRIG_ORIENT3D_*`).
+// Angles are in degrees, counterclockwise round the plane's normal from +x (seen from above, on the ground);
+// rings and discs ignore them.
+typedef struct SprigRound3d {
+    uint32_t kind;
+    SprigVec3 center;
+    SprigLength3d radius;
+    float from_deg;
+    float sweep_deg;
+    uint32_t orient;
+    SprigVec3 normal;
+} SprigRound3d;
+
+// Makes element `node`'s content box a 3D view looking through `camera`, or turns the camera of the view it
+// is. CSS sizes, clips and transforms the box as any other. Removed nodes return `SPRIG_ERROR_RANGE`.
+//
+// Safety:
+// `doc` is null or live.
+SprigStatus sprig_view3d_set_camera(SprigDocument *doc, SprigNode node, SprigCamera camera);
+
+// Starts recording what 3D view `node` draws this frame, in the starting style (no fill, a white stroke one
+// pixel wide, no pick id). A recording not ended is dropped. A node that isn't a 3D view yet
+// (`sprig_view3d_set_camera` makes it one) returns `SPRIG_ERROR_STATE`.
+//
+// Safety:
+// `doc` is null or live.
+SprigStatus sprig_view3d_begin(SprigDocument *doc, SprigNode node);
+
+// Sets the style the shapes added after it take. A cap, join or unit out of range returns `SPRIG_ERROR_RANGE`.
+//
+// Safety:
+// `doc` is null or live.
+SprigStatus sprig_view3d_style(SprigDocument *doc, SprigStyle3d style);
+
+// Adds a straight line from `a` to `b`.
+//
+// Safety:
+// `doc` is null or live.
+SprigStatus sprig_view3d_segment(SprigDocument *doc, SprigVec3 a, SprigVec3 b);
+
+// Adds lines through `count` points, closed back to the first (and filled) when `closed` is true.
+//
+// Safety:
+// `doc` is null or live; `points` points to `count` readable points, or is null when `count` is 0.
+SprigStatus sprig_view3d_polyline(SprigDocument *doc, const SprigVec3 *points, size_t count, bool closed);
+
+// Adds a ring, arc, disc or sector. A kind, orientation or unit out of range returns `SPRIG_ERROR_RANGE`.
+//
+// Safety:
+// `doc` is null or live.
+SprigStatus sprig_view3d_round(SprigDocument *doc, SprigRound3d round);
+
+// Adds a grid of `columns` by `rows` cells from `origin`, each cell `u` across and `v` along.
+//
+// Safety:
+// `doc` is null or live.
+SprigStatus sprig_view3d_grid(
+    SprigDocument *doc,
+    SprigVec3 origin,
+    SprigVec3 u,
+    SprigVec3 v,
+    uint16_t columns,
+    uint16_t rows);
+
+// Adds an arrow from `from` to `to`, its head `head` long.
+//
+// Safety:
+// `doc` is null or live.
+SprigStatus sprig_view3d_arrow(SprigDocument *doc, SprigVec3 from, SprigVec3 to, SprigLength3d head);
+
+// Ends the frame `sprig_view3d_begin` started: what was added replaces what the view drew. Writes whether
+// that changed anything to `out_changed`, if it's non-null.
+//
+// Safety:
+// `doc` is null or live; `out_changed` is null or writable.
+SprigStatus sprig_view3d_end(SprigDocument *doc, bool *out_changed);
+
+// Makes `node` a plain box again, drawing nothing of a 3D view.
+//
+// Safety:
+// `doc` is null or live.
+SprigStatus sprig_view3d_remove(SprigDocument *doc, SprigNode node);
+
+// Writes to `out_pick` the pick id of the shape of 3D view `node` under point (`x`, `y`) (in target pixels, as
+// input is), the last drawn of those with one; 0 when there's none there.
+//
+// Safety:
+// `doc` is null or live; `out_pick` is null or writable.
+SprigStatus sprig_view3d_pick(SprigDocument *doc, SprigNode node, float x, float y, uint64_t *out_pick);
+
+// Pins element `label` to scene point `point` of 3D view `view`: each update moves it so that its anchor
+// (`anchor_x`, `anchor_y`, shares of its border box: 0.5, 1 is the middle of its bottom edge) is where the point
+// is seen. The label should be an absolutely positioned child of the view; a point behind the camera puts it
+// just off the view's top left corner, which `overflow: clip` on the view hides.
+//
+// Safety:
+// `doc` is null or live.
+SprigStatus sprig_view3d_pin(
+    SprigDocument *doc,
+    SprigNode label,
+    SprigNode view,
+    SprigVec3 point,
+    float anchor_x,
+    float anchor_y);
+
+// Unpins `label`, putting it back where it's laid out.
+//
+// Safety:
+// `doc` is null or live.
+SprigStatus sprig_view3d_unpin(SprigDocument *doc, SprigNode label);
+
 // render --------------------------------------------------------------------------------------------------------------
 //
 // The render core: a document's draw data, for a backend to upload and draw (see `records` for

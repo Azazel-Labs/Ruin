@@ -1,0 +1,469 @@
+//! 3D views: an element's content box with a camera of its own, where the host draws lines, rings, discs,
+//! sectors, grids and arrows each frame, projected exactly onto the page (a radar, a minimap, a gizmo). Set a
+//! camera with `sprig_view3d_set_camera`, then record a frame's shapes between `sprig_view3d_begin` and
+//! `sprig_view3d_end`, each taking the style last given to `sprig_view3d_style`. A frame recorded the same as the
+//! last repaints nothing.
+
+use crate::document::{SprigDocument, SprigNode};
+use crate::effect_shapes::color;
+use crate::ffi::{Fail, SPRIG_ERROR_STATE, SprigStatus, put, with_status};
+use crate::immediate_widgets::slice;
+use sprig::NodeId;
+use sprig::view3d::{Camera, Color, Draw3d, Length, LineCap, LineJoin, Stroke, Vec3, View3d};
+
+/// A length in pixels on screen, the same at any depth: for line widths, dots and arrowheads.
+pub const SPRIG_LENGTH3D_PX: u32 = 0;
+/// A length in the scene's own units, shrinking with distance: for rings, ranges and radii.
+pub const SPRIG_LENGTH3D_WORLD: u32 = 1;
+/// A length as a fraction of the view's content height.
+pub const SPRIG_LENGTH3D_VIEW: u32 = 2;
+
+/// A whole circle.
+pub const SPRIG_ROUND3D_RING: u32 = 0;
+/// Part of a circle, `from_deg` and `sweep_deg`.
+pub const SPRIG_ROUND3D_ARC: u32 = 1;
+/// A filled circle.
+pub const SPRIG_ROUND3D_DISC: u32 = 2;
+/// A filled slice of a circle, `from_deg` and `sweep_deg`.
+pub const SPRIG_ROUND3D_SECTOR: u32 = 3;
+
+/// A round shape lies on the ground, normal +y.
+pub const SPRIG_ORIENT3D_GROUND: u32 = 0;
+/// A round shape lies in the plane whose normal is `normal`.
+pub const SPRIG_ORIENT3D_NORMAL: u32 = 1;
+/// A round shape faces the camera, as a dot does.
+pub const SPRIG_ORIENT3D_FACING: u32 = 2;
+
+/// A point or direction in a 3D view's scene.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SprigVec3 {
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+}
+
+/// A length and what it's measured in (`SPRIG_LENGTH3D_*`).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SprigLength3d {
+    pub value: f32,
+    pub unit: u32,
+}
+
+/// A perspective camera at `eye` looking at `target`, with `up` toward the top of the view, `fov_deg` degrees of
+/// the scene from the view's top edge to its bottom, and nothing nearer than `near` scene units drawn.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SprigCamera {
+    pub eye: SprigVec3,
+    pub target: SprigVec3,
+    pub up: SprigVec3,
+    pub fov_deg: f32,
+    pub near: f32,
+}
+
+/// How shapes are drawn: a fill for those with an inside (discs, sectors, closed polylines) and a stroke, each
+/// used only where `fill_on` or `stroke_on` says, and the id a click on the shape picks (0 for none). Colors are
+/// straight-alpha RGBA8 with red in the low byte. A dash `on` of 0 is a solid line. `cap`: 0 butt, 1 round,
+/// 2 square; `join`: 0 miter, 1 round, 2 bevel.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SprigStyle3d {
+    pub fill_on: bool,
+    pub fill: u32,
+    pub stroke_on: bool,
+    pub stroke: u32,
+    pub width: SprigLength3d,
+    pub dash_on: SprigLength3d,
+    pub dash_off: SprigLength3d,
+    pub cap: u32,
+    pub join: u32,
+    pub pick: u64,
+}
+
+/// A ring, arc, disc or sector (`SPRIG_ROUND3D_*`) round `center`, lying as `orient` says (`SPRIG_ORIENT3D_*`).
+/// Angles are in degrees, counterclockwise round the plane's normal from +x (seen from above, on the ground);
+/// rings and discs ignore them.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SprigRound3d {
+    pub kind: u32,
+    pub center: SprigVec3,
+    pub radius: SprigLength3d,
+    pub from_deg: f32,
+    pub sweep_deg: f32,
+    pub orient: u32,
+    pub normal: SprigVec3,
+}
+
+/// A frame being recorded (`sprig_view3d_begin`).
+pub(crate) struct Drawing3d {
+    node: NodeId,
+    view: View3d,
+    fill: Option<Color>,
+    stroke: Option<Stroke>,
+    pick: Option<u64>,
+}
+
+fn vec3(v: SprigVec3) -> Vec3 {
+    [v.x, v.y, v.z]
+}
+
+fn length(l: SprigLength3d) -> Result<Length, Fail> {
+    match l.unit {
+        SPRIG_LENGTH3D_PX => Ok(Length::Px(l.value)),
+        SPRIG_LENGTH3D_WORLD => Ok(Length::World(l.value)),
+        SPRIG_LENGTH3D_VIEW => Ok(Length::View(l.value)),
+        u => Err(Fail::range(format!("{u} isn't a SPRIG_LENGTH3D_ unit"))),
+    }
+}
+
+/// Adds a shape to the frame being recorded, in its style.
+fn add(d: &mut SprigDocument, f: impl FnOnce(&mut Draw3d<'_>)) -> Result<(), Fail> {
+    let r = d.drawing3d.as_mut().ok_or_else(|| {
+        Fail::new(
+            SPRIG_ERROR_STATE,
+            "no 3D view is being drawn: call sprig_view3d_begin first",
+        )
+    })?;
+    let (fill, stroke, pick) = (r.fill, r.stroke, r.pick);
+    r.view.add(|draw| {
+        match fill {
+            Some(c) => draw.fill(c),
+            None => draw.no_fill(),
+        };
+        match stroke {
+            Some(s) => draw.stroke(s),
+            None => draw.no_stroke(),
+        };
+        match pick {
+            Some(p) => draw.pick(p),
+            None => draw.no_pick(),
+        };
+        f(draw);
+    });
+    Ok(())
+}
+
+/// Makes element `node`'s content box a 3D view looking through `camera`, or turns the camera of the view it
+/// is. CSS sizes, clips and transforms the box as any other. Removed nodes return `SPRIG_ERROR_RANGE`.
+///
+/// # Safety
+/// `doc` is null or live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_view3d_set_camera(
+    doc: *mut SprigDocument,
+    node: SprigNode,
+    camera: SprigCamera,
+) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document.
+    unsafe {
+        with_status(doc, |d| {
+            let n = d.node(node)?;
+            let camera = Camera::look_at(vec3(camera.eye), vec3(camera.target))
+                .up(vec3(camera.up))
+                .fov_deg(camera.fov_deg)
+                .near(camera.near);
+            d.doc.set_camera(n, camera);
+            Ok(())
+        })
+    }
+}
+
+/// Starts recording what 3D view `node` draws this frame, in the starting style (no fill, a white stroke one
+/// pixel wide, no pick id). A recording not ended is dropped. A node that isn't a 3D view yet
+/// (`sprig_view3d_set_camera` makes it one) returns `SPRIG_ERROR_STATE`.
+///
+/// # Safety
+/// `doc` is null or live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_view3d_begin(doc: *mut SprigDocument, node: SprigNode) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document.
+    unsafe {
+        with_status(doc, |d| {
+            let n = d.node(node)?;
+            let camera = d
+                .doc
+                .view3d(n)
+                .map(|v| v.camera)
+                .ok_or_else(|| Fail::new(SPRIG_ERROR_STATE, format!("node {node} isn't a 3D view")))?;
+            d.drawing3d = Some(Box::new(Drawing3d {
+                node: n,
+                view: View3d::new(camera),
+                fill: None,
+                stroke: Some(Stroke::px(1.0)),
+                pick: None,
+            }));
+            Ok(())
+        })
+    }
+}
+
+/// Sets the style the shapes added after it take. A cap, join or unit out of range returns `SPRIG_ERROR_RANGE`.
+///
+/// # Safety
+/// `doc` is null or live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_view3d_style(doc: *mut SprigDocument, style: SprigStyle3d) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document.
+    unsafe {
+        with_status(doc, |d| {
+            let cap = match style.cap {
+                0 => LineCap::Butt,
+                1 => LineCap::Round,
+                2 => LineCap::Square,
+                c => return Err(Fail::range(format!("{c} isn't a cap"))),
+            };
+            let join = match style.join {
+                0 => LineJoin::Miter,
+                1 => LineJoin::Round,
+                2 => LineJoin::Bevel,
+                j => return Err(Fail::range(format!("{j} isn't a join"))),
+            };
+            let mut stroke = Stroke::new(length(style.width)?)
+                .color(color(style.stroke))
+                .cap(cap)
+                .join(join);
+            if style.dash_on.value > 0.0 {
+                stroke = stroke.dash(length(style.dash_on)?, length(style.dash_off)?);
+            }
+            let r = d
+                .drawing3d
+                .as_mut()
+                .ok_or_else(|| Fail::new(SPRIG_ERROR_STATE, "no 3D view is being drawn"))?;
+            r.fill = style.fill_on.then(|| color(style.fill));
+            r.stroke = style.stroke_on.then_some(stroke);
+            r.pick = (style.pick != 0).then_some(style.pick);
+            Ok(())
+        })
+    }
+}
+
+/// Adds a straight line from `a` to `b`.
+///
+/// # Safety
+/// `doc` is null or live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_view3d_segment(doc: *mut SprigDocument, a: SprigVec3, b: SprigVec3) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document.
+    unsafe {
+        with_status(doc, |d| {
+            add(d, |draw| {
+                draw.segment(vec3(a), vec3(b));
+            })
+        })
+    }
+}
+
+/// Adds lines through `count` points, closed back to the first (and filled) when `closed` is true.
+///
+/// # Safety
+/// `doc` is null or live; `points` points to `count` readable points, or is null when `count` is 0.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_view3d_polyline(
+    doc: *mut SprigDocument,
+    points: *const SprigVec3,
+    count: usize,
+    closed: bool,
+) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document and `count` readable points.
+    unsafe {
+        with_status(doc, |d| {
+            let points: Vec<Vec3> = slice(points, count)?.iter().copied().map(vec3).collect();
+            add(d, |draw| {
+                if closed {
+                    draw.polygon(&points);
+                } else {
+                    draw.polyline(&points);
+                }
+            })
+        })
+    }
+}
+
+/// Adds a ring, arc, disc or sector. A kind, orientation or unit out of range returns `SPRIG_ERROR_RANGE`.
+///
+/// # Safety
+/// `doc` is null or live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_view3d_round(doc: *mut SprigDocument, round: SprigRound3d) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document.
+    unsafe {
+        with_status(doc, |d| {
+            let radius = length(round.radius)?;
+            let c = vec3(round.center);
+            if round.kind > SPRIG_ROUND3D_SECTOR {
+                return Err(Fail::range(format!("{} isn't a SPRIG_ROUND3D_ kind", round.kind)));
+            }
+            if round.orient > SPRIG_ORIENT3D_FACING {
+                return Err(Fail::range(format!("{} isn't a SPRIG_ORIENT3D_ value", round.orient)));
+            }
+            add(d, |draw| {
+                let added = match round.kind {
+                    SPRIG_ROUND3D_RING => draw.ring(c, radius),
+                    SPRIG_ROUND3D_ARC => draw.arc(c, radius, round.from_deg, round.sweep_deg),
+                    SPRIG_ROUND3D_DISC => draw.disc(c, radius),
+                    _ => draw.sector(c, radius, round.from_deg, round.sweep_deg),
+                };
+                match round.orient {
+                    SPRIG_ORIENT3D_NORMAL => {
+                        added.normal(vec3(round.normal));
+                    }
+                    SPRIG_ORIENT3D_FACING => {
+                        added.facing_camera();
+                    }
+                    _ => {}
+                }
+            })
+        })
+    }
+}
+
+/// Adds a grid of `columns` by `rows` cells from `origin`, each cell `u` across and `v` along.
+///
+/// # Safety
+/// `doc` is null or live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_view3d_grid(
+    doc: *mut SprigDocument,
+    origin: SprigVec3,
+    u: SprigVec3,
+    v: SprigVec3,
+    columns: u16,
+    rows: u16,
+) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document.
+    unsafe {
+        with_status(doc, |d| {
+            add(d, |draw| {
+                draw.grid(vec3(origin), vec3(u), vec3(v), [columns, rows]);
+            })
+        })
+    }
+}
+
+/// Adds an arrow from `from` to `to`, its head `head` long.
+///
+/// # Safety
+/// `doc` is null or live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_view3d_arrow(
+    doc: *mut SprigDocument,
+    from: SprigVec3,
+    to: SprigVec3,
+    head: SprigLength3d,
+) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document.
+    unsafe {
+        with_status(doc, |d| {
+            let head = length(head)?;
+            add(d, |draw| {
+                draw.arrow(vec3(from), vec3(to), head);
+            })
+        })
+    }
+}
+
+/// Ends the frame `sprig_view3d_begin` started: what was added replaces what the view drew. Writes whether
+/// that changed anything to `out_changed`, if it's non-null.
+///
+/// # Safety
+/// `doc` is null or live; `out_changed` is null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_view3d_end(doc: *mut SprigDocument, out_changed: *mut bool) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document and a null/writable output.
+    unsafe {
+        with_status(doc, |d| {
+            let r = d
+                .drawing3d
+                .take()
+                .ok_or_else(|| Fail::new(SPRIG_ERROR_STATE, "no 3D view is being drawn"))?;
+            let changed = d.doc.set_shapes3d(r.node, r.view.shapes);
+            put(out_changed, changed);
+            Ok(())
+        })
+    }
+}
+
+/// Makes `node` a plain box again, drawing nothing of a 3D view.
+///
+/// # Safety
+/// `doc` is null or live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_view3d_remove(doc: *mut SprigDocument, node: SprigNode) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document.
+    unsafe {
+        with_status(doc, |d| {
+            let n = d.node(node)?;
+            d.doc.remove_view3d(n);
+            Ok(())
+        })
+    }
+}
+
+/// Writes to `out_pick` the pick id of the shape of 3D view `node` under point (`x`, `y`) (in target pixels, as
+/// input is), the last drawn of those with one; 0 when there's none there.
+///
+/// # Safety
+/// `doc` is null or live; `out_pick` is null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_view3d_pick(
+    doc: *mut SprigDocument,
+    node: SprigNode,
+    x: f32,
+    y: f32,
+    out_pick: *mut u64,
+) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document and a null/writable output.
+    unsafe {
+        with_status(doc, |d| {
+            let n = d.node(node)?;
+            let (x, y) = d.css(x, y);
+            put(out_pick, d.doc.pick3d(n, x, y).unwrap_or(0));
+            Ok(())
+        })
+    }
+}
+
+/// Pins element `label` to scene point `point` of 3D view `view`: each update moves it so that its anchor
+/// (`anchor_x`, `anchor_y`, shares of its border box: 0.5, 1 is the middle of its bottom edge) is where the point
+/// is seen. The label should be an absolutely positioned child of the view; a point behind the camera puts it
+/// just off the view's top left corner, which `overflow: clip` on the view hides.
+///
+/// # Safety
+/// `doc` is null or live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_view3d_pin(
+    doc: *mut SprigDocument,
+    label: SprigNode,
+    view: SprigNode,
+    point: SprigVec3,
+    anchor_x: f32,
+    anchor_y: f32,
+) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document.
+    unsafe {
+        with_status(doc, |d| {
+            let (l, v) = (d.node(label)?, d.node(view)?);
+            d.doc.pin3d(l, v, vec3(point), (anchor_x, anchor_y));
+            Ok(())
+        })
+    }
+}
+
+/// Unpins `label`, putting it back where it's laid out.
+///
+/// # Safety
+/// `doc` is null or live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_view3d_unpin(doc: *mut SprigDocument, label: SprigNode) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document.
+    unsafe {
+        with_status(doc, |d| {
+            let l = d.node(label)?;
+            d.doc.unpin3d(l);
+            Ok(())
+        })
+    }
+}

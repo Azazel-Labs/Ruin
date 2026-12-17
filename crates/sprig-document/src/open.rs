@@ -103,6 +103,7 @@ impl Document {
             svgs_changed: Vec::new(),
             scrolled: Vec::new(),
             translated: Vec::new(),
+            pins: FastMap::default(),
             repainted: Vec::new(),
             scroll_ranges: Vec::new(),
             extents: Vec::new(),

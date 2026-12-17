@@ -127,6 +127,8 @@ pub struct RadarDemo {
     modes: [(Mode, Option<NodeId>); 3],
     rows: Vec<Option<NodeId>>,
     ranges: Vec<Option<NodeId>>,
+    /// The callsigns over the contacts in the scope, pinned to them.
+    tags: Vec<Option<NodeId>>,
     track: [Option<NodeId>; 5],
     clock: Option<NodeId>,
     events: EventCursor,
@@ -154,6 +156,7 @@ impl RadarDemo {
             ],
             rows: (0..CONTACTS.len()).map(|i| id(doc, &format!("c{i}"))).collect(),
             ranges: (0..CONTACTS.len()).map(|i| id(doc, &format!("r{i}"))).collect(),
+            tags: (0..CONTACTS.len()).map(|i| id(doc, &format!("k{i}"))).collect(),
             track: ["t-name", "t-range", "t-bearing", "t-alt", "t-heading"].map(|s| id(doc, s)),
             clock: id(doc, "clock"),
             events: EventCursor::default(),
@@ -186,9 +189,9 @@ impl RadarDemo {
     }
 
     fn pick(&mut self, doc: &mut Document, k: usize) {
-        for (i, row) in self.rows.iter().enumerate() {
-            if let Some(row) = *row {
-                doc.set_class(row, "picked", i == k);
+        for (i, node) in self.rows.iter().chain(&self.tags).enumerate() {
+            if let Some(node) = *node {
+                doc.set_class(node, "picked", i % CONTACTS.len() == k);
             }
         }
         self.picked = k;
@@ -416,6 +419,12 @@ impl crate::samples::App for RadarDemo {
         let t = time as f32;
         doc.draw3d(scope, |d| self.scope(d, t, hover));
         doc.draw3d(gizmo, Self::gizmo);
+        // Each callsign rides above its contact: markup, pinned to where the contact is seen.
+        for (k, tag) in CONTACTS.iter().zip(&self.tags) {
+            if let Some(tag) = *tag {
+                doc.pin3d(tag, scope, k.at(t), (0.5, 1.0));
+            }
+        }
         self.readout(doc, t);
     }
 }

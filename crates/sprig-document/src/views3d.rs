@@ -4,9 +4,19 @@
 use std::sync::Arc;
 
 use sprig_layout::Rect;
-use sprig_paint::view3d::{Camera, Draw3d, View3d};
 
-use crate::{Document, NodeId};
+use sprig_paint::view3d::{Camera, Draw3d, Shape3d, Vec3, View3d};
+
+use crate::{Document, NodeId, Translate};
+
+/// A label pinned to a point in a 3D view.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Pin {
+    pub view: NodeId,
+    pub point: Vec3,
+    /// Which point of the label's border box goes there, as shares of its width and height.
+    pub anchor: (f32, f32),
+}
 
 /// How many pixels off a line a click on it may land and still pick it.
 const PICK_SLOP: f32 = 3.0;
@@ -56,10 +66,19 @@ impl Document {
         };
         let mut next = View3d::new(view.camera);
         next.record(f);
-        if next == **view {
+        self.set_shapes3d(node, next.shapes)
+    }
+
+    /// Sets what 3D view `node` draws to `shapes`, recorded elsewhere ([`View3d::record`] and [`View3d::add`]),
+    /// as [`Document::draw3d`] does. Returns whether it changed; false when `node` isn't a 3D view.
+    pub fn set_shapes3d(&mut self, node: NodeId, shapes: Vec<Shape3d>) -> bool {
+        let Some(view) = self.media.views.get_mut(&node) else {
+            return false;
+        };
+        if view.shapes == shapes {
             return false;
         }
-        self.media.views.insert(node, Arc::new(next));
+        Arc::make_mut(view).shapes = shapes;
         self.repainted.push(node);
         true
     }
@@ -81,7 +100,7 @@ impl Document {
     /// Where scene point `point` falls in 3D view `node`, in the box's own coordinates (from its border box's
     /// top left corner, as [`Document::point_in`] gives them): where to put a label that follows it, absolutely
     /// positioned in the box. `None` behind the camera's near plane, or for a node that isn't a laid out view.
-    pub fn project3d(&self, node: NodeId, point: sprig_paint::view3d::Vec3) -> Option<(f32, f32)> {
+    pub fn project3d(&self, node: NodeId, point: Vec3) -> Option<(f32, f32)> {
         let view = self.media.views.get(&node)?;
         let (frame, _) = self.current.as_ref()?;
         let b = frame.layout.box_of(node)?;
@@ -101,5 +120,68 @@ impl Document {
         let (px, py) = self.point_in(node, x, y)?;
         let content = Rect::new(0.0, 0.0, b.rect.w, b.rect.h).inset(b.border).inset(b.padding);
         view.pick(content, [px, py], PICK_SLOP)
+    }
+
+    /// Pins element `label` to scene point `point` of 3D view `view`: each update moves it, with a translate
+    /// ([`Document::set_offset`]), so that its `anchor` (shares of its border box's width and height: (0.5, 1.0)
+    /// is the middle of its bottom edge) is where the point is seen through the view's camera. A name over a
+    /// contact, a marker on a map or a tooltip at a gizmo's tip is markup, styled and hit as any other, that
+    /// follows the scene as the camera turns. The label should be an absolutely positioned child of the view,
+    /// with no transforms of its own. A point the camera can't see (behind its near plane) puts the label just
+    /// off the view's top left corner, where `overflow: clip` on the view hides it, as it does labels whose points
+    /// are seen outside the box. Returns whether the pin changed.
+    pub fn pin3d(&mut self, label: NodeId, view: NodeId, point: Vec3, anchor: (f32, f32)) -> bool {
+        if self.tree.element(label).is_none() || self.tree.element(view).is_none() {
+            return false;
+        }
+        let pin = Pin { view, point, anchor };
+        self.pins.insert(label, pin) != Some(pin)
+    }
+
+    /// Unpins `label` ([`Document::pin3d`]), putting it back where it's laid out. Returns whether it was pinned.
+    pub fn unpin3d(&mut self, label: NodeId) -> bool {
+        if self.pins.remove(&label).is_none() {
+            return false;
+        }
+        self.set_offset(label, None);
+        true
+    }
+
+    /// Moves each pinned label where its point is seen; returns whether any moved.
+    pub(crate) fn place_pins(&mut self) -> bool {
+        if self.pins.is_empty() {
+            return false;
+        }
+        let Some((frame, _)) = self.current.as_ref() else {
+            return false;
+        };
+        let mut moves = Vec::with_capacity(self.pins.len());
+        for (&label, pin) in &self.pins {
+            let (Some(v), Some(l), Some(view)) = (
+                frame.layout.box_of(pin.view),
+                frame.layout.box_of(label),
+                self.media.views.get(&pin.view),
+            ) else {
+                continue;
+            };
+            let content = Rect::new(0.0, 0.0, v.rect.w, v.rect.h).inset(v.border).inset(v.padding);
+            let (to, anchor) = match view.project(content, pin.point) {
+                Some([x, y]) => ((v.rect.x + x, v.rect.y + y), pin.anchor),
+                // Its bottom right corner a pixel above and left of the view's.
+                None => ((v.rect.x - 1.0, v.rect.y - 1.0), (1.0, 1.0)),
+            };
+            let offset = Translate {
+                x: to.0 - l.rect.x,
+                y: to.1 - l.rect.y,
+                x_percent: -100.0 * anchor.0,
+                y_percent: -100.0 * anchor.1,
+            };
+            moves.push((label, offset));
+        }
+        let mut moved = false;
+        for (label, offset) in moves {
+            moved |= self.set_offset(label, Some(offset));
+        }
+        moved
     }
 }

@@ -39,12 +39,14 @@ impl Document {
         if self.sync_deferred_focus() | self.sync_navigation_focus() {
             damage = field::join(damage, self.update_pass(viewport));
         }
-        // Carets and on-screen keyboards go where the text and fields were laid out, and an open select's list
-        // under it: translates, painted by a second pass with nothing to restyle or lay out but a selection's
+        // Carets and on-screen keyboards go where the text and fields were laid out, an open select's list
+        // under it, and labels pinned in 3D views where their points are seen: translates, painted by a second pass with nothing to restyle or lay out but a selection's
         // width.
         let marks = self.fields.placing() && self.place_marks();
         let pickers = self.selects.any_open() && self.place_pickers();
-        if marks || pickers {
+        // Labels pinned in 3D views go where their points are seen through this frame's cameras.
+        let pins = self.place_pins();
+        if marks || pickers || pins {
             damage = field::join(damage, self.update_pass(viewport));
         }
         self.sync_transition_events();

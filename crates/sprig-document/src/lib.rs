@@ -202,6 +202,8 @@ pub struct Document {
     scrolled: Vec<NodeId>,
     /// Elements moved by [`Document::set_translate`] since the last update.
     translated: Vec<NodeId>,
+    /// Labels pinned to points in 3D views ([`Document::pin3d`]), each update moving them where theirs are seen.
+    pins: FastMap<NodeId, views3d::Pin>,
     /// Boxes to paint again whole with nothing else about them changed: those whose background image was set or
     /// removed since the last update.
     repainted: Vec<NodeId>,

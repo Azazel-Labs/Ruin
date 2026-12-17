@@ -837,7 +837,12 @@ loop's dashes are fitted to come out whole.
 
 `pick3d` takes a page point, as `Event`s give them, through whatever transforms the view is drawn under, and
 tests fills by their inside and strokes within a few pixels of their line. `view3d(node)` has the view's camera
-and shapes, and `project3d(node, point)` says where a scene point falls in the box, to put a label there. `remove_view3d` makes
+and shapes, and `project3d(node, point)` says where a scene point falls in the box. To keep a label on a point, pin it:
+`doc.pin3d(label, view, point, (0.5, 1.0))` moves element `label` (an absolutely positioned child of the view)
+at each update so the middle of its bottom edge is where the point is seen, whichever way the camera turns,
+with nothing restyled or laid out. It's markup, styled and hit as any other: the radar's callsigns are pinned
+this way. A point behind the camera puts its label just off the view's top left corner, which `overflow: clip`
+hides; `unpin3d` puts it back. `remove_view3d` makes
 the box plain again.
 
 ### Immediate mode
@@ -1268,6 +1273,11 @@ for (;;) {
 The header spells out every record, binding and step, and asserts each record's size on both sides.
 [`examples/c/main.c`](../examples/c/main.c) is a complete backend in plain C. It draws on the CPU, with each step
 commented with what a GPU backend does there, and CI checks every frame it draws against Sprig's CPU renderer.
+
+A 3D view ([3D views](#3d-views)) is drawn from C a frame at a time: `sprig_view3d_set_camera`, then
+`sprig_view3d_begin`, shapes (`sprig_view3d_segment`, `_polyline`, `_round` for rings, arcs, discs and sectors,
+`_grid`, `_arrow`) each in the last `sprig_view3d_style`, and `sprig_view3d_end`. `sprig_view3d_pick` says what a
+click hit, and `sprig_view3d_pin` keeps a label on a scene point.
 
 No call unwinds into C: a panic returns `SPRIG_ERROR_PANIC`, and `sprig_last_error` says why. Strings are UTF-8,
 passed as a pointer and a length (`SPRIG_NUL` for a NUL-terminated one). Check `sprig_abi_version()` against

@@ -263,6 +263,12 @@ impl View3d {
     /// Records the view's shapes again: what `f` draws replaces what was there.
     pub fn record(&mut self, f: impl FnOnce(&mut Draw3d<'_>)) {
         self.shapes.clear();
+        self.add(f);
+    }
+
+    /// Records more shapes after those the view has, with a recorder in its starting state (no fill, a white
+    /// stroke one pixel wide, no pick id): for a recorder kept across calls, as the C API's is.
+    pub fn add(&mut self, f: impl FnOnce(&mut Draw3d<'_>)) {
         let mut d = Draw3d {
             shapes: &mut self.shapes,
             fill: None,

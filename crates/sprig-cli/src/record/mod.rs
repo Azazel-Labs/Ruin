@@ -627,6 +627,17 @@ fn find(doc: &Document, target: &Target) -> Result<(f32, f32), String> {
     }
 }
 
+/// The file name of `page` when it's one of the repository's own `examples/*.html`, whose samples can come with an
+/// app ([`samples::app`]).
+fn own_example(page: &Path) -> Option<String> {
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples")
+        .canonicalize()
+        .ok()?;
+    let page = page.canonicalize().ok()?;
+    (page.parent()? == examples).then(|| page.file_name()?.to_str().map(str::to_owned))?
+}
+
 /// Runs `sprig record`.
 pub fn run(o: &Options) -> Result<(), String> {
     let steps = parse(&o.script)?;
@@ -645,7 +656,13 @@ pub fn run(o: &Options) -> Result<(), String> {
     if o.on_screen_keyboard {
         doc.set_keyboard_mode(sprig::User::FIRST, sprig::KeyboardMode::OnScreen);
     }
-    let mut app = built.then(|| samples::app(&name, &mut doc)).flatten();
+    // A built-in sample, or one of Sprig's own examples a small app drives (the radar, the hero carousel).
+    let app_name = if built {
+        Some(name.clone())
+    } else {
+        own_example(&o.page)
+    };
+    let mut app = app_name.and_then(|n| samples::app(&n, &mut doc));
     let canvases = app.as_mut().and_then(|app| app.canvases(&mut doc));
     let full = (o.viewport.width, o.viewport.height);
     for step in &steps {

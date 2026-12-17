@@ -131,3 +131,52 @@ fn a_removed_view_is_forgotten() {
     assert!(doc.view3d(a).is_none());
     assert_eq!(paths_in(&doc), 0);
 }
+
+#[test]
+fn a_pinned_label_follows_its_point() {
+    let page = "<body style='margin:0'><div id='a' style='position:relative;overflow:clip;margin:20px;padding:10px;border:5px solid red;width:200px;height:100px'><span id='tag' style='position:absolute;left:40px;top:8px;width:30px;height:12px'>K1</span></div></body>";
+    let mut doc = Document::from_html("pins", page);
+    step(&mut doc, |_| {});
+    let a = doc.element_by_id("a").unwrap();
+    let tag = doc.element_by_id("tag").unwrap();
+    let seen = |doc: &Document| {
+        let (x, y) = doc.project3d(a, [2.0, 1.0, 0.0]).unwrap();
+        let v = doc.drawn_rect(a).unwrap();
+        (v.x + x, v.y + y)
+    };
+    step(&mut doc, |d| {
+        d.set_camera(a, Camera::look_at([0.0, 0.0, 10.0], [0.0; 3]));
+        d.draw3d(a, |d| radar(d, 1));
+        assert!(d.pin3d(tag, a, [2.0, 1.0, 0.0], (0.5, 1.0)));
+    });
+    let close = |r: Rect, (x, y): (f32, f32)| (r.x + r.w / 2.0 - x).abs() < 1e-3 && (r.bottom() - y).abs() < 1e-3;
+    let r = doc.drawn_rect(tag).unwrap();
+    assert!(close(r, seen(&doc)), "{r:?} vs {:?}", seen(&doc));
+    // The camera turns: the label goes with the point, with nothing restyled or laid out.
+    step(&mut doc, |d| {
+        d.set_camera(a, Camera::orbit([0.0; 3], 40.0, 30.0, 12.0));
+    });
+    let r = doc.drawn_rect(tag).unwrap();
+    assert!(close(r, seen(&doc)), "{r:?} vs {:?}", seen(&doc));
+    // Behind the camera, just off the view's top left corner.
+    step(&mut doc, |d| {
+        d.set_camera(a, Camera::look_at([0.0, 0.0, -10.0], [0.0, 0.0, -20.0]));
+    });
+    let (r, v) = (doc.drawn_rect(tag).unwrap(), doc.drawn_rect(a).unwrap());
+    assert!(
+        r.right() <= v.x - 1.0 + 1e-3 && r.bottom() <= v.y - 1.0 + 1e-3,
+        "{r:?} {v:?}"
+    );
+    // Unpinned, it's back where it's laid out.
+    step(&mut doc, |d| {
+        assert!(d.unpin3d(tag));
+    });
+    assert_eq!(doc.offset(tag), None);
+    step(&mut doc, |d| {
+        d.pin3d(tag, a, [2.0, 1.0, 0.0], (0.0, 0.0));
+    });
+    step(&mut doc, |d| {
+        d.remove(a).unwrap();
+    });
+    assert!(!doc.unpin3d(tag), "removed with its view");
+}

@@ -40,6 +40,8 @@ pub struct SprigDocument {
     pub(crate) item_out: [String; 4],
     #[cfg(feature = "inspector")]
     pub(crate) inspector: Option<Box<crate::inspector::State>>,
+    /// A 3D view's frame being recorded (`sprig_view3d_begin`).
+    pub(crate) drawing3d: Option<Box<crate::views3d::Drawing3d>>,
     poisoned: bool,
 }
 
@@ -70,6 +72,7 @@ impl SprigDocument {
             item_out: Default::default(),
             #[cfg(feature = "inspector")]
             inspector: None,
+            drawing3d: None,
             poisoned: false,
         }
     }
