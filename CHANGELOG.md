@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.142.0
+
+- **The web playground opens Sprig's inspector:**
+  - It's the same panel `sprig view` opens: the page's outline, each element's box, attributes and computed style, and the page's problems. Sprig draws it into a canvas over the drawing, in the worker or in the page, with WebGPU or the CPU.
+  - Open it with the toolbar's Inspector button, or Alt+Shift+W anywhere on the page (browsers keep Ctrl+Shift+W on Windows and Linux). Ctrl+Shift+W also works on macOS, and in full screen, where the page asks for the W key.
+  - Picking, hovering and editing work as they do natively. The panel stays over the visible part of the pane as it scrolls, and after an edit reloads the page it re-finds the selected element.
+  - A markup location it links to is selected in the editor, and a Rust one opens its tab near the line.
+  - It adds about 230 KB, compressed, to the WebAssembly.
+
 ## 0.141.0
 
 - **The Lottie player follows the Lottie Animation Format 1.0.1 specification:**
