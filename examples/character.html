@@ -109,9 +109,10 @@
   .rare { --r: var(--rare) }
   .epic { --r: var(--epic) }
   .legendary { --r: var(--legendary) }
-  /* What's in a slot, shown beside it: only opacity and a slide, nothing laid out again. */
+  /* What's in a slot, shown beside it: only opacity and a slide, nothing laid out again. It never takes the pointer,
+     so a hidden card doesn't catch a hover meant for the slot under it. */
   .item {
-    position: absolute; left: 74px; top: 0; z-index: 3; width: 190px; padding: 9px 11px; border-radius: 10px;
+    pointer-events: none; position: absolute; left: 74px; top: 0; z-index: 3; width: 190px; padding: 9px 11px; border-radius: 10px;
     text-align: left; background: oklch(14% 0.02 50 / 0.95); border: 1px solid oklch(from var(--r) l c h / 0.7);
     box-shadow: 0 10px 22px oklch(0% 0 0 / 0.5);
     opacity: 0; translate: -6px 0; transition: opacity 150ms, translate 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
