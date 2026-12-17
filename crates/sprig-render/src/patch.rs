@@ -784,11 +784,18 @@ impl RenderCore {
                     }
                     continue;
                 }
-                // A projection drawn directly is a transform record too: rewriting it turns all that's inside.
+                // A projection drawn directly is a transform record too: rewriting it turns all that's inside. One
+                // that turns into or out of view (a face behind it, through a map that flattens it) is built again:
+                // text inside draws from glyph fields only while it's seen in perspective.
                 Cmd::PushProjection(h) if rec.first != LAYERED && !self.projection_plan.is_empty() => {
                     let k = rec.first as usize;
+                    let seen = |h: &vector::Projective| vector::invert_projective(h).is_some();
                     match b.xf_info.get_mut(k) {
                         Some(info) if info.h == Some(*h) => {}
+                        Some(info) if info.h.is_some_and(|was| seen(&was) != seen(h)) => {
+                            (ok, why) = (false, RenderFallback::TransformChanged);
+                            break;
+                        }
                         Some(info) if info.h.is_some() && info.simple && k > 0 => {
                             info.h = Some(*h);
                             xforms_from = xforms_from.min(k);

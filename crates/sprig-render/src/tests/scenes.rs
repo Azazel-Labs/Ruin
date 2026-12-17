@@ -134,3 +134,33 @@ fn a_turning_cube_in_a_scrolling_list_patches_each_step() {
         assert_eq!((u.path, u.fallback), (RenderPath::Patch, None), "step {}", k + 1);
     }
 }
+
+/// A card flipping, each face hidden while it's turned away and holding text: the step a face turns into or out of
+/// view builds again (its text draws from glyph fields only while seen in perspective), and the rest patch.
+#[test]
+fn a_flipping_card_draws_its_text_as_a_fresh_core_does() {
+    let card = page(
+        r#"<div class="stage"><div class="card"><div class="plane a face">Ember<br>Attack 7</div>
+        <div class="plane b face back">Tide<br>Cost 2</div></div></div>"#,
+        ".card { position: absolute; left: 40px; top: 40px; width: 120px; height: 120px; perspective: 400px }
+        .face { backface-visibility: hidden; animation: flip 4s linear infinite }
+        .back { animation-name: flip-back }
+        @keyframes flip { from { transform: rotateY(0deg) } to { transform: rotateY(360deg) } }
+        @keyframes flip-back { from { transform: rotateY(-180deg) } to { transform: rotateY(180deg) } }",
+    );
+    let updates = turn(&card, 20);
+    assert!(
+        updates
+            .iter()
+            .all(|u| u.fallback.is_none() || u.fallback == Some(RenderFallback::TransformChanged))
+    );
+    assert!(updates.iter().any(|u| u.fallback.is_some()), "{updates:?}");
+    assert!(
+        updates
+            .iter()
+            .filter(|u| (u.path, u.fallback) == (RenderPath::Patch, None))
+            .count()
+            > 10,
+        "{updates:?}"
+    );
+}
