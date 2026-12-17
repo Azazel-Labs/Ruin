@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.142.3
+
+- **The CPU renderer splits work into better-sized bands on several threads:**
+  - A whole page is drawn in bands about four times taller, so each drawing command is walked for far fewer bands.
+  - A small change, such as a hovered button, is drawn in bands thin enough for every thread to get about three.
+  - The one-thread path is unchanged, and so are the pixels.
+
+  Median frame times from the same runner, head against base:
+
+  | Scene | Before | After | Change |
+  |---|--:|--:|--:|
+  | Spinners 2x | 1734 µs | 1376 µs | −21% |
+  | Hover 2x | 113 µs | 101 µs | −10% |
+  | Resize 2x | 4658 µs | 4269 µs | −8% |
+  | Spinners 1x | 802 µs | 756 µs | −6% |
+  | Hover 1x | 49.7 µs | 49.0 µs | about even |
+  | Resize 1x | 1776 µs | 1831 µs | +3% |
+
 ## 0.142.2
 
 - **The inspector outlines elements where they're drawn:** a window an app has moved with a translate, as sprig-im's windows are when dragged, is now outlined over the window. Before, it was outlined at the spot where the window was laid out. This applies to the pick's outline, the dashed outline for a pointed outline row, and the position in the details, in `sprig view`, the web playground and C hosts. Picks already found the right element.
