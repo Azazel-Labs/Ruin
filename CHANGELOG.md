@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.148.5
+
+- **Outlined text is outlined once.** `-webkit-text-stroke` stroked every contour of a glyph, and a variable font keeps a glyph's strokes as contours that overlap, so an R, A or P showed boxes and lines inside it where its leg, bar or bowl crossed its stem. Strokes now follow the outline the contours make together (`sprig_text::merged_outline`), and big outlined text is drawn from that outline's own distance field (`sprig_text::stroke_field`), which also clears the faint specks it had.
+
 ## 0.148.4
 
 - **Software GPUs draw plain items with the small shader.** A software rasterizer (llvmpipe, Direct3D's WARP) runs every branch of the page's shader for every pixel and switches pipelines for almost nothing, so on a CPU adapter every run of plain fills, glyphs and gradients now takes the plain shader however short it is (`RenderCore::set_plain_run`). Plain runs draw each item's four corners rather than the ten-vertex ring that goes round a border's hollow.
