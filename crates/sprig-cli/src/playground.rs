@@ -142,7 +142,8 @@ fn open_browser(url: &str) -> std::io::Result<()> {
 
 /// The page, with the samples in it, talking to this server.
 fn page_html() -> String {
-    PAGE.replace("/*SAMPLES*/[]", &samples_json())
+    PAGE.replace("/*VERSION*/", env!("CARGO_PKG_VERSION"))
+        .replace("/*SAMPLES*/[]", &samples_json())
         .replace("/*SPEC*/null", &sprig::spec_json())
 }
 

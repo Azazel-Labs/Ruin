@@ -34,6 +34,7 @@ header {
 header h1 { font-size: 14px; margin: 0 8px 0 0; font-weight: 650 }
 header h1 a { color: inherit; text-decoration: none }
 header h1 a:hover { color: var(--accent) }
+header h1 .version { margin-left: 4px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums }
 header > a { color: var(--accent) }
 header label { display: flex; align-items: center; gap: 6px; color: var(--muted) }
 select, button, input {
@@ -158,7 +159,7 @@ textarea {
 </head>
 <body>
 <header>
-  <h1><a href="https://github.com/Azazel-Labs/Sprig" title="Sprig on GitHub">Sprig playground</a></h1>
+  <h1><a href="https://github.com/Azazel-Labs/Sprig" title="Sprig on GitHub">Sprig</a> <a class="version" href="https://github.com/Azazel-Labs/Sprig/blob/main/CHANGELOG.md" title="What's new">/*VERSION*/</a></h1>
   <label>Sample <select id="sample"></select></label>
   <button id="reset" title="Put back the sample as it was, dropping your edits">Reset</button>
   <button id="swap" title="Swap the editor and the drawing">Swap sides</button>
