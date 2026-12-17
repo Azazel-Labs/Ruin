@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.157.0
+
+- **The conformance report leads with CSS coverage.** It opens on how much of CSS Sprig supports, module by module, then layout conformance against Chrome, then every feature.
+- **Library sample.** Long game titles such as TIDEWARDENS shrink to fit inside their card's padding (`text-fit: shrink`) instead of running off its edge.
+
 ## 0.156.0
 
 - **Faster turning 3D views.** A 3D view's shapes change every frame it turns, so they're no longer rasterized into atlas masks on the CPU each frame: both renderers cover them from their edges, dashed strokes included. The Orbits, Molecule and Radar samples went from 57 to 96 masks a frame to at most one.
