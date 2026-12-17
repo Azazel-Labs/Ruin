@@ -201,7 +201,9 @@ mod tree;
 pub use dock::DockHooks;
 pub use lists::TableVars;
 pub use sprig_components::dock::{CloseScope, Dock, DockLayout, DropZone, PanelOptions, Side, TabAction};
-pub use sprig_components::{Column, DragSpec, Level, Sort, SpinSpec, TreeMove, TreeRow, icons, tree_key};
+pub use sprig_components::{
+    Column, DragSpec, Edge, Level, Sort, SpinSpec, TreeMove, TreeRow, icons, resize_rect, tree_key,
+};
 pub use tree::TreeView;
 
 /// What a handler did with an event: [`Reply::Handled`] stops it going further up the tree.

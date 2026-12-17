@@ -20,7 +20,10 @@ fn page() -> Document {
 }
 
 fn panel() -> (Document, Reflector) {
-    let mut panel = Document::from_html("reflector.html", "<body><div id=panel></div></body>");
+    let mut panel = Document::from_html(
+        "reflector.html",
+        "<body style='margin:0'><div id=panel style='height:100vh'></div></body>",
+    );
     let root = panel.element_by_id("panel").unwrap();
     let r = Reflector::mount(&mut panel, root).unwrap();
     (panel, r)
@@ -189,8 +192,9 @@ fn a_pick_shows_its_line_in_the_outline() {
     assert!(shown, "the box reads to a tenth");
 }
 
-/// The panel's bar tears it off the edge as a window, which moves by its bar and sizes by its corner, docks
-/// again from its button and asks the host to close it from another.
+/// The panel's bar tears it off the edge as a window, which moves by its bar and sizes by any edge or corner, docks
+/// again from its button, sizes by its left edge docked, fills the window, goes to a window of its own and asks
+/// the host to close it.
 #[test]
 fn the_panel_floats_as_a_window_and_docks_again() {
     let mut page = page();
@@ -262,8 +266,17 @@ fn the_panel_floats_as_a_window_and_docks_again() {
             .contains("floating")
     );
 
-    let grip = rect(&overlay, "inspector-grip");
-    let corner = (grip.x + grip.w / 2.0, grip.y + grip.h / 2.0);
+    // Each edge and corner sizes it, the sides it doesn't move staying put.
+    let edge = |overlay: &Document, class: &str| {
+        let tree = overlay.tree();
+        let n = tree
+            .descendants(overlay.element_by_id("inspector").unwrap())
+            .find(|&n| overlay.selector(n) == format!("div.sp-edge.{class}"))
+            .unwrap();
+        let r = overlay.element_rect(n).unwrap();
+        (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    };
+    let corner = edge(&overlay, "se");
     drag(&mut overlay, corner, (corner.0 + 50.0, corner.1 - 400.0));
     frame(&mut overlay, &mut panel, &page);
     frame(&mut overlay, &mut panel, &page);
@@ -272,6 +285,28 @@ fn the_panel_floats_as_a_window_and_docks_again() {
     };
     assert_eq!(sized.w, r.w + 50.0);
     assert_eq!(sized.h, 180.0, "no smaller than its least height");
+    let corner = edge(&overlay, "nw");
+    drag(&mut overlay, corner, (corner.0 - 20.0, corner.1 - 30.0));
+    frame(&mut overlay, &mut panel, &page);
+    let PanelPlace::Floating(grown) = panel.place() else {
+        panic!("still floating")
+    };
+    assert_eq!(
+        (grown.x, grown.y, grown.right(), grown.bottom()),
+        (sized.x - 20.0, sized.y - 30.0, sized.right(), sized.bottom()),
+        "the top left corner moves its own sides"
+    );
+    let side = edge(&overlay, "w");
+    drag(&mut overlay, side, (side.0 + 2000.0, side.1));
+    frame(&mut overlay, &mut panel, &page);
+    let PanelPlace::Floating(thin) = panel.place() else {
+        panic!("still floating")
+    };
+    assert_eq!(
+        (thin.w, thin.right()),
+        (260.0, grown.right()),
+        "no narrower than its least width"
+    );
 
     // Off the screen's edge, it keeps enough of its bar on screen to grab.
     let bar = rect(&overlay, "inspector-bar");
@@ -288,6 +323,50 @@ fn the_panel_floats_as_a_window_and_docks_again() {
     assert_eq!(panel.place(), PanelPlace::Docked);
     assert_eq!(rect(&overlay, "inspector"), docked, "docked where it was");
     assert!(!panel.take_close_request());
+
+    // Docked, its left edge sizes it.
+    let side = edge(&overlay, "w");
+    drag(&mut overlay, side, (side.0 - 120.0, side.1));
+    frame(&mut overlay, &mut panel, &page);
+    frame(&mut overlay, &mut panel, &page);
+    let wider = rect(&overlay, "inspector");
+    assert_eq!(
+        (wider.w, wider.right()),
+        (docked.w + 120.0, 800.0),
+        "wider by its left edge"
+    );
+
+    // Expand fills the window with it, as a whole tool, and Restore docks it again.
+    click(&mut overlay, "inspector-full");
+    frame(&mut overlay, &mut panel, &page);
+    frame(&mut overlay, &mut panel, &page);
+    assert_eq!(panel.place(), PanelPlace::Full);
+    assert_eq!(rect(&overlay, "inspector"), Rect::new(0.0, 0.0, 800.0, 600.0));
+    assert!(
+        panel.contains(&overlay, 10.0, 10.0),
+        "it takes the whole window's pointer"
+    );
+    click(&mut overlay, "inspector-full");
+    frame(&mut overlay, &mut panel, &page);
+    frame(&mut overlay, &mut panel, &page);
+    assert_eq!(panel.place(), PanelPlace::Docked);
+    assert_eq!(rect(&overlay, "inspector"), wider);
+
+    // Its Window button shows only for a host that can open one.
+    let hidden = |overlay: &Document, id: &str| overlay.selector(overlay.element_by_id(id).unwrap()).contains("none");
+    assert!(hidden(&overlay, "inspector-window"));
+    panel.set_windows(true);
+    frame(&mut overlay, &mut panel, &page);
+    assert!(!hidden(&overlay, "inspector-window"));
+    click(&mut overlay, "inspector-window");
+    frame(&mut overlay, &mut panel, &page);
+    frame(&mut overlay, &mut panel, &page);
+    assert_eq!(panel.place(), PanelPlace::Window);
+    assert_eq!(rect(&overlay, "inspector"), Rect::new(0.0, 0.0, 800.0, 600.0));
+    assert!(hidden(&overlay, "inspector-place") && hidden(&overlay, "inspector-full"));
+    click(&mut overlay, "inspector-window");
+    frame(&mut overlay, &mut panel, &page);
+    assert_eq!(panel.place(), PanelPlace::Docked, "back into the page");
 
     click(&mut overlay, "inspector-close");
     frame(&mut overlay, &mut panel, &page);

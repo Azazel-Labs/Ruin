@@ -125,6 +125,22 @@ impl InspectorInput {
                 self.shortcut = e.down;
                 return InspectorRoute::Consumed;
             }
+            // Ctrl+Tab and Ctrl+Page Down show the next section, with Shift or Page Up the one before.
+            let tab = e.key == "Tab" || e.code == "Tab";
+            let page_key = matches!(e.key, "PageDown" | "PageUp");
+            if (tab || page_key)
+                && e.mods.ctrl
+                && !e.mods.alt
+                && !e.mods.meta
+                && self.keyboard
+                && let Some(o) = overlay.as_mut()
+            {
+                if e.down {
+                    let forward = if tab { !e.mods.shift } else { e.key == "PageDown" };
+                    o.panel.next_section(forward);
+                }
+                return InspectorRoute::Consumed;
+            }
             // Escape while picking stops picking, keeping what's under the pointer; otherwise it closes.
             if e.key == "Escape"
                 && e.down

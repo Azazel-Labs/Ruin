@@ -35,13 +35,15 @@ use std::fmt::Write as _;
 
 use sprig_document::{CodeSite, Document, EditError, EventKind, FocusFrom, NodeId, Rect, User};
 use sprig_style::computed::{Display, PointerEvents, Visibility};
-use sprig_widgets::{Reply, TreeMove, Ui, Var, ui};
+use sprig_widgets::{DockLayout, Reply, TreeMove, Ui, Var, ui};
+
+use sections::{Problem, Row};
 
 mod input;
 pub use input::{InspectorInput, InspectorOverlay, InspectorRoute};
 
 mod panel;
-pub use panel::{InspectorPanel, PanelPlace};
+pub use panel::{InspectorPanel, PageHighlight, PanelPlace};
 
 mod cascade;
 mod editor;
@@ -49,6 +51,7 @@ pub use editor::{DEFAULT_EDITOR, editor_command, open_in_editor};
 mod css;
 mod frame;
 mod motion;
+mod sections;
 mod trace;
 mod tree;
 
@@ -57,6 +60,8 @@ pub use source::{BuiltBy, SourceLocation, built_by, full_site, short_site, sourc
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_sections;
 
 /// The panel's own styles, on top of the components' theme.
 pub const STYLE: &str = include_str!("reflector.css");
@@ -284,6 +289,16 @@ fn markup_site(d: &Details) -> Option<CodeSite> {
     })
 }
 
+/// Where an element built at runtime or by a widget's template was authored, when it isn't a file to open.
+fn authored_line(d: &Details) -> String {
+    match &d.source {
+        Some(s) if markup_site(d).is_none() => format!("Authored at {}:{}:{}", s.name, s.line, s.column),
+        Some(_) => String::new(),
+        None if d.selector.is_empty() || d.built.site.is_some() => String::new(),
+        None => "No markup source (created at runtime)".to_owned(),
+    }
+}
+
 /// The containers around it: `In section.sp-window (main.rs:40:5) › div.sp-app (main.rs:38:5)`.
 fn chain_line(d: &Details) -> String {
     let mut out = String::from("In ");
@@ -344,6 +359,15 @@ pub struct Reflector {
     cascade: cascade::CascadeView,
     motion: motion::MotionView,
     frame: frame::FrameView,
+    /// The element the panel is built in: its width chooses the layout.
+    root: NodeId,
+    /// How the sections are laid out now, and how they were (or first are) in the other width.
+    layout: Var<DockLayout>,
+    other: DockLayout,
+    /// Whether the panel is wide: its sections side by side.
+    wide: bool,
+    /// The section Ctrl+Tab last showed, as an index into the sections.
+    cycled: usize,
 }
 
 impl Reflector {
@@ -363,19 +387,49 @@ impl Reflector {
         let follow = ui.var(false);
         let shown = ui.var(Details::default());
         let found = ui.var(Vec::<String>::new());
-        let open = ui.var(true);
-        ui! { &mut ui, panel, root; [selected, picking, open_source, all, lines, closed, filter, widgets, painted, follow, shown, found, open]
-            div.rf-bar {
-                button("Pick") => picking.update(|p| *p = !*p)
-                button.sp-button.rf-mode(class:on = painted.get()) { "Painted" } => painted.update(|p| *p = !*p)
-                button.sp-button.rf-mode(class:on = follow.get()) { "Focus" } => follow.update(|f| *f = !*f)
-                button.sp-button.rf-mode(
-                    class:on = widgets.get(),
-                    class:none = !all.with(|a| a.iter().any(|l| !l.site.is_empty())),
-                ) { "Widgets only" } => widgets.update(|w| *w = !*w)
-                span.rf-hint(class:on = picking.get()) { "point at the page; click keeps it, Esc stops" }
+        let layout = ui.var(sections::layout(false));
+        let attrs = ui.var(Vec::<Row>::new());
+        let style = ui.var(Vec::<Row>::new());
+        let rows = ui.var(Vec::<Problem>::new());
+        let picked = ui.var(false);
+        // The toolbar stays at the top as the sections below it scroll.
+        ui! { &mut ui, panel, root; [selected, picking, painted, follow, widgets, all, filter, found, layout]
+            div.rf-head {
+                div.rf-bar {
+                    button.sp-button.rf-mode(class:on = picking.get(), title = "Point at the page to pick what's there") { "Pick" }
+                        => picking.update(|p| *p = !*p)
+                    button.sp-button.rf-mode(class:on = painted.get(), title = "Pick what's painted, pointer-events: none included") { "Painted" }
+                        => painted.update(|p| *p = !*p)
+                    button.sp-button.rf-mode(class:on = follow.get(), title = "Pick whatever the page's keyboard focus moves to") { "Focus" }
+                        => follow.update(|f| *f = !*f)
+                    button.sp-button.rf-mode(
+                        class:on = widgets.get(),
+                        class:none = !all.with(|a| a.iter().any(|l| !l.site.is_empty())),
+                        title = "Show only the widgets the app's code built",
+                    ) { "Widgets only" } => widgets.update(|w| *w = !*w)
+                    button.sp-button.rf-count(
+                        class:none = found.with(Vec::is_empty),
+                        title = "Show the page's problems",
+                    ) {
+                        text("{}", found.with(|f| match f.len() {
+                            1 => "1 problem".to_owned(),
+                            n => format!("{n} problems"),
+                        }))
+                    } => layout.update(|l| _ = l.select(sections::PROBLEMS))
+                }
+                search("Filter by element or code line", filter)
+                p.rf-hint(class:on = picking.get()) { "Point at the page; a click keeps it, Escape stops." }
             }
-            search("Filter by element or code line", filter)
+        }
+        // Each section is built once, waiting here until the dock shows it.
+        let holder = ui.element(panel, root, r#"<div class="rf-holder"></div>"#);
+        let section = |ui: &mut Ui, panel: &mut Document, class: &'static str| -> NodeId {
+            let n = ui.element(panel, holder, r#"<div class="rf-section"></div>"#);
+            panel.set_class(n, class, true);
+            n
+        };
+        let elements = section(&mut ui, panel, "rf-elements");
+        ui! { &mut ui, panel, elements; [selected, lines, closed, all]
             div.rf-outline(navkeys = "app") {
                 for line in lines by line.node {
                     div.rf-line(
@@ -392,14 +446,24 @@ impl Reflector {
                     }
                 }
             }
-            div.rf-details {
-                text("{}", shown.with(|d| d.selector.clone()))
-                text("{}", shown.with(|d| match d.rect {
-                    Some(r) => format!("{} \u{d7} {} at {}, {}", px(r.w), px(r.h), px(r.x), px(r.y)),
-                    None => "not drawn".to_owned(),
-                }))
-                text("{}", shown.with(|d| d.text.clone()))
-                span.rf-state(class:none = shown.with(|d| d.state.is_empty())) {
+            p.rf-empty(class:none = !all.with(Vec::is_empty)) { "The page has no elements yet." }
+        }
+        let properties = section(&mut ui, panel, "rf-properties");
+        ui! { &mut ui, panel, properties; [shown, open_source, attrs, style, picked]
+            div.rf-empty(class:none = picked.get()) {
+                p.rf-empty-title { "Nothing picked" }
+                p { "Press Pick and point at the page: what's under the pointer shows here, a click keeps it and Escape stops. A row of Elements picks its element too." }
+            }
+            div.rf-details(class:none = !picked.get()) {
+                div.rf-title {
+                    span.rf-selector { text("{}", shown.with(|d| d.selector.clone())) }
+                    span.rf-size { text("{}", shown.with(|d| match d.rect {
+                        Some(r) => format!("{} \u{d7} {} at {}, {}", px(r.w), px(r.h), px(r.x), px(r.y)),
+                        None => "not drawn".to_owned(),
+                    })) }
+                }
+                p.rf-text(class:none = shown.with(|d| d.text.is_empty())) { text("\u{201c}{}\u{201d}", shown.with(|d| d.text.clone())) }
+                p.rf-state(class:none = shown.with(|d| d.state.is_empty())) {
                     text("{}", shown.with(|d| d.state.join(" \u{b7} ")))
                 }
                 button.rf-site(class:none = shown.with(|d| d.built.site.is_none())) {
@@ -411,36 +475,76 @@ impl Reflector {
                 button.rf-site(class:none = shown.with(|d| markup_site(d).is_none())) {
                     text("{}", shown.with(|d| d.source.as_ref().map(|s| format!("Authored at {}:{}:{}", s.name, s.line, s.column)).unwrap_or_default()))
                 } => open_source.set(markup_site(&shown.peek()))
-                text("{}", shown.with(|d| match &d.source {
-                    Some(s) if markup_site(d).is_none() => format!("Authored at {}:{}:{}", s.name, s.line, s.column),
-                    Some(_) => String::new(),
-                    None if d.selector.is_empty() || d.built.site.is_some() => String::new(),
-                    None => "No markup source (created at runtime)".to_owned(),
-                }))
-                pre.rf-props { text("{}", shown.with(|d| d.source.as_ref().map(|s| s.excerpt.clone()).unwrap_or_default())) }
-                collapse("Attributes and style", open) {
-                    pre.rf-props {
-                        text("{}", shown.with(|d| {
-                            let mut out = String::new();
-                            for (k, v) in &d.attrs {
-                                _ = writeln!(out, "[{k}] {v}");
-                            }
-                            for (k, v) in &d.style {
-                                _ = writeln!(out, "{k}: {v}");
-                            }
-                            out
-                        }))
+                p.rf-chain(class:none = shown.with(|d| authored_line(d).is_empty())) { text("{}", shown.with(authored_line)) }
+                pre.rf-props(class:none = shown.with(|d| d.source.as_ref().is_none_or(|s| s.excerpt.is_empty()))) {
+                    text("{}", shown.with(|d| d.source.as_ref().map(|s| s.excerpt.clone()).unwrap_or_default()))
+                }
+                p.rf-heading { text("Attributes ({})", attrs.with(Vec::len)) }
+                div.rf-table {
+                    for row in attrs by row.name.clone() {
+                        div.rf-row {
+                            span.rf-key { text("{}", row.get().name) }
+                            span.rf-value { text("{}", row.get().value) }
+                        }
+                    }
+                }
+                p.rf-heading { "Computed style" }
+                div.rf-table {
+                    for row in style by row.name.clone() {
+                        div.rf-row {
+                            span.rf-key { text("{}", row.get().name) }
+                            span.rf-value { text("{}", row.get().value) }
+                        }
                     }
                 }
             }
+        }
+        let problems_section = section(&mut ui, panel, "rf-problems");
+        ui! { &mut ui, panel, problems_section; [rows]
             div.rf-problems {
-                text("{}", found.with(|f| match f.len() {
-                    0 => "No problems".to_owned(),
-                    1 => "1 problem".to_owned(),
-                    n => format!("{n} problems"),
-                }))
-                pre.rf-props { text("{}", found.with(|f| f.join("\n"))) }
+                div.rf-empty(class:none = !rows.with(Vec::is_empty)) {
+                    p.rf-empty-title { "No problems" }
+                    p { "The page's markup, styles and last frame raised nothing." }
+                }
+                for row in rows by row.index {
+                    div.rf-problem(
+                        class:error = row.get().severity == "error",
+                        class:warning = row.get().severity == "warning",
+                    ) {
+                        span.rf-severity { text("{}", row.get().severity) }
+                        span.rf-value { text("{}", row.get().text) }
+                    }
+                }
             }
+        }
+        {
+            let (shown, attrs, style, picked) = (shown.clone(), attrs.clone(), style.clone(), picked.clone());
+            ui.effect(panel, move |_| {
+                let (has, a, s) = shown.with(|d| {
+                    let a: Vec<Row> = d
+                        .attrs
+                        .iter()
+                        .map(|(name, value)| Row {
+                            name: name.clone(),
+                            value: value.clone(),
+                        })
+                        .collect();
+                    let s: Vec<Row> = d
+                        .style
+                        .iter()
+                        .map(|(name, value)| Row {
+                            name: (*name).to_owned(),
+                            value: value.clone(),
+                        })
+                        .collect();
+                    (!d.selector.is_empty(), a, s)
+                });
+                picked.set(has);
+                attrs.set(a);
+                style.set(s);
+            });
+            let (found, rows) = (found.clone(), rows.clone());
+            ui.effect(panel, move |_| rows.set(found.with(|f| sections::problem_rows(f))));
         }
         {
             let (all, closed, filter, selected, lines, widgets) = (
@@ -484,10 +588,44 @@ impl Reflector {
                 Reply::Handled
             });
         }
-        let trace = trace::TraceView::mount(&mut ui, panel, root, selected.clone());
-        let cascade = cascade::CascadeView::mount(&mut ui, panel, root, selected.clone());
-        let motion = motion::MotionView::mount(&mut ui, panel, root, selected.clone());
-        let frame = frame::FrameView::mount(&mut ui, panel, root, selected.clone());
+        let events = section(&mut ui, panel, "rf-events");
+        let trace = trace::TraceView::mount(&mut ui, panel, events, selected.clone());
+        // The costly sections read the page only while they're shown.
+        let open_of = |ui: &mut Ui, panel: &mut Document, name: &'static str| {
+            let open = ui.var(sections::shown(&layout.peek(), name));
+            let (l, o) = (layout.clone(), open.clone());
+            ui.effect(panel, move |_| {
+                let now = l.with(|l| sections::shown(l, name));
+                if o.peek() != now {
+                    o.set(now);
+                }
+            });
+            open
+        };
+        let cascade_section = section(&mut ui, panel, "rf-cascade");
+        let open = open_of(&mut ui, panel, sections::CASCADE);
+        let cascade = cascade::CascadeView::mount(&mut ui, panel, cascade_section, selected.clone(), open);
+        let motion_section = section(&mut ui, panel, "rf-motion");
+        let open = open_of(&mut ui, panel, sections::MOTION);
+        let motion = motion::MotionView::mount(&mut ui, panel, motion_section, selected.clone(), open);
+        let draw_section = section(&mut ui, panel, "rf-draw");
+        let open = open_of(&mut ui, panel, sections::DRAW);
+        let frame = frame::FrameView::mount(&mut ui, panel, draw_section, selected.clone(), open);
+        let bodies = [
+            (sections::ELEMENTS, elements),
+            (sections::PROPERTIES, properties),
+            (sections::CASCADE, cascade_section),
+            (sections::EVENTS, events),
+            (sections::MOTION, motion_section),
+            (sections::DRAW, draw_section),
+            (sections::PROBLEMS, problems_section),
+        ];
+        // The dock moves each section into its panel's body the first time it's docked.
+        ui.dock(panel, root, &layout, move |_, doc, body, name| {
+            if let Some(&(_, section)) = bodies.iter().find(|(n, _)| *n == name) {
+                _ = doc.move_node(section, body, None);
+            }
+        });
         Ok(Reflector {
             ui,
             selected,
@@ -507,17 +645,72 @@ impl Reflector {
             cascade,
             motion,
             frame,
+            root,
+            layout,
+            other: sections::layout(true),
+            wide: false,
+            cycled: 1,
         })
     }
 
     /// Takes the panel's input and brings it in step: once a frame, before the panel's update.
     pub fn update(&mut self, panel: &mut Document) -> usize {
+        self.fit(panel);
         let n = self.ui.update(panel);
         if self.frame.step(panel) {
             n + self.ui.update(panel)
         } else {
             n
         }
+    }
+
+    /// Lays the sections out for the panel's width, as it was last drawn: side by side from
+    /// [`sections::WIDE_FROM`] pixels, stacked below [`sections::NARROW_BELOW`]. Each width keeps the arrangement
+    /// the developer made of it.
+    fn fit(&mut self, panel: &Document) {
+        let Some(w) = panel.element_rect(self.root).map(|r| r.w) else {
+            return;
+        };
+        let wide = if self.wide {
+            w >= sections::NARROW_BELOW
+        } else {
+            w >= sections::WIDE_FROM
+        };
+        if wide != self.wide {
+            self.wide = wide;
+            let before = self.layout.peek();
+            self.layout.set(std::mem::replace(&mut self.other, before));
+        }
+    }
+
+    /// Whether the sections are side by side, the panel being wide enough.
+    pub fn is_wide(&self) -> bool {
+        self.wide
+    }
+
+    /// Shows section `name` (`"Elements"`, `"Properties"`, `"Cascade"`, `"Events"`, `"Motion"`, `"Draw"` or
+    /// `"Problems"`) in its stack: false if there's no such section.
+    pub fn show_section(&mut self, name: &str) -> bool {
+        let Some(i) = sections::ALL.iter().position(|&s| s == name) else {
+            return false;
+        };
+        self.cycled = i;
+        self.layout.update(|l| _ = l.select(name));
+        true
+    }
+
+    /// Shows the next section after the one last shown this way (the one before it when `forward` is false), in
+    /// the order the narrow layout's tabs list them: what Ctrl+Tab and Ctrl+Shift+Tab do in the inspector.
+    pub fn next_section(&mut self, forward: bool) -> &'static str {
+        let n = sections::ALL.len();
+        self.cycled = if forward {
+            (self.cycled + 1) % n
+        } else {
+            (self.cycled + n - 1) % n
+        };
+        let name = sections::ALL[self.cycled];
+        self.layout.update(|l| _ = l.select(name));
+        name
     }
 
     /// Whether the Frame section's Capture frame was pressed since this was last asked: the host then

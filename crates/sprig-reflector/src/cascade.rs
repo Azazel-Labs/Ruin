@@ -30,34 +30,37 @@ pub(crate) struct CascadeView {
 }
 
 impl CascadeView {
-    pub(crate) fn mount(ui: &mut Ui, panel: &mut Document, root: NodeId, selected: Var<Option<NodeId>>) -> Self {
-        let open = ui.var(false);
+    pub(crate) fn mount(
+        ui: &mut Ui,
+        panel: &mut Document,
+        root: NodeId,
+        selected: Var<Option<NodeId>>,
+        open: Var<bool>,
+    ) -> Self {
         let ancestors = ui.var(false);
         let defaults = ui.var(false);
         let refresh = ui.var(0u64);
         let text = ui.var(String::new());
         let property = ui.var(String::new());
         let links = ui.var(Vec::<Link>::new());
-        ui! { ui, panel, root; [open, ancestors, defaults, refresh, text, property, links, selected]
+        ui! { ui, panel, root; [ancestors, defaults, refresh, text, property, links, selected]
             div.rf-cascade {
-                collapse("Cascade", open) {
-                    text("Base styles; animations and transitions are separate. Enter a longhand to follow its inheritance.")
-                    field("Property (blank for all)", property)
-                    div.rf-bar {
-                        button("Refresh cascade") => refresh.update(|r| *r = r.wrapping_add(1))
-                        button.rf-control.sp-button { text("{}", if ancestors.get() { "Hide ancestors" } else { "Show ancestors" }) }
-                            => ancestors.update(|v| *v = !*v)
-                        button.rf-control.sp-button { text("{}", if defaults.get() { "Hide defaults" } else { "Show defaults" }) }
-                            => defaults.update(|v| *v = !*v)
-                    }
-                    div.rf-inheritance {
-                        for link in links by link.node {
-                            button.rf-control.sp-button { text("{}", link.get().label) }
-                                => selected.set(Some(link.get().node))
-                        }
-                    }
-                    pre.rf-props.rf-cascade-list { text("{}", text.get()) }
+                text("Base styles; animations and transitions are separate. Enter a longhand to follow its inheritance.")
+                field("Property (blank for all)", property)
+                div.rf-bar {
+                    button("Refresh cascade") => refresh.update(|r| *r = r.wrapping_add(1))
+                    button.rf-control.sp-button { text("{}", if ancestors.get() { "Hide ancestors" } else { "Show ancestors" }) }
+                        => ancestors.update(|v| *v = !*v)
+                    button.rf-control.sp-button { text("{}", if defaults.get() { "Hide defaults" } else { "Show defaults" }) }
+                        => defaults.update(|v| *v = !*v)
                 }
+                div.rf-inheritance {
+                    for link in links by link.node {
+                        button.rf-control.sp-button { text("{}", link.get().label) }
+                            => selected.set(Some(link.get().node))
+                    }
+                }
+                pre.rf-props.rf-cascade-list { text("{}", text.get()) }
             }
         }
         Self {

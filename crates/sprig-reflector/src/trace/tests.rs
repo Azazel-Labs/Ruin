@@ -130,6 +130,7 @@ fn panel_buttons_pause_clear_and_select_the_recorded_widget() {
     let target = page.element_by_id("target").unwrap();
     let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
     key(&mut page);
+    panel.show_section("Events");
     panel.sync(&mut overlay, &page, true, 0.0);
     let activate = |overlay: &mut Document, label: &str| {
         overlay.update(viewport());

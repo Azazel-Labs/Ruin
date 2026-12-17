@@ -167,20 +167,28 @@ fn motion_displays_independent_radius_corner_clocks() {
     );
 }
 
+/// Shows the Motion tab, or when it's shown, the Properties tab: Motion opens and closes.
 fn toggle(overlay: &mut Document) {
     overlay.update(viewport());
     let tree = overlay.tree();
-    let button = tree
-        .descendants(tree.root())
-        .find(|&n| {
-            overlay.selector(n).starts_with("button")
-                && tree
-                    .descendants(n)
-                    .filter_map(|n| tree.node(n).text())
-                    .collect::<String>()
-                    .contains("Motion")
-        })
-        .expect("Motion collapse button");
+    let tab = |label: &str| {
+        tree.descendants(tree.root())
+            .find(|&n| {
+                overlay.selector(n).starts_with("button")
+                    && tree
+                        .descendants(n)
+                        .filter_map(|n| tree.node(n).text())
+                        .collect::<String>()
+                        == label
+            })
+            .unwrap_or_else(|| panic!("{label} tab"))
+    };
+    let motion = tab("Motion");
+    let on = overlay
+        .atoms()
+        .get("on")
+        .is_some_and(|on| tree.element(motion).is_some_and(|e| e.has_class(on)));
+    let button = if on { tab("Properties") } else { motion };
     overlay.focus(User::FIRST, Some(button), FocusFrom::Script);
     for down in [true, false] {
         overlay.input(

@@ -68,8 +68,13 @@ impl std::fmt::Debug for FrameView {
 }
 
 impl FrameView {
-    pub(crate) fn mount(ui: &mut Ui, panel: &mut Document, root: NodeId, selected: Var<Option<NodeId>>) -> Self {
-        let open = ui.var(false);
+    pub(crate) fn mount(
+        ui: &mut Ui,
+        panel: &mut Document,
+        root: NodeId,
+        selected: Var<Option<NodeId>>,
+        open: Var<bool>,
+    ) -> Self {
         let want = ui.var(0u64);
         let save = ui.var(0u64);
         let by_cost = ui.var(false);
@@ -84,24 +89,25 @@ impl FrameView {
         let pixel_text = ui.var(String::new());
         let image = ui.var(String::new());
         let jump = ui.var(0u64);
-        ui! { ui, panel, root; [open, want, save, by_cost, heat, scrub, draw, status, summary, findings, rows, detail, pixel_text, image, jump]
+        ui! { ui, panel, root; [want, save, by_cost, heat, scrub, draw, status, summary, findings, rows, detail, pixel_text, image, jump]
             div.rf-frame {
-                collapse("Frame", open) {
-                    div.rf-bar {
-                        button("Capture frame") => want.update(|n| *n = n.wrapping_add(1))
-                        button("Save") => save.update(|n| *n = n.wrapping_add(1))
-                        button.sp-button.rf-mode(class:on = heat.get()) { "Overdraw" } => heat.update(|h| *h = !*h)
+                div.rf-bar {
+                    button("Capture frame") => want.update(|n| *n = n.wrapping_add(1))
+                    button.sp-button(class:none = summary.with(String::is_empty)) { "Save" } => save.update(|n| *n = n.wrapping_add(1))
+                    button.sp-button.rf-mode(class:on = heat.get()) { "Overdraw" } => heat.update(|h| *h = !*h)
+                }
+                text("{}", status.get())
+                pre.rf-props(class:none = summary.with(String::is_empty)) { text("{}", summary.get()) }
+                div.rf-findings {
+                    for f in findings by f.index {
+                        button.rf-finding.sp-button(class:on = f.get().draw.is_some() && draw.get() == f.get().draw) {
+                            span.rf-name { text("{}", f.get().title) }
+                            span.rf-src { text("{}", f.get().detail) }
+                        } => if let Some(d) = f.peek().draw { draw.set(Some(d)) }
                     }
-                    text("{}", status.get())
-                    pre.rf-props { text("{}", summary.get()) }
-                    div.rf-findings {
-                        for f in findings by f.index {
-                            button.rf-finding.sp-button(class:on = f.get().draw.is_some() && draw.get() == f.get().draw) {
-                                span.rf-name { text("{}", f.get().title) }
-                                span.rf-src { text("{}", f.get().detail) }
-                            } => if let Some(d) = f.peek().draw { draw.set(Some(d)) }
-                        }
-                    }
+                }
+                // Playback waits for a capture to play.
+                div.rf-playback(class:none = summary.with(String::is_empty)) {
                     img.rf-replay(src = image.get(), class:none = image.with(String::is_empty))
                     slider("Played back to", scrub, 0.0..=1.0)
                     div.rf-bar {

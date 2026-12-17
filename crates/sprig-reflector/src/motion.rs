@@ -17,17 +17,20 @@ pub(crate) struct MotionView {
 }
 
 impl MotionView {
-    pub(crate) fn mount(ui: &mut Ui, panel: &mut Document, root: NodeId, selected: Var<Option<NodeId>>) -> Self {
-        let open = ui.var(false);
+    pub(crate) fn mount(
+        ui: &mut Ui,
+        panel: &mut Document,
+        root: NodeId,
+        selected: Var<Option<NodeId>>,
+        open: Var<bool>,
+    ) -> Self {
         let refresh = ui.var(0u64);
         let text = ui.var(String::new());
-        ui! { ui, panel, root; [open, refresh, text]
+        ui! { ui, panel, root; [refresh, text]
             div.rf-motion {
-                collapse("Motion", open) {
-                    text("Live tracks at the page clock, from the last applied styles. Pending edits appear after update.")
-                    button("Refresh motion") => refresh.update(|n| *n = n.wrapping_add(1))
-                    pre.rf-props { text("{}", text.get()) }
-                }
+                text("Live tracks at the page clock, from the last applied styles. Pending edits appear after update.")
+                button("Refresh motion") => refresh.update(|n| *n = n.wrapping_add(1))
+                pre.rf-props { text("{}", text.get()) }
             }
         }
         Self {

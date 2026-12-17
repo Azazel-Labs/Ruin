@@ -94,7 +94,7 @@ fn ancestry_filters_are_typed_and_replacement_clears_the_selected_page() {
     let node = page.element_by_id("first").unwrap();
     let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
     panel.select(Some(node));
-    panel.reflector.cascade.open.set(true);
+    panel.show_section("Cascade");
     panel.sync(&mut overlay, &page, true, 0.0);
     let before = panel.reflector.cascade.text.peek();
     assert!(!before.contains("color:green"));
