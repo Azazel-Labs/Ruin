@@ -69,7 +69,7 @@ fn repaint_deadlines_wake_the_real_event_loop_and_update_an_idle_page() {
             scale: 1.0,
             density: ScreenDensity::UNKNOWN,
         });
-        page_thread(page, &receive, &frames);
+        page_thread(page, &receive, &frames, &|_| {});
     });
     let requests = repaint.clone();
     let back = inbox.clone();
@@ -107,15 +107,9 @@ fn repaint_deadlines_wake_the_real_event_loop_and_update_an_idle_page() {
             "the page must settle back to sleep"
         );
     });
-    let mut driver = Piped {
-        proxy: event_loop.create_proxy(),
-        repaint: Some(repaint.clone()),
-        page: None,
-        window: None,
-        inbox: Some(inbox),
-        threads: vec![page],
-        error: None,
-    };
+    let mut driver = Piped::new(event_loop.create_proxy(), Some(repaint.clone()), None);
+    driver.inbox = Some(inbox);
+    driver.threads.push(page);
     let result = event_loop.run_app(&mut driver);
     driver.stop();
     worker.join().unwrap();

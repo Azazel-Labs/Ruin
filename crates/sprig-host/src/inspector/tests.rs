@@ -1,10 +1,18 @@
 use super::*;
 use sprig_document::{ElementState, EventKind, Mirror};
 
+/// A page whose inspector docks in its window.
 fn page() -> Page {
+    page_with(Options {
+        inspector_window: false,
+        ..Options::default()
+    })
+}
+
+pub(super) fn page_with(options: Options) -> Page {
     let mut page = Page::new(
         PathBuf::from("inspected.html"),
-        Options::default(),
+        options,
         Document::from_html(
             "inspected.html",
             "<html><head><style>body {margin:0} button {width:120px;height:60px}</style></head><body><button id='target'>Target</button></body></html>",
@@ -21,7 +29,7 @@ fn page() -> Page {
     page
 }
 
-fn key(page: &mut Page, key: &str, code: &str, down: bool, repeat: bool) {
+pub(super) fn key(page: &mut Page, key: &str, code: &str, down: bool, repeat: bool) {
     page.input(Input::Key {
         key: key.into(),
         code: code.into(),
@@ -31,7 +39,7 @@ fn key(page: &mut Page, key: &str, code: &str, down: bool, repeat: bool) {
     });
 }
 
-fn toggle(page: &mut Page) {
+pub(super) fn toggle(page: &mut Page) {
     page.input(Input::Modifiers(ModifiersState::CONTROL | ModifiersState::SHIFT));
     key(page, "W", "KeyW", true, false);
     key(page, "W", "KeyW", false, false);
@@ -39,13 +47,13 @@ fn toggle(page: &mut Page) {
 }
 
 /// Escape: the inspector opens picking, and the first Escape stops it.
-fn stop_picking(page: &mut Page) {
+pub(super) fn stop_picking(page: &mut Page) {
     key(page, "Escape", "Escape", true, false);
     key(page, "Escape", "Escape", false, false);
     assert!(page.inspector.as_ref().is_some_and(|i| !i.panel.picking()));
 }
 
-fn frame(page: &mut Page, out: &mut InspectorFrame, mirror: &mut Mirror) {
+pub(super) fn frame(page: &mut Page, out: &mut InspectorFrame, mirror: &mut Mirror) {
     let damage = page.update(&mut None);
     page.record_inspector(&damage, out);
     page.doc.give_back_damage(damage);
@@ -57,7 +65,7 @@ fn frame(page: &mut Page, out: &mut InspectorFrame, mirror: &mut Mirror) {
     }
 }
 
-fn click(page: &mut Page, x: f32, y: f32) {
+pub(super) fn click(page: &mut Page, x: f32, y: f32) {
     page.input(Input::Cursor(Some((x * page.scale, y * page.scale))));
     page.input(Input::Button {
         button: Button::Primary,
@@ -120,10 +128,7 @@ fn the_panel_floats_and_its_close_button_closes_it() {
     frame(&mut page, &mut packet, &mut mirror);
     let window = rect(&page, "inspector");
     assert!(
-        matches!(
-            page.inspector.as_ref().unwrap().panel.place(),
-            sprig_reflector::PanelPlace::Floating(_)
-        ),
+        matches!(page.inspector.as_ref().unwrap().panel.place(), PanelPlace::Floating(_)),
         "floating"
     );
     assert!(window.right() < 1200.0 / 1.5, "off the right edge: {window:?}");
@@ -191,7 +196,7 @@ fn inspector_frames_cross_the_page_thread_in_order() {
     use std::sync::mpsc;
     let (send, recv) = mpsc::channel();
     let (frames, drawn) = mpsc::channel();
-    let thread = std::thread::spawn(move || page_thread(page(), &recv, &frames));
+    let thread = std::thread::spawn(move || page_thread(page(), &recv, &frames, &|_| {}));
     send.send(ToPage::Input(Input::Modifiers(
         ModifiersState::CONTROL | ModifiersState::SHIFT,
     )))

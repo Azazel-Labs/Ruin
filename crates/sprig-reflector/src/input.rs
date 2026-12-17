@@ -1,5 +1,5 @@
 //! Shared inspector routing for engine adapters and the C API. The host owns the overlay and rendering.
-use crate::InspectorPanel;
+use crate::{InspectorPanel, PanelPlace};
 use sprig_document::{Button, Document, Input, Pointer, PointerKind, User};
 
 /// Borrow the visible inspector's document and panel for one input.
@@ -104,69 +104,120 @@ impl InspectorInput {
         owner != Owner::Page
     }
 
-    /// Route one input for the primary user. Supply the visible overlay, if any. A Toggle result
-    /// requires the host to create/drop its overlay before routing another input. Page leaves delivery
-    /// to the inspected document; Consumed must never be forwarded as a page activation.
+    /// Route one input for the primary user, from the window that shows the page. Supply the visible overlay, if
+    /// any. A Toggle result requires the host to create/drop its overlay before routing another input. Page leaves
+    /// delivery to the inspected document; Consumed must never be forwarded as a page activation. With the panel
+    /// in a window of its own ([`crate::PanelPlace::Window`]), its input goes through
+    /// [`InspectorInput::route_panel`] and the page's window keeps its keys.
     pub fn route(
         &mut self,
         page: &mut Document,
         mut overlay: Option<InspectorOverlay<'_>>,
         input: Input<'_>,
     ) -> InspectorRoute {
-        if let Input::Key(e) = input {
-            let w = e.code == "KeyW" || e.key.eq_ignore_ascii_case("w");
-            let chord = w && e.mods.ctrl && e.mods.shift && !e.mods.alt && !e.mods.meta && !e.mods.alt_graph;
-            if (chord && e.down) || (w && self.shortcut) {
-                if e.down && !e.repeat && !self.shortcut {
-                    self.toggle(page);
-                    self.shortcut = true;
-                    return InspectorRoute::Toggle;
-                }
-                self.shortcut = e.down;
-                return InspectorRoute::Consumed;
-            }
-            // Ctrl+Tab and Ctrl+Page Down show the next section, with Shift or Page Up the one before.
-            let tab = e.key == "Tab" || e.code == "Tab";
-            let page_key = matches!(e.key, "PageDown" | "PageUp");
-            if (tab || page_key)
-                && e.mods.ctrl
-                && !e.mods.alt
-                && !e.mods.meta
-                && self.keyboard
-                && let Some(o) = overlay.as_mut()
-            {
-                if e.down {
-                    let forward = if tab { !e.mods.shift } else { e.key == "PageDown" };
-                    o.panel.next_section(forward);
-                }
-                return InspectorRoute::Consumed;
-            }
-            // Escape while picking stops picking, keeping what's under the pointer; otherwise it closes.
-            if e.key == "Escape"
-                && e.down
-                && !self.escape
-                && let Some(o) = overlay.as_mut()
-                && o.panel.picking()
-            {
-                o.panel.stop_picking();
-                self.escape = true;
-                return InspectorRoute::Consumed;
-            }
-            if e.key == "Escape" && (self.escape || (e.down && overlay.is_some())) {
-                if e.down && !e.repeat && !self.escape {
-                    self.toggle(page);
-                    self.escape = true;
-                    return InspectorRoute::Toggle;
-                }
-                self.escape = e.down;
-                return InspectorRoute::Consumed;
-            }
+        if overlay.as_ref().is_some_and(|o| o.panel.place() == PanelPlace::Window) {
+            self.keyboard = false;
+        }
+        if let Some(route) = self.keys(page, &mut overlay, input) {
+            return route;
         }
         if self.forward(page, &mut overlay, input) {
             InspectorRoute::Consumed
         } else {
             InspectorRoute::Page
         }
+    }
+
+    /// Route one input for the primary user from the panel's own window, when the host shows it in one
+    /// ([`crate::PanelPlace::Window`]): the shortcut, Escape and Ctrl+Tab act as they do over the page, and the
+    /// rest goes to the panel, in the window's CSS pixels.
+    pub fn route_panel(
+        &mut self,
+        page: &mut Document,
+        mut overlay: Option<InspectorOverlay<'_>>,
+        input: Input<'_>,
+    ) -> InspectorRoute {
+        self.keyboard = true;
+        self.over = false;
+        if let Some(route) = self.keys(page, &mut overlay, input) {
+            return route;
+        }
+        let Some(o) = overlay.as_mut() else {
+            return InspectorRoute::Consumed;
+        };
+        match input {
+            Input::PointerDown { .. } => {
+                page.input(User::FIRST, Input::Blur);
+            }
+            Input::Blur => {
+                self.shortcut = false;
+                self.escape = false;
+            }
+            Input::Text(_) | Input::Compose { .. } if self.shortcut || self.escape => {
+                return InspectorRoute::Consumed;
+            }
+            _ => {}
+        }
+        o.document.input(User::FIRST, input);
+        InspectorRoute::Consumed
+    }
+
+    /// The keys the inspector takes wherever they're pressed: Ctrl+Shift+W, Ctrl+Tab and Escape.
+    fn keys(
+        &mut self,
+        page: &mut Document,
+        overlay: &mut Option<InspectorOverlay<'_>>,
+        input: Input<'_>,
+    ) -> Option<InspectorRoute> {
+        let Input::Key(e) = input else { return None };
+        let w = e.code == "KeyW" || e.key.eq_ignore_ascii_case("w");
+        let chord = w && e.mods.ctrl && e.mods.shift && !e.mods.alt && !e.mods.meta && !e.mods.alt_graph;
+        if (chord && e.down) || (w && self.shortcut) {
+            if e.down && !e.repeat && !self.shortcut {
+                self.toggle(page);
+                self.shortcut = true;
+                return Some(InspectorRoute::Toggle);
+            }
+            self.shortcut = e.down;
+            return Some(InspectorRoute::Consumed);
+        }
+        // Ctrl+Tab and Ctrl+Page Down show the next section, with Shift or Page Up the one before.
+        let tab = e.key == "Tab" || e.code == "Tab";
+        let page_key = matches!(e.key, "PageDown" | "PageUp");
+        if (tab || page_key)
+            && e.mods.ctrl
+            && !e.mods.alt
+            && !e.mods.meta
+            && self.keyboard
+            && let Some(o) = overlay.as_mut()
+        {
+            if e.down {
+                let forward = if tab { !e.mods.shift } else { e.key == "PageDown" };
+                o.panel.next_section(forward);
+            }
+            return Some(InspectorRoute::Consumed);
+        }
+        // Escape while picking stops picking, keeping what's under the pointer; otherwise it closes.
+        if e.key == "Escape"
+            && e.down
+            && !self.escape
+            && let Some(o) = overlay.as_mut()
+            && o.panel.picking()
+        {
+            o.panel.stop_picking();
+            self.escape = true;
+            return Some(InspectorRoute::Consumed);
+        }
+        if e.key == "Escape" && (self.escape || (e.down && overlay.is_some())) {
+            if e.down && !e.repeat && !self.escape {
+                self.toggle(page);
+                self.escape = true;
+                return Some(InspectorRoute::Toggle);
+            }
+            self.escape = e.down;
+            return Some(InspectorRoute::Consumed);
+        }
+        None
     }
 
     fn forward(&mut self, page: &mut Document, overlay: &mut Option<InspectorOverlay<'_>>, input: Input<'_>) -> bool {

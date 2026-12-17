@@ -19,7 +19,7 @@ sprig: render, check and inspect Sprig pages
 usage:
   sprig render <page.html | editor.rs | ...> [-o out.png] [--size WxH|Wxauto] [--scale N] [--time S] [--gpu] [--overdraw] [--system-fonts] [--browser]
   sprig view   <page.html | im.rs | widgets.rs | both.rs | editor.rs | gallery.rs | table.rs | hud.rs | servers.rs> [--size WxH] [--system-fonts] [--on-screen-keyboard]
-               [--one-thread] [--event-driven] [--renderer auto|gpu|software] [--fps] [--no-vsync]
+               [--one-thread] [--event-driven] [--renderer auto|gpu|software] [--fps] [--no-vsync] [--inspector-in-page]
   sprig record <page.html | im.rs | ...> [-o clip.webp | -o frames/] [--size WxH] [--scale N] [--fps N] [--seconds S]
                [--script steps.txt] [--do \"move #play; click\"] [--quality N] [--no-cursor] [--gpu]
                [--encoder auto|ffmpeg|builtin] [--system-fonts] [--on-screen-keyboard]
@@ -42,7 +42,7 @@ record   plays the page over time, doing what a script says (glide the pointer t
            wait S | move AT [S] | click [AT [S]] | down | up | drag AT [S]
            type \"text\" [S a character] | key [Ctrl+|Shift+|Alt+|Meta+]Name | scroll DY [S] | leave
            resize W H [S] (the page narrows or widens at the clip's top left; --size is the clip)
-         key Ctrl+Shift+W opens the widget inspector over the page, as in view, and steps aim into it first
+         key Ctrl+Shift+W opens the widget inspector docked in the page, and steps aim into it first
          where AT is #id, X Y, or \"text\" an element shows (\"text\":2 for the second one drawn)
 capture  runs the page (a sample with its app) for --frames updates (default 30), captures the next frame and
          prints what it cost and why: the update's stage times, its paint path and the named reason for any
@@ -80,6 +80,7 @@ spec     prints the supported HTML and CSS subset as JSON
 --fps    view shows frames a second and frame times in the window's title; record takes a number, its
          frames a second (default 30)
 --no-vsync  present GPU frames uncapped (--vsync is the default); software follows the platform compositor
+--inspector-in-page  Ctrl+Shift+W docks the inspector in the page's window rather than opening a window of its own
 --seconds  how long record's clip runs (default: the script, and a moment after)
 --script, --do  record's steps, from a file or the command line (both: the file's first)
 --quality  record lossy at this quality, 1 to 100; without it every pixel is kept exactly. ffmpeg's lossy
@@ -111,6 +112,7 @@ struct Args {
     system_fonts: bool,
     on_screen_keyboard: bool,
     one_thread: bool,
+    inspector_in_page: bool,
     event_driven: bool,
     renderer: sprig::window::Renderer,
     fps: bool,
@@ -164,6 +166,7 @@ fn parse_args() -> Result<Args, String> {
         system_fonts: false,
         on_screen_keyboard: false,
         one_thread: false,
+        inspector_in_page: false,
         event_driven: false,
         renderer: sprig::window::Renderer::Auto,
         fps: false,
@@ -287,6 +290,7 @@ fn parse_args() -> Result<Args, String> {
             "--system-fonts" => args.system_fonts = true,
             "--on-screen-keyboard" => args.on_screen_keyboard = true,
             "--one-thread" => args.one_thread = true,
+            "--inspector-in-page" => args.inspector_in_page = true,
             "--event-driven" => args.event_driven = true,
             "--renderer" => {
                 args.renderer = match it.next().as_deref() {
@@ -366,6 +370,7 @@ fn run(args: Args) -> Result<ExitCode, String> {
             options.system_fonts = args.system_fonts;
             options.on_screen_keyboard = args.on_screen_keyboard;
             options.threads = !args.one_thread;
+            options.inspector_window = !args.inspector_in_page;
             options.event_driven = args.event_driven;
             options.renderer = args.renderer;
             options.effects = samples::effects();

@@ -23,14 +23,20 @@ pub(crate) enum HostEvent {
     Closed,
     Failed(String),
     Repaint,
+    /// Which opening of a window of its own the inspector wants, if any: see
+    /// [`Page::inspector_window_wish`](crate::Page::inspector_window_wish).
+    #[cfg(feature = "inspector")]
+    InspectorWindow(Option<u64>),
 }
 
-/// What the page's thread hears: the window's input, a frame delta the render thread is done with, or that the
-/// window closed.
+/// What the page's thread hears: the window's input, a frame delta the render thread is done with, that the
+/// window closed, or news of the inspector's own window.
 pub(crate) enum ToPage {
     Input(Input),
     Spare(Box<Frame>),
     Close,
+    #[cfg(feature = "inspector")]
+    Inspector(crate::inspector::InspectorEvent),
 }
 
 /// A frame for the render thread: the change to its mirror, where to draw it, and whether the page was read
@@ -65,9 +71,34 @@ pub(crate) struct Piped {
     pub(crate) inbox: Option<Sender<ToPage>>,
     pub(crate) threads: Vec<JoinHandle<()>>,
     pub(crate) error: Option<String>,
+    /// The inspector's own window while it's open, what makes surfaces for it, and the page's name for its title.
+    #[cfg(feature = "inspector")]
+    pub(crate) own_window: Option<crate::inspector::window::Opened>,
+    #[cfg(feature = "inspector")]
+    pub(crate) surfaces: Option<crate::inspector::window::SurfaceMaker>,
+    #[cfg(feature = "inspector")]
+    pub(crate) name: String,
 }
 
 impl Piped {
+    pub(crate) fn new(proxy: EventLoopProxy<HostEvent>, repaint: Option<RepaintHandle>, page: Option<Page>) -> Piped {
+        Piped {
+            proxy,
+            repaint,
+            page,
+            window: None,
+            inbox: None,
+            threads: Vec::new(),
+            error: None,
+            #[cfg(feature = "inspector")]
+            own_window: None,
+            #[cfg(feature = "inspector")]
+            surfaces: None,
+            #[cfg(feature = "inspector")]
+            name: String::new(),
+        }
+    }
+
     fn settle_repaint(&self, event_loop: &ActiveEventLoop) {
         let Some(inbox) = &self.inbox else { return };
         if let Some(repaint) = &self.repaint {
@@ -84,6 +115,11 @@ impl Piped {
         let (frames, render_frames) = mpsc::channel();
         let window = gfx.window.clone();
         let opened = gfx.opened();
+        #[cfg(feature = "inspector")]
+        {
+            self.surfaces = Some(gfx.surface_maker());
+            self.name = page.window_name();
+        }
         // Only the document and startup data cross threads. Owner-local front ends, including the
         // reflector's reactive widgets, are created after arriving on the document owner.
         let Page {
@@ -111,6 +147,7 @@ impl Piped {
             .map_err(|e| e.to_string())?;
         self.threads.push(render);
         let close = CloseOnDrop(self.proxy.clone());
+        let wishes = self.proxy.clone();
         let page = std::thread::Builder::new()
             .name("sprig page".into())
             .spawn(move || {
@@ -120,7 +157,16 @@ impl Piped {
                 page.make = make;
                 page.window = Some(window);
                 page.input(opened);
-                page_thread(page, &page_inbox, &frames);
+                // The inspector's own window opens and closes on the window's thread.
+                let wish = move |_wish: Option<u64>| {
+                    #[cfg(feature = "inspector")]
+                    {
+                        _ = wishes.send_event(HostEvent::InspectorWindow(_wish));
+                    }
+                    #[cfg(not(feature = "inspector"))]
+                    let _ = &wishes;
+                };
+                page_thread(page, &page_inbox, &frames, &wish);
             })
             .map_err(|e| e.to_string())?;
         self.threads.push(page);
@@ -171,13 +217,37 @@ impl ApplicationHandler<HostEvent> for Piped {
                 }
                 self.settle_repaint(event_loop);
             }
+            #[cfg(feature = "inspector")]
+            HostEvent::InspectorWindow(wish) => {
+                let told = crate::inspector::window::settle(
+                    &mut self.own_window,
+                    wish,
+                    event_loop,
+                    self.surfaces.as_ref(),
+                    self.window.as_deref(),
+                    &self.name,
+                );
+                if let (Some(told), Some(inbox)) = (told, &self.inbox) {
+                    _ = inbox.send(ToPage::Inspector(told));
+                }
+            }
         }
     }
 
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         let (Some(window), Some(inbox)) = (&self.window, &self.inbox) else {
             return;
         };
+        #[cfg(feature = "inspector")]
+        if let Some(told) = crate::inspector::window::event(&self.own_window, id, &event) {
+            if let Some(told) = told
+                && inbox.send(ToPage::Inspector(told)).is_err()
+            {
+                event_loop.exit();
+            }
+            return;
+        }
+        let _ = id;
         if matches!(event, WindowEvent::CloseRequested) {
             event_loop.exit();
         } else if let Some(input) = Input::of(&event, window)
@@ -192,14 +262,24 @@ impl ApplicationHandler<HostEvent> for Piped {
 /// render thread every frame, as fast as the render thread hands deltas back (the display's refresh, through its
 /// vsync). In event-driven mode, idle pages block on input instead; returning a reusable frame does not request
 /// another. File watching and deferred file drops alone use a polling deadline. The render thread sleeps on
-/// its frame channel when there is nothing to present.
-pub(crate) fn page_thread(mut page: Page, inbox: &Receiver<ToPage>, frames: &Sender<Box<Frame>>) {
+/// its frame channel when there is nothing to present. `wish` hears each change of which window of its own the
+/// inspector wants.
+pub(crate) fn page_thread(
+    mut page: Page,
+    inbox: &Receiver<ToPage>,
+    frames: &Sender<Box<Frame>>,
+    wish: &dyn Fn(Option<u64>),
+) {
     // The same two boxes travel both ways: small channel messages, without per-frame allocation.
     let mut spares: Vec<_> = (0..DELTAS).map(|_| Box::<Frame>::default()).collect();
     let mut next_poll = Instant::now();
     // The scale the render thread last drew at.
     let mut sent: Option<f32> = None;
     let mut app = None;
+    #[cfg(feature = "inspector")]
+    let mut wished = None;
+    #[cfg(not(feature = "inspector"))]
+    let _ = wish;
     loop {
         let first = if !spares.is_empty() && page.needs_frame() {
             inbox.try_recv().map_err(|e| match e {
@@ -222,11 +302,21 @@ pub(crate) fn page_thread(mut page: Page, inbox: &Receiver<ToPage>, frames: &Sen
                 ToPage::Input(input) => page.input(input),
                 ToPage::Spare(delta) => spares.push(delta),
                 ToPage::Close => return,
+                #[cfg(feature = "inspector")]
+                ToPage::Inspector(event) => page.inspector_event(event),
             }
             message = inbox.try_recv().ok();
         }
         if page.exit {
             return;
+        }
+        #[cfg(feature = "inspector")]
+        {
+            let now = page.inspector_window_wish();
+            if now != wished {
+                wished = now;
+                wish(now);
+            }
         }
         if Instant::now() >= next_poll {
             page.poll_files();
@@ -248,6 +338,15 @@ pub(crate) fn page_thread(mut page: Page, inbox: &Receiver<ToPage>, frames: &Sen
         #[cfg(feature = "inspector")]
         page.record_inspector(&damage, &mut frame.inspector);
         page.doc.give_back_damage(damage);
+        #[cfg(feature = "inspector")]
+        {
+            // Recording ran the inspector's buttons: one may have moved it into or out of a window of its own.
+            let now = page.inspector_window_wish();
+            if now != wished {
+                wished = now;
+                wish(now);
+            }
+        }
         if frames.send(frame).is_err() {
             return;
         }
@@ -280,7 +379,7 @@ fn render_thread(mut gfx: Gfx, frames: &Receiver<Box<Frame>>, back: &Sender<ToPa
             };
             gfx.prepare(change, glyphs)?;
             #[cfg(feature = "inspector")]
-            gfx.prepare_inspector(&frame.inspector)?;
+            gfx.prepare_inspector(&mut frame.inspector)?;
             let view = frame.view;
             done.push(frame);
             match frames.try_recv() {

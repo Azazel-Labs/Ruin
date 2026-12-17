@@ -10,6 +10,11 @@ use crate::gfx::View;
 
 pub(crate) struct Gpu {
     pub(crate) window: Arc<Window>,
+    /// The instance and adapter the page's surface came from: another window's surface is made with them.
+    #[cfg_attr(not(feature = "inspector"), allow(dead_code))]
+    pub(crate) instance: wgpu::Instance,
+    #[cfg_attr(not(feature = "inspector"), allow(dead_code))]
+    pub(crate) adapter: wgpu::Adapter,
     surface: wgpu::Surface<'static>,
     pub(crate) device: wgpu::Device,
     pub(crate) queue: wgpu::Queue,
@@ -89,6 +94,8 @@ impl Gpu {
         renderer.set_image_atlas_budget(options.image_atlas_budget);
         Ok(Gpu {
             window,
+            instance,
+            adapter,
             surface,
             device,
             queue,

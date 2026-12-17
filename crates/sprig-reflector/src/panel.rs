@@ -12,7 +12,8 @@ html, body { margin:0; background:transparent; }
 #highlight.pointed { border:2px dashed #ffd166; background:rgba(255,209,102,0.10); }
 #inspector { position:fixed; right:0; top:0; width:380px; max-width:100%; height:100vh;
     box-sizing:border-box; background:#1a1d25; color:#e6e9ef; border-left:1px solid #3a4152;
-    display:flex; flex-direction:column; font-size:12px; }
+    display:flex; flex-direction:column; font-size:12px;
+    --sp-line-strong:#3a4152; --sp-accent:#7c5cff; --sp-accent-soft:rgba(124,92,255,0.35); }
 #inspector.floating { border:1px solid #4a5366; border-radius:8px; overflow:hidden;
     box-shadow:0 14px 40px rgba(0,0,0,0.5); }
 #inspector.full, #inspector.window { left:0; top:0; width:100%; height:100%; border:0; }
@@ -254,6 +255,11 @@ impl InspectorPanel {
         self.reflector.next_section(forward)
     }
 
+    /// Whether its sections are side by side, the panel being wide enough: see [`crate::Reflector::is_wide`].
+    pub fn is_wide(&self) -> bool {
+        self.reflector.is_wide()
+    }
+
     /// Shows section `name`: see [`crate::Reflector::show_section`].
     pub fn show_section(&mut self, name: &str) -> bool {
         self.reflector.show_section(name)
@@ -270,11 +276,17 @@ impl InspectorPanel {
         self.reflector.stop_picking();
     }
 
-    /// Whether an overlay-coordinate pointer is over the inspector panel.
+    /// Whether an overlay-coordinate pointer is over the inspector panel: anywhere when it fills the overlay,
+    /// nowhere when it's in a window of its own.
     pub fn contains(&self, overlay: &Document, x: f32, y: f32) -> bool {
+        match self.chrome.place {
+            PanelPlace::Window => return false,
+            PanelPlace::Full => return true,
+            _ => {}
+        }
         // Until the first frame establishes hit regions, an opening overlay owns
         // pointer input. Queued clicks must not reach the page behind it.
-        if overlay.current().is_none() || matches!(self.chrome.place, PanelPlace::Full | PanelPlace::Window) {
+        if overlay.current().is_none() {
             return true;
         }
         overlay

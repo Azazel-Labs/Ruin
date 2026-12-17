@@ -130,6 +130,10 @@ pub struct Options {
     /// What draws the page's `canvas` elements: none by default, when a canvas shows what's under it on the GPU
     /// and the CPU renderer can't draw the page.
     pub canvases: Option<SharedCanvases>,
+    /// Open the inspector (feature `inspector`, Ctrl+Shift+W) in a window of its own, the page's window outlining
+    /// what's picked (the default); false docks it in the page's window. Its Window and Into page buttons move it
+    /// either way, and it opens where it last was.
+    pub inspector_window: bool,
 }
 
 /// What builds an app's UI each frame, from Rust: called with the page and its clock in seconds before each
@@ -161,6 +165,7 @@ impl Default for Options {
             media_input: None,
             media_resolution: None,
             canvases: None,
+            inspector_window: true,
         }
     }
 }
@@ -217,15 +222,7 @@ fn run_page(page: Page) -> Result<(), String> {
         })
         .transpose()?;
     if threads {
-        let mut app = Piped {
-            proxy: event_loop.create_proxy(),
-            repaint,
-            page: Some(page),
-            window: None,
-            inbox: None,
-            threads: Vec::new(),
-            error: None,
-        };
+        let mut app = Piped::new(event_loop.create_proxy(), repaint, Some(page));
         event_loop.run_app(&mut app).map_err(|e| e.to_string())?;
         app.stop();
         app.error.map_or(Ok(()), Err)
@@ -239,6 +236,10 @@ fn run_page(page: Page) -> Result<(), String> {
             error: None,
             #[cfg(feature = "inspector")]
             inspector_frame: inspector::InspectorFrame::default(),
+            #[cfg(feature = "inspector")]
+            own_window: None,
+            #[cfg(feature = "inspector")]
+            surfaces: None,
         };
         event_loop.run_app(&mut app).map_err(|e| e.to_string())?;
         app.error.map_or(Ok(()), Err)
@@ -329,6 +330,13 @@ struct Page {
     /// held) while the inspector is closed too.
     #[cfg(feature = "inspector")]
     inspector_input: sprig_reflector::InspectorInput,
+    /// Where the inspector opens: where it was when it last closed.
+    #[cfg(feature = "inspector")]
+    inspector_place: sprig_reflector::PanelPlace,
+    /// How many times the inspector has wanted a window of its own: each time is numbered, so a window opened
+    /// for an earlier time isn't taken for a later one.
+    #[cfg(feature = "inspector")]
+    inspector_windows: u64,
 }
 
 impl Page {
@@ -353,7 +361,6 @@ impl Page {
         Page {
             watched: watch_list(&path, &doc),
             path,
-            options,
             doc,
             size: (1, 1),
             scale: 1.0,
@@ -379,6 +386,15 @@ impl Page {
             inspector: None,
             #[cfg(feature = "inspector")]
             inspector_input: Default::default(),
+            #[cfg(feature = "inspector")]
+            inspector_place: if options.inspector_window {
+                sprig_reflector::PanelPlace::Window
+            } else {
+                sprig_reflector::PanelPlace::Docked
+            },
+            #[cfg(feature = "inspector")]
+            inspector_windows: 0,
+            options,
         }
     }
 
@@ -787,6 +803,8 @@ impl Page {
     /// Tells the window what the page wants of it: the system's input method on (and where its caret is, for
     /// the candidates) while a field is being typed into, and the pointer's cursor.
     fn sync_window(&mut self) {
+        #[cfg(feature = "inspector")]
+        self.sync_inspector_window();
         let (doc, scroll) = (&self.doc, self.scroll);
         #[cfg(feature = "inspector")]
         let (doc, scroll) = self
@@ -857,6 +875,11 @@ struct App {
     error: Option<String>,
     #[cfg(feature = "inspector")]
     inspector_frame: inspector::InspectorFrame,
+    /// The inspector's own window, while it's open, and what makes surfaces for it.
+    #[cfg(feature = "inspector")]
+    own_window: Option<inspector::window::Opened>,
+    #[cfg(feature = "inspector")]
+    surfaces: Option<inspector::window::SurfaceMaker>,
 }
 
 impl App {
@@ -875,7 +898,7 @@ impl App {
         #[cfg(feature = "inspector")]
         {
             page.record_inspector(&damage, &mut self.inspector_frame);
-            g.prepare_inspector(&self.inspector_frame)?;
+            g.prepare_inspector(&mut self.inspector_frame)?;
         }
         page.doc.give_back_damage(damage);
         Ok(())
@@ -897,6 +920,23 @@ impl App {
 
     /// Acts on what the page asked for.
     fn settle(&mut self, event_loop: &ActiveEventLoop) {
+        #[cfg(feature = "inspector")]
+        {
+            let wish = self.page.inspector_window_wish();
+            let name = self.page.window_name();
+            let page = self.gfx.as_ref().map(|g| &*g.window);
+            let told = inspector::window::settle(
+                &mut self.own_window,
+                wish,
+                event_loop,
+                self.surfaces.as_ref(),
+                page,
+                &name,
+            );
+            if let Some(event) = told {
+                self.page.inspector_event(event);
+            }
+        }
         let mut deadline = self.page.needs_poll().then_some(self.next_poll);
         if let Some(repaint) = &self.page.options.repaint {
             self.page.redraw |= repaint.take_due(Instant::now());
@@ -939,6 +979,9 @@ impl ApplicationHandler<HostEvent> for App {
                 }
                 self.settle(event_loop);
             }
+            // One thread asks itself in settle.
+            #[cfg(feature = "inspector")]
+            HostEvent::InspectorWindow(_) => {}
         }
     }
 
@@ -950,6 +993,10 @@ impl ApplicationHandler<HostEvent> for App {
             Ok(g) => {
                 self.page.window = Some(g.window.clone());
                 self.page.input(g.opened());
+                #[cfg(feature = "inspector")]
+                {
+                    self.surfaces = Some(g.surface_maker());
+                }
                 self.gfx = Some(g);
                 self.settle(event_loop);
             }
@@ -960,7 +1007,16 @@ impl ApplicationHandler<HostEvent> for App {
         }
     }
 
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        #[cfg(feature = "inspector")]
+        if let Some(told) = inspector::window::event(&self.own_window, id, &event) {
+            if let Some(told) = told {
+                self.page.inspector_event(told);
+            }
+            self.settle(event_loop);
+            return;
+        }
+        let _ = id;
         let Some(g) = &self.gfx else { return };
         match Input::of(&event, &g.window) {
             Some(Input::Redraw) => {

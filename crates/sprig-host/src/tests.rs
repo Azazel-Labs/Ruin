@@ -81,7 +81,7 @@ impl Pipeline {
                 scale: SCALE,
                 density: ScreenDensity::UNKNOWN,
             });
-            page_thread(page, &page_inbox, &send);
+            page_thread(page, &page_inbox, &send, &|_| {});
         });
         Pipeline {
             inbox,

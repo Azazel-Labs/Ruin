@@ -31,7 +31,12 @@ On a UI built in code, **Widgets only** shows just the widgets the code built, n
 then selects the widget under the pointer, not the label or icon inside it. `Reflector::set_widgets_only` turns
 it on from code. The button shows when the page has code sites.
 
-The panel opens docked down the right edge. Drag its title bar, or press **Float**, and it comes off as a window
+In Sprig's own window (`sprig view` and Rust apps with the `inspector` feature) the inspector opens in a window
+of its own beside the page, so it never covers what you're inspecting; picks and outlines still show on the page.
+**Into page** docks it in the page's window instead and **Window** sends it back out; it opens where it last was.
+`Options::inspector_window = false`, or `sprig view --inspector-in-page`, starts it in the page.
+
+In the page, the panel opens docked down the right edge. Drag its title bar, or press **Float**, and it comes off as a window
 over the page: moved by its bar, sized by its bottom-right corner, kept where its bar can be grabbed when the
 screen shrinks, and docked again with **Dock**. Outside the window, the page takes input as usual. Hosts read
 and set where it is with `InspectorPanel::place` and `set_place`, and close it when `take_close_request` says

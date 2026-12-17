@@ -34,6 +34,9 @@ pub(crate) struct Gfx {
     pub(crate) window: Arc<Window>,
     backend: Backend,
     fps: Option<Fps>,
+    /// The inspector in a window of its own, drawn by this backend.
+    #[cfg(feature = "inspector")]
+    own: Option<crate::inspector::window::Presenter>,
 }
 
 impl Gfx {
@@ -48,7 +51,23 @@ impl Gfx {
             .with_inner_size(LogicalSize::new(options.size.0, options.size.1));
         let window = Arc::new(event_loop.create_window(attrs).map_err(|e| e.to_string())?);
         let backend = Self::backend(window.clone(), options)?;
-        Ok(Self { window, backend, fps })
+        Ok(Self {
+            window,
+            backend,
+            fps,
+            #[cfg(feature = "inspector")]
+            own: None,
+        })
+    }
+
+    /// What makes the surfaces of other windows this backend draws in, on the window's thread.
+    #[cfg(feature = "inspector")]
+    pub(crate) fn surface_maker(&self) -> crate::inspector::window::SurfaceMaker {
+        match &self.backend {
+            #[cfg(feature = "gpu")]
+            Backend::Gpu(gpu) => crate::inspector::window::SurfaceMaker::Gpu(gpu.instance.clone()),
+            Backend::Software(_) => crate::inspector::window::SurfaceMaker::Software,
+        }
     }
 
     fn backend(window: Arc<Window>, options: &Options) -> Result<Backend, String> {
@@ -111,15 +130,23 @@ impl Gfx {
     }
 
     #[cfg(feature = "inspector")]
-    pub(crate) fn prepare_inspector(&mut self, frame: &crate::inspector::InspectorFrame) -> Result<(), String> {
+    pub(crate) fn prepare_inspector(&mut self, frame: &mut crate::inspector::InspectorFrame) -> Result<(), String> {
         match &mut self.backend {
             #[cfg(feature = "gpu")]
-            Backend::Gpu(gpu) => {
-                gpu.prepare_inspector(frame);
-                Ok(())
-            }
-            Backend::Software(cpu) => cpu.prepare_inspector(frame),
+            Backend::Gpu(gpu) => gpu.prepare_inspector(frame),
+            Backend::Software(cpu) => cpu.prepare_inspector(frame)?,
         }
+        #[cfg(feature = "gpu")]
+        let gpu = match &self.backend {
+            Backend::Gpu(gpu) => Some(&**gpu),
+            Backend::Software(_) => None,
+        };
+        crate::inspector::window::Presenter::prepare(
+            &mut self.own,
+            &mut frame.own,
+            #[cfg(feature = "gpu")]
+            gpu,
+        )
     }
 
     pub(crate) fn present(
@@ -141,6 +168,18 @@ impl Gfx {
         };
         if shown && let Some(fps) = &mut self.fps {
             fps.tick(&self.window);
+        }
+        #[cfg(feature = "inspector")]
+        if let Some(own) = &mut self.own {
+            #[cfg(feature = "gpu")]
+            let gpu = match &self.backend {
+                Backend::Gpu(gpu) => Some(&**gpu),
+                Backend::Software(_) => None,
+            };
+            own.present(
+                #[cfg(feature = "gpu")]
+                gpu,
+            )?;
         }
         Ok(shown)
     }
