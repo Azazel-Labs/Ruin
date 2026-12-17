@@ -116,7 +116,9 @@ Tick **System fonts** to have both draw with the fonts installed on your machine
 builds and deploys on every push to main (with `sprig_host.js`, which the export writes beside `index.html`). It
 runs Sprig as a game or an app would: one page kept between frames and brought up to date with what changed,
 drawn by the GPU renderer with WebGPU where the browser has it (on the CPU where not), in a worker that owns the
-canvas (see below). The status line ends with the renderer and where it runs, such as `WebGPU · worker`; its fps
+canvas (see below). Until its first frame the pane says how Sprig's start is going: the WebAssembly's
+download, with its size, then compiling the shaders (or starting the CPU renderer, where there's no WebGPU
+adapter). The status line ends with the renderer and where it runs, such as `WebGPU · worker`; its fps
 is how often frames are presented. Add `?main-thread` to the address to run Sprig in the page instead, to
 compare. The status line shows layout and draw, Sprig's time on the CPU (draw records and submits the GPU's
 work), and with WebGPU `gpu`, what the GPU itself took for a frame, from the start of its first render pass to

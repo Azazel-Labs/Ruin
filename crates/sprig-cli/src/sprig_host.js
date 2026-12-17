@@ -2,8 +2,8 @@
 // messages (Sprig's protocol, one string each: see sprig-web's protocol module) and drawing a frame every display
 // frame. The playground runs it in a dedicated worker it hands its canvases to, so style, layout, paint and the
 // GPU's submissions all happen off the page's thread; where a browser can't do that, or with ?main-thread, it runs
-// in the page itself. Either way it says the same things back: `ready`, `frames` (what was drawn, for the status
-// line), `reply` (what an input or an edit did), `panic` and `error`.
+// in the page itself. Either way it says the same things back: `loading` (how its start is getting on), `ready`,
+// `frames` (what was drawn, for the status line), `reply` (what an input or an edit did), `panic` and `error`.
 
 // How often the page hears about frames that change nothing it acts on: as often as its status line changes.
 const STATUS_MS = 250;
@@ -43,8 +43,17 @@ export class Host {
   // worker.
   async start(gpu, cpu, overlay, overlayCpu) {
     this.canvases = [gpu, cpu, overlay, overlayCpu];
+    // The first start says how it's getting on, for the page to show until the first frame: the download, then
+    // the renderer's start, which on WebGPU is mostly compiling Sprig's shaders. A start after a panic is quiet:
+    // the last frame is still up.
+    const first = !this.generation;
+    const loading = (message) => { if (first) this.post({ type: "loading", ...message }); };
+    loading({ step: "download", loaded: 0, total: 0 });
     const m = await import("./sprig_web.js" + (this.generation ? "?restart=" + this.generation : ""));
-    await m.default();
+    const wasm = new URL("./sprig_web_bg.wasm", import.meta.url);
+    await m.default({ module_or_path: first ? fetchCounted(wasm, (loaded, total) => loading({ step: "download", loaded, total })) : undefined });
+    // WebGPU where the browser has an adapter for it, so the page doesn't say shaders compile for the CPU.
+    if (first) loading({ step: "renderer", gpu: !!(navigator.gpu && (await navigator.gpu.requestAdapter().catch(() => null))) });
     const offscreen = typeof OffscreenCanvas !== "undefined" && gpu instanceof OffscreenCanvas;
     const sprig = await (offscreen ? m.playground_offscreen(gpu, overlay) : m.playground(gpu, overlay));
     this.module = m;
@@ -192,6 +201,31 @@ export class Host {
     this.running = false;
     this.start(...this.canvases).catch((err) => this.post({ type: "error", message: String(err), fatal: true }));
   }
+}
+
+// Fetches Sprig's WebAssembly for wasm-bindgen to compile as it streams in, telling `progress(loaded, total)` the
+// bytes read so far, a few times a second. `total` is 0 where the size isn't known: a compressed download's length
+// counts the bytes sent, not the ones read.
+async function fetchCounted(url, progress) {
+  const response = await fetch(url);
+  if (!response.ok || !response.body || typeof TransformStream === "undefined") return response;
+  const total = response.headers.get("content-encoding") ? 0 : Number(response.headers.get("content-length")) || 0;
+  let loaded = 0, told = 0;
+  const counted = response.body.pipeThrough(new TransformStream({
+    transform(chunk, controller) {
+      loaded += chunk.byteLength;
+      const now = performance.now();
+      if (now - told > 50) {
+        told = now;
+        progress(loaded, total);
+      }
+      controller.enqueue(chunk);
+    },
+    flush() {
+      progress(loaded, total);
+    },
+  }));
+  return new Response(counted, { headers: { "Content-Type": "application/wasm" } });
 }
 
 // In a worker: the first message brings the canvases, the rest are Sprig's messages. Answers to pointer moves, the
