@@ -195,7 +195,10 @@ impl Pipelines {
     ) {
         for (run, shading) in runs {
             self.bind(rp, bound, shading);
-            rp.draw(crate::RING, run);
+            // A plain run (fills, glyphs, gradients) has no hollow to go around: its quad's four vertices, not
+            // the ring's ten, which a software rasterizer shades every one of.
+            let vertices = if shading == Shading::Plain { 0..4 } else { crate::RING };
+            rp.draw(vertices, run);
         }
     }
 

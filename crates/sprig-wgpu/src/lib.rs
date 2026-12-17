@@ -244,7 +244,10 @@ impl Renderer {
                 },
             ],
         });
-        let core = RenderCore::new(device.limits().max_texture_dimension_2d);
+        let mut core = RenderCore::new(device.limits().max_texture_dimension_2d);
+        if device.adapter_info().device_type == wgpu::DeviceType::Cpu {
+            core.set_plain_run(0);
+        }
         let buffer = |b: Buffer, label, usage| GpuBuffer::new(device, label, usage, core.capacity(b));
         let buffers = [
             buffer(Buffer::Instances, "sprig instances", wgpu::BufferUsages::VERTEX),

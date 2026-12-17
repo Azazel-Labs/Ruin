@@ -41,13 +41,18 @@ impl FrameCapture {
             self.table.cost()
         );
         let left = |why: LeftOut| self.table.draws.iter().filter(|d| d.left_out == why).count();
-        let (hidden, kept) = (left(LeftOut::Hidden), left(LeftOut::KeptLayer));
+        let (hidden, kept, cleared) = (left(LeftOut::Hidden), left(LeftOut::KeptLayer), left(LeftOut::Cleared));
         let plain = self.table.clips.iter().filter(|c| c.kind == ClipKind::Plain).count();
-        if hidden + kept + plain > 0 {
+        if hidden + kept + cleared + plain > 0 {
+            let clear = if cleared > 0 {
+                ", the fill under everything, cleared to instead"
+            } else {
+                ""
+            };
             _ = writeln!(
                 out,
                 "Already skipped by the renderer: {hidden} draws hidden under opaque ones, {kept} in layers it keeps, \
-                 {plain} plain clips the shader passes over"
+                 {plain} plain clips the shader passes over{clear}"
             );
         }
         let Some(r) = p.record() else {
@@ -158,6 +163,7 @@ impl FrameCapture {
                 LeftOut::No => format!("cost {:.0}", d.cost()),
                 LeftOut::Hidden => "hidden".into(),
                 LeftOut::KeptLayer => "kept".into(),
+                LeftOut::Cleared => "cleared to".into(),
             }
         )
     }

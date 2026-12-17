@@ -54,6 +54,9 @@ pub enum LeftOut {
     /// It's in a layer the renderer keeps from frame to frame while nothing in it changes (see
     /// [`RenderCore::passes_changed`]): drawn once, not every frame.
     KeptLayer,
+    /// The opaque fill under everything, covering the whole target: the renderer clears the target to its color
+    /// instead (see [`RenderCore::root_clear`]).
+    Cleared,
 }
 
 impl LeftOut {
@@ -65,11 +68,12 @@ impl LeftOut {
             LeftOut::KeptLayer => {
                 "in a layer the renderer keeps while nothing in it changes: drawn once, not each frame"
             }
+            LeftOut::Cleared => "the fill under everything, which the renderer clears the window to instead",
         }
     }
 
     fn from_index(i: u8) -> Option<LeftOut> {
-        [LeftOut::No, LeftOut::Hidden, LeftOut::KeptLayer]
+        [LeftOut::No, LeftOut::Hidden, LeftOut::KeptLayer, LeftOut::Cleared]
             .get(i as usize)
             .copied()
     }
@@ -262,6 +266,8 @@ impl DrawTable {
             })
             .collect();
         let mut call = 0u32;
+        let ((_, _), size) = core.pass_frame(0);
+        let cleared = core.root_clear(size).map(|(_, k)| k);
         core.each_pass(|i, late| {
             let pass = &core.passes[i];
             let rect = core.pass_rect(i);
@@ -302,6 +308,8 @@ impl DrawTable {
                     };
                     let left_out = if p.kept {
                         LeftOut::KeptLayer
+                    } else if i == 0 && cleared == Some(k) {
+                        LeftOut::Cleared
                     } else if hidden.iter().any(|h| h.contains(&k)) {
                         LeftOut::Hidden
                     } else {

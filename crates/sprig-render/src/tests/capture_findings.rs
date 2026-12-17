@@ -174,6 +174,35 @@ fn a_layer_drawn_again_unchanged_is_found() {
 }
 
 #[test]
+fn the_fill_the_window_is_cleared_to_costs_nothing() {
+    let html = r#"<style>body { margin: 0; padding: 8px; box-sizing: border-box; min-height: 100vh; background: #e3e9f1 }</style><body><p>Text</p></body>"#;
+    let capture = capture_after(html, 1, |_, _| {});
+    let cleared: Vec<_> = capture
+        .table
+        .draws
+        .iter()
+        .filter(|d| d.left_out == LeftOut::Cleared)
+        .collect();
+    assert_eq!(cleared.len(), 1, "{:#?}", capture.table.draws);
+    assert_eq!(cleared[0].cost(), 0.0);
+    assert!(capture.table.passes[0].fragments < (VIEW.width * VIEW.height) as u64 / 4);
+    let loaded = FrameCapture::load(&capture.save()).unwrap();
+    assert_eq!(
+        loaded
+            .table
+            .draws
+            .iter()
+            .filter(|d| d.left_out == LeftOut::Cleared)
+            .count(),
+        1
+    );
+    // A background short of the window's bottom is drawn.
+    let short = html.replace("min-height: 100vh", "height: 200px");
+    let capture = capture_after(&short, 1, |_, _| {});
+    assert!(capture.table.draws.iter().all(|d| d.left_out != LeftOut::Cleared));
+}
+
+#[test]
 fn a_mostly_transparent_full_frame_gradient_is_found() {
     let html = r#"<style>body { margin: 0 } #veil { height: 300px;
         background: linear-gradient(transparent, rgba(0, 0, 0, 0.2)) }</style><div id="veil"></div>"#;

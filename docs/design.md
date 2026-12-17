@@ -1126,7 +1126,10 @@ a pixel, which is all but repeating linear ones and those with gaps between thei
 the shader tests: `RenderCore::runs`) with a second pipeline whose fragment shader is only that,
 `sprig_plain_fragment`. A run shades at least `PLAIN_RUN` fragments first: a pipeline switch drains that GPU, so
 small runs between other items stay with the page's shader (switching for every run cost more than it saved on a
-table page). The page's shader (`sprig_page_fragment`) has no code that covers paths from their edges either:
+table page). A software rasterizer (llvmpipe, Direct3D's WARP) is the other way round: it runs every branch of the
+page's shader for every fragment and switches pipelines for next to nothing, so on a CPU adapter `sprig-wgpu` sets
+the threshold to 0 (`RenderCore::set_plain_run`) and every plain run takes the small shader. A plain run draws each
+item's four corners, not the ring of ten vertices that goes round a border's or a shadow's hollow. The page's shader (`sprig_page_fragment`) has no code that covers paths from their edges either:
 those loops took registers that slowed every fragment of a page by about a third, paths or not. Paths covered
 from their edges draw with a shader of their own (`sprig_path_fragment`), items in a clip path with a part
 covered from its edges with the whole one (`sprig_fragment`), and a filter's passes with theirs;
@@ -2120,10 +2123,12 @@ checks over the capture alone, ranked with CPU findings by a fixed exchange rate
 they don't report what the engine already does: the capture's core marks plain clips and the draws whose clips
 each hold them whole (the vertex stage tests none for those), works out what opaque rectangles hide, and is asked
 which layers it would keep on a next frame where nothing changes (`RenderCore::passes_changed` after a clock
-step); those draws are left out at no cost. Real GPU time comes from
+step); those draws are left out at no cost, and so is the opaque fill under everything that the renderer clears
+the window to instead (`RenderCore::root_clear`). Real GPU time comes from
 timestamp queries on a replay (`sprig capture --gpu-time`): each run also draws a fixed reference workload, and
 times are read as ratios to it, since an integrated GPU's clock steps between runs (and with the CPU's load) far
-more than any one draw costs. Parts are timed by taking their draws out, alternating with the whole run by run,
+more than any one draw costs. `WGPU_ADAPTER_NAME` picks the adapter by name (`"basic render"` for WARP), to time
+a frame on a software rasterizer as the CI's runners draw it. Parts are timed by taking their draws out, alternating with the whole run by run,
 with differences inside the pairs' spread reported as within noise. Every kind is timed: each kind of
 instance, and the commands that draw without instances of the paint pipeline (registered effects' shapes,
 canvases, backdrops), so the kinds account for the frame.

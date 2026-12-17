@@ -571,8 +571,8 @@ impl RenderCore {
 
     /// Instance range `range` cut into runs, in order, each with the fragment shader to draw it with
     /// ([`RenderCore::shading`]), into `out` (emptied first). Of what the page shader can draw, runs of plain
-    /// items that shade at least [`PLAIN_RUN`] fragments draw plain: switching pipelines costs more than a small
-    /// run saves.
+    /// items that shade at least [`PLAIN_RUN`] fragments ([`RenderCore::set_plain_run`]) draw plain: switching
+    /// pipelines costs more than a small run saves.
     pub fn runs(&self, range: Range<u32>, out: &mut Vec<(Range<u32>, Shading)>) {
         out.clear();
         self.runs_onto(range, out);
@@ -607,12 +607,12 @@ impl RenderCore {
             let mut end = k;
             let mut worth = 0;
             while end < range.end && self.plain(end as usize) {
-                if worth < PLAIN_RUN {
+                if worth < self.plain_run {
                     worth += self.quad(end as usize).map_or(0, area);
                 }
                 end += 1;
             }
-            if worth >= PLAIN_RUN {
+            if worth >= self.plain_run {
                 if start < k {
                     push_run(out, start..k, Shading::Page);
                 }

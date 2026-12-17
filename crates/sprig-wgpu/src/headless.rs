@@ -5,8 +5,9 @@ use std::sync::OnceLock;
 /// The process's headless device, opened the first time one is asked for.
 static SHARED: OnceLock<Option<(wgpu::Device, wgpu::Queue)>> = OnceLock::new();
 
-/// A device for headless rendering (tests, `sprig render --gpu`): the default adapter, or `None` when there's
-/// no GPU (or software rasterizer) to use. It has timestamp queries where the adapter does, for
+/// A device for headless rendering (tests, `sprig render --gpu`): the default adapter, or the first whose name
+/// holds `WGPU_ADAPTER_NAME` (any case) when it's set, as `"basic render"` picks Direct3D's software one;
+/// `None` when there's no GPU (or software rasterizer) to use, or none of that name. It has timestamp queries where the adapter does, for
 /// [`Renderer::set_gpu_timing`](crate::Renderer::set_gpu_timing).
 ///
 /// It's one device for the whole process, opened on the first call: renderers on it compile the paint shader
@@ -38,7 +39,20 @@ pub fn headless_renderer(format: wgpu::TextureFormat) -> Option<(wgpu::Device, w
 
 fn open() -> Option<(wgpu::Device, wgpu::Queue)> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
-    let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).ok()?;
+    let adapter = match std::env::var("WGPU_ADAPTER_NAME") {
+        Ok(name) => {
+            let name = name.to_lowercase();
+            let all = block_on(instance.enumerate_adapters(wgpu::Backends::all()));
+            let found = all
+                .into_iter()
+                .find(|a| a.get_info().name.to_lowercase().contains(&name));
+            if found.is_none() {
+                eprintln!("sprig: no GPU adapter named like WGPU_ADAPTER_NAME={name:?}");
+            }
+            found?
+        }
+        Err(_) => block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).ok()?,
+    };
     block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("sprig"),
         required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY,

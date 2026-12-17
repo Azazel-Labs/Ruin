@@ -119,6 +119,12 @@ fn the_pixel_stack_lists_what_shaded_a_pixel_bottom_to_top() {
         built.counts[35 * 80 + 35] as usize,
         stack.iter().map(|l| l.draws as usize).sum::<usize>()
     );
-    assert_eq!(built.counts[79], map.counts[79]);
+    // The canvas, all the corner shows, is the color the renderer clears the window to rather than a draw.
+    assert_eq!((built.counts[79], map.counts[79]), (1, 0));
+    assert!(
+        corner
+            .iter()
+            .all(|l| capture.table.draws[l.draw].left_out == LeftOut::Cleared)
+    );
     assert_eq!(map.heat_map().len(), 80 * 80 * 4);
 }

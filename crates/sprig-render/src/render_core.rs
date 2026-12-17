@@ -21,6 +21,8 @@ pub struct RenderCore {
     /// The texels a build's layers may have before the next one fades what it draws instead (see
     /// [`RenderCore::set_layer_budget`]).
     pub(crate) layer_budget: u64,
+    /// The fragments a run of plain instances shades at least to draw plain (see [`RenderCore::set_plain_run`]).
+    pub(crate) plain_run: u64,
     pub(crate) hosts: Vec<HostSlot>,
     /// The effects' shapes, every effect slot's in turn, and the time they were made for.
     pub(crate) fx: sprig_fx::Fx,
@@ -167,6 +169,7 @@ impl RenderCore {
             depths: Vec::new(),
             order: Vec::new(),
             layer_budget: LAYER_BUDGET,
+            plain_run: PLAIN_RUN,
             hosts: Vec::new(),
             fx: sprig_fx::Fx::new(),
             effects_time: f64::NAN,
@@ -384,6 +387,14 @@ impl RenderCore {
     /// composites it.
     pub fn targets(&self) -> &[(u32, u32)] {
         &self.targets
+    }
+
+    /// Sets how many fragments a run of plain instances shades at least for [`RenderCore::runs`] to draw it with
+    /// the small plain shader rather than the page one, [`PLAIN_RUN`] to begin with: where a pipeline switch
+    /// drains the GPU, a short run isn't worth one. A software rasterizer pays for every branch of a shader on
+    /// every fragment and nothing much for a switch, so 0 there draws every plain run plain.
+    pub fn set_plain_run(&mut self, fragments: u64) {
+        self.plain_run = fragments;
     }
 
     /// Caps the texels a frame's layers may have, [`LAYER_BUDGET`] to begin with. Once the `isolation: isolate`
