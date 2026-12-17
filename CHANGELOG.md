@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.158.0
+
+- **Depth in 3D views.** Opaque filled spheres and capsules are drawn with depth: each pixel shows the nearest one, sampled four times a pixel, so where two cross or a rod enters a ball they meet along the right line whatever order they were drawn in. The GPU renderer draws them in a depth-tested pass of its own and the CPU traces the same rays; both draw the same. A view's solids are drawn as one image where its first solid was recorded, so lines and text recorded after them are still drawn over them and hidden lines still fade. Translucent ones are drawn in order as before. The Molecule sample no longer pops where bonds pass atoms as it turns. See [docs/depth3d.md](docs/depth3d.md).
+
 ## 0.157.0
 
 - **The conformance report leads with CSS coverage.** It opens on how much of CSS Sprig supports, module by module, then layout conformance against Chrome, then every feature.
