@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.145.0
+
+- **Docked panels follow per-panel options.** Apps choose what each panel allows with `PanelOptions`: a close button on its tab, floating, auto-hide, moving, reordering, and the groups of stacks it may go in. Refused drops show no hint and change nothing, and `DockLayout::set_locked` freezes the arrangement while tabs still switch and splitters still size. The defaults keep the dock as it was.
+- **Panels hide to side tabs.** A stack whose panels may auto-hide gets a pin: unpinned, it collapses to tabs along the dock's nearest side, and a click or a resting pointer slides it out as a flyout.
+- **Tabs have a menu.** A right click (or Context Menu, Shift+F10) on a tab offers Close, Close all but this, to the left, to the right, Close all, Float or Dock, Auto-hide or Pin. Apps add items, hide built-in ones, turn the menu off and veto closes; `close_others`, `close_left`, `close_right` and `close_all` do the same from code.
+- **Floating dock windows resize from any edge or corner**, with matching cursors.
+- **C hosts set all of it with `sprig_ui_dock_with`**: `SprigDockOptions` carries `SPRIG_DOCK_*` flags for every panel and for named panels, groups, the layout lock, the tab menu switch, hidden `SPRIG_DOCK_ACTION_*` items, and `tab_menu` and `may_close` callbacks.
+
 ## 0.144.0
 
 - **Text fields ask for the keyboard they want.** `inputmode`, `type`, `enterkeyhint`, `autocapitalize` and `autocorrect` now reach every keyboard a field can open:
