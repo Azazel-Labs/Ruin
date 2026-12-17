@@ -845,6 +845,15 @@ this way. A point behind the camera puts its label just off the view's top left 
 hides; `unpin3d` puts it back. `remove_view3d` makes
 the box plain again.
 
+Spheres and capsules are solid: `d.sphere(center, World(1.5))` and `d.capsule(a, b, World(0.3))` fill their
+outline as the camera sees it with a gradient that shades them as lit by one far light, from the direction
+`d.light(toward)` gives (from them toward the light; it starts above, a little left of and in front of a camera
+looking toward -z), with a highlight where they face both the light and the eye. A sphere's stroke is its outline;
+a capsule has none. One that reaches behind the near plane isn't drawn. They're shapes like the rest, drawn in
+the order they come, so an app sorts them back to front: `examples/molecule.html` with
+`examples/rust/molecule_demo.rs` draws caffeine that way (the playground's Molecule), its light riding with the
+camera.
+
 ### Immediate mode
 
 <img alt="Two windows drawn by sprig-im: Performance, with a frame-time plot, a progress bar and an inventory list in a collapsing section, and Settings, with a text field, a checkbox, a slider, radio buttons in a grid and two buttons" src="readme/im.png" width="100%">
@@ -1276,7 +1285,8 @@ commented with what a GPU backend does there, and CI checks every frame it draws
 
 A 3D view ([3D views](#3d-views)) is drawn from C a frame at a time: `sprig_view3d_set_camera`, then
 `sprig_view3d_begin`, shapes (`sprig_view3d_segment`, `_polyline`, `_round` for rings, arcs, discs and sectors,
-`_grid`, `_arrow`) each in the last `sprig_view3d_style`, and `sprig_view3d_end`. `sprig_view3d_pick` says what a
+`_grid`, `_arrow`, `_sphere`, `_capsule`) each in the last `sprig_view3d_style` and `sprig_view3d_light`, and
+`sprig_view3d_end`. `sprig_view3d_pick` says what a
 click hit, and `sprig_view3d_pin` keeps a label on a scene point.
 
 No call unwinds into C: a panic returns `SPRIG_ERROR_PANIC`, and `sprig_last_error` says why. Strings are UTF-8,

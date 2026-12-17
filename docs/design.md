@@ -1226,7 +1226,13 @@ fitted at all. So a ring or floor that runs under the camera, tens of thousands 
 makes a path the size of the box, under the 2048 px path-mask cap. `Px` lengths are taken as they are, `World`
 lengths at the shape's middle's depth. Picking projects the same paths and tests them in order from the last. A label pinned to a scene point
 (`Document::pin3d`) is moved with a translate at the end of each update, as carets are, by a second pass with
-nothing to restyle or lay out; one whose place didn't change moves nothing.
+nothing to restyle or lay out; one whose place didn't change moves nothing. A sphere's outline is the circle
+where the cone from the eye touches it (center `c(1 − r²/d²)`, radius `r·sqrt(1 − r²/d²)`, facing the eye), so it
+projects as a ring does; its fill is a radial `PathGradient` over the ellipse that circle projects to (found from
+the outline's conic `d'Qd = 0`, `Q = ccᵀ − (|c|² − r²)I`, through the page-to-ray map) focused on the highlight,
+with 16 stops lit (ambient, Lambert and a Blinn highlight) exactly along the line from the highlight to the rim
+across from it. A capsule fills both ends' outlines and the quad along its sides, wound alike, with a linear
+gradient across it lit as a cylinder. So shading is drawn by the gradients both renderers already have.
 
 **Glyph stroke coverage.** A `Cmd::Glyphs` with positive `stroke` draws a centered, miter-joined
 outline in its own color; zero draws the normal fill. A fill followed by a stroke uses two commands.
@@ -2252,7 +2258,7 @@ incremental path must match a fresh frame.
 | G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina; Unreal draws registered effects and native RDG canvases. A reference D3D12 backend and Godot/Unreal texture hooks remain. Owned C frame handoffs, shared host job pools and serial execution are implemented. |
 | G22 | Planned | Touch game controls: virtual sticks, buttons, d-pads and gesture areas, each a modular piece an app places, resizes and themes, for phone and tablet games. |
 | G23 | Planned | HDR: drawing in floating-point color, so emissive colors can go past white; true HDR output where the display has it (an `rgba16float` canvas with extended tone mapping on the web, scRGB or HDR10 swap chains natively); and synthetic bloom where it doesn't, scaled down by how much headroom the display has over SDR white, so brighter displays add less of their own. |
-| G24 | Partial | 3D views from code: an element's content box with its own camera, where segments, polylines, rings, arcs, discs, sectors, grids and arrows are projected exactly onto the page on the CPU and GPU, with pixel, scene and view lengths, near-plane cutting, picking and markup labels pinned to 3D points, from Rust and C. Text in 3D, hidden lines drawn faded, lit spheres and capsules remain. |
+| G24 | Partial | 3D views from code: an element's content box with its own camera, where segments, polylines, rings, arcs, discs, sectors, grids and arrows are projected exactly onto the page on the CPU and GPU, with pixel, scene and view lengths, near-plane cutting, picking, markup labels pinned to 3D points, and spheres and capsules shaded by one light, from Rust and C. Text in 3D and hidden lines drawn faded remain. |
 
 Near-term work is to finish the partial standards/engine paths and the typed-core work above, while fixing
 existing correctness gaps. The inspector is implemented in the Rust host, C API, Godot, Unreal and Lumina samples;

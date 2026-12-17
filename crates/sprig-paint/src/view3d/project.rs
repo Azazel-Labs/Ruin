@@ -8,6 +8,8 @@ use super::{Camera, Geometry, Length, Round, Shape3d, Stroke, Vec3};
 use crate::vector::{self, Dash, FillRule, Path, PathBuilder, PathStyle, Point, Polylines};
 use crate::{Brush, Cmd, Rect};
 
+mod solid;
+
 #[inline]
 pub(super) fn sub(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -620,6 +622,19 @@ impl Projection {
                     pen.end(false);
                 }
             }
+            Geometry::Sphere { center, radius, .. } => {
+                if let Some(k) = self.ball(self.view(*center), *radius) {
+                    each(&mut |pen| {
+                        self.conic(&k, 0.0, TAU, pen);
+                        pen.end(true);
+                    });
+                }
+            }
+            Geometry::Capsule { ends, radius, .. } => {
+                if let Some(pen) = area.as_mut() {
+                    self.capsule(*ends, *radius, pen);
+                }
+            }
         }
         (area.and_then(Pen::finish), line.and_then(Pen::finish))
     }
@@ -634,6 +649,8 @@ impl Projection {
             }
             Geometry::Polyline { .. } => return self.near,
             Geometry::Ring(r) | Geometry::Disc(r) => r.center,
+            Geometry::Sphere { center, .. } => *center,
+            Geometry::Capsule { ends: [a, b], .. } => scale(add(*a, *b), 0.5),
             Geometry::Grid { origin, u, v, cells } => add(
                 *origin,
                 add(
@@ -719,7 +736,7 @@ impl Projection {
                 path: Arc::new(path),
                 transform: vector::IDENTITY,
                 style: PathStyle::Fill(FillRule::NonZero),
-                brush: Brush::Solid(color),
+                brush: self.shade(&shape.geometry, color).unwrap_or(Brush::Solid(color)),
             });
         }
         let Some(stroke) = &shape.stroke else { return };

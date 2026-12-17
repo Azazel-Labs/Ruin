@@ -1,4 +1,4 @@
-//! 3D views (`Document::draw3d`): rings, arcs, discs, sectors, grids, arrows and dots projected through their
+//! 3D views (`Document::draw3d`): rings, arcs, discs, sectors, grids, arrows, dots, lit spheres and capsules projected through their
 //! cameras, a floor cut by the near plane, in a plain box and in one turned in perspective, draw what the CPU
 //! draws at each scale, and again after their cameras move.
 //!
@@ -50,6 +50,15 @@ fn radar(d: &mut Draw3d<'_>) {
     d.stroke(Stroke::px(3.0).color(Color::from_hex(0x6ca8ff)))
         .arc([0.0, 2.0, 0.0], World(4.0), -30.0, 240.0)
         .normal([1.0, 0.0, 0.0]);
+    // Lit solids: a ball with an outline, one lit from the side, and a capsule.
+    d.stroke(Stroke::px(1.0).color(Color::WHITE))
+        .fill(Color::from_hex(0x6ca8ff))
+        .sphere([-3.0, 3.5, -4.0], World(1.6));
+    d.no_stroke()
+        .light([1.0, 0.2, 0.0])
+        .fill(orange())
+        .sphere([5.0, 1.2, 3.0], World(1.2));
+    d.fill(teal()).capsule([-6.0, 0.6, 4.0], [-1.0, 1.8, 6.0], World(0.6));
 }
 
 /// A floor that runs past the camera: a grid and a big disc cut by the near plane.

@@ -11,6 +11,8 @@ mod capture;
 #[cfg(test)]
 mod carousel_tests;
 mod gpu_time;
+#[cfg(test)]
+mod molecule_tests;
 mod playground;
 #[cfg(test)]
 mod radar_tests;

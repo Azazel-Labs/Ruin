@@ -1,0 +1,117 @@
+<!doctype html>
+<html>
+<head>
+<title>Molecule</title>
+<style>
+  /* A molecule viewer: the stage is a 3D view, a box with a camera of its own that a small Rust app
+     (molecule_demo.rs) draws into each frame. Its atoms are lit spheres and its bonds lit capsules, shaded by
+     one light and drawn back to front. Drag the stage to turn it, click an atom to read about it, and switch
+     between ball and stick, space filling and sticks. The rest is the page: the panel, the legend and the
+     buttons are markup and CSS, and the label over the picked atom is pinned to it. */
+  :root {
+    --ink: oklch(96% 0.01 250);
+    --dim: oklch(70% 0.03 255);
+    --accent: oklch(80% 0.12 70);
+    --panel: oklch(21% 0.02 260 / 0.9);
+  }
+  body {
+    margin: 0; height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+    color: var(--ink); font-family: sans-serif; user-select: none;
+    background: radial-gradient(ellipse 80% 70% at 40% 40%, oklch(27% 0.03 260), oklch(13% 0.02 265) 80%);
+  }
+  header {
+    display: flex; align-items: baseline; gap: 16px; padding: 18px 26px 10px;
+    h1 { margin: 0; font-size: 22px; font-weight: normal; letter-spacing: 1px }
+    .formula { font-size: 15px; color: var(--accent); letter-spacing: 1px }
+    .formula sub { font-size: 10px }
+    .note { margin-left: auto; font-size: 12px; color: var(--dim) }
+  }
+  main { flex: 1; display: flex; gap: 16px; padding: 0 22px 22px; min-height: 0 }
+
+  .stage {
+    position: relative; flex: 1; min-width: 0; border-radius: 20px; overflow: hidden; cursor: grab;
+    background: radial-gradient(circle at 50% 42%, oklch(30% 0.025 255), oklch(17% 0.02 262) 72%);
+    border: 1px solid oklch(100% 0 0 / 0.08);
+  }
+  .modes { position: absolute; left: 16px; top: 14px; display: flex; gap: 6px }
+  .modes button {
+    font: inherit; font-size: 12px; color: var(--dim); padding: 6px 12px; border-radius: 99px;
+    background: oklch(100% 0 0 / 0.05); border: 1px solid oklch(100% 0 0 / 0.1);
+    transition: color 120ms, background-color 120ms;
+  }
+  .modes button:hover { color: var(--ink); background: oklch(100% 0 0 / 0.1) }
+  .modes button.on { color: oklch(18% 0.02 260); background: var(--accent); border-color: transparent }
+  .hint { position: absolute; left: 18px; bottom: 14px; font-size: 11px; color: var(--dim); letter-spacing: 1px }
+  /* The picked atom's name, pinned by the app over the atom; the padding under it clears the ball. */
+  .tag { position: absolute; left: 0; top: 0; padding-bottom: 8px; pointer-events: none }
+  .tag b {
+    display: block; font-size: 12px; padding: 3px 8px; border-radius: 6px;
+    color: oklch(18% 0.02 260); background: var(--accent); box-shadow: 0 2px 8px oklch(0% 0 0 / 0.4);
+  }
+
+  aside { width: 260px; flex: none; display: flex; flex-direction: column; gap: 12px }
+  section { background: var(--panel); border: 1px solid oklch(100% 0 0 / 0.07); border-radius: 16px; padding: 14px 16px }
+  h2 { margin: 0 0 10px; font-size: 11px; letter-spacing: 3px; color: var(--dim); font-weight: normal }
+  .atom { display: flex; align-items: center; gap: 12px; margin-bottom: 12px }
+  .atom .ball { width: 42px; height: 42px; border-radius: 50%; flex: none }
+  .atom .name { font-size: 20px }
+  .atom .kind { font-size: 12px; color: var(--dim) }
+  .facts { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 7px 12px; font-size: 13px }
+  .facts dt { color: var(--dim); font-size: 11px; letter-spacing: 2px; align-self: center }
+  .facts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums }
+  .C { background: radial-gradient(circle at 35% 30%, oklch(72% 0.01 260), oklch(32% 0.01 260) 70%) }
+  .N { background: radial-gradient(circle at 35% 30%, oklch(78% 0.12 260), oklch(45% 0.17 262) 70%) }
+  .O { background: radial-gradient(circle at 35% 30%, oklch(82% 0.13 30), oklch(52% 0.2 28) 70%) }
+  .H { background: radial-gradient(circle at 35% 30%, oklch(100% 0 0), oklch(78% 0.01 260) 70%) }
+  .legend { display: flex; flex-direction: column; gap: 8px; font-size: 13px }
+  .legend div { display: flex; align-items: center; gap: 10px }
+  .legend i { width: 14px; height: 14px; border-radius: 50%; flex: none }
+  .legend b { font-weight: normal; flex: 1 }
+  .legend small { color: var(--dim); font-variant-numeric: tabular-nums }
+</style>
+</head>
+<body>
+<header>
+  <h1>Caffeine</h1>
+  <span class="formula">C<sub>8</sub>H<sub>10</sub>N<sub>4</sub>O<sub>2</sub></span>
+  <span class="note">1,3,7-trimethylxanthine · 194.19 g/mol</span>
+</header>
+<main>
+  <div class="stage" id="stage">
+    <span class="tag" id="tag"><b id="tag-name">N7</b></span>
+    <div class="modes">
+      <button id="m-balls" class="on">Ball and stick</button>
+      <button id="m-fill">Space filling</button>
+      <button id="m-sticks">Sticks</button>
+    </div>
+    <div class="hint">DRAG TO TURN · CLICK AN ATOM</div>
+  </div>
+  <aside>
+    <section>
+      <h2>ATOM</h2>
+      <div class="atom">
+        <div class="ball N" id="a-ball"></div>
+        <div>
+          <div class="name" id="a-name">N7</div>
+          <div class="kind" id="a-kind">Nitrogen</div>
+        </div>
+      </div>
+      <dl class="facts">
+        <dt>RINGS</dt><dd id="a-ring">--</dd>
+        <dt>BONDS</dt><dd id="a-bonds">--</dd>
+        <dt>DEPTH</dt><dd id="a-depth">--</dd>
+      </dl>
+    </section>
+    <section>
+      <h2>ELEMENTS</h2>
+      <div class="legend">
+        <div><i class="C"></i><b>Carbon</b><small>8</small></div>
+        <div><i class="N"></i><b>Nitrogen</b><small>4</small></div>
+        <div><i class="O"></i><b>Oxygen</b><small>2</small></div>
+        <div><i class="H"></i><b>Hydrogen</b><small>10</small></div>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

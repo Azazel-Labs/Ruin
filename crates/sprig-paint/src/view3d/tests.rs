@@ -385,3 +385,107 @@ fn clamping_a_fill_keeps_what_it_covers_in_the_box() {
         }
     }
 }
+
+fn gradient(cmd: &Cmd) -> &crate::PathGradient {
+    match cmd {
+        Cmd::Path {
+            brush: Brush::Gradient(g),
+            ..
+        } => g,
+        _ => panic!("not shaded: {cmd:?}"),
+    }
+}
+
+fn brightness(c: Color) -> f32 {
+    c.r + c.g + c.b
+}
+
+#[test]
+fn a_sphere_is_its_outline_shaded_round_its_highlight() {
+    let v = record(front(), |d| {
+        d.fill(Color::rgba(0.2, 0.5, 0.9, 1.0)).no_stroke();
+        d.sphere([0.0, 0.0, 0.0], World(2.0));
+    });
+    let cmds = drawn(&v);
+    assert_eq!(cmds.len(), 1);
+    // Its outline is where the cone from the eye touches it: f·r / sqrt(d² − r²) pixels round.
+    let want = 100.0 * 2.0 / 96f32.sqrt();
+    for p in points(&cmds[0]) {
+        let r = (p[0] - 100.0).hypot(p[1] - 100.0);
+        assert!((r - want).abs() < 0.06, "{r} vs {want}");
+    }
+    let g = gradient(&cmds[0]);
+    // Lit from above, left and in front: the highlight is up and left of its middle.
+    let [fx, fy] = g.focal.expect("radial");
+    assert!(fx < 0.0 && fy < 0.0, "{fx} {fy}");
+    // Brightest at the highlight, darkest at the rim away from the light.
+    let (first, last) = (g.stops[0].color, g.stops[g.stops.len() - 1].color);
+    assert!(brightness(first) > brightness(last) + 0.5, "{first:?} {last:?}");
+    assert!(g.stops.iter().all(|s| s.color.a == 1.0));
+}
+
+#[test]
+fn a_sphere_off_to_the_side_is_shaded_over_the_ellipse_it_projects_to() {
+    let v = record(front(), |d| {
+        d.fill(Color::WHITE).no_stroke();
+        d.sphere([6.0, -3.0, 2.0], World(1.5));
+    });
+    let cmds = drawn(&v);
+    let g = gradient(&cmds[0]);
+    // Every point of its outline is on the gradient's unit circle.
+    for p in points(&cmds[0]) {
+        let [x, y] = crate::vector::apply(&g.to_unit, p);
+        assert!((x.hypot(y) - 1.0).abs() < 0.01, "{p:?} -> {x} {y}");
+    }
+}
+
+#[test]
+fn a_light_from_behind_leaves_a_sphere_dark_and_a_sphere_through_the_near_plane_is_not_drawn() {
+    let v = record(front(), |d| {
+        d.fill(Color::WHITE).no_stroke().light([0.0, 0.0, -1.0]);
+        d.sphere([0.0, 0.0, 0.0], World(2.0));
+        d.sphere([0.0, 0.0, 9.5], World(1.0));
+    });
+    let cmds = drawn(&v);
+    assert_eq!(cmds.len(), 1);
+    let g = gradient(&cmds[0]);
+    // Only the ambient light reaches what the camera sees.
+    assert!(g.stops.iter().all(|s| brightness(s.color) < 1.0), "{:?}", g.stops);
+}
+
+#[test]
+fn a_sphere_is_picked_inside_its_outline() {
+    let v = record(front(), |d| {
+        d.fill(Color::WHITE).pick(7);
+        d.sphere([0.0, 0.0, 0.0], World(2.0));
+    });
+    assert_eq!(v.pick(BOX, [110.0, 95.0], 0.0), Some(7));
+    assert_eq!(v.pick(BOX, [125.0, 100.0], 0.0), None);
+}
+
+#[test]
+fn a_capsule_covers_both_ends_and_its_sides_and_is_shaded_across() {
+    let v = record(front(), |d| {
+        d.fill(Color::rgba(0.9, 0.4, 0.2, 1.0)).pick(3);
+        d.capsule([-3.0, 0.0, 0.0], [3.0, 0.0, 0.0], World(1.0));
+    });
+    let cmds = drawn(&v);
+    assert_eq!(cmds.len(), 1, "a capsule has no stroke");
+    let Cmd::Path {
+        brush: Brush::Gradient(g),
+        ..
+    } = &cmds[0]
+    else {
+        panic!("{:?}", cmds[0])
+    };
+    assert!(g.focal.is_none(), "shaded across, not round");
+    // Its middle, its ends' caps and just past them.
+    assert_eq!(v.pick(BOX, [100.0, 105.0], 0.0), Some(3));
+    assert_eq!(v.pick(BOX, [138.0, 100.0], 0.0), Some(3));
+    assert_eq!(v.pick(BOX, [100.0, 115.0], 0.0), None);
+    assert_eq!(v.pick(BOX, [145.0, 100.0], 0.0), None);
+    // Lit from above: brighter along its top than its bottom.
+    let (top, bottom) = (g.t([100.0, 91.0]), g.t([100.0, 109.0]));
+    let at = |t: f32| g.stops[((t.clamp(0.0, 1.0) * (g.stops.len() - 1) as f32).round()) as usize].color;
+    assert!(brightness(at(top)) > brightness(at(bottom)), "{top} {bottom}");
+}

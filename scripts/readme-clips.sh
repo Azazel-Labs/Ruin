@@ -46,6 +46,7 @@ clips=(
   "cards-3d|examples/cards-3d.html|880x300|--seconds 6.4 --no-cursor --quality 90"
   "library|examples/library.html|960x540|--quality 90"
   "radar|examples/radar.html|960x540|--fps 24 --quality 90"
+  "molecule|examples/molecule.html|960x540|--fps 24 --quality 90"
   "achievements|examples/achievements.html|960x540|--fps 24 --quality 90"
   "stress|examples/stress.html|800x380|--seconds 2.4 --fps 20 --no-cursor"
   "lottie|examples/loader.html|560x300|--seconds 3 --no-cursor --quality 90"

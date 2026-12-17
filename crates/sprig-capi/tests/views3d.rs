@@ -128,3 +128,70 @@ fn a_view_records_draws_and_picks() {
         sprig_document_free(doc);
     }
 }
+
+#[test]
+fn spheres_and_capsules_are_lit_and_picked() {
+    // SAFETY: the document is live until freed; outputs are writable locals.
+    unsafe {
+        let html = c"<body style='margin:0'><div id='a' style='width:200px;height:100px'></div></body>";
+        let doc = sprig_document_from_html(html.as_ptr(), SPRIG_NUL);
+        let a = sprig_document_element(doc, c"a".as_ptr(), SPRIG_NUL);
+        sprig_document_update(doc, 400, 400, 2.0);
+        let camera = SprigCamera {
+            eye: v(0.0, 0.0, 10.0),
+            target: v(0.0, 0.0, 0.0),
+            up: v(0.0, 1.0, 0.0),
+            fov_deg: 60.0,
+            near: 0.1,
+        };
+        assert_eq!(sprig_view3d_set_camera(doc, a, camera), SPRIG_OK);
+        assert_eq!(
+            sprig_view3d_light(doc, v(0.0, 1.0, 0.0)),
+            SPRIG_ERROR_STATE,
+            "not recording"
+        );
+        assert_eq!(sprig_view3d_begin(doc, a), SPRIG_OK);
+        let world = |value| SprigLength3d {
+            value,
+            unit: SPRIG_LENGTH3D_WORLD,
+        };
+        let style = SprigStyle3d {
+            fill_on: true,
+            fill: 0xff3dd6c6,
+            pick: 2,
+            ..Default::default()
+        };
+        assert_eq!(sprig_view3d_style(doc, style), SPRIG_OK);
+        assert_eq!(sprig_view3d_light(doc, v(0.0, 0.0, 0.0)), SPRIG_ERROR_RANGE);
+        assert_eq!(sprig_view3d_light(doc, v(f32::NAN, 1.0, 0.0)), SPRIG_ERROR_RANGE);
+        assert_eq!(sprig_view3d_light(doc, v(-1.0, 1.0, 1.0)), SPRIG_OK);
+        assert_eq!(sprig_view3d_sphere(doc, v(-3.0, 0.0, 0.0), world(1.0)), SPRIG_OK);
+        assert_eq!(sprig_view3d_style(doc, SprigStyle3d { pick: 3, ..style }), SPRIG_OK);
+        assert_eq!(
+            sprig_view3d_capsule(doc, v(1.0, 0.0, 0.0), v(4.0, 0.0, 0.0), world(0.5)),
+            SPRIG_OK
+        );
+        assert_eq!(
+            sprig_view3d_sphere(doc, v(0.0, 0.0, 0.0), SprigLength3d { value: 1.0, unit: 9 }),
+            SPRIG_ERROR_RANGE
+        );
+        let mut changed = false;
+        assert_eq!(sprig_view3d_end(doc, &mut changed), SPRIG_OK);
+        assert!(changed);
+        sprig_document_update(doc, 400, 400, 2.0);
+        // The view is 200 by 100 at scale 2; a unit at the origin's depth is 100 / (2 tan 30°) / 10 css pixels.
+        let unit = 50.0 / 30f32.to_radians().tan() / 10.0;
+        let at = |x: f32| (2.0 * (100.0 + x * unit), 100.0);
+        let mut pick = 0;
+        let (x, y) = at(-3.0);
+        assert_eq!(sprig_view3d_pick(doc, a, x, y, &mut pick), SPRIG_OK);
+        assert_eq!(pick, 2);
+        let (x, y) = at(2.5);
+        assert_eq!(sprig_view3d_pick(doc, a, x, y, &mut pick), SPRIG_OK);
+        assert_eq!(pick, 3);
+        let (x, y) = at(-0.8);
+        assert_eq!(sprig_view3d_pick(doc, a, x, y, &mut pick), SPRIG_OK);
+        assert_eq!(pick, 0);
+        sprig_document_free(doc);
+    }
+}

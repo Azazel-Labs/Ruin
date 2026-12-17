@@ -4261,7 +4261,7 @@ bool sprig_document_unregister_effect(SprigDocument *doc, const char *name, size
 // views3d -------------------------------------------------------------------------------------------------------------
 //
 // 3D views: an element's content box with a camera of its own, where the host draws lines, rings, discs,
-// sectors, grids and arrows each frame, projected exactly onto the page (a radar, a minimap, a gizmo). Set a
+// sectors, grids, arrows, and spheres and capsules shaded by one light each frame, projected exactly onto the page (a radar, a minimap, a gizmo). Set a
 // camera with `sprig_view3d_set_camera`, then record a frame's shapes between `sprig_view3d_begin` and
 // `sprig_view3d_end`, each taking the style last given to `sprig_view3d_style`. A frame recorded the same as the
 // last repaints nothing.
@@ -4399,6 +4399,28 @@ SprigStatus sprig_view3d_grid(
     SprigVec3 v,
     uint16_t columns,
     uint16_t rows);
+
+// Lights the spheres and capsules added after it from direction `toward` (from them toward the light, in the
+// scene's axes): one light, far away. A view's drawing starts lit from above, a little left and in front of a
+// camera looking toward -z. A zero or non-finite direction returns `SPRIG_ERROR_RANGE`.
+//
+// Safety:
+// `doc` is null or live.
+SprigStatus sprig_view3d_light(SprigDocument *doc, SprigVec3 toward);
+
+// Adds a ball round `center`, `radius` across: its fill shaded by the light, its stroke its outline. One that
+// reaches behind the camera's near plane isn't drawn.
+//
+// Safety:
+// `doc` is null or live.
+SprigStatus sprig_view3d_sphere(SprigDocument *doc, SprigVec3 center, SprigLength3d radius);
+
+// Adds a rod from `a` to `b` with round ends, `radius` thick, its fill shaded across it by the light. It has no
+// stroke, and one that reaches behind the camera's near plane isn't drawn.
+//
+// Safety:
+// `doc` is null or live.
+SprigStatus sprig_view3d_capsule(SprigDocument *doc, SprigVec3 a, SprigVec3 b, SprigLength3d radius);
 
 // Adds an arrow from `from` to `to`, its head `head` long.
 //

@@ -1,5 +1,5 @@
 //! 3D views: an element's content box with a camera of its own, where the host draws lines, rings, discs,
-//! sectors, grids and arrows each frame, projected exactly onto the page (a radar, a minimap, a gizmo). Set a
+//! sectors, grids, arrows, and spheres and capsules shaded by one light each frame, projected exactly onto the page (a radar, a minimap, a gizmo). Set a
 //! camera with `sprig_view3d_set_camera`, then record a frame's shapes between `sprig_view3d_begin` and
 //! `sprig_view3d_end`, each taking the style last given to `sprig_view3d_style`. A frame recorded the same as the
 //! last repaints nothing.
@@ -9,7 +9,7 @@ use crate::effect_shapes::color;
 use crate::ffi::{Fail, SPRIG_ERROR_STATE, SprigStatus, put, with_status};
 use crate::immediate_widgets::slice;
 use sprig::NodeId;
-use sprig::view3d::{Camera, Color, Draw3d, Length, LineCap, LineJoin, Stroke, Vec3, View3d};
+use sprig::view3d::{Camera, Color, Draw3d, LIGHT, Length, LineCap, LineJoin, Stroke, Vec3, View3d};
 
 /// A length in pixels on screen, the same at any depth: for line widths, dots and arrowheads.
 pub const SPRIG_LENGTH3D_PX: u32 = 0;
@@ -104,6 +104,7 @@ pub(crate) struct Drawing3d {
     fill: Option<Color>,
     stroke: Option<Stroke>,
     pick: Option<u64>,
+    light: Vec3,
 }
 
 fn vec3(v: SprigVec3) -> Vec3 {
@@ -127,8 +128,9 @@ fn add(d: &mut SprigDocument, f: impl FnOnce(&mut Draw3d<'_>)) -> Result<(), Fai
             "no 3D view is being drawn: call sprig_view3d_begin first",
         )
     })?;
-    let (fill, stroke, pick) = (r.fill, r.stroke, r.pick);
+    let (fill, stroke, pick, light) = (r.fill, r.stroke, r.pick, r.light);
     r.view.add(|draw| {
+        draw.light(light);
         match fill {
             Some(c) => draw.fill(c),
             None => draw.no_fill(),
@@ -194,6 +196,7 @@ pub unsafe extern "C" fn sprig_view3d_begin(doc: *mut SprigDocument, node: Sprig
                 fill: None,
                 stroke: Some(Stroke::px(1.0)),
                 pick: None,
+                light: LIGHT,
             }));
             Ok(())
         })
@@ -338,6 +341,76 @@ pub unsafe extern "C" fn sprig_view3d_grid(
         with_status(doc, |d| {
             add(d, |draw| {
                 draw.grid(vec3(origin), vec3(u), vec3(v), [columns, rows]);
+            })
+        })
+    }
+}
+
+/// Lights the spheres and capsules added after it from direction `toward` (from them toward the light, in the
+/// scene's axes): one light, far away. A view's drawing starts lit from above, a little left and in front of a
+/// camera looking toward -z. A zero or non-finite direction returns `SPRIG_ERROR_RANGE`.
+///
+/// # Safety
+/// `doc` is null or live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_view3d_light(doc: *mut SprigDocument, toward: SprigVec3) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document.
+    unsafe {
+        with_status(doc, |d| {
+            let v = vec3(toward);
+            if !(v.iter().all(|c| c.is_finite()) && v.iter().any(|c| *c != 0.0)) {
+                return Err(Fail::range(format!("{v:?} isn't a direction")));
+            }
+            let r = d
+                .drawing3d
+                .as_mut()
+                .ok_or_else(|| Fail::new(SPRIG_ERROR_STATE, "no 3D view is being drawn"))?;
+            r.light = v;
+            Ok(())
+        })
+    }
+}
+
+/// Adds a ball round `center`, `radius` across: its fill shaded by the light, its stroke its outline. One that
+/// reaches behind the camera's near plane isn't drawn.
+///
+/// # Safety
+/// `doc` is null or live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_view3d_sphere(
+    doc: *mut SprigDocument,
+    center: SprigVec3,
+    radius: SprigLength3d,
+) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document.
+    unsafe {
+        with_status(doc, |d| {
+            let radius = length(radius)?;
+            add(d, |draw| {
+                draw.sphere(vec3(center), radius);
+            })
+        })
+    }
+}
+
+/// Adds a rod from `a` to `b` with round ends, `radius` thick, its fill shaded across it by the light. It has no
+/// stroke, and one that reaches behind the camera's near plane isn't drawn.
+///
+/// # Safety
+/// `doc` is null or live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_view3d_capsule(
+    doc: *mut SprigDocument,
+    a: SprigVec3,
+    b: SprigVec3,
+    radius: SprigLength3d,
+) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document.
+    unsafe {
+        with_status(doc, |d| {
+            let radius = length(radius)?;
+            add(d, |draw| {
+                draw.capsule(vec3(a), vec3(b), radius);
             })
         })
     }

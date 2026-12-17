@@ -222,12 +222,28 @@ pub enum Geometry {
     },
     /// A line from the first point to the second with a head at the second, `head` long, facing the camera.
     Arrow { ends: [Vec3; 2], head: Length },
+    /// A ball round `center`, its fill shaded as lit from direction `light` (toward the light), its stroke its
+    /// outline.
+    Sphere { center: Vec3, radius: Length, light: Vec3 },
+    /// A rod between two points with round ends, `radius` thick, its fill shaded as lit from `light`. It has
+    /// no stroke.
+    Capsule {
+        ends: [Vec3; 2],
+        radius: Length,
+        light: Vec3,
+    },
 }
 
 impl Geometry {
     /// Whether it encloses a region its fill covers.
     pub fn has_area(&self) -> bool {
-        matches!(self, Geometry::Disc(_) | Geometry::Polyline { closed: true, .. })
+        matches!(
+            self,
+            Geometry::Disc(_)
+                | Geometry::Polyline { closed: true, .. }
+                | Geometry::Sphere { .. }
+                | Geometry::Capsule { .. }
+        )
     }
 }
 
@@ -274,6 +290,7 @@ impl View3d {
             fill: None,
             stroke: Some(Stroke::px(1.0)),
             pick: None,
+            light: LIGHT,
         };
         f(&mut d);
     }
@@ -315,7 +332,12 @@ pub struct Draw3d<'a> {
     fill: Option<Color>,
     stroke: Option<Stroke>,
     pick: Option<u64>,
+    light: Vec3,
 }
+
+/// Where light comes from until [`Draw3d::light`] says otherwise: above, a little to the left and in front of
+/// a camera looking toward -z.
+pub const LIGHT: Vec3 = [-0.45, 0.8, 0.4];
 
 /// The shape a [`Draw3d`] just added, to place: which plane a round shape lies in, and where its arc starts.
 pub struct Added<'d> {
@@ -395,6 +417,16 @@ impl<'a> Draw3d<'a> {
     /// The shapes that follow can't be clicked.
     pub fn no_pick(&mut self) -> &mut Self {
         self.pick = None;
+        self
+    }
+
+    /// Lights the spheres and capsules that follow from direction `toward` (from them toward the light, in the
+    /// scene's axes): one light, far away, shading each as it turns from it, with a highlight where it faces
+    /// both the light and the camera. A zero direction leaves the light as it was.
+    pub fn light(&mut self, toward: Vec3) -> &mut Self {
+        if project::len(toward) > 0.0 && toward.iter().all(|v| v.is_finite()) {
+            self.light = toward;
+        }
         self
     }
 
@@ -494,5 +526,23 @@ impl<'a> Draw3d<'a> {
     /// A line from `from` to `to` with a head at `to`, `head` long, facing the camera: a gizmo's axis.
     pub fn arrow(&mut self, from: Vec3, to: Vec3, head: Length) -> Added<'_> {
         self.add(Geometry::Arrow { ends: [from, to], head })
+    }
+
+    /// A ball round `center`: its fill shaded by the light ([`Draw3d::light`]), its stroke its outline. Drawn
+    /// whole or not at all: nothing of one that reaches behind the near plane is drawn.
+    pub fn sphere(&mut self, center: Vec3, radius: Length) -> Added<'_> {
+        let light = self.light;
+        self.add(Geometry::Sphere { center, radius, light })
+    }
+
+    /// A rod from `a` to `b` with round ends, `radius` thick: its fill shaded across it by the light, a pill or
+    /// a bone of a rig. It's filled only, and drawn whole or not at all, as a sphere is.
+    pub fn capsule(&mut self, a: Vec3, b: Vec3, radius: Length) -> Added<'_> {
+        let light = self.light;
+        self.add(Geometry::Capsule {
+            ends: [a, b],
+            radius,
+            light,
+        })
     }
 }
