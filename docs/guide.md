@@ -392,7 +392,7 @@ API once the answer comes.
   time remapping (clipped to their size), parenting, auto-orient, slots, layer masks (every mode, inverted, animated, expanded, feathered, with opacity), track mattes
   (alpha and luma, inverted or not), the blur, drop shadow, fill, tint, tritone and stroke effects, text layers (in the
   glyphs the file carries, or else in the page's fonts by family and style, shaped and kerned; aligned, tracked, wrapped in their box,
-  stroked), every transform property, Bézier easing, holds and motion paths, and the `loopOut`, `loopIn`, `wiggle`
+  stroked; text animators moving, turning, scaling, fading, recoloring and tracking the glyphs their range selectors pick), every transform property, Bézier easing, holds and motion paths, and the `loopOut`, `loopIn`, `wiggle`
   and `time` expressions. It draws through the same vector paths as svg, between the page's own boxes and text, and
   each clock tick repaints just its commands. Each element plays on its own: `pause_lottie`, `play_lottie`,
   `seek_lottie`, `set_lottie_speed`, `play_lottie_segment` and `play_lottie_marker` (by the file's markers) on the

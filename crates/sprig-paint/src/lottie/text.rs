@@ -32,6 +32,9 @@ pub(crate) struct Glyph {
 #[derive(Clone, Debug)]
 pub(crate) struct Text {
     pub(crate) docs: Vec<(f32, Doc)>,
+    pub(crate) animators: Vec<Animator>,
+    /// Where its animators turn a glyph from (`m`'s `a`).
+    pub(crate) anchor: Option<Prop>,
 }
 
 /// What a text layer says, and how.
@@ -140,9 +143,12 @@ fn outline(items: &[Item], w: &mut Warnings) -> Option<Arc<Path>> {
 /// A text layer's `t`.
 pub(crate) fn text(v: &Value, w: &mut Warnings) -> Text {
     let t = w.obj(v, &TEXT_DATA);
-    if !t.at("a").items().is_empty() {
-        w.add("text animators aren't drawn");
+    let animators = animators(t.at("a"), w);
+    let m = t.obj("m", &TEXT_ALIGNMENT, w);
+    if !animators.is_empty() && matches!(m.int("g"), Some(2 | 3)) {
+        w.add("text animators grouped by word or line are applied glyph by glyph");
     }
+    let anchor = m.prop("a", w);
     if t.at("p").get("m").is_some() {
         w.add("text on a path isn't drawn");
     }
@@ -156,7 +162,11 @@ pub(crate) fn text(v: &Value, w: &mut Warnings) -> Text {
         docs.push((k.num("t").unwrap_or(0.0), doc(k.at("s"), w)));
     }
     docs.sort_by(|a, b| a.0.total_cmp(&b.0));
-    Text { docs }
+    Text {
+        docs,
+        animators,
+        anchor,
+    }
 }
 
 /// A text document.
@@ -273,21 +283,26 @@ pub(crate) fn draw_text(text: &Text, fonts: &[Font], f: f32, world: &Transform, 
         return;
     };
     let s = doc.scale;
-    let fade = |c: Color| c.with_alpha(c.a * opacity);
-    let fill = doc.fill.map(fade).filter(|c| !c.is_transparent());
-    let stroke = doc
-        .stroke
-        .map(|(c, w)| (fade(c), w))
-        .filter(|(c, _)| !c.is_transparent());
-    if s.is_nan() || s <= 0.0 || (fill.is_none() && stroke.is_none()) {
+    let fade = |c: Color, o: f32| Some(c.with_alpha(c.a * o)).filter(|c| !c.is_transparent());
+    let fill = doc.fill.and_then(|c| fade(c, opacity));
+    let stroke = doc.stroke.and_then(|(c, w)| Some((fade(c, opacity)?, w)));
+    let animated = !text.animators.is_empty();
+    if s.is_nan() || s <= 0.0 || (fill.is_none() && stroke.is_none() && !animated) {
         return;
     }
+    let anchor = opt2(&text.anchor, f, [0.0; 2]);
     let [box_x, box_y] = doc.pos;
     let [box_w, box_h] = doc.size;
     // The first baseline: at the text's origin, or a font's ascent into its box.
     let baseline = box_y + (font.ascent * s).min(box_h) - doc.shift;
     let t = doc.text.as_str();
     let (mut p, mut line, mut x, mut start, mut wrapped) = (0, 0.0, 0.0f32, out.len(), false);
+    // Where animators count each glyph from, and the line spacing they add.
+    let mut place = Place {
+        total: t.len(),
+        ..Place::default()
+    };
+    let (mut spaced, mut spacing) = (0.0, 0.0f32);
     loop {
         let c = t[p..].chars().next();
         if wrapped || c.is_none_or(breaks) {
@@ -308,18 +323,24 @@ pub(crate) fn draw_text(text: &Text, fonts: &[Font], f: f32, world: &Transform, 
                 }
             }
             (line, x, start, wrapped) = (line + 1.0, 0.0, out.len(), false);
+            (spaced, spacing) = (spaced + spacing, 0.0);
+            place.line += 1;
             continue;
         }
         let (glyph, k, n) = piece(font, doc, p);
         let advance = glyph.map_or(0.0, |(_, a)| (a + doc.tracking) * k);
-        // A space where the next word wouldn't fit any more ends the line.
-        if c == Some(' ') && box_w > 0.0 && (x + advance + word_width(font, doc, p + 1)) * s >= box_w {
-            p += 1;
-            wrapped = true;
-            continue;
+        if c == Some(' ') {
+            // A space where the next word wouldn't fit any more ends the line.
+            if box_w > 0.0 && (x + advance + word_width(font, doc, p + 1)) * s >= box_w {
+                p += 1;
+                wrapped = true;
+                continue;
+            }
+            place.spaces += 1;
         }
         let Some((path, _)) = glyph else {
             p += n;
+            place.index += n;
             continue;
         };
         // So does a glyph that doesn't fit, unless it's the line's first.
@@ -327,8 +348,38 @@ pub(crate) fn draw_text(text: &Text, fonts: &[Font], f: f32, world: &Transform, 
             wrapped = true;
             continue;
         }
+        let y = line * doc.line_height + spaced;
+        let change = if animated {
+            animate(&text.animators, f, place, doc.fill, doc.stroke.map(|(c, _)| c))
+        } else {
+            None
+        };
+        let (at, fill, stroke) = match change {
+            None => ([s * k, 0.0, 0.0, s * k, s * x, baseline + y], fill, stroke),
+            Some(m) => {
+                x += m.tracking;
+                spacing = spacing.max(m.line_spacing);
+                // Turned about a point the anchor sets, as ThorVG turns it, and scaled about the glyph's origin.
+                let (sin, cos) = m.turn.to_radians().sin_cos();
+                let [sx, sy] = [m.scale[0] * k, m.scale[1] * k];
+                let d = [anchor[0] * (1.0 - cos + sin), anchor[1] * (1.0 - sin - cos)];
+                let tx = x + m.offset[0] / s + d[0] - (cos * d[0] - sin * d[1]);
+                let ty = y / s + m.offset[1] / s + d[1] - (sin * d[0] + cos * d[1]);
+                let at = [
+                    s * cos * sx,
+                    s * sin * sx,
+                    -s * sin * sy,
+                    s * cos * sy,
+                    s * tx,
+                    s * ty + baseline,
+                ];
+                let o = opacity * m.opacity;
+                let width = m.stroke_width.or(doc.stroke.map(|(_, w)| w)).filter(|w| *w > 0.0);
+                let stroke = m.stroke.and_then(|c| Some((fade(c, o)?, width?)));
+                (at, m.fill.and_then(|c| fade(c, o)), stroke)
+            }
+        };
         if let Some(path) = path {
-            let at = [s * k, 0.0, 0.0, s * k, s * x, baseline + line * doc.line_height];
             let transform = vector::concat(world, &at);
             let line = stroke.map(|(color, width)| Cmd::Path {
                 path: Arc::clone(path),
@@ -352,6 +403,7 @@ pub(crate) fn draw_text(text: &Text, fonts: &[Font], f: f32, world: &Transform, 
         }
         x += advance;
         p += n;
+        place.index += n;
     }
 }
 

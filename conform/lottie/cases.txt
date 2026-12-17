@@ -67,4 +67,6 @@ text-glyphs              0,10,20      1.5   # text set in glyphs the file carrie
 text-box                 0            1.5   # text wrapped and centered in a box, and right-aligned lines
 text-stroke              0            1.5   # stroked text, the stroke over and under its fill, and small capitals
 text-documents           0,15         1.5   # a text layer's documents changing over time
+text-animator-move       0,10,20      1.5   # text animators moving, turning, scaling and fading the glyphs a sliding range selects
+text-animator-style      0,10,20      1.5   # text animators recoloring, tracking, stroking and spacing lines, by shape, ease, index and line
 text-font                0,20         3.0   # text in a font the file carries no glyphs for, set in the page's

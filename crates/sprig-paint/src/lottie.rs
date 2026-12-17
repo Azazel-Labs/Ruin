@@ -15,6 +15,7 @@
 //! What a file uses beyond that is listed in [`Animation::warnings`] and left out: other effects, text animators
 //! and text on a path, other expressions, 3D, blend modes, layer styles, strokes of merged paths (they follow each
 //! shape's outline) and twist.
+mod animators;
 mod effects;
 mod expr;
 mod frame;
@@ -29,6 +30,7 @@ mod spec;
 mod star;
 mod text;
 
+use animators::*;
 use effects::*;
 use expr::*;
 pub use frame::*;

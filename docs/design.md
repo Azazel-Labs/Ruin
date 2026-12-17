@@ -1571,8 +1571,16 @@ at the start); the box drops the first baseline by the font's ascent. In the pag
 document is shaped as one run when the fonts are set, so it's kerned and its ligatures and marks join, each
 cluster a path of its own (a cluster of one glyph shared by every document); right-to-left text is set left to
 right and diagnosed. The file's own glyphs are set one character at a time, unkerned, as ThorVG sets them. The
-document shown at a frame is the last that starts by then. Text animators
-and text on a path are diagnosed.
+document shown at a frame is the last that starts by then. Text animators (`lottie/animators.rs`, an extension
+the spec leaves out) apply glyph by glyph, as ThorVG applies them to the file's glyphs (in the page's fonts too,
+where ThorVG gives the whole text the first glyph's share): each range selector gives a glyph a share of
+its change from where the glyph is counted (by bytes, bytes but spaces, words or lines; in percent of the text or
+by index), through its shape (square with smoothness, ramps, triangle, round, smooth), eased and times its amount
+(none without one, as in ThorVG). The shares move the glyph, scale and turn it about its origin (and an anchor the
+alignment sets, by ThorVG's formula), fade it, mix its fill and stroke colors, set its stroke width, add tracking
+from it on and line spacing to the lines after. Their anchor points, skews, 3D turns, hue, saturation and
+brightness, randomized order, expression selectors and grouping by word or line are diagnosed, and so is text on
+a path.
 
 A track matte is a content mask: `PushMask { luminance, inverted }`, the matte layer's commands, `MaskContent`,
 the matted layer's, and `PopMask`. Each half draws into a layer of its own, and the second is composited where
@@ -2503,7 +2511,7 @@ differences, not a claim of complete browser compatibility. The
   decorations, text shadows and vertical writing are unsupported; some baseline positions are estimates.
   Patterns and markers are not implemented.
 - **Lottie:** masks (feathered too) and alpha/luma mattes work, but effects other than blur, drop shadow, fill,
-  tint, tritone and stroke, text animators and text on a path, right-to-left text, expressions
+  tint, tritone and stroke, parts of text animators, text on a path, right-to-left text, expressions
   beyond loops, wiggle and time, 3D, blend modes, layer styles, strokes of merged paths and twist are incomplete
   and diagnosed. The reader covers every object type and property of Lottie 1.0.1 (a test measures it).
 - **Animation:** the supported property families and fallback paths are listed in [Animation](#animation).

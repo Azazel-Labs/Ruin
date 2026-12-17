@@ -1140,14 +1140,29 @@ fn text_layers_set_their_glyphs() {
     let a = with_text(r#""t":"a","ca":2,"sc":[0,0,1],"sw":2,"of":false"#, "");
     assert_eq!(placed(&a), [(0.07, 0.0, 0.0, true), (0.07, 0.0, 0.0, false)]);
     // What isn't drawn is named.
-    let a = with_text(r#""t":"AB""#, r#","a":[{"s":{},"a":{}}]"#);
+    let a = with_text(r#""t":"AB""#, r#","a":[{"s":{"rn":1},"a":{"sk":{"a":0,"k":5}}}]"#);
     assert_eq!(
         a.warnings,
         [
-            "text animators aren't drawn",
+            "randomized text selectors are drawn in order",
+            "text animators' skews aren't drawn",
             "characters their font has no glyph for aren't drawn"
         ]
     );
+    // An animator moves, turns and scales the glyphs it selects: here the second half, by index, turned a
+    // quarter about their origin and doubled.
+    let a = with_text(
+        r#""t":"AA""#,
+        r#","a":[{"s":{"a":{"a":0,"k":100},"r":2,"s":{"a":0,"k":1},"e":{"a":0,"k":2}},
+            "a":{"p":{"a":0,"k":[3,4]},"r":{"a":0,"k":90},"s":{"a":0,"k":[200,200]}}}]"#,
+    );
+    assert!(a.warnings.is_empty(), "{:?}", a.warnings);
+    let cmds = paths(&a, 0.0);
+    let Cmd::Path { transform: t, .. } = &cmds[1] else {
+        panic!()
+    };
+    let r = |x: f32| (x * 1e4).round() / 1e4;
+    assert_eq!(t.map(r), [0.0, 0.2, -0.2, 0.0, 9.0, 4.0]);
 }
 
 /// Text in a font the file carries no glyphs for, `text` set in the engine's Inter at size 100.

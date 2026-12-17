@@ -62,4 +62,6 @@ text-glyphs
 text-box
 text-stroke
 text-documents
+text-animator-move
+text-animator-style
 text-font

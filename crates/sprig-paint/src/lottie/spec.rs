@@ -854,8 +854,70 @@ pub(crate) static EFFECT_VALUE: Def = Def {
 pub(crate) static TEXT_DATA: Def = Def {
     name: "a text layer's text",
     spec: &[],
-    // Its documents, animators, path, and the grouping and alignment only animators use.
-    ext: &[("d", Drawn), ("a", Warned), ("p", Warned), ("m", Label)],
+    // Its documents, animators, path, and the grouping and alignment animators use.
+    ext: &[("d", Drawn), ("a", Drawn), ("p", Warned), ("m", Drawn)],
+};
+
+/// How a text layer's animators group glyphs and where they turn them (`m`).
+pub(crate) static TEXT_ALIGNMENT: Def = Def {
+    name: "a text layer's animator alignment",
+    spec: &[],
+    ext: &[("g", Drawn), ("a", Drawn)],
+};
+
+/// A text animator: a range selector and the properties it changes.
+pub(crate) static TEXT_ANIMATOR: Def = Def {
+    name: "a text animator",
+    spec: &[],
+    ext: &[("nm", Label), ("s", Drawn), ("a", Drawn)],
+};
+
+/// A text animator's range selector.
+pub(crate) static TEXT_SELECTOR: Def = Def {
+    name: "a text range selector",
+    spec: &[],
+    ext: &[
+        ("s", Drawn),
+        ("e", Drawn),
+        ("o", Drawn),
+        ("a", Drawn),
+        ("xe", Drawn),
+        ("ne", Drawn),
+        ("sm", Drawn),
+        ("b", Drawn),
+        ("sh", Drawn),
+        ("r", Drawn),
+        ("rn", Warned),
+        ("t", Warned),
+    ],
+};
+
+/// The properties a text animator changes.
+pub(crate) static TEXT_STYLE: Def = Def {
+    name: "a text animator's properties",
+    spec: &[],
+    ext: &[
+        ("p", Drawn),
+        ("s", Drawn),
+        ("r", Drawn),
+        ("o", Drawn),
+        ("fc", Drawn),
+        ("fo", Drawn),
+        ("sc", Drawn),
+        ("sw", Drawn),
+        ("so", Drawn),
+        ("t", Drawn),
+        ("ls", Drawn),
+        ("a", Warned),
+        ("sk", Warned),
+        ("sa", Warned),
+        ("rx", Warned),
+        ("ry", Warned),
+        ("fh", Warned),
+        ("fs", Warned),
+        ("fb", Warned),
+        ("bl", Warned),
+    ],
 };
 
 /// A text layer's documents (`d`), keyframed.
@@ -987,6 +1049,10 @@ pub(crate) static DEFS: &[&Def] = &[
     &EFFECT,
     &EFFECT_VALUE,
     &TEXT_DATA,
+    &TEXT_ALIGNMENT,
+    &TEXT_ANIMATOR,
+    &TEXT_SELECTOR,
+    &TEXT_STYLE,
     &TEXT_DOCUMENTS,
     &TEXT_KEYFRAME,
     &TEXT_DOCUMENT,
