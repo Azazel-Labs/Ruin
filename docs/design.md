@@ -1058,7 +1058,10 @@ is deliberately unsupported. The milestones below distinguish planned features f
   nothing needs them; the default window pipeline still processes input, deltas and presentation. Animations,
   custom effects and host content can require work even without style/layout damage.
 - **Computed style is a compact struct**, not a property map. Selector matching runs only on style-dirty nodes, with
-  rules bucketed by their rightmost id, class and tag.
+  rules bucketed by their rightmost id, class and tag. Every restyle copies and compares whole styles, so a new
+  property that most elements leave at its initial value goes in an `Option<Arc<..>>` group of rare ones (as
+  `border_image` does), where it costs a pointer; a test holds the struct's size to a bound raised only on
+  purpose, and the bench's restyle scenes time the cascade on CI.
 - **Layout is incremental.** The sprig-flow tree lives between frames: an element whose style changes its geometry gets
   its new sprig-flow style, and only what it reaches is measured again. Text is shaped once and kept, keyed by its text,
   runs and line height but not its width: it's reused at any width it fits in unbroken, aligned any way.

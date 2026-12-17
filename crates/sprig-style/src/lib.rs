@@ -289,6 +289,17 @@ mod tests {
     use super::*;
     use sprig_dom::{Atoms, SourceId};
 
+    /// Every element has a computed style, and every restyle copies and compares them, so its size is what each
+    /// new property costs. A new property goes in an `Option<Arc<..>>` group of rare ones (as `border_image`
+    /// is) unless most elements set it; raise this bound only on purpose, and check the bench's restyle scenes.
+    #[test]
+    fn computed_styles_stay_small() {
+        let size = size_of::<ComputedStyle>();
+        assert!(size <= SIZE_BOUND, "ComputedStyle grew to {size} bytes, past {SIZE_BOUND}");
+    }
+
+    const SIZE_BOUND: usize = 1368;
+
     #[test]
     fn user_agent_sheet_is_clean() {
         let mut atoms = Atoms::default();
