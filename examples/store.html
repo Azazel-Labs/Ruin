@@ -139,14 +139,16 @@
       .buy { padding: 10px 16px }
       .buy .price { font-size: 18px }
     }
-    /* Narrow but short ones (the daily and weekly offers): art at the side, small. */
-    @container offer (width <= 420px) {
-      .side .offer { flex-direction: row; align-items: center; gap: 14px }
-      .side .art { flex: none; width: 76px }
-      .side .art svg { width: 70px; height: 70px }
-      .side .text { flex: 1 }
-      .side .desc { display: none }
-    }
+    /* The daily and weekly offers are short however wide they are: art at the side, small, and no
+       description, so each fits its half of the featured row. */
+    .side .offer { flex-direction: row; align-items: center; gap: 14px; padding: 14px 18px }
+    .side .art { flex: none; width: 76px }
+    .side .art svg { width: 70px; height: 70px }
+    .side .text { flex: 1; gap: 3px }
+    .side h3 { font-size: 17px }
+    .side .desc, .side .contents { display: none }
+    .side .buy { padding: 7px 12px }
+    .side .buy .price { font-size: 15px }
   }
 
   /* Later than components, so these win over any selector there, however specific. */
