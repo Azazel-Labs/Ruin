@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.140.1
+
+- **WebGPU in browsers draws again:**
+  - 0.140.0's path shader wrote the largest f32 as the decimal `3.40282347e38`, which is just past it. Browser WGSL compilers reject that, so the playground failed to build its pipelines on WebGPU. Native drivers rounded it and were unaffected.
+  - The constant is now written exactly, as the hex float `0x1.fffffep+127f`.
+  - A new test scans every WGSL file Sprig ships and fails on any decimal float literal outside f32's range.
+
 ## 0.140.0
 
 - **SVG paths, Lottie shapes and clip paths stay sharp at any zoom or in perspective:**
