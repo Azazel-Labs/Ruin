@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.147.3
+
+- **3D transforms (`cards-3d.html`) is a playground sample**, on the web too: cards flip in perspective, each face hidden while it is turned away, beside a swaying quest log.
+
 ## 0.147.2
 
 - **Text on a 3D card face that turns into view stays crisp on the GPU.** A face hidden while turned away (`backface-visibility: hidden`) that turned back into view kept the text it had while hidden, drawn flat instead of from glyph fields; that frame now builds again, and draws as a fresh one does.
