@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.150.0
+
+- **3D views.** An element's content box can have a camera of its own: `Document::set_camera` makes it a 3D view and `Document::draw3d` records what it draws each frame, segments, polylines, polygons, rings, arcs, discs, sectors, grids and arrows, projected exactly onto the page on the CPU and GPU (curves as curves, within 0.05 px). Lengths say what they're measured in: `Px` stays the same on screen, `World` shrinks with distance, `View` is a share of the view's height. What's behind the near plane is cut away, a fill closing along it, so a floor under the camera still draws; a dashed loop's dashes come out whole. `Document::pick3d` says which shape a click hit and `Document::project3d` where a scene point falls in the box. A frame that draws the same repaints nothing. See "3D views" in the guide.
+- **Radar sample.** `radar.html` in the playground is a tactical radar game screen: drag the scope to look round it, click a contact there or in the list, or an axis of the gizmo to look along it (`radar_demo.rs`).
+
 ## 0.149.0
 
 - **The hero carousel spins by hand.** In the playground, a drag across `carousel-3d.html`'s stage turns the ring under the pointer and lets it go with a throw, settling on the hero in front; picks by card, pip or key turn the short way round. Its Rust is a small app beside the markup (`carousel_demo.rs`). Cards showing their backs no longer lift under the pointer, and the header stays over the ring.
