@@ -334,6 +334,38 @@ pub fn inline_links(html: &str) -> String {
     out
 }
 
+/// Noto Sans Arabic and Noto Sans Hebrew (OFL: `crates/sprig-text/fonts/Noto-OFL.txt`), which every page the CLI
+/// and the playground draw falls back to for the scripts the built-in Inter lacks, so they draw the same on every
+/// machine and on the web, where installed fonts can't be read.
+pub const FALLBACK_FONTS: &[(&str, &[u8])] = &[
+    (
+        "fonts/NotoSansArabic.ttf",
+        include_bytes!("../../sprig-text/fonts/NotoSansArabic.ttf"),
+    ),
+    (
+        "fonts/NotoSansHebrew.ttf",
+        include_bytes!("../../sprig-text/fonts/NotoSansHebrew.ttf"),
+    ),
+];
+
+/// [`FALLBACK_FONTS`], made once.
+pub fn fallback_fonts() -> &'static [sprig::text::FallbackFont] {
+    static FONTS: std::sync::OnceLock<Vec<sprig::text::FallbackFont>> = std::sync::OnceLock::new();
+    FONTS.get_or_init(|| {
+        FALLBACK_FONTS
+            .iter()
+            .map(|(_, data)| sprig::text::FallbackFont::new(data.to_vec()))
+            .collect()
+    })
+}
+
+/// Gives `doc` the [`fallback_fonts`].
+pub fn add_fallback_fonts(doc: &mut Document) {
+    for font in fallback_fonts() {
+        doc.add_fallback_font(font);
+    }
+}
+
 /// The effects the playground's pages can name in CSS: `effect: lightning`, `effect: orbit`, `effect: sparkle`.
 pub fn effects() -> sprig::fx::effect::Effects {
     let mut effects = sprig::fx::effect::Effects::new();

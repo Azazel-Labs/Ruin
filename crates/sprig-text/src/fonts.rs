@@ -20,6 +20,45 @@ impl TextEngine {
         Some(self.faces.len() - 1)
     }
 
+    /// Registers a font for characters that no font a page chose nor the built-in Inter has: Arabic, Hebrew, CJK
+    /// or symbols, say, on a host with no installed fonts to fall back to (the web) or one that draws the same
+    /// everywhere. Fallbacks are looked in in the order they were added, before the platform's fallback fonts
+    /// (see [`TextEngine::set_system_fonts`]), at the weight of the text they stand in for where they have a
+    /// `wght` axis (`info.variable_weight`). Returns false, adding nothing, if it isn't a font or was added
+    /// already. A family names it only once it's also added with [`TextEngine::add_face`].
+    pub fn add_fallback_face(&mut self, font: &FallbackFont) -> bool {
+        let added = |face: &Face| face.family.is_empty() && Arc::ptr_eq(&face.data, &font.data);
+        if self.faces.iter().any(added) || ShapingFont::new(u32::MAX, font.data.clone(), 0).is_none() {
+            return false;
+        }
+        self.faces.push(Face {
+            family: String::new(),
+            data: font.data.clone(),
+            index: 0,
+            info: font.info,
+            system: false,
+        });
+        let font = self.instance(self.faces.len() - 1, 400);
+        self.added_fallbacks.push(font);
+        // What was shaped may have had characters no font had.
+        self.forget_shaped();
+        true
+    }
+
+    /// Whether characters no font of a run has are looked for in fallback fonts: the host's, or the platform's.
+    pub(crate) fn falls_back(&self) -> bool {
+        self.system_fonts || !self.added_fallbacks.is_empty()
+    }
+
+    /// Lets go of every shaped paragraph, when what fonts are chosen or fall back has changed.
+    fn forget_shaped(&mut self) {
+        self.chosen.clear();
+        self.shaped.clear();
+        self.entries.clear();
+        self.marks.clear();
+        self.free_entries.clear();
+    }
+
     /// Whether families no font was added for are looked for among the fonts installed on the machine, as a
     /// browser looks for them. Off, the default, every machine draws a page the same way: generic families and
     /// the usual system font names are the built-in Inter, and other families fall back to it. On:
@@ -39,11 +78,7 @@ impl TextEngine {
         }
         self.system_fonts = on;
         // What was chosen and shaped may change.
-        self.chosen.clear();
-        self.shaped.clear();
-        self.entries.clear();
-        self.marks.clear();
-        self.free_entries.clear();
+        self.forget_shaped();
     }
 
     /// Whether installed fonts are used: see [`TextEngine::set_system_fonts`].
@@ -126,7 +161,7 @@ impl TextEngine {
             self.faces
                 .iter()
                 .enumerate()
-                .filter(|(_, f)| f.system == system && f.family.eq_ignore_ascii_case(family))
+                .filter(|(_, f)| f.system == system && !f.family.is_empty() && f.family.eq_ignore_ascii_case(family))
                 .min_by_key(|(_, f)| {
                     let w = match f.info.variable_weight {
                         Some((lo, hi)) => weight.clamp(lo, hi),
@@ -186,8 +221,9 @@ impl TextEngine {
         found
     }
 
-    /// The fallback fonts, in the platform's order, that have characters of `text` no font in `ids` nor the
-    /// built-in has; loads more of them as needed. Empty when every character is covered.
+    /// The fallback fonts that have characters of `text` no font in `ids` nor the built-in has: the host's, then
+    /// with installed fonts the platform's, in its order, loading more of them as needed. Empty when every
+    /// character is covered.
     pub(crate) fn fallbacks_for(&mut self, text: &str, ids: &[FontId]) -> Vec<FontId> {
         let builtin = self.instance(self.builtin, 400);
         let mut missing: Vec<char> = Vec::new();
@@ -205,13 +241,20 @@ impl TextEngine {
         }
         let mut extra = Vec::new();
         let mut i = 0;
+        let added = self.added_fallbacks.len();
         while !missing.is_empty() {
-            let font = match self.fallback_fonts.get(i) {
-                Some(&f) => f,
-                None => match self.next_fallback() {
-                    Some(f) => f,
-                    None => break,
-                },
+            let font = if i < added {
+                self.added_fallbacks[i]
+            } else if !self.system_fonts {
+                break;
+            } else {
+                match self.fallback_fonts.get(i - added) {
+                    Some(&f) => f,
+                    None => match self.next_fallback() {
+                        Some(f) => f,
+                        None => break,
+                    },
+                }
             };
             i += 1;
             let f = &self.fonts[font.0 as usize];
@@ -222,6 +265,18 @@ impl TextEngine {
             }
         }
         extra
+    }
+
+    /// `extra`, fallbacks [`TextEngine::fallbacks_for`] found, for text in `font`: the host's at its weight.
+    pub(crate) fn fallbacks_at_weight_of(&mut self, font: FontId, extra: &[FontId], out: &mut Vec<FontId>) {
+        let weight = self.instance_of[font.0 as usize].1;
+        out.clear();
+        for &e in extra {
+            let (face, at) = self.instance_of[e.0 as usize];
+            let weighted =
+                at != weight && self.faces[face].info.variable_weight.is_some() && self.added_fallbacks.contains(&e);
+            out.push(if weighted { self.instance(face, weight) } else { e });
+        }
     }
 
     /// Loads the next of the platform's fallback fonts that's installed.
@@ -254,6 +309,7 @@ impl TextEngine {
         self.glyphs.push(GlyphFont::new(f.data.clone(), f.index, wght));
         self.fonts.push(font);
         self.instances.insert((face, weight), id);
+        self.instance_of.push((face, weight));
         id
     }
 

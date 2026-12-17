@@ -243,7 +243,7 @@ impl TextEngine {
         let fonts = SharedFonts {
             fonts: &self.fonts,
             fallback,
-            system_fonts: self.system_fonts,
+            falls_back: self.falls_back(),
         };
         (fonts, &mut self.workers[..n])
     }
@@ -576,18 +576,31 @@ impl TextEngine {
                 &mut self.laid,
             );
         }
-        // Characters no font in the lists has come out as glyph 0: with installed fonts, laid out again with the
-        // platform's fallback fonts that have them after the built-in.
-        let extra = if self.system_fonts && self.laid.glyphs.iter().any(|g| g.glyph == 0) {
+        // Characters no font in the lists has come out as glyph 0: laid out again with the fallback fonts that
+        // have them (the host's, then with installed fonts the platform's) after the built-in.
+        let extra = if self.falls_back() && self.laid.glyphs.iter().any(|g| g.glyph == 0) {
             self.fallbacks_for(text, ids)
         } else {
             Vec::new()
+        };
+        // Each span's, at its weight.
+        let extra: Vec<Vec<FontId>> = if extra.is_empty() {
+            Vec::new()
+        } else {
+            ids.iter()
+                .map(|&f| {
+                    let mut at = Vec::with_capacity(extra.len());
+                    self.fallbacks_at_weight_of(f, &extra, &mut at);
+                    at
+                })
+                .collect()
         };
         if !extra.is_empty() {
             let fonts = &self.fonts;
             let lists: Vec<Vec<&ShapingFont>> = ids
                 .iter()
-                .map(|&f| {
+                .zip(&extra)
+                .map(|(&f, extra)| {
                     let mut list = vec![&fonts[f.0 as usize]];
                     if f != fallback {
                         list.push(&fonts[fallback.0 as usize]);
@@ -615,7 +628,7 @@ impl TextEngine {
             match i {
                 0 => ids[k],
                 i if i <= builtin_at => fallback,
-                i => extra[i - 1 - builtin_at],
+                i => extra[k][i - 1 - builtin_at],
             }
         };
         fill_paragraph(&self.laid, pick, out)

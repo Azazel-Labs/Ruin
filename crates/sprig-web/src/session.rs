@@ -4,6 +4,7 @@
 //! messages here, so the two run the same way.
 
 use sprig::dom::NodeKind;
+use sprig::text::FallbackFont;
 use sprig::{Gesture, Input, KeyEvent, NodeId, PadAxis, PadButton, ScreenDensity, User};
 
 use crate::inspector::{Inspector, Routed};
@@ -29,6 +30,8 @@ pub struct Session {
     pub inspector: Inspector,
     on_screen_keyboard: bool,
     density: ScreenDensity,
+    /// Fonts for characters the built-in lacks, given every page loaded (see [`Session::add_fallback_font`]).
+    fallbacks: Vec<FallbackFont>,
 }
 
 impl Default for Session {
@@ -49,7 +52,23 @@ impl Session {
             inspector: Inspector::default(),
             on_screen_keyboard: false,
             density: ScreenDensity::UNKNOWN,
+            fallbacks: Vec::new(),
         }
+    }
+
+    /// Adds a font for characters no font a page chose nor the built-in has, to the page loaded and every page
+    /// loaded after it: the web has no installed fonts to fall back to (see [`sprig::Document::add_fallback_font`]).
+    /// False if it isn't a font.
+    pub fn add_fallback_font(&mut self, data: Vec<u8>) -> bool {
+        let font = FallbackFont::new(data);
+        let added = match &mut self.page {
+            Some(page) => page.doc.add_fallback_font(&font),
+            None => sprig::text::TextEngine::new().add_fallback_face(&font),
+        };
+        if added {
+            self.fallbacks.push(font);
+        }
+        added
     }
 
     /// Takes message `m` at `time` seconds on the page's clock, and answers it as JSON on one line, or `None`
@@ -59,6 +78,9 @@ impl Session {
         match m {
             Message::Load { name, html } => {
                 let mut page = Page::new(name, html);
+                for font in &self.fallbacks {
+                    page.doc.add_fallback_font(font);
+                }
                 page.set_on_screen_keyboard(self.on_screen_keyboard);
                 page.doc.set_screen_density(self.density);
                 self.inspector.reload(self.page.as_ref().map(|p| &p.doc), &mut page.doc);

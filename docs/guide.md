@@ -496,7 +496,9 @@ API once the answer comes.
   among the installed fonts as a browser does: by family name and weight, with italic faces and variable
   weight axes, `serif`, `monospace` and `system-ui` standing for the platform's own, and characters the chosen
   font lacks (CJK, Hangul, Devanagari, symbols) drawn from the platform's fallback fonts. Fonts the host adds
-  come before installed ones of the same name.
+  come before installed ones of the same name. A host can add fallback fonts of its own
+  (`Document::add_fallback_font`), looked in before the platform's: the CLI and the playground give every page
+  Noto Sans Arabic and Noto Sans Hebrew, so right-to-left pages draw the same everywhere, on the web too.
 - **Values:** every CSS length unit (`px`, `%`, `em`, `rem`, `ex`, `ch`, `lh`, `rlh`, `vw`, `vh`, `vmin`, `vmax` and
   their small, large and dynamic forms, the container units, `cm`, `mm`, `in`, `pt`, `pc`, `Q`), `calc()`, `min()`, `max()`
   and `clamp()` of them, percentages included, and custom properties with `var(--name, fallback)`. `@property`

@@ -90,6 +90,7 @@ fn capture_page(args: &Args, page: &std::path::Path) -> Result<FrameCapture, Str
         Document::open(page).map_err(|e| format!("can't read {}: {e}", page.display()))?
     };
     doc.set_system_fonts(args.system_fonts);
+    samples::add_fallback_fonts(&mut doc);
     doc.set_effects(samples::effects());
     let mut app = built.then(|| samples::app(&name, &mut doc)).flatten();
     // An app that draws canvases changes the page for them (a game's world drops the still backdrop it covers),

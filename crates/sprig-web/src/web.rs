@@ -82,6 +82,13 @@ impl Playground {
         self.gpu.as_ref().err().cloned()
     }
 
+    /// Adds `data`, a font file, for characters no font a page chose nor the built-in Inter has, to this page and
+    /// every page loaded after it: the browser's installed fonts can't be read, so a script the page uses that
+    /// Inter lacks (Arabic, Hebrew) needs one. False if it isn't a font.
+    pub fn add_fallback_font(&mut self, data: Vec<u8>) -> bool {
+        self.session.add_fallback_font(data)
+    }
+
     /// Takes a message, encoded (see [`crate::protocol`]), at `time` seconds on the page's clock, and answers as
     /// [`Session::message`] does, with an empty string for no answer. Fails on a message that doesn't read.
     pub fn message(&mut self, message: &str, time: f64) -> Result<String, String> {
@@ -336,10 +343,12 @@ impl Gpu {
             .ok_or("the canvas has no formats")?;
         let view_format = format.remove_srgb_suffix();
         let config = wgpu::SurfaceConfiguration {
-            // Copies out too, where the surface allows them, so a backdrop filter blurs what's under it; and in,
-            // so the frame kept from the last is copied in rather than drawn whole.
+            // Copies out too, so a backdrop filter blurs what's under it; and in, so the frame kept from the last
+            // is copied in rather than drawn whole. A WebGPU canvas takes both, though wgpu reports only
+            // RENDER_ATTACHMENT for one (and passes what's asked on to the browser).
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                | (caps.usages & (wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST)),
+                | wgpu::TextureUsages::COPY_SRC
+                | wgpu::TextureUsages::COPY_DST,
             format,
             width: canvas.size().0.max(1),
             height: canvas.size().1.max(1),

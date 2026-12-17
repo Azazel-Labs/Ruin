@@ -21,13 +21,20 @@ const PAGE: &str = include_str!("playground.html");
 /// What runs Sprig in the exported site: in a worker that owns the canvas, or in the page where a browser can't
 /// hand a worker its canvas.
 const HOST: &str = include_str!("sprig_host.js");
-/// The built-in font, for the browser's view of the markup, and its license.
+/// The built-in font, for the browser's view of the markup, and its license; and the fallback fonts, which Sprig
+/// in the browser fetches when a page has text in their scripts (see `sprig_host.js`), and theirs.
 const FONTS: &[(&str, &[u8])] = &[
     ("fonts/InterVariable.ttf", sprig::text::INTER),
     ("fonts/InterVariable-Italic.ttf", sprig::text::INTER_ITALIC),
     (
         "fonts/Inter-OFL.txt",
         include_bytes!("../../sprig-text/fonts/Inter-OFL.txt"),
+    ),
+    samples::FALLBACK_FONTS[0],
+    samples::FALLBACK_FONTS[1],
+    (
+        "fonts/Noto-OFL.txt",
+        include_bytes!("../../sprig-text/fonts/Noto-OFL.txt"),
     ),
 ];
 
@@ -533,6 +540,7 @@ fn render(html: &str, params: &Params, gpu: Option<&mut Gpu>) -> Result<Rendered
     let start = Instant::now();
     let mut doc = samples::document(&params.name, html);
     doc.set_system_fonts(params.system_fonts);
+    samples::add_fallback_fonts(&mut doc);
     doc.set_effects(effects());
     doc.load_links_with(|href| file(href).map(|css| (href.to_string(), css.to_string())));
     doc.load_animations_with(|src| file(src).map(str::to_string));

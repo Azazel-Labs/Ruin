@@ -636,6 +636,18 @@ impl Document {
         added
     }
 
+    /// Adds a font for characters no font the page chose has, looked in before the platform's fallback fonts
+    /// (see [`TextEngine::add_fallback_face`]): how a host without installed fonts, as on the web, draws
+    /// Arabic or Hebrew. False if it isn't a font or was added already.
+    pub fn add_fallback_font(&mut self, font: &FallbackFont) -> bool {
+        let added = self.engine.add_fallback_face(font);
+        if added {
+            self.current = None;
+            self.set_animation_fonts();
+        }
+        added
+    }
+
     /// Sets the text of animations in fonts their files carry no glyphs for again, in the fonts the page has now,
     /// and repaints the `lottie` elements that play them.
     fn set_animation_fonts(&mut self) {

@@ -74,7 +74,7 @@ pub use sprig_style::media::{
     Preferences as MediaPreferences, Resolution as MediaResolution,
 };
 pub use sprig_style::{ComputedStyle, Origin, Styles, spec_json};
-pub use sprig_text::{FaceInfo, GlyphSource, Glyphs, TextEngine};
+pub use sprig_text::{FaceInfo, FallbackFont, GlyphSource, Glyphs, TextEngine};
 pub use timing::UpdateTimings;
 pub use typeahead::TypeAhead;
 pub use virtual_list::{Row, VirtualList, VirtualListError};

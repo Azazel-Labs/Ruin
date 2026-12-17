@@ -81,6 +81,35 @@ impl FontId {
     }
 }
 
+/// A font for characters no font a page chose has (see [`TextEngine::add_fallback_face`]): its file's bytes,
+/// shared, so every page a host opens takes the same copy, and what face it is.
+#[derive(Clone, PartialEq)]
+pub struct FallbackFont {
+    pub data: Arc<Vec<u8>>,
+    pub info: FaceInfo,
+}
+
+impl FallbackFont {
+    /// The font file `data`, its face (and its weight axis, if it has one) read from its tables.
+    pub fn new(data: impl Into<Arc<Vec<u8>>>) -> FallbackFont {
+        let data = data.into();
+        let info = system::describe(&mut data.as_slice())
+            .into_iter()
+            .next()
+            .map_or_else(FaceInfo::default, |(_, _, info)| info);
+        FallbackFont { data, info }
+    }
+}
+
+impl std::fmt::Debug for FallbackFont {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FallbackFont")
+            .field("bytes", &self.data.len())
+            .field("info", &self.info)
+            .finish()
+    }
+}
+
 /// What a registered face is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FaceInfo {
@@ -602,14 +631,15 @@ pub struct SharedFonts<'a> {
     fonts: &'a [ShapingFont],
     /// The built-in font: every run's fallback.
     fallback: FontId,
-    /// Whether characters no font of a run has are looked for in the platform's fonts, which the engine does.
-    system_fonts: bool,
+    /// Whether characters no font of a run has are looked for in fallback fonts (the host's or the platform's),
+    /// which the engine does.
+    falls_back: bool,
 }
 
 impl SharedFonts<'_> {
     /// [`TextEngine::unwrapped_into`] on `worker`, for a single run covering `text`. False, with `out` holding
     /// nothing to use, for text the engine lays out itself: with characters neither the run's font nor the
-    /// built-in has, when it looks for them in the platform's fonts, or with right-to-left lines.
+    /// built-in has, when it looks for them in fallback fonts, or with right-to-left lines.
     pub fn unwrapped_into(
         &self,
         worker: &mut TextWorker,
@@ -658,7 +688,7 @@ impl SharedFonts<'_> {
         };
         let has = |f: &ShapingFont, c| f.has_glyph(c);
         paragraph::layout_into(&mut worker.shaper, text, &spans, &[list], &style, has, &mut worker.laid);
-        if self.system_fonts && worker.laid.glyphs.iter().any(|g| g.glyph == 0) {
+        if self.falls_back && worker.laid.glyphs.iter().any(|g| g.glyph == 0) {
             return false;
         }
         let (font, fallback) = (run.font, self.fallback);
@@ -671,6 +701,8 @@ pub struct TextEngine {
     faces: Vec<Face>,
     fonts: Vec<ShapingFont>,
     instances: FastMap<(usize, u16), FontId>,
+    /// Each font instance's face and weight, in `fonts`' order.
+    instance_of: Vec<(usize, u16)>,
     shaper: Shaper,
     /// Shapers for laying out on other threads at once (see [`TextEngine::workers`]).
     workers: Vec<TextWorker>,
@@ -708,6 +740,10 @@ pub struct TextEngine {
     /// whether any face was found.
     system_fonts: bool,
     looked_up: FastMap<String, bool>,
+    /// Fonts the host added for characters no font of a run nor the built-in has, in the order added (see
+    /// [`TextEngine::add_fallback_face`]), at weight 400: looked in before the platform's, at the weight of the
+    /// text they stand in for.
+    added_fallbacks: Vec<FontId>,
     /// The platform's fallback fonts loaded so far, in its order, and how many of its families were tried.
     fallback_fonts: Vec<FontId>,
     fallbacks_tried: usize,
@@ -1021,6 +1057,7 @@ impl TextEngine {
             faces: Vec::new(),
             fonts: Vec::new(),
             instances: FastMap::default(),
+            instance_of: Vec::new(),
             shaper: Shaper::new(),
             workers: Vec::new(),
             glyphs: Glyphs::new(),
@@ -1040,6 +1077,7 @@ impl TextEngine {
             words: String::new(),
             system_fonts: false,
             looked_up: FastMap::default(),
+            added_fallbacks: Vec::new(),
             fallback_fonts: Vec::new(),
             fallbacks_tried: 0,
             installed: None,

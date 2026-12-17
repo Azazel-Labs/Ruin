@@ -870,3 +870,54 @@ fn preserved_space_wrapping_and_workers_match_fresh_layout() {
         }
     }
 }
+
+/// Characters the built-in lacks come from the host's fallback fonts, in the order added, with or without the
+/// machine's fonts, and text laid out before a fallback was added is laid out again with it.
+#[test]
+fn draws_what_the_built_in_lacks_from_the_hosts_fallbacks() {
+    let arabic = include_bytes!("../fonts/NotoSansArabic.ttf");
+    let hebrew = include_bytes!("../fonts/NotoSansHebrew.ttf");
+    let mut e = TextEngine::new();
+    let text = "Sprig \u{0645}\u{0631}\u{062d}\u{0628}\u{0627} \u{05e9}\u{05dc}\u{05d5}\u{05dd}";
+    let runs = run(&mut e, text, 16.0);
+    let before = e.layout(text, &runs, &unwrapped());
+    assert!(
+        before.glyphs.iter().any(|g| g.glyph == 0),
+        "the built-in lacks Arabic and Hebrew"
+    );
+    assert!(!e.add_fallback_face(&FallbackFont::new(b"not a font".to_vec())));
+    let arabic = FallbackFont::new(arabic.to_vec());
+    assert_eq!(arabic.info.variable_weight, Some((100, 900)), "read from the font");
+    assert!(e.add_fallback_face(&arabic));
+    assert!(!e.add_fallback_face(&arabic), "added once");
+    assert!(e.add_fallback_face(&FallbackFont::new(hebrew.to_vec())));
+    let runs = run(&mut e, text, 16.0);
+    let after = e.layout(text, &runs, &unwrapped());
+    assert!(after.glyphs.iter().all(|g| g.glyph != 0), "every character has a glyph");
+    let font_at = |cluster: usize| {
+        after
+            .glyphs
+            .iter()
+            .find(|g| g.cluster as usize == cluster)
+            .unwrap()
+            .font
+    };
+    let (latin, arabic, hebrew) = (font_at(0), font_at(6), font_at(text.find('\u{05e9}').unwrap()));
+    assert_eq!(latin, runs[0].font);
+    assert!(latin != arabic && arabic != hebrew && hebrew != latin);
+    // Bold text's fallback is bold too.
+    let bold = e.choose(&[Arc::from("inter")], 700, false).font;
+    let runs = [TextRun {
+        font: bold,
+        ..runs[0].clone()
+    }];
+    let heavy = e.layout(text, &runs, &unwrapped());
+    let heavy_arabic = heavy.glyphs.iter().find(|g| g.cluster == 6).unwrap().font;
+    assert_ne!(heavy_arabic, arabic);
+    assert_eq!(e.instance_of[heavy_arabic.0 as usize].1, 700);
+    // The fallbacks aren't a family a page can name.
+    assert_eq!(
+        e.choose(&[Arc::from("")], 400, false),
+        e.choose(&[Arc::from("inter")], 400, false)
+    );
+}

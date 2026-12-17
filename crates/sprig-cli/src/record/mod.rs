@@ -652,6 +652,7 @@ pub fn run(o: &Options) -> Result<(), String> {
         Document::open(&o.page).map_err(|e| format!("can't read {}: {e}", o.page.display()))?
     };
     doc.set_system_fonts(o.system_fonts);
+    samples::add_fallback_fonts(&mut doc);
     doc.set_effects(samples::effects());
     if o.on_screen_keyboard {
         doc.set_keyboard_mode(sprig::User::FIRST, sprig::KeyboardMode::OnScreen);

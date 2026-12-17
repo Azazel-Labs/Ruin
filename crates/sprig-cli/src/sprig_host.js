@@ -9,6 +9,12 @@
 const STATUS_MS = 250;
 // A panic stops the module for good: it's loaded afresh, unless it panicked this recently before.
 const RESTART_MS = 5000;
+// Fonts for the scripts the built-in Inter lacks, as `sprig render` and `sprig view` have them: fetched the first
+// time a page has text in one, since a page in the browser can't read the fonts installed here.
+const FALLBACKS = [
+  { url: "fonts/NotoSansArabic.ttf", script: /[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff\ufb50-\ufdff\ufe70-\ufeff]/ },
+  { url: "fonts/NotoSansHebrew.ttf", script: /[\u0590-\u05ff\ufb1d-\ufb4f]/ },
+];
 
 export class Host {
   // `post(message)` is where what Sprig says goes: the page's handler, or the worker's `postMessage`.
@@ -24,6 +30,10 @@ export class Host {
     // What a Sprig loaded afresh after a panic is told again: the page, and the last of each setting.
     this.page = null;
     this.settings = new Map();
+    // The fallback fonts asked for (by URL) and those fetched, in the order they came, to give a Sprig loaded
+    // afresh too.
+    this.fallbacksAsked = new Set();
+    this.fallbacks = [];
     this.clockStart = performance.now();
     this.running = false;
     this.stopped = false;
@@ -58,6 +68,7 @@ export class Host {
     const sprig = await (offscreen ? m.playground_offscreen(gpu, overlay) : m.playground(gpu, overlay));
     this.module = m;
     this.sprig = sprig;
+    for (const font of this.fallbacks) sprig.add_fallback_font(font);
     this.post({ type: "ready", renderer: sprig.renderer(), cpuReason: sprig.cpu_reason() ?? null });
     for (const message of this.settings.values()) this.receive(message);
     if (this.page) this.receive(this.page);
@@ -72,8 +83,25 @@ export class Host {
     this.run();
   }
 
+  // Fetches the fallback fonts for the scripts `text` has that none fetched has, and gives them to Sprig.
+  fallBackFor(text) {
+    for (const { url, script } of FALLBACKS) {
+      if (this.fallbacksAsked.has(url) || !script.test(text)) continue;
+      this.fallbacksAsked.add(url);
+      fetch(new URL(url, import.meta.url))
+        .then((r) => r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status + " " + r.statusText)))
+        .then((buffer) => {
+          const font = new Uint8Array(buffer);
+          this.fallbacks.push(font);
+          this.sprig?.add_fallback_font(font);
+        })
+        .catch((e) => console.warn("Sprig couldn't fetch", url, e));
+    }
+  }
+
   // Takes a message for Sprig, and gives back what it answered (JSON), or "" when it says nothing.
   receive(message) {
+    this.fallBackFor(message);
     if (!this.sprig) {
       this.queue.push(message);
       return "";

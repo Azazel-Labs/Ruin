@@ -105,6 +105,9 @@ pub struct Options {
     /// The effects pages can name in CSS (`effect: <name>`), given to the page each time it's read (see
     /// [`Document::set_effects`]). None by default.
     pub effects: Effects,
+    /// Fonts for characters no font a page chose nor the built-in has, given to the page each time it's read
+    /// (see [`Document::add_fallback_font`]). None by default.
+    pub fallback_fonts: Vec<sprig_document::FallbackFont>,
     /// The GPU atlas budget for glyph and path masks, [`ATLAS_BUDGET`] (16 MiB) by default.
     /// Past it, the least recently used pages are let go of. Does not configure CPU raster caches.
     pub atlas_budget: u64,
@@ -156,6 +159,7 @@ impl Default for Options {
             repaint: None,
             clipboard: None,
             effects: Effects::new(),
+            fallback_fonts: Vec::new(),
             atlas_budget: ATLAS_BUDGET,
             image_atlas_budget: IMAGE_ATLAS_BUDGET,
             vsync: true,
@@ -179,6 +183,9 @@ fn configure(doc: &mut Document, options: &Options) {
         doc.set_media_input(input);
     }
     doc.set_system_fonts(options.system_fonts);
+    for font in &options.fallback_fonts {
+        doc.add_fallback_font(font);
+    }
     doc.set_effects(options.effects.clone());
     if options.on_screen_keyboard {
         doc.set_keyboard_mode(User::FIRST, KeyboardMode::OnScreen);

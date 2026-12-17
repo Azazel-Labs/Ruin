@@ -380,6 +380,7 @@ fn run(args: Args) -> Result<ExitCode, String> {
             options.event_driven = args.event_driven;
             options.renderer = args.renderer;
             options.effects = samples::effects();
+            options.fallback_fonts = samples::fallback_fonts().to_vec();
             options.show_fps = args.fps;
             options.vsync = args.vsync;
             let name = page.to_string_lossy().into_owned();
@@ -466,6 +467,7 @@ fn run(args: Args) -> Result<ExitCode, String> {
                 (None, None) => unreachable!("a page or a browser"),
             };
             doc.set_system_fonts(args.system_fonts);
+            samples::add_fallback_fonts(doc);
             doc.set_effects(samples::effects());
             // A sample built from Rust runs a few frames first, as in a window: what it lays out one frame (a
             // popup's place, a log's lines in view) it reads back the next.

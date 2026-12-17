@@ -2,7 +2,8 @@
 <html><head><title>Both directions</title>
 <!-- One stylesheet for left-to-right and right-to-left: every side is logical (margin-inline, padding-block,
      border-inline-start, border-start-end-radius...), so checking the box mirrors the whole layout. The Arabic text
-     comes from the platform's fonts: view it with --system-fonts. -->
+     is drawn in Noto Sans Arabic, which `sprig` and the playground fall back to for the scripts Inter lacks (or in the
+     platform's fonts, with --system-fonts). -->
 <style>
 html { background: #eef1f6 }
 body { position: relative; margin: 0; padding: 18px 22px; font: 14px/1.4 system-ui, sans-serif; color: #1d2433 }

@@ -36,6 +36,7 @@ mod deferred_focus;
 mod device_media;
 mod effect_inputs;
 mod escapes;
+mod fallback_fonts;
 mod filter_animation;
 mod filtered_nth;
 mod float_metrics;
