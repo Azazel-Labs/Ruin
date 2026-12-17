@@ -4415,6 +4415,24 @@ SprigStatus sprig_view3d_light(SprigDocument *doc, SprigVec3 toward);
 // `doc` is null or live.
 SprigStatus sprig_view3d_sphere(SprigDocument *doc, SprigVec3 center, SprigLength3d radius);
 
+// Adds the `len` bytes of UTF-8 `text` (`SPRIG_NUL` up to its NUL) at `at`, set in the
+// view element's font with an em `size` long, filled and outlined in the style. Each line is centered on `at`,
+// the first's baseline through it. It faces the camera, unless `across` and `up` span a plane: then it lies in
+// it, its lines along `across` and its letters standing toward `up` (`{1,0,0}` and `{0,0,-1}` lay it on the
+// ground). A click anywhere in its box picks it. Text that isn't UTF-8 returns `SPRIG_ERROR_UTF8`, and a unit out
+// of range `SPRIG_ERROR_RANGE`.
+//
+// Safety:
+// `doc` is null or live; `text` points to `len` readable bytes, or is null when `len` is 0.
+SprigStatus sprig_view3d_text(
+    SprigDocument *doc,
+    SprigVec3 at,
+    const char *text,
+    size_t len,
+    SprigLength3d size,
+    SprigVec3 across,
+    SprigVec3 up);
+
 // Adds a rod from `a` to `b` with round ends, `radius` thick, its fill shaded across it by the light. It has no
 // stroke, and one that reaches behind the camera's near plane isn't drawn.
 //

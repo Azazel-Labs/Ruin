@@ -6,10 +6,11 @@
 
 use crate::document::{SprigDocument, SprigNode};
 use crate::effect_shapes::color;
-use crate::ffi::{Fail, SPRIG_ERROR_STATE, SprigStatus, put, with_status};
+use crate::ffi::{Fail, SPRIG_ERROR_STATE, SprigStatus, put, utf8, with_status};
 use crate::immediate_widgets::slice;
 use sprig::NodeId;
 use sprig::view3d::{Camera, Color, Draw3d, LIGHT, Length, LineCap, LineJoin, Stroke, Vec3, View3d};
+use std::ffi::c_char;
 
 /// A length in pixels on screen, the same at any depth: for line widths, dots and arrowheads.
 pub const SPRIG_LENGTH3D_PX: u32 = 0;
@@ -129,7 +130,8 @@ fn add(d: &mut SprigDocument, f: impl FnOnce(&mut Draw3d<'_>)) -> Result<(), Fai
         )
     })?;
     let (fill, stroke, pick, light) = (r.fill, r.stroke, r.pick, r.light);
-    r.view.add(|draw| {
+    // Text is set in the view element's font.
+    r.view.add_with(Some(d.doc.letters3d(r.node)), |draw| {
         draw.light(light);
         match fill {
             Some(c) => draw.fill(c),
@@ -388,6 +390,37 @@ pub unsafe extern "C" fn sprig_view3d_sphere(
             let radius = length(radius)?;
             add(d, |draw| {
                 draw.sphere(vec3(center), radius);
+            })
+        })
+    }
+}
+
+/// Adds the `len` bytes of UTF-8 `text` ([`SPRIG_NUL`](crate::ffi::SPRIG_NUL) up to its NUL) at `at`, set in the
+/// view element's font with an em `size` long, filled and outlined in the style. Each line is centered on `at`,
+/// the first's baseline through it. It faces the camera, unless `across` and `up` span a plane: then it lies in
+/// it, its lines along `across` and its letters standing toward `up` (`{1,0,0}` and `{0,0,-1}` lay it on the
+/// ground). A click anywhere in its box picks it. Text that isn't UTF-8 returns `SPRIG_ERROR_UTF8`, and a unit out
+/// of range `SPRIG_ERROR_RANGE`.
+///
+/// # Safety
+/// `doc` is null or live; `text` points to `len` readable bytes, or is null when `len` is 0.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_view3d_text(
+    doc: *mut SprigDocument,
+    at: SprigVec3,
+    text: *const c_char,
+    len: usize,
+    size: SprigLength3d,
+    across: SprigVec3,
+    up: SprigVec3,
+) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document and `len` readable bytes of text.
+    unsafe {
+        with_status(doc, |d| {
+            let size = length(size)?;
+            let text = utf8(text, len, "text")?;
+            add(d, |draw| {
+                draw.text(vec3(at), text, size).along(vec3(across), vec3(up));
             })
         })
     }

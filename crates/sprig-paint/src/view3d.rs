@@ -13,6 +13,7 @@
 //! each over those before it.
 
 mod project;
+mod text;
 
 #[cfg(test)]
 mod tests;
@@ -25,6 +26,7 @@ use crate::{Cmd, Rect};
 use project::Projection;
 /// The colors, caps and joins a stroke takes, here with the rest of what a 3D view is drawn with.
 pub use sprig_style::values::Color;
+pub use text::Letters;
 
 /// A point or a direction in a 3D view's scene: x to the right, y up, z toward the viewer of an unturned
 /// camera.
@@ -232,6 +234,14 @@ pub enum Geometry {
         radius: Length,
         light: Vec3,
     },
+    /// A flat 2D shape (text's glyphs) at `at`, `path` in ems with y up, an em `size` long: facing the camera, or
+    /// in the plane `plane` spans (its x along the first direction, its y along the second).
+    Flat {
+        path: Arc<crate::vector::Path>,
+        at: Vec3,
+        size: Length,
+        plane: Option<[Vec3; 2]>,
+    },
 }
 
 impl Geometry {
@@ -243,6 +253,7 @@ impl Geometry {
                 | Geometry::Polyline { closed: true, .. }
                 | Geometry::Sphere { .. }
                 | Geometry::Capsule { .. }
+                | Geometry::Flat { .. }
         )
     }
 }
@@ -285,12 +296,19 @@ impl View3d {
     /// Records more shapes after those the view has, with a recorder in its starting state (no fill, a white
     /// stroke one pixel wide, no pick id): for a recorder kept across calls, as the C API's is.
     pub fn add(&mut self, f: impl FnOnce(&mut Draw3d<'_>)) {
+        self.add_with(None, f);
+    }
+
+    /// Records more shapes as [`View3d::add`] does, with text set by `letters` ([`Draw3d::text`]); without them,
+    /// text draws nothing. `Document::draw3d` sets text in the view element's font.
+    pub fn add_with(&mut self, letters: Option<Letters<'_>>, f: impl FnOnce(&mut Draw3d<'_>)) {
         let mut d = Draw3d {
             shapes: &mut self.shapes,
             fill: None,
             stroke: Some(Stroke::px(1.0)),
             pick: None,
             light: LIGHT,
+            letters,
         };
         f(&mut d);
     }
@@ -333,6 +351,7 @@ pub struct Draw3d<'a> {
     stroke: Option<Stroke>,
     pick: Option<u64>,
     light: Vec3,
+    letters: Option<Letters<'a>>,
 }
 
 /// Where light comes from until [`Draw3d::light`] says otherwise: above, a little to the left and in front of
@@ -364,10 +383,34 @@ impl Added<'_> {
     }
 
     /// Turns a ring, an arc, a disc or a sector to face the camera wherever it is: a dot or a halo, round on
-    /// screen.
+    /// screen. Text faces it unless laid along a plane.
     pub fn facing_camera(mut self) -> Self {
         if let Some(r) = self.round() {
             r.normal = None;
+        }
+        if let Some(Geometry::Flat { plane, .. }) = self.shape.as_mut().map(|s| &mut s.geometry) {
+            *plane = None;
+        }
+        self
+    }
+
+    /// Lays text in the plane through its point that `across` and `up` span: its lines run along `across`, and
+    /// its letters stand toward `up` (`[1, 0, 0]` and `[0, 0, -1]` lay it on the ground, read from the south).
+    /// Directions that don't span a plane leave it facing the camera.
+    pub fn along(mut self, across: Vec3, up: Vec3) -> Self {
+        let Some(Geometry::Flat { plane, .. }) = self.shape.as_mut().map(|s| &mut s.geometry) else {
+            return self;
+        };
+        let l = project::len(across);
+        if !(l > 0.0 && l.is_finite()) {
+            return self;
+        }
+        let a = across.map(|c| c / l);
+        let d = a[0] * up[0] + a[1] * up[1] + a[2] * up[2];
+        let b = [up[0] - a[0] * d, up[1] - a[1] * d, up[2] - a[2] * d];
+        let lb = project::len(b);
+        if lb > 1e-6 * project::len(up) && lb.is_finite() {
+            *plane = Some([a, b.map(|c| c / lb)]);
         }
         self
     }
@@ -543,6 +586,22 @@ impl<'a> Draw3d<'a> {
             ends: [a, b],
             radius,
             light,
+        })
+    }
+
+    /// `text` at `at`, an em `size` long: filled with the fill and outlined with the stroke, each line centered on
+    /// `at`, the first's baseline through it. It faces the camera ([`Added::along`] lays it in a plane), so in
+    /// `Px` it's a label the same size at any distance and in `World` a sign in the scene. Recorded without a
+    /// text engine ([`View3d::add_with`]), it draws nothing.
+    pub fn text(&mut self, at: Vec3, text: &str, size: Length) -> Added<'_> {
+        let Some(path) = self.letters.as_mut().and_then(|l| l.set(text)) else {
+            return Added { shape: None };
+        };
+        self.add(Geometry::Flat {
+            path,
+            at,
+            size,
+            plane: None,
         })
     }
 }

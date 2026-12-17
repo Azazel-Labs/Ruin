@@ -635,6 +635,15 @@ impl Projection {
                     self.capsule(*ends, *radius, pen);
                 }
             }
+            Geometry::Flat { path, at, size, plane } => {
+                if let Some((lines, to)) = self.flat(path, *at, *size, *plane) {
+                    each(&mut |pen| {
+                        for (points, _) in lines.iter() {
+                            self.polygon(points.iter().map(&to), pen);
+                        }
+                    });
+                }
+            }
         }
         (area.and_then(Pen::finish), line.and_then(Pen::finish))
     }
@@ -649,7 +658,7 @@ impl Projection {
             }
             Geometry::Polyline { .. } => return self.near,
             Geometry::Ring(r) | Geometry::Disc(r) => r.center,
-            Geometry::Sphere { center, .. } => *center,
+            Geometry::Sphere { center, .. } | Geometry::Flat { at: center, .. } => *center,
             Geometry::Capsule { ends: [a, b], .. } => scale(add(*a, *b), 0.5),
             Geometry::Grid { origin, u, v, cells } => add(
                 *origin,
@@ -763,7 +772,83 @@ impl Projection {
     }
 
     /// Whether page point `at` is in `shape`'s fill, or on its stroke or within `slop` pixels of it.
+    /// A flat shape's outline flattened finely enough for its nearest part, in ems, and where a point of it is
+    /// in view space; `None` when it has no size.
+    fn flat(
+        &self,
+        path: &Path,
+        at: Vec3,
+        size: Length,
+        plane: Option<[Vec3; 2]>,
+    ) -> Option<(Polylines, impl Fn(&Point) -> Vec3)> {
+        let o = self.view(at);
+        let (u, v) = match plane {
+            None => ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+            Some([a, b]) => (self.turn(a), self.turn(b)),
+        };
+        let ppu = self.px_per_unit(o[2]);
+        let em = size.units(ppu, self.height);
+        if !(em > 0.0 && em.is_finite()) {
+            return None;
+        }
+        // Twice its size at its middle, for parts tilted nearer.
+        let px = 2.0 * em * ppu;
+        let mut lines = Polylines::default();
+        vector::flatten(path, &[px, 0.0, 0.0, px, 0.0, 0.0], &vector::IDENTITY, &mut lines);
+        Some((lines, move |p: &Point| {
+            add(o, add(scale(u, p[0] * em), scale(v, p[1] * em)))
+        }))
+    }
+
+    /// Draws the closed polygon through view-space `points` with `pen`, cut at the near plane.
+    fn polygon(&self, points: impl Iterator<Item = Vec3> + Clone, pen: &mut Pen) {
+        let mut prev: Option<Vec3> = None;
+        let first = points.clone().next();
+        for q in points.chain(first) {
+            if let Some(p) = prev {
+                self.line(p, q, pen);
+            }
+            prev = Some(q);
+        }
+        pen.end(true);
+    }
+
+    /// Whether `at` is in the box a flat shape's outline spans, as drawn: a click between two letters picks text.
+    fn hits_flat(&self, geometry: &Geometry, at: Point) -> bool {
+        let Geometry::Flat {
+            path,
+            at: o,
+            size,
+            plane,
+        } = geometry
+        else {
+            return false;
+        };
+        let Some((lines, to)) = self.flat(path, *o, *size, *plane) else {
+            return false;
+        };
+        let mut b = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+        for p in lines.iter().flat_map(|(points, _)| points) {
+            b = [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])];
+        }
+        if b[0] > b[2] {
+            return false;
+        }
+        let corners = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]];
+        let mut pen = Pen::new(true, self.window);
+        self.polygon(corners.iter().map(&to), &mut pen);
+        let Some(path) = pen.finish() else {
+            return false;
+        };
+        let mut lines = Polylines::default();
+        vector::flatten(&path, &vector::IDENTITY, &vector::IDENTITY, &mut lines);
+        winding(&lines, at) != 0
+    }
+
     pub(super) fn hits(&self, shape: &Shape3d, at: Point, slop: f32) -> bool {
+        if self.hits_flat(&shape.geometry, at) {
+            return true;
+        }
         let ppu = self.px_per_unit(self.depth(&shape.geometry));
         let (area, line) = self.paths(shape);
         let mut lines = Polylines::default();

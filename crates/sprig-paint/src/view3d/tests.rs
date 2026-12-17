@@ -489,3 +489,96 @@ fn a_capsule_covers_both_ends_and_its_sides_and_is_shaded_across() {
     let at = |t: f32| g.stops[((t.clamp(0.0, 1.0) * (g.stops.len() - 1) as f32).round()) as usize].color;
     assert!(brightness(at(top)) > brightness(at(bottom)), "{top} {bottom}");
 }
+
+/// A view through `camera` recording with a text engine of the built-in font.
+fn with_text(camera: Camera, f: impl FnOnce(&mut Draw3d<'_>)) -> View3d {
+    let mut engine = sprig_text::TextEngine::new();
+    let choice = engine.choose(&["sans-serif".into()], 400, false);
+    let mut v = View3d::new(camera);
+    v.add_with(Some(Letters::new(&mut engine, choice)), f);
+    v
+}
+
+/// Where the points of `cmd`'s path reach: left, top, right, bottom.
+fn reach(cmd: &Cmd) -> [f32; 4] {
+    points(cmd).iter().fold(
+        [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY],
+        |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])],
+    )
+}
+
+#[test]
+fn text_faces_the_camera_centered_on_its_point_and_sitting_on_its_baseline() {
+    let v = with_text(front(), |d| {
+        d.fill(Color::WHITE).no_stroke();
+        d.text([0.0; 3], "HI", Px(20.0));
+    });
+    let cmds = drawn(&v);
+    assert_eq!(cmds.len(), 1);
+    let [l, t, r, b] = reach(&cmds[0]);
+    // Centered across the box's middle, its baseline through it, capitals about 0.73 em tall.
+    assert!(((l + r) / 2.0 - 100.0).abs() < 1.5, "{l} {r}");
+    assert!((b - 100.0).abs() < 0.05, "{b}");
+    assert!((100.0 - t - 14.5).abs() < 0.6, "{t}");
+    let Cmd::Path {
+        style: PathStyle::Fill(_),
+        ..
+    } = &cmds[0]
+    else {
+        panic!("not filled: {:?}", cmds[0])
+    };
+}
+
+#[test]
+fn text_in_world_units_shrinks_with_distance_and_in_pixels_does_not() {
+    let at = |z: f32, size: Length| {
+        let v = with_text(front(), |d| {
+            d.fill(Color::WHITE).no_stroke();
+            d.text([0.0, 0.0, z], "H", size);
+        });
+        let [_, t, _, b] = reach(&drawn(&v)[0]);
+        b - t
+    };
+    // A unit at the origin's depth is 10 pixels, so 2 units of em is the same as 20 pixels there.
+    assert!((at(0.0, World(2.0)) - at(0.0, Px(20.0))).abs() < 0.05);
+    assert!((at(-10.0, World(2.0)) * 2.0 - at(0.0, World(2.0))).abs() < 0.1);
+    assert!((at(-10.0, Px(20.0)) - at(0.0, Px(20.0))).abs() < 0.05);
+}
+
+#[test]
+fn text_laid_along_a_plane_turns_with_it() {
+    let width = |across: Vec3, up: Vec3| {
+        let v = with_text(front(), |d| {
+            d.fill(Color::WHITE).no_stroke();
+            d.text([0.0; 3], "HHH", Px(20.0)).along(across, up);
+        });
+        drawn(&v).first().map(|c| {
+            let [l, _, r, _] = reach(c);
+            r - l
+        })
+    };
+    let flat = width([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]).unwrap();
+    let facing = width([1.0, 0.0, 0.0], [0.0, 2.0, 0.0]).unwrap();
+    assert!((flat - facing).abs() < 0.01, "{flat} {facing}");
+    // Turned 60 degrees about y, it's half as wide.
+    let turned = width([0.5, 0.0, -0.75f32.sqrt()], [0.0, 1.0, 0.0]).unwrap();
+    assert!((turned / flat - 0.5).abs() < 0.05, "{turned} {flat}");
+    // Directions that don't span a plane leave it facing the camera.
+    assert!((width([1.0, 0.0, 0.0], [3.0, 0.0, 0.0]).unwrap() - flat).abs() < 0.01);
+}
+
+#[test]
+fn text_is_picked_anywhere_in_its_box_and_without_an_engine_draws_nothing() {
+    let v = with_text(front(), |d| {
+        d.pick(4);
+        d.text([0.0; 3], "H H", Px(20.0));
+    });
+    // The space between the letters picks it; above them doesn't.
+    assert_eq!(v.pick(BOX, [100.0, 95.0], 0.0), Some(4));
+    assert_eq!(v.pick(BOX, [100.0, 80.0], 0.0), None);
+    let v = record(front(), |d| {
+        d.fill(Color::WHITE);
+        d.text([0.0; 3], "H", Px(20.0)).along([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+    });
+    assert!(v.shapes.is_empty() && drawn(&v).is_empty());
+}

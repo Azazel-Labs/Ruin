@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use sprig_layout::Rect;
 
-use sprig_paint::view3d::{Camera, Draw3d, Shape3d, Vec3, View3d};
+use sprig_paint::view3d::{Camera, Draw3d, Letters, Shape3d, Vec3, View3d};
 
 use crate::{Document, NodeId, Translate};
 
@@ -65,8 +65,23 @@ impl Document {
             return false;
         };
         let mut next = View3d::new(view.camera);
-        next.record(f);
+        next.add_with(Some(self.letters3d(node)), f);
         self.set_shapes3d(node, next.shapes)
+    }
+
+    /// What text in 3D view `node` is set with ([`Draw3d::text`]): the document's text engine, in the font of the
+    /// element `node` (sans-serif before it's styled), for shapes recorded with [`View3d::add_with`].
+    pub fn letters3d(&mut self, node: NodeId) -> Letters<'_> {
+        let (families, weight, italic) = match self.current().and_then(|f| f.styles.get(node)) {
+            Some(s) => (
+                s.font_family.clone(),
+                s.font_weight,
+                s.font_style == sprig_style::computed::FontStyle::Italic,
+            ),
+            None => (Arc::from([Arc::from("sans-serif")]), 400, false),
+        };
+        let choice = self.engine.choose(&families, weight, italic);
+        Letters::new(&mut self.engine, choice)
     }
 
     /// Sets what 3D view `node` draws to `shapes`, recorded elsewhere ([`View3d::record`] and [`View3d::add`]),

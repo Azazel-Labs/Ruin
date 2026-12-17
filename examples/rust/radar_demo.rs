@@ -289,6 +289,25 @@ impl RadarDemo {
             let inner = if i % 3 == 0 { RANGE - 2.0 } else { RANGE - 1.0 };
             d.segment([s * inner, 0.0, -c * inner], [s * RANGE, 0.0, -c * RANGE]);
         }
+        // Range labels inside each ring and the cardinal points outside the rim, lying on the ground, read from
+        // the south.
+        let (across, up) = ([1.0, 0.0, 0.0], [0.0, 0.0, -1.0]);
+        d.no_stroke().fill(teal.with_alpha(0.6));
+        for r in [10.0, 20.0, 30.0] {
+            d.text([3.2, 0.0, r - 1.1], &format!("{r:.0} km"), World(1.3))
+                .along(across, up);
+        }
+        d.fill(teal.with_alpha(0.85));
+        for (letter, [x, z]) in [
+            ("N", [0.0, -1.0]),
+            ("E", [1.0, 0.0]),
+            ("S", [0.0, 1.0]),
+            ("W", [-1.0, 0.0]),
+        ] {
+            // The letter's middle 2.2 units past the rim: its baseline half a cap height below that.
+            let at = [x * (RANGE + 2.2), 0.0, z * (RANGE + 2.2) + 0.75];
+            d.text(at, letter, World(2.0)).along(across, up);
+        }
         // The sweep, clockwise from north, with its trail fading behind it.
         let sweep = (time * SWEEP).rem_euclid(360.0);
         let ccw = 90.0 - sweep;

@@ -195,3 +195,56 @@ fn spheres_and_capsules_are_lit_and_picked() {
         sprig_document_free(doc);
     }
 }
+
+#[test]
+fn text_is_set_in_the_views_font_and_picked_in_its_box() {
+    // SAFETY: the document is live until freed; outputs are writable locals.
+    unsafe {
+        let html = c"<body style='margin:0'><div id='a' style='width:200px;height:100px'></div></body>";
+        let doc = sprig_document_from_html(html.as_ptr(), SPRIG_NUL);
+        let a = sprig_document_element(doc, c"a".as_ptr(), SPRIG_NUL);
+        sprig_document_update(doc, 400, 400, 1.0);
+        let camera = SprigCamera {
+            eye: v(0.0, 0.0, 10.0),
+            target: v(0.0, 0.0, 0.0),
+            up: v(0.0, 1.0, 0.0),
+            fov_deg: 60.0,
+            near: 0.1,
+        };
+        assert_eq!(sprig_view3d_set_camera(doc, a, camera), SPRIG_OK);
+        assert_eq!(sprig_view3d_begin(doc, a), SPRIG_OK);
+        let px = |value| SprigLength3d {
+            value,
+            unit: SPRIG_LENGTH3D_PX,
+        };
+        let style = SprigStyle3d {
+            fill_on: true,
+            fill: 0xffffffff,
+            pick: 5,
+            ..Default::default()
+        };
+        assert_eq!(sprig_view3d_style(doc, style), SPRIG_OK);
+        let zero = v(0.0, 0.0, 0.0);
+        let text = "H  H";
+        assert_eq!(
+            sprig_view3d_text(doc, zero, text.as_ptr().cast(), text.len(), px(20.0), zero, zero),
+            SPRIG_OK
+        );
+        let bad = [0xffu8];
+        assert_eq!(
+            sprig_view3d_text(doc, zero, bad.as_ptr().cast(), 1, px(20.0), zero, zero),
+            SPRIG_ERROR_UTF8
+        );
+        let mut changed = false;
+        assert_eq!(sprig_view3d_end(doc, &mut changed), SPRIG_OK);
+        assert!(changed);
+        sprig_document_update(doc, 400, 400, 1.0);
+        let mut pick = 0;
+        // Between the letters, a little over the baseline through the view's middle.
+        assert_eq!(sprig_view3d_pick(doc, a, 100.0, 45.0, &mut pick), SPRIG_OK);
+        assert_eq!(pick, 5);
+        assert_eq!(sprig_view3d_pick(doc, a, 100.0, 30.0, &mut pick), SPRIG_OK);
+        assert_eq!(pick, 0);
+        sprig_document_free(doc);
+    }
+}
