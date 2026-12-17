@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.155.0
+
+- **`mix-blend-mode`.** All sixteen modes, from `multiply`, `screen` and `overlay` through the dodges and burns, `difference` and `exclusion`, to `hue`, `saturation`, `color` and `luminosity`. An element with one is drawn as a layer and mixed with what's under it, as CSS Compositing says, on the CPU and GPU alike. On the GPU, what's under the layer is copied into a pass of its own and the composite reads both. A blended element mixes with the nearest layer below it or the page: unlike in a browser, a `z-index` or a transform doesn't isolate it (`isolation: isolate` with an opacity below 1 does). Inline elements aren't blended, and `sprig check` says so. `plus-lighter` and `plus-darker` aren't supported yet.
+- **Blend modes sample.** The same glowing rings and letters drift over the same sunset in sixteen tiles, one per mode. It's in the playground and the README.
+
 ## 0.154.0
 
 - **Hidden lines drawn faded in 3D views.** Filled spheres and capsules now hide the lines behind them: each segment, polyline, ring, arc, grid and arrow stroke drawn after them is split where it goes out of sight, and that part is drawn with 0.3 of its stroke's alpha. `Stroke::hidden(share)` sets the share (0 leaves those parts out, 1 draws them as if in sight), and `view3d::HIDDEN` is the default. The outlines of spheres, capsules and text aren't split. The CPU and GPU renderers draw the same. From C: `sprig_view3d_hidden_lines` and `SPRIG_HIDDEN_LINES`.
