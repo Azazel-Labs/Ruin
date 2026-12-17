@@ -124,7 +124,11 @@ Tick **System fonts** to have both draw with the fonts installed on your machine
 `cargo build --release -p sprig-web --target wasm32-unknown-unknown` and then
 `wasm-bindgen --target web --out-dir DIR target/wasm32-unknown-unknown/release/sprig_web.wasm`. That's the
 [published playground](https://azazel-labs.github.io/Sprig/), which [`pages.yml`](../.github/workflows/pages.yml)
-builds and deploys on every push to main (with `sprig_host.js`, which the export writes beside `index.html`). It
+builds and deploys on every push to main (with `sprig_host.js`, which the export writes beside `index.html`).
+`node scripts/web-parity.mjs` checks that build against the native one on your machine (it isn't run on CI): it
+builds and exports the site, draws every sample with it in headless Chrome, with WebGPU, and compares each with
+`sprig render --gpu` of the same page by the GPU parity test's measure, which finds what only the web build gets
+wrong, such as a canvas it can't copy or a font it lacks (name samples to check only those). It
 runs Sprig as a game or an app would: one page kept between frames and brought up to date with what changed,
 drawn by the GPU renderer with WebGPU where the browser has it (on the CPU where not), in a worker that owns the
 canvas (see below). Until its first frame the pane says how Sprig's start is going: the WebAssembly's
