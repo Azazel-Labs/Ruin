@@ -335,6 +335,8 @@ pub(super) fn apply(
         }
         "opacity" => copy!(opacity),
         "isolation" => copy!(isolation),
+        "anchor-name" => s.set_anchoring(|a| a.names = p.anchor_names().into()),
+        "position-anchor" => s.set_anchoring(|a| a.default = p.position_anchor()),
         "mix-blend-mode" => copy!(mix_blend_mode),
         "filter" => resolved!(filter),
         "backdrop-filter" => resolved!(backdrop_filter),

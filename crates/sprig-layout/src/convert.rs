@@ -32,7 +32,7 @@ impl Lengths<'_> {
         self.out.viewport |= l.uses_viewport();
         match l {
             Length::Percent(p) => Lp::Fraction(p / 100.0),
-            Length::Calc(c) if c.has_percent() => {
+            Length::Calc(c) if c.has_percent() || c.has_anchor() => {
                 if c.is_linear() {
                     let k = c.resolve(0.0, self.ctx);
                     let a = (c.resolve(100.0, self.ctx) - k) / 100.0;
@@ -406,11 +406,61 @@ pub(crate) fn to_flow(
     t
 }
 
+/// A style's insets, margins and sizes (width, height, then the min and max of each) as layout takes them: with each
+/// anchor function in them settled into its physical form, or its fallback where it means nothing (see
+/// [`sprig_style::anchor::settle`]).
+struct Placement {
+    inset: [LengthAuto; 4],
+    margin: [LengthAuto; 4],
+    sizes: [Size; 6],
+}
+
+impl Placement {
+    fn of(s: &ComputedStyle) -> Placement {
+        let mut p = Placement {
+            inset: s.inset,
+            margin: s.margin,
+            sizes: [s.width, s.height, s.min_width, s.min_height, s.max_width, s.max_height],
+        };
+        let anchored = |l: Length| matches!(l, Length::Calc(c) if c.has_anchor());
+        let auto = |v: LengthAuto| matches!(v, LengthAuto::Length(l) if anchored(l));
+        let size = |v: Size| matches!(v, Size::Length(l) if anchored(l));
+        if !(p.inset.iter().any(|&v| auto(v)) || p.margin.iter().any(|&v| auto(v)) || p.sizes.iter().any(|&v| size(v)))
+        {
+            return p;
+        }
+        use sprig_style::anchor::{AnchorProp, settle};
+        let positioned = matches!(s.position, Position::Absolute | Position::Fixed);
+        let rtl = s.direction == TextDirection::Rtl;
+        let settled = |l: LengthAuto, prop, initial| match l {
+            LengthAuto::Length(l) => settle(l, prop, positioned, rtl).map_or(initial, LengthAuto::Length),
+            auto => auto,
+        };
+        for side in 0..4 {
+            p.inset[side] = settled(p.inset[side], AnchorProp::Inset(side), LengthAuto::Auto);
+            p.margin[side] = settled(
+                p.margin[side],
+                AnchorProp::Margin(side),
+                LengthAuto::Length(Length::ZERO),
+            );
+        }
+        for (i, v) in p.sizes.iter_mut().enumerate() {
+            if let Size::Length(l) = *v {
+                let initial = if i < 4 { Size::Auto } else { Size::None };
+                *v =
+                    settle(l, AnchorProp::Size { vertical: i % 2 == 1 }, positioned, rtl).map_or(initial, Size::Length);
+            }
+        }
+        p
+    }
+}
+
 fn style_to_flow(s: &ComputedStyle, ctx: &LengthCtx, owner: NodeId, out: &mut Relative) -> sprig_flow::Style {
     let mut l = Lengths { ctx, owner, out };
+    let p = Placement::of(s);
     let size = sprig_flow::Size {
-        width: l.dimension(s.width),
-        height: l.dimension(s.height),
+        width: l.dimension(p.sizes[0]),
+        height: l.dimension(p.sizes[1]),
     };
     let (grid_template_columns, grid_template_column_names) = l.tracks(&s.grid_template_columns);
     let (grid_template_rows, grid_template_row_names) = l.tracks(&s.grid_template_rows);
@@ -453,21 +503,21 @@ fn style_to_flow(s: &ComputedStyle, ctx: &LengthCtx, owner: NodeId, out: &mut Re
             Position::Absolute => sprig_flow::Position::Absolute,
             Position::Fixed => sprig_flow::Position::Fixed,
         },
-        inset: sides(s.inset, |v| l.lpa(v)),
+        inset: sides(p.inset, |v| l.lpa(v)),
         size,
         min_size: sprig_flow::Size {
-            width: l.limit(s.min_width),
-            height: l.limit(s.min_height),
+            width: l.limit(p.sizes[2]),
+            height: l.limit(p.sizes[3]),
         },
         max_size: sprig_flow::Size {
-            width: l.limit(s.max_width),
-            height: l.limit(s.max_height),
+            width: l.limit(p.sizes[4]),
+            height: l.limit(p.sizes[5]),
         },
         // CSS ignores the ratio when both sizes are given; sprig-flow would stretch the height to it.
         aspect_ratio: s
             .aspect_ratio
             .filter(|_| !(definite(size.width) && definite(size.height))),
-        margin: sides(s.margin, |v| l.lpa(v)),
+        margin: sides(p.margin, |v| l.lpa(v)),
         padding: sides(s.padding, |v| l.lp(v)),
         border: sides([0, 1, 2, 3], |side| {
             sprig_flow::LengthPercentage::length(s.border_px(side, ctx))

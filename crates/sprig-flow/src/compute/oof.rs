@@ -582,6 +582,9 @@ pub(crate) fn layout_oof_box<Tree: LayoutContainingBlock>(
     };
     let area_width = area_size.width;
     let area_height = area_size.height;
+    if let Some(owner) = grid_owner {
+        tree.placing_oof_box(owner, candidate.node, area_offset, area_size);
+    }
 
     let aspect_ratio = child_style.aspect_ratio();
     let margin = child_style
@@ -600,23 +603,27 @@ pub(crate) fn layout_oof_box<Tree: LayoutContainingBlock>(
         Size::ZERO
     };
 
-    // Resolve inset
+    // Resolve inset (an anchor function the host can't resolve, with no fallback, is NaN: `auto`)
     let left = child_style
         .inset()
         .left
-        .maybe_resolve(area_width, |val, basis| tree.calc(val, basis));
+        .maybe_resolve(area_width, |val, basis| tree.calc(val, basis))
+        .filter(|v| !v.is_nan());
     let right = child_style
         .inset()
         .right
-        .maybe_resolve(area_width, |val, basis| tree.calc(val, basis));
+        .maybe_resolve(area_width, |val, basis| tree.calc(val, basis))
+        .filter(|v| !v.is_nan());
     let top = child_style
         .inset()
         .top
-        .maybe_resolve(area_height, |val, basis| tree.calc(val, basis));
+        .maybe_resolve(area_height, |val, basis| tree.calc(val, basis))
+        .filter(|v| !v.is_nan());
     let bottom = child_style
         .inset()
         .bottom
-        .maybe_resolve(area_height, |val, basis| tree.calc(val, basis));
+        .maybe_resolve(area_height, |val, basis| tree.calc(val, basis))
+        .filter(|v| !v.is_nan());
 
     // Compute known dimensions from min/max/inherent size styles
     let size_style = child_style.size();

@@ -317,7 +317,10 @@ impl Layouter {
         texts: &mut Vec<usize>,
     ) -> Option<LayoutResult> {
         let spliced = std::mem::take(&mut self.spliced);
+        // Texts laid out again where they are don't place the boxes anchored to theirs (see docs/anchor.md).
+        let anchored = self.built.as_ref().is_some_and(|b| b.boxes.has_anchors());
         if !spliced
+            && !anchored
             && last.pass == self.pass
             && let Some(built) = &mut self.built
             && built.lane(
@@ -342,7 +345,7 @@ impl Layouter {
         if kept
             && !spliced
             && last.pass == self.pass
-            && (self.retext(engine, last, texts) || self.reread(styles, engine, last, moved, texts))
+            && ((!anchored && self.retext(engine, last, texts)) || self.reread(styles, engine, last, moved, texts))
         {
             return None;
         }

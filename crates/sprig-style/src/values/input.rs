@@ -193,6 +193,18 @@ impl<'t, 'a> Input<'t, 'a> {
                     }
                 };
             }
+            Tok::Function(f) if crate::anchor::is_anchor(f) => {
+                let save = self.pos;
+                self.next();
+                let l = self
+                    .args()
+                    .and_then(|args| crate::anchor::parse(f, args))
+                    .and_then(calc::anchor_length);
+                if l.is_none() {
+                    self.pos = save;
+                }
+                return l;
+            }
             _ => return None,
         };
         self.pos += 1;

@@ -10,6 +10,7 @@ pub use svg::{
 };
 pub use user_select::UserSelect;
 
+use crate::anchor::AnchorName;
 use std::sync::{Arc, LazyLock};
 
 use crate::values::{
@@ -759,6 +760,8 @@ pub struct ComputedStyle {
     pub transform: Arc<[TransformFn]>,
     /// `translate`, `rotate` and `scale`; `None` when all three are `none`. See [`ComputedStyle::transforms`].
     pub individual_transforms: Option<Arc<IndividualTransforms>>,
+    /// CSS Anchor Positioning's properties; `None` when all are initial. See [`Anchoring`].
+    pub anchoring: Option<Arc<Anchoring>>,
     pub transform_origin: (Length, Length),
     /// `perspective`: how far in front of the box the eye its transformed children are seen from is; `None` for
     /// `none`. No percentages.
@@ -884,6 +887,16 @@ impl Default for ComputedStyle {
     }
 }
 
+/// CSS Anchor Positioning's properties (see docs/anchor.md).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Anchoring {
+    /// `anchor-name`: the names other boxes can position themselves against this one by; empty for `none`.
+    pub names: Arc<[AnchorName]>,
+    /// `position-anchor`: the anchor an `anchor()` or `anchor-size()` naming none is of; `None` for `none` (and
+    /// `auto` and `normal`: Sprig has no implicit anchors).
+    pub default: Option<AnchorName>,
+}
+
 /// `translate`, `rotate` and `scale`, each as the transform functions it stands for (empty for `none`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct IndividualTransforms {
@@ -916,6 +929,22 @@ impl ComputedStyle {
     }
 
     /// Sets one of `translate`, `rotate` and `scale` (by `part`), dropping the three when all are `none`.
+    /// The anchor names it has (`anchor-name`).
+    pub fn anchor_names(&self) -> &[AnchorName] {
+        self.anchoring.as_deref().map_or(&[], |a| &a.names)
+    }
+
+    /// Its default anchor (`position-anchor`).
+    pub fn position_anchor(&self) -> Option<AnchorName> {
+        self.anchoring.as_deref().and_then(|a| a.default)
+    }
+
+    pub(crate) fn set_anchoring(&mut self, change: impl FnOnce(&mut Anchoring)) {
+        let mut a = self.anchoring.as_deref().cloned().unwrap_or_default();
+        change(&mut a);
+        self.anchoring = (a != Anchoring::default()).then(|| Arc::new(a));
+    }
+
     pub(crate) fn set_individual_transform(
         &mut self,
         part: fn(&mut IndividualTransforms) -> &mut Arc<[TransformFn]>,
@@ -1009,6 +1038,7 @@ impl ComputedStyle {
             effect: None,
             transform: Arc::from([]),
             individual_transforms: None,
+            anchoring: None,
             transform_origin: (Length::Percent(50.0), Length::Percent(50.0)),
             perspective: None,
             perspective_origin: (Length::Percent(50.0), Length::Percent(50.0)),
@@ -1267,6 +1297,7 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || (a.has_transform() != b.has_transform())
         || (a.effect.is_some() != b.effect.is_some())
         || a.inset != b.inset
+        || a.anchoring != b.anchoring
         || a.width != b.width
         || a.height != b.height
         || a.min_width != b.min_width

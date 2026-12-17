@@ -3,6 +3,7 @@
 //! caches and layouts, each have an array of their own, so going through a box's children reads them close
 //! together rather than a whole node apart. Styles are kept once each however many boxes have them (a page of
 //! cards has a few, not one per box), so the ones sprig-flow reads stay in cache.
+mod anchors;
 mod inline;
 mod stretch;
 mod view;
@@ -364,6 +365,8 @@ pub(crate) struct Boxes {
     /// By DOM node index: the math functions in the element's style that sprig-flow resolves through
     /// [`Boxes::resolve_calc`] by handle (see [`kept`]), and what their relative units are of.
     calcs: Vec<Calcs>,
+    /// The boxes with anchor names, and where the boxes placed against them were (see [`anchors::Anchors`]).
+    anchors: anchors::Anchors,
     /// Boxes of a fixed size that something inside changed in, to lay out again on their own.
     relayout: Vec<NodeId>,
     /// While `track` is set, the boxes [`Boxes::compute`] laid out somewhere else or at another size.
@@ -393,6 +396,9 @@ pub(crate) struct Boxes {
 struct Calcs {
     ctx: LengthCtx,
     list: Vec<Calc>,
+    /// Whether one has an anchor function, and the element's `position-anchor`.
+    anchored: bool,
+    default: Option<sprig_style::anchor::AnchorName>,
 }
 
 impl Default for Boxes {
@@ -423,6 +429,7 @@ impl Default for Boxes {
             objects: Objects::default(),
             kept_call: 0,
             calcs: Vec::new(),
+            anchors: anchors::Anchors::default(),
             relayout: Vec::new(),
             track: false,
             changed: Vec::new(),
@@ -541,7 +548,9 @@ impl Boxes {
         self.free = NONE;
         for c in &mut self.calcs {
             c.list.clear();
+            c.anchored = false;
         }
+        self.anchors.clear();
     }
 
     /// How many boxes there are, the document's included.
@@ -563,11 +572,19 @@ impl Boxes {
     }
 
     /// Keeps the math functions of the element at DOM index `owner` that its sprig-flow style refers to by [`kept`]
-    /// handles, with the context their relative units resolve in, in place of any it had.
-    pub(crate) fn set_calcs(&mut self, owner: usize, ctx: &LengthCtx, calcs: &[Calc]) {
+    /// handles, with the context their relative units resolve in, in place of any it had, and its
+    /// `position-anchor`, for the anchor functions among them.
+    pub(crate) fn set_calcs(
+        &mut self,
+        owner: usize,
+        ctx: &LengthCtx,
+        calcs: &[Calc],
+        default: Option<sprig_style::anchor::AnchorName>,
+    ) {
         if calcs.is_empty() {
             if let Some(c) = self.calcs.get_mut(owner) {
                 c.list.clear();
+                c.anchored = false;
             }
             return;
         }
@@ -575,12 +592,16 @@ impl Boxes {
             self.calcs.resize_with(owner + 1, || Calcs {
                 ctx: *ctx,
                 list: Vec::new(),
+                anchored: false,
+                default: None,
             });
         }
         let c = &mut self.calcs[owner];
         c.ctx = *ctx;
         c.list.clear();
         c.list.extend_from_slice(calcs);
+        c.anchored = calcs.iter().any(|c| c.has_anchor());
+        c.default = default;
     }
 
     /// The pixels the math function behind `handle` comes to, with percentages of `basis`.
@@ -591,10 +612,13 @@ impl Boxes {
         }
         let owner = ((bits >> 32) - 1) as usize;
         let slot = ((bits as u32) >> 4) as usize;
-        self.calcs
-            .get(owner)
-            .and_then(|c| Some(c.list.get(slot)?.resolve(basis, &c.ctx)))
-            .unwrap_or(0.0)
+        let Some((c, calc)) = self.calcs.get(owner).and_then(|c| Some((c, *c.list.get(slot)?))) else {
+            return 0.0;
+        };
+        if c.anchored && calc.has_anchor() {
+            return calc.resolve_anchored(basis, &c.ctx, |a| self.anchor_value(owner, c.default, a));
+        }
+        calc.resolve(basis, &c.ctx)
     }
 
     /// A new node without children.

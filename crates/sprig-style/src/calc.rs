@@ -10,6 +10,7 @@ use std::sync::{LazyLock, Mutex, OnceLock};
 
 use sprig_hash::FastMap;
 
+use crate::anchor::{self, AnchorFn, AnchorRef};
 use crate::token::{Tok, lowercase};
 use crate::values::{Input, Length, LengthCtx, dimension};
 
@@ -38,6 +39,8 @@ enum Op {
     Max(u8),
     /// Pops the least, the value and the greatest, and pushes the value between them.
     Clamp,
+    /// Pushes an `anchor()` or `anchor-size()`, which only layout resolves.
+    Anchor(AnchorRef),
 }
 
 struct Program {
@@ -45,6 +48,7 @@ struct Program {
     percent: bool,
     viewport: bool,
     linear: bool,
+    anchor: bool,
 }
 
 /// The most a program's stack holds. Deeper expressions don't parse.
@@ -54,12 +58,31 @@ const NESTING: u32 = 32;
 
 impl Program {
     fn eval(&self, leaf: impl Fn(Length) -> f32) -> f32 {
+        self.eval_anchored(&leaf, &|_| None)
+    }
+
+    /// [`Program::eval`] with anchor functions `anchor` resolves: NaN when one it can't resolve has no fallback.
+    fn eval_anchored(&self, leaf: &dyn Fn(Length) -> f32, anchor: &dyn Fn(AnchorRef) -> Option<f32>) -> f32 {
         let mut stack = [0.0f32; DEPTH];
         let mut n = 0;
+        let mut invalid = false;
         for op in &self.ops {
             match *op {
                 Op::Len(l) => {
                     stack[n] = leaf(l);
+                    n += 1;
+                }
+                Op::Anchor(a) => {
+                    let v = anchor(a).or_else(|| {
+                        Some(match a.get().fallback? {
+                            Length::Calc(c) => c.program().eval_anchored(leaf, anchor),
+                            l => leaf(l),
+                        })
+                    });
+                    stack[n] = v.filter(|v| !v.is_nan()).unwrap_or_else(|| {
+                        invalid = true;
+                        0.0
+                    });
                     n += 1;
                 }
                 Op::Num(v) => {
@@ -93,7 +116,7 @@ impl Program {
                 }
             }
         }
-        finite(stack[0])
+        if invalid { f32::NAN } else { finite(stack[0]) }
     }
 }
 
@@ -126,15 +149,55 @@ impl Calc {
         self.program().linear
     }
 
-    /// Pixels, or `None` when it has a percentage.
-    pub fn to_px(self, ctx: &LengthCtx) -> Option<f32> {
-        let p = self.program();
-        (!p.percent).then(|| p.eval(|l| l.to_px(ctx).unwrap_or(0.0)))
+    /// Whether it has an `anchor()` or `anchor-size()`, which only layout can resolve.
+    pub fn has_anchor(self) -> bool {
+        self.program().anchor
     }
 
-    /// Pixels, with percentages of `basis`.
+    /// Pixels, or `None` when it has a percentage or an anchor function.
+    pub fn to_px(self, ctx: &LengthCtx) -> Option<f32> {
+        let p = self.program();
+        (!p.percent && !p.anchor).then(|| p.eval(|l| l.to_px(ctx).unwrap_or(0.0)))
+    }
+
+    /// Pixels, with percentages of `basis`; anchor functions are their fallbacks, and NaN when one has none.
     pub fn resolve(self, basis: f32, ctx: &LengthCtx) -> f32 {
         self.program().eval(|l| l.resolve(basis, ctx))
+    }
+
+    /// [`Calc::resolve`] with the anchor functions `anchor` resolves (`None` for one it can't, which is then its
+    /// fallback): NaN when one comes to nothing, which makes the property it's in its initial value.
+    pub fn resolve_anchored(self, basis: f32, ctx: &LengthCtx, anchor: impl Fn(AnchorRef) -> Option<f32>) -> f32 {
+        self.program().eval_anchored(&|l| l.resolve(basis, ctx), &anchor)
+    }
+
+    /// What it is with each anchor function `f` maps, or, where `f` gives `None`, its fallback (each fallback mapped
+    /// too); `None` when that one has none.
+    pub(crate) fn map_anchors(self, f: &dyn Fn(AnchorFn) -> Option<AnchorFn>) -> Option<Length> {
+        let p = self.program();
+        if !p.anchor {
+            return Some(Length::Calc(self));
+        }
+        let mut ops = Vec::with_capacity(p.ops.len());
+        for op in &p.ops {
+            let Op::Anchor(a) = *op else {
+                ops.push(*op);
+                continue;
+            };
+            let g = a.get();
+            let fallback = g.fallback.and_then(|l| match l {
+                Length::Calc(c) => c.map_anchors(f),
+                l => Some(l),
+            });
+            match f(g) {
+                Some(h) => ops.push(Op::Anchor(AnchorRef::new(AnchorFn { fallback, ..h }))),
+                None => match fallback? {
+                    Length::Calc(c) => ops.extend_from_slice(&c.program().ops),
+                    l => ops.push(Op::Len(l)),
+                },
+            }
+        }
+        simplify(ops)
     }
 
     /// Freeze relative units for explicit inheritance, retaining percentage expressions.
@@ -145,6 +208,7 @@ impl Calc {
             .iter()
             .map(|op| match *op {
                 Op::Len(l) => Op::Len(l.to_px(ctx).map_or(l, Length::Px)),
+                // Its fallback is frozen when layout falls back to it.
                 other => other,
             })
             .collect();
@@ -160,6 +224,11 @@ impl Calc {
         ops.push(Op::Max(2));
         intern(ops)
     }
+}
+
+/// A lone `anchor()` or `anchor-size()`, as a length.
+pub(crate) fn anchor_length(a: AnchorRef) -> Option<Length> {
+    intern(vec![Op::Anchor(a)])
 }
 
 /// Normalize a far-edge position to `100% - offset`, retaining relative units and nonlinear math.
@@ -243,6 +312,7 @@ fn run(ops: &[Op], leaf: impl Fn(Length) -> f32) -> f32 {
         percent: false,
         viewport: false,
         linear: false,
+        anchor: false,
     };
     p.eval(leaf)
 }
@@ -291,6 +361,9 @@ fn of_unit(u: usize, v: f32) -> Length {
 
 /// A length expression as a length: one unit if it comes to that, else interned.
 fn simplify(ops: Vec<Op>) -> Option<Length> {
+    if ops.iter().any(|op| matches!(op, Op::Anchor(_))) {
+        return intern(ops);
+    }
     let linear = !ops.iter().any(|op| matches!(op, Op::Min(_) | Op::Max(_) | Op::Clamp));
     if !linear {
         // Absolute lengths alone come to pixels.
@@ -350,6 +423,7 @@ fn intern(ops: Vec<Op>) -> Option<Length> {
             Op::Min(k) => (21 + 256 * k as u32, 0.0),
             Op::Max(k) => (22 + 256 * k as u32, 0.0),
             Op::Clamp => (23, 0.0),
+            Op::Anchor(a) => (24, f32::from_bits(a.bits())),
         };
         key.extend([tag, v.to_bits()]);
     }
@@ -378,7 +452,10 @@ fn intern(ops: Vec<Op>) -> Option<Length> {
                 )
             )
         }),
-        linear: !ops.iter().any(|op| matches!(op, Op::Min(_) | Op::Max(_) | Op::Clamp)),
+        linear: !ops
+            .iter()
+            .any(|op| matches!(op, Op::Min(_) | Op::Max(_) | Op::Clamp | Op::Anchor(_))),
+        anchor: ops.iter().any(|op| matches!(op, Op::Anchor(_))),
         ops: ops.into(),
     };
     let chunk = TABLE[id / CHUNK].get_or_init(|| (0..CHUNK).map(|_| OnceLock::new()).collect());
@@ -400,7 +477,7 @@ struct Parser {
 impl Parser {
     fn push(&mut self, op: Op) {
         match op {
-            Op::Len(_) | Op::Num(_) => {
+            Op::Len(_) | Op::Num(_) | Op::Anchor(_) => {
                 self.depth += 1;
                 self.most = self.most.max(self.depth);
             }
@@ -532,6 +609,11 @@ impl Parser {
             Tok::Function(name) if is_math(name) => {
                 let args = i.args()?;
                 self.function(name, args)
+            }
+            Tok::Function(name) if anchor::is_anchor(name) => {
+                let args = i.args()?;
+                self.push(Op::Anchor(anchor::parse(name, args)?));
+                Some(Ty::Length)
             }
             _ => None,
         }

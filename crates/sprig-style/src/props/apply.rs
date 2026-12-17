@@ -166,6 +166,8 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         }
         Decl::Opacity(v) => s.opacity = *v,
         Decl::Isolation(v) => s.isolation = *v,
+        Decl::AnchorName(v) => s.set_anchoring(|a| a.names = v.clone()),
+        Decl::PositionAnchor(v) => s.set_anchoring(|a| a.default = *v),
         Decl::MixBlendMode(v) => s.mix_blend_mode = *v,
         Decl::Filter(v) => s.filter = v.clone(),
         Decl::BackdropFilter(v) => s.backdrop_filter = v.clone(),

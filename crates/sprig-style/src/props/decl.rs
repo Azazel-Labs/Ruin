@@ -123,6 +123,8 @@ pub enum Decl {
     TextShadow(Arc<[Shadow]>),
     Opacity(f32),
     Isolation(Isolation),
+    AnchorName(Arc<[crate::anchor::AnchorName]>),
+    PositionAnchor(Option<crate::anchor::AnchorName>),
     MixBlendMode(BlendMode),
     Filter(Arc<[FilterFn]>),
     BackdropFilter(Arc<[FilterFn]>),

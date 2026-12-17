@@ -4,6 +4,7 @@
 //! reported with a reason, through the same diagnostics as a typo. [`props::PROPERTIES`] is the list; `sprig spec`
 //! prints it.
 
+pub mod anchor;
 pub mod animation;
 pub mod border_image;
 mod calc;
@@ -301,7 +302,8 @@ mod tests {
         );
     }
 
-    const SIZE_BOUND: usize = 1368;
+    // 1376: CSS Anchor Positioning's properties, all in one group.
+    const SIZE_BOUND: usize = 1376;
 
     #[test]
     fn user_agent_sheet_is_clean() {

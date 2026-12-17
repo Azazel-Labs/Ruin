@@ -101,7 +101,7 @@
 use super::{DetailedLayoutInfo, Layout, LayoutInput, LayoutOutput, NodeId, RequestedAxis, RunMode, SizingMode};
 use crate::CheapCloneStr;
 use crate::debug::debug_log;
-use crate::geometry::{AbsoluteAxis, Line, Size};
+use crate::geometry::{AbsoluteAxis, Line, Point, Size};
 use crate::style::CalcHandle;
 use crate::style::{AvailableSpace, CoreStyle, OofItemStyle};
 use crate::style::{FlexboxContainerStyle, FlexboxItemStyle};
@@ -220,6 +220,15 @@ pub trait LayoutContainingBlock: LayoutPartialTree {
     fn get_detailed_layout_info(&self, node_id: NodeId) -> &DetailedLayoutInfo<Self::CustomIdent> {
         let _ = node_id;
         &DetailedLayoutInfo::None
+    }
+
+    /// Called as the out-of-flow box `node_id` is placed in its containing block, whose geometry `owner` holds,
+    /// before its insets, sizes and margins are resolved: `area_offset` and `area_size` are the inset-resolution
+    /// area, relative to `owner`'s border box. A host with CSS anchor positioning resolves the box's anchor
+    /// functions against it. The default does nothing.
+    #[inline(always)]
+    fn placing_oof_box(&self, owner: NodeId, node_id: NodeId, area_offset: Point<f32>, area_size: Size<f32>) {
+        let _ = (owner, node_id, area_offset, area_size);
     }
 }
 

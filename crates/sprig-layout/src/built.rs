@@ -160,8 +160,9 @@ impl Built {
                 self.viewport_boxes.retain(|&v| v != n);
             }
             let boxed = info.flow.map(|f| self.boxes.kind(f));
-            if info.flow.is_some() {
+            if let Some(f) = info.flow {
                 self.dead += 1;
+                self.boxes.forget_anchor(f);
             }
             // A text box's leaf is its box, counted once; an anonymous text leaf is a box of its own.
             let (leaf, own_box) = match boxed {
@@ -214,6 +215,7 @@ impl Built {
             anonymous: None,
         };
         let existing_boxes = b.built.boxes.len();
+        b.built.boxes.take_anchor_clash();
         let mut ok = true;
         'parents: for &(_, p) in &parents {
             // What isn't laid out has no children to make: an element not rendered, or a replaced element's (an
@@ -277,6 +279,8 @@ impl Built {
             }
             b.built.boxes.set_children(flow, &kids);
         }
+        // A new box named as another is, whose order between them a splice can't keep.
+        ok &= !b.built.boxes.take_anchor_clash();
         b.built.inline = std::mem::take(&mut b.scratch);
         let mut built = std::mem::take(&mut b.kids);
         built.clear();
@@ -327,7 +331,8 @@ impl Built {
                 {
                     markers::empty_strut(style, engine, &mut ts);
                 }
-                self.boxes.set_calcs(n.index(), &ctx, &rel.calcs);
+                self.boxes
+                    .set_calcs(n.index(), &ctx, &rel.calcs, style.position_anchor());
                 self.boxes.set_style(t, ts);
             }
         }
@@ -350,6 +355,9 @@ impl Built {
                         || info.white_space != Some(style.white_space)
                         || info.floated != (style.float != Float::None)
                         || info.flex_text != flex_text
+                        || info
+                            .flow
+                            .is_some_and(|t| !self.boxes.anchor_names_are(t, style.anchor_names()))
                     {
                         return false;
                     }
@@ -369,7 +377,8 @@ impl Built {
                         {
                             markers::empty_strut(style, engine, &mut ts);
                         }
-                        self.boxes.set_calcs(n.index(), &ctx, &rel.calcs);
+                        self.boxes
+                            .set_calcs(n.index(), &ctx, &rel.calcs, style.position_anchor());
                         self.boxes.set_style(t, ts);
                         viewport_lengths = rel.viewport;
                         dirty.extend(info.leaves.clone().filter(|&l| self.leaves[l as usize].owner == n));

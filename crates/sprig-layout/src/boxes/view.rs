@@ -108,7 +108,9 @@ impl Boxes {
             }
             let size = view.boxes.layouts[index(n)].size;
             let out = view.child_layout(n, input, None);
-            if out.size != size || !out.oof_candidates.is_empty() {
+            // A box placed against an anchor in it may be placed somewhere else (see docs/anchor.md), and so may
+            // one outside it.
+            if out.size != size || !out.oof_candidates.is_empty() || view.boxes.holds_anchor(n) {
                 view.boxes.mark_holders_dirty(n);
                 again = true;
             } else {
@@ -758,6 +760,10 @@ where
 
     fn get_detailed_layout_info(&self, n: NodeId) -> &DetailedLayoutInfo {
         self.boxes.detailed(n)
+    }
+
+    fn placing_oof_box(&self, owner: NodeId, n: NodeId, area_offset: Point<f32>, area_size: Size<f32>) {
+        self.boxes.placing(owner, n, area_offset, area_size);
     }
 }
 

@@ -263,7 +263,10 @@ API once the answer comes.
   logical properties (`margin-inline`, `padding-block`, `inset-inline-start`, `border-inline-end`, `inline-size`,
   `border-start-end-radius` and the rest), whose inline sides follow `direction`,
   `position: static | relative | absolute | fixed` (an absolute box against its nearest positioned ancestor, a fixed
-  one against the viewport, unless a transform holds it) with `z-index` and stacking contexts, `overflow`, `float: left | right` and `clear` (blocks and formatting contexts
+  one against the viewport, unless a transform holds it) with `z-index` and stacking contexts, anchor positioning
+  (`anchor-name`, `position-anchor`, and `anchor()` and `anchor-size()` in a positioned box's insets, sizes and
+  margins, also inside `calc()`, so a tooltip sits under its button however the page moves; see
+  [Anchor positioning](anchor.md)), `overflow`, `float: left | right` and `clear` (blocks and formatting contexts
   go around floats, and text wraps around them), `contain: layout | paint | style | size | inline-size | content | strict` (size containment sizes a box as if it were empty in those axes, then lays its content out in that size), and `container-type: size | inline-size`, `container-name` and the `container` shorthand, which make a box a query container for `@container` (with style containment and size containment in the axes it answers). A change inside an absolutely positioned box with a set width and
   height lays out that box alone, however much else the page holds. A scroll container (`overflow: scroll` or `auto`) scrolls by
   rewriting one GPU transform, however much it holds, and hit testing follows it; only the children near its view

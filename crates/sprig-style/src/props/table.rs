@@ -276,6 +276,8 @@ pub const PROPERTIES: &[PropSpec] = &[
     ),
     p("opacity", "paint", "<number> | <percentage>"),
     p("isolation", "paint", "auto | isolate"),
+    p("anchor-name", "box", "none | <dashed-ident>#"),
+    p("position-anchor", "box", "auto | none | normal | <dashed-ident>"),
     p(
         "mix-blend-mode",
         "paint",

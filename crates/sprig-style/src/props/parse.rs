@@ -54,6 +54,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         }};
     }
     let push = |out: &mut Vec<Decl>, d: Decl| out.push(d);
+    let _anchors = crate::anchor::allow(crate::anchor::allowed_in(name));
     if logical::parse(name, i, out)? {
         return Ok(());
     }
@@ -618,6 +619,26 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 _ => return Err(None),
             };
             push(out, Decl::Opacity(v.clamp(0.0, 1.0)));
+        }
+        "anchor-name" => {
+            let names = if i.eat_ident("none") {
+                Arc::from([])
+            } else {
+                let mut names = vec![crate::anchor::AnchorName::parse(i).ok_or(None)?];
+                while i.eat(Tok::Comma) {
+                    names.push(crate::anchor::AnchorName::parse(i).ok_or(None)?);
+                }
+                Arc::from(names)
+            };
+            push(out, Decl::AnchorName(names));
+        }
+        "position-anchor" => {
+            let v = if i.eat_ident("none") || i.eat_ident("auto") || i.eat_ident("normal") {
+                None
+            } else {
+                Some(crate::anchor::AnchorName::parse(i).ok_or(None)?)
+            };
+            push(out, Decl::PositionAnchor(v));
         }
         "isolation" => push(
             out,

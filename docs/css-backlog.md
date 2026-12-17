@@ -5,7 +5,7 @@ Every CSS feature Sprig doesn't support yet, from the [compatibility report](htt
 it when its status changes in `crates/sprig-style/src/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 59% of the 436 every major browser ships are supported (32% of all 844).
+Properties: 60% of the 436 every major browser ships are supported (32% of all 844).
 
 Each entry says whether every major browser ships it (**everywhere**), and whether it's planned or
 supported with a difference. Deliberately unsupported features are listed last, with why.
@@ -298,21 +298,6 @@ Modules with the most gaps every browser ships come first.
 - `scroll()`: function
 - `view()`: function
 
-### Anchor position (12, 11 everywhere)
-
-- `anchor-name`: property, **everywhere**
-- `anchor-scope`: property, **everywhere**
-- `position-anchor`: property, **everywhere**
-- `position-area`: property, **everywhere**
-- `position-try`: property, **everywhere**
-- `position-try-fallbacks`: property, **everywhere**
-- `position-try-order`: property, **everywhere**
-- `position-visibility`: property, **everywhere**
-- `anchor-size()`: function, **everywhere**
-- `anchor()`: function, **everywhere**
-- `@position-try`: at-rule, **everywhere**
-- `fallback`: descriptor in @container
-
 ### View transitions (15, 10 everywhere)
 
 - `view-transition-class`: property, **everywhere**
@@ -346,6 +331,17 @@ Modules with the most gaps every browser ships come first.
 - `text-decoration-skip-box`: property
 - `text-decoration-skip-self`: property
 - `text-emphasis-skip`: property
+
+### Anchor position (8, 7 everywhere)
+
+- `anchor-scope`: property, **everywhere**
+- `position-area`: property, **everywhere**
+- `position-try`: property, **everywhere**
+- `position-try-fallbacks`: property, **everywhere**
+- `position-try-order`: property, **everywhere**
+- `position-visibility`: property, **everywhere**
+- `@position-try`: at-rule, **everywhere**
+- `fallback`: descriptor in @container
 
 ### Motion (7, 7 everywhere)
 

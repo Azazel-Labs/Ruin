@@ -139,6 +139,16 @@
     {
       "kind": "function",
       "names": [
+        "anchor()",
+        "anchor-size()"
+      ],
+      "status": "subset",
+      "note": "In insets (anchor()) and in sizes, insets and margins (anchor-size()) of absolutely and fixed positioned boxes, also inside calc(). The anchor is the last box of the name in the containing block, not in the positioned box; with none, the fallback is used, else an inset is auto and anchor-size() is 0. anchor-scope, position-area, position-try and position-visibility are not supported yet, and anchors in scroll containers are placed where they'd be unscrolled; see docs/anchor.md.",
+      "evidence": "docs/anchor.md"
+    },
+    {
+      "kind": "function",
+      "names": [
         "calc()",
         "min()",
         "max()",

@@ -239,6 +239,8 @@ impl Builder<'_> {
             return None;
         }
         let first_leaf = self.built.leaves.len() as u32;
+        // Its anchor names go before its descendants', in tree order.
+        let anchors_at = self.built.boxes.anchor_mark();
         self.built.info[node.index()].marker = None;
         if let Some(marker) = self.tree.generated(node)[2]
             && self
@@ -302,7 +304,9 @@ impl Builder<'_> {
                 None => {
                     let mut ts = to_flow(style, &ctx, node, &mut rel, samples);
                     ts.scrollbar_width = self.replaced.gutter(style);
-                    self.built.boxes.set_calcs(node.index(), &ctx, &rel.calcs);
+                    self.built
+                        .boxes
+                        .set_calcs(node.index(), &ctx, &rel.calcs, style.position_anchor());
                     if rel.viewport {
                         self.built.uses_viewport(node);
                     }
@@ -326,6 +330,7 @@ impl Builder<'_> {
                 info.leaves = first_leaf..self.built.leaves.len() as u32;
                 info.flex_text = place.is_some();
             }
+            self.built.boxes.name_anchor(anchors_at, n, style.anchor_names());
             return Some(n);
         }
         self.flush(node, run.take());
@@ -343,7 +348,9 @@ impl Builder<'_> {
                 if strut {
                     markers::empty_strut(style, self.engine, &mut ts);
                 }
-                self.built.boxes.set_calcs(node.index(), &ctx, &rel.calcs);
+                self.built
+                    .boxes
+                    .set_calcs(node.index(), &ctx, &rel.calcs, style.position_anchor());
                 if rel.viewport {
                     self.built.uses_viewport(node);
                 }
@@ -364,6 +371,7 @@ impl Builder<'_> {
             info.leaves = first_leaf..self.built.leaves.len() as u32;
             info.flex_text = place.is_some();
         }
+        self.built.boxes.name_anchor(anchors_at, n, style.anchor_names());
         Some(n)
     }
 
