@@ -394,7 +394,11 @@ API once the answer comes.
   even-odd), strokes with every join and cap and dashes, `linearGradient` and `radialGradient` (focal points,
   spread methods, `gradientTransform`, `href` chains) through `fill="url(#id)"`, `transform`, opacities and
   `currentColor`; `clipPath`, `symbol` and `use`, nested `svg` viewports, and group opacity; `fill`,
-  `stroke` and the rest are CSS properties too, so `.icon:hover path { stroke: red }` works. Shapes zoomed in
+  `stroke` and the rest are CSS properties too, so `.icon:hover path { stroke: red }` works. CSS animations
+  play on the shapes inside: `transform` (taking the place of the attribute, about a `transform-origin` that is
+  `0 0` in user units unless set), `opacity`, and `stroke-dashoffset`, which with `pathLength="1"` and
+  `stroke-dasharray: 1` draws a line on from end to end. `examples/goat-garden.html` grows a garden and walks a
+  goat through it that way. Shapes zoomed in
   or in perspective are covered exactly per pixel from their edges, sharp at any zoom, with no atlas memory;
   drawn as they are, moved, turned or shrunk, they come from masks in the atlas, which are as sharp and draw
   faster. A translucent stroke that crosses itself isn't darker there. The CPU and GPU draw the same pixels.

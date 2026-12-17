@@ -1666,6 +1666,12 @@ syntax and sampled transforms. Sprig exposes resolved curves, not a CSSOM specif
 
 **What's built.** Transitions of `color`, `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color` (independent top/right/bottom/left longhands),
 `opacity`, `transform`, `box-shadow`, `border-radius`, `filter`, `backdrop-filter` and `text-shadow` (see Transforms and Filters).
+The shapes inside an svg animate `transform`, `opacity` and `stroke-dashoffset` too: they have no boxes for a
+renderer to tie tracks to, so svg paint samples their tracks at the clock's time, and the clock repaints an svg
+when one of its shapes' values moves. A shape's CSS transform takes the place of its `transform` attribute, about
+a `transform-origin` that is `0 0` in user units unless one is set (percentages are of the viewport, as
+`transform-box: view-box` has them), as browsers draw them. `pathLength` scales the dash array and offset by the
+shape's length over it.
 When a restyle changes one of those on an element whose `transition-property` covers it, the document
 starts a track from the value before (or from where a running track is) to the new one, and paint ties it to the
 commands that draw the value: the box's solid background fill, its border, its opacity (its fade, or its isolated layer), and the glyph runs
@@ -2202,6 +2208,7 @@ incremental path must match a fresh frame.
 | G20 | Partial | Text fill, centered text strokes with independent color/discrete-width animation, and animated local directional focus routes work. Escaped route IDs work; cross-document routing remains. |
 | G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina; Unreal draws registered effects and native RDG canvases. A reference D3D12 backend and Godot/Unreal texture hooks remain. Owned C frame handoffs, shared host job pools and serial execution are implemented. |
 | G22 | Planned | Touch game controls: virtual sticks, buttons, d-pads and gesture areas, each a modular piece an app places, resizes and themes, for phone and tablet games. |
+| G23 | Planned | HDR: drawing in floating-point color, so emissive colors can go past white; true HDR output where the display has it (an `rgba16float` canvas with extended tone mapping on the web, scRGB or HDR10 swap chains natively); and synthetic bloom where it doesn't, scaled down by how much headroom the display has over SDR white, so brighter displays add less of their own. |
 
 Near-term work is to finish the partial standards/engine paths and the typed-core work above, while fixing
 existing correctness gaps. The inspector is implemented in the Rust host, C API, Godot, Unreal and Lumina samples;

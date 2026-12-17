@@ -17,6 +17,7 @@ use sprig_style::computed::{
     self, ClipPathValue, ComputedStyle, Display, DominantBaseline, FontStyle, Isolation, MaskType, MaskValue, SvgFill,
     SvgPaint, TextAnchor, Visibility,
 };
+use sprig_style::transition::{Animatable, AnimatedValue};
 use sprig_style::values::{Color, ColorValue, Length};
 use sprig_text::{FontId, OutlineSegment, ParagraphParams, TextAlign, TextRun};
 
@@ -67,6 +68,8 @@ pub(crate) struct Parsed {
     hash: u64,
     role: Role,
     path: Option<Arc<Path>>,
+    /// A shape's `pathLength`: the length its dashes are measured along it by, in place of its own.
+    path_length: Option<f32>,
     transform: Option<Transform>,
     /// The viewBox, for an `svg`.
     view_box: Option<[f32; 4]>,
@@ -169,6 +172,37 @@ fn path_bounds(path: &Path) -> Option<[f32; 4]> {
         add(&mut b, p);
     }
     (b[0] <= b[2]).then_some(b)
+}
+
+/// How long `path` is, in its own units.
+fn path_length(path: &Path) -> f32 {
+    let Some(b) = path_bounds(path) else { return 0.0 };
+    // Flattened finely enough that the chords are within a thousandth of the curves.
+    let size = (b[2] - b[0]).max(b[3] - b[1]);
+    let s = if size > 0.0 { 1024.0 / size } else { 1.0 };
+    let mut lines = vector::Polylines::default();
+    vector::flatten(path, &[s, 0.0, 0.0, s, 0.0, 0.0], &IDENTITY, &mut lines);
+    let mut total = 0.0;
+    for (points, closed) in lines.iter() {
+        let close = closed.then(|| {
+            [
+                *points.last().unwrap_or(&[0.0; 2]),
+                *points.first().unwrap_or(&[0.0; 2]),
+            ]
+        });
+        for w in points.windows(2).map(|w| [w[0], w[1]]).chain(close) {
+            total += (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]);
+        }
+    }
+    total
+}
+
+/// How an svg shape's dashes are laid along it, besides its style: the value of a running animation or transition
+/// of its `stroke-dashoffset`, and its `pathLength`.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Dashing {
+    pub(crate) offset: Option<sprig_style::transition::LayoutValue>,
+    pub(crate) path_length: Option<f32>,
 }
 
 fn number(v: &str) -> Option<f32> {
@@ -341,6 +375,10 @@ fn parse(tag: &str, attrs: &[(&str, &str)], hash: u64, basis: [f32; 2]) -> Parse
         bbox: path.as_deref().and_then(path_bounds),
         gradient,
         offset,
+        path_length: (role == Role::Shape)
+            .then(|| get("pathlength").and_then(number))
+            .flatten()
+            .filter(|&l| l > 0.0),
         path,
         transform: get("transform").and_then(vector::parse_transform),
         href: (role == Role::Use)
@@ -624,11 +662,17 @@ impl Builder<'_> {
             return;
         }
         let Some(p) = self.svg_parsed(node, basis) else { return };
-        let t = match &p.transform {
+        let is_root = node == root;
+        // CSS's transform takes the place of the attribute's; the root's is its box's.
+        let css = if is_root {
+            None
+        } else {
+            self.svg_transform(node, style, basis)
+        };
+        let t = match css.as_ref().or(p.transform.as_ref()) {
             Some(m) => vector::concat(&outer, m),
             None => outer,
         };
-        let is_root = node == root;
         let target = p.href.as_deref().and_then(|id| self.svg_by_id(root, id));
         // Its clip path and its mask, around everything it draws, in its user space.
         let clipped = !is_root && self.svg_clip_path(root, node, style, &p, &t, basis, depth);
@@ -640,7 +684,7 @@ impl Builder<'_> {
             _ => false,
         };
         // Opacity on what draws more than one shape is a layer; on a shape, it's in its colors.
-        let own = if is_root { 1.0 } else { style.opacity };
+        let own = if is_root { 1.0 } else { self.svg_opacity(node, style) };
         let many = match p.role {
             Role::Group | Role::Viewport => {
                 let tree = self.tree;
@@ -707,10 +751,52 @@ impl Builder<'_> {
             }
             Role::Shape => {
                 let (color, svg) = paint_through(style, via);
-                self.svg_shape(root, style, p.path, p.bbox, color, &svg, &t, inner, basis);
+                let dashing = Dashing {
+                    offset: self.track(node, Animatable::StrokeDashoffset).and_then(|k| {
+                        match self.media.tracks[k].at(self.media.time) {
+                            AnimatedValue::SvgLength(v) => Some(v),
+                            _ => None,
+                        }
+                    }),
+                    path_length: p.path_length,
+                };
+                self.svg_shape(root, style, p.path, p.bbox, color, &svg, &t, inner, basis, dashing);
             }
         }
         self.svg_close(layer, masked, clipped);
+    }
+
+    /// The transform CSS gives svg element `node`, a running animation's or transition's at the media's time or
+    /// its style's, about its `transform-origin` (`0 0` unless it sets one), in the coordinates it's drawn in:
+    /// what it's drawn through in place of its `transform` attribute. Percentages are of the viewport (`basis`),
+    /// as `transform-box: view-box` has them. `None` where CSS gives it no transform.
+    fn svg_transform(&self, node: NodeId, style: &ComputedStyle, basis: [f32; 2]) -> Option<Transform> {
+        let ctx = self.ctx(style);
+        let viewport = Rect::new(0.0, 0.0, basis[0], basis[1]);
+        let Some(k) = self.track(node, Animatable::Transform) else {
+            return crate::box_transform(style, viewport, &ctx);
+        };
+        let AnimatedValue::Transform(v) = self.media.tracks[k].at(self.media.time) else {
+            return None;
+        };
+        let (ox, oy) = style.transform_origin;
+        let (x, y) = (ox.resolve(basis[0], &ctx), oy.resolve(basis[1], &ctx));
+        let m = vector::concat(
+            &vector::concat(&[1.0, 0.0, 0.0, 1.0, x, y], &v.matrix()),
+            &[1.0, 0.0, 0.0, 1.0, -x, -y],
+        );
+        m.iter().all(|v| v.is_finite()).then_some(m)
+    }
+
+    /// Svg element `node`'s opacity: a running animation's or transition's at the media's time, or its style's.
+    fn svg_opacity(&self, node: NodeId, style: &ComputedStyle) -> f32 {
+        match self
+            .track(node, Animatable::Opacity)
+            .map(|k| self.media.tracks[k].at(self.media.time))
+        {
+            Some(AnimatedValue::Opacity(o)) => o,
+            _ => style.opacity,
+        }
     }
 
     /// Closes the fade or layer (`Some(true)` for a layer), the mask and the clip [`Builder::svg_element`] opened.
@@ -1043,6 +1129,7 @@ impl Builder<'_> {
         t: &Transform,
         opacity: f32,
         basis: [f32; 2],
+        dashing: Dashing,
     ) {
         let t = *t;
         let Some(path) = path.filter(|p| !p.is_empty()) else {
@@ -1099,12 +1186,18 @@ impl Builder<'_> {
                 dash: if svg.stroke_dasharray.is_empty() {
                     None
                 } else {
+                    // Dashes measured along a `pathLength` are stretched to the path's own.
+                    let scale = dashing.path_length.map_or(1.0, |l| path_length(&path) / l);
                     let mut lengths = [0.0; 2 * vector::MAX_DASHES];
                     let n = svg.stroke_dasharray.len().min(lengths.len());
                     for (d, &l) in lengths.iter_mut().zip(svg.stroke_dasharray.iter()) {
-                        *d = user(l);
+                        *d = user(l) * scale;
                     }
-                    Dash::new(&lengths[..n], user(svg.stroke_dashoffset)).map(Arc::new)
+                    let offset = match dashing.offset {
+                        Some(v) => v.resolve(diagonal, &ctx).unwrap_or(0.0),
+                        None => user(svg.stroke_dashoffset),
+                    };
+                    Dash::new(&lengths[..n], offset * scale).map(Arc::new)
                 },
             };
             self.cmds.push(Cmd::Path {

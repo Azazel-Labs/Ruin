@@ -280,6 +280,7 @@ const SVG_CASE: &[&str] = &[
     "clipPathUnits",
     "maskUnits",
     "maskContentUnits",
+    "pathLength",
 ];
 
 /// A `<style>` element's text, parsed as a style sheet by the caller.

@@ -53,6 +53,8 @@ pub enum Animatable {
     NavDown,
     NavLeft,
     BackdropFilter,
+    /// An svg shape's `stroke-dashoffset`: drawing a line on is a dash this slides along it.
+    StrokeDashoffset,
     // Layout properties, last, so an element's paint tracks come before them.
     Width,
     Height,
@@ -80,7 +82,7 @@ pub enum Animatable {
 }
 
 impl Animatable {
-    pub const ALL: [Animatable; 46] = [
+    pub const ALL: [Animatable; 47] = [
         Animatable::Color,
         Animatable::BackgroundColor,
         Animatable::BorderTopColor,
@@ -104,6 +106,7 @@ impl Animatable {
         Animatable::NavDown,
         Animatable::NavLeft,
         Animatable::BackdropFilter,
+        Animatable::StrokeDashoffset,
         Animatable::Width,
         Animatable::Height,
         Animatable::MinWidth,
@@ -227,6 +230,7 @@ impl Animatable {
             Decl::TextShadow(_) => Some(Animatable::TextShadow),
             Decl::Filter(_) => Some(Animatable::Filter),
             Decl::BackdropFilter(_) => Some(Animatable::BackdropFilter),
+            Decl::StrokeDashoffset(_) => Some(Animatable::StrokeDashoffset),
             Decl::Pending { name, .. } | Decl::Wide(name, _) => Animatable::from_name(name),
             d => layout::of_decl(d),
         }
@@ -255,6 +259,7 @@ impl Animatable {
             "text-shadow" => Animatable::TextShadow,
             "filter" => Animatable::Filter,
             "backdrop-filter" => Animatable::BackdropFilter,
+            "stroke-dashoffset" => Animatable::StrokeDashoffset,
             "border-top-left-radius" => Animatable::BorderTopLeftRadius,
             "border-top-right-radius" => Animatable::BorderTopRightRadius,
             "border-bottom-right-radius" => Animatable::BorderBottomRightRadius,
@@ -288,6 +293,7 @@ impl Animatable {
             Animatable::TextShadow => "text-shadow",
             Animatable::Filter => "filter",
             Animatable::BackdropFilter => "backdrop-filter",
+            Animatable::StrokeDashoffset => "stroke-dashoffset",
             p => layout::name(p),
         }
     }
@@ -570,6 +576,9 @@ pub enum AnimatedValue {
     ShadowItem(shadow::Item),
     /// A layout property's computed value, sampled by the document before layout.
     Layout(LayoutValue),
+    /// A length an svg shape is drawn with (its `stroke-dashoffset`), its percentage left for paint to resolve
+    /// against the viewport.
+    SvgLength(LayoutValue),
 }
 
 impl AnimatedValue {
@@ -620,6 +629,7 @@ impl AnimatedValue {
             (AnimatedValue::Filters(a), AnimatedValue::Filters(b)) => AnimatedValue::Filters(filter::mix(a, b, e)),
             (AnimatedValue::FilterData(a), AnimatedValue::FilterData(b)) => AnimatedValue::FilterData(a.mix(*b, e)),
             (AnimatedValue::Layout(a), AnimatedValue::Layout(b)) => AnimatedValue::Layout(a.mix(b, e)),
+            (AnimatedValue::SvgLength(a), AnimatedValue::SvgLength(b)) => AnimatedValue::SvgLength(a.mix(b, e)),
             _ => to.clone(),
         }
     }
@@ -764,6 +774,7 @@ pub struct AnimatedValues {
     pub background_color: Color,
     pub border_color: [Color; 4],
     pub opacity: f32,
+    pub stroke_dashoffset: Length,
     /// As written: its lengths are resolved against the element's box ([`Ops::of`]).
     pub transform: Arc<[TransformFn]>,
     pub border_radius: [Length; 4],
@@ -796,6 +807,7 @@ impl AnimatedValues {
             background_color: style.background_color.resolve(style.color),
             border_color: style.border_color.map(|c| c.resolve(style.color)),
             opacity: style.opacity,
+            stroke_dashoffset: style.svg.stroke_dashoffset,
             transform: match style.transforms() {
                 std::borrow::Cow::Borrowed(_) => style.transform.clone(),
                 std::borrow::Cow::Owned(all) => Arc::from(all),
@@ -873,6 +885,7 @@ impl AnimatedValues {
             Animatable::Filter => same(&self.filter, &to.filter, color),
             Animatable::BackdropFilter => same(&self.backdrop_filter, &to.backdrop_filter, color),
             p if p.is_layout() => self.layout.unchanged(&to.layout, p),
+            Animatable::StrokeDashoffset => self.stroke_dashoffset == to.stroke_dashoffset,
             _ => self.get(p) == to.get(p),
         }
     }
@@ -882,6 +895,12 @@ impl AnimatedValues {
     pub fn resolved(&self, p: Animatable, _size: (f32, f32), ctx: &LengthCtx) -> Option<AnimatedValue> {
         if p.is_layout() {
             return Some(AnimatedValue::Layout(self.layout.resolved(p, ctx)));
+        }
+        if p == Animatable::StrokeDashoffset {
+            return Some(AnimatedValue::SvgLength(LayoutValue::of_length(
+                self.stroke_dashoffset,
+                ctx,
+            )));
         }
         if let Some(corner) = p.radius_corner() {
             let length = self.border_radius[corner];

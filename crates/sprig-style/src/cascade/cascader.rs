@@ -440,6 +440,12 @@ impl<'a> Cascader<'a> {
         // What else the style comes from: inline declarations, and an svg element's presentation attributes.
         let svg = element.is_some_and(|e| !s.svg_tags.is_empty() && s.svg_tags.contains(&e.tag));
         let in_svg = !s.svg_tags.is_empty() && tree.element(node).is_some_and(|e| s.svg_tags.contains(&e.tag));
+        let in_svg_parent = in_svg
+            && tree
+                .node(node)
+                .parent()
+                .and_then(|p| tree.element(p))
+                .is_some_and(|e| s.svg_tags.contains(&e.tag));
         // An element's own declarations from a `style` attribute alone are part of what a shared style is found
         // by; an svg element's presentation attributes aren't, so it never shares.
         let inline = match element {
@@ -659,6 +665,10 @@ impl<'a> Cascader<'a> {
         };
         let mut style = ComputedStyle::inherit(parent_style);
         style.cq = cq;
+        // What's drawn inside an svg turns about the origin of its coordinates, as browsers' own sheet has it.
+        if in_svg_parent {
+            style.transform_origin = (crate::values::Length::ZERO, crate::values::Length::ZERO);
+        }
         let mut work = Work {
             #[cfg(feature = "inspect")]
             trace: self.trace.as_mut(),

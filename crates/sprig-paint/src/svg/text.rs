@@ -148,6 +148,7 @@ impl Builder<'_> {
                 &t,
                 opacity,
                 basis,
+                Default::default(),
             );
         }
         self.svg_text = s;

@@ -214,6 +214,10 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "Transform of an svg shape or group (`translate`, `scale`, `rotate`, `skewX`, `skewY`, `matrix`)",
     ),
     ("d", "Path data of an svg path"),
+    (
+        "pathlength",
+        "`pathLength`: the length an svg shape's dashes are measured along it by, in place of its own",
+    ),
     ("dx", "How far svg text or a tspan moves right from where it would be"),
     ("dy", "How far svg text or a tspan moves down from where it would be"),
     (

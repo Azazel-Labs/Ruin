@@ -47,7 +47,22 @@ impl Document {
                     .iter()
                     .zip(tied.iter())
                     .filter(|(t, tied)| t.property == Animatable::Transform && !**tied);
-                self.translated.extend(pinned.map(|(t, _)| t.node));
+                // (An svg element's transform has no box to move: its svg is painted again, below.)
+                let layout = &frame.layout;
+                self.translated
+                    .extend(pinned.map(|(t, _)| t.node).filter(|&n| layout.box_index(n).is_some()));
+            }
+            // Svg elements draw their tracks' values themselves (renderers play only boxes'): an svg is painted
+            // again when the value of one of its elements' tracks moved.
+            if seconds != before && self.has_svg {
+                for t in &self.media.tracks {
+                    if frame.layout.box_index(t.node).is_none()
+                        && t.at(before) != t.at(seconds)
+                        && let Some(root) = svg_root(&self.tree, &self.atoms, t.node)
+                    {
+                        self.svgs_changed.push(root);
+                    }
+                }
             }
         }
         if seconds != before {

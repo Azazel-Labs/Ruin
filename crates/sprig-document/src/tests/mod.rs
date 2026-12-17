@@ -79,6 +79,7 @@ mod siblings;
 mod source_locations;
 mod stylesheet_media;
 mod supports;
+mod svg_animation;
 mod svg_images;
 mod symbols;
 mod text_fill;
