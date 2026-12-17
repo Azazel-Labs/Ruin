@@ -1,6 +1,7 @@
 /* The README hero and social card (hero.html): a poster drawn by Sprig. */
 html, body { margin: 0; }
 body {
+  user-select: none;
   width: 1280px; height: 640px; overflow: hidden; position: relative;
   background: #f3ede2; color: #141414; font-family: Inter;
 }

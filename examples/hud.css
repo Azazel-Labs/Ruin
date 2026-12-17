@@ -21,7 +21,7 @@
 #app.safe-colors { --foe: #ff9d2e; --green: #4cc3ff }
 
 html, body { margin: 0; height: 100%; overflow: hidden }
-body { color: var(--ink); font-family: inter; font-size: 13px; font-variant-numeric: tabular-nums }
+body { user-select: none; color: var(--ink); font-family: inter; font-size: 13px; font-variant-numeric: tabular-nums }
 #app { position: absolute; inset: 0; overflow: hidden }
 #game { position: absolute; inset: 0; overflow: hidden }
 #game:focus { outline: none }

@@ -7,6 +7,8 @@
 use sprig::Document;
 
 // Relative to this file's folder in both crates that include it.
+#[path = "../../../examples/rust/carousel_demo.rs"]
+mod carousel_demo;
 #[path = "../../../examples/rust/editor_demo.rs"]
 mod editor_demo;
 #[path = "../../../examples/rust/gallery_demo.rs"]
@@ -120,6 +122,10 @@ pub fn sources(name: &str) -> &'static [(&'static str, &'static str)] {
             ("sparkle.rs", include_str!("../../../examples/rust/sparkle.rs")),
             ("register.rs", REGISTER),
         ],
+        "carousel-3d.html" => &[(
+            "carousel_demo.rs",
+            include_str!("../../../examples/rust/carousel_demo.rs"),
+        )],
         // The web playground runs a sample's JavaScript on the page's thread, as its gameplay.
         "gameplay.html" => &[("gameplay.js", include_str!("../../../examples/gameplay.js"))],
         _ => &[],
@@ -223,6 +229,7 @@ pub fn app(name: &str, doc: &mut Document) -> Option<Box<dyn App>> {
         "table.rs" => Some(Box::new(table_demo::TableDemo::new(doc))),
         "hud.rs" => Some(Box::new(hud_demo::HudDemo::new(doc))),
         "servers.rs" => Some(Box::new(servers_demo::ServersDemo::new(doc))),
+        "carousel-3d.html" => Some(Box::new(carousel_demo::CarouselDemo::new(doc))),
         _ => None,
     }
 }

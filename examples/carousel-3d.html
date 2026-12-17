@@ -7,7 +7,8 @@
      planes of one preserve-3d scene: they're drawn back to front wherever the ring has turned, cards behind show
      their backs, and the floor cuts each card where it passes through, so the lower edge of every card is seen
      through the glass. Picking a hero is a radio; the ring's turn comes from which one is checked, through :has(),
-     and glides there with a transform transition while the whole scene sways on a keyframe loop. No code. */
+     and glides there with a transform transition while the whole scene sways on a keyframe loop. That much needs
+     no code; in the playground a small Rust app (carousel_demo.rs) also lets you drag the ring round by hand. */
   :root {
     --ink: oklch(97% 0.01 260);
     --dim: oklch(72% 0.03 260);
@@ -16,11 +17,15 @@
   body {
     margin: 0; height: 100vh; display: flex; flex-direction: column; overflow: hidden;
     color: var(--ink); font-family: sans-serif;
+    /* A game screen: a drag spins the ring, it doesn't select text. */
+    user-select: none;
     background:
       radial-gradient(ellipse 55% 45% at 50% 62%, oklch(34% 0.08 var(--hue, 280) / 0.9), transparent 70%),
       linear-gradient(180deg, oklch(11% 0.02 270), oklch(16% 0.03 270) 60%, oklch(9% 0.015 270));
   }
+  /* Above the stage, which the ring's far cards would reach into on a short screen. */
   header {
+    position: relative; z-index: 1;
     display: flex; align-items: center; gap: 22px; padding: 18px 32px 0;
     h1 { margin: 0; font-size: 18px; letter-spacing: 6px }
     nav { display: flex; gap: 6px; flex: 1 }
@@ -31,7 +36,7 @@
   }
 
   /* The eye, then the scene. The tilt sways; the ring turns; both keep their planes in one 3D space. */
-  .stage { position: relative; height: 350px; flex: none; perspective: 1100px; perspective-origin: 50% 30% }
+  .stage { position: relative; height: 350px; margin-top: 14px; flex: none; perspective: 1100px; perspective-origin: 50% 30% }
   .tilt {
     position: absolute; left: 50%; top: 96px; width: 0; height: 0; transform-style: preserve-3d;
     animation: sway 9s ease-in-out infinite alternate;
@@ -43,6 +48,8 @@
     transform: translateZ(-250px) rotateY(var(--turn));
     transition: transform 900ms cubic-bezier(0.25, 0.8, 0.25, 1);
   }
+  /* Held by a drag, the ring keeps up with the pointer. */
+  .ring.spinning { transition: none }
   body:has(#h1:checked) .ring { --turn: 0deg }
   body:has(#h2:checked) .ring { --turn: -45deg }
   body:has(#h3:checked) .ring { --turn: -90deg }
@@ -65,6 +72,9 @@
     position: absolute; left: -75px; top: -40px; width: 150px; height: 230px; transform-style: preserve-3d;
     transform: rotateY(var(--at)) translateZ(260px);
     transition: translate 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    /* Only a card's face takes the pointer, and it hides when the card turns away: a card showing its back
+       doesn't lift. */
+    pointer-events: none;
     input { position: absolute; opacity: 0; margin: 0 }
   }
   .card:hover { translate: 0 -14px }
@@ -72,6 +82,7 @@
     position: absolute; inset: 0; border-radius: 14px; overflow: hidden; backface-visibility: hidden;
     border: 2px solid oklch(100% 0 0 / 0.25);
   }
+  .face { pointer-events: auto }
   .face {
     background: linear-gradient(170deg, oklch(42% 0.12 var(--h)), oklch(22% 0.07 var(--h)) 70%);
     transition: border-color 200ms;
@@ -165,9 +176,9 @@
   <nav><span class="on">Roster</span><span>Skins</span><span>Loadouts</span></nav>
   <span class="gems">◆ 2,480</span>
 </header>
-<div class="stage">
+<div class="stage" id="stage">
   <div class="tilt">
-    <div class="ring">
+    <div class="ring" id="ring">
       <div class="floor"></div>
       <label class="card c1"><input type="radio" name="hero" id="h1" checked>
         <div class="face legend"><span class="rarity">LEGENDARY</span>

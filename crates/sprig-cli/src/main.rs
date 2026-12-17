@@ -8,6 +8,8 @@ use sprig::{Document, Severity, Viewport};
 
 mod canvases;
 mod capture;
+#[cfg(test)]
+mod carousel_tests;
 mod gpu_time;
 mod playground;
 mod record;

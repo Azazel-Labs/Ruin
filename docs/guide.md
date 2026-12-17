@@ -82,11 +82,13 @@ Sprig's drawing of it on the other, redrawn as you type, with every diagnostic u
 select its source). The menu holds the pages in [`examples/`](../examples), with their linked style sheets
 inlined so you can edit them too, and the images and Lottie files they name built in. The game and app screens
 come first, each a believable screen that shows off a feature or two: a Lottie title screen
-(`title-screen.html`), a hero carousel in one `preserve-3d` scene (`carousel-3d.html`), a store built on
+(`title-screen.html`), a hero carousel in one `preserve-3d` scene that you can drag round by hand, with a small Rust app
+beside its markup (`carousel-3d.html`), a store built on
 cascade layers and container queries (`store.html`), a character sheet (`character.html`), a world map with
 fog of war (`map.html`), a quest journal (`journal.html`) and a music player (`music.html`), with the README's
 hero and showcase pages, and the Azazel Labs banner animated by CSS
-(`goat-garden.html`); edits are kept in the browser per sample until you press Reset. It draws on
+(`goat-garden.html`). The game screens set `user-select: none`, as a game's UI does, so a drag across them
+doesn't select their text; edits are kept in the browser per sample until you press Reset. It draws on
 the GPU when there is one (tick CPU for the reference renderer), at the browser's pixel ratio, and shows how
 long layout and drawing took. The server reads no files and only answers to this machine. Sprig draws every
 frame, as a game's or an app's UI does: animations run with the clock from when the markup loads, and a frame
