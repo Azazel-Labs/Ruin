@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.142.2
+
+- **The inspector outlines elements where they're drawn:** a window an app has moved with a translate, as sprig-im's windows are when dragged, is now outlined over the window. Before, it was outlined at the spot where the window was laid out. This applies to the pick's outline, the dashed outline for a pointed outline row, and the position in the details, in `sprig view`, the web playground and C hosts. Picks already found the right element.
+
 ## 0.142.1
 
 - **The web playground shows Sprig starting:** until its first frame, the pane shows the WebAssembly download with its size and a progress bar, then "Compiling shaders" while WebGPU builds Sprig's pipelines (or "Starting the CPU renderer" where there's no WebGPU adapter). If Sprig can't start, the pane says why.
