@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.159.0
+
+- **Anchor positioning.** `anchor-name` names a box an anchor, and an absolutely or fixed positioned box places itself against one with `anchor()` in its insets and `anchor-size()` in its sizes, insets and margins, also inside `calc()`, with `position-anchor` as its default anchor: `top: anchor(--menu bottom); left: anchor(--menu left); width: anchor-size(width)` puts a dropdown under its button at the button's width, and it follows the button as the page changes. Anchors are resolved in the pass that places positioned boxes, so there's no second layout. `position-area`, `anchor-scope` and `position-try` come next; see [docs/anchor.md](docs/anchor.md).
+- **Arabic and Hebrew everywhere.** Hosts can give pages fallback fonts of their own with `Document::add_fallback_font`, looked in before the platform's and drawn at the text's weight. `sprig` and the web playground give every page Noto Sans Arabic and Noto Sans Hebrew (the web build fetches them the first time a page needs them), so the Both directions sample draws its Arabic on the web, where there are no installed fonts to fall back to, instead of boxes.
+- **Backdrop blur on the web.** The WebGPU canvas now allows copies, which `backdrop-filter` needs to read what's under it: the Animated glass sample blurs on the web as it does natively.
+- **Achievements sample.** The triangle badge's tip reached past the top of its box, where nothing is painted, so it was cut flat. The triangle now sits in its box in line with the other badges, with an even rim and its skull in its widest part.
+- **Playground.** The bar says Sprig and the version it runs, linked to this changelog. Blend modes mix on the web too (they read the backdrop as the glass blur does).
+
 ## 0.158.0
 
 - **Depth in 3D views.** Opaque filled spheres and capsules are drawn with depth: each pixel shows the nearest one, sampled four times a pixel, so where two cross or a rod enters a ball they meet along the right line whatever order they were drawn in. The GPU renderer draws them in a depth-tested pass of its own and the CPU traces the same rays; both draw the same. A view's solids are drawn as one image where its first solid was recorded, so lines and text recorded after them are still drawn over them and hidden lines still fade. Translucent ones are drawn in order as before. The Molecule sample no longer pops where bonds pass atoms as it turns. See [docs/depth3d.md](docs/depth3d.md).
