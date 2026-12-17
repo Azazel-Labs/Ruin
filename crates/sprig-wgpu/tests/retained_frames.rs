@@ -73,6 +73,26 @@ fn piecewise(r: &sprig_wgpu::Renderer, size: (u32, u32)) -> bool {
     })
 }
 
+/// Whether the last render drew in pieces, each with fewer of the root pass's instances than all of them.
+fn culled(r: &sprig_wgpu::Renderer) -> bool {
+    let core = r.core();
+    let mut runs = Vec::new();
+    core.root_damage().is_some_and(|pieces| {
+        !pieces.is_empty()
+            && pieces.iter().all(|&piece| {
+                let (mut drawn, mut all) = (0, 0);
+                for item in &core.passes()[0].items {
+                    if let sprig_render::PassItem::Instances(range) = item {
+                        core.root_runs_in(range.clone(), piece, &mut runs);
+                        drawn += runs.iter().map(|(run, _)| run.len()).sum::<usize>();
+                        all += range.len();
+                    }
+                }
+                drawn < all
+            })
+    })
+}
+
 #[test]
 fn kept_frames_match_fresh_frames_through_patches() {
     let Some(gpu) = gpu() else { return };
@@ -148,7 +168,7 @@ fn kept_frames_match_fresh_frames_through_patches() {
         ("grow", Box::new(move |d| _ = d.set_class(a, "grow", true))),
         ("count-11", Box::new(move |d| _ = d.set_text(number, "11"))),
     ];
-    let mut pieces = 0;
+    let (mut pieces, mut culls) = (0, 0);
     for (name, change) in steps {
         change(&mut doc);
         let damage = doc.update(viewport);
@@ -168,6 +188,7 @@ fn kept_frames_match_fresh_frames_through_patches() {
         }
         let image = r.capture(&gpu.device, &gpu.queue, size);
         pieces += usize::from(piecewise(&r, size));
+        culls += usize::from(culled(&r));
         same(
             &format!("kept-{name}"),
             &image,
@@ -175,6 +196,10 @@ fn kept_frames_match_fresh_frames_through_patches() {
         );
     }
     assert!(pieces >= 8, "only {pieces} frames were drawn again in pieces");
+    assert!(
+        culls >= 8,
+        "only {culls} frames drew less than the whole pass in each piece"
+    );
 }
 
 #[test]

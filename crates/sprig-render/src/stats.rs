@@ -575,6 +575,11 @@ impl RenderCore {
     /// run saves.
     pub fn runs(&self, range: Range<u32>, out: &mut Vec<(Range<u32>, Shading)>) {
         out.clear();
+        self.runs_onto(range, out);
+    }
+
+    /// [`RenderCore::runs`], appended to `out`.
+    pub(crate) fn runs_onto(&self, range: Range<u32>, out: &mut Vec<(Range<u32>, Shading)>) {
         let mut k = range.start;
         while k < range.end {
             let shading = self.shading(k as usize);

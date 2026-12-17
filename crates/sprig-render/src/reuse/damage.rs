@@ -74,6 +74,50 @@ impl RenderCore {
         d.rects.as_deref().filter(|_| d.on)
     }
 
+    /// Of root pass instances `range`, those that may draw inside `piece` of the root target (texels: x, y, width,
+    /// height) cut into [`RenderCore::runs`] into `out` (emptied first): what a backend drawing again only
+    /// [`RenderCore::root_damage`] draws in each of its rectangles. The rest draw nothing there. Without damage
+    /// worked out, all of `range`.
+    pub fn root_runs_in(&self, range: Range<u32>, piece: [u32; 4], out: &mut Vec<(Range<u32>, Shading)>) {
+        out.clear();
+        let mut start = range.start;
+        for k in range.clone() {
+            if !self.root_meets(k, piece) {
+                if start < k {
+                    self.runs_onto(start..k, out);
+                }
+                start = k + 1;
+            }
+        }
+        if start < range.end {
+            self.runs_onto(start..range.end, out);
+        }
+    }
+
+    /// Whether root pass instance `k` may draw inside `piece` of the root target (texels: x, y, width, height), as
+    /// [`RenderCore::root_runs_in`] tells: true without damage worked out.
+    pub fn root_meets(&self, k: u32, piece: [u32; 4]) -> bool {
+        let d = &self.reuse.damage;
+        if !d.on || !d.placed || d.rects.is_none() {
+            return true;
+        }
+        // One that follows the clock may draw other than where it did at the last look (a fade that starts).
+        if d.live.binary_search(&k).is_ok() {
+            return true;
+        }
+        let b = match d.places.get(k as usize) {
+            Some(Place::At(b)) => b,
+            Some(Place::Nowhere) => return false,
+            _ => return true,
+        };
+        let (ox, oy) = d.frame.0;
+        let [x, y, w, h] = piece.map(|v| v as f32);
+        (b[0] - ox - PAD).floor() < x + w
+            && (b[2] - ox + PAD).ceil() > x
+            && (b[1] - oy - PAD).floor() < y + h
+            && (b[3] - oy + PAD).ceil() > y
+    }
+
     /// Works out the root pass's damage at a look, with the passes' changes in `r`.
     pub(super) fn look_at_root(&self, r: &mut Reuse) {
         let mut d = std::mem::take(&mut r.damage);

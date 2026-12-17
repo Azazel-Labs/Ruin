@@ -916,8 +916,12 @@ impl Renderer {
                                 }
                                 open(&mut rp, encoder);
                                 let rp = rp.as_mut().expect("open");
-                                // Long runs of plain items draw with the small shader, paths with the whole one.
-                                self.core.runs(range.clone(), &mut runs);
+                                // Long runs of plain items draw with the small shader, paths with the whole one; a
+                                // piece drawn again, only those that may draw inside it.
+                                match t == 0 && piecewise {
+                                    true => self.core.root_runs_in(range.clone(), [px, py, pw, ph], &mut runs),
+                                    false => self.core.runs(range.clone(), &mut runs),
+                                }
                                 self.shared.draw_runs(rp, &mut bound, runs.drain(..));
                             }
                             PassItem::Trimmed(instance, [x, y, w, h]) => {
@@ -941,6 +945,9 @@ impl Renderer {
                             }
                             PassItem::Layer(child, instance) => {
                                 let Some(c) = self.pass_textures[*child] else { continue };
+                                if t == 0 && piecewise && !self.core.root_meets(*instance, [px, py, pw, ph]) {
+                                    continue;
+                                }
                                 if rp.is_none() {
                                     bound = Shading::Page;
                                 }
@@ -955,6 +962,9 @@ impl Renderer {
                                 let Some(c) = self.pass_textures[*content] else {
                                     continue;
                                 };
+                                if t == 0 && piecewise && !self.core.root_meets(*instance, [px, py, pw, ph]) {
+                                    continue;
+                                }
                                 let bind = match mask.and_then(|m| self.pass_textures[m]) {
                                     Some(_) => match &self.pool[c].masked {
                                         Some((_, bind)) => bind,

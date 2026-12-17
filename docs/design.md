@@ -1350,8 +1350,10 @@ draws into a texture the renderer keeps, which is copied into the target each fr
 instance of the root pass draws (its quad inside its clip's bounds) and, at each look, works out what may have
 changed (`RenderCore::set_root_damage`, `RenderCore::root_damage`): an instance whose records were written, where it
 was and where it is now; one that follows the clock, where it is; the composite of a layer that changed, where it is.
-Those are padded, merged into at most six rectangles, and the root pass is drawn again only inside them, each over
-the backdrop. What the core can't place is the whole frame: a build, other items or uniforms in the root pass, a
+Those are padded, merged into at most six rectangles (past 36, gathered first into a 6 by 6 grid of the frame, so
+merging costs the same however many change, and given up as soon as they cover half of it), and the root pass is
+drawn again only inside them, each over the backdrop, with only the instances whose place meets the rectangle
+(`RenderCore::root_runs_in`): a hovered button draws its own ten instances, not the page's fourteen hundred. What the core can't place is the whole frame: a build, other items or uniforms in the root pass, a
 view that moved (a scroll), an atlas upload, another clear color, a host's image, canvas or effect, a backdrop, an
 instance seen in perspective, a shadow a transition sizes, or damage past half the frame. A counter, a hover or a
 caret then shades a few small rectangles and a copy instead of the whole window. `sprig-wgpu`'s `retained_frames`
