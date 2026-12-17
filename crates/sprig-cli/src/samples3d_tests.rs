@@ -203,3 +203,25 @@ fn the_hidden_lines_modes_set_how_lines_behind_solids_are_drawn() {
         );
     }
 }
+
+#[test]
+fn every_sample_with_an_app_says_so() {
+    for (name, html) in samples::SAMPLES {
+        let mut doc = samples::document(name, html);
+        assert_eq!(samples::has_app(name), samples::app(name, &mut doc).is_some(), "{name}");
+    }
+}
+
+#[test]
+fn the_repository_examples_find_their_apps() {
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    assert_eq!(
+        samples::app_name(&examples.join("radar.html"), false).as_deref(),
+        Some("radar.html")
+    );
+    assert_eq!(
+        samples::app_name(std::path::Path::new("editor.rs"), true).as_deref(),
+        Some("editor.rs")
+    );
+    assert_eq!(samples::app_name(std::path::Path::new("Cargo.toml"), false), None);
+}

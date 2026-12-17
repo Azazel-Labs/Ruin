@@ -253,6 +253,40 @@ pub fn app(name: &str, doc: &mut Document) -> Option<Box<dyn App>> {
     }
 }
 
+/// Whether sample `name` comes with an [`app`].
+pub fn has_app(name: &str) -> bool {
+    matches!(
+        name,
+        "im.rs"
+            | "widgets.rs"
+            | "both.rs"
+            | "editor.rs"
+            | "gallery.rs"
+            | "table.rs"
+            | "hud.rs"
+            | "servers.rs"
+            | "carousel-3d.html"
+            | "radar.html"
+            | "molecule.html"
+            | "orbits.html"
+    )
+}
+
+/// The name of the sample whose app ([`app`]) may drive `page`: the page's own, for a sample `built` from Rust,
+/// or the file name of one of the repository's own `examples/*.html` (the radar, the hero carousel), which a small
+/// app drives as it does in the playground.
+pub fn app_name(page: &std::path::Path, built: bool) -> Option<String> {
+    if built {
+        return Some(page.to_string_lossy().into_owned());
+    }
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples")
+        .canonicalize()
+        .ok()?;
+    let page = page.canonicalize().ok()?;
+    (page.parent()? == examples).then(|| page.file_name()?.to_str().map(str::to_owned))?
+}
+
 /// The files pages can link to by name: style sheets and animations.
 pub const FILES: &[(&str, &str)] = &[
     ("dashboard.css", include_str!("../../../examples/dashboard.css")),

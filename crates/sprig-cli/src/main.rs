@@ -384,16 +384,24 @@ fn run(args: Args) -> Result<ExitCode, String> {
             options.show_fps = args.fps;
             options.vsync = args.vsync;
             let name = page.to_string_lossy().into_owned();
-            // A sample built from Rust, unless there's a file by that name.
-            let built = samples::SAMPLES.iter().any(|(n, html)| *n == name && html.is_empty());
-            if built && !page.exists() {
-                let doc = samples::document(&name, "");
+            // A sample built from Rust, unless there's a file by that name, or one of Sprig's own examples a small
+            // app drives (which isn't reloaded when its file changes).
+            let built = samples::SAMPLES.iter().any(|(n, html)| *n == name && html.is_empty()) && !page.exists();
+            let app_name = samples::app_name(&page, built).filter(|n| samples::has_app(n));
+            if let Some(name) = app_name {
+                let doc = if built {
+                    samples::document(&name, "")
+                } else {
+                    let mut doc = Document::open(&page).map_err(|e| format!("can't read {}: {e}", page.display()))?;
+                    samples::add_fallback_fonts(&mut doc);
+                    doc
+                };
                 // The app's canvases, once the page's thread has made it.
                 let canvases = Arc::new(OnceLock::new());
                 options.canvases = Some(sprig::window::SharedCanvases::new(canvases::Window(canvases.clone())));
                 let make = move |doc: &mut Document| -> sprig::window::FrameFn {
                     doc.set_event_log(true);
-                    let mut app = samples::app(&name, doc).expect("a sample built from Rust");
+                    let mut app = samples::app(&name, doc).expect("a sample with an app");
                     if let Some(drawn) = app.canvases(doc) {
                         _ = canvases.set(drawn);
                     }
@@ -472,7 +480,11 @@ fn run(args: Args) -> Result<ExitCode, String> {
             // A sample built from Rust runs a few frames first, as in a window: what it lays out one frame (a
             // popup's place, a log's lines in view) it reads back the next.
             let mut canvases = None;
-            if let Some(mut app) = built.then(|| samples::app(&name, doc)).flatten() {
+            let app = (!args.browser)
+                .then(|| samples::app_name(&page, built))
+                .flatten()
+                .and_then(|n| samples::app(&n, doc));
+            if let Some(mut app) = app {
                 canvases = app.canvases(doc);
                 for _ in 0..4 {
                     app.frame(doc, args.time);
