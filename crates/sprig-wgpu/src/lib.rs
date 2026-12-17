@@ -755,7 +755,14 @@ impl Renderer {
             None => vec![[0, 0, root_size.width, root_size.height]],
         };
         let piecewise = damage.is_some();
-        if piecewise && let (Some(r), Some(color)) = (retained.as_mut(), self.backdrop) {
+        // A fill under the rest that covers the root target with one opaque color (an opaque canvas color, a
+        // page's background): the target starts as that color, and the fill isn't drawn.
+        let cleared = self.core.root_clear((root_size.width, root_size.height));
+        let backdrop = cleared
+            .map(|([r, g, b, a], _)| wgpu::Color { r, g, b, a })
+            .or(self.backdrop);
+        let skip = cleared.map(|(_, k)| k);
+        if piecewise && let (Some(r), Some(color)) = (retained.as_mut(), backdrop) {
             r.fill_with(&self.device, self.format, color);
         }
         let (root_view, root_texture) = match &retained {
@@ -799,7 +806,7 @@ impl Renderer {
                     root_view,
                     match piecewise {
                         true => wgpu::LoadOp::Load,
-                        false => self.backdrop.map_or(wgpu::LoadOp::Load, wgpu::LoadOp::Clear),
+                        false => backdrop.map_or(wgpu::LoadOp::Load, wgpu::LoadOp::Clear),
                     },
                     None,
                 ),
@@ -911,6 +918,13 @@ impl Renderer {
                                 enter(rp);
                             }
                             PassItem::Instances(range) => {
+                                let range = match t == 0 && skip == Some(range.start) {
+                                    true => range.start + 1..range.end,
+                                    false => range.clone(),
+                                };
+                                if range.is_empty() {
+                                    continue;
+                                }
                                 if rp.is_none() {
                                     bound = Shading::Page;
                                 }
@@ -919,11 +933,12 @@ impl Renderer {
                                 // Long runs of plain items draw with the small shader, paths with the whole one; a
                                 // piece drawn again, only those that may draw inside it.
                                 match t == 0 && piecewise {
-                                    true => self.core.root_runs_in(range.clone(), [px, py, pw, ph], &mut runs),
-                                    false => self.core.runs(range.clone(), &mut runs),
+                                    true => self.core.root_runs_in(range, [px, py, pw, ph], &mut runs),
+                                    false => self.core.runs(range, &mut runs),
                                 }
                                 self.shared.draw_runs(rp, &mut bound, runs.drain(..));
                             }
+                            PassItem::Trimmed(k, _) if t == 0 && skip == Some(*k) => {}
                             PassItem::Trimmed(instance, [x, y, w, h]) => {
                                 // Only what shows of it: the rest is under opaque draws later in the pass.
                                 if rp.is_none() {

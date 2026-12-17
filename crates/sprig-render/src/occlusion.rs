@@ -223,6 +223,37 @@ impl RenderCore {
         self.occluder_candidates = candidates;
     }
 
+    /// What a root target of `size` may be cleared to in place of drawing the root pass's first instance, and
+    /// that instance: a fill that covers every pixel of the target with one opaque color, as an opaque canvas
+    /// color ([`RenderCore::canvas`]) does, or a page's background over the whole view. Its color is as the
+    /// instance draws it, each channel a byte. A backend that clears to it and leaves the instance out draws the
+    /// frame it would have drawn, without shading the whole target once more.
+    pub fn root_clear(&self, size: (u32, u32)) -> Option<([f64; 4], u32)> {
+        let Some(PassItem::Instances(r)) = self.passes.first()?.items.first() else {
+            return None;
+        };
+        let k = r.start;
+        let (i, color) = (k as usize, *self.cpu_colors.get(k as usize)?);
+        let hot = self.cpu_hot.get(i)?;
+        if !r.contains(&k) || hot.kind != FILL || !opaque_rect(hot, color, &self.cpu_colds, &self.cpu_stops) {
+            return None;
+        }
+        let mut covers = self.covers(k, &mut Vec::new())?;
+        // A view between page pixels shows a pixel at each edge only partly covered.
+        if !whole_origin(self.view) {
+            covers = [covers[0] + 1, covers[1] + 1, covers[2] - 1, covers[3] - 1];
+        }
+        let (ox, oy) = self.view.map_or((0.0, 0.0), |(_, o)| o);
+        let [x0, y0] = [ox.floor() as i64, oy.floor() as i64];
+        let [x1, y1] = [(ox + size.0 as f32).ceil() as i64, (oy + size.1 as f32).ceil() as i64];
+        let c = covers.map(i64::from);
+        if c[0] > x0 || c[1] > y0 || c[2] < x1 || c[3] < y1 {
+            return None;
+        }
+        let bytes = color.to_le_bytes();
+        Some(([0, 1, 2, 3].map(|c| f64::from(bytes[c]) / 255.0), k))
+    }
+
     /// The candidates that occlude now (their clips plain, no fades, big enough), where they're drawn.
     fn place_occluders(&self, candidates: &[u32]) -> Vec<Occluder> {
         let mut out = Vec::new();

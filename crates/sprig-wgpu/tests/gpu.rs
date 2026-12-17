@@ -39,6 +39,7 @@ mod projective;
 mod radial_sizes;
 mod retained_frames;
 mod rings;
+mod root_clear;
 mod seams;
 mod skipped_work;
 mod text_fill;
