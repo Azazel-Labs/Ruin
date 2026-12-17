@@ -173,9 +173,6 @@ function renderCoverage(rows, filterTo) {
     $("cov-summary").textContent = `${total.supported + total.differs} of ${total.n} ` +
       `${kind === "property" ? "properties" : kind + "s"}${everywhere ? " that every major browser ships" : ""} are supported`;
     $("cov-bar").innerHTML = coverageBar(total, "tall");
-    if (kind === "property" && everywhere) {
-      $("cov-headline").textContent = `CSS: ${share(total)}% of the properties every major browser ships are supported. Coverage by module →`;
-    }
     $("cov-modules").innerHTML = `<tr><th>Module</th><th class="r">Of</th><th style="width:45%">Coverage</th><th class="r">Supported</th></tr>` +
       modules.map(m => `<tr class="click" data-m="${esc(m.module)}" tabindex="0"><td><b>${esc(m.name)}</b></td>` +
         `<td class="r muted">${m.n}</td><td>${coverageBar(m)}</td><td class="r">${share(m)}%</td></tr>`).join("");

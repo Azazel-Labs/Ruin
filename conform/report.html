@@ -112,37 +112,14 @@ a { color: var(--cyan); }
 
 <div class="wrap">
   <header>
-    <div class="eyebrow">Sprig <span id="version"></span> · layout conformance</div>
-    <h1>How closely Sprig lays out pages the way Chrome does</h1>
-    <p class="muted" style="max-width:68ch">Every case is a test page from Taffy's fixture suite, laid out by Chrome and by Sprig, with every element's border box compared to the pixel. Each page runs four ways: border-box or content-box, left-to-right or right-to-left.</p>
-    <p><b>The percentage below measures only these layout fixtures.</b> It does not measure CSS feature coverage, text shaping, paint, animation, interaction or full browser compatibility.</p>
-    <nav><a href="#compatibility">CSS inventory</a> · <a href="#additions">Sprig additions</a> · <a href="#differences">Behavior differences</a> · <a href="#cases">Layout cases</a></nav>
-    <div class="headline">
-      <div class="big" id="pct">–</div>
-      <div><div id="summary" class="num"></div><div class="legend" id="legend"></div></div>
-    </div>
-    <div class="bar tall" id="allbar"></div>
-    <p><a href="#compatibility" id="cov-headline"></a></p>
+    <div class="eyebrow">Sprig <span id="version"></span> · CSS compatibility</div>
+    <h1>How much of CSS Sprig supports, and how closely it lays pages out the way Chrome does</h1>
+    <nav><a href="#coverage">CSS coverage</a> · <a href="#layout">Layout conformance</a> · <a href="#compatibility">Every feature</a> · <a href="#additions">Sprig additions</a> · <a href="#differences">Behavior differences</a> · <a href="#cases">Layout cases</a></nav>
   </header>
 
-  <section>
-    <h2>By group</h2>
-    <div class="panel scroll"><table id="groups"></table></div>
-  </section>
-
-  <section>
-    <h2>What stands in the way</h2>
-    <p class="muted" style="max-width:72ch">Warnings Sprig gave on pages that don't match, ranked by how many such cases carry each. A warning means Sprig read the page but ignored a part of it, so these point at what to support next. Warnings on every page come from the shared test style sheet and are left out.</p>
-    <div class="panel scroll"><table id="blockers"></table></div>
-  </section>
-
-  <section id="compatibility">
-    <h2>CSS compatibility inventory</h2>
-    <p class="muted" id="compat-source"></p>
-    <p><b>Implemented subset is not full CSS conformance.</b> Accepted syntax is shown alongside known gaps and the specification grammar. Grammar entries describe value productions, not implementation status. Drafts and legacy aliases remain visible; missing features are never dropped from this list.</p>
-    <p class="muted" id="compat-summary"></p>
-    <h3>Coverage by module</h3>
-    <p class="muted" style="max-width:72ch">How much of each CSS module Sprig supports, by its features' status below. Pick a module to list its features.</p>
+  <section id="coverage">
+    <h2>CSS coverage</h2>
+    <p class="muted" style="max-width:72ch">How much of CSS Sprig supports, by the status of every feature in the specifications, module by module. Pick a module to list its features.</p>
     <div class="filters">
       <select id="cov-kind" aria-label="Feature category for coverage"><option value="property" selected>Properties</option><option value="function">Functions</option><option value="selector">Selectors</option><option value="at-rule">At-rules</option><option value="descriptor">Descriptors</option></select>
       <label><input type="checkbox" id="cov-everywhere" checked> Only what every major browser ships</label>
@@ -152,7 +129,29 @@ a { color: var(--cyan); }
       <div id="cov-bar"></div>
     </div>
     <div class="panel scroll"><table id="cov-modules"></table></div>
-    <h3>Every feature</h3>
+  </section>
+
+  <section id="layout">
+    <h2>Layout conformance</h2>
+    <p class="muted" style="max-width:68ch">Every case is a test page from Taffy's fixture suite, laid out by Chrome and by Sprig, with every element's border box compared to the pixel. Each page runs four ways: border-box or content-box, left-to-right or right-to-left.</p>
+    <p><b>This percentage measures only these layout fixtures.</b> It does not measure CSS feature coverage (above), text shaping, paint, animation, interaction or full browser compatibility.</p>
+    <div class="headline">
+      <div class="big" id="pct">–</div>
+      <div><div id="summary" class="num"></div><div class="legend" id="legend"></div></div>
+    </div>
+    <div class="bar tall" id="allbar"></div>
+    <h3>By group</h3>
+    <div class="panel scroll"><table id="groups"></table></div>
+    <h3>What stands in the way</h3>
+    <p class="muted" style="max-width:72ch">Warnings Sprig gave on pages that don't match, ranked by how many such cases carry each. A warning means Sprig read the page but ignored a part of it, so these point at what to support next. Warnings on every page come from the shared test style sheet and are left out.</p>
+    <div class="panel scroll"><table id="blockers"></table></div>
+  </section>
+
+  <section id="compatibility">
+    <h2>Every CSS feature</h2>
+    <p class="muted" id="compat-source"></p>
+    <p><b>Implemented subset is not full CSS conformance.</b> Accepted syntax is shown alongside known gaps and the specification grammar. Grammar entries describe value productions, not implementation status. Drafts and legacy aliases remain visible; missing features are never dropped from this list.</p>
+    <p class="muted" id="compat-summary"></p>
     <div class="filters">
       <input id="compat-query" type="search" placeholder="Search names, values, modules or gaps" aria-label="Search CSS compatibility">
       <select id="compat-kind" aria-label="Feature category"><option value="">All categories</option></select>
