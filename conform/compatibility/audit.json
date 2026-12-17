@@ -860,7 +860,7 @@
   "differences": [
     {
       "name": "Overlay scrollbars",
-      "note": "Scrollbars are drawn over the content, as on macOS and phones, and reserve no space; a browser with classic scrollbars (Windows, Linux) gives overflow: scroll a gutter of about 15 pixels. A setting for classic scrollbars, and scrollbar-gutter, are planned.",
+      "note": "Scrollbars are drawn over the content by default, as on macOS and phones, and reserve no space. Document::set_scrollbar_width keeps room for classic ones (Windows, Linux) beside overflow: scroll, but overflow: auto takes none even once its content overflows, and scrollbar-gutter is unsupported.",
       "evidence": "docs/design.md"
     },
     {

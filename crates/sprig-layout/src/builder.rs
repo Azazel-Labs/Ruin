@@ -49,10 +49,13 @@ pub(crate) struct Replaced {
     pub(crate) width: Option<Atom>,
     pub(crate) height: Option<Atom>,
     pub(crate) viewbox: Option<Atom>,
+    /// The width of a classic scrollbar, which `overflow: scroll` boxes keep room for (see
+    /// [`Layouter::set_scrollbar_width`](crate::Layouter::set_scrollbar_width)).
+    pub(crate) scrollbar: f32,
 }
 
 impl Replaced {
-    pub(crate) fn new(atoms: &Atoms) -> Replaced {
+    pub(crate) fn new(atoms: &Atoms, scrollbar: f32) -> Replaced {
         Replaced {
             canvas: atoms.get("canvas"),
             input: atoms.get("input"),
@@ -62,6 +65,16 @@ impl Replaced {
             width: atoms.get("width"),
             height: atoms.get("height"),
             viewbox: atoms.get("viewbox"),
+            scrollbar,
+        }
+    }
+
+    /// How much room a classic scrollbar of `style`'s takes: none for `scrollbar-width: none`, which hides it.
+    pub(crate) fn gutter(&self, style: &ComputedStyle) -> f32 {
+        if style.scrollbar_width == sprig_style::computed::ScrollbarWidth::None {
+            0.0
+        } else {
+            self.scrollbar
         }
     }
 
@@ -112,6 +125,7 @@ impl Replaced {
         rel: &mut Relative,
     ) -> sprig_flow::Style {
         let mut t = to_flow(style, ctx, node, rel, styles.layout_samples.of(node));
+        t.scrollbar_width = self.gutter(style);
         if self.is_img(tree, node) {
             self.img_size(tree, node, styles.natural_sizes.get(&node).copied(), &mut t);
             return t;
@@ -286,7 +300,8 @@ impl Builder<'_> {
             let (styled, key) = match self.liked(style).filter(|_| samples.is_empty()) {
                 Some(like) => (Styled::Like(like), None),
                 None => {
-                    let ts = to_flow(style, &ctx, node, &mut rel, samples);
+                    let mut ts = to_flow(style, &ctx, node, &mut rel, samples);
+                    ts.scrollbar_width = self.replaced.gutter(style);
                     self.built.boxes.set_calcs(node.index(), &ctx, &rel.calcs);
                     if rel.viewport {
                         self.built.uses_viewport(node);

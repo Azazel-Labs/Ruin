@@ -667,6 +667,21 @@ impl Document {
         }
     }
 
+    /// Keeps room for classic scrollbars `width` pixels wide, as a browser does on Windows and Linux (about 15): a
+    /// box with `overflow: scroll`, or `auto` once it overflows, lays its content out that much narrower or
+    /// shorter, and its scrollbar is drawn in that room. The default, 0, is overlay scrollbars, drawn over the
+    /// content as on macOS and phones.
+    pub fn set_scrollbar_width(&mut self, width: f32) {
+        if self.layouter.scrollbar_width() != width.max(0.0) {
+            self.current = None;
+            self.layouter.set_scrollbar_width(width);
+        }
+    }
+
+    pub fn scrollbar_width(&self) -> f32 {
+        self.layouter.scrollbar_width()
+    }
+
     /// Takes back the ranges a [`Damage::Paint`] handed out, once drawn, for the next update to fill rather
     /// than allocate its own: a host that gives them back makes no allocation for them frame to frame.
     pub fn give_back(&mut self, ranges: Vec<Range<usize>>) {

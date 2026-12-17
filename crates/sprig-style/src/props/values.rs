@@ -655,7 +655,8 @@ pub(crate) fn overflow(i: &mut Input<'_, '_>) -> Result<Overflow, Option<DeclErr
     match i.ident().map(lowercase).as_deref() {
         Some("visible") => Ok(Overflow::Visible),
         Some("hidden" | "clip") => Ok(Overflow::Hidden),
-        Some("scroll" | "auto") => Ok(Overflow::Scroll),
+        Some("scroll") => Ok(Overflow::Scroll),
+        Some("auto") => Ok(Overflow::Auto),
         _ => Err(None),
     }
 }

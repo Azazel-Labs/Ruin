@@ -963,6 +963,7 @@ impl Document {
         };
         index.set_registered(sheets, self.registered.clone());
         let mut aside = Layouter::default();
+        aside.set_scrollbar_width(self.layouter.scrollbar_width());
         // Custom properties' transitions and animations at the clock's time, live or fresh.
         let samples = property::samples(&self.media, &self.animating);
         // `@container` queries answer from the last layout: until a layout leaves every container answering as the

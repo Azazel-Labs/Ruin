@@ -268,7 +268,8 @@ API once the answer comes.
   height lays out that box alone, however much else the page holds. A scroll container (`overflow: scroll` or `auto`) scrolls by
   rewriting one GPU transform, however much it holds, and hit testing follows it; only the children near its view
   are drawn. Its scrollbars overlay its content and a mouse drags them (`scrollbar-width: auto | thin | none`,
-  `scrollbar-color`). A `VirtualList` shows a list
+  `scrollbar-color`); `Document::set_scrollbar_width` keeps room for classic ones beside `overflow: scroll`
+  content instead, as a browser on Windows or Linux does. A `VirtualList` shows a list
   of any length with a screenful of rows, reused as it scrolls (see below).
 - **Paint:** colors (hex, named, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `color()`, `color-mix()` and relative colors such as `oklch(from var(--brand) calc(l + 0.1) c h)`, drawn in sRGB: wider colors are gamut mapped into it), `linear-gradient()`, `radial-gradient()` (sized by an extent keyword, a circle's radius or an ellipse's two
   radii, such as `ellipse 70% 45% at 50% 30%`) and `conic-gradient()` and their `repeating-` forms, in as many background layers as you

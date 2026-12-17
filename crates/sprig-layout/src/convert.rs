@@ -369,6 +369,8 @@ pub(crate) fn overflow(o: Overflow) -> sprig_flow::Overflow {
         Overflow::Visible => sprig_flow::Overflow::Visible,
         Overflow::Hidden => sprig_flow::Overflow::Hidden,
         Overflow::Scroll => sprig_flow::Overflow::Scroll,
+        // A scroll container like `scroll`, but its bar takes no room (it would only once the content overflows).
+        Overflow::Auto => sprig_flow::Overflow::Hidden,
     }
 }
 

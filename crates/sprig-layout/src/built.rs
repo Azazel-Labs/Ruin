@@ -9,7 +9,8 @@ impl Built {
         styles: &Styles,
         engine: &mut TextEngine,
         viewport: Viewport,
-        plain_flex: bool,
+        // Whether flex is laid out the plain way, and a classic scrollbar's width (0 for overlay ones).
+        (plain_flex, scrollbar): (bool, f32),
         old: Option<Built>,
     ) -> Built {
         // A tree built before is cleared and filled again, its leaves' contents kept to fill.
@@ -76,6 +77,7 @@ impl Built {
             viewport,
             root: styles.root,
             plain_flex,
+            scrollbar,
             dirty,
             replay,
             moved: true,
@@ -103,7 +105,7 @@ impl Built {
             engine,
             viewport,
             br: atoms.get("br"),
-            replaced: Replaced::new(atoms),
+            replaced: Replaced::new(atoms, built.scrollbar),
             built: &mut built,
             kids: Vec::new(),
             scratch: InlineBuilder::default(),
@@ -184,7 +186,7 @@ impl Built {
         if self.dead * 2 > self.boxes.len() {
             return false;
         }
-        let replaced = Replaced::new(atoms);
+        let replaced = Replaced::new(atoms, self.scrollbar);
         let mut parents = std::mem::take(&mut self.splice_parents);
         parents.clear();
         parents.extend(
@@ -310,7 +312,7 @@ impl Built {
             self.viewport = viewport;
             self.moved = true;
             self.restyled = true;
-            let replaced = Replaced::new(atoms);
+            let replaced = Replaced::new(atoms, self.scrollbar);
             let mut rel = Relative::default();
             for &n in &self.viewport_boxes {
                 let (Some(style), Some(t)) = (styles.get(n), self.info.get(n.index()).and_then(|i| i.flow)) else {
@@ -360,7 +362,7 @@ impl Built {
                     if let Some(t) = info.flow {
                         let ctx = style.length_ctx(styles.root, (viewport.width, viewport.height));
                         let mut rel = Relative::default();
-                        let mut ts = Replaced::new(atoms).style(tree, n, styles, style, &ctx, &mut rel);
+                        let mut ts = Replaced::new(atoms, self.scrollbar).style(tree, n, styles, style, &ctx, &mut rel);
                         if info.marker.is_some()
                             && matches!(self.boxes.kind(t), Kind::Element(_))
                             && self.boxes.kids_of(t).is_empty()
@@ -390,7 +392,7 @@ impl Built {
             engine,
             viewport,
             br: atoms.get("br"),
-            replaced: Replaced::new(atoms),
+            replaced: Replaced::new(atoms, self.scrollbar),
             scratch: std::mem::take(&mut self.inline),
             built: self,
             kids: Vec::new(),

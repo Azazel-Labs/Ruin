@@ -5,7 +5,7 @@ use super::*;
 /// Whether a box is a scroll container: its content moves inside its padding box, through a transform of its
 /// own (see [`scroll`]).
 pub fn scrolls(style: &ComputedStyle) -> bool {
-    style.overflow_x == Overflow::Scroll || style.overflow_y == Overflow::Scroll
+    style.overflow_x.scrolls() || style.overflow_y.scrolls()
 }
 
 /// Whether what draws in `reach` draws into `window`, both from the same point.
@@ -87,8 +87,8 @@ pub fn scrollbars(
     let Some(t) = scrollbar_thickness(style) else {
         return [None, None];
     };
-    let y = style.overflow_y == Overflow::Scroll && range.1 > 0.0;
-    let x = style.overflow_x == Overflow::Scroll && range.0 > 0.0;
+    let y = style.overflow_y.scrolls() && range.1 > 0.0;
+    let x = style.overflow_x.scrolls() && range.0 > 0.0;
     let bar = |vertical: bool| {
         let (lane, view, range, offset) = if vertical {
             let h = padding.h - if x { t } else { 0.0 };

@@ -283,6 +283,8 @@ fn run_case(dir: &Path, case: &Case, html: &str, font: &[u8]) -> CaseResult {
     let mut doc = Document::from_html(&format!("{}/{}.html", case.group, case.test), &page);
     doc.load_links(dir);
     doc.add_font("ahem", font.to_vec(), FaceInfo::default());
+    // Chrome measured these pages with classic scrollbars, which keep 15 pixels for each scroller's bar.
+    doc.set_scrollbar_width(15.0);
     let frame = doc.frame(VIEWPORT);
     let mut diagnostics: Vec<String> = doc
         .diagnostics()

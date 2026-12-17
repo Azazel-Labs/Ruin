@@ -35,6 +35,8 @@ pub struct Layouter {
     pub(crate) plain_flex: bool,
     /// Lays every grid out with sprig-flow, as a reference for the tests.
     pub(crate) plain_grid: bool,
+    /// See [`Layouter::set_scrollbar_width`].
+    pub(crate) scrollbar: f32,
     /// A result done with, whose buffers the next pass fills (see [`Layouter::recycle`]).
     pub(crate) spare: Option<LayoutResult>,
     /// Item stacks for reading a pass out: in-flow and positioned children of the boxes being read.
@@ -162,6 +164,8 @@ pub(crate) struct Built {
     pub(crate) viewport: Viewport,
     pub(crate) root: Root,
     pub(crate) plain_flex: bool,
+    /// What [`Layouter::set_scrollbar_width`] set when it was built.
+    pub(crate) scrollbar: f32,
     /// The leaves an update takes in, kept for the next.
     pub(crate) dirty: Vec<u32>,
     /// Kept for [`Built::neutral`].
@@ -241,6 +245,22 @@ impl Layouter {
                 _ => false,
             };
         self.pass(tree, atoms, styles, engine, viewport, kept, None)
+    }
+
+    /// Keeps room for classic scrollbars `width` pixels wide, as a browser does on Windows and Linux: a box with
+    /// `overflow: scroll` (or `auto`, once it overflows) lays its content out that much narrower or shorter. The
+    /// default, 0, is overlay scrollbars, drawn over the content as on macOS and phones. The next pass lays
+    /// everything out again.
+    pub fn set_scrollbar_width(&mut self, width: f32) {
+        let width = width.max(0.0);
+        if self.scrollbar != width {
+            self.scrollbar = width;
+            self.built = None;
+        }
+    }
+
+    pub fn scrollbar_width(&self) -> f32 {
+        self.scrollbar
     }
 
     /// The shared scheduler used for eligible text batches.
@@ -509,7 +529,15 @@ impl Layouter {
         if !kept {
             self.builds += 1;
             let old = self.built.take();
-            self.built = Some(Built::new(tree, atoms, styles, engine, viewport, self.plain_flex, old));
+            self.built = Some(Built::new(
+                tree,
+                atoms,
+                styles,
+                engine,
+                viewport,
+                (self.plain_flex, self.scrollbar),
+                old,
+            ));
         }
         if let Some(built) = &mut self.built {
             built.boxes.plain_grid = self.plain_grid;

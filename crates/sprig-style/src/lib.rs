@@ -295,7 +295,10 @@ mod tests {
     #[test]
     fn computed_styles_stay_small() {
         let size = size_of::<ComputedStyle>();
-        assert!(size <= SIZE_BOUND, "ComputedStyle grew to {size} bytes, past {SIZE_BOUND}");
+        assert!(
+            size <= SIZE_BOUND,
+            "ComputedStyle grew to {size} bytes, past {SIZE_BOUND}"
+        );
     }
 
     const SIZE_BOUND: usize = 1368;

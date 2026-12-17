@@ -2448,9 +2448,12 @@ differences, not a claim of complete browser compatibility. The
 - **Scrolling:** content is culled in 32-pixel CPU chunks. Most scrolls update transforms and thumbs; changed
   visibility can splice rows, while complex clips/layers/canvases can rebuild. Shrinking content clamps offsets
   at layout. `overflow: auto` uses the scroll-container path.
-- **Scrollbars:** overlay content instead of reserving a classic scrollbar gutter. Standard/thin thumbs use
-  8/4-pixel widths in 12/8-pixel lanes, with a minimum 24-pixel length. `scrollbar-gutter` and browser-specific
-  scrollbar pseudo-elements are unsupported.
+- **Scrollbars:** overlay content by default instead of reserving a classic scrollbar gutter. Standard/thin
+  thumbs use 8/4-pixel widths in 12/8-pixel lanes, with a minimum 24-pixel length. With classic scrollbars
+  (`Document::set_scrollbar_width`, which conformance runs with at Chrome's 15 pixels), `overflow: scroll`
+  keeps that room on each axis (none with `scrollbar-width: none`, the same for `thin`), but `overflow: auto`
+  takes none even once its content overflows, where a browser lays the box out again with the bar's room.
+  `scrollbar-gutter` and browser-specific scrollbar pseudo-elements are unsupported.
 - **Virtual lists:** rows use one template height. Variable heights are unsupported; f32 offsets lose subpixel
   precision for content around 16 million pixels long. Virtualization bounds rendered rows, not all host data.
 

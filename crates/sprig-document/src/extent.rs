@@ -172,11 +172,7 @@ fn text_reach(t: &TextLayout) -> (f32, f32) {
 fn range(style: &ComputedStyle, b: &BoxLayout, right: f32, bottom: f32) -> (f32, f32) {
     let pad = b.padding_box();
     let axis = |o: Overflow, end: f32, edge: f32| {
-        if o == Overflow::Scroll {
-            (end - edge).max(0.0)
-        } else {
-            0.0
-        }
+        if o.scrolls() { (end - edge).max(0.0) } else { 0.0 }
     };
     (
         axis(style.overflow_x, right + b.padding[1], pad.right()),

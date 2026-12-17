@@ -805,3 +805,26 @@ fn showing_a_fixed_popups_item_leaves_the_scrollers_around_it() {
     assert_eq!(doc.scroll_offset(list), (0.0, 300.0));
     assert_eq!(doc.scroll_offset(popup), (0.0, 20.0));
 }
+
+#[test]
+fn classic_scrollbars_keep_room_for_their_bars() {
+    let html = r#"<html><body style="margin: 0"><div id="s" style="display: flex; width: 50px; height: 50px; overflow-x: scroll"><div id="k" style="flex-grow: 1"></div></div></body></html>"#;
+    let size = |doc: &mut Document| {
+        let frame = doc.frame(viewport());
+        let k = doc.element_by_id("k").unwrap();
+        frame.layout.box_of(k).unwrap().rect
+    };
+    let mut doc = Document::from_html("bars.html", html);
+    let overlay = size(&mut doc);
+    doc.set_scrollbar_width(15.0);
+    let classic = size(&mut doc);
+    assert_eq!((overlay.w, overlay.h), (50.0, 50.0));
+    assert_eq!((classic.w, classic.h), (50.0, 35.0));
+    // A hidden bar takes no room, and `auto` takes none while nothing overflows.
+    for style in ["overflow-x: scroll; scrollbar-width: none", "overflow: auto"] {
+        let mut doc = Document::from_html("bars.html", &html.replace("overflow-x: scroll", style));
+        doc.set_scrollbar_width(15.0);
+        let r = size(&mut doc);
+        assert_eq!((r.w, r.h), (50.0, 50.0), "{style}");
+    }
+}
