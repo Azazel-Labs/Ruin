@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.143.0
+
+- **The web playground opens with game and app screens.** Two new menu groups:
+  - **Game screens:** a title screen around a Lottie animation whose layers carry effects and masks, with backdrop blur, `@property` animation and `linear()` easing; a 3D hero carousel; a store with grid areas, sale badges and countdown rings; a character sheet; and a world map with SVG terrain, pulsing pins and a `:has(:checked)` layer panel.
+  - **App screens:** a quest journal (float drop cap, textarea, styled scrollbars, `@layer`, `@supports`, nav routes); a music player (text stroke, an animated equalizer, range sliders); and a server browser built in Rust that lists 250,000 servers in a VirtualList, searched, filtered and sorted as you type.
+- **The README's hero and showcase pages draw in the playground**, since its images are now built in.
+
 ## 0.142.8
 
 - **Very large SVG shapes draw on the GPU at high pixel ratios.** A shape whose mask would pass a million texels, such as a map's continent or a full-page fog layer at 2x, is now covered from its edges instead of rasterized into the atlas. Before, one frame's big masks could fill the atlas and the GPU renderer dropped the rest without a word, so fog and a minimap's land went missing at 2x. The CPU renderer makes the same choice, so the two still match.
