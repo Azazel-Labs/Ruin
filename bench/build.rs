@@ -18,6 +18,8 @@
 //! - `sprig_input`: `Document::input`, a pointer's events delivered as a host delivers them.
 //! - `sprig_cpu_renderer`: `paint::cpu::Renderer`, the CPU renderer that keeps its pixels between frames.
 //! - `sprig_cpu_backdrop` and `sprig_gpu_backdrop`: the renderers' `set_backdrop`; before, they drew opaque.
+//! - `sprig_gpu_retained`: the GPU renderer's `set_retained`, a frame kept and drawn again only where it changed,
+//!   as Sprig's windows draw; before, every frame was drawn whole.
 //! - `sprig_gpu_time`: the display list's clock (`DisplayList::time`) and the GPU renderer's `set_time`, which
 //!   moves the GPU's own animations; before, the document animated on the CPU and a frame with nothing changed
 //!   had nothing to upload.
@@ -116,6 +118,7 @@ fn main() {
         ("sprig_cpu_renderer", paint.contains("pub fn image(&self) -> &Image")),
         ("sprig_cpu_backdrop", paint.contains("pub fn set_backdrop(")),
         ("sprig_gpu_backdrop", gpu.contains("pub fn set_backdrop(")),
+        ("sprig_gpu_retained", gpu.contains("pub fn set_retained(")),
         (
             "sprig_gpu_time",
             gpu.contains("pub fn set_time(") && paint.contains("pub time: f64"),

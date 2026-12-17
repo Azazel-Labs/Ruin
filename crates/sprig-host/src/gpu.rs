@@ -66,8 +66,10 @@ impl Gpu {
         let view_format = format.remove_srgb_suffix();
         let size = window.inner_size();
         let config = wgpu::SurfaceConfiguration {
-            // Copies out too, where the surface allows them, so a backdrop filter blurs what's under it.
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | (caps.usages & wgpu::TextureUsages::COPY_SRC),
+            // Copies out too, where the surface allows them, so a backdrop filter blurs what's under it; and in,
+            // so the frame kept from the last is copied in rather than drawn whole.
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | (caps.usages & (wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST)),
             format,
             width: size.width.max(1),
             height: size.height.max(1),
@@ -93,6 +95,8 @@ impl Gpu {
         let mut renderer = Renderer::new(&device, view_format);
         // Nothing's under the page in a window of its own: it's on white, as in a browser.
         renderer.set_backdrop(Some(wgpu::Color::WHITE));
+        // Its frame is kept, and drawn again only where the page changes.
+        renderer.set_retained(true);
         renderer.set_atlas_budget(options.atlas_budget);
         renderer.set_image_atlas_budget(options.image_atlas_budget);
         Ok(Gpu {

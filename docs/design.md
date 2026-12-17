@@ -1344,6 +1344,19 @@ engine's frame the glass reads what the core doesn't know. The backend then skip
 what they hold. Nothing more is held than the textures the pool already keeps, so `set_layer_budget` caps the same
 memory. Pool textures are given out again only by a full build, which draws every target.
 
+**The frame is kept too, and drawn again only where it changed.** With `Renderer::set_retained` (on in Sprig's
+windows and the web playground, off by default, since a game's frame under the page is the host's), the root pass
+draws into a texture the renderer keeps, which is copied into the target each frame. The core notes where each
+instance of the root pass draws (its quad inside its clip's bounds) and, at each look, works out what may have
+changed (`RenderCore::set_root_damage`, `RenderCore::root_damage`): an instance whose records were written, where it
+was and where it is now; one that follows the clock, where it is; the composite of a layer that changed, where it is.
+Those are padded, merged into at most six rectangles, and the root pass is drawn again only inside them, each over
+the backdrop. What the core can't place is the whole frame: a build, other items or uniforms in the root pass, a
+view that moved (a scroll), an atlas upload, another clear color, a host's image, canvas or effect, a backdrop, an
+instance seen in perspective, a shadow a transition sizes, or damage past half the frame. A counter, a hover or a
+caret then shades a few small rectangles and a copy instead of the whole window. `sprig-wgpu`'s `retained_frames`
+tests compare kept frames with fresh ones pixel for pixel, through patches, animations, scrolling and every example.
+
 **Filters are passes the size of the element.** `filter` draws the element into a layer of its own, covering what
 it draws, grown by as far as the filter carries it and cut to what can show. The element isn't clipped or faded
 there by what clips it: the result is, when it's composited. Each function is a 4x4 matrix over premultiplied

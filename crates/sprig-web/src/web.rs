@@ -336,8 +336,10 @@ impl Gpu {
             .ok_or("the canvas has no formats")?;
         let view_format = format.remove_srgb_suffix();
         let config = wgpu::SurfaceConfiguration {
-            // Copies out too, where the surface allows them, so a backdrop filter blurs what's under it.
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | (caps.usages & wgpu::TextureUsages::COPY_SRC),
+            // Copies out too, where the surface allows them, so a backdrop filter blurs what's under it; and in,
+            // so the frame kept from the last is copied in rather than drawn whole.
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | (caps.usages & (wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST)),
             format,
             width: canvas.size().0.max(1),
             height: canvas.size().1.max(1),
@@ -383,6 +385,8 @@ impl Gpu {
             Err(e) => Err(format!("no WebGPU canvas for the inspector: {e}")),
         };
         let mut screen = Screen::new(&device, view_format);
+        // The page's frame is kept, and drawn again only where it changes.
+        screen.renderer.set_retained(true);
         let timestamps = screen.renderer.set_gpu_timing(&queue, true);
         let max_side = device.limits().max_texture_dimension_2d;
         Ok(Gpu {

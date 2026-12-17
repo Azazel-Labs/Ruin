@@ -37,6 +37,7 @@ mod positions;
 mod preserve3d;
 mod projective;
 mod radial_sizes;
+mod retained_frames;
 mod rings;
 mod seams;
 mod skipped_work;

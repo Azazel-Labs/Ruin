@@ -190,7 +190,7 @@ impl SprigApp {
             (scene == Scene::Scroll).then(|| sprig::VirtualList::new(&mut doc, scroller, ROWS).expect("virtual rows"));
         let gpu = device.map(|d| {
             let mut renderer = sprig_wgpu::Renderer::new(&d.device, sprig_wgpu::wgpu::TextureFormat::Rgba8Unorm);
-            compat::gpu_backdrop(&mut renderer);
+            compat::gpu_window(&mut renderer);
             (renderer, Target::new(d))
         });
         Self {

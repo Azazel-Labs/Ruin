@@ -17,6 +17,10 @@
 
 use super::*;
 
+mod damage;
+
+pub(crate) use damage::RootDamage;
+
 /// The most changes noted between looks; past that, every pass counts as changed.
 const CHANGES: usize = 4096;
 
@@ -130,6 +134,8 @@ pub(crate) struct Reuse {
     spans: Vec<(usize, usize)>,
     shape: Vec<([i32; 4], [u32; 2], usize, usize)>,
     items: Vec<PassItem>,
+    /// What of the root target changed, when it's worked out.
+    damage: RootDamage,
 }
 
 impl Reuse {
@@ -286,6 +292,9 @@ impl RenderCore {
             if !more {
                 break;
             }
+        }
+        if r.damage.on {
+            self.look_at_root(&mut r);
         }
         self.look_at_backdrops(&mut r, written);
         r.all = false;

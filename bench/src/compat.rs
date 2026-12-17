@@ -255,6 +255,14 @@ pub fn gpu_backdrop(renderer: &mut sprig_wgpu::Renderer) {
     let _ = renderer;
 }
 
+/// Has the GPU renderer draw as Sprig's own windows do: on white, keeping its frame and drawing it again only where
+/// the page changed (copying it into the target each frame), where it can.
+pub fn gpu_window(renderer: &mut sprig_wgpu::Renderer) {
+    gpu_backdrop(renderer);
+    #[cfg(sprig_gpu_retained)]
+    renderer.set_retained(true);
+}
+
 /// Moves the first user's pointer to (`x`, `y`) in the page, as a host passes the mouse on. Before input
 /// (0.37), the host found what's under it and hovered that, which is what input does with a move.
 pub fn pointer_move(doc: &mut Document, hover: &mut Hover, x: f32, y: f32) {
