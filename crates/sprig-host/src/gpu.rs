@@ -19,6 +19,9 @@ pub(crate) struct Gpu {
     pub(crate) device: wgpu::Device,
     pub(crate) queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
+    /// The last texture taken fit the window less well than it could (it was suboptimal): the surface is configured
+    /// again before the next is taken, since it can't be while one is held.
+    suboptimal: bool,
     /// The format Sprig draws in: the surface's, without sRGB encoding.
     pub(crate) view_format: wgpu::TextureFormat,
     pub(crate) renderer: Renderer,
@@ -100,6 +103,7 @@ impl Gpu {
             device,
             queue,
             config,
+            suboptimal: false,
             view_format,
             renderer,
             canvases: options.canvases.clone(),
@@ -111,15 +115,16 @@ impl Gpu {
     /// Draws what's prepared at `view` and presents it, the canvases as the page is at `time`. Returns false when
     /// the surface had to be configured again and nothing was drawn: the caller tries again.
     pub(crate) fn present(&mut self, view: View, time: f64) -> bool {
-        if view.0 != (self.config.width, self.config.height) {
+        if view.0 != (self.config.width, self.config.height) || self.suboptimal {
             (self.config.width, self.config.height) = view.0;
+            self.suboptimal = false;
             self.surface.configure(&self.device, &self.config);
         }
         self.renderer.set_view(view.0, view.1);
         let texture = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(t) => t,
             wgpu::CurrentSurfaceTexture::Suboptimal(t) => {
-                self.surface.configure(&self.device, &self.config);
+                self.suboptimal = true;
                 t
             }
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
