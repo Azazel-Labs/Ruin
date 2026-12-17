@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.148.4
+
+- **Software GPUs draw plain items with the small shader.** A software rasterizer (llvmpipe, Direct3D's WARP) runs every branch of the page's shader for every pixel and switches pipelines for almost nothing, so on a CPU adapter every run of plain fills, glyphs and gradients now takes the plain shader however short it is (`RenderCore::set_plain_run`). Plain runs draw each item's four corners rather than the ten-vertex ring that goes round a border's hollow.
+- **`sprig capture` counts the cleared fill as free.** The opaque fill the renderer clears the window to is listed as left out ("cleared to") rather than as the costliest draw, and `WGPU_ADAPTER_NAME` picks the adapter to time on by name (`"basic render"` for WARP).
+
 ## 0.148.3
 
 - **A full frame on the GPU shades the window once less.** The fill under everything, an opaque canvas color or a page's background that covers the whole view, was drawn over the window like any box; the window is now cleared to its color instead and the fill left out, the same frame for about half the fragments on a page of small widgets. `RenderCore::root_clear` gives any backend the color and the instance.
