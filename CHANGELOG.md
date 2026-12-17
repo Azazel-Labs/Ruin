@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.149.0
+
+- **The hero carousel spins by hand.** In the playground, a drag across `carousel-3d.html`'s stage turns the ring under the pointer and lets it go with a throw, settling on the hero in front; picks by card, pip or key turn the short way round. Its Rust is a small app beside the markup (`carousel_demo.rs`). Cards showing their backs no longer lift under the pointer, and the header stays over the ring.
+- **Game screens don't select text.** The game samples set `user-select: none`, so dragging across them doesn't select their labels.
+
 ## 0.148.6
 
 - **A drag selection no longer flips while the pointer crosses a gap.** Between two paragraphs, the text nearest the pointer could be another column's (a sidebar beside the gap), which turned the selection round until the pointer reached the next paragraph. A drag now keeps to the text of the element under the pointer when it has some.
