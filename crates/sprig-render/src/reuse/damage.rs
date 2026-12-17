@@ -325,10 +325,70 @@ fn texels(found: &[[f32; 4]], ((ox, oy), (w, h)): ((f32, f32), (u32, u32))) -> O
             rects.push(t);
         }
     }
-    let area = |r: &[f32; 4]| f64::from(r[2] - r[0]) * f64::from(r[3] - r[1]);
-    let union = |a: &[f32; 4], b: &[f32; 4]| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])];
+    let most = MOST * f64::from(w) * f64::from(h);
+    if rects.len() > CELLS * CELLS {
+        rects = gather(&rects, (w, h));
+        // The cells' rectangles don't overlap, and what they're merged into covers them.
+        if rects.iter().map(area).sum::<f64>() > most {
+            return None;
+        }
+    }
+    merge(&mut rects);
+    if rects.iter().map(area).sum::<f64>() > most {
+        return None;
+    }
+    Some(
+        rects
+            .iter()
+            .map(|r| [r[0] as u32, r[1] as u32, (r[2] - r[0]) as u32, (r[3] - r[1]) as u32])
+            .collect(),
+    )
+}
+
+/// Past `CELLS * CELLS` rectangles, they're gathered first into a grid of that many cells across a target, a
+/// rectangle by cell around what's in it, so merging them costs no more however many change.
+const CELLS: usize = 6;
+
+fn area(r: &[f32; 4]) -> f64 {
+    f64::from(r[2] - r[0]) * f64::from(r[3] - r[1])
+}
+
+fn union(a: &[f32; 4], b: &[f32; 4]) -> [f32; 4] {
+    [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
+}
+
+/// Rectangles of texels `rects` in a target of `size`, as a rectangle around what of them is in each cell of a
+/// grid: whole texels, none overlapping another.
+fn gather(rects: &[[f32; 4]], (w, h): (u32, u32)) -> Vec<[f32; 4]> {
+    let n = CELLS as u32;
+    // A cell's edges, in whole texels.
+    let edge = |c: u32, of: u32| (u64::from(c) * u64::from(of) / u64::from(n)) as f32;
+    let cell = |at: f32, of: u32| ((at as u64 * u64::from(n)) / u64::from(of.max(1))).min(u64::from(n - 1)) as u32;
+    let mut cells: Vec<Option<[f32; 4]>> = vec![None; CELLS * CELLS];
+    for r in rects {
+        // The cells from the first texel's to the last's.
+        for cy in cell(r[1], h)..=cell(r[3] - 1.0, h) {
+            for cx in cell(r[0], w)..=cell(r[2] - 1.0, w) {
+                let piece = [
+                    r[0].max(edge(cx, w)),
+                    r[1].max(edge(cy, h)),
+                    r[2].min(edge(cx + 1, w)),
+                    r[3].min(edge(cy + 1, h)),
+                ];
+                if piece[2] > piece[0] && piece[3] > piece[1] {
+                    let c = &mut cells[(cy * n + cx) as usize];
+                    *c = Some(c.map_or(piece, |c| union(&c, &piece)));
+                }
+            }
+        }
+    }
+    cells.into_iter().flatten().collect()
+}
+
+/// Merges `rects`: those that touch are one; then, while there are more than `RECTS`, the two whose union grows
+/// least.
+fn merge(rects: &mut Vec<[f32; 4]>) {
     let meet = |a: &[f32; 4], b: &[f32; 4]| a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
-    // Those that touch are one; then, while there are too many, the two whose union grows least.
     loop {
         let mut merged = false;
         let mut i = 0;
@@ -364,14 +424,75 @@ fn texels(found: &[[f32; 4]], ((ox, oy), (w, h)): ((f32, f32), (u32, u32))) -> O
             break;
         }
     }
-    let total: f64 = rects.iter().map(area).sum();
-    if total > MOST * f64::from(w) * f64::from(h) {
-        return None;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whether `rects` (texels) cover page rectangle `b`'s texels in a target at the page's origin.
+    fn covers(rects: &[[u32; 4]], b: &[f32; 4]) -> bool {
+        let (x0, y0, x1, y1) = (
+            b[0].floor() as u32,
+            b[1].floor() as u32,
+            b[2].ceil() as u32,
+            b[3].ceil() as u32,
+        );
+        (y0..y1).all(|y| {
+            (x0..x1).all(|x| {
+                rects
+                    .iter()
+                    .any(|r| x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3])
+            })
+        })
     }
-    Some(
-        rects
-            .iter()
-            .map(|r| [r[0] as u32, r[1] as u32, (r[2] - r[0]) as u32, (r[3] - r[1]) as u32])
-            .collect(),
-    )
+
+    #[test]
+    fn many_small_changes_merge_into_a_few_rectangles_that_cover_them() {
+        // Digits along a column of a wide target, and a few far apart: hundreds of rectangles.
+        let mut found = Vec::new();
+        for row in 0..40 {
+            for digit in 0..6 {
+                let x = 20.0 + digit as f32 * 9.0;
+                let y = 12.0 + row as f32 * 17.0;
+                found.push([x, y, x + 8.0, y + 12.0]);
+            }
+        }
+        found.push([1200.0, 30.0, 1210.0, 44.0]);
+        found.push([900.0, 600.0, 903.0, 640.0]);
+        let rects = texels(&found, ((0.0, 0.0), (1280, 720))).expect("a few rectangles");
+        assert!(rects.len() <= RECTS, "{rects:?}");
+        assert!(found.iter().all(|b| covers(&rects, b)), "{rects:?}");
+        let drawn: u64 = rects.iter().map(|r| u64::from(r[2]) * u64::from(r[3])).sum();
+        assert!(drawn < 1280 * 720 / 4, "{rects:?}");
+    }
+
+    #[test]
+    fn many_changes_over_most_of_the_target_are_all_of_it() {
+        let mut found = Vec::new();
+        for row in 0..16 {
+            for col in 0..8 {
+                for digit in 0..6 {
+                    let x = 16.0 + col as f32 * 156.0 + 50.0 + digit as f32 * 9.0;
+                    let y = 16.0 + row as f32 * 36.0;
+                    found.push([x - 50.0, y, x + 100.0, y + 30.0]);
+                }
+            }
+        }
+        assert_eq!(texels(&found, ((0.0, 0.0), (1280, 720))), None);
+    }
+
+    #[test]
+    fn a_rectangle_across_cells_comes_back_whole() {
+        let mut found = vec![[100.0, 100.0, 700.0, 500.0]];
+        // Enough far apart ones to gather.
+        for k in 0..CELLS * CELLS {
+            let x = 1000.0 + (k % 6) as f32 * 40.0;
+            let y = 560.0 + (k / 6) as f32 * 25.0;
+            found.push([x, y, x + 4.0, y + 4.0]);
+        }
+        let rects = texels(&found, ((0.0, 0.0), (1280, 720))).expect("a few rectangles");
+        assert!(found.iter().all(|b| covers(&rects, b)), "{rects:?}");
+        assert!(rects.contains(&[98, 98, 604, 404]), "{rects:?}");
+    }
 }
