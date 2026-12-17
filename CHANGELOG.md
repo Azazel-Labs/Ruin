@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.151.0
+
+- **Labels pinned to 3D points.** `Document::pin3d(label, view, point, anchor)` keeps an element on a scene point of a 3D view: each update moves it where the point is seen, whichever way the camera turns, with nothing restyled or laid out. It's markup, styled and hit as any other. The radar sample's callsigns ride over their contacts this way.
+- **3D views from C.** `sprig_view3d_set_camera`, then a frame recorded between `sprig_view3d_begin` and `sprig_view3d_end` (segments, polylines, rings, arcs, discs, sectors, grids and arrows, each in the last `sprig_view3d_style`), `sprig_view3d_pick` for what a click hit and `sprig_view3d_pin` for labels. In Rust, `View3d::add` records more shapes after those a view has, and `Document::set_shapes3d` sets them whole.
+- **`sprig record` drives the examples' apps.** Recording one of the repository's own `examples/*.html` that comes with a small Rust app (the radar, the hero carousel) runs the app too, as the playground does. The README has a clip of the radar.
+
 ## 0.150.0
 
 - **3D views.** An element's content box can have a camera of its own: `Document::set_camera` makes it a 3D view and `Document::draw3d` records what it draws each frame, segments, polylines, polygons, rings, arcs, discs, sectors, grids and arrows, projected exactly onto the page on the CPU and GPU (curves as curves, within 0.05 px). Lengths say what they're measured in: `Px` stays the same on screen, `World` shrinks with distance, `View` is a share of the view's height. What's behind the near plane is cut away, a fill closing along it, so a floor under the camera still draws; a dashed loop's dashes come out whole. `Document::pick3d` says which shape a click hit and `Document::project3d` where a scene point falls in the box. A frame that draws the same repaints nothing. See "3D views" in the guide.
