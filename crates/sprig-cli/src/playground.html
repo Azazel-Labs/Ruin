@@ -1095,10 +1095,12 @@ class Kalman {
     return 0;
   }
 }
-// A hitch is a frame presented late, one the display had to show the one before again for: more than one and a
-// half of the steady interval between frames, the display's refresh at full speed, since the last. What Sprig took
-// for a frame doesn't decide it, as a frame far over Sprig's usual time can still be well inside the display's.
-const late = (interval, steady) => interval > 1.5 * steady;
+// A hitch is a frame presented late: more than one and a half of the steady interval between frames since the last,
+// and never less than one and a half of a 60 Hz frame. Without that floor, a page with next to nothing on it,
+// presenting at a fast display's full rate, would count the first frames of anything put on it as hitches. What
+// Sprig took for a frame doesn't decide it, as a frame far over Sprig's usual time can still be well inside the
+// display's.
+const late = (interval, steady) => interval > 1.5 * Math.max(steady, 1000 / 60);
 const filters = {
   layout: new Kalman(), draw: new Kalman(), gpu: new Kalman(), took: new Kalman(), frame: new Kalman(late),
 };
@@ -1162,7 +1164,7 @@ function show(r, label, took, interval = 0, last = true) {
       (gpu && r.gpu !== "latency" ? "\ngpu is the GPU's own time for a frame, from the start of its first render pass to the end of its last, by timestamp queries (which the browser may round, to 0.1 ms in Chrome)." : "") +
       (gpu && r.gpu === "latency" ? "\ngpu latency is from submitting a frame to the GPU saying it's done: this browser has no timestamp queries, so it's the GPU's time plus whatever waited ahead of it, not the GPU's time alone." : "") +
       (fps ? "\nfps is how often frames are presented: the browser's own work counts there, and the display's rate caps it." +
-        " A hitch is a frame presented late, more than 1.5 times the steady time between frames after the one before: a refresh the display had nothing new for." : "") +
+        " A hitch is a frame presented late: more than 1.5 times the steady time between frames after the one before, and at least 1.5 times a 60 Hz frame (25 ms)." : "") +
       (fallbackNote ? `\nNot in a worker: ${fallbackNote}` : "") +
       (sprig?.mode === "worker" ? "\nSprig runs in a worker that owns the canvas: style, layout, paint and drawing all happen off this page's thread." : "") +
       (r.renderer === "wasm" && cpuReason ? `\nOn the CPU: ${cpuReason}` : "") +
