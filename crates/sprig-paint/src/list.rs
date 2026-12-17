@@ -1299,8 +1299,10 @@ impl Cmd {
                 shape: rr(*shape),
             },
             // A 3D view's solids are drawn again at the new size, four samples a pixel still.
-            Cmd::Image { image, .. } if let Some(solids) = view3d::solids::Solids::of(image) => {
-                solids.scaled(s).cmd().unwrap_or_else(|| self.clone())
+            Cmd::Image { image, .. } if view3d::solids::Solids::of(image).is_some() => {
+                view3d::solids::Solids::of(image)
+                    .and_then(|solids| solids.scaled(s).cmd())
+                    .unwrap_or_else(|| self.clone())
             }
             Cmd::Image {
                 image,

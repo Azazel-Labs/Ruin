@@ -3,6 +3,7 @@
 ## 0.158.0
 
 - **Depth in 3D views.** Opaque filled spheres and capsules are drawn with depth: each pixel shows the nearest one, sampled four times a pixel, so where two cross or a rod enters a ball they meet along the right line whatever order they were drawn in. The GPU renderer draws them in a depth-tested pass of its own and the CPU traces the same rays; both draw the same. A view's solids are drawn as one image where its first solid was recorded, so lines and text recorded after them are still drawn over them and hidden lines still fade. Translucent ones are drawn in order as before. The Molecule sample no longer pops where bonds pass atoms as it turns. See [docs/depth3d.md](docs/depth3d.md).
+- **Popups stay clear of the screen's edges.** Menus, submenus, pickers, context menus and tooltips, in both Rust front ends, open on the other side of what they came from when their side has no room (a submenu opens left of its item at the right edge; a tooltip goes over its button at the bottom), and line up with their header's far edge, or open leftward from the pointer, instead of running off the side. Where both sides have room, a popup opens away from the other open popups. `components::place_popup` now takes the box it opens from, a `PopupSide`, a gap and the boxes to avoid, and returns where it went.
 
 ## 0.157.0
 
