@@ -1,7 +1,8 @@
 //! The molecule's 3D: the stage is a box of the page made a 3D view (`Document::set_camera`), and every frame this
 //! app draws caffeine into it (`Document::draw3d`): each atom a lit sphere, each bond two lit capsules, half in
-//! each atom's color, a double bond two thinner ones side by side. A 3D view draws its shapes in the order they
-//! come, so the app sorts them back to front first. The light rides with the camera, above and to its left.
+//! each atom's color, a double bond two thinner ones side by side. A 3D view draws opaque solids with depth, so
+//! they meet correctly in any order; the app still sorts them back to front, since a click picks the last shape
+//! drawn under the pointer. The light rides with the camera, above and to its left.
 //!
 //! It turns slowly on its own until the pointer is on it. Drag to turn it; a click picks the atom under the pointer (`Document::pick3d`), and its name is pinned over it
 //! (`Document::pin3d`). The buttons ease between ball and stick, space filling and sticks. The panel is the page's.

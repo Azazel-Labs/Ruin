@@ -1,0 +1,347 @@
+//! Solids drawn with depth: a 3D view's spheres and capsules, each sample of each pixel hit by a ray from the eye
+//! and shaded where it meets the nearest one, so solids hide each other right in any order and where they cross.
+//!
+//! Both renderers draw a view's [`Solids`] the same way: into an image twice the view's size on each axis, one
+//! texel a sample (four a pixel, on a 2x2 grid), each texel the nearest solid's lit color or nothing; the image
+//! is then drawn over the view's content box, halved, as any image is, so each pixel is its four samples' mean
+//! ([`Solids::cmd`]). Its pixels are drawn here the first time they're asked for ([`Drawn`]); a GPU renderer
+//! that knows solids can draw its texture instead, with the same math (sprig-render's solids.wgsl), and one that
+//! doesn't uploads these.
+
+use std::sync::Arc;
+
+use sprig_image::{Drawn, Image};
+
+use super::Vec3;
+use crate::vector::Point;
+use crate::{Cmd, RRect, Rect, Tile};
+
+/// Samples a pixel takes on each axis.
+pub const SAMPLES: u32 = 2;
+
+/// The longest side, in pixels, of the image a view's solids are drawn into; a bigger view's is drawn at that
+/// size and stretched.
+pub const MAX_SIDE: u32 = 2048;
+
+/// What's lit by no light at all.
+pub const AMBIENT: f32 = 0.3;
+/// The highlight's strength and tightness.
+pub const SHINE: f32 = 0.5;
+pub const SHININESS: i32 = 32;
+
+/// Where the keys of solids' textures start: a host's own textures' keys are below it.
+pub const KEY_BASE: u64 = 1 << 63;
+
+/// A view's solids, as both renderers draw them ([module docs](self)).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Solids {
+    /// Which view it is, the same from frame to frame, so a renderer can keep what it drew it into.
+    pub id: u64,
+    /// The view's content box, in the list's coordinates.
+    pub rect: Rect,
+    /// Pixels a unit at depth 1 covers: a page point `(x, y)` looks along `((x - cx) / f, -(y - cy) / f, 1)`
+    /// from the eye, in the camera's coordinates (x right, y up, z ahead), `(cx, cy)` being `center`.
+    pub focal: f32,
+    pub center: Point,
+    /// What they are, in no particular order: where two cover the same sample, the nearer is drawn (the one
+    /// first here, at the same distance).
+    pub items: Vec<Solid>,
+}
+
+/// A sphere (both ends the same) or a capsule, in the camera's coordinates, as [`Solids`] holds them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Solid {
+    pub ends: [Vec3; 2],
+    pub radius: f32,
+    /// Its fill: sRGB, straight alpha.
+    pub color: [f32; 4],
+    /// Toward the light, a unit vector in the camera's coordinates.
+    pub light: Vec3,
+    /// A sphere's outline: its width in scene units (at its center's depth) and its color, sRGB, straight alpha.
+    /// Zero wide for none. Half of it lies outside the sphere, as a stroke's does.
+    pub outline: f32,
+    pub outline_color: [f32; 4],
+}
+
+/// The image's pixel box: whole pixels round `rect`, and its size in texels.
+fn grid(rect: Rect) -> ([f32; 4], (u32, u32)) {
+    let (x0, y0) = (rect.x.floor(), rect.y.floor());
+    let (x1, y1) = ((rect.x + rect.w).ceil(), (rect.y + rect.h).ceil());
+    let side = |n: f32| ((n.max(1.0) as u32) * SAMPLES).min(MAX_SIDE);
+    ([x0, y0, x1, y1], (side(x1 - x0), side(y1 - y0)))
+}
+
+impl Solids {
+    pub fn new(id: u64, rect: Rect, focal: f32, center: Point, items: Vec<Solid>) -> Solids {
+        Solids {
+            id,
+            rect,
+            focal,
+            center,
+            items,
+        }
+    }
+
+    /// The solids `image` draws, for one [`Solids::cmd`] made.
+    pub fn of(image: &Image) -> Option<&Solids> {
+        (image.drawer()?.as_ref() as &dyn std::any::Any).downcast_ref()
+    }
+
+    /// The same solids with the list's coordinates scaled by `s` (see [`crate::DisplayList::scaled`]).
+    pub fn scaled(&self, s: f32) -> Solids {
+        let r = self.rect;
+        Solids::new(
+            self.id,
+            Rect {
+                x: r.x * s,
+                y: r.y * s,
+                w: r.w * s,
+                h: r.h * s,
+            },
+            self.focal * s,
+            [self.center[0] * s, self.center[1] * s],
+            self.items.clone(),
+        )
+    }
+
+    /// The image's size in texels: twice the view's whole pixels on each axis, held to [`MAX_SIDE`].
+    pub fn size(&self) -> (u32, u32) {
+        grid(self.rect).1
+    }
+
+    /// Where the image is drawn: its tile over the view's whole pixels, and the content box it shows in.
+    pub fn placement(&self) -> (Tile, RRect) {
+        let ([x0, y0, x1, y1], _) = grid(self.rect);
+        let tile = Tile {
+            origin: [x0, y0],
+            size: [x1 - x0, y1 - y0],
+            repeat: [false; 2],
+            gap: [0.0; 2],
+        };
+        (tile, RRect::new(self.rect, [0.0; 4]))
+    }
+
+    /// The image's corner in the list's coordinates, and the list pixels a texel covers on each axis.
+    pub fn texels(&self) -> ([f32; 2], [f32; 2]) {
+        let ([x0, y0, x1, y1], (w, h)) = grid(self.rect);
+        ([x0, y0], [(x1 - x0) / w as f32, (y1 - y0) / h as f32])
+    }
+
+    /// The ray from the eye through texel `(i, j)`'s center, in the camera's coordinates, not unit length.
+    pub fn ray(&self, i: u32, j: u32) -> Vec3 {
+        let ([x0, y0, x1, y1], (w, h)) = grid(self.rect);
+        let x = x0 + (i as f32 + 0.5) * (x1 - x0) / w as f32;
+        let y = y0 + (j as f32 + 0.5) * (y1 - y0) / h as f32;
+        [
+            (x - self.center[0]) / self.focal,
+            -(y - self.center[1]) / self.focal,
+            1.0,
+        ]
+    }
+
+    /// Their image's texture key: [`KEY_BASE`] and the view's id.
+    pub fn key(&self) -> u64 {
+        KEY_BASE | self.id
+    }
+
+    /// The command that draws them: their image, its pixels drawn the first time they're asked for, smoothly
+    /// halved over the view's content box. `None` for no solids.
+    pub fn cmd(self) -> Option<Cmd> {
+        if self.items.is_empty() {
+            return None;
+        }
+        let (w, h) = self.size();
+        let (tile, shape) = self.placement();
+        let key = self.key();
+        let image = Image::drawn(w, h, key, Arc::new(self)).ok()?;
+        Some(Cmd::Image {
+            image: Arc::new(image),
+            region: [0, 0, w, h],
+            tint: [255; 4],
+            tile,
+            shape,
+            smooth: true,
+            joins: [false; 4],
+        })
+    }
+
+    /// Their pixels in their image: premultiplied sRGB, a texel a sample.
+    pub fn pixels(&self) -> Vec<u8> {
+        let (w, h) = self.size();
+        let mut depth = vec![f32::INFINITY; (w * h) as usize];
+        let mut px = vec![0u8; (w * h * 4) as usize];
+        for s in &self.items {
+            let Some([i0, j0, i1, j1]) = self.bounds(s, (w, h)) else {
+                continue;
+            };
+            for j in j0..j1 {
+                for i in i0..i1 {
+                    let at = (j * w + i) as usize;
+                    let Some((t, color)) = s.sample(self.ray(i, j)) else {
+                        continue;
+                    };
+                    if t < depth[at] {
+                        depth[at] = t;
+                        px[at * 4..at * 4 + 4].copy_from_slice(&color);
+                    }
+                }
+            }
+        }
+        px
+    }
+
+    /// The texels solid `s` can cover: its box's corners seen from the eye. `None` for one reaching behind the
+    /// eye's plane (a solid is drawn whole or not at all), or covering none.
+    fn bounds(&self, s: &Solid, (w, h): (u32, u32)) -> Option<[u32; 4]> {
+        let r = s.radius + s.outline / 2.0;
+        let lo = [0, 1, 2].map(|k| s.ends[0][k].min(s.ends[1][k]) - r);
+        let hi = [0, 1, 2].map(|k| s.ends[0][k].max(s.ends[1][k]) + r);
+        if lo[2].is_nan() || lo[2] <= 0.0 || !r.is_finite() {
+            return None;
+        }
+        let ([x0, y0, x1, y1], _) = grid(self.rect);
+        let (sx, sy) = (w as f32 / (x1 - x0), h as f32 / (y1 - y0));
+        let mut b = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+        for c in 0..8 {
+            let q = [0, 1, 2].map(|k| if c >> k & 1 == 0 { lo[k] } else { hi[k] });
+            let x = (self.center[0] + self.focal * q[0] / q[2] - x0) * sx;
+            let y = (self.center[1] - self.focal * q[1] / q[2] - y0) * sy;
+            b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
+        }
+        let clamp = |v: f32, n: u32| v.clamp(0.0, n as f32) as u32;
+        let out = [
+            clamp(b[0].floor(), w),
+            clamp(b[1].floor(), h),
+            clamp(b[2].ceil() + 1.0, w),
+            clamp(b[3].ceil() + 1.0, h),
+        ];
+        (out[0] < out[2] && out[1] < out[3]).then_some(out)
+    }
+}
+
+impl Drawn for Solids {
+    fn draw(&self, _: u32, _: u32) -> Vec<u8> {
+        self.pixels()
+    }
+}
+
+fn sub(a: Vec3, b: Vec3) -> Vec3 {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn dot(a: Vec3, b: Vec3) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn scale(a: Vec3, s: f32) -> Vec3 {
+    [a[0] * s, a[1] * s, a[2] * s]
+}
+
+fn unit(a: Vec3) -> Vec3 {
+    let l = dot(a, a).sqrt();
+    if l > 0.0 { scale(a, 1.0 / l) } else { a }
+}
+
+/// Where unit ray `d` from the eye first meets the ball round `c`, radius `r`, as its distance; `None` when it
+/// misses or the eye is inside.
+pub fn ball_hit(d: Vec3, c: Vec3, r: f32) -> Option<f32> {
+    let b = dot(d, c);
+    let k = dot(c, c) - r * r;
+    let h = b * b - k;
+    (k > 0.0 && h >= 0.0).then(|| b - h.sqrt())
+}
+
+/// Where unit ray `d` from the eye first meets the capsule from `a` to `b`, radius `r`.
+pub fn rod_hit(d: Vec3, a: Vec3, b: Vec3, r: f32) -> Option<f32> {
+    let ba = sub(b, a);
+    let oa = scale(a, -1.0);
+    let baba = dot(ba, ba);
+    let bard = dot(ba, d);
+    let baoa = dot(ba, oa);
+    let k2 = baba - bard * bard;
+    let k1 = baba * dot(d, oa) - baoa * bard;
+    let k0 = baba * dot(oa, oa) - baoa * baoa - r * r * baba;
+    let h = k1 * k1 - k2 * k0;
+    if h < 0.0 {
+        return None;
+    }
+    if k2 > 1e-6 * baba {
+        let t = (-k1 - h.sqrt()) / k2;
+        let y = baoa + t * bard;
+        if y > 0.0 && y < baba {
+            return Some(t);
+        }
+    }
+    match [a, b].map(|e| ball_hit(d, e, r)) {
+        [Some(x), Some(y)] => Some(x.min(y)),
+        [x, y] => x.or(y),
+    }
+}
+
+impl Solid {
+    /// What ray `ray` (from the eye, any length) meets of it: the distance along the unit ray, and the color
+    /// there, premultiplied sRGB in 255ths. Ported in solids.wgsl `sample`.
+    pub fn sample(&self, ray: Vec3) -> Option<(f32, [u8; 4])> {
+        let d = unit(ray);
+        let [a, b] = self.ends;
+        let sphere = a == b;
+        let outer = self.radius + self.outline / 2.0;
+        let t = if sphere {
+            ball_hit(d, a, outer)?
+        } else {
+            rod_hit(d, a, b, self.radius)?
+        };
+        // The outline: the ray passes the center within half its width of the outline.
+        let ring = if sphere && self.outline > 0.0 {
+            let along = dot(d, a);
+            let off = dot(a, a) - along * along;
+            let inner = self.radius - self.outline / 2.0;
+            off > inner * inner.abs()
+        } else {
+            false
+        };
+        if ring {
+            return Some((t, premultiplied(self.outline_color)));
+        }
+        let t = if sphere && self.outline > 0.0 {
+            ball_hit(d, a, self.radius).unwrap_or(t)
+        } else {
+            t
+        };
+        let p = scale(d, t);
+        let ba = sub(b, a);
+        let baba = dot(ba, ba);
+        let k = if baba > 0.0 {
+            (dot(sub(p, a), ba) / baba).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let n = unit(sub(p, [a[0] + ba[0] * k, a[1] + ba[1] * k, a[2] + ba[2] * k]));
+        Some((t, premultiplied(lit(self.color, n, self.light, scale(d, -1.0)))))
+    }
+}
+
+/// `base` (straight alpha) at a surface with normal `n`, lit from `l`, seen from `v` (all unit): ambient,
+/// Lambert and a Blinn highlight. Ported in solids.wgsl `lit`.
+pub fn lit(base: [f32; 4], n: Vec3, l: Vec3, v: Vec3) -> [f32; 4] {
+    let diffuse = dot(n, l).max(0.0);
+    let half = [l[0] + v[0], l[1] + v[1], l[2] + v[2]];
+    let hl = dot(half, half).sqrt();
+    let spec = if diffuse > 0.0 && hl > 0.0 {
+        SHINE * (dot(n, half) / hl).max(0.0).powi(SHININESS)
+    } else {
+        0.0
+    };
+    let k = AMBIENT + (1.0 - AMBIENT) * diffuse;
+    let c = |x: f32| (x * k + spec).clamp(0.0, 1.0);
+    [c(base[0]), c(base[1]), c(base[2]), base[3]]
+}
+
+fn premultiplied(c: [f32; 4]) -> [u8; 4] {
+    let a = c[3].clamp(0.0, 1.0);
+    let q = |v: f32| (v * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+    [q(c[0] * a), q(c[1] * a), q(c[2] * a), q(a)]
+}
+
+#[cfg(test)]
+mod tests;

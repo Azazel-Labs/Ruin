@@ -73,6 +73,7 @@ mod projection;
 mod records;
 mod render_core;
 mod reuse;
+mod solids;
 mod stats;
 mod strip;
 mod tracks;
@@ -93,6 +94,7 @@ use plain::*;
 use records::*;
 pub use render_core::*;
 use reuse::Reuse;
+pub use solids::*;
 pub use stats::*;
 
 use sprig_hash::{FastHasher, FastMap};

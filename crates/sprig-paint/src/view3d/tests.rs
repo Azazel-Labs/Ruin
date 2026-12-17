@@ -401,9 +401,9 @@ fn brightness(c: Color) -> f32 {
 }
 
 #[test]
-fn a_sphere_is_its_outline_shaded_round_its_highlight() {
+fn a_translucent_sphere_is_its_outline_shaded_round_its_highlight() {
     let v = record(front(), |d| {
-        d.fill(Color::rgba(0.2, 0.5, 0.9, 1.0)).no_stroke();
+        d.fill(Color::rgba(0.2, 0.5, 0.9, 0.5)).no_stroke();
         d.sphere([0.0, 0.0, 0.0], World(2.0));
     });
     let cmds = drawn(&v);
@@ -421,13 +421,13 @@ fn a_sphere_is_its_outline_shaded_round_its_highlight() {
     // Brightest at the highlight, darkest at the rim away from the light.
     let (first, last) = (g.stops[0].color, g.stops[g.stops.len() - 1].color);
     assert!(brightness(first) > brightness(last) + 0.5, "{first:?} {last:?}");
-    assert!(g.stops.iter().all(|s| s.color.a == 1.0));
+    assert!(g.stops.iter().all(|s| s.color.a == 0.5));
 }
 
 #[test]
-fn a_sphere_off_to_the_side_is_shaded_over_the_ellipse_it_projects_to() {
+fn a_translucent_sphere_off_to_the_side_is_shaded_over_the_ellipse_it_projects_to() {
     let v = record(front(), |d| {
-        d.fill(Color::WHITE).no_stroke();
+        d.fill(Color::rgba(1.0, 1.0, 1.0, 0.5)).no_stroke();
         d.sphere([6.0, -3.0, 2.0], World(1.5));
     });
     let cmds = drawn(&v);
@@ -440,9 +440,11 @@ fn a_sphere_off_to_the_side_is_shaded_over_the_ellipse_it_projects_to() {
 }
 
 #[test]
-fn a_light_from_behind_leaves_a_sphere_dark_and_a_sphere_through_the_near_plane_is_not_drawn() {
+fn a_light_from_behind_leaves_a_translucent_sphere_dark_and_one_through_the_near_plane_is_not_drawn() {
     let v = record(front(), |d| {
-        d.fill(Color::WHITE).no_stroke().light([0.0, 0.0, -1.0]);
+        d.fill(Color::rgba(1.0, 1.0, 1.0, 0.5))
+            .no_stroke()
+            .light([0.0, 0.0, -1.0]);
         d.sphere([0.0, 0.0, 0.0], World(2.0));
         d.sphere([0.0, 0.0, 9.5], World(1.0));
     });
@@ -464,9 +466,9 @@ fn a_sphere_is_picked_inside_its_outline() {
 }
 
 #[test]
-fn a_capsule_covers_both_ends_and_its_sides_and_is_shaded_across() {
+fn a_translucent_capsule_covers_both_ends_and_its_sides_and_is_shaded_across() {
     let v = record(front(), |d| {
-        d.fill(Color::rgba(0.9, 0.4, 0.2, 1.0)).pick(3);
+        d.fill(Color::rgba(0.9, 0.4, 0.2, 0.5)).pick(3);
         d.capsule([-3.0, 0.0, 0.0], [3.0, 0.0, 0.0], World(1.0));
     });
     let cmds = drawn(&v);

@@ -13,6 +13,7 @@
 //! each over those before it.
 
 mod project;
+pub mod solids;
 mod text;
 
 #[cfg(test)]
@@ -345,12 +346,45 @@ impl View3d {
     /// Draws the view's shapes into content box `content` (in the list's coordinates) as path commands, after
     /// what `cmds` holds.
     pub fn draw(&self, content: Rect, cmds: &mut Vec<Cmd>) {
+        self.draw_as(0, content, cmds);
+    }
+
+    /// Draws the view's shapes as [`View3d::draw`] does, `id` telling it from the other views drawn (the same
+    /// from frame to frame: its element's). Its opaque filled spheres and capsules are drawn with depth, as one
+    /// image ([`solids`]), so each sample shows the nearest whatever order they were recorded in, and crossing
+    /// ones meet where they cross; the image is drawn where the first of them was recorded, so shapes recorded
+    /// before it are under them all and those after it over them all.
+    pub fn draw_as(&self, id: u64, content: Rect, cmds: &mut Vec<Cmd>) {
         let Some(mut p) = Projection::new(&self.camera, content) else {
             return;
         };
         p.find_solids(&self.shapes);
+        let mut items = Vec::new();
+        let mut at = None;
         for shape in &self.shapes {
-            p.shape(shape, cmds);
+            let solid = matches!(shape.geometry, Geometry::Sphere { .. } | Geometry::Capsule { .. })
+                && shape.fill.is_some_and(|c| c.a >= 1.0);
+            if !solid {
+                p.shape(shape, cmds);
+                continue;
+            }
+            at.get_or_insert(cmds.len());
+            if let Some(s) = p.solid(shape) {
+                items.push(s);
+            }
+            // A sphere's dashed outline is drawn as a path, over the solids.
+            if let (Geometry::Sphere { .. }, Some(stroke)) = (&shape.geometry, shape.stroke)
+                && stroke.dash.is_some()
+            {
+                let outline = Shape3d {
+                    fill: None,
+                    ..shape.clone()
+                };
+                p.shape(&outline, cmds);
+            }
+        }
+        if let (Some(at), Some(cmd)) = (at, p.solids(id, items).cmd()) {
+            cmds.insert(at, cmd);
         }
     }
 

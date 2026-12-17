@@ -72,6 +72,7 @@ impl Renderer {
             }
             let key = image.texture_key().expect("external image");
             let (width, height) = image.size();
+            let solids = sprig_render::solids_job(&image);
             let texture = if let Some(texture) = self.textures.get(&key) {
                 assert_eq!(
                     (texture.width(), texture.height()),
@@ -79,6 +80,12 @@ impl Renderer {
                     "host texture dimensions must match the image"
                 );
                 texture.clone()
+            } else if let Some(job) = solids {
+                // A 3D view's solids: drawn here, not uploaded from the CPU.
+                self.shared
+                    .solids
+                    .get_or_init(|| solids::SolidsPipeline::new(device))
+                    .draw(device, queue, &job)
             } else {
                 let texture = device.create_texture(&wgpu::TextureDescriptor {
                     label: Some("sprig external image reference"),

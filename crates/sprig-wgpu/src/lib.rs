@@ -30,6 +30,7 @@ mod fx;
 mod headless;
 mod pipelines;
 mod retained;
+mod solids;
 mod timing;
 mod uploads;
 

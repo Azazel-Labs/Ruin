@@ -33,10 +33,11 @@ mod qoi;
 mod tga;
 mod webp;
 
+use std::any::Any;
 use std::fmt;
 use std::hash::{Hash, Hasher};
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 
 pub use bc::decode_blocks;
 
@@ -107,6 +108,8 @@ enum Source {
     Rgba,
     /// No CPU pixels: a texture supplied by the rendering host.
     External,
+    /// Pixels drawn the first time they're asked for, by what a GPU renderer may draw itself instead.
+    Drawn(Arc<dyn Drawn>),
     /// GPU blocks: the levels the file had, at least the first.
     Blocks {
         format: Format,
@@ -128,6 +131,13 @@ pub struct Image {
     animated: bool,
     /// Each mip level's premultiplied RGBA8, made the first time it's asked for.
     cache: Box<[OnceLock<Box<[u8]>>]>,
+}
+
+/// What draws an image's pixels the first time they're asked for ([`Image::drawn`]): something a GPU renderer
+/// may draw into its texture itself, knowing what it is (it's `Any`), rather than upload the pixels it draws.
+pub trait Drawn: Any + Send + Sync + fmt::Debug {
+    /// The image's pixels, `width` by `height`, premultiplied RGBA8, rows top to bottom.
+    fn draw(&self, width: u32, height: u32) -> Vec<u8>;
 }
 
 /// Every image's id, counted from 1.
@@ -165,6 +175,22 @@ impl Image {
     pub fn external(width: u32, height: u32, key: u64) -> Result<Image, Error> {
         check(width, height)?;
         Image::new(width, height, Source::External).with_texture(key)
+    }
+
+    /// An image `width` by `height` whose pixels `by` draws the first time they're asked for, behind host
+    /// texture `key` (nonzero), so a GPU renderer that knows what `by` is ([`Image::drawer`]) can draw the texture
+    /// itself, and one that doesn't uploads the pixels: a 3D view's solids.
+    pub fn drawn(width: u32, height: u32, key: u64, by: Arc<dyn Drawn>) -> Result<Image, Error> {
+        check(width, height)?;
+        Image::new(width, height, Source::Drawn(by)).with_texture(key)
+    }
+
+    /// What draws its pixels, for one made by [`Image::drawn`].
+    pub fn drawer(&self) -> Option<&Arc<dyn Drawn>> {
+        match &self.source {
+            Source::Drawn(by) => Some(by),
+            _ => None,
+        }
     }
 
     /// Uses this image as the CPU reference for a host texture. GPU rendering reads mip zero of the host
@@ -349,7 +375,7 @@ impl Image {
     /// Its block format, for one made of blocks.
     pub fn format(&self) -> Option<Format> {
         match &self.source {
-            Source::Rgba | Source::External => None,
+            Source::Rgba | Source::External | Source::Drawn(_) => None,
             Source::Blocks { format, .. } => Some(*format),
         }
     }
@@ -358,7 +384,7 @@ impl Image {
     /// them compressed on the GPU.
     pub fn blocks_at(&self, level: u32) -> Option<&[u8]> {
         match &self.source {
-            Source::Rgba | Source::External => None,
+            Source::Rgba | Source::External | Source::Drawn(_) => None,
             Source::Blocks { levels, .. } => levels.get(level as usize).map(|l| &l[..]),
         }
     }
@@ -379,7 +405,7 @@ impl Image {
     /// Lets go of the levels made from blocks or from the level above, to be made again when asked for: what
     /// an image keeps besides its own pixels.
     pub fn trim(&mut self) {
-        let keep = usize::from(matches!(self.source, Source::Rgba));
+        let keep = usize::from(matches!(self.source, Source::Rgba | Source::Drawn(_)));
         for c in &mut self.cache[keep..] {
             c.take();
         }
@@ -389,6 +415,14 @@ impl Image {
         let (w, h) = self.level_size(level);
         if matches!(self.source, Source::External) {
             return vec![0; w as usize * h as usize * 4].into_boxed_slice();
+        }
+        if let Source::Drawn(by) = &self.source
+            && level == 0
+        {
+            let mut px = by.draw(w, h);
+            // What it draws is its size, whatever it says.
+            px.resize(w as usize * h as usize * 4, 0);
+            return px.into_boxed_slice();
         }
         if let Source::Blocks {
             format,

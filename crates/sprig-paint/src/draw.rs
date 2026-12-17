@@ -311,7 +311,7 @@ impl<'a> Builder<'a> {
             return;
         }
         self.cmds.push(Cmd::PushClip(content));
-        view.draw(content.rect, &mut self.cmds);
+        view.draw_as(b.node.index() as u64 + 1, content.rect, &mut self.cmds);
         self.cmds.push(Cmd::PopClip);
     }
 

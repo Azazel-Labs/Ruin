@@ -32,6 +32,8 @@ pub(crate) struct Pipelines {
     /// What draws the effects' shapes, and its uniforms' layout.
     pub fx_pipeline: wgpu::RenderPipeline,
     pub fx_layout: wgpu::BindGroupLayout,
+    /// What draws 3D views' solids, compiled the first time a page has some.
+    pub solids: std::sync::OnceLock<crate::solids::SolidsPipeline>,
 }
 
 /// How many times this process compiled the paint shader.
@@ -162,6 +164,7 @@ impl Pipelines {
             layout1,
             fx_pipeline,
             fx_layout,
+            solids: std::sync::OnceLock::new(),
         }
     }
 }

@@ -852,10 +852,11 @@ Spheres and capsules are solid: `d.sphere(center, World(1.5))` and `d.capsule(a,
 outline as the camera sees it with a gradient that shades them as lit by one far light, from the direction
 `d.light(toward)` gives (from them toward the light; it starts above, a little left of and in front of a camera
 looking toward -z), with a highlight where they face both the light and the eye. A sphere's stroke is its outline;
-a capsule has none. One that reaches behind the near plane isn't drawn. They're shapes like the rest, drawn in
-the order they come, so an app sorts them back to front: `examples/molecule.html` with
-`examples/rust/molecule_demo.rs` draws caffeine that way (the playground's Molecule), its light riding with the
-camera.
+a capsule has none. One that reaches behind the near plane isn't drawn. Opaque ones are drawn with depth, each
+pixel showing the nearest, so where two cross they meet along the right line whatever order they came in (on the
+GPU when there is one). Translucent ones are drawn in the order they come, so sort those back to front.
+`examples/molecule.html` with `examples/rust/molecule_demo.rs` draws caffeine (the playground's Molecule), its
+light riding with the camera.
 
 Text is a shape too: `d.text(at, "2 km", Px(13.0))` sets it in the view element's font, each line centered on
 `at` with the first's baseline through it, filled with the fill and outlined with the stroke. It faces the camera,

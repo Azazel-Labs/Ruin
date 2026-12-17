@@ -72,6 +72,27 @@ A page may put any number of 3D views on screen, so the cost must stay bounded:
 - **A stress test.** The bench gets a page of twelve views, each of a hundred solids, turning every frame, and
   checks that passes and draw calls don't grow with the number of views, and its timing runs on CI.
 
+## As built (steps 1 and 2)
+
+The first cut is simpler than the design above, and keeps the display list as it was:
+
+- **Solids are an image.** A view's opaque filled spheres and capsules (`view3d::solids::Solids`) become one
+  `Cmd::Image` the size of the view's box at twice its resolution on each axis (2x2 samples a pixel, on a regular
+  grid rather than the MSAA pattern), halved smoothly where it's drawn. It takes the place of the first solid in
+  the view's recorded order, so lines and text recorded after the solids are drawn over them and the hidden-line
+  modes work as before. No new command: every renderer draws it as it draws an image, and scaling the list
+  scales the solids, not their pixels.
+- **The CPU draws the image when it's first needed** (`sprig_image::Image::drawn`): a ray per sample, the nearest
+  hit kept. Nothing else ever reads its pixels unless a backend uploads them.
+- **The GPU draws it instead**: `sprig_render::solids_job` gives a view's uniforms and instances, and
+  `sprig-wgpu` draws them into the image's texture with a depth buffer (`solids.wgsl`, the same math), one quad an
+  instance. Views don't share depth because each has its own texture. A backend without the pass uploads the
+  CPU's pixels, which are the same to rounding.
+- **Translucent solids, dashed outlines and other shapes stay paths**, in recorded order, as before.
+
+What's left from the design: one shared target for every view (now each changed view allocates its own texture),
+keeping a still view's texture across frames without a rebuild, the budget, and the twelve-view bench page.
+
 ## Depth from the engine
 
 Later, a host that draws its own 3D (Unreal, a game's renderer) can give a view its depth buffer and the camera
@@ -81,10 +102,10 @@ the depth comes in as a texture the pass samples, so nothing is copied.
 
 ## Steps
 
-1. `Cmd::Solids` with spheres and capsules, drawn by the CPU renderer with four samples and a z-buffer; tests that
-   crossing solids draw the same in any recorded order, that the molecule sample no longer pops, and that two
-   overlapping views draw the later one over the earlier one without either's depth reaching the other.
-2. The GPU pass (shared target, instances, resolve, composite) and the parity test against the CPU.
+1. Done (0.158.0). Spheres and capsules drawn with depth on the CPU, with four samples a pixel; tests that
+   crossing solids draw the same in any recorded order and that two overlapping views draw the later one over the
+   earlier one without either's depth reaching the other.
+2. Done (0.158.0). The GPU draws them, matching the CPU in the parity test.
 3. Translucent solids, picking, the budget and the bench's many-views page.
 4. Prisms and triangles, for the city map.
 5. Depth given by the host.
