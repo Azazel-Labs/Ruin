@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.148.1
+
+- **Pages where many small things change at once no longer pay to work out where.** Finding what to draw again merged every changed rectangle one pair at a time, which took milliseconds when hundreds of labels ticked together, only to draw the whole frame anyway. Many rectangles are now gathered by area of the window first, and the whole frame is chosen as soon as they cover half of it.
+
 ## 0.148.0
 
 - **Sprig's windows and the web playground draw again only what changed.** The GPU renderer keeps the frame it drew and copies it into the window, drawing the page again only inside the rectangles where something changed: a counter that ticks, a button hovered, a caret blinking or an animation playing shades a few small pieces instead of the whole window. Builds, scrolling, and anything the renderer can't place (a host's canvas, a backdrop filter, a 3D face) still draw the whole frame. `Renderer::set_retained` turns it on for your own renderer (it needs a backdrop and a target it can copy into), and the render core's `set_root_damage` and `root_damage` give any backend the rectangles. Kept frames match fresh ones pixel for pixel through patches, animations, scrolling and every example.
