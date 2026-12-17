@@ -5,17 +5,18 @@ use super::*;
 use crate::edges;
 
 impl Raster {
-    /// Draws `path` covered from its edges; `false`, having drawn nothing, when a mask is as sharp
-    /// ([`edges::from_edges`]) or it makes no program (it's drawn from a mask then, as the GPU renderer draws it).
+    /// Draws `path` covered from its edges; `false`, having drawn nothing, when a mask is as sharp and not too
+    /// big ([`edges::path_from_edges`]) or it makes no program (it's drawn from a mask then, as the GPU renderer
+    /// draws it).
     pub(crate) fn edge_path(&mut self, path: &Path, t: &Transform, style: &PathStyle, brush: &Brush) -> bool {
         let xf = self.xf();
-        if !edges::from_edges(&xf) {
+        let Some(bounds) = edges::bounds_through(path, t) else {
+            return false;
+        };
+        if !edges::path_from_edges(&xf, bounds) {
             return false;
         }
-        let Some(prog) = edges::bounds_through(path, t)
-            .and_then(|b| edges::unit_of(&xf, t, b))
-            .and_then(|unit| edges::program(path, t, style, unit))
-        else {
+        let Some(prog) = edges::unit_of(&xf, t, bounds).and_then(|unit| edges::program(path, t, style, unit)) else {
             return false;
         };
         if prog.is_empty() {

@@ -136,6 +136,18 @@ pub fn from_edges(xf: &Xf) -> bool {
     xf.persp.is_some() || max_scale(&xf.fwd) > 1.0 + 1e-4
 }
 
+/// The most texels a path's mask may have: a bigger one (a continent filling a map at a high pixel ratio) would
+/// crowd the GPU renderer's atlas, which one frame's big masks can fill, and takes long to rasterize. Such a path is
+/// covered from its edges instead, which needs no room at any size.
+pub const MOST_MASK_TEXELS: f32 = 1024.0 * 1024.0;
+
+/// Whether a path drawn inside `xf` is covered from its edges: where [`from_edges`] says so, or where its mask
+/// would be bigger than [`MOST_MASK_TEXELS`]. `bounds` is where it is in the command's coordinates, as
+/// [`bounds_through`] has it, which a mask's texels are.
+pub fn path_from_edges(xf: &Xf, bounds: [f32; 4]) -> bool {
+    from_edges(xf) || (bounds[2] - bounds[0]) * (bounds[3] - bounds[1]) > MOST_MASK_TEXELS
+}
+
 /// How much `t` scales lengths at most (its largest singular value).
 fn max_scale(t: &Transform) -> f32 {
     let [a, b, c, d, ..] = *t;

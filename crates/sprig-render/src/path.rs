@@ -10,17 +10,19 @@ use sprig_paint::vector::{Path, PathStyle, Transform};
 const PROGRAM_SLACK: usize = 4;
 
 impl Build {
-    /// Draws `path` covered from its edges; `false`, having drawn nothing, when it isn't (a mask is as sharp,
-    /// [`edges::from_edges`], a tile would read too many edges, or it's too big a program): it's drawn from a mask
-    /// then.
+    /// Draws `path` covered from its edges; `false`, having drawn nothing, when it isn't (a mask is as sharp and
+    /// not too big, [`edges::path_from_edges`], a tile would read too many edges, or it's too big a program): it's
+    /// drawn from a mask then.
     pub(crate) fn edge_path(&mut self, path: &Path, transform: &Transform, style: &PathStyle, brush: &Brush) -> bool {
         let xf = self.xf();
-        if !edges::from_edges(&xf) {
+        let Some(bounds) = edges::bounds_through(path, transform) else {
+            return false;
+        };
+        if !edges::path_from_edges(&xf, bounds) {
             return false;
         }
-        let Some(prog) = edges::bounds_through(path, transform)
-            .and_then(|b| edges::unit_of(&xf, transform, b))
-            .and_then(|unit| edges::program(path, transform, style, unit))
+        let Some(prog) =
+            edges::unit_of(&xf, transform, bounds).and_then(|unit| edges::program(path, transform, style, unit))
         else {
             return false;
         };
