@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.140.0
+
+- **SVG paths, Lottie shapes and clip paths stay sharp at any zoom or in perspective:**
+  - When a path is magnified or seen in perspective, it's now covered exactly per pixel from its edges, with no atlas mask. Its strokes and clip paths from `path()` or an SVG `clipPath` are covered the same way.
+  - Shapes drawn as they are, moved, turned or shrunk still use atlas masks. A mask texel then covers at most one pixel, so these are just as sharp and two to three times cheaper on the GPU.
+  - The CPU renderer, the GPU and clip programs all choose the same way, so an incremental frame matches a fresh one.
+  - What still falls back to a mask, and is never dropped silently: dashed strokes, shapes too busy for their tiles, clips with more than 8 parts, and cuts past their edges.
+- **GPU cost:**
+  - Exact paths draw with a pipeline of their own, so the page shader doesn't carry their loops. Pages without paths cost the same as before.
+  - Tiles that no edge reaches, and pixels well inside a stroke, skip the edge work.
+  - Animated pages upload only the gradient stops a frame adds or changes.
+- **C API, ABI 15:** names the path instance kind and the clip path programs.
+- **C example:** the build lines link `user32` and `advapi32`, which the screen density lookup needs.
+- **Playground:** a hitch is now a frame more than 1.5 times the steady frame interval late, and at least 1.5 times a 60 Hz frame (25 ms). New UI on a near-empty page running at a fast refresh rate no longer counts as hitching.
+
 ## 0.139.1
 
 - **Less GPU work on still and scrolling pages:**
