@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.139.1
+
+- **Less GPU work on still and scrolling pages:**
+  - A still page's frame uploads nothing to the GPU. Setting the renderer's view to the one it already has writes no uniforms.
+  - Runs that hold 3D projections or clip paths are now spliced in place when a page scrolls or gains rows, instead of being rebuilt.
+  - Lightning's wide, faint halo follows every fourth point of a bolt. The effects page's GPU time drops by about 28%, and the look is the same.
+- **Tools and examples:**
+  - `sprig capture --gpu-time` times every kind of draw, including effects, canvases and backdrops, so the rows per kind add up to the whole frame.
+  - The C example's software renderer draws exact clips: polygons, cuts, ellipses, rounded insets, and parts combined or inverted.
+  - The Lumina example draws trimmed pass items, scissored to their rectangles, when it isn't batching textures.
+
 ## 0.139.0
 
 - **Hovering costs about a third of what it did on the CPU:**
