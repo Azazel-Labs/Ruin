@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.142.5
+
+- **Draws inside clips skip the clip tests on the GPU when every clip holds them whole.** Rounded corners and translated clips count, so pages in fractional or rounded clips, such as docked editors, draw much faster. GPU time against a fixed reference:
+
+  | Scene | Change |
+  |---|--:|
+  | editor.rs | −44% |
+  | gallery.rs | −19% |
+  | hud.rs | −11% |
+  | stress.html | −6% |
+
+  Frame captures show these draws at clip depth 0, with their clips marked as skipped by the shader.
+
 ## 0.142.4
 
 - **Lottie in a moving box keeps playing:** a `<lottie>` whose layers have effects (blur, drop shadow) or masks, inside a box a translate or scale animation moves, held the frame it showed when the box started moving. Boxes that only moved now still redraw their Lottie and SVG content.
