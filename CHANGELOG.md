@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.147.0
+
+- **CSS animations play on the shapes inside an svg.** `transform`, `opacity` and `stroke-dashoffset` animate and transition on paths, groups and every other shape. A shape's CSS transform takes the place of its `transform` attribute, about a `transform-origin` of `0 0` in its user units unless one is set, as browsers draw them. The clock repaints an svg only while one of its shapes' values moves, and a live frame matches a fresh one.
+- **`pathLength`** measures a shape's dashes along it by the length given, so `pathLength="1"` with `stroke-dasharray: 1` and a `stroke-dashoffset` animated from 1 to 0 draws a line on from end to end.
+- **New sample: the goat garden.** The Azazel Labs banner, one inline SVG animated by CSS keyframes: stems draw on, leaves unfurl, flowers bloom, and a goat walks in, eats a weed and blinks (`examples/goat-garden.html`, also in the web playground).
+- **The design notes list HDR as planned (G23):** floating-point color with emissive values past white, true HDR output where the display has it, and synthetic bloom scaled by the display's headroom where it doesn't.
+
 ## 0.146.1
 
 - **Moving or resizing a Sprig window no longer crashes the GPU viewer.** When the surface reported a frame as suboptimal, the viewer configured the surface again while still holding that frame, which wgpu rejects. It now configures it before the next frame is taken.
