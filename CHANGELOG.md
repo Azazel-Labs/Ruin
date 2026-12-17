@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.142.1
+
+- **The web playground shows Sprig starting:** until its first frame, the pane shows the WebAssembly download with its size and a progress bar, then "Compiling shaders" while WebGPU builds Sprig's pipelines (or "Starting the CPU renderer" where there's no WebGPU adapter). If Sprig can't start, the pane says why.
+
 ## 0.142.0
 
 - **The web playground opens Sprig's inspector:**
