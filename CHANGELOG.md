@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.152.0
+
+- **Lit spheres and capsules in 3D views.** `Draw3d::sphere(center, radius)` and `Draw3d::capsule(a, b, radius)` are solids shaded by one far light, set with `Draw3d::light(toward)`, with a highlight where they face both the light and the eye. A sphere is its exact outline as the camera sees it, filled with a radial gradient over the ellipse it projects to; a capsule is shaded across as a rod. Both are picked inside their outline, and drawn the same by the CPU and GPU renderers. From C: `sprig_view3d_sphere`, `sprig_view3d_capsule` and `sprig_view3d_light`.
+- **A molecule viewer sample.** `examples/molecule.html` with `examples/rust/molecule_demo.rs` draws caffeine in a 3D view, its atoms and bonds sorted back to front each frame: drag it round, click an atom to read about it with its name pinned over it, and ease between ball and stick, space filling and sticks. It's in the playground (Molecule) and has a README clip.
+
 ## 0.151.0
 
 - **Labels pinned to 3D points.** `Document::pin3d(label, view, point, anchor)` keeps an element on a scene point of a 3D view: each update moves it where the point is seen, whichever way the camera turns, with nothing restyled or laid out. It's markup, styled and hit as any other. The radar sample's callsigns ride over their contacts this way.
