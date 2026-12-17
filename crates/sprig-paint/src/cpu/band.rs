@@ -14,9 +14,13 @@ use super::bare::{Bares, Holes};
 use super::occlusion::Hiding;
 use super::*;
 
-/// How many pixels a band has, about: few enough that they stay in a core's cache as each command is drawn over
-/// them, and that threads share the work evenly.
-const PIXELS: usize = 16 * 1024;
+/// How many pixels a band has, at most, about: few enough that they stay in a core's cache as each command is drawn
+/// over them, and enough that each command is gone through for few bands.
+const PIXELS: usize = 64 * 1024;
+
+/// The fewest bands for each thread, about, that what's to draw is cut into, so threads share the work evenly: a
+/// few rows to draw are in thinner bands.
+const SHARE: usize = 3;
 
 /// How many a band has, about, on one thread: more, as the work needn't be shared, so each command is gone
 /// through for fewer bands.
@@ -245,10 +249,11 @@ pub(super) fn draw(
     image: &mut Image,
 ) -> bool {
     let iw = image.width as usize;
-    // On several threads, bands as wide as the image, so even a little to draw is shared among them; on one, as
-    // wide as what's drawn, so the fewer bands each go through the page's commands.
+    // On several threads, bands as wide as the image, so even a little to draw is shared among them, and thin
+    // enough for each to have a few; on one, as wide as what's drawn, so the fewer bands each go through the page's
+    // commands.
     let rows = match jobs.threads() > 1 {
-        true => PIXELS / iw.max(1),
+        true => (PIXELS / iw.max(1)).min(rows_each(rects, image.height as usize, jobs.threads() + 1)),
         false => ALONE / widest(rects, iw),
     }
     .clamp(4, 64);
@@ -472,6 +477,12 @@ pub(super) fn widest(rects: &[Region], iw: usize) -> usize {
     rects.iter().map(beside).max().unwrap_or(0).clamp(1, iw.max(1))
 }
 
+/// How many rows a band has for each of `tasks` to draw [`SHARE`] bands of `rects`, in an image `ih` tall.
+pub(super) fn rows_each(rects: &[Region], ih: usize, tasks: usize) -> usize {
+    let tall = rects.iter().map(|r| r.y1 - r.y0).sum::<usize>().min(ih);
+    tall / (tasks * SHARE).max(1)
+}
+
 /// The page's transform with its pixel `origin` at the top-left corner ([`viewport::set_origin`]'s).
 fn origin_xf(origin: (f32, f32)) -> Xf {
     Xf::new([1.0, 0.0, 0.0, 1.0, -origin.0, -origin.1])
@@ -553,4 +564,32 @@ fn draw_piece(
         k += 1;
     }
     r.finish();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A few rows to draw, as a hovered button's, are cut into thin bands, a few for each thread; a whole page
+    /// into bands of about [`PIXELS`].
+    #[test]
+    fn bands_are_shared_among_threads() {
+        let (iw, ih, tasks) = (2560, 1440, 5);
+        let rows = |rects: &[Region]| (PIXELS / iw).min(rows_each(rects, ih, tasks)).clamp(4, 64);
+        let button = Region {
+            x0: 100,
+            y0: 200,
+            x1: 400,
+            y1: 264,
+        };
+        let moved = Region {
+            y0: 600,
+            y1: 664,
+            ..button
+        };
+        assert_eq!(rows(&[button, moved]), 128 / (tasks * SHARE));
+        assert_eq!(rows(&[button]), 4, "never thinner than 4 rows");
+        assert_eq!(rows(&[Region::all(iw, ih)]), PIXELS / iw);
+        assert_eq!(rows_each(&[], ih, tasks), 0);
+    }
 }
