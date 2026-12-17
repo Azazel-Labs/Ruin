@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.148.3
+
+- **A full frame on the GPU shades the window once less.** The fill under everything, an opaque canvas color or a page's background that covers the whole view, was drawn over the window like any box; the window is now cleared to its color instead and the fill left out, the same frame for about half the fragments on a page of small widgets. `RenderCore::root_clear` gives any backend the color and the instance.
+
 ## 0.148.2
 
 - **A part of the window drawn again on the GPU draws only what lies inside it.** Each rectangle of a kept frame drawn again used to issue every draw of the page and let the scissor drop the rest; it now issues only the instances whose place meets the rectangle, so hovering a button in a page of 128 draws its 10 instances instead of 1,409. `RenderCore::root_runs_in` gives any backend those runs.
