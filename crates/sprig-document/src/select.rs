@@ -317,13 +317,17 @@ impl Document {
             .unwrap_or(node)
     }
 
-    /// Drags `user`'s selection's end to the selectable text nearest page point `(x, y)`. Returns whether it
-    /// moved.
+    /// Drags `user`'s selection's end to the selectable text nearest page point `(x, y)`: in the element there
+    /// with text of its own ([`Document::text_scope`]) when it has some to select, so a pointer in the gap
+    /// between a column's paragraphs stays in the column rather than jumping to a sidebar's text beside the gap.
+    /// Returns whether it moved.
     pub(crate) fn drag_page_selection(&mut self, user: User, x: f32, y: f32) -> bool {
         let Some(s) = self.selections.users[user.index()] else {
             return false;
         };
-        let Some((i, at)) = self.text_point_at(x, y, None) else {
+        let within = self.hit_test(x, y).map(|n| self.text_scope(n));
+        let near = within.and_then(|w| self.text_point_at(x, y, Some(w)));
+        let Some((i, at)) = near.or_else(|| self.text_point_at(x, y, None)) else {
             return false;
         };
         let (frame, _) = self.current.as_ref().expect("a frame");

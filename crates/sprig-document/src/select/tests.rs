@@ -317,3 +317,39 @@ fn a_selection_stays_with_its_text_as_the_page_changes() {
     step(&mut doc, |doc| doc.clear_page_selection(p2));
     assert_eq!(doc.media.highlights.len(), 1);
 }
+
+/// A drag through the gap between two paragraphs, with a sidebar's text beside the gap, keeps to the column it's
+/// in: the nearest text there, not the sidebar's, which would turn the selection around until the pointer
+/// reached the next paragraph.
+#[test]
+fn a_drag_through_a_gap_keeps_to_its_column() {
+    let mut doc = Document::from_html(
+        "columns.html",
+        "<html><head><style>body { margin: 0; font-size: 14px; display: flex; gap: 20px }
+         nav { width: 120px } main { width: 240px } p { margin: 0 0 30px 0 }</style></head><body>
+         <nav><p id='side'>Sidebar text that runs over a good few lines, past the gap between the paragraphs
+         beside it in the main column</p></nav>
+         <main><p id='one'>First paragraph</p><p id='two'>Second paragraph</p></main></body></html>",
+    );
+    doc.update(viewport());
+    let (one, two) = (rect(&doc, "one"), rect(&doc, "two"));
+    let side = rect(&doc, "side");
+    let gap = (one.x + 40.0, one.y + one.h + (two.y - one.y - one.h) / 3.0);
+    assert!(
+        side.y < gap.1 && gap.1 < side.y + side.h,
+        "the sidebar's text is beside the gap"
+    );
+    step(&mut doc, |doc| down(doc, start(doc, "one"), 0.0));
+    for k in 1..=6 {
+        let f = k as f32 / 6.0;
+        let s = start(&doc, "one");
+        let at = (s.0 + (gap.0 - s.0) * f, s.1 + (gap.1 - s.1) * f);
+        step(&mut doc, |doc| {
+            doc.input(P1, Input::PointerMove(mouse(at.0, at.1, 0.1 * k as f64)))
+        });
+        let text = doc.page_selection(P1).unwrap_or_default();
+        assert!(!text.contains("Sidebar"), "at {at:?}: {text:?}");
+    }
+    // Under the first paragraph's line, across from where the pointer is.
+    assert_eq!(doc.page_selection(P1).as_deref(), Some("First p"));
+}
