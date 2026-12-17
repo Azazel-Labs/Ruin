@@ -450,6 +450,9 @@ pub fn parse_sheet(
             }
         }
     }
+    if origin == Origin::UserAgent {
+        user_agent_values(&mut rules);
+    }
     StyleSheet {
         condition: None,
         origin,
@@ -463,6 +466,26 @@ pub fn parse_sheet(
         media: media_groups,
         containers: container_groups,
         container_units,
+    }
+}
+
+/// The user agent's own values where they differ from a page's declaring the same: its `user-select` gives way to
+/// a page's (see [`UserSelect`](crate::computed::UserSelect)).
+fn user_agent_values(rules: &mut [Rule]) {
+    for rule in rules {
+        if rule
+            .declarations
+            .iter()
+            .any(|d| matches!(d.decl, Decl::UserSelect(Some(_))))
+        {
+            let mut decls = rule.declarations.to_vec();
+            for d in &mut decls {
+                if let Decl::UserSelect(Some(v)) = &mut d.decl {
+                    *v = v.user_agent();
+                }
+            }
+            rule.declarations = decls.into();
+        }
     }
 }
 

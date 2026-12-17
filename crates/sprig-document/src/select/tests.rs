@@ -119,9 +119,9 @@ fn the_page_is_unselectable_but_its_text_blocks() {
     let doc = page();
     assert_eq!(style(&doc, "one"), UserSelect::Text);
     assert_eq!(style(&doc, "link"), UserSelect::Text, "inherited from its paragraph");
-    assert_eq!(style(&doc, "plain"), UserSelect::None);
+    assert_eq!(style(&doc, "plain"), UserSelect::Ui);
     assert_eq!(style(&doc, "free"), UserSelect::Text);
-    assert_eq!(style(&doc, "b"), UserSelect::None);
+    assert_eq!(style(&doc, "b"), UserSelect::Ui);
     let mut doc = Document::from_html(
         "u.html",
         "<html><head><style>p { user-select: none } span { user-select: auto } div { user-select: text }</style></head>\
@@ -132,6 +132,30 @@ fn the_page_is_unselectable_but_its_text_blocks() {
     assert_eq!(style(&doc, "p"), UserSelect::None);
     assert_eq!(style(&doc, "s"), UserSelect::None);
     assert_eq!(style(&doc, "d"), UserSelect::Text);
+}
+
+/// A page's `none` wins over the user agent's `text` for prose inside it, as in a browser, but not over the page's
+/// own `text`: a game screen that says `body { user-select: none }` has nothing to drag a selection across.
+#[test]
+fn a_pages_none_wins_over_the_prose_default() {
+    let mut doc = Document::from_html(
+        "u.html",
+        "<html><head><style>body { user-select: none } .free { user-select: text }</style></head>\
+         <body><label id='l'>Hollow Pines</label><p id='p'>Starfold <b id='b'>new</b></p>\
+         <div class='free'><p id='f'>copy me</p></div></body></html>",
+    );
+    doc.update(viewport());
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    for name in ["l", "p", "b"] {
+        assert_eq!(style(&doc, name), UserSelect::None, "{name}");
+    }
+    assert_eq!(style(&doc, "f"), UserSelect::Text);
+    let (from, to) = (start(&doc, "l"), start(&doc, "b"));
+    drag(&mut doc, from, (to.0 + 20.0, to.1));
+    assert_eq!(doc.page_selection(P1), None);
+    let free = start(&doc, "f");
+    drag(&mut doc, free, (free.0 + 40.0, free.1));
+    assert!(doc.page_selection(P1).is_some());
 }
 
 /// A clipboard the test reads.

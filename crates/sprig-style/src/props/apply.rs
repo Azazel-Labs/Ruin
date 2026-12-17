@@ -298,7 +298,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         }
         Decl::UserSelect(v) => {
             if let Some(v) = v {
-                s.user_select = *v;
+                s.user_select = v.under(parent.user_select);
             }
         }
         Decl::TouchAction(v) => s.touch_action = *v,

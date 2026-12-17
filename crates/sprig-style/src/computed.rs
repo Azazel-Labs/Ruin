@@ -1,7 +1,9 @@
 //! Computed styles: one compact struct per element, every property a typed field.
 
 mod blend;
+mod user_select;
 pub use blend::BlendMode;
+pub use user_select::UserSelect;
 
 use std::sync::{Arc, LazyLock};
 
@@ -558,13 +560,6 @@ pub enum ImageRendering {
     /// Each pixel a square of its color (`pixelated`, or `crisp-edges`): for pixel art. Drawn smaller, it's
     /// blended as `auto` is.
     Pixelated,
-}
-
-/// `user-select`: whether the user can select the element's text with the pointer. `auto` takes the parent's.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum UserSelect {
-    None,
-    Text,
 }
 
 /// `isolation`: whether an element with `opacity` below 1 draws into a layer of its own, composited at its opacity

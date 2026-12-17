@@ -135,7 +135,8 @@ isn't moved toward anything (the system has already corrected it); the area only
 **Selecting text on the page.** Outside fields, the page is unselectable, as an app's UI usually is, but its
 text blocks aren't: the user-agent sheet gives `html`, buttons and fields `user-select: none` and `p`, `h1` to
 `h6`, `li` and `label` `user-select: text`. Change either with `user-select` (`none`, `text`, or `auto` for the
-parent's). Over selectable text a mouse or pen drags a selection, a double click selects a word and a triple
+parent's). A page's own `none` wins over those text blocks, as in a browser: `body { user-select: none }` makes
+everything in it unselectable but what the page itself says is `text`. Over selectable text a mouse or pen drags a selection, a double click selects a word and a triple
 click the whole paragraph; the cursor shows `text`. A drag that selects something doesn't click: a link dragged
 over isn't followed. Outside a field, Ctrl+A selects all the selectable text and Ctrl+C copies it (`Copied`, with
 the element the text flows in). Each user has their own selection, drawn in their color. Read it with
