@@ -9,7 +9,7 @@ use crate::effect_shapes::color;
 use crate::ffi::{Fail, SPRIG_ERROR_STATE, SprigStatus, put, utf8, with_status};
 use crate::immediate_widgets::slice;
 use sprig::NodeId;
-use sprig::view3d::{Camera, Color, Draw3d, LIGHT, Length, LineCap, LineJoin, Stroke, Vec3, View3d};
+use sprig::view3d::{Camera, Color, Draw3d, HIDDEN, LIGHT, Length, LineCap, LineJoin, Stroke, Vec3, View3d};
 use std::ffi::c_char;
 
 /// A length in pixels on screen, the same at any depth: for line widths, dots and arrowheads.
@@ -18,6 +18,10 @@ pub const SPRIG_LENGTH3D_PX: u32 = 0;
 pub const SPRIG_LENGTH3D_WORLD: u32 = 1;
 /// A length as a fraction of the view's content height.
 pub const SPRIG_LENGTH3D_VIEW: u32 = 2;
+
+/// The share of its alpha a line keeps behind a solid unless `sprig_view3d_hidden_lines` says otherwise.
+pub const SPRIG_HIDDEN_LINES: f32 = 0.3;
+const _: () = assert!(SPRIG_HIDDEN_LINES == HIDDEN);
 
 /// A whole circle.
 pub const SPRIG_ROUND3D_RING: u32 = 0;
@@ -106,6 +110,8 @@ pub(crate) struct Drawing3d {
     stroke: Option<Stroke>,
     pick: Option<u64>,
     light: Vec3,
+    /// The share of a stroke's alpha its lines keep behind solids.
+    hidden: f32,
 }
 
 fn vec3(v: SprigVec3) -> Vec3 {
@@ -129,7 +135,8 @@ fn add(d: &mut SprigDocument, f: impl FnOnce(&mut Draw3d<'_>)) -> Result<(), Fai
             "no 3D view is being drawn: call sprig_view3d_begin first",
         )
     })?;
-    let (fill, stroke, pick, light) = (r.fill, r.stroke, r.pick, r.light);
+    let (fill, pick, light) = (r.fill, r.pick, r.light);
+    let stroke = r.stroke.map(|s| s.hidden(r.hidden));
     // Text is set in the view element's font.
     r.view.add_with(Some(d.doc.letters3d(r.node)), |draw| {
         draw.light(light);
@@ -199,6 +206,7 @@ pub unsafe extern "C" fn sprig_view3d_begin(doc: *mut SprigDocument, node: Sprig
                 stroke: Some(Stroke::px(1.0)),
                 pick: None,
                 light: LIGHT,
+                hidden: HIDDEN,
             }));
             Ok(())
         })
@@ -391,6 +399,30 @@ pub unsafe extern "C" fn sprig_view3d_sphere(
             add(d, |draw| {
                 draw.sphere(vec3(center), radius);
             })
+        })
+    }
+}
+
+/// Sets how the lines added after it (not spheres', capsules' or text's outlines) are drawn where they pass behind
+/// a filled sphere or capsule: with `share` of their stroke's alpha, held to 0 to 1, so 1 draws them as in sight
+/// and 0 leaves them out. It starts at `SPRIG_HIDDEN_LINES` each frame. Not a number returns `SPRIG_ERROR_RANGE`.
+///
+/// # Safety
+/// `doc` is null or live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_view3d_hidden_lines(doc: *mut SprigDocument, share: f32) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document.
+    unsafe {
+        with_status(doc, |d| {
+            if share.is_nan() {
+                return Err(Fail::range("a hidden lines share that isn't a number"));
+            }
+            let r = d
+                .drawing3d
+                .as_mut()
+                .ok_or_else(|| Fail::new(SPRIG_ERROR_STATE, "no 3D view is being drawn"))?;
+            r.hidden = share.clamp(0.0, 1.0);
+            Ok(())
         })
     }
 }

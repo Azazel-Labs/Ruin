@@ -4275,6 +4275,9 @@ bool sprig_document_unregister_effect(SprigDocument *doc, const char *name, size
 // A length as a fraction of the view's content height.
 #define SPRIG_LENGTH3D_VIEW 2u
 
+// The share of its alpha a line keeps behind a solid unless `sprig_view3d_hidden_lines` says otherwise.
+#define SPRIG_HIDDEN_LINES 0.3f
+
 // A whole circle.
 #define SPRIG_ROUND3D_RING 0u
 
@@ -4414,6 +4417,14 @@ SprigStatus sprig_view3d_light(SprigDocument *doc, SprigVec3 toward);
 // Safety:
 // `doc` is null or live.
 SprigStatus sprig_view3d_sphere(SprigDocument *doc, SprigVec3 center, SprigLength3d radius);
+
+// Sets how the lines added after it (not spheres', capsules' or text's outlines) are drawn where they pass behind
+// a filled sphere or capsule: with `share` of their stroke's alpha, held to 0 to 1, so 1 draws them as in sight
+// and 0 leaves them out. It starts at `SPRIG_HIDDEN_LINES` each frame. Not a number returns `SPRIG_ERROR_RANGE`.
+//
+// Safety:
+// `doc` is null or live.
+SprigStatus sprig_view3d_hidden_lines(SprigDocument *doc, float share);
 
 // Adds the `len` bytes of UTF-8 `text` (`SPRIG_NUL` up to its NUL) at `at`, set in the
 // view element's font with an em `size` long, filled and outlined in the style. Each line is centered on `at`,

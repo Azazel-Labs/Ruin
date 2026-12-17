@@ -165,6 +165,8 @@ fn spheres_and_capsules_are_lit_and_picked() {
         assert_eq!(sprig_view3d_light(doc, v(0.0, 0.0, 0.0)), SPRIG_ERROR_RANGE);
         assert_eq!(sprig_view3d_light(doc, v(f32::NAN, 1.0, 0.0)), SPRIG_ERROR_RANGE);
         assert_eq!(sprig_view3d_light(doc, v(-1.0, 1.0, 1.0)), SPRIG_OK);
+        assert_eq!(sprig_view3d_hidden_lines(doc, f32::NAN), SPRIG_ERROR_RANGE);
+        assert_eq!(sprig_view3d_hidden_lines(doc, 0.5), SPRIG_OK);
         assert_eq!(sprig_view3d_sphere(doc, v(-3.0, 0.0, 0.0), world(1.0)), SPRIG_OK);
         assert_eq!(sprig_view3d_style(doc, SprigStyle3d { pick: 3, ..style }), SPRIG_OK);
         assert_eq!(

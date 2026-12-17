@@ -861,6 +861,13 @@ so in `Px` it's a label the same size at any distance and in `World` a sign that
 letters standing toward the second), as the radar's range labels are. A click anywhere in its box picks it. For
 a label that's markup (styled, focusable, with a background), pin an element instead.
 
+Filled spheres and capsules hide the lines behind them. Where a line, ring, arc or grid passes behind one, that
+part is drawn with 0.3 of its stroke's alpha, so a planet's far side and the orbits going round behind it still
+show, faintly; `Stroke::px(1.0).hidden(0.0)` leaves those parts out and `.hidden(1.0)` draws them as if in sight.
+Only solids count, so draw a line after the solids it passes behind (or it's simply under them), and the outlines
+of spheres, capsules and text aren't split. `examples/orbits.html` with `examples/rust/orbits_demo.rs` (the
+playground's Orbits) has buttons for the three.
+
 ### Immediate mode
 
 <img alt="Two windows drawn by sprig-im: Performance, with a frame-time plot, a progress bar and an inventory list in a collapsing section, and Settings, with a text field, a checkbox, a slider, radio buttons in a grid and two buttons" src="readme/im.png" width="100%">
@@ -1292,8 +1299,8 @@ commented with what a GPU backend does there, and CI checks every frame it draws
 
 A 3D view ([3D views](#3d-views)) is drawn from C a frame at a time: `sprig_view3d_set_camera`, then
 `sprig_view3d_begin`, shapes (`sprig_view3d_segment`, `_polyline`, `_round` for rings, arcs, discs and sectors,
-`_grid`, `_arrow`, `_sphere`, `_capsule`, `_text`) each in the last `sprig_view3d_style` and `sprig_view3d_light`, and
-`sprig_view3d_end`. `sprig_view3d_pick` says what a
+`_grid`, `_arrow`, `_sphere`, `_capsule`, `_text`) each in the last `sprig_view3d_style`, `sprig_view3d_light` and
+`sprig_view3d_hidden_lines`, and `sprig_view3d_end`. `sprig_view3d_pick` says what a
 click hit, and `sprig_view3d_pin` keeps a label on a scene point.
 
 No call unwinds into C: a panic returns `SPRIG_ERROR_PANIC`, and `sprig_last_error` says why. Strings are UTF-8,

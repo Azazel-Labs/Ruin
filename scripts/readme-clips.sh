@@ -47,6 +47,7 @@ clips=(
   "library|examples/library.html|960x540|--quality 90"
   "radar|examples/radar.html|960x540|--fps 24 --quality 90"
   "molecule|examples/molecule.html|960x540|--fps 24 --quality 90"
+  "orbits|examples/orbits.html|960x540|--fps 24 --quality 90"
   "achievements|examples/achievements.html|960x540|--fps 24 --quality 90"
   "stress|examples/stress.html|800x380|--seconds 2.4 --fps 20 --no-cursor"
   "lottie|examples/loader.html|560x300|--seconds 3 --no-cursor --quality 90"

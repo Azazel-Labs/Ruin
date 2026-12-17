@@ -1,0 +1,101 @@
+<!doctype html>
+<html>
+<head>
+<title>Orbits</title>
+<style>
+  /* A planet and its moons: the stage is a 3D view, a box with a camera of its own that a small Rust app
+     (orbits_demo.rs) draws into each frame. The planet and moons are lit spheres; the planet's grid, its rings
+     and the moons' orbits are lines, drawn after them, so where a line passes behind a solid it's drawn faded.
+     The buttons fade those parts, leave them out or show them whole. Drag the stage to turn it, and click a moon
+     to follow it. The rest is the page: the panel and the buttons are markup and CSS. */
+  :root {
+    --ink: oklch(96% 0.01 250);
+    --dim: oklch(70% 0.03 255);
+    --accent: oklch(84% 0.11 85);
+    --panel: oklch(20% 0.02 265 / 0.9);
+  }
+  body {
+    margin: 0; height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+    color: var(--ink); font-family: sans-serif; user-select: none;
+    background: radial-gradient(ellipse 80% 70% at 40% 40%, oklch(24% 0.03 270), oklch(11% 0.02 270) 80%);
+  }
+  header {
+    display: flex; align-items: baseline; gap: 16px; padding: 18px 26px 10px;
+    h1 { margin: 0; font-size: 22px; font-weight: normal; letter-spacing: 1px }
+    .sub { font-size: 13px; color: var(--accent); letter-spacing: 2px }
+    .note { margin-left: auto; font-size: 12px; color: var(--dim) }
+  }
+  main { flex: 1; display: flex; gap: 16px; padding: 0 22px 22px; min-height: 0 }
+
+  .stage {
+    position: relative; flex: 1; min-width: 0; border-radius: 20px; overflow: hidden; cursor: grab;
+    background: radial-gradient(circle at 45% 45%, oklch(22% 0.03 268), oklch(10% 0.015 270) 75%);
+    border: 1px solid oklch(100% 0 0 / 0.08);
+  }
+  .hint { position: absolute; left: 18px; bottom: 14px; font-size: 11px; color: var(--dim); letter-spacing: 1px }
+
+  aside { width: 260px; flex: none; display: flex; flex-direction: column; gap: 12px }
+  section { background: var(--panel); border: 1px solid oklch(100% 0 0 / 0.07); border-radius: 16px; padding: 14px 16px }
+  h2 { margin: 0 0 10px; font-size: 11px; letter-spacing: 3px; color: var(--dim); font-weight: normal }
+  .moon { display: flex; align-items: center; gap: 12px; margin-bottom: 12px }
+  .moon .ball { width: 38px; height: 38px; border-radius: 50%; flex: none }
+  .moon .name { font-size: 20px }
+  .moon .kind { font-size: 12px; color: var(--dim) }
+  .facts { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 7px 12px; font-size: 13px }
+  .facts dt { color: var(--dim); font-size: 11px; letter-spacing: 2px; align-self: center }
+  .facts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums }
+  .ash { background: radial-gradient(circle at 35% 30%, oklch(88% 0.02 80), oklch(45% 0.02 70) 70%) }
+  .lumen { background: radial-gradient(circle at 35% 30%, oklch(98% 0.02 240), oklch(62% 0.06 240) 70%) }
+  .corvo { background: radial-gradient(circle at 35% 30%, oklch(85% 0.12 55), oklch(50% 0.16 40) 70%) }
+  .pell { background: radial-gradient(circle at 35% 30%, oklch(90% 0.1 140), oklch(50% 0.12 145) 70%) }
+  .modes { display: flex; flex-direction: column; gap: 6px }
+  .modes button {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: auto;
+    font: inherit; font-size: 13px; text-align: left; color: var(--dim); padding: 7px 12px; border-radius: 10px;
+    background: oklch(100% 0 0 / 0.04); border: 1px solid oklch(100% 0 0 / 0.08);
+    transition: color 120ms, background-color 120ms;
+  }
+  .modes button:hover { color: var(--ink); background: oklch(100% 0 0 / 0.1) }
+  .modes button.on { color: oklch(18% 0.02 260); background: var(--accent); border-color: transparent }
+  .modes small { font-size: 11px; opacity: 0.75 }
+</style>
+</head>
+<body>
+<header>
+  <h1>Veyra</h1>
+  <span class="sub">RINGED WORLD · 4 MOONS</span>
+  <span class="note">Lines behind the planet and moons are drawn faded</span>
+</header>
+<main>
+  <div class="stage" id="stage">
+    <div class="hint">DRAG TO TURN · CLICK A MOON</div>
+  </div>
+  <aside>
+    <section>
+      <h2>MOON</h2>
+      <div class="moon">
+        <div class="ball ash" id="m-ball"></div>
+        <div>
+          <div class="name" id="m-name">Ash</div>
+          <div class="kind" id="m-kind">Rocky, cratered</div>
+        </div>
+      </div>
+      <dl class="facts">
+        <dt>ORBIT</dt><dd id="m-orbit">--</dd>
+        <dt>PERIOD</dt><dd id="m-period">--</dd>
+        <dt>TILT</dt><dd id="m-tilt">--</dd>
+        <dt>NOW</dt><dd id="m-now">--</dd>
+      </dl>
+    </section>
+    <section>
+      <h2>HIDDEN LINES</h2>
+      <div class="modes">
+        <button id="h-faded" class="on">Faded<small>the default</small></button>
+        <button id="h-gone">Hidden<small>left out behind solids</small></button>
+        <button id="h-shown">X-ray<small>drawn whole</small></button>
+      </div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

@@ -1,5 +1,5 @@
-//! The molecule's app, driven as a user would: a click on an atom, the styles, and the view resting under the
-//! pointer.
+//! The 3D samples' apps, driven as a user would. The molecule: a click on an atom, the styles, and the view
+//! resting under the pointer. The orbits: a click on a moon, and the hidden lines' modes.
 
 use sprig::{Button, Document, Input, NodeId, Pointer, User, Viewport};
 
@@ -19,10 +19,13 @@ struct Page {
 
 impl Page {
     fn new() -> Page {
-        let name = "molecule.html";
+        Page::open("molecule.html")
+    }
+
+    fn open(name: &str) -> Page {
         let html = samples::SAMPLES.iter().find(|(n, _)| *n == name).unwrap().1;
         let mut doc = samples::document(name, html);
-        let app = samples::app(name, &mut doc).expect("the molecule's app");
+        let app = samples::app(name, &mut doc).expect("the sample's app");
         let mut page = Page { doc, app, time: 1.0 };
         page.step(|_| ());
         page.step(|_| ());
@@ -92,7 +95,7 @@ impl Page {
             }
             y += 2.0;
         }
-        panic!("no atom {want} on the stage");
+        panic!("nothing picked as {want} on the stage");
     }
 
     fn text(&self, id: &str) -> String {
@@ -166,4 +169,37 @@ fn space_filling_swells_the_atoms_and_backs_the_camera_off() {
     assert!(on(&page, "m-fill") && !on(&page, "m-balls"));
     let frame = page.doc.frame(VIEW);
     assert!(frame.display_list.cmds.len() > 24, "every atom drawn");
+}
+
+#[test]
+fn a_click_on_a_moon_follows_it() {
+    let mut page = Page::open("orbits.html");
+    assert_eq!(page.text("m-name"), "Lumen");
+    // Corvo, the third moon.
+    let at = page.find(2);
+    page.click(at);
+    assert_eq!(page.text("m-name"), "Corvo");
+    assert_eq!(page.text("m-kind"), "Volcanic, tidally heated");
+    assert_eq!(page.text("m-tilt"), "+22°");
+}
+
+#[test]
+fn the_hidden_lines_modes_set_how_lines_behind_solids_are_drawn() {
+    let mut page = Page::open("orbits.html");
+    let shares = |page: &Page| -> Vec<f32> {
+        let view = page.doc.view3d(page.id("stage")).unwrap();
+        let lines = view.shapes.iter().filter(|s| s.geometry.has_lines());
+        lines.filter_map(|s| s.stroke.map(|s| s.hidden)).collect()
+    };
+    assert!(shares(&page).iter().all(|s| (s - 0.28).abs() < 1e-3));
+    for (button, want) in [("h-gone", 0.0), ("h-shown", 1.0)] {
+        let click = page.middle(button);
+        page.click(click);
+        page.steps(90);
+        assert!(
+            shares(&page).iter().all(|s| (s - want).abs() < 1e-3),
+            "{button}: {:?}",
+            shares(&page)
+        );
+    }
 }

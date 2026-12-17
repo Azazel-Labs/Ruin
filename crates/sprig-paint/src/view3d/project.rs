@@ -8,6 +8,7 @@ use super::{Camera, Geometry, Length, Round, Shape3d, Stroke, Vec3};
 use crate::vector::{self, Dash, FillRule, Path, PathBuilder, PathStyle, Point, Polylines};
 use crate::{Brush, Cmd, Rect};
 
+mod hidden;
 mod solid;
 
 #[inline]
@@ -72,6 +73,8 @@ pub(super) struct Projection {
     height: f32,
     /// The content box: left, top, right, bottom.
     window: [f32; 4],
+    /// What hides lines behind it ([`Projection::find_solids`]).
+    solids: Vec<hidden::Solid>,
 }
 
 /// A circle (or arc) in the camera's coordinates: `c + u cos t + v sin t`.
@@ -118,6 +121,9 @@ struct Pen {
     start: Point,
     /// The path's last point.
     put: Point,
+    /// Which parts of lines it draws: all of them (`None`), or only those hidden behind a solid (true) or in
+    /// sight (false).
+    keep: Option<bool>,
 }
 
 /// How many times a curve's piece that runs both in and out of a pen's window is halved at most.
@@ -135,6 +141,7 @@ impl Pen {
             at: [f32::NAN; 2],
             start: [f32::NAN; 2],
             put: [f32::NAN; 2],
+            keep: None,
         }
     }
 
@@ -332,6 +339,7 @@ impl Projection {
             near: cam.near,
             height: content.h,
             window: [content.x, content.y, content.x + content.w, content.y + content.h],
+            solids: Vec::new(),
         })
     }
 
@@ -377,8 +385,31 @@ impl Projection {
         self.visible(q).then(|| self.screen(q))
     }
 
-    /// A line between `q0` and `q1` (camera coordinates), less what's behind the near plane.
+    /// A line between `q0` and `q1` (camera coordinates), less what's behind the near plane, and those parts
+    /// hidden by a solid or in sight that the pen doesn't keep.
     fn line(&self, q0: Vec3, q1: Vec3, pen: &mut Pen) {
+        let Some(want) = pen.keep.filter(|_| !self.solids.is_empty()) else {
+            return self.line_cut(q0, q1, pen);
+        };
+        let mut spans = Vec::new();
+        self.line_by_sight(q0, q1, want, &mut spans);
+        let at = |t: f32| add(q0, scale(sub(q1, q0), t));
+        if spans.first().is_none_or(|s| s[0] > 0.0) {
+            pen.lift();
+        }
+        for (i, &[a, b]) in spans.iter().enumerate() {
+            if i > 0 {
+                pen.lift();
+            }
+            self.line_cut(at(a), at(b), pen);
+        }
+        if spans.last().is_none_or(|s| s[1] < 1.0) {
+            pen.lift();
+        }
+    }
+
+    /// A line between `q0` and `q1` (camera coordinates), less what's behind the near plane.
+    fn line_cut(&self, q0: Vec3, q1: Vec3, pen: &mut Pen) {
         let (v0, v1) = (self.visible(q0), self.visible(q1));
         let cut = || {
             let t = (self.near - q0[2]) / (q1[2] - q0[2]);
@@ -484,6 +515,14 @@ impl Projection {
     fn conic(&self, k: &Conic, t0: f32, t1: f32, pen: &mut Pen) {
         let mut spans = Vec::with_capacity(2);
         self.spans(k, t0, t1, &mut spans);
+        if let Some(want) = pen.keep.filter(|_| !self.solids.is_empty()) {
+            let mut kept = Vec::with_capacity(spans.len() + 2);
+            for &[a, b] in &spans {
+                let n = Projection::arc_samples(b - a);
+                self.sorted_by_sight(|t| k.at(t), [a, b], n, &[], want, &mut kept);
+            }
+            spans = kept;
+        }
         if spans.first().is_none_or(|s| s[0] > t0) {
             pen.lift();
         }
@@ -546,14 +585,17 @@ impl Projection {
     }
 
     /// The paths of `shape` on the page: its fill's (if it has one), and its stroke's.
-    fn paths(&self, shape: &Shape3d) -> (Option<Path>, Option<Path>) {
-        let fill = shape.fill.is_some() && shape.geometry.has_area();
+    fn paths(&self, shape: &Shape3d, keep: Option<bool>) -> (Option<Path>, Option<Path>) {
+        // Only the whole drawing has an area.
+        let fill = shape.fill.is_some() && shape.geometry.has_area() && keep.is_none();
         let grow = |w: [f32; 4], by: f32| [w[0] - by, w[1] - by, w[2] + by, w[3] + by];
         let mut area = fill.then(|| Pen::new(true, grow(self.window, 2.0)));
         let mut line = shape.stroke.map(|s| {
             // As far as a stroke reaches past its line: half its width, or a miter's twice its width.
             let width = s.width.px(self.px_per_unit(self.depth(&shape.geometry)), self.height);
-            Pen::new(false, grow(self.window, 2.0 * width.max(0.0) + 2.0))
+            let mut pen = Pen::new(false, grow(self.window, 2.0 * width.max(0.0) + 2.0));
+            pen.keep = keep;
+            pen
         });
         let mut each = |f: &mut dyn FnMut(&mut Pen)| {
             for pen in [area.as_mut(), line.as_mut()].into_iter().flatten() {
@@ -739,7 +781,11 @@ impl Projection {
     /// Draws `shape` as path commands after what `cmds` holds.
     pub(super) fn shape(&self, shape: &Shape3d, cmds: &mut Vec<Cmd>) {
         let ppu = self.px_per_unit(self.depth(&shape.geometry));
-        let (area, line) = self.paths(shape);
+        // A line that solids can hide is drawn in two parts: in sight, then hidden, faded by the stroke's share.
+        let split = shape
+            .stroke
+            .filter(|s| s.hidden < 1.0 && !self.solids.is_empty() && shape.geometry.has_lines());
+        let (area, line) = self.paths(shape, split.map(|_| false));
         if let (Some(path), Some(color)) = (area, shape.fill) {
             cmds.push(Cmd::Path {
                 path: Arc::new(path),
@@ -757,6 +803,17 @@ impl Projection {
                 transform: vector::IDENTITY,
                 style: PathStyle::Stroke(style),
                 brush: Brush::Solid(stroke.color),
+            });
+        }
+        if let Some(s) = split.filter(|s| s.hidden > 0.0)
+            && let (_, Some(path)) = self.paths(shape, Some(true))
+            && let Some(style) = self.stroke_style(stroke, ppu, &path)
+        {
+            cmds.push(Cmd::Path {
+                path: Arc::new(path),
+                transform: vector::IDENTITY,
+                style: PathStyle::Stroke(style),
+                brush: Brush::Solid(s.color.with_alpha(s.color.a * s.hidden)),
             });
         }
         if let Geometry::Arrow { ends, head } = &shape.geometry
@@ -850,7 +907,7 @@ impl Projection {
             return true;
         }
         let ppu = self.px_per_unit(self.depth(&shape.geometry));
-        let (area, line) = self.paths(shape);
+        let (area, line) = self.paths(shape, None);
         let mut lines = Polylines::default();
         let inside = |path: &Path, lines: &mut Polylines| {
             lines.clear();

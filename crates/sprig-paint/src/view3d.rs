@@ -147,7 +147,13 @@ pub struct Stroke {
     pub dash: Option<[Length; 2]>,
     pub cap: LineCap,
     pub join: LineJoin,
+    /// The share of its alpha it keeps where it passes behind a filled sphere or capsule: [`HIDDEN`] unless told
+    /// otherwise, 1 to draw it there as in sight and 0 to leave it out.
+    pub hidden: f32,
 }
+
+/// How faded the parts of lines behind solids are drawn unless a stroke says otherwise ([`Stroke::hidden`]).
+pub const HIDDEN: f32 = 0.3;
 
 impl Stroke {
     /// A white line `width`, round-capped and round-joined.
@@ -158,6 +164,7 @@ impl Stroke {
             dash: None,
             cap: LineCap::Round,
             join: LineJoin::Round,
+            hidden: HIDDEN,
         }
     }
 
@@ -189,6 +196,19 @@ impl Stroke {
 
     pub fn join(self, join: LineJoin) -> Stroke {
         Stroke { join, ..self }
+    }
+
+    /// Draws the parts of its lines behind a filled sphere or capsule with `share` of its alpha (held to 0 to 1;
+    /// not a number leaves it as it was): 1 draws them as those in sight, 0 leaves them out.
+    pub fn hidden(self, share: f32) -> Stroke {
+        Stroke {
+            hidden: if share.is_nan() {
+                self.hidden
+            } else {
+                share.clamp(0.0, 1.0)
+            },
+            ..self
+        }
     }
 }
 
@@ -245,6 +265,15 @@ pub enum Geometry {
 }
 
 impl Geometry {
+    /// Whether its stroke is lines in the scene, which a solid can hide: not a sphere's or capsule's outline,
+    /// or text's.
+    pub fn has_lines(&self) -> bool {
+        !matches!(
+            self,
+            Geometry::Sphere { .. } | Geometry::Capsule { .. } | Geometry::Flat { .. }
+        )
+    }
+
     /// Whether it encloses a region its fill covers.
     pub fn has_area(&self) -> bool {
         matches!(
@@ -316,9 +345,10 @@ impl View3d {
     /// Draws the view's shapes into content box `content` (in the list's coordinates) as path commands, after
     /// what `cmds` holds.
     pub fn draw(&self, content: Rect, cmds: &mut Vec<Cmd>) {
-        let Some(p) = Projection::new(&self.camera, content) else {
+        let Some(mut p) = Projection::new(&self.camera, content) else {
             return;
         };
+        p.find_solids(&self.shapes);
         for shape in &self.shapes {
             p.shape(shape, cmds);
         }

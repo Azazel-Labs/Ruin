@@ -582,3 +582,85 @@ fn text_is_picked_anywhere_in_its_box_and_without_an_engine_draws_nothing() {
     });
     assert!(v.shapes.is_empty() && drawn(&v).is_empty());
 }
+
+fn stroke_alpha(cmd: &Cmd) -> f32 {
+    match cmd {
+        Cmd::Path {
+            style: PathStyle::Stroke(_),
+            brush: Brush::Solid(c),
+            ..
+        } => c.a,
+        _ => panic!("not a stroke: {cmd:?}"),
+    }
+}
+
+#[test]
+fn a_line_behind_a_ball_is_faded_where_the_ball_hides_it() {
+    let line = |z: f32, stroke: Stroke| {
+        drawn(&record(front(), |d| {
+            d.no_stroke().fill(Color::WHITE).sphere([0.0; 3], World(2.0));
+            d.no_fill().stroke(stroke).segment([-5.0, 0.0, z], [5.0, 0.0, z]);
+        }))
+    };
+    let cmds = line(-5.0, Stroke::px(1.0));
+    // The ball, the line in sight in two pieces, and the hidden piece faded.
+    assert_eq!(cmds.len(), 3, "{cmds:?}");
+    assert_eq!(stroke_alpha(&cmds[1]), 1.0);
+    assert!((stroke_alpha(&cmds[2]) - HIDDEN).abs() < 1e-6);
+    // The ball's outline is 100·2/√96 pixels round the middle; what's hidden ends where it meets the line.
+    let r = 200.0 / 96f32.sqrt();
+    let hid = points(&cmds[2]);
+    let xs = hid.iter().map(|p| p[0]);
+    let (lo, hi) = (
+        xs.clone().fold(f32::INFINITY, f32::min),
+        xs.fold(f32::NEG_INFINITY, f32::max),
+    );
+    assert!(
+        (lo - (100.0 - r)).abs() < 0.05 && (hi - (100.0 + r)).abs() < 0.05,
+        "{lo} {hi} {r}"
+    );
+    assert!(points(&cmds[1]).iter().all(|p| (p[0] - 100.0).abs() >= r - 0.05));
+    // In front of the ball, it's whole; told to, it's left out or drawn as in sight.
+    assert_eq!(line(5.0, Stroke::px(1.0)).len(), 2);
+    assert_eq!(line(-5.0, Stroke::px(1.0).hidden(0.0)).len(), 2);
+    let shown = line(-5.0, Stroke::px(1.0).hidden(1.0));
+    assert_eq!(shown.len(), 2);
+    assert_eq!(points(&shown[1]).len(), 2);
+}
+
+#[test]
+fn a_ring_round_a_ball_fades_its_far_side_and_an_outline_hides_nothing() {
+    let camera = Camera::look_at([0.0, 6.0, 10.0], [0.0; 3]).fov_deg(60.0);
+    let cmds = drawn(&record(camera, |d| {
+        d.no_stroke().fill(Color::WHITE).sphere([0.0; 3], World(2.0));
+        d.no_fill().stroke(Stroke::px(1.0)).ring([0.0; 3], World(2.0));
+    }));
+    assert_eq!(cmds.len(), 3, "{cmds:?}");
+    // The far side is hidden, the near side in sight: the hidden part is higher on the page, nearer the
+    // middle's top.
+    let mean_y = |c: &Cmd| {
+        let p = points(c);
+        p.iter().map(|p| p[1]).sum::<f32>() / p.len() as f32
+    };
+    assert!(mean_y(&cmds[2]) < mean_y(&cmds[1]) - 5.0);
+    // An outline alone (no fill) hides nothing, and nor does a capsule's outline itself.
+    let cmds = drawn(&record(camera, |d| {
+        d.no_fill().stroke(Stroke::px(1.0)).sphere([0.0; 3], World(2.0));
+        d.ring([0.0; 3], World(2.0));
+    }));
+    assert_eq!(cmds.len(), 2);
+}
+
+#[test]
+fn a_capsule_hides_a_line_behind_it() {
+    let cmds = drawn(&record(front(), |d| {
+        d.no_stroke()
+            .fill(Color::WHITE)
+            .capsule([-1.0, -3.0, 0.0], [1.0, 3.0, 0.0], World(1.0));
+        d.no_fill()
+            .stroke(Stroke::px(1.0))
+            .segment([-5.0, 0.0, -5.0], [5.0, 0.0, -5.0]);
+    }));
+    assert_eq!(cmds.len(), 3, "{cmds:?}");
+    assert!((stroke_alpha(&cmds[2]) - HIDDEN).abs() < 1e-6);
+}

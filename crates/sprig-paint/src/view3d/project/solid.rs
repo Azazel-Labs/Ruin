@@ -37,7 +37,7 @@ fn lit(base: Color, n: Vec3, l: Vec3, v: Vec3) -> Color {
 
 impl Projection {
     /// A radius in scene units at depth `z`.
-    fn units(&self, radius: Length, z: f32) -> Option<f32> {
+    pub(super) fn units(&self, radius: Length, z: f32) -> Option<f32> {
         let r = radius.units(self.px_per_unit(z), self.height);
         (r > 0.0 && r.is_finite()).then_some(r)
     }
