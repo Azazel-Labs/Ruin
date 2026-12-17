@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.141.0
+
+- **The Lottie player follows the Lottie Animation Format 1.0.1 specification:**
+  - The parser is built on the spec's schema, and a test walks the schema to measure coverage. Every spec property is read. Everything is drawn except names, a group's property count, and unknown shape types, which get a warning.
+  - Keys outside the spec are read as named extensions (effects, text, fonts, glyphs, the repeater transform, text animators). Any other key gets a warning naming it.
+  - The spec's defaults are drawn: round caps and joins, and mask mode "i".
+  - New: precomposition clips, auto-orient, slots, and warnings for newer spec versions and audio layers.
+- **Merge paths:** they add, subtract, intersect or exclude the shapes before them, exactly at any size. A stroke on a merged path gets a warning.
+- **Tritone effects** map shadows, midtones and highlights to three colors, on the CPU, the GPU and C backends (C ABI 16).
+- **Animated effects:** a tick that changes only a filter's parameters rewrites them in place on the GPU. A filter that can't hold the new values is rebuilt once, with room for the next change.
+- **Lottie text:**
+  - Text set in the page's fonts is shaped a line at a time, so it's kerned and its ligatures and marks join.
+  - Text animators move, turn, scale, fade, recolor, stroke and track the glyphs their range selectors pick. Anchor points, skew, 3D turns, HSB changes, random order, expression selectors and text on a path are reported rather than drawn.
+- **Suite against ThorVG:** 65 of 65 cases pass, plus 2 differences that are on purpose.
+- **Notices.md** lists the vendored Lottie 1.0.1 schema and the Community Specification License 1.0 it's used under.
+
 ## 0.140.1
 
 - **WebGPU in browsers draws again:**
