@@ -404,7 +404,8 @@ fn write_cmd(w: &mut Writer, cmd: &Cmd, list: &DisplayList, images: &mut ImageTa
             style,
             brush,
         } => {
-            w.u8(23);
+            // A live path is tagged apart, so a replay covers it from its edges as the frame did.
+            w.u8(if p.is_live() { 28 } else { 23 });
             path(w, p);
             w.f32s(transform);
             match style {
@@ -816,8 +817,9 @@ fn read_cmd(
         20 => Cmd::PopTransform,
         21 => Cmd::PushProjection(r.f32s()?),
         22 => Cmd::PopProjection,
-        23 => {
-            let path = Arc::new(read_path(r)?);
+        tag @ (23 | 28) => {
+            let path = read_path(r)?;
+            let path = Arc::new(if tag == 28 { path.live() } else { path });
             let transform = r.f32s()?;
             let style = match r.u8()? {
                 0 => PathStyle::Fill(read_rule(r)?),

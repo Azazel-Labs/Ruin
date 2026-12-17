@@ -788,7 +788,7 @@ impl Projection {
         let (area, line) = self.paths(shape, split.map(|_| false));
         if let (Some(path), Some(color)) = (area, shape.fill) {
             cmds.push(Cmd::Path {
-                path: Arc::new(path),
+                path: Arc::new(path.live()),
                 transform: vector::IDENTITY,
                 style: PathStyle::Fill(FillRule::NonZero),
                 brush: self.shade(&shape.geometry, color).unwrap_or(Brush::Solid(color)),
@@ -799,7 +799,7 @@ impl Projection {
             && let Some(style) = self.stroke_style(stroke, ppu, &path)
         {
             cmds.push(Cmd::Path {
-                path: Arc::new(path),
+                path: Arc::new(path.live()),
                 transform: vector::IDENTITY,
                 style: PathStyle::Stroke(style),
                 brush: Brush::Solid(stroke.color),
@@ -810,7 +810,7 @@ impl Projection {
             && let Some(style) = self.stroke_style(stroke, ppu, &path)
         {
             cmds.push(Cmd::Path {
-                path: Arc::new(path),
+                path: Arc::new(path.live()),
                 transform: vector::IDENTITY,
                 style: PathStyle::Stroke(style),
                 brush: Brush::Solid(s.color.with_alpha(s.color.a * s.hidden)),
@@ -820,7 +820,7 @@ impl Projection {
             && let Some(path) = self.head(*ends, *head, ppu)
         {
             cmds.push(Cmd::Path {
-                path: Arc::new(path),
+                path: Arc::new(path.live()),
                 transform: vector::IDENTITY,
                 style: PathStyle::Fill(FillRule::NonZero),
                 brush: Brush::Solid(stroke.color),

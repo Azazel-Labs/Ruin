@@ -1,6 +1,6 @@
 //! Paths covered exactly from their edges (paths.wgsl, the CPU renderer's `edges`): fills by either rule with
 //! curves, several contours and gradients, strokes with every join and cap that cross themselves translucently,
-//! hairlines, all of them zoomed, skewed and seen in perspective, draw what the CPU draws. Drawn as they are or
+//! hairlines, dashes, all of them zoomed, skewed and seen in perspective, draw what the CPU draws. Drawn as they are or
 //! shrunk, they come from masks, whose texels cover a pixel at most; a path too busy for its tiles is drawn from a
 //! mask too. A Lottie animation's paths, zoomed, are rewritten in place each tick and draw what a fresh build draws.
 //!
@@ -56,6 +56,10 @@ svg {{ display: block }}
     stroke-linejoin="miter" stroke-miterlimit="2"/>
   <path d="M175 120C240 120 160 170 175 120" fill="none" stroke="#930" stroke-width="4" stroke-opacity="0.6"/>
   <path d="M10 160H60M10 163.5H60M10 166.2L60 150" fill="none" stroke="#000" stroke-width="0.3"/>
+  <path d="M70 150Q120 120 160 150" fill="none" stroke="#639" stroke-width="3" stroke-dasharray="9 4 2 4"
+    stroke-dashoffset="3"/>
+  <circle cx="200" cy="150" r="14" fill="none" stroke="#c30" stroke-width="3" stroke-dasharray="0 6"
+    stroke-linecap="round"/>
 </svg></div></body></html>"##
     )
 }
@@ -89,8 +93,8 @@ fn edge_paths_draw_what_the_cpu_draws() {
     ] {
         let (paths, glyphs) = draw(name, &page(transform), &mut gpu, scales);
         match transform {
-            "none" | "scale(0.3)" => assert_eq!((paths, glyphs), (0, 14), "{name}: every path from a mask"),
-            _ => assert_eq!((paths, glyphs), (14, 0), "{name}: every path covered from its edges"),
+            "none" | "scale(0.3)" => assert_eq!((paths, glyphs), (0, 16), "{name}: every path from a mask"),
+            _ => assert_eq!((paths, glyphs), (16, 0), "{name}: every path covered from its edges"),
         }
     }
 }
@@ -121,12 +125,22 @@ fn a_path_too_busy_for_its_tiles_draws_from_a_mask() {
 /// goes in the atlas, and each tick draws what the CPU, and a fresh build, draw.
 #[test]
 fn lottie_paths_patch_to_a_fresh_build() {
+    ticks(
+        "lottie-paths",
+        "transform: rotate(9deg) scale(1.2)",
+        "transform: scale(1.3)",
+    );
+}
+
+fn ticks(name: &str, first: &str, second: &str) {
     let Some(mut gpu) = gpu() else { return };
-    let html = r#"<html><body style="margin: 0; background: white">
-        <lottie src="loader.json" width="200" height="200" loop style="transform: rotate(9deg) scale(1.2)"></lottie>
-        <lottie src="loader.json" width="120" height="120" loop style="transform: scale(1.3)"></lottie>
-        </body></html>"#;
-    let mut doc = Document::from_html("lottie-paths.html", html);
+    let html = format!(
+        r#"<html><body style="margin: 0; background: white">
+        <lottie src="loader.json" width="200" height="200" loop style="{first}"></lottie>
+        <lottie src="loader.json" width="120" height="120" loop style="{second}"></lottie>
+        </body></html>"#
+    );
+    let mut doc = Document::from_html(&format!("{name}.html"), &html);
     let json = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/loader.json");
     doc.set_animation("loader.json", &std::fs::read_to_string(json).unwrap())
         .unwrap();
@@ -141,42 +155,44 @@ fn lottie_paths_patch_to_a_fresh_build() {
     doc.update(viewport);
     let mut list = doc.current().unwrap().display_list.scaled(scale);
     gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
-    let masks = gpu.renderer.core().frame_stats().kinds[GLYPH].instances;
+    let masks = gpu.renderer.core().atlas_stats().masks;
     let mut patched = 0;
     for (i, t) in [0.1, 0.35, 0.8, 1.27, 1.9].into_iter().enumerate() {
         doc.set_time(t);
         let ranges = match doc.update(viewport) {
             Damage::Paint(ranges) => ranges,
             Damage::None => continue,
-            other => panic!("tick {i}: expected a paint-only update, not {other:?}"),
+            other => panic!("{name} tick {i}: expected a paint-only update, not {other:?}"),
         };
         let frame = doc.current().unwrap();
         list.patch_scaled(&frame.display_list, &ranges, scale);
-        if gpu
-            .renderer
-            .patch(&gpu.device, &gpu.queue, &list, &ranges, doc.engine_mut())
-        {
-            patched += 1;
-        } else {
-            gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
-        }
+        // One that can't be patched (the first tick's programs outgrow the room the stops had) is built again.
+        patched += usize::from(
+            gpu.renderer
+                .patch(&gpu.device, &gpu.queue, &list, &ranges, doc.engine_mut()),
+        );
         let stats = gpu.renderer.core().frame_stats();
         assert!(
             stats.kinds[PATH].instances > 0,
-            "tick {i}: paths covered from their edges"
+            "{name} tick {i}: paths covered from their edges"
         );
-        assert_eq!(stats.kinds[GLYPH].instances, masks, "tick {i}: no more masks");
+        let atlas = gpu.renderer.core().atlas_stats();
+        assert!(
+            atlas.masks <= masks,
+            "{name} tick {i}: no new masks ({} were {masks})",
+            atlas.masks
+        );
         let size = (list.size.0.ceil() as u32, list.size.1.ceil() as u32);
         let ticked = gpu.renderer.capture(&gpu.device, &gpu.queue, size);
         let mut fresh = gpu.renderer.sibling();
         fresh.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
         let built = fresh.capture(&gpu.device, &gpu.queue, size);
-        assert_within_rounding(&format!("lottie-paths tick {i}"), &built, &ticked);
+        assert_within_rounding(&format!("{name} tick {i}"), &built, &ticked);
         let frame = doc.current().unwrap().clone();
         let cpu = doc.render(&frame, scale);
-        check(&format!("lottie-paths-tick{i}"), &cpu, &ticked, scale);
+        check(&format!("{name}-tick{i}"), &cpu, &ticked, scale);
     }
-    assert!(patched >= 4, "{patched} ticks patched");
+    assert!(patched >= 3, "{name}: {patched} ticks patched");
 }
 
 /// Clip paths that aren't basic shapes, covered from their edges: `path()` with curves, a star of more points

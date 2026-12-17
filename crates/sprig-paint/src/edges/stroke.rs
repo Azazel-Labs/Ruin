@@ -15,9 +15,7 @@ const JOIN_ROUND: u32 = 1;
 /// end first and the one after its start last, so every piece finds the tangents its joins are cut by next to it.
 pub(super) fn layout(path: &Path, s: &vector::Stroke, unit: f32) -> Option<Layout> {
     let hw = s.width / 2.0;
-    if s.dash.is_some() {
-        return None;
-    }
+    debug_assert!(s.dash.is_none(), "dashes are cut first");
     if !(hw > 0.0 && hw.is_finite()) {
         return Some(Layout {
             mode: MODE_STROKE,

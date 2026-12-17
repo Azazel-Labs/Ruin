@@ -127,6 +127,26 @@ pub fn unit_of(xf: &Xf, t: &Transform, cmd_bounds: [f32; 4]) -> Option<f32> {
     (u.is_finite() && u > 0.0).then_some(u)
 }
 
+/// `path`'s dashes, open lines (and closed ones where the first and last meet), in its own coordinates: flattened
+/// through `t` as a mask's stroke is, so it's dashed where the mask's is.
+fn dashed(path: &Path, t: &Transform, d: &vector::Dash) -> Path {
+    let (mut lines, mut dashes) = (vector::Polylines::default(), vector::Polylines::default());
+    vector::flatten(path, t, &vector::IDENTITY, &mut lines);
+    vector::dash(&lines, d, &mut dashes);
+    let mut segs = Vec::new();
+    for (line, closed) in dashes.iter() {
+        let Some((&first, rest)) = line.split_first() else {
+            continue;
+        };
+        segs.push(Seg::Move(first));
+        segs.extend(rest.iter().map(|&p| Seg::Line(p)));
+        if closed {
+            segs.push(Seg::Close);
+        }
+    }
+    Path::from_segs(segs)
+}
+
 /// Whether a path drawn inside `xf` is covered from its edges rather than from a mask. A mask is rasterized in the
 /// command's coordinates and drawn through `xf`, filtered bilinearly: while `xf` doesn't stretch it (it moves,
 /// turns or shrinks it), a texel covers a pixel at most, and reading it costs a third of covering the pixel from
@@ -140,6 +160,12 @@ pub fn from_edges(xf: &Xf) -> bool {
 /// crowd the GPU renderer's atlas, which one frame's big masks can fill, and takes long to rasterize. Such a path is
 /// covered from its edges instead, which needs no room at any size.
 pub const MOST_MASK_TEXELS: f32 = 1024.0 * 1024.0;
+
+/// Whether `path`, drawn inside `xf`, is covered from its edges: where [`path_from_edges`] says so, or where it's
+/// [`Path::live`], made again for every frame, whose mask would be rasterized for one frame alone.
+pub fn covers(path: &Path, xf: &Xf, bounds: [f32; 4]) -> bool {
+    path.is_live() || path_from_edges(xf, bounds)
+}
 
 /// Whether a path drawn inside `xf` is covered from its edges: where [`from_edges`] says so, or where its mask
 /// would be bigger than [`MOST_MASK_TEXELS`]. `bounds` is where it is in the command's coordinates, as
@@ -303,7 +329,8 @@ pub(crate) struct Layout {
 
 /// `path` drawn with `style` through `t` (from its coordinates to the command's) made into a program for pixels
 /// `unit` of its units across ([`unit_of`]): an empty one when it draws nothing. `None` when it can't be covered
-/// from its edges (a tile would list too many, or a stroke is dashed): it's drawn from a mask then.
+/// from its edges (a tile would list too many): it's drawn from a mask then. A dashed stroke is its dashes'
+/// solid stroke: the path flattened as a mask's is, then cut as [`vector::dash`] cuts it.
 pub fn program(path: &Path, t: &Transform, style: &PathStyle, unit: f32) -> Option<PathProgram> {
     if !(unit.is_finite() && unit > 0.0) {
         return None;
@@ -313,7 +340,17 @@ pub fn program(path: &Path, t: &Transform, style: &PathStyle, unit: f32) -> Opti
     };
     let layout = match style {
         PathStyle::Fill(rule) => fill_layout(path, *rule, unit),
-        PathStyle::Stroke(s) => stroke::layout(path, s, unit)?,
+        PathStyle::Stroke(s) => match &s.dash {
+            None => stroke::layout(path, s, unit)?,
+            Some(d) => stroke::layout(
+                &dashed(path, t, d),
+                &vector::Stroke {
+                    dash: None,
+                    ..s.clone()
+                },
+                unit,
+            )?,
+        },
     };
     if layout.pieces.is_empty() {
         return Some(PathProgram::EMPTY);

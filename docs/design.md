@@ -1218,7 +1218,9 @@ testing takes the scene the index keeps and tries its pieces from the front.
 (`Media::views`, a `sprig_paint::view3d::View3d`: a camera and recorded shapes), and `Document::draw3d` records
 what it draws, repainting the box only when the shapes changed. Painting the box projects each shape on the CPU
 into a page-space `Cmd::Path` (identity transform) inside a clip of the content box, so the renderers draw it with
-the path machinery they already share and need no 3D of their own. Lines project exactly. Circles and arcs are
+the path machinery they already share and need no 3D of their own. Those paths are marked live (`Path::live`): they
+change every frame a view turns, so both renderers cover them from their edges, dashed strokes included, instead of
+rasterizing an atlas mask for each one each frame, and a fresh frame takes the same route, so an update matches one. Lines project exactly. Circles and arcs are
 conics in camera space: the stretches in front of the near plane are solved for in closed form, then fitted with
 quadratics at the tangents' crossings, halved until each one's middle is within 0.05 px of the projected
 curve's. A stroke breaks where a shape crosses the near plane; a fill closes along it (Sutherland–Hodgman on the

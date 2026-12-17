@@ -233,20 +233,39 @@ pub enum Seg {
 pub struct Path {
     segs: Vec<Seg>,
     key: u64,
+    /// Whether it's made again for every frame (see [`Path::live`]).
+    live: bool,
 }
 
 /// Paths with different keys differ, found without reading their segments.
 impl PartialEq for Path {
     fn eq(&self, other: &Path) -> bool {
         // The same path (one `Arc` in two lists) is equal without reading its points.
-        std::ptr::eq(self, other) || (self.key == other.key && self.segs == other.segs)
+        std::ptr::eq(self, other) || (self.key == other.key && self.live == other.live && self.segs == other.segs)
     }
 }
 
 impl Path {
     /// A path of these segments, as they are: what a [`PathBuilder`] finished, read back (a frame capture's).
     pub fn from_segs(segs: Vec<Seg>) -> Path {
-        Path { key: key(&segs), segs }
+        Path {
+            key: key(&segs),
+            segs,
+            live: false,
+        }
+    }
+
+    /// The path marked as made again for every frame, as a 3D view's shapes are, projected anew as it turns:
+    /// renderers cover it from its edges, where they can, rather than rasterize a mask for one frame alone. A
+    /// fresh frame draws it the same way, so an update matches one.
+    pub fn live(mut self) -> Path {
+        self.live = true;
+        self
+    }
+
+    /// Whether it's [`Path::live`].
+    pub fn is_live(&self) -> bool {
+        self.live
     }
 
     pub fn segs(&self) -> &[Seg] {
@@ -267,7 +286,11 @@ impl Path {
                 Seg::Close => Seg::Close,
             })
             .collect();
-        Path { key: key(&segs), segs }
+        Path {
+            key: key(&segs),
+            segs,
+            live: self.live,
+        }
     }
 
     /// A hash of the segments: equal paths have equal keys.
@@ -504,6 +527,7 @@ impl PathBuilder {
         Path {
             key: key(&self.segs),
             segs: self.segs,
+            live: false,
         }
     }
 }
