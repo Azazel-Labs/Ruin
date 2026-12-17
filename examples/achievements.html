@@ -4,7 +4,8 @@
 <title>Achievements</title>
 <style>
   /* An achievements screen whose badges are cut by clip-path shapes, worked out exactly for each pixel. Every
-     shape is one 12-point polygon() whose points sit at registered radii (--r0 to --r11), so the big emblem
+     shape is one 12-point polygon() whose points sit at registered radii (--r0 to --r11) around a center --dy below
+     the box's (the triangle's, so it sits in the middle of its box as the others do), so the big emblem
      morphs from one shape to the next by transitioning them. Locked badges open a circle() iris under the
      pointer, the toast's art irises in, and the progress bar is an inset() with round corners. No code. */
   @property --r0 { syntax: '<percentage>'; inherits: true; initial-value: 50% }
@@ -19,6 +20,7 @@
   @property --r9 { syntax: '<percentage>'; inherits: true; initial-value: 50% }
   @property --r10 { syntax: '<percentage>'; inherits: true; initial-value: 50% }
   @property --r11 { syntax: '<percentage>'; inherits: true; initial-value: 50% }
+  @property --dy { syntax: '<percentage>'; inherits: true; initial-value: 0% }
   @property --tint { syntax: '<color>'; inherits: true; initial-value: #e8a33c }
   @property --iris { syntax: '<percentage>'; inherits: false; initial-value: 0% }
   @property --peek { syntax: '<percentage>'; inherits: false; initial-value: 0% }
@@ -42,23 +44,23 @@
   /* The twelve points of every shape, from the top, clockwise, 30 degrees apart. */
   .shape {
     clip-path: polygon(
-      50% calc(50% - var(--r0)),
-      calc(50% + var(--r1) * 0.5) calc(50% - var(--r1) * 0.866),
-      calc(50% + var(--r2) * 0.866) calc(50% - var(--r2) * 0.5),
-      calc(50% + var(--r3)) 50%,
-      calc(50% + var(--r4) * 0.866) calc(50% + var(--r4) * 0.5),
-      calc(50% + var(--r5) * 0.5) calc(50% + var(--r5) * 0.866),
-      50% calc(50% + var(--r6)),
-      calc(50% - var(--r7) * 0.5) calc(50% + var(--r7) * 0.866),
-      calc(50% - var(--r8) * 0.866) calc(50% + var(--r8) * 0.5),
-      calc(50% - var(--r9)) 50%,
-      calc(50% - var(--r10) * 0.866) calc(50% - var(--r10) * 0.5),
-      calc(50% - var(--r11) * 0.5) calc(50% - var(--r11) * 0.866));
+      50% calc(50% + var(--dy) - var(--r0)),
+      calc(50% + var(--r1) * 0.5) calc(50% + var(--dy) - var(--r1) * 0.866),
+      calc(50% + var(--r2) * 0.866) calc(50% + var(--dy) - var(--r2) * 0.5),
+      calc(50% + var(--r3)) calc(50% + var(--dy)),
+      calc(50% + var(--r4) * 0.866) calc(50% + var(--dy) + var(--r4) * 0.5),
+      calc(50% + var(--r5) * 0.5) calc(50% + var(--dy) + var(--r5) * 0.866),
+      50% calc(50% + var(--dy) + var(--r6)),
+      calc(50% - var(--r7) * 0.5) calc(50% + var(--dy) + var(--r7) * 0.866),
+      calc(50% - var(--r8) * 0.866) calc(50% + var(--dy) + var(--r8) * 0.5),
+      calc(50% - var(--r9)) calc(50% + var(--dy)),
+      calc(50% - var(--r10) * 0.866) calc(50% + var(--dy) - var(--r10) * 0.5),
+      calc(50% - var(--r11) * 0.5) calc(50% + var(--dy) - var(--r11) * 0.866));
   }
   .hex { --r0: 50%; --r1: 43.3%; --r2: 50%; --r3: 43.3%; --r4: 50%; --r5: 43.3%; --r6: 50%; --r7: 43.3%; --r8: 50%; --r9: 43.3%; --r10: 50%; --r11: 43.3% }
   .star { --r0: 50%; --r1: 25%; --r2: 50%; --r3: 25%; --r4: 50%; --r5: 25%; --r6: 50%; --r7: 25%; --r8: 50%; --r9: 25%; --r10: 50%; --r11: 25% }
   .diamond { --r0: 50%; --r1: 36.6%; --r2: 36.6%; --r3: 50%; --r4: 36.6%; --r5: 36.6%; --r6: 50%; --r7: 36.6%; --r8: 36.6%; --r9: 50%; --r10: 36.6%; --r11: 36.6% }
-  .tri { --r0: 56%; --r1: 32.3%; --r2: 28%; --r3: 32.3%; --r4: 56%; --r5: 32.3%; --r6: 28%; --r7: 32.3%; --r8: 56%; --r9: 32.3%; --r10: 28%; --r11: 32.3% }
+  .tri { --dy: 14.25%; --r0: 57%; --r1: 32.9%; --r2: 28.5%; --r3: 32.9%; --r4: 57%; --r5: 32.9%; --r6: 28.5%; --r7: 32.9%; --r8: 57%; --r9: 32.9%; --r10: 28.5%; --r11: 32.9% }
   .seal { --r0: 50%; --r1: 44%; --r2: 50%; --r3: 44%; --r4: 50%; --r5: 44%; --r6: 50%; --r7: 44%; --r8: 50%; --r9: 44%; --r10: 50%; --r11: 44% }
 
   header {
@@ -128,7 +130,10 @@
     .g { fill: oklch(97% 0.03 85); stroke: oklch(from var(--tint) calc(l - 0.4) c h); stroke-width: 1.5; stroke-linejoin: round }
     .k { fill: oklch(from var(--tint) calc(l - 0.45) c h) }
   }
-  .tri .glyph { top: 30% }
+  /* A triangle's face is its own, smaller and lower in the face's box, so the rim is as thick as the others' and
+     the two share a center; its art sits there, at the triangle's widest. */
+  .tile.tri .face { --dy: 16.08%; --r0: 53.3%; --r1: 30.75%; --r2: 26.65%; --r3: 30.75%; --r4: 53.3%; --r5: 30.75%; --r6: 26.65%; --r7: 30.75%; --r8: 53.3%; --r9: 30.75%; --r10: 26.65%; --r11: 30.75% }
+  .tri .glyph { left: 26%; top: 39%; width: 48%; height: 48% }
 
   /* A locked badge is dark; the pointer opens a circle() iris on its art. */
   .locked {
@@ -161,10 +166,10 @@
   .emblem {
     position: absolute; inset: 15px;
     background: linear-gradient(160deg, oklch(94% 0.08 85), oklch(62% 0.12 60) 45%, oklch(86% 0.1 80) 70%, oklch(48% 0.1 50));
-    transition-property: --r0, --r1, --r2, --r3, --r4, --r5, --r6, --r7, --r8, --r9, --r10, --r11;
+    transition-property: --r0, --r1, --r2, --r3, --r4, --r5, --r6, --r7, --r8, --r9, --r10, --r11, --dy;
     transition-duration: 700ms;
     transition-timing-function: cubic-bezier(0.5, 0, 0.2, 1);
-    transition-delay: 0ms, 25ms, 50ms, 75ms, 100ms, 125ms, 150ms, 175ms, 200ms, 225ms, 250ms, 275ms;
+    transition-delay: 0ms, 25ms, 50ms, 75ms, 100ms, 125ms, 150ms, 175ms, 200ms, 225ms, 250ms, 275ms, 0ms;
     .face { inset: 8px }
   }
   /* Each badge's face and art wait in the emblem; the picked one irises open over the last. */
@@ -206,7 +211,7 @@
   body:has(.tile.hex input:checked) .emblem { --r0: 50%; --r1: 43.3%; --r2: 50%; --r3: 43.3%; --r4: 50%; --r5: 43.3%; --r6: 50%; --r7: 43.3%; --r8: 50%; --r9: 43.3%; --r10: 50%; --r11: 43.3% }
   body:has(.tile.star input:checked) .emblem { --r0: 50%; --r1: 25%; --r2: 50%; --r3: 25%; --r4: 50%; --r5: 25%; --r6: 50%; --r7: 25%; --r8: 50%; --r9: 25%; --r10: 50%; --r11: 25% }
   body:has(.tile.diamond input:checked) .emblem { --r0: 50%; --r1: 36.6%; --r2: 36.6%; --r3: 50%; --r4: 36.6%; --r5: 36.6%; --r6: 50%; --r7: 36.6%; --r8: 36.6%; --r9: 50%; --r10: 36.6%; --r11: 36.6% }
-  body:has(.tile.tri input:checked) .emblem { --r0: 56%; --r1: 32.3%; --r2: 28%; --r3: 32.3%; --r4: 56%; --r5: 32.3%; --r6: 28%; --r7: 32.3%; --r8: 56%; --r9: 32.3%; --r10: 28%; --r11: 32.3% }
+  body:has(.tile.tri input:checked) .emblem { --dy: 14.25%; --r0: 57%; --r1: 32.9%; --r2: 28.5%; --r3: 32.9%; --r4: 57%; --r5: 32.9%; --r6: 28.5%; --r7: 32.9%; --r8: 57%; --r9: 32.9%; --r10: 28.5%; --r11: 32.9% }
   body:has(.tile.seal input:checked) .emblem { --r0: 50%; --r1: 44%; --r2: 50%; --r3: 44%; --r4: 50%; --r5: 44%; --r6: 50%; --r7: 44%; --r8: 50%; --r9: 44%; --r10: 50%; --r11: 44% }
   body:has(#dragonfall input:checked) .art.dragonfall,
   body:has(#crowned input:checked) .art.crowned,
@@ -317,7 +322,7 @@
       <div class="emblem shape"><div class="face shape"><div class="sheen"></div>
         <div class="art dragonfall" style="--tint: oklch(70% 0.19 35)"><svg class="glyph" viewBox="0 0 48 48"><path class="g" d="M24 4 C31 14 38 19 36 31 C35 39 30 44 24 44 C18 44 12 40 12 31 C12 24 17 21 19 14 C22 20 24 23 26 21 C28 17 26 10 24 4 Z"/><path class="k" d="M24 26 C27 30 30 33 29 37 C28 40 26 41 24 41 C21 41 19 39 19 36 C19 32 22 30 24 26 Z"/></svg></div>
         <div class="art crowned" style="--tint: oklch(80% 0.15 85)"><svg class="glyph" viewBox="0 0 48 48"><path class="g" d="M7 34 L5 13 L16 22 L24 8 L32 22 L43 13 L41 34 Z M7 37 L41 37 L41 42 L7 42 Z"/><circle class="k" cx="24" cy="28" r="3"/></svg></div>
-        <div class="art deathless" style="--tint: oklch(66% 0.2 305)"><svg class="glyph" viewBox="0 0 48 48" style="top: 32%"><path class="g" d="M24 6 C13 6 8 14 8 22 C8 29 12 32 15 33 L15 41 L33 41 L33 33 C36 32 40 29 40 22 C40 14 35 6 24 6 Z"/><circle class="k" cx="18" cy="23" r="4.5"/><circle class="k" cx="30" cy="23" r="4.5"/><path class="k" d="M24 28 L27 33 L21 33 Z"/></svg></div>
+        <div class="art deathless" style="--tint: oklch(66% 0.2 305)"><svg class="glyph" viewBox="0 0 48 48" style="left: 28%; top: 41%; width: 44%; height: 44%"><path class="g" d="M24 6 C13 6 8 14 8 22 C8 29 12 32 15 33 L15 41 L33 41 L33 33 C36 32 40 29 40 22 C40 14 35 6 24 6 Z"/><circle class="k" cx="18" cy="23" r="4.5"/><circle class="k" cx="30" cy="23" r="4.5"/><path class="k" d="M24 28 L27 33 L21 33 Z"/></svg></div>
         <div class="art owl" style="--tint: oklch(68% 0.14 260)"><svg class="glyph" viewBox="0 0 48 48"><path class="g" d="M29 5 A19 19 0 1 0 43 32 A15 15 0 1 1 29 5 Z"/><circle class="g" cx="34" cy="14" r="1.8"/><circle class="g" cx="40" cy="21" r="1.2"/></svg></div>
         <div class="art hoarder" style="--tint: oklch(74% 0.17 155)"><svg class="glyph" viewBox="0 0 48 48"><path class="g" d="M14 8 L34 8 L43 19 L24 43 L5 19 Z"/><path class="k" d="M5 19 L43 19 L24 43 Z" fill-opacity="0.35"/><path class="k" d="M18 19 L24 8 L30 19 Z" fill-opacity="0.35"/></svg></div>
         <div class="art first" style="--tint: oklch(62% 0.2 20)"><svg class="glyph" viewBox="0 0 48 48"><path class="g" d="M24 3 L28 9 L27 30 L21 30 L20 9 Z M13 30 L35 30 L35 34 L13 34 Z M22 34 L26 34 L26 41 L22 41 Z"/><circle class="g" cx="24" cy="43" r="3"/></svg></div>
