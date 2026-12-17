@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.142.7
+
+- **Frosted glass over an unchanged page reuses last frame's blur:** when nothing under the glass changed, the copy and blur passes are skipped and the blur from the previous frame is composited again. Everything feeding the glass is checked first: its records, the passes and layers before it, the clear color, and no images, canvases, effects or clock-driven draws under it. A new GPU test draws every step twice against the CPU. GPU time: hero.html −21%, decoration.html −52%.
+
 ## 0.142.6
 
 - **`backdrop-filter` works in windows and on the web:** the window's and the web canvas's surfaces didn't allow copying, so glass on the root pass blurred nothing. Captures and tests draw into copyable textures, which is why it didn't show there. Allowing the copy costs nothing measurable.
