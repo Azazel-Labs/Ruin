@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.146.1
+
+- **Moving or resizing a Sprig window no longer crashes the GPU viewer.** When the surface reported a frame as suboptimal, the viewer configured the surface again while still holding that frame, which wgpu rejects. It now configures it before the next frame is taken.
+
 ## 0.146.0
 
 - **The inspector opens in a window of its own beside the page**, so it never covers what it inspects. Picks and outlines still show on the page. Into page docks it in the page and Window sends it back out; `sprig view --inspector-in-page`, or `Options::inspector_window = false`, starts it in the page as before.
