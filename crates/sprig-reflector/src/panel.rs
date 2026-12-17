@@ -231,7 +231,7 @@ impl InspectorPanel {
         // A row under the pointer shows where its element is, dashed; otherwise the pick is outlined.
         let pointed = self.reflector.pointed(overlay).filter(|&n| Some(n) != picked);
         let rect = pointed
-            .map_or_else(|| self.reflector.highlight(page), |n| page.element_rect(n))
+            .map_or_else(|| self.reflector.highlight(page), |n| page.drawn_rect(n))
             .map(|mut r| {
                 r.y -= scroll;
                 r

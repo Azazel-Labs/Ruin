@@ -633,6 +633,54 @@ fn pointing_at_an_outline_row_shows_its_element_on_the_page() {
     assert!(!overlay.selector(highlight).contains("pointed"));
 }
 
+/// A window an app moves with a translate, as sprig-im's are dragged, is outlined where it's drawn, not where it's
+/// laid out: the pick's outline, a pointed row's, and the details' position.
+#[test]
+fn outlines_follow_a_translated_window() {
+    let mut page = Document::from_html(
+        "windows.html",
+        "<body style='margin:0'><div id=w style='width:100px;height:50px'><p id=p style='margin:0'>Title</p></div>\
+         <div id=b style='height:20px'></div></body>",
+    );
+    page.update(viewport());
+    let (w, p, b) = (
+        page.element_by_id("w").unwrap(),
+        page.element_by_id("p").unwrap(),
+        page.element_by_id("b").unwrap(),
+    );
+    let laid = page.element_rect(w).unwrap();
+    page.set_translate(w, Some((300.0, 200.0)));
+    page.update(viewport());
+    let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
+    let frame = |overlay: &mut Document, panel: &mut InspectorPanel, page: &Document| {
+        panel.sync(overlay, page, false, 0.0);
+        overlay.update(viewport());
+    };
+    frame(&mut overlay, &mut panel, &page);
+    // A pick where the window is drawn finds it, and its outline is there too.
+    panel.pick(&page, 305.0, 205.0);
+    assert_eq!(panel.selected(), Some(p));
+    frame(&mut overlay, &mut panel, &page);
+    frame(&mut overlay, &mut panel, &page);
+    let drawn = page.drawn_rect(p).unwrap();
+    assert_eq!((drawn.x, drawn.y), (300.0, 200.0));
+    assert_eq!(panel.highlight_rect(), Some(drawn));
+    assert_eq!(details(&page, p).rect, Some(drawn));
+    // Pointing at the window's row outlines where it's drawn.
+    let i = panel.reflector.rows().iter().position(|l| l.node == w).unwrap();
+    let (row, _) = tree::row(&overlay, i).unwrap();
+    let at = overlay.element_rect(row).unwrap();
+    overlay.input(
+        User::FIRST,
+        Input::PointerMove(Pointer::mouse(at.x + at.w - 4.0, at.y + at.h / 2.0)),
+    );
+    frame(&mut overlay, &mut panel, &page);
+    let shown = panel.highlight_rect().unwrap();
+    assert_eq!((shown.x, shown.y, shown.w), (laid.x + 300.0, laid.y + 200.0, laid.w));
+    // What isn't moved stays where it's laid out.
+    assert_eq!(page.drawn_rect(b), page.element_rect(b));
+}
+
 /// With **Painted** on, a pick finds a label the pointer passes through; off, what's under it.
 #[test]
 fn painted_picks_find_what_the_pointer_passes_through() {

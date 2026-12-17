@@ -254,7 +254,7 @@ pub fn details(page: &Document, node: NodeId) -> Details {
         selector: page.selector(node),
         source: source_location(page, node),
         built: built_by(page, node),
-        rect: page.element_rect(node),
+        rect: page.drawn_rect(node),
         attrs,
         style,
         text: clip(text.trim(), TEXT_SHOWN),
@@ -729,14 +729,15 @@ impl Reflector {
         self.selected.peek()
     }
 
-    /// Where the picked element is drawn on the page, for the host to outline.
+    /// Where the picked element is drawn on the page, for the host to outline: moved by the translates and
+    /// transforms it's drawn through, as a window an app drags is.
     pub fn highlight(&self, page: &Document) -> Option<Rect> {
         if self.frame.is_open()
             && let Some(quad) = self.frame.highlight()
         {
             return Some(quad);
         }
-        self.selected.peek().and_then(|n| page.element_rect(n))
+        self.selected.peek().and_then(|n| page.drawn_rect(n))
     }
 
     /// The element whose outline row is under the pointer in panel document `panel`: the panel shows where it
