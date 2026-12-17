@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.154.0
+
+- **Hidden lines drawn faded in 3D views.** Filled spheres and capsules now hide the lines behind them: each segment, polyline, ring, arc, grid and arrow stroke drawn after them is split where it goes out of sight, and that part is drawn with 0.3 of its stroke's alpha. `Stroke::hidden(share)` sets the share (0 leaves those parts out, 1 draws them as if in sight), and `view3d::HIDDEN` is the default. The outlines of spheres, capsules and text aren't split. The CPU and GPU renderers draw the same. From C: `sprig_view3d_hidden_lines` and `SPRIG_HIDDEN_LINES`.
+- **Orbits sample.** A ringed planet with four moons, its grid, rings and orbits fading where they pass behind it, the moons' names set in 3D. A click on a moon follows it in the panel, and buttons switch the hidden lines between faded, left out and drawn whole. It's in the playground and the README.
+
 ## 0.153.0
 
 - **Text in 3D views.** `Draw3d::text(at, text, size)` sets text in the view element's font and draws its glyph outlines as a shape in the scene, filled and outlined in the recorder's style, each line centered on its point with the first's baseline through it. It faces the camera (a `Px` size stays the same at any distance, a `World` one shrinks with it), and `.along(across, up)` lays it in a plane, such as the ground. A click anywhere in its box picks it, and it's drawn the same by the CPU and GPU renderers. From C: `sprig_view3d_text`. `View3d::add_with` and `Document::letters3d` record text outside `Document::draw3d`.
