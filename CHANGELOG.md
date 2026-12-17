@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.146.0
+
+- **The inspector opens in a window of its own beside the page**, so it never covers what it inspects. Picks and outlines still show on the page. Into page docks it in the page and Window sends it back out; `sprig view --inspector-in-page`, or `Options::inspector_window = false`, starts it in the page as before.
+- **The inspector's sections are tabs under a toolbar that stays put.** Elements, Properties, Cascade, Events, Motion, Draw and Problems are panels of a dock, stacked as tabs when narrow and side by side from 900 pixels wide, while Pick, Painted, Focus, Widgets only, the problem count and the filter stay above them. Properties shows attributes and computed style as tables, every section says what it waits for while empty, and Ctrl+Tab and Ctrl+Page Down walk the tabs. The panel sizes from any edge, and Expand fills the window with it.
+
 ## 0.145.0
 
 - **Docked panels follow per-panel options.** Apps choose what each panel allows with `PanelOptions`: a close button on its tab, floating, auto-hide, moving, reordering, and the groups of stacks it may go in. Refused drops show no hint and change nothing, and `DockLayout::set_locked` freezes the arrangement while tabs still switch and splitters still size. The defaults keep the dock as it was.
