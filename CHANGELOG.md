@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.142.4
+
+- **Lottie in a moving box keeps playing:** a `<lottie>` whose layers have effects (blur, drop shadow) or masks, inside a box a translate or scale animation moves, held the frame it showed when the box started moving. Boxes that only moved now still redraw their Lottie and SVG content.
+
 ## 0.142.3
 
 - **The CPU renderer splits work into better-sized bands on several threads:**
