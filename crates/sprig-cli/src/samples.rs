@@ -77,6 +77,7 @@ pub const SAMPLES: &[(&str, &str)] = &[
     ),
     ("text.html", include_str!("../../../examples/text.html")),
     ("text-fit.html", include_str!("../../../examples/text-fit.html")),
+    ("directions.html", include_str!("../../../examples/directions.html")),
     ("loader.html", include_str!("../../../examples/loader.html")),
     ("input.html", include_str!("../../../examples/input.html")),
     ("drag.html", include_str!("../../../examples/drag.html")),

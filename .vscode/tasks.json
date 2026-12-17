@@ -106,6 +106,7 @@
         "examples/goat-garden.html",
         "examples/animation.html",
         "examples/transforms.html",
+        "examples/directions.html",
         "examples/loader.html",
         "examples/text.html",
         "examples/stress.html"

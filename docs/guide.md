@@ -85,7 +85,8 @@ come first, each a believable screen that shows off a feature or two: a Lottie t
 (`title-screen.html`), a hero carousel in one `preserve-3d` scene (`carousel-3d.html`), a store built on
 cascade layers and container queries (`store.html`), a character sheet (`character.html`), a world map with
 fog of war (`map.html`), a quest journal (`journal.html`) and a music player (`music.html`), with the README's
-hero and showcase pages; edits are kept in the browser per sample until you press Reset. It draws on
+hero and showcase pages, and the Azazel Labs banner animated by CSS
+(`goat-garden.html`); edits are kept in the browser per sample until you press Reset. It draws on
 the GPU when there is one (tick CPU for the reference renderer), at the browser's pixel ratio, and shows how
 long layout and drawing took. The server reads no files and only answers to this machine. Sprig draws every
 frame, as a game's or an app's UI does: animations run with the clock from when the markup loads, and a frame
