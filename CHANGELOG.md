@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.148.2
+
+- **A part of the window drawn again on the GPU draws only what lies inside it.** Each rectangle of a kept frame drawn again used to issue every draw of the page and let the scissor drop the rest; it now issues only the instances whose place meets the rectangle, so hovering a button in a page of 128 draws its 10 instances instead of 1,409. `RenderCore::root_runs_in` gives any backend those runs.
+
 ## 0.148.1
 
 - **Pages where many small things change at once no longer pay to work out where.** Finding what to draw again merged every changed rectangle one pair at a time, which took milliseconds when hundreds of labels ticked together, only to draw the whole frame anyway. Many rectangles are now gathered by area of the window first, and the whole frame is chosen as soon as they cover half of it.
