@@ -1583,7 +1583,8 @@ fn blend_screen(b: vec3<f32>, s: vec3<f32>) -> vec3<f32> {
 
 // B(cb, cs) for hard-light: overlay is it with the two swapped.
 fn blend_hard_light(b: vec3<f32>, s: vec3<f32>) -> vec3<f32> {
-    return select(blend_screen(b, 2.0 * s - 1.0), b * 2.0 * s, s <= vec3(0.5));
+    // A mix by 0 or 1 a channel, not a select: HLSL's ternary takes only a scalar condition.
+    return mix(blend_screen(b, 2.0 * s - 1.0), b * 2.0 * s, vec3<f32>(s <= vec3(0.5)));
 }
 
 fn blend_dodge(b: f32, s: f32) -> f32 {

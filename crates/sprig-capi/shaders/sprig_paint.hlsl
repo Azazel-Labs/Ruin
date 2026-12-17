@@ -4329,7 +4329,7 @@ float3 blend_screen(float3 b_20, float3 s_4)
 float3 blend_hard_light(float3 b_21, float3 s_5)
 {
     const float3 _e7 = blend_screen(b_21, ((2.0 * s_5) - (1.0).xxx));
-    return ((s_5 <= (0.5).xxx) ? ((b_21 * 2.0) * s_5) : _e7);
+    return lerp(_e7, ((b_21 * 2.0) * s_5), float3((s_5 <= (0.5).xxx)));
 }
 
 float blend_dodge(float b_22, float s_6)
