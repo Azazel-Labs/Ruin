@@ -34,7 +34,8 @@ const PATH_CAP_SQUARE: u32 = 2u;
 const PATH_JOIN_MITER: u32 = 0u;
 const PATH_JOIN_ROUND: u32 = 1u;
 const SQRT_2: f32 = 1.4142135;
-const F32_MAX: f32 = 3.40282347e38;
+// The largest f32, written exactly: a decimal such as 3.40282347e38 is just over it, which browsers reject.
+const F32_MAX: f32 = 0x1.fffffep+127f;
 
 fn quad_point(a: vec2<f32>, c: vec2<f32>, b: vec2<f32>, t: f32) -> vec2<f32> {
     let u = 1.0 - t;

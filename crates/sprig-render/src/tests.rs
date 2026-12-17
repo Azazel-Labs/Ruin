@@ -24,6 +24,7 @@ mod scenes;
 mod spliced_groups;
 mod spliced_scenes;
 mod text_stroke;
+mod wgsl_literals;
 
 /// A backend's buffers, in memory.
 #[derive(Default)]
