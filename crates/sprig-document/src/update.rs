@@ -727,10 +727,11 @@ impl Document {
             });
             nodes.dedup();
             // Boxes that only draw something else in their content box (an animation's next frame, an svg's
-            // drawing), unless they're repainted whole anyway.
+            // drawing), unless they're repainted whole anyway. One that only moved has just its transform
+            // rewritten, so its content is drawn again too (a `lottie` in a box a transform animation moves).
             svgs_changed.sort_unstable();
             svgs_changed.dedup();
-            svgs_changed.retain(|n| nodes.binary_search(n).is_err());
+            svgs_changed.retain(|n| nodes.binary_search(n).is_err() || only_moved.binary_search(n).is_ok());
             let canvas = frame.display_list.canvas;
             if let Some(ranges) = sprig_paint::patch(
                 &mut frame.display_list,

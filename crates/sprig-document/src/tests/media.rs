@@ -462,6 +462,29 @@ fn many_animations_draw_as_fresh_frames() {
     }
 }
 
+/// An animation drawn through a layer effect, in a box a transform animation moves, draws each frame as a fresh
+/// frame does: moving the box rewrites its transform, and the animation's next frame is drawn too.
+#[test]
+fn a_moving_animation_with_effects_draws_as_fresh_frames() {
+    let html = r#"<html><head><style>
+        body { margin: 0 }
+        lottie { width: 100px; height: 100px; animation: arrive 2s }
+        @keyframes arrive { from { translate: 0 20px; scale: 0.9 } }
+    </style></head><body><lottie src="blur.json" loop></lottie></body></html>"#;
+    let blurred = SLIDE.replace(
+        r#""ks":{},"#,
+        r#""ks":{},"ef":[{"ty":29,"en":1,"ef":[{"ty":0,"v":{"a":0,"k":6}},{"ty":7,"v":{"a":0,"k":1}}]}],"#,
+    );
+    let mut doc = Document::from_html("moving.html", html);
+    doc.update(viewport());
+    doc.set_animation("blur.json", &blurred).unwrap();
+    step(&mut doc, |_| {});
+    for f in 1..8 {
+        // `step` checks the frame against a fresh one.
+        step(&mut doc, |d| d.set_time(f as f64 * 0.13));
+    }
+}
+
 #[test]
 fn svg_paint_is_css() {
     let html = r##"<html><head><style>
