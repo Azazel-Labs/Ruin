@@ -778,3 +778,30 @@ fn scrollers_hidden_and_shown_match_fresh_frames() {
         d.set_class(other, "gone", false);
     });
 }
+
+/// Showing an element in a `position: fixed` box (a context menu's first item, focused when it opens) scrolls
+/// nothing outside the box: scrolling those doesn't move it, and they'd be scrolled to their start for nothing.
+#[test]
+fn showing_a_fixed_popups_item_leaves_the_scrollers_around_it() {
+    let html = r#"<html><head><style>
+        body { margin: 0 }
+        .list { height: 100px; overflow-y: scroll }
+        .tall { height: 600px }
+        .popup { position: fixed; left: 20px; top: 10px; width: 80px; overflow-y: auto; max-height: 40px }
+        .popup div { height: 30px }
+    </style></head><body><div class="list" id="list"><div class="tall"></div>
+        <div class="popup" id="popup"><div id="first">Cut</div><div id="last">Paste</div></div>
+    </div></body></html>"#;
+    let mut doc = Document::from_html("popup.html", html);
+    doc.update(viewport());
+    let list = doc.element_by_id("list").unwrap();
+    let popup = doc.element_by_id("popup").unwrap();
+    assert!(doc.scroll_by(list, (0.0, 300.0)));
+    doc.update(viewport());
+    doc.scroll_into_view(doc.element_by_id("first").unwrap());
+    assert_eq!(doc.scroll_offset(list), (0.0, 300.0));
+    // The popup itself still scrolls to show what's in it.
+    doc.scroll_into_view(doc.element_by_id("last").unwrap());
+    assert_eq!(doc.scroll_offset(list), (0.0, 300.0));
+    assert_eq!(doc.scroll_offset(popup), (0.0, 20.0));
+}

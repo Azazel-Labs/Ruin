@@ -5,7 +5,7 @@
 
 use sprig_dom::{ElementState, NodeId, NodeKind, USERS};
 use sprig_layout::Rect;
-use sprig_style::computed::{Display, Visibility};
+use sprig_style::computed::{Display, Position, Visibility};
 
 use crate::Document;
 
@@ -660,13 +660,20 @@ impl Document {
     }
 
     /// Scrolls the scroll containers element `node` is in, innermost first, as little as shows it in each (its
-    /// start, if it doesn't fit). Returns where it is then, as [`Document::element_rect`] has it, for a host
-    /// that scrolls the page to show it too.
+    /// start, if it doesn't fit). Those outside a `position: fixed` box it's in (a popup's) are left alone: they
+    /// don't move it. Returns where it is then, as [`Document::element_rect`] has it, for a host that scrolls the
+    /// page to show it too.
     pub fn scroll_into_view(&mut self, node: NodeId) -> Option<Rect> {
         let mut rect = self.element_rect(node)?;
-        let mut next = self.tree.node(node).parent();
+        let fixed = |doc: &Document, n: NodeId| {
+            doc.current
+                .as_ref()
+                .and_then(|(f, _)| f.styles.get(n))
+                .is_some_and(|s| s.position == Position::Fixed)
+        };
+        let mut next = (!fixed(self, node)).then(|| self.tree.node(node).parent()).flatten();
         while let Some(a) = next {
-            next = self.tree.node(a).parent();
+            next = (!fixed(self, a)).then(|| self.tree.node(a).parent()).flatten();
             if self.kept_scroll_range(a).is_none() {
                 continue;
             }
