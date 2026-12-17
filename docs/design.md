@@ -280,6 +280,22 @@ on (focus, caret and selection keys, Enter, Escape, Backspace, Delete, select al
 browser's shortcuts alone; a drag's drop effect follows the previous answer; and copied text is written with the
 async clipboard API instead of in the copy event.
 
+The inspector runs in the same `Session` as the page (`sprig_web::inspector`): the reflector's `InspectorPanel` in
+a document of its own, with user 1's input routed by the shared `InspectorInput`, so its shortcut, Escape, picking
+and the panel's pointer and keys behave as in the native hosts. It draws into a second canvas the page hands Sprig
+with the first (an offscreen one in a worker), laid over the pane rather than into the page's canvas: that canvas
+is as tall as the page and the browser scrolls it, so a panel drawn into it would slide with every scroll until
+the next frame, and the CPU path would composite a page-tall image each frame. The overlay is laid out at the
+pane's size and stays put; the page sends `Scroll` with the pane's offset, which `InspectorInput::set_page_offset`
+and the highlight use, and pointer positions on the page are moved to the overlay's for routing. With WebGPU the
+overlay is a second surface on the same device, drawn by a sibling renderer (the page's pipelines) cleared to
+transparent; on the CPU it's a CPU renderer of its own whose straight-alpha pixels the host puts in the overlay's
+2D canvas. The drawing's JSON says the overlay's size, whether it changed, and code sites the panel asked to open,
+which the page shows in its editor or a Rust tab, as a browser opens no editor. Reloading the markup keeps it open,
+re-observes the new document and picks the element at the same place in the tree when it has the same tag. The
+web build always carries the inspector: about 230 KB more compressed on a 3 MB module, against a second module
+that would download the whole renderer again and could not share the page's `Document`.
+
 #### Scheduled documents and worker jobs
 
 A host can schedule the whole document update as a task instead of dedicating an OS thread to it. Transfer
@@ -2538,7 +2554,8 @@ differences, not a claim of complete browser compatibility. The
 - **Threading** is exclusive document ownership with optional worker jobs and separate render consumption.
   The page owner can also be the game thread; it performs substantial document work when needed. C callers
   can record owned, sequenced frame packets for a render-owned core, or synchronize direct core/document access.
-- **Inspector** is removable and implemented for the window host, C API, Godot, Unreal and Lumina samples. It shows
+- **Inspector** is removable and implemented for the window host, C API, Godot, Unreal and Lumina samples, and the web
+  playground. It shows
   selected tree/style/box information, on-demand base cascade provenance and live motion with keyframe sources.
   Opt-in transition history preserves applied before/after declarations and interrupted endpoints. Inherited motion
   consumers, exact transformed picking outlines and GPU captures remain missing.

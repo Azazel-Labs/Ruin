@@ -130,6 +130,17 @@ each layer target, each backdrop filter pass), on a device made with `wgpu::Feat
 sample (`examples/gameplay.html`, with `gameplay.js` in a tab) is a small game whose logic runs on the page's
 thread and changes the page only with edits.
 
+The web playground has Sprig's inspector too, the one `sprig view` and `sprig record` open with Ctrl+Shift+W:
+press **Inspector** in the toolbar, or **Alt+Shift+W**, the web's key for it, anywhere on the page. Browsers on
+Windows and Linux keep Ctrl+Shift+W to close the window, so the page never sees it there; it works where the browser
+passes it on (macOS, and Full screen, where the playground asks for the W key with the Keyboard Lock API). Sprig
+draws the panel itself, in a canvas over the drawing, in the worker or in the page and with WebGPU or the CPU: the
+outline, each element's box, attributes and computed style, the cascade, motion, events, frame captures and the
+page's problems. It opens picking: point at the page to select what's there, click to keep it, Escape stops
+picking and a second Escape closes it. Edit the markup with it open and it stays on the element you picked. A
+code site you click in it shows in the playground (a markup location is selected in the editor, a Rust one opens
+its tab at the line); a browser can't open your editor, so any other site is named in the status line's tooltip.
+
 `check` is made for the edit loop:
 
 ```
@@ -173,10 +184,12 @@ as U+001B `1`. `Message::encode` and `Message::decode` write and read them from 
 | `edit␟seq␟insert␟parent␟html` | Puts the markup after the parent's last child (markup making one element is parsed once and copied after that) |
 | `edit␟seq␟remove␟target` | Takes the node out |
 
-(␟ stands for U+001F.) A target is `#id` or a handle, `@` and a number, which an insert answers with. With a
-`seq` other than 0, Sprig answers `{"edit":seq,"handle":"@…"}` (the handle is `null` but for an insert); a failed
-edit answers `{"edit":seq,"error":"…"}` whatever its `seq`. In the playground, a sample's `.js` tab runs on the
-page's thread with `ui` in reach; from `examples/gameplay.js`:
+(␟ stands for U+001F.) The inspector has two more: `inspector␟1` opens it (`0` closes it), and `scroll␟x␟y`
+says how far the pane showing the page is scrolled, for the inspector's overlay. A target is `#id` or a handle,
+`@` and a number, which an insert answers with. With a `seq` other than 0, Sprig answers
+`{"edit":seq,"handle":"@…"}` (the handle is `null` but for an insert); a failed edit answers
+`{"edit":seq,"error":"…"}` whatever its `seq`. In the playground, a sample's `.js` tab runs on the page's thread
+with `ui` in reach; from `examples/gameplay.js`:
 
 ```js
 ui.every(700, async () => {

@@ -126,6 +126,9 @@ fn every_message() -> Vec<Message> {
         Message::Blur { user: 1 },
         Message::Focus { user: 2 },
         Message::OnScreenKeyboard(true),
+        Message::Inspector(true),
+        Message::Inspector(false),
+        Message::Scroll { x: 0.0, y: 412.5 },
         Message::Density {
             css_px_per_inch: 150.0,
             source: "guessed".into(),

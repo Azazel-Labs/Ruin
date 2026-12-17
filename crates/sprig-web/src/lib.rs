@@ -25,6 +25,7 @@ use sprig::{
 #[allow(dead_code)]
 mod samples;
 
+pub mod inspector;
 pub mod protocol;
 mod session;
 #[cfg(target_arch = "wasm32")]
@@ -429,6 +430,17 @@ impl Screen {
         Screen::with_renderer(self.renderer.sibling())
     }
 
+    /// Another screen on this one's device and format that leaves what it doesn't draw see-through: for the
+    /// inspector, over the page.
+    pub fn overlay(&self) -> Screen {
+        let mut renderer = self.renderer.sibling();
+        renderer.set_backdrop(Some(wgpu::Color::TRANSPARENT));
+        Screen {
+            renderer,
+            list: ScaledList::new(),
+        }
+    }
+
     fn with_renderer(mut renderer: Renderer) -> Screen {
         // The playground shows a page as a browser would, on white.
         renderer.set_backdrop(Some(wgpu::Color::WHITE));
@@ -448,7 +460,18 @@ impl Screen {
     /// (running transitions move with the clock), the changed commands after a paint-only change, the whole list
     /// otherwise.
     pub fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, page: &mut Page, damage: Damage, scale: f32) {
-        let doc = &mut page.doc;
+        self.upload_document(device, queue, &mut page.doc, damage, scale);
+    }
+
+    /// [`Screen::upload`] for any document's live frame: the inspector's, say.
+    pub fn upload_document(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        doc: &mut Document,
+        damage: Damage,
+        scale: f32,
+    ) {
         let Some(frame) = doc.current() else { return };
         match self.list.update(&frame.display_list, &damage, scale) {
             ListChange::Time(t) => self.renderer.set_time(t),
@@ -481,7 +504,9 @@ pub enum GpuTime {
 /// long the update (`layout_ms`) and the drawing took, the GPU's time (`gpu_ms`, `gpu` `busy` or `latency`: see
 /// [`GpuTime`]; both `null` without one), whether it animates, what it scrolled past the page
 /// (`unscrolled`), the animation events since the last drawing (`animations`), and the diagnostics, `null` when
-/// they're the ones sent with the drawing before, for the page not to show them again every frame.
+/// they're the ones sent with the drawing before, for the page not to show them again every frame; then the
+/// inspector's overlay, as [`inspector_json`] writes it.
+#[allow(clippy::too_many_arguments)]
 pub fn drawn_json(
     canvas: &Canvas,
     renderer: &str,
@@ -490,6 +515,7 @@ pub fn drawn_json(
     draw_ms: f64,
     gpu: Option<GpuTime>,
     page: &mut Page,
+    inspector: &str,
 ) -> String {
     let diagnostics = page.diagnostics_json_if_changed();
     let notes: Vec<String> = canvas.notes.iter().map(|n| samples::json_string(n)).collect();
@@ -500,7 +526,7 @@ pub fn drawn_json(
     };
     format!(
         "{{\"width\":{},\"height\":{},\"scale\":{},\"renderer\":\"{renderer}\",\"changed\":{changed},\"layout_ms\":{layout_ms:.3},\
-         \"draw_ms\":{draw_ms:.3},\"gpu_ms\":{gpu},\"animating\":{},\"animations\":{},\"unscrolled\":[{},{}],\"notes\":[{}],\"diagnostics\":{}}}",
+         \"draw_ms\":{draw_ms:.3},\"gpu_ms\":{gpu},\"animating\":{},\"animations\":{},\"unscrolled\":[{},{}],\"notes\":[{}],\"diagnostics\":{},\"inspector\":{inspector}}}",
         canvas.width,
         canvas.height,
         canvas.scale,
@@ -511,6 +537,38 @@ pub fn drawn_json(
         notes.join(","),
         diagnostics.as_deref().unwrap_or("null")
     )
+}
+
+/// The inspector's overlay in a drawing, as JSON: `null` while it's closed, else its canvas's size in device pixels,
+/// whether it changed (`changed`, for the CPU's pixels to be copied), and the code site the panel asked to open
+/// since the last drawing (`opened`: `{"file":…,"line":…,"column":…,"site":…}`, or `null`), which the page shows
+/// as it can: a browser opens no editor; and why it couldn't be drawn, if it couldn't (`error`, else `null`).
+pub fn inspector_json(
+    overlay: Option<(&Canvas, bool)>,
+    error: Option<&str>,
+    inspector: &mut inspector::Inspector,
+) -> String {
+    let opened = inspector.take_opened().map_or_else(
+        || "null".to_string(),
+        |s| {
+            format!(
+                "{{\"file\":{},\"line\":{},\"column\":{},\"site\":{}}}",
+                samples::json_string(&sprig::reflector::tidy_path(&s.file)),
+                s.line,
+                s.column,
+                samples::json_string(&sprig::reflector::full_site(&s))
+            )
+        },
+    );
+    match overlay {
+        Some((c, changed)) => format!(
+            "{{\"width\":{},\"height\":{},\"changed\":{changed},\"opened\":{opened},\"error\":{}}}",
+            c.width,
+            c.height,
+            error.map_or_else(|| "null".to_string(), samples::json_string)
+        ),
+        None => "null".to_string(),
+    }
 }
 
 /// Draws `page`'s live frame on the CPU on `canvas`: `None` before its first update. `damage` is what its last

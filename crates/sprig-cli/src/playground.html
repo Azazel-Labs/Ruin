@@ -131,6 +131,10 @@ textarea {
 /* A long press on the drawing is the page's, as a game's or an app's is: no selection, no callout, no menu. */
 #view canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none }
 #view .empty { padding: 24px; color: var(--muted) }
+/* The inspector, which Sprig draws over the part of the page the pane shows: it stays put as the pane scrolls, and
+   lets the pointer through to the page's canvas, which hands Sprig the input for both. */
+#inspector-layer { position: sticky; top: 0; left: 0; z-index: 2; height: 0; pointer-events: none }
+#view #inspector-layer canvas { position: absolute; top: 0; left: 0; background: none }
 #browser { display: block; width: 100%; border: 0; background: #fff }
 @media (max-width: 760px) {
   main, main.swapped { flex-direction: column }
@@ -147,6 +151,7 @@ textarea {
   <button id="swap" title="Swap the editor and the drawing">Swap sides</button>
   <button id="hide-code" aria-pressed="false" title="Hide the editor, so the drawing takes the whole width (a link to this page with ?hide-code opens it so)">Hide code</button>
   <button id="fullscreen" hidden title="Show only the drawing, on the whole screen (Esc leaves)">Full screen</button>
+  <button id="inspect" hidden aria-pressed="false">Inspector</button>
   <label id="cpu-label" title="Draw with the CPU reference renderer instead of the GPU"><input id="cpu" type="checkbox"> CPU</label>
   <label id="system-label" title="Find font families among the fonts installed on this machine, as the browser does, instead of drawing with the built-in Inter"><input id="system" type="checkbox"> System fonts</label>
   <label title="Show the same markup as this browser draws it, beside Sprig's drawing"><input id="compare" type="checkbox"> Compare with browser</label>
@@ -488,7 +493,7 @@ async function drawOnServer() {
 // only wait. Either way this page talks to it in messages (see `enc`) through `sprig.send`: in this page they're
 // answered at once, from a worker later (`send` gives back undefined), and both answers go through `fromReply`.
 let sprig = null, ready = false, starting = false, cpuReason = "", fallbackNote = "", panicNote = "";
-let gpuCanvas = null, cpuCanvas = null;
+let gpuCanvas = null, cpuCanvas = null, overlayGpu = null, overlayCpu = null;
 // The page and the pane Sprig was last told of.
 let loaded = "", sentSize = "";
 
@@ -519,6 +524,9 @@ function newCanvases() {
     c.setAttribute("aria-label", "The page as Sprig draws it");
     listen(c);
   }
+  // The inspector's, over them: the pointer goes through to the page's canvas.
+  [overlayGpu, overlayCpu] = [document.createElement("canvas"), document.createElement("canvas")];
+  for (const c of [overlayGpu, overlayCpu]) c.setAttribute("aria-label", "Sprig's inspector");
 }
 
 function startSprig() {
@@ -549,7 +557,8 @@ function startWorker() {
     else fromSprig(e.data);
   });
   const gpu = gpuCanvas.transferControlToOffscreen(), cpu = cpuCanvas.transferControlToOffscreen();
-  worker.postMessage({ gpu, cpu }, [gpu, cpu]);
+  const overlay = overlayGpu.transferControlToOffscreen(), overlayPixels = overlayCpu.transferControlToOffscreen();
+  worker.postMessage({ gpu, cpu, overlay, overlayPixels }, [gpu, cpu, overlay, overlayPixels]);
   sprig = { mode: "worker", send: (message) => { worker.postMessage(message); } };
   greet();
 }
@@ -571,7 +580,7 @@ async function startInPage() {
     const { Host } = await import("./sprig_host.js");
     host = new Host(fromSprig);
     for (const message of queue.splice(0)) host.receive(message);
-    await host.start(gpuCanvas, cpuCanvas);
+    await host.start(gpuCanvas, cpuCanvas, overlayGpu, overlayCpu);
   } catch (e) {
     status.classList.remove("busy");
     fail("the renderer couldn't load: " + (e && e.message || e));
@@ -585,6 +594,7 @@ function greet() {
   send(enc("osk", osk.checked));
   // A browser doesn't say how big the screen is: a finger's screen is a phone's, denser than a desktop's.
   send(enc("density", matchMedia("(pointer: coarse)").matches ? 150 : 96, "guessed"));
+  sendScroll();
   syncSprig();
 }
 
@@ -669,10 +679,89 @@ function drew(frames) {
   const r = frames.at(-1).r;
   const canvas = r.renderer === "webgpu" ? gpuCanvas : cpuCanvas;
   fit(canvas, r, request());
-  if (canvas.parentNode !== view) view.replaceChildren(canvas, ime);
+  if (canvas.parentNode !== view) view.replaceChildren(inspectorLayer, canvas, ime);
+  drewInspector(frames, r);
 }
 
 const draw = drawOnServer;
+
+// The inspector: the panel `sprig view` and `sprig record` open with Ctrl+Shift+W, drawn by Sprig into a canvas of
+// its own over the pane, with the page's outline, each element's box, attributes and computed style, and the
+// page's problems. Sprig routes the input between it and the page, as natively; this page only asks it to open or
+// close (the toolbar's button, or the key anywhere on the page), says how far the pane is scrolled, and shows the
+// overlay's canvas while it's open. Browsers keep Ctrl+Shift+W to close the window on Windows and Linux, so
+// Alt+Shift+W opens it too; in full screen the page asks for the W key, for Ctrl+Shift+W to reach it there.
+const inspectButton = $("inspect");
+const inspectorLayer = document.createElement("div");
+inspectorLayer.id = "inspector-layer";
+let inspectorOpen = false;
+const isMac = /Mac|iPhone|iPad/.test(navigator.userAgentData?.platform || navigator.platform || "");
+const INSPECTOR_KEY = isMac ? "Ctrl+Shift+W" : "Alt+Shift+W";
+const isInspectorKey = (e) => e.code === "KeyW" && e.shiftKey && !e.metaKey && e.ctrlKey !== e.altKey;
+if (BACKEND === "wasm") {
+  inspectButton.hidden = false;
+  inspectButton.title = `Open Sprig's inspector over the drawing (${INSPECTOR_KEY}): the page's outline, each element's ` +
+    "box, attributes and computed style, and its problems. Pick, then point at the page.";
+  inspectButton.addEventListener("click", () => send(enc("inspector", !inspectorOpen)));
+  // The key off the canvas too (in the editor, say): on the canvas, Sprig takes it with the rest of the keys.
+  addEventListener("keydown", (e) => {
+    if (!ready || !isInspectorKey(e) || e.repeat || ours(e.target)) return;
+    e.preventDefault();
+    send(enc("inspector", !inspectorOpen));
+  });
+  document.addEventListener("fullscreenchange", () => {
+    if (document.fullscreenElement) navigator.keyboard?.lock?.(["KeyW"]).catch(() => {});
+    else navigator.keyboard?.unlock?.();
+  });
+  view.addEventListener("scroll", () => sendScroll());
+}
+function sendScroll() {
+  send(enc("scroll", view.scrollLeft, view.scrollTop));
+}
+
+// Shows the inspector's canvas while it's open, at the pane's size, and what the panel asked to open: a browser
+// opens no editor, so a site in the sample's markup or one of its Rust tabs is shown there.
+function drewInspector(frames, r) {
+  const shown = r.inspector;
+  if (!!shown !== inspectorOpen) {
+    inspectorOpen = !!shown;
+    inspectButton.setAttribute("aria-pressed", String(inspectorOpen));
+  }
+  const canvas = r.renderer === "webgpu" ? overlayGpu : overlayCpu;
+  if (!shown) {
+    if (inspectorLayer.firstChild) inspectorLayer.replaceChildren();
+  } else {
+    fit(canvas, { width: shown.width, height: shown.height, scale: r.scale }, request());
+    if (canvas.parentNode !== inspectorLayer) inspectorLayer.replaceChildren(canvas);
+  }
+  for (const f of frames) {
+    const i = f.r.inspector;
+    if (i?.opened) showSite(i.opened);
+    if (i?.error && i.error !== inspectorError) console.error("Sprig's inspector:", i.error);
+    if (i) inspectorError = i.error;
+  }
+}
+let inspectorError = null;
+
+function showSite(site) {
+  const file = site.file.split(/[\\/]/).pop();
+  if (file === sample.value && original.get(sample.value) !== "") {
+    const page = tabs.querySelector('button[data-file=""]');
+    if (page) showTab(page, null);
+    editor.select({ line: site.line, column: Math.max(1, site.column), end_line: site.line, end_column: Math.max(1, site.column) });
+    return;
+  }
+  const tab = [...tabs.querySelectorAll("button")].find((b) => b.dataset.file === file);
+  const text = (sources.get(sample.value) || []).find(([f]) => f === file)?.[1];
+  if (tab && text != null) {
+    showTab(tab, text);
+    const lineHeight = parseFloat(getComputedStyle(source).lineHeight) || 18;
+    source.scrollTop = Math.max(0, (site.line - 3) * lineHeight);
+    return;
+  }
+  inputStatus = `the inspector opens ${site.site}: open it in your editor`;
+  console.info("Sprig's inspector:", site.site);
+}
 
 // Input, in this page: Sprig takes the canvas's pointer events (mouse, touch, pen, with pressure and tilt), the
 // wheel and trackpad pinches (the wheel with Control), keys as the browser names them, and gamepads, as a game or
@@ -694,7 +783,8 @@ const touches = new Set();
 const utf8 = new TextEncoder();
 const bytes = (s) => utf8.encode(s).length;
 
-function drawn() { return view.querySelector("canvas"); }
+// The page's canvas, not the inspector's over it.
+function drawn() { return view.querySelector(":scope > canvas"); }
 
 // What Sprig answered a message with: an edit's answer goes to whoever sent it, an input's is taken in (see
 // `answer`). Gives back what it read.
@@ -836,7 +926,7 @@ function onKey(e) {
   const r = send(enc("key", USER, e.key, e.code, e.type === "keydown", mods, e.repeat, typesHere));
   if (r === undefined) {
     // In a worker: the browser acts on the key before Sprig answers, so this decides as Sprig most likely will.
-    if (typesHere || (!types && (shortcut ? ["a", "z", "y"].includes(e.key.toLowerCase()) : !e.altKey && PAGE_KEYS.has(e.key)))) {
+    if (typesHere || isInspectorKey(e) || (!types && (shortcut ? ["a", "z", "y"].includes(e.key.toLowerCase()) : !e.altKey && PAGE_KEYS.has(e.key)))) {
       e.preventDefault();
     }
     return;

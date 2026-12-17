@@ -38,14 +38,15 @@ export class Host {
     return (performance.now() - this.clockStart) / 1000;
   }
 
-  // Loads Sprig to draw into `gpu`, with WebGPU, or `cpu` on the CPU where there's no WebGPU. Both are canvases
-  // in the page or offscreen canvases handed to the worker.
-  async start(gpu, cpu) {
-    this.canvases = [gpu, cpu];
+  // Loads Sprig to draw into `gpu`, with WebGPU, or `cpu` on the CPU where there's no WebGPU, and its inspector
+  // into `overlay` or `overlayCpu` the same way. All are canvases in the page or offscreen canvases handed to the
+  // worker.
+  async start(gpu, cpu, overlay, overlayCpu) {
+    this.canvases = [gpu, cpu, overlay, overlayCpu];
     const m = await import("./sprig_web.js" + (this.generation ? "?restart=" + this.generation : ""));
     await m.default();
     const offscreen = typeof OffscreenCanvas !== "undefined" && gpu instanceof OffscreenCanvas;
-    const sprig = await (offscreen ? m.playground_offscreen(gpu) : m.playground(gpu));
+    const sprig = await (offscreen ? m.playground_offscreen(gpu, overlay) : m.playground(gpu, overlay));
     this.module = m;
     this.sprig = sprig;
     this.post({ type: "ready", renderer: sprig.renderer(), cpuReason: sprig.cpu_reason() ?? null });
@@ -76,7 +77,7 @@ export class Host {
       this.lastFrame = 0;
       this.shown = "";
       this.stopped = false;
-    } else if (tag === "size" || tag === "osk" || tag === "density") {
+    } else if (tag === "size" || tag === "osk" || tag === "density" || tag === "scroll") {
       this.settings.set(tag, message);
     }
     try {
@@ -132,6 +133,19 @@ export class Host {
         const image = new ImageData(new Uint8ClampedArray(px.buffer, px.byteOffset, px.length), r.width, r.height);
         canvas.getContext("2d").putImageData(image, 0, 0);
       }
+      // The inspector, see-through around its panel, into its own canvas.
+      const i = r.inspector;
+      if (i) {
+        const overlay = this.canvases[3];
+        const resized = overlay.width !== i.width || overlay.height !== i.height;
+        if (overlay.width !== i.width) overlay.width = i.width;
+        if (overlay.height !== i.height) overlay.height = i.height;
+        const px = (i.changed || resized) && sprig.overlay_pixels();
+        if (px && i.width && i.height) {
+          const image = new ImageData(new Uint8ClampedArray(px.buffer, px.byteOffset, px.length), i.width, i.height);
+          overlay.getContext("2d").putImageData(image, 0, 0);
+        }
+      }
     }
     // How long the frame took here, and since the last: how often frames are presented.
     const now = performance.now();
@@ -139,8 +153,10 @@ export class Host {
     this.lastFrame = now;
     // At once when the page has to act on the frame: its size or renderer changed, it scrolled past the page,
     // or it has new diagnostics or notes. Else a few times a second.
-    const shown = `${r.renderer} ${r.width}x${r.height}@${r.scale} ${r.notes.join("\n")}`;
-    const acts = shown !== this.shown || r.unscrolled[0] || r.unscrolled[1] || r.diagnostics !== null;
+    const i = r.inspector;
+    const shown = `${r.renderer} ${r.width}x${r.height}@${r.scale} ${r.notes.join("\n")} ` +
+      (i ? `inspector ${i.width}x${i.height} ${i.error}` : "");
+    const acts = shown !== this.shown || r.unscrolled[0] || r.unscrolled[1] || r.diagnostics !== null || i?.opened;
     if (acts || now - this.lastPost >= STATUS_MS) {
       this.shown = shown;
       this.lastPost = now;
@@ -187,7 +203,7 @@ if (typeof WorkerGlobalScope !== "undefined" && globalThis instanceof WorkerGlob
     const message = e.data;
     if (typeof message !== "string") {
       host = new Host((m) => postMessage(m));
-      host.start(message.gpu, message.cpu).catch((err) => postMessage({ type: "failed", message: String((err && err.message) || err) }));
+      host.start(message.gpu, message.cpu, message.overlay, message.overlayPixels).catch((err) => postMessage({ type: "failed", message: String((err && err.message) || err) }));
       return;
     }
     const json = host.receive(message);

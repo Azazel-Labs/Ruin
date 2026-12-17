@@ -6,6 +6,7 @@
 use sprig::dom::NodeKind;
 use sprig::{Gesture, Input, KeyEvent, NodeId, PadAxis, PadButton, ScreenDensity, User};
 
+use crate::inspector::{Inspector, Routed};
 use crate::protocol::{DragPhase, Edit, Message, PointerEvent, PointerPhase, Target};
 use crate::{Page, drag_data, drag_json, modifiers, pointer, screen_density};
 
@@ -24,6 +25,8 @@ pub struct Pane {
 pub struct Session {
     pub page: Option<Page>,
     pub pane: Pane,
+    /// The inspector over the page, kept open when the page is loaded afresh.
+    pub inspector: Inspector,
     on_screen_keyboard: bool,
     density: ScreenDensity,
 }
@@ -43,6 +46,7 @@ impl Session {
                 height: 1.0,
                 scale: 1.0,
             },
+            inspector: Inspector::default(),
             on_screen_keyboard: false,
             density: ScreenDensity::UNKNOWN,
         }
@@ -57,6 +61,7 @@ impl Session {
                 let mut page = Page::new(name, html);
                 page.set_on_screen_keyboard(self.on_screen_keyboard);
                 page.doc.set_screen_density(self.density);
+                self.inspector.reload(self.page.as_ref().map(|p| &p.doc), &mut page.doc);
                 self.page = Some(page);
                 return None;
             }
@@ -86,6 +91,10 @@ impl Session {
                 }
                 return None;
             }
+            &Message::Scroll { x, y } => {
+                self.inspector.set_scroll(x, y);
+                return None;
+            }
             _ => {}
         }
         let Some(page) = &mut self.page else {
@@ -95,6 +104,10 @@ impl Session {
             }
             return Some(error_json("no page loaded"));
         };
+        if let &Message::Inspector(on) = m {
+            self.inspector.set_open(&mut page.doc, on);
+            return None;
+        }
         if let Message::Edit { seq, edit } = m {
             let result = page.apply_edit(edit);
             return (*seq != 0 || result.is_err()).then(|| edit_json(*seq, &result));
@@ -103,21 +116,27 @@ impl Session {
         if matches!(m, Message::Key { .. } | Message::Text { .. } | Message::Paste { .. }) {
             page.doc.set_time(time);
         }
-        Some(page.take(m))
+        Some(page.take(m, &mut self.inspector))
     }
 }
 
 impl Page {
-    /// Hands the page the input message `m` and answers as [`reply_json`] does.
-    fn take(&mut self, m: &Message) -> String {
-        let one = |page: &mut Page, user: u8, input: Input<'_>| {
+    /// Hands the page the input message `m`, or the inspector what's its, and answers as [`reply_json`] does.
+    fn take(&mut self, m: &Message, inspector: &mut Inspector) -> String {
+        let one = |page: &mut Page, inspector: &mut Inspector, user: u8, input: Input<'_>| {
             let user = User::new(user).unwrap_or(User::FIRST);
+            // User 1's input goes through the inspector's routing, open or not: its shortcut opens it.
+            if user == User::FIRST
+                && let Routed::Inspector = inspector.route(&mut page.doc, input)
+            {
+                return inspector_reply(page, inspector);
+            }
             let r = page.doc.input(user, input);
             reply_json(page, user, &r)
         };
         match m {
-            Message::Pointer { user, event } => one(self, *user, pointer_input(event)),
-            &Message::Wheel { user, dx, dy } => one(self, user, Input::Wheel { dx, dy }),
+            Message::Pointer { user, event } => one(self, inspector, *user, pointer_input(event)),
+            &Message::Wheel { user, dx, dy } => one(self, inspector, user, Input::Wheel { dx, dy }),
             &Message::Gesture {
                 user,
                 x,
@@ -127,6 +146,7 @@ impl Page {
                 scale,
             } => one(
                 self,
+                inspector,
                 user,
                 Input::Gesture(Gesture::at(x, y).with_pan(dx, dy).with_scale(scale)),
             ),
@@ -146,21 +166,34 @@ impl Page {
                 };
                 let event = event.with_mods(modifiers(*mods)).repeated(*repeat);
                 let u = User::new(*user).unwrap_or(User::FIRST);
+                if u == User::FIRST
+                    && let Routed::Inspector = inspector.route(&mut self.doc, Input::Key(event))
+                {
+                    // What the key types goes where the key went: the panel's field, or nowhere.
+                    if *types && *down {
+                        inspector.route(&mut self.doc, Input::Text(key));
+                    }
+                    return inspector_reply(self, inspector);
+                }
                 let r = self.doc.input(u, Input::Key(event));
                 // A key the page took types its character, where no text box types it.
                 if *types && r.taken {
-                    return one(self, *user, Input::Text(key));
+                    return one(self, inspector, *user, Input::Text(key));
                 }
                 reply_json(self, u, &r)
             }
-            Message::Text { user, text } | Message::Paste { user, text } => one(self, *user, Input::Text(text)),
-            Message::Compose { user, text, cursor } => one(self, *user, Input::Compose { text, cursor: *cursor }),
+            Message::Text { user, text } | Message::Paste { user, text } => {
+                one(self, inspector, *user, Input::Text(text))
+            }
+            Message::Compose { user, text, cursor } => {
+                one(self, inspector, *user, Input::Compose { text, cursor: *cursor })
+            }
             &Message::PadButton { user, index, down } => match PadButton::standard(index as usize) {
-                Some(button) => one(self, user, Input::Pad { button, down }),
+                Some(button) => one(self, inspector, user, Input::Pad { button, down }),
                 None => ignored_json(user),
             },
             &Message::PadAxis { user, index, value } => match PadAxis::standard(index as usize) {
-                Some(axis) => one(self, user, Input::Axis { axis, value }),
+                Some(axis) => one(self, inspector, user, Input::Axis { axis, value }),
                 None => ignored_json(user),
             },
             Message::Drag {
@@ -182,12 +215,16 @@ impl Page {
                     },
                     DragPhase::Over => Input::DragOver { x, y },
                 };
-                one(self, *user, input)
+                one(self, inspector, *user, input)
             }
             // The field keeps the focus, but the browser's keyboard has gone elsewhere: no text box over it till
             // it's back (see `Focus`).
             &Message::Blur { user } => {
                 let user = User::new(user).unwrap_or(User::FIRST);
+                if user == User::FIRST {
+                    // The panel lets go of its presses and keys too; the page still hears of it.
+                    inspector.route(&mut self.doc, Input::Blur);
+                }
                 let r = self.doc.input(user, Input::Blur);
                 reply_json_typing(self, user, &r, "null")
             }
@@ -350,6 +387,31 @@ fn reply_json_typing(page: &Page, user: User, r: &sprig::Response, typing: &str)
     }
     json.push('}');
     json
+}
+
+/// What an input the inspector took did, for the browser, as [`reply_json`] says it: taken, with the pointer's
+/// cursor over the panel (a crosshair while picking in the page), and no field typed into on the page while the
+/// panel has the keyboard. Text copied in the panel goes on the clipboard (`copied`).
+fn inspector_reply(page: &Page, inspector: &mut Inspector) -> String {
+    let doc = &page.doc;
+    let cursor = match inspector.cursor() {
+        Some(c) => c.to_string(),
+        None if inspector.picking() => "crosshair".to_string(),
+        None => doc.cursor(User::FIRST).to_string(),
+    };
+    let typing = match inspector.captures_keyboard() {
+        true => "null".to_string(),
+        false => crate::typing_json(doc, User::FIRST),
+    };
+    let copied = inspector
+        .take_copied()
+        .map(|c| format!(",\"copied\":{}", crate::samples::json_string(&c)))
+        .unwrap_or_default();
+    format!(
+        "{{\"taken\":true,\"outcome\":\"pressed\",\"target\":null,\"value\":null,\"unscrolled\":[0,0],\
+         \"gesture\":null,\"cursor\":{},\"typing\":{typing},\"user\":1{copied}}}",
+        crate::samples::json_string(&cursor)
+    )
 }
 
 /// An input that did nothing, for user `user`.

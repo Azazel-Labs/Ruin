@@ -37,14 +37,14 @@ fn a_page_with_problems_answers_on_one_line() {
     let mut page = Page::new("typo.html", "<body style=\"justify-\n<p>one</p><p>two</p>");
     page.update(200.0, 100.0, 0.0);
     let canvas = Canvas::new(200.0, (200.0, 100.0), 100.0, 1.0, CPU_MAX_SIDE);
-    let json = drawn_json(&canvas, "wasm", true, 1.0, 2.0, None, &mut page);
+    let json = drawn_json(&canvas, "wasm", true, 1.0, 2.0, None, &mut page, "null");
     assert!(json.starts_with("{\"width\":200,\"height\":100,"), "{json}");
     assert!(!json.contains('\n'), "{json}");
     assert!(json.contains("\"severity\":\"error\""), "{json}");
     // The next drawing leaves them out, as they're the same.
     page.update(200.0, 100.0, 0.1);
-    let json = drawn_json(&canvas, "wasm", true, 1.0, 2.0, None, &mut page);
-    assert!(json.ends_with("\"diagnostics\":null}"), "{json}");
+    let json = drawn_json(&canvas, "wasm", true, 1.0, 2.0, None, &mut page, "null");
+    assert!(json.ends_with("\"diagnostics\":null,\"inspector\":null}"), "{json}");
 }
 
 #[test]
@@ -52,7 +52,16 @@ fn a_drawing_says_what_the_gpu_took_and_how_it_was_measured() {
     let mut page = Page::new("plain.html", "<p>one</p>");
     page.update(200.0, 100.0, 0.0);
     let canvas = Canvas::new(200.0, (200.0, 100.0), 100.0, 1.0, CPU_MAX_SIDE);
-    let busy = drawn_json(&canvas, "webgpu", true, 1.0, 2.0, Some(GpuTime::Busy(0.5)), &mut page);
+    let busy = drawn_json(
+        &canvas,
+        "webgpu",
+        true,
+        1.0,
+        2.0,
+        Some(GpuTime::Busy(0.5)),
+        &mut page,
+        "null",
+    );
     assert!(busy.contains("\"gpu_ms\":0.500,\"gpu\":\"busy\","), "{busy}");
     let latency = drawn_json(
         &canvas,
@@ -62,9 +71,10 @@ fn a_drawing_says_what_the_gpu_took_and_how_it_was_measured() {
         2.0,
         Some(GpuTime::Latency(4.0)),
         &mut page,
+        "null",
     );
     assert!(latency.contains("\"gpu_ms\":4.000,\"gpu\":\"latency\","), "{latency}");
-    let none = drawn_json(&canvas, "wasm", true, 1.0, 2.0, None, &mut page);
+    let none = drawn_json(&canvas, "wasm", true, 1.0, 2.0, None, &mut page, "null");
     assert!(none.contains("\"gpu_ms\":null,\"gpu\":null,"), "{none}");
 }
 

@@ -82,6 +82,10 @@ pub enum Message {
     /// A change to the document. The answer names `seq` (0: answer only if it fails), and for an insert, the
     /// handle of what it made.
     Edit { seq: u32, edit: Edit },
+    /// Opens the inspector over the page (`true`) or closes it, as its shortcut does (see [`crate::inspector`]).
+    Inspector(bool),
+    /// How far the pane showing the page is scrolled, in CSS pixels: where the inspector's overlay is on the page.
+    Scroll { x: f32, y: f32 },
 }
 
 /// A pointer event, as a browser's `PointerEvent` has it.
@@ -248,6 +252,8 @@ impl Message {
             Message::Blur { user } => w.tag("blur").num(user),
             Message::Focus { user } => w.tag("focus").num(user),
             Message::OnScreenKeyboard(on) => w.tag("osk").flag(*on),
+            Message::Inspector(on) => w.tag("inspector").flag(*on),
+            Message::Scroll { x, y } => w.tag("scroll").num(x).num(y),
             Message::Density {
                 css_px_per_inch,
                 source,
@@ -372,6 +378,11 @@ impl Message {
             "blur" => Message::Blur { user: r.num()? },
             "focus" => Message::Focus { user: r.num()? },
             "osk" => Message::OnScreenKeyboard(r.flag()?),
+            "inspector" => Message::Inspector(r.flag()?),
+            "scroll" => Message::Scroll {
+                x: r.num()?,
+                y: r.num()?,
+            },
             "density" => Message::Density {
                 css_px_per_inch: r.num()?,
                 source: r.text()?,
