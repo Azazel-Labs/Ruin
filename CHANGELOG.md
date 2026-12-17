@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.156.0
+
+- **Faster turning 3D views.** A 3D view's shapes change every frame it turns, so they're no longer rasterized into atlas masks on the CPU each frame: both renderers cover them from their edges, dashed strokes included. The Orbits, Molecule and Radar samples went from 57 to 96 masks a frame to at most one.
+- **`user-select: none` wins over Sprig's defaults.** Sprig makes labels, headings, paragraphs and list items selectable by default, but a page's own `none` now keeps everything inside it unselectable, as in a browser, unless the page says `text`. Game screens such as the Library no longer select their titles when dragged across. The 3D scenes and music player samples are unselectable too.
+- **Context menus don't scroll the page.** Showing an element in a `position: fixed` box, such as a context menu's first item when it opens, no longer scrolls the containers around the box, which never moved it. Right-clicking the Gallery's button no longer jumps the page to the top.
+- **Character sample.** Hovering a slot shows its own item, not its neighbor's.
+- **CSS coverage at a glance.** The conformance report shows how much of each CSS module is supported, as bars of supported, differs, planned and missing, for what every major browser ships or for everything. Pick a module to list its features. A checked-in [CSS backlog](docs/css-backlog.md), generated from the same data, lists every feature still to do, and CI fails when it's stale. The report no longer counts the duplicate `<head>` some test pages have, which Chrome ignores too.
+- **Properties can't quietly slow restyles.** A test holds the computed style's size to a bound, and rare properties go in shared groups.
+- **Design note for depth in 3D views** ([docs/depth3d.md](docs/depth3d.md)): solids drawn with per-pixel depth on both renderers, so crossing shapes hide each other correctly in any order, including many views on screen at once.
+
 ## 0.155.0
 
 - **`mix-blend-mode`.** All sixteen modes, from `multiply`, `screen` and `overlay` through the dodges and burns, `difference` and `exclusion`, to `hue`, `saturation`, `color` and `luminosity`. An element with one is drawn as a layer and mixed with what's under it, as CSS Compositing says, on the CPU and GPU alike. On the GPU, what's under the layer is copied into a pass of its own and the composite reads both. A blended element mixes with the nearest layer below it or the page: unlike in a browser, a `z-index` or a transform doesn't isolate it (`isolation: isolate` with an opacity below 1 does). Inline elements aren't blended, and `sprig check` says so. `plus-lighter` and `plus-darker` aren't supported yet.
