@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.160.0
+
+- **Anchor positioning, step 2.** `position-area` puts a positioned box in a cell of the 3×3 grid around its anchor, which becomes its containing block: `position-area: bottom` sets a tooltip under its button and centers it there, and `position-area: right span-bottom` starts a menu beside the button and lets it run down. Physical, logical (`inline-start`, `block-end`, `x-`, `y-`, `self-`) and `span-` keywords work, and an overflowing box is kept inside the original containing block. `justify-self` and `align-self` take `anchor-center`, which centers a box on its anchor. `anchor-scope` keeps anchor names to a subtree, so each list item's tooltip finds its own item's button. `position-try`, for flipping when a side runs out of room, is next; see [docs/anchor.md](docs/anchor.md).
+- **Right-to-left pages.** A root element with `direction: rtl` now makes the initial containing block right-to-left, as in browsers, so positioned boxes against it start from the right.
+- **`sprig render`, `view` and `capture` run the 3D samples' code.** The radar, molecule, orbits and carousel examples got their scenes from code that only `sprig record` and the playground ran, so the other commands drew their 3D views empty.
+- **Web vs native comparison.** `node scripts/web-parity.mjs` builds the web playground, draws every sample in headless Chrome with WebGPU, renders it natively, and compares the two with the GPU parity test's measure, writing both images and a difference for any that differ. It runs locally, not on CI; every sample matches.
+
 ## 0.159.0
 
 - **Anchor positioning.** `anchor-name` names a box an anchor, and an absolutely or fixed positioned box places itself against one with `anchor()` in its insets and `anchor-size()` in its sizes, insets and margins, also inside `calc()`, with `position-anchor` as its default anchor: `top: anchor(--menu bottom); left: anchor(--menu left); width: anchor-size(width)` puts a dropdown under its button at the button's width, and it follows the button as the page changes. Anchors are resolved in the pass that places positioned boxes, so there's no second layout. `position-area`, `anchor-scope` and `position-try` come next; see [docs/anchor.md](docs/anchor.md).
