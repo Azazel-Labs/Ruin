@@ -522,6 +522,11 @@ API once the answer comes.
   come before installed ones of the same name. A host can add fallback fonts of its own
   (`Document::add_fallback_font`), looked in before the platform's: the CLI and the playground give every page
   Noto Sans Arabic and Noto Sans Hebrew, so right-to-left pages draw the same everywhere, on the web too.
+  `@font-face` rules bring a page's own fonts, TrueType, OpenType or WOFF2 files by `url()` beside the page,
+  with `font-weight` (a variable font's range too), `font-style` and `unicode-range`; `Document::open` reads
+  them, and a host that keeps its files elsewhere hands them over with `load_fonts_with`, or `wanted_fonts`
+  and `load_font` (`sprig_document_load_font` in C). Text in a face still loading is drawn in the next font of
+  its `font-family`.
 - **Values:** every CSS length unit (`px`, `%`, `em`, `rem`, `ex`, `ch`, `lh`, `rlh`, `vw`, `vh`, `vmin`, `vmax` and
   their small, large and dynamic forms, the container units, `cm`, `mm`, `in`, `pt`, `pc`, `Q`), `calc()`, `min()`, `max()`
   and `clamp()` of them, percentages included, and custom properties with `var(--name, fallback)`. `@property`

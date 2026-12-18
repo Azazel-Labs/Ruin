@@ -9,7 +9,37 @@ use crate::document::{FAILED, SprigDocument, SprigRect, SprigResponse, handle_of
 use crate::ffi::{Fail, SPRIG_ERROR_FORMAT, SPRIG_NUL, SprigStatus, SprigStr, keep, put, utf8, with, with_status};
 use crate::input_hints::SprigInputHints;
 
-/// Adds a font face, `data_len` bytes of a TrueType or OpenType file (copied), for `font-family: <family>`. A
+/// Loads the font file the page's `@font-face` rules name as `src`, from its `len` bytes (TrueType, OpenType or
+/// WOFF2, copied): the faces of the rules it's the first readable file of draw their families' text from the next
+/// update. Fails with [`SPRIG_ERROR_FORMAT`] when the bytes aren't a font.
+///
+/// # Safety
+///
+/// `doc` is null or a live document; `src` and `bytes` point to as many readable bytes as their lengths say.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_document_load_font(
+    doc: *mut SprigDocument,
+    src: *const c_char,
+    src_len: usize,
+    bytes: *const u8,
+    len: usize,
+) -> SprigStatus {
+    // SAFETY: the caller promises `doc` is null or live, and `src` and `bytes` readable.
+    unsafe {
+        with_status(doc, |d| {
+            let src = utf8(src, src_len, "src")?;
+            if bytes.is_null() {
+                return Err(Fail::null("bytes"));
+            }
+            let bytes = std::slice::from_raw_parts(bytes, len);
+            d.doc
+                .load_font(src, bytes)
+                .map_err(|e| Fail::new(SPRIG_ERROR_FORMAT, format!("{src}: {e}")))
+        })
+    }
+}
+
+/// Adds a font face, `data_len` bytes of a TrueType, OpenType or WOFF2 file (copied), for `font-family: <family>`. A
 /// static face has weight `weight` (400 is normal, 700 bold); a variable face with a `wght` axis gives its range
 /// as `weight` to `max_weight`, and a static one gives 0 for `max_weight`. Fails with [`SPRIG_ERROR_FORMAT`]
 /// when the data isn't a font.

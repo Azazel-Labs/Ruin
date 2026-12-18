@@ -182,6 +182,12 @@ pub(crate) fn describe(src: &mut impl Source) -> Vec<(u32, Vec<String>, FaceInfo
         .collect()
 }
 
+/// What the first face of a font file in memory is: its weight, whether it's italic, and the weights a variable
+/// font draws. `None` for what isn't a TrueType or OpenType font, or a face without a family name.
+pub fn describe_font(mut bytes: &[u8]) -> Option<FaceInfo> {
+    describe(&mut bytes).into_iter().next().map(|(_, _, info)| info)
+}
+
 /// The family names and what the face at `offset` is.
 fn describe_face(src: &mut impl Source, offset: u32) -> Option<(Vec<String>, FaceInfo)> {
     let header = src.at(offset, 12)?;

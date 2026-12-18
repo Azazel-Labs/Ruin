@@ -95,6 +95,7 @@ mod trail;
 mod transforms3d;
 mod viewport_height;
 mod views3d;
+mod web_fonts;
 mod wide;
 
 fn viewport() -> Viewport {

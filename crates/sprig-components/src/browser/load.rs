@@ -39,6 +39,8 @@ enum Want {
     Image(String),
     /// The shown page's script at this index of [`Loader::scripts`].
     Script(usize),
+    /// The shown page's font file, by its `src` as its `@font-face` rule has it.
+    Font(String),
 }
 
 /// A page on its way.
@@ -218,11 +220,34 @@ impl Browser {
                     });
                 }
             }
+            Want::Font(src) => {
+                match result.and_then(|r| self.doc.load_font(&src, &r.bytes)) {
+                    Ok(()) => {}
+                    Err(e) => self.doc.font_failed(&src, e),
+                }
+                self.ask_fonts();
+            }
             Want::Script(i) => {
                 if let Some(slot) = self.loader.scripts.get_mut(i) {
                     slot.text = Some(result.map(|r| decode(&r.bytes)));
                 }
                 self.run_ready_scripts();
+            }
+        }
+    }
+
+    /// Asks for the font files the shown page wants that aren't asked for yet: a rule's next file once one
+    /// before it couldn't be had.
+    fn ask_fonts(&mut self) {
+        for src in self.doc.wanted_fonts() {
+            if !self
+                .loader
+                .wanted
+                .values()
+                .any(|w| matches!(w, Want::Font(s) if *s == src))
+            {
+                let url = url::resolve(&self.base, &src);
+                self.loader.ask(RequestKind::Font, url, Want::Font(src));
             }
         }
     }
@@ -343,6 +368,7 @@ impl Browser {
             let url = url::resolve(&self.base, &src);
             self.loader.ask(RequestKind::Image, url, Want::Image(src));
         }
+        self.ask_fonts();
         let scripts = scripts(&self.doc);
         if self.scripting.is_none() {
             self.skipped = scripts.len();

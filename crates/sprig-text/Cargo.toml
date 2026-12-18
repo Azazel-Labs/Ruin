@@ -10,6 +10,7 @@ repository.workspace = true
 [dependencies]
 sprig-hash.workspace = true
 glyphux-gpu.workspace = true
+brotli-decompressor.workspace = true
 
 [lints]
 workspace = true

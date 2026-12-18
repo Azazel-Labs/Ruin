@@ -30,6 +30,9 @@ pub enum RequestKind {
     Image,
     /// A script a page names (`src`), asked for only with a scripting engine.
     Script,
+    /// A font file a page's `@font-face` rules name. Its text is drawn in the next font of its `font-family`
+    /// until it's answered.
+    Font,
 }
 
 /// Something a [`super::Browser`] needs: the bytes at `url`. Answer it with [`super::Browser::respond`] or a

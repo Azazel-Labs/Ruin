@@ -2708,7 +2708,20 @@ SprigStatus sprig_document_set_input_hints(SprigDocument *doc, SprigNode node, c
 // Fonts and typing: font faces added from memory, an input method's composition, the field the user types into
 // (for a system keyboard or a console's text prompt), and the mouse pointer to show.
 
-// Adds a font face, `data_len` bytes of a TrueType or OpenType file (copied), for `font-family: <family>`. A
+// Loads the font file the page's `@font-face` rules name as `src`, from its `len` bytes (TrueType, OpenType or
+// WOFF2, copied): the faces of the rules it's the first readable file of draw their families' text from the next
+// update. Fails with `SPRIG_ERROR_FORMAT` when the bytes aren't a font.
+//
+// Safety:
+// `doc` is null or a live document; `src` and `bytes` point to as many readable bytes as their lengths say.
+SprigStatus sprig_document_load_font(
+    SprigDocument *doc,
+    const char *src,
+    size_t src_len,
+    const uint8_t *bytes,
+    size_t len);
+
+// Adds a font face, `data_len` bytes of a TrueType, OpenType or WOFF2 file (copied), for `font-family: <family>`. A
 // static face has weight `weight` (400 is normal, 700 bold); a variable face with a `wght` axis gives its range
 // as `weight` to `max_weight`, and a static one gives 0 for `max_weight`. Fails with `SPRIG_ERROR_FORMAT`
 // when the data isn't a font.
@@ -3695,8 +3708,8 @@ SprigNode sprig_document_hit_test(SprigDocument *doc, float x, float y);
 // `sprig_browser_new` and free it with `sprig_browser_free`.
 typedef struct SprigBrowser SprigBrowser;
 
-// What a request is for: `SPRIG_REQUEST_PAGE`, `SPRIG_REQUEST_STYLE_SHEET`, `SPRIG_REQUEST_IMAGE` or
-// `SPRIG_REQUEST_SCRIPT`.
+// What a request is for: `SPRIG_REQUEST_PAGE`, `SPRIG_REQUEST_STYLE_SHEET`, `SPRIG_REQUEST_IMAGE`,
+// `SPRIG_REQUEST_SCRIPT` or `SPRIG_REQUEST_FONT`.
 typedef uint32_t SprigRequestKind;
 
 // A page to show.
@@ -3710,6 +3723,9 @@ typedef uint32_t SprigRequestKind;
 
 // A script a page names. A browser with no scripting engine never asks for one.
 #define SPRIG_REQUEST_SCRIPT 3u
+
+// A font file a page's `@font-face` rules name: TrueType, OpenType or WOFF2.
+#define SPRIG_REQUEST_FONT 4u
 
 // Something a browser needs: the bytes at `url`, an absolute address without a `#fragment`. Answer it by its
 // `id` (never 0).

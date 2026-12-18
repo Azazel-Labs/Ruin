@@ -29,6 +29,7 @@ mod fonts;
 mod glyphs;
 mod shaping;
 mod system;
+mod woff2;
 
 pub use field::{
     FIELD_EM, FIELD_FROM, FIELD_RANGE, GlyphField, draws_from_fields, field_coverage, glyph_field, median,
@@ -36,6 +37,8 @@ pub use field::{
 };
 pub use glyphs::{GlyphFont, GlyphSource, Glyphs};
 pub use glyphux_gpu::paragraph::{BreakWords, INLINE_BOX, InlineBox, SpaceHandling, VerticalAlign};
+pub use system::describe_font;
+pub use woff2::font_file;
 
 /// Inter 4.1, the built-in font: variable weight 100 to 900, optical size pinned at text size, subset to Latin,
 /// Greek, punctuation, currency, arrows, math, box drawing, shapes and symbols. SIL Open Font License
@@ -137,6 +140,20 @@ struct Face {
     info: FaceInfo,
     /// Found among the installed fonts, so chosen only while they're used.
     system: bool,
+    /// The characters it draws (CSS `unicode-range`), inclusive ranges in order; every one it has when `None`.
+    ranges: Option<Ranges>,
+}
+
+/// Inclusive ranges of characters, in order.
+pub(crate) type Ranges = Arc<[(u32, u32)]>;
+
+/// Whether `ranges` (every character when `None`) has `c`.
+pub(crate) fn in_ranges(ranges: &Option<Ranges>, c: char) -> bool {
+    ranges.as_ref().is_none_or(|r| {
+        let c = c as u32;
+        let i = r.partition_point(|&(_, hi)| hi < c);
+        r.get(i).is_some_and(|&(lo, _)| lo <= c)
+    })
 }
 
 /// The font chosen for a run of text.
@@ -634,6 +651,8 @@ pub struct SharedFonts<'a> {
     /// Whether characters no font of a run has are looked for in fallback fonts (the host's or the platform's),
     /// which the engine does.
     falls_back: bool,
+    /// Each font's [`TextEngine`] `own_way`.
+    own_way: &'a [bool],
 }
 
 impl SharedFonts<'_> {
@@ -650,7 +669,11 @@ impl SharedFonts<'_> {
         out: &mut Paragraph,
     ) -> bool {
         let metrics = metrics.into();
-        if run.range != (0..text.len()) || run.vertical_align != VerticalAlign::default() || run.edges != [0.0; 2] {
+        if run.range != (0..text.len())
+            || run.vertical_align != VerticalAlign::default()
+            || run.edges != [0.0; 2]
+            || self.own_way.get(run.font.0 as usize).copied().unwrap_or(true)
+        {
             return false;
         }
         if base_rtl != Some(true) && ascii_line(self.fonts, &mut worker.shaper, text, run, metrics, out) {
@@ -703,6 +726,14 @@ pub struct TextEngine {
     instances: FastMap<(usize, u16), FontId>,
     /// Each font instance's face and weight, in `fonts`' order.
     instance_of: Vec<(usize, u16)>,
+    /// Each font instance's face's characters (CSS `unicode-range`), in `fonts`' order.
+    ranges: Vec<Option<Ranges>>,
+    /// The other faces of a font's family with the same weight and style, each for its own characters (CSS
+    /// `unicode-range`), newest first: looked in after it, before the built-in.
+    segments: FastMap<FontId, Arc<[FontId]>>,
+    /// Whether a font, in `fonts`' order, is laid out only the general way: it draws only some characters, or
+    /// shares its family's characters with others.
+    own_way: Vec<bool>,
     shaper: Shaper,
     /// Shapers for laying out on other threads at once (see [`TextEngine::workers`]).
     workers: Vec<TextWorker>,
@@ -1058,6 +1089,9 @@ impl TextEngine {
             fonts: Vec::new(),
             instances: FastMap::default(),
             instance_of: Vec::new(),
+            ranges: Vec::new(),
+            segments: FastMap::default(),
+            own_way: Vec::new(),
             shaper: Shaper::new(),
             workers: Vec::new(),
             glyphs: Glyphs::new(),
@@ -1095,6 +1129,7 @@ impl TextEngine {
                 ..FaceInfo::default()
             },
             system: false,
+            ranges: None,
         };
         e.faces.push(face(upright, false));
         e.faces.push(face(italic, true));

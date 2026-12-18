@@ -84,8 +84,8 @@ impl SprigBrowser {
     }
 }
 
-/// What a request is for: [`SPRIG_REQUEST_PAGE`], [`SPRIG_REQUEST_STYLE_SHEET`], [`SPRIG_REQUEST_IMAGE`] or
-/// [`SPRIG_REQUEST_SCRIPT`].
+/// What a request is for: [`SPRIG_REQUEST_PAGE`], [`SPRIG_REQUEST_STYLE_SHEET`], [`SPRIG_REQUEST_IMAGE`],
+/// [`SPRIG_REQUEST_SCRIPT`] or [`SPRIG_REQUEST_FONT`].
 pub type SprigRequestKind = u32;
 
 /// A page to show.
@@ -96,6 +96,8 @@ pub const SPRIG_REQUEST_STYLE_SHEET: SprigRequestKind = 1;
 pub const SPRIG_REQUEST_IMAGE: SprigRequestKind = 2;
 /// A script a page names. A browser with no scripting engine never asks for one.
 pub const SPRIG_REQUEST_SCRIPT: SprigRequestKind = 3;
+/// A font file a page's `@font-face` rules name: TrueType, OpenType or WOFF2.
+pub const SPRIG_REQUEST_FONT: SprigRequestKind = 4;
 
 /// Something a browser needs: the bytes at `url`, an absolute address without a `#fragment`. Answer it by its
 /// `id` (never 0).
@@ -353,6 +355,7 @@ pub unsafe extern "C" fn sprig_browser_next_request(browser: *mut SprigBrowser, 
                 RequestKind::StyleSheet => SPRIG_REQUEST_STYLE_SHEET,
                 RequestKind::Image => SPRIG_REQUEST_IMAGE,
                 RequestKind::Script => SPRIG_REQUEST_SCRIPT,
+                RequestKind::Font => SPRIG_REQUEST_FONT,
             };
             let request = SprigRequest {
                 id: request.id.get(),

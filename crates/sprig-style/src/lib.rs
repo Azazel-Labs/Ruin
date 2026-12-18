@@ -12,6 +12,7 @@ pub mod cascade;
 pub mod computed;
 pub mod container;
 pub mod counters;
+pub mod font_face;
 mod layers;
 pub mod lists;
 pub mod media;

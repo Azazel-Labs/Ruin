@@ -556,3 +556,39 @@ fn a_new_page_keeps_the_hosts_settings() {
     assert_eq!(b.document().media_input(), input);
     assert_eq!(b.fonts.len(), 1);
 }
+
+#[test]
+fn a_pages_font_files_are_asked_for_one_at_a_time_until_one_loads() {
+    let mut b = Browser::queued();
+    b.navigate("https://x.org/type/").unwrap();
+    let page = requests(&mut b);
+    let html = "<style>@font-face { font-family: Box; src: url(gone.woff2), url(f/ahem.ttf) } p { font-family: Box }</style><p>x</p>";
+    b.respond(page[0].id, Ok(Response::new(html)));
+    assert!(matches!(b.poll(), Some(Navigation::Loaded(_))));
+    let ask = |b: &mut Browser| -> Vec<(String, RequestKind, RequestId)> {
+        requests(b).into_iter().map(|r| (r.url, r.kind, r.id)).collect()
+    };
+    let first = ask(&mut b);
+    assert_eq!(first.len(), 1);
+    assert_eq!(
+        (first[0].0.as_str(), first[0].1),
+        ("https://x.org/type/gone.woff2", RequestKind::Font)
+    );
+    b.respond(first[0].2, Err("404".into()));
+    let next = ask(&mut b);
+    assert_eq!(next.len(), 1, "the rule's next file");
+    assert_eq!(next[0].0, "https://x.org/type/f/ahem.ttf");
+    b.respond(
+        next[0].2,
+        Ok(Response::new(
+            include_bytes!("../../../../conform/fonts/Ahem.ttf").to_vec(),
+        )),
+    );
+    assert!(ask(&mut b).is_empty());
+    assert!(b.document().wanted_fonts().is_empty());
+    assert!(
+        b.diagnostics().iter().all(|d| d.code != "missing-font"),
+        "{:?}",
+        b.diagnostics()
+    );
+}

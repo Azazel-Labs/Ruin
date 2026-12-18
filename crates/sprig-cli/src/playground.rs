@@ -546,6 +546,7 @@ fn render(html: &str, params: &Params, gpu: Option<&mut Gpu>) -> Result<Rendered
     doc.load_links_with(|href| file(href).map(|css| (href.to_string(), css.to_string())));
     doc.load_animations_with(|src| file(src).map(str::to_string));
     samples::load_images(&mut doc);
+    samples::load_fonts(&mut doc);
     doc.set_time(params.time);
     // A page built from Rust is built for one frame here: the server keeps no state between requests, so it's
     // a still. The web build runs the app every frame, and it answers input there.

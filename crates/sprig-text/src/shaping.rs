@@ -244,6 +244,7 @@ impl TextEngine {
             fonts: &self.fonts,
             fallback,
             falls_back: self.falls_back(),
+            own_way: &self.own_way,
         };
         (fonts, &mut self.workers[..n])
     }
@@ -540,12 +541,43 @@ impl TextEngine {
         fallback: FontId,
         out: &mut Paragraph,
     ) -> bool {
+        // Each span's fonts before any fallback where a family's faces each draw some characters: the span's
+        // font, the rest of its family's alike to it, then the built-in.
+        let chains: Option<Vec<Vec<FontId>>> = ids.iter().any(|&f| !self.segments_of(f).is_empty()).then(|| {
+            ids.iter()
+                .map(|&f| {
+                    let mut chain = vec![f];
+                    chain.extend_from_slice(self.segments_of(f));
+                    if f != fallback {
+                        chain.push(fallback);
+                    }
+                    chain
+                })
+                .collect()
+        });
         // The lists, on the stack for the usual few fonts.
         let fonts = &self.fonts;
+        let ranges = &self.ranges;
         let pair = |f: FontId| [&fonts[f.0 as usize], &fonts[fallback.0 as usize]];
         let list = |k: usize, p: &[&ShapingFont; 2]| -> usize { if ids[k] == fallback { 1 } else { p.len() } };
-        let has = |f: &ShapingFont, c| f.has_glyph(c);
-        if ids.len() <= STACK_FONTS {
+        let has = |f: &ShapingFont, c| f.has_glyph(c) && in_ranges(&ranges[f.id as usize], c);
+        if let Some(chains) = &chains {
+            let lists: Vec<Vec<&ShapingFont>> = chains
+                .iter()
+                .map(|c| c.iter().map(|f| &fonts[f.0 as usize]).collect())
+                .collect();
+            let lists: Vec<&[&ShapingFont]> = lists.iter().map(Vec::as_slice).collect();
+            paragraph::layout_around_into(
+                &mut self.shaper,
+                text,
+                spans,
+                &lists,
+                style,
+                &self.bands,
+                has,
+                &mut self.laid,
+            );
+        } else if ids.len() <= STACK_FONTS {
             let pairs: [[&ShapingFont; 2]; STACK_FONTS] =
                 std::array::from_fn(|k| pair(ids.get(k).copied().unwrap_or(fallback)));
             let lists: [&[&ShapingFont]; STACK_FONTS] = std::array::from_fn(|k| {
@@ -595,19 +627,21 @@ impl TextEngine {
                 })
                 .collect()
         };
+        // Each span's fonts before the fallbacks.
+        let chain = |k: usize| -> Vec<FontId> {
+            match &chains {
+                Some(c) => c[k].clone(),
+                None if ids[k] == fallback => vec![fallback],
+                None => vec![ids[k], fallback],
+            }
+        };
         if !extra.is_empty() {
             let fonts = &self.fonts;
-            let lists: Vec<Vec<&ShapingFont>> = ids
-                .iter()
+            let ranges = &self.ranges;
+            let has = |f: &ShapingFont, c| f.has_glyph(c) && in_ranges(&ranges[f.id as usize], c);
+            let lists: Vec<Vec<&ShapingFont>> = (0..ids.len())
                 .zip(&extra)
-                .map(|(&f, extra)| {
-                    let mut list = vec![&fonts[f.0 as usize]];
-                    if f != fallback {
-                        list.push(&fonts[fallback.0 as usize]);
-                    }
-                    list.extend(extra.iter().map(|e| &fonts[e.0 as usize]));
-                    list
-                })
+                .map(|(k, extra)| chain(k).iter().chain(extra).map(|e| &fonts[e.0 as usize]).collect())
                 .collect();
             let lists: Vec<&[&ShapingFont]> = lists.iter().map(Vec::as_slice).collect();
             paragraph::layout_around_into(
@@ -621,14 +655,18 @@ impl TextEngine {
                 &mut self.laid,
             );
         }
-        // A glyph's font by its span's list and its place in it: the run's font, the built-in unless that's the
-        // run's font, then the fallbacks.
-        let pick = |k: usize, i: usize| {
-            let builtin_at = usize::from(ids[k] != fallback);
-            match i {
-                0 => ids[k],
-                i if i <= builtin_at => fallback,
-                i => extra[k][i - 1 - builtin_at],
+        // A glyph's font by its span's list and its place in it: the run's font, the rest of its family's alike
+        // to it, the built-in unless that's the run's font, then the fallbacks.
+        let pick = |k: usize, i: usize| match &chains {
+            Some(c) if i < c[k].len() => c[k][i],
+            Some(c) => extra[k][i - c[k].len()],
+            None => {
+                let builtin_at = usize::from(ids[k] != fallback);
+                match i {
+                    0 => ids[k],
+                    i if i <= builtin_at => fallback,
+                    i => extra[k][i - 1 - builtin_at],
+                }
             }
         };
         fill_paragraph(&self.laid, pick, out)
@@ -721,6 +759,9 @@ impl TextEngine {
     /// [`TextEngine::layout_uncached_into`] would with no width. Returns false, with `out`'s lines as they were,
     /// when the text takes the general way.
     pub(crate) fn ascii_line(&mut self, text: &str, run: &TextRun, metrics: LineMetrics, out: &mut Paragraph) -> bool {
+        if self.own_way.get(run.font.0 as usize).copied().unwrap_or(true) {
+            return false;
+        }
         ascii_line(&self.fonts, &mut self.shaper, text, run, metrics, out)
     }
 

@@ -343,9 +343,51 @@
       "names": [
         "@font-face"
       ],
+      "status": "subset",
+      "note": "Faces from TrueType, OpenType and WOFF2 files by url(), read through the host (Document::load_fonts, or wanted_fonts and load_font), relative to the page; the first file of src that loads wins, and a rule none of whose files loads is an error. local() fonts are passed over, as on a machine without them. A family's faces each draw the characters of their unicode-range, newest first, before the next family. Faces stay once loaded, whatever later happens to the sheet or its media; @media around the rule doesn't limit it.",
+      "evidence": "crates/sprig-style/src/font_face.rs"
+    },
+    {
+      "kind": "descriptor",
+      "names": [
+        "font-family",
+        "src",
+        "font-weight",
+        "font-style",
+        "unicode-range"
+      ],
+      "module": "descdef-font-face-",
+      "status": "subset",
+      "note": "font-weight takes a weight or a range (a variable font is drawn across it, as far as its wght axis goes; auto takes the font's own). font-style: oblique is drawn as italic. src: format() and tech() hints pass over files Sprig doesn't read (WOFF 1, SVG and color-font techs other than COLR and CPAL).",
+      "evidence": "crates/sprig-style/src/font_face.rs"
+    },
+    {
+      "kind": "descriptor",
+      "names": [
+        "font-display"
+      ],
+      "module": "descdef-font-face-",
+      "status": "difference",
+      "note": "Accepted, but every value draws the text in the next font until the file loads and in the face after, as swap does.",
+      "evidence": "crates/sprig-document/src/web_fonts.rs"
+    },
+    {
+      "kind": "descriptor",
+      "names": [
+        "font-width",
+        "font-feature-settings",
+        "font-variation-settings",
+        "font-named-instance",
+        "font-language-override",
+        "size-adjust",
+        "ascent-override",
+        "descent-override",
+        "line-gap-override"
+      ],
+      "module": "descdef-font-face-",
       "status": "planned",
-      "note": "Planned. Register fonts through the host API for now.",
-      "evidence": "crates/sprig-style/src/sheet.rs"
+      "note": "Reported with a warning and ignored.",
+      "evidence": "crates/sprig-style/src/font_face.rs"
     },
     {
       "kind": "at-rule",

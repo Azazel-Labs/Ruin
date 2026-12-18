@@ -117,8 +117,12 @@ impl Parsed {
             counter_styles: _,
             properties: _,
             position_tries: _,
+            font_faces,
         } = &mut sheet;
         *sheet_source = source;
+        for f in font_faces {
+            f.source = source;
+        }
         #[cfg(feature = "inspect")]
         for k in _keyframes.iter_mut() {
             k.source.source = source;

@@ -68,6 +68,7 @@ impl Page {
         doc.load_links_with(|href| samples::file(href).map(|css| (href.to_string(), css.to_string())));
         doc.load_animations_with(|src| samples::file(src).map(str::to_string));
         samples::load_images(&mut doc);
+        samples::load_fonts(&mut doc);
         doc.set_event_log(true);
         let mut app = samples::app(name, &mut doc);
         let canvases = app.as_mut().and_then(|app| app.canvases(&mut doc));

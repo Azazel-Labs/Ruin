@@ -89,6 +89,8 @@ pub struct StyleSheet {
     pub properties: Vec<crate::property::Rule>,
     /// Its `@position-try` rules, in source order; the last in cascade order of a name wins.
     pub position_tries: Vec<crate::anchor::PositionTryRule>,
+    /// Its `@font-face` rules, in source order.
+    pub font_faces: Vec<crate::font_face::FontFaceRule>,
 }
 
 /// Parses a sheet. `base` is the byte offset of `text` in its source (for a `<style>` block inside a page).
@@ -110,6 +112,7 @@ pub fn parse_sheet(
     let mut counter_styles = Vec::new();
     let mut properties = Vec::new();
     let mut position_tries = Vec::new();
+    let mut font_faces = Vec::new();
     let mut layers = Vec::new();
     let mut layer_declarations = Vec::new();
     let mut media_groups = Vec::new();
@@ -352,6 +355,15 @@ pub fn parse_sheet(
                     i = end;
                     continue;
                 }
+                if lower == "font-face" {
+                    if let Some(mut rule) = crate::font_face::rule(text, &toks[i + 1..end], source, base, span, diags) {
+                        rule.layer = layer;
+                        rule.media = media;
+                        font_faces.push(rule);
+                    }
+                    i = end;
+                    continue;
+                }
                 if lower == "keyframes" {
                     if let Some(mut k) = parse_keyframes(text, &toks[i + 1..end], source, base, span, diags) {
                         k.layer = layer;
@@ -366,13 +378,9 @@ pub fn parse_sheet(
                         "unsupported-at-rule",
                         "load sheets with <link rel=\"stylesheet\" href=\"...\"> instead",
                     ),
-                    "font-face" => (
-                        "planned-at-rule",
-                        "register fonts with the host API (`Document::add_font`) for now",
-                    ),
                     _ => (
                         "unsupported-at-rule",
-                        "use supported style rules, @layer, @supports, @media, @container, @counter-style, @property, @keyframes or @position-try",
+                        "use supported style rules, @layer, @supports, @media, @container, @counter-style, @property, @keyframes, @position-try or @font-face",
                     ),
                 };
                 diags.push(
@@ -474,6 +482,7 @@ pub fn parse_sheet(
         counter_styles,
         properties,
         position_tries,
+        font_faces,
         layers,
         layer_declarations,
         media: media_groups,

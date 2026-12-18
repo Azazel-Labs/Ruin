@@ -335,6 +335,12 @@ pub fn load_images(doc: &mut Document) {
     }
 }
 
+/// Reports the font files `doc`'s `@font-face` rules name as missing: the playground reads no files, so their
+/// text is drawn in the next font of its `font-family`, as in a browser that can't find them.
+pub fn load_fonts(doc: &mut Document) {
+    doc.load_fonts_with(|_| Err("the playground reads no font files".into()));
+}
+
 /// The samples as JSON, `[["name", "markup", "group", [["file", "source"], ...]], ...]` in menu order, with their
 /// style sheets inlined and safe to put in a script element.
 pub fn samples_json() -> String {

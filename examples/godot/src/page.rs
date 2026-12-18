@@ -205,6 +205,7 @@ pub fn open_document(path: &str) -> Result<Document, String> {
         read_text(&at).map(|css| (at, css))
     });
     doc.load_images_with(|src| read_bytes(&near(src)));
+    doc.load_fonts_with(|src| read_bytes(&near(src)));
     doc.load_animations_with(|src| read_text(&near(src)));
     doc.set_clipboard(Some(Box::new(GodotClipboard)));
     // Godot's DPI is the system's guess, as Sprig's density API calls it.

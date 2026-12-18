@@ -921,3 +921,57 @@ fn draws_what_the_built_in_lacks_from_the_hosts_fallbacks() {
         e.choose(&[Arc::from("inter")], 400, false)
     );
 }
+
+#[test]
+fn a_familys_faces_for_some_characters_each_draw_theirs_and_the_built_in_the_rest() {
+    let mut e = TextEngine::new();
+    let builtin = e.choose(&[Arc::from("sans-serif")], 400, false).font;
+    // Capitals from one face, lowercase from a newer one that also claims `b` and `C`, nothing for digits.
+    e.add_face_for("split", INTER.to_vec(), FaceInfo::default(), &[(0x41, 0x5A)])
+        .unwrap();
+    e.add_face_for(
+        "split",
+        INTER.to_vec(),
+        FaceInfo::default(),
+        &[(0x61, 0x7A), (0x43, 0x43)],
+    )
+    .unwrap();
+    // A face of the family at another weight isn't part of the same font.
+    let bold = FaceInfo {
+        weight: 700,
+        ..FaceInfo::default()
+    };
+    e.add_face_for("split", INTER.to_vec(), bold, &[(0x30, 0x39)]).unwrap();
+    let font = e.choose(&[Arc::from("split")], 400, false).font;
+    let mut runs = run(&mut e, "", 16.0);
+    let text = "ABCab1";
+    runs[0].range = 0..text.len();
+    runs[0].font = font;
+    let p = e.layout(text, &runs, &unwrapped());
+    let fonts: Vec<FontId> = p.glyphs.iter().map(|g| g.font).collect();
+    let (lower, upper) = (fonts[3], fonts[0]);
+    assert_eq!(font, lower, "the newest face is the font's own");
+    assert_ne!(lower, upper);
+    assert_ne!(upper, builtin);
+    assert_eq!(
+        fonts,
+        [upper, upper, lower, lower, lower, builtin],
+        "C is the newer face's; 1 is no face's"
+    );
+    assert!(p.glyphs.iter().all(|g| g.glyph != 0));
+}
+
+#[test]
+fn a_face_for_some_characters_alone_leaves_the_rest_to_the_built_in() {
+    let mut e = TextEngine::new();
+    let builtin = e.choose(&[Arc::from("sans-serif")], 400, false).font;
+    e.add_face_for("digits", INTER.to_vec(), FaceInfo::default(), &[(0x30, 0x39)])
+        .unwrap();
+    let font = e.choose(&[Arc::from("digits")], 400, false).font;
+    let mut runs = run(&mut e, "", 16.0);
+    runs[0].range = 0..4;
+    runs[0].font = font;
+    let p = e.layout("12ab", &runs, &unwrapped());
+    let fonts: Vec<FontId> = p.glyphs.iter().map(|g| g.font).collect();
+    assert_eq!(fonts, [font, font, builtin, builtin]);
+}

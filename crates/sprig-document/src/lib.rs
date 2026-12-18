@@ -139,6 +139,7 @@ mod typeahead;
 mod update;
 mod views3d;
 mod virtual_list;
+mod web_fonts;
 
 use svg::*;
 use timing::{Stage, Stopwatch, Total};
@@ -226,6 +227,8 @@ pub struct Document {
     extents_stale: bool,
     /// Loaded animations, the clock, and the scroll offsets.
     media: Media,
+    /// The font files `@font-face` rules named, and the faces added from them.
+    web_fonts: web_fonts::WebFonts,
     /// The `lottie` elements, found again whenever nodes are added.
     lotties: Vec<NodeId>,
     /// The `img` elements, found again whenever nodes are added.

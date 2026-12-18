@@ -5,17 +5,43 @@ use super::*;
 impl TextEngine {
     /// Registers a font file under a family name. Returns its face index, or `None` if it isn't a font.
     pub fn add_face(&mut self, family: &str, data: Vec<u8>, info: FaceInfo) -> Option<usize> {
+        self.add_face_for(family, data, info, &[])
+    }
+
+    /// [`TextEngine::add_face`] for some characters only (CSS `unicode-range`): `ranges`, inclusive, or every
+    /// character the font has when it's empty. A family's faces of the same weight and style (the same `info`)
+    /// make one font, each drawing its own characters, the newest first where they overlap.
+    pub fn add_face_for(
+        &mut self,
+        family: &str,
+        data: Vec<u8>,
+        info: FaceInfo,
+        ranges: &[(u32, u32)],
+    ) -> Option<usize> {
         let data = Arc::new(data);
         // Check it parses before keeping it.
         ShapingFont::new(u32::MAX, data.clone(), 0)?;
-        // A family may now have a better face.
-        self.chosen.clear();
+        let ranges = (!ranges.is_empty()).then(|| {
+            let mut r: Vec<(u32, u32)> = ranges.iter().map(|&(a, b)| (a.min(b), a.max(b))).collect();
+            r.sort_unstable();
+            let mut merged: Vec<(u32, u32)> = Vec::with_capacity(r.len());
+            for (lo, hi) in r {
+                match merged.last_mut() {
+                    Some(last) if lo <= last.1.saturating_add(1) => last.1 = last.1.max(hi),
+                    _ => merged.push((lo, hi)),
+                }
+            }
+            Ranges::from(merged)
+        });
+        // A family may now have a better face, and what was shaped in it other characters.
+        self.forget_shaped();
         self.faces.push(Face {
             family: family.trim().to_ascii_lowercase(),
             data,
             index: 0,
             info,
             system: false,
+            ranges,
         });
         Some(self.faces.len() - 1)
     }
@@ -37,6 +63,7 @@ impl TextEngine {
             index: 0,
             info: font.info,
             system: false,
+            ranges: None,
         });
         let font = self.instance(self.faces.len() - 1, 400);
         self.added_fallbacks.push(font);
@@ -135,10 +162,44 @@ impl TextEngine {
             Some((lo, hi)) => weight.clamp(lo, hi),
             None => self.faces[face].info.weight,
         };
+        // The faces of its family alike to it, newest first, if any draws only some characters: one font.
+        let chosen = &self.faces[face];
+        let alike: Vec<usize> = if self.faces.iter().any(|f| f.ranges.is_some()) {
+            (0..self.faces.len())
+                .rev()
+                .filter(|&i| {
+                    let f = &self.faces[i];
+                    f.system == chosen.system && f.info == chosen.info && f.family == chosen.family
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        if alike.len() > 1 || chosen.ranges.is_some() {
+            let font = self.instance(alike[0], w);
+            let rest: Vec<FontId> = alike[1..].iter().map(|&f| self.instance(f, w)).collect();
+            self.own_way[font.0 as usize] = true;
+            if !rest.is_empty() {
+                self.segments.insert(font, rest.into());
+            }
+            return FontChoice { font, synthetic_italic };
+        }
         FontChoice {
             font: self.instance(face, w),
             synthetic_italic,
         }
+    }
+
+    /// The fonts a run in `font` looks in first: it, then the rest of its family's faces alike to it (see
+    /// [`TextEngine::add_face_for`]).
+    pub(crate) fn segments_of(&self, font: FontId) -> &[FontId] {
+        self.segments.get(&font).map_or(&[], |s| s)
+    }
+
+    /// Whether `font` draws `c`: has it, among the characters it's for.
+    pub(crate) fn draws(&self, font: FontId, c: char) -> bool {
+        let i = font.0 as usize;
+        self.fonts[i].has_glyph(c) && in_ranges(&self.ranges[i], c)
     }
 
     /// The best face of `family` (any case: names are stored lowercase), generic names standing for the built-in
@@ -214,6 +275,7 @@ impl TextEngine {
                 index: face.index,
                 info: face.info,
                 system: true,
+                ranges: None,
             });
             found = true;
         }
@@ -233,8 +295,9 @@ impl TextEngine {
             }
             if !ids
                 .iter()
-                .chain([&builtin])
-                .any(|f| self.fonts[f.0 as usize].has_glyph(c))
+                .flat_map(|&f| std::iter::once(f).chain(self.segments_of(f).iter().copied()))
+                .chain([builtin])
+                .any(|f| self.draws(f, c))
             {
                 missing.push(c);
             }
@@ -308,6 +371,8 @@ impl TextEngine {
         }
         self.glyphs.push(GlyphFont::new(f.data.clone(), f.index, wght));
         self.fonts.push(font);
+        self.ranges.push(f.ranges.clone());
+        self.own_way.push(f.ranges.is_some());
         self.instances.insert((face, weight), id);
         self.instance_of.push((face, weight));
         id

@@ -114,6 +114,7 @@ impl Document {
             generated_context: generated::ContextState::default(),
             features: Vec::new(),
             media: Media::default(),
+            web_fonts: Default::default(),
             lotties,
             imgs,
             has_svg,
@@ -158,6 +159,7 @@ impl Document {
         doc.load_links(&dir);
         doc.load_animations(&dir);
         doc.load_images(&dir);
+        doc.load_fonts(&dir);
         Ok(doc)
     }
 
@@ -623,14 +625,20 @@ impl Document {
         self.sheet_info.iter().any(|s| s.name == name)
     }
 
-    /// The style sheet and animation files the page links to, whether or not they could be read: what a live host watches,
-    /// along with the page.
+    /// The style sheet, animation and font files the page links to, whether or not they could be read: what a live
+    /// host watches, along with the page.
     pub fn linked_files(&self) -> &[PathBuf] {
         &self.linked
     }
 
-    /// Adds a font face for `font-family: <family>`.
+    /// Adds a font face for `font-family: <family>`, from a TrueType, OpenType or WOFF2 file's bytes. False if
+    /// they aren't a font.
     pub fn add_font(&mut self, family: &str, data: Vec<u8>, info: FaceInfo) -> bool {
+        let data = match sprig_text::font_file(&data) {
+            Ok(std::borrow::Cow::Owned(decoded)) => decoded,
+            Ok(std::borrow::Cow::Borrowed(_)) => data,
+            Err(_) => return false,
+        };
         self.current = None;
         let added = self.engine.add_face(family, data, info).is_some();
         if added {
@@ -653,7 +661,7 @@ impl Document {
 
     /// Sets the text of animations in fonts their files carry no glyphs for again, in the fonts the page has now,
     /// and repaints the `lottie` elements that play them.
-    fn set_animation_fonts(&mut self) {
+    pub(crate) fn set_animation_fonts(&mut self) {
         let mut changed = Vec::new();
         for (src, anim) in &mut self.media.animations {
             if anim.uses_fonts() {
