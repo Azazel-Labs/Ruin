@@ -207,7 +207,11 @@ libraries already have both; the bundled window maps winit's. Then send what the
   field). Up and Down move the caret a line, as near its x as that line has; on the first line Up goes to the
   start, and from there it moves the focus as it would elsewhere (Down likewise to the end), so a d-pad can
   leave. Home and End go to the ends of the caret's line.
-- Arrows move the focus by direction; Tab and Shift+Tab in order; Enter and Space activate. When the focus can't
+- Arrows move the focus by direction; Tab and Shift+Tab in order; Enter and Space activate. An arrow goes to the
+  nearest element that way, unless the last arrow came the opposite way: then it goes back where that one came
+  from, as a console's menus do (down from a key onto a wide space bar and up again lands on that key, not the
+  one over the bar's middle). Each user remembers eight moves back, forgotten once their focus moves any other
+  way; one that left an element since hidden, or no longer that way, goes to the nearest. When the focus can't
   move, the arrows, Page Up and Down, Home, End and Space scroll the scroll container of the focus or the
   pointer (`Scrolled`). Otherwise they're `Ignored`, yours to scroll with.
 - Every navigation key that goes down is logged too, as `EventKind::Key { key, shift }` on the focused element,

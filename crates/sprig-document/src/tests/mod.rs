@@ -89,6 +89,7 @@ mod text_fit;
 mod text_shadow_animation;
 mod text_stroke;
 mod top_level;
+mod trail;
 mod transforms3d;
 mod viewport_height;
 mod views3d;

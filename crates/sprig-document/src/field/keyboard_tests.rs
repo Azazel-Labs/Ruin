@@ -424,3 +424,24 @@ fn keyboards_follow_hints_changed_while_open() {
     assert_eq!(doc.focused(P1), Some(name));
     assert!(doc.keyboard_open(p2));
 }
+
+/// Down from a key onto the wide space bar and up again lands on the key the focus left, as a console's
+/// keyboard does, whichever keys are over the bar's middle.
+#[test]
+fn up_from_the_space_bar_goes_back_to_the_key_it_came_from() {
+    let mut doc = Document::from_html("fields.html", FIELDS);
+    step(&mut doc, |_| ());
+    doc.set_keyboard_mode(P1, KeyboardMode::OnScreen);
+    let f = id(&doc, "name");
+    step(&mut doc, |d| d.focus(P1, Some(f), FocusFrom::Keyboard));
+    step(&mut doc, |d| d.key_down(P1, Key::Enter, false));
+    let space = key(&doc, P1, "space");
+    for k in ["c", "v", "b"] {
+        let from = key(&doc, P1, k);
+        step(&mut doc, |d| d.focus(P1, Some(from), FocusFrom::Keyboard));
+        step(&mut doc, |d| d.key_down(P1, Key::Down, false));
+        assert_eq!(doc.focused(P1), Some(space), "down from {k}");
+        step(&mut doc, |d| d.key_down(P1, Key::Up, false));
+        assert_eq!(doc.focused(P1), Some(from), "up again to {k}");
+    }
+}

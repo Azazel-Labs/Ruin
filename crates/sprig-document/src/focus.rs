@@ -434,6 +434,7 @@ impl Document {
             self.set_user_state(n, user, ElementState::FOCUS_VISIBLE, visible);
         }
         self.users[user.index()].focused = node;
+        self.trails[user.index()].follow(node);
         if old != node {
             self.navigation_focus &= !(1 << user.index());
         }
@@ -570,10 +571,13 @@ impl Document {
         Some(n)
     }
 
-    /// Follows the focused element's CSS `nav-*` route, or chooses the nearest element in the Tab order
-    /// that lies `toward` it, counting distance across that direction twice so what's in line comes first.
-    /// Returns the focused element, or `None` when nothing is focused or nothing lies that way. The focus
-    /// is shown and the target scrolled into view; a self-route leaves both focus and scroll unchanged.
+    /// Follows the focused element's CSS `nav-*` route; or goes back where the user's last directional move
+    /// came from, when it went the opposite way and that element still lies `toward` this one and can take the
+    /// focus (as a console's menus do: down onto a wide button and up again returns to the key it left); or
+    /// chooses the nearest element in the Tab order that lies `toward` it, counting distance across that
+    /// direction twice so what's in line comes first. Returns the focused element, or `None` when nothing is
+    /// focused or nothing lies that way. The focus is shown and the target scrolled into view; a self-route
+    /// leaves both focus and scroll unchanged.
     pub fn focus_toward(&mut self, user: User, toward: Key) -> Option<NodeId> {
         let from = self.focused(user)?;
         if let Some(target) = self.navigation_target(user, from, toward) {
@@ -588,46 +592,47 @@ impl Document {
         let t = self.tags();
         let center = |r: &Rect| (r.x + 0.5 * r.w, r.y + 0.5 * r.h);
         let (cx, cy) = center(&at);
+        let lies = |r: &Rect| {
+            let (x, y) = center(r);
+            match toward {
+                Key::Down => y > cy,
+                Key::Up => y < cy,
+                Key::Right => x > cx,
+                Key::Left => x < cx,
+                _ => false,
+            }
+        };
+        let can = |doc: &Document, n: NodeId| {
+            matches!(doc.tree.node(n).kind, NodeKind::Element(_))
+                && doc.tab_index(n, &t).is_some_and(|i| i >= 0)
+                && doc.shown(n, &t)
+                && doc.reachable(user, n)
+        };
+        if let Some(back) = self.trail_back(user, from, toward, |doc, n| {
+            can(doc, n) && doc.element_rect(n).is_some_and(|r| lies(&r))
+        }) {
+            self.focus(user, Some(back), FocusFrom::Keyboard);
+            self.scroll_into_view(back);
+            return Some(back);
+        }
         let mut best: Option<((f32, f32), NodeId)> = None;
         for n in self.tree.descendants(self.tree.root()) {
-            if n == from
-                || !matches!(self.tree.node(n).kind, NodeKind::Element(_))
-                || self.tab_index(n, &t).is_none_or(|i| i < 0)
-                || !self.shown(n, &t)
-                || !self.reachable(user, n)
-            {
+            if n == from || !can(self, n) {
                 continue;
             }
             let Some(r) = self.element_rect(n) else { continue };
             let (x, y) = center(&r);
             // How far it is that way (from edge to edge, 0 when they overlap), and how far off to the side.
             let gap = |a0: f32, a1: f32, b0: f32, b1: f32| (b0 - a1).max(a0 - b1).max(0.0);
-            let (ahead, along, across) = match toward {
-                Key::Down => (
-                    y > cy,
-                    (r.y - at.bottom()).max(0.0),
-                    gap(at.x, at.right(), r.x, r.right()),
-                ),
-                Key::Up => (
-                    y < cy,
-                    (at.y - r.bottom()).max(0.0),
-                    gap(at.x, at.right(), r.x, r.right()),
-                ),
-                Key::Right => (
-                    x > cx,
-                    (r.x - at.right()).max(0.0),
-                    gap(at.y, at.bottom(), r.y, r.bottom()),
-                ),
-                Key::Left => (
-                    x < cx,
-                    (at.x - r.right()).max(0.0),
-                    gap(at.y, at.bottom(), r.y, r.bottom()),
-                ),
-                _ => return None,
-            };
-            if !ahead {
+            if !lies(&r) {
                 continue;
             }
+            let (along, across) = match toward {
+                Key::Down => ((r.y - at.bottom()).max(0.0), gap(at.x, at.right(), r.x, r.right())),
+                Key::Up => ((at.y - r.bottom()).max(0.0), gap(at.x, at.right(), r.x, r.right())),
+                Key::Right => ((r.x - at.right()).max(0.0), gap(at.y, at.bottom(), r.y, r.bottom())),
+                _ => ((at.x - r.right()).max(0.0), gap(at.y, at.bottom(), r.y, r.bottom())),
+            };
             // Ties go to the one whose center is nearest.
             let score = (along + 2.0 * across, (x - cx).abs() + (y - cy).abs());
             if best.is_none_or(|(b, _)| score < b) {
@@ -635,6 +640,7 @@ impl Document {
             }
         }
         let (_, n) = best?;
+        self.trail_moved(user, from, n, toward);
         self.focus(user, Some(n), FocusFrom::Keyboard);
         self.scroll_into_view(n);
         Some(n)

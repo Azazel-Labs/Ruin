@@ -129,6 +129,7 @@ mod stylesheet;
 mod svg;
 mod svg_image;
 mod timing;
+mod trail;
 mod transition;
 mod tree;
 mod typeahead;
@@ -242,6 +243,8 @@ pub struct Document {
     features: Vec<Feature>,
     /// Each user's pointer and focus.
     users: focus::Users,
+    /// Each user's directional moves, for the opposite direction to go back.
+    trails: [trail::Trail; sprig_dom::USERS as usize],
     /// The users whose focus a nav-* route granted (bit `user.index()`), which may be on an element outside the
     /// Tab order. One mask, so an update with none of them checks nothing.
     navigation_focus: u8,
