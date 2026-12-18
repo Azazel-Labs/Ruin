@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.164.0
+
+- **Arrow keys go back the way they came.** An arrow that's the opposite of the last one takes the focus back where that one came from, as a console's menus do: down from a key onto the on-screen keyboard's wide space bar and up again lands on the key you left, not the one over the bar's middle, and a walk across a menu retraces itself. Each user remembers eight moves; any other focus change forgets them, and a move whose element has gone or is no longer that way goes to the nearest as before. See [docs/input.md](docs/input.md).
+
 ## 0.163.0
 
 - **Anchor positioning, step 4: scrolling and `position-visibility`.** A tooltip or menu whose anchor is in a scroll container it isn't in now follows the anchor as it scrolls, without laying anything out again: a tag beside a list item stays beside it. `position-visibility` hides the box when its anchor is gone (`anchors-valid`), scrolled out of sight (`anchors-visible`, the default) or when it fits nowhere it's tried (`no-overflow`); `always` keeps it. A hidden box draws nothing and isn't hit. Only boxes whose overflow isn't visible count as hiding the anchor. See [docs/anchor.md](docs/anchor.md).
