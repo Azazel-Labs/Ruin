@@ -1,77 +1,135 @@
-//! The city map's 3D: the stage is a box of the page made a 3D view (`Document::set_camera`), and every frame this
-//! app draws Saltmere into it (`Document::draw3d`). The sea, the land, the river and the streets are flat
-//! polygons, recorded first so they lie under the rest. The buildings are blocks (`Draw3d::block`), the houses'
-//! roofs blocks narrowed to a ridge (`Added::taper`), turned along their street (`Added::along`); trees, the
-//! lighthouse, boats and cars are blocks, balls and rods. Opaque solids are drawn with depth, so they hide each
-//! other right whatever order they're recorded in; the app still records them far to near, since a click picks
-//! the last shape drawn under the pointer.
+//! The city map's 3D: the whole window is a box of the page made a 3D view (`Document::set_camera`), and every
+//! frame this app draws Saltmere into it (`Document::draw3d`), as an open-world game's map screen shows its city:
+//! the water, the land and the streets flat and dark, the buildings low-poly blocks in pale map tones, lit and
+//! drawn with depth. The houses' roofs are blocks narrowed to a ridge (`Added::taper`), turned along their street
+//! (`Added::along`).
+//!
+//! The page holds the rest. Its icons, the player's marker, the waypoint's flag and the districts' names are
+//! elements pinned to points of the city (`Document::pin3d`), so they're styled, hovered and clicked as any
+//! markup is. The app reads the input: a drag pans the map, the wheel (`EventKind::Wheel`) and the zoom buttons
+//! zoom it toward the pointer, a click on an icon or a street sets a waypoint, and the route there along the
+//! streets is worked out on their graph and drawn on the ground; a right-click clears it. The legend's buttons
+//! hide and show the icons of a kind, and zoomed far out the small places' icons step aside.
 //!
 //! The city is laid out once from a seeded hash: towers rise toward the Glass Quarter's middle, houses scatter
-//! over the hill with gardens between, warehouses line the harbor. Boats circle the bay and cars run the avenues.
-//! It turns slowly on its own until the pointer is on it. Drag to turn it; a click on a building, or a district in
-//! the list, flies the camera there and tells its story. The district names are the page's, pinned to the scene
-//! (`Document::pin3d`).
+//! over the hill with gardens between, warehouses line the harbor.
 
-use sprig::view3d::{Camera, Color, Draw3d, Vec3, World};
+use sprig::view3d::{Camera, Color, Draw3d, LineCap, LineJoin, Stroke, Vec3, World};
 use sprig::{Document, EventCursor, EventKind, NodeId, User};
 
-/// Where the camera looks at the whole city from: its target, distance and pitch.
-const WHOLE: (Vec3, f32, f32) = ([-3.0, 0.0, -6.0], 82.0, 44.0);
-
-/// Degrees the view turns per pixel dragged, and a second on its own while it isn't held.
-const DRAG_TURN: f32 = 0.35;
-const DRIFT: f32 = 3.0;
+/// Where the camera looks from: its turn, its pitch, how wide it sees, and how near and far it may zoom.
+const YAW: f32 = -16.0;
+const PITCH: f32 = 56.0;
+const FOV: f32 = 36.0;
+const NEAREST: f32 = 24.0;
+const FARTHEST: f32 = 125.0;
+/// Where it starts.
+const START: (Vec3, f32) = ([10.0, 0.0, -6.0], 92.0);
+/// Zoomed past these, the map shows fewer icons, or quieter names.
+const FAR: f32 = 104.0;
+const NEAR: f32 = 40.0;
 /// Pixels a press moves before it's a drag rather than a click.
 const SLOP: f32 = 4.0;
-/// Scene units to meters, for the panel.
-const METERS: f32 = 6.0;
+/// Meters a scene unit stands for, and how fast a car crosses town, in meters a minute.
+const METERS: f32 = 12.0;
+const CAR: f32 = 750.0;
+/// Seconds the route takes to draw itself out.
+const REVEAL: f32 = 0.6;
 
-struct District {
+/// Where the player stands, and the way they face.
+const PLAYER: [f32; 2] = [7.0, -10.0];
+
+/// The districts: their names are the page's, pinned here.
+const AREAS: [[f32; 2]; 5] = [[2.0, 3.2], [16.0, -14.0], [-19.0, -13.0], [-2.0, -16.0], [-22.0, 9.5]];
+const AREA_NAMES: [&str; 5] = [
+    "Old Harbor",
+    "Glass Quarter",
+    "Hillside",
+    "Riverside Park",
+    "Lighthouse Point",
+];
+
+/// A place on the map: its icon is `b-{index}` in the page; `kind` is its row in the legend.
+struct Place {
     name: &'static str,
-    text: &'static str,
-    /// Where the camera looks when it flies there, how far back it is, and where its label is pinned.
-    center: Vec3,
-    distance: f32,
-    label: Vec3,
+    at: [f32; 2],
+    kind: usize,
 }
 
-const DISTRICTS: [District; 5] = [
-    District {
-        name: "Old Harbor",
-        text: "Brick warehouses and the fish market on piers older than the city. The ferries leave from here.",
-        center: [4.0, 0.0, -1.0],
-        distance: 30.0,
-        label: [4.0, 3.0, -2.5],
+const PLACES: [Place; 14] = [
+    Place {
+        name: "Harbor Loft",
+        at: [12.9, -6.6],
+        kind: 1,
     },
-    District {
-        name: "Glass Quarter",
-        text: "The towers of the shipping lines and the bay's banks, tallest where the old customs house stood.",
-        center: [15.0, 0.0, -13.0],
-        distance: 40.0,
-        label: [15.0, 12.0, -13.0],
+    Place {
+        name: "Dell: Paper Trail",
+        at: [14.0, -13.0],
+        kind: 0,
     },
-    District {
-        name: "Hillside",
-        text: "Whitewashed houses under red roofs, lanes too narrow for cars, and a garden behind every other door.",
-        center: [-19.0, 0.0, -12.0],
-        distance: 36.0,
-        label: [-19.0, 3.5, -13.0],
+    Place {
+        name: "Rosa: Millrace",
+        at: [-5.5, -25.5],
+        kind: 0,
     },
-    District {
-        name: "Riverside Park",
-        text: "Oaks along both banks of the Wend, from the old mill down to the first bridge.",
-        center: [-2.0, 0.0, -15.0],
-        distance: 28.0,
-        label: [-2.0, 3.5, -16.0],
+    Place {
+        name: "A Cat Named Admiral",
+        at: [-15.5, -14.0],
+        kind: 0,
     },
-    District {
-        name: "Lighthouse Point",
-        text: "The spit that shelters the bay, its light turning since 1790, and the keeper's cottage beside it.",
-        center: [-20.0, 0.0, 12.0],
-        distance: 24.0,
-        label: [-21.0, 6.5, 15.0],
+    Place {
+        name: "Gull Bay Ferry",
+        at: [6.0, 7.2],
+        kind: 4,
+    },
+    Place {
+        name: "Kettle & Crab",
+        at: [-5.8, -2.2],
+        kind: 2,
+    },
+    Place {
+        name: "Mill Café",
+        at: [-0.5, -20.5],
+        kind: 2,
+    },
+    Place {
+        name: "Brine Street Market",
+        at: [17.3, -2.2],
+        kind: 2,
+    },
+    Place {
+        name: "Topside Outfitters",
+        at: [19.0, -19.0],
+        kind: 2,
+    },
+    Place {
+        name: "Hillside Garage",
+        at: [-24.0, -7.5],
+        kind: 3,
+    },
+    Place {
+        name: "Quayside Fuel",
+        at: [27.0, -6.5],
+        kind: 3,
+    },
+    Place {
+        name: "St. Brine Hospital",
+        at: [-24.0, -20.0],
+        kind: 3,
+    },
+    Place {
+        name: "The Old Light",
+        at: [-21.5, 15.0],
+        kind: 5,
+    },
+    Place {
+        name: "Hilltop Lookout",
+        at: [-30.0, -25.0],
+        kind: 5,
     },
 ];
+/// The legend's rows.
+const KINDS: usize = 6;
 
 /// The land round the bay, as (x, z) seen from above: north is -z, the open sea +z.
 const LAND: [[f32; 2]; 27] = [
@@ -116,12 +174,19 @@ const RIVER: [[f32; 2]; 7] = [
 ];
 const RIVER_WIDTH: f32 = 2.6;
 
+/// The park along the river: its lawns.
+const PARK: [[f32; 2]; 4] = [[-7.0, -30.0], [3.0, -30.0], [3.0, -7.5], [-7.0, -7.5]];
+
 /// The streets: avenues east and west (their z), the Glass Quarter's streets north and south (their x), the
-/// hill's lanes (their x), and how wide they are.
+/// hill's lanes (their x), the road down the point, the ferry pier, and how wide each kind is.
 const AVENUES: [f32; 4] = [-22.0, -16.0, -10.0, -4.5];
 const STREETS: [f32; 5] = [4.0, 10.0, 16.0, 22.0, 28.0];
 const LANES: [f32; 3] = [-28.0, -20.0, -13.0];
-const ROAD: f32 = 1.0;
+const POINT_ROAD: [[f32; 2]; 4] = [[-12.0, -4.5], [-13.0, 1.5], [-16.5, 7.0], [-19.5, 11.2]];
+const PIER: [[f32; 2]; 2] = [[6.0, -4.5], [6.0, 6.6]];
+const AVENUE: f32 = 1.3;
+const STREET: f32 = 1.0;
+const LANE: f32 = 0.8;
 
 fn color(hex: u32) -> Color {
     Color::from_hex(hex)
@@ -137,6 +202,11 @@ fn hash(a: i32, b: i32, salt: u32) -> f32 {
     (h & 0xff_ffff) as f32 / 16_777_216.0
 }
 
+/// One of `tones`, picked by `roll` in [0, 1).
+fn pick(tones: &[u32], roll: f32) -> Color {
+    color(tones[((roll * tones.len() as f32) as usize).min(tones.len() - 1)])
+}
+
 /// One piece of a building: a block, its top narrowed by `taper`.
 #[derive(Clone, Copy)]
 struct Part {
@@ -146,30 +216,22 @@ struct Part {
     across: Vec3,
     taper: f32,
     color: Color,
-    /// The building it's part of.
-    owner: usize,
-}
-
-struct Building {
-    district: usize,
-    height: f32,
-    residents: f32,
 }
 
 struct Tree {
     at: Vec3,
-    height: f32,
+    size: f32,
     color: Color,
 }
 
 /// The city as laid out: what's built, and the ground under it.
 struct City {
     parts: Vec<Part>,
-    buildings: Vec<Building>,
     trees: Vec<Tree>,
+    /// The coast's line, closed, under the sea's level and at the land's.
     shallows: Vec<Vec3>,
+    shore: Vec<Vec3>,
     land: Vec<Vec3>,
-    grass: Vec<Vec3>,
     river: Vec<Vec3>,
 }
 
@@ -184,17 +246,22 @@ fn inside(poly: &[[f32; 2]], x: f32, z: f32) -> bool {
     odd
 }
 
-/// How far (x, z) is from the line through `points`.
-fn distance(points: &[[f32; 2]], x: f32, z: f32) -> f32 {
+/// How far (x, z) is from the line through `points`, and the nearest point on it.
+fn nearest(points: &[[f32; 2]], x: f32, z: f32) -> (f32, [f32; 2]) {
     points
         .windows(2)
         .map(|w| {
             let (a, b) = (w[0], w[1]);
             let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
             let t = (((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)).clamp(0.0, 1.0);
-            (x - a[0] - dx * t).hypot(z - a[1] - dz * t)
+            let p = [a[0] + dx * t, a[1] + dz * t];
+            ((x - p[0]).hypot(z - p[1]), p)
         })
-        .fold(f32::INFINITY, f32::min)
+        .fold((f32::INFINITY, [x, z]), |m, d| if d.0 < m.0 { d } else { m })
+}
+
+fn distance(points: &[[f32; 2]], x: f32, z: f32) -> f32 {
+    nearest(points, x, z).0
 }
 
 /// The closed outline `poly` moved out by `by` (in by a negative one), each corner along its corners' mitre.
@@ -222,35 +289,56 @@ fn offset(poly: &[[f32; 2]], by: f32) -> Vec<[f32; 2]> {
         .collect()
 }
 
-/// The river's banks: down its east side and back up its west.
-fn river_outline() -> Vec<[f32; 2]> {
-    let half = RIVER_WIDTH / 2.0;
-    let mut east = Vec::new();
-    let mut west = Vec::new();
-    for (i, p) in RIVER.iter().enumerate() {
-        let (a, b) = (RIVER[i.saturating_sub(1)], RIVER[(i + 1).min(RIVER.len() - 1)]);
+/// A band `width` wide along the line through `points`: down its one side and back up the other. `widen` makes
+/// it wider toward the end by that share.
+fn band(points: &[[f32; 2]], width: f32, widen: f32) -> Vec<[f32; 2]> {
+    let mut one = Vec::new();
+    let mut other = Vec::new();
+    for (i, p) in points.iter().enumerate() {
+        let (a, b) = (points[i.saturating_sub(1)], points[(i + 1).min(points.len() - 1)]);
         let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
-        let l = dx.hypot(dz);
-        // Wider toward the mouth.
-        let w = half * (1.0 + 0.5 * i as f32 / (RIVER.len() - 1) as f32);
+        let l = dx.hypot(dz).max(1e-6);
+        let w = width / 2.0 * (1.0 + widen * i as f32 / (points.len() - 1) as f32);
         let n = [-dz / l * w, dx / l * w];
-        east.push([p[0] - n[0], p[1] - n[1]]);
-        west.push([p[0] + n[0], p[1] + n[1]]);
+        one.push([p[0] - n[0], p[1] - n[1]]);
+        other.push([p[0] + n[0], p[1] + n[1]]);
     }
-    west.reverse();
-    east.extend(west);
-    east
+    other.reverse();
+    one.extend(other);
+    one
+}
+
+/// `poly`'s points with its first again at the end, for a line round it.
+fn closed(poly: &[[f32; 2]]) -> Vec<[f32; 2]> {
+    let mut out = poly.to_vec();
+    out.extend(poly.first());
+    out
 }
 
 fn at(points: &[[f32; 2]], y: f32) -> Vec<Vec3> {
     points.iter().map(|p| [p[0], y, p[1]]).collect()
 }
 
+/// Every street, as the line down its middle, and its width.
+fn streets() -> Vec<(Vec<[f32; 2]>, f32)> {
+    let mut out = Vec::new();
+    for z in AVENUES {
+        out.push((vec![[-36.0, z], [33.0, z]], AVENUE));
+    }
+    for x in STREETS {
+        out.push((vec![[x, -28.0], [x, -4.5]], STREET));
+    }
+    for x in LANES {
+        out.push((vec![[x, -28.0], [x, -4.5]], LANE));
+    }
+    out.push((POINT_ROAD.to_vec(), LANE));
+    out
+}
+
 fn on_road(x: f32, z: f32, clear: f32) -> bool {
-    let near = |c: f32, v: f32| (v - c).abs() < ROAD / 2.0 + clear;
-    AVENUES.iter().any(|&a| near(a, z))
-        || (x > 1.0 && STREETS.iter().any(|&s| near(s, x)))
-        || (x < -6.0 && LANES.iter().any(|&l| near(l, x)))
+    streets()
+        .iter()
+        .any(|(line, width)| distance(line, x, z) < width / 2.0 + clear)
 }
 
 const EAST: Vec3 = [1.0, 0.0, 0.0];
@@ -260,15 +348,13 @@ impl City {
     fn build() -> City {
         let land = LAND.to_vec();
         let coast = offset(&land, -1.2);
-        let river = river_outline();
         let mut city = City {
             parts: Vec::new(),
-            buildings: Vec::new(),
             trees: Vec::new(),
-            shallows: at(&offset(&land, 2.5), -0.29),
+            shallows: at(&closed(&land), -0.29),
+            shore: at(&closed(&land), -0.01),
             land: at(&land, -0.02),
-            grass: at(&offset(&land, -0.9), 0.0),
-            river: at(&river, 0.01),
+            river: at(&band(&RIVER, RIVER_WIDTH, 0.5), 0.01),
         };
         let free = |x: f32, z: f32, room: f32| {
             inside(&coast, x, z) && distance(&RIVER, x, z) > RIVER_WIDTH + room && !on_road(x, z, room)
@@ -281,30 +367,21 @@ impl City {
         city
     }
 
-    fn add(&mut self, district: usize, parts: &[(Vec3, Vec3, f32, Color)], across: Vec3, residents: f32) {
-        let owner = self.buildings.len();
-        let mut height: f32 = 0.0;
+    fn add(&mut self, parts: &[(Vec3, Vec3, f32, Color)], across: Vec3) {
         for &(center, size, taper, color) in parts {
-            height = height.max(center[1] + size[1] / 2.0);
             self.parts.push(Part {
                 center,
                 size,
                 across,
                 taper,
                 color,
-                owner,
             });
         }
-        self.buildings.push(Building {
-            district,
-            height,
-            residents,
-        });
     }
 
     /// Towers in the blocks between the streets, tallest toward the middle, some with a narrower crown.
     fn glass_quarter(&mut self, free: &dyn Fn(f32, f32, f32) -> bool) {
-        let glass = [0x8fb3c9, 0x7f9fb8, 0xa9c3cf, 0x6f8ea8, 0xc4d2d6, 0x9aa9b8].map(color);
+        let tones = [0xaab6c1, 0x9eabb7, 0xb5c0c9, 0x93a1ae, 0xa4b1bc];
         for (i, w) in STREETS.windows(2).enumerate() {
             for (j, n) in AVENUES.windows(2).enumerate() {
                 let (cx, cz) = ((w[0] + w[1]) / 2.0, (n[0] + n[1]) / 2.0);
@@ -325,13 +402,13 @@ impl City {
                         continue;
                     }
                     let h = 1.5 + (2.0 + 14.0 * core) * (0.4 + 0.6 * hash(i * 7 + k, j, 3));
-                    let c = glass[(hash(i * 7 + k, j, 4) * glass.len() as f32) as usize];
+                    let c = pick(&tones, hash(i * 7 + k, j, 4));
                     let mut parts = vec![([x, h / 2.0, z], [side, h, side], 0.0, c)];
                     if h > 7.0 {
                         let top = h * 0.18;
                         parts.push(([x, h + top / 2.0, z], [side * 0.62, top, side * 0.62], 0.0, c));
                     }
-                    self.add(1, &parts, EAST, side * side * h * 9.0);
+                    self.add(&parts, EAST);
                 }
             }
         }
@@ -339,8 +416,6 @@ impl City {
 
     /// Warehouses along the quay with low pitched roofs, and the piers.
     fn harbor(&mut self) {
-        let brick = [0xb5654a, 0xa8583f, 0xc27a52, 0x9c6b4f, 0xc9a074].map(color);
-        let roofs = [0x5d4b45, 0x6a5a52, 0x4f5559].map(color);
         for (k, x) in [-9.0, -5.8, 4.5, 7.7, 10.9, 14.1, 17.3, 21.0, 25.0]
             .into_iter()
             .enumerate()
@@ -348,43 +423,34 @@ impl City {
             let k = k as i32;
             let wide = if x > 19.0 { 3.4 } else { 2.8 };
             let h = 1.1 + 0.6 * hash(k, 0, 5);
-            let walls = brick[(hash(k, 0, 6) * brick.len() as f32) as usize];
-            let roof = roofs[(hash(k, 0, 7) * roofs.len() as f32) as usize];
+            let walls = pick(&[0xaeb4b8, 0xa3aab0, 0xb8bdc0], hash(k, 0, 6));
+            let roof = pick(&[0x7b858d, 0x86909a, 0x737d86], hash(k, 0, 7));
             let z = -2.2 + if x > 19.0 { 0.0 } else { 0.4 };
             self.add(
-                0,
                 &[
                     ([x, h / 2.0, z], [wide, h, 2.4], 0.0, walls),
                     ([x, h + 0.35, z], [2.6, 0.7, wide + 0.2], 1.0, roof),
                 ],
                 SOUTH,
-                wide * 2.4 * h * 2.0,
             );
         }
         for x in [-3.5, 6.0, 12.5] {
-            self.add(
-                0,
-                &[([x, -0.08, 4.0], [1.1, 0.3, 7.6], 0.0, color(0x8a7560))],
-                EAST,
-                0.0,
-            );
+            self.add(&[([x, -0.08, 4.0], [1.1, 0.3, 7.6], 0.0, color(0x4b5660))], EAST);
         }
         // The ferry terminal at the end of the middle pier.
         self.add(
-            0,
             &[
-                ([6.0, 0.45, 7.2], [2.6, 0.8, 1.6], 0.0, color(0xe8e2d2)),
-                ([6.0, 1.05, 7.2], [1.8, 0.4, 2.8], 1.0, color(0x3f7f8c)),
+                ([6.0, 0.45, 7.2], [2.6, 0.8, 1.6], 0.0, color(0xc9d0d4)),
+                ([6.0, 1.05, 7.2], [1.8, 0.4, 2.8], 1.0, color(0x5f8b96)),
             ],
             SOUTH,
-            0.0,
         );
     }
 
     /// Houses over the hill, turned with their lanes, with gardens and trees between.
     fn hillside(&mut self, free: &dyn Fn(f32, f32, f32) -> bool) {
-        let walls = [0xf3efe4, 0xeee4cf, 0xf6f1ea, 0xe9dcc3, 0xf0e6d8].map(color);
-        let roofs = [0xc2553a, 0xb3492f, 0xcf6a45, 0xa8442e, 0x9a5a3c].map(color);
+        let walls = [0xc3c9cd, 0xbac1c6, 0xcad0d3];
+        let roofs = [0x8a949c, 0x7f8992, 0x939ca3, 0x86868c];
         for i in -17..=-3 {
             for j in -12..=0 {
                 let x = i as f32 * 2.1 + (hash(i, j, 8) - 0.5) * 0.5;
@@ -396,30 +462,27 @@ impl City {
                 if roll < 0.22 {
                     self.trees.push(Tree {
                         at: [x, 0.0, z],
-                        height: 1.2 + hash(i, j, 11),
-                        color: color(if roll < 0.11 { 0x4f8a3f } else { 0x5f9a45 }),
+                        size: 0.5 + 0.3 * hash(i, j, 11),
+                        color: color(if roll < 0.11 { 0x2f5a3d } else { 0x356645 }),
                     });
                     continue;
                 }
                 let turn = if hash(i, j, 12) < 0.5 { 0.0 } else { 90f32 } + (hash(i, j, 13) - 0.5) * 16.0;
                 let (s, c) = turn.to_radians().sin_cos();
-                let across = [c, 0.0, s];
                 let (w, d, h) = (
                     1.1 + 0.4 * hash(i, j, 14),
                     0.9 + 0.3 * hash(i, j, 15),
                     0.7 + 0.5 * hash(i, j, 16),
                 );
-                let wall = walls[(hash(i, j, 17) * walls.len() as f32) as usize];
-                let roof = roofs[(hash(i, j, 18) * roofs.len() as f32) as usize];
+                let wall = pick(&walls, hash(i, j, 17));
+                let roof = pick(&roofs, hash(i, j, 18));
                 let rh = 0.55 + 0.25 * hash(i, j, 19);
                 self.add(
-                    2,
                     &[
                         ([x, h / 2.0, z], [w, h, d], 0.0, wall),
                         ([x, h + rh / 2.0, z], [w + 0.2, rh, d + 0.2], 1.0, roof),
                     ],
-                    across,
-                    w * d * 3.0,
+                    [c, 0.0, s],
                 );
             }
         }
@@ -434,87 +497,241 @@ impl City {
                 if !(-6.5..2.8).contains(&x) || z > -8.0 || !free(x, z, -0.4) || hash(i, j, 22) < 0.35 {
                     continue;
                 }
-                let tone = [0x4c8a3c, 0x5c9a42, 0x6aa84a, 0x467f37][(hash(i, j, 23) * 4.0) as usize];
                 self.trees.push(Tree {
                     at: [x, 0.0, z],
-                    height: 1.3 + 1.1 * hash(i, j, 24),
-                    color: color(tone),
+                    size: 0.55 + 0.4 * hash(i, j, 24),
+                    color: pick(&[0x2f5a3d, 0x356645, 0x2a5237, 0x3b6c48], hash(i, j, 23)),
                 });
             }
         }
         self.add(
-            3,
             &[
-                ([-5.5, 0.6, -25.5], [2.2, 1.2, 1.8], 0.0, color(0xd8c7a3)),
-                ([-5.5, 1.5, -25.5], [2.4, 0.7, 2.0], 1.0, color(0x6e5543)),
-                ([-4.7, 1.6, -25.5], [0.4, 2.0, 0.4], 0.0, color(0xb9a586)),
+                ([-5.5, 0.6, -25.5], [2.2, 1.2, 1.8], 0.0, color(0xbcc3c8)),
+                ([-5.5, 1.5, -25.5], [2.4, 0.7, 2.0], 1.0, color(0x7f8992)),
+                ([-4.7, 1.6, -25.5], [0.4, 2.0, 0.4], 0.0, color(0xa9b0b5)),
             ],
             EAST,
-            6.0,
         );
     }
 
-    /// The keeper's cottage; the lighthouse itself is drawn each frame, with its light.
+    /// The keeper's cottage and the lighthouse, and pines on the point.
     fn point(&mut self) {
         self.add(
-            4,
             &[
-                ([-19.2, 0.5, 12.6], [1.8, 1.0, 1.3], 0.0, color(0xf2ede2)),
-                ([-19.2, 1.3, 12.6], [2.0, 0.6, 1.5], 1.0, color(0x3d5f7a)),
+                ([-19.2, 0.5, 12.6], [1.8, 1.0, 1.3], 0.0, color(0xc6ccd0)),
+                ([-19.2, 1.3, 12.6], [2.0, 0.6, 1.5], 1.0, color(0x7f8992)),
             ],
             [0.8, 0.0, -0.6],
-            2.0,
         );
-        // The lighthouse, drawn each frame with its light, counts too.
-        self.buildings.push(Building {
-            district: 4,
-            height: 5.0,
-            residents: 0.0,
-        });
+        let (x, z) = (-21.5, 15.0);
+        self.add(
+            &[
+                ([x, 2.1, z], [0.9, 4.2, 0.9], 0.3, color(0xd9dcde)),
+                ([x, 4.5, z], [0.8, 0.6, 0.8], 0.0, color(0xf2d58a)),
+                ([x, 5.0, z], [0.9, 0.4, 0.9], 1.0, color(0x9a4a44)),
+            ],
+            EAST,
+        );
         for (k, (x, z)) in [(-23.0, 11.0), (-18.0, 10.5), (-24.5, 8.0), (-21.0, 9.0)]
             .into_iter()
             .enumerate()
         {
             self.trees.push(Tree {
                 at: [x, 0.0, z],
-                height: 1.0 + 0.5 * hash(k as i32, 4, 25),
-                color: color(0x5d8f48),
+                size: 0.45 + 0.2 * hash(k as i32, 4, 25),
+                color: color(0x2f5a3d),
             });
         }
     }
 }
 
-/// Where the press that may become a drag went down, and the view then.
+/// The streets as a graph: the points where they meet or end, and the stretches between.
+struct Roads {
+    nodes: Vec<[f32; 2]>,
+    edges: Vec<(usize, usize)>,
+}
+
+fn cross(a: [f32; 2], b: [f32; 2]) -> f32 {
+    a[0] * b[1] - a[1] * b[0]
+}
+
+fn gap(a: [f32; 2], b: [f32; 2]) -> f32 {
+    (a[0] - b[0]).hypot(a[1] - b[1])
+}
+
+impl Roads {
+    /// The graph of every street and the ferry pier, cut where they cross or one ends on another.
+    fn build() -> Roads {
+        let mut lines: Vec<Vec<[f32; 2]>> = streets().into_iter().map(|(l, _)| l).collect();
+        lines.push(PIER.to_vec());
+        let segments: Vec<([f32; 2], [f32; 2])> =
+            lines.iter().flat_map(|l| l.windows(2).map(|w| (w[0], w[1]))).collect();
+        let mut roads = Roads {
+            nodes: Vec::new(),
+            edges: Vec::new(),
+        };
+        for &(p, q) in &segments {
+            let r = [q[0] - p[0], q[1] - p[1]];
+            let mut cuts = vec![0.0, 1.0];
+            for &(a, b) in &segments {
+                let s = [b[0] - a[0], b[1] - a[1]];
+                let d = cross(r, s);
+                if d.abs() < 1e-9 {
+                    continue;
+                }
+                let ap = [a[0] - p[0], a[1] - p[1]];
+                let (t, u) = (cross(ap, s) / d, cross(ap, r) / d);
+                let edge = -1e-4..=1.0 + 1e-4;
+                if edge.contains(&t) && edge.contains(&u) {
+                    cuts.push(t.clamp(0.0, 1.0));
+                }
+            }
+            cuts.sort_by(f32::total_cmp);
+            let mut last = None;
+            for t in cuts {
+                let k = roads.node([p[0] + r[0] * t, p[1] + r[1] * t]);
+                if let Some(j) = last
+                    && j != k
+                {
+                    roads.edges.push((j, k));
+                }
+                last = Some(k);
+            }
+        }
+        roads
+    }
+
+    /// The node at `p`, added if there's none there.
+    fn node(&mut self, p: [f32; 2]) -> usize {
+        if let Some(k) = self.nodes.iter().position(|&n| gap(n, p) < 1e-3) {
+            return k;
+        }
+        self.nodes.push(p);
+        self.nodes.len() - 1
+    }
+
+    /// The nearest point on a street to `p`, and the stretch it's on.
+    fn snap(&self, p: [f32; 2]) -> ([f32; 2], usize) {
+        let mut best = (f32::INFINITY, p, 0);
+        for (k, &(a, b)) in self.edges.iter().enumerate() {
+            let (d, q) = nearest(&[self.nodes[a], self.nodes[b]], p[0], p[1]);
+            if d < best.0 {
+                best = (d, q, k);
+            }
+        }
+        (best.1, best.2)
+    }
+
+    /// The shortest way along the streets from `from` to `to`, each first taken to its nearest street: its
+    /// points, and its length.
+    fn route(&self, from: [f32; 2], to: [f32; 2]) -> (Vec<[f32; 2]>, f32) {
+        let ((a, ea), (b, eb)) = (self.snap(from), self.snap(to));
+        if ea == eb {
+            return (vec![a, b], gap(a, b));
+        }
+        // The two ends join the graph as nodes on their stretches.
+        let n = self.nodes.len();
+        let mut points = self.nodes.clone();
+        points.extend([a, b]);
+        let mut next: Vec<Vec<usize>> = vec![Vec::new(); n + 2];
+        let mut link = |i: usize, j: usize| {
+            next[i].push(j);
+            next[j].push(i);
+        };
+        for (k, &(i, j)) in self.edges.iter().enumerate() {
+            if k == ea {
+                link(n, i);
+                link(n, j);
+            } else if k == eb {
+                link(n + 1, i);
+                link(n + 1, j);
+            } else {
+                link(i, j);
+            }
+        }
+        let mut far = vec![f32::INFINITY; n + 2];
+        let mut back = vec![usize::MAX; n + 2];
+        let mut done = vec![false; n + 2];
+        far[n] = 0.0;
+        while let Some(i) = (0..n + 2)
+            .filter(|&i| !done[i] && far[i].is_finite())
+            .min_by(|&i, &j| far[i].total_cmp(&far[j]))
+        {
+            done[i] = true;
+            if i == n + 1 {
+                break;
+            }
+            for &j in &next[i] {
+                let d = far[i] + gap(points[i], points[j]);
+                if d < far[j] {
+                    far[j] = d;
+                    back[j] = i;
+                }
+            }
+        }
+        if !far[n + 1].is_finite() {
+            return (vec![a, b], gap(a, b));
+        }
+        let mut way = vec![points[n + 1]];
+        let mut i = n + 1;
+        while back[i] != usize::MAX {
+            i = back[i];
+            way.push(points[i]);
+        }
+        way.reverse();
+        (way, far[n + 1])
+    }
+}
+
+/// How far `units` of the map is, as a map says it.
+fn spoken(units: f32) -> String {
+    let m = units * METERS;
+    if m < 1000.0 {
+        format!("{} m", ((m / 10.0).round() * 10.0) as u32)
+    } else {
+        format!("{:.1} km", m / 1000.0)
+    }
+}
+
+/// Where the waypoint is, what it's called, and the way there.
+struct Waypoint {
+    at: [f32; 2],
+    place: Option<usize>,
+    way: Vec<[f32; 2]>,
+    length: f32,
+    /// When it was set, for the route to draw itself out.
+    since: f32,
+}
+
+/// Where the press that may become a drag went down, and where the map looked then.
 struct Press {
     x: f32,
     y: f32,
-    yaw: f32,
-    pitch: f32,
+    target: Vec3,
     moved: bool,
 }
 
-/// What's recorded each frame among the solids, sorted far to near.
-enum Thing {
-    Part(usize),
-    Tree(usize),
-}
-
 pub struct CityDemo {
-    stage: Option<NodeId>,
-    pins: [Option<NodeId>; 5],
-    places: [Option<NodeId>; 6],
-    facts: [Option<NodeId>; 5],
+    map: Option<NodeId>,
+    areas: [Option<NodeId>; 5],
+    blips: Vec<Option<NodeId>>,
+    keys: [Option<NodeId>; KINDS],
+    you: Option<NodeId>,
+    flag: Option<NodeId>,
+    panel: Option<NodeId>,
+    readout: [Option<NodeId>; 3],
+    zoom: [Option<NodeId>; 2],
     events: EventCursor,
     city: City,
-    /// The district looked at, or none for the whole city.
-    picked: Option<usize>,
+    roads: Roads,
+    shown: [bool; KINDS],
+    waypoint: Option<Waypoint>,
     /// The camera, and what it eases toward.
-    yaw: f32,
-    pitch: f32,
-    distance: f32,
     target: Vec3,
-    goal: (Vec3, f32, f32),
+    distance: f32,
+    goal: (Vec3, f32),
     press: Option<Press>,
+    time: f32,
     last: f64,
 }
 
@@ -522,73 +739,141 @@ impl CityDemo {
     pub fn new(doc: &mut Document) -> CityDemo {
         doc.set_event_log(true);
         let id = |doc: &Document, s: &str| doc.element_by_id(s);
-        let whole = WHOLE;
-        let mut demo = CityDemo {
-            stage: id(doc, "stage"),
-            pins: std::array::from_fn(|k| id(doc, &format!("pin-{k}"))),
-            places: ["go-all", "go-0", "go-1", "go-2", "go-3", "go-4"].map(|s| id(doc, s)),
-            facts: ["d-name", "d-text", "d-count", "d-tall", "d-people"].map(|s| id(doc, s)),
+        let demo = CityDemo {
+            map: id(doc, "map"),
+            areas: std::array::from_fn(|k| id(doc, &format!("area-{k}"))),
+            blips: (0..PLACES.len()).map(|k| id(doc, &format!("b-{k}"))).collect(),
+            keys: std::array::from_fn(|k| id(doc, &format!("k-{k}"))),
+            you: id(doc, "you"),
+            flag: id(doc, "flag"),
+            panel: id(doc, "route"),
+            readout: ["w-name", "w-far", "w-time"].map(|s| id(doc, s)),
+            zoom: ["zoom-in", "zoom-out"].map(|s| id(doc, s)),
             events: EventCursor::default(),
             city: City::build(),
-            picked: None,
-            yaw: -20.0,
-            pitch: whole.2,
-            distance: whole.1,
-            target: whole.0,
-            goal: whole,
+            roads: Roads::build(),
+            shown: [true; KINDS],
+            waypoint: None,
+            target: START.0,
+            distance: START.1,
+            goal: START,
             press: None,
+            time: 0.0,
             last: 0.0,
         };
-        demo.pick(doc, None);
+        // How far each place is by road, on its card, and how many of each kind the legend counts.
+        for (k, place) in PLACES.iter().enumerate() {
+            let (_, length) = demo.roads.route(PLAYER, place.at);
+            if let Some(n) = id(doc, &format!("d-{k}")) {
+                doc.set_text(n, &format!("{} by road", spoken(length)));
+            }
+        }
+        for kind in 0..KINDS {
+            let count = PLACES.iter().filter(|p| p.kind == kind).count();
+            if let Some(n) = id(doc, &format!("n-{kind}")) {
+                doc.set_text(n, &count.to_string());
+            }
+        }
         demo
     }
 
-    fn pick(&mut self, doc: &mut Document, district: Option<usize>) {
-        self.picked = district;
-        self.goal = match district {
-            Some(k) => (DISTRICTS[k].center, DISTRICTS[k].distance, 34.0),
-            None => WHOLE,
+    fn camera(&self) -> Camera {
+        Camera::orbit(self.target, YAW, PITCH, self.distance).fov_deg(FOV)
+    }
+
+    /// The point of the ground under page point (`x`, `y`).
+    fn ground(&self, doc: &Document, x: f32, y: f32) -> Option<[f32; 2]> {
+        let map = self.map?;
+        let (px, py) = doc.point_in(map, x, y)?;
+        let r = doc.element_rect(map)?;
+        let cam = self.camera();
+        let unit = |v: Vec3| {
+            let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt().max(1e-6);
+            [v[0] / l, v[1] / l, v[2] / l]
         };
-        for (k, n) in self.places.iter().enumerate() {
-            if let Some(n) = *n {
-                doc.set_class(n, "on", district.map_or(k == 0, |d| k == d + 1));
-            }
+        let times = |a: Vec3, b: Vec3| {
+            [
+                a[1] * b[2] - a[2] * b[1],
+                a[2] * b[0] - a[0] * b[2],
+                a[0] * b[1] - a[1] * b[0],
+            ]
+        };
+        let f = unit([
+            cam.target[0] - cam.eye[0],
+            cam.target[1] - cam.eye[1],
+            cam.target[2] - cam.eye[2],
+        ]);
+        let right = unit(times(f, cam.up));
+        let up = times(right, f);
+        let focal = r.h / 2.0 / (FOV.to_radians() / 2.0).tan();
+        let (sx, sy) = ((px - r.w / 2.0) / focal, (r.h / 2.0 - py) / focal);
+        let dir: Vec3 = std::array::from_fn(|i| f[i] + right[i] * sx + up[i] * sy);
+        if dir[1] > -1e-4 {
+            return None;
         }
-        for (k, n) in self.pins.iter().enumerate() {
-            if let Some(n) = *n {
-                doc.set_class(n, "on", district == Some(k));
-            }
+        let t = -cam.eye[1] / dir[1];
+        Some([cam.eye[0] + dir[0] * t, cam.eye[2] + dir[2] * t])
+    }
+
+    /// Zooms by `factor` (under 1 nearer) toward the ground under page point `at`, or the middle.
+    fn zoom_by(&mut self, doc: &Document, factor: f32, at: Option<(f32, f32)>) {
+        let (target, distance) = self.goal;
+        let to = (distance * factor).clamp(NEAREST, FARTHEST);
+        let mut target = target;
+        if let Some(g) = at.and_then(|(x, y)| self.ground(doc, x, y)) {
+            let k = to / distance;
+            target = [g[0] + (target[0] - g[0]) * k, 0.0, g[1] + (target[2] - g[1]) * k];
         }
-        let of = |b: &&Building| district.is_none_or(|d| b.district == d);
-        let all: Vec<&Building> = self
-            .city
-            .buildings
+        self.goal = (clamped(target), to);
+    }
+
+    fn set_waypoint(&mut self, doc: &mut Document, at: [f32; 2], place: Option<usize>) {
+        let (way, length) = self.roads.route(PLAYER, at);
+        let end = way.last().copied().unwrap_or(at);
+        let name = match place {
+            Some(k) => PLACES[k].name.to_string(),
+            None => {
+                let near = (0..AREAS.len())
+                    .min_by(|&i, &j| gap(AREAS[i], end).total_cmp(&gap(AREAS[j], end)))
+                    .unwrap_or(0);
+                format!("Marked spot, {}", AREA_NAMES[near])
+            }
+        };
+        let minutes = ((length * METERS / CAR).round() as u32).max(1);
+        for (n, text) in self
+            .readout
             .iter()
-            .filter(of)
-            // Not the piers.
-            .filter(|b| b.height > 0.5)
-            .collect();
-        let tall = all.iter().map(|b| b.height).fold(0.0, f32::max) * METERS;
-        // Rounded to tens, as a census would, once there are many.
-        let people = all.iter().map(|b| b.residents).sum::<f32>().round() as u64;
-        let people = if people > 1000 { (people + 5) / 10 * 10 } else { people };
-        let (name, text) = match district {
-            Some(k) => (DISTRICTS[k].name, DISTRICTS[k].text),
-            None => (
-                "Saltmere",
-                "A harbor town that grew up the river and over the hill. Pick a district to fly there.",
-            ),
-        };
-        let texts = [
-            name.to_string(),
-            text.to_string(),
-            all.len().to_string(),
-            format!("{tall:.0} m"),
-            grouped(people),
-        ];
-        for (n, t) in self.facts.iter().zip(texts) {
+            .zip([name, spoken(length), format!("{minutes} min by car")])
+        {
             if let Some(n) = *n {
-                doc.set_text(n, &t);
+                doc.set_text(n, &text);
+            }
+        }
+        self.waypoint = Some(Waypoint {
+            at: if place.is_some() { at } else { end },
+            place,
+            way,
+            length,
+            since: self.time,
+        });
+        self.mark(doc);
+    }
+
+    fn clear_waypoint(&mut self, doc: &mut Document) {
+        self.waypoint = None;
+        self.mark(doc);
+    }
+
+    /// Shows the waypoint, or that there's none, on the page.
+    fn mark(&self, doc: &mut Document) {
+        let on = self.waypoint.is_some();
+        for n in [self.panel, self.flag].into_iter().flatten() {
+            doc.set_class(n, "on", on);
+        }
+        let target = self.waypoint.as_ref().and_then(|w| w.place);
+        for (k, n) in self.blips.iter().enumerate() {
+            if let Some(n) = *n {
+                doc.set_class(n, "target", target == Some(k));
             }
         }
     }
@@ -600,12 +885,11 @@ impl CityDemo {
                 continue;
             }
             match e.kind {
-                EventKind::Press { x, y } if Some(e.node) == self.stage => {
+                EventKind::Press { x, y } if Some(e.node) == self.map => {
                     self.press = Some(Press {
                         x,
                         y,
-                        yaw: self.yaw,
-                        pitch: self.pitch,
+                        target: self.goal.0,
                         moved: false,
                     });
                 }
@@ -613,23 +897,46 @@ impl CityDemo {
                     let Some(p) = &mut self.press else { continue };
                     p.moved |= (x - p.x).hypot(y - p.y) > SLOP;
                     if p.moved {
-                        self.yaw = p.yaw - (x - p.x) * DRAG_TURN;
-                        self.pitch = (p.pitch + (y - p.y) * DRAG_TURN).clamp(12.0, 80.0);
-                        self.goal.2 = self.pitch;
+                        // The ground follows the pointer: what's under it at the press stays under it.
+                        let (from, to) = (p.target, (p.x, p.y));
+                        let h = self.map.and_then(|m| doc.element_rect(m)).map_or(720.0, |r| r.h);
+                        let per_px = 2.0 * self.distance * (FOV.to_radians() / 2.0).tan() / h;
+                        let (dx, dy) = ((x - to.0) * per_px, (y - to.1) * per_px / PITCH.to_radians().sin());
+                        let (s, c) = YAW.to_radians().sin_cos();
+                        let moved = [from[0] - dx * c - dy * s, 0.0, from[2] + dx * s - dy * c];
+                        self.goal.0 = clamped(moved);
+                        self.target = self.goal.0;
                     }
                 }
                 EventKind::Release => {
                     if let Some(p) = self.press.take()
                         && !p.moved
-                        && let Some(i) = self.stage.and_then(|s| doc.pick3d(s, p.x, p.y))
+                        && let Some(g) = self.ground(doc, p.x, p.y)
                     {
-                        let district = self.city.buildings[i as usize - 1].district;
-                        self.pick(doc, Some(district));
+                        self.set_waypoint(doc, g, None);
                     }
                 }
+                EventKind::Wheel { x, y, dy, .. } => {
+                    self.zoom_by(doc, (dy * 0.0015).exp(), Some((x, y)));
+                }
+                EventKind::ContextMenu { .. } => self.clear_waypoint(doc),
                 EventKind::Activated => {
-                    if let Some(k) = self.places.iter().position(|n| *n == Some(e.node)) {
-                        self.pick(doc, k.checked_sub(1));
+                    if let Some(k) = self.blips.iter().position(|n| *n == Some(e.node)) {
+                        self.set_waypoint(doc, PLACES[k].at, Some(k));
+                    } else if let Some(kind) = self.keys.iter().position(|n| *n == Some(e.node)) {
+                        self.shown[kind] = !self.shown[kind];
+                        doc.set_class(e.node, "off", !self.shown[kind]);
+                        for (k, n) in self.blips.iter().enumerate() {
+                            if let Some(n) = *n
+                                && PLACES[k].kind == kind
+                            {
+                                doc.set_class(n, "hidden", !self.shown[kind]);
+                            }
+                        }
+                    } else if Some(e.node) == self.zoom[0] {
+                        self.zoom_by(doc, 0.72, None);
+                    } else if Some(e.node) == self.zoom[1] {
+                        self.zoom_by(doc, 1.0 / 0.72, None);
                     }
                 }
                 _ => {}
@@ -637,203 +944,124 @@ impl CityDemo {
         }
     }
 
-    fn camera(&self) -> Camera {
-        Camera::orbit(self.target, self.yaw, self.pitch, self.distance).fov_deg(38.0)
-    }
-
-    /// The city as `eye` sees it at `time`, the building `hover` is part of brightened.
-    fn draw(&self, d: &mut Draw3d<'_>, eye: Vec3, time: f32, hover: Option<usize>) {
+    /// The city as the map shows it at `time`.
+    fn draw(&self, d: &mut Draw3d<'_>) {
         let city = &self.city;
         d.no_stroke().no_pick();
-        // The ground, back to front: sea, shallows, sand, grass, the river and the streets.
-        d.fill(color(0x3f7fa6)).polygon(&[
-            [-150.0, -0.3, -150.0],
-            [150.0, -0.3, -150.0],
-            [150.0, -0.3, 150.0],
-            [-150.0, -0.3, 150.0],
-        ]);
-        d.fill(color(0x5b9fbe)).polygon(&city.shallows);
-        d.fill(color(0xe3d3a6)).polygon(&city.land);
-        d.fill(color(0x9cbf72)).polygon(&city.grass);
-        d.fill(color(0x4a8db3)).polygon(&city.river);
-        d.fill(color(0x6b6f74));
-        let (r, y) = (ROAD / 2.0, 0.02);
-        for z in AVENUES {
-            d.polygon(&[[-36.0, y, z - r], [33.0, y, z - r], [33.0, y, z + r], [-36.0, y, z + r]]);
-        }
-        for x in STREETS {
-            d.polygon(&[[x - r, y, -28.0], [x + r, y, -28.0], [x + r, y, -4.5], [x - r, y, -4.5]]);
-        }
-        for x in LANES {
-            d.polygon(&[[x - r, y, -28.0], [x + r, y, -28.0], [x + r, y, -4.5], [x - r, y, -4.5]]);
-        }
-        // Solids, far to near, so a click picks the nearest.
-        let far = |p: Vec3| {
-            let v = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]];
-            v[0] * v[0] + v[1] * v[1] + v[2] * v[2]
-        };
-        let mut things: Vec<(f32, Thing)> = city
-            .parts
-            .iter()
-            .enumerate()
-            .map(|(i, p)| (far(p.center), Thing::Part(i)))
-            .collect();
-        things.extend(city.trees.iter().enumerate().map(|(i, t)| (far(t.at), Thing::Tree(i))));
-        things.sort_by(|a, b| b.0.total_cmp(&a.0));
-        for (_, thing) in things {
-            match thing {
-                Thing::Part(i) => {
-                    let p = &city.parts[i];
-                    let b = &city.buildings[p.owner];
-                    let mut c = p.color;
-                    if self.picked == Some(b.district) {
-                        c = mix(c, color(0xffd27a), 0.28);
-                    }
-                    if hover == Some(p.owner) {
-                        c = mix(c, Color::WHITE, 0.3);
-                    }
-                    d.pick(p.owner as u64 + 1)
-                        .fill(c)
-                        .block(p.center, p.size)
-                        .along(p.across, [0.0, 1.0, 0.0])
-                        .taper(p.taper);
-                }
-                Thing::Tree(i) => {
-                    let t = &city.trees[i];
-                    let [x, _, z] = t.at;
-                    d.no_pick()
-                        .fill(color(0x7a5a3e))
-                        .capsule([x, 0.0, z], [x, t.height * 0.6, z], World(0.1));
-                    d.fill(t.color).sphere([x, t.height, z], World(0.35 + t.height * 0.22));
-                }
-            }
-        }
-        d.no_pick();
-        self.lighthouse(d, time);
-        self.traffic(d, time);
-    }
-
-    /// The lighthouse on the point, banded red, and its beam sweeping the bay.
-    fn lighthouse(&self, d: &mut Draw3d<'_>, time: f32) {
-        let (x, z) = (-21.5, 15.0);
-        d.fill(color(0xf4f1ea)).capsule([x, 0.0, z], [x, 4.2, z], World(0.5));
-        for y in [1.0, 2.6] {
-            d.fill(color(0xc8392b))
-                .capsule([x, y, z], [x, y + 0.55, z], World(0.53));
-        }
-        d.fill(color(0x2f3a44)).capsule([x, 4.6, z], [x, 5.0, z], World(0.46));
-        d.fill(color(0xffe08a)).sphere([x, 4.6, z], World(0.36));
-        let turn = (time * 40.0) % 360.0;
-        d.fill(Color::rgba(1.0, 0.92, 0.6, 0.22))
-            .sector([x, 4.6, z], World(18.0), turn, 14.0);
-    }
-
-    /// Boats circling the bay, and cars on the avenues.
-    fn traffic(&self, d: &mut Draw3d<'_>, time: f32) {
-        for (k, (cx, cz, rx, rz, speed, hull)) in [
-            (6.0, 13.0, 11.0, 5.0, 0.07, 0xf5f2ea),
-            (2.0, 9.0, 6.0, 3.0, -0.11, 0xd8473a),
-            (14.0, 10.0, 7.0, 3.5, 0.09, 0x2f4f6f),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let a = time * speed + k as f32 * 2.1;
-            let (s, c) = a.sin_cos();
-            let at = [cx + rx * c, -0.12, cz + rz * s];
-            let ahead = [-rx * s * speed.signum(), 0.0, rz * c * speed.signum()];
-            d.fill(color(hull))
-                .block(at, [1.8, 0.4, 0.7])
-                .along(ahead, [0.0, 1.0, 0.0]);
-            let cabin = [at[0] - ahead[0] * 0.04, 0.3, at[2] - ahead[2] * 0.04];
-            d.fill(color(0xf1eee6))
-                .block(cabin, [0.7, 0.4, 0.5])
-                .along(ahead, [0.0, 1.0, 0.0]);
-        }
-        let cars = [0xd84a3a, 0xf2c14e, 0x3b6ea8, 0xeeeeee, 0x2e3440, 0x5aa06b].map(color);
-        for k in 0..12 {
-            let road = AVENUES[k % AVENUES.len()];
-            let east = k % 2 == 0;
-            let lane = if east { 0.28 } else { -0.28 };
-            let speed = 2.2 + hash(k as i32, 0, 30) * 1.5;
-            let span = 66.0;
-            let run = (time * speed + hash(k as i32, 1, 31) * span) % span;
-            let x = if east { -34.0 + run } else { 32.0 - run };
-            // Over the bridge, a little higher.
-            let y = if distance(&RIVER, x, road) < RIVER_WIDTH {
-                0.3
+        // The ground, back to front: the sea, the shallows, the shore, the land, the park, the river, the streets.
+        // The sea is the map's background; the shallows and the shore are bands along the coast, so the ground
+        // is drawn about once over rather than a layer a band.
+        let coast = |width: f32, c: u32| Stroke::world(width).color(color(c)).join(LineJoin::Round);
+        d.no_fill().stroke(coast(5.0, 0x0f2436)).polyline(&city.shallows);
+        d.no_stroke().fill(color(0x242f37)).polygon(&city.land);
+        d.no_fill().stroke(coast(1.8, 0x3a4852)).polyline(&city.shore);
+        d.no_stroke();
+        d.fill(color(0x23392d)).polygon(&at(&PARK, 0.005));
+        d.fill(color(0x0f2436)).polygon(&city.river);
+        for (line, width) in streets() {
+            let tone = if width >= AVENUE {
+                0x46535e
+            } else if width >= STREET {
+                0x3c4853
             } else {
-                0.2
+                0x35414b
             };
-            d.fill(cars[k % cars.len()])
-                .block([x, y, road + lane], [0.7, 0.3, 0.35]);
+            d.fill(color(tone)).polygon(&at(&band(&line, width, 0.0), 0.02));
         }
-        // The bridges' decks where the avenues cross the river.
-        d.fill(color(0x8d8f94));
-        for z in AVENUES {
-            let x = (0..400)
-                .map(|i| -8.0 + i as f32 * 0.02)
-                .min_by(|a, b| distance(&RIVER, *a, z).total_cmp(&distance(&RIVER, *b, z)))
-                .unwrap_or(0.0);
-            d.block([x, 0.08, z], [RIVER_WIDTH * 2.2, 0.16, ROAD + 0.3]);
+        for p in &city.parts {
+            d.fill(p.color)
+                .block(p.center, p.size)
+                .along(p.across, [0.0, 1.0, 0.0])
+                .taper(p.taper);
         }
+        for t in &city.trees {
+            let [x, _, z] = t.at;
+            d.fill(t.color).sphere([x, t.size, z], World(t.size));
+        }
+        self.route(d);
+    }
+
+    /// The route to the waypoint, drawn out from the player, and rings spreading round the waypoint.
+    fn route(&self, d: &mut Draw3d<'_>) {
+        let Some(w) = &self.waypoint else { return };
+        let violet = Color::rgba(0.66, 0.42, 1.0, 1.0);
+        let shown = ((self.time - w.since) / REVEAL).clamp(0.0, 1.0) * w.length;
+        let mut points = vec![w.way[0]];
+        let mut left = shown;
+        for pair in w.way.windows(2) {
+            let l = gap(pair[0], pair[1]);
+            if l >= left {
+                let k = if l > 0.0 { left / l } else { 0.0 };
+                points.push([
+                    pair[0][0] + (pair[1][0] - pair[0][0]) * k,
+                    pair[0][1] + (pair[1][1] - pair[0][1]) * k,
+                ]);
+                break;
+            }
+            points.push(pair[1]);
+            left -= l;
+        }
+        let line = at(&points, 0.06);
+        let stroke = |width: f32, c: Color| {
+            Stroke::world(width)
+                .color(c)
+                .cap(LineCap::Round)
+                .join(LineJoin::Round)
+                .hidden(0.45)
+        };
+        d.no_fill();
+        d.stroke(stroke(1.2, Color::rgba(violet.r, violet.g, violet.b, 0.28)))
+            .polyline(&line);
+        d.stroke(stroke(0.45, violet)).polyline(&line);
+        let spread = (self.time * 0.8).fract();
+        d.stroke(Stroke::world(0.12).color(Color::rgba(violet.r, violet.g, violet.b, 1.0 - spread)))
+            .ring([w.at[0], 0.05, w.at[1]], World(0.6 + 2.2 * spread));
+        d.no_stroke();
     }
 }
 
-/// `a` mixed with `share` of `b`.
-fn mix(a: Color, b: Color, share: f32) -> Color {
-    let m = |x: f32, y: f32| x + (y - x) * share;
-    Color::rgba(m(a.r, b.r), m(a.g, b.g), m(a.b, b.b), a.a)
-}
-
-/// `n` with commas between its thousands.
-fn grouped(n: u64) -> String {
-    let s = n.to_string();
-    let mut out = String::new();
-    for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    out
+/// `target` kept over the city.
+fn clamped(target: Vec3) -> Vec3 {
+    [target[0].clamp(-40.0, 36.0), 0.0, target[2].clamp(-36.0, 20.0)]
 }
 
 impl crate::samples::App for CityDemo {
     fn frame(&mut self, doc: &mut Document, time: f64) {
-        let Some(stage) = self.stage else { return };
+        let Some(map) = self.map else { return };
         let dt = (time - self.last).clamp(0.0, 0.1) as f32;
         self.last = time;
+        self.time = time as f32;
         self.input(doc);
-        // It turns on its own until it's held or the pointer rests on it.
-        if self.press.is_none() && doc.hovered(User::FIRST) != Some(stage) {
-            self.yaw += DRIFT * dt;
-        }
-        let k = 1.0 - (-dt * 2.5).exp();
-        let (target, distance, pitch) = self.goal;
+        let k = 1.0 - (-dt * 6.0).exp();
+        let (target, distance) = self.goal;
         for (v, to) in self.target.iter_mut().zip(target) {
             *v += (to - *v) * k;
         }
         self.distance += (distance - self.distance) * k;
-        if self.press.is_none() {
-            self.pitch += (pitch - self.pitch) * k;
-        }
-        let cam = self.camera();
-        doc.set_camera(stage, cam);
-        let hover = doc
-            .pointer(User::FIRST)
-            .and_then(|p| doc.pick3d(stage, p.x, p.y))
-            .map(|i| i as usize - 1);
-        let t = time as f32;
-        doc.draw3d(stage, |d| {
-            // The sun, high in the south west.
-            d.light([-0.45, 1.0, 0.55]);
-            self.draw(d, cam.eye, t, hover);
+        doc.set_class(map, "far", self.distance > FAR);
+        doc.set_class(map, "near", self.distance < NEAR);
+        doc.set_camera(map, self.camera());
+        doc.draw3d(map, |d| {
+            // The moon, high in the south west: the map's light.
+            d.light([-0.4, 1.0, 0.5]);
+            self.draw(d);
         });
-        for (k, pin) in self.pins.iter().enumerate() {
-            if let Some(pin) = *pin {
-                doc.pin3d(pin, stage, DISTRICTS[k].label, (0.5, 1.0));
+        for (k, n) in self.areas.iter().enumerate() {
+            if let Some(n) = *n {
+                doc.pin3d(n, map, [AREAS[k][0], 0.0, AREAS[k][1]], (0.5, 0.5));
             }
+        }
+        for (k, n) in self.blips.iter().enumerate() {
+            if let Some(n) = *n {
+                let [x, z] = PLACES[k].at;
+                doc.pin3d(n, map, [x, 0.4, z], (0.5, 0.5));
+            }
+        }
+        if let Some(n) = self.you {
+            doc.pin3d(n, map, [PLAYER[0], 0.1, PLAYER[1]], (0.5, 0.5));
+        }
+        if let (Some(n), Some(w)) = (self.flag, &self.waypoint) {
+            doc.pin3d(n, map, [w.at[0], 0.1, w.at[1]], (0.5, 1.0));
         }
     }
 }

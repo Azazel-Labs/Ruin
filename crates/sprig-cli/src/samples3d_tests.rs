@@ -1,6 +1,6 @@
 //! The 3D samples' apps, driven as a user would. The molecule: a click on an atom, the styles, and the view
-//! resting under the pointer. The orbits: a click on a moon, and the hidden lines' modes. The city: a click on a
-//! building, and the district list.
+//! resting under the pointer. The orbits: a click on a moon, and the hidden lines' modes. The city map:
+//! waypoints, panning, zooming and the legend.
 
 use sprig::{Button, Document, Input, NodeId, Pointer, User, Viewport};
 
@@ -76,8 +76,9 @@ impl Page {
         self.doc.element_by_id(id).unwrap()
     }
 
+    /// The middle of element `id` where it's drawn, moved by a pin ([`Document::pin3d`]).
     fn middle(&self, id: &str) -> (f32, f32) {
-        let r = self.doc.element_rect(self.id(id)).unwrap();
+        let r = self.doc.drawn_rect(self.id(id)).unwrap();
         (r.x + r.w / 2.0, r.y + r.h / 2.0)
     }
 
@@ -211,37 +212,117 @@ fn the_hidden_lines_modes_set_how_lines_behind_solids_are_drawn() {
     }
 }
 
+/// Whether element `id` has `class`.
+fn has(page: &mut Page, id: &str, class: &str) -> bool {
+    let (node, class) = (page.id(id), page.doc.class(class).unwrap());
+    page.doc.has_class_id(node, class).unwrap()
+}
+
+/// The city map's camera: where it looks, and how far off it is.
+fn aim(page: &Page) -> ([f32; 3], f32) {
+    let cam = page.doc.view3d(page.id("map")).unwrap().camera;
+    let d: f32 = (0..3).map(|i| (cam.eye[i] - cam.target[i]).powi(2)).sum::<f32>().sqrt();
+    (cam.target, d)
+}
+
+/// A point of the city map with no icon, label or panel over it.
+const OPEN_GROUND: (f32, f32) = (560.0, 560.0);
+
 #[test]
-fn a_click_on_a_building_flies_to_its_district() {
+fn a_click_on_a_place_sets_a_waypoint_and_a_right_click_clears_it() {
     let mut page = Page::open("city.html");
-    assert_eq!(page.text("d-name"), "Saltmere");
-    let far = page.eye();
-    // The first building laid out is a Glass Quarter tower.
-    let at = page.find(1);
+    assert!(!page.on("route"));
+    assert!(page.text("d-2").ends_with("by road"), "{}", page.text("d-2"));
+    let at = page.middle("b-2");
     page.click(at);
-    assert_eq!(page.text("d-name"), "Glass Quarter");
-    assert!(page.on("pin-1"));
-    page.steps(180);
-    let near = page.eye();
-    let length = |v: [f32; 3]| v.iter().map(|c| c * c).sum::<f32>().sqrt();
-    assert!(length(near) < length(far), "{near:?} {far:?}");
+    assert!(page.on("route"));
+    assert!(page.on("flag"));
+    assert!(has(&mut page, "b-2", "target"));
+    assert_eq!(page.text("w-name"), "Rosa: Millrace");
+    assert!(page.text("w-time").ends_with("min by car"));
+    page.step(|doc| {
+        let pointer = Pointer::mouse(OPEN_GROUND.0, OPEN_GROUND.1);
+        doc.input(User::FIRST, Input::PointerMove(pointer));
+        doc.input(
+            User::FIRST,
+            Input::PointerDown {
+                pointer,
+                button: Button::Secondary,
+            },
+        );
+    });
+    assert!(!page.on("route"));
+    assert!(!has(&mut page, "b-2", "target"));
 }
 
 #[test]
-fn the_district_list_picks_a_district_and_back_the_whole_city() {
+fn a_click_on_the_ground_marks_a_spot_on_the_nearest_street() {
     let mut page = Page::open("city.html");
-    let whole = page.text("d-count");
-    for (button, name) in [
-        ("go-2", "Hillside"),
-        ("go-4", "Lighthouse Point"),
-        ("go-all", "Saltmere"),
-    ] {
-        let at = page.middle(button);
-        page.click(at);
-        assert_eq!(page.text("d-name"), name);
-        assert!(page.on(button), "{button}");
+    page.click(OPEN_GROUND);
+    assert!(page.on("route"));
+    assert!(
+        page.text("w-name").starts_with("Marked spot, "),
+        "{}",
+        page.text("w-name")
+    );
+}
+
+#[test]
+fn a_drag_pans_the_map_without_setting_a_waypoint() {
+    let mut page = Page::open("city.html");
+    let (before, _) = aim(&page);
+    let (x, y) = OPEN_GROUND;
+    page.input(x, y, Some(true));
+    for k in 1..=10 {
+        page.input(x + 12.0 * k as f32, y + 6.0 * k as f32, None);
     }
-    assert_eq!(page.text("d-count"), whole);
+    page.input(x + 120.0, y + 60.0, Some(false));
+    let (after, _) = aim(&page);
+    // Dragged right and down, the ground follows the pointer: the map looks further west and north.
+    assert!(
+        after[0] < before[0] - 3.0 && after[2] < before[2] - 1.0,
+        "{before:?} {after:?}"
+    );
+    assert!(!page.on("route"));
+}
+
+#[test]
+fn the_wheel_and_the_zoom_buttons_zoom() {
+    let mut page = Page::open("city.html");
+    let (_, far) = aim(&page);
+    page.step(|doc| {
+        doc.input(
+            User::FIRST,
+            Input::PointerMove(Pointer::mouse(OPEN_GROUND.0, OPEN_GROUND.1)),
+        );
+        doc.input(User::FIRST, Input::Wheel { dx: 0.0, dy: -400.0 });
+    });
+    page.steps(60);
+    let (_, near) = aim(&page);
+    assert!(near < far * 0.7, "{near} {far}");
+    let at = page.middle("zoom-out");
+    for _ in 0..6 {
+        page.click(at);
+    }
+    page.steps(90);
+    let (_, out) = aim(&page);
+    assert!(out > far, "{out} {far}");
+    assert!(has(&mut page, "map", "far"));
+}
+
+#[test]
+fn the_legend_hides_and_shows_a_kind_of_place() {
+    let mut page = Page::open("city.html");
+    assert_eq!(page.text("n-0"), "3");
+    let at = page.middle("k-0");
+    page.click(at);
+    assert!(has(&mut page, "k-0", "off"));
+    for b in ["b-1", "b-2", "b-3"] {
+        assert!(has(&mut page, b, "hidden"), "{b}");
+    }
+    assert!(!has(&mut page, "b-0", "hidden"));
+    page.click(at);
+    assert!(!has(&mut page, "b-1", "hidden"));
 }
 
 #[test]

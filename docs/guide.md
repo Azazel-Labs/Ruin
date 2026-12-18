@@ -680,7 +680,8 @@ let copy = doc.insert_template(list, None, &row)?;                             /
 
 `Document::input` answers each input with what it did; a caller that reads input once a frame instead turns the
 event log on and reads the frame's events: presses, drags and releases with the element under them, and the
-buttons activated, fields edited and submitted, and focus moved, for every user. Nothing takes them, so the
+buttons activated, fields edited and submitted, focus moved, context menus asked for, and the wheel turned where
+nothing under the pointer scrolled by it (what a map zooms by), for every user. Nothing takes them, so the
 immediate-mode layer, the widgets and the app's own code on one page each read them all; each update starts the
 next frame's. A reader that runs more than once a frame keeps an `EventCursor` and reads each event once.
 
@@ -882,8 +883,10 @@ its depth along z, each face lit flat by the same light. `.along(across, up)` tu
 and its height toward `up`. `.taper(share)` narrows its top across its width, by that share of it: 1 draws a
 ridge, so a block with taper 1 on top of another is a gable roof. A block's stroke is its outline, drawn over the
 solids; a translucent block is its faces in sight, drawn in order. `examples/city.html` with
-`examples/rust/city_demo.rs` (the playground's City) builds a port city of them: towers, warehouses and houses
-with their roofs, boats and cars.
+`examples/rust/city_demo.rs` (the playground's City) builds a port city of them, towers, warehouses and houses
+with their roofs, and shows it as a game's map screen does: the whole window a dark map a drag pans and the wheel
+zooms toward the pointer, its places' icons markup pinned to it, and a click on one or on a street setting a
+waypoint, the route there along the streets drawn on the ground.
 
 Text is a shape too: `d.text(at, "2 km", Px(13.0))` sets it in the view element's font, each line centered on
 `at` with the first's baseline through it, filled with the fill and outlined with the stroke. It faces the camera,
