@@ -1,4 +1,5 @@
 use super::*;
+mod features;
 mod line_metrics;
 
 fn run(e: &mut TextEngine, text: &str, size: f32) -> Vec<TextRun> {

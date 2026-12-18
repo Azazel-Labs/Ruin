@@ -471,14 +471,9 @@ impl TextEngine {
             });
         }
         let fallback = self.instance(self.builtin, 400);
-        // Each run's features over its own bytes (HarfBuzz's `tag[start:end]`), for this layout only.
+        // Each run's features over its own bytes (HarfBuzz's `tag[start:end]=value`), for this layout only.
         for r in runs {
-            for tag in r.features.tags() {
-                let feature = format!("{tag}[{}:{}]", r.range.start, r.range.end);
-                self.shaper
-                    .features
-                    .push(feature.parse().expect("a feature in HarfBuzz's syntax"));
-            }
+            r.features.append_to(&mut self.shaper, r.range.clone());
         }
 
         let style = ParagraphStyle {

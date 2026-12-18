@@ -1093,7 +1093,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         "font" => {
             // Style and weight in either order, or `normal`s, then the size, line height and family. What
             // isn't given is reset, as CSS has it.
-            let (mut style, mut weight) = (None, None);
+            let (mut style, mut weight, mut caps) = (None, None, None);
             for _ in 0..4 {
                 match i.peek() {
                     Some(Tok::Ident(v)) => {
@@ -1103,11 +1103,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                             "bold" if weight.is_none() => weight = Some(FontWeightValue::Absolute(700)),
                             "bolder" if weight.is_none() => weight = Some(FontWeightValue::Bolder),
                             "lighter" if weight.is_none() => weight = Some(FontWeightValue::Lighter),
-                            "small-caps" => {
-                                return Err(Some(DeclError::UnsupportedValue {
-                                    reason: "Sprig doesn't draw small capitals; use text-transform: uppercase and a smaller font-size",
-                                }));
-                            }
+                            "small-caps" if caps.is_none() => caps = Some(FontVariantCaps::SMALL),
                             "ultra-condensed" | "extra-condensed" | "condensed" | "semi-condensed"
                             | "semi-expanded" | "expanded" | "extra-expanded" | "ultra-expanded" => {
                                 return Err(Some(DeclError::UnsupportedValue {
@@ -1145,6 +1141,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 return Err(None);
             }
             parse_into("font-family", i, out)?;
+            font_features::reset(caps.unwrap_or_default(), out);
         }
         "line-height" => {
             let v = if i.eat_ident("normal") {
@@ -1273,29 +1270,15 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             };
             push(out, d);
         }
-        "font-variant-numeric" => {
-            let mut v = FontVariantNumeric(0);
-            if !i.eat_ident("normal") {
-                while let Some(word) = i.ident() {
-                    let word = lowercase(word);
-                    let (k, &(_, bit)) = FontVariantNumeric::KEYWORDS
-                        .iter()
-                        .enumerate()
-                        .find(|(_, (name, _))| *name == word.as_str())
-                        .ok_or(None)?;
-                    // Pairs (figures, spacing, fractions) take one of each; ordinal and slashed-zero stand alone.
-                    let group = if k < 6 { 0b11 << (k & !1) } else { bit.0 };
-                    if v.0 & group != 0 {
-                        return Err(None);
-                    }
-                    v.0 |= bit.0;
-                }
-                if v.0 == 0 {
-                    return Err(None);
-                }
-            }
-            push(out, Decl::FontVariantNumeric(v));
-        }
+        "font-feature-settings"
+        | "font-kerning"
+        | "font-variant"
+        | "font-variant-numeric"
+        | "font-variant-ligatures"
+        | "font-variant-caps"
+        | "font-variant-position"
+        | "font-variant-east-asian"
+        | "font-variant-alternates" => font_features::parse(name, i, out)?,
         "text-transform" => {
             if let Some(Tok::Ident(v)) = i.peek()
                 && matches!(lowercase(v).as_str(), "full-width" | "full-size-kana" | "math-auto")

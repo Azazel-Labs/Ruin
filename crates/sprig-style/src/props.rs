@@ -3,6 +3,7 @@
 mod apply;
 mod counters;
 mod decl;
+mod font_features;
 mod identity;
 mod individual;
 mod lists;

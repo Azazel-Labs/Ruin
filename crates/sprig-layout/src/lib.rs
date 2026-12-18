@@ -37,6 +37,7 @@ mod boxes;
 mod builder;
 mod built;
 mod convert;
+mod font_features;
 mod lanes;
 mod layouter;
 mod leaf;
@@ -47,6 +48,7 @@ mod walk;
 pub use boxes::Anchored;
 use builder::*;
 use convert::*;
+pub use font_features::font_features;
 pub use layouter::*;
 use leaf::*;
 use sizing::*;
@@ -184,7 +186,7 @@ impl BoxLayout {
 }
 
 /// The style of one run of a text leaf.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct RunStyle {
     /// The element whose computed style gives the run its color.
     pub node: NodeId,
@@ -192,7 +194,7 @@ pub struct RunStyle {
     pub synthetic_italic: bool,
     pub spaces: sprig_text::SpaceHandling,
     pub letter_spacing: f32,
-    /// Its OpenType features: `font-variant-numeric`'s.
+    /// Its resolved OpenType feature settings.
     pub features: sprig_text::FontFeatures,
     pub line_height: f32,
     /// Where the run sits up and down in its line: its elements' `vertical-align`, added up.
@@ -222,25 +224,6 @@ pub fn text_fit(style: &ComputedStyle) -> Option<sprig_text::TextFit> {
         // A box's height is the leaf's to give, where it's laid out.
         height: None,
     })
-}
-
-/// The OpenType features `font-variant-numeric` turns on.
-pub fn font_features(v: sprig_style::computed::FontVariantNumeric) -> sprig_text::FontFeatures {
-    use sprig_style::computed::FontVariantNumeric as V;
-    use sprig_text::FontFeatures as F;
-    [
-        (V::LINING_NUMS, F::LINING_NUMS),
-        (V::OLDSTYLE_NUMS, F::OLDSTYLE_NUMS),
-        (V::PROPORTIONAL_NUMS, F::PROPORTIONAL_NUMS),
-        (V::TABULAR_NUMS, F::TABULAR_NUMS),
-        (V::DIAGONAL_FRACTIONS, F::DIAGONAL_FRACTIONS),
-        (V::STACKED_FRACTIONS, F::STACKED_FRACTIONS),
-        (V::ORDINAL, F::ORDINAL),
-        (V::SLASHED_ZERO, F::SLASHED_ZERO),
-    ]
-    .into_iter()
-    .filter(|&(v2, _)| v.contains(v2))
-    .fold(F::default(), |f, (_, bit)| f.with(bit))
 }
 
 /// Where a run sits up and down in its line (CSS `vertical-align`): raised, or at the line's top or bottom.

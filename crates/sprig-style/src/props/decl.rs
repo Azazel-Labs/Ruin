@@ -54,8 +54,16 @@ pub enum Decl {
     /// An inline-side logical property (named first), as its left-to-right physical declaration: mirrored when
     /// it applies to a right-to-left box.
     Logical(&'static str, Box<Decl>),
-    /// `translate`, `rotate` and `scale`, as the transform functions each stands for (empty for `none`).
+    /// Explicit OpenType settings; `None` leaves feature selection to the other font properties.
+    FontFeatureSettings(FontFeatureSettings),
+    FontKerning(FontKerning),
+    FontVariantLigatures(FontVariantLigatures),
+    FontVariantCaps(FontVariantCaps),
+    FontVariantPosition(FontVariantPosition),
+    FontVariantEastAsian(FontVariantEastAsian),
+    FontVariantAlternates(FontVariantAlternates),
     FontVariantNumeric(FontVariantNumeric),
+    /// `translate`, `rotate` and `scale`, as the transform functions each stands for (empty for `none`).
     Translate(Arc<[TransformFn]>),
     Rotate(Arc<[TransformFn]>),
     Scale(Arc<[TransformFn]>),

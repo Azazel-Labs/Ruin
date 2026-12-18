@@ -24,6 +24,7 @@ pub use glyphux_gpu::paragraph::{Band, LineStrut};
 use glyphux_gpu::text::Align;
 use glyphux_gpu::{Shaper, ShapingFont};
 
+mod features;
 mod field;
 mod fonts;
 mod glyphs;
@@ -31,6 +32,7 @@ mod shaping;
 mod system;
 mod woff2;
 
+pub use features::FontFeatures;
 pub use field::{
     FIELD_EM, FIELD_FROM, FIELD_RANGE, GlyphField, draws_from_fields, field_coverage, glyph_field, median,
     merged_outline, outline_field, stroke_field,
@@ -189,48 +191,8 @@ pub struct TextRun {
     pub edges: [f32; 2],
     /// Whether preserved spaces hang, retain their width or wrap individually.
     pub spaces: SpaceHandling,
-    /// OpenType features it turns on beyond the font's defaults.
+    /// OpenType features it enables, disables or selects beyond the font's defaults.
     pub features: FontFeatures,
-}
-
-/// OpenType features a run turns on beyond the font's defaults, one bit each: CSS `font-variant-numeric`'s.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct FontFeatures(pub u16);
-
-impl FontFeatures {
-    pub const LINING_NUMS: FontFeatures = FontFeatures(1);
-    pub const OLDSTYLE_NUMS: FontFeatures = FontFeatures(1 << 1);
-    pub const PROPORTIONAL_NUMS: FontFeatures = FontFeatures(1 << 2);
-    pub const TABULAR_NUMS: FontFeatures = FontFeatures(1 << 3);
-    pub const DIAGONAL_FRACTIONS: FontFeatures = FontFeatures(1 << 4);
-    pub const STACKED_FRACTIONS: FontFeatures = FontFeatures(1 << 5);
-    pub const ORDINAL: FontFeatures = FontFeatures(1 << 6);
-    pub const SLASHED_ZERO: FontFeatures = FontFeatures(1 << 7);
-
-    /// Each bit's OpenType tag.
-    const TAGS: [&str; 8] = ["lnum", "onum", "pnum", "tnum", "frac", "afrc", "ordn", "zero"];
-
-    pub const fn is_empty(self) -> bool {
-        self.0 == 0
-    }
-
-    pub const fn contains(self, other: FontFeatures) -> bool {
-        self.0 & other.0 == other.0
-    }
-
-    #[must_use]
-    pub const fn with(self, other: FontFeatures) -> FontFeatures {
-        FontFeatures(self.0 | other.0)
-    }
-
-    /// The OpenType tags of the features it turns on.
-    pub fn tags(self) -> impl Iterator<Item = &'static str> {
-        Self::TAGS
-            .into_iter()
-            .enumerate()
-            .filter(move |&(i, _)| self.0 & (1 << i) != 0)
-            .map(|(_, tag)| tag)
-    }
 }
 
 /// Physical alignment; the layout caller resolves CSS start/end using the containing block.
@@ -454,6 +416,9 @@ fn ascii_line(
     metrics: LineMetrics,
     out: &mut Paragraph,
 ) -> bool {
+    if !run.features.is_empty() {
+        return false;
+    }
     // The standalone Glyphux shortcut hangs trailing spaces. Other policies use paragraph layout.
     if run.spaces != SpaceHandling::Hang && text.ends_with(' ') {
         return false;
@@ -710,7 +675,9 @@ impl SharedFonts<'_> {
             base_rtl,
         };
         let has = |f: &ShapingFont, c| f.has_glyph(c);
+        run.features.append_to(&mut worker.shaper, run.range.clone());
         paragraph::layout_into(&mut worker.shaper, text, &spans, &[list], &style, has, &mut worker.laid);
+        worker.shaper.features.clear();
         if self.falls_back && worker.laid.glyphs.iter().any(|g| g.glyph == 0) {
             return false;
         }
@@ -878,7 +845,7 @@ const STACK_FONTS: usize = 8;
 
 /// A paragraph shaped once, kept for laying it out again.
 ///
-/// There's one for every paragraph laid out, so it's kept small (120 bytes): its line height and min-content width
+/// There's one for every paragraph laid out, so it's kept small (160 bytes): its line height and min-content width
 /// are kept with sentinels rather than as `Option`s, and its wrapped layouts, which most paragraphs never have,
 /// behind a pointer.
 struct Shaped {
@@ -959,7 +926,7 @@ fn line_bits(line_height: Option<f32>) -> u32 {
     }
 }
 
-const _: () = assert!(size_of::<usize>() != 8 || size_of::<Shaped>() == 144);
+const _: () = assert!(size_of::<usize>() != 8 || size_of::<Shaped>() == 160);
 
 fn shaped_key(text: &str, runs: &[TextRun], metrics: [u32; 3], base_rtl: Option<bool>) -> u64 {
     let mut h = FastHasher::default();

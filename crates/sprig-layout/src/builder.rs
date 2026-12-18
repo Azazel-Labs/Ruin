@@ -599,7 +599,7 @@ impl Builder<'_> {
         {
             return None;
         }
-        let (run, style) = (old.runs[0].clone(), old.run_styles[0]);
+        let (run, style) = (old.runs[0].clone(), old.run_styles[0].clone());
         // Text drawn in another case is made by reading it again.
         if self
             .styles
@@ -745,7 +745,7 @@ impl Builder<'_> {
                 _ => sprig_text::SpaceHandling::Hang,
             },
             letter_spacing: style.letter_spacing,
-            features: font_features(style.font_variant_numeric),
+            features: font_features(style),
             line_height: style.line_height_px(self.engine.metrics(choice.font).2),
             align: RunAlign::default(),
         };
@@ -871,12 +871,12 @@ impl InlineBuilder {
     }
 
     pub(crate) fn text(&mut self, t: &str, ws: WhiteSpace, case: TextTransform, style: (RunStyle, f32)) {
-        self.begin(style);
+        self.begin(style.clone());
         match ws {
             WhiteSpace::Normal | WhiteSpace::NoWrap | WhiteSpace::PreLine => {
                 for c in t.chars() {
                     if c == '\n' && ws == WhiteSpace::PreLine {
-                        self.line_break(style);
+                        self.line_break(style.clone());
                     } else if matches!(c, ' ' | '\t' | '\n' | '\r') {
                         self.in_word = false;
                         if !self.text.is_empty() && !self.text.ends_with('\n') && !self.collapsible_tail {
@@ -999,7 +999,7 @@ impl InlineBuilder {
             if start < end {
                 let s = &self.styles[style as usize];
                 let run = |range: Range<usize>, inline_box| TextRun {
-                    features: s.features,
+                    features: s.features.clone(),
                     line_height: Some(s.line_height),
                     edges: if edges.is_empty() { [0.0; 2] } else { edged(&range) },
                     range,

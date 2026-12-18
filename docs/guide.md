@@ -500,8 +500,14 @@ API once the answer comes.
   `-color` longhands add centered outlines, inherited by generated text, controls and ellipses, drawn under the
   glyphs with `paint-order: stroke`. Stroke color
   transitions and keyframes run on GPU tracks; widths switch discretely in keyframes and `allow-discrete`
-  transitions. The `font` shorthand, `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `text-align`, `white-space`,
-  `overflow-wrap` and `word-break` (a word too wide for its line overflows it unless told to break), `letter-spacing` (in svg text too), `text-transform` (`uppercase`, `lowercase`, `capitalize`, in svg text too), `font-variant-numeric` (tabular, lining or old-style figures, fractions, ordinals, slashed zeros: where the font has the OpenType feature), `vertical-align` (`sub`, `super`, `middle`,
+  transitions. The `font` shorthand (including `small-caps`), `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `text-align`, `white-space`,
+  `overflow-wrap` and `word-break` (a word too wide for its line overflows it unless told to break), `letter-spacing` (in svg text too), `text-transform` (`uppercase`, `lowercase`, `capitalize`, in svg text too), `font-feature-settings` (quoted four-character tags with `on`, `off` or non-negative integer values),
+  `font-kerning`, `font-variant` and its `-ligatures`, `-caps`, `-position`, `-numeric`, `-east-asian` and
+  `-alternates` longhands (`historical-forms` only for alternates). These inherit and work in HTML and SVG;
+  explicit feature settings override the variants and kerning. Fonts must supply the requested OpenType
+  features: capitals and sub/superscripts are not synthesized. Named alternate functions need the planned
+  `@font-feature-values` support and produce warnings. `font` resets these settings, including numeric variants.
+  Text also supports `vertical-align` (`sub`, `super`, `middle`,
   `text-top`, `text-bottom`, `top`, `bottom`, lengths and percentages, on text and inline boxes alike; `sub` and
   `sup` elements use it). Line heights can be smaller than the font, with ink extending past the line box.
   `white-space: pre-line` collapses spaces/tabs while keeping newlines, including across inline elements.

@@ -5,7 +5,7 @@ Every CSS feature Sprig doesn't support yet, from the [compatibility report](htt
 it when its status changes in `crates/sprig-style/src/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 69% of the 436 every major browser ships are supported (37% of all 844).
+Properties: 71% of the 436 every major browser ships are supported (38% of all 844).
 
 Each entry says whether every major browser ships it (**everywhere**), and whether it's planned or
 supported with a difference. Deliberately unsupported features are listed last, with why.
@@ -64,58 +64,6 @@ Modules with the most gaps every browser ships come first.
 - `:nth-last-col()`: selector
 - `:unchecked`: selector
 
-### Fonts (49, 25 everywhere)
-
-- `font-feature-settings`: property, **everywhere**
-- `font-kerning`: property, **everywhere**
-- `font-optical-sizing`: property, **everywhere**
-- `font-palette`: property, **everywhere**
-- `font-size-adjust`: property, **everywhere**
-- `font-stretch`: property, **everywhere**
-- `font-synthesis`: property, **everywhere**
-- `font-synthesis-small-caps`: property, **everywhere**
-- `font-synthesis-style`: property, **everywhere**
-- `font-synthesis-weight`: property, **everywhere**
-- `font-variant`: property, **everywhere**
-- `font-variant-alternates`: property, **everywhere**
-- `font-variant-caps`: property, **everywhere**
-- `font-variant-east-asian`: property, **everywhere**
-- `font-variant-ligatures`: property, **everywhere**
-- `font-variant-position`: property, **everywhere**
-- `font-variation-settings`: property, **everywhere**
-- `@font-feature-values`: at-rule, **everywhere**
-- `@font-palette-values`: at-rule, **everywhere**
-- `base-palette`: descriptor in @font-palette-values, **everywhere**
-- `font-display`: descriptor in @font-face, **everywhere**, differs
-- `font-family`: descriptor in @font-palette-values, **everywhere**
-- `font-feature-settings`: descriptor in @font-face, **everywhere**, planned
-- `override-colors`: descriptor in @font-palette-values, **everywhere**
-- `size-adjust`: descriptor in @font-face, **everywhere**, planned
-- `font-language-override`: property
-- `font-synthesis-position`: property
-- `font-variant-emoji`: property
-- `font-width`: property
-- `ascent-override`: descriptor in @font-face, planned
-- `descent-override`: descriptor in @font-face, planned
-- `font-variation-settings`: descriptor in @font-face, planned
-- `font-width`: descriptor in @font-face, planned
-- `line-gap-override`: descriptor in @font-face, planned
-- `palette-mix()`: function
-- `@annotation`: at-rule
-- `@character-variant`: at-rule
-- `@ornaments`: at-rule
-- `@styleset`: at-rule
-- `@stylistic`: at-rule
-- `@swash`: at-rule
-- `font-display`: descriptor in @font-feature-values
-- `font-language-override`: descriptor in @font-face, planned
-- `font-named-instance`: descriptor in @font-face, planned
-- `font-size`: descriptor in @font-face
-- `subscript-position-override`: descriptor in @font-face
-- `subscript-size-override`: descriptor in @font-face
-- `superscript-position-override`: descriptor in @font-face
-- `superscript-size-override`: descriptor in @font-face
-
 ### Values (38, 21 everywhere)
 
 - `abs()`: function, **everywhere**
@@ -156,6 +104,56 @@ Modules with the most gaps every browser ships come first.
 - `src()`: function
 - `transform-interpolate()`: function
 - `transform-mix()`: function
+
+### Fonts (47, 17 everywhere)
+
+- `font-optical-sizing`: property, **everywhere**
+- `font-palette`: property, **everywhere**
+- `font-size-adjust`: property, **everywhere**
+- `font-stretch`: property, **everywhere**
+- `font-synthesis`: property, **everywhere**
+- `font-synthesis-small-caps`: property, **everywhere**
+- `font-synthesis-style`: property, **everywhere**
+- `font-synthesis-weight`: property, **everywhere**
+- `font-variation-settings`: property, **everywhere**
+- `@font-feature-values`: at-rule, **everywhere**
+- `@font-palette-values`: at-rule, **everywhere**
+- `base-palette`: descriptor in @font-palette-values, **everywhere**
+- `font-display`: descriptor in @font-face, **everywhere**, differs
+- `font-family`: descriptor in @font-palette-values, **everywhere**
+- `font-feature-settings`: descriptor in @font-face, **everywhere**, planned
+- `override-colors`: descriptor in @font-palette-values, **everywhere**
+- `size-adjust`: descriptor in @font-face, **everywhere**, planned
+- `font-language-override`: property
+- `font-synthesis-position`: property
+- `font-variant-emoji`: property
+- `font-width`: property
+- `ascent-override`: descriptor in @font-face, planned
+- `descent-override`: descriptor in @font-face, planned
+- `font-variation-settings`: descriptor in @font-face, planned
+- `font-width`: descriptor in @font-face, planned
+- `line-gap-override`: descriptor in @font-face, planned
+- `annotation()`: function, planned
+- `character-variant()`: function, planned
+- `ornaments()`: function, planned
+- `palette-mix()`: function
+- `styleset()`: function, planned
+- `stylistic()`: function, planned
+- `swash()`: function, planned
+- `@annotation`: at-rule
+- `@character-variant`: at-rule
+- `@ornaments`: at-rule
+- `@styleset`: at-rule
+- `@stylistic`: at-rule
+- `@swash`: at-rule
+- `font-display`: descriptor in @font-feature-values
+- `font-language-override`: descriptor in @font-face, planned
+- `font-named-instance`: descriptor in @font-face, planned
+- `font-size`: descriptor in @font-face
+- `subscript-position-override`: descriptor in @font-face
+- `subscript-size-override`: descriptor in @font-face
+- `superscript-position-override`: descriptor in @font-face
+- `superscript-size-override`: descriptor in @font-face
 
 ### Text (29, 12 everywhere)
 

@@ -306,7 +306,9 @@ mod tests {
     // 1376: CSS Anchor Positioning's properties, all in one group.
     // 1384: svg shapes' geometry properties, all in one group.
     // 1392: the scroll snap properties, all in one group.
-    const SIZE_BOUND: usize = 1392;
+    // 1416: inherited font features add 24 bytes: an optional shared slice and compact keyword sets.
+    // The initial style and ordinary text allocate no feature storage.
+    const SIZE_BOUND: usize = 1416;
 
     #[test]
     fn user_agent_sheet_is_clean() {

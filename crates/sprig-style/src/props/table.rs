@@ -405,7 +405,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     inh(
         "font",
         "text",
-        "[<font-style> || <font-weight> || normal]? <font-size>[/<line-height>]? <font-family>",
+        "[<font-style> || <font-weight> || small-caps || normal]? <font-size>[/<line-height>]? <font-family>",
     ),
     inh("line-height", "text", "normal | <number> | <length> | <percentage>"),
     inh(
@@ -438,6 +438,34 @@ pub const PROPERTIES: &[PropSpec] = &[
         "baseline | sub | super | text-top | text-bottom | middle | top | bottom | <length> | <percentage>",
     ),
     inh("text-transform", "text", "none | uppercase | lowercase | capitalize"),
+    inh(
+        "font-feature-settings",
+        "text",
+        "normal | [<string (4 printable ASCII characters)> [on | off | <integer [0,∞]>]?]#",
+    ),
+    inh("font-kerning", "text", "auto | normal | none"),
+    inh(
+        "font-variant-ligatures",
+        "text",
+        "normal | none | [[common-ligatures | no-common-ligatures] || [discretionary-ligatures | no-discretionary-ligatures] || [historical-ligatures | no-historical-ligatures] || [contextual | no-contextual]]",
+    ),
+    inh(
+        "font-variant-caps",
+        "text",
+        "normal | small-caps | all-small-caps | petite-caps | all-petite-caps | unicase | titling-caps",
+    ),
+    inh("font-variant-position", "text", "normal | sub | super"),
+    inh(
+        "font-variant-east-asian",
+        "text",
+        "normal | [[jis78 | jis83 | jis90 | jis04 | simplified | traditional] || [full-width | proportional-width] || ruby]",
+    ),
+    inh("font-variant-alternates", "text", "normal | historical-forms"),
+    inh(
+        "font-variant",
+        "text",
+        "normal | none | [[common-ligatures | no-common-ligatures] || [discretionary-ligatures | no-discretionary-ligatures] || [historical-ligatures | no-historical-ligatures] || [contextual | no-contextual] || [small-caps | all-small-caps | petite-caps | all-petite-caps | unicase | titling-caps] || [sub | super] || [lining-nums | oldstyle-nums] || [proportional-nums | tabular-nums] || [diagonal-fractions | stacked-fractions] || ordinal || slashed-zero || [jis78 | jis83 | jis90 | jis04 | simplified | traditional] || [full-width | proportional-width] || ruby || historical-forms]",
+    ),
     inh(
         "font-variant-numeric",
         "text",

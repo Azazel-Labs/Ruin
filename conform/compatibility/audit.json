@@ -1,6 +1,45 @@
 {
   "groups": [
     {
+      "kind": "function",
+      "names": [
+        "stylistic()",
+        "styleset()",
+        "character-variant()",
+        "swash()",
+        "ornaments()",
+        "annotation()"
+      ],
+      "status": "planned",
+      "note": "Named font alternates require @font-feature-values; valid functions produce a warning. historical-forms is supported without named definitions.",
+      "evidence": "crates/sprig-style/src/props/font_features.rs",
+      "definitions": [
+        {
+          "href": "https://drafts.csswg.org/css-fonts-4/#font-variant-alternates-prop"
+        }
+      ]
+    },
+    {
+      "kind": "property",
+      "names": [
+        "font-variant-caps",
+        "font-variant-position"
+      ],
+      "status": "subset",
+      "note": "Applies the font's OpenType features only. Missing small/petite capitals and sub/superscripts are not synthesized; petite caps do not fall back to small caps. See design.md Status.",
+      "evidence": "crates/sprig-layout/src/font_features.rs"
+    },
+    {
+      "kind": "property",
+      "names": [
+        "font-variant",
+        "font-variant-alternates"
+      ],
+      "status": "subset",
+      "note": "All implemented variant longhands reset together. Alternates support historical-forms; named functions need planned @font-feature-values. font-variant-emoji remains outside the subset.",
+      "evidence": "crates/sprig-style/src/props/font_features.rs"
+    },
+    {
       "kind": "property",
       "names": [
         "text-decoration",

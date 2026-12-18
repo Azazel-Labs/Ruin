@@ -1,6 +1,7 @@
 use super::*;
 use crate::token::tokenize;
 
+mod font_features;
 mod text;
 
 fn parse_str(name: &str, value: &str) -> Result<Vec<Decl>, DeclError> {
@@ -297,7 +298,7 @@ fn line_height_takes_math_of_lengths_and_numbers() {
 fn font_shorthand_expands() {
     let family = |s| parse_str("font-family", s).unwrap().remove(0);
     assert_eq!(
-        parse_str("font", "bold 14px/1.5 Inter, sans-serif").unwrap(),
+        parse_str("font", "bold 14px/1.5 Inter, sans-serif").unwrap()[..5],
         [
             Decl::FontStyle(FontStyle::Normal),
             Decl::FontWeight(FontWeightValue::Absolute(700)),
@@ -307,7 +308,7 @@ fn font_shorthand_expands() {
         ]
     );
     assert_eq!(
-        parse_str("font", "600 italic 1.25em \"Fira Code\"").unwrap(),
+        parse_str("font", "600 italic 1.25em \"Fira Code\"").unwrap()[..5],
         [
             Decl::FontStyle(FontStyle::Italic),
             Decl::FontWeight(FontWeightValue::Absolute(600)),
@@ -334,7 +335,7 @@ fn font_shorthand_expands() {
     ] {
         assert!(matches!(parse_str("font", v), Err(DeclError::Invalid { .. })), "{v}");
     }
-    for v in ["small-caps 12px serif", "condensed 12px serif", "caption"] {
+    for v in ["condensed 12px serif", "caption"] {
         assert!(
             matches!(parse_str("font", v), Err(DeclError::UnsupportedValue { .. })),
             "{v}"
