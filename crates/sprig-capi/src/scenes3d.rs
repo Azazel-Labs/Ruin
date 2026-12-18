@@ -451,23 +451,23 @@ pub unsafe extern "C" fn sprig_scene_find(
     }
 }
 
-/// Gives node `node` of 3D view `view`'s scene class `class`, or takes it away.
+/// Gives node `node` of 3D view `view`'s scene class `name`, or takes it away.
 ///
 /// # Safety
-/// `doc` is null or live; `class` holds `len` bytes (or is NUL-terminated for `SPRIG_NUL`).
+/// `doc` is null or live; `name` holds `len` bytes (or is NUL-terminated for `SPRIG_NUL`).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sprig_scene_set_class(
     doc: *mut SprigDocument,
     view: SprigNode,
     node: u64,
-    class: *const c_char,
+    name: *const c_char,
     len: usize,
     on: bool,
 ) -> SprigStatus {
     // SAFETY: the caller promises a live/null document and a readable string.
     unsafe {
         with_status(doc, |d| {
-            let class = text(class, len, "class")?.ok_or_else(|| Fail::range("an empty class"))?;
+            let class = text(name, len, "class")?.ok_or_else(|| Fail::range("an empty class"))?;
             let scene = scene(d, view)?;
             let n = self::node(scene, node)?;
             scene.set_class(n, class, on);

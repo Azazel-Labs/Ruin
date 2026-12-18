@@ -4711,15 +4711,15 @@ SprigStatus sprig_scene_set_name(SprigDocument *doc, SprigNode view, uint64_t no
 // writable.
 SprigStatus sprig_scene_find(SprigDocument *doc, SprigNode view, const char *name, size_t len, uint64_t *out_node);
 
-// Gives node `node` of 3D view `view`'s scene class `class`, or takes it away.
+// Gives node `node` of 3D view `view`'s scene class `name`, or takes it away.
 //
 // Safety:
-// `doc` is null or live; `class` holds `len` bytes (or is NUL-terminated for `SPRIG_NUL`).
+// `doc` is null or live; `name` holds `len` bytes (or is NUL-terminated for `SPRIG_NUL`).
 SprigStatus sprig_scene_set_class(
     SprigDocument *doc,
     SprigNode view,
     uint64_t node,
-    const char *class,
+    const char *name,
     size_t len,
     bool on);
 
