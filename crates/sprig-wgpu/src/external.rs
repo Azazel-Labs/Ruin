@@ -3,6 +3,8 @@ use super::*;
 
 pub(crate) struct ExternalTexture {
     pub(crate) key: u64,
+    /// The texture, when the renderer made it (a 3D view's, or an image's reference) rather than the host.
+    pub(crate) owned: Option<wgpu::Texture>,
     pub(crate) view: wgpu::TextureView,
     pub(crate) bind: wgpu::BindGroup,
 }
@@ -49,7 +51,7 @@ impl Renderer {
                 self.textures.remove(&key);
             }
         }
-        self.external.retain(|_, t| t.key != key);
+        self.retire_external(|_, t| t.key != key);
         self.sync_external(&self.device.clone(), queue);
         Ok(())
     }
@@ -65,7 +67,7 @@ impl Renderer {
                 _ => None,
             })
             .collect();
-        self.external.retain(|id, _| images.contains_key(id));
+        self.retire_external(|id, _| images.contains_key(&id));
         for (id, image) in images {
             if self.external.contains_key(&id) {
                 continue;
@@ -73,19 +75,21 @@ impl Renderer {
             let key = image.texture_key().expect("external image");
             let (width, height) = image.size();
             let solids = sprig_render::solids_job(&image);
-            let texture = if let Some(texture) = self.textures.get(&key) {
+            let (texture, owned) = if let Some(texture) = self.textures.get(&key) {
                 assert_eq!(
                     (texture.width(), texture.height()),
                     (width, height),
                     "host texture dimensions must match the image"
                 );
-                texture.clone()
+                (texture.clone(), false)
             } else if let Some(job) = solids {
                 // A 3D view's solids: drawn here, not uploaded from the CPU.
-                self.shared
+                let texture = self
+                    .shared
                     .solids
                     .get_or_init(|| solids::SolidsPipeline::new(device))
-                    .draw(device, queue, &job)
+                    .draw(device, queue, &job, &mut self.retired);
+                (texture, true)
             } else {
                 let texture = device.create_texture(&wgpu::TextureDescriptor {
                     label: Some("sprig external image reference"),
@@ -111,14 +115,15 @@ impl Renderer {
                     },
                     texture.size(),
                 );
-                texture
+                (texture, true)
             };
             let view = texture.create_view(&wgpu::TextureViewDescriptor {
                 mip_level_count: Some(1),
                 ..Default::default()
             });
             let bind = self.paint_bind(device, &view);
-            self.external.insert(id, ExternalTexture { key, view, bind });
+            let owned = owned.then_some(texture);
+            self.external.insert(id, ExternalTexture { key, owned, view, bind });
         }
     }
 }

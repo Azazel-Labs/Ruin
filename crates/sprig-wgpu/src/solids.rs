@@ -82,7 +82,14 @@ impl SolidsPipeline {
 
     /// A texture `job` draws, as an external image's texture is: RGBA8 unorm, its colors premultiplied sRGB
     /// values. The draw is submitted on `queue` before it returns, so it's done before anything later samples it.
-    pub(crate) fn draw(&self, device: &wgpu::Device, queue: &wgpu::Queue, job: &SolidsJob) -> wgpu::Texture {
+    /// The depth texture and buffers it draws with go to `retired`, the draw being submitted.
+    pub(crate) fn draw(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        job: &SolidsJob,
+        retired: &mut crate::release::Retired,
+    ) -> wgpu::Texture {
         let size = wgpu::Extent3d {
             width: job.size.0,
             height: job.size.1,
@@ -171,6 +178,9 @@ impl SolidsPipeline {
             }
         }
         queue.submit([encoder.finish()]);
+        retired.texture(depth);
+        retired.buffer(uniforms);
+        retired.buffer(instances);
         texture
     }
 }

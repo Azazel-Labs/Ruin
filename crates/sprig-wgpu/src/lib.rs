@@ -29,6 +29,7 @@ mod fx;
 #[cfg(not(target_arch = "wasm32"))]
 mod headless;
 mod pipelines;
+mod release;
 mod retained;
 mod solids;
 mod timing;
@@ -45,6 +46,7 @@ use uploads::{GpuBuffer, Uploads};
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use headless::{block_on, headless_device, headless_renderer};
+pub use release::GpuMemory;
 pub use sprig_render::{ATLAS_BUDGET, ATLAS_PAGE, AtlasStats, IMAGE_ATLAS_BUDGET};
 pub use timing::{GpuFrameTime, GpuPass};
 pub use wgpu;
@@ -155,6 +157,7 @@ pub struct Renderer {
     /// Bound at group 1 when nothing samples a layer.
     no_layer: wgpu::BindGroup,
     /// A 1 by 1 texture, for the bindings nothing samples.
+    empty: wgpu::Texture,
     empty_view: wgpu::TextureView,
     atlas: AtlasTexture,
     /// The image atlas, made when the first image is drawn.
@@ -188,6 +191,8 @@ pub struct Renderer {
     /// Whether the frame is kept from render to render (see [`Renderer::set_retained`]), and where.
     retain: bool,
     retained: Option<retained::Retained>,
+    /// What it let go of, destroyed when no frame can still draw with it.
+    retired: release::Retired,
 }
 
 impl Renderer {
@@ -280,6 +285,7 @@ impl Renderer {
             uploads: Uploads::new(device),
             bind0: None,
             no_layer,
+            empty,
             empty_view,
             shared,
             pool: Vec::new(),
@@ -296,6 +302,7 @@ impl Renderer {
             timer: None,
             retain: false,
             retained: None,
+            retired: Default::default(),
         }
     }
 
@@ -399,7 +406,8 @@ impl Renderer {
         }
         let mut rebind = self.bind0.is_none();
         if self.atlas.size != self.core.atlas_size() {
-            self.atlas = AtlasTexture::new(device, self.core.atlas_size());
+            let old = std::mem::replace(&mut self.atlas, AtlasTexture::new(device, self.core.atlas_size()));
+            self.retired.texture(old.texture);
             rebind = true;
         }
         // Small writes go with the buffers' through staging kept from frame to frame; big ones to the queue.
@@ -434,8 +442,11 @@ impl Renderer {
             None => writes,
         };
         if replace {
-            self.images =
+            let new =
                 writes.then(|| AtlasTexture::of(device, size, "sprig image atlas", wgpu::TextureFormat::Rgba8Unorm));
+            if let Some(old) = std::mem::replace(&mut self.images, new) {
+                self.retired.texture(old.texture);
+            }
             rebind = true;
         }
         if let Some(images) = &self.images {
@@ -463,7 +474,7 @@ impl Renderer {
         }
         for (b, gpu) in Buffer::ALL.into_iter().zip(&mut self.buffers) {
             // The instances' and colors' buffers are bound per draw, not in the bind group.
-            rebind |= gpu.fit(device, self.core.capacity(b))
+            rebind |= gpu.fit(device, self.core.capacity(b), &mut self.retired)
                 && !matches!(b, Buffer::Instances | Buffer::Colors | Buffer::Effects);
         }
         if rebind {
@@ -491,7 +502,14 @@ impl Renderer {
             t.idle = if t.in_use { 0 } else { t.idle + 1 };
             t.in_use = false;
         }
-        self.pool.retain(|t| t.idle < POOL_IDLE);
+        let retired = &mut self.retired;
+        self.pool.retain(|t| {
+            let kept = t.idle < POOL_IDLE;
+            if !kept {
+                retired.texture(t.texture.clone());
+            }
+            kept
+        });
         let mut targets = std::mem::take(&mut self.target_textures);
         targets.clear();
         for t in 0..self.core.targets().len() {
@@ -555,7 +573,7 @@ impl Renderer {
         self.core.set_time(seconds);
         // An effect's frame may draw more shapes than the last: a vertex buffer, in no bind group.
         let effects = &mut self.buffers[Buffer::Effects as usize];
-        effects.fit(&self.device, self.core.capacity(Buffer::Effects));
+        effects.fit(&self.device, self.core.capacity(Buffer::Effects), &mut self.retired);
         self.flush();
     }
 
@@ -754,7 +772,9 @@ impl Renderer {
         target: &wgpu::TextureView,
         mut host: Option<&mut HostFn<'_>>,
     ) {
+        self.retired.render();
         self.uploads.record(encoder, &self.buffers);
+        self.uploads.retire_staging(&mut self.retired);
         if self.bind0.is_none() || !self.core.is_prepared() {
             return;
         }

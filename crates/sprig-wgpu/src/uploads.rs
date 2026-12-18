@@ -31,12 +31,14 @@ impl GpuBuffer {
         }
     }
 
-    /// Makes room for `capacity` bytes, replacing the buffer with an empty one that size if it's smaller.
-    /// Returns whether it was replaced (so bind groups that use it must be made again).
-    pub(crate) fn fit(&mut self, device: &wgpu::Device, capacity: u64) -> bool {
-        let grew = capacity > self.capacity;
+    /// Takes the core's size for it, `capacity`, replacing the buffer with an empty one that size when it's
+    /// another: the core's sizes only grow, until a new page starts them again. Returns whether it was replaced
+    /// (so bind groups that use it must be made again).
+    pub(crate) fn fit(&mut self, device: &wgpu::Device, capacity: u64, retired: &mut crate::release::Retired) -> bool {
+        let grew = capacity != self.capacity;
         if grew {
-            *self = GpuBuffer::new(device, self.label, self.usage, capacity);
+            let old = std::mem::replace(self, GpuBuffer::new(device, self.label, self.usage, capacity));
+            retired.buffer(old.buffer);
         }
         grew
     }
@@ -67,6 +69,8 @@ pub(crate) struct WebStaging {
     /// [`Renderer::set_time`](crate::Renderer::set_time) aren't handed it.
     pub(crate) queue: Option<wgpu::Queue>,
     buffers: [Option<(wgpu::Buffer, u64)>; 2],
+    /// Those outgrown, to be destroyed once the copies recorded from them are submitted.
+    replaced: Vec<wgpu::Buffer>,
     which: usize,
     used: u64,
 }
@@ -87,7 +91,9 @@ impl WebStaging {
                 usage: wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             });
-            *slot = Some((buffer, capacity));
+            if let Some((old, _)) = slot.replace((buffer, capacity)) {
+                self.replaced.push(old);
+            }
         }
         let buffer = slot
             .as_ref()
@@ -131,6 +137,42 @@ impl Uploads {
     /// The memory staging grows in.
     const CHUNK: u64 = 256 * 1024;
 
+    /// The bytes of the browser's staging buffers (the belt's, natively, aren't counted: it frees its own).
+    pub(crate) fn staging_bytes(&self) -> u64 {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let held = self.web.buffers.iter().flatten().map(|(b, _)| b.size()).sum::<u64>();
+            held + self.web.replaced.iter().map(wgpu::Buffer::size).sum::<u64>()
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        0
+    }
+
+    /// Hands the staging buffers outgrown so far to `retired`, once the copies from them are recorded.
+    pub(crate) fn retire_staging(&mut self, retired: &mut crate::release::Retired) {
+        #[cfg(target_arch = "wasm32")]
+        for b in self.web.replaced.drain(..) {
+            retired.buffer(b);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = retired;
+    }
+
+    /// Destroys the staging buffers: the renderer is going.
+    pub(crate) fn destroy(&mut self) {
+        #[cfg(target_arch = "wasm32")]
+        for b in self
+            .web
+            .buffers
+            .iter()
+            .flatten()
+            .map(|(b, _)| b)
+            .chain(&self.web.replaced)
+        {
+            b.destroy();
+        }
+    }
+
     pub(crate) fn new(device: &wgpu::Device) -> Uploads {
         Uploads {
             belt: wgpu::util::StagingBelt::new(device.clone(), Self::CHUNK),
@@ -142,6 +184,7 @@ impl Uploads {
                 device: device.clone(),
                 queue: None,
                 buffers: [None, None],
+                replaced: Vec::new(),
                 which: 0,
                 used: 0,
             },

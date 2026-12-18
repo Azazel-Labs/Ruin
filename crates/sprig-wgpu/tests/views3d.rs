@@ -32,7 +32,7 @@ fn orange() -> Color {
 }
 
 /// A radar: range rings, a sweep, contacts on stalks with dots, and a gizmo's axes.
-fn radar(d: &mut Draw3d<'_>) {
+pub(crate) fn radar(d: &mut Draw3d<'_>) {
     d.stroke(Stroke::px(1.5).color(teal()).dash(Px(5.0), Px(5.0)));
     for km in 1..=3 {
         d.ring([0.0; 3], World(km as f32 * 3.0));

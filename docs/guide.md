@@ -128,7 +128,11 @@ builds and deploys on every push to main (with `sprig_host.js`, which the export
 `node scripts/web-parity.mjs` checks that build against the native one on your machine (it isn't run on CI): it
 builds and exports the site, draws every sample with it in headless Chrome, with WebGPU, and compares each with
 `sprig render --gpu` of the same page by the GPU parity test's measure, which finds what only the web build gets
-wrong, such as a canvas it can't copy or a font it lacks (name samples to check only those). It
+wrong, such as a canvas it can't copy or a font it lacks (name samples to check only those).
+`node scripts/web-gpu-memory.mjs` goes through a sequence of samples there (the HUD, the radar, the map, the
+molecule, then the HUD again) and counts the WebGPU textures and buffers the page made and hasn't destroyed: a
+browser frees one that's only dropped when its garbage collector runs, so a sample that holds more the second time
+fails (`--labels` lists what's held). The playground
 runs Sprig as a game or an app would: one page kept between frames and brought up to date with what changed,
 drawn by the GPU renderer with WebGPU where the browser has it (on the CPU where not), in a worker that owns the
 canvas (see below). Until its first frame the pane says how Sprig's start is going: the WebAssembly's
@@ -270,8 +274,10 @@ API once the answer comes.
   one against the viewport, unless a transform holds it) with `z-index` and stacking contexts, anchor positioning
   (`anchor-name`, `position-anchor` and `anchor-scope`; `anchor()` and `anchor-size()` in a positioned box's
   insets, sizes and margins, also inside `calc()`; `position-area`, which makes a cell around the anchor its
-  containing block; and `anchor-center` in `justify-self` and `align-self`; so a tooltip sits under its button
-  however the page moves; see
+  containing block; `anchor-center` in `justify-self` and `align-self`; and `position-try-fallbacks`,
+  `position-try-order`, `position-try` and `@position-try` rules, which try other places when the box doesn't fit:
+  flipped across or down, with its axes swapped, in another cell or with a rule's insets; so a tooltip sits under
+  its button however the page moves, and over it near the bottom of the screen; see
   [Anchor positioning](anchor.md)), `overflow`, `float: left | right` and `clear` (blocks and formatting contexts
   go around floats, and text wraps around them), `contain: layout | paint | style | size | inline-size | content | strict` (size containment sizes a box as if it were empty in those axes, then lays its content out in that size), and `container-type: size | inline-size`, `container-name` and the `container` shorthand, which make a box a query container for `@container` (with style containment and size containment in the axes it answers). A change inside an absolutely positioned box with a set width and
   height lays out that box alone, however much else the page holds. A scroll container (`overflow: scroll` or `auto`) scrolls by

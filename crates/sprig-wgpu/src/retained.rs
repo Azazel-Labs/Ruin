@@ -158,7 +158,9 @@ impl Renderer {
     pub fn set_retained(&mut self, on: bool) {
         if on != self.retain {
             self.retain = on;
-            self.retained = None;
+            if let Some(r) = self.retained.take() {
+                self.retired.texture(r.texture);
+            }
             self.core.set_root_damage(on);
         }
     }
@@ -177,7 +179,10 @@ impl Renderer {
         }
         let size = target.size();
         if self.retained.as_ref().is_none_or(|r| r.texture.size() != size) {
-            self.retained = Some(Retained::new(&self.device, self.format, size));
+            let new = Retained::new(&self.device, self.format, size);
+            if let Some(old) = self.retained.replace(new) {
+                self.retired.texture(old.texture);
+            }
         }
         self.retained.as_mut()
     }

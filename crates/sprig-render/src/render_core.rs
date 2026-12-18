@@ -768,9 +768,26 @@ impl RenderCore {
     /// document's text engine numbers its fonts afresh, in the order its page loads them, so a font number may
     /// name another font now. Until
     /// the next [`RenderCore::prepare`] there's nothing to draw, and a patch prepares instead.
+    ///
+    /// What the last page grew goes back to where it started, as a new page is coming: the atlases' textures,
+    /// the images in them, and the buffers' sizes, so a host that showed one big page doesn't keep its memory for
+    /// every page after it.
     pub fn forget_glyphs(&mut self) {
-        self.atlas.clear();
+        let start = ATLAS_SIZE.min(self.atlas.limit);
+        if self.atlas.size() > start {
+            self.atlas.resize(start);
+        } else {
+            self.atlas.clear();
+        }
         self.atlas.fields.clear();
+        let images = &mut self.atlas.images;
+        let start = IMAGE_ATLAS_SIZE.min(images.limit);
+        if images.size() > start {
+            images.resize(start);
+        } else {
+            images.clear();
+        }
+        self.capacity = Buffer::START;
         self.prepared = false;
     }
 
