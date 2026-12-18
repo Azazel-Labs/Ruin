@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use sprig_layout::Rect;
 
+use sprig_paint::view3d::scene::SceneNode;
 use sprig_paint::view3d::{Camera, Draw3d, Letters, Shape3d, Vec3, View3d};
 
 use crate::{Document, NodeId, Translate};
@@ -13,6 +14,8 @@ use crate::{Document, NodeId, Translate};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Pin {
     pub view: NodeId,
+    /// The scene node it follows, `point` in the node's own space; `None` for a point of the view's.
+    pub node: Option<SceneNode>,
     pub point: Vec3,
     /// Which point of the label's border box goes there, as shares of its width and height.
     pub anchor: (f32, f32),
@@ -43,7 +46,8 @@ impl Document {
 
     /// Records what 3D view `node` draws: what `f` adds replaces what it drew before. A frame that draws the same
     /// as the last repaints nothing. Returns whether it changed; false, with `f` not called, when `node` isn't
-    /// a 3D view yet ([`Document::set_camera`] makes it one).
+    /// a 3D view yet ([`Document::set_camera`] makes it one). In a view with a scene ([`Document::scene3d_mut`]),
+    /// what `f` adds is drawn over the scene.
     ///
     /// ```
     /// use sprig_document::view3d::{Camera, Color, Px, Stroke, World};
@@ -69,6 +73,28 @@ impl Document {
         self.set_shapes3d(node, next.shapes)
     }
 
+    /// What [`Document::set_shapes3d`] gives a view: the shapes it draws, or, for a view with a scene, the
+    /// shapes the app draws over it.
+    fn set_shapes_or_overlay(&mut self, node: NodeId, shapes: Vec<Shape3d>) -> bool {
+        if let Some(slot) = self.scenes.get_mut(&node) {
+            if slot.overlay == shapes {
+                return false;
+            }
+            slot.overlay = shapes;
+            slot.dirty = true;
+            return true;
+        }
+        let Some(view) = self.media.views.get_mut(&node) else {
+            return false;
+        };
+        if view.shapes == shapes {
+            return false;
+        }
+        Arc::make_mut(view).shapes = shapes;
+        self.repainted.push(node);
+        true
+    }
+
     /// What text in 3D view `node` is set with ([`Draw3d::text`]): the document's text engine, in the font of the
     /// element `node` (sans-serif before it's styled), for shapes recorded with [`View3d::add_with`].
     pub fn letters3d(&mut self, node: NodeId) -> Letters<'_> {
@@ -85,21 +111,18 @@ impl Document {
     }
 
     /// Sets what 3D view `node` draws to `shapes`, recorded elsewhere ([`View3d::record`] and [`View3d::add`]),
-    /// as [`Document::draw3d`] does. Returns whether it changed; false when `node` isn't a 3D view.
+    /// as [`Document::draw3d`] does. In a view with a scene ([`Document::scene3d_mut`]) they're drawn over the
+    /// scene. Returns whether it changed; false when `node` isn't a 3D view.
     pub fn set_shapes3d(&mut self, node: NodeId, shapes: Vec<Shape3d>) -> bool {
-        let Some(view) = self.media.views.get_mut(&node) else {
-            return false;
-        };
-        if view.shapes == shapes {
+        if !self.media.views.contains_key(&node) {
             return false;
         }
-        Arc::make_mut(view).shapes = shapes;
-        self.repainted.push(node);
-        true
+        self.set_shapes_or_overlay(node, shapes)
     }
 
     /// Stops element `node` being a 3D view: its content box draws nothing again. Returns whether it was one.
     pub fn remove_view3d(&mut self, node: NodeId) -> bool {
+        self.scenes.remove(&node);
         if self.media.views.remove(&node).is_none() {
             return false;
         }
@@ -149,7 +172,29 @@ impl Document {
         if self.tree.element(label).is_none() || self.tree.element(view).is_none() {
             return false;
         }
-        let pin = Pin { view, point, anchor };
+        let pin = Pin {
+            view,
+            node: None,
+            point,
+            anchor,
+        };
+        self.pins.insert(label, pin) != Some(pin)
+    }
+
+    /// Pins element `label` to scene node `node` of 3D view `view`, as [`Document::pin3d`] pins one to a point:
+    /// to `point` in the node's own space, so it follows the node as the node and its groups move. While the
+    /// node isn't in the scene, the label is hidden as one whose point is behind the camera is. Returns whether
+    /// the pin changed.
+    pub fn pin3d_to(&mut self, label: NodeId, view: NodeId, node: SceneNode, point: Vec3, anchor: (f32, f32)) -> bool {
+        if self.tree.element(label).is_none() || self.tree.element(view).is_none() {
+            return false;
+        }
+        let pin = Pin {
+            view,
+            node: Some(node),
+            point,
+            anchor,
+        };
         self.pins.insert(label, pin) != Some(pin)
     }
 
@@ -180,7 +225,14 @@ impl Document {
                 continue;
             };
             let content = Rect::new(0.0, 0.0, v.rect.w, v.rect.h).inset(v.border).inset(v.padding);
-            let (to, anchor) = match view.project(content, pin.point) {
+            let point = match pin.node {
+                Some(n) => self
+                    .scenes
+                    .get(&pin.view)
+                    .and_then(|s| s.scene.world_point(n, pin.point)),
+                None => Some(pin.point),
+            };
+            let (to, anchor) = match point.and_then(|p| view.project(content, p)) {
                 Some([x, y]) => ((v.rect.x + x, v.rect.y + y), pin.anchor),
                 // Its bottom right corner a pixel above and left of the view's.
                 None => ((v.rect.x - 1.0, v.rect.y - 1.0), (1.0, 1.0)),

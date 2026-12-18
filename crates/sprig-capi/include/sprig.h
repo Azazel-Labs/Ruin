@@ -4523,6 +4523,241 @@ SprigStatus sprig_view3d_pin(
 // `doc` is null or live.
 SprigStatus sprig_view3d_unpin(SprigDocument *doc, SprigNode label);
 
+// scenes3d ------------------------------------------------------------------------------------------------------------
+//
+// Scenes in 3D views: what a view shows kept as a tree of nodes from frame to frame, rather than recorded again
+// each frame between `sprig_view3d_begin` and `sprig_view3d_end`. Each node is a group or a shape
+// (`SprigShape3d`), placed by its transform in its parent's space, with a name, classes and properties written
+// as CSS writes them (`sprig_scene_set_property(doc, view, node, "stroke-width", SPRIG_NUL, "2px", SPRIG_NUL)`).
+// A `var(--name)` reads the view element's custom property. The scene is drawn into the view at each update it
+// changed; what `sprig_view3d_begin` records in a view with a scene is drawn over it.
+//
+// Nodes are numbers, never 0, that never name another node after theirs is removed; 0 as a parent is the top of
+// the scene. A node that isn't in the view's scene returns `SPRIG_ERROR_RANGE`.
+
+// A group: nothing of its own, a place and a look for what it holds.
+#define SPRIG_SHAPE3D_GROUP 0u
+
+// A line from `a` to `b`.
+#define SPRIG_SHAPE3D_SEGMENT 1u
+
+// A line through `points`.
+#define SPRIG_SHAPE3D_POLYLINE 2u
+
+// A polygon through `points`, closed and filled.
+#define SPRIG_SHAPE3D_POLYGON 3u
+
+// A circle round `a`, `size` its radius.
+#define SPRIG_SHAPE3D_RING 4u
+
+// An arc round `a`, `size` its radius, from `from_deg` `sweep_deg` round.
+#define SPRIG_SHAPE3D_ARC 5u
+
+// A filled circle round `a`, `size` its radius.
+#define SPRIG_SHAPE3D_DISC 6u
+
+// A filled slice of a circle round `a`, as an arc.
+#define SPRIG_SHAPE3D_SECTOR 7u
+
+// Grid lines from `a`, `cells_u` steps of `b` across and `cells_v` steps of `c`.
+#define SPRIG_SHAPE3D_GRID 8u
+
+// A line from `a` to `b` with a head `size` long at `b`.
+#define SPRIG_SHAPE3D_ARROW 9u
+
+// A ball round `a`, `size` its radius, lit by the scene's light.
+#define SPRIG_SHAPE3D_SPHERE 10u
+
+// A rod from `a` to `b` with round ends, `size` its radius.
+#define SPRIG_SHAPE3D_CAPSULE 11u
+
+// A block round `a`, `b` across, high and deep, turned to `across` and `up` when they span a plane and
+// its top narrowed by `taper`.
+#define SPRIG_SHAPE3D_BLOCK 12u
+
+// `text` at `a`, an em `size` long, facing the camera unless `across` and `up` span a plane.
+#define SPRIG_SHAPE3D_TEXT 13u
+
+// A scene node's shape (`SPRIG_SHAPE3D_*`): each kind reads the fields its constant names and ignores the
+// rest. Round shapes lie as `orient` says (`SPRIG_ORIENT3D_*`, with `normal`); arcs and sectors start at
+// `from_deg` degrees and sweep `sweep_deg`. `points` holds `count` points; `text` `text_len` bytes of UTF-8
+// (`SPRIG_NUL` up to its NUL). Zeroed, it's a group.
+typedef struct SprigShape3d {
+    uint32_t kind;
+    SprigVec3 a;
+    SprigVec3 b;
+    SprigVec3 c;
+    SprigLength3d size;
+    float from_deg;
+    float sweep_deg;
+    uint32_t orient;
+    SprigVec3 normal;
+    SprigVec3 across;
+    SprigVec3 up;
+    float taper;
+    uint16_t cells_u;
+    uint16_t cells_v;
+    const SprigVec3 *points;
+    size_t count;
+    const char *text;
+    size_t text_len;
+} SprigShape3d;
+
+// Where a node is in its parent's space: scaled by `scale`, turned by the unit quaternion `rotate` (x, y, z,
+// then w; all zero is no turn), then moved by `translate`.
+typedef struct SprigTransform3d {
+    SprigVec3 translate;
+    float rotate[4];
+    SprigVec3 scale;
+} SprigTransform3d;
+
+// Adds a node with shape `shape` to 3D view `view`'s scene, in `parent` (0 for the top of the scene) after
+// what's there, and writes it to `out_node`. Kinds, orientations and units out of range, and parents not in the
+// scene, return `SPRIG_ERROR_RANGE`.
+//
+// Safety:
+// `doc` is null or live; `shape` points to a shape whose points and text are readable as it says; `out_node` is
+// null or writable.
+SprigStatus sprig_scene_add(
+    SprigDocument *doc,
+    SprigNode view,
+    uint64_t parent,
+    const SprigShape3d *shape,
+    uint64_t *out_node);
+
+// Makes node `node` of 3D view `view`'s scene shape `shape`, keeping what it holds, where it is and how it
+// looks.
+//
+// Safety:
+// `doc` is null or live; `shape` points to a shape whose points and text are readable as it says.
+SprigStatus sprig_scene_set_shape(SprigDocument *doc, SprigNode view, uint64_t node, const SprigShape3d *shape);
+
+// Removes node `node`, and everything in it, from 3D view `view`'s scene.
+//
+// Safety:
+// `doc` is null or live.
+SprigStatus sprig_scene_remove(SprigDocument *doc, SprigNode view, uint64_t node);
+
+// Moves node `node` of 3D view `view`'s scene into `parent` (0 for the top), after what's there, so it's drawn
+// over it. A parent that is the node or in it returns `SPRIG_ERROR_RANGE`.
+//
+// Safety:
+// `doc` is null or live.
+SprigStatus sprig_scene_move(SprigDocument *doc, SprigNode view, uint64_t node, uint64_t parent);
+
+// Places node `node` of 3D view `view`'s scene in its parent's space. A transform with a value that isn't finite,
+// or a zero quaternion other than all zeros, returns `SPRIG_ERROR_RANGE`.
+//
+// Safety:
+// `doc` is null or live.
+SprigStatus sprig_scene_set_transform(SprigDocument *doc, SprigNode view, uint64_t node, SprigTransform3d transform);
+
+// Sets property `name` of node `node` of 3D view `view`'s scene to `value`, both as CSS writes them: `fill`,
+// `stroke`, `stroke-width`, `stroke-dasharray`, `stroke-linecap`, `stroke-linejoin`, `hidden-line-opacity`,
+// `opacity`, `visibility` and `pointer-events` (`unset` clears one, and `all: unset` all). With `overrides`
+// true it sets the node's overrides, over all its other values, as a hover or a selection does. An unknown
+// property or a value it doesn't take returns `SPRIG_ERROR_RANGE`, with the reason in the last error.
+//
+// Safety:
+// `doc` is null or live; `name` and `value` hold `name_len` and `value_len` bytes (or are NUL-terminated for
+// `SPRIG_NUL`).
+SprigStatus sprig_scene_set_property(
+    SprigDocument *doc,
+    SprigNode view,
+    uint64_t node,
+    bool overrides,
+    const char *name,
+    size_t name_len,
+    const char *value,
+    size_t value_len);
+
+// Sets property `name` of material `material` of 3D view `view`'s scene to `value`, as
+// `sprig_scene_set_property` takes them, making the material if it's new: every node using it changes with it.
+//
+// Safety:
+// `doc` is null or live; the strings hold their lengths' bytes (or are NUL-terminated for `SPRIG_NUL`).
+SprigStatus sprig_scene_set_material(
+    SprigDocument *doc,
+    SprigNode view,
+    const char *material,
+    size_t material_len,
+    const char *name,
+    size_t name_len,
+    const char *value,
+    size_t value_len);
+
+// Makes node `node` of 3D view `view`'s scene use material `material` (an empty string for none).
+//
+// Safety:
+// `doc` is null or live; `material` holds `len` bytes (or is NUL-terminated for `SPRIG_NUL`, or null).
+SprigStatus sprig_scene_use_material(
+    SprigDocument *doc,
+    SprigNode view,
+    uint64_t node,
+    const char *material,
+    size_t len);
+
+// Names node `node` of 3D view `view`'s scene `name` (an empty string takes its name away).
+//
+// Safety:
+// `doc` is null or live; `name` holds `len` bytes (or is NUL-terminated for `SPRIG_NUL`, or null).
+SprigStatus sprig_scene_set_name(SprigDocument *doc, SprigNode view, uint64_t node, const char *name, size_t len);
+
+// Writes the first node of 3D view `view`'s scene named `name`, in the order they're drawn, to `out_node`: 0
+// when none is.
+//
+// Safety:
+// `doc` is null or live; `name` holds `len` bytes (or is NUL-terminated for `SPRIG_NUL`); `out_node` is null or
+// writable.
+SprigStatus sprig_scene_find(SprigDocument *doc, SprigNode view, const char *name, size_t len, uint64_t *out_node);
+
+// Gives node `node` of 3D view `view`'s scene class `class`, or takes it away.
+//
+// Safety:
+// `doc` is null or live; `class` holds `len` bytes (or is NUL-terminated for `SPRIG_NUL`).
+SprigStatus sprig_scene_set_class(
+    SprigDocument *doc,
+    SprigNode view,
+    uint64_t node,
+    const char *class,
+    size_t len,
+    bool on);
+
+// Lights 3D view `view`'s scene's spheres, capsules and blocks from direction `toward`. A zero direction leaves
+// the light as it was.
+//
+// Safety:
+// `doc` is null or live.
+SprigStatus sprig_scene_set_light(SprigDocument *doc, SprigNode view, SprigVec3 toward);
+
+// Writes the node of 3D view `view`'s scene under page point (`x`, `y`) to `out_node`, as `sprig_view3d_pick`
+// finds a shape: 0 when there's none, or what's there is a shape the host drew over the scene.
+//
+// Safety:
+// `doc` is null or live; `out_node` is null or writable.
+SprigStatus sprig_scene_pick(SprigDocument *doc, SprigNode view, float x, float y, uint64_t *out_node);
+
+// Pins element `label` to `point`, in node `node`'s own space, of 3D view `view`'s scene, as `sprig_view3d_pin`
+// pins one to a point of the view: it follows the node as the node and its groups move.
+//
+// Safety:
+// `doc` is null or live.
+SprigStatus sprig_scene_pin(
+    SprigDocument *doc,
+    SprigNode label,
+    SprigNode view,
+    uint64_t node,
+    SprigVec3 point,
+    float anchor_x,
+    float anchor_y);
+
+// Takes the scene away from 3D view `view`: it draws only what's recorded between `sprig_view3d_begin` and
+// `sprig_view3d_end` again.
+//
+// Safety:
+// `doc` is null or live.
+SprigStatus sprig_scene_clear(SprigDocument *doc, SprigNode view);
+
 // render --------------------------------------------------------------------------------------------------------------
 //
 // The render core: a document's draw data, for a backend to upload and draw (see `records` for

@@ -114,11 +114,11 @@ pub(crate) struct Drawing3d {
     hidden: f32,
 }
 
-fn vec3(v: SprigVec3) -> Vec3 {
+pub(crate) fn vec3(v: SprigVec3) -> Vec3 {
     [v.x, v.y, v.z]
 }
 
-fn length(l: SprigLength3d) -> Result<Length, Fail> {
+pub(crate) fn length(l: SprigLength3d) -> Result<Length, Fail> {
     match l.unit {
         SPRIG_LENGTH3D_PX => Ok(Length::Px(l.value)),
         SPRIG_LENGTH3D_WORLD => Ok(Length::World(l.value)),

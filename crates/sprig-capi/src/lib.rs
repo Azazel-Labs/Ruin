@@ -110,6 +110,8 @@ pub mod effects;
 
 pub mod views3d;
 
+pub mod scenes3d;
+
 pub mod render;
 
 pub mod frames;

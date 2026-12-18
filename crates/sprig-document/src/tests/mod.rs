@@ -75,6 +75,7 @@ mod recolor;
 mod redraw;
 mod registered;
 mod restyle;
+mod scenes3d;
 mod scrolling;
 mod shared_sheets;
 mod siblings;

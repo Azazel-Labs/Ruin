@@ -13,6 +13,7 @@
 //! each over those before it.
 
 mod project;
+pub mod scene;
 pub mod solids;
 mod text;
 

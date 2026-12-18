@@ -12,10 +12,10 @@ const VIEW: Viewport = Viewport {
     auto_height: false,
 };
 
-struct Page {
-    doc: Document,
+pub(crate) struct Page {
+    pub(crate) doc: Document,
     app: Box<dyn App>,
-    time: f64,
+    pub(crate) time: f64,
 }
 
 impl Page {
@@ -23,7 +23,7 @@ impl Page {
         Page::open("molecule.html")
     }
 
-    fn open(name: &str) -> Page {
+    pub(crate) fn open(name: &str) -> Page {
         let html = samples::SAMPLES.iter().find(|(n, _)| *n == name).unwrap().1;
         let mut doc = samples::document(name, html);
         let app = samples::app(name, &mut doc).expect("the sample's app");
@@ -33,7 +33,7 @@ impl Page {
         page
     }
 
-    fn step(&mut self, input: impl FnOnce(&mut Document)) {
+    pub(crate) fn step(&mut self, input: impl FnOnce(&mut Document)) {
         input(&mut self.doc);
         self.time += 1.0 / 60.0;
         self.doc.set_time(self.time);
@@ -41,13 +41,13 @@ impl Page {
         self.doc.update(VIEW);
     }
 
-    fn steps(&mut self, n: usize) {
+    pub(crate) fn steps(&mut self, n: usize) {
         for _ in 0..n {
             self.step(|_| ());
         }
     }
 
-    fn input(&mut self, x: f32, y: f32, button: Option<bool>) {
+    pub(crate) fn input(&mut self, x: f32, y: f32, button: Option<bool>) {
         let pointer = Pointer::mouse(x, y).at_time(self.time);
         self.step(|doc| {
             doc.input(User::FIRST, Input::PointerMove(pointer));
@@ -67,12 +67,12 @@ impl Page {
         });
     }
 
-    fn click(&mut self, (x, y): (f32, f32)) {
+    pub(crate) fn click(&mut self, (x, y): (f32, f32)) {
         self.input(x, y, Some(true));
         self.input(x, y, Some(false));
     }
 
-    fn id(&self, id: &str) -> NodeId {
+    pub(crate) fn id(&self, id: &str) -> NodeId {
         self.doc.element_by_id(id).unwrap()
     }
 
@@ -83,7 +83,21 @@ impl Page {
     }
 
     /// A page point on the stage that picks atom `want`.
-    fn find(&self, want: u64) -> (f32, f32) {
+    /// Where a click lands on node `node` of the stage's scene: its middle, if nothing is in front of it there.
+    pub(crate) fn aim(&self, node: sprig::view3d::scene::SceneNode) -> (f32, f32) {
+        let stage = self.id("stage");
+        let p = self.doc.scene3d(stage).unwrap().world_point(node, [0.0; 3]).unwrap();
+        let (x, y) = self.doc.project3d(stage, p).unwrap();
+        let r = self.doc.element_rect(stage).unwrap();
+        let at = (r.x + x, r.y + y);
+        if self.doc.pick_scene3d(stage, at.0, at.1) == Some(node) {
+            at
+        } else {
+            self.find(node.pick_id())
+        }
+    }
+
+    pub(crate) fn find(&self, want: u64) -> (f32, f32) {
         let stage = self.id("stage");
         let r = self.doc.element_rect(stage).unwrap();
         let mut y = r.y;
@@ -183,8 +197,9 @@ fn space_filling_swells_the_atoms_and_backs_the_camera_off() {
 fn a_click_on_a_moon_follows_it() {
     let mut page = Page::open("orbits.html");
     assert_eq!(page.text("m-name"), "Lumen");
-    // Corvo, the third moon.
-    let at = page.find(2);
+    // Corvo, the third moon, a node of the stage's scene.
+    let corvo = page.doc.scene3d(page.id("stage")).unwrap().find("Corvo").unwrap();
+    let at = page.aim(corvo);
     page.click(at);
     assert_eq!(page.text("m-name"), "Corvo");
     assert_eq!(page.text("m-kind"), "Volcanic, tidally heated");

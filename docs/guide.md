@@ -903,6 +903,44 @@ Only solids count, so draw a line after the solids it passes behind (or it's sim
 of spheres, capsules, blocks and text aren't split. `examples/orbits.html` with `examples/rust/orbits_demo.rs` (the
 playground's Orbits) has buttons for the three.
 
+#### Scenes
+
+`draw3d` draws a view again each frame. A scene keeps what a view shows instead: a tree of nodes the app builds
+once and changes where something changed, drawn into the view at each update it changed. Each node is a group or
+one of the shapes above (`Shape::sphere`, `Shape::ring(..).normal(n)` and the rest, taking what `draw3d`'s do),
+placed by its own `Transform` (a move, a turn and a scale) inside its group's, with a name and classes to find it
+by. How it looks is its properties, named and written as CSS writes them:
+
+```rust
+use sprig::view3d::scene::{Shape, Style, Transform};
+use sprig::view3d::{Px, World};
+
+let scene = doc.scene3d_mut(stage).unwrap();
+let planet = scene.add(Shape::sphere([0.0; 3], World(2.5)));
+scene.set_property(planet, "fill", "var(--planet)")?;
+let moon = scene.add(Shape::group());
+let ball = scene.add_to(moon, Shape::sphere([0.0; 3], World(0.5))).unwrap();
+scene.set_name(ball, Some("Lumen"));
+scene.set_material("orbit", Style::new().stroke(blue).dash(Px(5.0), Px(4.0)));
+// Each frame, only what moves:
+scene.set_transform(moon, Transform::translate(at));
+```
+
+The properties are `fill`, `stroke`, `stroke-width`, `stroke-dasharray`, `stroke-linecap`, `stroke-linejoin`,
+`hidden-line-opacity`, `opacity`, `visibility` and `pointer-events`; lengths are `px`, the scene's units (`w`, or a
+bare number) or `vh` of the view's height, and colors any CSS color or `var(--name)` with a fallback. A `var()`
+reads the custom property of the view's element, so a page's theme colors its scene, and a change to it redraws
+the scene in the same update. Each property comes from the first of these that sets it: the node's overrides
+(`set_override`, for a hover or a selection), its own values (`set_style`, `set_property`), its material
+(`use_material`: named values many nodes share), then its group, down to `draw3d`'s defaults (no fill, a 1px
+white stroke). `opacity` multiplies down the tree. Layers for style rules and animation come later; see
+[scene3d.md](scene3d.md).
+
+`pick_scene3d(view, x, y)` gives the node a click hit, and `pin3d_to(label, view, node, point, anchor)` pins a label
+to a point in a node's own space, so it follows the node as it and its groups move. What `draw3d` draws in a view
+with a scene goes over it. `examples/orbits.html` builds its planet this way: the app moves each moon's group along
+its orbit and turns the meridians' group, and draws nothing itself.
+
 ### Immediate mode
 
 <img alt="Two windows drawn by sprig-im: Performance, with a frame-time plot, a progress bar and an inventory list in a collapsing section, and Settings, with a text field, a checkbox, a slider, radio buttons in a grid and two buttons" src="readme/im.png" width="100%">
@@ -1341,7 +1379,10 @@ A 3D view ([3D views](#3d-views)) is drawn from C a frame at a time: `sprig_view
 `sprig_view3d_begin`, shapes (`sprig_view3d_segment`, `_polyline`, `_round` for rings, arcs, discs and sectors,
 `_grid`, `_arrow`, `_sphere`, `_capsule`, `_block`, `_text`) each in the last `sprig_view3d_style`, `sprig_view3d_light` and
 `sprig_view3d_hidden_lines`, and `sprig_view3d_end`. `sprig_view3d_pick` says what a
-click hit, and `sprig_view3d_pin` keeps a label on a scene point.
+click hit, and `sprig_view3d_pin` keeps a label on a scene point. A scene is built with `sprig_scene_add` (a
+`SprigShape3d`, in a parent or at the top), changed with `sprig_scene_set_transform`, `_set_property` (as CSS
+writes it, or as an override), `_set_material`, `_use_material`, `_set_name`, `_set_class`, `_move` and
+`_remove`, and asked with `sprig_scene_find`, `sprig_scene_pick` and `sprig_scene_pin`.
 
 No call unwinds into C: a panic returns `SPRIG_ERROR_PANIC`, and `sprig_last_error` says why. Strings are UTF-8,
 passed as a pointer and a length (`SPRIG_NUL` for a NUL-terminated one). Check `sprig_abi_version()` against

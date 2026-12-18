@@ -28,7 +28,7 @@ mod molecule_demo;
 #[path = "../../../examples/rust/orbit.rs"]
 mod orbit;
 #[path = "../../../examples/rust/orbits_demo.rs"]
-mod orbits_demo;
+pub(crate) mod orbits_demo;
 #[path = "../../../examples/rust/radar_demo.rs"]
 mod radar_demo;
 #[path = "../../../examples/rust/servers_demo.rs"]

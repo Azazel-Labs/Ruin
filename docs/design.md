@@ -1229,7 +1229,12 @@ its nearest edge, which leaves the winding of every point inside unchanged), a s
 box by more than it reaches (twice its width, for miters), and a piece of a curve wholly past one edge isn't
 fitted at all. So a ring or floor that runs under the camera, tens of thousands of pixels across if drawn whole,
 makes a path the size of the box, under the 2048 px path-mask cap. `Px` lengths are taken as they are, `World`
-lengths at the shape's middle's depth. Picking projects the same paths and tests them in order from the last. A label pinned to a scene point
+lengths at the shape's middle's depth. Picking projects the same paths and tests them in order from the last. A view
+can show a scene (`sprig_paint::view3d::scene::Scene`, kept per view in `Document::scenes`): nodes in an arena with
+generation-checked handles, each a group or a shape in its own space, its values resolved through overrides,
+tracks, its own, style rules and its material, then its parent. It's recorded into the view's shapes (each picked
+as its node, with a high bit set) before the first pass of an update when it changed, and again after the restyle
+when a custom property its `var()`s read changed, so an update matches a fresh frame; what `draw3d` draws goes after it. A label pinned to a scene point
 (`Document::pin3d`) is moved with a translate at the end of each update, as carets are, by a second pass with
 nothing to restyle or lay out; one whose place didn't change moves nothing. A sphere's outline is the circle
 where the cone from the eye touches it (center `c(1 − r²/d²)`, radius `r·sqrt(1 − r²/d²)`, facing the eye), so it
@@ -2303,7 +2308,7 @@ incremental path must match a fresh frame.
 | G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina; Unreal draws registered effects and native RDG canvases. A reference D3D12 backend and Godot/Unreal texture hooks remain. Owned C frame handoffs, shared host job pools and serial execution are implemented. |
 | G22 | Planned | Touch game controls: virtual sticks, buttons, d-pads and gesture areas, each a modular piece an app places, resizes and themes, for phone and tablet games. |
 | G23 | Planned | HDR: drawing in floating-point color, so emissive colors can go past white; true HDR output where the display has it (an `rgba16float` canvas with extended tone mapping on the web, scRGB or HDR10 swap chains natively); and synthetic bloom where it doesn't, scaled down by how much headroom the display has over SDR white, so brighter displays add less of their own. |
-| G24 | Partial | 3D views from code: an element's content box with its own camera, where segments, polylines, rings, arcs, discs, sectors, grids and arrows are projected exactly onto the page on the CPU and GPU, with pixel, scene and view lengths, near-plane cutting, picking, markup labels pinned to 3D points, spheres, capsules and blocks (tapered to a ridge for roofs) shaded by one light and drawn with depth, text facing the camera or laid in a plane, and lines drawn faded where solids hide them, from Rust and C. |
+| G24 | Partial | 3D views from code: an element's content box with its own camera, where segments, polylines, rings, arcs, discs, sectors, grids and arrows are projected exactly onto the page on the CPU and GPU, with pixel, scene and view lengths, near-plane cutting, picking, markup labels pinned to 3D points, spheres, capsules and blocks (tapered to a ridge for roofs) shaded by one light and drawn with depth, text facing the camera or laid in a plane, lines drawn faded where solids hide them, and scenes of nodes kept between frames (groups, transforms, materials, CSS-named properties with `var()`, picking and pinning by node), from Rust and C. |
 
 Near-term work is to finish the partial standards/engine paths and the typed-core work above, while fixing
 existing correctness gaps. The inspector is implemented in the Rust host, C API, Godot, Unreal and Lumina samples;

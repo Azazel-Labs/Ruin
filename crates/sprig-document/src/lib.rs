@@ -124,6 +124,7 @@ mod playback;
 mod preferences;
 mod property;
 mod scaled;
+mod scenes3d;
 mod select;
 mod stylesheet;
 mod svg;
@@ -206,6 +207,8 @@ pub struct Document {
     translated: Vec<NodeId>,
     /// Labels pinned to points in 3D views ([`Document::pin3d`]), each update moving them where theirs are seen.
     pins: FastMap<NodeId, views3d::Pin>,
+    /// The scenes 3D views show ([`Document::scene3d_mut`]), by view.
+    scenes: FastMap<NodeId, scenes3d::SceneSlot>,
     /// Boxes to paint again whole with nothing else about them changed: those whose background image was set or
     /// removed since the last update.
     repainted: Vec<NodeId>,

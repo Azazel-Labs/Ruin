@@ -1,0 +1,565 @@
+//! Scenes in 3D views: what a view shows kept as a tree of nodes from frame to frame, rather than recorded again
+//! each frame between `sprig_view3d_begin` and `sprig_view3d_end`. Each node is a group or a shape
+//! (`SprigShape3d`), placed by its transform in its parent's space, with a name, classes and properties written
+//! as CSS writes them (`sprig_scene_set_property(doc, view, node, "stroke-width", SPRIG_NUL, "2px", SPRIG_NUL)`).
+//! A `var(--name)` reads the view element's custom property. The scene is drawn into the view at each update it
+//! changed; what `sprig_view3d_begin` records in a view with a scene is drawn over it.
+//!
+//! Nodes are numbers, never 0, that never name another node after theirs is removed; 0 as a parent is the top of
+//! the scene. A node that isn't in the view's scene returns `SPRIG_ERROR_RANGE`.
+
+use crate::document::{SprigDocument, SprigNode};
+use crate::ffi::{Fail, SprigStatus, put, utf8, with_status};
+use crate::immediate_widgets::slice;
+use crate::views3d::{
+    SPRIG_ORIENT3D_FACING, SPRIG_ORIENT3D_GROUND, SPRIG_ORIENT3D_NORMAL, SprigLength3d, SprigVec3, length, vec3,
+};
+use sprig::NodeId;
+use sprig::view3d::scene::{Scene, SceneNode, Shape, Transform};
+use std::ffi::c_char;
+
+/// A group: nothing of its own, a place and a look for what it holds.
+pub const SPRIG_SHAPE3D_GROUP: u32 = 0;
+/// A line from `a` to `b`.
+pub const SPRIG_SHAPE3D_SEGMENT: u32 = 1;
+/// A line through `points`.
+pub const SPRIG_SHAPE3D_POLYLINE: u32 = 2;
+/// A polygon through `points`, closed and filled.
+pub const SPRIG_SHAPE3D_POLYGON: u32 = 3;
+/// A circle round `a`, `size` its radius.
+pub const SPRIG_SHAPE3D_RING: u32 = 4;
+/// An arc round `a`, `size` its radius, from `from_deg` `sweep_deg` round.
+pub const SPRIG_SHAPE3D_ARC: u32 = 5;
+/// A filled circle round `a`, `size` its radius.
+pub const SPRIG_SHAPE3D_DISC: u32 = 6;
+/// A filled slice of a circle round `a`, as an arc.
+pub const SPRIG_SHAPE3D_SECTOR: u32 = 7;
+/// Grid lines from `a`, `cells_u` steps of `b` across and `cells_v` steps of `c`.
+pub const SPRIG_SHAPE3D_GRID: u32 = 8;
+/// A line from `a` to `b` with a head `size` long at `b`.
+pub const SPRIG_SHAPE3D_ARROW: u32 = 9;
+/// A ball round `a`, `size` its radius, lit by the scene's light.
+pub const SPRIG_SHAPE3D_SPHERE: u32 = 10;
+/// A rod from `a` to `b` with round ends, `size` its radius.
+pub const SPRIG_SHAPE3D_CAPSULE: u32 = 11;
+/// A block round `a`, `b` across, high and deep, turned to `across` and `up` when they span a plane and
+/// its top narrowed by `taper`.
+pub const SPRIG_SHAPE3D_BLOCK: u32 = 12;
+/// `text` at `a`, an em `size` long, facing the camera unless `across` and `up` span a plane.
+pub const SPRIG_SHAPE3D_TEXT: u32 = 13;
+
+/// A scene node's shape (`SPRIG_SHAPE3D_*`): each kind reads the fields its constant names and ignores the
+/// rest. Round shapes lie as `orient` says (`SPRIG_ORIENT3D_*`, with `normal`); arcs and sectors start at
+/// `from_deg` degrees and sweep `sweep_deg`. `points` holds `count` points; `text` `text_len` bytes of UTF-8
+/// (`SPRIG_NUL` up to its NUL). Zeroed, it's a group.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct SprigShape3d {
+    pub kind: u32,
+    pub a: SprigVec3,
+    pub b: SprigVec3,
+    pub c: SprigVec3,
+    pub size: SprigLength3d,
+    pub from_deg: f32,
+    pub sweep_deg: f32,
+    pub orient: u32,
+    pub normal: SprigVec3,
+    pub across: SprigVec3,
+    pub up: SprigVec3,
+    pub taper: f32,
+    pub cells_u: u16,
+    pub cells_v: u16,
+    pub points: *const SprigVec3,
+    pub count: usize,
+    pub text: *const c_char,
+    pub text_len: usize,
+}
+
+impl Default for SprigShape3d {
+    /// A group, every field zero.
+    fn default() -> SprigShape3d {
+        SprigShape3d {
+            kind: SPRIG_SHAPE3D_GROUP,
+            a: SprigVec3::default(),
+            b: SprigVec3::default(),
+            c: SprigVec3::default(),
+            size: SprigLength3d::default(),
+            from_deg: 0.0,
+            sweep_deg: 0.0,
+            orient: SPRIG_ORIENT3D_GROUND,
+            normal: SprigVec3::default(),
+            across: SprigVec3::default(),
+            up: SprigVec3::default(),
+            taper: 0.0,
+            cells_u: 0,
+            cells_v: 0,
+            points: std::ptr::null(),
+            count: 0,
+            text: std::ptr::null(),
+            text_len: 0,
+        }
+    }
+}
+
+/// Where a node is in its parent's space: scaled by `scale`, turned by the unit quaternion `rotate` (x, y, z,
+/// then w; all zero is no turn), then moved by `translate`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SprigTransform3d {
+    pub translate: SprigVec3,
+    pub rotate: [f32; 4],
+    pub scale: SprigVec3,
+}
+
+/// The shape `s` describes.
+///
+/// # Safety
+/// `s.points` holds `s.count` points and `s.text` `s.text_len` bytes, as [`SprigShape3d`] says.
+unsafe fn shape(s: &SprigShape3d) -> Result<Shape, Fail> {
+    let (a, b) = (vec3(s.a), vec3(s.b));
+    let round = |shape: Shape| match s.orient {
+        SPRIG_ORIENT3D_GROUND => Ok(shape),
+        SPRIG_ORIENT3D_NORMAL => Ok(shape.normal(vec3(s.normal))),
+        SPRIG_ORIENT3D_FACING => Ok(shape.facing_camera()),
+        o => Err(Fail::range(format!("{o} isn't a SPRIG_ORIENT3D_ value"))),
+    };
+    let points = || -> Result<Vec<[f32; 3]>, Fail> {
+        // SAFETY: the caller promises `count` readable points.
+        Ok(unsafe { slice(s.points, s.count) }?.iter().map(|p| vec3(*p)).collect())
+    };
+    Ok(match s.kind {
+        SPRIG_SHAPE3D_GROUP => Shape::group(),
+        SPRIG_SHAPE3D_SEGMENT => Shape::segment(a, b),
+        SPRIG_SHAPE3D_POLYLINE => Shape::polyline(&points()?),
+        SPRIG_SHAPE3D_POLYGON => Shape::polygon(&points()?),
+        SPRIG_SHAPE3D_RING => round(Shape::ring(a, length(s.size)?))?,
+        SPRIG_SHAPE3D_ARC => round(Shape::arc(a, length(s.size)?, s.from_deg, s.sweep_deg))?,
+        SPRIG_SHAPE3D_DISC => round(Shape::disc(a, length(s.size)?))?,
+        SPRIG_SHAPE3D_SECTOR => round(Shape::sector(a, length(s.size)?, s.from_deg, s.sweep_deg))?,
+        SPRIG_SHAPE3D_GRID => Shape::grid(a, b, vec3(s.c), [s.cells_u, s.cells_v]),
+        SPRIG_SHAPE3D_ARROW => Shape::arrow(a, b, length(s.size)?),
+        SPRIG_SHAPE3D_SPHERE => Shape::sphere(a, length(s.size)?),
+        SPRIG_SHAPE3D_CAPSULE => Shape::capsule(a, b, length(s.size)?),
+        SPRIG_SHAPE3D_BLOCK => Shape::block(a, b).along(vec3(s.across), vec3(s.up)).taper(s.taper),
+        SPRIG_SHAPE3D_TEXT => {
+            // SAFETY: the caller promises `text_len` readable bytes.
+            let text = unsafe { utf8(s.text, s.text_len, "text") }?;
+            Shape::text(a, text, length(s.size)?).along(vec3(s.across), vec3(s.up))
+        }
+        k => return Err(Fail::range(format!("{k} isn't a SPRIG_SHAPE3D_ kind"))),
+    })
+}
+
+/// View `view`'s scene, made empty the first time it's asked for.
+fn scene(d: &mut SprigDocument, view: SprigNode) -> Result<&mut Scene, Fail> {
+    let v = d.node(view)?;
+    d.doc
+        .scene3d_mut(v)
+        .ok_or_else(|| Fail::range("the view isn't an element"))
+}
+
+/// Node `n` of `scene`.
+fn node(scene: &Scene, n: u64) -> Result<SceneNode, Fail> {
+    SceneNode::from_bits(n)
+        .filter(|n| scene.contains(*n))
+        .ok_or_else(|| Fail::range(format!("{n} isn't a node of the view's scene")))
+}
+
+/// Node `n` of `scene`, or the top of it for 0.
+fn parent(scene: &Scene, n: u64) -> Result<Option<SceneNode>, Fail> {
+    if n == 0 { Ok(None) } else { node(scene, n).map(Some) }
+}
+
+/// Text from the host, or `None` for an empty string.
+///
+/// # Safety
+/// `ptr` holds `len` bytes, or a NUL-terminated string for `SPRIG_NUL`, or is null.
+unsafe fn text<'a>(ptr: *const c_char, len: usize, what: &str) -> Result<Option<&'a str>, Fail> {
+    // SAFETY: as the caller promises.
+    Ok(Some(unsafe { utf8(ptr, len, what) }?).filter(|t| !t.is_empty()))
+}
+
+/// Adds a node with shape `shape` to 3D view `view`'s scene, in `parent` (0 for the top of the scene) after
+/// what's there, and writes it to `out_node`. Kinds, orientations and units out of range, and parents not in the
+/// scene, return `SPRIG_ERROR_RANGE`.
+///
+/// # Safety
+/// `doc` is null or live; `shape` points to a shape whose points and text are readable as it says; `out_node` is
+/// null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_scene_add(
+    doc: *mut SprigDocument,
+    view: SprigNode,
+    parent: u64,
+    shape: *const SprigShape3d,
+    out_node: *mut u64,
+) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document, a readable shape and a null/writable output.
+    unsafe {
+        with_status(doc, |d| {
+            let s = shape.as_ref().ok_or_else(|| Fail::null("shape"))?;
+            let s = self::shape(s)?;
+            let scene = scene(d, view)?;
+            let n = match self::parent(scene, parent)? {
+                Some(p) => scene.add_to(p, s).expect("the parent is in the scene"),
+                None => scene.add(s),
+            };
+            put(out_node, n.to_bits());
+            Ok(())
+        })
+    }
+}
+
+/// Makes node `node` of 3D view `view`'s scene shape `shape`, keeping what it holds, where it is and how it
+/// looks.
+///
+/// # Safety
+/// `doc` is null or live; `shape` points to a shape whose points and text are readable as it says.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_scene_set_shape(
+    doc: *mut SprigDocument,
+    view: SprigNode,
+    node: u64,
+    shape: *const SprigShape3d,
+) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document and a readable shape.
+    unsafe {
+        with_status(doc, |d| {
+            let s = shape.as_ref().ok_or_else(|| Fail::null("shape"))?;
+            let s = self::shape(s)?;
+            let scene = scene(d, view)?;
+            let n = self::node(scene, node)?;
+            scene.set_shape(n, s);
+            Ok(())
+        })
+    }
+}
+
+/// Removes node `node`, and everything in it, from 3D view `view`'s scene.
+///
+/// # Safety
+/// `doc` is null or live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_scene_remove(doc: *mut SprigDocument, view: SprigNode, node: u64) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document.
+    unsafe {
+        with_status(doc, |d| {
+            let scene = scene(d, view)?;
+            let n = self::node(scene, node)?;
+            scene.remove(n);
+            Ok(())
+        })
+    }
+}
+
+/// Moves node `node` of 3D view `view`'s scene into `parent` (0 for the top), after what's there, so it's drawn
+/// over it. A parent that is the node or in it returns `SPRIG_ERROR_RANGE`.
+///
+/// # Safety
+/// `doc` is null or live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_scene_move(
+    doc: *mut SprigDocument,
+    view: SprigNode,
+    node: u64,
+    parent: u64,
+) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document.
+    unsafe {
+        with_status(doc, |d| {
+            let scene = scene(d, view)?;
+            let (n, p) = (self::node(scene, node)?, self::parent(scene, parent)?);
+            if !scene.move_to(n, p) {
+                return Err(Fail::range("a node can't go inside itself"));
+            }
+            Ok(())
+        })
+    }
+}
+
+/// Places node `node` of 3D view `view`'s scene in its parent's space. A transform with a value that isn't finite,
+/// or a zero quaternion other than all zeros, returns `SPRIG_ERROR_RANGE`.
+///
+/// # Safety
+/// `doc` is null or live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_scene_set_transform(
+    doc: *mut SprigDocument,
+    view: SprigNode,
+    node: u64,
+    transform: SprigTransform3d,
+) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document.
+    unsafe {
+        with_status(doc, |d| {
+            let rotate = match transform.rotate {
+                [0.0, 0.0, 0.0, 0.0] => [0.0, 0.0, 0.0, 1.0],
+                q => q,
+            };
+            let t = Transform {
+                translate: vec3(transform.translate),
+                rotate,
+                scale: vec3(transform.scale),
+            };
+            if !t.valid() {
+                return Err(Fail::range("a transform that isn't finite"));
+            }
+            let scene = scene(d, view)?;
+            let n = self::node(scene, node)?;
+            scene.set_transform(n, t);
+            Ok(())
+        })
+    }
+}
+
+/// Sets property `name` of node `node` of 3D view `view`'s scene to `value`, both as CSS writes them: `fill`,
+/// `stroke`, `stroke-width`, `stroke-dasharray`, `stroke-linecap`, `stroke-linejoin`, `hidden-line-opacity`,
+/// `opacity`, `visibility` and `pointer-events` (`unset` clears one, and `all: unset` all). With `overrides`
+/// true it sets the node's overrides, over all its other values, as a hover or a selection does. An unknown
+/// property or a value it doesn't take returns `SPRIG_ERROR_RANGE`, with the reason in the last error.
+///
+/// # Safety
+/// `doc` is null or live; `name` and `value` hold `name_len` and `value_len` bytes (or are NUL-terminated for
+/// `SPRIG_NUL`).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_scene_set_property(
+    doc: *mut SprigDocument,
+    view: SprigNode,
+    node: u64,
+    overrides: bool,
+    name: *const c_char,
+    name_len: usize,
+    value: *const c_char,
+    value_len: usize,
+) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document and readable strings.
+    unsafe {
+        with_status(doc, |d| {
+            let (name, value) = (utf8(name, name_len, "name")?, utf8(value, value_len, "value")?);
+            let scene = scene(d, view)?;
+            let n = self::node(scene, node)?;
+            let set = if overrides {
+                scene.set_override_property(n, name, value)
+            } else {
+                scene.set_property(n, name, value)
+            };
+            set.map_err(|e| Fail::range(e.to_string()))
+        })
+    }
+}
+
+/// Sets property `name` of material `material` of 3D view `view`'s scene to `value`, as
+/// `sprig_scene_set_property` takes them, making the material if it's new: every node using it changes with it.
+///
+/// # Safety
+/// `doc` is null or live; the strings hold their lengths' bytes (or are NUL-terminated for `SPRIG_NUL`).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_scene_set_material(
+    doc: *mut SprigDocument,
+    view: SprigNode,
+    material: *const c_char,
+    material_len: usize,
+    name: *const c_char,
+    name_len: usize,
+    value: *const c_char,
+    value_len: usize,
+) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document and readable strings.
+    unsafe {
+        with_status(doc, |d| {
+            let material =
+                text(material, material_len, "material")?.ok_or_else(|| Fail::range("an empty material name"))?;
+            let (name, value) = (utf8(name, name_len, "name")?, utf8(value, value_len, "value")?);
+            scene(d, view)?
+                .set_material_property(material, name, value)
+                .map_err(|e| Fail::range(e.to_string()))
+        })
+    }
+}
+
+/// Makes node `node` of 3D view `view`'s scene use material `material` (an empty string for none).
+///
+/// # Safety
+/// `doc` is null or live; `material` holds `len` bytes (or is NUL-terminated for `SPRIG_NUL`, or null).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_scene_use_material(
+    doc: *mut SprigDocument,
+    view: SprigNode,
+    node: u64,
+    material: *const c_char,
+    len: usize,
+) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document and a readable string.
+    unsafe {
+        with_status(doc, |d| {
+            let material = text(material, len, "material")?;
+            let scene = scene(d, view)?;
+            let n = self::node(scene, node)?;
+            scene.use_material(n, material);
+            Ok(())
+        })
+    }
+}
+
+/// Names node `node` of 3D view `view`'s scene `name` (an empty string takes its name away).
+///
+/// # Safety
+/// `doc` is null or live; `name` holds `len` bytes (or is NUL-terminated for `SPRIG_NUL`, or null).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_scene_set_name(
+    doc: *mut SprigDocument,
+    view: SprigNode,
+    node: u64,
+    name: *const c_char,
+    len: usize,
+) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document and a readable string.
+    unsafe {
+        with_status(doc, |d| {
+            let name = text(name, len, "name")?;
+            let scene = scene(d, view)?;
+            let n = self::node(scene, node)?;
+            scene.set_name(n, name);
+            Ok(())
+        })
+    }
+}
+
+/// Writes the first node of 3D view `view`'s scene named `name`, in the order they're drawn, to `out_node`: 0
+/// when none is.
+///
+/// # Safety
+/// `doc` is null or live; `name` holds `len` bytes (or is NUL-terminated for `SPRIG_NUL`); `out_node` is null or
+/// writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_scene_find(
+    doc: *mut SprigDocument,
+    view: SprigNode,
+    name: *const c_char,
+    len: usize,
+    out_node: *mut u64,
+) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document, a readable string and a null/writable output.
+    unsafe {
+        with_status(doc, |d| {
+            let name = utf8(name, len, "name")?;
+            let v = d.node(view)?;
+            let found = d.doc.scene3d(v).and_then(|s| s.find(name));
+            put(out_node, found.map_or(0, SceneNode::to_bits));
+            Ok(())
+        })
+    }
+}
+
+/// Gives node `node` of 3D view `view`'s scene class `class`, or takes it away.
+///
+/// # Safety
+/// `doc` is null or live; `class` holds `len` bytes (or is NUL-terminated for `SPRIG_NUL`).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_scene_set_class(
+    doc: *mut SprigDocument,
+    view: SprigNode,
+    node: u64,
+    class: *const c_char,
+    len: usize,
+    on: bool,
+) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document and a readable string.
+    unsafe {
+        with_status(doc, |d| {
+            let class = text(class, len, "class")?.ok_or_else(|| Fail::range("an empty class"))?;
+            let scene = scene(d, view)?;
+            let n = self::node(scene, node)?;
+            scene.set_class(n, class, on);
+            Ok(())
+        })
+    }
+}
+
+/// Lights 3D view `view`'s scene's spheres, capsules and blocks from direction `toward`. A zero direction leaves
+/// the light as it was.
+///
+/// # Safety
+/// `doc` is null or live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_scene_set_light(
+    doc: *mut SprigDocument,
+    view: SprigNode,
+    toward: SprigVec3,
+) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document.
+    unsafe {
+        with_status(doc, |d| {
+            scene(d, view)?.set_light(vec3(toward));
+            Ok(())
+        })
+    }
+}
+
+/// Writes the node of 3D view `view`'s scene under page point (`x`, `y`) to `out_node`, as `sprig_view3d_pick`
+/// finds a shape: 0 when there's none, or what's there is a shape the host drew over the scene.
+///
+/// # Safety
+/// `doc` is null or live; `out_node` is null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_scene_pick(
+    doc: *mut SprigDocument,
+    view: SprigNode,
+    x: f32,
+    y: f32,
+    out_node: *mut u64,
+) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document and a null/writable output.
+    unsafe {
+        with_status(doc, |d| {
+            let v = d.node(view)?;
+            let (x, y) = d.css(x, y);
+            put(out_node, d.doc.pick_scene3d(v, x, y).map_or(0, SceneNode::to_bits));
+            Ok(())
+        })
+    }
+}
+
+/// Pins element `label` to `point`, in node `node`'s own space, of 3D view `view`'s scene, as `sprig_view3d_pin`
+/// pins one to a point of the view: it follows the node as the node and its groups move.
+///
+/// # Safety
+/// `doc` is null or live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_scene_pin(
+    doc: *mut SprigDocument,
+    label: SprigNode,
+    view: SprigNode,
+    node: u64,
+    point: SprigVec3,
+    anchor_x: f32,
+    anchor_y: f32,
+) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document.
+    unsafe {
+        with_status(doc, |d| {
+            let l = d.node(label)?;
+            let n = self::node(scene(d, view)?, node)?;
+            let v: NodeId = d.node(view)?;
+            d.doc.pin3d_to(l, v, n, vec3(point), (anchor_x, anchor_y));
+            Ok(())
+        })
+    }
+}
+
+/// Takes the scene away from 3D view `view`: it draws only what's recorded between `sprig_view3d_begin` and
+/// `sprig_view3d_end` again.
+///
+/// # Safety
+/// `doc` is null or live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_scene_clear(doc: *mut SprigDocument, view: SprigNode) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document.
+    unsafe {
+        with_status(doc, |d| {
+            let v = d.node(view)?;
+            d.doc.remove_scene3d(v);
+            Ok(())
+        })
+    }
+}

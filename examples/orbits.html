@@ -3,9 +3,10 @@
 <head>
 <title>Orbits</title>
 <style>
-  /* A planet and its moons: the stage is a 3D view, a box with a camera of its own that a small Rust app
-     (orbits_demo.rs) draws into each frame. The planet and moons are lit spheres; the planet's grid, its rings
-     and the moons' orbits are lines, drawn after them, so where a line passes behind a solid it's drawn faded.
+  /* A planet and its moons: the stage is a 3D view, a box with a camera of its own showing a scene that a small
+     Rust app (orbits_demo.rs) builds once and moves each frame. The planet and moons are lit spheres; the planet's
+     grid, its rings and the moons' orbits are lines, drawn after them, so where a line passes behind a solid it's
+     drawn faded.
      The buttons fade those parts, leave them out or show them whole. Drag the stage to turn it, and click a moon
      to follow it. The rest is the page: the panel and the buttons are markup and CSS. */
   :root {
@@ -31,6 +32,8 @@
     position: relative; flex: 1; min-width: 0; border-radius: 20px; overflow: hidden; cursor: grab;
     background: radial-gradient(circle at 45% 45%, oklch(22% 0.03 268), oklch(10% 0.015 270) 75%);
     border: 1px solid oklch(100% 0 0 / 0.08);
+    /* The scene reads these: the planet's color, and the picked moon's. */
+    --planet: #3f7fb8; --gold: #f3c969;
   }
   .hint { position: absolute; left: 18px; bottom: 14px; font-size: 11px; color: var(--dim); letter-spacing: 1px }
 
