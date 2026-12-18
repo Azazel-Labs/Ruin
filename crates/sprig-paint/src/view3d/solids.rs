@@ -1,10 +1,10 @@
 //! Solids drawn with depth: a 3D view's spheres, capsules and blocks, each sample of each pixel hit by a ray from the eye
 //! and shaded where it meets the nearest one, so solids hide each other right in any order and where they cross.
 //!
-//! Both renderers draw a view's [`Solids`] the same way: into an image twice the view's size on each axis, one
-//! texel a sample (four a pixel, on a 2x2 grid), each texel the nearest solid's lit color or nothing; the image
-//! is then drawn over the view's content box, halved, as any image is, so each pixel is its four samples' mean
-//! ([`Solids::cmd`]). Its pixels are drawn here the first time they're asked for ([`Drawn`]); a GPU renderer
+//! Both renderers draw a view's [`Solids`] the same way: into an image twice the size on each axis of the part of
+//! the view they can cover ([`Solids::cover`]), one texel a sample (four a pixel, on a 2x2 grid), each texel the
+//! nearest solid's lit color or nothing; the image is then drawn over that part, halved, as any image is, so each
+//! pixel is its four samples' mean ([`Solids::cmd`]). Its pixels are drawn here the first time they're asked for ([`Drawn`]); a GPU renderer
 //! that knows solids can draw its texture instead, with the same math (sprig-render's solids.wgsl), and one that
 //! doesn't uploads these.
 
@@ -29,6 +29,10 @@ pub const AMBIENT: f32 = 0.3;
 pub const SHINE: f32 = 0.5;
 pub const SHININESS: i32 = 32;
 
+/// The steps, in pixels, the part of a view its solids cover grows by, so that its image keeps its size while
+/// they move a little, and a renderer can draw them into the texture it drew the last frame's into.
+pub const COVER_STEP: f32 = 32.0;
+
 /// Where the keys of solids' textures start: a host's own textures' keys are below it.
 pub const KEY_BASE: u64 = 1 << 63;
 
@@ -39,6 +43,8 @@ pub struct Solids {
     pub id: u64,
     /// The view's content box, in the list's coordinates.
     pub rect: Rect,
+    /// The part of it the solids can cover, grown to whole [`COVER_STEP`]s from its corner: their image's.
+    pub cover: Rect,
     /// Pixels a unit at depth 1 covers: a page point `(x, y)` looks along `((x - cx) / f, -(y - cy) / f, 1)`
     /// from the eye, in the camera's coordinates (x right, y up, z ahead), `(cx, cy)` being `center`.
     pub focal: f32,
@@ -101,12 +107,48 @@ fn grid(rect: Rect) -> ([f32; 4], (u32, u32)) {
 
 impl Solids {
     pub fn new(id: u64, rect: Rect, focal: f32, center: Point, items: Vec<Solid>) -> Solids {
-        Solids {
+        let mut solids = Solids {
             id,
             rect,
+            cover: rect,
             focal,
             center,
             items,
+        };
+        solids.cover = solids.covered();
+        solids
+    }
+
+    /// The part of the view the solids can cover: the box round their corners as the eye sees them, grown to
+    /// whole steps from the view's corner and kept inside it. Empty for none.
+    fn covered(&self) -> Rect {
+        let mut b = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+        for s in &self.items {
+            if let Some(p) = self.page_box(s) {
+                b = [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[2]), b[3].max(p[3])];
+            }
+        }
+        let r = self.rect;
+        let (x0, y0) = (r.x.floor(), r.y.floor());
+        let down = |v: f32, o: f32| o + ((v - o) / COVER_STEP).floor() * COVER_STEP;
+        let up = |v: f32, o: f32| o + ((v - o) / COVER_STEP).ceil() * COVER_STEP;
+        let l = down(b[0], x0).max(r.x);
+        let t = down(b[1], y0).max(r.y);
+        let right = up(b[2], x0).min(r.x + r.w);
+        let bottom = up(b[3], y0).min(r.y + r.h);
+        if !(right > l && bottom > t) {
+            return Rect {
+                x: r.x,
+                y: r.y,
+                w: 0.0,
+                h: 0.0,
+            };
+        }
+        Rect {
+            x: l,
+            y: t,
+            w: right - l,
+            h: bottom - t,
         }
     }
 
@@ -117,47 +159,48 @@ impl Solids {
 
     /// The same solids with the list's coordinates scaled by `s` (see [`crate::DisplayList::scaled`]).
     pub fn scaled(&self, s: f32) -> Solids {
-        let r = self.rect;
-        Solids::new(
-            self.id,
-            Rect {
-                x: r.x * s,
-                y: r.y * s,
-                w: r.w * s,
-                h: r.h * s,
-            },
-            self.focal * s,
-            [self.center[0] * s, self.center[1] * s],
-            self.items.clone(),
-        )
+        let times = |r: Rect| Rect {
+            x: r.x * s,
+            y: r.y * s,
+            w: r.w * s,
+            h: r.h * s,
+        };
+        Solids {
+            id: self.id,
+            rect: times(self.rect),
+            cover: times(self.cover),
+            focal: self.focal * s,
+            center: [self.center[0] * s, self.center[1] * s],
+            items: self.items.clone(),
+        }
     }
 
-    /// The image's size in texels: twice the view's whole pixels on each axis, held to [`MAX_SIDE`].
+    /// The image's size in texels: twice the whole pixels they cover on each axis, held to [`MAX_SIDE`].
     pub fn size(&self) -> (u32, u32) {
-        grid(self.rect).1
+        grid(self.cover).1
     }
 
-    /// Where the image is drawn: its tile over the view's whole pixels, and the content box it shows in.
+    /// Where the image is drawn: its tile over the whole pixels they cover, and the part of the view it shows in.
     pub fn placement(&self) -> (Tile, RRect) {
-        let ([x0, y0, x1, y1], _) = grid(self.rect);
+        let ([x0, y0, x1, y1], _) = grid(self.cover);
         let tile = Tile {
             origin: [x0, y0],
             size: [x1 - x0, y1 - y0],
             repeat: [false; 2],
             gap: [0.0; 2],
         };
-        (tile, RRect::new(self.rect, [0.0; 4]))
+        (tile, RRect::new(self.cover, [0.0; 4]))
     }
 
     /// The image's corner in the list's coordinates, and the list pixels a texel covers on each axis.
     pub fn texels(&self) -> ([f32; 2], [f32; 2]) {
-        let ([x0, y0, x1, y1], (w, h)) = grid(self.rect);
+        let ([x0, y0, x1, y1], (w, h)) = grid(self.cover);
         ([x0, y0], [(x1 - x0) / w as f32, (y1 - y0) / h as f32])
     }
 
     /// The ray from the eye through texel `(i, j)`'s center, in the camera's coordinates, not unit length.
     pub fn ray(&self, i: u32, j: u32) -> Vec3 {
-        let ([x0, y0, x1, y1], (w, h)) = grid(self.rect);
+        let ([x0, y0, x1, y1], (w, h)) = grid(self.cover);
         let x = x0 + (i as f32 + 0.5) * (x1 - x0) / w as f32;
         let y = y0 + (j as f32 + 0.5) * (y1 - y0) / h as f32;
         [
@@ -175,7 +218,7 @@ impl Solids {
     /// The command that draws them: their image, its pixels drawn the first time they're asked for, smoothly
     /// halved over the view's content box. `None` for no solids.
     pub fn cmd(self) -> Option<Cmd> {
-        if self.items.is_empty() {
+        if self.items.is_empty() || self.cover.w <= 0.0 || self.cover.h <= 0.0 {
             return None;
         }
         let (w, h) = self.size();
@@ -218,9 +261,34 @@ impl Solids {
         px
     }
 
+    /// The texels each solid's quad covers on the GPU, as [`Solids::bounds`] gives them: what its fragment
+    /// stage shades, the ray tested at each.
+    pub fn quad_texels(&self) -> u64 {
+        let size = self.size();
+        let area = |[i0, j0, i1, j1]: [u32; 4]| u64::from(i1 - i0) * u64::from(j1 - j0);
+        self.items.iter().filter_map(|s| self.bounds(s, size)).map(area).sum()
+    }
+
     /// The texels solid `s` can cover: its box's corners seen from the eye. `None` for one reaching behind the
     /// eye's plane (a solid is drawn whole or not at all), or covering none.
     fn bounds(&self, s: &Solid, (w, h): (u32, u32)) -> Option<[u32; 4]> {
+        let p = self.page_box(s)?;
+        let ([x0, y0, x1, y1], _) = grid(self.cover);
+        let (sx, sy) = (w as f32 / (x1 - x0), h as f32 / (y1 - y0));
+        let b = [(p[0] - x0) * sx, (p[1] - y0) * sy, (p[2] - x0) * sx, (p[3] - y0) * sy];
+        let clamp = |v: f32, n: u32| v.clamp(0.0, n as f32) as u32;
+        let out = [
+            clamp(b[0].floor(), w),
+            clamp(b[1].floor(), h),
+            clamp(b[2].ceil() + 1.0, w),
+            clamp(b[3].ceil() + 1.0, h),
+        ];
+        (out[0] < out[2] && out[1] < out[3]).then_some(out)
+    }
+
+    /// The box in the list's coordinates round solid `s`'s box's corners seen from the eye. `None` for one
+    /// reaching behind the eye's plane.
+    fn page_box(&self, s: &Solid) -> Option<[f32; 4]> {
         let corners = match s.block {
             Some(b) => b.corners(s.ends[0]),
             None => {
@@ -236,22 +304,13 @@ impl Solids {
         if corners.iter().any(|q| q[2].is_nan() || q[2] <= 0.0) {
             return None;
         }
-        let ([x0, y0, x1, y1], _) = grid(self.rect);
-        let (sx, sy) = (w as f32 / (x1 - x0), h as f32 / (y1 - y0));
         let mut b = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
         for q in corners {
-            let x = (self.center[0] + self.focal * q[0] / q[2] - x0) * sx;
-            let y = (self.center[1] - self.focal * q[1] / q[2] - y0) * sy;
+            let x = self.center[0] + self.focal * q[0] / q[2];
+            let y = self.center[1] - self.focal * q[1] / q[2];
             b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
         }
-        let clamp = |v: f32, n: u32| v.clamp(0.0, n as f32) as u32;
-        let out = [
-            clamp(b[0].floor(), w),
-            clamp(b[1].floor(), h),
-            clamp(b[2].ceil() + 1.0, w),
-            clamp(b[3].ceil() + 1.0, h),
-        ];
-        (out[0] < out[2] && out[1] < out[3]).then_some(out)
+        b.iter().all(|v| v.is_finite()).then_some(b)
     }
 }
 

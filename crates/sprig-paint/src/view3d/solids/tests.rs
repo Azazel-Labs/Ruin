@@ -157,8 +157,10 @@ fn translucent_solids_and_other_shapes_stay_paths_in_recorded_order() {
     let solids = Solids::of(image).expect("the solids drew it");
     assert_eq!(solids.items.len(), 2);
     assert_eq!(image.texture_key(), Some(KEY_BASE | 1));
-    // Four samples a pixel.
-    assert_eq!(image.size(), (400, 400));
+    // Four samples a pixel, over the part of the view in whole steps the solids can cover.
+    let c = solids.cover;
+    assert!(c.w > 0.0 && c.h > 0.0 && c.w <= BOX.w && c.h <= BOX.h, "{c:?}");
+    assert_eq!(image.size(), ((2.0 * c.w) as u32, (2.0 * c.h) as u32));
 }
 
 #[test]
@@ -177,10 +179,18 @@ fn a_scaled_list_draws_its_solids_at_its_own_pixels() {
     let Cmd::Image { image, tile, .. } = &scaled.cmds[0] else {
         panic!("{:?}", scaled.cmds[0])
     };
-    assert_eq!(image.size(), (800, 800));
-    assert_eq!(tile.size, [400.0, 400.0]);
     let solids = Solids::of(image).unwrap();
     assert_eq!(solids.focal, 200.0);
+    // Its pixels are the scaled list's: the part they cover, twice as big, four samples to each.
+    let mut unscaled = Vec::new();
+    v.draw_as(1, BOX, &mut unscaled);
+    let Some(Cmd::Image { image: small, .. }) = unscaled.iter().find(|c| matches!(c, Cmd::Image { .. })) else {
+        unreachable!()
+    };
+    let c = Solids::of(small).unwrap().cover;
+    assert_eq!(solids.cover.w, 2.0 * c.w);
+    assert_eq!(image.size(), ((4.0 * c.w) as u32, (4.0 * c.h) as u32));
+    assert_eq!(tile.size, [2.0 * c.w, 2.0 * c.h]);
 }
 
 #[test]

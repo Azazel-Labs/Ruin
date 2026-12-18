@@ -255,3 +255,59 @@ fn a_tile_over_its_budget_makes_no_program() {
     let style = PathStyle::Fill(FillRule::NonZero);
     assert_eq!(program(&path, &vector::IDENTITY, &style, 1.0), None);
 }
+
+/// A program's tiles say where it covers nothing and where everything: every pixel center in a tile it calls
+/// outside is covered by nothing, and in one it calls inside, wholly, for a fill with a hole by either rule and
+/// for a stroke (which is inside nowhere); and they're where the program reads them, moved and zoomed.
+#[test]
+fn a_programs_tiles_say_where_it_covers_nothing_and_everything() {
+    let ring = "M20 20 H230 V170 H20 Z M90 60 C140 40 170 80 160 120 S100 150 80 110 Z";
+    let (path, _) = parse_path_data(ring);
+    let stroke = PathStyle::Stroke(Stroke {
+        width: 9.0,
+        ..Stroke::default()
+    });
+    let moved = [1.5, 0.0, 0.0, 1.25, 7.3, -3.1];
+    for (name, style, t) in [
+        ("nonzero", PathStyle::Fill(FillRule::NonZero), vector::IDENTITY),
+        ("evenodd", PathStyle::Fill(FillRule::EvenOdd), vector::IDENTITY),
+        ("evenodd moved", PathStyle::Fill(FillRule::EvenOdd), moved),
+        ("stroke", stroke, vector::IDENTITY),
+    ] {
+        let (w, h) = (400, 260);
+        let unit = unit_of(&Xf::IDENTITY, &t, [0.0, 0.0, w as f32, h as f32]).expect("a unit");
+        let prog = program(&path, &t, &style, unit).expect("a program");
+        let g = prog.tiles().expect("tiles");
+        assert_eq!(
+            (g.xs.len(), g.ys.len(), g.covers.len()),
+            (g.cols + 1, g.rows + 1, g.cols * g.rows)
+        );
+        let mut seen = [0; 3];
+        for y in 0..h {
+            for x in 0..w {
+                let p = [x as f32 + 0.5, y as f32 + 0.5];
+                let (Some(col), Some(row)) = (
+                    g.xs.windows(2).position(|s| p[0] >= s[0] && p[0] < s[1]),
+                    g.ys.windows(2).position(|s| p[1] >= s[0] && p[1] < s[1]),
+                ) else {
+                    continue;
+                };
+                let c = coverage(&prog.stops, p, [1.0, 0.0, 0.0, 1.0]);
+                let cover = g.covers[row * g.cols + col];
+                match cover {
+                    TileCover::Outside => assert_eq!(c, 0.0, "{name} ({x}, {y})"),
+                    TileCover::Inside => assert_eq!(c, 1.0, "{name} ({x}, {y})"),
+                    TileCover::Edges => {}
+                }
+                seen[cover as usize] += 1;
+            }
+        }
+        // The hole is outside by the even-odd rule, and a stroke is inside nowhere.
+        let want = match name {
+            "nonzero" => [false, true, true],
+            "stroke" => [true, false, true],
+            _ => [true, true, true],
+        };
+        assert_eq!(seen.map(|n| n > 0), want, "{name}: {seen:?}");
+    }
+}

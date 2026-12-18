@@ -2,10 +2,12 @@
 //! which a backend then leaves out, and those big ones partly under them, which it draws scissored to the rest
 //! (see [`RenderCore::draw_items`]).
 //!
-//! An occluder is a fill, or a gradient whose stops are all opaque, with no corners, no transform but one that
-//! moves it (and no transition does), no transition of its own, no fades and only plain clips ([`PLAIN`]) or
+//! An occluder is a fill (joined sides and all), or a gradient whose stops are all opaque, untiled, with no transform but one that moves
+//! it (and no transition does), no transition of its own, no fades and only plain clips ([`PLAIN`]) or
 //! rectangles moved the same way around it: it covers each whole pixel inside its rectangle and its clip's bounds
-//! with full alpha, so what was there before it doesn't show. Only big ones count, and only a few of them, so
+//! with full alpha, so what was there before it doesn't show. With rounded corners, it covers that inside its
+//! rectangle less [`CORNER_INSET`] of its biggest radius (and a pixel) on each side: a rounded panel hides the
+//! page's background under it. Only big ones count, and only a few of them, so
 //! finding them costs little: candidates are found when instances are written (a build, a splice, a patch's
 //! writes), and checked again each time what's hidden is worked out. What's hidden is worked out again whenever
 //! records or passes may have changed, from the records alone, so a patched core hides what a fresh one does.
@@ -16,6 +18,10 @@
 //! opaque draw later in the pass writes over whole, so the frame is the same.
 
 use super::*;
+
+/// What of its biggest corner radius a rounded occluder is taken in by on each side, for the rectangle left to
+/// be inside its corners' arcs: where the arc meets the diagonal, 1 - 1/sqrt(2) of the radius in on each axis.
+const CORNER_INSET: f32 = 1.0 - std::f32::consts::FRAC_1_SQRT_2;
 
 /// The fewest device pixels an occluder covers.
 const OCCLUDER_AREA: i64 = 128 * 128;
@@ -47,9 +53,11 @@ fn opaque_rect(hot: &Hot, color: u32, colds: &[Cold], stops: &[StopRecord]) -> b
         return false;
     }
     let cold = colds.get(hot.more as usize);
-    let plain = |c: &Cold| c.radii == [0.0; 4] && c.aux1[0] == 0;
+    let plain = |c: &Cold| c.radii.iter().all(|r| r.is_finite() && *r >= 0.0) && c.aux1[0] == 0;
+    // Joined sides cover whole the pixels whose centers are inside them (a big path's pieces, path.rs `pieces`).
+    let joined = |c: &Cold| c.radii == [0.0; 4] && c.aux1[0] & !(15 * FILL_JOIN_TOP) == 0;
     match hot.kind & KIND {
-        FILL => color >> 24 == 255 && cold.is_none_or(plain),
+        FILL => color >> 24 == 255 && cold.is_none_or(|c| plain(c) || joined(c)),
         LINEAR | RADIAL | CONIC => {
             let Some(c) = cold.filter(|c| hot.more != 0 && plain(c)) else {
                 return false;
@@ -314,7 +322,17 @@ impl RenderCore {
             c = clip.parent as usize;
         }
         let [x, y, w, h] = hot.rect;
-        let (mut x, mut y, mut w, mut h) = (x, y, w, h);
+        // Rounded, what's inside its corners.
+        let radius = match self.cpu_colds.get(hot.more as usize) {
+            Some(c) if hot.more != 0 => c.radii.iter().fold(0.0f32, |m, r| m.max(*r)),
+            _ => 0.0,
+        };
+        let inset = if radius > 0.0 {
+            (radius * CORNER_INSET + 1.0).min(w.min(h) / 2.0)
+        } else {
+            0.0
+        };
+        let (mut x, mut y, mut w, mut h) = (x + inset, y + inset, w - 2.0 * inset, h - 2.0 * inset);
         let k = hot.transform as usize;
         if k != 0 {
             if !moves_only_at(&self.xf_info, k) || self.moved_by_clock(k, moving) {

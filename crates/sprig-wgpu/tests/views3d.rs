@@ -120,3 +120,66 @@ fn views_draw_what_the_cpu_draws() {
         }
     }
 }
+
+/// A camera gliding over ground bigger than the view, as a map's does: its big shapes are drawn in pieces (the
+/// tiles their edges reach, plain fills where they cover all, nothing where they cover nothing), and each move is
+/// patched over the pieces before, drawing what a fresh build and the CPU draw.
+#[test]
+fn a_gliding_camera_patches_big_shapes_in_pieces() {
+    let Some(mut gpu) = gpu() else { return };
+    let mut doc = Document::from_html("views3d-glide.html", PAGE);
+    doc.update(VIEW);
+    let c = doc.element_by_id("c").unwrap();
+    let ground = |d: &mut Draw3d<'_>| {
+        d.no_stroke().fill(Color::from_hex(0x242f37)).polygon(&[
+            [-30.0, 0.0, -20.0],
+            [25.0, 0.0, -24.0],
+            [32.0, 0.0, 10.0],
+            [4.0, 0.0, 6.0],
+            [-6.0, 0.0, 26.0],
+            [-34.0, 0.0, 18.0],
+        ]);
+        d.no_fill()
+            .stroke(Stroke::world(1.6).color(Color::from_hex(0x3a4852).with_alpha(0.7)))
+            .polygon(&[
+                [-20.0, 0.0, -10.0],
+                [20.0, 0.0, -12.0],
+                [18.0, 0.0, 14.0],
+                [-18.0, 0.0, 12.0],
+            ]);
+    };
+    let scale = 2.0;
+    let mut list: Option<sprig_paint::DisplayList> = None;
+    let mut patched = 0;
+    for (i, x) in [0.0, 0.37, 1.9, 4.25, 4.5].into_iter().enumerate() {
+        doc.set_camera(c, Camera::orbit([x, 0.0, x * 0.4], -16.0, 56.0, 40.0).fov_deg(36.0));
+        doc.draw3d(c, ground);
+        let damage = doc.update(VIEW);
+        let frame = doc.current().unwrap().clone();
+        match (&mut list, damage) {
+            (Some(list), sprig_document::Damage::Paint(ranges)) => {
+                list.patch_scaled(&frame.display_list, &ranges, scale);
+                patched += usize::from(
+                    gpu.renderer
+                        .patch(&gpu.device, &gpu.queue, list, &ranges, doc.engine_mut()),
+                );
+            }
+            (list, _) => {
+                let l = list.insert(frame.display_list.scaled(scale));
+                gpu.renderer.prepare(&gpu.device, &gpu.queue, l, doc.engine_mut());
+            }
+        }
+        let list = list.as_ref().unwrap();
+        let size = (list.size.0.ceil() as u32, list.size.1.ceil() as u32);
+        let glided = gpu.renderer.capture(&gpu.device, &gpu.queue, size);
+        let mut fresh = gpu.renderer.sibling();
+        fresh.prepare(&gpu.device, &gpu.queue, list, doc.engine_mut());
+        let built = fresh.capture(&gpu.device, &gpu.queue, size);
+        assert_within_rounding(&format!("glide {i}"), &built, &glided);
+        let cpu = doc.render(&frame, scale);
+        check(&format!("views3d-glide{i}"), &cpu, &glided, scale);
+        let stats = gpu.renderer.core().frame_stats();
+        assert!(stats.kinds[14].instances > 2, "glide {i}: the ground in pieces");
+    }
+    assert!(patched >= 3, "{patched} moves patched");
+}

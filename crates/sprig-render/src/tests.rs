@@ -19,6 +19,7 @@ mod host_radii;
 mod layer_reuse;
 mod moved_clips;
 mod occlusion;
+mod path_pieces;
 mod plain_clips;
 mod recolor;
 mod scenes;

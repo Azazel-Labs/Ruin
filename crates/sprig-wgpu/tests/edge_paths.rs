@@ -94,7 +94,11 @@ fn edge_paths_draw_what_the_cpu_draws() {
         let (paths, glyphs) = draw(name, &page(transform), &mut gpu, scales);
         match transform {
             "none" | "scale(0.3)" => assert_eq!((paths, glyphs), (0, 16), "{name}: every path from a mask"),
-            _ => assert_eq!((paths, glyphs), (16, 0), "{name}: every path covered from its edges"),
+            // A big one is drawn in pieces, each an instance.
+            _ => assert!(
+                paths >= 16 && glyphs == 0,
+                "{name}: every path covered from its edges: {paths}, {glyphs}"
+            ),
         }
     }
 }
@@ -114,10 +118,9 @@ fn a_path_too_busy_for_its_tiles_draws_from_a_mask() {
         <path d="{d}" fill="#36c"/><circle cx="120" cy="50" r="30" fill="#c63"/></svg></body></html>"##
     );
     let (paths, glyphs) = draw("edge-paths-busy", &html, &mut gpu, &[1.0, 2.0]);
-    assert_eq!(
-        (paths, glyphs),
-        (1, 1),
-        "the circle from its edges, the busy path from a mask"
+    assert!(
+        paths >= 1 && glyphs == 1,
+        "the circle from its edges (in pieces), the busy path from a mask: {paths}, {glyphs}"
     );
 }
 

@@ -62,6 +62,12 @@ pub struct FrameStats {
     pub kinds: [KindStats; KIND_NAMES.len()],
     /// Each pass drawn, in the order a backend draws them.
     pub passes: Vec<PassStats>,
+    /// 3D views' solids drawn this frame, each into a texture of its own before the frame's passes (see
+    /// [`solids_job`]): how many, their textures' texels (each cleared, with a depth texel of its own), and the
+    /// fragments their quads shade.
+    pub solids: u32,
+    pub solids_texels: u64,
+    pub solids_fragments: u64,
 }
 
 impl FrameStats {
@@ -113,6 +119,16 @@ impl std::fmt::Display for FrameStats {
                 f,
                 "  pass {:>3} (target {}): {} pixels, {} draws, {} instances, {} fragments",
                 p.pass, p.target, p.pixels, p.draws, p.instances, p.fragments
+            )?;
+        }
+        if self.solids > 0 {
+            writeln!(
+                f,
+                "3D solids: {} texture{} of {} texels, {} fragments shaded in them",
+                self.solids,
+                if self.solids == 1 { "" } else { "s" },
+                self.solids_texels,
+                self.solids_fragments
             )?;
         }
         Ok(())
@@ -304,6 +320,22 @@ impl RenderCore {
             s.fragments += p.fragments;
             s.passes.push(p);
         });
+        // Each new image of solids is drawn once, however many times the frame draws it.
+        let mut seen = Vec::new();
+        for item in self.passes.iter().flat_map(|p| &p.items) {
+            let PassItem::Image(image, _) = item else { continue };
+            let Some(solids) = sprig_paint::view3d::solids::Solids::of(image) else {
+                continue;
+            };
+            if seen.contains(&image.id()) {
+                continue;
+            }
+            seen.push(image.id());
+            let (w, h) = image.size();
+            s.solids += 1;
+            s.solids_texels += u64::from(w) * u64::from(h);
+            s.solids_fragments += solids.quad_texels();
+        }
         s
     }
 

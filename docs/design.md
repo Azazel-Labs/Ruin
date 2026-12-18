@@ -1255,7 +1255,10 @@ with the stroke's alpha times its `hidden` share, so splitting adds paths only w
 spheres, capsules, blocks and text aren't split; a solid drawn later than a line simply covers it. Opaque filled spheres,
 capsules and blocks are drawn with depth (docs/depth3d.md): together they're one image at the first one's place, two by
 two samples a pixel, drawn by rays on the CPU and by a depth-tested pass in `sprig-wgpu`, so crossing solids meet
-correctly in any order; translucent ones stay gradients in recorded order.
+correctly in any order; translucent ones stay gradients in recorded order. The image covers only the part of the
+view the solids can (the box round their corners as the eye sees them, grown to whole 32 pixel steps from the
+view's corner, so it keeps its size while they move a little): a molecule in a big view shades its atoms' box,
+not the view's.
 
 **Glyph stroke coverage.** A `Cmd::Glyphs` with positive `stroke` draws a centered, miter-joined
 outline in its own color; zero draws the normal fill. A fill followed by a stroke uses two commands.
@@ -1361,9 +1364,10 @@ inside three `overflow: hidden` boxes then costs nothing per pixel for them. The
 a patch that moves transforms marks the clips inside again as it bounds them, a splice marks the clips it adds, and
 a view whose origin leaves whole pixels (or comes back to them) marks them all again.
 
-**What opaque boxes hide isn't drawn.** A big fill, or a gradient whose stops are all opaque, with no corners,
-transform but a move, transition or fade and only skipped clips or moved rectangles around it, covers the whole
-pixels of its rectangle and its clip with full alpha. The core keeps up to 16 of the biggest such occluders (at
+**What opaque boxes hide isn't drawn.** A big fill (a big path's inside among them), or a gradient whose stops are
+all opaque, with no transform but a move, transition or fade and only skipped clips or moved rectangles around it,
+covers the whole pixels of its rectangle and its clip with full alpha; with rounded corners, those of its rectangle
+taken in on each side by 1 - 1/√2 of its biggest radius and a pixel, inside its arcs. The core keeps up to 16 of the biggest such occluders (at
 least 128 by 128 device pixels) and leaves out of each pass's draws the instances drawn before them, in the same
 pass, that lie wholly under them in what the target shows, one or several together: the canvas color under a
 full-screen sky, rows under an opaque panel. One they cover only in part, saving at least 128 by 128 fragments,
@@ -1513,7 +1517,14 @@ its nearest centerline. So a drawing stays sharp at any zoom, turn or perspectiv
 instance over the rectangle its program covers, the paint (a color, or the gradient's matrix and stop range)
 where a glyph's would be. A pixel in a tile no edge reaches is inside or not by the tile's winding number alone,
 and one wholly inside a piece of a stroke at least half a pixel wide is covered, whatever the rest are, so
-neither reads further. A shape that changes (a hover that sets `d`, a Lottie morph) writes its program over
+neither reads further. A big shape in one color, not in perspective (the ground of a map, as big as the screen), is
+drawn in pieces instead, when its program's tiles are rectangles in its own coordinates and there are at least 16
+of them: runs of tiles of a kind along a row, joined with the same runs on the rows below, at most 32 pieces. The
+tiles its edges reach are an instance reading its program over them; those it covers whole, a plain fill with
+every side joined, which hides what's under it as an opaque fill does; those it doesn't reach, nothing. Pieces
+meet at the tiles' sides, and a pixel is the piece's its center is in (a path's instance tests its rectangle as a
+joined fill does), so none is drawn twice. It keeps room for a power of two of them, at least 8, each with its
+record, so a camera that glides over it patches the pieces where they were. A shape that changes (a hover that sets `d`, a Lottie morph) writes its program over
 its old one when it fits in the room it was given (a quarter more than it took), so a tick uploads only that.
 Corners are covered from the nearer of their two edges, so a pixel at a sharp corner can be off its exact area
 by up to about a sixth, and edges of separate subpaths that coincide, facing each other, can leave a faint seam.
@@ -2062,7 +2073,7 @@ a separate design decision.
 ## C API and front ends
 
 The generated [C header](../crates/sprig-capi/include/sprig.h) remains usable from **C99** and C++; C23 is not a
-requirement. Check `SPRIG_ABI_VERSION` against the linked library (currently 14). Breaking API changes are allowed
+requirement. Check `SPRIG_ABI_VERSION` against the linked library (currently 18). Breaking API changes are allowed
 when needed; a version check does not make differently versioned headers and libraries interchangeable.
 
 Both authoring paths exist: retained markup/tree APIs and the ImGui-style `SprigIm` callback builder. The latter

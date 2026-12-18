@@ -117,6 +117,76 @@ impl PathProgram {
     }
 }
 
+/// What a pixel whose center is in a tile of a program is covered by: nothing, everything, or what the edges
+/// listed for the tile make of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TileCover {
+    Outside,
+    Inside,
+    Edges,
+}
+
+/// A program's tiles in the command's coordinates: where their columns and rows begin and end (`cols + 1` and
+/// `rows + 1` of them, in order) and what each covers, row by row. [`coverage`] is 0 at every pixel center in an
+/// [`TileCover::Outside`] tile and 1 in an [`TileCover::Inside`] one, whatever transform it's drawn through, so a
+/// renderer may skip the first and fill the second plainly.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TileGrid {
+    pub cols: usize,
+    pub rows: usize,
+    pub xs: Vec<f32>,
+    pub ys: Vec<f32>,
+    pub covers: Vec<TileCover>,
+}
+
+impl PathProgram {
+    /// Its tiles, when its matrix only scales and moves them (so they're rectangles in the command's
+    /// coordinates); `None` for any other, or one that draws nothing.
+    pub fn tiles(&self) -> Option<TileGrid> {
+        let prog = &self.stops;
+        if prog.len() < HEADER {
+            return None;
+        }
+        let [a, b] = prog[H_MATRIX];
+        let [c, d] = prog[H_MATRIX + 1];
+        let [e, f] = prog[H_MATRIX + 2];
+        if b != 0.0 || c != 0.0 || !(a > 0.0 && d > 0.0) {
+            return None;
+        }
+        let (cols, rows) = (prog[H_GRID][0] as usize, prog[H_GRID][1] as usize);
+        let [ox, oy] = prog[H_ORIGIN];
+        let [ix, iy] = prog[H_INV_TILE];
+        let at = prog[H_AT][0] as usize;
+        if cols == 0 || rows == 0 || prog.len() < at + cols * rows {
+            return None;
+        }
+        let xs = (0..=cols).map(|i| (ox + i as f32 / ix - e) / a).collect();
+        let ys = (0..=rows).map(|i| (oy + i as f32 / iy - f) / d).collect();
+        let stroke = prog[H_MODE][0] as u32 & 3 == MODE_STROKE;
+        let even_odd = prog[H_MODE][0] as u32 & 3 == MODE_EVEN_ODD;
+        let covers = prog[at..at + cols * rows]
+            .iter()
+            .map(|tile| {
+                let word = tile[1] as u32;
+                if !word.is_multiple_of(TILE_LEFT) {
+                    return TileCover::Edges;
+                }
+                // As `coverage` takes a tile no edge reaches.
+                let w = (word / TILE_BACKDROP) as i32 - BACKDROP_BIAS;
+                let inside = !stroke && if even_odd { w % 2 != 0 } else { w != 0 };
+                if inside { TileCover::Inside } else { TileCover::Outside }
+            })
+            .collect();
+        Some(TileGrid {
+            cols,
+            rows,
+            xs,
+            ys,
+            covers,
+        })
+    }
+}
+
 /// A device pixel's size in the path's units, at most, drawn through `t` inside `xf` (`cmd_bounds` is where it
 /// is, in the command's coordinates): the scale its program is made for. `None` for a path flattened to nothing.
 pub fn unit_of(xf: &Xf, t: &Transform, cmd_bounds: [f32; 4]) -> Option<f32> {

@@ -2311,6 +2311,11 @@ fn sprig_path_fragment(v: Varyings) -> vec4<f32> {
         }
     }
     let lc = local(x, center);
+    // A big path is drawn in pieces (path.rs `pieces`): a pixel is the piece's whose rectangle its center is in, at
+    // or past its left and top sides and before its right and bottom ones, so pieces that meet split their pixels.
+    if lc.x < v.rect.x || lc.y < v.rect.y || lc.x >= v.rect.x + v.rect.z || lc.y >= v.rect.y + v.rect.w {
+        return vec4(0.0);
+    }
     let cov = max(path_coverage(u32(v.aux0.x), lc, pixel_axes(x)), 0.0) * clip_coverage(v.head.z, p, true);
     var src = premul(v.head.x);
     if v.tail.w != 0u {

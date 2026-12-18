@@ -44,8 +44,50 @@ impl Build {
         let (at, room) = self.program(&prog.stops);
         inst.aux0[0] = at as f32;
         inst.aux0[1] = room as f32;
-        self.push(inst, prog.bounds);
+        let pieces = match brush {
+            Brush::Solid(_) if xf.persp.is_none() => prog.tiles().and_then(|g| pieces(&g, prog.bounds)),
+            _ => None,
+        };
+        let Some(pieces) = pieces else {
+            self.push(inst, prog.bounds);
+            return true;
+        };
+        let first = self.placed();
+        for piece in &pieces {
+            let [x0, y0, x1, y1] = piece.rect;
+            let rect = [x0, y0, x1 - x0, y1 - y0];
+            if piece.fill {
+                // Joined on every side, it covers whole the pixels whose centers are in it, as a path's piece does.
+                let mut fill = Instance {
+                    kind: FILL,
+                    rect,
+                    color: inst.color,
+                    ..Instance::default()
+                };
+                fill.aux1[0] = 15 * FILL_JOIN_TOP;
+                self.push(fill, piece.rect);
+            } else {
+                self.push(Instance { rect, ..inst }, piece.rect);
+            }
+        }
+        // As many instances each time, each with its record, for a patch to write the pieces over them where they
+        // were whether more or fewer of them show.
+        let room = pieces.len().next_power_of_two().max(PIECES_ROOM);
+        let mut spare = inst;
+        spare.rect = [0.0; 4];
+        for _ in self.placed().saturating_sub(first)..room {
+            let (hot, cold) = spare.split(self.clip, self.xform);
+            self.place(hot, cold, None, inst.color, [0.0; 4]);
+        }
         true
+    }
+
+    /// Where the next instance goes: in a patch, the slot it writes over; otherwise the end.
+    fn placed(&self) -> usize {
+        match &self.patch {
+            Some(p) => p.at,
+            None => self.hot.len(),
+        }
     }
 
     /// Paints a path's instance (a mask's [`GLYPH`] or a [`PATH`]) with `brush`: a gradient's matrix to unit space
@@ -106,4 +148,87 @@ impl Build {
         self.stops.resize(start + room, StopRecord { offset: 0.0, color: 0 });
         (start, room)
     }
+}
+
+/// The fewest tiles a path's program has for it to be drawn in pieces, and the most pieces it's drawn in. Fewer
+/// pieces than [`PIECES_ROOM`] keep room for that many.
+const PIECE_TILES: usize = 16;
+const MAX_PIECES: usize = 32;
+const PIECES_ROOM: usize = 8;
+
+/// A rectangle of a path drawn in pieces, in the command's coordinates (x0, y0, x1, y1): a plain fill where the
+/// path covers it all, otherwise the path's program read over it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Piece {
+    pub(crate) rect: [f32; 4],
+    pub(crate) fill: bool,
+}
+
+/// A big path's pieces, when it has fewer than [`MAX_PIECES`] and leaves something out: the tiles its edges
+/// reach, the program read over them; the tiles it covers whole, plain fills (which hide what's under them, as a
+/// path can't); the tiles it doesn't reach, nothing. A path read over its whole rectangle runs its program at
+/// every pixel of it, and the ground of a map is as big as the screen. Runs of tiles of a kind along a row make a
+/// piece, and the same runs on the rows below it join it. Pieces meet at the tiles' sides, each pixel the piece's
+/// its center is in (paint.wgsl's `sprig_path_fragment`, a fill's joined sides); `bounds` cuts them.
+pub(crate) fn pieces(g: &edges::TileGrid, bounds: [f32; 4]) -> Option<Vec<Piece>> {
+    if g.cols * g.rows < PIECE_TILES || !g.covers.iter().any(|c| *c != edges::TileCover::Edges) {
+        return None;
+    }
+    let try_with = |fills: bool| {
+        let kind = |c: edges::TileCover| match c {
+            edges::TileCover::Outside => None,
+            edges::TileCover::Inside if fills => Some(true),
+            _ => Some(false),
+        };
+        // The pieces still growing down: first and last column, kind, first row.
+        let mut open: Vec<(usize, usize, bool, usize)> = Vec::new();
+        let mut done: Vec<(usize, usize, bool, usize, usize)> = Vec::new();
+        let mut runs = Vec::new();
+        for row in 0..=g.rows {
+            runs.clear();
+            if row < g.rows {
+                let mut col = 0;
+                while col < g.cols {
+                    let k = kind(g.covers[row * g.cols + col]);
+                    let start = col;
+                    while col < g.cols && kind(g.covers[row * g.cols + col]) == k {
+                        col += 1;
+                    }
+                    if let Some(fill) = k {
+                        runs.push((start, col, fill));
+                    }
+                }
+            }
+            let mut next = Vec::with_capacity(runs.len());
+            for &(c0, c1, fill) in &runs {
+                let r0 = match open.iter().position(|o| (o.0, o.1, o.2) == (c0, c1, fill)) {
+                    Some(i) => open.swap_remove(i).3,
+                    None => row,
+                };
+                next.push((c0, c1, fill, r0));
+            }
+            done.extend(open.drain(..).map(|(c0, c1, fill, r0)| (c0, c1, fill, r0, row)));
+            open = next;
+            if done.len() > MAX_PIECES {
+                return None;
+            }
+        }
+        // The program's piece first: a patch finds where the program was from the first instance.
+        done.sort_by_key(|p| p.2);
+        Some(
+            done.into_iter()
+                .filter_map(|(c0, c1, fill, r0, r1)| {
+                    let r = [g.xs[c0], g.ys[r0], g.xs[c1], g.ys[r1]];
+                    let rect = [
+                        r[0].max(bounds[0]),
+                        r[1].max(bounds[1]),
+                        r[2].min(bounds[2]),
+                        r[3].min(bounds[3]),
+                    ];
+                    (rect[0] < rect[2] && rect[1] < rect[3]).then_some(Piece { rect, fill })
+                })
+                .collect(),
+        )
+    };
+    try_with(true).or_else(|| try_with(false))
 }
