@@ -59,7 +59,7 @@ extern "C" {
 
 // The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader
 // contract changes incompatibly. Compare it with `sprig_abi_version`.
-#define SPRIG_ABI_VERSION 17u
+#define SPRIG_ABI_VERSION 18u
 
 // ffi -----------------------------------------------------------------------------------------------------------------
 //
@@ -2303,6 +2303,10 @@ bool sprig_document_focus(SprigDocument *doc, uint32_t user, SprigNode node);
 // `sprig_document_set_touch_adjustment`): the `SPRIG_EVENT_PRESS` that follows has the point it was moved to.
 #define SPRIG_EVENT_TOUCH_ADJUSTED 15u
 
+// The mouse wheel turned over the element at `x`, `y`, and nothing under the pointer scrolled by what's left of
+// it, `dx` and `dy` in target pixels: what a map zooms by, or a 3D view's camera moves by.
+#define SPRIG_EVENT_WHEEL 16u
+
 // Navigation operation `Tab` for `SPRIG_EVENT_KEY`.
 #define SPRIG_NAV_TAB 0u
 
@@ -2387,8 +2391,8 @@ typedef struct SprigEvent {
     uint32_t kind;
     // Whose input it was, from 1, as `sprig_document_set_input_user` numbers them.
     uint32_t user;
-    // For `SPRIG_EVENT_PRESS`, `SPRIG_EVENT_DRAG`, `SPRIG_EVENT_DROP`, `SPRIG_EVENT_CONTEXT_MENU` and
-    // `SPRIG_EVENT_TOUCH_ADJUSTED`, where, in target pixels.
+    // For `SPRIG_EVENT_PRESS`, `SPRIG_EVENT_DRAG`, `SPRIG_EVENT_DROP`, `SPRIG_EVENT_CONTEXT_MENU`,
+    // `SPRIG_EVENT_TOUCH_ADJUSTED` and `SPRIG_EVENT_WHEEL`, where, in target pixels.
     float x;
     float y;
     // For `SPRIG_EVENT_DRAG_END`, 1 when it was dropped on a target that took it.
@@ -2406,6 +2410,10 @@ typedef struct SprigEvent {
     size_t text_len;
     // Document clock at text input, in seconds, for type-ahead timeouts.
     double time;
+    // For `SPRIG_EVENT_WHEEL`, how far the wheel would have scrolled, down and right positive, in target
+    // pixels.
+    float dx;
+    float dy;
 } SprigEvent;
 
 // A keyframe animation started (its delay over).
@@ -2500,7 +2508,7 @@ typedef struct SprigAnimationEvent {
     uint32_t pseudo;
 } SprigAnimationEvent;
 
-SPRIG_STATIC_ASSERT(sizeof(SprigEvent) == 64, SprigEvent_is_64_bytes);
+SPRIG_STATIC_ASSERT(sizeof(SprigEvent) == 72, SprigEvent_is_72_bytes);
 SPRIG_STATIC_ASSERT(sizeof(SprigAnimationEvent) == 40, SprigAnimationEvent_is_40_bytes);
 
 // Turns the event log on or off. Turning it off drops what's logged.

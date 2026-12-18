@@ -78,6 +78,11 @@ pub enum EventKind {
     /// keyboard requests use the focused element's drawn bottom-left corner, clamped to the viewport.
     /// `keyboard` lets a front end retain keyboard focus instead of enabling pointer hover.
     ContextMenu { x: f32, y: f32, keyboard: bool },
+    /// The mouse wheel turned (or a touchpad scrolled) over the element, at this point on the page, and nothing
+    /// under the pointer scrolled by what's left of it, `dx` and `dy` in page pixels as [`crate::Input::Wheel`] has
+    /// them (down and right positive): what a map zooms by, or a 3D view's camera moves by. What a scroll container
+    /// took isn't here; a page that wants all of it has no scroller under the pointer.
+    Wheel { x: f32, y: f32, dx: f32, dy: f32 },
 }
 
 /// Where a keyframe animation got to: see [`Document::animation_events`]. As CSS's `animationstart`,
@@ -579,6 +584,48 @@ mod tests {
                 y: 10.0,
                 keyboard: false
             }
+        );
+    }
+
+    #[test]
+    fn a_wheel_nothing_scrolls_by_comes_to_the_element_under_the_pointer() {
+        let mut doc = Document::from_html(
+            "wheel.html",
+            r#"<html><head><style>
+            body { margin: 0 }
+            #map { width: 300px; height: 200px }
+            #list { width: 300px; height: 100px; overflow: auto }
+            #list div { height: 400px }
+            </style></head><body><div id="map"></div><div id="list"><div></div></div></body></html>"#,
+        );
+        doc.update(viewport());
+        doc.set_event_log(true);
+        let map = id(&doc, "map");
+        doc.input(User::FIRST, Input::PointerMove(Pointer::mouse(50.0, 50.0)));
+        doc.input(User::FIRST, Input::Wheel { dx: 0.0, dy: -120.0 });
+        let wheels: Vec<_> = drain(&mut doc)
+            .into_iter()
+            .filter(|e| matches!(e.kind, EventKind::Wheel { .. }))
+            .collect();
+        assert_eq!(wheels.len(), 1, "{wheels:?}");
+        assert_eq!(wheels[0].node, map);
+        assert_eq!(
+            wheels[0].kind,
+            EventKind::Wheel {
+                x: 50.0,
+                y: 50.0,
+                dx: 0.0,
+                dy: -120.0
+            }
+        );
+        // Over the list, which scrolls by all of it, nothing's left.
+        doc.input(User::FIRST, Input::PointerMove(Pointer::mouse(50.0, 250.0)));
+        doc.input(User::FIRST, Input::Wheel { dx: 0.0, dy: 120.0 });
+        assert!(
+            !drain(&mut doc)
+                .iter()
+                .any(|e| matches!(e.kind, EventKind::Wheel { .. })),
+            "the list took it"
         );
     }
 

@@ -651,6 +651,19 @@ impl Document {
             Input::Wheel { dx, dy } => {
                 let at = self.users[user.index()].pointer;
                 let r = self.scroll_at(at, (dx, dy));
+                // What nothing scrolled is the app's: a map zooms, a 3D view moves its camera.
+                if r.unscrolled != (0.0, 0.0)
+                    && self.events.enabled()
+                    && let Some((x, y)) = at
+                    && let Some(node) = self.hit_test(x, y)
+                {
+                    let (dx, dy) = r.unscrolled;
+                    self.emit_event(crate::Event {
+                        user,
+                        node,
+                        kind: crate::EventKind::Wheel { x, y, dx, dy },
+                    });
+                }
                 // The content moved under the pointer.
                 self.hover_pointer(user);
                 r

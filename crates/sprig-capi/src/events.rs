@@ -46,6 +46,9 @@ pub const SPRIG_EVENT_TEXT: u32 = 14;
 /// A touch went down beside the element, at `x`, `y`, on nothing that takes taps, and was moved onto it (see
 /// `sprig_document_set_touch_adjustment`): the [`SPRIG_EVENT_PRESS`] that follows has the point it was moved to.
 pub const SPRIG_EVENT_TOUCH_ADJUSTED: u32 = 15;
+/// The mouse wheel turned over the element at `x`, `y`, and nothing under the pointer scrolled by what's left of
+/// it, `dx` and `dy` in target pixels: what a map zooms by, or a 3D view's camera moves by.
+pub const SPRIG_EVENT_WHEEL: u32 = 16;
 /// Navigation operation `Tab` for [`SPRIG_EVENT_KEY`].
 pub const SPRIG_NAV_TAB: u32 = 0;
 /// A navigation operation newer than this header.
@@ -108,8 +111,8 @@ pub struct SprigEvent {
     pub kind: u32,
     /// Whose input it was, from 1, as `sprig_document_set_input_user` numbers them.
     pub user: u32,
-    /// For [`SPRIG_EVENT_PRESS`], [`SPRIG_EVENT_DRAG`], [`SPRIG_EVENT_DROP`], [`SPRIG_EVENT_CONTEXT_MENU`] and
-    /// [`SPRIG_EVENT_TOUCH_ADJUSTED`], where, in target pixels.
+    /// For [`SPRIG_EVENT_PRESS`], [`SPRIG_EVENT_DRAG`], [`SPRIG_EVENT_DROP`], [`SPRIG_EVENT_CONTEXT_MENU`],
+    /// [`SPRIG_EVENT_TOUCH_ADJUSTED`] and [`SPRIG_EVENT_WHEEL`], where, in target pixels.
     pub x: f32,
     pub y: f32,
     /// For [`SPRIG_EVENT_DRAG_END`], 1 when it was dropped on a target that took it.
@@ -127,6 +130,10 @@ pub struct SprigEvent {
     pub text_len: usize,
     /// Document clock at text input, in seconds, for type-ahead timeouts.
     pub time: f64,
+    /// For [`SPRIG_EVENT_WHEEL`], how far the wheel would have scrolled, down and right positive, in target
+    /// pixels.
+    pub dx: f32,
+    pub dy: f32,
 }
 
 /// A keyframe animation started (its delay over).
@@ -257,7 +264,7 @@ pub struct SprigAnimationEvent {
     pub pseudo: u32,
 }
 
-const _: () = assert!(size_of::<SprigEvent>() == 64);
+const _: () = assert!(size_of::<SprigEvent>() == 72);
 const _: () = assert!(size_of::<SprigAnimationEvent>() == 40);
 
 /// Turns the event log on or off. Turning it off drops what's logged.
@@ -371,6 +378,11 @@ pub unsafe extern "C" fn sprig_document_event(doc: *mut SprigDocument, index: us
                     ev.keyboard = (*keyboard).into();
                     (ev.x, ev.y) = (x * s, y * s);
                     SPRIG_EVENT_CONTEXT_MENU
+                }
+                EventKind::Wheel { x, y, dx, dy } => {
+                    (ev.x, ev.y) = (x * s, y * s);
+                    (ev.dx, ev.dy) = (dx * s, dy * s);
+                    SPRIG_EVENT_WHEEL
                 }
                 EventKind::Text { text, time } => {
                     ev.text = text.as_ptr().cast();
