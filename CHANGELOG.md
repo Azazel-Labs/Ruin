@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.171.0
+
+- **3D scene nodes take input.** A view with a scene sends its pointer events to the node under the pointer, as `EventKind::Scene { node, event }` events after the page's own: `SceneEvent::Press`, `Drag`, `Release`, `Click` (a press let go without a drag), `ContextMenu` and `Wheel`. A drag and its release go to the node the press was on, and nodes `pointer-events: none` leaves out aren't hit. Apps no longer pick on a release and track drags themselves: the planet sample lost its own picking code.
+- **Nodes have hovered and pressed looks.** `Scene::set_state_style` and `set_state_property` (`NodeState::Hover`, `NodeState::Active`) set values that show while a pointer is on a node, or on a node in it, and while it's pressed, between the overrides and the node's own values. `scene!` writes them `hover:stroke = "white"` and `active:opacity = 0.8`, checked as it compiles.
+- **Handlers on scene nodes.** With `Ui`, `on_scene_click`, `on_scene_event`, `on_scene_hover` and `on_scene` put handlers on nodes, and an event goes up the node's groups to them before it goes up the page from the view. `scene! { ui, doc, view; .. }` writes them as `ui!` does: `on:press = |doc, e| ..` and the other pointer events, `on:hover = |doc, over| ..`, and `=> handler` after a node for its click.
+- **From C,** scene events are `SPRIG_EVENT_SCENE`, with `scene_node` and `scene_event` (`SPRIG_SCENE_PRESS` and the rest) added to `SprigEvent`, which makes it 88 bytes. `sprig_scene_set_property` takes a layer (`SPRIG_SCENE_OWN`, `SPRIG_SCENE_OVERRIDES`, `SPRIG_SCENE_HOVER`, `SPRIG_SCENE_ACTIVE`) in place of its `overrides` flag, and `sprig_scene_states` says whether a node is hovered or pressed. `SPRIG_ABI_VERSION` is 19.
+
 ## 0.170.0
 
 - **`ui!` calls components of the app's own.** A function given the `Ui`, the page, the parent and its arguments, returning the element its children go into, is called by its path (`parts::card("Quests", gold)`) or by its bare name once it's listed after the values (`[gold] use [card]`), with children and a `=> handler` as an element takes them. A name that's neither a widget, an element nor a listed component is still a compile error, with the nearest name. The quest board sample builds its rows with one.
