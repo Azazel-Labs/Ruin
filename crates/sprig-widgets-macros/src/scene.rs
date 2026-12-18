@@ -8,40 +8,7 @@ use quote::{ToTokens, quote, quote_spanned};
 use syn::parse::{Parse, ParseStream};
 use syn::{Expr, Ident, LitStr, Token, braced, parenthesized};
 
-use crate::{distance, parse_name};
-
-/// The scene's own reading of its properties, shared with `sprig-paint` so what compiles is what it takes.
-#[allow(dead_code, unused_imports, clippy::all)]
-mod paint {
-    pub use sprig_style::values::Color;
-
-    #[derive(Clone, Copy, Debug, PartialEq)]
-    pub enum Length {
-        Px(f32),
-        World(f32),
-        View(f32),
-    }
-    pub use Length::{Px, View, World};
-
-    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub enum LineCap {
-        Butt,
-        Round,
-        Square,
-    }
-
-    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub enum LineJoin {
-        Miter,
-        Round,
-        Bevel,
-    }
-
-    pub mod scene {
-        #[path = "../../../../../sprig-paint/src/view3d/scene/style.rs"]
-        pub mod style;
-    }
-}
+use crate::{distance, paint, parse_name};
 
 /// The shapes, and the arguments each takes.
 const SHAPES: &[(&str, &[&str])] = &[

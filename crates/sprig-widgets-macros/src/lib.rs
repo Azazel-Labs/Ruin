@@ -20,6 +20,42 @@ mod specs;
 
 use specs::{TAGS, VOID, WIDGETS};
 
+/// The scene's own reading of its properties, shared with `sprig-paint` so what compiles is what it takes.
+#[allow(dead_code, unused_imports, clippy::all)]
+#[path = "."]
+mod paint {
+    pub use sprig_style::values::Color;
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub enum Length {
+        Px(f32),
+        World(f32),
+        View(f32),
+    }
+    pub use Length::{Px, View, World};
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum LineCap {
+        Butt,
+        Round,
+        Square,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum LineJoin {
+        Miter,
+        Round,
+        Bevel,
+    }
+
+    // The paths name only folders that exist, as a path through one that doesn't fails on Linux.
+    #[path = "."]
+    pub mod scene {
+        #[path = "../../sprig-paint/src/view3d/scene/style.rs"]
+        pub mod style;
+    }
+}
+
 /// A style sheet written as CSS, checked as it compiles: `css! { .quest { display: flex; gap: 10px } }` is the
 /// sheet's text, a `&'static str` for [`Document::set_stylesheet`](https://docs.rs/sprig-document).
 ///
