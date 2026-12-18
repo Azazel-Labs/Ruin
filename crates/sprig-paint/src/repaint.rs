@@ -403,7 +403,7 @@ pub(crate) fn patch_with(
         let (opacity, faded) = b.box_fade(node, style);
         let blend = style.mix_blend_mode;
         let layered = opacity < 1.0 || faded || blend != BlendMode::Normal;
-        let painted = style.opacity > 0.0 || fades;
+        let painted = (style.opacity > 0.0 || fades) && !b.media.hides(node);
         // One drawn now and not before, or the other way, or that starts or ends a fade's layer, is drawn again
         // whole, with what it holds.
         if painted != bc.is_painted() || (painted && layered != bc.layer().is_some()) {

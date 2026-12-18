@@ -172,6 +172,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::PositionArea(v) => s.set_anchoring(|a| a.area = *v),
         Decl::PositionTryFallbacks(v) => s.set_anchoring(|a| a.fallbacks = v.clone()),
         Decl::PositionTryOrder(v) => s.set_anchoring(|a| a.try_order = *v),
+        Decl::PositionVisibility(v) => s.set_anchoring(|a| a.visibility = *v),
         Decl::MixBlendMode(v) => s.mix_blend_mode = *v,
         Decl::Filter(v) => s.filter = v.clone(),
         Decl::BackdropFilter(v) => s.backdrop_filter = v.clone(),

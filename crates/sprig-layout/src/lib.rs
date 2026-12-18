@@ -44,6 +44,7 @@ mod markers;
 mod sizing;
 mod walk;
 
+pub use boxes::Anchored;
 use builder::*;
 use convert::*;
 pub use layouter::*;

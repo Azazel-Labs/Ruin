@@ -34,7 +34,7 @@ impl Builder<'_> {
             || style.effect.is_some()
             || !matches!(style.mask, MaskValue::None)
             || bc.transform().is_some()
-            || (!self.media.translate.is_empty() && self.media.translate.contains_key(&b.node))
+            || self.media.translated(b.node)
             || self.track(b.node, Animatable::Transform).is_some()
             || bc.clip_path().is_some()
             || bc.mask().is_some()

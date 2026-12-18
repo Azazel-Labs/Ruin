@@ -255,6 +255,21 @@ pub trait LayoutContainingBlock: LayoutPartialTree {
     fn use_oof_fallback(&self, node_id: NodeId, i: usize) {
         let _ = (node_id, i);
     }
+
+    /// Whether [`oof_fit`](Self::oof_fit) should be told whether the out-of-flow box `node_id` fits where it's
+    /// placed (CSS's `position-visibility: no-overflow` hides one that doesn't). The default doesn't ask.
+    #[inline(always)]
+    fn oof_wants_fit(&self, node_id: NodeId) -> bool {
+        let _ = node_id;
+        false
+    }
+
+    /// Whether the out-of-flow box `node_id`'s margin box is inside its inset-modified containing block where
+    /// it's placed, after its fallbacks were tried, for one [`oof_wants_fit`](Self::oof_wants_fit) asks of.
+    #[inline(always)]
+    fn oof_fit(&self, node_id: NodeId, fits: bool) {
+        let _ = (node_id, fits);
+    }
 }
 
 /// Trait used by the `compute_cached_layout` method which allows cached layout results to be stored and retrieved.

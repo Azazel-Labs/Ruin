@@ -16,7 +16,8 @@ Components' own popups use `components::place_popup`; this is the same for pages
   with the alignment that keeps it against the anchor; `anchor-center` in `justify-self` and `align-self`.
 - `position-try-fallbacks`: `flip-block`, `flip-inline`, `flip-start`, `position-area` values and `@position-try`
   rules (insets, margins, sizes, self-alignment and `position-area`); `position-try-order`; `position-try`.
-- `position-visibility: always | anchors-visible | no-overflow`.
+- `position-visibility: always | [anchors-valid || anchors-visible || no-overflow]`, `anchors-visible` when not
+  set.
 
 ## Where it's done
 
@@ -36,8 +37,15 @@ anchor's box has its final size and place. No second layout pass.
 - **Fallbacks are tried in the pass.** Each option is the box's own insets, margins, sizes, alignment and area,
   flipped or replaced. The box is sized and placed for each in turn until one fits in its containing block, as
   browsers do; only the chosen one is laid out in full. `position-try-order` sorts them by the room each leaves.
-- **Scrolling.** Anchors inside scroll containers are compensated when drawn (the default anchor's scroll since
-  layout moves the anchored box), so scrolling doesn't lay anything out.
+- **Scrolling.** Layout places a box against its anchor as if nothing were scrolled. After each layout,
+  sprig-layout lists the boxes with a default anchor (`Layouter::anchored`): the anchor it found, the boxes between
+  the anchor and the box's containing block whose overflow isn't visible, and whether it overflowed wherever it
+  was tried (sprig-flow tells the host, `LayoutContainingBlock::oof_fit`, for a box that's `no-overflow`). As
+  those boxes scroll, the document moves the anchored box back by their scroll in a translate of its own
+  (`Media::follow`), which paint draws as the host's translates are drawn, through the patch that rewrites a moved
+  box's transform; scrolling lays nothing out. The same list decides `position-visibility` (`Media::hidden`): no
+  anchor, an anchor outside the padding box of any of those boxes, or no fit hides the box, which then draws
+  nothing and isn't hit.
 - **Cost.** A page with no anchors does nothing new: the styles' fields are empty and the pass's checks are one
   branch. An anchored box costs a walk up from its anchor and, when its first choice doesn't fit, a measure per
   option tried.
@@ -58,4 +66,6 @@ anchor's box has its final size and place. No second layout pass.
    sides in `anchor()`), and sprig-flow asks the host how many there are
    (`LayoutContainingBlock::oof_fallbacks`) and which to use (`use_oof_fallback`), placing the box with each until
    its margin box fits. A box centered on its anchor fits while it stays inside the area it was centered in.
-4. `position-visibility` and scroll compensation; a sample of tooltips and a menu near every edge.
+4. `position-visibility` and scroll compensation; a sample of tooltips and a menu near every edge. Done: see
+   Scrolling above. A box shown or hidden is drawn again as a box that starts or stops drawing is (patched, or
+   the list rebuilt), and its `element_rect`, `drawn_rect` and hit tests follow it.

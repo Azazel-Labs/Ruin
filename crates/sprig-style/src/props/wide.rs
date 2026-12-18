@@ -342,6 +342,7 @@ pub(super) fn apply(
         "position-area" => s.set_anchoring(|a| a.area = p.position_area()),
         "position-try-fallbacks" => s.set_anchoring(|a| a.fallbacks = p.position_try_fallbacks().into()),
         "position-try-order" => s.set_anchoring(|a| a.try_order = p.position_try_order()),
+        "position-visibility" => s.set_anchoring(|a| a.visibility = p.position_visibility()),
         "mix-blend-mode" => copy!(mix_blend_mode),
         "filter" => resolved!(filter),
         "backdrop-filter" => resolved!(backdrop_filter),

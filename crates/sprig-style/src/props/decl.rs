@@ -129,6 +129,7 @@ pub enum Decl {
     PositionArea(Option<crate::anchor::PositionArea>),
     PositionTryFallbacks(Arc<[crate::anchor::TryOption]>),
     PositionTryOrder(crate::anchor::TryOrder),
+    PositionVisibility(crate::anchor::PositionVisibility),
     MixBlendMode(BlendMode),
     Filter(Arc<[FilterFn]>),
     BackdropFilter(Arc<[FilterFn]>),

@@ -39,15 +39,22 @@ impl AnchorName {
         NAMES.lock().unwrap_or_else(|e| e.into_inner()).1[self.0 as usize]
     }
 
-    /// A `<dashed-ident>` next in `i`.
+    /// A `<dashed-ident>` next in `i`, escapes decoded.
     pub(crate) fn parse(i: &mut Input<'_, '_>) -> Option<AnchorName> {
         match i.peek()? {
-            Tok::Ident(s) if s.starts_with("--") && s.len() > 2 => {
+            Tok::Ident(s) => {
+                let name = AnchorName::of(s)?;
                 i.next();
-                Some(AnchorName::new(s))
+                Some(name)
             }
             _ => None,
         }
+    }
+
+    /// The name an identifier token spells, escapes decoded, if it's a `<dashed-ident>`.
+    pub(crate) fn of(raw: &str) -> Option<AnchorName> {
+        let s = crate::token::name_value(raw);
+        (s.starts_with("--") && s.len() > 2).then(|| AnchorName::new(&s))
     }
 }
 
@@ -476,7 +483,7 @@ fn physical(f: AnchorFn, prop: AnchorProp, rtl: bool) -> Option<AnchorFn> {
 }
 
 mod tries;
-pub use tries::{PositionTryRule, Tactic, TryOption, TryOrder};
+pub use tries::{PositionTryRule, PositionVisibility, Tactic, TryOption, TryOrder};
 pub(crate) use tries::{parse_fallbacks, tried_property, tried_styles};
 
 #[cfg(test)]

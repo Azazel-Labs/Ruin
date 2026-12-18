@@ -12,15 +12,21 @@ use crate::Document;
 
 impl Document {
     /// Where element `node` is drawn in the live frame, in page pixels: its border box, or for an inline
-    /// element, what its text covers. The scroll containers it's drawn in move it; transforms don't (see
-    /// [`Document::drawn_rect`]). `None` when it isn't rendered or there's no frame yet.
+    /// element, what its text covers. The scroll containers it's drawn in move it, and so do those an anchored box
+    /// it's in follows its anchor through; transforms don't (see [`Document::drawn_rect`]). `None` when it isn't
+    /// rendered or there's no frame yet.
     pub fn element_rect(&self, node: NodeId) -> Option<Rect> {
         let (frame, _) = self.current.as_ref()?;
         let mut rect = self.laid_out_rect(node)?;
-        for a in self.holders(&frame.layout, node).skip(1) {
-            let (sx, sy) = self.media.scroll_offset(a);
-            rect.x -= sx;
-            rect.y -= sy;
+        for (i, a) in self.holders(&frame.layout, node).enumerate() {
+            let (sx, sy) = if i == 0 {
+                (0.0, 0.0)
+            } else {
+                self.media.scroll_offset(a)
+            };
+            let (fx, fy) = self.media.follow.get(&a).copied().unwrap_or_default();
+            rect.x += fx - sx;
+            rect.y += fy - sy;
         }
         Some(rect)
     }

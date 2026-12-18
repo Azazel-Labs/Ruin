@@ -35,6 +35,57 @@ pub struct TryOption {
     pub area: Option<PositionArea>,
 }
 
+/// `position-visibility`: when an anchored box isn't drawn. `always` is none of these.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PositionVisibility(u8);
+
+impl PositionVisibility {
+    /// Drawn whatever happens.
+    pub const ALWAYS: PositionVisibility = PositionVisibility(0);
+    /// `anchors-valid`: hidden when its default anchor can't be found.
+    pub const ANCHORS_VALID: u8 = 1;
+    /// `anchors-visible`: hidden when its default anchor is scrolled out of every scroll container around it
+    /// that the box isn't in too.
+    pub const ANCHORS_VISIBLE: u8 = 2;
+    /// `no-overflow`: hidden when it overflows its containing block wherever it's tried.
+    pub const NO_OVERFLOW: u8 = 4;
+
+    /// Whether it has `flag` (one of the constants).
+    pub fn has(self, flag: u8) -> bool {
+        self.0 & flag != 0
+    }
+
+    /// `position-visibility`'s value next in `i`: `always`, or the others in any order, each once.
+    pub(crate) fn parse(i: &mut Input<'_, '_>) -> Option<PositionVisibility> {
+        if lowercase(peek_ident(i)?) == "always" {
+            i.next();
+            return Some(PositionVisibility::ALWAYS);
+        }
+        let mut flags = 0;
+        while let Some(word) = peek_ident(i) {
+            let flag = match lowercase(word).as_str() {
+                "anchors-valid" => Self::ANCHORS_VALID,
+                "anchors-visible" => Self::ANCHORS_VISIBLE,
+                "no-overflow" => Self::NO_OVERFLOW,
+                _ => return None,
+            };
+            if flags & flag != 0 {
+                return None;
+            }
+            flags |= flag;
+            i.next();
+        }
+        (flags != 0).then_some(PositionVisibility(flags))
+    }
+}
+
+impl Default for PositionVisibility {
+    /// `anchors-visible`, CSS's initial value.
+    fn default() -> Self {
+        PositionVisibility(Self::ANCHORS_VISIBLE)
+    }
+}
+
 /// `position-try-order`: which fallbacks are tried first.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TryOrder {

@@ -249,6 +249,15 @@ impl Layouter {
         self.pass(tree, atoms, styles, engine, viewport, kept, None)
     }
 
+    /// The positioned boxes with a default anchor (`position-anchor`) as the last pass laid them out, into
+    /// `out`: what paint moves as their anchors scroll and hides by their `position-visibility`.
+    pub fn anchored(&self, out: &mut Vec<Anchored>) {
+        match &self.built {
+            Some(built) => built.boxes.anchored(out),
+            None => out.clear(),
+        }
+    }
+
     /// Keeps room for classic scrollbars `width` pixels wide, as a browser does on Windows and Linux: a box with
     /// `overflow: scroll` (or `auto`, once it overflows) lays its content out that much narrower or shorter. The
     /// default, 0, is overlay scrollbars, drawn over the content as on macOS and phones. The next pass lays

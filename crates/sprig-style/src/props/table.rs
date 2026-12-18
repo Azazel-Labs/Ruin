@@ -300,6 +300,11 @@ pub const PROPERTIES: &[PropSpec] = &[
         "normal | most-width | most-height | most-block-size | most-inline-size",
     ),
     p(
+        "position-visibility",
+        "paint",
+        "always | [anchors-valid || anchors-visible || no-overflow]",
+    ),
+    p(
         "position-try",
         "box",
         "<'position-try-order'>? <'position-try-fallbacks'>",

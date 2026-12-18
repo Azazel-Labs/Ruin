@@ -106,6 +106,7 @@ impl Document {
             pins: FastMap::default(),
             repainted: Vec::new(),
             scroll_ranges: Vec::new(),
+            anchored: Vec::new(),
             extents: Vec::new(),
             extents_stale: true,
             work: UpdateWork::default(),

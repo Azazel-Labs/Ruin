@@ -656,6 +656,10 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             out,
             Decl::PositionTryOrder(crate::anchor::TryOrder::parse(i).ok_or(None)?),
         ),
+        "position-visibility" => push(
+            out,
+            Decl::PositionVisibility(crate::anchor::PositionVisibility::parse(i).ok_or(None)?),
+        ),
         "position-try" => {
             let order = crate::anchor::TryOrder::parse(i).unwrap_or_default();
             push(out, Decl::PositionTryOrder(order));

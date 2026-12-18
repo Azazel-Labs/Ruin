@@ -664,9 +664,12 @@ fn parse_position_try(
     while toks.get(k).is_some_and(|t| matches!(t.tok, Tok::Whitespace)) {
         k += 1;
     }
-    let name = match toks.get(k).map(|t| t.tok) {
-        Some(Tok::Ident(n)) if n.starts_with("--") && n.len() > 2 => crate::anchor::AnchorName::new(n),
-        _ => {
+    let name = match toks.get(k).and_then(|t| match t.tok {
+        Tok::Ident(n) => crate::anchor::AnchorName::of(n),
+        _ => None,
+    }) {
+        Some(name) => name,
+        None => {
             diags.push(
                 Diagnostic::error(
                     "expected-position-try-name",

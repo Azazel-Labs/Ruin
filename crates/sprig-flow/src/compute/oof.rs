@@ -616,6 +616,9 @@ pub(crate) fn layout_oof_box<Tree: LayoutContainingBlock>(
             }
         }
     };
+    if tree.oof_wants_fit(candidate.node) {
+        tree.oof_fit(candidate.node, placed.fits());
+    }
     finish_oof_box(tree, candidate, placed, before_layout)
 }
 

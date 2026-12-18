@@ -336,6 +336,7 @@ impl Builder<'_> {
             self.built.boxes.name_anchor(anchors_at, n, style.anchor_names());
             self.built.boxes.scope_anchors(n, style.anchor_scope());
             self.built.boxes.set_anchor_area(node.index(), Area::of(style));
+            self.built.boxes.set_default_anchor(node, n, style);
             return Some(n);
         }
         self.flush(node, run.take());
@@ -381,6 +382,7 @@ impl Builder<'_> {
         self.built.boxes.name_anchor(anchors_at, n, style.anchor_names());
         self.built.boxes.scope_anchors(n, style.anchor_scope());
         self.built.boxes.set_anchor_area(node.index(), Area::of(style));
+        self.built.boxes.set_default_anchor(node, n, style);
         Some(n)
     }
 

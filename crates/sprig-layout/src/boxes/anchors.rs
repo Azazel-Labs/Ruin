@@ -8,13 +8,14 @@ use sprig_flow::{AnchoredArea, AxisStaticEdge, Line};
 use sprig_style::anchor::{AnchorName, AnchorRef, AnchorScope, AnchorSize, AnchorWhat, PositionArea};
 use sprig_style::computed::{Aligned, ItemAlign};
 
+use super::anchored::DefaultAnchor;
 use super::*;
 
 /// The boxes with anchor names, and where the boxes positioned against them were last placed.
 #[derive(Default)]
 pub(crate) struct Anchors {
     /// Each name a box has, with the box, in tree order.
-    named: Vec<(AnchorName, NodeId)>,
+    pub(super) named: Vec<(AnchorName, NodeId)>,
     /// The boxes with an `anchor-scope`, and it.
     scopes: Vec<(NodeId, AnchorScope)>,
     /// By DOM index, how the positioned boxes with a `position-area` or `anchor-center` are placed against their
@@ -34,6 +35,8 @@ pub(crate) struct Anchors {
     owners: Mutex<Vec<u32>>,
     /// The positioned boxes with `position-try-fallbacks`.
     pub(super) tries: Vec<Tries>,
+    /// The positioned boxes with a default anchor.
+    pub(super) defaults: Vec<DefaultAnchor>,
 }
 
 /// What a positioned box's style says about where it goes around its default anchor, beyond anchor functions.
@@ -81,6 +84,7 @@ impl Anchors {
         self.scopes.clear();
         self.areas.clear();
         self.tries.clear();
+        self.defaults.clear();
         self.clash = false;
         self.placed.get_mut().unwrap_or_else(|e| e.into_inner()).clear();
         self.owners.get_mut().unwrap_or_else(|e| e.into_inner()).clear();
@@ -109,6 +113,7 @@ impl Boxes {
     pub(crate) fn forget_anchor(&mut self, n: NodeId) {
         self.anchors.named.retain(|&(_, m)| m != n);
         self.anchors.scopes.retain(|(m, _)| *m != n);
+        self.forget_default_anchor(n);
     }
 
     /// Notes box `n`'s `anchor-scope`.
@@ -310,7 +315,7 @@ impl Boxes {
 
     /// Whether `positioned` may be placed against `anchor` by `name`: inside every box around the anchor (or the
     /// anchor) whose `anchor-scope` keeps the name to it.
-    fn in_scope(&self, name: AnchorName, anchor: NodeId, positioned: NodeId) -> bool {
+    pub(super) fn in_scope(&self, name: AnchorName, anchor: NodeId, positioned: NodeId) -> bool {
         if self.anchors.scopes.is_empty() {
             return true;
         }
@@ -386,7 +391,7 @@ impl Boxes {
 
     /// Box `n`'s border box relative to `owner`'s, as `(x, y, width, height)`: `None` when it isn't inside `owner`,
     /// or is in `positioned` (or is it), and so can't be its anchor.
-    fn anchor_rect(&self, n: NodeId, owner: NodeId, positioned: NodeId) -> Option<(f32, f32, f32, f32)> {
+    pub(super) fn anchor_rect(&self, n: NodeId, owner: NodeId, positioned: NodeId) -> Option<(f32, f32, f32, f32)> {
         let size = self.layouts[index(n)].size;
         let (mut x, mut y) = (0.0, 0.0);
         let mut at = n;
@@ -397,17 +402,21 @@ impl Boxes {
             let l = &self.layouts[index(at)];
             x += l.location.x;
             y += l.location.y;
-            // An out-of-flow box is placed in its containing block, not its parent.
-            at = match self.style_at(at).position {
-                sprig_flow::Position::Absolute | sprig_flow::Position::Fixed => self.hoisted_by(at)?,
-                _ => self.parent(at)?,
-            };
+            at = self.next_out(at)?;
         }
         Some((x, y, size.width, size.height))
     }
 
+    /// The box box `at` is placed in: an out-of-flow box's containing block, or its parent.
+    pub(super) fn next_out(&self, at: NodeId) -> Option<NodeId> {
+        match self.style_at(at).position {
+            sprig_flow::Position::Absolute | sprig_flow::Position::Fixed => self.hoisted_by(at),
+            _ => self.parent(at),
+        }
+    }
+
     /// The geometry owner of the containing block the out-of-flow box `n` was last placed in.
-    fn hoisted_by(&self, n: NodeId) -> Option<NodeId> {
+    pub(super) fn hoisted_by(&self, n: NodeId) -> Option<NodeId> {
         let owners = self.anchors.owners.lock().unwrap_or_else(|e| e.into_inner());
         match owners.get(index(n)).copied() {
             None | Some(NONE) => None,

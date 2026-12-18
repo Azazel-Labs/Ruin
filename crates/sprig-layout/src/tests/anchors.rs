@@ -295,3 +295,33 @@ fn position_try_order_tries_the_roomiest_first() {
         Rect::new(65.0, 70.0, 150.0, 10.0)
     );
 }
+
+#[test]
+fn an_anchored_box_knows_what_scrolls_its_anchor() {
+    // The menu's anchor is in a list that scrolls, in a panel that clips; the menu is outside both.
+    let html = r#"<div id="panel"><div id="list"><div id="b"></div></div></div><div id="t"></div><div id="u"></div>"#;
+    let css = "body { margin: 0 } #panel { overflow: hidden; height: 200px } #list { overflow: auto; height: 100px }
+        #b { anchor-name: --b; height: 400px }
+        #t { position: absolute; position-anchor: --b; position-area: bottom; width: 300px; position-visibility: no-overflow }
+        #u { position: fixed; position-anchor: --none; top: anchor(bottom, 0px) }";
+    let viewport = fixed(200.0, 300.0);
+    let (tree, atoms, styles) = styled(html, css, viewport);
+    let mut l = Layouter::default();
+    let mut engine = TextEngine::new();
+    l.layout(&tree, &atoms, &styles, &mut engine, viewport, None);
+    let mut all = Vec::new();
+    l.anchored(&mut all);
+    let id = |n: NodeId| atoms.name(tree.element(n).unwrap().id.unwrap());
+    let t = all.iter().find(|a| id(a.node) == "t").unwrap();
+    assert_eq!(t.anchor.map(id), Some("b"));
+    assert_eq!(t.clips.iter().map(|&n| id(n)).collect::<Vec<_>>(), ["list", "panel"]);
+    // 300px wide in a page 200px wide, it overflows wherever it goes.
+    assert!(t.overflows);
+    let u = all.iter().find(|a| id(a.node) == "u").unwrap();
+    assert_eq!(u.anchor, None);
+    assert!(u.clips.is_empty() && !u.overflows);
+    assert!(
+        u.visibility
+            .has(sprig_style::anchor::PositionVisibility::ANCHORS_VISIBLE)
+    );
+}

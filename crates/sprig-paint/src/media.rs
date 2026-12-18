@@ -71,6 +71,12 @@ pub struct Media {
     pub scroll_range: FastMap<NodeId, (f32, f32)>,
     /// Boxes the host moves, by a translate before their `transform` (see [`element_transform`]).
     pub translate: FastMap<NodeId, Translate>,
+    /// Anchored boxes moved with the scroll containers their default anchors are in and they aren't (see
+    /// docs/anchor.md), by how far, after the host's translate. Kept up to date by whoever lays the page out.
+    pub follow: FastMap<NodeId, (f32, f32)>,
+    /// Anchored boxes their `position-visibility` hides: nothing of them or in them is drawn or hit. Kept up to
+    /// date by whoever lays the page out.
+    pub hidden: sprig_hash::FastSet<NodeId>,
     /// The running transitions, in order of element and property, one at most for each: the renderers
     /// evaluate them, and paint keeps what they change drawn (a box fading in from `opacity: 0`, a background
     /// fading to transparent) while they run.
@@ -292,13 +298,24 @@ impl Media {
     /// How far the host moved a box `w` by `h`, in pixels, if it did.
     #[inline]
     pub fn translate(&self, node: NodeId, w: f32, h: f32) -> Option<(f32, f32)> {
-        self.translate.get(&node).map(|t| t.resolve(w, h))
+        let host = self.translate.get(&node).map(|t| t.resolve(w, h));
+        match (host, self.follow.get(&node)) {
+            (host, None) => host,
+            (None, Some(&f)) => Some(f),
+            (Some((x, y)), Some(&(fx, fy))) => Some((x + fx, y + fy)),
+        }
     }
 
-    /// Whether the host moves a box.
+    /// Whether the host moves a box, or it follows its anchor.
     #[inline]
     pub fn translated(&self, node: NodeId) -> bool {
-        self.translate.contains_key(&node)
+        self.translate.contains_key(&node) || (!self.follow.is_empty() && self.follow.contains_key(&node))
+    }
+
+    /// Whether `position-visibility` hides a box.
+    #[inline]
+    pub fn hides(&self, node: NodeId) -> bool {
+        !self.hidden.is_empty() && self.hidden.contains(&node)
     }
 
     /// Where `node`'s transition of `p` is in `tracks`, if it has one running.

@@ -702,11 +702,6 @@ Modules with the most gaps every browser ships come first.
 - `::cue-region`: selector
 - `::cue-region()`: selector
 
-### Anchor position (2, 1 everywhere)
-
-- `position-visibility`: property, **everywhere**
-- `fallback`: descriptor in @container
-
 ### Counter styles (2, 1 everywhere)
 
 - `pad`: descriptor in @counter-style, **everywhere**, planned
@@ -1102,6 +1097,10 @@ Modules with the most gaps every browser ships come first.
 ### #selectordef  webkit input placeholder (1, 0 everywhere)
 
 - `::-webkit-input-placeholder`: selector
+
+### Anchor position (1, 0 everywhere)
+
+- `fallback`: descriptor in @container
 
 ### Box (1, 0 everywhere)
 

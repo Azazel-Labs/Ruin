@@ -143,7 +143,7 @@
         "anchor-size()"
       ],
       "status": "subset",
-      "note": "In insets (anchor()) and in sizes, insets and margins (anchor-size()) of absolutely and fixed positioned boxes, also inside calc(). The anchor is the last box of the name in the containing block, not in the positioned box, that no anchor-scope keeps from it; with none, the fallback is used, else an inset is auto and anchor-size() is 0. position-area, anchor-center, position-try-fallbacks, position-try-order, position-try and @position-try are supported (a box starts from its own style on every layout, and @position-try declarations beat even !important ones); position-visibility is not yet, and anchors in scroll containers are placed where they'd be unscrolled; see docs/anchor.md.",
+      "note": "In insets (anchor()) and in sizes, insets and margins (anchor-size()) of absolutely and fixed positioned boxes, also inside calc(). The anchor is the last box of the name in the containing block, not in the positioned box, that no anchor-scope keeps from it; with none, the fallback is used, else an inset is auto and anchor-size() is 0. position-area, anchor-center, position-try-fallbacks, position-try-order, position-try and @position-try are supported (a box starts from its own style on every layout, and @position-try declarations beat even !important ones); position-visibility too, and a box follows an anchor that scrolls in a container it isn't in; see docs/anchor.md.",
       "evidence": "docs/anchor.md"
     },
     {

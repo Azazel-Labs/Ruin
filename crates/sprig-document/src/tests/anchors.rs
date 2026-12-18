@@ -136,3 +136,52 @@ fn tips_flip_as_their_anchors_near_an_edge() {
     });
     assert_eq!(rect(&doc), Rect::new(580.0, 5.0, 120.0, 30.0));
 }
+
+#[test]
+fn tips_follow_anchors_that_scroll_and_hide_when_they_go() {
+    let page = r#"
+        <style>
+            body { margin: 0 }
+            .page { height: 500px; padding-top: 100px }
+            .list { overflow: auto; width: 100px; height: 100px }
+            .b { anchor-name: --b; margin-top: 40px; width: 50px; height: 20px }
+            .fill { height: 400px }
+            .t { position: absolute; position-anchor: --b; top: anchor(top); left: anchor(right); width: 30px;
+                 height: 20px; background: #333 }
+            .always { position-visibility: always }
+            .lost { position-anchor: --none; position-visibility: anchors-valid; top: 0; left: 300px }
+            .wide { left: 400px; width: 300px; position-visibility: no-overflow }
+            .wider { width: 500px }
+        </style>
+        <div class="page">
+        <div class="list" id="list"><div class="b"></div><div class="fill"></div></div>
+        <div class="t" id="t"></div><div class="t lost" id="lost"></div><div class="t wide" id="wide"></div>
+        </div>
+    "#;
+    let mut doc = Document::from_html("scrolled.html", page);
+    let [list, t, wide] = ["list", "t", "wide"].map(|id| doc.element_by_id(id).unwrap());
+    step(&mut doc, |_| {});
+    assert_eq!(doc.hit_test(60.0, 145.0), Some(t));
+    // Without an anchor, it's hidden; fitting, shown.
+    assert_ne!(doc.hit_test(310.0, 10.0), doc.element_by_id("lost"));
+    assert_eq!(doc.hit_test(410.0, 145.0), Some(wide));
+    // The list scrolls its anchor up by 30px, and the tip with it.
+    step(&mut doc, |d| assert!(d.scroll_to(list, (0.0, 30.0))));
+    assert_eq!(doc.hit_test(60.0, 115.0), Some(t));
+    assert_ne!(doc.hit_test(60.0, 135.0), Some(t));
+    assert_eq!(doc.element_rect(t), Some(Rect::new(50.0, 110.0, 30.0, 20.0)));
+    assert_eq!(doc.drawn_rect(t), Some(Rect::new(50.0, 110.0, 30.0, 20.0)));
+    // Scrolled out of the list, the anchor takes the tip with it, unless it's always shown.
+    step(&mut doc, |d| assert!(d.scroll_to(list, (0.0, 70.0))));
+    assert_ne!(doc.hit_test(60.0, 80.0), Some(t));
+    step(&mut doc, |d| assert!(d.set_class(t, "always", true)));
+    assert_eq!(doc.hit_test(60.0, 80.0), Some(t));
+    step(&mut doc, |d| assert!(d.set_class(t, "always", false)));
+    step(&mut doc, |d| assert!(d.scroll_to(list, (0.0, 10.0))));
+    assert_eq!(doc.hit_test(60.0, 135.0), Some(t));
+    // Too wide for the page wherever it goes, it's hidden.
+    step(&mut doc, |d| assert!(d.set_class(wide, "wider", true)));
+    assert_ne!(doc.hit_test(410.0, 135.0), Some(wide));
+    step(&mut doc, |d| assert!(d.set_class(wide, "wider", false)));
+    assert_eq!(doc.hit_test(410.0, 135.0), Some(wide));
+}

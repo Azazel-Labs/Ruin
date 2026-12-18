@@ -65,6 +65,7 @@ pub const SAMPLES: &[(&str, &str)] = &[
     ("settings.html", include_str!("../../../examples/settings.html")),
     ("players.html", include_str!("../../../examples/players.html")),
     ("menu.html", include_str!("../../../examples/menu.html")),
+    ("anchors.html", include_str!("../../../examples/anchors.html")),
     ("music.html", include_str!("../../../examples/music.html")),
     ("dashboard.html", include_str!("../../../examples/dashboard.html")),
     (
@@ -166,7 +167,9 @@ pub fn group(name: &str) -> &'static str {
         }
         "title-screen.html" | "hero.html" | "carousel-3d.html" | "radar.html" | "library.html" | "heroes.html"
         | "character.html" | "store.html" | "map.html" | "journal.html" | "achievements.html" | "leaderboard.html"
-        | "squad.html" | "loadout.html" | "settings.html" | "players.html" | "menu.html" => "Game screens",
+        | "squad.html" | "loadout.html" | "settings.html" | "players.html" | "menu.html" | "anchors.html" => {
+            "Game screens"
+        }
         "music.html" | "dashboard.html" | "grid-dashboard.html" | "molecule.html" | "orbits.html" => "App screens",
         "effects.html" | "goat-garden.html" | "blend.html" => "Effects",
         "gameplay.html" => "Played from JavaScript",

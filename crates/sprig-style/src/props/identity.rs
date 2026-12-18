@@ -101,6 +101,7 @@ impl Decl {
             Self::PositionArea(..) => "position-area",
             Self::PositionTryFallbacks(..) => "position-try-fallbacks",
             Self::PositionTryOrder(..) => "position-try-order",
+            Self::PositionVisibility(..) => "position-visibility",
             Self::MixBlendMode(..) => "mix-blend-mode",
             Self::Filter(..) => "filter",
             Self::BackdropFilter(..) => "backdrop-filter",

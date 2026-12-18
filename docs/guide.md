@@ -277,7 +277,9 @@ API once the answer comes.
   containing block; `anchor-center` in `justify-self` and `align-self`; and `position-try-fallbacks`,
   `position-try-order`, `position-try` and `@position-try` rules, which try other places when the box doesn't fit:
   flipped across or down, with its axes swapped, in another cell or with a rule's insets; so a tooltip sits under
-  its button however the page moves, and over it near the bottom of the screen; see
+  its button however the page moves, and over it near the bottom of the screen; a box follows an anchor that
+  scrolls in a container it isn't in, and `position-visibility` hides it when its anchor is missing or scrolled out
+  of sight, or when it doesn't fit anywhere; see
   [Anchor positioning](anchor.md)), `overflow`, `float: left | right` and `clear` (blocks and formatting contexts
   go around floats, and text wraps around them), `contain: layout | paint | style | size | inline-size | content | strict` (size containment sizes a box as if it were empty in those axes, then lays its content out in that size), and `container-type: size | inline-size`, `container-name` and the `container` shorthand, which make a box a query container for `@container` (with style containment and size containment in the axes it answers). A change inside an absolutely positioned box with a set width and
   height lays out that box alone, however much else the page holds. A scroll container (`overflow: scroll` or `auto`) scrolls by

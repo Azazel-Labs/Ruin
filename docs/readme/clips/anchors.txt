@@ -1,0 +1,26 @@
+# Tooltips and a menu placed against their slots, flipping at every edge and corner, and a tag that follows its
+# quest as the log scrolls, hiding when the quest scrolls out of sight.
+wait 0.3
+move #s0 0.5
+wait 0.7
+move #s5 0.8
+wait 0.7
+move #s23 0.7
+wait 0.7
+move #s18 0.8
+wait 0.7
+click #s23
+wait 1.0
+click #s23
+wait 0.3
+click #s0
+wait 1.0
+click #s0
+wait 0.3
+move #log 0.6
+scroll 260 1.0
+wait 0.6
+scroll 300 0.8
+wait 0.8
+scroll -560 1.2
+wait 0.8

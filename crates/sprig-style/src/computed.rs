@@ -10,7 +10,7 @@ pub use svg::{
 };
 pub use user_select::UserSelect;
 
-use crate::anchor::{AnchorName, AnchorScope, PositionArea, TryOption, TryOrder};
+use crate::anchor::{AnchorName, AnchorScope, PositionArea, PositionVisibility, TryOption, TryOrder};
 use std::sync::{Arc, LazyLock};
 
 use crate::values::{
@@ -907,6 +907,8 @@ pub struct Anchoring {
     pub fallbacks: Arc<[TryOption]>,
     /// `position-try-order`.
     pub try_order: TryOrder,
+    /// `position-visibility`.
+    pub visibility: PositionVisibility,
     /// What the `@position-try` rules its fallbacks name make of this style, by fallback (see
     /// [`ComputedStyle::tried_style`]); `None` when they name none.
     pub tried: Option<Arc<[Option<Arc<ComputedStyle>>]>>,
@@ -973,6 +975,13 @@ impl ComputedStyle {
     /// Its `position-try-order`.
     pub fn position_try_order(&self) -> TryOrder {
         self.anchoring.as_deref().map_or(TryOrder::Normal, |a| a.try_order)
+    }
+
+    /// Its `position-visibility`.
+    pub fn position_visibility(&self) -> PositionVisibility {
+        self.anchoring
+            .as_deref()
+            .map_or_else(PositionVisibility::default, |a| a.visibility)
     }
 
     /// The style its fallback `i` makes of it with the `@position-try` rule that names: `None` when it names

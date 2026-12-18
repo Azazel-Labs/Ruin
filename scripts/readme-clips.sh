@@ -37,6 +37,7 @@ clips=(
   "directions|examples/directions.html|760x420|--system-fonts"
   "text-fit|examples/text-fit.html|560x500|--scale 1.5"
   "menu|examples/menu.html|760x440|"
+  "anchors|examples/anchors.html|960x540|--quality 90"
   "loadout|examples/loadout.html|860x480|--quality 92"
   "squad|examples/squad.html|960x520|--quality 92"
   "heroes|examples/heroes.html|960x540|--quality 92"

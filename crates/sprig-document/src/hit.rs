@@ -88,7 +88,8 @@ impl Document {
                     },
                 };
                 let b = &frame.layout.boxes[i];
-                if Some(b.node) == seek.skip {
+                // What `position-visibility` hides isn't hit, nor what's in it.
+                if Some(b.node) == seek.skip || media.hides(b.node) {
                     continue;
                 }
                 // A box starting a 3D scene is hit as the scene is drawn: its planes' pieces, the nearest first.

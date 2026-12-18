@@ -247,3 +247,31 @@ fn position_try_fallbacks_read() {
     let all = parse("position-try", &tokenize("flip-y")).unwrap();
     assert!(matches!(all[0], Decl::PositionTryOrder(TryOrder::Normal)));
 }
+
+#[test]
+fn position_visibility_reads() {
+    use super::PositionVisibility as V;
+    let read = |v: &str| match decl("position-visibility", v) {
+        Some(Decl::PositionVisibility(v)) => Some(v),
+        _ => None,
+    };
+    assert_eq!(read("always"), Some(V::ALWAYS));
+    let v = read("no-overflow anchors-valid").unwrap();
+    assert!(v.has(V::NO_OVERFLOW) && v.has(V::ANCHORS_VALID) && !v.has(V::ANCHORS_VISIBLE));
+    // Anchors-visible is CSS's initial value.
+    assert!(V::default().has(V::ANCHORS_VISIBLE));
+    for bad in ["always no-overflow", "no-overflow no-overflow", "anchors", ""] {
+        assert!(read(bad).is_none(), "{bad}");
+    }
+}
+
+#[test]
+fn escaped_anchor_names_are_the_names_they_spell() {
+    let name = |v: &str| match decl("anchor-name", v) {
+        Some(Decl::AnchorName(n)) => n[0],
+        d => panic!("{v}: {d:?}"),
+    };
+    assert_eq!(name(r"\2d -menu"), AnchorName::new("--menu"));
+    assert_eq!(name(r"--\6d enu"), AnchorName::new("--menu"));
+    assert!(decl("anchor-name", r"\2d menu").is_none());
+}

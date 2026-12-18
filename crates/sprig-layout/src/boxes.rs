@@ -3,8 +3,10 @@
 //! caches and layouts, each have an array of their own, so going through a box's children reads them close
 //! together rather than a whole node apart. Styles are kept once each however many boxes have them (a page of
 //! cards has a few, not one per box), so the ones sprig-flow reads stay in cache.
+mod anchored;
 mod anchors;
 
+pub use anchored::Anchored;
 pub(crate) use anchors::Area;
 mod tries;
 pub(crate) use tries::{Tries, tries_of};

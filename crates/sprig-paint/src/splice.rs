@@ -157,7 +157,7 @@ pub fn splice(
         Some(Fallback::ScrolledIntoNewChunk)
     } else if !texts.is_empty() {
         Some(Fallback::TextsPending)
-    } else if old.root() != layout.root() {
+    } else if !same_root(old, layout) {
         Some(Fallback::RootChanged)
     } else {
         index_mismatch(index, list, boxes, texts_now, propagated)
@@ -402,6 +402,18 @@ fn sort_scenes(index: &mut PaintIndex) {
     index.scenes.sort_unstable_by_key(|d| d.node);
     index.scene_boxes.sort_unstable();
     index.scene_boxes.dedup();
+}
+
+/// Whether `old` and `new` have the same top-level items, of the same elements: an out-of-flow box whose
+/// containing block is the viewport is one, and another taking its place takes its number too.
+fn same_root(old: &LayoutResult, new: &LayoutResult) -> bool {
+    let (a, b) = (old.root(), new.root());
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(&x, &y)| match (x, y) {
+            (Item::Box(x), Item::Box(y)) => old.boxes[x].node == new.boxes[y].node,
+            (Item::Text(x), Item::Text(y)) => old.texts[x].owner == new.texts[y].owner,
+            _ => false,
+        })
 }
 
 /// Joins ranges, in order, that touch.

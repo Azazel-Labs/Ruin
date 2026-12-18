@@ -780,6 +780,14 @@ where
     fn use_oof_fallback(&self, n: NodeId, i: usize) {
         self.boxes.use_try(n, i);
     }
+
+    fn oof_wants_fit(&self, n: NodeId) -> bool {
+        self.boxes.wants_fit(n)
+    }
+
+    fn oof_fit(&self, n: NodeId, fits: bool) {
+        self.boxes.fit(n, fits);
+    }
 }
 
 impl<M> CacheTree for View<'_, M>
