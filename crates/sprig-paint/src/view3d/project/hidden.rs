@@ -65,24 +65,6 @@ impl Projection {
         }
     }
 
-    /// Whether a solid is between the eye and `q` (camera coordinates).
-    pub(super) fn hidden(&self, q: Vec3) -> bool {
-        let d = len(q);
-        if !(d > 0.0 && d.is_finite()) {
-            return false;
-        }
-        let dir = scale(q, 1.0 / d);
-        let before = d * (1.0 - SURFACE);
-        self.solids.iter().any(|s| {
-            match *s {
-                Solid::Ball { c, r } => ball_hit(dir, c, r),
-                Solid::Rod { a, b, r } => rod_hit(dir, a, b, r),
-                Solid::Block { c, ref block } => crate::view3d::solids::block_hit(dir, c, block).map(|(t, _)| t),
-            }
-            .is_some_and(|t| t > 0.0 && t < before)
-        })
-    }
-
     /// The stretches of `[t0, t1]` where `at(t)` is hidden (`want` true) or in sight (false), after what `out`
     /// holds. `extra` are parameters worth testing besides `n` even steps (where a solid is likeliest to hide).
     pub(super) fn sorted_by_sight(
@@ -94,44 +76,24 @@ impl Projection {
         want: bool,
         out: &mut Vec<[f32; 2]>,
     ) {
-        let mut ts: Vec<f32> = (0..=n).map(|i| t0 + (t1 - t0) * i as f32 / n as f32).collect();
-        ts.extend(extra.iter().copied().filter(|t| *t > t0 && *t < t1));
-        ts.sort_by(f32::total_cmp);
-        let mut from = t0;
-        let mut was = self.hidden(at(t0));
-        for w in ts.windows(2) {
-            let now = self.hidden(at(w[1]));
-            if now == was {
-                continue;
-            }
-            // Where it changes, between w[0] (as `was`) and w[1].
-            let (mut lo, mut hi) = (w[0], w[1]);
-            for _ in 0..BISECT {
-                let m = (lo + hi) / 2.0;
-                if self.hidden(at(m)) == was {
-                    lo = m;
-                } else {
-                    hi = m;
-                }
-            }
-            let cut = (lo + hi) / 2.0;
-            if was == want && cut > from {
-                out.push([from, cut]);
-            }
-            from = cut;
-            was = now;
-        }
-        if was == want && t1 > from {
-            out.push([from, t1]);
-        }
+        sorted_by_sight(&self.solids, at, [t0, t1], n, extra, want, out);
     }
 
-    /// The stretches of the line from `q0` to `q1` (as shares of it) hidden (`want` true) or in sight.
+    /// The stretches of the line from `q0` to `q1` (as shares of it) hidden (`want` true) or in sight. Only the
+    /// solids that can come between the eye and some point of it are tested: those whose bounding balls reach
+    /// into the wedge from the eye through the line, nearer than its far end.
     pub(super) fn line_by_sight(&self, q0: Vec3, q1: Vec3, want: bool, out: &mut Vec<[f32; 2]>) {
+        let near: Vec<Solid> = self.solids.iter().copied().filter(|s| may_hide(s, q0, q1)).collect();
+        if near.is_empty() {
+            if !want {
+                out.push([0.0, 1.0]);
+            }
+            return;
+        }
         let d = sub(q1, q0);
         // Where the line comes nearest the ray to each solid's middle (and a rod's ends).
-        let mut extra = Vec::with_capacity(self.solids.len() * 3);
-        for s in &self.solids {
+        let mut extra = Vec::with_capacity(near.len() * 3);
+        for s in &near {
             match *s {
                 Solid::Ball { c, .. } | Solid::Block { c, .. } => extra.extend(nearest(q0, d, c)),
                 Solid::Rod { a, b, .. } => extra.extend(
@@ -141,13 +103,124 @@ impl Projection {
                 ),
             }
         }
-        self.sorted_by_sight(|t| add(q0, scale(d, t)), [0.0, 1.0], LINE_SAMPLES, &extra, want, out);
+        sorted_by_sight(
+            &near,
+            |t| add(q0, scale(d, t)),
+            [0.0, 1.0],
+            LINE_SAMPLES,
+            &extra,
+            want,
+            out,
+        );
     }
 
     /// How many samples a stretch of an arc `sweep` radians long takes.
     pub(super) fn arc_samples(sweep: f32) -> usize {
         ((sweep.abs() / std::f32::consts::TAU * TURN_SAMPLES).ceil() as usize).clamp(4, TURN_SAMPLES as usize)
     }
+}
+
+/// The stretches of `[t0, t1]` where `at(t)` is hidden by one of `solids` (`want` true) or in sight (false), after
+/// what `out` holds: see [`Projection::sorted_by_sight`].
+fn sorted_by_sight(
+    solids: &[Solid],
+    at: impl Fn(f32) -> Vec3,
+    [t0, t1]: [f32; 2],
+    n: usize,
+    extra: &[f32],
+    want: bool,
+    out: &mut Vec<[f32; 2]>,
+) {
+    let mut ts: Vec<f32> = (0..=n).map(|i| t0 + (t1 - t0) * i as f32 / n as f32).collect();
+    ts.extend(extra.iter().copied().filter(|t| *t > t0 && *t < t1));
+    ts.sort_by(f32::total_cmp);
+    let mut from = t0;
+    let mut was = hidden_by(solids, at(t0));
+    for w in ts.windows(2) {
+        let now = hidden_by(solids, at(w[1]));
+        if now == was {
+            continue;
+        }
+        // Where it changes, between w[0] (as `was`) and w[1].
+        let (mut lo, mut hi) = (w[0], w[1]);
+        for _ in 0..BISECT {
+            let m = (lo + hi) / 2.0;
+            if hidden_by(solids, at(m)) == was {
+                lo = m;
+            } else {
+                hi = m;
+            }
+        }
+        let cut = (lo + hi) / 2.0;
+        if was == want && cut > from {
+            out.push([from, cut]);
+        }
+        from = cut;
+        was = now;
+    }
+    if was == want && t1 > from {
+        out.push([from, t1]);
+    }
+}
+
+/// Whether one of `solids` is between the eye and `q` (camera coordinates).
+fn hidden_by(solids: &[Solid], q: Vec3) -> bool {
+    let d = len(q);
+    if !(d > 0.0 && d.is_finite()) {
+        return false;
+    }
+    let dir = scale(q, 1.0 / d);
+    let before = d * (1.0 - SURFACE);
+    solids.iter().any(|s| {
+        match *s {
+            Solid::Ball { c, r } => ball_hit(dir, c, r),
+            Solid::Rod { a, b, r } => rod_hit(dir, a, b, r),
+            Solid::Block { c, ref block } => crate::view3d::solids::block_hit(dir, c, block).map(|(t, _)| t),
+        }
+        .is_some_and(|t| t > 0.0 && t < before)
+    })
+}
+
+/// A ball round solid `s`: its middle and a radius it's all within.
+fn bound(s: &Solid) -> (Vec3, f32) {
+    match *s {
+        Solid::Ball { c, r } => (c, r),
+        Solid::Rod { a, b, r } => (scale(add(a, b), 0.5), len(sub(b, a)) / 2.0 + r),
+        Solid::Block { c, ref block } => (c, block.corners(c).iter().map(|q| len(sub(*q, c))).fold(0.0, f32::max)),
+    }
+}
+
+/// Whether solid `s` can come between the eye and a point of the line from `q0` to `q1`: its bounding ball
+/// reaches into the wedge of rays from the eye through the line, nearer than the line's far end. True where
+/// the wedge has no width (the line runs toward the eye), so nothing is left out.
+fn may_hide(s: &Solid, q0: Vec3, q1: Vec3) -> bool {
+    let (c, r) = bound(s);
+    if !(r.is_finite() && c.iter().all(|v| v.is_finite())) {
+        return true;
+    }
+    if len(c) - r >= len(q0).max(len(q1)) {
+        return false;
+    }
+    let n = cross(q0, q1);
+    let nl = len(n);
+    if nl.is_nan() || nl <= 1e-9 * len(q0) * len(q1) {
+        return true;
+    }
+    let n = scale(n, 1.0 / nl);
+    if dot(c, n).abs() > r {
+        return false;
+    }
+    // Each side plane through the eye and an end, facing the other end.
+    let side = |e: Vec3, other: Vec3| {
+        let m = cross(e, n);
+        let ml = len(m);
+        if ml.is_nan() || ml <= 0.0 {
+            return true;
+        }
+        let m = scale(m, if dot(m, other) < 0.0 { -1.0 / ml } else { 1.0 / ml });
+        dot(c, m) >= -r
+    };
+    side(q0, q1) && side(q1, q0)
 }
 
 /// Where the line `q0 + t d` comes nearest the ray from the eye through `p`, as `t`.
@@ -222,5 +295,59 @@ mod tests {
         let p = scale(dir, t / l);
         assert!((len(sub(p, [3.0, 0.0, 10.0])) - 1.0).abs() < 1e-3, "{p:?}");
         assert!(rod_hit([0.0, 1.0, 0.0], [-3.0, 0.0, 10.0], [3.0, 0.0, 10.0], 1.0).is_none());
+    }
+
+    #[test]
+    fn a_line_is_tested_against_every_solid_that_hides_a_point_of_it_and_not_those_off_to_its_side() {
+        // A seeded spread of solids and lines in front of the eye: any solid that hides a point of a line passes
+        // the cull for that line.
+        let mut seed = 7u32;
+        let mut r = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 8) as f32 / (1u32 << 24) as f32
+        };
+        let at = |r: &mut dyn FnMut() -> f32| [r() * 40.0 - 20.0, r() * 40.0 - 20.0, 5.0 + r() * 60.0];
+        let mut solids = Vec::new();
+        for k in 0..60 {
+            let c = at(&mut r);
+            solids.push(match k % 3 {
+                0 => Solid::Ball { c, r: 0.5 + r() * 3.0 },
+                1 => Solid::Rod {
+                    a: c,
+                    b: add(c, [r() * 6.0 - 3.0, r() * 6.0 - 3.0, r() * 6.0 - 3.0]),
+                    r: 0.3 + r() * 1.5,
+                },
+                _ => Solid::Block {
+                    c,
+                    block: crate::view3d::solids::Block {
+                        axes: [
+                            [1.0 + r() * 2.0, 0.0, 0.0],
+                            [0.0, 1.0 + r() * 3.0, 0.0],
+                            [0.0, 0.0, 1.0 + r() * 2.0],
+                        ],
+                        taper: r() * 0.5,
+                    },
+                },
+            });
+        }
+        let (mut tested, mut culled) = (0, 0);
+        for _ in 0..200 {
+            let (q0, q1) = (at(&mut r), at(&mut r));
+            for s in &solids {
+                let kept = may_hide(s, q0, q1);
+                culled += usize::from(!kept);
+                for i in 0..=64 {
+                    let q = add(q0, scale(sub(q1, q0), i as f32 / 64.0));
+                    if hidden_by(std::slice::from_ref(s), q) {
+                        tested += 1;
+                        assert!(kept, "{s:?} hides {q:?} on {q0:?}..{q1:?} but was culled");
+                    }
+                }
+            }
+        }
+        assert!(
+            tested > 100 && culled > 200 * 60 / 2,
+            "{tested} hidden points, {culled} culled"
+        );
     }
 }

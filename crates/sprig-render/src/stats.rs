@@ -58,6 +58,9 @@ pub struct FrameStats {
     pub clip_tests: u64,
     pub stop_reads: u64,
     pub blur_taps: u64,
+    /// Edges paths' fragments read: each fragment of a path, the edges its tile lists (paths.wgsl
+    /// `path_coverage`), where the path's tiles are rectangles on the page (counted for its fragments by area).
+    pub path_edges: u64,
     /// By kind, as [`KIND_NAMES`] names them.
     pub kinds: [KindStats; KIND_NAMES.len()],
     /// Each pass drawn, in the order a backend draws them.
@@ -94,10 +97,12 @@ impl std::fmt::Display for FrameStats {
         )?;
         writeln!(
             f,
-            "per fragment: {:.2} clip tests, {:.2} stop reads, {:.2} blur taps",
+            "per fragment: {:.2} clip tests, {:.2} stop reads, {:.2} blur taps; {} path edges read ({:.1} a path fragment)",
             self.clip_tests as f64 / self.fragments.max(1) as f64,
             self.stop_reads as f64 / self.fragments.max(1) as f64,
-            self.blur_taps as f64 / self.fragments.max(1) as f64
+            self.blur_taps as f64 / self.fragments.max(1) as f64,
+            self.path_edges,
+            self.path_edges as f64 / self.kinds[PATH as usize].fragments.max(1) as f64
         )?;
         let mut kinds: Vec<_> = KIND_NAMES
             .iter()
@@ -311,6 +316,7 @@ impl RenderCore {
                     match kind as u32 {
                         LINEAR | RADIAL | CONIC => s.stop_reads += n * u64::from(cold.flags),
                         BLUR => s.blur_taps += n * blur_taps(&cold),
+                        PATH if n > 0 => s.path_edges += self.path_edges_of(hot, &cold, n),
                         _ => {}
                     }
                 }
@@ -337,6 +343,39 @@ impl RenderCore {
             s.solids_fragments += solids.quad_texels();
         }
         s
+    }
+
+    /// The edges path instance `k`'s `n` fragments read: its tiles' entries, averaged over its rectangle by
+    /// area (in its own coordinates, so through any transform that keeps rectangles).
+    fn path_edges_of(&self, hot: &Hot, cold: &Cold, n: u64) -> u64 {
+        let [x, y, w, h] = hot.rect;
+        let r = [x, y, x + w, y + h];
+        let Some(head) = self.cpu_stops.get(cold.aux0[0] as usize..) else {
+            return 0;
+        };
+        let prog = sprig_paint::edges::PathProgram {
+            stops: head.iter().map(|s| [s.offset, f32::from_bits(s.color)]).collect(),
+            bounds: [0.0; 4],
+        };
+        let Some(g) = prog.tiles() else {
+            return 0;
+        };
+        let (mut sum, mut all) = (0.0, 0.0);
+        for row in 0..g.rows {
+            for col in 0..g.cols {
+                let t = [g.xs[col], g.ys[row], g.xs[col + 1], g.ys[row + 1]];
+                if let Some(o) = overlap(t, r) {
+                    let a = f64::from(o[2] - o[0]) * f64::from(o[3] - o[1]);
+                    sum += a * f64::from(g.entries[row * g.cols + col]);
+                    all += a;
+                }
+            }
+        }
+        if all > 0.0 {
+            (sum / all * n as f64).round() as u64
+        } else {
+            0
+        }
     }
 
     /// How many fragments each pixel of the frame shades (see [`Overdraw`]): nothing before a prepare.

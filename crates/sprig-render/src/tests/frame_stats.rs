@@ -202,3 +202,18 @@ fn a_round_boxs_shadow_skips_the_square_inside_its_circle() {
     // 8.79 in from its sides, so its hollow is 30 to 70.
     assert_eq!(s.kinds[SHADOW as usize].fragments, 92 * 92 - 40 * 40, "{s}");
 }
+
+#[test]
+fn a_paths_fragments_count_the_edges_their_tiles_list() {
+    // A triangle too big for a mask, the page showing its top: its fragments read the edges near them, a few
+    // each, and a page with no path reads none.
+    let core = prepared(
+        r#"<html><body style="margin: 0"><svg width="1500" height="1000" viewBox="0 0 1500 1000">
+        <path d="M10 990 L100 5 L1490 990 Z" fill="teal"/></svg></body></html>"#,
+    );
+    let s = core.frame_stats();
+    let frags = s.kinds[PATH as usize].fragments;
+    assert!(frags > 0, "{s}");
+    assert!(s.path_edges > 0 && s.path_edges <= frags * 3, "{s}");
+    assert_eq!(prepared(STACKED).frame_stats().path_edges, 0);
+}

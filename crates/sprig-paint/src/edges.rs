@@ -137,6 +137,8 @@ pub struct TileGrid {
     pub xs: Vec<f32>,
     pub ys: Vec<f32>,
     pub covers: Vec<TileCover>,
+    /// The edges each tile lists, row by row: what a pixel in it reads.
+    pub entries: Vec<u32>,
 }
 
 impl PathProgram {
@@ -177,12 +179,17 @@ impl PathProgram {
                 if inside { TileCover::Inside } else { TileCover::Outside }
             })
             .collect();
+        let entries = prog[at..at + cols * rows]
+            .iter()
+            .map(|tile| (tile[1] as u32 % TILE_LEFT).min(MAX_TILE_ENTRIES as u32))
+            .collect();
         Some(TileGrid {
             cols,
             rows,
             xs,
             ys,
             covers,
+            entries,
         })
     }
 }
