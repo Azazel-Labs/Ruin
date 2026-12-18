@@ -736,7 +736,9 @@ impl Atlas {
                 *r = None;
             }
         }
-        for page in self.dense.iter_mut().flatten().flatten() {
+        // Only the faces' tables in use: one kept since the atlas was emptied holds slots of the atlas as it was
+        // then, maybe bigger, and is emptied when a face takes it again.
+        for page in self.dense.iter_mut().take(self.faces.len()).flatten().flatten() {
             for known in page.iter_mut() {
                 if known.is_some_and(|slot| !kept(&slot)) {
                     *known = None;

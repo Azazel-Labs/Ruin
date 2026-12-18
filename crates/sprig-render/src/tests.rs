@@ -278,6 +278,29 @@ fn a_full_atlas_lets_its_least_recently_used_pages_go() {
 }
 
 #[test]
+fn a_full_atlas_shrunk_for_a_new_page_ignores_the_glyph_tables_it_kept() {
+    // Grown to 16 pages a row, a face's table holds a glyph far down it.
+    let mut atlas = Atlas::sized(4096, 8192, 4096);
+    atlas.begin();
+    let face = atlas.face(FontId::from_bits(0), 12.0, [0.0; 3]);
+    let far = AtlasSlot {
+        uv: 512 | (11 * 256) << 16,
+        x: 0.0,
+        y: 0.0,
+        w: 8.0,
+        h: 8.0,
+    };
+    atlas.dense[face].push(Some(Box::new([Some(Some(far)); DENSE * 4])));
+    // A new page starts it again at 8 pages a row, keeping the table for a face to come; full, it lets pages go.
+    atlas.limit = 2048;
+    atlas.resize(2048);
+    atlas.begin();
+    while atlas.allocate(255, 255, false).is_some() {}
+    atlas.begin();
+    assert!(atlas.evict(std::iter::empty()));
+}
+
+#[test]
 fn below_its_limit_the_atlas_lets_only_an_animations_pages_go() {
     let mut atlas = Atlas::sized(512, 8192, 1024);
     atlas.begin();
