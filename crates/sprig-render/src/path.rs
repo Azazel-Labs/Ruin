@@ -45,8 +45,12 @@ impl Build {
         inst.aux0[0] = at as f32;
         inst.aux0[1] = room as f32;
         let pieces = match brush {
-            Brush::Solid(_) if xf.persp.is_none() => prog.tiles().and_then(|g| pieces(&g, prog.bounds)),
-            _ => None,
+            // A gradient's pieces read the program everywhere: where it covers tiles whole, a plain fill can't
+            // carry the gradient, and the gradient is the same at a pixel in any piece.
+            _ if xf.persp.is_some() => None,
+            b => prog
+                .tiles()
+                .and_then(|g| pieces(&g, prog.bounds, matches!(b, Brush::Solid(_)))),
         };
         let Some(pieces) = pieces else {
             self.push(inst, prog.bounds);
@@ -153,7 +157,7 @@ impl Build {
 /// The fewest tiles a path's program has for it to be drawn in pieces, and the most pieces it's drawn in. Fewer
 /// pieces than [`PIECES_ROOM`] keep room for that many.
 const PIECE_TILES: usize = 16;
-const MAX_PIECES: usize = 32;
+const MAX_PIECES: usize = 128;
 const PIECES_ROOM: usize = 8;
 
 /// A rectangle of a path drawn in pieces, in the command's coordinates (x0, y0, x1, y1): a plain fill where the
@@ -166,11 +170,12 @@ pub(crate) struct Piece {
 
 /// A big path's pieces, when it has fewer than [`MAX_PIECES`] and leaves something out: the tiles its edges
 /// reach, the program read over them; the tiles it covers whole, plain fills (which hide what's under them, as a
-/// path can't); the tiles it doesn't reach, nothing. A path read over its whole rectangle runs its program at
-/// every pixel of it, and the ground of a map is as big as the screen. Runs of tiles of a kind along a row make a
-/// piece, and the same runs on the rows below it join it. Pieces meet at the tiles' sides, each pixel the piece's
-/// its center is in (paint.wgsl's `sprig_path_fragment`, a fill's joined sides); `bounds` cuts them.
-pub(crate) fn pieces(g: &edges::TileGrid, bounds: [f32; 4]) -> Option<Vec<Piece>> {
+/// path can't) where `fills`, otherwise the program's too; the tiles it doesn't reach, nothing. A path read over
+/// its whole rectangle runs its program at every pixel of it, and the ground of a map is as big as the screen.
+/// Runs of tiles of a kind along a row make a piece, and the same runs on the rows below it join it; when that
+/// makes too many, bands of rows do ([`rows`]). Pieces meet at the tiles' sides, each pixel the piece's its center
+/// is in (paint.wgsl's `sprig_path_fragment`, a fill's joined sides); `bounds` cuts them.
+pub(crate) fn pieces(g: &edges::TileGrid, bounds: [f32; 4], fills: bool) -> Option<Vec<Piece>> {
     if g.cols * g.rows < PIECE_TILES || !g.covers.iter().any(|c| *c != edges::TileCover::Edges) {
         return None;
     }
@@ -230,5 +235,46 @@ pub(crate) fn pieces(g: &edges::TileGrid, bounds: [f32; 4]) -> Option<Vec<Piece>
                 .collect(),
         )
     };
-    try_with(true).or_else(|| try_with(false))
+    fills
+        .then(|| try_with(true))
+        .flatten()
+        .or_else(|| try_with(false))
+        .or_else(|| rows(g, bounds))
+}
+
+/// A path's pieces when its runs make too many: each band of rows from the first tile its edges reach to the last,
+/// the program read over it, so what's left and right of the path along its rows, and the rows it misses, are
+/// still left out. Rows with the same span join. `None` when that's too many too, or leaves nothing out.
+fn rows(g: &edges::TileGrid, bounds: [f32; 4]) -> Option<Vec<Piece>> {
+    let mut bands: Vec<(usize, usize, usize, usize)> = Vec::new();
+    for row in 0..g.rows {
+        let tiles = &g.covers[row * g.cols..(row + 1) * g.cols];
+        let reached = |c: &edges::TileCover| *c != edges::TileCover::Outside;
+        let (Some(c0), Some(c1)) = (tiles.iter().position(reached), tiles.iter().rposition(reached)) else {
+            continue;
+        };
+        match bands.last_mut() {
+            Some(b) if (b.0, b.1, b.3) == (c0, c1 + 1, row) => b.3 = row + 1,
+            _ => bands.push((c0, c1 + 1, row, row + 1)),
+        }
+    }
+    let area: usize = bands.iter().map(|b| (b.1 - b.0) * (b.3 - b.2)).sum();
+    if bands.len() > MAX_PIECES || area >= g.cols * g.rows {
+        return None;
+    }
+    Some(
+        bands
+            .into_iter()
+            .filter_map(|(c0, c1, r0, r1)| {
+                let r = [g.xs[c0], g.ys[r0], g.xs[c1], g.ys[r1]];
+                let rect = [
+                    r[0].max(bounds[0]),
+                    r[1].max(bounds[1]),
+                    r[2].min(bounds[2]),
+                    r[3].min(bounds[3]),
+                ];
+                (rect[0] < rect[2] && rect[1] < rect[3]).then_some(Piece { rect, fill: false })
+            })
+            .collect(),
+    )
 }

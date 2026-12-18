@@ -30,38 +30,43 @@ fn a_big_path_is_drawn_in_pieces_that_meet_at_its_tiles() {
         };
         let prog = program(d, t, rule);
         let g = prog.tiles().expect("tiles");
-        let pieces = path::pieces(&g, prog.bounds).expect("pieces");
-        assert!(pieces.len() <= 32, "{name}: {} pieces", pieces.len());
-        // The program's pieces come first.
-        assert!(!pieces[0].fill, "{name}");
-        assert!(pieces.windows(2).all(|w| w[0].fill <= w[1].fill), "{name}");
-        let fills = pieces.iter().any(|p| p.fill);
-        for row in 0..g.rows {
-            for col in 0..g.cols {
-                let c = [(g.xs[col] + g.xs[col + 1]) / 2.0, (g.ys[row] + g.ys[row + 1]) / 2.0];
-                let inside = |r: &[f32; 4]| c[0] >= r[0] && c[0] < r[2] && c[1] >= r[1] && c[1] < r[3];
-                let found: Vec<_> = pieces.iter().filter(|p| inside(&p.rect)).collect();
-                let at = format!("{name}: tile ({col}, {row})");
-                match g.covers[row * g.cols + col] {
-                    TileCover::Outside => assert!(found.is_empty(), "{at}: {found:?}"),
-                    TileCover::Inside => {
-                        assert_eq!(found.len(), 1, "{at}");
-                        assert_eq!(found[0].fill, fills, "{at}");
-                    }
-                    TileCover::Edges => {
-                        assert_eq!(found.len(), 1, "{at}");
-                        assert!(!found[0].fill, "{at}");
+        // A gradient's pieces (no fills) are checked as a color's are.
+        for with_fills in [true, false] {
+            let name = &format!("{name}, fills {with_fills}");
+            let pieces = path::pieces(&g, prog.bounds, with_fills).expect("pieces");
+            assert!(with_fills || pieces.iter().all(|p| !p.fill), "{name}");
+            assert!(pieces.len() <= 128, "{name}: {} pieces", pieces.len());
+            // The program's pieces come first.
+            assert!(!pieces[0].fill, "{name}");
+            assert!(pieces.windows(2).all(|w| w[0].fill <= w[1].fill), "{name}");
+            let fills = pieces.iter().any(|p| p.fill);
+            for row in 0..g.rows {
+                for col in 0..g.cols {
+                    let c = [(g.xs[col] + g.xs[col + 1]) / 2.0, (g.ys[row] + g.ys[row + 1]) / 2.0];
+                    let inside = |r: &[f32; 4]| c[0] >= r[0] && c[0] < r[2] && c[1] >= r[1] && c[1] < r[3];
+                    let found: Vec<_> = pieces.iter().filter(|p| inside(&p.rect)).collect();
+                    let at = format!("{name}: tile ({col}, {row})");
+                    match g.covers[row * g.cols + col] {
+                        TileCover::Outside => assert!(found.is_empty(), "{at}: {found:?}"),
+                        TileCover::Inside => {
+                            assert_eq!(found.len(), 1, "{at}");
+                            assert_eq!(found[0].fill, fills, "{at}");
+                        }
+                        TileCover::Edges => {
+                            assert_eq!(found.len(), 1, "{at}");
+                            assert!(!found[0].fill, "{at}");
+                        }
                     }
                 }
             }
-        }
-        // Their sides are the tiles' (or the path's bounds).
-        let on = |v: f32, lines: &[f32], lo: f32, hi: f32| v == lo || v == hi || lines.contains(&v);
-        for p in &pieces {
-            let [x0, y0, x1, y1] = p.rect;
-            let [bx0, by0, bx1, by1] = prog.bounds;
-            assert!(on(x0, &g.xs, bx0, bx1) && on(x1, &g.xs, bx0, bx1), "{name}: {p:?}");
-            assert!(on(y0, &g.ys, by0, by1) && on(y1, &g.ys, by0, by1), "{name}: {p:?}");
+            // Their sides are the tiles' (or the path's bounds).
+            let on = |v: f32, lines: &[f32], lo: f32, hi: f32| v == lo || v == hi || lines.contains(&v);
+            for p in &pieces {
+                let [x0, y0, x1, y1] = p.rect;
+                let [bx0, by0, bx1, by1] = prog.bounds;
+                assert!(on(x0, &g.xs, bx0, bx1) && on(x1, &g.xs, bx0, bx1), "{name}: {p:?}");
+                assert!(on(y0, &g.ys, by0, by1) && on(y1, &g.ys, by0, by1), "{name}: {p:?}");
+            }
         }
     }
 }
@@ -70,5 +75,51 @@ fn a_big_path_is_drawn_in_pieces_that_meet_at_its_tiles() {
 fn a_small_path_is_drawn_whole() {
     let prog = program("M2 2 H30 V20 H2 Z", vector::IDENTITY, FillRule::NonZero);
     let g = prog.tiles().expect("tiles");
-    assert_eq!(path::pieces(&g, prog.bounds), None);
+    assert_eq!(path::pieces(&g, prog.bounds, true), None);
+}
+
+#[test]
+fn a_path_with_too_many_runs_is_drawn_in_bands_of_rows_from_its_first_reached_tile_to_its_last() {
+    // A stroke along slanted lines, each starting lower than the last, as a coast's outline runs: its runs shift
+    // from row to row, too many to join, so each band of rows reads the program from the first tile the lines
+    // reach to the last, and the top rows leave out the right, where no line
+    // has started yet.
+    let mut d = String::new();
+    for i in 0..10u8 {
+        let (x, top) = (900.0 + 130.0 * f32::from(i), 100.0 + 30.0 * f32::from(i));
+        d += &format!("M{x} {top} L{} 900 ", x - (900.0 - top));
+    }
+    let (path, _) = parse_path_data(&d);
+    let style = PathStyle::Stroke(vector::Stroke {
+        width: 4.0,
+        ..vector::Stroke::default()
+    });
+    let b = edges::bounds_through(&path, &vector::IDENTITY).expect("bounds");
+    let unit = edges::unit_of(&Xf::IDENTITY, &vector::IDENTITY, b).expect("a unit");
+    let prog = edges::program(&path, &vector::IDENTITY, &style, unit).expect("a program");
+    let g = prog.tiles().expect("tiles");
+    let pieces = path::pieces(&g, prog.bounds, true).expect("pieces");
+    assert!(
+        pieces.len() <= 128 && pieces.iter().all(|p| !p.fill),
+        "{} pieces",
+        pieces.len()
+    );
+    let mut left_out = 0;
+    for row in 0..g.rows {
+        let tiles = &g.covers[row * g.cols..(row + 1) * g.cols];
+        let reached = |c: &TileCover| *c != TileCover::Outside;
+        let span = tiles.iter().position(reached).zip(tiles.iter().rposition(reached));
+        for col in 0..g.cols {
+            let c = [(g.xs[col] + g.xs[col + 1]) / 2.0, (g.ys[row] + g.ys[row + 1]) / 2.0];
+            let inside = |r: &[f32; 4]| c[0] >= r[0] && c[0] < r[2] && c[1] >= r[1] && c[1] < r[3];
+            let found = pieces.iter().filter(|p| inside(&p.rect)).count();
+            // A tile past the path's bounds (the grid's last row or column can reach past them) is in no piece.
+            let [bx0, by0, bx1, by1] = prog.bounds;
+            let kept = c[0] >= bx0 && c[0] < bx1 && c[1] >= by0 && c[1] < by1;
+            let within = kept && span.is_some_and(|(a, b)| col >= a && col <= b);
+            assert_eq!(found, usize::from(within), "tile ({col}, {row})");
+            left_out += usize::from(!within);
+        }
+    }
+    assert!(left_out > 0);
 }
