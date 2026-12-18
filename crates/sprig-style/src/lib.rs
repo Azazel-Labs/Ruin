@@ -282,7 +282,7 @@ pub fn spec_json() -> String {
             property::SUPPORTED
         ))
     );
-    out += "  \"at_rules\": [\"@media\", \"@supports\", \"@layer\", \"@container\", \"@keyframes\", \"@counter-style\", \"@property\"]\n}\n";
+    out += "  \"at_rules\": [\"@media\", \"@supports\", \"@layer\", \"@container\", \"@keyframes\", \"@counter-style\", \"@property\", \"@font-face\"]\n}\n";
     out
 }
 
@@ -304,7 +304,8 @@ mod tests {
     }
 
     // 1376: CSS Anchor Positioning's properties, all in one group.
-    const SIZE_BOUND: usize = 1376;
+    // 1384: svg shapes' geometry properties, all in one group.
+    const SIZE_BOUND: usize = 1384;
 
     #[test]
     fn user_agent_sheet_is_clean() {

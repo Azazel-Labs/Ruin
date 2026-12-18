@@ -13,6 +13,14 @@ pub fn parse_presentation(name: &str, toks: &[Token<'_>]) -> Result<Vec<Decl>, D
     {
         return Ok(vec![Decl::FontSize(FontSizeValue::Length(Length::Px(v)))]);
     }
+    // A geometry attribute's bare number is user units too (`r="4"`).
+    if let Some(g) = Geometry::from_name(name)
+        && let [t] = toks
+        && let Tok::Number(v) = t.tok
+        && (v >= 0.0 || !(g == Geometry::R || g.has_auto()))
+    {
+        return Ok(vec![Decl::Geometry(g, Some(Length::Px(v)))]);
+    }
     parse(name, toks)
 }
 
@@ -939,6 +947,17 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             }
         }
         "stroke-dashoffset" => push(out, Decl::StrokeDashoffset(user_length(i).ok_or(None)?)),
+        "cx" | "cy" | "r" | "rx" | "ry" | "x" | "y" => {
+            let g = Geometry::from_name(name).ok_or(None)?;
+            let v = if g.has_auto() && i.eat_ident("auto") {
+                None
+            } else if g == Geometry::R || g.has_auto() {
+                Some(non_negative(i).ok_or(None)?)
+            } else {
+                Some(i.length().ok_or(None)?)
+            };
+            push(out, Decl::Geometry(g, v));
+        }
         "text-anchor" => push(
             out,
             Decl::TextAnchor(

@@ -229,6 +229,8 @@ pub enum Decl {
     StrokeDasharray(Arc<[Length]>),
     StrokeDashoffset(Length),
     StrokeOpacity(f32),
+    /// An svg geometry property; `None` is `auto` (`rx` and `ry` only).
+    Geometry(Geometry, Option<Length>),
     /// `--name: value`.
     Custom(Arc<str>, Arc<str>),
     /// A CSS-wide keyword on an unregistered custom property.

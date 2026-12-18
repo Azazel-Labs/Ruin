@@ -177,3 +177,107 @@ impl SvgPaint {
         }
     }
 }
+
+/// An svg shape's geometry properties, `cx`, `cy`, `r`, `rx`, `ry`, `x` and `y`: as CSS sets them or their
+/// presentation attributes do. Not inherited. Each length is in user units; a percentage is of the viewport's
+/// width (`cx`, `rx`, `x`), its height (`cy`, `ry`, `y`) or its diagonal over the square root of 2 (`r`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SvgGeometry {
+    pub cx: Length,
+    pub cy: Length,
+    pub r: Length,
+    /// `None` is `auto`: the other radius, or 0 where neither is set.
+    pub rx: Option<Length>,
+    pub ry: Option<Length>,
+    pub x: Length,
+    pub y: Length,
+}
+
+/// One of the geometry properties.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Geometry {
+    Cx,
+    Cy,
+    R,
+    Rx,
+    Ry,
+    X,
+    Y,
+}
+
+impl Geometry {
+    pub const ALL: [Geometry; 7] = [
+        Geometry::Cx,
+        Geometry::Cy,
+        Geometry::R,
+        Geometry::Rx,
+        Geometry::Ry,
+        Geometry::X,
+        Geometry::Y,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Geometry::Cx => "cx",
+            Geometry::Cy => "cy",
+            Geometry::R => "r",
+            Geometry::Rx => "rx",
+            Geometry::Ry => "ry",
+            Geometry::X => "x",
+            Geometry::Y => "y",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Geometry> {
+        Geometry::ALL.into_iter().find(|g| g.name() == name)
+    }
+
+    /// Whether it can be `auto`.
+    pub fn has_auto(self) -> bool {
+        matches!(self, Geometry::Rx | Geometry::Ry)
+    }
+}
+
+impl Default for SvgGeometry {
+    fn default() -> SvgGeometry {
+        let z = Length::ZERO;
+        SvgGeometry {
+            cx: z,
+            cy: z,
+            r: z,
+            rx: None,
+            ry: None,
+            x: z,
+            y: z,
+        }
+    }
+}
+
+impl SvgGeometry {
+    /// Property `g`'s value; `None` is `auto`.
+    pub fn get(&self, g: Geometry) -> Option<Length> {
+        match g {
+            Geometry::Cx => Some(self.cx),
+            Geometry::Cy => Some(self.cy),
+            Geometry::R => Some(self.r),
+            Geometry::Rx => self.rx,
+            Geometry::Ry => self.ry,
+            Geometry::X => Some(self.x),
+            Geometry::Y => Some(self.y),
+        }
+    }
+
+    /// Sets property `g`; `None` is `auto`, which only `rx` and `ry` take (the others take 0).
+    pub fn set(&mut self, g: Geometry, v: Option<Length>) {
+        let or_zero = v.unwrap_or(Length::ZERO);
+        match g {
+            Geometry::Cx => self.cx = or_zero,
+            Geometry::Cy => self.cy = or_zero,
+            Geometry::R => self.r = or_zero,
+            Geometry::Rx => self.rx = v,
+            Geometry::Ry => self.ry = v,
+            Geometry::X => self.x = or_zero,
+            Geometry::Y => self.y = or_zero,
+        }
+    }
+}

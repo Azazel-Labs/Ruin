@@ -1511,7 +1511,10 @@ images in it.
 CSS, then by its `width` and `height` attributes, with its `viewBox`'s aspect ratio filling in a missing side,
 and 300 by 150 with none of those. Its shapes paint in its content box, after its background and inside its clip
 (the UA sheet gives it `overflow: hidden`, as browsers do), through the viewBox fitted by `preserveAspectRatio`.
-Each fill or stroke is one `Path` command: a path in its own units, a transform to the page, a fill rule or a
+A shape's geometry (`cx`, `cy`, `r`, `rx`, `ry`, `x`, `y`) is a CSS property its attribute presents, as in SVG 2:
+a rule or an animation moves and sizes it, a bare number is user units in the attribute only, and percentages are
+of the viewport (`r`'s of its diagonal over the square root of 2). `width` and `height` of a rect, and a use's `x`
+and `y`, stay attributes. Each fill or stroke is one `Path` command: a path in its own units, a transform to the page, a fill rule or a
 stroke, and a brush: a color, or a shared gradient as a matrix from the path's own units to the gradient's unit
 space (where a linear gradient runs along x and a radial one out to the unit circle, from its focal point), a
 spread method and stops. In the path's units, moving or scaling the command leaves the gradient as it is. `url(#id)` resolves when the svg paints: the id in the svg, then in the page, its `href` chain followed
@@ -1781,7 +1784,8 @@ syntax and sampled transforms. Sprig exposes resolved curves, not a CSSOM specif
 
 **What's built.** Transitions of `color`, `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color` (independent top/right/bottom/left longhands),
 `opacity`, `transform`, `box-shadow`, `border-radius`, `filter`, `backdrop-filter` and `text-shadow` (see Transforms and Filters).
-The shapes inside an svg animate `transform`, `opacity` and `stroke-dashoffset` too: they have no boxes for a
+The shapes inside an svg animate `transform`, `opacity`, `stroke-dashoffset` and their geometry (`cx`, `cy`, `r`,
+`rx`, `ry`, `x`, `y`) too: they have no boxes for a
 renderer to tie tracks to, so svg paint samples their tracks at the clock's time, and the clock repaints an svg
 when one of its shapes' values moves. A shape's CSS transform takes the place of its `transform` attribute, about
 a `transform-origin` that is `0 0` in user units unless one is set (percentages are of the viewport, as

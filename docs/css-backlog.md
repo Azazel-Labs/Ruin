@@ -5,7 +5,7 @@ Every CSS feature Sprig doesn't support yet, from the [compatibility report](htt
 it when its status changes in `crates/sprig-style/src/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 61% of the 436 every major browser ships are supported (33% of all 844).
+Properties: 63% of the 436 every major browser ships are supported (34% of all 844).
 
 Each entry says whether every major browser ships it (**everywhere**), and whether it's planned or
 supported with a difference. Deliberately unsupported features are listed last, with why.
@@ -191,27 +191,6 @@ Modules with the most gaps every browser ships come first.
 - `transform-interpolate()`: function
 - `transform-mix()`: function
 
-### SVG (18, 16 everywhere)
-
-- `color-interpolation`: property, **everywhere**
-- `cx`: property, **everywhere**
-- `cy`: property, **everywhere**
-- `marker`: property, **everywhere**
-- `marker-end`: property, **everywhere**
-- `marker-mid`: property, **everywhere**
-- `marker-start`: property, **everywhere**
-- `paint-order`: property, **everywhere**
-- `r`: property, **everywhere**
-- `rx`: property, **everywhere**
-- `ry`: property, **everywhere**
-- `shape-rendering`: property, **everywhere**
-- `text-rendering`: property, **everywhere**
-- `vector-effect`: property, **everywhere**
-- `x`: property, **everywhere**
-- `y`: property, **everywhere**
-- `d`: property
-- `path-length`: property
-
 ### Text (29, 12 everywhere)
 
 - `hyphenate-character`: property, **everywhere**
@@ -309,6 +288,20 @@ Modules with the most gaps every browser ships come first.
 - `::view-transition-group-children()`: selector
 - `navigation`: descriptor in @view-transition
 - `types`: descriptor in @view-transition
+
+### SVG (11, 9 everywhere)
+
+- `color-interpolation`: property, **everywhere**
+- `marker`: property, **everywhere**
+- `marker-end`: property, **everywhere**
+- `marker-mid`: property, **everywhere**
+- `marker-start`: property, **everywhere**
+- `paint-order`: property, **everywhere**
+- `shape-rendering`: property, **everywhere**
+- `text-rendering`: property, **everywhere**
+- `vector-effect`: property, **everywhere**
+- `d`: property
+- `path-length`: property
 
 ### Text decor (13, 7 everywhere)
 

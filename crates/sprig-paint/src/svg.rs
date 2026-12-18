@@ -14,7 +14,7 @@ use std::sync::Arc;
 use sprig_dom::{Atoms, NodeId, NodeKind, Tree};
 use sprig_layout::{BoxLayout, Rect};
 use sprig_style::computed::{
-    self, BlendMode, ClipPathValue, ComputedStyle, Display, DominantBaseline, FontStyle, Isolation, MaskType,
+    self, BlendMode, ClipPathValue, ComputedStyle, Display, DominantBaseline, FontStyle, Geometry, Isolation, MaskType,
     MaskValue, SvgFill, SvgPaint, TextAnchor, Visibility,
 };
 use sprig_style::transition::{Animatable, AnimatedValue};
@@ -125,6 +125,16 @@ struct MaskDef {
     /// `x`, `y`, `width` and `height` of the region it masks in, where it sets them: each a number and whether it
     /// was a percentage (kept as a fraction).
     region: [Option<(f32, bool)>; 4],
+}
+
+/// A shape's or a nested svg's geometry properties (`cx`, `cy`, `r`, `rx`, `ry`, `x`, `y`), in user units, as
+/// its style or a running animation gives them; `None` is `auto`.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Geo {
+    center: [f32; 2],
+    r: f32,
+    radii: [Option<f32>; 2],
+    at: [f32; 2],
 }
 
 /// A gradient coordinate: a number, or a percentage as a fraction.
@@ -273,7 +283,7 @@ fn viewport_transform(content: Rect, view_box: Option<[f32; 4]>, fit: Option<([f
 }
 
 /// Parses an element of an svg. `basis` is the size of the viewport its percentages are of.
-fn parse(tag: &str, attrs: &[(&str, &str)], hash: u64, basis: [f32; 2]) -> Parsed {
+fn parse(tag: &str, attrs: &[(&str, &str)], hash: u64, basis: [f32; 2], geo: Geo) -> Parsed {
     let role = match tag {
         "g" => Role::Group,
         "svg" => Role::Viewport,
@@ -286,7 +296,6 @@ fn parse(tag: &str, attrs: &[(&str, &str)], hash: u64, basis: [f32; 2]) -> Parse
         _ => Role::Other,
     };
     let get = |name: &str| attrs.iter().find(|(n, _)| *n == name).map(|(_, v)| *v);
-    let diag = (basis[0].hypot(basis[1])) / std::f32::consts::SQRT_2;
     let len = |name: &str, b: f32| get(name).and_then(|v| length(v, b));
     let x = |name: &str| len(name, basis[0]).unwrap_or(0.0);
     let y = |name: &str| len(name, basis[1]).unwrap_or(0.0);
@@ -294,28 +303,20 @@ fn parse(tag: &str, attrs: &[(&str, &str)], hash: u64, basis: [f32; 2]) -> Parse
         let mut b = PathBuilder::new();
         match tag {
             "path" => return Arc::new(get("d").map(|d| vector::parse_path_data(d).0).unwrap_or_default()),
-            "rect" => {
-                let (rx, ry) = (len("rx", basis[0]), len("ry", basis[1]));
-                let (rx, ry) = match (rx, ry) {
-                    (Some(rx), Some(ry)) => (rx, ry),
-                    (Some(r), None) | (None, Some(r)) => (r, r),
-                    (None, None) => (0.0, 0.0),
+            "rect" | "ellipse" => {
+                // `auto` takes the other radius, or 0 where both are.
+                let (rx, ry) = match geo.radii {
+                    [Some(rx), Some(ry)] => (rx, ry),
+                    [Some(r), None] | [None, Some(r)] => (r, r),
+                    [None, None] => (0.0, 0.0),
                 };
-                b.rect(x("x"), y("y"), x("width"), y("height"), rx, ry);
+                if tag == "rect" {
+                    b.rect(geo.at[0], geo.at[1], x("width"), y("height"), rx, ry);
+                } else {
+                    b.ellipse(geo.center[0], geo.center[1], rx, ry);
+                }
             }
-            "circle" => {
-                let r = len("r", diag).unwrap_or(0.0);
-                b.ellipse(x("cx"), y("cy"), r, r);
-            }
-            "ellipse" => {
-                let (rx, ry) = (len("rx", basis[0]), len("ry", basis[1]));
-                let (rx, ry) = match (rx, ry) {
-                    (Some(rx), Some(ry)) => (rx, ry),
-                    (Some(r), None) | (None, Some(r)) => (r, r),
-                    (None, None) => (0.0, 0.0),
-                };
-                b.ellipse(x("cx"), y("cy"), rx, ry);
-            }
+            "circle" => b.ellipse(geo.center[0], geo.center[1], geo.r, geo.r),
             "line" => {
                 b.move_to([x("x1"), y("y1")]);
                 b.line_to([x("x2"), y("y2")]);
@@ -386,7 +387,8 @@ fn parse(tag: &str, attrs: &[(&str, &str)], hash: u64, basis: [f32; 2]) -> Parse
             .flatten()
             .and_then(|v| v.trim().strip_prefix('#'))
             .map(Arc::from),
-        at: [x("x"), y("y")],
+        // A nested svg's `x` and `y` are geometry properties; a use's are its own attributes.
+        at: if tag == "svg" { geo.at } else { [x("x"), y("y")] },
         size: [len("width", basis[0]), len("height", basis[1])],
         bbox_units: role == Role::ClipPath && get("clippathunits").is_some_and(|v| v.trim() == "objectBoundingBox"),
         mask: (role == Role::Mask).then(|| MaskDef {
@@ -478,6 +480,21 @@ impl Builder<'_> {
             h.bytes(a.value.as_bytes());
             h.u32(0xfe);
         }
+        let geo = self.svg_geometry(node, atoms.name(e.tag), basis);
+        if geo != Geo::default() {
+            let radii = geo.radii.map(|r| r.unwrap_or(-1.0));
+            for v in [
+                geo.center[0],
+                geo.center[1],
+                geo.r,
+                radii[0],
+                radii[1],
+                geo.at[0],
+                geo.at[1],
+            ] {
+                h.f32(v);
+            }
+        }
         let now = self.svg_gen;
         if let Some(p) = self.svg.get_mut(&node)
             && p.hash == h.0
@@ -486,10 +503,47 @@ impl Builder<'_> {
             return Some(p.clone());
         }
         let attrs: Vec<(&str, &str)> = e.attrs.iter().map(|a| (atoms.name(a.name), a.value.as_str())).collect();
-        let mut p = parse(atoms.name(e.tag), &attrs, h.0, basis);
+        let mut p = parse(atoms.name(e.tag), &attrs, h.0, basis, geo);
         p.seen = now;
         self.svg.insert(node, p.clone());
         Some(p)
+    }
+
+    /// The geometry properties of `node` (a `tag`), at the media's time where an animation or a transition runs
+    /// them. Percentages are of `basis`, the viewport, or its diagonal over the square root of 2 for `r`.
+    fn svg_geometry(&self, node: NodeId, tag: &str, basis: [f32; 2]) -> Geo {
+        if !matches!(tag, "rect" | "circle" | "ellipse" | "svg") {
+            return Geo::default();
+        }
+        let Some(style) = self.styles.get(node) else {
+            return Geo::default();
+        };
+        let tracked = self.has_tracks(node);
+        if style.svg_geometry.is_none() && !tracked {
+            return Geo::default();
+        }
+        let ctx = self.ctx(style);
+        let geometry = style.geometry();
+        let diagonal = basis[0].hypot(basis[1]) / std::f32::consts::SQRT_2;
+        let value = |g: Geometry, basis: f32| -> Option<f32> {
+            if tracked
+                && let Some(k) = self.track(node, Animatable::of_geometry(g))
+                && let AnimatedValue::SvgLength(v) = self.media.tracks[k].at(self.media.time)
+            {
+                return v.resolve(basis, &ctx);
+            }
+            geometry.get(g).map(|l| l.resolve(basis, &ctx))
+        };
+        let zero = |g: Geometry, basis: f32| value(g, basis).unwrap_or(0.0);
+        Geo {
+            center: [zero(Geometry::Cx, basis[0]), zero(Geometry::Cy, basis[1])],
+            r: zero(Geometry::R, diagonal).max(0.0),
+            radii: [
+                value(Geometry::Rx, basis[0]).map(|v| v.max(0.0)),
+                value(Geometry::Ry, basis[1]).map(|v| v.max(0.0)),
+            ],
+            at: [zero(Geometry::X, basis[0]), zero(Geometry::Y, basis[1])],
+        }
     }
 
     /// The element `id` names: in the svg `root` first, then anywhere in the page.

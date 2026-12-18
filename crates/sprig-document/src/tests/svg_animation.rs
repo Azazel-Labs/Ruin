@@ -1,4 +1,5 @@
-//! CSS animations of the shapes inside an svg: their transforms, opacity and dashes, drawn at the clock's time.
+//! CSS animations and geometry of the shapes inside an svg: their transforms, opacity, dashes, centers and radii,
+//! drawn at the clock's time.
 
 use super::*;
 
@@ -108,4 +109,93 @@ fn path_length_measures_dashes_along_the_shape() {
             stroke-dasharray="0.5 1"/>"#,
         |_| r#"<path d="M10 30 L50 30" stroke="black" stroke-width="6" fill="none"/>"#.into(),
     );
+}
+
+#[test]
+fn css_sets_a_shapes_geometry_over_its_attributes() {
+    matches_still(
+        "circle{cx:70px;cy:20px;r:15px} ellipse{rx:10px} rect{x:10%;y:50%;ry:4px}",
+        r#"<circle cx="10" cy="10" r="5" fill="red"/><ellipse cx="20" cy="40" ry="6" fill="blue"/>
+           <rect width="30" height="20" fill="green"/>"#,
+        |_| {
+            r#"<circle cx="70" cy="20" r="15" fill="red"/><ellipse cx="20" cy="40" rx="10" ry="6" fill="blue"/>
+               <rect x="10" y="30" width="30" height="20" rx="4" ry="4" fill="green"/>"#
+                .into()
+        },
+    );
+}
+
+#[test]
+fn a_circles_radius_grows_with_a_keyframe_animation() {
+    matches_still(
+        "@keyframes grow{from{r:5px}to{r:25px}} circle{animation:grow 1s linear both}",
+        r#"<circle cx="50" cy="30" r="2" fill="black"/>"#,
+        |t| {
+            format!(
+                r#"<circle cx="50" cy="30" r="{}" fill="black"/>"#,
+                5.0 + 20.0 * t.min(1.0)
+            )
+        },
+    );
+}
+
+#[test]
+fn a_rects_position_and_corners_animate_in_percentages_of_the_viewport() {
+    matches_still(
+        "@keyframes go{from{x:0%;rx:0px}to{x:50%;rx:5px}} rect{animation:go 1s linear both}",
+        r#"<rect y="10" width="30" height="20" fill="purple"/>"#,
+        |t| {
+            let k = t.min(1.0);
+            format!(
+                r#"<rect x="{}" y="10" width="30" height="20" rx="{}" fill="purple"/>"#,
+                50.0 * k,
+                5.0 * k
+            )
+        },
+    );
+}
+
+#[test]
+fn a_shape_moves_with_a_transition_of_its_center() {
+    let mut doc = Document::from_html(
+        "a.html",
+        &page(
+            "circle{transition:cx 1s linear} .moved{cx:80px}",
+            r#"<circle id="c" cx="20" cy="30" r="10"/>"#,
+        ),
+    );
+    doc.set_time(0.0);
+    doc.update(VP);
+    let c = doc.element_by_id("c").unwrap();
+    doc.set_attr(c, "class", Some("moved"));
+    doc.update(VP);
+    for time in [0.25, 0.5, 1.0, 1.5] {
+        doc.set_time(time);
+        doc.update(VP);
+        let live = doc.current().unwrap().clone();
+        assert_eq!(live.display_list, doc.frame(VP).display_list, "fresh at {time}");
+        let cx = 20.0 + 60.0 * time.min(1.0);
+        let mut s = Document::from_html("s.html", &page("", &format!(r#"<circle cx="{cx}" cy="30" r="10"/>"#)));
+        let frame = s.frame(VP);
+        let (a, b) = (doc.render(&live, 1.0), s.render(&frame, 1.0));
+        let worst = a.pixels.iter().zip(&b.pixels).map(|(x, y)| x.abs_diff(*y)).max();
+        assert!(worst <= Some(2), "at {time}: off by {worst:?}");
+        assert_eq!(doc.hit_test(cx as f32, 30.0), Some(c), "hit at {time}");
+    }
+}
+
+#[test]
+fn a_changed_geometry_attribute_or_style_redraws_its_svg() {
+    let mut doc = Document::from_html("a.html", &page("", r#"<circle id="c" cx="20" cy="30" r="10"/>"#));
+    doc.frame(VP);
+    let c = doc.element_by_id("c").unwrap();
+    for (name, value) in [("r", "20"), ("cx", "60"), ("style", "cx: 30px; r: 5%")] {
+        doc.set_attr(c, name, Some(value));
+        doc.update(VP);
+        let live = doc.current().unwrap().display_list.clone();
+        assert_eq!(live, doc.frame(VP).display_list, "after {name}");
+    }
+    // 5% of the viewport's diagonal over the square root of 2: 5% of about 82.5.
+    assert_eq!(doc.hit_test(30.0 + 3.5, 30.0), Some(c));
+    assert_ne!(doc.hit_test(30.0 + 5.0, 30.0), Some(c));
 }

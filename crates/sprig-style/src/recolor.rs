@@ -135,6 +135,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         scrollbar_width,
         scrollbar_color,
         svg,
+        svg_geometry,
         custom: _,
         custom_base: _,
         content,
@@ -264,6 +265,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *scrollbar_width == b.scrollbar_width
         && *scrollbar_color == b.scrollbar_color
         && *svg == b.svg
+        && *svg_geometry == b.svg_geometry
         && *content == b.content
         && *list_style_type == b.list_style_type
         && *list_style_position == b.list_style_position

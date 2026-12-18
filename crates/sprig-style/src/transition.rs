@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use sprig_dom::NodeId;
 
-use crate::computed::ComputedStyle;
+use crate::computed::{ComputedStyle, Geometry, SvgGeometry};
 use crate::values::{Color, Length, LengthCtx, TransformFn};
 
 #[cfg(test)]
@@ -55,6 +55,14 @@ pub enum Animatable {
     BackdropFilter,
     /// An svg shape's `stroke-dashoffset`: drawing a line on is a dash this slides along it.
     StrokeDashoffset,
+    /// An svg shape's geometry: `cx`, `cy`, `r`, `rx`, `ry`, `x` and `y`.
+    Cx,
+    Cy,
+    R,
+    Rx,
+    Ry,
+    X,
+    Y,
     // Layout properties, last, so an element's paint tracks come before them.
     Width,
     Height,
@@ -82,7 +90,7 @@ pub enum Animatable {
 }
 
 impl Animatable {
-    pub const ALL: [Animatable; 47] = [
+    pub const ALL: [Animatable; 54] = [
         Animatable::Color,
         Animatable::BackgroundColor,
         Animatable::BorderTopColor,
@@ -107,6 +115,13 @@ impl Animatable {
         Animatable::NavLeft,
         Animatable::BackdropFilter,
         Animatable::StrokeDashoffset,
+        Animatable::Cx,
+        Animatable::Cy,
+        Animatable::R,
+        Animatable::Rx,
+        Animatable::Ry,
+        Animatable::X,
+        Animatable::Y,
         Animatable::Width,
         Animatable::Height,
         Animatable::MinWidth,
@@ -138,6 +153,32 @@ impl Animatable {
     #[inline]
     pub fn is_layout(self) -> bool {
         self >= Self::Width
+    }
+
+    /// The svg geometry property it is, if it is one.
+    pub fn geometry(self) -> Option<Geometry> {
+        Some(match self {
+            Self::Cx => Geometry::Cx,
+            Self::Cy => Geometry::Cy,
+            Self::R => Geometry::R,
+            Self::Rx => Geometry::Rx,
+            Self::Ry => Geometry::Ry,
+            Self::X => Geometry::X,
+            Self::Y => Geometry::Y,
+            _ => return None,
+        })
+    }
+
+    pub fn of_geometry(g: Geometry) -> Animatable {
+        match g {
+            Geometry::Cx => Self::Cx,
+            Geometry::Cy => Self::Cy,
+            Geometry::R => Self::R,
+            Geometry::Rx => Self::Rx,
+            Geometry::Ry => Self::Ry,
+            Geometry::X => Self::X,
+            Geometry::Y => Self::Y,
+        }
     }
 
     pub fn is_filter(self) -> bool {
@@ -231,6 +272,7 @@ impl Animatable {
             Decl::Filter(_) => Some(Animatable::Filter),
             Decl::BackdropFilter(_) => Some(Animatable::BackdropFilter),
             Decl::StrokeDashoffset(_) => Some(Animatable::StrokeDashoffset),
+            Decl::Geometry(g, _) => Some(Animatable::of_geometry(*g)),
             Decl::Pending { name, .. } | Decl::Wide(name, _) => Animatable::from_name(name),
             d => layout::of_decl(d),
         }
@@ -260,6 +302,13 @@ impl Animatable {
             "filter" => Animatable::Filter,
             "backdrop-filter" => Animatable::BackdropFilter,
             "stroke-dashoffset" => Animatable::StrokeDashoffset,
+            "cx" => Animatable::Cx,
+            "cy" => Animatable::Cy,
+            "r" => Animatable::R,
+            "rx" => Animatable::Rx,
+            "ry" => Animatable::Ry,
+            "x" => Animatable::X,
+            "y" => Animatable::Y,
             "border-top-left-radius" => Animatable::BorderTopLeftRadius,
             "border-top-right-radius" => Animatable::BorderTopRightRadius,
             "border-bottom-right-radius" => Animatable::BorderBottomRightRadius,
@@ -294,7 +343,10 @@ impl Animatable {
             Animatable::Filter => "filter",
             Animatable::BackdropFilter => "backdrop-filter",
             Animatable::StrokeDashoffset => "stroke-dashoffset",
-            p => layout::name(p),
+            p => match p.geometry() {
+                Some(g) => g.name(),
+                None => layout::name(p),
+            },
         }
     }
 }
@@ -775,6 +827,8 @@ pub struct AnimatedValues {
     pub border_color: [Color; 4],
     pub opacity: f32,
     pub stroke_dashoffset: Length,
+    /// An svg shape's geometry, as written: its percentages are of the viewport, which paint knows.
+    pub geometry: Option<Arc<SvgGeometry>>,
     /// As written: its lengths are resolved against the element's box ([`Ops::of`]).
     pub transform: Arc<[TransformFn]>,
     pub border_radius: [Length; 4],
@@ -796,6 +850,14 @@ pub struct AnimatedValues {
 }
 
 impl AnimatedValues {
+    /// Svg geometry property `g`'s value as written; `None` is `auto`.
+    fn geometry_of(&self, g: Geometry) -> Option<Length> {
+        match &self.geometry {
+            Some(geometry) => geometry.get(g),
+            None => SvgGeometry::default().get(g),
+        }
+    }
+
     /// `style`'s, `currentColor` resolved.
     pub fn of(style: &ComputedStyle) -> AnimatedValues {
         AnimatedValues {
@@ -808,6 +870,7 @@ impl AnimatedValues {
             border_color: style.border_color.map(|c| c.resolve(style.color)),
             opacity: style.opacity,
             stroke_dashoffset: style.svg.stroke_dashoffset,
+            geometry: style.svg_geometry.clone(),
             transform: match style.transforms() {
                 std::borrow::Cow::Borrowed(_) => style.transform.clone(),
                 std::borrow::Cow::Owned(all) => Arc::from(all),
@@ -886,6 +949,10 @@ impl AnimatedValues {
             Animatable::BackdropFilter => same(&self.backdrop_filter, &to.backdrop_filter, color),
             p if p.is_layout() => self.layout.unchanged(&to.layout, p),
             Animatable::StrokeDashoffset => self.stroke_dashoffset == to.stroke_dashoffset,
+            p if p.geometry().is_some() => {
+                let g = p.geometry().unwrap();
+                self.geometry_of(g) == to.geometry_of(g)
+            }
             _ => self.get(p) == to.get(p),
         }
     }
@@ -895,6 +962,12 @@ impl AnimatedValues {
     pub fn resolved(&self, p: Animatable, _size: (f32, f32), ctx: &LengthCtx) -> Option<AnimatedValue> {
         if p.is_layout() {
             return Some(AnimatedValue::Layout(self.layout.resolved(p, ctx)));
+        }
+        if let Some(g) = p.geometry() {
+            return Some(AnimatedValue::SvgLength(match self.geometry_of(g) {
+                Some(l) => LayoutValue::of_length(l, ctx),
+                None => LayoutValue::Size(crate::values::Size::Auto),
+            }));
         }
         if p == Animatable::StrokeDashoffset {
             return Some(AnimatedValue::SvgLength(LayoutValue::of_length(

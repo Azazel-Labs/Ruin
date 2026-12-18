@@ -193,6 +193,7 @@ impl Decl {
             Self::MaskType(..) => "mask-type",
             Self::StrokeDasharray(..) => "stroke-dasharray",
             Self::StrokeDashoffset(..) => "stroke-dashoffset",
+            Self::Geometry(g, _) => g.name(),
             Self::StrokeOpacity(..) => "stroke-opacity",
         }
     }

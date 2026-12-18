@@ -5,8 +5,8 @@ mod svg;
 mod user_select;
 pub use blend::BlendMode;
 pub use svg::{
-    BasicShape, ClipPathValue, DominantBaseline, FillRule, LineCap, LineJoin, MaskType, MaskValue, ShapeRadius,
-    SvgFill, SvgPaint, TextAnchor,
+    BasicShape, ClipPathValue, DominantBaseline, FillRule, Geometry, LineCap, LineJoin, MaskType, MaskValue,
+    ShapeRadius, SvgFill, SvgGeometry, SvgPaint, TextAnchor,
 };
 pub use user_select::UserSelect;
 
@@ -862,6 +862,8 @@ pub struct ComputedStyle {
     pub scrollbar_color: Option<(ColorValue, ColorValue)>,
     // Svg (inherited).
     pub svg: Arc<SvgPaint>,
+    /// An svg shape's `cx`, `cy`, `r`, `rx`, `ry`, `x` and `y`, not inherited; `None` where all are initial.
+    pub svg_geometry: Option<Arc<SvgGeometry>>,
     /// Custom properties (`--name`), inherited.
     pub custom: Arc<[(Arc<str>, Arc<str>)]>,
     /// While transitions or animations of custom properties give the element values of the time (in `custom`):
@@ -994,6 +996,19 @@ impl ComputedStyle {
         let mut a = self.anchoring.as_deref().cloned().unwrap_or_default();
         change(&mut a);
         self.anchoring = (a != Anchoring::default()).then(|| Arc::new(a));
+    }
+
+    /// Sets svg geometry property `g` (`None` is `auto`), dropping the group when all are initial again.
+    pub fn set_geometry(&mut self, g: Geometry, v: Option<Length>) {
+        let mut geometry = self.svg_geometry.as_deref().cloned().unwrap_or_default();
+        geometry.set(g, v);
+        self.svg_geometry = (geometry != SvgGeometry::default()).then(|| Arc::new(geometry));
+    }
+
+    /// The svg geometry properties' values.
+    pub fn geometry(&self) -> &SvgGeometry {
+        static INITIAL: LazyLock<SvgGeometry> = LazyLock::new(SvgGeometry::default);
+        self.svg_geometry.as_deref().unwrap_or(&INITIAL)
     }
 
     pub(crate) fn set_individual_transform(
@@ -1148,6 +1163,7 @@ impl ComputedStyle {
             scrollbar_width: ScrollbarWidth::Auto,
             scrollbar_color: None,
             svg: Arc::new(SvgPaint::initial()),
+            svg_geometry: None,
             custom: Arc::from([]),
             custom_base: None,
             content: Content::Normal,

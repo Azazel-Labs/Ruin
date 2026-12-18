@@ -520,6 +520,13 @@ pub const PROPERTIES: &[PropSpec] = &[
     ),
     inh("stroke-dashoffset", "svg", "<length> | <percentage> | <number>"),
     inh("stroke-opacity", "svg", "<number> | <percentage>"),
+    p("cx", "svg", "<length> | <percentage>"),
+    p("cy", "svg", "<length> | <percentage>"),
+    p("r", "svg", "<length> | <percentage>"),
+    p("rx", "svg", "<length> | <percentage> | auto"),
+    p("ry", "svg", "<length> | <percentage> | auto"),
+    p("x", "svg", "<length> | <percentage>"),
+    p("y", "svg", "<length> | <percentage>"),
     inh("text-anchor", "svg", "start | middle | end"),
     inh(
         "dominant-baseline",

@@ -418,9 +418,11 @@ API once the answer comes.
   even-odd), strokes with every join and cap and dashes, `linearGradient` and `radialGradient` (focal points,
   spread methods, `gradientTransform`, `href` chains) through `fill="url(#id)"`, `transform`, opacities and
   `currentColor`; `clipPath`, `symbol` and `use`, nested `svg` viewports, and group opacity; `fill`,
-  `stroke` and the rest are CSS properties too, so `.icon:hover path { stroke: red }` works. CSS animations
+  `stroke` and the rest are CSS properties too, so `.icon:hover path { stroke: red }` works, and so is a shape's
+  geometry: `cx`, `cy` and `r` of a circle, `rx` and `ry` of an ellipse or a rect's corners, and `x` and `y` of a
+  rect or a nested svg (`circle:hover { r: 12px }`). CSS animations and transitions
   play on the shapes inside: `transform` (taking the place of the attribute, about a `transform-origin` that is
-  `0 0` in user units unless set), `opacity`, and `stroke-dashoffset`, which with `pathLength="1"` and
+  `0 0` in user units unless set), `opacity`, the geometry properties, and `stroke-dashoffset`, which with `pathLength="1"` and
   `stroke-dasharray: 1` draws a line on from end to end. `examples/goat-garden.html` grows a garden and walks a
   goat through it that way. Shapes zoomed in
   or in perspective are covered exactly per pixel from their edges, sharp at any zoom, with no atlas memory;

@@ -24,11 +24,12 @@ fn text_positions_take_the_first_of_a_list() {
         &[("x", "10 20 30"), ("dx", "3,4"), ("y", "50%")],
         0,
         [100.0, 80.0],
+        Geo::default(),
     );
     assert_eq!(p.role, Role::Text);
     assert_eq!(p.placed, [Some(10.0), Some(40.0)]);
     assert_eq!(p.shift, [3.0, 0.0]);
-    let t = parse("tspan", &[], 0, [100.0, 80.0]);
+    let t = parse("tspan", &[], 0, [100.0, 80.0], Geo::default());
     assert_eq!((t.role, t.placed), (Role::Other, [None, None]));
 }
 
@@ -39,12 +40,15 @@ fn attributes_parse_into_shapes() {
         &[
             ("width", "50%"),
             ("height", "10"),
-            ("rx", "2"),
             ("fill", "currentColor"),
             ("stroke", "none"),
         ],
         0,
         [40.0, 40.0],
+        Geo {
+            radii: [Some(2.0), None],
+            ..Geo::default()
+        },
     );
     assert_eq!(p.role, Role::Shape);
     assert!(!p.path.unwrap().is_empty());
@@ -53,6 +57,7 @@ fn attributes_parse_into_shapes() {
         &[("opacity", "50%"), ("transform", "translate(3)"), ("fill", "bogus")],
         0,
         [1.0, 1.0],
+        Geo::default(),
     );
     assert_eq!(g.transform.unwrap()[4], 3.0);
 }
