@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.166.0
+
+- **Fixed a crash in the glyph atlas.** After a big page grew the glyph atlas, opening a smaller page started it again smaller; if that page then filled it, letting the least recently used pages go looked through glyph tables kept from the bigger atlas and panicked with an index out of bounds. It now looks only through the tables in use.
+
 ## 0.165.0
 
 - **Blocks and gable roofs in 3D views.** `d.block(center, [w, h, d])` draws a box lit flat face by face by the view's light, `.along(across, up)` turns it, and `.taper(share)` narrows its top down to a ridge, so a tapered block on a box is a house's roof. Opaque blocks are drawn with depth with the spheres and capsules, on the CPU and the GPU alike, hide the lines behind them, and pick; a translucent one is its faces in sight. From C it's `sprig_view3d_block`. See the guide's [3D views](docs/guide.md#3d-views).
