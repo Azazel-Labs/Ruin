@@ -114,6 +114,18 @@ impl OofAlignment {
         }
     }
 
+    /// This, or for `normal`, `area`, a physical alignment `position-area` gives, in an axis that's `reversed` or
+    /// not.
+    fn or_area(self, area: Option<AxisStaticEdge>, reversed: bool) -> Self {
+        match (self, area) {
+            (Self::Normal, Some(AxisStaticEdge::Center)) => Self::Center,
+            (Self::Normal, Some(AxisStaticEdge::Start)) if !reversed => Self::Start,
+            (Self::Normal, Some(AxisStaticEdge::End)) if reversed => Self::Start,
+            (Self::Normal, Some(_)) => Self::End,
+            (alignment, _) => alignment,
+        }
+    }
+
     /// The physical edge of the containing block the box's margin box is aligned to once its
     /// size has been determined. `Normal` and `Stretch` behave as `Start`.
     fn physical_edge(self, reversed: bool) -> AxisStaticEdge {
@@ -143,6 +155,9 @@ struct OofAxis {
     alignment: OofAlignment,
     /// The overflow-position modifier of the box's self-alignment in this axis
     safety: AlignmentSafety,
+    /// The containing block the box was placed in, `0..cb_size` unless anchor positioning placed it in another
+    /// area: an overflowing box is kept inside it
+    limit: Line<f32>,
     /// Whether this is the inline axis of the containing block
     is_inline: bool,
     /// Whether the logical start edge of the containing block is the physical end edge of this
@@ -363,8 +378,8 @@ impl OofAxis {
                             // containing block, extended to infinity in the scrollable direction
                             // of a scroll container
                             let mut limit = Line {
-                                start: imcb.start.min(0.0),
-                                end: f32_max(imcb.end, self.cb_size),
+                                start: imcb.start.min(self.limit.start),
+                                end: f32_max(imcb.end, self.limit.end),
                             };
                             if self.is_scroll_axis {
                                 if self.reversed {
@@ -580,11 +595,42 @@ pub(crate) fn layout_oof_box<Tree: LayoutContainingBlock>(
         }
         _ => (area_size, area_offset),
     };
+    // Anchor positioning may place the box in another area: the original stays the limit an overflowing box is
+    // kept in (in the new area's coordinates).
+    let anchored = grid_owner
+        .and_then(|owner| tree.placing_oof_box(owner, candidate.node, area_offset, area_size, direction.is_rtl()));
+    let (area_size, area_offset, limit) = match anchored {
+        Some(a) => (
+            a.size,
+            a.offset,
+            Point {
+                x: Line {
+                    start: area_offset.x - a.offset.x,
+                    end: area_offset.x + area_size.width - a.offset.x,
+                },
+                y: Line {
+                    start: area_offset.y - a.offset.y,
+                    end: area_offset.y + area_size.height - a.offset.y,
+                },
+            },
+        ),
+        None => (
+            area_size,
+            area_offset,
+            Point {
+                x: Line {
+                    start: 0.0,
+                    end: area_size.width,
+                },
+                y: Line {
+                    start: 0.0,
+                    end: area_size.height,
+                },
+            },
+        ),
+    };
     let area_width = area_size.width;
     let area_height = area_size.height;
-    if let Some(owner) = grid_owner {
-        tree.placing_oof_box(owner, candidate.node, area_offset, area_size);
-    }
 
     let aspect_ratio = child_style.aspect_ratio();
     let margin = child_style
@@ -624,6 +670,10 @@ pub(crate) fn layout_oof_box<Tree: LayoutContainingBlock>(
         .bottom
         .maybe_resolve(area_height, |val, basis| tree.calc(val, basis))
         .filter(|v| !v.is_nan());
+    let zero = anchored.map_or(Point { x: false, y: false }, |a| a.zero_auto_insets);
+    let zero_if = |v: Option<f32>, zero: bool| if zero { Some(v.unwrap_or(0.0)) } else { v };
+    let (left, right) = (zero_if(left, zero.x), zero_if(right, zero.x));
+    let (top, bottom) = (zero_if(top, zero.y), zero_if(bottom, zero.y));
 
     // Compute known dimensions from min/max/inherent size styles
     let size_style = child_style.size();
@@ -688,8 +738,10 @@ pub(crate) fn layout_oof_box<Tree: LayoutContainingBlock>(
             end: margin.right,
         },
         static_position: static_position.x,
-        alignment: OofAlignment::from_resolved(justify_self),
+        alignment: OofAlignment::from_resolved(justify_self)
+            .or_area(anchored.and_then(|a| a.normal.x), direction.is_rtl()),
         safety: justify_self.safety,
+        limit: limit.x,
         is_inline: true,
         reversed: direction.is_rtl(),
         is_scroll_axis: container_overflow.x.is_scroll_container(),
@@ -705,8 +757,9 @@ pub(crate) fn layout_oof_box<Tree: LayoutContainingBlock>(
             end: margin.bottom,
         },
         static_position: static_position.y,
-        alignment: OofAlignment::from_resolved(align_self),
+        alignment: OofAlignment::from_resolved(align_self).or_area(anchored.and_then(|a| a.normal.y), false),
         safety: align_self.safety,
+        limit: limit.y,
         is_inline: false,
         reversed: false,
         is_scroll_axis: container_overflow.y.is_scroll_container(),

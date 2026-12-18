@@ -4,7 +4,9 @@
 
 use std::sync::Mutex;
 
-use sprig_style::anchor::{AnchorName, AnchorRef, AnchorSize, AnchorWhat};
+use sprig_flow::{AnchoredArea, AxisStaticEdge};
+use sprig_style::anchor::{AnchorName, AnchorRef, AnchorScope, AnchorSize, AnchorWhat, PositionArea};
+use sprig_style::computed::{Aligned, ItemAlign};
 
 use super::*;
 
@@ -13,6 +15,11 @@ use super::*;
 pub(crate) struct Anchors {
     /// Each name a box has, with the box, in tree order.
     named: Vec<(AnchorName, NodeId)>,
+    /// The boxes with an `anchor-scope`, and it.
+    scopes: Vec<(NodeId, AnchorScope)>,
+    /// By DOM index, how the positioned boxes with a `position-area` or `anchor-center` are placed against their
+    /// default anchors.
+    areas: Vec<Option<Area>>,
     /// Whether a name was given that a box already had since [`Boxes::take_anchor_clash`]: a splice adds boxes
     /// at the end of `named`, out of tree order, which only matters between boxes of the same name.
     clash: bool,
@@ -27,6 +34,31 @@ pub(crate) struct Anchors {
     owners: Mutex<Vec<u32>>,
 }
 
+/// What a positioned box's style says about where it goes around its default anchor, beyond anchor functions.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct Area {
+    pub default: AnchorName,
+    pub area: Option<PositionArea>,
+    /// `justify-self` and `align-self`, where they're `anchor-center` (`Some(true)`) or `normal` (`None`).
+    pub justify: Option<bool>,
+    pub align: Option<bool>,
+}
+
+impl Area {
+    /// What `style`, an absolutely positioned box's, says, if anything.
+    pub(crate) fn of(style: &sprig_style::ComputedStyle) -> Option<Area> {
+        let default = style.position_anchor()?;
+        let center = |a: Option<Aligned<ItemAlign>>| a.map(|a| a.keyword == ItemAlign::AnchorCenter);
+        let area = Area {
+            default,
+            area: style.position_area(),
+            justify: center(style.justify_self),
+            align: center(style.align_self),
+        };
+        (area.area.is_some() || area.justify == Some(true) || area.align == Some(true)).then_some(area)
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Placed {
     owner: NodeId,
@@ -38,6 +70,8 @@ struct Placed {
 impl Anchors {
     pub(super) fn clear(&mut self) {
         self.named.clear();
+        self.scopes.clear();
+        self.areas.clear();
         self.clash = false;
         self.placed.get_mut().unwrap_or_else(|e| e.into_inner()).clear();
         self.owners.get_mut().unwrap_or_else(|e| e.into_inner()).clear();
@@ -62,9 +96,43 @@ impl Boxes {
         named.splice(mark..mark, names.iter().map(|&name| (name, n)));
     }
 
-    /// Forgets the anchor names box `n` had.
+    /// Forgets the anchor names box `n` had, and its `anchor-scope`.
     pub(crate) fn forget_anchor(&mut self, n: NodeId) {
         self.anchors.named.retain(|&(_, m)| m != n);
+        self.anchors.scopes.retain(|(m, _)| *m != n);
+    }
+
+    /// Notes box `n`'s `anchor-scope`.
+    pub(crate) fn scope_anchors(&mut self, n: NodeId, scope: &AnchorScope) {
+        let scopes = &mut self.anchors.scopes;
+        match (scopes.iter().position(|(m, _)| *m == n), scope) {
+            (Some(i), AnchorScope::None) => {
+                scopes.swap_remove(i);
+            }
+            (Some(i), scope) => scopes[i].1 = scope.clone(),
+            (None, AnchorScope::None) => {}
+            (None, scope) => scopes.push((n, scope.clone())),
+        }
+    }
+
+    /// Whether box `n`'s `anchor-scope` is `scope`.
+    pub(crate) fn anchor_scope_is(&self, n: NodeId, scope: &AnchorScope) -> bool {
+        match self.anchors.scopes.iter().find(|(m, _)| *m == n) {
+            Some((_, s)) => s == scope,
+            None => *scope == AnchorScope::None,
+        }
+    }
+
+    /// Notes how the element at DOM index `dom` is placed around its default anchor, beyond anchor functions.
+    pub(crate) fn set_anchor_area(&mut self, dom: usize, area: Option<Area>) {
+        let areas = &mut self.anchors.areas;
+        if area.is_none() && areas.len() <= dom {
+            return;
+        }
+        if areas.len() <= dom {
+            areas.resize(dom + 1, None);
+        }
+        areas[dom] = area;
     }
 
     /// Whether box `n`'s anchor names are `names`.
@@ -103,10 +171,19 @@ impl Boxes {
         })
     }
 
-    /// Notes where sprig-flow is placing the out-of-flow box `node`, when its style has anchor functions.
-    pub(crate) fn placing(&self, owner: NodeId, node: NodeId, offset: Point<f32>, size: Size<f32>) {
+    /// Notes where sprig-flow is placing the out-of-flow box `node`, when its style has anchor functions, and
+    /// returns where it goes instead, for a `position-area` or `anchor-center`, in a containing block that's
+    /// right-to-left (`rtl`) or not.
+    pub(crate) fn placing(
+        &self,
+        owner: NodeId,
+        node: NodeId,
+        offset: Point<f32>,
+        size: Size<f32>,
+        rtl: bool,
+    ) -> Option<AnchoredArea> {
         if !self.has_anchors() {
-            return;
+            return None;
         }
         {
             let mut owners = self.anchors.owners.lock().unwrap_or_else(|e| e.into_inner());
@@ -116,12 +193,21 @@ impl Boxes {
             owners[index(node)] = u64::from(owner) as u32;
         }
         let (Kind::Element(e) | Kind::TextBox(e, _)) = self.kind(node) else {
-            return;
+            return None;
         };
         let dom = e.index();
+        let moved = self
+            .anchors
+            .areas
+            .get(dom)
+            .copied()
+            .flatten()
+            .and_then(|a| self.around_anchor(a, owner, node, offset, size, rtl));
         if !self.calcs.get(dom).is_some_and(|c| c.anchored) {
-            return;
+            return moved;
         }
+        // Anchor functions resolve against the area it goes in.
+        let (offset, size) = moved.map_or((offset, size), |m| (m.offset, m.size));
         let placed = Placed {
             owner,
             node,
@@ -132,6 +218,128 @@ impl Boxes {
         match all.iter_mut().find(|(d, _)| *d == dom) {
             Some((_, p)) => *p = placed,
             None => all.push((dom, placed)),
+        }
+        moved
+    }
+
+    /// Where the positioned box `node` goes when `a` says it goes around its default anchor, in the area `offset`
+    /// and `size` of its containing block in `owner`: `position-area`'s cells, narrowed to center it on the anchor
+    /// in an axis it's `anchor-center` in. `None` without such an anchor, where `position-area` does nothing and
+    /// `anchor-center` is `center`.
+    fn around_anchor(
+        &self,
+        a: Area,
+        owner: NodeId,
+        node: NodeId,
+        offset: Point<f32>,
+        size: Size<f32>,
+        rtl: bool,
+    ) -> Option<AnchoredArea> {
+        let (x, y, w, h) = self.find_anchor(a.default, owner, node)?;
+        // One axis: the cells' start and end, and the alignment `normal` is there, given the containing block's
+        // start and end, the anchor's, the cells (if any) and whether the box is `anchor-center` (`Some(true)`)
+        // or `normal` (`None`) there.
+        let axis = |start: f32, end: f32, at: f32, len: f32, cells: Option<(u8, u8)>, center: Option<bool>| {
+            let a0 = at.clamp(start, end);
+            let a1 = (at + len).clamp(a0, end);
+            let lines = [start, a0, a1, end];
+            let (mut s, mut e, mut normal) = match cells {
+                None => (start, end, None),
+                Some((first, last)) => {
+                    let normal = match (first, last) {
+                        (0, 0 | 1) => AxisStaticEdge::End,
+                        (1 | 2, 2) if first != 0 => AxisStaticEdge::Start,
+                        _ => AxisStaticEdge::Center,
+                    };
+                    (lines[first as usize], lines[last as usize + 1], Some(normal))
+                }
+            };
+            // `anchor-center`, or `normal` across all three cells: narrowed to be centered on the anchor.
+            let all = cells == Some((0, 2));
+            let centered = center == Some(true) || (center.is_none() && all);
+            if centered {
+                let c = at + len / 2.0;
+                let half = (c - s).min(e - c).max(0.0);
+                (s, e) = (c - half, c + half);
+                normal = Some(AxisStaticEdge::Center);
+            }
+            (s, e, normal, cells.is_some() || centered)
+        };
+        let area = a.area;
+        let (left, right, nx, zx) = axis(
+            offset.x,
+            offset.x + size.width,
+            x,
+            w,
+            area.map(|p| p.x.physical(rtl)),
+            a.justify,
+        );
+        let (top, bottom, ny, zy) = axis(
+            offset.y,
+            offset.y + size.height,
+            y,
+            h,
+            area.map(|p| p.y.physical(false)),
+            a.align,
+        );
+        if !zx && !zy {
+            return None;
+        }
+        Some(AnchoredArea {
+            offset: Point { x: left, y: top },
+            size: Size {
+                width: right - left,
+                height: bottom - top,
+            },
+            zero_auto_insets: Point { x: zx, y: zy },
+            normal: Point { x: nx, y: ny },
+        })
+    }
+
+    /// The border box of the box named `name` that positioned box `node` is placed against in the containing block
+    /// `owner` holds, relative to `owner`'s border box, as `(x, y, width, height)`: the last in tree order that's
+    /// inside `owner`, outside `node` and not scoped away from it by an `anchor-scope`.
+    fn find_anchor(&self, name: AnchorName, owner: NodeId, node: NodeId) -> Option<(f32, f32, f32, f32)> {
+        self.anchors
+            .named
+            .iter()
+            .rev()
+            .filter(|&&(m, n)| m == name && self.in_scope(name, n, node))
+            .find_map(|&(_, n)| self.anchor_rect(n, owner, node))
+    }
+
+    /// Whether `positioned` may be placed against `anchor` by `name`: inside every box around the anchor (or the
+    /// anchor) whose `anchor-scope` keeps the name to it.
+    fn in_scope(&self, name: AnchorName, anchor: NodeId, positioned: NodeId) -> bool {
+        if self.anchors.scopes.is_empty() {
+            return true;
+        }
+        let mut at = Some(anchor);
+        while let Some(s) = at {
+            if self
+                .anchors
+                .scopes
+                .iter()
+                .any(|(m, scope)| *m == s && scope.covers(name))
+                && !self.within(positioned, s)
+            {
+                return false;
+            }
+            at = self.parent(s);
+        }
+        true
+    }
+
+    /// Whether box `n` is `of` or inside it.
+    fn within(&self, mut n: NodeId, of: NodeId) -> bool {
+        loop {
+            if n == of {
+                return true;
+            }
+            match self.parent(n) {
+                Some(p) => n = p,
+                None => return false,
+            }
         }
     }
 
@@ -146,13 +354,7 @@ impl Boxes {
                 let all = self.anchors.placed.lock().unwrap_or_else(|e| e.into_inner());
                 all.iter().find(|(d, _)| *d == dom)?.1
             };
-            let (x, y, w, h) = self
-                .anchors
-                .named
-                .iter()
-                .rev()
-                .filter(|&&(m, _)| m == name)
-                .find_map(|&(_, n)| self.anchor_rect(n, placed.owner, placed.node))?;
+            let (x, y, w, h) = self.find_anchor(name, placed.owner, placed.node)?;
             Some(match f.what {
                 AnchorWhat::At { vertical, at, from_end } => {
                     let (start, len, area) = if vertical {

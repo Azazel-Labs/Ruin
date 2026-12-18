@@ -167,3 +167,53 @@ fn sizes_settle_along_their_axis() {
     };
     assert_eq!(resolve(settled(w, AnchorProp::Margin(1)).unwrap()), 20.0);
 }
+
+/// An axis's first and last cells.
+type Cells = (u8, u8);
+
+/// `position-area: value`'s cells across and down, and whether the ones across are logical.
+fn area(value: &str) -> Option<(Cells, Cells, bool)> {
+    match decl("position-area", value)? {
+        Decl::PositionArea(Some(a)) => Some(((a.x.first, a.x.last), (a.y.first, a.y.last), a.x.logical)),
+        Decl::PositionArea(None) => Some(((9, 9), (9, 9), false)),
+        d => panic!("{value}: {d:?}"),
+    }
+}
+
+#[test]
+fn position_area_names_cells_in_each_axis() {
+    // Physical keywords, in either order; one alone spans all of the other axis.
+    assert_eq!(area("top left"), Some(((0, 0), (0, 0), false)));
+    assert_eq!(area("left top"), Some(((0, 0), (0, 0), false)));
+    assert_eq!(area("bottom"), Some(((0, 2), (2, 2), false)));
+    assert_eq!(area("span-right center"), Some(((1, 2), (1, 1), false)));
+    // Logical ones flip in a right-to-left inline axis; two of either are the block axis's, then the inline's.
+    assert_eq!(area("inline-start"), Some(((0, 0), (0, 2), true)));
+    assert_eq!(area("span-x-end y-start"), Some(((1, 2), (0, 0), true)));
+    assert_eq!(area("end span-start"), Some(((0, 1), (2, 2), true)));
+    assert_eq!(area("self-block-end"), Some(((0, 2), (2, 2), false)));
+    assert_eq!(area("center"), Some(((1, 1), (1, 1), false)));
+    assert_eq!(area("span-all"), Some(((0, 2), (0, 2), false)));
+    assert_eq!(area("none"), Some(((9, 9), (9, 9), false)));
+    // Two for one axis, three, and unknown words aren't.
+    assert_eq!(area("left right"), None);
+    assert_eq!(area("top inline-start bottom"), None);
+    assert_eq!(area("x-middle"), None);
+    assert_eq!(area("diagonal-start"), None);
+}
+
+#[test]
+fn anchor_scope_and_anchor_center_read() {
+    assert!(matches!(
+        decl("anchor-scope", "all"),
+        Some(Decl::AnchorScope(AnchorScope::All))
+    ));
+    assert!(matches!(decl("anchor-scope", "--a, --b"), Some(Decl::AnchorScope(AnchorScope::Names(n))) if n.len() == 2));
+    assert!(decl("anchor-scope", "a").is_none());
+    assert!(matches!(
+        decl("justify-self", "anchor-center"),
+        Some(Decl::JustifySelf(Some(a))) if a.keyword == crate::computed::ItemAlign::AnchorCenter
+    ));
+    assert!(decl("justify-items", "anchor-center").is_none());
+    assert!(decl("align-self", "safe anchor-center").is_none());
+}

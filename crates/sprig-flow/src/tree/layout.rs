@@ -354,6 +354,23 @@ pub enum AxisStaticEdge {
     End,
 }
 
+/// Where CSS anchor positioning puts an out-of-flow box, as a host's
+/// [`LayoutContainingBlock::placing_oof_box`](crate::LayoutContainingBlock::placing_oof_box) gives it: the
+/// rectangle that is its containing block in place of the one it was placed in (`position-area`'s cells, or one
+/// narrowed to center it on its anchor), and what that changes about its insets and alignment.
+#[derive(Debug, Copy, Clone, PartialEq)]
+pub struct AnchoredArea {
+    /// The rectangle's top left, relative to the geometry owner's border box, as the area it replaces is
+    pub offset: Point<f32>,
+    /// The rectangle's size
+    pub size: Size<f32>,
+    /// Per axis, whether the box's `auto` insets are 0 (in the rectangle) rather than from its static position
+    pub zero_auto_insets: Point<bool>,
+    /// Per axis, the physical alignment the box takes in place of `normal` self-alignment (`position-area`'s,
+    /// toward its anchor), or `None` for its own
+    pub normal: Point<Option<AxisStaticEdge>>,
+}
+
 /// The alignment to apply to an out-of-flow box's margin box within its static-position area
 /// in a single axis.
 ///

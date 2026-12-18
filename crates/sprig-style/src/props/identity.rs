@@ -97,6 +97,8 @@ impl Decl {
             Self::Isolation(..) => "isolation",
             Self::AnchorName(..) => "anchor-name",
             Self::PositionAnchor(..) => "position-anchor",
+            Self::AnchorScope(..) => "anchor-scope",
+            Self::PositionArea(..) => "position-area",
             Self::MixBlendMode(..) => "mix-blend-mode",
             Self::Filter(..) => "filter",
             Self::BackdropFilter(..) => "backdrop-filter",

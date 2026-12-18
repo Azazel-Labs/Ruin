@@ -51,7 +51,7 @@ use leaf::*;
 use sizing::*;
 pub use walk::*;
 
-use boxes::Boxes;
+use boxes::{Area, Boxes};
 pub use sprig_dom::SmallString;
 pub use sprig_text::Few;
 

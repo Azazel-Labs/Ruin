@@ -125,6 +125,8 @@ pub enum Decl {
     Isolation(Isolation),
     AnchorName(Arc<[crate::anchor::AnchorName]>),
     PositionAnchor(Option<crate::anchor::AnchorName>),
+    AnchorScope(crate::anchor::AnchorScope),
+    PositionArea(Option<crate::anchor::PositionArea>),
     MixBlendMode(BlendMode),
     Filter(Arc<[FilterFn]>),
     BackdropFilter(Arc<[FilterFn]>),

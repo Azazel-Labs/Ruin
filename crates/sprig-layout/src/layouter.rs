@@ -163,6 +163,8 @@ pub(crate) struct Built {
     pub(crate) info: Vec<NodeInfo>,
     pub(crate) viewport: Viewport,
     pub(crate) root: Root,
+    /// Whether the root element is right-to-left, and so the initial containing block (see [`root_rtl`]).
+    pub(crate) rtl: bool,
     pub(crate) plain_flex: bool,
     /// What [`Layouter::set_scrollbar_width`] set when it was built.
     pub(crate) scrollbar: f32,
@@ -605,9 +607,15 @@ impl Layouter {
     }
 }
 
-pub(crate) fn doc_style(viewport: Viewport) -> sprig_flow::Style {
+pub(crate) fn doc_style(viewport: Viewport, rtl: bool) -> sprig_flow::Style {
     sprig_flow::Style {
         display: sprig_flow::Display::Block,
+        // The root element's, as a browser's initial containing block's is.
+        direction: if rtl {
+            sprig_flow::Direction::Rtl
+        } else {
+            sprig_flow::Direction::Ltr
+        },
         size: sprig_flow::Size {
             width: sprig_flow::Dimension::length(viewport.width),
             // The viewport's height even when the page grows to fit: percentage heights at the root and positioned
@@ -617,4 +625,11 @@ pub(crate) fn doc_style(viewport: Viewport) -> sprig_flow::Style {
         },
         ..Default::default()
     }
+}
+
+/// Whether the root element of `tree` is right-to-left.
+pub(crate) fn root_rtl(tree: &Tree, styles: &Styles) -> bool {
+    tree.children(tree.root())
+        .find_map(|c| styles.get(c))
+        .is_some_and(|s| s.direction == TextDirection::Rtl)
 }

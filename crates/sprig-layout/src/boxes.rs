@@ -4,6 +4,8 @@
 //! together rather than a whole node apart. Styles are kept once each however many boxes have them (a page of
 //! cards has a few, not one per box), so the ones sprig-flow reads stay in cache.
 mod anchors;
+
+pub(crate) use anchors::Area;
 mod inline;
 mod stretch;
 mod view;

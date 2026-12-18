@@ -291,12 +291,12 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         "align-items" => push(out, Decl::AlignItems(item_align(i)?)),
         "align-self" => push(
             out,
-            Decl::AlignSelf(if i.eat_ident("auto") { None } else { item_align(i)? }),
+            Decl::AlignSelf(if i.eat_ident("auto") { None } else { self_align(i)? }),
         ),
         "justify-items" => push(out, Decl::JustifyItems(item_align(i)?)),
         "justify-self" => push(
             out,
-            Decl::JustifySelf(if i.eat_ident("auto") { None } else { item_align(i)? }),
+            Decl::JustifySelf(if i.eat_ident("auto") { None } else { self_align(i)? }),
         ),
         "place-content" => {
             let a = content_align(i)?;
@@ -311,13 +311,13 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             push(out, Decl::JustifyItems(j));
         }
         "place-self" => {
-            let a = if i.eat_ident("auto") { None } else { item_align(i)? };
+            let a = if i.eat_ident("auto") { None } else { self_align(i)? };
             let j = if i.at_end() {
                 a
             } else if i.eat_ident("auto") {
                 None
             } else {
-                item_align(i)?
+                self_align(i)?
             };
             push(out, Decl::AlignSelf(a));
             push(out, Decl::JustifySelf(j));
@@ -640,6 +640,14 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             };
             push(out, Decl::PositionAnchor(v));
         }
+        "anchor-scope" => push(
+            out,
+            Decl::AnchorScope(crate::anchor::AnchorScope::parse(i).ok_or(None)?),
+        ),
+        "position-area" => push(
+            out,
+            Decl::PositionArea(crate::anchor::PositionArea::parse(i).ok_or(None)?),
+        ),
         "isolation" => push(
             out,
             Decl::Isolation(kw!("auto" => Isolation::Auto, "isolate" => Isolation::Isolate)),

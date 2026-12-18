@@ -354,7 +354,8 @@ pub(crate) fn item_align(a: Aligned<ItemAlign>) -> sprig_flow::AlignItems {
         ItemAlign::SelfEnd => A::SELF_END,
         ItemAlign::FlexStart => A::FLEX_START,
         ItemAlign::FlexEnd => A::FLEX_END,
-        ItemAlign::Center => A::CENTER,
+        // Centered on the anchor by the area its containing block is narrowed to (see boxes/anchors.rs).
+        ItemAlign::Center | ItemAlign::AnchorCenter => A::CENTER,
         ItemAlign::Baseline => A::BASELINE,
         ItemAlign::Stretch => A::STRETCH,
     };

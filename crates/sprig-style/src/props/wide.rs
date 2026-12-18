@@ -337,6 +337,8 @@ pub(super) fn apply(
         "isolation" => copy!(isolation),
         "anchor-name" => s.set_anchoring(|a| a.names = p.anchor_names().into()),
         "position-anchor" => s.set_anchoring(|a| a.default = p.position_anchor()),
+        "anchor-scope" => s.set_anchoring(|a| a.scope = p.anchor_scope().clone()),
+        "position-area" => s.set_anchoring(|a| a.area = p.position_area()),
         "mix-blend-mode" => copy!(mix_blend_mode),
         "filter" => resolved!(filter),
         "backdrop-filter" => resolved!(backdrop_filter),

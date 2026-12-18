@@ -69,3 +69,35 @@ fn tips_follow_their_anchors_through_changes() {
     });
     assert!(rect(&doc).y > y + 10.0, "{y} {:?}", rect(&doc));
 }
+
+#[test]
+fn areas_and_scopes_follow_style_changes() {
+    let page = r#"
+        <style>
+            body { margin: 0 }
+            .li { height: 40px; padding-left: 50px }
+            .b { anchor-name: --b; width: 60px; height: 20px }
+            .scoped { anchor-scope: --b }
+            .t { position: absolute; position-anchor: --b; position-area: bottom; width: 20px; height: 8px }
+            .side { position-area: right span-bottom }
+            .centered { position-area: none; top: anchor(top); justify-self: anchor-center }
+        </style>
+        <div class="li" id="l1"><div class="b"></div><div class="t" id="t"></div></div>
+        <div class="li" id="l2"><div class="b"></div></div>
+    "#;
+    let mut doc = Document::from_html("areas.html", page);
+    let [l2, t] = ["l2", "t"].map(|id| doc.element_by_id(id).unwrap());
+    let rect = |doc: &Document| doc.current().unwrap().layout.box_of(t).unwrap().rect;
+    step(&mut doc, |_| {});
+    // Under the last button, centered on it.
+    assert_eq!(rect(&doc), Rect::new(70.0, 60.0, 20.0, 8.0));
+    step(&mut doc, |d| assert!(d.set_class(t, "side", true)));
+    assert_eq!(rect(&doc), Rect::new(110.0, 40.0, 20.0, 8.0));
+    // The last button keeps its name to its own list item, so the tip goes against the first.
+    step(&mut doc, |d| assert!(d.set_class(l2, "scoped", true)));
+    assert_eq!(rect(&doc), Rect::new(110.0, 0.0, 20.0, 8.0));
+    step(&mut doc, |d| assert!(d.set_class(t, "centered", true)));
+    assert_eq!(rect(&doc), Rect::new(70.0, 0.0, 20.0, 8.0));
+    step(&mut doc, |d| assert!(d.set_class(l2, "scoped", false)));
+    assert_eq!(rect(&doc), Rect::new(70.0, 40.0, 20.0, 8.0));
+}

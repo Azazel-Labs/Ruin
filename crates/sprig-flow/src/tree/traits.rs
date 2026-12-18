@@ -224,11 +224,20 @@ pub trait LayoutContainingBlock: LayoutPartialTree {
 
     /// Called as the out-of-flow box `node_id` is placed in its containing block, whose geometry `owner` holds,
     /// before its insets, sizes and margins are resolved: `area_offset` and `area_size` are the inset-resolution
-    /// area, relative to `owner`'s border box. A host with CSS anchor positioning resolves the box's anchor
-    /// functions against it. The default does nothing.
+    /// area, relative to `owner`'s border box, and `rtl` whether the containing block is right-to-left. A host with CSS anchor positioning resolves the box's anchor
+    /// functions against it, and returns the area the box is placed in instead, if it has one (see
+    /// [`AnchoredArea`](crate::AnchoredArea)). The default does nothing.
     #[inline(always)]
-    fn placing_oof_box(&self, owner: NodeId, node_id: NodeId, area_offset: Point<f32>, area_size: Size<f32>) {
-        let _ = (owner, node_id, area_offset, area_size);
+    fn placing_oof_box(
+        &self,
+        owner: NodeId,
+        node_id: NodeId,
+        area_offset: Point<f32>,
+        area_size: Size<f32>,
+        rtl: bool,
+    ) -> Option<crate::AnchoredArea> {
+        let _ = (owner, node_id, area_offset, area_size, rtl);
+        None
     }
 }
 

@@ -758,6 +758,17 @@ pub(crate) fn item_align(i: &mut Input<'_, '_>) -> Result<Option<Aligned<ItemAli
     }
 }
 
+/// `justify-self`'s or `align-self`'s value other than `auto`: an item alignment, or `anchor-center`.
+pub(crate) fn self_align(i: &mut Input<'_, '_>) -> Result<Option<Aligned<ItemAlign>>, Option<DeclError>> {
+    if i.eat_ident("anchor-center") {
+        return Ok(Some(Aligned {
+            keyword: ItemAlign::AnchorCenter,
+            safety: AlignSafety::Default,
+        }));
+    }
+    item_align(i)
+}
+
 /// A border style keyword, consumed, if one is next.
 pub(crate) fn border_style_opt(i: &mut Input<'_, '_>) -> Result<Option<BorderStyle>, Option<DeclError>> {
     let Some(Tok::Ident(s)) = i.peek() else { return Ok(None) };

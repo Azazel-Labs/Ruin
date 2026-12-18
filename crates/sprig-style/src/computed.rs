@@ -10,7 +10,7 @@ pub use svg::{
 };
 pub use user_select::UserSelect;
 
-use crate::anchor::AnchorName;
+use crate::anchor::{AnchorName, AnchorScope, PositionArea};
 use std::sync::{Arc, LazyLock};
 
 use crate::values::{
@@ -207,6 +207,9 @@ pub enum ItemAlign {
     Center,
     Baseline,
     Stretch,
+    /// `anchor-center`, in `justify-self` and `align-self`: an absolutely positioned box centered on its default
+    /// anchor (see docs/anchor.md); `center` anywhere else.
+    AnchorCenter,
 }
 
 /// What an item that overflows its container does with a positional alignment (`end`, `center`, ...): `safe`
@@ -895,6 +898,11 @@ pub struct Anchoring {
     /// `position-anchor`: the anchor an `anchor()` or `anchor-size()` naming none is of; `None` for `none` (and
     /// `auto` and `normal`: Sprig has no implicit anchors).
     pub default: Option<AnchorName>,
+    /// `anchor-scope`: the names in this box's subtree that only boxes in it can be placed against.
+    pub scope: AnchorScope,
+    /// `position-area`: the cells around its default anchor that are an absolutely positioned box's containing
+    /// block; `None` for `none`.
+    pub area: Option<PositionArea>,
 }
 
 /// `translate`, `rotate` and `scale`, each as the transform functions it stands for (empty for `none`).
@@ -937,6 +945,17 @@ impl ComputedStyle {
     /// Its default anchor (`position-anchor`).
     pub fn position_anchor(&self) -> Option<AnchorName> {
         self.anchoring.as_deref().and_then(|a| a.default)
+    }
+
+    /// The anchor names it scopes to its subtree (`anchor-scope`).
+    pub fn anchor_scope(&self) -> &AnchorScope {
+        static NONE: AnchorScope = AnchorScope::None;
+        self.anchoring.as_deref().map_or(&NONE, |a| &a.scope)
+    }
+
+    /// Its `position-area`.
+    pub fn position_area(&self) -> Option<PositionArea> {
+        self.anchoring.as_deref().and_then(|a| a.area)
     }
 
     pub(crate) fn set_anchoring(&mut self, change: impl FnOnce(&mut Anchoring)) {

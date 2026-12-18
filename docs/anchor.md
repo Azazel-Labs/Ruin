@@ -47,6 +47,10 @@ anchor's box has its final size and place. No second layout pass.
 1. `anchor-name`, `position-anchor`, `anchor()` and `anchor-size()`. Done: while a page has anchors, changed
    texts lay out through the boxes holding them instead of in place, and a box laid out alone that holds an
    anchor has its holders laid out again, so what's placed against it moves.
-2. `anchor-scope`, `position-area` and `anchor-center`.
+2. `anchor-scope`, `position-area` and `anchor-center`. Done: the host gives sprig-flow the area a box goes in
+   (`LayoutContainingBlock::placing_oof_box` returns an `AnchoredArea`): the cells' rectangle, narrowed about the
+   anchor's center for `anchor-center` (and for `normal` across all three cells of an axis), with what `normal`
+   aligns to there; the containing block it replaces stays the limit an overflowing box is kept inside. A
+   right-to-left root makes the initial containing block right-to-left, as in browsers.
 3. `position-try-fallbacks`, `@position-try`, `position-try-order` and `position-try`.
 4. `position-visibility` and scroll compensation; a sample of tooltips and a menu near every edge.

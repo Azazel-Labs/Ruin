@@ -331,6 +331,8 @@ impl Builder<'_> {
                 info.flex_text = place.is_some();
             }
             self.built.boxes.name_anchor(anchors_at, n, style.anchor_names());
+            self.built.boxes.scope_anchors(n, style.anchor_scope());
+            self.built.boxes.set_anchor_area(node.index(), Area::of(style));
             return Some(n);
         }
         self.flush(node, run.take());
@@ -372,6 +374,8 @@ impl Builder<'_> {
             info.flex_text = place.is_some();
         }
         self.built.boxes.name_anchor(anchors_at, n, style.anchor_names());
+        self.built.boxes.scope_anchors(n, style.anchor_scope());
+        self.built.boxes.set_anchor_area(node.index(), Area::of(style));
         Some(n)
     }
 

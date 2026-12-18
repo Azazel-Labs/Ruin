@@ -762,8 +762,15 @@ where
         self.boxes.detailed(n)
     }
 
-    fn placing_oof_box(&self, owner: NodeId, n: NodeId, area_offset: Point<f32>, area_size: Size<f32>) {
-        self.boxes.placing(owner, n, area_offset, area_size);
+    fn placing_oof_box(
+        &self,
+        owner: NodeId,
+        n: NodeId,
+        area_offset: Point<f32>,
+        area_size: Size<f32>,
+        rtl: bool,
+    ) -> Option<sprig_flow::AnchoredArea> {
+        self.boxes.placing(owner, n, area_offset, area_size, rtl)
     }
 }
 

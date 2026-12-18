@@ -5,7 +5,7 @@
 //! them stay `Copy`.
 
 use std::cell::Cell;
-use std::sync::{LazyLock, Mutex, RwLock};
+use std::sync::{Arc, LazyLock, Mutex, RwLock};
 
 use sprig_hash::FastMap;
 
@@ -54,6 +54,154 @@ impl AnchorName {
 impl std::fmt::Debug for AnchorName {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
+    }
+}
+
+/// `anchor-scope`: which anchor names a box keeps to its subtree, for only the boxes in it to be placed against.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum AnchorScope {
+    #[default]
+    None,
+    /// Every name.
+    All,
+    Names(Arc<[AnchorName]>),
+}
+
+impl AnchorScope {
+    /// Whether it keeps `name` to the subtree.
+    pub fn covers(&self, name: AnchorName) -> bool {
+        match self {
+            AnchorScope::None => false,
+            AnchorScope::All => true,
+            AnchorScope::Names(names) => names.contains(&name),
+        }
+    }
+
+    /// `anchor-scope`'s value, next in `i`.
+    pub(crate) fn parse(i: &mut Input<'_, '_>) -> Option<AnchorScope> {
+        if i.eat_ident("none") {
+            return Some(AnchorScope::None);
+        }
+        if i.eat_ident("all") {
+            return Some(AnchorScope::All);
+        }
+        let mut names = vec![AnchorName::parse(i)?];
+        while i.eat(Tok::Comma) {
+            names.push(AnchorName::parse(i)?);
+        }
+        Some(AnchorScope::Names(names.into()))
+    }
+}
+
+/// The cells of one axis of `position-area`, which the anchor's two edges split its containing block into: 0 is
+/// before the anchor (left, top), 1 the anchor's own span and 2 after it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AreaSpan {
+    /// The first and last cell it spans.
+    pub first: u8,
+    pub last: u8,
+    /// Whether it was given in logical terms in the inline axis (`start`, `inline-end`, `x-start`...), so the
+    /// cells count from the right in a right-to-left containing block.
+    pub logical: bool,
+}
+
+impl AreaSpan {
+    const ALL: AreaSpan = AreaSpan {
+        first: 0,
+        last: 2,
+        logical: false,
+    };
+
+    /// The cells counted from the left (or top): flipped where it's logical and the containing block is
+    /// right-to-left (`rtl`).
+    pub fn physical(self, rtl: bool) -> (u8, u8) {
+        if self.logical && rtl {
+            (2 - self.last, 2 - self.first)
+        } else {
+            (self.first, self.last)
+        }
+    }
+}
+
+/// `position-area`: a box's containing block is the cells around its default anchor it names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PositionArea {
+    pub x: AreaSpan,
+    pub y: AreaSpan,
+}
+
+/// The axis a `position-area` keyword is for.
+#[derive(Clone, Copy, PartialEq)]
+enum AreaAxis {
+    X,
+    Y,
+    Either,
+}
+
+/// A `position-area` keyword's axis and cells.
+fn area_keyword(word: &str) -> Option<(AreaAxis, AreaSpan)> {
+    let span = |first, last, logical| AreaSpan { first, last, logical };
+    match word {
+        "center" => return Some((AreaAxis::Either, span(1, 1, false))),
+        "span-all" => return Some((AreaAxis::Either, AreaSpan::ALL)),
+        "left" => return Some((AreaAxis::X, span(0, 0, false))),
+        "right" => return Some((AreaAxis::X, span(2, 2, false))),
+        "span-left" => return Some((AreaAxis::X, span(0, 1, false))),
+        "span-right" => return Some((AreaAxis::X, span(1, 2, false))),
+        "top" => return Some((AreaAxis::Y, span(0, 0, false))),
+        "bottom" => return Some((AreaAxis::Y, span(2, 2, false))),
+        "span-top" => return Some((AreaAxis::Y, span(0, 1, false))),
+        "span-bottom" => return Some((AreaAxis::Y, span(1, 2, false))),
+        _ => {}
+    }
+    // The logical ones: [span-]?[self-]?[x-|y-|inline-|block-]?(start|end). Sprig lays out horizontal-tb only, so
+    // x and inline are the inline axis, and y and block the block axis, whose start is always its top.
+    let (spans, rest) = match word.strip_prefix("span-") {
+        Some(rest) => (true, rest),
+        None => (false, word),
+    };
+    let rest = rest.strip_prefix("self-").unwrap_or(rest);
+    let (axis, side) = match rest.split_once('-') {
+        Some(("x" | "inline", side)) => (AreaAxis::X, side),
+        Some(("y" | "block", side)) => (AreaAxis::Y, side),
+        None => (AreaAxis::Either, rest),
+        _ => return None,
+    };
+    let (first, last) = match (side, spans) {
+        ("start", false) => (0, 0),
+        ("end", false) => (2, 2),
+        ("start", true) => (0, 1),
+        ("end", true) => (1, 2),
+        _ => return None,
+    };
+    Some((axis, span(first, last, true)))
+}
+
+impl PositionArea {
+    /// `position-area`'s value next in `i`, with `None` for `none`: one keyword or two, for different axes. One
+    /// for one axis spans all of the other; one for either is both, and two for either are the block axis's,
+    /// then the inline axis's.
+    pub(crate) fn parse(i: &mut Input<'_, '_>) -> Option<Option<PositionArea>> {
+        if i.eat_ident("none") {
+            return Some(None);
+        }
+        let first = area_keyword(&lowercase(i.ident()?))?;
+        let second = match i.peek() {
+            Some(Tok::Ident(_)) => Some(area_keyword(&lowercase(i.ident()?))?),
+            _ => None,
+        };
+        let inline = |s: AreaSpan| s;
+        let block = |s: AreaSpan| AreaSpan { logical: false, ..s };
+        use AreaAxis::*;
+        let (x, y) = match (first, second) {
+            ((X, s), None) => (inline(s), AreaSpan::ALL),
+            ((Y, s), None) => (AreaSpan::ALL, block(s)),
+            ((Either, s), None) => (inline(s), block(s)),
+            ((X, a), Some((Y | Either, b))) | ((Either, a), Some((Y, b))) => (inline(a), block(b)),
+            ((Y | Either, a), Some((X | Either, b))) => (inline(b), block(a)),
+            _ => return None,
+        };
+        Some(Some(PositionArea { x, y }))
     }
 }
 

@@ -54,7 +54,7 @@ pub(crate) fn flex_place(style: &ComputedStyle) -> Option<Place> {
         None | Some(ItemAlign::Stretch) => None,
         // The block axis has no direction of its own, so the self- keywords match the plain ones there.
         Some(ItemAlign::Start | ItemAlign::SelfStart | ItemAlign::FlexStart) => Some(0.0),
-        Some(ItemAlign::Center) => Some(0.5),
+        Some(ItemAlign::Center | ItemAlign::AnchorCenter) => Some(0.5),
         Some(ItemAlign::End | ItemAlign::SelfEnd | ItemAlign::FlexEnd) => Some(1.0),
         Some(ItemAlign::Baseline) => return None,
     };

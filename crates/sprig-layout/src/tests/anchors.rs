@@ -123,3 +123,92 @@ fn a_tip_follows_an_anchor_in_a_box_laid_out_alone() {
         assert_same_layout(&last, &fresh, &format!("at {i}"));
     }
 }
+
+// The button is 100 to 180 across and 50 to 70 down a 400 by 300 page, the tip 40 by 10.
+
+#[test]
+fn position_area_puts_a_box_in_a_cell_around_its_anchor() {
+    let area = |a: &str| {
+        tip(&format!(
+            "#t {{ position: absolute; position-anchor: --b; position-area: {a} }}"
+        ))
+    };
+    // One side alone spans the other axis, and is centered on the anchor there.
+    assert_eq!(area("bottom"), Rect::new(120.0, 70.0, 40.0, 10.0));
+    assert_eq!(area("bottom center"), Rect::new(120.0, 70.0, 40.0, 10.0));
+    // Against the anchor's corner.
+    assert_eq!(area("top left"), Rect::new(60.0, 40.0, 40.0, 10.0));
+    assert_eq!(area("left top"), Rect::new(60.0, 40.0, 40.0, 10.0));
+    // Spanning the anchor and the cell after it: lined up with the anchor's start.
+    assert_eq!(area("right span-bottom"), Rect::new(180.0, 50.0, 40.0, 10.0));
+    assert_eq!(area("span-left top"), Rect::new(140.0, 40.0, 40.0, 10.0));
+    // Logical keywords: the block axis first, as for two of either axis.
+    assert_eq!(area("block-end inline-start"), Rect::new(60.0, 70.0, 40.0, 10.0));
+    assert_eq!(area("start"), Rect::new(60.0, 40.0, 40.0, 10.0));
+    assert_eq!(area("end start"), Rect::new(60.0, 70.0, 40.0, 10.0));
+    // `none`: where it would be in flow.
+    assert_eq!(area("none").y, 70.0);
+}
+
+#[test]
+fn a_cell_is_the_containing_block() {
+    // Percentages are of the cell, 220 across; an auto width fits the content rather than filling it.
+    let css = "#t { position: absolute; position-anchor: --b; position-area: right; width: 50% }";
+    assert_eq!(tip(css), Rect::new(180.0, 55.0, 110.0, 10.0));
+    let css = "#t { position: absolute; position-anchor: --b; position-area: right; width: auto }";
+    assert_eq!(tip(css).w, 0.0);
+    // Insets are from the cell's edges, and alignment in it is the box's own when it gives one.
+    let css =
+        "#t { position: absolute; position-anchor: --b; position-area: bottom right; top: 5px; justify-self: end }";
+    assert_eq!(tip(css), Rect::new(360.0, 75.0, 40.0, 10.0));
+    // Without the anchor, position-area does nothing.
+    let css = "#t { position: absolute; position-anchor: --none; position-area: bottom right }";
+    assert_eq!(tip(css), Rect::new(0.0, 70.0, 40.0, 10.0));
+}
+
+#[test]
+fn anchor_center_centers_a_box_on_its_anchor() {
+    let css = "#t { position: absolute; position-anchor: --b; top: anchor(bottom); justify-self: anchor-center }";
+    assert_eq!(tip(css), Rect::new(120.0, 70.0, 40.0, 10.0));
+    let css = "#t { position: absolute; position-anchor: --b; left: anchor(right); align-self: anchor-center }";
+    assert_eq!(tip(css), Rect::new(180.0, 55.0, 40.0, 10.0));
+    // Near the page's edge it stays on the page.
+    let css = "#b { margin-left: 0; width: 20px }
+        #t { position: absolute; position-anchor: --b; top: anchor(bottom); justify-self: anchor-center }";
+    assert_eq!(tip(css).x, 0.0);
+    // In flow, or with no anchor, it's center.
+    let css = "#t { position: absolute; position-anchor: --none; place-self: anchor-center; inset: 0 }";
+    assert_eq!(tip(css), Rect::new(180.0, 145.0, 40.0, 10.0));
+}
+
+#[test]
+fn a_right_to_left_page_starts_the_inline_axis_on_the_right() {
+    let css = "html { direction: rtl } #b { margin: 50px 100px 0 0 }
+        #t { position: absolute; position-anchor: --b; position-area: inline-start }";
+    // The button is 220 to 300 across: its inline start side is right of it.
+    assert_eq!(tip(css), Rect::new(300.0, 55.0, 40.0, 10.0));
+    let css = "html { direction: rtl } #b { margin: 50px 100px 0 0 }
+        #t { position: absolute; position-anchor: --b; position-area: left }";
+    assert_eq!(tip(css), Rect::new(180.0, 55.0, 40.0, 10.0));
+}
+
+#[test]
+fn anchor_scope_keeps_a_name_to_its_subtree() {
+    let html = r#"<div class="li"><div class="b"></div><div class="t" id="t1"></div></div>
+        <div class="li"><div class="b"></div><div class="t" id="t2"></div></div><div class="t" id="t3"></div>"#;
+    let css = "body { margin: 0 } .li { height: 50px } .b { anchor-name: --b; height: 20px }
+        .t { position: absolute; top: anchor(--b bottom, 1px); width: 5px; height: 5px }";
+    let ys = |css: &str| {
+        let p = page(html, css, fixed(400.0, 300.0));
+        ["t1", "t2", "t3"].map(|id| p.by_id(id).rect.y)
+    };
+    // Without a scope every tip is placed against the last button.
+    assert_eq!(ys(css), [70.0, 70.0, 70.0]);
+    // With one, each against its own, and one outside both has none.
+    assert_eq!(ys(&format!("{css} .li {{ anchor-scope: --b }}")), [20.0, 70.0, 1.0]);
+    assert_eq!(ys(&format!("{css} .li {{ anchor-scope: all }}")), [20.0, 70.0, 1.0]);
+    assert_eq!(
+        ys(&format!("{css} .li {{ anchor-scope: --other }}")),
+        [70.0, 70.0, 70.0]
+    );
+}

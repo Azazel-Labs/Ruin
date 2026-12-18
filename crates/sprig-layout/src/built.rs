@@ -67,7 +67,8 @@ impl Built {
             engine.reserve(texts);
         }
         // The document node is the initial containing block.
-        let doc = boxes.leaf(doc_style(viewport), Kind::Document);
+        let rtl = root_rtl(tree, styles);
+        let doc = boxes.leaf(doc_style(viewport, rtl), Kind::Document);
         let mut built = Built {
             boxes,
             doc,
@@ -76,6 +77,7 @@ impl Built {
             info,
             viewport,
             root: styles.root,
+            rtl,
             plain_flex,
             scrollbar,
             dirty,
@@ -144,7 +146,7 @@ impl Built {
         viewport: Viewport,
         splice: Splice<'_>,
     ) -> bool {
-        if self.root != styles.root || self.viewport != viewport {
+        if self.root != styles.root || self.viewport != viewport || self.rtl != root_rtl(tree, styles) {
             return false;
         }
         if self.info.len() < tree.capacity() {
@@ -303,7 +305,7 @@ impl Built {
         viewport: Viewport,
         changed: &[NodeId],
     ) -> bool {
-        if self.info.len() != tree.capacity() || self.root != styles.root {
+        if self.info.len() != tree.capacity() || self.root != styles.root || self.rtl != root_rtl(tree, styles) {
             return false;
         }
         self.moved = false;
@@ -312,7 +314,7 @@ impl Built {
             if styles.viewport_dependent {
                 return false;
             }
-            self.boxes.set_style(self.doc, doc_style(viewport));
+            self.boxes.set_style(self.doc, doc_style(viewport, self.rtl));
             self.viewport = viewport;
             self.moved = true;
             self.restyled = true;
@@ -333,6 +335,7 @@ impl Built {
                 }
                 self.boxes
                     .set_calcs(n.index(), &ctx, &rel.calcs, style.position_anchor());
+                self.boxes.set_anchor_area(n.index(), Area::of(style));
                 self.boxes.set_style(t, ts);
             }
         }
@@ -355,9 +358,10 @@ impl Built {
                         || info.white_space != Some(style.white_space)
                         || info.floated != (style.float != Float::None)
                         || info.flex_text != flex_text
-                        || info
-                            .flow
-                            .is_some_and(|t| !self.boxes.anchor_names_are(t, style.anchor_names()))
+                        || info.flow.is_some_and(|t| {
+                            !self.boxes.anchor_names_are(t, style.anchor_names())
+                                || !self.boxes.anchor_scope_is(t, style.anchor_scope())
+                        })
                     {
                         return false;
                     }
@@ -379,6 +383,7 @@ impl Built {
                         }
                         self.boxes
                             .set_calcs(n.index(), &ctx, &rel.calcs, style.position_anchor());
+                        self.boxes.set_anchor_area(n.index(), Area::of(style));
                         self.boxes.set_style(t, ts);
                         viewport_lengths = rel.viewport;
                         dirty.extend(info.leaves.clone().filter(|&l| self.leaves[l as usize].owner == n));

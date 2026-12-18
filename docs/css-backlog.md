@@ -332,17 +332,6 @@ Modules with the most gaps every browser ships come first.
 - `text-decoration-skip-self`: property
 - `text-emphasis-skip`: property
 
-### Anchor position (8, 7 everywhere)
-
-- `anchor-scope`: property, **everywhere**
-- `position-area`: property, **everywhere**
-- `position-try`: property, **everywhere**
-- `position-try-fallbacks`: property, **everywhere**
-- `position-try-order`: property, **everywhere**
-- `position-visibility`: property, **everywhere**
-- `@position-try`: at-rule, **everywhere**
-- `fallback`: descriptor in @container
-
 ### Motion (7, 7 everywhere)
 
 - `offset`: property, **everywhere**
@@ -429,6 +418,15 @@ Modules with the most gaps every browser ships come first.
 - `::selection`: selector
 - `::spelling-error`: selector
 - `::search-text`: selector
+
+### Anchor position (6, 5 everywhere)
+
+- `position-try`: property, **everywhere**
+- `position-try-fallbacks`: property, **everywhere**
+- `position-try-order`: property, **everywhere**
+- `position-visibility`: property, **everywhere**
+- `@position-try`: at-rule, **everywhere**
+- `fallback`: descriptor in @container
 
 ### Gaps (46, 4 everywhere)
 

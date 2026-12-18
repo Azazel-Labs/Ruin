@@ -146,7 +146,7 @@ pub const PROPERTIES: &[PropSpec] = &[
         "align-self",
         "flex",
         "auto | [safe | unsafe]? <start | end | self-start | self-end | flex-start | flex-end | center> | baseline | \
-         stretch",
+         stretch | anchor-center",
     ),
     p("place-content", "flex", "<align-content> <justify-content>?"),
     p("place-items", "flex", "<align-items> <justify-items>?"),
@@ -178,7 +178,8 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "justify-self",
         "grid",
-        "auto | [safe | unsafe]? <start | end | self-start | self-end | center | left | right> | baseline | stretch",
+        "auto | [safe | unsafe]? <start | end | self-start | self-end | center | left | right> | baseline | stretch \
+         | anchor-center",
     ),
     // Paint.
     p(
@@ -278,6 +279,16 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("isolation", "paint", "auto | isolate"),
     p("anchor-name", "box", "none | <dashed-ident>#"),
     p("position-anchor", "box", "auto | none | normal | <dashed-ident>"),
+    p("anchor-scope", "box", "none | all | <dashed-ident>#"),
+    p(
+        "position-area",
+        "box",
+        "none | [left | center | right | span-left | span-right | x-start | x-end | span-x-start | span-x-end | \
+         inline-start | inline-end | span-inline-start | span-inline-end | span-all] || [top | center | bottom | \
+         span-top | span-bottom | y-start | y-end | span-y-start | span-y-end | block-start | block-end | \
+         span-block-start | span-block-end | span-all] | [start | center | end | span-start | span-end | \
+         span-all]{1,2}, and the self- forms",
+    ),
     p(
         "mix-blend-mode",
         "paint",
