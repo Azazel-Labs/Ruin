@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.167.0
+
+- **The city sample is a game's map screen.** `examples/city.html` with `examples/rust/city_demo.rs` is now a full-screen map of Saltmere seen from above at a slant: districts named on the ground, a coast with shallows, icons for story beats, safehouses, shops, services, travel and sights with cards on hover, and a player arrow. A click on an icon or on a street sets a waypoint, and a route is drawn along the streets to it with its distance and drive time; a right click clears it. Drag to pan, and the wheel or the + and − buttons zoom toward the pointer; the legend hides and shows each kind of place. In the playground as City and in the README.
+- **A wheel event for what doesn't scroll.** A wheel turned over something that doesn't scroll by it (a map, a 3D view, a canvas) now sends a `Wheel` event to the element under the pointer with its position and its delta, so a page can zoom with it. From C it's `SPRIG_EVENT_WHEEL`, with `dx` and `dy` added to `SprigEvent`, which makes it 72 bytes: `SPRIG_ABI_VERSION` is 18.
+- **Big shapes cost the GPU far less.** A big shape in one color (the ground of a map, as big as the screen) was covered from its edges over its whole rectangle, at every pixel of it. It's now drawn in pieces: the tiles its edges reach still read its edges, the tiles it covers whole are plain fills, which also hide what's under them, and the tiles it doesn't reach aren't drawn. Pieces split their pixels exactly, so the frame is the same; a camera that glides over the shape patches its pieces in place. The city sample shades 14.8 million fragments a frame at 2560x1440 instead of 21.9 million, its shapes 5.7 million instead of 14.7.
+- **3D solids shade only where they are.** The image a 3D view's spheres, capsules and blocks are drawn into covered the whole view; it now covers only the part they can reach, in 32 pixel steps so it keeps its size while they move. With rounded panels now hiding what's under them too, the molecule sample shades 7.2 million fragments a frame at 2560x1440, down from 11.3 million.
+- **Rounded opaque boxes hide what's under them.** A big opaque fill with rounded corners now counts as covering the part of it inside its corners, so what's drawn under that (a page's background under a panel) is left out, as it was for square ones.
+
 ## 0.166.0
 
 - **Fixed a crash in the glyph atlas.** After a big page grew the glyph atlas, opening a smaller page started it again smaller; if that page then filled it, letting the least recently used pages go looked through glyph tables kept from the bigger atlas and panicked with an index out of bounds. It now looks only through the tables in use.
