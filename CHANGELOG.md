@@ -12,6 +12,11 @@
 - A family's faces with `unicode-range`s each draw only their characters, newest first, so a font split into script subsets draws whole.
 - `Document::add_font` and `sprig_document_add_font` take WOFF2 files too.
 
+- An svg shape's geometry is CSS: `cx`, `cy` and `r` of a circle, `rx` and `ry` of an ellipse or a rect's corners,
+  and `x` and `y` of a rect or a nested svg. Rules set them over the attributes (`circle:hover { r: 12px }`), and
+  they transition and animate, moving and sizing the shape and where it's hit.
+- `sprig spec` lists `@font-face` among the at-rules.
+
 ## 0.171.0
 
 - **3D scene nodes take input.** A view with a scene sends its pointer events to the node under the pointer, as `EventKind::Scene { node, event }` events after the page's own: `SceneEvent::Press`, `Drag`, `Release`, `Click` (a press let go without a drag), `ContextMenu` and `Wheel`. A drag and its release go to the node the press was on, and nodes `pointer-events: none` leaves out aren't hit. Apps no longer pick on a release and track drags themselves: the planet sample lost its own picking code.
