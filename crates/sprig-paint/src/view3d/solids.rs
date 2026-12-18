@@ -261,7 +261,7 @@ impl Solids {
         px
     }
 
-    /// The texels each solid's quad covers on the GPU, as [`Solids::bounds`] gives them: what its fragment
+    /// The texels each solid's quad covers on the GPU, as its bounds give them: what its fragment
     /// stage shades, the ray tested at each.
     pub fn quad_texels(&self) -> u64 {
         let size = self.size();
