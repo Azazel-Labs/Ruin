@@ -8,6 +8,10 @@
 - Hit testing finds the shapes inside an svg where they're drawn: `hit_test`, hover and clicks land on the topmost shape whose fill (by its fill rule) or stroke (its width, joins, caps and dashes) is under the pointer, through transforms, clip paths and nested viewports, and on the `svg` itself where none is. A shape with `pointer-events: none` lets the one under it be hit, and what a `use` draws is hit as the `use`. Before, the whole `svg` was hit as one box.
 - The world map sample picks zones by their outlines through Sprig's hit test, in place of its own point-in-shape code.
 
+- `@font-face` rules bring a page's own fonts: TrueType, OpenType and WOFF2 files by `url()`, with `font-family`, `font-weight` (a weight, or a range a variable font draws across), `font-style`, `unicode-range` and `font-display`. `Document::open` reads them beside the page; hosts that keep files elsewhere use `load_fonts_with`, or `wanted_fonts` and `load_font` (`sprig_document_load_font` in C), and the browser component asks for them as `Font` requests. A rule's files are tried in order, and a rule none of whose files loads is a `missing-font` error. Text in a face still loading is drawn in the next font of its `font-family`.
+- A family's faces with `unicode-range`s each draw only their characters, newest first, so a font split into script subsets draws whole.
+- `Document::add_font` and `sprig_document_add_font` take WOFF2 files too.
+
 ## 0.171.0
 
 - **3D scene nodes take input.** A view with a scene sends its pointer events to the node under the pointer, as `EventKind::Scene { node, event }` events after the page's own: `SceneEvent::Press`, `Drag`, `Release`, `Click` (a press let go without a drag), `ContextMenu` and `Wheel`. A drag and its release go to the node the press was on, and nodes `pointer-events: none` leaves out aren't hit. Apps no longer pick on a release and track drags themselves: the planet sample lost its own picking code.
