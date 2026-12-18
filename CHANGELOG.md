@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.162.0
+
+- **3D views that change every frame make no new GPU memory.** A 3D view drawn on the GPU draws into the texture it drew into two frames before, with the depth texture and buffers it used then, instead of making new ones each frame and destroying the old. A GPU test checks that a view drawn into old textures shows the new frame, the same as a fresh renderer's. `node scripts/web-gpu-memory.mjs` also waits now until each sample's memory stops changing before it counts.
+
 ## 0.161.0
 
 - **Anchor positioning, step 3: fallbacks.** A positioned box that doesn't fit where it's put can try other places, the first that fits winning. `position-try-fallbacks: flip-block` moves a tooltip from under its button to over it near the bottom of the screen; `flip-inline` swaps left and right, `flip-start` swaps the axes, and they combine. An option can be another `position-area` (`position-try-fallbacks: top, left`) or a named `@position-try` rule with its own insets, margins, sizes, alignment, anchor and area. `position-try-order: most-width` or `most-height` (and the logical `most-inline-size` and `most-block-size`) tries the roomiest first, and `position-try` sets both. Anchor functions move with the insets they're in. If nothing fits, the box keeps its own place. See [docs/anchor.md](docs/anchor.md).
