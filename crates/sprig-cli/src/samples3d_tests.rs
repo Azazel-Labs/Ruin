@@ -82,13 +82,12 @@ impl Page {
         (r.x + r.w / 2.0, r.y + r.h / 2.0)
     }
 
-    /// A page point on the stage that picks atom `want`.
     /// Where a click lands on node `node` of the stage's scene: its middle, if nothing is in front of it there.
     pub(crate) fn aim(&self, node: sprig::view3d::scene::SceneNode) -> (f32, f32) {
         let stage = self.id("stage");
         let p = self.doc.scene3d(stage).unwrap().world_point(node, [0.0; 3]).unwrap();
         let (x, y) = self.doc.project3d(stage, p).unwrap();
-        let r = self.doc.element_rect(stage).unwrap();
+        let r = self.doc.drawn_rect(stage).unwrap();
         let at = (r.x + x, r.y + y);
         if self.doc.pick_scene3d(stage, at.0, at.1) == Some(node) {
             at
@@ -97,6 +96,7 @@ impl Page {
         }
     }
 
+    /// A page point on the stage that picks atom `want`.
     pub(crate) fn find(&self, want: u64) -> (f32, f32) {
         let stage = self.id("stage");
         let r = self.doc.element_rect(stage).unwrap();

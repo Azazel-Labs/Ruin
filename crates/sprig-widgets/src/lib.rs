@@ -54,9 +54,13 @@ use std::rc::Rc;
 use sprig_bind::{Binding, Bindings};
 pub use sprig_bind::{Var, bind};
 use sprig_components::{self as c, Component, Kit, Made, Parts};
+#[doc(hidden)]
+pub use sprig_document::view3d as __view3d;
 pub use sprig_document::{CodeSite, Document, EditError, Event, EventKind, NodeId};
 use sprig_document::{EventCursor, FocusFrom, User};
 pub use sprig_widgets_macros::css;
+#[doc(hidden)]
+pub use sprig_widgets_macros::scene as __scene;
 #[doc(hidden)]
 pub use sprig_widgets_macros::ui as __ui;
 
@@ -92,6 +96,21 @@ use popups::Popups;
 /// - `for item in items by key { .. }`: a row per item of a `Var<Vec<T>>`, keyed by `key` computed from `item` as
 ///   a `&T`; in the row, `item` is the row's `Var<T>` ([`Ui::each`]).
 /// - `name @ item` names what an item made (its element, or a container's body) for the items after it.
+/// - Components of the app's own: a function `fn card(ui: &mut Ui, doc: &mut Document, parent: NodeId, ..) ->
+///   NodeId` that builds into `parent` (with `ui!` of its own, say) and returns what its children go into. It's
+///   called by its path, `parts::card("Quests", gold)`, or by its bare name once it's listed after the values:
+///   `[gold] use [card]`. A value of the page's given to one is passed as a clone. Children and `=> handler`
+///   follow it as they do an element.
+/// - `on:event = handler` on a plain element runs the handler for each of those events that comes to it or up
+///   to it from inside, and stops it there: `on:press`, `on:release`, `on:drag`, `on:key`, `on:text`,
+///   `on:focus`, `on:edit`, `on:submit`, `on:contextmenu`, `on:wheel` and the drag-and-drop events
+///   (`on:dragstart`, `on:dragenter`, `on:dragleave`, `on:drop`, `on:dragend`). The handler is an expression,
+///   or a closure given the page and the [`Event`], `|doc, e| ..` ([`Ui::on_event`]). `on:hover = |doc, over|
+///   ..` is told when the pointer comes onto the element and when it leaves ([`Ui::on_hover`]).
+/// - `style:property = value` is one declaration of the element's style: a string is checked as it compiles,
+///   as `css!` checks a sheet, and written into the markup; any other value follows what it shows, with the
+///   property still checked. [`px`], [`percent`], [`em`], [`rem`], [`vw`], [`vh`] and [`deg`] write lengths:
+///   `style:width = percent(share.get() * 100.0)`.
 ///
 /// A handler (after `=>`) is an expression run on activation, or a closure given the page: `=> |doc| ..`.
 /// Mistakes it can see are compile errors at the place: a widget or element there isn't (with the nearest name),
@@ -161,10 +180,112 @@ use popups::Popups;
 /// ui! { ui, doc, root; [] div(onclick = "go()") } // `onclick` isn't run: handle activation with `=> handler`
 /// # }
 /// ```
+///
+/// ```compile_fail
+/// # use sprig_widgets::{Ui, ui};
+/// # fn f(ui: &mut Ui, doc: &mut sprig_document::Document, root: sprig_document::NodeId) {
+/// ui! { ui, doc, root; [] div(on:pres = ()) } // no event `pres`: did you mean `press`?
+/// # }
+/// ```
+///
+/// ```compile_fail
+/// # use sprig_widgets::{Ui, ui};
+/// # fn f(ui: &mut Ui, doc: &mut sprig_document::Document, root: sprig_document::NodeId) {
+/// ui! { ui, doc, root; [] div(style:colour = "red") } // unknown property `colour`
+/// # }
+/// ```
+///
+/// ```compile_fail
+/// # use sprig_widgets::{Ui, ui};
+/// # fn f(ui: &mut Ui, doc: &mut sprig_document::Document, root: sprig_document::NodeId) {
+/// ui! { ui, doc, root; [] div(style:width = "wide") } // `wide` isn't a width
+/// # }
+/// ```
+///
+/// ```compile_fail
+/// # use sprig_widgets::{Ui, ui};
+/// # fn card(ui: &mut Ui, doc: &mut sprig_document::Document, parent: sprig_document::NodeId) -> sprig_document::NodeId { parent }
+/// # fn f(ui: &mut Ui, doc: &mut sprig_document::Document, root: sprig_document::NodeId) {
+/// ui! { ui, doc, root; [] card() } // a component of your own is listed: `[] use [card]`
+/// # }
+/// ```
 #[macro_export]
 macro_rules! ui {
     ($($tokens:tt)*) => {
         $crate::__ui! { $crate; $($tokens)* }
+    };
+}
+
+/// Builds nodes of a 3D view's scene ([`view3d::scene`](sprig_document::view3d::scene)) as [`ui!`] builds a page:
+/// `scene! { scene; items }`, or `scene! { scene, parent; items }` to add them to a node already there.
+///
+/// Each item is a shape `Shape` makes, by its name, with classes after a dot and its arguments, then its
+/// properties: `sphere.moon([0.0; 3], World(1.0), fill = "var(--accent)")`. The properties are the ones a node's
+/// style has, named as CSS names them; written as a string, a value is read as `Scene::set_property` reads it,
+/// and checked as it compiles. `fill`, `stroke`, `stroke-width`, `opacity` and `hidden-line-opacity` also take
+/// a Rust value (a `Color`, a `Length`, a share). Besides those: `transform`, `name`, `material`, `style` (a
+/// whole `Style` the others go on top of), `class:name = on`, and what turns the shape: `normal`, `along =
+/// (across, up)`, `taper`, `from` and `facing-camera = true`.
+///
+/// A group, or any node, holds what's in braces after it. `name @` before a node keeps its `SceneNode` in a
+/// variable of that name, after the macro as well as in it. `for`, `if` / `else` and `let` work between nodes.
+///
+/// ```
+/// use sprig_document::view3d::scene::{Scene, Transform};
+/// use sprig_document::view3d::{Px, World};
+/// use sprig_widgets::scene;
+///
+/// let mut scene = Scene::new();
+/// let moons = [("Io", 3.0f32), ("Europa", 4.5)];
+/// scene! { &mut scene;
+///     planet @ sphere([0.0; 3], World(1.0), fill = "var(--planet, steelblue)", pointer-events = "none")
+///     orbits @ group(stroke = "#8fb8e8", stroke-dasharray = "5px 4px")
+///     for (name, orbit) in moons {
+///         group(transform = Transform::translate([orbit, 0.0, 0.0])) {
+///             sphere.moon([0.0; 3], World(0.3), name = name)
+///             text.name([0.0, 0.6, 0.0], name, Px(13.0))
+///         }
+///     }
+/// }
+/// scene! { &mut scene, orbits;
+///     for (_, orbit) in moons {
+///         ring([0.0; 3], World(orbit), normal = [0.0, 1.0, 0.0])
+///     }
+/// }
+/// assert_eq!(scene.children(Some(orbits)).len(), 2);
+/// # let _ = planet;
+/// ```
+///
+/// A shape or a property that doesn't exist, the wrong number of arguments and a value its property doesn't
+/// take are errors as it compiles:
+///
+/// ```compile_fail
+/// # use sprig_widgets::scene;
+/// # let mut s = sprig_document::view3d::scene::Scene::new();
+/// scene! { &mut s; sphere([0.0; 3], sprig_document::view3d::World(1.0), fill = "bright") }
+/// ```
+///
+/// ```compile_fail
+/// # use sprig_widgets::scene;
+/// # let mut s = sprig_document::view3d::scene::Scene::new();
+/// scene! { &mut s; spere([0.0; 3], sprig_document::view3d::World(1.0)) } // did you mean `sphere`?
+/// ```
+///
+/// ```compile_fail
+/// # use sprig_widgets::scene;
+/// # let mut s = sprig_document::view3d::scene::Scene::new();
+/// scene! { &mut s; group(stroke-colour = "red") }
+/// ```
+///
+/// ```compile_fail
+/// # use sprig_widgets::scene;
+/// # let mut s = sprig_document::view3d::scene::Scene::new();
+/// scene! { &mut s; ring([0.0; 3]) } // `ring` takes (center, radius)
+/// ```
+#[macro_export]
+macro_rules! scene {
+    ($($tokens:tt)*) => {
+        $crate::__scene! { $crate; $($tokens)* }
     };
 }
 
@@ -173,6 +294,7 @@ mod blocks;
 mod color;
 mod dock;
 mod dock_side;
+mod events;
 mod frame;
 mod lists;
 mod log;
@@ -190,6 +312,8 @@ mod tests_dock_hide;
 #[cfg(test)]
 mod tests_lists;
 #[cfg(test)]
+mod tests_macro;
+#[cfg(test)]
 mod tests_menus;
 #[cfg(test)]
 mod tests_places;
@@ -199,6 +323,7 @@ mod tools;
 mod tree;
 
 pub use dock::DockHooks;
+pub use events::{Length, On, deg, em, percent, px, rem, vh, vw};
 pub use lists::TableVars;
 pub use sprig_components::dock::{CloseScope, Dock, DockLayout, DropZone, PanelOptions, Side, TabAction};
 pub use sprig_components::{

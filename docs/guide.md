@@ -926,6 +926,29 @@ scene.set_material("orbit", Style::new().stroke(blue).dash(Px(5.0), Px(4.0)));
 scene.set_transform(moon, Transform::translate(at));
 ```
 
+`scene!` writes the same calls as a tree, as `ui!` writes a page: a shape by its name, with classes after a dot,
+its arguments, then its properties, and what it holds in braces. A value written as text is read as
+`set_property` reads it and checked as the app compiles; `fill`, `stroke`, `stroke-width`, `opacity` and
+`hidden-line-opacity` also take a Rust value, and `transform`, `name`, `material`, `style`, `class:name = on` and
+the shape's own `normal`, `along`, `taper`, `from` and `facing-camera` are set the same way. `name @` keeps a
+node's handle; `for`, `if` and `let` go between nodes, and `scene! { scene, parent; .. }` adds to a node already
+there:
+
+```rust
+use sprig::widgets::scene;
+
+scene! { doc.scene3d_mut(stage).unwrap();
+    planet @ sphere([0.0; 3], World(2.5), fill = "var(--planet)")
+    for m in &moons {
+        group(transform = Transform::translate(m.at)) {
+            sphere.moon([0.0; 3], World(m.size), name = m.name, fill = m.color)
+            text.name([0.0, m.size + 0.35, 0.0], m.name, Px(13.0))
+        }
+    }
+    ring([0.0; 3], World(4.0), normal = axis, material = "orbit")
+}
+```
+
 The properties are `fill`, `stroke`, `stroke-width`, `stroke-dasharray`, `stroke-linecap`, `stroke-linejoin`,
 `hidden-line-opacity`, `opacity`, `visibility` and `pointer-events`; lengths are `px`, the scene's units (`w`, or a
 bare number) or `vh` of the view's height, and colors any CSS color or `var(--name)` with a fallback. A `var()`
@@ -938,7 +961,7 @@ white stroke). `opacity` multiplies down the tree. Layers for style rules and an
 
 `pick_scene3d(view, x, y)` gives the node a click hit, and `pin3d_to(label, view, node, point, anchor)` pins a label
 to a point in a node's own space, so it follows the node as it and its groups move. What `draw3d` draws in a view
-with a scene goes over it. `examples/orbits.html` builds its planet this way: the app moves each moon's group along
+with a scene goes over it. `examples/orbits.html` builds its planet this way, with `scene!`: the app moves each moon's group along
 its orbit and turns the meridians' group, and draws nothing itself.
 
 ### Immediate mode
@@ -1124,6 +1147,35 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
     }
 }
 ui.update(&mut doc); // once a frame, before update: handles input, then changes only what follows a write
+```
+
+A part of the UI that's used in more than one place is a component of the app's own: a function given the `Ui`,
+the page, the parent and its arguments, that builds into the parent and returns the element its children go
+into. `ui!` calls it by its path (`parts::card("Quests", gold)`), or by its bare name once it's listed after the
+values (`[gold] use [card]`), and it takes children and a `=> handler` as an element does. Plain elements take
+handlers for more than activation, and declarations of their style, checked as they compile as `css!` checks a
+sheet:
+
+```rust
+use sprig::widgets::{Ui, percent, ui};
+
+fn card(ui: &mut Ui, doc: &mut Document, parent: NodeId, title: &str) -> NodeId {
+    let title = title.to_owned();
+    ui! { ui, doc, parent; [title]
+        card @ div.card { h2 { text("{}", title) } }
+    }
+    card
+}
+
+ui! { &mut ui, &mut doc, app; [hp, over] use [card]
+    card("Party") {
+        div.bar(
+            style:width = percent(hp.get() as f32),      // follows hp; `style:width = "wide"` is a compile error
+            on:press = |doc, e| aim(doc, e),             // or on:key, on:wheel, on:drop and the rest
+            on:hover = |_, on| over.set(on),             // the pointer coming and going
+        )
+    }
+}
 ```
 
 An app's own styles can live in Rust too: `sprig::css!` (with `im`, `widgets` or `components`) is a sheet

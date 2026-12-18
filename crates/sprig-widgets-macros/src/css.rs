@@ -49,7 +49,7 @@ pub fn expand(input: TokenStream) -> TokenStream {
     quote_spanned!(proc_macro2::Span::call_site()=> { #(#errors)* "" }).into()
 }
 
-fn message(d: &Diagnostic) -> String {
+pub(crate) fn message(d: &Diagnostic) -> String {
     match &d.help {
         Some(help) => format!("{} ({})\nhelp: {help}", d.message, d.code),
         None => format!("{} ({})", d.message, d.code),

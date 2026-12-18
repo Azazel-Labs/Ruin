@@ -1,5 +1,5 @@
 //! The planet's 3D: the stage is a box of the page made a 3D view (`Document::set_camera`) showing a scene
-//! (`Document::scene3d_mut`), built once: the planet and its moons as lit spheres, each moon a group holding its
+//! (`Document::scene3d_mut`), built once with `scene!`: the planet and its moons as lit spheres, each moon a group holding its
 //! sphere and its name, and the lines: the planet's grid, its rings and the moons' orbits. Each frame the app only
 //! moves what moves: each moon's group along its orbit, and the group of meridians round the planet's axis; it
 //! draws nothing itself. Where a line passes behind a solid, Sprig draws it faded (`hidden-line-opacity`), so the
@@ -11,8 +11,9 @@
 //! (`Document::pick_scene3d`), and the panel follows it. The moon under the pointer, and the picked one, are
 //! outlined by overrides (`Scene::set_override`), over the moons' own looks.
 
-use sprig::view3d::scene::{Scene, SceneNode, Shape, Style, Transform};
+use sprig::view3d::scene::{Scene, SceneNode, Style, Transform};
 use sprig::view3d::{Camera, Color, Px, Vec3, World};
+use sprig::widgets::scene;
 use sprig::{Document, EventCursor, EventKind, NodeId, User};
 
 /// Degrees the view turns per pixel dragged, and a second on its own while it isn't held.
@@ -189,6 +190,23 @@ fn axis() -> (Vec3, Vec3) {
     ([-s, c, 0.0], [c, s, 0.0])
 }
 
+/// Where star `i` is, how big and how bright: scattered by a small integer hash, so they don't fall along a line.
+fn star(i: u32) -> (Vec3, f32, f32) {
+    let h = |k: u32| {
+        let mut x = i.wrapping_mul(0x9e37_79b9) ^ k.wrapping_mul(0x85eb_ca6b);
+        x ^= x >> 16;
+        x = x.wrapping_mul(0x7feb_352d);
+        x ^= x >> 15;
+        x = x.wrapping_mul(0x846c_a68b);
+        x ^= x >> 16;
+        (x >> 8) as f32 / (1u32 << 24) as f32
+    };
+    let (a, z) = (h(1) * 360.0, h(2) * 2.0 - 1.0);
+    let r = (1.0 - z * z).sqrt();
+    let (s, c) = a.to_radians().sin_cos();
+    (scale([r * c, z, r * s], 140.0), 0.6 + h(4), 0.25 + 0.5 * h(3))
+}
+
 /// Builds Veyra's scene: what doesn't move is placed once and for all.
 fn build(scene: &mut Scene) -> Nodes {
     let white = Color::WHITE;
@@ -199,84 +217,63 @@ fn build(scene: &mut Scene) -> Nodes {
         "orbit",
         stroke(Color::from_hex(0x8fb8e8), 0.45, 1.0).dash(Px(5.0), Px(4.0)),
     );
-    // Stars, far off all round: neither outlined nor picked.
-    let stars = scene.add(Shape::group());
-    scene.set_property(stars, "stroke", "none").unwrap();
-    scene.set_property(stars, "pointer-events", "none").unwrap();
-    for i in 0..90u32 {
-        let h = |k: u32| {
-            // A small integer hash, so the stars scatter rather than fall along a line.
-            let mut x = i.wrapping_mul(0x9e37_79b9) ^ k.wrapping_mul(0x85eb_ca6b);
-            x ^= x >> 16;
-            x = x.wrapping_mul(0x7feb_352d);
-            x ^= x >> 15;
-            x = x.wrapping_mul(0x846c_a68b);
-            x ^= x >> 16;
-            (x >> 8) as f32 / (1u32 << 24) as f32
-        };
-        let (a, z) = (h(1) * 360.0, h(2) * 2.0 - 1.0);
-        let r = (1.0 - z * z).sqrt();
-        let (s, c) = a.to_radians().sin_cos();
-        let star = Shape::disc(scale([r * c, z, r * s], 140.0), Px(0.6 + h(4))).facing_camera();
-        let star = scene.add_to(stars, star).unwrap();
-        scene.set_style(star, Style::new().fill(white.with_alpha(0.25 + 0.5 * h(3))));
-    }
-    // The planet and its moons, each moon a group holding its sphere and its name over it.
-    let bodies = scene.add(Shape::group());
-    scene.set_property(bodies, "stroke", "none").unwrap();
-    let planet = scene.add_to(bodies, Shape::sphere([0.0; 3], World(RADIUS))).unwrap();
-    scene.set_property(planet, "fill", "var(--planet)").unwrap();
-    scene.set_property(planet, "pointer-events", "none").unwrap();
-    let mut moons = Vec::new();
-    // The lines, after the solids, so their hidden parts are drawn faded over them; nothing in them is picked.
-    let lines = scene.add(Shape::group());
-    scene.set_property(lines, "pointer-events", "none").unwrap();
     let (axis, e1) = axis();
-    // Latitudes every 30 degrees, and meridians every 30, in a group that turns with the planet.
-    let grid = scene.add_to(lines, Shape::group()).unwrap();
-    scene.set_style(grid, stroke(white, 0.3, 1.0));
-    for lat in [-60.0f32, -30.0, 0.0, 30.0, 60.0] {
-        let (s, c) = lat.to_radians().sin_cos();
-        scene.add_to(
-            grid,
-            Shape::ring(scale(axis, RADIUS * s), World(RADIUS * c)).normal(axis),
-        );
+    scene! { &mut *scene;
+        // Stars, far off all round: neither outlined nor picked.
+        group(stroke = "none", pointer-events = "none") {
+            for i in 0..90 {
+                let (at, size, alpha) = star(i);
+                disc(at, Px(size), facing-camera = true, fill = white.with_alpha(alpha))
+            }
+        }
+        // The planet, and its moons below.
+        bodies @ group(stroke = "none") {
+            planet @ sphere([0.0; 3], World(RADIUS), fill = "var(--planet)", pointer-events = "none")
+        }
+        // The lines, after the solids, so their hidden parts are drawn faded over them; nothing in them is picked.
+        lines @ group(pointer-events = "none") {
+            // Latitudes every 30 degrees, and meridians every 30, in a group that turns with the planet.
+            group(style = stroke(white, 0.3, 1.0)) {
+                for lat in [-60.0f32, -30.0, 0.0, 30.0, 60.0] {
+                    let (s, c) = lat.to_radians().sin_cos();
+                    ring(scale(axis, RADIUS * s), World(RADIUS * c), normal = axis)
+                }
+                meridians @ group {
+                    for k in 0..6 {
+                        ring([0.0; 3], World(RADIUS), normal = turn(e1, axis, k as f32 * 30.0))
+                    }
+                }
+            }
+            // The rings, in the planet's plane.
+            for (r, w, a) in [(1.4, 2.5, 0.3), (1.55, 4.0, 0.55), (1.72, 3.0, 0.45), (1.86, 1.5, 0.3)] {
+                ring([0.0; 3], World(RADIUS * r), normal = axis, style = stroke(Color::from_hex(0xe8d3a8), a, w))
+            }
+            // The orbits, each in its moon's plane.
+            orbits @ group
+        }
     }
-    let meridians = scene.add_to(grid, Shape::group()).unwrap();
-    for k in 0..6 {
-        let normal = turn(e1, axis, k as f32 * 30.0);
-        scene.add_to(meridians, Shape::ring([0.0; 3], World(RADIUS)).normal(normal));
-    }
-    // The rings, in the planet's plane.
-    for (r, w, a) in [(1.4, 2.5, 0.3), (1.55, 4.0, 0.55), (1.72, 3.0, 0.45), (1.86, 1.5, 0.3)] {
-        let ring = scene
-            .add_to(lines, Shape::ring([0.0; 3], World(RADIUS * r)).normal(axis))
-            .unwrap();
-        scene.set_style(ring, stroke(Color::from_hex(0xe8d3a8), a, w));
-    }
-    // The orbits, each in its moon's plane.
-    let orbits = scene.add_to(lines, Shape::group()).unwrap();
-    for m in &MOONS {
-        let group = scene.add_to(bodies, Shape::group()).unwrap();
-        let ball = scene.add_to(group, Shape::sphere([0.0; 3], World(m.size))).unwrap();
-        scene.set_name(ball, Some(m.name));
-        scene.set_class(ball, "moon", true);
-        scene.set_style(ball, Style::new().fill(Color::from_hex(m.color)));
-        let label = Shape::text([0.0, m.size + 0.35, 0.0], m.name, Px(13.0));
-        let label = scene.add_to(group, label).unwrap();
-        scene.set_class(label, "name", true);
-        let (_, n) = m.plane();
-        let orbit = scene
-            .add_to(orbits, Shape::ring([0.0; 3], World(m.orbit * RADIUS)).normal(n))
-            .unwrap();
-        scene.use_material(orbit, Some("orbit"));
-        moons.push(MoonNodes {
-            group,
-            ball,
-            label,
-            orbit,
-        });
-    }
+    // Each moon a group holding its sphere and its name over it, and its orbit.
+    let moons = MOONS
+        .iter()
+        .map(|m| {
+            scene! { &mut *scene, bodies;
+                group @ group {
+                    ball @ sphere.moon([0.0; 3], World(m.size), name = m.name, fill = Color::from_hex(m.color))
+                    label @ text.name([0.0, m.size + 0.35, 0.0], m.name, Px(13.0))
+                }
+            }
+            let (_, n) = m.plane();
+            scene! { &mut *scene, orbits;
+                orbit @ ring([0.0; 3], World(m.orbit * RADIUS), normal = n, material = "orbit")
+            }
+            MoonNodes {
+                group,
+                ball,
+                label,
+                orbit,
+            }
+        })
+        .collect();
     Nodes {
         bodies,
         planet,

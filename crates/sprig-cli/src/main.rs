@@ -20,6 +20,8 @@ mod record;
 mod samples;
 #[cfg(test)]
 mod samples3d_tests;
+#[cfg(test)]
+mod widgets_sample_tests;
 
 const USAGE: &str = "\
 sprig: render, check and inspect Sprig pages

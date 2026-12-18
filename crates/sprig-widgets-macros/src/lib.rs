@@ -15,6 +15,10 @@ use syn::punctuated::Punctuated;
 use syn::{Expr, Ident, LitStr, Token, braced, bracketed, parenthesized};
 
 mod css;
+mod scene;
+mod specs;
+
+use specs::{TAGS, VOID, WIDGETS};
 
 /// A style sheet written as CSS, checked as it compiles: `css! { .quest { display: flex; gap: 10px } }` is the
 /// sheet's text, a `&'static str` for [`Document::set_stylesheet`](https://docs.rs/sprig-document).
@@ -53,6 +57,12 @@ pub fn css(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     css::expand(input)
 }
 
+/// Builds nodes of a 3D view's scene: see `sprig_widgets::scene!`.
+#[proc_macro]
+pub fn scene(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
+    scene::expand(input)
+}
+
 /// Builds a tree of widgets: see `sprig_widgets::ui!`.
 #[proc_macro]
 pub fn ui(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
@@ -62,13 +72,15 @@ pub fn ui(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     }
 }
 
-/// `$crate; ui, doc, parent; [vars] items`
+/// `$crate; ui, doc, parent; [vars] use [components] items`
 struct Input {
     krate: TokenStream,
     ui: Expr,
     doc: Expr,
     parent: Expr,
     vars: BTreeSet<String>,
+    /// The app's own components, called by their bare names.
+    components: BTreeSet<String>,
     items: Vec<Named>,
 }
 
@@ -103,6 +115,15 @@ enum Item {
         body: Option<Vec<Named>>,
         handler: Option<Expr>,
     },
+    /// A component of the app's own: a function given the UI, the page, the parent and the arguments, returning
+    /// the element it made. `bare` when it's called by a name `use [..]` lists, not a path.
+    Component {
+        path: syn::Path,
+        bare: bool,
+        args: Vec<Expr>,
+        body: Option<Vec<Named>>,
+        handler: Option<Expr>,
+    },
 }
 
 struct Attr {
@@ -118,408 +139,49 @@ enum AttrValue {
     Bound(Expr),
     /// `class:name = {on}`: the class while `on` is true.
     Class(Expr),
+    /// `on:event = handler`: the handler of the events of that kind that come to the element or up to it.
+    On(Expr),
+    /// `style:property = "value"`: a declaration of the element's style, checked as it compiles.
+    StyleStatic(LitStr),
+    /// `style:property = value`: a declaration whose value follows what the expression shows.
+    StyleBound(Expr),
 }
 
-/// What each widget takes: its arguments, whether it holds children, and whether it takes a handler.
-struct Spec {
-    name: &'static str,
-    args: &'static [&'static str],
-    /// Takes as many arguments as it's given past these (text's format arguments).
-    more: bool,
-    body: bool,
-    handler: bool,
+/// The events `on:` takes, and the [`EventKind`](https://docs.rs/sprig-document) each is. `hover` is apart: it
+/// isn't an event but a state, the pointer coming onto the element and leaving it.
+const EVENTS: &[(&str, &str)] = &[
+    ("press", "Press"),
+    ("release", "Release"),
+    ("drag", "Drag"),
+    ("key", "Key"),
+    ("text", "Text"),
+    ("focus", "Focus"),
+    ("edit", "Edit"),
+    ("submit", "Submit"),
+    ("contextmenu", "ContextMenu"),
+    ("wheel", "Wheel"),
+    ("dragstart", "DragStart"),
+    ("dragenter", "DragEnter"),
+    ("dragleave", "DragLeave"),
+    ("drop", "Drop"),
+    ("dragend", "DragEnd"),
+];
+
+/// Whether `property: value` (`inherit` when there's no value, to check only the property) is a declaration Sprig
+/// reads, and if not, why not.
+fn check_style(property: &str, value: Option<&str>) -> Result<(), String> {
+    let text = format!(".x {{ {property}: {} }}", value.unwrap_or("inherit"));
+    let mut diags = Vec::new();
+    sprig_style::sheet::parse_sheet(
+        &text,
+        sprig_dom::SourceId(0),
+        0,
+        sprig_style::sheet::Origin::Author,
+        &mut sprig_dom::Atoms::default(),
+        &mut diags,
+    );
+    diags.first().map_or(Ok(()), |d| Err(css::message(d)))
 }
-
-const WIDGETS: &[Spec] = &[
-    Spec {
-        name: "text",
-        args: &["format or value"],
-        more: true,
-        body: false,
-        handler: false,
-    },
-    Spec {
-        name: "label",
-        args: &["text"],
-        more: false,
-        body: false,
-        handler: false,
-    },
-    Spec {
-        name: "button",
-        args: &["label"],
-        more: false,
-        body: false,
-        handler: true,
-    },
-    Spec {
-        name: "checkbox",
-        args: &["label", "value"],
-        more: false,
-        body: false,
-        handler: false,
-    },
-    Spec {
-        name: "radio",
-        args: &["label", "value", "this"],
-        more: false,
-        body: false,
-        handler: false,
-    },
-    Spec {
-        name: "slider",
-        args: &["label", "value", "range"],
-        more: false,
-        body: false,
-        handler: false,
-    },
-    Spec {
-        name: "progress",
-        args: &["fraction"],
-        more: false,
-        body: false,
-        handler: false,
-    },
-    Spec {
-        name: "field",
-        args: &["label", "value"],
-        more: false,
-        body: false,
-        handler: false,
-    },
-    Spec {
-        name: "textarea",
-        args: &["label", "value"],
-        more: false,
-        body: false,
-        handler: false,
-    },
-    Spec {
-        name: "plot",
-        args: &["label", "values"],
-        more: false,
-        body: false,
-        handler: false,
-    },
-    Spec {
-        name: "html",
-        args: &["markup"],
-        more: false,
-        body: false,
-        handler: false,
-    },
-    Spec {
-        name: "separator",
-        args: &[],
-        more: false,
-        body: false,
-        handler: false,
-    },
-    Spec {
-        name: "space",
-        args: &[],
-        more: false,
-        body: false,
-        handler: false,
-    },
-    Spec {
-        name: "row",
-        args: &[],
-        more: false,
-        body: true,
-        handler: false,
-    },
-    Spec {
-        name: "group",
-        args: &[],
-        more: false,
-        body: true,
-        handler: false,
-    },
-    Spec {
-        name: "grid",
-        args: &[],
-        more: false,
-        body: true,
-        handler: false,
-    },
-    Spec {
-        name: "window",
-        args: &["title"],
-        more: false,
-        body: true,
-        handler: false,
-    },
-    Spec {
-        name: "collapse",
-        args: &["label", "open"],
-        more: false,
-        body: true,
-        handler: false,
-    },
-    Spec {
-        name: "tree",
-        args: &["label", "open"],
-        more: false,
-        body: true,
-        handler: false,
-    },
-    Spec {
-        name: "toggle",
-        args: &["label", "value"],
-        more: false,
-        body: false,
-        handler: false,
-    },
-    Spec {
-        name: "drag",
-        args: &["label", "value", "spec"],
-        more: false,
-        body: false,
-        handler: false,
-    },
-    Spec {
-        name: "drag_int",
-        args: &["label", "value", "spec"],
-        more: false,
-        body: false,
-        handler: false,
-    },
-    Spec {
-        name: "spin",
-        args: &["label", "value", "spec"],
-        more: false,
-        body: false,
-        handler: false,
-    },
-    Spec {
-        name: "vec2",
-        args: &["label", "value", "spec"],
-        more: false,
-        body: false,
-        handler: false,
-    },
-    Spec {
-        name: "vec3",
-        args: &["label", "value", "spec"],
-        more: false,
-        body: false,
-        handler: false,
-    },
-    Spec {
-        name: "vec4",
-        args: &["label", "value", "spec"],
-        more: false,
-        body: false,
-        handler: false,
-    },
-    Spec {
-        name: "combo",
-        args: &["label", "value", "items"],
-        more: false,
-        body: false,
-        handler: false,
-    },
-    Spec {
-        name: "color",
-        args: &["label", "value"],
-        more: false,
-        body: false,
-        handler: false,
-    },
-    Spec {
-        name: "color3",
-        args: &["label", "value"],
-        more: false,
-        body: false,
-        handler: false,
-    },
-    Spec {
-        name: "list_box",
-        args: &["label", "value", "items"],
-        more: false,
-        body: false,
-        handler: false,
-    },
-    Spec {
-        name: "list_box_multi",
-        args: &["label", "value", "items"],
-        more: false,
-        body: false,
-        handler: false,
-    },
-    Spec {
-        name: "search",
-        args: &["hint", "value"],
-        more: false,
-        body: false,
-        handler: false,
-    },
-    Spec {
-        name: "tabs",
-        args: &["labels", "value"],
-        more: false,
-        body: false,
-        handler: false,
-    },
-    Spec {
-        name: "app",
-        args: &[],
-        more: false,
-        body: true,
-        handler: false,
-    },
-    Spec {
-        name: "toolbar",
-        args: &[],
-        more: false,
-        body: true,
-        handler: false,
-    },
-    Spec {
-        name: "tool",
-        args: &["label", "on"],
-        more: false,
-        body: false,
-        handler: true,
-    },
-    Spec {
-        name: "tool_separator",
-        args: &[],
-        more: false,
-        body: false,
-        handler: false,
-    },
-    Spec {
-        name: "status_bar",
-        args: &[],
-        more: false,
-        body: true,
-        handler: false,
-    },
-    Spec {
-        name: "panel",
-        args: &["title"],
-        more: false,
-        body: true,
-        handler: false,
-    },
-    Spec {
-        name: "menu_bar",
-        args: &[],
-        more: false,
-        body: true,
-        handler: false,
-    },
-    Spec {
-        name: "menu",
-        args: &["label"],
-        more: false,
-        body: true,
-        handler: false,
-    },
-    Spec {
-        name: "menu_item",
-        args: &["label", "shortcut"],
-        more: false,
-        body: false,
-        handler: true,
-    },
-    Spec {
-        name: "menu_check",
-        args: &["label", "shortcut", "value"],
-        more: false,
-        body: false,
-        handler: false,
-    },
-    Spec {
-        name: "props",
-        args: &[],
-        more: false,
-        body: true,
-        handler: false,
-    },
-    Spec {
-        name: "prop",
-        args: &["name"],
-        more: false,
-        body: true,
-        handler: false,
-    },
-    Spec {
-        name: "prop_group",
-        args: &["name", "open"],
-        more: false,
-        body: true,
-        handler: false,
-    },
-];
-
-/// The HTML elements a plain element can be.
-const TAGS: &[&str] = &[
-    "a",
-    "article",
-    "aside",
-    "b",
-    "blockquote",
-    "br",
-    "button",
-    "canvas",
-    "code",
-    "dd",
-    "div",
-    "dl",
-    "dt",
-    "em",
-    "figcaption",
-    "figure",
-    "footer",
-    "form",
-    "h1",
-    "h2",
-    "h3",
-    "h4",
-    "h5",
-    "h6",
-    "header",
-    "hr",
-    "i",
-    "img",
-    "input",
-    "label",
-    "li",
-    "main",
-    "mark",
-    "nav",
-    "ol",
-    "option",
-    "p",
-    "pre",
-    "progress",
-    "s",
-    "section",
-    "select",
-    "small",
-    "span",
-    "strong",
-    "sub",
-    "summary",
-    "sup",
-    "table",
-    "tbody",
-    "td",
-    "textarea",
-    "tfoot",
-    "th",
-    "thead",
-    "tr",
-    "u",
-    "ul",
-    "details",
-];
-
-/// Elements that hold nothing.
-const VOID: &[&str] = &["br", "hr", "img", "input"];
 
 impl Parse for Input {
     fn parse(input: ParseStream<'_>) -> syn::Result<Input> {
@@ -543,6 +205,15 @@ impl Parse for Input {
                 vars.insert(v.to_string());
             }
         }
+        let mut components = BTreeSet::new();
+        if input.peek(Token![use]) {
+            input.parse::<Token![use]>()?;
+            let inner;
+            bracketed!(inner in input);
+            for c in Punctuated::<Ident, Token![,]>::parse_terminated(&inner)? {
+                components.insert(c.to_string());
+            }
+        }
         let items = parse_items(input)?;
         Ok(Input {
             krate,
@@ -550,6 +221,7 @@ impl Parse for Input {
             doc,
             parent,
             vars,
+            components,
             items,
         })
     }
@@ -616,6 +288,15 @@ impl Parse for Item {
             let body = parse_body(input)?;
             return Ok(Item::For { item, items, key, body });
         }
+        let path_start = input.peek(Token![self])
+            || input.peek(Token![Self])
+            || input.peek(Token![super])
+            || input.peek(Token![crate])
+            || (input.peek(Ident) && input.peek2(Token![::]));
+        if path_start {
+            let path = syn::Path::parse_mod_style(input)?;
+            return parse_component(input, path, false);
+        }
         let name: Ident = input.parse()?;
         let n = name.to_string();
         // A widget takes no classes, so `button.x` is the plain element where `button(..)` is the widget.
@@ -677,6 +358,11 @@ impl Parse for Item {
         if TAGS.contains(&n.as_str()) {
             return parse_element(input, name);
         }
+        // A call of something else is a component of the app's own: whether `use [..]` lists it is checked as
+        // it's expanded, which knows the list.
+        if input.peek(syn::token::Paren) {
+            return parse_component(input, name.into(), true);
+        }
         let near = WIDGETS
             .iter()
             .map(|w| w.name)
@@ -689,6 +375,28 @@ impl Parse for Item {
         };
         Err(syn::Error::new(name.span(), msg))
     }
+}
+
+/// A component's call, after its name or path: `(args) { children } => handler`, the last two if it has them.
+fn parse_component(input: ParseStream<'_>, path: syn::Path, bare: bool) -> syn::Result<Item> {
+    let inner;
+    parenthesized!(inner in input);
+    let args = Punctuated::<Expr, Token![,]>::parse_terminated(&inner)?
+        .into_iter()
+        .collect();
+    let body = if input.peek(syn::token::Brace) {
+        Some(parse_body(input)?)
+    } else {
+        None
+    };
+    let handler = parse_handler(input)?;
+    Ok(Item::Component {
+        path,
+        bare,
+        args,
+        body,
+        handler,
+    })
 }
 
 fn parse_handler(input: ParseStream<'_>) -> syn::Result<Option<Expr>> {
@@ -725,10 +433,38 @@ fn parse_element(input: ParseStream<'_>, tag: Ident) -> syn::Result<Item> {
         parenthesized!(inner in input);
         while !inner.is_empty() {
             let (name, span) = parse_name(&inner)?;
+            if (name == "on" || name == "style") && inner.peek(Token![:]) {
+                inner.parse::<Token![:]>()?;
+                let attr = if name == "on" {
+                    parse_on(&inner)?
+                } else {
+                    parse_style(&inner)?
+                };
+                if attrs
+                    .iter()
+                    .any(|a: &Attr| a.name == attr.name && same_kind(&a.value, &attr.value))
+                {
+                    return Err(syn::Error::new(
+                        attr.span,
+                        format!("`{name}:{}` is given twice", attr.name),
+                    ));
+                }
+                attrs.push(attr);
+                if !inner.is_empty() {
+                    inner.parse::<Token![,]>()?;
+                }
+                continue;
+            }
             if name.starts_with("on") && name.len() > 2 {
+                let event = &name[2..];
+                let fix = if EVENTS.iter().any(|(e, _)| *e == event) || event == "mouseenter" {
+                    format!("`on:{}`", if event == "mouseenter" { "hover" } else { event })
+                } else {
+                    "`=> handler` after the element for activation, or `on:event`".to_owned()
+                };
                 return Err(syn::Error::new(
                     span,
-                    format!("`{name}` isn't run: handle activation with `=> handler` after the element"),
+                    format!("`{name}` isn't run: handle it with {fix}"),
                 ));
             }
             let value = if name == "class" && inner.peek(Token![:]) {
@@ -755,7 +491,7 @@ fn parse_element(input: ParseStream<'_>, tag: Ident) -> syn::Result<Item> {
             };
             if attrs
                 .iter()
-                .any(|a: &Attr| a.name == name && !matches!(a.value, AttrValue::Class(_)))
+                .any(|a: &Attr| a.name == name && matches!(a.value, AttrValue::Static(_) | AttrValue::Bound(_)))
             {
                 return Err(syn::Error::new(span, format!("`{name}` is given twice")));
             }
@@ -789,6 +525,88 @@ fn parse_element(input: ParseStream<'_>, tag: Ident) -> syn::Result<Item> {
     })
 }
 
+/// Whether two attributes are written the same way, so the same name in both is one given twice.
+fn same_kind(a: &AttrValue, b: &AttrValue) -> bool {
+    let kind = |v: &AttrValue| match v {
+        AttrValue::Static(_) | AttrValue::Bound(_) => 0,
+        AttrValue::Class(_) => 1,
+        AttrValue::On(_) => 2,
+        AttrValue::StyleStatic(_) | AttrValue::StyleBound(_) => 3,
+    };
+    kind(a) == kind(b)
+}
+
+/// `on:event = handler`, after `on:`.
+fn parse_on(input: ParseStream<'_>) -> syn::Result<Attr> {
+    let (event, span) = parse_name(input)?;
+    if event != "hover" && !EVENTS.iter().any(|(e, _)| *e == event) {
+        let msg = match event.as_str() {
+            "click" | "activate" => "activation is handled with `=> handler` after the element".to_owned(),
+            _ => {
+                let near = EVENTS
+                    .iter()
+                    .map(|(e, _)| *e)
+                    .chain(["hover"])
+                    .min_by_key(|e| distance(e, &event))
+                    .filter(|e| distance(e, &event) <= 2);
+                match near {
+                    Some(e) => format!("no event `{event}`: did you mean `{e}`?"),
+                    None => format!("no event `{event}`"),
+                }
+            }
+        };
+        return Err(syn::Error::new(span, msg));
+    }
+    input.parse::<Token![=]>()?;
+    let handler: Expr = input.parse()?;
+    let params = match &handler {
+        Expr::Closure(c) => Some(c.inputs.len()),
+        _ => None,
+    };
+    if event == "hover" && params != Some(2) {
+        return Err(syn::Error::new(
+            span,
+            "`on:hover` is a closure given the page and whether the pointer is on it: `|doc, over| ..`",
+        ));
+    }
+    if params.is_some_and(|n| n > 2) {
+        return Err(syn::Error::new(
+            span,
+            "a handler is given the page and the event: `|doc, e| ..`, `|doc| ..`, or an expression",
+        ));
+    }
+    Ok(Attr {
+        name: event,
+        span,
+        value: AttrValue::On(handler),
+    })
+}
+
+/// `style:property = value`, after `style:`: a custom property (`--accent`) or one Sprig knows.
+fn parse_style(input: ParseStream<'_>) -> syn::Result<Attr> {
+    let (property, span) = if input.peek(Token![-]) {
+        let span = input.parse::<Token![-]>()?.span;
+        input.parse::<Token![-]>()?;
+        (format!("--{}", parse_name(input)?.0), span)
+    } else {
+        parse_name(input)?
+    };
+    input.parse::<Token![=]>()?;
+    let value = if input.peek(LitStr) {
+        let v: LitStr = input.parse()?;
+        check_style(&property, Some(&v.value())).map_err(|e| syn::Error::new(v.span(), e))?;
+        AttrValue::StyleStatic(v)
+    } else {
+        check_style(&property, None).map_err(|e| syn::Error::new(span, e))?;
+        AttrValue::StyleBound(input.parse()?)
+    };
+    Ok(Attr {
+        name: property,
+        span,
+        value,
+    })
+}
+
 /// How many letters to change, add or take away to make `a` into `b`.
 fn distance(a: &str, b: &str) -> usize {
     let b: Vec<char> = b.chars().collect();
@@ -819,6 +637,7 @@ struct Cx {
     doc: Ident,
     parent: Ident,
     vars: BTreeSet<String>,
+    components: BTreeSet<String>,
 }
 
 impl Input {
@@ -830,6 +649,7 @@ impl Input {
             doc: Ident::new("__sprig_doc", site),
             parent: Ident::new("__sprig_parent", site),
             vars: self.vars,
+            components: self.components,
         };
         let (k, ui, doc, parent) = (&cx.krate, &cx.ui, &cx.doc, &cx.parent);
         let (ui_e, doc_e, parent_e) = (&self.ui, &self.doc, &self.parent);
@@ -873,6 +693,76 @@ impl Cx {
     fn closure(&self, body: &Expr) -> TokenStream {
         let clones = self.clones(body.to_token_stream(), None);
         quote! { { #clones move || #body } }
+    }
+
+    /// An `on:` handler, given the page and the event (or for `hover`, whether the pointer is on it): a closure
+    /// of both, of the page alone, or an expression.
+    fn event_handler(&self, h: &Expr) -> TokenStream {
+        let clones = self.clones(h.to_token_stream(), None);
+        match h {
+            Expr::Closure(c) => {
+                let mut c = c.clone();
+                c.capture = Some(Token![move](Span::call_site()));
+                if c.inputs.len() == 1 {
+                    c.inputs.push(syn::parse_quote!(_));
+                }
+                quote! { { #clones #c } }
+            }
+            _ => quote! { { #clones move |_, _| { #h; } } },
+        }
+    }
+
+    /// A component of the app's own: its function called with the UI, the page, the parent and the arguments,
+    /// a value of the page's passed as a clone, as closures get them. Its children go into what it returns.
+    fn component(
+        &self,
+        path: &syn::Path,
+        bare: bool,
+        args: &[Expr],
+        body: Option<&[Named]>,
+        handler: Option<&Expr>,
+    ) -> TokenStream {
+        let (k, ui, doc, parent) = (&self.krate, &self.ui, &self.doc, &self.parent);
+        if bare {
+            let n = path.to_token_stream().to_string();
+            if !self.components.contains(&n) {
+                let near = WIDGETS
+                    .iter()
+                    .map(|w| w.name)
+                    .chain(TAGS.iter().copied())
+                    .chain(self.components.iter().map(String::as_str))
+                    .min_by_key(|w| distance(w, &n))
+                    .filter(|w| distance(w, &n) <= 2);
+                let listed =
+                    format!("a component of your own is listed after the values, `use [{n}]`, or called by its path");
+                let msg = match near {
+                    Some(w) => format!("no widget, element or component `{n}`: did you mean `{w}`? ({listed})"),
+                    None => format!("no widget, element or component `{n}`: {listed}"),
+                };
+                return syn::Error::new_spanned(path, msg).to_compile_error();
+            }
+        }
+        let args = args.iter().map(|a| match a {
+            Expr::Path(p) if p.path.get_ident().is_some_and(|i| self.vars.contains(&i.to_string())) => {
+                quote! { #a.clone() }
+            }
+            _ => a.to_token_stream(),
+        });
+        let node = Ident::new("__sprig_node", Span::mixed_site());
+        let children = body.map(|b| {
+            let inner = self.items(b);
+            quote! { { let #parent = #node; #inner } }
+        });
+        let on = handler.map(|h| {
+            let h = self.handler(h);
+            quote! { #ui.on_click(#node, #h); }
+        });
+        quote! {{
+            let #node: #k::NodeId = #path(&mut *#ui, &mut *#doc, #parent, #(#args),*);
+            #children
+            #on
+            #node
+        }}
     }
 
     /// A handler: a closure of the page's (`|doc| ..`, made `move`), or an expression run on activation.
@@ -929,6 +819,13 @@ impl Cx {
                 body,
                 handler,
             } => self.widget(name, args, body.as_deref(), handler.as_ref()),
+            Item::Component {
+                path,
+                bare,
+                args,
+                body,
+                handler,
+            } => self.component(path, *bare, args, body.as_deref(), handler.as_ref()),
             Item::Element {
                 tag,
                 classes,
@@ -943,8 +840,65 @@ impl Cx {
                 }
                 let mut bound = TokenStream::new();
                 let node = Ident::new("__sprig_node", Span::mixed_site());
+                // The style's declarations: written into the markup while none follows a value, else all kept
+                // as one attribute that follows them.
+                let mut style = String::new();
+                let mut style_bound: Vec<(String, &Expr)> = Vec::new();
+                let mut whole_style = None;
                 for a in attrs {
                     match &a.value {
+                        AttrValue::Static(v) if a.name == "style" => {
+                            style.push_str(v.value().trim_end().trim_end_matches(';'));
+                            style.push_str("; ");
+                        }
+                        AttrValue::Bound(_) if a.name == "style" => whole_style = Some(a.span),
+                        AttrValue::StyleStatic(v) => style.push_str(&format!("{}: {}; ", a.name, v.value())),
+                        AttrValue::StyleBound(e) => style_bound.push((a.name.clone(), e)),
+                        _ => {}
+                    }
+                }
+                if let Some(span) = whole_style
+                    && (!style.is_empty() || !style_bound.is_empty())
+                {
+                    return syn::Error::new(
+                        span,
+                        "a style is given whole (`style = ..`) or by property (`style:width = ..`), not both",
+                    )
+                    .to_compile_error();
+                }
+                if style_bound.is_empty() && !style.is_empty() {
+                    markup.push_str(&format!(" style=\"{}\"", escape(style.trim_end())));
+                } else if !style_bound.is_empty() {
+                    let (names, values): (Vec<String>, Vec<&Expr>) = style_bound.into_iter().unzip();
+                    let names = names.iter().map(|n| format!("{n}: {{}}; "));
+                    let all = quote! { #(#values),* };
+                    let clones = self.clones(all, None);
+                    let buf = Ident::new("__sprig_style", Span::mixed_site());
+                    bound.extend(quote! {
+                        #ui.bind_attr(#doc, #node, "style", {
+                            #clones
+                            move || {
+                                let mut #buf = ::std::string::String::from(#style);
+                                #(let _ = ::core::fmt::Write::write_fmt(&mut #buf, ::core::format_args!(#names, #values));)*
+                                ::core::option::Option::Some(#buf)
+                            }
+                        });
+                    });
+                }
+                for a in attrs {
+                    match &a.value {
+                        AttrValue::Static(_) | AttrValue::Bound(_) if a.name == "style" => {}
+                        AttrValue::StyleStatic(_) | AttrValue::StyleBound(_) => {}
+                        AttrValue::On(h) if a.name == "hover" => {
+                            let h = self.event_handler(h);
+                            bound.extend(quote! { #ui.on_hover(#doc, #node, #h); });
+                        }
+                        AttrValue::On(h) => {
+                            let variant = EVENTS.iter().find(|(e, _)| *e == a.name).map_or("Press", |(_, v)| v);
+                            let variant = Ident::new(variant, a.span);
+                            let h = self.event_handler(h);
+                            bound.extend(quote! { #ui.on_event(#node, #k::On::#variant, #h); });
+                        }
                         AttrValue::Static(v) => {
                             if a.name == "class" {
                                 // Joined with the shorthand classes above, if any.

@@ -6,15 +6,16 @@
 //! There's no markup: the board is the whole page, in an empty `Document::new()`. The widgets are the same `sp-`
 //! elements as immediate mode's, styled by the built-in theme; the app's own look (the plain `div.quest` and
 //! `span.reward` elements, the green accent) is a style sheet it hands the page from Rust, written as CSS in a `css!`
-//! block, which checks it as it compiles: a misspelled property is a compile error. The accent's color picker
+//! block, which checks it as it compiles: a misspelled property is a compile error. A quest's row is a
+//! component of the app's own, a function `ui!` calls by name. The accent's color picker
 //! sets the theme's accent as the board's own style, and the ledger is a table that sorts and sizes its columns.
 
 use std::fmt::Write;
 
-use sprig::Document;
 use sprig::components::write_css;
 use sprig::css;
 use sprig::widgets::{Column, TableVars, Ui, Var, ui};
+use sprig::{Document, NodeId};
 
 #[derive(Clone, PartialEq)]
 pub struct Quest {
@@ -83,7 +84,7 @@ impl WidgetsDemo {
         let ledger = TableVars::new(&ui, vec![Column::new("Quest", 200.0), Column::new("Reward", 80.0)]);
 
         let board = ui.window(doc, app, "Quest board");
-        ui! { &mut ui, doc, board; [quests, gold, title, show_done, next_id, accent]
+        ui! { &mut ui, doc, board; [quests, gold, title, show_done, next_id, accent] use [quest_row]
             row() {
                 span.gold { text("{} gold", gold.get()) }
                 text("{} of {} done",
@@ -95,23 +96,7 @@ impl WidgetsDemo {
             separator()
             for q in quests by q.id {
                 if show_done.get() || !q.get().done {
-                    div.quest(class:done = q.get().done) {
-                        span.title { text("{}", q.get().title) }
-                        span.reward { text("{} g", q.get().reward) }
-                        if !q.get().done {
-                            button("Complete") => {
-                                let id = q.get().id;
-                                let mut reward = 0;
-                                quests.update(|all| {
-                                    for x in all.iter_mut().filter(|x| x.id == id) {
-                                        x.done = true;
-                                        reward = x.reward;
-                                    }
-                                });
-                                gold.update(|g| *g += reward);
-                            }
-                        }
-                    }
+                    quest_row(q, quests, gold)
                 }
             }
             separator()
@@ -157,6 +142,38 @@ impl WidgetsDemo {
         });
         WidgetsDemo { ui }
     }
+}
+
+/// A quest's row on the board: a component of the app's own, which `ui!` calls by name. It shows the quest
+/// and, till it's done, a button that finishes it and pays its reward.
+fn quest_row(
+    ui: &mut Ui,
+    doc: &mut Document,
+    parent: NodeId,
+    q: Var<Quest>,
+    quests: Var<Vec<Quest>>,
+    gold: Var<u32>,
+) -> NodeId {
+    ui! { ui, doc, parent; [q, quests, gold]
+        row @ div.quest(class:done = q.get().done) {
+            span.title { text("{}", q.get().title) }
+            span.reward { text("{} g", q.get().reward) }
+            if !q.get().done {
+                button("Complete") => {
+                    let id = q.get().id;
+                    let mut reward = 0;
+                    quests.update(|all| {
+                        for x in all.iter_mut().filter(|x| x.id == id) {
+                            x.done = true;
+                            reward = x.reward;
+                        }
+                    });
+                    gold.update(|g| *g += reward);
+                }
+            }
+        }
+    }
+    row
 }
 
 /// How much of the board is done, 0 to 1.

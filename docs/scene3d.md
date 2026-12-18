@@ -142,6 +142,11 @@ the first step; that's the smallest piece of the same door.
   It's what the API builds, written down: loading a file and building the same scene by hand give the same
   frame, which is how it's tested. Agents can write it as easily as a page, and diagnostics name its errors with
   spans, as everywhere else.
+- **`scene!` in Rust.** The same tree written in the app's code, as `ui!` writes a page: a shape by its name,
+  classes after a dot, its arguments, then its properties by their CSS names, a value written as text checked as
+  it compiles by the parser `set_property` uses, and `for`, `if` and `let` between nodes. It's the API's calls
+  written as a tree, with the shapes and properties the file format names the same way, so a scene moves from
+  one to the other by hand without renaming anything.
 - **Immediate drawing** into the same view still works, drawn after the scene's nodes, so an app can keep
   drawing a live plot into a scene laid out in a file.
 
