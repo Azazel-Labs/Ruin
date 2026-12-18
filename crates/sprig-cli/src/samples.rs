@@ -19,6 +19,8 @@ mod gallery_demo;
 mod hud_demo;
 #[path = "../../../examples/rust/im_demo.rs"]
 mod im_demo;
+#[path = "../../../examples/rust/map_demo.rs"]
+mod map_demo;
 #[path = "../../../examples/rust/menu_demo.rs"]
 mod menu_demo;
 #[path = "../../../examples/rust/molecule_demo.rs"]
@@ -143,6 +145,11 @@ pub fn sources(name: &str) -> &'static [(&'static str, &'static str)] {
         "radar.html" => &[("radar_demo.rs", include_str!("../../../examples/rust/radar_demo.rs"))],
         "orbits.html" => &[("orbits_demo.rs", include_str!("../../../examples/rust/orbits_demo.rs"))],
         "city.html" => &[("city_demo.rs", include_str!("../../../examples/rust/city_demo.rs"))],
+        "map.html" => &[
+            ("map_demo.rs", include_str!("../../../examples/rust/map_demo.rs")),
+            ("map_world.rs", include_str!("../../../examples/rust/map_world.rs")),
+            ("map_paint.rs", include_str!("../../../examples/rust/map_paint.rs")),
+        ],
         "molecule.html" => &[(
             "molecule_demo.rs",
             include_str!("../../../examples/rust/molecule_demo.rs"),
@@ -256,6 +263,7 @@ pub fn app(name: &str, doc: &mut Document) -> Option<Box<dyn App>> {
         "molecule.html" => Some(Box::new(molecule_demo::MoleculeDemo::new(doc))),
         "orbits.html" => Some(Box::new(orbits_demo::OrbitsDemo::new(doc))),
         "city.html" => Some(Box::new(city_demo::CityDemo::new(doc))),
+        "map.html" => Some(Box::new(map_demo::MapDemo::new(doc))),
         _ => None,
     }
 }
@@ -277,6 +285,7 @@ pub fn has_app(name: &str) -> bool {
             | "molecule.html"
             | "orbits.html"
             | "city.html"
+            | "map.html"
     )
 }
 

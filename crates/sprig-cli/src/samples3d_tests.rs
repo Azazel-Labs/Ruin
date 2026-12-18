@@ -1,6 +1,6 @@
-//! The 3D samples' apps, driven as a user would. The molecule: a click on an atom, the styles, and the view
-//! resting under the pointer. The orbits: a click on a moon, and the hidden lines' modes. The city map:
-//! waypoints, panning, zooming and the legend.
+//! The map and 3D samples' apps, driven as a user would. The molecule: a click on an atom, the styles, and the
+//! view resting under the pointer. The orbits: a click on a moon, and the hidden lines' modes. The city map:
+//! waypoints, panning, zooming and the legend. The world map: a zone's card, opening zones and the quest log.
 
 use sprig::{Button, Document, Input, NodeId, Pointer, User, Viewport};
 
@@ -323,6 +323,112 @@ fn the_legend_hides_and_shows_a_kind_of_place() {
     assert!(!has(&mut page, "b-0", "hidden"));
     page.click(at);
     assert!(!has(&mut page, "b-1", "hidden"));
+}
+
+/// How much the world map is zoomed: its drawn width over its own.
+fn map_zoom(page: &Page) -> f32 {
+    page.doc.drawn_rect(page.id("map")).unwrap().w / 1100.0
+}
+
+/// The world map's name of zone `k`, where nothing but the zone takes the pointer.
+fn zone_name(page: &Page, k: usize) -> (f32, f32) {
+    page.middle(&format!("pin-{k}"))
+}
+
+fn hover(page: &mut Page, (x, y): (f32, f32)) {
+    page.input(x, y, None);
+    page.steps(2);
+}
+
+#[test]
+fn a_zone_under_the_pointer_lights_up_with_its_card() {
+    let mut page = Page::open("map.html");
+    let at = zone_name(&page, 2);
+    hover(&mut page, at);
+    assert!(has(&mut page, "hot-2", "on"));
+    assert!(has(&mut page, "card", "on"));
+    assert_eq!(page.text("card-name"), "Mirefen");
+    assert_eq!(page.text("card-levels"), "Levels 14–22 · Easy");
+    assert!(has(&mut page, "card-levels", "easy"));
+    assert_ne!(page.text("cursor-at"), "—");
+    let at = zone_name(&page, 4);
+    hover(&mut page, at);
+    assert!(!has(&mut page, "hot-2", "on"));
+    assert!(has(&mut page, "hot-4", "on"));
+    assert_eq!(page.text("card-name"), "Ember Wastes");
+    // Over the quest log, no zone is.
+    let at = page.middle("q-0");
+    hover(&mut page, at);
+    assert!(!has(&mut page, "card", "on"));
+    assert_eq!(page.text("cursor-at"), "—");
+}
+
+#[test]
+fn a_click_opens_a_zone_and_the_breadcrumb_or_a_right_click_backs_out() {
+    let mut page = Page::open("map.html");
+    page.steps(30);
+    let whole = map_zoom(&page);
+    page.click(zone_name(&page, 4));
+    page.steps(60);
+    assert!(has(&mut page, "screen", "zoned"));
+    assert_eq!(page.text("title"), "EMBER WASTES");
+    assert!(has(&mut page, "shade-0", "on"));
+    assert!(!has(&mut page, "shade-4", "on"));
+    assert!(has(&mut page, "qa-3", "here"));
+    assert!(map_zoom(&page) > whole * 1.8, "{} {whole}", map_zoom(&page));
+    page.click(page.middle("back"));
+    page.steps(60);
+    assert!(!has(&mut page, "screen", "zoned"));
+    assert!((map_zoom(&page) - whole).abs() < 0.01);
+    page.click(zone_name(&page, 0));
+    page.steps(30);
+    assert_eq!(page.text("title"), "VERDANT MARCH");
+    page.step(|doc| {
+        let pointer = Pointer::mouse(640.0, 400.0);
+        doc.input(User::FIRST, Input::PointerMove(pointer));
+        doc.input(
+            User::FIRST,
+            Input::PointerDown {
+                pointer,
+                button: Button::Secondary,
+            },
+        );
+    });
+    assert!(!has(&mut page, "screen", "zoned"));
+}
+
+#[test]
+fn the_wheel_zooms_into_the_zone_under_the_pointer_and_back_out() {
+    let mut page = Page::open("map.html");
+    let at = zone_name(&page, 1);
+    let wheel = |page: &mut Page, dy: f32| {
+        page.step(|doc| {
+            doc.input(User::FIRST, Input::PointerMove(Pointer::mouse(at.0, at.1)));
+            doc.input(User::FIRST, Input::Wheel { dx: 0.0, dy });
+        })
+    };
+    wheel(&mut page, -20.0);
+    assert!(!has(&mut page, "screen", "zoned"), "a nudge of the wheel isn't a step");
+    wheel(&mut page, -100.0);
+    assert_eq!(page.text("title"), "HIGHMERE VALE");
+    wheel(&mut page, 120.0);
+    assert!(!has(&mut page, "screen", "zoned"));
+}
+
+#[test]
+fn the_quest_log_lights_a_quests_area_and_opens_its_zone() {
+    let mut page = Page::open("map.html");
+    assert!(!has(&mut page, "qa-1", "lit"));
+    let at = page.middle("q-1");
+    hover(&mut page, at);
+    assert!(has(&mut page, "qa-1", "lit"));
+    page.click(page.middle("q-1"));
+    page.steps(30);
+    assert_eq!(page.text("title"), "MIREFEN");
+    assert!(has(&mut page, "qa-1", "here"));
+    assert!(!has(&mut page, "qa-0", "here"));
+    hover(&mut page, (640.0, 400.0));
+    assert!(!has(&mut page, "qa-1", "lit"));
 }
 
 #[test]

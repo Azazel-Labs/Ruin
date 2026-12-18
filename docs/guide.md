@@ -84,8 +84,9 @@ inlined so you can edit them too, and the images and Lottie files they name buil
 come first, each a believable screen that shows off a feature or two: a Lottie title screen
 (`title-screen.html`), a hero carousel in one `preserve-3d` scene that you can drag round by hand, with a small Rust app
 beside its markup (`carousel-3d.html`), a store built on
-cascade layers and container queries (`store.html`), a character sheet (`character.html`), a world map with
-fog of war (`map.html`), a quest journal (`journal.html`) and a music player (`music.html`), with the README's
+cascade layers and container queries (`store.html`), a character sheet (`character.html`), an MMO-style world map whose
+Rust app paints the continent into SVG, with zones colored by difficulty, hover cards, click or wheel to zoom into a
+zone, fog of war, flight paths and a quest log that lights its quest areas (`map.html`), a quest journal (`journal.html`) and a music player (`music.html`), with the README's
 hero and showcase pages, and the Azazel Labs banner animated by CSS
 (`goat-garden.html`). The game screens set `user-select: none`, as a game's UI does, so a drag across them
 doesn't select their text; edits are kept in the browser per sample until you press Reset. It draws on
