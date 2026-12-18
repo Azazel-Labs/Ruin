@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.163.0
+
+- **Anchor positioning, step 4: scrolling and `position-visibility`.** A tooltip or menu whose anchor is in a scroll container it isn't in now follows the anchor as it scrolls, without laying anything out again: a tag beside a list item stays beside it. `position-visibility` hides the box when its anchor is gone (`anchors-valid`), scrolled out of sight (`anchors-visible`, the default) or when it fits nowhere it's tried (`no-overflow`); `always` keeps it. A hidden box draws nothing and isn't hit. Only boxes whose overflow isn't visible count as hiding the anchor. See [docs/anchor.md](docs/anchor.md).
+- **Tooltips and menus sample.** `anchors.html`, in the playground's game screens and the README, is an inventory whose item tooltips and menus open beside their slots and flip at every edge and corner, beside a quest log whose tracked quest keeps its tag as it scrolls.
+- **A crash when one popup replaced another.** Moving the pointer from one item to the next, when each shows a positioned tooltip whose containing block is the page, could crash the next update: the new tooltip took the old one's place among the page's top-level boxes, and the display list was patched as if it were the same box. It is drawn again now.
+- **Escaped anchor names.** `anchor-name`, `position-anchor`, `anchor-scope`, `anchor()` and `@position-try` refused a name written with a CSS escape, such as `\2d -menu` for `--menu`; they read the name it spells now.
+
 ## 0.162.0
 
 - **3D views that change every frame make no new GPU memory.** A 3D view drawn on the GPU draws into the texture it drew into two frames before, with the depth texture and buffers it used then, instead of making new ones each frame and destroying the old. A GPU test checks that a view drawn into old textures shows the new frame, the same as a fresh renderer's. `node scripts/web-gpu-memory.mjs` also waits now until each sample's memory stops changing before it counts.
