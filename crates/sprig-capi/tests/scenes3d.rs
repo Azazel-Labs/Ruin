@@ -1,6 +1,6 @@
 //! Scenes in 3D views through the C boundary: nodes, properties, picking, pins and their errors.
 #![allow(unsafe_code)]
-use sprig_capi::{document::*, ffi::*, scenes3d::*, views3d::*};
+use sprig_capi::{document::*, events::*, ffi::*, input::*, scenes3d::*, views3d::*};
 
 fn v(x: f32, y: f32, z: f32) -> SprigVec3 {
     SprigVec3 { x, y, z }
@@ -40,7 +40,16 @@ fn a_scene_is_built_styled_picked_and_cleared() {
         let mut node = 0;
         assert_eq!(sprig_scene_add(doc, a, group, &dot, &mut node), SPRIG_OK);
         let set = |n: u64, name: &std::ffi::CStr, value: &std::ffi::CStr| {
-            sprig_scene_set_property(doc, a, n, false, name.as_ptr(), SPRIG_NUL, value.as_ptr(), SPRIG_NUL)
+            sprig_scene_set_property(
+                doc,
+                a,
+                n,
+                SPRIG_SCENE_OWN,
+                name.as_ptr(),
+                SPRIG_NUL,
+                value.as_ptr(),
+                SPRIG_NUL,
+            )
         };
         assert_eq!(set(node, c"fill", c"var(--ink)"), SPRIG_OK);
         assert_eq!(set(node, c"fill", c"var(ink)"), SPRIG_ERROR_RANGE);
@@ -87,6 +96,78 @@ fn a_scene_is_built_styled_picked_and_cleared() {
         assert_eq!(sprig_scene_remove(doc, a, group), SPRIG_OK);
         assert_eq!(set(node, c"fill", c"red"), SPRIG_ERROR_RANGE);
         assert_eq!(sprig_scene_clear(doc, a), SPRIG_OK);
+        sprig_document_free(doc);
+    }
+}
+
+#[test]
+fn a_scene_node_is_hovered_pressed_and_clicked_and_its_events_say_so() {
+    // SAFETY: the document is live until freed; shapes, strings and outputs are locals.
+    unsafe {
+        let html = c"<body style='margin:0'><div id='a' style='width:200px;height:100px'></div></body>";
+        let doc = sprig_document_from_html(html.as_ptr(), SPRIG_NUL);
+        assert_eq!(sprig_document_set_event_log(doc, true), SPRIG_OK);
+        let a = sprig_document_element(doc, c"a".as_ptr(), SPRIG_NUL);
+        let camera = SprigCamera {
+            eye: v(0.0, 0.0, 10.0),
+            target: v(0.0, 0.0, 0.0),
+            up: v(0.0, 1.0, 0.0),
+            fov_deg: 60.0,
+            near: 0.1,
+        };
+        assert_eq!(sprig_view3d_set_camera(doc, a, camera), SPRIG_OK);
+        let dot = SprigShape3d {
+            kind: SPRIG_SHAPE3D_DISC,
+            size: SprigLength3d {
+                value: 10.0,
+                unit: SPRIG_LENGTH3D_PX,
+            },
+            orient: SPRIG_ORIENT3D_FACING,
+            ..Default::default()
+        };
+        let mut node = 0;
+        assert_eq!(sprig_scene_add(doc, a, 0, &dot, &mut node), SPRIG_OK);
+        let set = |layer: u32, value: &std::ffi::CStr| {
+            sprig_scene_set_property(
+                doc,
+                a,
+                node,
+                layer,
+                c"fill".as_ptr(),
+                SPRIG_NUL,
+                value.as_ptr(),
+                SPRIG_NUL,
+            )
+        };
+        assert_eq!(set(SPRIG_SCENE_OWN, c"white"), SPRIG_OK);
+        assert_eq!(set(SPRIG_SCENE_HOVER, c"gold"), SPRIG_OK);
+        assert_eq!(set(SPRIG_SCENE_ACTIVE, c"red"), SPRIG_OK);
+        assert_eq!(set(7, c"red"), SPRIG_ERROR_RANGE, "no such layer");
+        sprig_document_update(doc, 400, 400, 2.0);
+        let states = || {
+            let mut s = 99;
+            assert_eq!(sprig_scene_states(doc, a, node, &mut s), SPRIG_OK);
+            s
+        };
+        assert_eq!(states(), 0);
+        sprig_document_pointer_move(doc, 200.0, 100.0);
+        sprig_document_update(doc, 400, 400, 2.0);
+        assert_eq!(states(), SPRIG_SCENE_HOVERED);
+        sprig_document_pointer_down(doc, 200.0, 100.0, SPRIG_BUTTON_PRIMARY);
+        sprig_document_pointer_up(doc, 200.0, 100.0, SPRIG_BUTTON_PRIMARY);
+        let mut seen = Vec::new();
+        let mut e = SprigEvent::default();
+        for i in 0..sprig_document_event_count(doc) {
+            assert!(sprig_document_event(doc, i, &mut e));
+            if e.kind == SPRIG_EVENT_SCENE {
+                assert_eq!((e.node, e.scene_node), (a, node));
+                seen.push(e.scene_event);
+                if e.scene_event == SPRIG_SCENE_PRESS {
+                    assert_eq!((e.x, e.y), (200.0, 100.0), "in target pixels");
+                }
+            }
+        }
+        assert_eq!(seen, [SPRIG_SCENE_PRESS, SPRIG_SCENE_RELEASE, SPRIG_SCENE_CLICK]);
         sprig_document_free(doc);
     }
 }

@@ -17,6 +17,8 @@ pub(crate) struct Scope {
     pub(crate) bindings: Vec<Binding>,
     /// Elements it put handlers on.
     pub(crate) handled: Vec<NodeId>,
+    /// Nodes of views' scenes it put handlers on.
+    pub(crate) scene_handled: Vec<(NodeId, sprig_document::view3d::scene::SceneNode)>,
     pub(crate) blocks: Vec<u32>,
     /// What it put straight into its block's parent: the elements to remove with it, and to move with its row.
     pub(crate) tops: Vec<NodeId>,
@@ -325,6 +327,14 @@ impl Ui {
                 }
             }
         }
+        for n in scope.scene_handled {
+            if let Some(hs) = self.scene_handlers.get_mut(&n) {
+                hs.retain(|(owner, _)| *owner != s);
+                if hs.is_empty() {
+                    self.scene_handlers.remove(&n);
+                }
+            }
+        }
         for n in scope.tops {
             _ = doc.remove(n);
         }
@@ -353,7 +363,7 @@ impl Ui {
     pub fn counts(&self) -> (usize, usize, usize) {
         (
             self.binds.len(),
-            self.handlers.len(),
+            self.handlers.len() + self.scene_handlers.len(),
             self.scopes.iter().flatten().count(),
         )
     }

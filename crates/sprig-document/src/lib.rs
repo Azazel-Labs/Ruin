@@ -61,6 +61,7 @@ pub use input::{
 };
 pub use property::PropertyError;
 pub use scaled::{ListChange, ScaledList};
+pub use scene_input::SceneEvent;
 pub use sprig_dom::{CodeSite, Diagnostic, ElementState, NodeId, Severity, SiteId, SourceId, Sources, Span};
 pub use sprig_jobs::{Jobs, Pool, Serial};
 pub use sprig_layout::{BoxLayout, Item, LayoutResult, Layouter, Rect, Viewport};
@@ -124,6 +125,7 @@ mod playback;
 mod preferences;
 mod property;
 mod scaled;
+mod scene_input;
 mod scenes3d;
 mod select;
 mod stylesheet;

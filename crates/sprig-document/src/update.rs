@@ -28,6 +28,7 @@ impl Document {
         self.next_frame_drops();
         self.sync_selects();
         self.sync_areas();
+        self.sync_scene_hover();
         self.sync_scenes();
         let mut damage = self.update_pass(viewport);
         // `@container` queries answer from the last layout: what's in a container whose answers it changed is

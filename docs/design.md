@@ -2078,7 +2078,7 @@ a separate design decision.
 ## C API and front ends
 
 The generated [C header](../crates/sprig-capi/include/sprig.h) remains usable from **C99** and C++; C23 is not a
-requirement. Check `SPRIG_ABI_VERSION` against the linked library (currently 18). Breaking API changes are allowed
+requirement. Check `SPRIG_ABI_VERSION` against the linked library (currently 19). Breaking API changes are allowed
 when needed; a version check does not make differently versioned headers and libraries interchangeable.
 
 Both authoring paths exist: retained markup/tree APIs and the ImGui-style `SprigIm` callback builder. The latter

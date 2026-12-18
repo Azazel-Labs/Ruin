@@ -1,9 +1,13 @@
 //! Scenes in 3D views: what a view shows kept as a tree of nodes from frame to frame, rather than recorded again
 //! each frame between `sprig_view3d_begin` and `sprig_view3d_end`. Each node is a group or a shape
 //! (`SprigShape3d`), placed by its transform in its parent's space, with a name, classes and properties written
-//! as CSS writes them (`sprig_scene_set_property(doc, view, node, "stroke-width", SPRIG_NUL, "2px", SPRIG_NUL)`).
-//! A `var(--name)` reads the view element's custom property. The scene is drawn into the view at each update it
-//! changed; what `sprig_view3d_begin` records in a view with a scene is drawn over it.
+//! as CSS writes them (`sprig_scene_set_property(doc, view, node, SPRIG_SCENE_OWN, "stroke-width", SPRIG_NUL,
+//! "2px", SPRIG_NUL)`). A `var(--name)` reads the view element's custom property. The scene is drawn into the view
+//! at each update it changed; what `sprig_view3d_begin` records in a view with a scene is drawn over it.
+//!
+//! The view's pointer events go to the node under the pointer, as `SPRIG_EVENT_SCENE` events in the event log:
+//! a press, a drag, a release, a click (a press let go without a drag), a context menu and the wheel. A node has
+//! values of its own while a pointer is on it or presses it (`SPRIG_SCENE_HOVER`, `SPRIG_SCENE_ACTIVE`).
 //!
 //! Nodes are numbers, never 0, that never name another node after theirs is removed; 0 as a parent is the top of
 //! the scene. A node that isn't in the view's scene returns `SPRIG_ERROR_RANGE`.
@@ -15,11 +19,23 @@ use crate::views3d::{
     SPRIG_ORIENT3D_FACING, SPRIG_ORIENT3D_GROUND, SPRIG_ORIENT3D_NORMAL, SprigLength3d, SprigVec3, length, vec3,
 };
 use sprig::NodeId;
-use sprig::view3d::scene::{Scene, SceneNode, Shape, Transform};
+use sprig::view3d::scene::{NodeState, Scene, SceneNode, Shape, Transform};
 use std::ffi::c_char;
 
 /// A group: nothing of its own, a place and a look for what it holds.
 pub const SPRIG_SHAPE3D_GROUP: u32 = 0;
+/// For `sprig_scene_set_property`: the node's own values.
+pub const SPRIG_SCENE_OWN: u32 = 0;
+/// For `sprig_scene_set_property`: the node's overrides, over all its other values.
+pub const SPRIG_SCENE_OVERRIDES: u32 = 1;
+/// For `sprig_scene_set_property`: the node's values while a pointer is on it or on a node in it (`:hover`).
+pub const SPRIG_SCENE_HOVER: u32 = 2;
+/// For `sprig_scene_set_property`: the node's values while it, or a node in it, is pressed (`:active`).
+pub const SPRIG_SCENE_ACTIVE: u32 = 3;
+/// From `sprig_scene_states`: a pointer is on the node or on a node in it.
+pub const SPRIG_SCENE_HOVERED: u32 = 1;
+/// From `sprig_scene_states`: the node, or a node in it, is pressed.
+pub const SPRIG_SCENE_PRESSED: u32 = 2;
 /// A line from `a` to `b`.
 pub const SPRIG_SHAPE3D_SEGMENT: u32 = 1;
 /// A line through `points`.
@@ -314,9 +330,11 @@ pub unsafe extern "C" fn sprig_scene_set_transform(
 
 /// Sets property `name` of node `node` of 3D view `view`'s scene to `value`, both as CSS writes them: `fill`,
 /// `stroke`, `stroke-width`, `stroke-dasharray`, `stroke-linecap`, `stroke-linejoin`, `hidden-line-opacity`,
-/// `opacity`, `visibility` and `pointer-events` (`unset` clears one, and `all: unset` all). With `overrides`
-/// true it sets the node's overrides, over all its other values, as a hover or a selection does. An unknown
-/// property or a value it doesn't take returns `SPRIG_ERROR_RANGE`, with the reason in the last error.
+/// `opacity`, `visibility` and `pointer-events` (`unset` clears one, and `all: unset` all). `layer` says which
+/// of the node's values: its own ([`SPRIG_SCENE_OWN`]), its overrides, over all its other values, as a
+/// selection's are ([`SPRIG_SCENE_OVERRIDES`]), or those it has while a pointer is on it or on a node in it
+/// ([`SPRIG_SCENE_HOVER`]) or presses it ([`SPRIG_SCENE_ACTIVE`]). An unknown property or layer, or a value the
+/// property doesn't take, returns `SPRIG_ERROR_RANGE`, with the reason in the last error.
 ///
 /// # Safety
 /// `doc` is null or live; `name` and `value` hold `name_len` and `value_len` bytes (or are NUL-terminated for
@@ -326,7 +344,7 @@ pub unsafe extern "C" fn sprig_scene_set_property(
     doc: *mut SprigDocument,
     view: SprigNode,
     node: u64,
-    overrides: bool,
+    layer: u32,
     name: *const c_char,
     name_len: usize,
     value: *const c_char,
@@ -338,10 +356,12 @@ pub unsafe extern "C" fn sprig_scene_set_property(
             let (name, value) = (utf8(name, name_len, "name")?, utf8(value, value_len, "value")?);
             let scene = scene(d, view)?;
             let n = self::node(scene, node)?;
-            let set = if overrides {
-                scene.set_override_property(n, name, value)
-            } else {
-                scene.set_property(n, name, value)
+            let set = match layer {
+                SPRIG_SCENE_OWN => scene.set_property(n, name, value),
+                SPRIG_SCENE_OVERRIDES => scene.set_override_property(n, name, value),
+                SPRIG_SCENE_HOVER => scene.set_state_property(n, NodeState::Hover, name, value),
+                SPRIG_SCENE_ACTIVE => scene.set_state_property(n, NodeState::Active, name, value),
+                _ => return Err(Fail::range(format!("{layer} isn't a layer of a scene node's values"))),
             };
             set.map_err(|e| Fail::range(e.to_string()))
         })
@@ -515,6 +535,38 @@ pub unsafe extern "C" fn sprig_scene_pick(
             let v = d.node(view)?;
             let (x, y) = d.css(x, y);
             put(out_node, d.doc.pick_scene3d(v, x, y).map_or(0, SceneNode::to_bits));
+            Ok(())
+        })
+    }
+}
+
+/// Writes the states node `node` of 3D view `view`'s scene is in to `out_states`: [`SPRIG_SCENE_HOVERED`] while a
+/// pointer is on it or on a node in it, and [`SPRIG_SCENE_PRESSED`] while it, or a node in it, is pressed, as
+/// they were at the last update.
+///
+/// # Safety
+/// `doc` is null or live; `out_states` is null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_scene_states(
+    doc: *mut SprigDocument,
+    view: SprigNode,
+    node: u64,
+    out_states: *mut u32,
+) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document and a null/writable output.
+    unsafe {
+        with_status(doc, |d| {
+            let v = d.node(view)?;
+            let scene = d.doc.scene3d(v).ok_or_else(|| Fail::range("the view has no scene"))?;
+            let n = self::node(scene, node)?;
+            let mut states = 0;
+            if scene.is(n, NodeState::Hover) {
+                states |= SPRIG_SCENE_HOVERED;
+            }
+            if scene.is(n, NodeState::Active) {
+                states |= SPRIG_SCENE_PRESSED;
+            }
+            put(out_states, states);
             Ok(())
         })
     }

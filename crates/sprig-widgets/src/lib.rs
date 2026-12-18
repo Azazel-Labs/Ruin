@@ -227,6 +227,9 @@ macro_rules! ui {
 /// whole `Style` the others go on top of), `class:name = on`, and what turns the shape: `normal`, `along =
 /// (across, up)`, `taper`, `from` and `facing-camera = true`.
 ///
+/// `hover:property = value` and `active:property = value` set what a node looks like while a pointer is on it
+/// (or on a node in it) and while it's pressed.
+///
 /// A group, or any node, holds what's in braces after it. `name @` before a node keeps its `SceneNode` in a
 /// variable of that name, after the macro as well as in it. `for`, `if` / `else` and `let` work between nodes.
 ///
@@ -256,8 +259,34 @@ macro_rules! ui {
 /// # let _ = planet;
 /// ```
 ///
+/// Written with the UI, the page and the view, `scene! { ui, doc, view; .. }` (or `.., parent; ..`), nodes take
+/// handlers as [`ui!`]'s elements do: `on:press = |doc, e| ..` (and `release`, `drag`, `contextmenu`, `wheel`;
+/// the event is an [`EventKind::Scene`]), `on:hover = |doc, over| ..`, and `=> handler` after a node for a click.
+/// A handler on a group hears what happens to the nodes in it ([`Ui::on_scene`]):
+///
+/// ```
+/// use std::cell::Cell;
+/// use std::rc::Rc;
+/// use sprig_document::Document;
+/// use sprig_document::view3d::World;
+/// use sprig_widgets::{Ui, scene};
+///
+/// let mut doc = Document::from_html("p", "<div id='stage'></div><div id='ui'></div>");
+/// let (stage, root) = (doc.element_by_id("stage").unwrap(), doc.element_by_id("ui").unwrap());
+/// let mut ui = Ui::mount(&mut doc, root).unwrap();
+/// let picked = Rc::new(Cell::new(None));
+/// for (i, x) in [-2.0f32, 2.0].into_iter().enumerate() {
+///     let picked = picked.clone();
+///     scene! { &mut ui, &mut doc, stage;
+///         group(hover:stroke = "white", active:opacity = 0.8) {
+///             sphere([x, 0.0, 0.0], World(1.0), fill = "steelblue")
+///         } => picked.set(Some(i))
+///     }
+/// }
+/// ```
+///
 /// A shape or a property that doesn't exist, the wrong number of arguments and a value its property doesn't
-/// take are errors as it compiles:
+/// take are errors as it compiles, and so is a handler without the UI to run it:
 ///
 /// ```compile_fail
 /// # use sprig_widgets::scene;
@@ -282,6 +311,12 @@ macro_rules! ui {
 /// # let mut s = sprig_document::view3d::scene::Scene::new();
 /// scene! { &mut s; ring([0.0; 3]) } // `ring` takes (center, radius)
 /// ```
+///
+/// ```compile_fail
+/// # use sprig_widgets::scene;
+/// # let mut s = sprig_document::view3d::scene::Scene::new();
+/// scene! { &mut s; group => println!("clicked") } // `scene! { ui, doc, view; .. }`
+/// ```
 #[macro_export]
 macro_rules! scene {
     ($($tokens:tt)*) => {
@@ -300,6 +335,7 @@ mod lists;
 mod log;
 mod menus;
 mod popups;
+mod scene_events;
 mod spin;
 #[cfg(test)]
 mod spin_tests;
@@ -354,6 +390,8 @@ pub struct Ui {
     kit: Kit,
     root: NodeId,
     handlers: HashMap<NodeId, Vec<(u32, Handler)>>,
+    /// Handlers on nodes of views' scenes, by the view and the node.
+    scene_handlers: HashMap<(NodeId, sprig_document::view3d::scene::SceneNode), Vec<(u32, Handler)>>,
     scopes: Vec<Option<Scope>>,
     free_scopes: Vec<u32>,
     blocks: Vec<Option<Block>>,
@@ -438,6 +476,7 @@ impl Ui {
             kit,
             root,
             handlers: HashMap::new(),
+            scene_handlers: HashMap::new(),
             scopes: vec![Some(Scope::default())],
             free_scopes: Vec::new(),
             blocks: Vec::new(),
@@ -500,6 +539,7 @@ impl Ui {
             );
         }
         self.binds.take_events(doc, &events);
+        self.prune_scene_handlers(doc);
         let mut activated = self.popups.before(doc, &events);
         for e in &events {
             if e.kind == EventKind::Activated
@@ -546,9 +586,13 @@ impl Ui {
         ran
     }
 
-    /// Sends `event` up the tree from its element, as [`Ui::update`] does with the page's events. Returns
-    /// whether a handler handled it.
+    /// Sends `event` up the tree from its element, as [`Ui::update`] does with the page's events (an event on a
+    /// node of a view's scene goes up the node's groups first, then up the page from the view). Returns whether a
+    /// handler handled it.
     pub fn dispatch(&mut self, doc: &mut Document, event: &Event) -> bool {
+        if self.dispatch_scene(doc, event) {
+            return true;
+        }
         let mut at = Some(event.node);
         while let Some(n) = at {
             if let Some(handlers) = self.handlers.get_mut(&n) {

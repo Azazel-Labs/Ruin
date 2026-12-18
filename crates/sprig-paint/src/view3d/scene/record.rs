@@ -181,10 +181,18 @@ impl Computed {
     };
 
     /// `node`'s values, inheriting from `parent`.
-    fn of(node: &Node, material: Option<&Style>, parent: &Computed, var: &dyn Fn(&str) -> Option<Color>) -> Computed {
+    fn of(
+        node: &Node,
+        states: u8,
+        material: Option<&Style>,
+        parent: &Computed,
+        var: &dyn Fn(&str) -> Option<Color>,
+    ) -> Computed {
         let layers = [
             Some(&node.overrides),
             Some(&node.tracks),
+            (states & ACTIVE != 0).then_some(&node.active),
+            (states & HOVER != 0).then_some(&node.hover),
             Some(&node.own),
             Some(&node.styled),
             material,
@@ -233,7 +241,32 @@ impl Computed {
     }
 }
 
+/// The states a node is in, as bits.
+const HOVER: u8 = 1;
+const ACTIVE: u8 = 2;
+
 impl Scene {
+    /// Each node's states, by its index: each hovered or pressed node's, and its groups'.
+    fn states(&self) -> Vec<u8> {
+        let mut states = Vec::new();
+        for (list, bit) in [(&self.hovered, HOVER), (&self.pressed, ACTIVE)] {
+            for &n in list {
+                if self.node(n).is_none() {
+                    continue;
+                }
+                if states.is_empty() {
+                    states = vec![0; self.nodes.len()];
+                }
+                let mut at = Some(n.index);
+                while let Some(i) = at {
+                    states[i as usize] |= bit;
+                    at = self.nodes[i as usize].parent;
+                }
+            }
+        }
+        states
+    }
+
     /// Draws the scene into `d`, after what's there: each node in turn, each group before what it holds, each
     /// shape with its node's values ([module docs](super)) and picked as its node. `var` gives the color a custom
     /// property names (`var("--accent")`), or `None` where it isn't set; [`Scene::vars`] lists those it asks for.
@@ -241,6 +274,7 @@ impl Scene {
     pub fn record(&self, d: &mut Draw3d<'_>, var: &dyn Fn(&str) -> Option<Color>) {
         let saved = (d.fill, d.stroke, d.pick, d.light);
         let light = self.light();
+        let states = self.states();
         let mut stack: Vec<(u32, Affine, Computed)> = self
             .roots
             .iter()
@@ -250,7 +284,8 @@ impl Scene {
         while let Some((i, outer, inherited)) = stack.pop() {
             let node = &self.nodes[i as usize];
             let material = node.material.as_deref().and_then(|m| self.material(m));
-            let values = Computed::of(node, material, &inherited, var);
+            let state = states.get(i as usize).copied().unwrap_or(0);
+            let values = Computed::of(node, state, material, &inherited, var);
             let at = outer.then(&Affine::of(&node.transform));
             for c in node.children.iter().rev() {
                 stack.push((*c, at, values));

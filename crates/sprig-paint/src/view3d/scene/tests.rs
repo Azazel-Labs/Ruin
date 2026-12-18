@@ -104,6 +104,55 @@ fn each_value_comes_from_the_top_layer_that_sets_it_then_the_parent() {
 }
 
 #[test]
+fn hovered_and_pressed_values_sit_between_the_overrides_and_the_nodes_own_and_groups_have_them_for_what_they_hold() {
+    let mut scene = Scene::new();
+    let group = scene.add(Shape::group());
+    let ring = scene.add_to(group, Shape::ring([0.0; 3], World(1.0))).unwrap();
+    let other = scene.add(Shape::ring([0.0; 3], World(2.0)));
+    scene.set_property(ring, "stroke", "red").unwrap();
+    scene
+        .set_state_property(ring, NodeState::Hover, "stroke", "blue")
+        .unwrap();
+    scene
+        .set_state_property(ring, NodeState::Active, "stroke", "lime")
+        .unwrap();
+    scene
+        .set_state_property(group, NodeState::Hover, "stroke-width", "4px")
+        .unwrap();
+    assert!(
+        scene
+            .set_state_property(ring, NodeState::Hover, "colour", "red")
+            .is_err()
+    );
+    let at = |scene: &Scene| shapes(scene, &no_vars)[0].stroke.unwrap();
+    let red = Color::rgba(1.0, 0.0, 0.0, 1.0);
+    assert_eq!((at(&scene).color, at(&scene).width), (red, Px(1.0)));
+    // Hovering the ring hovers its group: the group's hover value is inherited, under the ring's own.
+    assert!(scene.set_hovered(&[ring]));
+    assert!(!scene.set_hovered(&[ring]), "no change");
+    assert!(scene.is(group, NodeState::Hover) && !scene.is(other, NodeState::Hover));
+    assert_eq!(
+        (at(&scene).color, at(&scene).width),
+        (Color::rgba(0.0, 0.0, 1.0, 1.0), Px(4.0))
+    );
+    // Pressed beats hovered; an override beats both.
+    scene.set_pressed(&[ring]);
+    assert_eq!(at(&scene).color, Color::rgba(0.0, 1.0, 0.0, 1.0));
+    scene.set_override_property(ring, "stroke", "white").unwrap();
+    assert_eq!(at(&scene).color, Color::WHITE);
+    scene.set_override(ring, Style::default());
+    // A removed node is no longer hovered; nothing hovered is the node's own look again.
+    scene.set_pressed(&[]);
+    scene.remove(ring);
+    assert!(!scene.is(group, NodeState::Hover));
+    scene.set_hovered(&[]);
+    assert_eq!(
+        scene.state_style(group, NodeState::Hover).unwrap().stroke_width,
+        Some(Px(4.0))
+    );
+}
+
+#[test]
 fn var_reads_the_pages_custom_properties_with_a_fallback_or_the_parents_value() {
     let mut scene = Scene::new();
     let group = scene.add(Shape::group());

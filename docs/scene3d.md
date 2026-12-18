@@ -150,8 +150,10 @@ the first step; that's the smallest piece of the same door.
 - **Immediate drawing** into the same view still works, drawn after the scene's nodes, so an app can keep
   drawing a live plot into a scene laid out in a file.
 
-**Picking and labels.** A click on a node gives the app its handle (through the view's pick, as now, but by node
-rather than pick id). An HTML element pinned to a node (`pin3d` taking a node) follows it with no code, so cards
+**Picking and labels.** A view's pointer events go to the node under the pointer, and up its groups to handlers
+on them, as an element's go up the page: a press, a drag, a release, a click, a context menu and the wheel, with
+`hover` and `active` value layers for what a node looks like under the pointer and pressed. (Shipped in 0.171.0;
+`pick_scene3d` still gives the node at any point.) An HTML element pinned to a node (`pin3d` taking a node) follows it with no code, so cards
 and name tags stay HTML and are styled with CSS.
 
 ### Richer primitives and styling

@@ -1,7 +1,8 @@
 //! The `scene!` macro: a 3D view's scene written as `ui!` writes a page, a tree of nodes with classes and
 //! properties, turned into the calls that build it. Each node's kind is a shape of `Shape`'s, with its arguments,
 //! then its properties named as CSS names them; a value written as a string is checked as it compiles, by the
-//! parser the scene itself uses.
+//! parser the scene itself uses. Written with the UI, the page and the view, nodes take handlers too: `on:press`
+//! and the other pointer events, `on:hover`, and `=> handler` for a click.
 
 use proc_macro2::{Span, TokenStream, TokenTree};
 use quote::{ToTokens, quote, quote_spanned};
@@ -34,12 +35,32 @@ const SHAPING: &[&str] = &["normal", "facing-camera", "along", "taper", "from"];
 /// What a node is besides its look.
 const NODE: &[&str] = &["transform", "name", "material", "style"];
 
-/// `$crate; scene, parent; items`
+/// The pointer events a node takes, as `on:` names them, and `On`'s variant for each.
+const EVENTS: &[(&str, &str)] = &[
+    ("press", "Press"),
+    ("release", "Release"),
+    ("drag", "Drag"),
+    ("contextmenu", "ContextMenu"),
+    ("wheel", "Wheel"),
+];
+
+/// `$crate; scene, parent; items`, or `$crate; ui, doc, view, parent; items` for nodes with handlers.
 struct Input {
     krate: TokenStream,
-    scene: Expr,
+    head: Head,
     parent: Option<Expr>,
     items: Vec<Named>,
+}
+
+enum Head {
+    /// The scene itself.
+    Scene(Expr),
+    /// The UI that runs the handlers, the page, and the view whose scene it is.
+    Ui {
+        ui: Box<Expr>,
+        doc: Box<Expr>,
+        view: Box<Expr>,
+    },
 }
 
 struct Named {
@@ -56,6 +77,8 @@ enum Item {
         args: Vec<Expr>,
         props: Vec<Prop>,
         body: Option<Vec<Named>>,
+        /// `=> handler`, run on a click.
+        click: Option<Expr>,
     },
     For {
         pat: syn::Pat,
@@ -81,6 +104,10 @@ enum Value {
     Expr(Expr),
     /// `class:name = on`.
     Class(Expr),
+    /// `on:event = handler`.
+    On(Expr),
+    /// `hover:property = value` or `active:property = value`: the value while the node is hovered or pressed.
+    State(&'static str, Box<Value>),
 }
 
 pub fn expand(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
@@ -97,19 +124,49 @@ impl Parse for Input {
             krate.extend([input.parse::<TokenTree>()?]);
         }
         input.parse::<Token![;]>()?;
-        let scene = input.parse()?;
-        let parent = if input.peek(Token![,]) {
-            input.parse::<Token![,]>()?;
-            Some(input.parse()?)
-        } else {
-            None
-        };
+        let mut head: Vec<Expr> = Vec::new();
+        while !input.peek(Token![;]) {
+            head.push(input.parse()?);
+            if !input.peek(Token![;]) {
+                input.parse::<Token![,]>()?;
+            }
+        }
+        let at = input.span();
         input.parse::<Token![;]>()?;
+        let n = head.len();
+        let mut exprs = head.into_iter();
+        let mut next = || exprs.next().expect("counted");
+        let (head, parent) = match n {
+            1 | 2 => (Head::Scene(next()), (n == 2).then(&mut next)),
+            3 | 4 => {
+                let head = Head::Ui {
+                    ui: Box::new(next()),
+                    doc: Box::new(next()),
+                    view: Box::new(next()),
+                };
+                (head, (n == 4).then(&mut next))
+            }
+            _ => {
+                return Err(syn::Error::new(
+                    at,
+                    "`scene! { scene; .. }`, `scene! { scene, parent; .. }`, or with handlers `scene! { ui, doc, view; .. }`",
+                ));
+            }
+        };
+        let items = parse_items(input)?;
+        if matches!(head, Head::Scene(_))
+            && let Some(span) = first_handler(&items)
+        {
+            return Err(syn::Error::new(
+                span,
+                "a handler needs the UI that runs it: `scene! { ui, doc, view; .. }`",
+            ));
+        }
         Ok(Input {
             krate,
-            scene,
+            head,
             parent,
-            items: parse_items(input)?,
+            items,
         })
     }
 }
@@ -229,27 +286,77 @@ impl Parse for Item {
         } else {
             None
         };
+        let click = if input.peek(Token![=>]) {
+            input.parse::<Token![=>]>()?;
+            Some(input.parse()?)
+        } else {
+            None
+        };
         Ok(Item::Node {
             kind,
             classes,
             args,
             props,
             body,
+            click,
         })
     }
 }
 
-/// Whether what's next is a property, `name = value` or `class:name = on`, rather than an argument.
+/// The first handler in `items`, if any: where it's written.
+fn first_handler(items: &[Named]) -> Option<Span> {
+    items.iter().find_map(|named| match &named.item {
+        Item::Let(_) => None,
+        Item::Node { props, body, click, .. } => props
+            .iter()
+            .find(|p| matches!(p.value, Value::On(_)))
+            .map(|p| p.span)
+            .or_else(|| click.as_ref().map(syn::spanned::Spanned::span))
+            .or_else(|| body.as_deref().and_then(first_handler)),
+        Item::For { body, .. } => first_handler(body),
+        Item::If { body, otherwise, .. } => {
+            first_handler(body).or_else(|| otherwise.as_deref().and_then(first_handler))
+        }
+    })
+}
+
+/// Whether what's next is a property (`name = value`, `class:name = on`, `on:event = handler`, `hover:name =
+/// value`) rather than an argument.
 fn is_prop(input: ParseStream<'_>) -> bool {
     let f = input.fork();
     match parse_name(&f) {
-        Ok((name, _)) => (f.peek(Token![=]) && !f.peek(Token![==])) || (name == "class" && f.peek(Token![:])),
+        Ok((name, _)) => {
+            (f.peek(Token![=]) && !f.peek(Token![==]))
+                || (matches!(name.as_str(), "class" | "on" | "hover" | "active") && f.peek(Token![:]))
+        }
         Err(_) => false,
     }
 }
 
 fn parse_prop(input: ParseStream<'_>) -> syn::Result<Prop> {
     let (name, span) = parse_name(input)?;
+    if name == "on" && input.peek(Token![:]) {
+        input.parse::<Token![:]>()?;
+        return parse_on(input);
+    }
+    if (name == "hover" || name == "active") && input.peek(Token![:]) {
+        input.parse::<Token![:]>()?;
+        let state = if name == "hover" { "Hover" } else { "Active" };
+        let (prop, span) = parse_name(input)?;
+        if !paint::scene::style::PROPERTIES.contains(&prop.as_str()) || prop == "all" {
+            return Err(syn::Error::new(
+                span,
+                format!("`{name}:` takes a property of a node's look, as `{name}:fill`: `{prop}` isn't one"),
+            ));
+        }
+        input.parse::<Token![=]>()?;
+        let value = parse_style_value(input, &prop, span)?;
+        return Ok(Prop {
+            name: format!("{name}:{prop}"),
+            span,
+            value: Value::State(state, Box::new(value)),
+        });
+    }
     if name == "class" && input.peek(Token![:]) {
         input.parse::<Token![:]>()?;
         let (class, span) = parse_name(input)?;
@@ -262,6 +369,12 @@ fn parse_prop(input: ParseStream<'_>) -> syn::Result<Prop> {
     }
     input.parse::<Token![=]>()?;
     let styled = paint::scene::style::PROPERTIES.contains(&name.as_str()) && name != "all";
+    if name.starts_with("on") && name.len() > 2 {
+        return Err(syn::Error::new(
+            span,
+            "a handler is `on:press = ..` and the like, or `=> handler` after the node for a click",
+        ));
+    }
     if !styled && !SHAPING.contains(&name.as_str()) && !NODE.contains(&name.as_str()) {
         let all = paint::scene::style::PROPERTIES
             .iter()
@@ -278,24 +391,80 @@ fn parse_prop(input: ParseStream<'_>) -> syn::Result<Prop> {
         };
         return Err(syn::Error::new(span, msg));
     }
-    let value = if styled && input.peek(LitStr) {
+    let value = if styled {
+        parse_style_value(input, &name, span)?
+    } else {
+        Value::Expr(input.parse()?)
+    };
+    Ok(Prop { name, span, value })
+}
+
+/// The value of property `name` of a node's look: CSS text, checked now, or a Rust value for those that take one.
+fn parse_style_value(input: ParseStream<'_>, name: &str, span: Span) -> syn::Result<Value> {
+    if input.peek(LitStr) {
         let text: LitStr = input.parse()?;
         let mut style = paint::scene::style::Style::default();
         style
-            .set(&name, &text.value())
+            .set(name, &text.value())
             .map_err(|e| syn::Error::new(text.span(), e.to_string()))?;
-        Value::Text(text)
-    } else {
-        let e: Expr = input.parse()?;
-        if styled && !TYPED.iter().any(|(p, _)| *p == name) {
-            return Err(syn::Error::new(
-                span,
-                format!("`{name}` is written as CSS writes it, in a string: `{name} = \"..\"`"),
-            ));
-        }
-        Value::Expr(e)
+        return Ok(Value::Text(text));
+    }
+    let e: Expr = input.parse()?;
+    if !TYPED.iter().any(|(p, _)| *p == name) {
+        return Err(syn::Error::new(
+            span,
+            format!("`{name}` is written as CSS writes it, in a string: `{name} = \"..\"`"),
+        ));
+    }
+    Ok(Value::Expr(e))
+}
+
+/// `on:event = handler`, after `on:`.
+fn parse_on(input: ParseStream<'_>) -> syn::Result<Prop> {
+    let (event, span) = parse_name(input)?;
+    if event != "hover" && !EVENTS.iter().any(|(e, _)| *e == event) {
+        let msg = match event.as_str() {
+            "click" | "activate" => "a click is handled with `=> handler` after the node".to_owned(),
+            _ => {
+                let near = EVENTS
+                    .iter()
+                    .map(|(e, _)| *e)
+                    .chain(["hover"])
+                    .min_by_key(|e| distance(e, &event))
+                    .filter(|e| distance(e, &event) <= 2);
+                match near {
+                    Some(e) => format!("no event `{event}` on a scene's node: did you mean `{e}`?"),
+                    None => format!(
+                        "no event `{event}` on a scene's node: they are press, release, drag, contextmenu, wheel and hover"
+                    ),
+                }
+            }
+        };
+        return Err(syn::Error::new(span, msg));
+    }
+    input.parse::<Token![=]>()?;
+    let handler: Expr = input.parse()?;
+    let params = match &handler {
+        Expr::Closure(c) => Some(c.inputs.len()),
+        _ => None,
     };
-    Ok(Prop { name, span, value })
+    if event == "hover" && params != Some(2) {
+        return Err(syn::Error::new(
+            span,
+            "`on:hover` is a closure given the page and whether the pointer is on the node: `|doc, over| ..`",
+        ));
+    }
+    if params.is_some_and(|n| n > 2) {
+        return Err(syn::Error::new(
+            span,
+            "a handler is given the page and the event: `|doc, e| ..`, `|doc| ..`, or an expression",
+        ));
+    }
+    Ok(Prop {
+        name: format!("on:{event}"),
+        span,
+        value: Value::On(handler),
+    })
 }
 
 /// The properties that take a Rust value as well as CSS text, and `Style`'s method for each.
@@ -311,28 +480,99 @@ const TYPED: &[(&str, &str)] = &[
 struct Cx {
     scene: Ident,
     view3d: TokenStream,
+    krate: TokenStream,
+    /// With handlers: the UI's name and the view's.
+    ui: Option<(Ident, Ident)>,
     count: std::cell::Cell<usize>,
 }
 
 impl Input {
     fn expand(self) -> TokenStream {
         let k = &self.krate;
+        let ui = matches!(self.head, Head::Ui { .. }).then(|| {
+            (
+                Ident::new("__sprig_ui", Span::mixed_site()),
+                Ident::new("__sprig_view", Span::mixed_site()),
+            )
+        });
         let cx = Cx {
             scene: Ident::new("__sprig_scene", Span::mixed_site()),
             view3d: quote! { #k::__view3d },
+            krate: k.clone(),
+            ui,
             count: std::cell::Cell::new(0),
         };
-        let (scene, view3d, scene_e) = (&cx.scene, &cx.view3d, &self.scene);
+        let (scene, view3d) = (&cx.scene, &cx.view3d);
+        let head = match (&self.head, &cx.ui) {
+            (Head::Ui { ui, doc, view }, Some((ui_id, view_id))) => quote! {
+                let #ui_id: &mut #k::Ui = &mut *(#ui);
+                let #view_id: #k::NodeId = #view;
+                let #scene: &mut #view3d::scene::Scene = (#doc)
+                    .scene3d_mut(#view_id)
+                    .expect("the scene's view is an element of the page");
+            },
+            (Head::Scene(e), _) => quote! {
+                let #scene: &mut #view3d::scene::Scene = #e;
+            },
+            (Head::Ui { .. }, None) => unreachable!("a UI head names the UI"),
+        };
         let root = Ident::new("__sprig_root", Span::mixed_site());
         let parent = self.parent.as_ref().map(|p| {
             quote! { let #root: #view3d::scene::SceneNode = #p; }
         });
         let items = cx.items(&self.items, self.parent.as_ref().map(|_| &root), true);
         quote! {
-            let #scene: &mut #view3d::scene::Scene = #scene_e;
+            #head
             #parent
             #items
         }
+    }
+}
+
+/// What sets property `name` to `value` on the `Style` named `at`.
+fn set_style(at: &Ident, name: &str, value: &Value, span: Span) -> TokenStream {
+    match value {
+        Value::Text(t) => {
+            let name = LitStr::new(name, span);
+            quote! {
+                // Checked as it compiled.
+                let _ = #at.set(#name, #t);
+            }
+        }
+        Value::Expr(e) => {
+            let m = TYPED.iter().find(|(t, _)| *t == name).map_or("fill", |(_, m)| m);
+            let m = Ident::new(m, span);
+            quote! { #at = #at.#m(#e); }
+        }
+        _ => TokenStream::new(),
+    }
+}
+
+/// An `on:` handler, given the page and the event (or for `hover`, whether the pointer is on it): a closure of
+/// both, of the page alone, or an expression.
+fn event_handler(h: &Expr) -> TokenStream {
+    match h {
+        Expr::Closure(c) => {
+            let mut c = c.clone();
+            c.capture = Some(Token![move](Span::call_site()));
+            if c.inputs.len() == 1 {
+                c.inputs.push(syn::parse_quote!(_));
+            }
+            quote! { #c }
+        }
+        _ => quote! { move |_, _| { #h; } },
+    }
+}
+
+/// A click's handler: a closure of the page's (`|doc| ..`, made `move`), or an expression run on the click.
+fn click_handler(h: &Expr) -> TokenStream {
+    match h {
+        Expr::Closure(c) => {
+            let mut c = c.clone();
+            c.capture = Some(Token![move](Span::call_site()));
+            quote! { #c }
+        }
+        _ => quote! { move |_| { #h; } },
     }
 }
 
@@ -367,6 +607,7 @@ impl Cx {
                 args,
                 props,
                 body,
+                click,
             } => {
                 let view3d = &self.view3d;
                 let n = self.count.get();
@@ -380,6 +621,7 @@ impl Cx {
                 let mut style = TokenStream::new();
                 let mut base = quote! { #view3d::scene::Style::new() };
                 let at = Ident::new("__sprig_style", Span::mixed_site());
+                let mut states: Vec<(&str, TokenStream)> = Vec::new();
                 for p in props {
                     let name = p.name.as_str();
                     match (&p.value, name) {
@@ -428,19 +670,56 @@ impl Cx {
                                 #scene.use_material(#node, ::core::option::Option::Some(::core::convert::AsRef::<str>::as_ref(&(#e))));
                             });
                         }
-                        (Value::Text(t), _) => {
-                            let name = LitStr::new(name, p.span);
-                            style.extend(quote! {
-                                // Checked as it compiled.
-                                let _ = #at.set(#name, #t);
-                            });
+                        (Value::On(h), _) => {
+                            let Some((ui, view)) = &self.ui else {
+                                return syn::Error::new(
+                                    p.span,
+                                    "a handler needs the UI that runs it: `scene! { ui, doc, view; .. }`",
+                                )
+                                .to_compile_error();
+                            };
+                            let k = &self.krate;
+                            let h = event_handler(h);
+                            if name == "on:hover" {
+                                after.extend(quote! { #ui.on_scene_hover(#view, #node, #h); });
+                            } else {
+                                let v = EVENTS
+                                    .iter()
+                                    .find(|(e, _)| *e == &name["on:".len()..])
+                                    .map_or("Press", |(_, v)| v);
+                                let v = Ident::new(v, p.span);
+                                after.extend(quote! { #ui.on_scene_event(#view, #node, #k::On::#v, #h); });
+                            }
                         }
-                        (Value::Expr(e), _) => {
-                            let m = TYPED.iter().find(|(t, _)| *t == name).map_or("fill", |(_, m)| m);
-                            let m = Ident::new(m, p.span);
-                            style.extend(quote! { #at = #at.#m(#e); });
+                        (Value::State(state, v), _) => {
+                            let prop = &name[name.find(':').map_or(0, |i| i + 1)..];
+                            let set = set_style(&at, prop, v, p.span);
+                            match states.iter_mut().find(|(s, _)| s == state) {
+                                Some((_, t)) => t.extend(set),
+                                None => states.push((state, set)),
+                            }
                         }
+                        (v, _) => style.extend(set_style(&at, name, v, p.span)),
                     }
+                }
+                for (state, set) in states {
+                    let state = Ident::new(state, Span::call_site());
+                    after.extend(quote! {{
+                        let mut #at = #view3d::scene::Style::new();
+                        #set
+                        let _ = #scene.set_state_style(#node, #view3d::scene::NodeState::#state, #at);
+                    }});
+                }
+                if let Some(h) = click {
+                    let Some((ui, view)) = &self.ui else {
+                        return syn::Error::new_spanned(
+                            h,
+                            "a handler needs the UI that runs it: `scene! { ui, doc, view; .. }`",
+                        )
+                        .to_compile_error();
+                    };
+                    let h = click_handler(h);
+                    after.extend(quote! { #ui.on_scene_click(#view, #node, #h); });
                 }
                 for c in classes {
                     after.extend(quote! { #scene.set_class(#node, #c, true); });

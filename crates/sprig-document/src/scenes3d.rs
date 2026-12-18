@@ -18,6 +18,8 @@ pub(crate) struct SceneSlot {
     pub dirty: bool,
     /// The custom properties it read when it was last drawn, and what they were.
     pub vars: Vec<(Arc<str>, Option<Color>)>,
+    /// Users' presses on its nodes.
+    pub presses: Vec<crate::scene_input::ScenePress>,
 }
 
 impl Document {

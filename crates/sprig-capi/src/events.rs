@@ -7,7 +7,7 @@
 
 use std::ffi::c_char;
 
-use sprig::{AnimationEventKind, EventKind};
+use sprig::{AnimationEventKind, EventKind, SceneEvent};
 
 use crate::document::{SprigDocument, SprigNode, handle_of};
 use crate::ffi::{Fail, SprigStatus, keep, put, with, with_status};
@@ -49,6 +49,24 @@ pub const SPRIG_EVENT_TOUCH_ADJUSTED: u32 = 15;
 /// The mouse wheel turned over the element at `x`, `y`, and nothing under the pointer scrolled by what's left of
 /// it, `dx` and `dy` in target pixels: what a map zooms by, or a 3D view's camera moves by.
 pub const SPRIG_EVENT_WHEEL: u32 = 16;
+/// A pointer event on a node of the scene of the 3D view that's the event's element: `scene_node` is the node and
+/// `scene_event` what happened to it, a `SPRIG_SCENE_*` event, with `x`, `y`, `dx` and `dy` as for the
+/// element events of the same names.
+pub const SPRIG_EVENT_SCENE: u32 = 17;
+/// For [`SPRIG_EVENT_SCENE`]: the primary button (or a touch) went down on the node, at `x`, `y`.
+pub const SPRIG_SCENE_PRESS: u32 = 0;
+/// For [`SPRIG_EVENT_SCENE`]: the pointer moved to `x`, `y` with the button still down on the node it pressed.
+pub const SPRIG_SCENE_DRAG: u32 = 1;
+/// For [`SPRIG_EVENT_SCENE`]: the press on the node ended.
+pub const SPRIG_SCENE_RELEASE: u32 = 2;
+/// For [`SPRIG_EVENT_SCENE`]: the node was pressed and let go without a drag: a click, after its release.
+pub const SPRIG_SCENE_CLICK: u32 = 3;
+/// For [`SPRIG_EVENT_SCENE`]: a context menu was asked for on the node, at `x`, `y`.
+pub const SPRIG_SCENE_CONTEXT_MENU: u32 = 4;
+/// For [`SPRIG_EVENT_SCENE`]: the wheel turned over the node at `x`, `y`, by `dx` and `dy`.
+pub const SPRIG_SCENE_WHEEL: u32 = 5;
+/// For [`SPRIG_EVENT_SCENE`]: a scene event newer than this header.
+pub const SPRIG_SCENE_OTHER: u32 = 255;
 /// Navigation operation `Tab` for [`SPRIG_EVENT_KEY`].
 pub const SPRIG_NAV_TAB: u32 = 0;
 /// A navigation operation newer than this header.
@@ -134,6 +152,10 @@ pub struct SprigEvent {
     /// pixels.
     pub dx: f32,
     pub dy: f32,
+    /// For [`SPRIG_EVENT_SCENE`], the scene's node, as `sprig_scene_add` gave it, and what happened to it: a
+    /// `SPRIG_SCENE_*` event.
+    pub scene_node: u64,
+    pub scene_event: u32,
 }
 
 /// A keyframe animation started (its delay over).
@@ -264,7 +286,7 @@ pub struct SprigAnimationEvent {
     pub pseudo: u32,
 }
 
-const _: () = assert!(size_of::<SprigEvent>() == 72);
+const _: () = assert!(size_of::<SprigEvent>() == 88);
 const _: () = assert!(size_of::<SprigAnimationEvent>() == 40);
 
 /// Turns the event log on or off. Turning it off drops what's logged.
@@ -383,6 +405,32 @@ pub unsafe extern "C" fn sprig_document_event(doc: *mut SprigDocument, index: us
                     (ev.x, ev.y) = (x * s, y * s);
                     (ev.dx, ev.dy) = (dx * s, dy * s);
                     SPRIG_EVENT_WHEEL
+                }
+                EventKind::Scene { node, event } => {
+                    ev.scene_node = node.to_bits();
+                    ev.scene_event = match *event {
+                        SceneEvent::Press { x, y } => {
+                            (ev.x, ev.y) = (x * s, y * s);
+                            SPRIG_SCENE_PRESS
+                        }
+                        SceneEvent::Drag { x, y } => {
+                            (ev.x, ev.y) = (x * s, y * s);
+                            SPRIG_SCENE_DRAG
+                        }
+                        SceneEvent::Release => SPRIG_SCENE_RELEASE,
+                        SceneEvent::Click => SPRIG_SCENE_CLICK,
+                        SceneEvent::ContextMenu { x, y } => {
+                            (ev.x, ev.y) = (x * s, y * s);
+                            SPRIG_SCENE_CONTEXT_MENU
+                        }
+                        SceneEvent::Wheel { x, y, dx, dy } => {
+                            (ev.x, ev.y) = (x * s, y * s);
+                            (ev.dx, ev.dy) = (dx * s, dy * s);
+                            SPRIG_SCENE_WHEEL
+                        }
+                        _ => SPRIG_SCENE_OTHER,
+                    };
+                    SPRIG_EVENT_SCENE
                 }
                 EventKind::Text { text, time } => {
                     ev.text = text.as_ptr().cast();

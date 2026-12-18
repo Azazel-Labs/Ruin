@@ -13,7 +13,9 @@ use std::sync::Arc;
 
 use sprig_dom::NodeId;
 
-use crate::{Document, KeyOutcome, Response, User};
+use sprig_paint::view3d::scene::SceneNode;
+
+use crate::{Document, KeyOutcome, Response, SceneEvent, User};
 
 /// Something one user's input did to an element: see [`Document::events`].
 #[derive(Clone, Debug, PartialEq)]
@@ -83,6 +85,8 @@ pub enum EventKind {
     /// them (down and right positive): what a map zooms by, or a 3D view's camera moves by. What a scroll container
     /// took isn't here; a page that wants all of it has no scroller under the pointer.
     Wheel { x: f32, y: f32, dx: f32, dy: f32 },
+    /// A pointer event on 3D view's scene node `node`: the event's element is the view ([`SceneEvent`]).
+    Scene { node: SceneNode, event: SceneEvent },
 }
 
 /// Where a keyframe animation got to: see [`Document::animation_events`]. As CSS's `animationstart`,
@@ -271,8 +275,14 @@ impl Document {
     pub(crate) fn emit_event(&mut self, event: Event) {
         #[cfg(feature = "event-trace")]
         self.trace_input_event(&event);
+        let scene = if self.scenes.is_empty() {
+            Vec::new()
+        } else {
+            self.scene_input(&event)
+        };
         if self.events.on {
             self.events.events.push(event);
+            self.events.events.extend(scene);
         }
     }
 

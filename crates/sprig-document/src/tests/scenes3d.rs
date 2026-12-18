@@ -1,5 +1,5 @@
 use super::*;
-use crate::view3d::scene::{Shape, Style, Transform};
+use crate::view3d::scene::{SceneNode, Shape, Style, Transform};
 use crate::view3d::{Camera, Px, World};
 use sprig_layout::Rect;
 use sprig_style::values::Color;
@@ -105,4 +105,131 @@ fn a_click_picks_a_scene_node_and_a_label_follows_one() {
         d.remove(a).unwrap();
     });
     assert!(doc.scene3d(a).is_none());
+}
+
+#[test]
+fn pointers_hover_press_and_click_scene_nodes_and_their_groups() {
+    use crate::view3d::scene::NodeState;
+    use crate::{Button, Input, Pointer, SceneEvent, User};
+
+    let mut doc = Document::from_html("scene input", PAGE);
+    doc.set_event_log(true);
+    step(&mut doc, |_| {});
+    let a = doc.element_by_id("a").unwrap();
+    let mut ids = None;
+    step(&mut doc, |d| {
+        d.set_camera(a, Camera::look_at([0.0, 0.0, 10.0], [0.0; 3]));
+        let scene = d.scene3d_mut(a).unwrap();
+        let arm = scene.add(Shape::group());
+        let ball = scene.add_to(arm, Shape::sphere([0.0; 3], World(0.6))).unwrap();
+        scene.set_property(ball, "fill", "white").unwrap();
+        scene.set_state_property(arm, NodeState::Hover, "fill", "gold").unwrap();
+        scene
+            .set_state_property(ball, NodeState::Active, "fill", "red")
+            .unwrap();
+        ids = Some((arm, ball));
+    });
+    let (arm, ball) = ids.unwrap();
+    let v = doc.drawn_rect(a).unwrap();
+    let mid = (v.x + v.w / 2.0, v.y + v.h / 2.0);
+    let fill = |doc: &Document| fills(doc, a)[0];
+    let input = |doc: &mut Document, input: Input<'_>| {
+        doc.input(User::FIRST, input);
+    };
+    let at = |x: f32, y: f32| Pointer::mouse(x, y);
+    let scene_events = |doc: &Document| -> Vec<(SceneNode, SceneEvent)> {
+        doc.events()
+            .iter()
+            .filter_map(|e| match e.kind {
+                EventKind::Scene { node, event } => {
+                    assert_eq!(e.node, a);
+                    Some((node, event))
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    // The pointer on the ball hovers it and its group: the group's hover value is inherited, under the ball's own.
+    input(&mut doc, Input::PointerMove(at(mid.0, mid.1)));
+    step(&mut doc, |_| {});
+    let scene = doc.scene3d(a).unwrap();
+    assert!(scene.is(ball, NodeState::Hover) && scene.is(arm, NodeState::Hover));
+    assert_eq!(fill(&doc), Some(Color::WHITE));
+    step(&mut doc, |d| {
+        d.scene3d_mut(a).unwrap().style_mut(ball).unwrap().fill = None;
+    });
+    assert_eq!(fill(&doc), Some(Color::from_hex(0xffd700)));
+    // Pressing it is its press, and it's pressed while held; letting go without moving is a click.
+    let down = Input::PointerDown {
+        pointer: at(mid.0, mid.1),
+        button: Button::Primary,
+    };
+    input(&mut doc, down);
+    assert_eq!(scene_events(&doc), [(ball, SceneEvent::Press { x: mid.0, y: mid.1 })]);
+    step(&mut doc, |_| {});
+    assert!(doc.scene3d(a).unwrap().is(arm, NodeState::Active));
+    assert_eq!(fill(&doc), Some(Color::from_hex(0xff0000)));
+    let up = Input::PointerUp {
+        pointer: at(mid.0, mid.1),
+        button: Button::Primary,
+    };
+    input(&mut doc, up);
+    assert_eq!(
+        scene_events(&doc),
+        [(ball, SceneEvent::Release), (ball, SceneEvent::Click)]
+    );
+    step(&mut doc, |_| {});
+    assert_eq!(fill(&doc), Some(Color::from_hex(0xffd700)));
+    // A press dragged further than a click goes is no click.
+    input(&mut doc, down);
+    step(&mut doc, |_| {});
+    let far = (mid.0 + 20.0, mid.1);
+    input(&mut doc, Input::PointerMove(at(far.0, far.1)));
+    assert_eq!(scene_events(&doc), [(ball, SceneEvent::Drag { x: far.0, y: far.1 })]);
+    input(
+        &mut doc,
+        Input::PointerUp {
+            pointer: at(far.0, far.1),
+            button: Button::Primary,
+        },
+    );
+    assert_eq!(
+        scene_events(&doc),
+        [
+            (ball, SceneEvent::Drag { x: far.0, y: far.1 }),
+            (ball, SceneEvent::Release)
+        ]
+    );
+    // A press dragged off the view, and off the page, still ends on the ball, as a click when it didn't move.
+    input(&mut doc, down);
+    input(&mut doc, Input::PointerMove(at(900.0, 900.0)));
+    input(
+        &mut doc,
+        Input::PointerUp {
+            pointer: at(900.0, 900.0),
+            button: Button::Primary,
+        },
+    );
+    let ends = scene_events(&doc);
+    assert_eq!(ends.last(), Some(&(ball, SceneEvent::Release)));
+    assert!(ends.iter().all(|(n, _)| *n == ball));
+    // A cancelled press is no click.
+    input(&mut doc, down);
+    input(&mut doc, Input::PointerCancel(at(mid.0, mid.1)));
+    assert_eq!(scene_events(&doc).last(), Some(&(ball, SceneEvent::Release)));
+    assert!(!scene_events(&doc).contains(&(ball, SceneEvent::Click)));
+    // Off the ball, nothing is hovered and nothing pressed.
+    step(&mut doc, |_| {});
+    let scene = doc.scene3d(a).unwrap();
+    assert!(!scene.is(arm, NodeState::Hover) && !scene.is(arm, NodeState::Active));
+    assert_eq!(fill(&doc), None);
+    // A press on the view off every node is no scene event.
+    input(
+        &mut doc,
+        Input::PointerDown {
+            pointer: at(v.x + 2.0, v.y + 2.0),
+            button: Button::Primary,
+        },
+    );
+    assert_eq!(scene_events(&doc), []);
 }

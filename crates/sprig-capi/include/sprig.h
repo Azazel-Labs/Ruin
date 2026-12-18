@@ -59,7 +59,7 @@ extern "C" {
 
 // The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader
 // contract changes incompatibly. Compare it with `sprig_abi_version`.
-#define SPRIG_ABI_VERSION 18u
+#define SPRIG_ABI_VERSION 19u
 
 // ffi -----------------------------------------------------------------------------------------------------------------
 //
@@ -2307,6 +2307,32 @@ bool sprig_document_focus(SprigDocument *doc, uint32_t user, SprigNode node);
 // it, `dx` and `dy` in target pixels: what a map zooms by, or a 3D view's camera moves by.
 #define SPRIG_EVENT_WHEEL 16u
 
+// A pointer event on a node of the scene of the 3D view that's the event's element: `scene_node` is the node and
+// `scene_event` what happened to it, a `SPRIG_SCENE_*` event, with `x`, `y`, `dx` and `dy` as for the
+// element events of the same names.
+#define SPRIG_EVENT_SCENE 17u
+
+// For `SPRIG_EVENT_SCENE`: the primary button (or a touch) went down on the node, at `x`, `y`.
+#define SPRIG_SCENE_PRESS 0u
+
+// For `SPRIG_EVENT_SCENE`: the pointer moved to `x`, `y` with the button still down on the node it pressed.
+#define SPRIG_SCENE_DRAG 1u
+
+// For `SPRIG_EVENT_SCENE`: the press on the node ended.
+#define SPRIG_SCENE_RELEASE 2u
+
+// For `SPRIG_EVENT_SCENE`: the node was pressed and let go without a drag: a click, after its release.
+#define SPRIG_SCENE_CLICK 3u
+
+// For `SPRIG_EVENT_SCENE`: a context menu was asked for on the node, at `x`, `y`.
+#define SPRIG_SCENE_CONTEXT_MENU 4u
+
+// For `SPRIG_EVENT_SCENE`: the wheel turned over the node at `x`, `y`, by `dx` and `dy`.
+#define SPRIG_SCENE_WHEEL 5u
+
+// For `SPRIG_EVENT_SCENE`: a scene event newer than this header.
+#define SPRIG_SCENE_OTHER 255u
+
 // Navigation operation `Tab` for `SPRIG_EVENT_KEY`.
 #define SPRIG_NAV_TAB 0u
 
@@ -2414,6 +2440,10 @@ typedef struct SprigEvent {
     // pixels.
     float dx;
     float dy;
+    // For `SPRIG_EVENT_SCENE`, the scene's node, as `sprig_scene_add` gave it, and what happened to it: a
+    // `SPRIG_SCENE_*` event.
+    uint64_t scene_node;
+    uint32_t scene_event;
 } SprigEvent;
 
 // A keyframe animation started (its delay over).
@@ -2508,7 +2538,7 @@ typedef struct SprigAnimationEvent {
     uint32_t pseudo;
 } SprigAnimationEvent;
 
-SPRIG_STATIC_ASSERT(sizeof(SprigEvent) == 72, SprigEvent_is_72_bytes);
+SPRIG_STATIC_ASSERT(sizeof(SprigEvent) == 88, SprigEvent_is_88_bytes);
 SPRIG_STATIC_ASSERT(sizeof(SprigAnimationEvent) == 40, SprigAnimationEvent_is_40_bytes);
 
 // Turns the event log on or off. Turning it off drops what's logged.
@@ -4528,15 +4558,37 @@ SprigStatus sprig_view3d_unpin(SprigDocument *doc, SprigNode label);
 // Scenes in 3D views: what a view shows kept as a tree of nodes from frame to frame, rather than recorded again
 // each frame between `sprig_view3d_begin` and `sprig_view3d_end`. Each node is a group or a shape
 // (`SprigShape3d`), placed by its transform in its parent's space, with a name, classes and properties written
-// as CSS writes them (`sprig_scene_set_property(doc, view, node, "stroke-width", SPRIG_NUL, "2px", SPRIG_NUL)`).
-// A `var(--name)` reads the view element's custom property. The scene is drawn into the view at each update it
-// changed; what `sprig_view3d_begin` records in a view with a scene is drawn over it.
+// as CSS writes them (`sprig_scene_set_property(doc, view, node, SPRIG_SCENE_OWN, "stroke-width", SPRIG_NUL,
+// "2px", SPRIG_NUL)`). A `var(--name)` reads the view element's custom property. The scene is drawn into the view
+// at each update it changed; what `sprig_view3d_begin` records in a view with a scene is drawn over it.
+//
+// The view's pointer events go to the node under the pointer, as `SPRIG_EVENT_SCENE` events in the event log:
+// a press, a drag, a release, a click (a press let go without a drag), a context menu and the wheel. A node has
+// values of its own while a pointer is on it or presses it (`SPRIG_SCENE_HOVER`, `SPRIG_SCENE_ACTIVE`).
 //
 // Nodes are numbers, never 0, that never name another node after theirs is removed; 0 as a parent is the top of
 // the scene. A node that isn't in the view's scene returns `SPRIG_ERROR_RANGE`.
 
 // A group: nothing of its own, a place and a look for what it holds.
 #define SPRIG_SHAPE3D_GROUP 0u
+
+// For `sprig_scene_set_property`: the node's own values.
+#define SPRIG_SCENE_OWN 0u
+
+// For `sprig_scene_set_property`: the node's overrides, over all its other values.
+#define SPRIG_SCENE_OVERRIDES 1u
+
+// For `sprig_scene_set_property`: the node's values while a pointer is on it or on a node in it (`:hover`).
+#define SPRIG_SCENE_HOVER 2u
+
+// For `sprig_scene_set_property`: the node's values while it, or a node in it, is pressed (`:active`).
+#define SPRIG_SCENE_ACTIVE 3u
+
+// From `sprig_scene_states`: a pointer is on the node or on a node in it.
+#define SPRIG_SCENE_HOVERED 1u
+
+// From `sprig_scene_states`: the node, or a node in it, is pressed.
+#define SPRIG_SCENE_PRESSED 2u
 
 // A line from `a` to `b`.
 #define SPRIG_SHAPE3D_SEGMENT 1u
@@ -4654,9 +4706,11 @@ SprigStatus sprig_scene_set_transform(SprigDocument *doc, SprigNode view, uint64
 
 // Sets property `name` of node `node` of 3D view `view`'s scene to `value`, both as CSS writes them: `fill`,
 // `stroke`, `stroke-width`, `stroke-dasharray`, `stroke-linecap`, `stroke-linejoin`, `hidden-line-opacity`,
-// `opacity`, `visibility` and `pointer-events` (`unset` clears one, and `all: unset` all). With `overrides`
-// true it sets the node's overrides, over all its other values, as a hover or a selection does. An unknown
-// property or a value it doesn't take returns `SPRIG_ERROR_RANGE`, with the reason in the last error.
+// `opacity`, `visibility` and `pointer-events` (`unset` clears one, and `all: unset` all). `layer` says which
+// of the node's values: its own (`SPRIG_SCENE_OWN`), its overrides, over all its other values, as a
+// selection's are (`SPRIG_SCENE_OVERRIDES`), or those it has while a pointer is on it or on a node in it
+// (`SPRIG_SCENE_HOVER`) or presses it (`SPRIG_SCENE_ACTIVE`). An unknown property or layer, or a value the
+// property doesn't take, returns `SPRIG_ERROR_RANGE`, with the reason in the last error.
 //
 // Safety:
 // `doc` is null or live; `name` and `value` hold `name_len` and `value_len` bytes (or are NUL-terminated for
@@ -4665,7 +4719,7 @@ SprigStatus sprig_scene_set_property(
     SprigDocument *doc,
     SprigNode view,
     uint64_t node,
-    bool overrides,
+    uint32_t layer,
     const char *name,
     size_t name_len,
     const char *value,
@@ -4736,6 +4790,14 @@ SprigStatus sprig_scene_set_light(SprigDocument *doc, SprigNode view, SprigVec3 
 // Safety:
 // `doc` is null or live; `out_node` is null or writable.
 SprigStatus sprig_scene_pick(SprigDocument *doc, SprigNode view, float x, float y, uint64_t *out_node);
+
+// Writes the states node `node` of 3D view `view`'s scene is in to `out_states`: `SPRIG_SCENE_HOVERED` while a
+// pointer is on it or on a node in it, and `SPRIG_SCENE_PRESSED` while it, or a node in it, is pressed, as
+// they were at the last update.
+//
+// Safety:
+// `doc` is null or live; `out_states` is null or writable.
+SprigStatus sprig_scene_states(SprigDocument *doc, SprigNode view, uint64_t node, uint32_t *out_states);
 
 // Pins element `label` to `point`, in node `node`'s own space, of 3D view `view`'s scene, as `sprig_view3d_pin`
 // pins one to a point of the view: it follows the node as the node and its groups move.

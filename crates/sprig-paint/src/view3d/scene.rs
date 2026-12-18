@@ -9,11 +9,14 @@
 //!
 //! Each property's value comes from the first of these layers that sets it, from the top:
 //!
-//! 1. the app's overrides ([`Scene::set_override`]): a hover or a selection, over everything else;
+//! 1. the app's overrides ([`Scene::set_override`]): a selection, say, over everything else;
 //! 2. timeline tracks (nothing fills this layer yet);
-//! 3. the node's own values ([`Scene::set_style`], [`Scene::set_property`]);
-//! 4. style rules (nothing fills this layer yet: it's where a style sheet's rules will go);
-//! 5. its material ([`Scene::set_material`]): a named set of values that many nodes share;
+//! 3. its values while it's pressed, then while it's hovered ([`Scene::set_state_style`]), as `:active` and
+//!    `:hover` rules would set them: a node is hovered while a pointer is on it or on a node in it
+//!    ([`Scene::set_hovered`]), and pressed the same way ([`Scene::set_pressed`]);
+//! 4. the node's own values ([`Scene::set_style`], [`Scene::set_property`]);
+//! 5. style rules (nothing fills this layer yet: it's where a style sheet's rules will go);
+//! 6. its material ([`Scene::set_material`]): a named set of values that many nodes share;
 //!
 //! and failing all of them, from its parent (every property but `opacity`, which multiplies down the tree
 //! instead), and at the top from the defaults, which are [`Draw3d`]'s: no fill, a 1px white stroke with round
@@ -359,11 +362,24 @@ struct Node {
     name: Option<Arc<str>>,
     classes: Vec<Arc<str>>,
     material: Option<Arc<str>>,
-    /// The layers this node sets, from the bottom: style rules, its own values, timeline tracks, overrides.
+    /// The layers this node sets, from the bottom: style rules, its own values, its hovered and pressed values,
+    /// timeline tracks, overrides.
     styled: Style,
     own: Style,
+    hover: Style,
+    active: Style,
     tracks: Style,
     overrides: Style,
+}
+
+/// A state a node is in while a pointer is on it ([`Scene::set_hovered`]) or pressing it
+/// ([`Scene::set_pressed`]), with values of its own while it is ([`Scene::set_state_style`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum NodeState {
+    /// `:hover`: a pointer is on it, or on a node in it.
+    Hover,
+    /// `:active`: it's being pressed, or a node in it is.
+    Active,
 }
 
 /// What a 3D view shows, kept between frames ([module docs](self)).
@@ -374,6 +390,9 @@ pub struct Scene {
     roots: Vec<u32>,
     materials: Vec<(Arc<str>, Style)>,
     light: Option<Vec3>,
+    /// The nodes pointers are on, and the ones being pressed.
+    hovered: Vec<SceneNode>,
+    pressed: Vec<SceneNode>,
 }
 
 impl Scene {
@@ -424,6 +443,8 @@ impl Scene {
             material: None,
             styled: Style::default(),
             own: Style::default(),
+            hover: Style::default(),
+            active: Style::default(),
             tracks: Style::default(),
             overrides: Style::default(),
         };
@@ -715,6 +736,90 @@ impl Scene {
         n.overrides.set(property, value)
     }
 
+    /// `node`'s values while it's in `state`, over its own: what `:hover` or `:active` would set.
+    pub fn state_style(&self, node: SceneNode, state: NodeState) -> Option<&Style> {
+        self.node(node).map(|n| match state {
+            NodeState::Hover => &n.hover,
+            NodeState::Active => &n.active,
+        })
+    }
+
+    /// Sets `node`'s values while it's in `state` ([`Scene::state_style`]).
+    pub fn set_state_style(&mut self, node: SceneNode, state: NodeState, style: Style) -> bool {
+        let Some(n) = self.node_mut(node) else { return false };
+        let to = match state {
+            NodeState::Hover => &mut n.hover,
+            NodeState::Active => &mut n.active,
+        };
+        let changed = *to != style;
+        *to = style;
+        changed
+    }
+
+    /// Sets one of `node`'s values while it's in `state` from text ([`Style::set`]): `scene.set_state_property(moon,
+    /// NodeState::Hover, "stroke", "white")`.
+    pub fn set_state_property(
+        &mut self,
+        node: SceneNode,
+        state: NodeState,
+        property: &str,
+        value: &str,
+    ) -> Result<(), StyleError> {
+        let n = self.node_mut(node).ok_or(StyleError::Gone)?;
+        match state {
+            NodeState::Hover => n.hover.set(property, value),
+            NodeState::Active => n.active.set(property, value),
+        }
+    }
+
+    /// The nodes pointers are on: each, and the groups it's in, is hovered ([`NodeState::Hover`]). A page sets
+    /// them from its pointers before each update; an engine drawing a scene itself sets them from its own.
+    pub fn hovered(&self) -> &[SceneNode] {
+        &self.hovered
+    }
+
+    /// Sets the nodes pointers are on ([`Scene::hovered`]). Returns whether that changed anything.
+    pub fn set_hovered(&mut self, nodes: &[SceneNode]) -> bool {
+        let changed = self.hovered != nodes;
+        if changed {
+            self.hovered = nodes.to_vec();
+        }
+        changed
+    }
+
+    /// The nodes being pressed: each, and the groups it's in, is pressed ([`NodeState::Active`]).
+    pub fn pressed(&self) -> &[SceneNode] {
+        &self.pressed
+    }
+
+    /// Sets the nodes being pressed ([`Scene::pressed`]). Returns whether that changed anything.
+    pub fn set_pressed(&mut self, nodes: &[SceneNode]) -> bool {
+        let changed = self.pressed != nodes;
+        if changed {
+            self.pressed = nodes.to_vec();
+        }
+        changed
+    }
+
+    /// Whether `node` is in `state`: a pointer is on it or on a node in it, or presses it or a node in it.
+    pub fn is(&self, node: SceneNode, state: NodeState) -> bool {
+        let list = match state {
+            NodeState::Hover => &self.hovered,
+            NodeState::Active => &self.pressed,
+        };
+        self.node(node).is_some()
+            && list.iter().any(|&on| {
+                let mut at = self.node(on).map(|_| on.index);
+                while let Some(i) = at {
+                    if i == node.index {
+                        return true;
+                    }
+                    at = self.nodes[i as usize].parent;
+                }
+                false
+            })
+    }
+
     /// Where the scene's one light is, as [`Draw3d::light`] takes it: the direction from the scene toward it.
     pub fn light(&self) -> Vec3 {
         self.light.unwrap_or(LIGHT)
@@ -737,7 +842,7 @@ impl Scene {
             m.vars(&mut out);
         }
         for n in self.nodes.iter().filter(|n| n.alive) {
-            for s in [&n.styled, &n.own, &n.tracks, &n.overrides] {
+            for s in [&n.styled, &n.own, &n.hover, &n.active, &n.tracks, &n.overrides] {
                 s.vars(&mut out);
             }
         }

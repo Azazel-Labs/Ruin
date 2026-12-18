@@ -7,14 +7,15 @@
 //! parts, leave them out or draw them whole.
 //!
 //! The planet's color and the picked moon's gold come from the page (`var(--planet)`, `var(--gold)`). It turns
-//! slowly on its own until the pointer is on it. Drag to turn it; a click picks the moon under the pointer
-//! (`Document::pick_scene3d`), and the panel follows it. The moon under the pointer, and the picked one, are
-//! outlined by overrides (`Scene::set_override`), over the moons' own looks.
+//! slowly on its own until the pointer is on it. Drag to turn it; clicking a moon picks it (the page sends the
+//! click to the node under the pointer, `SceneEvent::Click`), and the panel follows it. The moon under the
+//! pointer is outlined by its group's `hover:` values, and the picked one by overrides (`Scene::set_override`),
+//! over the moons' own looks.
 
 use sprig::view3d::scene::{Scene, SceneNode, Style, Transform};
 use sprig::view3d::{Camera, Color, Px, Vec3, World};
 use sprig::widgets::scene;
-use sprig::{Document, EventCursor, EventKind, NodeId, User};
+use sprig::{Document, EventCursor, EventKind, NodeId, SceneEvent, User};
 
 /// Degrees the view turns per pixel dragged, and a second on its own while it isn't held.
 pub const DRAG_TURN: f32 = 0.35;
@@ -257,7 +258,8 @@ fn build(scene: &mut Scene) -> Nodes {
         .iter()
         .map(|m| {
             scene! { &mut *scene, bodies;
-                group @ group {
+                // Outlined in white while the pointer is on its sphere or its name.
+                group @ group(hover:stroke = Color::WHITE.with_alpha(0.8), hover:stroke-width = Px(1.5)) {
                     ball @ sphere.moon([0.0; 3], World(m.size), name = m.name, fill = Color::from_hex(m.color))
                     label @ text.name([0.0, m.size + 0.35, 0.0], m.name, Px(13.0))
                 }
@@ -385,14 +387,13 @@ impl OrbitsDemo {
                         self.pitch = (p.pitch + (y - p.y) * DRAG_TURN).clamp(-70.0, 70.0);
                     }
                 }
-                EventKind::Release => {
-                    if let Some(p) = self.press.take()
-                        && !p.moved
-                        && let Some(i) = self
-                            .stage
-                            .and_then(|s| doc.pick_scene3d(s, p.x, p.y))
-                            .and_then(|n| self.moon_of(n))
-                    {
+                EventKind::Release => self.press = None,
+                // A moon's sphere or name clicked, not dragged.
+                EventKind::Scene {
+                    node,
+                    event: SceneEvent::Click,
+                } => {
+                    if let Some(i) = self.moon_of(node) {
                         self.pick(doc, i);
                     }
                 }
@@ -411,8 +412,8 @@ impl OrbitsDemo {
         }
     }
 
-    /// Moves what moves to where it is at `time`, as `eye` sees it, `hover` the moon under the pointer.
-    fn update(&self, scene: &mut Scene, time: f32, eye: Vec3, hover: Option<usize>) {
+    /// Moves what moves to where it is at `time`, as `eye` sees it.
+    fn update(&self, scene: &mut Scene, time: f32, eye: Vec3) {
         let Some(n) = &self.nodes else { return };
         // The planet and the moons, back to front, each moon's group where it is now.
         let mut bodies: Vec<(f32, SceneNode)> = vec![(dist(eye, [0.0; 3]), n.planet)];
@@ -425,21 +426,21 @@ impl OrbitsDemo {
         for (_, node) in bodies {
             scene.move_to(node, Some(n.bodies));
         }
-        // The picked moon outlined in gold and named in it, the one under the pointer in white.
+        // The picked moon outlined in gold and named in it. A name is never outlined, as its group is when hovered.
         for (i, nodes) in n.moons.iter().enumerate() {
-            let white = Style::new().fill(Color::WHITE.with_alpha(0.85));
+            let mut white = Style::new().fill(Color::WHITE.with_alpha(0.85));
+            white.set("stroke", "none").unwrap();
             let (ball, label, orbit) = if i == self.picked {
                 let mut ball = Style::new().stroke_width(Px(2.0));
                 ball.set("stroke", "var(--gold)").unwrap();
                 let mut label = Style::new();
                 label.set("fill", "var(--gold)").unwrap();
+                label.set("stroke", "none").unwrap();
                 // Its orbit brighter, and solid where the others are dashed.
                 let mut orbit = Style::new().stroke_width(Px(1.5)).opacity(0.9);
                 orbit.set("stroke", "var(--gold)").unwrap();
                 orbit.set("stroke-dasharray", "none").unwrap();
                 (ball, label, orbit)
-            } else if hover == Some(i) {
-                (stroke(Color::WHITE, 0.8, 1.5), white, Style::new())
             } else {
                 (Style::new(), white, Style::new())
             };
@@ -469,13 +470,9 @@ impl crate::samples::App for OrbitsDemo {
         self.share += (SHARES[self.mode] - self.share) * (1.0 - (-dt * 8.0).exp());
         let cam = self.camera();
         doc.set_camera(stage, cam);
-        let hover = doc
-            .pointer(User::FIRST)
-            .and_then(|p| doc.pick_scene3d(stage, p.x, p.y))
-            .and_then(|n| self.moon_of(n));
         let t = time as f32;
         if let Some(scene) = doc.scene3d_mut(stage) {
-            self.update(scene, t, cam.eye, hover);
+            self.update(scene, t, cam.eye);
         }
         // Where the picked moon is now, round its orbit from where it crosses the planet's plane going up.
         let m = &MOONS[self.picked];

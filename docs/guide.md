@@ -932,7 +932,8 @@ its arguments, then its properties, and what it holds in braces. A value written
 `hidden-line-opacity` also take a Rust value, and `transform`, `name`, `material`, `style`, `class:name = on` and
 the shape's own `normal`, `along`, `taper`, `from` and `facing-camera` are set the same way. `name @` keeps a
 node's handle; `for`, `if` and `let` go between nodes, and `scene! { scene, parent; .. }` adds to a node already
-there:
+there. `hover:fill = ..` and `active:fill = ..` (any property) set what a node looks like while a pointer is on it or
+on a node in it, and while it's pressed:
 
 ```rust
 use sprig::widgets::scene;
@@ -940,7 +941,7 @@ use sprig::widgets::scene;
 scene! { doc.scene3d_mut(stage).unwrap();
     planet @ sphere([0.0; 3], World(2.5), fill = "var(--planet)")
     for m in &moons {
-        group(transform = Transform::translate(m.at)) {
+        group(transform = Transform::translate(m.at), hover:stroke = "white", hover:stroke-width = "1.5px") {
             sphere.moon([0.0; 3], World(m.size), name = m.name, fill = m.color)
             text.name([0.0, m.size + 0.35, 0.0], m.name, Px(13.0))
         }
@@ -954,15 +955,42 @@ The properties are `fill`, `stroke`, `stroke-width`, `stroke-dasharray`, `stroke
 bare number) or `vh` of the view's height, and colors any CSS color or `var(--name)` with a fallback. A `var()`
 reads the custom property of the view's element, so a page's theme colors its scene, and a change to it redraws
 the scene in the same update. Each property comes from the first of these that sets it: the node's overrides
-(`set_override`, for a hover or a selection), its own values (`set_style`, `set_property`), its material
+(`set_override`, for a selection), its values while pressed, then while hovered (`set_state_style`,
+`set_state_property`, with `NodeState::Active` and `NodeState::Hover`; a group is hovered while a node in it is), its
+own values (`set_style`, `set_property`), its material
 (`use_material`: named values many nodes share), then its group, down to `draw3d`'s defaults (no fill, a 1px
 white stroke). `opacity` multiplies down the tree. Layers for style rules and animation come later; see
 [scene3d.md](scene3d.md).
 
-`pick_scene3d(view, x, y)` gives the node a click hit, and `pin3d_to(label, view, node, point, anchor)` pins a label
+A view with a scene sends its pointer events to the node under the pointer, as `EventKind::Scene { node, event }`
+events whose element is the view, after the page's own: `SceneEvent::Press`, `Drag` and `Release` (a drag and the
+release go to the node the press was on), `Click` (a press let go without moving more than 4 pixels), `ContextMenu`
+and `Wheel`. A node `pointer-events: none` leaves out isn't hit. From C they're `SPRIG_EVENT_SCENE`, with
+`scene_node` and `scene_event` (`SPRIG_SCENE_PRESS` and the rest); `sprig_scene_set_property` takes the layer
+(`SPRIG_SCENE_HOVER`, `SPRIG_SCENE_ACTIVE`) and `sprig_scene_states` says what a node is in.
+
+With `Ui`, handlers go on nodes as they go on elements, and an event goes up the node's groups to them before it
+goes up the page from the view: `ui.on_scene_click(view, node, ..)`, `on_scene_event(view, node, On::Press, ..)`,
+`on_scene_hover` and `on_scene`. `scene! { ui, doc, view; .. }` writes them as `ui!` does: `on:press = |doc, e|
+..` (and `release`, `drag`, `contextmenu`, `wheel`), `on:hover = |doc, over| ..`, and `=> handler` after a node for
+its click. A handler on a group hears what happens to the nodes in it:
+
+```rust
+scene! { ui, doc, stage;
+    for m in MOONS {
+        group(hover:stroke = "white") {
+            sphere([0.0; 3], World(m.size), name = m.name)
+            text([0.0, m.size + 0.35, 0.0], m.name, Px(13.0))
+        } => move |doc| pick(doc, m.name)
+    }
+}
+```
+
+`pick_scene3d(view, x, y)` gives the node at any point, and `pin3d_to(label, view, node, point, anchor)` pins a label
 to a point in a node's own space, so it follows the node as it and its groups move. What `draw3d` draws in a view
 with a scene goes over it. `examples/orbits.html` builds its planet this way, with `scene!`: the app moves each moon's group along
-its orbit and turns the meridians' group, and draws nothing itself.
+its orbit and turns the meridians' group, and draws nothing itself; its moons are outlined by `hover:` values and
+picked by their `SceneEvent::Click`.
 
 ### Immediate mode
 

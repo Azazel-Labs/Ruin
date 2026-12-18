@@ -496,6 +496,7 @@ impl Document {
 
     /// Lets go of `user`'s press without clicking it.
     fn cancel_press(&mut self, user: User) {
+        self.cancel_scene_press(user);
         let u = &mut self.users[user.index()];
         u.press_target = None;
         u.button_down = false;

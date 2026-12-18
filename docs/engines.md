@@ -90,6 +90,9 @@ ABI 16 adds `SPRIG_LAYER_TRITONE`, a layer composite through a tritone (Lottie's
 record follows its matrix's; port it with the rest of the composite, as the C example does.
 ABI 17 replaces `SprigTextInput`'s `kind` (and the `SPRIG_FIELD_*` numbers) with `hints`, a `SprigInputHints`:
 the field's keyboard mode, Enter key, capitalizing and correcting. The render contract is unchanged.
+ABI 19 adds `SPRIG_EVENT_SCENE`, a pointer event on a node of a 3D view's scene, with `scene_node` and
+`scene_event` at the end of `SprigEvent` (now 88 bytes), and gives `sprig_scene_set_property` a `layer` in place of
+its `overrides` flag. The render contract is unchanged.
 Lumina retains immutable selector allocations across invocations. It compares the complete resolved table,
 including its length, and allocates a replacement when instance placement, target allocation or resolved slots change. Old
 allocations retire after queued readers finish; borrowed texture slots must obey the same lifetime contract.

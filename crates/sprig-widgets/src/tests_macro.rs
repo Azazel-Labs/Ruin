@@ -217,3 +217,65 @@ fn scenes_are_written_as_trees_whose_properties_mean_what_set_property_makes_the
     }
     assert!(matches!(built.style(disc).unwrap().fill, Some(Paint::Var { .. })));
 }
+
+#[test]
+fn scene_nodes_take_handlers_their_clicks_and_presses_bubble_up_their_groups() {
+    use sprig_document::view3d::scene::NodeState;
+    use sprig_document::view3d::{Camera, Color, World};
+    use sprig_document::{Button, Input, Pointer, SceneEvent};
+
+    let mut doc = Document::from_html(
+        "scene.html",
+        r#"<body style="margin:0"><div id="v" style="width:200px;height:100px"></div><div id="ui"></div></body>"#,
+    );
+    let root = doc.element_by_id("ui").unwrap();
+    let view = doc.element_by_id("v").unwrap();
+    let mut ui = Ui::mount(&mut doc, root).unwrap();
+    doc.set_camera(view, Camera::look_at([0.0, 0.0, 10.0], [0.0; 3]));
+    let seen: Rc<RefCell<Vec<&str>>> = Rc::default();
+    let over = Rc::new(Cell::new(false));
+    let (s, s2, s3, o) = (seen.clone(), seen.clone(), seen.clone(), over.clone());
+    scene! { &mut ui, &mut doc, view;
+        arm @ group(hover:fill = "gold", on:hover = move |_, on| o.set(on)) {
+            ball @ sphere([0.0; 3], World(0.6), fill = "white", active:fill = Color::from_hex(0xff0000),
+                on:press = move |_, e| {
+                    assert!(matches!(e.kind, EventKind::Scene { event: SceneEvent::Press { .. }, .. }));
+                    s.borrow_mut().push("press");
+                })
+        } => s2.borrow_mut().push("arm clicked")
+        sphere([3.0, 0.0, 0.0], World(0.6), fill = "white") => |_doc| s3.borrow_mut().push("other clicked")
+    }
+    let vp = Viewport {
+        width: 400.0,
+        height: 300.0,
+        auto_height: false,
+    };
+    let frame = |doc: &mut Document, ui: &mut Ui| {
+        ui.update(doc);
+        doc.update(vp);
+    };
+    frame(&mut doc, &mut ui);
+    let at = Pointer::mouse(100.0, 50.0);
+    doc.input(User::FIRST, Input::PointerMove(at));
+    frame(&mut doc, &mut ui);
+    assert!(doc.scene3d(view).unwrap().is(arm, NodeState::Hover));
+    frame(&mut doc, &mut ui);
+    assert!(over.get(), "on:hover runs at the update after the pointer came");
+    let button = Button::Primary;
+    doc.input(User::FIRST, Input::PointerDown { pointer: at, button });
+    frame(&mut doc, &mut ui);
+    assert!(doc.scene3d(view).unwrap().is(ball, NodeState::Active));
+    doc.input(User::FIRST, Input::PointerUp { pointer: at, button });
+    frame(&mut doc, &mut ui);
+    assert_eq!(*seen.borrow(), ["press", "arm clicked"]);
+    doc.input(User::FIRST, Input::PointerMove(Pointer::mouse(190.0, 95.0)));
+    frame(&mut doc, &mut ui);
+    frame(&mut doc, &mut ui);
+    assert!(!over.get());
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    // A node taken out of the scene takes its handlers with it.
+    let before = ui.counts().1;
+    doc.scene3d_mut(view).unwrap().remove(arm);
+    frame(&mut doc, &mut ui);
+    assert_eq!(ui.counts().1, before - 2);
+}
