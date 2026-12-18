@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.165.0
+
+- **Blocks and gable roofs in 3D views.** `d.block(center, [w, h, d])` draws a box lit flat face by face by the view's light, `.along(across, up)` turns it, and `.taper(share)` narrows its top down to a ridge, so a tapered block on a box is a house's roof. Opaque blocks are drawn with depth with the spheres and capsules, on the CPU and the GPU alike, hide the lines behind them, and pick; a translucent one is its faces in sight. From C it's `sprig_view3d_block`. See the guide's [3D views](docs/guide.md#3d-views).
+- **A city map sample.** `examples/city.html` with `examples/rust/city_demo.rs` lays out Saltmere, an original port city of towers, warehouses, houses under red roofs, a river park and a lighthouse whose beam sweeps the bay, with boats and cars moving. Drag to turn it; a click on a building or a district in the list flies the camera there and tells its story. It's in the playground as City and in the README.
+
 ## 0.164.0
 
 - **Arrow keys go back the way they came.** An arrow that's the opposite of the last one takes the focus back where that one came from, as a console's menus do: down from a key onto the on-screen keyboard's wide space bar and up again lands on the key you left, not the one over the bar's middle, and a walk across a menu retraces itself. Each user remembers eight moves; any other focus change forgets them, and a move whose element has gone or is no longer that way goes to the nearest as before. See [docs/input.md](docs/input.md).
