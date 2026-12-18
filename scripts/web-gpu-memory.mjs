@@ -195,9 +195,16 @@ const mib = (b) => `${(b / 2 ** 20).toFixed(1)} MiB`;
 const held = [];
 for (const [i, name] of sequence.entries()) {
   if (i > 0) await evaluate(`location.hash = ${JSON.stringify(name)}`);
-  // The first waits longer: the page is still loading its fonts and images when it starts drawing.
-  await new Promise((r) => setTimeout(r, (i ? 1 : 2) * secs * 1000));
-  const h = await gpuHeld();
+  // Then until what it holds stops changing for three seconds: the first page is still loading its fonts and
+  // images when it starts drawing, and an atlas is made when something first needs it.
+  await new Promise((r) => setTimeout(r, secs * 1000));
+  let h = await gpuHeld();
+  for (let same = 0, waited = 0; same < 3 && waited < 30; waited++) {
+    await new Promise((r) => setTimeout(r, 1000));
+    const now = await gpuHeld();
+    same = now.bytes === h.bytes ? same + 1 : 0;
+    h = now;
+  }
   held.push({ name, ...h });
   console.log(`${name.padEnd(18)} ${String(h.count).padStart(5)} textures and buffers, ${mib(h.bytes)}`);
   // With --labels, what holds it, by each texture's or buffer's label.

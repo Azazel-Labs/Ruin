@@ -113,3 +113,34 @@ fn leaving_a_page_lets_go_of_what_it_needed() {
     assert_eq!(after.releasing, 0, "{after:?}");
     assert_eq!(after_stats, stats, "the HUD asks more of the GPU after other pages");
 }
+
+/// A 3D view that changes every frame draws into textures it drew into before, which must show this frame's
+/// view, not one of theirs: what it draws after many frames is what a fresh renderer draws of the same view.
+#[test]
+fn a_3d_view_drawn_again_into_old_textures_shows_the_new_frame() {
+    let Some(gpu) = gpu() else { return };
+    let mut doc = Document::from_html("view3d.html", VIEW3D);
+    let v = doc.element_by_id("v").unwrap();
+    let mut kept = gpu.renderer.sibling();
+    let mut last = None;
+    for i in 0..8 {
+        doc.set_camera(v, Camera::orbit([0.0; 3], i as f32 * 20.0, 35.0, 22.0).fov_deg(40.0));
+        doc.draw3d(v, crate::views3d::radar);
+        let frame = doc.frame(VIEW);
+        kept.prepare(&gpu.device, &gpu.queue, &frame.display_list, doc.engine_mut());
+        last = Some(kept.capture(&gpu.device, &gpu.queue, SIZE));
+    }
+    let frame = doc.frame(VIEW);
+    let mut fresh = gpu.renderer.sibling();
+    fresh.prepare(&gpu.device, &gpu.queue, &frame.display_list, doc.engine_mut());
+    let fresh = fresh.capture(&gpu.device, &gpu.queue, SIZE);
+    let last = last.unwrap();
+    if last.pixels != fresh.pixels {
+        save(&out_dir().join("released-3d-kept.png"), &last);
+        save(&out_dir().join("released-3d-fresh.png"), &fresh);
+        panic!(
+            "the 3D view drawn into old textures differs from a fresh renderer's (images in {})",
+            out_dir().display()
+        );
+    }
+}

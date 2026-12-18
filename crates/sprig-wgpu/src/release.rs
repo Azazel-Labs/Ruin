@@ -6,6 +6,10 @@
 //! browser does when the work already submitted with it is done. Not at once: a copy into it may be recorded and
 //! not yet submitted (staged uploads are recorded at the next render), so it's destroyed at the render after the
 //! next, when the frame that could still have used it has been handed to the queue.
+//!
+//! Until then, one just like a texture or buffer about to be made is used again instead: a 3D view that changes
+//! each frame draws into the texture it drew into two frames before, with the depth texture and buffers it used
+//! then, and makes none.
 
 use crate::{Renderer, external::ExternalTexture};
 
@@ -57,6 +61,36 @@ impl Retired {
 
     fn bytes(&self) -> u64 {
         self.now.iter().chain(&self.last).map(Gpu::bytes).sum()
+    }
+
+    /// A texture let go of before the last render, of this size, format and usage, to use instead of a new one:
+    /// whatever drew with it or into it has been submitted, so what's drawn into it now comes after.
+    pub(crate) fn reuse_texture(
+        &mut self,
+        size: wgpu::Extent3d,
+        format: wgpu::TextureFormat,
+        usage: wgpu::TextureUsages,
+    ) -> Option<wgpu::Texture> {
+        let i = self.last.iter().position(|g| {
+            matches!(g, Gpu::Texture(t) if t.size() == size && t.format() == format && t.usage() == usage
+                && t.mip_level_count() == 1 && t.sample_count() == 1)
+        })?;
+        match self.last.swap_remove(i) {
+            Gpu::Texture(t) => Some(t),
+            Gpu::Buffer(_) => unreachable!("matched a texture"),
+        }
+    }
+
+    /// A buffer let go of before the last render, with this usage and room for `len` bytes but not four times
+    /// as many, as [`Retired::reuse_texture`] gives a texture.
+    pub(crate) fn reuse_buffer(&mut self, len: u64, usage: wgpu::BufferUsages) -> Option<wgpu::Buffer> {
+        let i = self.last.iter().position(
+            |g| matches!(g, Gpu::Buffer(b) if b.usage() == usage && (len..len.saturating_mul(4)).contains(&b.size())),
+        )?;
+        match self.last.swap_remove(i) {
+            Gpu::Buffer(b) => Some(b),
+            Gpu::Texture(_) => unreachable!("matched a buffer"),
+        }
     }
 
     fn destroy_all(&mut self) {

@@ -82,7 +82,8 @@ impl SolidsPipeline {
 
     /// A texture `job` draws, as an external image's texture is: RGBA8 unorm, its colors premultiplied sRGB
     /// values. The draw is submitted on `queue` before it returns, so it's done before anything later samples it.
-    /// The depth texture and buffers it draws with go to `retired`, the draw being submitted.
+    /// The depth texture and buffers it draws with go to `retired`, the draw being submitted, and it takes them,
+    /// and the texture it draws into, from there when it can (see [`crate::release`]).
     pub(crate) fn draw(
         &self,
         device: &wgpu::Device,
@@ -95,16 +96,18 @@ impl SolidsPipeline {
             height: job.size.1,
             depth_or_array_layers: 1,
         };
-        let target = |label, format, usage| {
-            device.create_texture(&wgpu::TextureDescriptor {
-                label: Some(label),
-                size,
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format,
-                usage,
-                view_formats: &[],
+        let mut target = |label, format, usage| {
+            retired.reuse_texture(size, format, usage).unwrap_or_else(|| {
+                device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some(label),
+                    size,
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format,
+                    usage,
+                    view_formats: &[],
+                })
             })
         };
         let texture = target(
@@ -113,22 +116,25 @@ impl SolidsPipeline {
             wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
         );
         let depth = target("sprig solids depth", DEPTH, wgpu::TextureUsages::RENDER_ATTACHMENT);
-        let buffer = |label, bytes: &[u8], usage: wgpu::BufferUsages| {
-            let b = device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some(label),
-                size: bytes.len().max(16) as u64,
-                usage: usage | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
+        let mut buffer = |label, bytes: &[u8], usage: wgpu::BufferUsages| {
+            let (len, usage) = ((bytes.len() as u64).max(16), usage | wgpu::BufferUsages::COPY_DST);
+            let b = retired.reuse_buffer(len, usage).unwrap_or_else(|| {
+                device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some(label),
+                    size: len,
+                    usage,
+                    mapped_at_creation: false,
+                })
             });
             queue.write_buffer(&b, 0, bytes);
-            b
+            (b, len)
         };
-        let uniforms = buffer(
+        let (uniforms, uniforms_len) = buffer(
             "sprig solids uniforms",
             bytemuck::cast_slice(&job.uniforms),
             wgpu::BufferUsages::UNIFORM,
         );
-        let instances = buffer(
+        let (instances, instances_len) = buffer(
             "sprig solids instances",
             bytemuck::cast_slice(&job.instances),
             wgpu::BufferUsages::VERTEX,
@@ -138,7 +144,11 @@ impl SolidsPipeline {
             layout: &self.layout,
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,
-                resource: uniforms.as_entire_binding(),
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                    buffer: &uniforms,
+                    offset: 0,
+                    size: std::num::NonZeroU64::new(uniforms_len),
+                }),
             }],
         });
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -173,7 +183,7 @@ impl SolidsPipeline {
             if job.count() > 0 {
                 rp.set_pipeline(&self.pipeline);
                 rp.set_bind_group(0, &bind, &[]);
-                rp.set_vertex_buffer(0, instances.slice(..));
+                rp.set_vertex_buffer(0, instances.slice(..instances_len));
                 rp.draw(0..4, 0..job.count());
             }
         }
