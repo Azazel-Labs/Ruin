@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.168.0
+
+- **The world map sample is an MMO's world map.** `examples/map.html` with `examples/rust/map_demo.rs` is now the map of Aldermere, a continent of ten zones that the app paints into SVG: forests, fields, fens, dunes, mountains, snow, a cinder coast and isles, each zone's border shared with its neighbors, rivers, roads and fog over what the player hasn't explored. Each zone is named with its level range, colored by how hard it is at the player's level; hovering one lights it and shows a card with how much of it has been explored, its quests and its dungeon. A click or the wheel opens a zone, which zooms to fill the window, shades the rest and shows its villages, inn, vendor, graveyard and quest givers; a right click, a click on the sea or the breadcrumb goes back out. Flight paths, dungeons, the capital and the party are pinned on the map with cards, the quest log lights a quest's area on hover and opens its zone on a click, filters hide each kind, and the footer shows the player's and the cursor's coordinates.
+
 ## 0.167.0
 
 - **The city sample is a game's map screen.** `examples/city.html` with `examples/rust/city_demo.rs` is now a full-screen map of Saltmere seen from above at a slant: districts named on the ground, a coast with shallows, icons for story beats, safehouses, shops, services, travel and sights with cards on hover, and a player arrow. A click on an icon or on a street sets a waypoint, and a route is drawn along the streets to it with its distance and drive time; a right click clears it. Drag to pan, and the wheel or the + and − buttons zoom toward the pointer; the legend hides and shows each kind of place. In the playground as City and in the README.
