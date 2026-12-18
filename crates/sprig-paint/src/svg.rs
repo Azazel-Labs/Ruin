@@ -413,6 +413,10 @@ fn parse(tag: &str, attrs: &[(&str, &str)], hash: u64, basis: [f32; 2]) -> Parse
 impl Builder<'_> {
     /// An `svg` box's drawing, if it's an svg and visible.
     pub(crate) fn svg_content(&mut self, b: &BoxLayout, style: &ComputedStyle) {
+        // An svg that no longer draws has no shapes to hit.
+        if let Some(shapes) = self.svg_shapes.get_mut(&b.node) {
+            shapes.clear();
+        }
         if style.visibility != Visibility::Visible || self.svg_tag.is_none() {
             return;
         }
@@ -431,9 +435,25 @@ impl Builder<'_> {
         let t = viewport_transform(content, view_box, fit);
         // The svg's own opacity is its box's layer.
         self.read_outside.set(false);
+        self.svg_hit = Some((self.cmds.len(), None));
         self.svg_element(b.node, b.node, t, 1.0, basis, None, 0);
+        self.svg_hit = None;
         if self.read_outside.get() {
             self.note_reader(b.node);
+        }
+    }
+
+    /// Notes the paths shape `node` of the svg `root` drew from `from` on, for hit testing: as the use it's drawn
+    /// through, if it is.
+    fn note_svg_shapes(&mut self, root: NodeId, node: NodeId, from: usize) {
+        let Some((start, through)) = self.svg_hit else {
+            return;
+        };
+        let shapes = self.svg_shapes.entry(root).or_default();
+        for (i, c) in self.cmds.iter().enumerate().skip(from) {
+            if matches!(c, Cmd::Path { .. }) {
+                shapes.push(((i - start) as u32, through.unwrap_or(node)));
+            }
         }
     }
 
@@ -725,6 +745,11 @@ impl Builder<'_> {
                     return self.svg_close(layer, masked, clipped);
                 };
                 let t = vector::concat(&t, &[1.0, 0.0, 0.0, 1.0, p.at[0], p.at[1]]);
+                // What it draws is hit as the outermost use.
+                let hit = self.svg_hit;
+                if let Some((start, None)) = hit {
+                    self.svg_hit = Some((start, Some(node)));
+                }
                 // What the used element inherits comes from the use, where it doesn't set it itself.
                 let (color, svg) = paint_through(style, via);
                 let outside = self.tree.node(target).parent().and_then(|q| styles.get(q));
@@ -753,6 +778,7 @@ impl Builder<'_> {
                     Some(_) => self.svg_element(root, target, t, inner, basis, Some(&through), depth + 1),
                     None => {}
                 }
+                self.svg_hit = hit;
             }
             Role::Shape => {
                 let (color, svg) = paint_through(style, via);
@@ -765,7 +791,9 @@ impl Builder<'_> {
                     }),
                     path_length: p.path_length,
                 };
+                let from = self.cmds.len();
                 self.svg_shape(root, style, p.path, p.bbox, color, &svg, &t, inner, basis, dashing);
+                self.note_svg_shapes(root, node, from);
             }
         }
         self.svg_close(layer, masked, clipped);
@@ -1042,7 +1070,10 @@ impl Builder<'_> {
             (true, None) => None,
         };
         if let Some(content) = content.filter(|_| w > 0.0 && h > 0.0) {
+            // A mask's shapes aren't hit.
+            let hit = self.svg_hit.take();
             self.svg_children(root, node, content, 1.0, basis, None, depth + 1);
+            self.svg_hit = hit;
         }
         self.cmds.push(Cmd::MaskContent);
         true

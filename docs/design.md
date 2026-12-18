@@ -1725,7 +1725,10 @@ worked out through it. Hit testing maps the pointer through each transform on th
 that's animating, the CPU evaluates that element's tracks at the event's time (see Animation). Hit testing does not wait for GPU
 readback; capture and test paths can read pixels separately. Inside a line,
 the pointer is over the innermost inline element whose glyphs it's on, so a link in a paragraph takes the hover,
-the hand cursor and the click.
+the hand cursor and the click. Inside an svg, the pointer is over the topmost shape whose fill or stroke covers it,
+tested against the paths the list draws: painting notes which element drew each of an svg's paths (the outermost
+`use` for what one draws), and the test walks them in order with the clips open around each. A mask's content
+and what's inside it aren't told apart: a shape masked out is still hit where it would draw.
 
 ## Animation
 

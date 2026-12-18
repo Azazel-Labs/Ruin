@@ -64,6 +64,10 @@ pub struct PaintIndex {
     pub(crate) work: PatchWork,
     /// The boxes whose drawing reads an element outside their own svg.
     pub(crate) readers: Vec<NodeId>,
+    /// Each svg element's shapes, for hit testing, as it last drew them: where each [`Cmd::Path`] of a shape is in
+    /// the svg box's content (counted from its start, so it holds where the list moves the box), and the element
+    /// it's hit as, in drawing order.
+    pub(crate) svg_shapes: FastMap<NodeId, Vec<(u32, NodeId)>>,
     /// Parallel to `texts`: the box of the group each text is drawn in (or [`NO_CMD`]), and whether its
     /// container may cut it short with an ellipsis (so its width counts, see [`Builder::cut_limit`]).
     pub(crate) text_space: Vec<(u32, bool)>,

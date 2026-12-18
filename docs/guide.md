@@ -426,6 +426,11 @@ API once the answer comes.
   or in perspective are covered exactly per pixel from their edges, sharp at any zoom, with no atlas memory;
   drawn as they are, moved, turned or shrunk, they come from masks in the atlas, which are as sharp and draw
   faster. A translucent stroke that crosses itself isn't darker there. The CPU and GPU draw the same pixels.
+  Shapes are hit where they're drawn: `hit_test`, hover and clicks find the topmost shape whose fill (by its fill
+  rule) or stroke (its width, joins, caps and dashes) is under the pointer, through its transforms, clip paths
+  and nested viewports, and the `svg` itself where none is. A shape with `pointer-events: none` lets the one
+  under it be hit, a shape drawn through a `use` is hit as the `use`, and a shape whose `fill` and `stroke` are
+  both `none` isn't hit. The [world map](../examples/map.html) picks its zones this way.
 - **Clip paths:** `clip-path` on boxes and svg elements, with `inset()`, `circle()`, `ellipse()`, `polygon()`,
   `path()` and `url(#id)` of an svg `clipPath`, rotated with whatever they clip. They're evaluated exactly per
   pixel, sharp at any zoom, with no atlas memory (a clip of more than 8 parts is drawn as a mask, and so is a

@@ -480,7 +480,11 @@ pub fn paint(shapes: &[Shape], uses: &BTreeMap<(usize, usize), u32>) -> String {
 
     // The land: each zone's ground, then what grows on it.
     for (k, shape) in shapes.iter().enumerate() {
-        let _ = write!(svg, r#"<path d="{}" fill="url(#g-{k})"/>"#, outline(shape));
+        let _ = write!(
+            svg,
+            r#"<path class="land" id="land-{k}" d="{}" fill="url(#g-{k})"/>"#,
+            outline(shape)
+        );
     }
     for (k, shape) in shapes.iter().enumerate() {
         growth(&mut svg, k, shape);

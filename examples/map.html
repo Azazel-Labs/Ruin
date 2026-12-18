@@ -213,6 +213,9 @@
     display: inline-block; padding: 1px 6px; margin-right: 6px; border-radius: 4px; font-size: 11px; color: var(--ink);
     border: 1px solid oklch(100% 0 0 / 0.3); border-bottom-width: 2px;
   }
+  /* The pointer picks a zone by its ground's outline; what's drawn over the ground lets it through. */
+  #art * { pointer-events: none }
+  #art .land { pointer-events: auto }
   /* The map's edge darkens, as a parchment's would. */
   .vignette {
     position: absolute; inset: 0; pointer-events: none;

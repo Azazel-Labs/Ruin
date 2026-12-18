@@ -73,6 +73,8 @@ pub fn patch(
         lottie: std::mem::take(&mut index.lottie),
         svg_text: std::mem::take(&mut index.svg_text),
         readers: std::mem::take(&mut index.readers),
+        svg_shapes: std::mem::take(&mut index.svg_shapes),
+        svg_hit: None,
         read_outside: std::cell::Cell::new(false),
         origin: (0.0, 0.0),
         space: NO_CMD,
@@ -126,6 +128,7 @@ pub fn patch(
     b.glyphs.clear();
     (index.patch_glyphs, index.scratch, index.svg, index.lottie) = (b.glyphs, b.cmds, b.svg, b.lottie);
     index.readers = b.readers;
+    index.svg_shapes = b.svg_shapes;
     index.svg_text = b.svg_text;
     result
 }

@@ -190,6 +190,8 @@ pub fn splice(
         lottie: std::mem::take(&mut index.lottie),
         svg_text: std::mem::take(&mut index.svg_text),
         readers: std::mem::take(&mut index.readers),
+        svg_shapes: std::mem::take(&mut index.svg_shapes),
+        svg_hit: None,
         read_outside: std::cell::Cell::new(false),
         origin: (0.0, 0.0),
         space: NO_CMD,
@@ -215,6 +217,7 @@ pub fn splice(
     index.lottie = b.lottie;
     index.svg_text = b.svg_text;
     index.readers = b.readers;
+    index.svg_shapes = b.svg_shapes;
     index.splice = work;
     ok
 }
@@ -324,6 +327,8 @@ pub fn slide(
         lottie: std::mem::take(&mut index.lottie),
         svg_text: std::mem::take(&mut index.svg_text),
         readers: std::mem::take(&mut index.readers),
+        svg_shapes: std::mem::take(&mut index.svg_shapes),
+        svg_hit: None,
         read_outside: std::cell::Cell::new(false),
         origin: (0.0, 0.0),
         space: NO_CMD,
@@ -390,6 +395,7 @@ pub fn slide(
     index.lottie = b.lottie;
     index.svg_text = b.svg_text;
     index.readers = b.readers;
+    index.svg_shapes = b.svg_shapes;
     index.splice = work;
     attach_tracks(list, index, tree, styles, layout, viewport, media, &mut Vec::new());
     debug_assert!(index.places_hold(&list.cmds), "a slide keeps every box's places");

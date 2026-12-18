@@ -172,6 +172,8 @@ struct Press {
     x: f32,
     y: f32,
     on_map: bool,
+    /// The zone pressed on.
+    zone: Option<usize>,
     moved: bool,
 }
 
@@ -186,6 +188,8 @@ pub struct MapDemo {
     /// The quest log's panel, which the map fits beside.
     log: Option<NodeId>,
     back: Option<NodeId>,
+    /// Each zone's ground, which the pointer picks it by.
+    land: Vec<Option<NodeId>>,
     hot: Vec<Option<NodeId>>,
     shade: Vec<Option<NodeId>>,
     areas: Vec<Option<NodeId>>,
@@ -264,6 +268,7 @@ impl MapDemo {
             you_at: id(doc, "you-at"),
             log: id(doc, "quest-log"),
             back: id(doc, "back"),
+            land: (0..ZONES.len()).map(|k| id(doc, &format!("land-{k}"))).collect(),
             hot: (0..ZONES.len()).map(|k| id(doc, &format!("hot-{k}"))).collect(),
             shade: (0..ZONES.len()).map(|k| id(doc, &format!("shade-{k}"))).collect(),
             areas: (0..QUESTS.len()).map(|k| id(doc, &format!("qa-{k}"))).collect(),
@@ -292,9 +297,9 @@ impl MapDemo {
         demo
     }
 
-    /// The zone at point `p` of the map.
-    fn zone_at(&self, p: [f32; 2]) -> Option<usize> {
-        self.shapes.iter().position(|s| s.contains(p))
+    /// The zone whose ground is `n`: what the pointer is over, hit where its outline is drawn.
+    fn zone_of(&self, n: Option<NodeId>) -> Option<usize> {
+        n.and_then(|n| self.land.iter().position(|l| *l == Some(n)))
     }
 
     /// The point of the map under page point (`x`, `y`), as the map is shown now.
@@ -427,6 +432,7 @@ impl MapDemo {
                         x,
                         y,
                         on_map,
+                        zone: self.zone_of(Some(e.node)),
                         moved: false,
                     });
                 }
@@ -440,20 +446,18 @@ impl MapDemo {
                     if !p.on_map || p.moved {
                         continue;
                     }
-                    let to = self.on_map(p.x, p.y).and_then(|w| self.zone_at(w));
-                    match (self.zone, to) {
+                    match (self.zone, p.zone) {
                         (_, Some(k)) if self.zone != Some(k) => self.open(doc, Some(k)),
                         (Some(_), None) => self.open(doc, None),
                         _ => {}
                     }
                 }
-                EventKind::Wheel { x, y, dy, .. } => {
+                EventKind::Wheel { dy, .. } => {
                     self.wheel += dy;
                     if self.wheel <= -NOTCH {
                         self.wheel = 0.0;
                         if self.zone.is_none()
-                            && self.in_map(doc, e.node)
-                            && let Some(k) = self.on_map(x, y).and_then(|w| self.zone_at(w))
+                            && let Some(k) = self.zone_of(Some(e.node))
                         {
                             self.open(doc, Some(k));
                         }
@@ -490,8 +494,8 @@ impl MapDemo {
         let at = pointer
             .filter(|_| on_map)
             .and_then(|p| Some((p.x, p.y, self.on_map(p.x, p.y)?)));
-        let zone = at
-            .and_then(|(_, _, w)| self.zone_at(w))
+        let zone = self
+            .zone_of(over.filter(|_| at.is_some()))
             .filter(|k| Some(*k) != self.zone);
         if zone != self.hovered {
             for k in [self.hovered, zone].into_iter().flatten() {

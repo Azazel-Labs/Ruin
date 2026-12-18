@@ -46,6 +46,12 @@ pub(crate) struct Builder<'a> {
     pub(crate) boxes: bool,
     /// The boxes whose drawing reads an element outside their own svg (a used symbol, a clip path, a gradient).
     pub(crate) readers: Vec<NodeId>,
+    /// Each svg's shapes, for hit testing: see [`PaintIndex::svg_shapes`].
+    pub(crate) svg_shapes: FastMap<NodeId, Vec<(u32, NodeId)>>,
+    /// While an svg draws, where its drawing starts in `cmds`, and the element its shapes are hit as when it's
+    /// not themselves (the outermost `use` they're drawn through); `None` while a mask draws, whose shapes aren't
+    /// hit.
+    pub(crate) svg_hit: Option<(usize, Option<NodeId>)>,
     /// Set when an svg lookup found its element outside the svg it searched first.
     pub(crate) read_outside: std::cell::Cell<bool>,
     /// Where the coordinates being drawn in start, on the page: the origin of the group being drawn (see
@@ -241,6 +247,9 @@ pub fn rebuild(
     let svg_gen = index_now.svg_gen.wrapping_add(1);
     let mut readers = std::mem::take(&mut index_now.readers);
     readers.clear();
+    // Every svg draws again, and writes its shapes again.
+    let mut svg_shapes = std::mem::take(&mut index_now.svg_shapes);
+    svg_shapes.clear();
     let mut b = Builder {
         tree,
         atoms,
@@ -265,6 +274,8 @@ pub fn rebuild(
         lottie,
         svg_text,
         readers,
+        svg_shapes,
+        svg_hit: None,
         read_outside: std::cell::Cell::new(false),
         origin: (0.0, 0.0),
         space: NO_CMD,
@@ -295,6 +306,7 @@ pub fn rebuild(
     index.lottie = b.lottie;
     index.svg_text = b.svg_text;
     index.readers = b.readers;
+    index.svg_shapes = b.svg_shapes;
     b.svg.retain(|_, p| p.seen == svg_gen);
     (index.svg, index.svg_gen) = (b.svg, svg_gen);
     list.size = layout.size;
