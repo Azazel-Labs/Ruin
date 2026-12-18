@@ -877,6 +877,14 @@ GPU when there is one). Translucent ones are drawn in the order they come, so so
 `examples/molecule.html` with `examples/rust/molecule_demo.rs` draws caffeine (the playground's Molecule), its
 light riding with the camera.
 
+Blocks are solid too: `d.block(center, [w, h, d])` is a box that size, its width along x, its height along y and
+its depth along z, each face lit flat by the same light. `.along(across, up)` turns it, its width along `across`
+and its height toward `up`. `.taper(share)` narrows its top across its width, by that share of it: 1 draws a
+ridge, so a block with taper 1 on top of another is a gable roof. A block's stroke is its outline, drawn over the
+solids; a translucent block is its faces in sight, drawn in order. `examples/city.html` with
+`examples/rust/city_demo.rs` (the playground's City) builds a port city of them: towers, warehouses and houses
+with their roofs, boats and cars.
+
 Text is a shape too: `d.text(at, "2 km", Px(13.0))` sets it in the view element's font, each line centered on
 `at` with the first's baseline through it, filled with the fill and outlined with the stroke. It faces the camera,
 so in `Px` it's a label the same size at any distance and in `World` a sign that shrinks with it;
@@ -884,11 +892,11 @@ so in `Px` it's a label the same size at any distance and in `World` a sign that
 letters standing toward the second), as the radar's range labels are. A click anywhere in its box picks it. For
 a label that's markup (styled, focusable, with a background), pin an element instead.
 
-Filled spheres and capsules hide the lines behind them. Where a line, ring, arc or grid passes behind one, that
+Filled spheres, capsules and blocks hide the lines behind them. Where a line, ring, arc or grid passes behind one, that
 part is drawn with 0.3 of its stroke's alpha, so a planet's far side and the orbits going round behind it still
 show, faintly; `Stroke::px(1.0).hidden(0.0)` leaves those parts out and `.hidden(1.0)` draws them as if in sight.
 Only solids count, so draw a line after the solids it passes behind (or it's simply under them), and the outlines
-of spheres, capsules and text aren't split. `examples/orbits.html` with `examples/rust/orbits_demo.rs` (the
+of spheres, capsules, blocks and text aren't split. `examples/orbits.html` with `examples/rust/orbits_demo.rs` (the
 playground's Orbits) has buttons for the three.
 
 ### Immediate mode
@@ -1327,7 +1335,7 @@ commented with what a GPU backend does there, and CI checks every frame it draws
 
 A 3D view ([3D views](#3d-views)) is drawn from C a frame at a time: `sprig_view3d_set_camera`, then
 `sprig_view3d_begin`, shapes (`sprig_view3d_segment`, `_polyline`, `_round` for rings, arcs, discs and sectors,
-`_grid`, `_arrow`, `_sphere`, `_capsule`, `_text`) each in the last `sprig_view3d_style`, `sprig_view3d_light` and
+`_grid`, `_arrow`, `_sphere`, `_capsule`, `_block`, `_text`) each in the last `sprig_view3d_style`, `sprig_view3d_light` and
 `sprig_view3d_hidden_lines`, and `sprig_view3d_end`. `sprig_view3d_pick` says what a
 click hit, and `sprig_view3d_pin` keeps a label on a scene point.
 

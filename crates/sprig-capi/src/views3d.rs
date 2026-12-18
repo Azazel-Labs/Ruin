@@ -1,5 +1,5 @@
 //! 3D views: an element's content box with a camera of its own, where the host draws lines, rings, discs,
-//! sectors, grids, arrows, and spheres and capsules shaded by one light each frame, projected exactly onto the page (a radar, a minimap, a gizmo). Set a
+//! sectors, grids, arrows, and spheres, capsules and blocks shaded by one light each frame, projected exactly onto the page (a radar, a minimap, a gizmo). Set a
 //! camera with `sprig_view3d_set_camera`, then record a frame's shapes between `sprig_view3d_begin` and
 //! `sprig_view3d_end`, each taking the style last given to `sprig_view3d_style`. A frame recorded the same as the
 //! last repaints nothing.
@@ -476,6 +476,42 @@ pub unsafe extern "C" fn sprig_view3d_capsule(
             let radius = length(radius)?;
             add(d, |draw| {
                 draw.capsule(vec3(a), vec3(b), radius);
+            })
+        })
+    }
+}
+
+/// Adds a block round `center`, `size` across, high and deep in scene units, each face filled flat and lit by the
+/// light, the stroke outlining the faces in sight. It's turned so its width runs along `across` and its height
+/// toward `up`, unless they don't span a plane (zeros leave it square to the axes), and its top narrows across
+/// by `taper` (held to 0 to 1: 0 a box, 1 a ridge, a gable roof). One that reaches behind the camera's near plane
+/// isn't drawn. A size that isn't positive and finite, or a taper that isn't a number, returns
+/// `SPRIG_ERROR_RANGE`.
+///
+/// # Safety
+/// `doc` is null or live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sprig_view3d_block(
+    doc: *mut SprigDocument,
+    center: SprigVec3,
+    size: SprigVec3,
+    across: SprigVec3,
+    up: SprigVec3,
+    taper: f32,
+) -> SprigStatus {
+    // SAFETY: the caller promises a live/null document.
+    unsafe {
+        with_status(doc, |d| {
+            let size = vec3(size);
+            if !size.iter().all(|v| *v > 0.0 && v.is_finite()) || taper.is_nan() {
+                return Err(Fail::range(
+                    "a block size that isn't positive, or a taper that isn't a number",
+                ));
+            }
+            add(d, |draw| {
+                draw.block(vec3(center), size)
+                    .along(vec3(across), vec3(up))
+                    .taper(taper);
             })
         })
     }

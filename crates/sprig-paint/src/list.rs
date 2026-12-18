@@ -648,6 +648,14 @@ impl PartialEq for DisplayList {
                 }
                 a == *b && self.run(*x) == other.run(*y)
             }
+            // A 3D view's solids are a new image each time a frame is built: two of the same solids are the same.
+            (Cmd::Image { image: x, .. }, Cmd::Image { image: y, .. }) if view3d::solids::Solids::of(x).is_some() => {
+                let mut a = a.clone();
+                if let Cmd::Image { image, .. } = &mut a {
+                    *image = y.clone();
+                }
+                a == *b && view3d::solids::Solids::of(x) == view3d::solids::Solids::of(y)
+            }
             _ => a == b,
         };
         self.size == other.size

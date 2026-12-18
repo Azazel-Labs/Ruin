@@ -9,6 +9,8 @@ use sprig::Document;
 // Relative to this file's folder in both crates that include it.
 #[path = "../../../examples/rust/carousel_demo.rs"]
 mod carousel_demo;
+#[path = "../../../examples/rust/city_demo.rs"]
+mod city_demo;
 #[path = "../../../examples/rust/editor_demo.rs"]
 mod editor_demo;
 #[path = "../../../examples/rust/gallery_demo.rs"]
@@ -57,6 +59,7 @@ pub const SAMPLES: &[(&str, &str)] = &[
     ("character.html", include_str!("../../../examples/character.html")),
     ("store.html", include_str!("../../../examples/store.html")),
     ("map.html", include_str!("../../../examples/map.html")),
+    ("city.html", include_str!("../../../examples/city.html")),
     ("journal.html", include_str!("../../../examples/journal.html")),
     ("achievements.html", include_str!("../../../examples/achievements.html")),
     ("leaderboard.html", include_str!("../../../examples/leaderboard.html")),
@@ -139,6 +142,7 @@ pub fn sources(name: &str) -> &'static [(&'static str, &'static str)] {
         )],
         "radar.html" => &[("radar_demo.rs", include_str!("../../../examples/rust/radar_demo.rs"))],
         "orbits.html" => &[("orbits_demo.rs", include_str!("../../../examples/rust/orbits_demo.rs"))],
+        "city.html" => &[("city_demo.rs", include_str!("../../../examples/rust/city_demo.rs"))],
         "molecule.html" => &[(
             "molecule_demo.rs",
             include_str!("../../../examples/rust/molecule_demo.rs"),
@@ -167,9 +171,8 @@ pub fn group(name: &str) -> &'static str {
         }
         "title-screen.html" | "hero.html" | "carousel-3d.html" | "radar.html" | "library.html" | "heroes.html"
         | "character.html" | "store.html" | "map.html" | "journal.html" | "achievements.html" | "leaderboard.html"
-        | "squad.html" | "loadout.html" | "settings.html" | "players.html" | "menu.html" | "anchors.html" => {
-            "Game screens"
-        }
+        | "squad.html" | "loadout.html" | "settings.html" | "players.html" | "menu.html" | "anchors.html"
+        | "city.html" => "Game screens",
         "music.html" | "dashboard.html" | "grid-dashboard.html" | "molecule.html" | "orbits.html" => "App screens",
         "effects.html" | "goat-garden.html" | "blend.html" => "Effects",
         "gameplay.html" => "Played from JavaScript",
@@ -252,6 +255,7 @@ pub fn app(name: &str, doc: &mut Document) -> Option<Box<dyn App>> {
         "radar.html" => Some(Box::new(radar_demo::RadarDemo::new(doc))),
         "molecule.html" => Some(Box::new(molecule_demo::MoleculeDemo::new(doc))),
         "orbits.html" => Some(Box::new(orbits_demo::OrbitsDemo::new(doc))),
+        "city.html" => Some(Box::new(city_demo::CityDemo::new(doc))),
         _ => None,
     }
 }
@@ -272,6 +276,7 @@ pub fn has_app(name: &str) -> bool {
             | "radar.html"
             | "molecule.html"
             | "orbits.html"
+            | "city.html"
     )
 }
 

@@ -1,0 +1,115 @@
+<!doctype html>
+<html>
+<head>
+<title>City map</title>
+<style>
+  /* A low-poly city on a bay: the stage is a 3D view that a small Rust app (city_demo.rs) draws each frame. The
+     sea, the land, the river and the streets are flat shapes under everything; the buildings are blocks, the
+     houses' roofs blocks narrowed to a ridge, and the trees, the lighthouse and the boats balls and rods, all
+     drawn with depth, so they hide each other right from any side. Drag to turn the city, click a building or a
+     district to fly there. The rest is the page: the panel, the district list and the labels pinned over each
+     district are markup and CSS. */
+  :root {
+    --ink: oklch(97% 0.01 230);
+    --dim: oklch(72% 0.03 230);
+    --accent: oklch(83% 0.13 75);
+    --panel: oklch(23% 0.03 240 / 0.88);
+  }
+  body {
+    margin: 0; height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+    color: var(--ink); font-family: sans-serif; user-select: none;
+    background: linear-gradient(oklch(26% 0.04 240), oklch(16% 0.03 250));
+  }
+  header {
+    display: flex; align-items: baseline; gap: 14px; padding: 16px 24px 10px;
+    h1 { margin: 0; font-size: 22px; font-weight: normal; letter-spacing: 2px }
+    .sub { font-size: 13px; color: var(--accent); letter-spacing: 1px }
+    .note { margin-left: auto; font-size: 12px; color: var(--dim) }
+  }
+  main { flex: 1; display: flex; gap: 14px; padding: 0 20px 20px; min-height: 0 }
+
+  .stage {
+    position: relative; flex: 1; min-width: 0; border-radius: 18px; overflow: hidden; cursor: grab;
+    background: linear-gradient(oklch(80% 0.06 225), oklch(90% 0.03 215) 55%, oklch(86% 0.04 210));
+    border: 1px solid oklch(100% 0 0 / 0.1);
+  }
+  .hint {
+    position: absolute; left: 16px; bottom: 12px; font-size: 11px; letter-spacing: 1px;
+    color: oklch(30% 0.04 240); background: oklch(100% 0 0 / 0.55); padding: 4px 9px; border-radius: 99px;
+  }
+  /* A district's name, pinned by the app over its middle; the stem points down at it. */
+  .pin { position: absolute; left: 0; top: 0; pointer-events: none; display: flex; flex-direction: column; align-items: center }
+  .pin b {
+    font-size: 11px; font-weight: normal; letter-spacing: 1px; padding: 3px 8px; border-radius: 6px;
+    color: var(--ink); background: oklch(25% 0.04 245 / 0.82); white-space: nowrap;
+    transition: background-color 200ms, color 200ms;
+  }
+  .pin i { width: 2px; height: 14px; background: oklch(25% 0.04 245 / 0.82) }
+  .pin.on b { background: var(--accent); color: oklch(20% 0.03 250) }
+  .pin.on i { background: var(--accent) }
+
+  aside { width: 250px; flex: none; display: flex; flex-direction: column; gap: 12px }
+  section { background: var(--panel); border: 1px solid oklch(100% 0 0 / 0.07); border-radius: 16px; padding: 14px 16px }
+  h2 { margin: 0 0 10px; font-size: 11px; letter-spacing: 3px; color: var(--dim); font-weight: normal }
+  .places { display: flex; flex-direction: column; gap: 4px }
+  .places button {
+    font: inherit; font-size: 13px; text-align: left; color: var(--ink); padding: 7px 10px; border-radius: 9px;
+    background: oklch(100% 0 0 / 0.02); border: 1px solid transparent; display: flex; align-items: center; gap: 9px;
+    transition: background-color 120ms, border-color 120ms;
+  }
+  .places button:hover { background: oklch(100% 0 0 / 0.07) }
+  .places button.on { background: oklch(100% 0 0 / 0.1); border-color: var(--accent) }
+  .places i { width: 10px; height: 10px; border-radius: 3px; flex: none }
+  .harbor { background: oklch(62% 0.12 40) }
+  .glass { background: oklch(70% 0.07 230) }
+  .hill { background: oklch(93% 0.02 90) }
+  .park { background: oklch(62% 0.13 145) }
+  .point { background: oklch(88% 0.1 95) }
+  .all { background: linear-gradient(135deg, oklch(62% 0.12 40), oklch(70% 0.07 230)) }
+  .about h3 { margin: 0 0 4px; font-size: 18px; font-weight: normal }
+  .about p { margin: 0 0 12px; font-size: 12px; line-height: 1.45; color: var(--dim) }
+  .facts { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; font-size: 13px }
+  .facts dt { color: var(--dim); font-size: 11px; letter-spacing: 2px; align-self: center }
+  .facts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums }
+</style>
+</head>
+<body>
+<header>
+  <h1>Saltmere</h1>
+  <span class="sub">a port city on Gull Bay</span>
+  <span class="note">founded 1612 · five districts</span>
+</header>
+<main>
+  <div class="stage" id="stage">
+    <span class="pin" id="pin-0"><b>Old Harbor</b><i></i></span>
+    <span class="pin" id="pin-1"><b>Glass Quarter</b><i></i></span>
+    <span class="pin" id="pin-2"><b>Hillside</b><i></i></span>
+    <span class="pin" id="pin-3"><b>Riverside Park</b><i></i></span>
+    <span class="pin" id="pin-4"><b>Lighthouse Point</b><i></i></span>
+    <div class="hint">DRAG TO TURN · CLICK A BUILDING</div>
+  </div>
+  <aside>
+    <section>
+      <h2>DISTRICTS</h2>
+      <div class="places">
+        <button id="go-all" class="on"><i class="all"></i>Whole city</button>
+        <button id="go-0"><i class="harbor"></i>Old Harbor</button>
+        <button id="go-1"><i class="glass"></i>Glass Quarter</button>
+        <button id="go-2"><i class="hill"></i>Hillside</button>
+        <button id="go-3"><i class="park"></i>Riverside Park</button>
+        <button id="go-4"><i class="point"></i>Lighthouse Point</button>
+      </div>
+    </section>
+    <section class="about">
+      <h3 id="d-name">Saltmere</h3>
+      <p id="d-text">A harbor town that grew up the river and over the hill. Pick a district to fly there.</p>
+      <dl class="facts">
+        <dt>BUILDINGS</dt><dd id="d-count">--</dd>
+        <dt>TALLEST</dt><dd id="d-tall">--</dd>
+        <dt>RESIDENTS</dt><dd id="d-people">--</dd>
+      </dl>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

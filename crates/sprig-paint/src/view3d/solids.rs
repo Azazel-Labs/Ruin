@@ -1,4 +1,4 @@
-//! Solids drawn with depth: a 3D view's spheres and capsules, each sample of each pixel hit by a ray from the eye
+//! Solids drawn with depth: a 3D view's spheres, capsules and blocks, each sample of each pixel hit by a ray from the eye
 //! and shaded where it meets the nearest one, so solids hide each other right in any order and where they cross.
 //!
 //! Both renderers draw a view's [`Solids`] the same way: into an image twice the view's size on each axis, one
@@ -48,10 +48,13 @@ pub struct Solids {
     pub items: Vec<Solid>,
 }
 
-/// A sphere (both ends the same) or a capsule, in the camera's coordinates, as [`Solids`] holds them.
+/// A sphere (both ends the same), a capsule or a block, in the camera's coordinates, as [`Solids`] holds them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Solid {
+    /// A sphere's center twice, a capsule's ends, or a block's center twice.
     pub ends: [Vec3; 2],
+    /// A block's half sides, when it's one: its radius and outline are then 0.
+    pub block: Option<Block>,
     pub radius: f32,
     /// Its fill: sRGB, straight alpha.
     pub color: [f32; 4],
@@ -61,6 +64,31 @@ pub struct Solid {
     /// Zero wide for none. Half of it lies outside the sphere, as a stroke's does.
     pub outline: f32,
     pub outline_color: [f32; 4],
+}
+
+/// A block's shape round its center: three half sides square to each other (across, up and deep), and how far
+/// its top narrows across, from 0 (a box) to 1 (a ridge, as a gable roof's).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Block {
+    pub axes: [Vec3; 3],
+    pub taper: f32,
+}
+
+impl Block {
+    /// Its corners round `center`: the bottom's four, then the top's (the same two where it's a ridge).
+    pub fn corners(&self, center: Vec3) -> [Vec3; 8] {
+        let top = 1.0 - self.taper;
+        let [u, v, w] = self.axes;
+        std::array::from_fn(|i| {
+            let (x, y, z) = (
+                [-1.0, 1.0, 1.0, -1.0][i % 4],
+                if i < 4 { -1.0 } else { 1.0 },
+                [-1.0, -1.0, 1.0, 1.0][i % 4],
+            );
+            let x = if i < 4 { x } else { x * top };
+            [0, 1, 2].map(|k| center[k] + u[k] * x + v[k] * y + w[k] * z)
+        })
+    }
 }
 
 /// The image's pixel box: whole pixels round `rect`, and its size in texels.
@@ -193,17 +221,25 @@ impl Solids {
     /// The texels solid `s` can cover: its box's corners seen from the eye. `None` for one reaching behind the
     /// eye's plane (a solid is drawn whole or not at all), or covering none.
     fn bounds(&self, s: &Solid, (w, h): (u32, u32)) -> Option<[u32; 4]> {
-        let r = s.radius + s.outline / 2.0;
-        let lo = [0, 1, 2].map(|k| s.ends[0][k].min(s.ends[1][k]) - r);
-        let hi = [0, 1, 2].map(|k| s.ends[0][k].max(s.ends[1][k]) + r);
-        if lo[2].is_nan() || lo[2] <= 0.0 || !r.is_finite() {
+        let corners = match s.block {
+            Some(b) => b.corners(s.ends[0]),
+            None => {
+                let r = s.radius + s.outline / 2.0;
+                if !r.is_finite() {
+                    return None;
+                }
+                let lo = [0, 1, 2].map(|k| s.ends[0][k].min(s.ends[1][k]) - r);
+                let hi = [0, 1, 2].map(|k| s.ends[0][k].max(s.ends[1][k]) + r);
+                std::array::from_fn(|c| [0, 1, 2].map(|k| if c >> k & 1 == 0 { lo[k] } else { hi[k] }))
+            }
+        };
+        if corners.iter().any(|q| q[2].is_nan() || q[2] <= 0.0) {
             return None;
         }
         let ([x0, y0, x1, y1], _) = grid(self.rect);
         let (sx, sy) = (w as f32 / (x1 - x0), h as f32 / (y1 - y0));
         let mut b = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
-        for c in 0..8 {
-            let q = [0, 1, 2].map(|k| if c >> k & 1 == 0 { lo[k] } else { hi[k] });
+        for q in corners {
             let x = (self.center[0] + self.focal * q[0] / q[2] - x0) * sx;
             let y = (self.center[1] - self.focal * q[1] / q[2] - y0) * sy;
             b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
@@ -278,11 +314,68 @@ pub fn rod_hit(d: Vec3, a: Vec3, b: Vec3, r: f32) -> Option<f32> {
     }
 }
 
+/// Where unit ray `d` from the eye first meets the block round `c` (`block`'s shape), as its distance and the
+/// unit normal of the face it meets there; `None` when it misses or the eye is inside. The block is the
+/// planes bounding it in its own coordinates (each half side one unit): up and deep within ±1, and across within
+/// the sides that narrow toward the top. Ported in solids.wgsl `block_hit`.
+pub fn block_hit(d: Vec3, c: Vec3, block: &Block) -> Option<(f32, Vec3)> {
+    let axes = block.axes;
+    let mut inv = [[0.0; 3]; 3];
+    for (k, a) in axes.iter().enumerate() {
+        let l = dot(*a, *a);
+        if !(l > 0.0 && l.is_finite()) {
+            return None;
+        }
+        inv[k] = scale(*a, 1.0 / l);
+    }
+    // The eye and the ray in its coordinates.
+    let o = inv.map(|e| -dot(c, e));
+    let dl = inv.map(|e| dot(d, e));
+    let s = block.taper / 2.0;
+    let planes: [(Vec3, f32); 6] = [
+        ([0.0, -1.0, 0.0], 1.0),
+        ([0.0, 1.0, 0.0], 1.0),
+        ([0.0, 0.0, -1.0], 1.0),
+        ([0.0, 0.0, 1.0], 1.0),
+        ([1.0, s, 0.0], 1.0 - s),
+        ([-1.0, s, 0.0], 1.0 - s),
+    ];
+    let (mut near, mut far, mut face) = (f32::NEG_INFINITY, f32::INFINITY, [0.0; 3]);
+    for (n, h) in planes {
+        let along = dot(n, dl);
+        let room = h - dot(n, o);
+        if along == 0.0 {
+            if room < 0.0 {
+                return None;
+            }
+            continue;
+        }
+        let t = room / along;
+        if along < 0.0 {
+            if t > near {
+                near = t;
+                face = n;
+            }
+        } else {
+            far = far.min(t);
+        }
+    }
+    if !(near > 0.0 && near <= far) {
+        return None;
+    }
+    let n = [0, 1, 2].map(|k| inv[0][k] * face[0] + inv[1][k] * face[1] + inv[2][k] * face[2]);
+    Some((near, unit(n)))
+}
+
 impl Solid {
     /// What ray `ray` (from the eye, any length) meets of it: the distance along the unit ray, and the color
     /// there, premultiplied sRGB in 255ths. Ported in solids.wgsl `sample`.
     pub fn sample(&self, ray: Vec3) -> Option<(f32, [u8; 4])> {
         let d = unit(ray);
+        if let Some(block) = &self.block {
+            let (t, n) = block_hit(d, self.ends[0], block)?;
+            return Some((t, premultiplied(lit(self.color, n, self.light, scale(d, -1.0)))));
+        }
         let [a, b] = self.ends;
         let sphere = a == b;
         let outer = self.radius + self.outline / 2.0;

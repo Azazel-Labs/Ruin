@@ -206,3 +206,81 @@ fn hits_agree_with_the_ray_math() {
     // An eye inside a ball sees none of it.
     assert!(ball_hit(d, [0.0, 0.0, 1.0], 2.0).is_none());
 }
+
+#[test]
+fn blocks_hide_each_other_by_depth_and_light_each_face_flat() {
+    // A red block behind a blue one that's narrower, each in either order: blue in the middle, red round it.
+    let draw = |blue_first: bool| {
+        record(|d| {
+            d.no_stroke();
+            let red = |d: &mut Draw3d<'_>| {
+                d.fill(RED).block([0.0, 0.0, -1.0], [6.0, 6.0, 2.0]);
+            };
+            if !blue_first {
+                red(d);
+            }
+            d.fill(BLUE).block([0.0, 0.0, 2.0], [2.0, 2.0, 2.0]);
+            if blue_first {
+                red(d);
+            }
+        })
+    };
+    let (a, b) = (render(&[&draw(true)]), render(&[&draw(false)]));
+    assert_eq!(a.pixels, b.pixels, "the order they're recorded in doesn't matter");
+    assert!(!reddish(px(&a, 100, 100)));
+    assert!(reddish(px(&a, 100, 125)));
+    assert_eq!(px(&a, 5, 5), [255; 4]);
+    // Seen from above and to the side, a block's top and sides are lit differently, each flat.
+    let mut v = View3d::new(Camera::orbit([0.0, 0.0, 0.0], 30.0, 35.0, 12.0).fov_deg(60.0));
+    v.record(|d| {
+        d.no_stroke()
+            .light([0.3, 1.0, 0.5])
+            .fill(Color::WHITE)
+            .block([0.0, 0.0, 0.0], [4.0, 4.0, 4.0]);
+    });
+    let image = render(&[&v]);
+    let top = px(&image, 100, 70);
+    let side = px(&image, 100, 125);
+    assert_ne!(top, side, "{top:?} {side:?}");
+    assert!(top[3] == 255 && side[3] == 255);
+}
+
+#[test]
+fn a_ridged_block_is_a_gable_roof() {
+    // Its top drawn to a ridge along its depth: straight ahead, the middle is roof up to the top, and the upper
+    // corners are empty.
+    let v = record(|d| {
+        d.no_stroke()
+            .fill(RED)
+            .block([0.0, 0.0, 0.0], [8.0, 8.0, 2.0])
+            .taper(1.0);
+    });
+    let image = render(&[&v]);
+    assert!(reddish(px(&image, 100, 70)));
+    assert!(reddish(px(&image, 70, 135)));
+    assert_eq!(px(&image, 70, 70), [255; 4], "above the slope");
+    // The same through the ray math: a ray at the slope's corner misses, one under it hits.
+    let block = Block {
+        axes: [[4.0, 0.0, 0.0], [0.0, 4.0, 0.0], [0.0, 0.0, 1.0]],
+        taper: 1.0,
+    };
+    assert!(block_hit(unit([-3.0, 3.0, 10.0]), [0.0, 0.0, 10.0], &block).is_none());
+    let (t, n) = block_hit(unit([0.0, 0.0, -1.0]).map(|v| -v), [0.0, 0.0, 10.0], &block).unwrap();
+    assert!((t - 9.0).abs() < 1e-4 && n[2] < -0.99, "{t} {n:?}");
+}
+
+#[test]
+fn a_translucent_block_is_its_faces_in_sight_as_paths() {
+    let v = record(|d| {
+        d.no_stroke()
+            .fill(RED.with_alpha(0.5))
+            .block([0.0, 0.0, 0.0], [4.0, 4.0, 4.0])
+            .along([1.0, 0.0, -1.0], [0.0, 1.0, 0.0]);
+    });
+    let mut cmds = Vec::new();
+    v.draw_as(1, BOX, &mut cmds);
+    // Turned 45 degrees: two sides in sight, the top and bottom edge on.
+    assert_eq!(cmds.len(), 2, "{cmds:?}");
+    assert!(cmds.iter().all(|c| matches!(c, Cmd::Path { .. })));
+    assert_eq!(v.pick(BOX, [100.0, 100.0], 0.0), None, "no pick id");
+}

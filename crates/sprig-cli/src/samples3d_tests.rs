@@ -1,5 +1,6 @@
 //! The 3D samples' apps, driven as a user would. The molecule: a click on an atom, the styles, and the view
-//! resting under the pointer. The orbits: a click on a moon, and the hidden lines' modes.
+//! resting under the pointer. The orbits: a click on a moon, and the hidden lines' modes. The city: a click on a
+//! building, and the district list.
 
 use sprig::{Button, Document, Input, NodeId, Pointer, User, Viewport};
 
@@ -106,6 +107,12 @@ impl Page {
             .to_string()
     }
 
+    /// Whether element `id` has class "on".
+    fn on(&mut self, id: &str) -> bool {
+        let (node, class) = (self.id(id), self.doc.class("on").unwrap());
+        self.doc.has_class_id(node, class).unwrap()
+    }
+
     fn eye(&self) -> [f32; 3] {
         self.doc.view3d(self.id("stage")).unwrap().camera.eye
     }
@@ -202,6 +209,39 @@ fn the_hidden_lines_modes_set_how_lines_behind_solids_are_drawn() {
             shares(&page)
         );
     }
+}
+
+#[test]
+fn a_click_on_a_building_flies_to_its_district() {
+    let mut page = Page::open("city.html");
+    assert_eq!(page.text("d-name"), "Saltmere");
+    let far = page.eye();
+    // The first building laid out is a Glass Quarter tower.
+    let at = page.find(1);
+    page.click(at);
+    assert_eq!(page.text("d-name"), "Glass Quarter");
+    assert!(page.on("pin-1"));
+    page.steps(180);
+    let near = page.eye();
+    let length = |v: [f32; 3]| v.iter().map(|c| c * c).sum::<f32>().sqrt();
+    assert!(length(near) < length(far), "{near:?} {far:?}");
+}
+
+#[test]
+fn the_district_list_picks_a_district_and_back_the_whole_city() {
+    let mut page = Page::open("city.html");
+    let whole = page.text("d-count");
+    for (button, name) in [
+        ("go-2", "Hillside"),
+        ("go-4", "Lighthouse Point"),
+        ("go-all", "Saltmere"),
+    ] {
+        let at = page.middle(button);
+        page.click(at);
+        assert_eq!(page.text("d-name"), name);
+        assert!(page.on(button), "{button}");
+    }
+    assert_eq!(page.text("d-count"), whole);
 }
 
 #[test]

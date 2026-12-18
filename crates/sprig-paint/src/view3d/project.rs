@@ -8,6 +8,7 @@ use super::{Camera, Geometry, Length, Round, Shape3d, Stroke, Vec3};
 use crate::vector::{self, Dash, FillRule, Path, PathBuilder, PathStyle, Point, Polylines};
 use crate::{Brush, Cmd, Rect};
 
+mod block;
 mod hidden;
 mod solid;
 
@@ -677,6 +678,9 @@ impl Projection {
                     self.capsule(*ends, *radius, pen);
                 }
             }
+            Geometry::Block {
+                center, axes, taper, ..
+            } => each(&mut |pen| self.block_outline(*center, *axes, *taper, pen)),
             Geometry::Flat { path, at, size, plane } => {
                 if let Some((lines, to)) = self.flat(path, *at, *size, *plane) {
                     each(&mut |pen| {
@@ -700,7 +704,9 @@ impl Projection {
             }
             Geometry::Polyline { .. } => return self.near,
             Geometry::Ring(r) | Geometry::Disc(r) => r.center,
-            Geometry::Sphere { center, .. } | Geometry::Flat { at: center, .. } => *center,
+            Geometry::Sphere { center, .. } | Geometry::Flat { at: center, .. } | Geometry::Block { center, .. } => {
+                *center
+            }
             Geometry::Capsule { ends: [a, b], .. } => scale(add(*a, *b), 0.5),
             Geometry::Grid { origin, u, v, cells } => add(
                 *origin,
@@ -786,7 +792,19 @@ impl Projection {
             .stroke
             .filter(|s| s.hidden < 1.0 && !self.solids.is_empty() && shape.geometry.has_lines());
         let (area, line) = self.paths(shape, split.map(|_| false));
-        if let (Some(path), Some(color)) = (area, shape.fill) {
+        if let (
+            Geometry::Block {
+                center,
+                axes,
+                taper,
+                light,
+            },
+            Some(color),
+        ) = (&shape.geometry, shape.fill)
+        {
+            // Each face lit flat.
+            self.block_fill((*center, *axes, *taper, *light), color, cmds);
+        } else if let (Some(path), Some(color)) = (area, shape.fill) {
             cmds.push(Cmd::Path {
                 path: Arc::new(path.live()),
                 transform: vector::IDENTITY,

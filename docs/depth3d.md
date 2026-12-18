@@ -88,7 +88,7 @@ The first cut is simpler than the design above, and keeps the display list as it
   `sprig-wgpu` draws them into the image's texture with a depth buffer (`solids.wgsl`, the same math), one quad an
   instance. Views don't share depth because each has its own texture. A backend without the pass uploads the
   CPU's pixels, which are the same to rounding.
-- **Translucent solids, dashed outlines and other shapes stay paths**, in recorded order, as before.
+- **Translucent solids, dashed outlines and other shapes stay paths**; a translucent block is its faces in sight, in recorded order, as before.
 
 What's left from the design: one shared target for every view (now each changed view allocates its own texture),
 keeping a still view's texture across frames without a rebuild, the budget, and the twelve-view bench page.
@@ -107,5 +107,7 @@ the depth comes in as a texture the pass samples, so nothing is copied.
    earlier one without either's depth reaching the other.
 2. Done (0.158.0). The GPU draws them, matching the CPU in the parity test.
 3. Translucent solids, picking, the budget and the bench's many-views page.
-4. Prisms and triangles, for the city map.
+4. Blocks done (0.165.0): boxes on three axes whose top narrows by a taper, down to a ridge, so they draw the
+   city map's towers, houses and gable roofs, hit by six planes on the CPU and in `solids.wgsl`. Other prisms and
+   triangles wait for a sample that needs them.
 5. Depth given by the host.

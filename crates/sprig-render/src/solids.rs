@@ -9,7 +9,7 @@
 //! texture is.
 
 use sprig_paint::sprig_image::Image;
-use sprig_paint::view3d::solids::Solids;
+use sprig_paint::view3d::solids::{Block, Solids};
 
 /// The shader that draws solids: entry points `vs` and `fs`, its uniforms at group 0 binding 0.
 pub const SOLIDS_SHADER: &str = include_str!("solids.wgsl");
@@ -17,8 +17,11 @@ pub const SOLIDS_SHADER: &str = include_str!("solids.wgsl");
 /// The bytes of [`SOLIDS_SHADER`]'s uniforms.
 pub const SOLIDS_UNIFORMS_SIZE: u64 = 48;
 
-/// The bytes of a solid's instance: five `Float32x4` attributes at locations 0 to 4.
-pub const SOLID_STRIDE: u64 = 80;
+/// The bytes of a solid's instance: eight `Float32x4` attributes at locations 0 to 7.
+pub const SOLID_STRIDE: u64 = 128;
+
+/// The floats of a solid's instance.
+const FLOATS: usize = 32;
 
 /// What drawing a view's solids into its image's texture takes.
 #[derive(Clone, Debug, PartialEq)]
@@ -34,7 +37,7 @@ pub struct SolidsJob {
 impl SolidsJob {
     /// How many solids it draws.
     pub fn count(&self) -> u32 {
-        (self.instances.len() / 20) as u32
+        (self.instances.len() / FLOATS) as u32
     }
 }
 
@@ -57,13 +60,23 @@ pub fn solids_job(image: &Image) -> Option<SolidsJob> {
         0.0,
         0.0,
     ];
-    let mut instances = Vec::with_capacity(solids.items.len() * 20);
+    let mut instances = Vec::with_capacity(solids.items.len() * FLOATS);
     for s in &solids.items {
         let [a, b] = s.ends;
         instances.extend_from_slice(&[a[0], a[1], a[2], s.radius, b[0], b[1], b[2], s.outline]);
         instances.extend_from_slice(&s.color);
         instances.extend_from_slice(&s.outline_color);
-        instances.extend_from_slice(&[s.light[0], s.light[1], s.light[2], 0.0]);
+        // A block's light's w is 1, and its half sides follow (the first's w its taper); a round solid's are 0.
+        let block = s.block.unwrap_or(Block {
+            axes: [[0.0; 3]; 3],
+            taper: 0.0,
+        });
+        let kind = if s.block.is_some() { 1.0 } else { 0.0 };
+        instances.extend_from_slice(&[s.light[0], s.light[1], s.light[2], kind]);
+        for (k, e) in block.axes.iter().enumerate() {
+            let w = if k == 0 { block.taper } else { 0.0 };
+            instances.extend_from_slice(&[e[0], e[1], e[2], w]);
+        }
     }
     Some(SolidsJob {
         size,

@@ -1,0 +1,23 @@
+# A low-poly port city in a 3D view that a small Rust app draws each frame: blocks for its towers, warehouses
+# and houses, ridged blocks for their roofs, balls and rods for the trees, the lighthouse and the boats, all drawn
+# with depth. It's turned by a drag, then the camera flies to each district picked in the list, the district's
+# buildings warming and its label lighting up, and back out over the whole bay.
+wait 1.2
+move 330 330 0.6
+wait 0.3
+down
+drag 470 300 1.4
+up
+wait 0.5
+click #go-1 0.8
+wait 2.3
+click #go-2 0.7
+wait 2.3
+click #go-4 0.7
+wait 2.3
+click #go-0 0.7
+wait 2.3
+click #go-all 0.7
+wait 0.4
+leave
+wait 2.3

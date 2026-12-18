@@ -1237,20 +1237,23 @@ projects as a ring does; its fill is a radial `PathGradient` over the ellipse th
 the outline's conic `d'Qd = 0`, `Q = ccᵀ − (|c|² − r²)I`, through the page-to-ray map) focused on the highlight,
 with 16 stops lit (ambient, Lambert and a Blinn highlight) exactly along the line from the highlight to the rim
 across from it. A capsule fills both ends' outlines and the quad along its sides, wound alike, with a linear
-gradient across it lit as a cylinder. So shading is drawn by the gradients both renderers already have. Text in
+gradient across it lit as a cylinder. A block is eight corners: a box from its center along three half axes, its
+top's x narrowed by its taper (1 is a ridge, a gable roof). It fills each face it turns toward the eye as a path
+lit flat by its normal, and its outline is those faces' outer edges. So shading is drawn by the gradients both renderers already have. Text in
 a view is set by the document's text engine in the view element's font when it's recorded, into one path of glyph
 outlines in ems; drawing flattens that path finely enough for twice its size at its point's depth, places each
 point on the plane it faces (the view plane, or the one `along` gives) and projects it, so text is a path like any
 other shape, cut at the near plane, and a click anywhere in its projected box picks it. Filled spheres and
 capsules hide what's behind them: before a frame is drawn they're gathered as solids, and each line or arc of a
 stroke drawn after them is split where it goes out of sight. A point is hidden when the ray from the eye to it
-meets a solid's surface first (a ball's exactly; a capsule's by its cylinder, then its end balls). Along a line the
+meets a solid's surface first (a ball's exactly; a capsule's by its cylinder, then its end balls; a block's by
+its six planes, clipped as slabs in its own axes). Along a line the
 test is sampled 32 times, plus where the line passes closest to the rays through each solid's center and a rod's
 ends, so a small solid isn't missed between samples; an arc is sampled by its sweep. Where two neighboring samples
 disagree the edge is found by bisection to 1/65536 of the span. The parts out of sight are drawn as a second path
 with the stroke's alpha times its `hidden` share, so splitting adds paths only where something hides. Outlines of
-spheres, capsules and text aren't split; a solid drawn later than a line simply covers it. Opaque filled spheres
-and capsules are drawn with depth (docs/depth3d.md): together they're one image at the first one's place, two by
+spheres, capsules, blocks and text aren't split; a solid drawn later than a line simply covers it. Opaque filled spheres,
+capsules and blocks are drawn with depth (docs/depth3d.md): together they're one image at the first one's place, two by
 two samples a pixel, drawn by rays on the CPU and by a depth-tested pass in `sprig-wgpu`, so crossing solids meet
 correctly in any order; translucent ones stay gradients in recorded order.
 
@@ -2289,7 +2292,7 @@ incremental path must match a fresh frame.
 | G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina; Unreal draws registered effects and native RDG canvases. A reference D3D12 backend and Godot/Unreal texture hooks remain. Owned C frame handoffs, shared host job pools and serial execution are implemented. |
 | G22 | Planned | Touch game controls: virtual sticks, buttons, d-pads and gesture areas, each a modular piece an app places, resizes and themes, for phone and tablet games. |
 | G23 | Planned | HDR: drawing in floating-point color, so emissive colors can go past white; true HDR output where the display has it (an `rgba16float` canvas with extended tone mapping on the web, scRGB or HDR10 swap chains natively); and synthetic bloom where it doesn't, scaled down by how much headroom the display has over SDR white, so brighter displays add less of their own. |
-| G24 | Partial | 3D views from code: an element's content box with its own camera, where segments, polylines, rings, arcs, discs, sectors, grids and arrows are projected exactly onto the page on the CPU and GPU, with pixel, scene and view lengths, near-plane cutting, picking, markup labels pinned to 3D points, spheres and capsules shaded by one light and drawn with depth, text facing the camera or laid in a plane, and lines drawn faded where solids hide them, from Rust and C. |
+| G24 | Partial | 3D views from code: an element's content box with its own camera, where segments, polylines, rings, arcs, discs, sectors, grids and arrows are projected exactly onto the page on the CPU and GPU, with pixel, scene and view lengths, near-plane cutting, picking, markup labels pinned to 3D points, spheres, capsules and blocks (tapered to a ridge for roofs) shaded by one light and drawn with depth, text facing the camera or laid in a plane, and lines drawn faded where solids hide them, from Rust and C. |
 
 Near-term work is to finish the partial standards/engine paths and the typed-core work above, while fixing
 existing correctness gaps. The inspector is implemented in the Rust host, C API, Godot, Unreal and Lumina samples;

@@ -59,6 +59,16 @@ pub(crate) fn radar(d: &mut Draw3d<'_>) {
         .fill(orange())
         .sphere([5.0, 1.2, 3.0], World(1.2));
     d.fill(teal()).capsule([-6.0, 0.6, 4.0], [-1.0, 1.8, 6.0], World(0.6));
+    // Blocks: a turned crate, a house with a gable roof crossing a capsule, and a translucent one, as paths.
+    d.light([0.4, 1.0, 0.3]).fill(Color::from_hex(0xd8c8a8));
+    d.block([6.0, 1.0, -5.0], [2.0, 2.0, 2.0])
+        .along([1.0, 0.0, 1.0], [0.0, 1.0, 0.0]);
+    d.block([-6.0, 0.8, -1.0], [3.0, 1.6, 2.0]);
+    d.fill(Color::from_hex(0xb4553c))
+        .block([-6.0, 2.2, -1.0], [3.4, 1.2, 2.4])
+        .taper(1.0);
+    d.fill(Color::from_hex(0x6ca8ff).with_alpha(0.5))
+        .block([2.0, 0.5, -7.0], [3.0, 1.0, 1.0]);
     // Text: range labels lying on the ground and a label facing the camera, outlined.
     d.no_stroke().fill(teal());
     for km in 1..=3 {

@@ -177,6 +177,24 @@ fn spheres_and_capsules_are_lit_and_picked() {
             sprig_view3d_sphere(doc, v(0.0, 0.0, 0.0), SprigLength3d { value: 1.0, unit: 9 }),
             SPRIG_ERROR_RANGE
         );
+        // A roofed block below them, turned, and one with no size.
+        assert_eq!(sprig_view3d_style(doc, SprigStyle3d { pick: 4, ..style }), SPRIG_OK);
+        let flat = v(0.0, 0.0, 0.0);
+        assert_eq!(
+            sprig_view3d_block(
+                doc,
+                v(0.0, -3.0, 0.0),
+                v(2.0, 1.0, 1.0),
+                v(1.0, 0.0, 1.0),
+                v(0.0, 1.0, 0.0),
+                1.0
+            ),
+            SPRIG_OK
+        );
+        assert_eq!(
+            sprig_view3d_block(doc, flat, v(0.0, 1.0, 1.0), flat, flat, 0.0),
+            SPRIG_ERROR_RANGE
+        );
         let mut changed = false;
         assert_eq!(sprig_view3d_end(doc, &mut changed), SPRIG_OK);
         assert!(changed);
@@ -194,6 +212,12 @@ fn spheres_and_capsules_are_lit_and_picked() {
         let (x, y) = at(-0.8);
         assert_eq!(sprig_view3d_pick(doc, a, x, y, &mut pick), SPRIG_OK);
         assert_eq!(pick, 0);
+        let (x, _) = at(0.0);
+        assert_eq!(
+            sprig_view3d_pick(doc, a, x, 2.0 * (50.0 + 3.0 * unit), &mut pick),
+            SPRIG_OK
+        );
+        assert_eq!(pick, 4);
         sprig_document_free(doc);
     }
 }

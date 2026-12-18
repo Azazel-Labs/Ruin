@@ -25,7 +25,7 @@ const SHINE: f32 = 0.5;
 const SHININESS: i32 = 32;
 
 /// `base` at a surface with normal `n`, lit from direction `l`, seen from direction `v` (all unit).
-fn lit(base: Color, n: Vec3, l: Vec3, v: Vec3) -> Color {
+pub(super) fn lit(base: Color, n: Vec3, l: Vec3, v: Vec3) -> Color {
     let diffuse = dot(n, l).max(0.0);
     let spec = match unit(add(l, v)) {
         Some(h) if diffuse > 0.0 => SHINE * dot(n, h).max(0.0).powi(SHININESS),
@@ -251,6 +251,25 @@ impl Projection {
     /// translucent ones (drawn as paths, after), and ones reaching behind the near plane (not drawn).
     pub(in crate::view3d) fn solid(&self, shape: &super::super::Shape3d) -> Option<DepthSolid> {
         let fill = shape.fill.filter(|c| c.a >= 1.0)?;
+        let rgba = |c: Color| [c.r, c.g, c.b, c.a];
+        if let Geometry::Block {
+            center,
+            axes,
+            taper,
+            light,
+        } = &shape.geometry
+        {
+            let (c, block) = self.block(*center, *axes, *taper)?;
+            return Some(DepthSolid {
+                ends: [c, c],
+                block: Some(block),
+                radius: 0.0,
+                color: rgba(fill),
+                light: unit(self.turn(*light)).unwrap_or([0.0, 0.0, 1.0]),
+                outline: 0.0,
+                outline_color: [0.0; 4],
+            });
+        }
         let (ends, radius, light, outline) = match &shape.geometry {
             Geometry::Sphere { center, radius, light } => {
                 let c = self.view(*center);
@@ -278,9 +297,9 @@ impl Projection {
         if ends[0][2].min(ends[1][2]) - radius - width / 2.0 < self.near {
             return None;
         }
-        let rgba = |c: Color| [c.r, c.g, c.b, c.a];
         Some(DepthSolid {
             ends,
+            block: None,
             radius,
             color: rgba(fill),
             light: unit(self.turn(*light)).unwrap_or([0.0, 0.0, 1.0]),

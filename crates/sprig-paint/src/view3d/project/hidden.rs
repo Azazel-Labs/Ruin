@@ -1,4 +1,4 @@
-//! Hidden lines: the parts of a stroke behind a solid sphere or capsule, found along each line and arc so they
+//! Hidden lines: the parts of a stroke behind a solid sphere, capsule or block, found along each line and arc so they
 //! can be drawn faded (or left out) apart from the parts in sight.
 
 use super::{Projection, add, cross, dot, len, scale, sub};
@@ -7,8 +7,19 @@ use crate::view3d::{Geometry, Shape3d, Vec3};
 /// A solid that hides what's behind it, in the camera's coordinates.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::view3d) enum Solid {
-    Ball { c: Vec3, r: f32 },
-    Rod { a: Vec3, b: Vec3, r: f32 },
+    Ball {
+        c: Vec3,
+        r: f32,
+    },
+    Rod {
+        a: Vec3,
+        b: Vec3,
+        r: f32,
+    },
+    Block {
+        c: Vec3,
+        block: crate::view3d::solids::Block,
+    },
 }
 
 /// How much nearer than a point a solid's surface must be to hide it, as a share of the point's distance: a ring
@@ -25,7 +36,7 @@ const LINE_SAMPLES: usize = 32;
 const TURN_SAMPLES: f32 = 96.0;
 
 impl Projection {
-    /// Takes the filled spheres and capsules of `shapes` as the solids that hide lines behind them.
+    /// Takes the filled spheres, capsules and blocks of `shapes` as the solids that hide lines behind them.
     pub(in crate::view3d) fn find_solids(&mut self, shapes: &[Shape3d]) {
         self.solids.clear();
         for s in shapes.iter().filter(|s| s.fill.is_some_and(|c| c.a > 0.0)) {
@@ -40,6 +51,13 @@ impl Projection {
                     let (a, b) = (self.view(ends[0]), self.view(ends[1]));
                     if let Some(r) = self.units(*radius, (a[2] + b[2]) / 2.0) {
                         self.solids.push(Solid::Rod { a, b, r });
+                    }
+                }
+                Geometry::Block {
+                    center, axes, taper, ..
+                } => {
+                    if let Some((c, block)) = self.block(*center, *axes, *taper) {
+                        self.solids.push(Solid::Block { c, block });
                     }
                 }
                 _ => {}
@@ -59,6 +77,7 @@ impl Projection {
             match *s {
                 Solid::Ball { c, r } => ball_hit(dir, c, r),
                 Solid::Rod { a, b, r } => rod_hit(dir, a, b, r),
+                Solid::Block { c, ref block } => crate::view3d::solids::block_hit(dir, c, block).map(|(t, _)| t),
             }
             .is_some_and(|t| t > 0.0 && t < before)
         })
@@ -114,7 +133,7 @@ impl Projection {
         let mut extra = Vec::with_capacity(self.solids.len() * 3);
         for s in &self.solids {
             match *s {
-                Solid::Ball { c, .. } => extra.extend(nearest(q0, d, c)),
+                Solid::Ball { c, .. } | Solid::Block { c, .. } => extra.extend(nearest(q0, d, c)),
                 Solid::Rod { a, b, .. } => extra.extend(
                     [a, b, scale(add(a, b), 0.5)]
                         .into_iter()

@@ -255,6 +255,15 @@ pub enum Geometry {
         radius: Length,
         light: Vec3,
     },
+    /// A box round `center` whose half sides are `axes` (square to each other: across, up and deep), its top
+    /// narrowed across by `taper` (0 a box, 1 a ridge), each face lit flat from `light`; its stroke outlines the
+    /// faces in sight.
+    Block {
+        center: Vec3,
+        axes: [Vec3; 3],
+        taper: f32,
+        light: Vec3,
+    },
     /// A flat 2D shape (text's glyphs) at `at`, `path` in ems with y up, an em `size` long: facing the camera, or
     /// in the plane `plane` spans (its x along the first direction, its y along the second).
     Flat {
@@ -283,6 +292,7 @@ impl Geometry {
                 | Geometry::Polyline { closed: true, .. }
                 | Geometry::Sphere { .. }
                 | Geometry::Capsule { .. }
+                | Geometry::Block { .. }
                 | Geometry::Flat { .. }
         )
     }
@@ -362,8 +372,10 @@ impl View3d {
         let mut items = Vec::new();
         let mut at = None;
         for shape in &self.shapes {
-            let solid = matches!(shape.geometry, Geometry::Sphere { .. } | Geometry::Capsule { .. })
-                && shape.fill.is_some_and(|c| c.a >= 1.0);
+            let solid = matches!(
+                shape.geometry,
+                Geometry::Sphere { .. } | Geometry::Capsule { .. } | Geometry::Block { .. }
+            ) && shape.fill.is_some_and(|c| c.a >= 1.0);
             if !solid {
                 p.shape(shape, cmds);
                 continue;
@@ -372,10 +384,13 @@ impl View3d {
             if let Some(s) = p.solid(shape) {
                 items.push(s);
             }
-            // A sphere's dashed outline is drawn as a path, over the solids.
-            if let (Geometry::Sphere { .. }, Some(stroke)) = (&shape.geometry, shape.stroke)
-                && stroke.dash.is_some()
-            {
+            // A sphere's dashed outline, and a block's edges, are drawn as paths over the solids.
+            let over = match (&shape.geometry, shape.stroke) {
+                (Geometry::Sphere { .. }, Some(stroke)) => stroke.dash.is_some(),
+                (Geometry::Block { .. }, Some(_)) => true,
+                _ => false,
+            };
+            if over {
                 let outline = Shape3d {
                     fill: None,
                     ..shape.clone()
@@ -461,20 +476,52 @@ impl Added<'_> {
     /// Lays text in the plane through its point that `across` and `up` span: its lines run along `across`, and
     /// its letters stand toward `up` (`[1, 0, 0]` and `[0, 0, -1]` lay it on the ground, read from the south).
     /// Directions that don't span a plane leave it facing the camera.
+    ///
+    /// A block is turned the same way: its width runs along `across`, its height toward `up` and its depth
+    /// square to both.
     pub fn along(mut self, across: Vec3, up: Vec3) -> Self {
+        let geometry = self.shape.as_mut().map(|s| &mut s.geometry);
+        if let Some(Geometry::Block { axes, .. }) = geometry {
+            if let Some([a, b]) = Self::plane(across, up) {
+                let [u, v, w] = axes.map(project::len);
+                let c = [
+                    a[1] * b[2] - a[2] * b[1],
+                    a[2] * b[0] - a[0] * b[2],
+                    a[0] * b[1] - a[1] * b[0],
+                ];
+                *axes = [a.map(|x| x * u), b.map(|x| x * v), c.map(|x| x * w)];
+            }
+            return self;
+        }
         let Some(Geometry::Flat { plane, .. }) = self.shape.as_mut().map(|s| &mut s.geometry) else {
             return self;
         };
+        if let Some(p) = Self::plane(across, up) {
+            *plane = Some(p);
+        }
+        self
+    }
+
+    /// Unit `across`, and `up` made square to it and unit: `None` when they don't span a plane.
+    fn plane(across: Vec3, up: Vec3) -> Option<[Vec3; 2]> {
         let l = project::len(across);
         if !(l > 0.0 && l.is_finite()) {
-            return self;
+            return None;
         }
         let a = across.map(|c| c / l);
         let d = a[0] * up[0] + a[1] * up[1] + a[2] * up[2];
         let b = [up[0] - a[0] * d, up[1] - a[1] * d, up[2] - a[2] * d];
         let lb = project::len(b);
-        if lb > 1e-6 * project::len(up) && lb.is_finite() {
-            *plane = Some([a, b.map(|c| c / lb)]);
+        (lb > 1e-6 * project::len(up) && lb.is_finite()).then(|| [a, b.map(|c| c / lb)])
+    }
+
+    /// Narrows a block's top across it by `share` of its width, held to 0 to 1: 0 leaves it a box, 1 draws its
+    /// top to a ridge along its depth, a gable roof.
+    pub fn taper(mut self, share: f32) -> Self {
+        if let Some(Geometry::Block { taper, .. }) = self.shape.as_mut().map(|s| &mut s.geometry)
+            && share.is_finite()
+        {
+            *taper = share.clamp(0.0, 1.0);
         }
         self
     }
@@ -527,7 +574,7 @@ impl<'a> Draw3d<'a> {
         self
     }
 
-    /// Lights the spheres and capsules that follow from direction `toward` (from them toward the light, in the
+    /// Lights the spheres, capsules and blocks that follow from direction `toward` (from them toward the light, in the
     /// scene's axes): one light, far away, shading each as it turns from it, with a highlight where it faces
     /// both the light and the camera. A zero direction leaves the light as it was.
     pub fn light(&mut self, toward: Vec3) -> &mut Self {
@@ -649,6 +696,25 @@ impl<'a> Draw3d<'a> {
         self.add(Geometry::Capsule {
             ends: [a, b],
             radius,
+            light,
+        })
+    }
+
+    /// A block round `center`, `size` across (x), high (y) and deep (z) in the scene's units: a building, a
+    /// crate, a slab of road. Each face is filled flat, lit by the light, and the stroke outlines the faces in
+    /// sight. [`Added::along`] turns it and [`Added::taper`] narrows its top to a roof. Opaque ones are drawn
+    /// with depth, as spheres are; it's drawn whole or not at all, as they are. A size that isn't positive and
+    /// finite draws nothing.
+    pub fn block(&mut self, center: Vec3, size: Vec3) -> Added<'_> {
+        if !size.iter().all(|v| *v > 0.0 && v.is_finite()) || !center.iter().all(|v| v.is_finite()) {
+            return Added { shape: None };
+        }
+        let light = self.light;
+        let h = size.map(|v| v / 2.0);
+        self.add(Geometry::Block {
+            center,
+            axes: [[h[0], 0.0, 0.0], [0.0, h[1], 0.0], [0.0, 0.0, h[2]]],
+            taper: 0.0,
             light,
         })
     }
