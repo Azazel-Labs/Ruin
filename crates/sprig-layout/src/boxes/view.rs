@@ -747,7 +747,7 @@ where
         Self: 'a;
 
     fn get_oof_item_style(&self, n: NodeId) -> &Style {
-        self.boxes.style_at(n)
+        self.boxes.placed_style(n)
     }
 
     fn clear_hoisted_children(&mut self, n: NodeId) {
@@ -771,6 +771,14 @@ where
         rtl: bool,
     ) -> Option<sprig_flow::AnchoredArea> {
         self.boxes.placing(owner, n, area_offset, area_size, rtl)
+    }
+
+    fn oof_fallbacks(&self, n: NodeId) -> (usize, Option<bool>) {
+        self.boxes.tries_of(n).map_or((0, None), |t| (t.options.len(), t.order))
+    }
+
+    fn use_oof_fallback(&self, n: NodeId, i: usize) {
+        self.boxes.use_try(n, i);
     }
 }
 

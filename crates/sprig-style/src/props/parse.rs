@@ -648,6 +648,22 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             out,
             Decl::PositionArea(crate::anchor::PositionArea::parse(i).ok_or(None)?),
         ),
+        "position-try-fallbacks" => push(
+            out,
+            Decl::PositionTryFallbacks(crate::anchor::parse_fallbacks(i).ok_or(None)?),
+        ),
+        "position-try-order" => push(
+            out,
+            Decl::PositionTryOrder(crate::anchor::TryOrder::parse(i).ok_or(None)?),
+        ),
+        "position-try" => {
+            let order = crate::anchor::TryOrder::parse(i).unwrap_or_default();
+            push(out, Decl::PositionTryOrder(order));
+            push(
+                out,
+                Decl::PositionTryFallbacks(crate::anchor::parse_fallbacks(i).ok_or(None)?),
+            );
+        }
         "isolation" => push(
             out,
             Decl::Isolation(kw!("auto" => Isolation::Auto, "isolate" => Isolation::Isolate)),

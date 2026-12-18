@@ -101,3 +101,38 @@ fn areas_and_scopes_follow_style_changes() {
     step(&mut doc, |d| assert!(d.set_class(l2, "scoped", false)));
     assert_eq!(rect(&doc), Rect::new(70.0, 40.0, 20.0, 8.0));
 }
+
+#[test]
+fn tips_flip_as_their_anchors_near_an_edge() {
+    let page = r#"
+        <style>
+            body { margin: 0 }
+            .a { anchor-name: --a; width: 80px; height: 40px; margin-left: 100px }
+            .low { margin-top: 560px }
+            .right { margin-left: 700px }
+            .t { position: fixed; position-anchor: --a; position-area: bottom span-right; width: 120px; height: 30px;
+                 position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline }
+            .rule { position-try-fallbacks: --side }
+        </style>
+        <div class="a" id="a"></div><div class="t" id="t"></div>
+    "#;
+    let mut doc = Document::from_html("flips.html", page);
+    let [a, t] = ["a", "t"].map(|id| doc.element_by_id(id).unwrap());
+    let rect = |doc: &Document| doc.current().unwrap().layout.box_of(t).unwrap().rect;
+    step(&mut doc, |_| {});
+    assert_eq!(rect(&doc), Rect::new(100.0, 40.0, 120.0, 30.0));
+    // No room under it: over it.
+    step(&mut doc, |d| assert!(d.set_class(a, "low", true)));
+    assert_eq!(rect(&doc), Rect::new(100.0, 530.0, 120.0, 30.0));
+    // No room to its right either: over it and to its left.
+    step(&mut doc, |d| assert!(d.set_class(a, "right", true)));
+    assert_eq!(rect(&doc), Rect::new(660.0, 530.0, 120.0, 30.0));
+    step(&mut doc, |d| assert!(d.set_class(a, "low", false)));
+    assert_eq!(rect(&doc), Rect::new(660.0, 40.0, 120.0, 30.0));
+    // A rule the sheet adds later.
+    step(&mut doc, |d| {
+        assert!(d.set_class(t, "rule", true));
+        d.set_stylesheet("more", "@position-try --side { position-area: left center }");
+    });
+    assert_eq!(rect(&doc), Rect::new(580.0, 5.0, 120.0, 30.0));
+}

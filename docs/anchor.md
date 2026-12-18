@@ -52,5 +52,10 @@ anchor's box has its final size and place. No second layout pass.
    anchor's center for `anchor-center` (and for `normal` across all three cells of an axis), with what `normal`
    aligns to there; the containing block it replaces stays the limit an overflowing box is kept inside. A
    right-to-left root makes the initial containing block right-to-left, as in browsers.
-3. `position-try-fallbacks`, `@position-try`, `position-try-order` and `position-try`.
+3. `position-try-fallbacks`, `@position-try`, `position-try-order` and `position-try`. Done: each fallback is
+   settled when the box's style is converted (its `@position-try` rule's declarations over the box's own, then its
+   tactics, which swap and mirror insets, margins, sizes, self-alignment, `position-area`'s cells and the anchor
+   sides in `anchor()`), and sprig-flow asks the host how many there are
+   (`LayoutContainingBlock::oof_fallbacks`) and which to use (`use_oof_fallback`), placing the box with each until
+   its margin box fits. A box centered on its anchor fits while it stays inside the area it was centered in.
 4. `position-visibility` and scroll compensation; a sample of tooltips and a menu near every edge.

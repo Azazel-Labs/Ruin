@@ -116,6 +116,7 @@ impl Parsed {
             keyframes: _keyframes,
             counter_styles: _,
             properties: _,
+            position_tries: _,
         } = &mut sheet;
         *sheet_source = source;
         #[cfg(feature = "inspect")]

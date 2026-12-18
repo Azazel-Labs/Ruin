@@ -6,6 +6,8 @@
 mod anchors;
 
 pub(crate) use anchors::Area;
+mod tries;
+pub(crate) use tries::{Tries, tries_of};
 mod inline;
 mod stretch;
 mod view;

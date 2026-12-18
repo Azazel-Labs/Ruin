@@ -87,6 +87,8 @@ pub struct StyleSheet {
     pub counter_styles: Vec<crate::counters::named::Rule>,
     /// Its valid `@property` registrations in source order; the last in cascade order wins.
     pub properties: Vec<crate::property::Rule>,
+    /// Its `@position-try` rules, in source order; the last in cascade order of a name wins.
+    pub position_tries: Vec<crate::anchor::PositionTryRule>,
 }
 
 /// Parses a sheet. `base` is the byte offset of `text` in its source (for a `<style>` block inside a page).
@@ -107,6 +109,7 @@ pub fn parse_sheet(
     let mut keyframes = Vec::new();
     let mut counter_styles = Vec::new();
     let mut properties = Vec::new();
+    let mut position_tries = Vec::new();
     let mut layers = Vec::new();
     let mut layer_declarations = Vec::new();
     let mut media_groups = Vec::new();
@@ -340,6 +343,15 @@ pub fn parse_sheet(
                     i = end;
                     continue;
                 }
+                if lower == "position-try" {
+                    if let Some(mut rule) = parse_position_try(text, &toks[i + 1..end], source, base, span, diags) {
+                        rule.layer = layer;
+                        rule.media = media;
+                        position_tries.push(rule);
+                    }
+                    i = end;
+                    continue;
+                }
                 if lower == "keyframes" {
                     if let Some(mut k) = parse_keyframes(text, &toks[i + 1..end], source, base, span, diags) {
                         k.layer = layer;
@@ -360,7 +372,7 @@ pub fn parse_sheet(
                     ),
                     _ => (
                         "unsupported-at-rule",
-                        "use supported style rules, @layer, @supports, @media, @container, @counter-style, @property or @keyframes",
+                        "use supported style rules, @layer, @supports, @media, @container, @counter-style, @property, @keyframes or @position-try",
                     ),
                 };
                 diags.push(
@@ -461,6 +473,7 @@ pub fn parse_sheet(
         keyframes,
         counter_styles,
         properties,
+        position_tries,
         layers,
         layer_declarations,
         media: media_groups,
@@ -633,6 +646,73 @@ fn parse_keyframes(
             frames: frames.clone().into(),
         },
         frames,
+    })
+}
+
+/// A `@position-try <dashed-ident> { ... }` rule, of `toks` after the `@position-try`: its declarations of the
+/// properties it can set, each other one reported.
+fn parse_position_try(
+    text: &str,
+    toks: &[Token<'_>],
+    source: SourceId,
+    base: u32,
+    span: Span,
+    diags: &mut Vec<Diagnostic>,
+) -> Option<crate::anchor::PositionTryRule> {
+    let at = |s: Span| s.offset(base);
+    let mut k = 0;
+    while toks.get(k).is_some_and(|t| matches!(t.tok, Tok::Whitespace)) {
+        k += 1;
+    }
+    let name = match toks.get(k).map(|t| t.tok) {
+        Some(Tok::Ident(n)) if n.starts_with("--") && n.len() > 2 => crate::anchor::AnchorName::new(n),
+        _ => {
+            diags.push(
+                Diagnostic::error(
+                    "expected-position-try-name",
+                    source,
+                    at(span),
+                    "`@position-try` needs a dashed name",
+                )
+                .with_help("write `@position-try --name { top: anchor(bottom); }`"),
+            );
+            return None;
+        }
+    };
+    let open = (k..toks.len()).find(|&j| matches!(toks[j].tok, Tok::LBrace))?;
+    let close = matching_brace(toks, open);
+    let mut kept = Vec::new();
+    for d in parse_block(text, &toks[open + 1..close.min(toks.len())], source, base, diags) {
+        let written = &text[(d.span.start - base) as usize..(d.span.end - base) as usize];
+        let property = written.split(':').next().unwrap_or(written).trim();
+        if d.important {
+            diags.push(Diagnostic::warning(
+                "important-position-try",
+                source,
+                d.span,
+                "an !important declaration is invalid in `@position-try` and is ignored",
+            ));
+        } else if !crate::anchor::tried_property(&lowercase(property)) {
+            diags.push(
+                Diagnostic::warning(
+                    "not-in-position-try",
+                    source,
+                    d.span,
+                    format!("`@position-try` can't set `{property}`; it's ignored"),
+                )
+                .with_help(
+                    "it sets insets, margins, sizes, align-self, justify-self, position-anchor and position-area",
+                ),
+            );
+        } else {
+            kept.push(d.decl);
+        }
+    }
+    Some(crate::anchor::PositionTryRule {
+        media: None,
+        layer: None,
+        name,
+        declarations: kept.into(),
     })
 }
 
@@ -1039,5 +1119,25 @@ mod tests {
             Decl::Width(crate::values::Size::Length(Length::Px(10.0)))
         );
         assert_eq!(diags[0].span, Span::new(113, 119));
+    }
+
+    #[test]
+    fn position_try_rules_keep_what_they_can_set() {
+        let (s, d) = sheet(
+            "@position-try --below { top: anchor(bottom); color: red; width: 10px !important; position-area: bottom } \
+             @position-try { top: 0 }",
+        );
+        assert_eq!(
+            codes(&d),
+            [
+                "not-in-position-try",
+                "important-position-try",
+                "expected-position-try-name"
+            ]
+        );
+        assert_eq!(s.position_tries.len(), 1);
+        let r = &s.position_tries[0];
+        assert_eq!(r.name, crate::anchor::AnchorName::new("--below"));
+        assert_eq!(r.declarations.len(), 2);
     }
 }

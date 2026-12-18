@@ -4,7 +4,7 @@
 
 use std::sync::Mutex;
 
-use sprig_flow::{AnchoredArea, AxisStaticEdge};
+use sprig_flow::{AnchoredArea, AxisStaticEdge, Line};
 use sprig_style::anchor::{AnchorName, AnchorRef, AnchorScope, AnchorSize, AnchorWhat, PositionArea};
 use sprig_style::computed::{Aligned, ItemAlign};
 
@@ -32,6 +32,8 @@ pub(crate) struct Anchors {
     /// was last placed in ([`NONE`] for none), to find where an anchor in one is. Its hoisted list isn't kept
     /// until its containing block has placed all of them.
     owners: Mutex<Vec<u32>>,
+    /// The positioned boxes with `position-try-fallbacks`.
+    pub(super) tries: Vec<Tries>,
 }
 
 /// What a positioned box's style says about where it goes around its default anchor, beyond anchor functions.
@@ -48,10 +50,16 @@ impl Area {
     /// What `style`, an absolutely positioned box's, says, if anything.
     pub(crate) fn of(style: &sprig_style::ComputedStyle) -> Option<Area> {
         let default = style.position_anchor()?;
+        let _ = default;
+        Area::with(style, style.position_area())
+    }
+
+    /// What `style` says with `position-area: area` in place of its own.
+    pub(crate) fn with(style: &sprig_style::ComputedStyle, area: Option<PositionArea>) -> Option<Area> {
         let center = |a: Option<Aligned<ItemAlign>>| a.map(|a| a.keyword == ItemAlign::AnchorCenter);
         let area = Area {
-            default,
-            area: style.position_area(),
+            default: style.position_anchor()?,
+            area,
             justify: center(style.justify_self),
             align: center(style.align_self),
         };
@@ -72,6 +80,7 @@ impl Anchors {
         self.named.clear();
         self.scopes.clear();
         self.areas.clear();
+        self.tries.clear();
         self.clash = false;
         self.placed.get_mut().unwrap_or_else(|e| e.into_inner()).clear();
         self.owners.get_mut().unwrap_or_else(|e| e.into_inner()).clear();
@@ -196,13 +205,11 @@ impl Boxes {
             return None;
         };
         let dom = e.index();
-        let moved = self
-            .anchors
-            .areas
-            .get(dom)
-            .copied()
-            .flatten()
-            .and_then(|a| self.around_anchor(a, owner, node, offset, size, rtl));
+        let (area, flips) = match self.active_try(dom) {
+            Some(t) => (t.area, t.flips),
+            None => (self.anchors.areas.get(dom).copied().flatten(), tries::Flips::default()),
+        };
+        let moved = area.and_then(|a| self.around_anchor(a, flips, owner, node, offset, size, rtl));
         if !self.calcs.get(dom).is_some_and(|c| c.anchored) {
             return moved;
         }
@@ -226,9 +233,11 @@ impl Boxes {
     /// and `size` of its containing block in `owner`: `position-area`'s cells, narrowed to center it on the anchor
     /// in an axis it's `anchor-center` in. `None` without such an anchor, where `position-area` does nothing and
     /// `anchor-center` is `center`.
+    #[allow(clippy::too_many_arguments)]
     fn around_anchor(
         &self,
         a: Area,
+        flips: tries::Flips,
         owner: NodeId,
         node: NodeId,
         offset: Point<f32>,
@@ -257,31 +266,21 @@ impl Boxes {
             // `anchor-center`, or `normal` across all three cells: narrowed to be centered on the anchor.
             let all = cells == Some((0, 2));
             let centered = center == Some(true) || (center.is_none() && all);
+            let room = centered.then_some(Line { start: s, end: e });
             if centered {
                 let c = at + len / 2.0;
                 let half = (c - s).min(e - c).max(0.0);
                 (s, e) = (c - half, c + half);
                 normal = Some(AxisStaticEdge::Center);
             }
-            (s, e, normal, cells.is_some() || centered)
+            (s, e, normal, cells.is_some() || centered, room)
         };
-        let area = a.area;
-        let (left, right, nx, zx) = axis(
-            offset.x,
-            offset.x + size.width,
-            x,
-            w,
-            area.map(|p| p.x.physical(rtl)),
-            a.justify,
+        let ((cx, cy), (justify, align)) = flips.area(
+            (a.area.map(|p| p.x.physical(rtl)), a.area.map(|p| p.y.physical(false))),
+            (a.justify, a.align),
         );
-        let (top, bottom, ny, zy) = axis(
-            offset.y,
-            offset.y + size.height,
-            y,
-            h,
-            area.map(|p| p.y.physical(false)),
-            a.align,
-        );
+        let (left, right, nx, zx, rx) = axis(offset.x, offset.x + size.width, x, w, cx, justify);
+        let (top, bottom, ny, zy, ry) = axis(offset.y, offset.y + size.height, y, h, cy, align);
         if !zx && !zy {
             return None;
         }
@@ -293,6 +292,7 @@ impl Boxes {
             },
             zero_auto_insets: Point { x: zx, y: zy },
             normal: Point { x: nx, y: ny },
+            room: Point { x: rx, y: ry },
         })
     }
 
@@ -347,7 +347,15 @@ impl Boxes {
     /// `position-anchor`: `None` when there's no such anchor, for its fallback. An `anchor-size()` with no
     /// anchor and no fallback is 0 rather than the property's initial value (see design.md).
     pub(super) fn anchor_value(&self, dom: usize, default: Option<AnchorName>, a: AnchorRef) -> Option<f32> {
-        let f = a.get();
+        let mut f = a.get();
+        // A fallback moves the function with the inset or size it's in, and may have another default anchor.
+        let default = match self.active_try(dom) {
+            Some(t) => {
+                f.what = t.flips.what(f.what);
+                t.default
+            }
+            None => default,
+        };
         let value = (|| {
             let name = f.name.or(default)?;
             let placed = {

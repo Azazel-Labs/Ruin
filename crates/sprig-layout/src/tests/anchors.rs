@@ -212,3 +212,86 @@ fn anchor_scope_keeps_a_name_to_its_subtree() {
         [70.0, 70.0, 70.0]
     );
 }
+
+#[test]
+fn a_box_that_overflows_tries_its_fallbacks() {
+    // To the left there's 100px, too little for 150; flipped, to the right, there's 220.
+    let at = |rest: &str| {
+        tip(&format!(
+            "#t {{ position: absolute; position-anchor: --b; width: 150px; {rest} }}"
+        ))
+    };
+    assert_eq!(
+        at("position-area: left; position-try-fallbacks: flip-inline"),
+        Rect::new(180.0, 55.0, 150.0, 10.0)
+    );
+    // Anchor functions move with the insets they're in.
+    assert_eq!(
+        at("right: anchor(left); top: anchor(top); position-try-fallbacks: flip-inline"),
+        Rect::new(180.0, 50.0, 150.0, 10.0)
+    );
+    // An area in place of the box's own, the first that fits.
+    assert_eq!(
+        at("position-area: left; position-try-fallbacks: top left, top right, bottom"),
+        Rect::new(180.0, 40.0, 150.0, 10.0)
+    );
+    // Its own place when it fits, and when nothing does.
+    assert_eq!(
+        at("position-area: right; position-try-fallbacks: flip-inline"),
+        Rect::new(180.0, 55.0, 150.0, 10.0)
+    );
+    let own = tip("#t { position: absolute; position-anchor: --b; width: 410px; position-area: left }");
+    assert_eq!(
+        tip(
+            "#t { position: absolute; position-anchor: --b; width: 410px; position-area: left; position-try-fallbacks: flip-inline, bottom }"
+        ),
+        own
+    );
+}
+
+#[test]
+fn flip_start_swaps_the_axes() {
+    // Right of the button there's 220px, too little for 225; below it, 230.
+    let css = "#t { position: absolute; position-anchor: --b; position-area: right; width: 225px; height: 10px; \
+               position-try-fallbacks: flip-start }";
+    assert_eq!(tip(css), Rect::new(135.0, 70.0, 10.0, 225.0));
+    let css = "#t { position: absolute; position-anchor: --b; top: anchor(top); left: anchor(right); width: 225px; \
+               height: 10px; position-try-fallbacks: flip-start }";
+    // The insets swap, top with left, and so do the anchor's sides in them.
+    assert_eq!(tip(css), Rect::new(100.0, 70.0, 10.0, 225.0));
+}
+
+#[test]
+fn position_try_rules_replace_the_box_s_own_declarations() {
+    let css = "@position-try --below { position-area: bottom; width: 30px } \
+               #t { position: absolute; position-anchor: --b; position-area: left; width: 150px; \
+               position-try-fallbacks: --missing, --below }";
+    assert_eq!(tip(css), Rect::new(125.0, 70.0, 30.0, 10.0));
+    // With a tactic after it.
+    let css = "@position-try --wide-left { position-area: left; width: 90px } \
+               #t { position: absolute; position-anchor: --b; position-area: left; width: 150px; \
+               position-try-fallbacks: --wide-left flip-inline }";
+    assert_eq!(tip(css), Rect::new(180.0, 55.0, 90.0, 10.0));
+}
+
+#[test]
+fn position_try_order_tries_the_roomiest_first() {
+    let at = |rest: &str| {
+        tip(&format!(
+            "#t {{ position: absolute; position-anchor: --b; position-area: left; width: 150px; {rest} }}"
+        ))
+    };
+    // Under the button the cell is centered on it, 280 across and 230 down; to its right, 220 by 300.
+    assert_eq!(
+        at("position-try-fallbacks: bottom, flip-inline"),
+        Rect::new(65.0, 70.0, 150.0, 10.0)
+    );
+    assert_eq!(
+        at("position-try: most-height bottom, flip-inline"),
+        Rect::new(180.0, 55.0, 150.0, 10.0)
+    );
+    assert_eq!(
+        at("position-try: most-width flip-inline, bottom"),
+        Rect::new(65.0, 70.0, 150.0, 10.0)
+    );
+}

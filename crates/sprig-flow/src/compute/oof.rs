@@ -158,6 +158,9 @@ struct OofAxis {
     /// The containing block the box was placed in, `0..cb_size` unless anchor positioning placed it in another
     /// area: an overflowing box is kept inside it
     limit: Line<f32>,
+    /// Where anchor positioning narrowed the area to center the box on its anchor, the span it narrowed: the
+    /// room the box has
+    room: Option<Line<f32>>,
     /// Whether this is the inline axis of the containing block
     is_inline: bool,
     /// Whether the logical start edge of the containing block is the physical end edge of this
@@ -257,6 +260,12 @@ impl OofAxis {
             }
         }
         imcb
+    }
+
+    /// The room the box has to be placed in without overflowing: the IMCB, or where anchor positioning narrowed
+    /// it to center the box, the span it narrowed
+    fn room(&self) -> Line<f32> {
+        self.room.unwrap_or_else(|| self.inset_modified_containing_block())
     }
 
     /// The size of the IMCB in this axis: the space available to the box's margin box
@@ -563,6 +572,98 @@ pub(crate) fn layout_oof_box<Tree: LayoutContainingBlock>(
     grid_owner: Option<NodeId>,
     before_layout: impl FnOnce(&mut Tree, &LayoutInput),
 ) -> OofBoxLayout {
+    let place = |tree: &mut Tree| {
+        place_oof_box(
+            tree,
+            candidate,
+            area_size,
+            area_offset,
+            direction,
+            container_overflow,
+            grid_owner,
+        )
+    };
+    let placed = match tree.oof_fallbacks(candidate.node) {
+        (0, _) => place(tree),
+        (count, order) => {
+            // Its own style first, then its fallbacks until one fits (see docs/anchor.md); its own when none does.
+            tree.use_oof_fallback(candidate.node, 0);
+            let own = place(tree);
+            if own.fits() {
+                own
+            } else {
+                let chosen = match order {
+                    None => (1..=count).find(|&i| {
+                        tree.use_oof_fallback(candidate.node, i);
+                        place(tree).fits()
+                    }),
+                    Some(across) => {
+                        let mut tried: Vec<(usize, f32, bool)> = (1..=count)
+                            .map(|i| {
+                                tree.use_oof_fallback(candidate.node, i);
+                                let p = place(tree);
+                                let room = if across { p.horizontal } else { p.vertical }.room();
+                                (i, room.end - room.start, p.fits())
+                            })
+                            .collect();
+                        tried.sort_by(|a, b| b.1.total_cmp(&a.1));
+                        tried.into_iter().find(|t| t.2).map(|t| t.0)
+                    }
+                };
+                // Placed again as chosen, so what the tree noted while placing it is the chosen place's.
+                tree.use_oof_fallback(candidate.node, chosen.unwrap_or(0));
+                place(tree)
+            }
+        }
+    };
+    finish_oof_box(tree, candidate, placed, before_layout)
+}
+
+/// Where an out-of-flow box goes in its containing block, and its size, before it's laid out.
+struct OofPlacement {
+    /// What the box is laid out with
+    layout_input: LayoutInput,
+    /// Its border box's size
+    final_size: Size<f32>,
+    /// Its insets, margins and containing block across
+    horizontal: OofAxis,
+    /// Its insets, margins and containing block down
+    vertical: OofAxis,
+    /// Where the area it's placed in starts, from the geometry owner's border box
+    area_offset: Point<f32>,
+    /// Its padding, resolved
+    padding: Rect<f32>,
+    /// Its border, resolved
+    border: Rect<f32>,
+    /// Its overflow, per axis
+    overflow: Point<Overflow>,
+    /// The room its scrollbars take
+    scrollbar_width: f32,
+}
+
+impl OofPlacement {
+    /// Whether its margin box is inside its inset-modified containing block, as a fallback must be to be used.
+    fn fits(&self) -> bool {
+        let fits = |axis: &OofAxis, size: f32| {
+            let margin = axis.resolve_margins(size);
+            let start = axis.position(size, margin) - margin.start;
+            let imcb = axis.room();
+            start >= imcb.start - 0.01 && start + margin.start + size + margin.end <= imcb.end + 0.01
+        };
+        fits(&self.horizontal, self.final_size.width) && fits(&self.vertical, self.final_size.height)
+    }
+}
+
+/// Sizes and places the out-of-flow box `candidate` in its containing block, without laying it out.
+fn place_oof_box<Tree: LayoutContainingBlock>(
+    tree: &mut Tree,
+    candidate: OofCandidate,
+    area_size: Size<f32>,
+    area_offset: Point<f32>,
+    direction: Direction,
+    container_overflow: Point<Overflow>,
+    grid_owner: Option<NodeId>,
+) -> OofPlacement {
     let child_style = tree.get_oof_item_style(candidate.node);
 
     // If the current node is a grid container then the box is positioned relative to the
@@ -742,6 +843,10 @@ pub(crate) fn layout_oof_box<Tree: LayoutContainingBlock>(
             .or_area(anchored.and_then(|a| a.normal.x), direction.is_rtl()),
         safety: justify_self.safety,
         limit: limit.x,
+        room: anchored.and_then(|a| a.room.x).map(|r| Line {
+            start: r.start - area_offset.x,
+            end: r.end - area_offset.x,
+        }),
         is_inline: true,
         reversed: direction.is_rtl(),
         is_scroll_axis: container_overflow.x.is_scroll_container(),
@@ -760,6 +865,10 @@ pub(crate) fn layout_oof_box<Tree: LayoutContainingBlock>(
         alignment: OofAlignment::from_resolved(align_self).or_area(anchored.and_then(|a| a.normal.y), false),
         safety: align_self.safety,
         limit: limit.y,
+        room: anchored.and_then(|a| a.room.y).map(|r| Line {
+            start: r.start - area_offset.y,
+            end: r.end - area_offset.y,
+        }),
         is_inline: false,
         reversed: false,
         is_scroll_axis: container_overflow.y.is_scroll_container(),
@@ -882,6 +991,37 @@ pub(crate) fn layout_oof_box<Tree: LayoutContainingBlock>(
         run_mode: RunMode::PerformLayout,
         vertical_margins_are_collapsible: Line::FALSE,
     };
+    OofPlacement {
+        layout_input,
+        final_size,
+        horizontal,
+        vertical,
+        area_offset,
+        padding,
+        border,
+        overflow,
+        scrollbar_width,
+    }
+}
+
+/// Lays out the out-of-flow box `candidate` where `placed` puts it, and stores its layout.
+fn finish_oof_box<Tree: LayoutContainingBlock>(
+    tree: &mut Tree,
+    candidate: OofCandidate,
+    placed: OofPlacement,
+    before_layout: impl FnOnce(&mut Tree, &LayoutInput),
+) -> OofBoxLayout {
+    let OofPlacement {
+        layout_input,
+        final_size,
+        horizontal,
+        vertical,
+        area_offset,
+        padding,
+        border,
+        overflow,
+        scrollbar_width,
+    } = placed;
     before_layout(tree, &layout_input);
     let mut layout_output = tree.compute_child_layout(candidate.node, layout_input);
 

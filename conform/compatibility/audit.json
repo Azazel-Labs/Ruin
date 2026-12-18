@@ -143,7 +143,7 @@
         "anchor-size()"
       ],
       "status": "subset",
-      "note": "In insets (anchor()) and in sizes, insets and margins (anchor-size()) of absolutely and fixed positioned boxes, also inside calc(). The anchor is the last box of the name in the containing block, not in the positioned box, that no anchor-scope keeps from it; with none, the fallback is used, else an inset is auto and anchor-size() is 0. position-area and anchor-center are supported; position-try and position-visibility are not yet, and anchors in scroll containers are placed where they'd be unscrolled; see docs/anchor.md.",
+      "note": "In insets (anchor()) and in sizes, insets and margins (anchor-size()) of absolutely and fixed positioned boxes, also inside calc(). The anchor is the last box of the name in the containing block, not in the positioned box, that no anchor-scope keeps from it; with none, the fallback is used, else an inset is auto and anchor-size() is 0. position-area, anchor-center, position-try-fallbacks, position-try-order, position-try and @position-try are supported (a box starts from its own style on every layout, and @position-try declarations beat even !important ones); position-visibility is not yet, and anchors in scroll containers are placed where they'd be unscrolled; see docs/anchor.md.",
       "evidence": "docs/anchor.md"
     },
     {
@@ -310,6 +310,15 @@
       "status": "subset",
       "note": "Keyframes use Sprig's supported animatable properties, including the layout properties (sizes, insets, margins, padding, gaps, flex-basis/grow/shrink), which lay out again each frame they move. Gradient/image interpolation remains planned; font-size animates by restyling the element each frame; letter-spacing and other inherited text metrics are refused with a warning.",
       "evidence": "crates/sprig-style/src/animation.rs"
+    },
+    {
+      "kind": "at-rule",
+      "names": [
+        "@position-try"
+      ],
+      "status": "subset",
+      "note": "A dashed name and the insets, margins, sizes, align-self, justify-self, place-self, position-anchor and position-area a position-try-fallbacks option names it for, which replace the box's own (even !important ones) when that option is tried. !important and other properties are warned about and ignored. The winning rule of a name follows origin and layer order.",
+      "evidence": "crates/sprig-style/src/anchor/tries.rs"
     },
     {
       "kind": "at-rule",

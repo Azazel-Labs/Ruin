@@ -290,6 +290,21 @@ pub const PROPERTIES: &[PropSpec] = &[
          span-all]{1,2}, and the self- forms",
     ),
     p(
+        "position-try-fallbacks",
+        "box",
+        "none | [[<dashed-ident> || [flip-block || flip-inline || flip-start || flip-x || flip-y]] | <position-area>]#",
+    ),
+    p(
+        "position-try-order",
+        "box",
+        "normal | most-width | most-height | most-block-size | most-inline-size",
+    ),
+    p(
+        "position-try",
+        "box",
+        "<'position-try-order'>? <'position-try-fallbacks'>",
+    ),
+    p(
         "mix-blend-mode",
         "paint",
         "normal | multiply | screen | overlay | darken | lighten | color-dodge | color-burn | hard-light | soft-light | difference | exclusion | hue | saturation | color | luminosity",

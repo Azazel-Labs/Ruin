@@ -7,7 +7,7 @@ pub use siblings::SiblingRestyle;
 #[cfg(feature = "inspect")]
 pub mod inspect;
 mod registered;
-mod resolve;
+pub(crate) mod resolve;
 mod rollback;
 
 use cascader::*;

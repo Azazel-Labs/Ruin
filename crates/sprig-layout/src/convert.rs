@@ -456,7 +456,12 @@ impl Placement {
     }
 }
 
-fn style_to_flow(s: &ComputedStyle, ctx: &LengthCtx, owner: NodeId, out: &mut Relative) -> sprig_flow::Style {
+pub(crate) fn style_to_flow(
+    s: &ComputedStyle,
+    ctx: &LengthCtx,
+    owner: NodeId,
+    out: &mut Relative,
+) -> sprig_flow::Style {
     let mut l = Lengths { ctx, owner, out };
     let p = Placement::of(s);
     let size = sprig_flow::Size {

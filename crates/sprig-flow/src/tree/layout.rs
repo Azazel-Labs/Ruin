@@ -369,6 +369,11 @@ pub struct AnchoredArea {
     /// Per axis, the physical alignment the box takes in place of `normal` self-alignment (`position-area`'s,
     /// toward its anchor), or `None` for its own
     pub normal: Point<Option<AxisStaticEdge>>,
+    /// Per axis where the rectangle was narrowed to center the box on its anchor, the span it was narrowed from,
+    /// relative to the geometry owner's border box: the room the box has there, which it can overflow the
+    /// rectangle into without needing a fallback (see
+    /// [`LayoutContainingBlock::oof_fallbacks`](crate::LayoutContainingBlock::oof_fallbacks))
+    pub room: Point<Option<Line<f32>>>,
 }
 
 /// The alignment to apply to an out-of-flow box's margin box within its static-position area

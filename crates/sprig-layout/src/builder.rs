@@ -304,13 +304,16 @@ impl Builder<'_> {
                 None => {
                     let mut ts = to_flow(style, &ctx, node, &mut rel, samples);
                     ts.scrollbar_width = self.replaced.gutter(style);
+                    let tries = tries_of(style, &ts, &ctx, node, &mut rel);
                     self.built
                         .boxes
                         .set_calcs(node.index(), &ctx, &rel.calcs, style.position_anchor());
+                    self.built.boxes.set_tries(node.index(), tries);
                     if rel.viewport {
                         self.built.uses_viewport(node);
                     }
-                    (Styled::Own(ts), (absolute(&rel) && samples.is_empty()).then_some(style))
+                    let alone = absolute(&rel) && samples.is_empty() && style.position_try_fallbacks().is_empty();
+                    (Styled::Own(ts), alone.then_some(style))
                 }
             };
             let n = self.new_leaf(node, run, c, styled, |leaf| Kind::TextBox(node, leaf));
@@ -350,14 +353,16 @@ impl Builder<'_> {
                 if strut {
                     markers::empty_strut(style, self.engine, &mut ts);
                 }
+                let tries = tries_of(style, &ts, &ctx, node, &mut rel);
                 self.built
                     .boxes
                     .set_calcs(node.index(), &ctx, &rel.calcs, style.position_anchor());
+                self.built.boxes.set_tries(node.index(), tries);
                 if rel.viewport {
                     self.built.uses_viewport(node);
                 }
                 let n = self.built.boxes.node(ts, Kind::Element(node), &self.kids[base..]);
-                if absolute(&rel) && !sized {
+                if absolute(&rel) && !sized && style.position_try_fallbacks().is_empty() {
                     self.remember(style, n);
                 }
                 n

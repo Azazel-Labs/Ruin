@@ -25,6 +25,7 @@ impl Placement {
 pub(crate) struct LayerOrder {
     ranks: Vec<Vec<u32>>,
     keyframes: FastMap<Arc<str>, (usize, usize)>,
+    position_tries: FastMap<crate::anchor::AnchorName, (usize, usize)>,
 }
 
 impl LayerOrder {
@@ -78,6 +79,7 @@ impl LayerOrder {
                 .map(|ids| ids.iter().map(|id| id.map_or(0, |id| ranks[id])).collect())
                 .collect(),
             keyframes: FastMap::default(),
+            position_tries: FastMap::default(),
         };
         // Unlayered rules have the greatest rank, regardless of how many layers exist.
         let mut winners = FastMap::default();
@@ -93,7 +95,30 @@ impl LayerOrder {
                 }
             }
         }
+        let mut winners = FastMap::default();
+        for (si, sheet) in sheets.iter().enumerate() {
+            for (ri, rule) in sheet.position_tries.iter().enumerate() {
+                if !media.active(si, rule.media) {
+                    continue;
+                }
+                let priority = (sheet.origin, result.placement(si, rule.layer));
+                if winners.get(&rule.name).is_none_or(|old| priority >= *old) {
+                    winners.insert(rule.name, priority);
+                    result.position_tries.insert(rule.name, (si, ri));
+                }
+            }
+        }
         result
+    }
+
+    /// The winning `@position-try` rule named `name`.
+    pub(crate) fn position_try<'a>(
+        &self,
+        sheets: &'a [StyleSheet],
+        name: crate::anchor::AnchorName,
+    ) -> Option<&'a crate::anchor::PositionTryRule> {
+        let &(s, r) = self.position_tries.get(&name)?;
+        Some(&sheets[s].position_tries[r])
     }
 
     pub(crate) fn placement(&self, sheet: usize, layer: Option<u32>) -> Placement {

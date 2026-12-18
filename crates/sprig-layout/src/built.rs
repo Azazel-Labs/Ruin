@@ -333,8 +333,10 @@ impl Built {
                 {
                     markers::empty_strut(style, engine, &mut ts);
                 }
+                let tries = tries_of(style, &ts, &ctx, n, &mut rel);
                 self.boxes
                     .set_calcs(n.index(), &ctx, &rel.calcs, style.position_anchor());
+                self.boxes.set_tries(n.index(), tries);
                 self.boxes.set_anchor_area(n.index(), Area::of(style));
                 self.boxes.set_style(t, ts);
             }
@@ -381,8 +383,10 @@ impl Built {
                         {
                             markers::empty_strut(style, engine, &mut ts);
                         }
+                        let tries = tries_of(style, &ts, &ctx, n, &mut rel);
                         self.boxes
                             .set_calcs(n.index(), &ctx, &rel.calcs, style.position_anchor());
+                        self.boxes.set_tries(n.index(), tries);
                         self.boxes.set_anchor_area(n.index(), Area::of(style));
                         self.boxes.set_style(t, ts);
                         viewport_lengths = rel.viewport;

@@ -683,6 +683,11 @@ impl<'a> Cascader<'a> {
             ctx: &mut ctx,
         };
         cascade_into(&mut style, parent_style, decls, style_root, self.viewport, &mut work);
+        if let Some(tried) = crate::anchor::tried_styles(&style, parent_style, style_root, self.viewport, |name| {
+            self.index.layers.position_try(self.sheets, name)
+        }) {
+            style.set_anchoring(|a| a.tried = Some(tried));
+        }
         self.index.counter_styles.compute(&mut style);
         style.finish_decorations(style_root, self.viewport);
         style.finish_overflow();

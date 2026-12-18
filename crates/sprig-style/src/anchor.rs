@@ -475,5 +475,9 @@ fn physical(f: AnchorFn, prop: AnchorProp, rtl: bool) -> Option<AnchorFn> {
     Some(AnchorFn { what, ..f })
 }
 
+mod tries;
+pub use tries::{PositionTryRule, Tactic, TryOption, TryOrder};
+pub(crate) use tries::{parse_fallbacks, tried_property, tried_styles};
+
 #[cfg(test)]
 mod tests;

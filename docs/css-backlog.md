@@ -5,7 +5,7 @@ Every CSS feature Sprig doesn't support yet, from the [compatibility report](htt
 it when its status changes in `crates/sprig-style/src/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 60% of the 436 every major browser ships are supported (32% of all 844).
+Properties: 61% of the 436 every major browser ships are supported (33% of all 844).
 
 Each entry says whether every major browser ships it (**everywhere**), and whether it's planned or
 supported with a difference. Deliberately unsupported features are listed last, with why.
@@ -419,15 +419,6 @@ Modules with the most gaps every browser ships come first.
 - `::spelling-error`: selector
 - `::search-text`: selector
 
-### Anchor position (6, 5 everywhere)
-
-- `position-try`: property, **everywhere**
-- `position-try-fallbacks`: property, **everywhere**
-- `position-try-order`: property, **everywhere**
-- `position-visibility`: property, **everywhere**
-- `@position-try`: at-rule, **everywhere**
-- `fallback`: descriptor in @container
-
 ### Gaps (46, 4 everywhere)
 
 - `column-rule`: property, **everywhere**
@@ -710,6 +701,11 @@ Modules with the most gaps every browser ships come first.
 - `::cue()`: selector, **everywhere**
 - `::cue-region`: selector
 - `::cue-region()`: selector
+
+### Anchor position (2, 1 everywhere)
+
+- `position-visibility`: property, **everywhere**
+- `fallback`: descriptor in @container
 
 ### Counter styles (2, 1 everywhere)
 

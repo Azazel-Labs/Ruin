@@ -217,3 +217,33 @@ fn anchor_scope_and_anchor_center_read() {
     assert!(decl("justify-items", "anchor-center").is_none());
     assert!(decl("align-self", "safe anchor-center").is_none());
 }
+
+#[test]
+fn position_try_fallbacks_read() {
+    let Some(Decl::PositionTryFallbacks(f)) =
+        decl("position-try-fallbacks", "flip-block, --a flip-x flip-start, top left")
+    else {
+        panic!("fallbacks")
+    };
+    assert_eq!(f.len(), 3);
+    assert_eq!(&*f[0].tactics, [Tactic::Block]);
+    assert_eq!(f[1].rule, Some(AnchorName::new("--a")));
+    assert_eq!(&*f[1].tactics, [Tactic::X, Tactic::Start]);
+    assert!(f[2].area.is_some() && f[2].rule.is_none());
+    assert!(matches!(decl("position-try-fallbacks", "none"), Some(Decl::PositionTryFallbacks(f)) if f.is_empty()));
+    // A tactic twice, `none` in a list, an area with a tactic.
+    for bad in ["flip-x flip-x", "none, flip-x", "top flip-x", "a", ""] {
+        assert!(decl("position-try-fallbacks", bad).is_none(), "{bad}");
+    }
+    assert!(matches!(
+        decl("position-try-order", "most-inline-size"),
+        Some(Decl::PositionTryOrder(TryOrder::MostInlineSize))
+    ));
+    assert_eq!(TryOrder::MostBlockSize.across(), Some(false));
+    assert_eq!(TryOrder::Normal.across(), None);
+    let all = parse("position-try", &tokenize("most-width --a, flip-y")).unwrap();
+    assert!(matches!(all[0], Decl::PositionTryOrder(TryOrder::MostWidth)));
+    assert!(matches!(&all[1], Decl::PositionTryFallbacks(f) if f.len() == 2));
+    let all = parse("position-try", &tokenize("flip-y")).unwrap();
+    assert!(matches!(all[0], Decl::PositionTryOrder(TryOrder::Normal)));
+}

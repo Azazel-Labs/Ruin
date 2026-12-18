@@ -239,6 +239,22 @@ pub trait LayoutContainingBlock: LayoutPartialTree {
         let _ = (owner, node_id, area_offset, area_size, rtl);
         None
     }
+
+    /// How many other places the out-of-flow box `node_id` can go when where its own style puts it overflows
+    /// (CSS's `position-try-fallbacks`), and whether to try them by the room they leave across (`Some(true)`),
+    /// down (`Some(false)`), or in order (`None`). The default has none.
+    #[inline(always)]
+    fn oof_fallbacks(&self, node_id: NodeId) -> (usize, Option<bool>) {
+        let _ = node_id;
+        (0, None)
+    }
+
+    /// Makes [`get_oof_item_style`](Self::get_oof_item_style) and [`placing_oof_box`](Self::placing_oof_box) give
+    /// fallback `i` of the out-of-flow box `node_id` (from 1; 0 is its own style) from now on, until called again.
+    #[inline(always)]
+    fn use_oof_fallback(&self, node_id: NodeId, i: usize) {
+        let _ = (node_id, i);
+    }
 }
 
 /// Trait used by the `compute_cached_layout` method which allows cached layout results to be stored and retrieved.

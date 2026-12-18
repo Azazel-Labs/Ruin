@@ -10,7 +10,7 @@ pub use svg::{
 };
 pub use user_select::UserSelect;
 
-use crate::anchor::{AnchorName, AnchorScope, PositionArea};
+use crate::anchor::{AnchorName, AnchorScope, PositionArea, TryOption, TryOrder};
 use std::sync::{Arc, LazyLock};
 
 use crate::values::{
@@ -903,6 +903,13 @@ pub struct Anchoring {
     /// `position-area`: the cells around its default anchor that are an absolutely positioned box's containing
     /// block; `None` for `none`.
     pub area: Option<PositionArea>,
+    /// `position-try-fallbacks`: where else it can go when its own place overflows; empty for `none`.
+    pub fallbacks: Arc<[TryOption]>,
+    /// `position-try-order`.
+    pub try_order: TryOrder,
+    /// What the `@position-try` rules its fallbacks name make of this style, by fallback (see
+    /// [`ComputedStyle::tried_style`]); `None` when they name none.
+    pub tried: Option<Arc<[Option<Arc<ComputedStyle>>]>>,
 }
 
 /// `translate`, `rotate` and `scale`, each as the transform functions it stands for (empty for `none`).
@@ -956,6 +963,22 @@ impl ComputedStyle {
     /// Its `position-area`.
     pub fn position_area(&self) -> Option<PositionArea> {
         self.anchoring.as_deref().and_then(|a| a.area)
+    }
+
+    /// Its `position-try-fallbacks`.
+    pub fn position_try_fallbacks(&self) -> &[TryOption] {
+        self.anchoring.as_deref().map_or(&[], |a| &a.fallbacks)
+    }
+
+    /// Its `position-try-order`.
+    pub fn position_try_order(&self) -> TryOrder {
+        self.anchoring.as_deref().map_or(TryOrder::Normal, |a| a.try_order)
+    }
+
+    /// The style its fallback `i` makes of it with the `@position-try` rule that names: `None` when it names
+    /// none, or one there isn't, and so keeps its own.
+    pub fn tried_style(&self, i: usize) -> Option<&ComputedStyle> {
+        self.anchoring.as_deref()?.tried.as_deref()?.get(i)?.as_deref()
     }
 
     pub(crate) fn set_anchoring(&mut self, change: impl FnOnce(&mut Anchoring)) {
