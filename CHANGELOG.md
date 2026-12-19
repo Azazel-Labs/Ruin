@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.181.0
+
+- The CSS report and [backlog](docs/css-backlog.md) show what most browsers ship, not only what all of them do: a feature at least three of Chrome, Edge, Firefox and Safari have counts as **most**, and the backlog names the browser that lacks it. The backlog opens with every gap most browsers ship, module by module, and the report gets a "Gaps most browsers ship" button and a coverage view for them. Vendor-prefixed spellings (`-webkit-`, `-moz-` and the like) are left out of coverage, the gap lists and the backlog, since each has a standard spelling of its own; the report's full list still has them.
+
 ## 0.180.0
 
 - Font features: `font-feature-settings`, `font-kerning`, and `font-variant` with its `-ligatures`, `-caps`,
