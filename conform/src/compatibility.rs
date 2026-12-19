@@ -57,7 +57,8 @@ mod tests {
         let properties = report.at("properties");
         for (name, status) in [
             ("width", "subset"),
-            ("writing-mode", "missing"),
+            ("writing-mode", "subset"),
+            ("initial-letter", "missing"),
             ("all", "subset"),
             ("list-style-type", "subset"),
             ("list-style-image", "subset"),

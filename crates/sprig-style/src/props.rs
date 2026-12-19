@@ -5,6 +5,7 @@ mod counters;
 mod decl;
 mod font_features;
 mod identity;
+mod image;
 mod individual;
 mod lists;
 mod logical;
