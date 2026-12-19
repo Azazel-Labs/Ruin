@@ -245,6 +245,12 @@ i { display: block; }
 <div class="t" id="png"><img src="../../../../examples/hero-button.png" style="width: 100px; height: 60px; object-fit: contain" data-size="100 60" data-ink></div>
 <div class="t" id="bgimg" style="background: url(../../../../examples/moba-icons.png) center / cover" data-ink></div>
 <div class="t" id="lottie"><lottie src="../../../../examples/loader.json" width="96" height="96" loop data-ink></lottie></div>
+<div class="t" id="markers">
+  <svg width="112" height="96" viewBox="0 0 112 96" data-color="50 48 #00aa00; 95 44 #0000ff; 5 48 #ffffff">
+    <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="5" refY="5" orient="auto"><rect width="10" height="10" fill="#0000ff"/></marker></defs>
+    <path d="M10 48 L90 48" stroke="#00aa00" stroke-width="2" marker-end="url(#arrow)"/>
+  </svg>
+</div>
 
 <!-- Text -->
 <div class="t" id="type"><p data-size="* 24" data-ink>Sprig</p></div>
@@ -257,6 +263,10 @@ i { display: block; }
 <div class="t" id="pseudo" data-color="10 10 #00aa00"></div>
 <div class="t" id="list"><ol><li>one</li><li>two</li></ol><ul><li data-ink>three</li></ul></div>
 <div class="t" id="fit"><span data-size="80 *" data-ink>Shrunk to fit</span></div>
+<div class="t" id="vertical"><div style="writing-mode: vertical-rl; width: 112px; height: 96px">
+  <i class="g" style="inline-size: 40px; block-size: 20px" data-size="20 40" data-at="92 0"></i><i class="u" style="inline-size: 40px; block-size: 20px" data-size="20 40" data-at="72 0"></i>
+</div></div>
+<div class="t" id="ruby" data-color="40 50 #0000ff; 40 34 #00aa00"><p style="margin: 30px 0 0 20px; line-height: 1"><ruby><b style="display: inline-block; width: 40px; height: 20px; background: #0000ff"></b><rt><b style="display: inline-block; width: 20px; height: 8px; background: #00aa00"></b></rt></ruby></p></div>
 
 <!-- Selectors, the cascade, values -->
 <div class="t" id="sel">
