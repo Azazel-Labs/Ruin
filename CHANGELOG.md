@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.183.0
+
+- **Vertical writing.** `writing-mode` (`horizontal-tb`, `vertical-rl`, `vertical-lr`, `sideways-rl`,
+  `sideways-lr`) lays a box's lines down the page: its blocks stack across from the right or the left, its text
+  runs in columns, and a vertical box in a horizontal page (or a horizontal one in a vertical page) is sized as
+  CSS sizes orthogonal flows. `text-orientation` stands Chinese, Japanese and Korean characters upright
+  (`mixed`), every character (`upright`) or none (`sideways`), and `text-combine-upright: all` fits a run such
+  as a two-digit number into one cell. Hit testing and selection follow the turned text.
+  `examples/writing-modes.html` shows them together.
+- Flow-relative properties (`margin-block-start`, `padding-inline`, `inset-inline-end`, `border-block`,
+  `inline-size`, `scroll-padding-block`, the corner radii and the rest) follow the box's `writing-mode` as well
+  as its `direction`.
+- `overscroll-behavior-inline` and `-block` follow the writing mode: in vertical writing, `-inline` is the y axis.
+- Ruby: `<ruby>` with `<rt>` sets half-size annotations over the text before each one (`<rp>` fallback is hidden,
+  and `rt`, `rp` and `rb` end themselves), or under it with `ruby-position: under`. Each base and its annotation
+  share a column as wide as the wider; `ruby-align` (`start`, `center`, `space-between`, `space-around`) places or
+  spreads the text in it, and `ruby-merge: merge` (or `auto`, when an annotation is wider than its base) lays a
+  ruby's annotations side by side over all its bases. A ruby sits on its bases' baseline in its line, and
+  `display: ruby` and `ruby-text` give any element these boxes. `inter-character` annotations, `rtc` and breaking a
+  ruby across lines aren't supported.
+- Text after an `inline-block` (or a ruby) moves when the box changes width with a live text change. Before, it
+  kept its place until the next fresh frame.
+- `image-orientation`: `none` shows a photo as its file stores it, without the turn or flip its EXIF orientation
+  records; `from-image`, the default, keeps turning it upright. It's inherited and applies to every image an
+  element shows: an `img` (whose natural size turns back with it), backgrounds, border images (sliced as stored)
+  and list markers. The deprecated `<angle> || flip` form is a warning. `sprig_image::Image::orientation` says
+  how a decoded image was turned, and `Image::as_encoded` gives its pixels as stored.
+- SVG markers: `marker-start`, `marker-mid` and `marker-end` (properties, and svg attributes; the `marker`
+  shorthand sets all three) put a `marker` element's drawing on the vertices of a `path`, `line`, `polyline` or
+  `polygon`. A marker draws in its `markerWidth` by `markerHeight` viewport and `viewBox`, with its `refX`, `refY`
+  on the vertex, turned by `orient` (an angle, `auto` along the path, or `auto-start-reverse`) and scaled by the
+  stroke's width unless `markerUnits="userSpaceOnUse"`, so arrowheads point where their lines go. `paint-order`
+  puts the markers under the fill or stroke, and what a marker draws is hit as its shape.
+- CI checks every push with one quick smoke test, a page that puts most of Sprig on screen, drives it and draws it
+  on the CPU and GPU; the whole suite runs nightly.
+
 ## 0.182.0
 
 - `overscroll-behavior`, with `overscroll-behavior-x`, `-y`, `-inline` and `-block` (`auto`, `contain`, `none`):
