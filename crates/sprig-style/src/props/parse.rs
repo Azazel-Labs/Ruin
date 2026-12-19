@@ -1296,6 +1296,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         | "font-variant-position"
         | "font-variant-east-asian"
         | "font-variant-alternates" => font_features::parse(name, i, out)?,
+        "ruby-position" | "ruby-align" | "ruby-merge" => ruby::parse(name, i, out)?,
         "text-transform" => {
             if let Some(Tok::Ident(v)) = i.peek()
                 && matches!(lowercase(v).as_str(), "full-width" | "full-size-kana" | "math-auto")

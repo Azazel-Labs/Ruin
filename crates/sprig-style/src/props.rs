@@ -10,6 +10,7 @@ mod individual;
 mod lists;
 mod logical;
 mod parse;
+mod ruby;
 mod snap;
 mod table;
 mod values;

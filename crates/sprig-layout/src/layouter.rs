@@ -423,6 +423,19 @@ impl Layouter {
         roots.clear();
         roots.extend_from_slice(b.boxes.changed());
         roots.extend(b.dirty.iter().map(|&l| b.leaves[l as usize].node));
+        // An inline box laid out again may be another size in its line: the text holding it is read out again
+        // too, as its glyphs after the box move with it.
+        let hosts = roots.len();
+        for i in 0..hosts {
+            let n = roots[i];
+            if let Some(host) = b.boxes.parent(n).filter(|&p| {
+                !b.boxes.out_of_flow(n)
+                    && matches!(b.boxes.kind(p), Kind::Text(_) | Kind::TextBox(..))
+                    && b.boxes.kids_of(p).contains(&n)
+            }) {
+                roots.push(host);
+            }
+        }
         roots.sort_unstable_by_key(|&n| u64::from(n));
         roots.dedup();
         // Only the outermost: what's under one is read with it. Where the box holding each is doesn't change, as

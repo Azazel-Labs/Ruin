@@ -121,7 +121,9 @@ pub(crate) fn lane_text(
     let text = &layout.texts[t];
     let p = &text.paragraph;
     let Some(first) = p.glyphs.first() else { return false };
+    // An inline box's glyph isn't drawn (see `Builder::push_glyphs`): a text holding one is drawn afresh.
     if !text.content.spans.is_empty()
+        || text.content.has_boxes()
         || p.lines.len() > 1
         || first.style != style
         || !p.one_style

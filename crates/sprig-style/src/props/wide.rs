@@ -482,6 +482,9 @@ pub(super) fn apply(
             crate::navigation::set(&mut s.navigation, side, value);
         }
         "user-select" => copy!(user_select),
+        "ruby-position" => s.ruby.position = p.ruby.position,
+        "ruby-align" => s.ruby.align = p.ruby.align,
+        "ruby-merge" => s.ruby.merge = p.ruby.merge,
         "touch-action" => copy!(touch_action),
         "scrollbar-width" => copy!(scrollbar_width),
         "overscroll-behavior-x" => s.overscroll[0] = p.overscroll[0],

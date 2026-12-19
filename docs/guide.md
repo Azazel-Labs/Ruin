@@ -265,7 +265,7 @@ API once the answer comes.
   counters, `::marker`, inside/outside placement, `list-style` and its type/position/image longhands.
   URL images fall back to text until loaded; gradients use the CSS Lists draft's one-em default size.
   Marker text paint transitions/keyframes and nested `::before::marker` / `::after::marker` work. See [status and browser differences](lists.md).
-- **Layout:** `display: block | flow-root | flex | grid | inline-block | inline-flex | inline-grid | none` (inline boxes sit on their line's baseline), sizes (with `fit-content` and `stretch`) and limits, `box-sizing`, margins, padding, gaps, every
+- **Layout:** `display: block | flow-root | flex | grid | inline-block | inline-flex | inline-grid | ruby | ruby-text | none` (inline boxes sit on their line's baseline), sizes (with `fit-content` and `stretch`) and limits, `box-sizing`, margins, padding, gaps, every
   flex and alignment property (with `safe` and `unsafe`, and `flex-wrap: balance` with `flex-line-count`), `order` for flex and grid items, grid templates with `repeat()`, `minmax()` and `fr`, named lines and areas (`grid-template-areas`, `grid-template`,
   `grid-area`), implicit track sizes, line placement and spans, `direction: ltr | rtl` (and the `dir` attribute: rows,
   grid columns and start/end alignment mirror; the containing block sets the paragraph's base direction for Unicode bidi reordering),
@@ -515,6 +515,9 @@ API once the answer comes.
   explicit feature settings override the variants and kerning. Fonts must supply the requested OpenType
   features: capitals and sub/superscripts are not synthesized. Named alternate functions need the planned
   `@font-feature-values` support and produce warnings. `font` resets these settings, including numeric variants.
+  Ruby (`<ruby>` with `<rt>`, or `display: ruby` and `ruby-text`) sets annotations over their bases, or under them with
+  `ruby-position: under`; `ruby-align` places or spreads the text of each column, and `ruby-merge` lays a ruby's
+  annotations out side by side over all its bases. A ruby stays on one line.
   Text also supports `vertical-align` (`sub`, `super`, `middle`,
   `text-top`, `text-bottom`, `top`, `bottom`, lengths and percentages, on text and inline boxes alike; `sub` and
   `sup` elements use it). Line heights can be smaller than the font, with ink extending past the line box.

@@ -201,6 +201,20 @@ pub enum TextAlign {
     Left,
     Right,
     Center,
+    /// Each line spread out to fill its width at its justification opportunities (see [`distribute`]), as a
+    /// ruby's base or annotation is under `ruby-align: space-between`; a line with none is centered.
+    SpaceBetween,
+    /// As [`TextAlign::SpaceBetween`], with half a share of the space before the line's first character and after
+    /// its last (`ruby-align: space-around`).
+    SpaceAround,
+}
+
+impl TextAlign {
+    /// Whether it spreads a line's characters apart, which moves each glyph by its own amount: such a paragraph is
+    /// never left for its lines to be moved by [`Line::shift`], but comes aligned.
+    pub fn distributes(self) -> bool {
+        matches!(self, TextAlign::SpaceBetween | TextAlign::SpaceAround)
+    }
 }
 
 /// How a paragraph is set.
@@ -332,11 +346,18 @@ impl Line {
         let x = match align {
             TextAlign::Left => return 0.0,
             TextAlign::Right => width - right - self.width,
-            TextAlign::Center => left + 0.5 * (width - left - right - self.width),
+            // Spread lines are aligned as they're laid out (see `TextAlign::distributes`): centered here, which is
+            // where one without justification opportunities goes.
+            TextAlign::Center | TextAlign::SpaceBetween | TextAlign::SpaceAround => {
+                left + 0.5 * (width - left - right - self.width)
+            }
         };
         x - self.x
     }
 }
+
+mod distribute;
+pub use distribute::{align_paragraph, distribute};
 
 /// Laid out text, its lines aligned in the width it was laid out in (or the widest line's).
 #[derive(Clone, Debug, Default)]

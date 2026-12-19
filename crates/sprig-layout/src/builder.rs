@@ -253,10 +253,7 @@ impl Builder<'_> {
             self.built.info[node.index()].marker = Some(leaf);
             self.built.marked.push(node.index() as u32);
         }
-        let inline_runs = matches!(
-            style.display.inner(),
-            Display::Block | Display::FlowRoot | Display::Inline
-        );
+        let inline_runs = style.display.lays_out_text();
         let place = flex_place(style).filter(|_| !self.built.plain_flex);
         let base = self.kids.len();
         let mut run: Option<(NodeId, NodeId)> = None;
@@ -337,6 +334,7 @@ impl Builder<'_> {
             self.built.boxes.name_anchor(anchors_at, n, style.anchor_names());
             self.built.boxes.scope_anchors(n, style.anchor_scope());
             self.built.boxes.set_anchor_area(node.index(), Area::of(style));
+            self.built.boxes.set_ruby(node.index(), RubyRole::of(style));
             self.built.boxes.set_default_anchor(node, n, style);
             return Some(n);
         }
@@ -384,6 +382,7 @@ impl Builder<'_> {
         self.built.boxes.name_anchor(anchors_at, n, style.anchor_names());
         self.built.boxes.scope_anchors(n, style.anchor_scope());
         self.built.boxes.set_anchor_area(node.index(), Area::of(style));
+        self.built.boxes.set_ruby(node.index(), RubyRole::of(style));
         self.built.boxes.set_default_anchor(node, n, style);
         Some(n)
     }
@@ -490,10 +489,7 @@ impl Builder<'_> {
         match &self.tree.node(node).kind {
             NodeKind::Text(_) => true,
             NodeKind::Element(_) => {
-                let inline_runs = self
-                    .styles
-                    .get(owner)
-                    .is_some_and(|s| matches!(s.display.inner(), Display::Block | Display::FlowRoot | Display::Inline));
+                let inline_runs = self.styles.get(owner).is_some_and(|s| s.display.lays_out_text());
                 inline_runs && self.styles.get(node).is_some_and(joins_runs)
             }
             NodeKind::Document => false,
@@ -542,15 +538,19 @@ impl Builder<'_> {
                 WhiteSpace::Normal | WhiteSpace::PreWrap | WhiteSpace::PreLine | WhiteSpace::BreakSpaces
             ),
             words: Words::of(style),
-            // Lines are set left to right: a right-to-left line starts at the right.
-            align: match (style.text_align, style.direction) {
-                (TextAlign::Left | TextAlign::LegacyLeft, _)
-                | (TextAlign::Start, TextDirection::Ltr)
-                | (TextAlign::End, TextDirection::Rtl) => sprig_text::TextAlign::Left,
-                (TextAlign::Right | TextAlign::LegacyRight, _)
-                | (TextAlign::End, TextDirection::Ltr)
-                | (TextAlign::Start, TextDirection::Rtl) => sprig_text::TextAlign::Right,
-                (TextAlign::Center | TextAlign::LegacyCenter, _) => sprig_text::TextAlign::Center,
+            // Lines are set left to right: a right-to-left line starts at the right. A ruby's bases and its
+            // annotations are placed in their columns by `ruby-align` (see `boxes::ruby`).
+            align: match ruby_align(style) {
+                Some(align) => align,
+                None => match (style.text_align, style.direction) {
+                    (TextAlign::Left | TextAlign::LegacyLeft, _)
+                    | (TextAlign::Start, TextDirection::Ltr)
+                    | (TextAlign::End, TextDirection::Rtl) => sprig_text::TextAlign::Left,
+                    (TextAlign::Right | TextAlign::LegacyRight, _)
+                    | (TextAlign::End, TextDirection::Ltr)
+                    | (TextAlign::Start, TextDirection::Rtl) => sprig_text::TextAlign::Right,
+                    (TextAlign::Center | TextAlign::LegacyCenter, _) => sprig_text::TextAlign::Center,
+                },
             },
             metrics: sprig_text::LineMetrics {
                 height: Some(height),
@@ -1040,4 +1040,19 @@ pub(crate) enum Lp {
     /// A fraction of the basis.
     Fraction(f32),
     Calc(sprig_flow::CalcHandle),
+}
+
+/// How a ruby's bases or an annotation's text sits in its column, by `ruby-align`: `None` for any other box's.
+fn ruby_align(style: &ComputedStyle) -> Option<sprig_text::TextAlign> {
+    use sprig_style::computed::RubyAlign;
+    if !matches!(style.display, Display::Ruby | Display::RubyText) {
+        return None;
+    }
+    Some(match (style.ruby.align, style.direction) {
+        (RubyAlign::Start, TextDirection::Ltr) => sprig_text::TextAlign::Left,
+        (RubyAlign::Start, TextDirection::Rtl) => sprig_text::TextAlign::Right,
+        (RubyAlign::Center, _) => sprig_text::TextAlign::Center,
+        (RubyAlign::SpaceBetween, _) => sprig_text::TextAlign::SpaceBetween,
+        (RubyAlign::SpaceAround, _) => sprig_text::TextAlign::SpaceAround,
+    })
 }

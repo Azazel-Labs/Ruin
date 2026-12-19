@@ -862,6 +862,16 @@
       "status": "subset",
       "note": "All 55 predefined names in the 2021 published specification, plus custom names. Includes Arabic/Indic digits, Armenian, Georgian, Hebrew, CJK and Ethiopic. Required ranges are implemented; Chrome extends some ranges. Horizontal disclosure markers follow LTR/RTL. Newer draft names and the broader ready-made collection remain missing. See docs/predefined-counters.md for the complete list.",
       "evidence": "docs/predefined-counters.md"
+    },
+    {
+      "kind": "property",
+      "names": [
+        "ruby-position",
+        "ruby-merge"
+      ],
+      "status": "subset",
+      "note": "One level of annotation over and one under each base, with no rtc or base containers: alternate puts each annotation on its own side, and inter-character (vertical annotations) is unsupported. ruby-merge: auto merges a ruby's annotations when one is wider than its base. A ruby stays on one line, its annotations making the line taller. See design.md Status.",
+      "evidence": "crates/sprig-layout/src/boxes/ruby.rs"
     }
   ],
   "notes": {

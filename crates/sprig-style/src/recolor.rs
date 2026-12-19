@@ -143,6 +143,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         navigation,
         navigation_inherit,
         user_select,
+        ruby,
         touch_action,
         scrollbar_width,
         overscroll,
@@ -286,6 +287,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *navigation == b.navigation
         && *navigation_inherit == b.navigation_inherit
         && *user_select == b.user_select
+        && *ruby == b.ruby
         && *touch_action == b.touch_action
         && *scrollbar_width == b.scrollbar_width
         && *overscroll == b.overscroll

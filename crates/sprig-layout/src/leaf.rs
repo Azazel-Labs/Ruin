@@ -252,8 +252,14 @@ impl Leaf {
             let p = engine.layout_around(&self.content.text, &self.content.runs, &params, bands);
             return (p, sprig_text::TextAlign::Left);
         }
-        if let Some(p) = self.fitting(engine, Some(width)) {
-            return (p.clone(), self.align);
+        if let Some(p) = self.fitting(engine, Some(width)).cloned() {
+            // Text spread across its width (a ruby's, by `ruby-align`) is spread here: placing its lines moves
+            // them whole.
+            if self.align.distributes() {
+                let spread = sprig_text::align_paragraph(&p, &self.content.text, Some(width), self.align);
+                return (Arc::new(spread), sprig_text::TextAlign::Left);
+            }
+            return (p, self.align);
         }
         let mut params = self.params(Some(width), self.align);
         self.cached = true;

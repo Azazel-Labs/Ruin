@@ -51,7 +51,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "display",
         "box",
-        "none | block | flow-root | flex | grid | inline | inline-block | inline-flex | inline-grid | [block | inline]? [flow | flow-root]? list-item",
+        "none | block | flow-root | flex | grid | inline | inline-block | inline-flex | inline-grid | ruby | ruby-text | [block | inline]? [flow | flow-root]? list-item",
     ),
     p("position", "box", "static | relative | absolute | fixed"),
     p("z-index", "box", "auto | <integer>"),
@@ -508,6 +508,14 @@ pub const PROPERTIES: &[PropSpec] = &[
         "<list-style-position> || <list-style-image> || <list-style-type>",
     ),
     inh("quotes", "text", "auto | none | [<string> <string>]+"),
+    // Ruby.
+    inh(
+        "ruby-position",
+        "ruby",
+        "[alternate || [over | under]] | inter-character",
+    ),
+    inh("ruby-align", "ruby", "start | center | space-between | space-around"),
+    inh("ruby-merge", "ruby", "separate | merge | auto"),
     p(
         "text-decoration",
         "text",

@@ -13,10 +13,7 @@ pub(crate) fn plain_inline(style: &ComputedStyle, parent: &ComputedStyle) -> boo
     style.display.is_inline()
         && style.float == Float::None
         && !style.position.out_of_flow()
-        && matches!(
-            parent.display.inner(),
-            Display::Block | Display::FlowRoot | Display::Inline
-        )
+        && parent.display.lays_out_text()
 }
 
 /// A property a plain inline element doesn't use, when its value isn't the one that does nothing.

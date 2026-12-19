@@ -1,4 +1,5 @@
 use super::*;
+mod distribute;
 mod features;
 mod line_metrics;
 
@@ -750,7 +751,7 @@ fn paragraph_direction_controls_neutrals_without_reversing_numbers() {
             let expected = match align {
                 TextAlign::Left => 0.0,
                 TextAlign::Right => 180.0 - line.width,
-                TextAlign::Center => (180.0 - line.width) / 2.0,
+                TextAlign::Center | TextAlign::SpaceBetween | TextAlign::SpaceAround => (180.0 - line.width) / 2.0,
             };
             assert!((line.x - expected).abs() < 0.001, "{params:?}");
             assert_eq!(p, TextEngine::new().layout_uncached(text, &runs, &params).0);

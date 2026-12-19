@@ -57,7 +57,7 @@ use leaf::*;
 use sizing::*;
 pub use walk::*;
 
-use boxes::{Area, Boxes, tries_of};
+use boxes::{Area, Boxes, RubyRole, tries_of};
 pub use sprig_dom::SmallString;
 pub use sprig_text::Few;
 

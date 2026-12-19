@@ -105,6 +105,13 @@ pub const ELEMENTS: &[ElementSpec] = &[
     el("u", "Inline text run, underlined"),
     el("ins", "Inline text run, underlined"),
     el("abbr", "Inline text run; with a `title`, underlined with dots"),
+    el(
+        "ruby",
+        "Ruby: an inline box of bases, each the text before an `rt`, with that annotation over (or under) it",
+    ),
+    el("rt", "Ruby annotation: half-size text over the base before it"),
+    el("rp", "Ruby fallback parenthesis, for readers without ruby: not shown"),
+    el("rb", "Ruby base: inline text, part of the base its `rt` annotates"),
     el("time", "Inline text run"),
     el("label", "Inline text run"),
     el("br", "Line break"),
@@ -213,7 +220,9 @@ const VOID: &[&str] = &["br", "hr", "img", "input", "link", "meta"];
 
 /// Elements whose end tag HTML lets a page leave out: the next of their kind, or their parent's end, closes them.
 /// Sprig reads them as HTML does and warns.
-const OPTIONAL_END: &[&str] = &["li", "option", "optgroup", "dt", "dd", "tr", "td", "th", "p"];
+const OPTIONAL_END: &[&str] = &[
+    "li", "option", "optgroup", "dt", "dd", "tr", "td", "th", "p", "rt", "rp", "rb",
+];
 
 /// Start tags that close an open `<p>` in HTML: block-level elements, which a paragraph can't hold.
 const CLOSES_P: &[&str] = &[
@@ -259,6 +268,7 @@ fn start_closes(open: &str, start: &str) -> bool {
         "tr" => start == "tr",
         "td" | "th" => matches!(start, "td" | "th" | "tr"),
         "p" => CLOSES_P.contains(&start),
+        "rt" | "rp" | "rb" => matches!(start, "rt" | "rp" | "rb"),
         _ => false,
     }
 }
@@ -1169,6 +1179,12 @@ mod tests {
         assert_eq!(shape(&m, &atoms), r#"(p("one") p("two") div("x") dl(dt("t") dd("d")))"#);
         let (m, atoms) = parse_str("<table><tr><td>1<td>2<tr><td>3</table>");
         assert_eq!(shape(&m, &atoms), r#"(table(tr(td("1") td("2")) tr(td("3"))))"#);
+        let (m, atoms) = parse_str("<ruby>a<rp>(<rt>x<rp>)<rb>b<rt>y</ruby>");
+        assert_eq!(
+            shape(&m, &atoms),
+            r#"(ruby("a" rp("(") rt("x") rp(")") rb("b") rt("y")))"#
+        );
+        assert!(codes(&m).iter().all(|&c| c == "implied-end-tag"), "{:?}", codes(&m));
         // An item in a nested list stays in it, and other elements left open are still errors.
         let (m, atoms) = parse_str("<ul><li>a<ul><li>b</ul></li></ul><div><span>x</div>");
         assert_eq!(shape(&m, &atoms), r#"(ul(li("a" ul(li("b")))) div(span("x")))"#);

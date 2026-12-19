@@ -178,6 +178,9 @@ impl<M: Measure> View<'_, M> {
             let size = out.size;
             let baseline = if clips {
                 None
+            } else if self.boxes.ruby(k).is_some() {
+                // A ruby sits on its bases' baseline, which its layout gives.
+                out.baselines.first
             } else if leaf {
                 // Text in the box: its lines' baselines, past the box's padding and border.
                 let ks = self.boxes.style_at(k);

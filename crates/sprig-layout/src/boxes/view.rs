@@ -299,9 +299,11 @@ where
         // A block in a formatting context of its own may be laid out at another width from its elastic record.
         let own_context = block_ctx.is_none();
         self.boxes.nodes[index(n)].widths.see(inputs.known_dimensions.width);
-        let mut output = match (self.boxes.style_at(n).display, self.node(n).len > 0) {
-            (sprig_flow::Display::None, _) => sprig_flow::compute_hidden_layout(self, n),
-            (sprig_flow::Display::Block, true) => {
+        let ruby = self.boxes.ruby(n);
+        let mut output = match (self.boxes.style_at(n).display, self.node(n).len > 0, ruby) {
+            (sprig_flow::Display::None, _, _) => sprig_flow::compute_hidden_layout(self, n),
+            (_, true, Some(ruby)) => self.ruby_layout(n, inputs, ruby),
+            (sprig_flow::Display::Block, true, _) => {
                 match own_context.then(|| self.boxes.stretched(n, &inputs)).flatten() {
                     Some(output) => output,
                     None => {
@@ -313,13 +315,13 @@ where
                     }
                 }
             }
-            (sprig_flow::Display::FlowRoot, true) => sprig_flow::compute_block_layout(self, n, inputs, None),
-            (sprig_flow::Display::Flex, true) => sprig_flow::compute_flexbox_layout(self, n, inputs),
-            (sprig_flow::Display::Grid, true) => match self.uniform_grid(n, inputs) {
+            (sprig_flow::Display::FlowRoot, true, _) => sprig_flow::compute_block_layout(self, n, inputs, None),
+            (sprig_flow::Display::Flex, true, _) => sprig_flow::compute_flexbox_layout(self, n, inputs),
+            (sprig_flow::Display::Grid, true, _) => match self.uniform_grid(n, inputs) {
                 Some(output) => output,
                 None => sprig_flow::compute_grid_layout(self, n, inputs),
             },
-            (_, false) => {
+            (_, false, _) => {
                 let kind = self.boxes.nodes[index(n)].kind;
                 let mut bands = std::mem::take(&mut self.boxes.bands);
                 bands.clear();

@@ -11,6 +11,7 @@ mod inline_edges;
 mod lanes;
 mod leaves;
 mod pages;
+mod ruby;
 mod updates;
 mod vertical_align;
 mod whitespace;

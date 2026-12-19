@@ -12,6 +12,8 @@ mod tries;
 pub(crate) use tries::{Tries, tries_of};
 mod frames;
 mod inline;
+mod ruby;
+pub(crate) use ruby::RubyRole;
 mod stretch;
 mod view;
 
@@ -384,6 +386,8 @@ pub(crate) struct Boxes {
     calcs: Vec<Calcs>,
     /// The boxes with anchor names, and where the boxes placed against them were (see [`anchors::Anchors`]).
     anchors: anchors::Anchors,
+    /// By DOM node index: what the element's box is in a ruby's layout (see [`ruby::RubyRole`]).
+    rubies: Vec<RubyRole>,
     /// Boxes of a fixed size that something inside changed in, to lay out again on their own.
     relayout: Vec<NodeId>,
     /// While `track` is set, the boxes [`Boxes::compute`] laid out somewhere else or at another size.
@@ -456,6 +460,7 @@ impl Default for Boxes {
             kept_call: 0,
             calcs: Vec::new(),
             anchors: anchors::Anchors::default(),
+            rubies: Vec::new(),
             relayout: Vec::new(),
             track: false,
             changed: Vec::new(),
@@ -584,6 +589,7 @@ impl Boxes {
         self.vertical = false;
         self.turns = 0;
         self.inside.clear();
+        self.rubies.clear();
     }
 
     /// How many boxes there are, the document's included.

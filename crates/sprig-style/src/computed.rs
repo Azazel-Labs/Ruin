@@ -3,6 +3,7 @@
 mod blend;
 mod font_features;
 mod image;
+mod ruby;
 mod snap;
 mod svg;
 mod user_select;
@@ -10,6 +11,7 @@ mod writing;
 pub use blend::BlendMode;
 pub use font_features::*;
 pub use image::{ImageOrientation, ImageRendering, ObjectFit};
+pub use ruby::{Ruby, RubyAlign, RubyMerge, RubyPosition};
 pub use snap::{ScrollSnap, SnapAlign, SnapAxis};
 pub use svg::{
     BasicShape, ClipPathValue, DominantBaseline, FillRule, Geometry, LineCap, LineJoin, MaskType, MaskValue,
@@ -48,6 +50,12 @@ pub enum Display {
     ListItemFlowRoot,
     InlineListItem,
     InlineListItemFlowRoot,
+    /// `ruby`: an inline box of ruby columns, each a base (its text) with its annotations (its `ruby-text`
+    /// children) over or under it. It sits in its line as one box.
+    Ruby,
+    /// `ruby-text`: a ruby annotation, laid out as a block of its text over or under the base before it. Outside a
+    /// ruby it's a block of its own.
+    RubyText,
 }
 
 impl Display {
@@ -65,7 +73,11 @@ impl Display {
     pub fn is_inline_box(self) -> bool {
         matches!(
             self,
-            Display::InlineBlock | Display::InlineFlex | Display::InlineGrid | Display::InlineListItemFlowRoot
+            Display::InlineBlock
+                | Display::InlineFlex
+                | Display::InlineGrid
+                | Display::InlineListItemFlowRoot
+                | Display::Ruby
         )
     }
 
@@ -79,8 +91,18 @@ impl Display {
             Display::ListItem => Display::Block,
             Display::ListItemFlowRoot | Display::InlineListItemFlowRoot => Display::FlowRoot,
             Display::InlineListItem => Display::Inline,
+            Display::RubyText => Display::FlowRoot,
             d => d,
         }
+    }
+
+    /// Whether it lays its children out as lines of text, with its inline children in them: a block (or the
+    /// block an inline box is inside), an inline element, or a ruby, whose bases are text.
+    pub fn lays_out_text(self) -> bool {
+        matches!(
+            self.inner(),
+            Display::Block | Display::FlowRoot | Display::Inline | Display::Ruby
+        )
     }
 }
 
@@ -837,6 +859,8 @@ pub struct ComputedStyle {
     /// Explicit inherit for the otherwise non-inherited directional routes, up/right/down/left.
     pub navigation_inherit: u8,
     pub user_select: UserSelect,
+    /// `ruby-position`, `ruby-align` and `ruby-merge` (inherited).
+    pub ruby: Ruby,
     /// The element's own `touch-action` (not inherited).
     pub touch_action: TouchAction,
     /// The element's own `scrollbar-width` (not inherited).
@@ -1178,6 +1202,7 @@ impl ComputedStyle {
             navigation: None,
             navigation_inherit: 0,
             user_select: UserSelect::Text,
+            ruby: Ruby::default(),
             touch_action: TouchAction::AUTO,
             scrollbar_width: ScrollbarWidth::Auto,
             overscroll: [OverscrollBehavior::Auto; 2],
@@ -1238,6 +1263,7 @@ impl ComputedStyle {
             cursor: parent.cursor.clone(),
             pointer_events: parent.pointer_events,
             user_select: parent.user_select,
+            ruby: parent.ruby,
             scrollbar_color: parent.scrollbar_color,
             svg: parent.svg.clone(),
             custom: parent.custom.clone(),
@@ -1460,6 +1486,7 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.font_variant_alternates != b.font_variant_alternates
         || a.font_variant_numeric != b.font_variant_numeric
         || a.text_fit != b.text_fit
+        || a.ruby != b.ruby
         || a.letter_spacing != b.letter_spacing
         || a.vertical_align != b.vertical_align
         || a.image_orientation != b.image_orientation

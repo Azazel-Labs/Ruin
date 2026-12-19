@@ -80,6 +80,9 @@ mark { background-color: yellow; color: black }
 s, del { text-decoration: line-through }
 u, ins { text-decoration: underline }
 abbr[title] { text-decoration: underline dotted }
+ruby { display: ruby }
+rt { display: ruby-text; font-size: 50%; line-height: normal }
+rp { display: none }
 blockquote, figure { margin: 1em 40px }
 dl { margin: 1em 0 }
 dd { margin-inline-start: 40px }

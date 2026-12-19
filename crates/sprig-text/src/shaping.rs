@@ -17,7 +17,7 @@ impl TextEngine {
         }
         match self.cached(text, runs, params) {
             Some(p) if params.align == TextAlign::Left => p.clone(),
-            Some(p) => Arc::new(realign(p, params.width, params.align)),
+            Some(p) => Arc::new(align_paragraph(p, text, params.width, params.align)),
             None => Arc::new(self.layout_uncached(text, runs, params).0),
         }
     }
@@ -35,6 +35,10 @@ impl TextEngine {
             return (Arc::default(), TextAlign::Left);
         }
         match self.cached(text, runs, params) {
+            Some(p) if params.align.distributes() => (
+                Arc::new(align_paragraph(p, text, params.width, params.align)),
+                TextAlign::Left,
+            ),
             Some(p) => (p.clone(), params.align),
             None => (Arc::new(self.layout_uncached(text, runs, params).0), TextAlign::Left),
         }
@@ -504,12 +508,23 @@ impl TextEngine {
         // Glyphux aligns relative to each bidi paragraph. Sprig layout has already resolved CSS alignment
         // to a physical side; apply it once, independently of the paragraph's embedding level.
         let width = params.width.unwrap_or(out.content_width);
+        if params.align.distributes() {
+            let Paragraph { glyphs, lines, .. } = out;
+            for line in &mut *lines {
+                distribute(&mut glyphs[line.glyphs.clone()], line, text, width, params.align);
+            }
+            (self.ids, self.spans) = (ids, spans);
+            self.shaper.features.clear();
+            return rtl;
+        }
         for line in &mut out.lines {
             let [left, right] = line.inset;
             let x = match params.align {
                 TextAlign::Left => left,
                 TextAlign::Right => width - right - line.width,
-                TextAlign::Center => left + 0.5 * (width - left - right - line.width),
+                TextAlign::Center | TextAlign::SpaceBetween | TextAlign::SpaceAround => {
+                    left + 0.5 * (width - left - right - line.width)
+                }
             };
             let shift = x - line.x;
             if shift != 0.0 {
@@ -863,24 +878,6 @@ impl GlyphSource for TextEngine {
     fn outline(&mut self, font: FontId, glyph: u32) -> Outline {
         self.glyphs.outline(font, glyph)
     }
-}
-
-/// A left-aligned left-to-right paragraph, laid out unwrapped or at `width`, set in a box `width` wide (the
-/// widest line's if `None`) and aligned: what laying it out there would give.
-pub(crate) fn realign(p: &Paragraph, width: Option<f32>, align: TextAlign) -> Paragraph {
-    let width = width.unwrap_or(p.content_width);
-    let mut out = p.clone();
-    if align != TextAlign::Left {
-        out.id = paragraph_id();
-        for line in &mut out.lines {
-            let shift = line.shift(width, align);
-            for g in &mut out.glyphs[line.glyphs.clone()] {
-                g.x += shift;
-            }
-            line.x += shift;
-        }
-    }
-    out
 }
 
 /// The most [`FitLines::Box`] grows text with no limit, and the least it shrinks it to.

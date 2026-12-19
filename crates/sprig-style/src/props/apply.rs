@@ -320,6 +320,9 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
             s.navigation_inherit &= !(1 << side);
             crate::navigation::set(&mut s.navigation, *side, v.clone());
         }
+        Decl::RubyPosition(v) => s.ruby.position = *v,
+        Decl::RubyAlign(v) => s.ruby.align = *v,
+        Decl::RubyMerge(v) => s.ruby.merge = *v,
         Decl::UserSelect(v) => {
             if let Some(v) = v {
                 s.user_select = v.under(parent.user_select);

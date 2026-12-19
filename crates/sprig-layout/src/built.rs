@@ -279,10 +279,7 @@ impl Built {
                 break;
             }
             // Only children that are boxes of their own: inline content would join or leave a leaf.
-            let inline_runs = matches!(
-                style.display.inner(),
-                Display::Block | Display::FlowRoot | Display::Inline
-            );
+            let inline_runs = style.display.lays_out_text();
             let collapses = matches!(style.white_space, WhiteSpace::Normal | WhiteSpace::NoWrap);
             kids.clear();
             for child in tree.rendered(p) {
@@ -372,6 +369,7 @@ impl Built {
                     .set_calcs(n.index(), &ctx, &rel.calcs, style.position_anchor());
                 self.boxes.set_tries(n.index(), tries);
                 self.boxes.set_anchor_area(n.index(), Area::of(style));
+                self.boxes.set_ruby(n.index(), RubyRole::of(style));
                 self.boxes.set_default_anchor(n, t, style);
                 self.boxes.set_style(t, ts);
             }
@@ -427,6 +425,7 @@ impl Built {
                             .set_calcs(n.index(), &ctx, &rel.calcs, style.position_anchor());
                         self.boxes.set_tries(n.index(), tries);
                         self.boxes.set_anchor_area(n.index(), Area::of(style));
+                        self.boxes.set_ruby(n.index(), RubyRole::of(style));
                         self.boxes.set_default_anchor(n, t, style);
                         self.boxes.set_style(t, ts);
                         viewport_lengths = rel.viewport;

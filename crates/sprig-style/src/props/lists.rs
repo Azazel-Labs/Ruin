@@ -27,11 +27,22 @@ pub(super) fn display(i: &mut Input<'_, '_>) -> Result<Display, Option<DeclError
             "inline-flex" => Some(Display::InlineFlex),
             "inline-grid" => Some(Display::InlineGrid),
             "list-item" => Some(Display::ListItem),
+            "ruby" => Some(Display::Ruby),
+            "ruby-text" => Some(Display::RubyText),
             _ => None,
         };
         if let Some(d) = simple {
             return Ok(d);
         }
+    }
+    if matches!(
+        first.as_ref(),
+        "ruby-base" | "ruby-base-container" | "ruby-text-container"
+    ) {
+        return Err(Some(DeclError::UnsupportedValue {
+            reason: "a ruby's bases are the text between its annotations, and its annotations its `ruby-text` \
+                     children: Sprig has no base or container boxes of their own",
+        }));
     }
     let mut outer = None;
     let mut inner = None;

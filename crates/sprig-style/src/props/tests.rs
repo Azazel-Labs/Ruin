@@ -2,6 +2,7 @@ use super::*;
 use crate::token::tokenize;
 
 mod font_features;
+mod ruby;
 mod text;
 
 fn parse_str(name: &str, value: &str) -> Result<Vec<Decl>, DeclError> {
@@ -96,6 +97,8 @@ fn every_supported_property_parses_something() {
         ("position-visibility", "no-overflow anchors-visible"),
         ("writing-mode", "vertical-rl"),
         ("text-orientation", "upright"),
+        ("ruby-position", "under"),
+        ("ruby-merge", "merge"),
     ];
     for p in PROPERTIES.iter().filter(|p| p.status == Status::Supported) {
         let value = samples.iter().find(|(n, _)| *n == p.name).map(|(_, v)| *v);

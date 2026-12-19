@@ -477,12 +477,16 @@ pub(crate) fn style_to_flow(
             // An inline box lays out what's in it as the block it is inside; where it sits is its text's (see
             // `View::inline_layout`), or a flex or grid container's when it's their item.
             Display::FlowRoot | Display::InlineBlock => sprig_flow::Display::FlowRoot,
+            // A ruby is laid out by `View::ruby_layout`, which sprig-flow doesn't see: to it, it holds a
+            // formatting context of its own.
+            Display::Ruby => sprig_flow::Display::FlowRoot,
             Display::Flex | Display::InlineFlex => sprig_flow::Display::Flex,
             Display::Grid | Display::InlineGrid => sprig_flow::Display::Grid,
             Display::ListItem
             | Display::ListItemFlowRoot
             | Display::InlineListItem
-            | Display::InlineListItemFlowRoot => unreachable!("inner display strips list-item"),
+            | Display::InlineListItemFlowRoot
+            | Display::RubyText => unreachable!("inner display strips list-item and ruby-text"),
         },
         text_align: match s.text_align {
             TextAlign::LegacyLeft => sprig_flow::TextAlign::LegacyLeft,

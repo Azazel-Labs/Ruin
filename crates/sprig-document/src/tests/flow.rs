@@ -699,3 +699,19 @@ fn tabular_nums_give_every_figure_one_width_and_change_live() {
     let [one, zero] = widths(&doc);
     assert!(one < zero - 1.0, "proportional again: {one} {zero}");
 }
+
+#[test]
+fn text_after_an_inline_block_moves_when_its_text_changes() {
+    let html = r#"<html><head><style>
+        body { margin: 0; font-size: 16px; line-height: 20px } span { display: inline-block }
+    </style></head><body><p>Before <span><b id="t">a wide inline block</b></span> after</p></body></html>"#;
+    let mut doc = Document::from_html("inline.html", html);
+    doc.update(viewport());
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let t = doc.element_by_id("t").unwrap();
+    let text = doc.tree().children(t).next().unwrap();
+    step(&mut doc, |d| _ = d.set_text(text, "y"));
+    step(&mut doc, |d| {
+        _ = d.set_text(text, "a far wider inline block than before")
+    });
+}

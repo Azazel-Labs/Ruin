@@ -5,7 +5,7 @@ Every CSS feature Sprig doesn't support yet, from the [compatibility report](htt
 it when its status changes in `crates/sprig-style/src/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 70% of the 432 every major browser ships are supported, 68% of the 460 most of them ship, and 41% of all 774.
+Properties: 71% of the 432 every major browser ships are supported, 68% of the 460 most of them ship, and 42% of all 774.
 
 Each entry says whether every major browser ships it (**everywhere**) or most of them do (**most**: at least
 3 of Chrome, Edge, Firefox and Safari, naming the one that doesn't), and whether it's planned or
@@ -38,7 +38,6 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Overflow:** `overflow-block`, `overflow-inline`, `scroll-behavior`, `scrollbar-gutter`
 - **Multicol:** `column-count`, `column-fill`, `column-span`, `columns`
 - **Shadow:** `::part()`, `::slotted()`, `:host`, `:host()`
-- **Writing modes:** `text-combine-upright`, `text-orientation`, `unicode-bidi`, `writing-mode`
 - **Filter effects:** `color-interpolation-filters`, `flood-color`, `flood-opacity`, `lighting-color`
 - **Tables:** `border-collapse`, `border-spacing`, `caption-side`, `empty-cells`
 - **CSS 2:** `:first`, `:first-letter`, `:first-line`, `page-break-after`, `page-break-before`, `page-break-inside`, `:left`, `:right`
@@ -48,14 +47,15 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Color:** `alpha()`, `contrast-color()`, `light-dark()`
 - **MathML:** `math-depth`, `math-shift`, `math-style`
 - **UI:** `appearance`, `caret-color`, `accent-color`, `resize`
-- **Images:** `image-orientation`, `image-set()`, `image()`
 - **Color adjust:** `color-scheme`, `print-color-adjust`, `forced-color-adjust`
 - **Ruby:** `ruby-align`, `ruby-position`, `ruby-overhang`
 - **Animations:** `animation-composition`, `animation-timeline`
 - **Webvtt:** `::cue`, `::cue()`
+- **Images:** `image-set()`, `image()`
 - **Counter styles:** `pad` (@counter-style), `speak-as` (@counter-style)
 - **Grid:** `grid`
 - **Position:** `::backdrop`
+- **Writing modes:** `unicode-bidi`
 - **Compositing:** `background-blend-mode`
 - **Cascade:** `@scope`
 - **Contain:** `content-visibility`
@@ -540,14 +540,6 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `:has-slotted`: selector
 - `:host-context()`: selector
 
-### Writing modes (5, 4 everywhere, 0 most)
-
-- `text-combine-upright`: property, **everywhere**
-- `text-orientation`: property, **everywhere**
-- `unicode-bidi`: property, **everywhere**
-- `writing-mode`: property, **everywhere**
-- `glyph-orientation-vertical`: property
-
 ### Filter effects (5, 4 everywhere, 0 most)
 
 - `color-interpolation-filters`: property, **everywhere**
@@ -671,18 +663,6 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `caret`: property
 - `caret-animation`: property
 
-### Images (9, 2 everywhere, 1 most)
-
-- `image-orientation`: property, **everywhere**
-- `image-set()`: function, **everywhere**
-- `image()`: function, **most** (not Safari)
-- `object-view-box`: property
-- `cross-fade()`: function
-- `element()`: function
-- `type()`: function
-- `image-resolution`: property
-- `stripes()`: function
-
 ### Color adjust (4, 2 everywhere, 1 most)
 
 - `color-scheme`: property, **everywhere**
@@ -711,6 +691,17 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `::cue-region`: selector
 - `::cue-region()`: selector
 
+### Images (8, 1 everywhere, 1 most)
+
+- `image-set()`: function, **everywhere**
+- `image()`: function, **most** (not Safari)
+- `object-view-box`: property
+- `cross-fade()`: function
+- `element()`: function
+- `type()`: function
+- `image-resolution`: property
+- `stripes()`: function
+
 ### Counter styles (2, 1 everywhere, 1 most)
 
 - `pad`: descriptor in @counter-style, **everywhere**, planned
@@ -725,6 +716,11 @@ Modules with the most gaps every browser ships come first, then most browsers.
 
 - `::backdrop`: selector, **everywhere**
 - `overlay`: property
+
+### Writing modes (2, 1 everywhere, 0 most)
+
+- `unicode-bidi`: property, **everywhere**
+- `glyph-orientation-vertical`: property
 
 ### Compositing (1, 1 everywhere, 0 most)
 

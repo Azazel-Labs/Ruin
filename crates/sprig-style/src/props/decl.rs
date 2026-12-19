@@ -219,6 +219,9 @@ pub enum Decl {
     Navigation(usize, Option<crate::navigation::NavigationTarget>),
     /// `None` for `auto`: the parent's.
     UserSelect(Option<UserSelect>),
+    RubyPosition(RubyPosition),
+    RubyAlign(RubyAlign),
+    RubyMerge(RubyMerge),
     TouchAction(TouchAction),
     ScrollbarWidth(ScrollbarWidth),
     /// `overscroll-behavior-x` (0) or `-y` (1).
