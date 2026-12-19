@@ -21,6 +21,10 @@
   text's `-webkit-text-stroke` under its glyphs: `paint-order: stroke` gives outlined text that keeps its letters'
   full shape.
 
+- `vector-effect: non-scaling-stroke` (a property, and an svg attribute) strokes a shape's outline on the page:
+  its width and dashes stay as they say however the svg's viewBox or the shape's `transform` scales it, a
+  gradient on it stays where it was, and it's hit where it's drawn.
+
 ## 0.171.0
 
 - **3D scene nodes take input.** A view with a scene sends its pointer events to the node under the pointer, as `EventKind::Scene { node, event }` events after the page's own: `SceneEvent::Press`, `Drag`, `Release`, `Click` (a press let go without a drag), `ContextMenu` and `Wheel`. A drag and its release go to the node the press was on, and nodes `pointer-events: none` leaves out aren't hit. Apps no longer pick on a release and track drags themselves: the planet sample lost its own picking code.
