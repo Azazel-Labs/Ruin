@@ -675,6 +675,15 @@ pub(crate) fn overflow(i: &mut Input<'_, '_>) -> Result<Overflow, Option<DeclErr
     }
 }
 
+pub(crate) fn overscroll(i: &mut Input<'_, '_>) -> Result<OverscrollBehavior, Option<DeclError>> {
+    match i.ident().map(lowercase).as_deref() {
+        Some("auto") => Ok(OverscrollBehavior::Auto),
+        Some("contain") => Ok(OverscrollBehavior::Contain),
+        Some("none") => Ok(OverscrollBehavior::None),
+        _ => Err(None),
+    }
+}
+
 pub(crate) fn flex_direction(i: &mut Input<'_, '_>) -> Result<FlexDirection, Option<DeclError>> {
     match i.ident().map(lowercase).as_deref() {
         Some("row") => Ok(FlexDirection::Row),

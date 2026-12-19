@@ -217,6 +217,8 @@ pub enum Decl {
     UserSelect(Option<UserSelect>),
     TouchAction(TouchAction),
     ScrollbarWidth(ScrollbarWidth),
+    /// `overscroll-behavior-x` (0) or `-y` (1).
+    Overscroll(usize, OverscrollBehavior),
     ScrollbarColor(Option<(ColorValue, ColorValue)>),
     Fill(SvgFill),
     FillRule(FillRule),

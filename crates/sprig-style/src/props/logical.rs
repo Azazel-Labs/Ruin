@@ -89,6 +89,9 @@ const ALIASES: &[(&str, &str)] = &[
     ("border-block-end-style", "border-bottom-style"),
     ("border-block-start-color", "border-top-color"),
     ("border-block-end-color", "border-bottom-color"),
+    // Sprig's lines run left to right or right to left, never top to bottom.
+    ("overscroll-behavior-inline", "overscroll-behavior-x"),
+    ("overscroll-behavior-block", "overscroll-behavior-y"),
 ];
 
 /// Shorthands of a start and an end side: one value for both, or the start's then the end's.

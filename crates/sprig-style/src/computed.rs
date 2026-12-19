@@ -590,6 +590,25 @@ pub enum ScrollbarWidth {
     None,
 }
 
+/// `overscroll-behavior`, along one axis: what a scroll container does with a scroll it can't take, being at
+/// its edge. `auto` passes it on to the scroll container around it (scroll chaining), and past the page's to the
+/// host; `contain` and `none` keep it, so nothing behind moves. Sprig draws no bounce or glow at an edge, so the
+/// two differ only for a host that draws its own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum OverscrollBehavior {
+    #[default]
+    Auto,
+    Contain,
+    None,
+}
+
+impl OverscrollBehavior {
+    /// Whether a scroll goes on past it to what's around it.
+    pub fn chains(self) -> bool {
+        self == OverscrollBehavior::Auto
+    }
+}
+
 /// `touch-action`: what a touch that starts on the element may do by itself. A drag it doesn't allow (or a
 /// pinch) is the page's pointer drag instead, as a game's on-screen stick or a drawing canvas wants. An element's
 /// own value narrows what its ancestors allow, up to the scroll container the touch would move.
@@ -839,6 +858,8 @@ pub struct ComputedStyle {
     pub touch_action: TouchAction,
     /// The element's own `scrollbar-width` (not inherited).
     pub scrollbar_width: ScrollbarWidth,
+    /// `overscroll-behavior-x` and `-y` (not inherited; `-inline` and `-block` are x and y).
+    pub overscroll: [OverscrollBehavior; 2],
     /// `scrollbar-color`: its scrollbars' thumb and track colors, or `None` (`auto`) for Sprig's own.
     pub scrollbar_color: Option<(ColorValue, ColorValue)>,
     // Svg (inherited).
@@ -1171,6 +1192,7 @@ impl ComputedStyle {
             user_select: UserSelect::Text,
             touch_action: TouchAction::AUTO,
             scrollbar_width: ScrollbarWidth::Auto,
+            overscroll: [OverscrollBehavior::Auto; 2],
             scrollbar_color: None,
             svg: Arc::new(SvgPaint::initial()),
             svg_geometry: None,

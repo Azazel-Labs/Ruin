@@ -316,25 +316,74 @@ impl Document {
     }
 
     /// The innermost scroll container at a point of the live frame that can scroll some way by `delta`: what a
-    /// wheel there scrolls. `None` when none can, and the page scrolls instead.
+    /// wheel there scrolls. `None` when none can, and the page scrolls instead, or when one that can't keeps the
+    /// scroll from what's around it (`overscroll-behavior`).
     pub fn scroller_at(&mut self, x: f32, y: f32, delta: (f32, f32)) -> Option<NodeId> {
         let at = self.hit_test(x, y);
-        self.scroller_from(at, delta)
+        self.scroller_from(at, delta).0
     }
 
-    /// The innermost scroll container from `node` out that can scroll some way by `delta`.
-    pub(crate) fn scroller_from(&mut self, node: Option<NodeId>, delta: (f32, f32)) -> Option<NodeId> {
+    /// The innermost scroll container from `node` out that can scroll some way by `delta`, and what of `delta`
+    /// reaches it: one on the way that can't move along an axis, and whose `overscroll-behavior` there isn't
+    /// `auto`, passes none of it on. With none, what of `delta` reaches the page (the host's to scroll).
+    pub(crate) fn scroller_from(&mut self, node: Option<NodeId>, delta: (f32, f32)) -> (Option<NodeId>, (f32, f32)) {
+        let mut delta = delta;
         let mut at = node;
         while let Some(n) = at {
             if let Some((w, h)) = self.kept_scroll_range(n) {
                 let (sx, sy) = self.media.scroll_offset(n);
                 let moves = |d: f32, s: f32, range: f32| (d < 0.0 && s > 0.0) || (d > 0.0 && s < range);
                 if moves(delta.0, sx, w) || moves(delta.1, sy, h) {
-                    return Some(n);
+                    return (Some(n), delta);
+                }
+                delta = self.kept_by(n, delta);
+                if delta == (0.0, 0.0) {
+                    return (None, delta);
                 }
             }
             at = self.tree.node(n).parent();
         }
-        None
+        (None, delta)
+    }
+
+    /// What of `rest`, left over by a scroll of scroll container `node`, reaches the page: nothing along an axis
+    /// that it or a scroll container around it keeps (`overscroll-behavior` other than `auto`).
+    pub(crate) fn past_scrollers(&mut self, node: NodeId, rest: (f32, f32)) -> (f32, f32) {
+        let mut rest = rest;
+        let mut at = Some(node);
+        while let Some(n) = at
+            && rest != (0.0, 0.0)
+        {
+            if self.kept_scroll_range(n).is_some() {
+                rest = self.kept_by(n, rest);
+            }
+            at = self.tree.node(n).parent();
+        }
+        rest
+    }
+
+    /// What of `delta`, a scroll from `node`, reaches scroll container `scroller` around it: nothing along an axis
+    /// that a scroll container between them keeps.
+    pub(crate) fn reaching(&mut self, node: Option<NodeId>, scroller: NodeId, delta: (f32, f32)) -> (f32, f32) {
+        let mut delta = delta;
+        let mut at = node;
+        while let Some(n) = at
+            && n != scroller
+        {
+            if self.kept_scroll_range(n).is_some() {
+                delta = self.kept_by(n, delta);
+            }
+            at = self.tree.node(n).parent();
+        }
+        delta
+    }
+
+    /// `delta` with the axes scroll container `node` keeps from what's around it taken out.
+    pub(crate) fn kept_by(&self, node: NodeId, delta: (f32, f32)) -> (f32, f32) {
+        let Some(s) = self.current.as_ref().and_then(|(f, _)| f.styles.get(node)) else {
+            return delta;
+        };
+        let pass = |d: f32, b: sprig_style::computed::OverscrollBehavior| if b.chains() { d } else { 0.0 };
+        (pass(delta.0, s.overscroll[0]), pass(delta.1, s.overscroll[1]))
     }
 }

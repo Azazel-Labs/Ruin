@@ -1446,6 +1446,18 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 kw!("auto" => ScrollbarWidth::Auto, "thin" => ScrollbarWidth::Thin, "none" => ScrollbarWidth::None),
             ),
         ),
+        "overscroll-behavior" | "overscroll-behavior-x" | "overscroll-behavior-y" => {
+            let x = overscroll(i)?;
+            match name {
+                "overscroll-behavior-x" => push(out, Decl::Overscroll(0, x)),
+                "overscroll-behavior-y" => push(out, Decl::Overscroll(1, x)),
+                _ => {
+                    let y = if i.at_end() { x } else { overscroll(i)? };
+                    push(out, Decl::Overscroll(0, x));
+                    push(out, Decl::Overscroll(1, y));
+                }
+            }
+        }
         "scrollbar-color" => {
             let colors = if i.eat_ident("auto") {
                 None

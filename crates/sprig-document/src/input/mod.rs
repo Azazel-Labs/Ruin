@@ -710,12 +710,21 @@ impl Document {
     }
 
     /// Scrolls the innermost scroll container at `at` that can move by `delta`, as a wheel there does; the rest
-    /// is [`Response::unscrolled`].
+    /// is [`Response::unscrolled`], but for what a scroll container keeps (`overscroll-behavior`).
     fn scroll_at(&mut self, at: Option<(f32, f32)>, delta: (f32, f32)) -> Response {
-        let scroller = at.and_then(|(x, y)| self.scroller_at(x, y, delta));
+        let (scroller, reach) = match at {
+            Some((x, y)) => {
+                let hit = self.hit_test(x, y);
+                self.scroller_from(hit, delta)
+            }
+            None => (None, delta),
+        };
         let rest = match scroller {
-            Some(n) => self.scroll_taking(n, delta, true),
-            None => delta,
+            Some(n) => {
+                let rest = self.scroll_taking(n, reach, true);
+                self.past_scrollers(n, rest)
+            }
+            None => reach,
         };
         Response {
             taken: rest != delta,

@@ -476,16 +476,17 @@ impl Document {
     fn drag_scroll(&mut self, i: usize, delta: (f32, f32)) -> Response {
         let t = self.input.pointers.tracks[i].clone();
         let delta = along(delta, t.allowed);
-        let n = match t.drag {
-            Drag::Scroll(Some(n)) => Some(n),
+        let (n, reach) = match t.drag {
+            Drag::Scroll(Some(n)) => (Some(n), self.reaching(t.origin, n, delta)),
             _ => self.scroller_from(t.origin, delta),
         };
         let rest = match n {
             Some(n) => {
                 self.input.pointers.tracks[i].drag = Drag::Scroll(Some(n));
-                self.scroll_taking(n, delta, false)
+                let rest = self.scroll_taking(n, reach, false);
+                self.past_scrollers(n, rest)
             }
-            None => delta,
+            None => reach,
         };
         Response {
             taken: true,
@@ -691,7 +692,13 @@ impl Document {
             Drag::Free => self.press(user, false),
             Drag::Scroll(scroller) => {
                 let (vx, vy) = speed(&t);
-                let v = along((-vx, -vy), t.allowed);
+                let mut v = along((-vx, -vy), t.allowed);
+                // A fling of the page's goes only the ways a scroll from where it started reaches the page.
+                if scroller.is_none()
+                    && let Some(o) = t.origin
+                {
+                    v = self.past_scrollers(o, v);
+                }
                 let fast = v.0.hypot(v.1) >= FLING_START;
                 // A scroll container that snaps glides to where the fling would have taken it snaps.
                 let snapped = scroller.is_some_and(|n| {

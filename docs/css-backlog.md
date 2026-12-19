@@ -5,7 +5,7 @@ Every CSS feature Sprig doesn't support yet, from the [compatibility report](htt
 it when its status changes in `crates/sprig-style/src/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 70% of the 432 every major browser ships are supported, 67% of the 460 most of them ship, and 41% of all 774.
+Properties: 70% of the 432 every major browser ships are supported, 68% of the 460 most of them ship, and 41% of all 774.
 
 Each entry says whether every major browser ships it (**everywhere**) or most of them do (**most**: at least
 3 of Chrome, Edge, Firefox and Safari, naming the one that doesn't), and whether it's planned or
@@ -67,7 +67,6 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Transitions:** `@starting-style`
 - **Viewport:** `zoom`
 - **Will change:** `will-change`
-- **Overscroll:** `overscroll-behavior`, `overscroll-behavior-block`, `overscroll-behavior-inline`, `overscroll-behavior-x`, `overscroll-behavior-y`
 - **Content:** `string()`
 - **Color hdr:** `dynamic-range-limit`
 - **Box:** `margin-trim`
@@ -771,17 +770,6 @@ Modules with the most gaps every browser ships come first, then most browsers.
 
 - `will-change`: property, **everywhere**
 
-### Overscroll (8, 0 everywhere, 5 most)
-
-- `overscroll-behavior`: property, **most** (not Safari)
-- `overscroll-behavior-block`: property, **most** (not Safari)
-- `overscroll-behavior-inline`: property, **most** (not Safari)
-- `overscroll-behavior-x`: property, **most** (not Safari)
-- `overscroll-behavior-y`: property, **most** (not Safari)
-- `overscroll-container-type`: property
-- `:overscroll-closed`: selector
-- `:overscroll-open`: selector
-
 ### Content (10, 0 everywhere, 1 most)
 
 - `string()`: function, **most** (not Safari)
@@ -1061,6 +1049,12 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `box-snap`: property
 - `line-grid`: property
 - `line-snap`: property
+
+### Overscroll (3, 0 everywhere, 0 most)
+
+- `overscroll-container-type`: property
+- `:overscroll-closed`: selector
+- `:overscroll-open`: selector
 
 ### Regions (3, 0 everywhere, 0 most)
 

@@ -181,6 +181,7 @@ impl Decl {
             Self::UserSelect(..) => "user-select",
             Self::TouchAction(..) => "touch-action",
             Self::ScrollbarWidth(..) => "scrollbar-width",
+            Self::Overscroll(axis, _) => ["overscroll-behavior-x", "overscroll-behavior-y"][*axis],
             Self::ScrollbarColor(..) => "scrollbar-color",
             Self::Fill(..) => "fill",
             Self::FillRule(..) => "fill-rule",

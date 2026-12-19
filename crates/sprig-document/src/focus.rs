@@ -105,7 +105,8 @@ pub enum KeyOutcome {
     /// scrolls the page itself shows [`Document::element_rect`] too.
     Focused(NodeId),
     /// Taken, with nothing more to do: Space pressing a button, Ctrl+A selecting page text,
-    /// an application-owned key, or a directional self-route holding focus.
+    /// an application-owned key, a directional self-route holding focus, or a scroll key a scroll container at its
+    /// edge keeps from the page (`overscroll-behavior`).
     Pressed,
     /// This button or link was activated, as a click would: what that does is the host's to do.
     Activated(NodeId),
@@ -907,7 +908,8 @@ impl Document {
 
     /// Scrolls the nearest scroll container of `user`'s focus (or else of their pointer) that can move as `key`
     /// asks: an arrow key by 40 pixels, Page Up and Down (and Space, back with `shift`) by most of its height,
-    /// Home and End to its start and end. [`KeyOutcome::Ignored`] when none can, for the host to scroll the page.
+    /// Home and End to its start and end. [`KeyOutcome::Ignored`] when none can, for the host to scroll the page;
+    /// [`KeyOutcome::Pressed`] when one that can't keeps the scroll from what's around it (`overscroll-behavior`).
     fn scroll_key(&mut self, user: User, key: Key, shift: bool) -> KeyOutcome {
         const STEP: f32 = 40.0;
         let Some(from) = self.focused(user).or(self.hovered(user)) else {
@@ -944,6 +946,10 @@ impl Document {
             let moves = |d: f32, s: f32, range: f32| (d < 0.0 && s > 0.0) || (d > 0.0 && s < range);
             if (moves(delta.0, sx, w) || moves(delta.1, sy, h)) && self.scroll_by(n, delta) {
                 return KeyOutcome::Scrolled(n);
+            }
+            // One that keeps its scrolls (`overscroll-behavior`) passes none on to what's around it.
+            if self.kept_by(n, delta) != delta {
+                return KeyOutcome::Pressed;
             }
         }
         KeyOutcome::Ignored

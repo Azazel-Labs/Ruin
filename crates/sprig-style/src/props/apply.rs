@@ -317,6 +317,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         }
         Decl::TouchAction(v) => s.touch_action = *v,
         Decl::ScrollbarWidth(v) => s.scrollbar_width = *v,
+        Decl::Overscroll(axis, v) => s.overscroll[*axis] = *v,
         Decl::ScrollbarColor(v) => s.scrollbar_color = *v,
         Decl::Fill(v) => Arc::make_mut(&mut s.svg).fill = v.clone(),
         Decl::FillRule(v) => Arc::make_mut(&mut s.svg).fill_rule = *v,

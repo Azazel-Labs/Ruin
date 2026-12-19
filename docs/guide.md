@@ -291,7 +291,10 @@ API once the answer comes.
   `scroll-snap-stop`, `scroll-padding` and `scroll-margin`, with their longhands and logical forms) makes a scroll
   container come to rest where its items line up: a key, a scrollbar's page, `scroll_by` and `scroll_to` land on
   one at once, a wheel or a touchpad snaps once it's been still a moment, a fling glides to the one it would
-  have reached, and a dropped thumb snaps where it's let go. A `VirtualList` shows a list
+  have reached, and a dropped thumb snaps where it's let go. A scroll the innermost container can't take, being at its edge, goes on to the next
+  one out and past the page to the host, unless `overscroll-behavior` (or `-x`, `-y`, `-inline`, `-block`:
+  `auto | contain | none`) keeps it there: wheels, touch drags and their flings, scroll keys and the right stick
+  all stop at it. A `VirtualList` shows a list
   of any length with a screenful of rows, reused as it scrolls (see below).
 - **Paint:** colors (hex, named, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `color()`, `color-mix()` and relative colors such as `oklch(from var(--brand) calc(l + 0.1) c h)`, drawn in sRGB: wider colors are gamut mapped into it), `linear-gradient()`, `radial-gradient()` (sized by an extent keyword, a circle's radius or an ellipse's two
   radii, such as `ellipse 70% 45% at 50% 30%`) and `conic-gradient()` and their `repeating-` forms, in as many background layers as you

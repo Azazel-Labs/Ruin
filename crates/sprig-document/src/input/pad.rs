@@ -168,8 +168,11 @@ impl Document {
                 let delta = (speed(pad.scroll.0), speed(pad.scroll.1));
                 let from = self.focused(user).or(self.hovered(user));
                 let rest = match self.scroller_from(from, delta) {
-                    Some(n) => self.scroll_taking(n, delta, true),
-                    None => delta,
+                    (Some(n), reach) => {
+                        let rest = self.scroll_taking(n, reach, true);
+                        self.past_scrollers(n, rest)
+                    }
+                    (None, reach) => reach,
                 };
                 let page = &mut self.input.pointers.unscrolled;
                 page.0 += rest.0;

@@ -123,6 +123,11 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("scroll-margin-block-end", "box", "<length>"),
     p("scroll-margin-inline-start", "box", "<length>"),
     p("scroll-margin-inline-end", "box", "<length>"),
+    p("overscroll-behavior", "box", "[contain | none | auto]{1,2}"),
+    p("overscroll-behavior-x", "box", "contain | none | auto"),
+    p("overscroll-behavior-y", "box", "contain | none | auto"),
+    p("overscroll-behavior-inline", "box", "contain | none | auto"),
+    p("overscroll-behavior-block", "box", "contain | none | auto"),
     inh("scrollbar-color", "box", "auto | <color> <color>"),
     // Spacing.
     p("margin", "spacing", "<length-auto>{1,4}"),
