@@ -6,6 +6,8 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
+# Built from source into the engine that links it: crates.io has `ruin` for Rust.
+publish = false
 
 [lib]
 # libruin_capi.a or ruin_capi.lib to link statically, a shared library to load, and the crate for Rust tests.

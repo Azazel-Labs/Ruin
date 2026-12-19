@@ -27,5 +27,15 @@ workflow** with the existing tag; a version already released isn't touched, so a
 
 ## crates.io
 
-Not yet. The crates are named and versioned so they can be published together (each depends on the others by path
-and version), but no workflow publishes them.
+Two crates are published together, at the one version: `ruin`, the one to depend on, and
+`ruin-macros`, its procedural macros, which can't be part of it. ruin depends on ruin-macros by path and version.
+The rest of the workspace (the C API, the web renderer, conformance) is `publish = false`. The Release
+workflow's crates job publishes both beside the GitHub release, with `python scripts/publish.py` and the repository's
+`CARGO_REGISTRY_TOKEN` secret; a version already on crates.io is skipped, so rerunning the workflow publishes only
+what's missing. `python scripts/publish.py --dry-run` packs them and builds them as crates.io will, publishing
+nothing.
+
+A published crate holds only its own folder, and both compile files from outside theirs: ruin-macros compiles
+ruin's markup and CSS readers so its macros read a sheet as ruin will, and the `ruin` command builds in the
+playground's pages from `examples/`. The script packs each crate, adds copies of those files in a folder outside
+the checkout, and publishes from there; the repository never holds the copies.

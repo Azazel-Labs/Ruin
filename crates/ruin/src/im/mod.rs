@@ -722,7 +722,7 @@ impl Context {
                 } else {
                     let node = self.slots[s as usize].node;
                     doc.move_node(node, body, before)
-                        .expect("ruin-im's elements stay in the page");
+                        .expect("ruin::im's elements stay in the page");
                 }
                 s
             }
@@ -738,7 +738,7 @@ impl Context {
                 };
                 let node = doc
                     .insert_template(body, before, &template)
-                    .expect("ruin-im's elements stay in the page");
+                    .expect("ruin::im's elements stay in the page");
                 let part = |p: Option<&[u8]>| p.map(|p| child_at(doc, node, p));
                 let slot = Slot {
                     id,

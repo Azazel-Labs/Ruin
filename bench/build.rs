@@ -5,8 +5,8 @@
 //!
 //! - `ruin_stages`: `Document::update_timings`, an update's time stage by stage.
 //! - `ruin_delta`: `Document::record_delta` and `Mirror`, a frame handed from the page thread to the render thread.
-//! - `ruin_im`: immediate mode, `ruin::im` (ruin-ui's `im` feature; the overlay leaves the feature out without it).
-//! - `ruin_facade`: ruin-ui re-exports the stages (`ruin::paint`, `ruin::style`); before, it was the document alone.
+//! - `ruin_im`: immediate mode, `ruin::im` (the `im` feature; the overlay leaves the feature out without it).
+//! - `ruin_facade`: the crate re-exports the stages (`ruin::paint`, `ruin::style`); before, it was the document alone.
 //! - `ruin_users`: `User`, as hover and focus are per user; before, `set_hovered` took the node hovered before.
 //! - `ruin_give_back`: `Document::give_back`, a frame's damage ranges handed back to be reused.
 //! - `ruin_splice`: `Damage::Splice`, commands cut out and put in, and the GPU renderer's `splice`.
@@ -35,7 +35,9 @@
 //! - `ruin_load_links_with`: `Document::load_links_with`, linked sheets read from the host.
 //!
 //! And `ruin_overlaid`: the harness is laid over another commit's sources (`../.bench-source` names both), so a
-//! scene that panics there is recorded as unavailable instead of failing the run.
+//! scene that panics there is recorded as unavailable instead of failing the run. And `ruin_sprig`: the sources are
+//! from before Ruin was one crate, when it was called Sprig (0.181 and earlier), and the samples they have name it
+//! `sprig`.
 
 use std::path::Path;
 
@@ -58,24 +60,50 @@ fn main() {
     println!("cargo::rerun-if-changed=../examples/stress.html");
     println!("cargo::rerun-if-changed=../examples/rust");
     println!("cargo::rerun-if-changed=../.bench-source");
-    // One crate's sources, by its directory's name.
-    let source = |name: &str| {
+    // Ruin is one crate, `ruin`, with a module for each stage; before (0.181 and earlier) it was Sprig, a crate for
+    // each stage. A stage's sources are read from where the release has them, and Sprig's are read as if renamed,
+    // so the texts looked for below are written once.
+    let one_crate = crates.join("ruin/src/lib.rs").is_file();
+    let renamed = |text: String| {
+        text.replace("sprig", "ruin")
+            .replace("Sprig", "Ruin")
+            .replace("SPRIG", "RUIN")
+    };
+    let read = |path: &Path| renamed(std::fs::read_to_string(path).unwrap_or_default());
+    // One stage's sources, by its name: `paint`, `style`, `document` (`ui` is the crate the user depends on).
+    let source = |stage: &str| {
         let mut text = String::new();
-        read_sources(&crates.join(name).join("src"), &mut text);
-        text
+        if !one_crate {
+            read_sources(&crates.join(format!("sprig-{stage}")).join("src"), &mut text);
+        } else if stage == "ui" {
+            text = std::fs::read_to_string(crates.join("ruin/src/lib.rs")).unwrap_or_default();
+        } else {
+            let module = if stage == "wgpu" { "gpu" } else { stage };
+            read_sources(&crates.join("ruin/src").join(module), &mut text);
+        }
+        renamed(text)
     };
     let mut all = String::new();
     read_sources(crates, &mut all);
-    let ui_manifest = std::fs::read_to_string(crates.join("ruin-ui/Cargo.toml")).unwrap_or_default();
-    let ui = source("ruin-ui");
-    let paint = source("ruin-paint");
-    let gpu = source("ruin-wgpu");
-    let style: String = source("ruin-style").split_whitespace().collect();
-    // The document's API: ruin-document's, or before it was its own crate (0.26), ruin-ui's. Other crates have
-    // methods of the same names (immediate mode's `animation_events`), so the document's are looked for here.
-    let document = source("ruin-document") + &ui;
+    let all = renamed(all);
+    let ui_manifest = read(&crates.join(if one_crate {
+        "ruin/Cargo.toml"
+    } else {
+        "sprig-ui/Cargo.toml"
+    }));
+    let ui = source("ui");
+    let paint = source("paint");
+    let gpu = source("wgpu");
+    let style: String = source("style").split_whitespace().collect();
+    // The document's API: the document stage's, or before it was its own crate (0.26), the user's crate's. Other
+    // stages have methods of the same names (immediate mode's `animation_events`), so the document's are looked
+    // for here.
+    let document = source("document") + &ui;
     let doc = |text: &str| document.contains(text);
     let has = |text: &str| all.contains(text);
+    // The user's crate re-exports the stages (`ruin::paint`, `ruin::style`, `ruin::dom`): one crate has them as
+    // its modules.
+    let reexports = |stage: &str| one_crate || ui.contains(&format!("pub use ruin_{stage} as {stage}"));
     // overlay.sh's record.py arguments: flag and value pairs.
     let bench_source = std::fs::read_to_string("../.bench-source").unwrap_or_default();
     let words: Vec<&str> = bench_source.split_whitespace().collect();
@@ -87,12 +115,9 @@ fn main() {
         ("ruin_delta", doc("pub fn record_delta(")),
         (
             "ruin_im",
-            ui_manifest.contains("\nim = [") && crates.join("ruin-im").is_dir(),
+            ui_manifest.contains("\nim = [") && (one_crate || crates.join("sprig-im").is_dir()),
         ),
-        (
-            "ruin_facade",
-            ui.contains("pub use ruin_paint as paint") && ui.contains("pub use ruin_style as style"),
-        ),
+        ("ruin_facade", reexports("paint") && reexports("style")),
         ("ruin_users", doc("pub fn set_hovered(&mut self, user: User")),
         ("ruin_give_back", doc("pub fn give_back(")),
         (
@@ -141,14 +166,15 @@ fn main() {
         ),
         (
             "ruin_parse_sheet",
-            ui.contains("pub use ruin_style as style")
-                && ui.contains("pub use ruin_dom as dom")
+            reexports("style")
+                && reexports("dom")
                 && style.contains(
                     "pubfnparse_sheet(text:&str,source:SourceId,base:u32,origin:Origin,atoms:&mutAtoms,diags:&mutVec<Diagnostic>,)->StyleSheet",
                 ),
         ),
         ("ruin_load_links_with", doc("pub fn load_links_with(")),
         ("ruin_overlaid", overlaid),
+        ("ruin_sprig", !one_crate),
     ];
     for (name, on) in cfgs {
         println!("cargo::rustc-check-cfg=cfg({name})");

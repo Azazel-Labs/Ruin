@@ -39,7 +39,7 @@ def main():
     )
     body = "".join('    ("%s", "%s"),\n' % (n, escape(c)) for n, c in names)
     root = pathlib.Path(__file__).resolve().parent.parent
-    out = root / "crates" / "ruin-dom" / "src" / "entities.rs"
+    out = root / "crates" / "ruin" / "src" / "dom" / "entities.rs"
     out.write_text(HEADER + body + "];\n", encoding="utf-8", newline="\n")
     print(f"{len(names)} names to {out}")
 

@@ -30,19 +30,24 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
 - `crates/ruin/src/render/paint.wgsl` ports the coverage math of `crates/ruin/src/paint/cpu.rs` and `cpu/`: change them
   together. `ruin::gpu`'s parity test renders every example and a page of every item kind both ways and fails
   when they differ by more than rounding (`RUIN_PARITY_IMAGES=1` keeps the images).
-- **CI runs the smoke test; the whole suite runs nightly.** `cargo test -p ruin-wgpu --test smoke` opens
-  `crates/ruin/tests/gpu/smoke/everything.html`, a tile for each feature that states its own size, place, colors
-  or ink, drives it (hover, click, type, Tab, wheel), and draws it on the CPU and GPU: red anywhere fails. A new
-  feature gets a tile there, one that shows red when the feature breaks. `nightly.yml` runs `cargo test --workspace`
-  on Linux and Windows and renders every example; run it by hand before a release that touches much.
-- The workspace lints forbid `unsafe`, except in `ruin-capi`, the C boundary, where each block says why it's sound.
+- **CI runs the smoke test; the whole suite runs nightly.** `cargo test -p ruin --features wgpu,im --test gpu_smoke`
+  opens `crates/ruin/tests/gpu/smoke/everything.html`, a tile for each feature that states its own size, place, colors
+  or ink, drives it (hover, click, type, Tab, wheel), and draws it on the CPU and GPU: red anywhere fails. A new feature
+  gets a tile there, one that shows red when the feature breaks. `nightly.yml` runs `cargo test --workspace` on Linux
+  and Windows and renders every example; run it by hand before a release that touches much.
+- The workspace lints forbid `unsafe`. `ruin` denies it, and only `ruin::screen` (a display's own report of its size,
+  through Windows) allows it, item by item; `ruin-capi` is the C boundary. Each block says why it's sound.
   `crates/ruin-capi/include/ruin.h` is generated from that crate's sources: after changing its public items, run
   `cargo run -p ruin-capi-gen` and commit the header (a test and CI fail when it's stale).
-- **Ruin is one library from outside.** `ruin` (used as `ruin`) re-exports every crate; what a user needs is
-  reachable through it, and features (`wgpu`, `window`) add the GPU renderer and the window. The CLI, the web
-  renderer, conformance and the bench depend on `ruin` alone, as a user would; only the core's own crates (the
-  host, the renderer's tests) use `ruin::document` directly. With no features, nothing GPU- or window-specific is
-  compiled: engines with renderers of their own read the display list or frame deltas, or draw the render core.
+- **Ruin is one crate.** `ruin` has a module for each stage (`crates/ruin/src/<module>`, its tests in
+  `tests/<module>` and examples in `examples/<module>`), and features add what not everyone needs: `wgpu` the GPU
+  renderer, `window` the window, `im`, `widgets` and the rest the front ends, `cli` the `ruin` command (its binary,
+  `src/bin/ruin`). With no features, nothing GPU- or window-specific is compiled: engines with renderers of their
+  own read the display list or frame deltas, or draw the render core. Every feature must build on its own (CI
+  checks each). Beside it, `ruin-macros` holds the procedural macros, as a proc-macro crate can't be part of the
+  crate it serves. They check what they're given with ruin's markup and CSS readers, compiled from ruin's own
+  `src/dom`, `src/style` and `src/hash`, so those three may name only each other inside the crate. The C API, the
+  web renderer, conformance and the bench depend on `ruin` alone, as a user would.
 - **The GPU renderer is a core and backends.** `ruin::render` holds everything that doesn't call a GPU API: records,
   builds and patches, atlas packing, passes, the shader. `ruin::gpu` only grows buffers and textures, copies the
   core's writes and replays its passes. New GPU work goes in the core unless it is a GPU call, so every backend
@@ -60,8 +65,8 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
 ## Releases
 
 The `[workspace.package]` version in Cargo.toml is the one source of truth; see [RELEASING.md](RELEASING.md). Raise
-it with `scripts/bump.sh`, add the version's section to CHANGELOG.md in the same commit, and push. Nothing is
-published to crates.io yet.
+it with `scripts/bump.sh`, add the version's section to CHANGELOG.md in the same commit, and push. Each release
+publishes `ruin` and `ruin-macros` to crates.io (`scripts/publish.py`).
 
 ## Commits
 

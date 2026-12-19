@@ -55,22 +55,31 @@ jobs:
           "$RUNNER_TEMP/ruin-draw-roots"
           c++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic examples/lumina/tests/image_selectors.cpp -o "$RUNNER_TEMP/ruin-image-selectors"
           "$RUNNER_TEMP/ruin-image-selectors"
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      # Ruin is one crate: each feature must build on its own, and with none.
+      - name: Build each of ruin's features alone
+        run: |
+          cargo check -p ruin --no-default-features --locked
+          for feature in threads wgpu window window-software system-clipboard screen im bind components browser web \
+            widgets event-trace inspect reflector inspector cli; do
+            echo "-- $feature"
+            cargo check -p ruin --no-default-features --features "$feature" --locked
+          done
       - name: Build the viewer without its development inspector
         run: |
           cargo check -p ruin --features cli --locked
           cargo tree -p ruin --features cli --edges normal,features --locked > "$RUNNER_TEMP/ruin-cli-shipping.txt"
-          if grep -E 'ruin-reflector v|ruin-document feature "(event-trace|inspect)"|ruin-style feature "inspect"' "$RUNNER_TEMP/ruin-cli-shipping.txt"; then
+          if grep -E 'ruin feature "(reflector|inspector|event-trace|inspect)"' "$RUNNER_TEMP/ruin-cli-shipping.txt"; then
             echo 'Shipping viewer unexpectedly includes the inspector or event tracing'
             exit 1
           fi
       - name: Check native software builds without GPU dependencies
         run: |
-          cargo clippy -p ruin-host --no-default-features --features inspector --all-targets --locked -- -D warnings
+          cargo clippy -p ruin --no-default-features --features window-software,inspector --all-targets --locked -- -D warnings
           for features in window-software window-software,inspector; do
-            cargo check -p ruin-ui --no-default-features --features "$features" --locked
-            cargo tree -p ruin-ui --no-default-features --features "$features" --edges normal --locked > "$RUNNER_TEMP/ruin-software.txt"
-            if grep -E '(ruin-wgpu|wgpu|wgpu-core|wgpu-hal|naga) v' "$RUNNER_TEMP/ruin-software.txt"; then
+            cargo check -p ruin --no-default-features --features "$features" --locked
+            cargo tree -p ruin --no-default-features --features "$features" --edges normal --locked > "$RUNNER_TEMP/ruin-software.txt"
+            if grep -E '(wgpu|wgpu-core|wgpu-hal|naga) v' "$RUNNER_TEMP/ruin-software.txt"; then
               echo 'Native software window unexpectedly includes a GPU API or shader compiler'
               exit 1
             fi
@@ -80,16 +89,16 @@ jobs:
           cargo clippy -p ruin-capi --features inspector,browser --all-targets --locked -- -D warnings
           cargo test -p ruin-capi --features inspector,browser --locked
           cargo tree -p ruin-capi --no-default-features --edges normal,features --locked > "$RUNNER_TEMP/ruin-capi-shipping.txt"
-          if grep -E 'ruin-(reflector|widgets) v|ruin-document feature "(event-trace|inspect)"|ruin-style feature "inspect"' "$RUNNER_TEMP/ruin-capi-shipping.txt"; then
+          if grep -E 'ruin feature "(reflector|widgets|inspector|event-trace|inspect)"' "$RUNNER_TEMP/ruin-capi-shipping.txt"; then
             echo 'Shipping C API unexpectedly includes inspector widgets or event tracing'
             exit 1
           fi
           cargo tree --manifest-path examples/godot/Cargo.toml --no-default-features --edges normal,features --locked > "$RUNNER_TEMP/ruin-godot-shipping.txt"
-          if grep -E 'ruin-(reflector|widgets) v|ruin-document feature "(event-trace|inspect)"|ruin-style feature "inspect"' "$RUNNER_TEMP/ruin-godot-shipping.txt"; then
+          if grep -E 'ruin feature "(reflector|widgets|inspector|event-trace|inspect)"' "$RUNNER_TEMP/ruin-godot-shipping.txt"; then
             echo 'Shipping Godot extension unexpectedly includes inspector widgets or event tracing'
             exit 1
           fi
-      - run: cargo doc --workspace --no-deps --locked
+      - run: cargo doc --workspace --no-deps --all-features --locked
         env:
           RUSTDOCFLAGS: -D warnings
 
@@ -161,7 +170,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Install lavapipe
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
-      - run: cargo test -p ruin-wgpu --test smoke --locked -- --test-threads=1
+      - run: cargo test -p ruin --features wgpu,im --test gpu_smoke --locked -- --test-threads=1
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -278,4 +287,4 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: msrv-${{ steps.msrv.outputs.rust }}
-      - run: cargo +${{ steps.msrv.outputs.rust }} check --workspace --all-targets --locked
+      - run: cargo +${{ steps.msrv.outputs.rust }} check --workspace --all-targets --all-features --locked

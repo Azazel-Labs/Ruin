@@ -27,7 +27,7 @@ const pixels = (source, width, height) => {
   g.drawImage(source, 0, 0);
   return g.getImageData(0, 0, width, height).data;
 };
-// The parity test's measure (ruin-wgpu tests/common): the worst channel over black and over white.
+// The parity test's measure (crates/ruin/tests/gpu/common): the worst channel over black and over white.
 const difference = (a, i, b, j) => {
   let worst = Math.abs(a[i + 3] - b[j + 3]);
   for (const bg of [0, 255]) {

@@ -28,7 +28,7 @@ namespace RuinBuffer
 	};
 }
 
-/** What a pass item is, as FRuinFrame::Passes holds it (PassItem in ruin-render). */
+/** What a pass item is, as FRuinFrame::Passes holds it (PassItem in ruin::render). */
 namespace RuinItem
 {
 	enum : uint32

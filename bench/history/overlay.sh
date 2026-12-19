@@ -21,7 +21,7 @@ fi
 # runners. Its docs and these history scripts aren't part of it, so changing them doesn't mark the numbers as
 # incomparable. (A harness from before a directory existed hashes without it.)
 harness_tree() {
-  local paths=(src build.rs Cargo.toml rmlui assets thorvg) path
+  local paths=(src build.rs Cargo.toml shims rmlui assets thorvg) path
   for path in "${paths[@]}"; do
     git -C "$harness" rev-parse --verify --quiet "HEAD:bench/$path" || true
   done | git hash-object --stdin

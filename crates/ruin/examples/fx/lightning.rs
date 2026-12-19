@@ -1,7 +1,7 @@
 //! Lightning around a button: a page from HTML and CSS, with a `canvas` over the button that `ruin::fx` draws
 //! into as Ruin paints the page.
 //!
-//! `cargo run -p ruin-fx --features wgpu --example lightning [dir]` writes `lightning_0.png` to
+//! `cargo run -p ruin --features wgpu --example fx_lightning [dir]` writes `lightning_0.png` to
 //! `lightning_5.png`, a few moments apart, to `dir` (the current directory by default); `[dir] [frames]` writes
 //! that many frames at 30 a second instead.
 

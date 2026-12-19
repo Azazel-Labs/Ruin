@@ -31,7 +31,7 @@ meson compile -C bench/target/thorvg ruin-thorvg
 For local correctness only, pass `--smoke` (four warmup and four checked frames, no clock reads):
 
 ```sh
-bench/target/thorvg/ruin-thorvg --smoke --scale 1.5 --font crates/ruin-text/fonts/InterVariable.ttf \
+bench/target/thorvg/ruin-thorvg --smoke --scale 1.5 --font crates/ruin/fonts/InterVariable.ttf \
     --spinner bench/assets/spinner.json --out thorvg-check
 ```
 

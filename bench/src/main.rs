@@ -17,6 +17,10 @@
 //! The harness builds against older releases too (see [`compat`]): a scene a release can't run is a row saying why,
 //! `{"scene": ..., "library": ..., "unavailable": "why"}`, in every output.
 
+// A release from before Ruin was one crate has samples that name it `sprig` (build.rs's `ruin_sprig`).
+#[cfg(ruin_sprig)]
+extern crate ruin as sprig;
+
 mod app_sheet;
 mod compat;
 mod egui_scenes;

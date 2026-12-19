@@ -16,7 +16,7 @@ cmake --build bench/target/rmlui --target ruin-rmlui --parallel 2
 For local correctness only, pass `--smoke` (four warmup and four checked frames, no benchmark clock reads). A Windows multi-configuration build puts the executable under `Release/`:
 
 ```sh
-bench/target/rmlui/ruin-rmlui --smoke --scale 1.5 --font crates/ruin-text/fonts/InterVariable.ttf --out rmlui-check
+bench/target/rmlui/ruin-rmlui --smoke --scale 1.5 --font crates/ruin/fonts/InterVariable.ttf --out rmlui-check
 ```
 
 Timing runs require the `CI` environment (cloud runners) or `--local`, which [`bench/local.py`](../local.py) passes when a machine's owner times everything on their own GPU. The Linux workflow uses Xvfb and llvmpipe; `--software` verifies the actual GL renderer string. Without that flag the runner rejects known software renderers. Software GPU emulation is a separate category from Ruin's native CPU rasterizer. Hardware measurements require a GPU-equipped cloud runner. Do not set `CI` locally to bypass the timing guard; use `bench/local.py`.

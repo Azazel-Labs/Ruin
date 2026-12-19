@@ -77,7 +77,7 @@ Every release is measured and kept: see [history/README.md](history/README.md) a
 frame and the thread it runs on, instead of the usual tables (`--json FILE` writes the rows). It's a separate
 run, since reading the clock costs a little; the medians to compare stay the ones without it.
 
-- **Ruin**, on ruin-host's two threads. The page thread: `change` (the scene's own DOM changes), then
+- **Ruin**, on its window's two threads. The page thread: `change` (the scene's own DOM changes), then
   `style`, `animate`, `layout`, `paint` and `update` (the rest of `Document::update`), from
   `Document::update_timings`, and in the preparation suite `delta` (`Document::record_delta`, what the render
   thread gets). The render thread: in the preparation suite `apply` (`Mirror::apply`) and `upload` (the

@@ -1,7 +1,7 @@
 //! A game engine drawing between Ruin's UI: a menu and a framed viewport from HTML and CSS, the engine's own
 //! scene (a triangle, with its own pipeline) in the viewport's `canvas`, and a HUD over it.
 //!
-//! `cargo run -p ruin-wgpu --example engine_canvas` writes `engine_canvas.png` to the current directory.
+//! `cargo run -p ruin --features wgpu --example gpu_engine_canvas` writes `engine_canvas.png` to the current directory.
 
 use ruin::document::{Document, Viewport};
 use ruin::gpu::{Renderer, headless_device, wgpu};

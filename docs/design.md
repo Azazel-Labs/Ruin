@@ -513,7 +513,7 @@ AA controls, texture ownership or frame handoff. This work complements G21's rem
 ## Inspector and standards completion
 
 The development host's optional `inspector` feature exposes the existing reflector with **Ctrl+Shift+W**.
-The CLI enables it by default; `cargo build -p ruin --features cli` omits it. Applications opt in with
+The CLI's `cargo build -p ruin --features cli,inspector` has it; `--features cli` omits it. Applications opt in with
 `ruin` features `window,inspector`; omitting `inspector` removes the host overlay and its shortcut, and omitting
 `reflector` as well leaves out that library. Features are additive across a Cargo dependency graph, so a shipping
 workspace must not enable them through another dependency.

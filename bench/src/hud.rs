@@ -14,7 +14,7 @@ use ruin_wgpu::{HostDraw, wgpu};
 )]
 mod hud_demo;
 
-/// What the playground calls an app's hooks by (`crates/ruin-cli/src/samples.rs`): the sample implements it.
+/// What the playground calls an app's hooks by (`crates/ruin/src/bin/ruin/samples.rs`): the sample implements it.
 pub trait App {
     fn frame(&mut self, doc: &mut Document, time: f64);
     #[allow(
@@ -29,7 +29,7 @@ pub trait App {
     }
 }
 
-/// What draws a sample's canvases, as the playground has it (`crates/ruin-cli/src/samples.rs`).
+/// What draws a sample's canvases, as the playground has it (`crates/ruin/src/bin/ruin/samples.rs`).
 #[allow(dead_code, reason = "the sample draws with it; the bench draws no canvases")]
 pub trait Canvases: Send + Sync {
     fn draw(&self, canvas: &CanvasDraw<'_>, encoder: &mut wgpu::CommandEncoder);

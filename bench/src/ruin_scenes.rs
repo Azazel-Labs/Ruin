@@ -88,7 +88,7 @@ pub(crate) fn upload(gpu: &mut Option<Gpu>, doc: &mut Document, damage: Damage) 
 }
 
 /// With `--stages`, charges the frame so far (see [`stages::document`]); then records the update's delta and
-/// applies it to a mirror, as ruin-host's page thread hands a frame to its render thread (where this Ruin can).
+/// applies it to a mirror, as Ruin's window's page thread hands a frame to its render thread (where this Ruin can).
 fn update_stages(doc: &mut Document, damage: &Damage) {
     stages::document(doc);
     #[cfg(ruin_delta)]

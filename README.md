@@ -1,4 +1,4 @@
-<img alt="A poster drawn by Ruin: the word Ruin in heavy black type on cream under 'The last UI framework you need', the line 'UI for games and apps, on the GPU and changed only where it changed. Write it your way:' over three tiles, HTML and CSS, immediate mode like ImGui, and declarative like Slate; on the right, on big tomato, cobalt, mustard and mint shapes, a pile of every kind of UI: a player's health bars, an inventory grid, a minimap, tabs, a chat bubble, a download ring, a frame-time stat, sliders and switches, a search field, a pause menu, a dropdown, a play button, a tooltip and an achievement toast, with a frosted glass PAUSED panel blurring what's under it and charts out of focus at the bottom of the pile" src="docs/readme/hero.png" width="100%">
+<img alt="A poster drawn by Ruin: the word Ruin in heavy black type on cream under 'Leave a mark', the line 'UI for games and apps, on the GPU and changed only where it changed. Write it your way:' over three tiles, HTML and CSS, immediate mode like ImGui, and declarative like Slate; on the right, on big tomato, cobalt, mustard and mint shapes, a pile of every kind of UI: a player's health bars, an inventory grid, a minimap, tabs, a chat bubble, a download ring, a frame-time stat, sliders and switches, a search field, a pause menu, a dropdown, a play button, a tooltip and an achievement toast, with a frosted glass PAUSED panel blurring what's under it and charts out of focus at the bottom of the pile" src="docs/readme/hero.png" width="100%">
 
 <p align="center">
   <a href="https://github.com/Azazel-Labs/Ruin/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Azazel-Labs/Ruin/actions/workflows/ci.yml/badge.svg?branch=main"></a>
@@ -199,9 +199,8 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 - **The web:** the same renderer as WebAssembly, on WebGPU where the browser has it
   ([playground](https://azazel-labs.github.io/Ruin/)).
 
-```toml
-[dependencies]
-ruin-ui = { git = "https://github.com/Azazel-Labs/Ruin", features = ["window", "im", "widgets"] }
+```sh
+cargo add ruin --features window,im,widgets
 ```
 
 [`docs/engines.md`](docs/engines.md) walks through putting Ruin in an engine of your own, and

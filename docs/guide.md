@@ -608,19 +608,24 @@ API once the answer comes.
 
 ## From Rust
 
-Ruin is one crate, `ruin`, used as `ruin`:
+Ruin is one crate, `ruin`, with what you don't always need behind features:
 
-```toml
-[dependencies]
-ruin-ui = { git = "https://github.com/Azazel-Labs/Ruin" } # the document and the CPU renderer
-# ruin-ui = { git = "https://github.com/Azazel-Labs/Ruin", features = ["wgpu"] }   # and the GPU renderer, on wgpu
-# ruin-ui = { git = "https://github.com/Azazel-Labs/Ruin", features = ["window"] } # and a live-reloading window
-# ruin-ui = { git = "https://github.com/Azazel-Labs/Ruin", features = ["im"] }     # and immediate mode
-# ruin-ui = { git = "https://github.com/Azazel-Labs/Ruin", features = ["bind"] }   # and data binding
-# ruin-ui = { git = "https://github.com/Azazel-Labs/Ruin", features = ["components"] } # and the default components and theme
-# ruin-ui = { git = "https://github.com/Azazel-Labs/Ruin", features = ["widgets"] }   # and retained widgets, with the ui! macro
-# ruin-ui = { git = "https://github.com/Azazel-Labs/Ruin", features = ["reflector"] } # and the inspector
+```sh
+cargo add ruin                        # the document and the CPU renderer
+cargo add ruin --features wgpu        # and the GPU renderer, on wgpu
+cargo add ruin --features window      # and a live-reloading window
+cargo add ruin --features im          # and immediate mode
+cargo add ruin --features bind        # and data binding
+cargo add ruin --features components  # and the default components and theme
+cargo add ruin --features widgets     # and retained widgets, with the ui! macro
+cargo add ruin --features reflector   # and the inspector
 ```
+
+To build on what's on `main` since the last release, depend on the repository instead:
+`ruin = { git = "https://github.com/Azazel-Labs/Ruin" }`.
+
+The `ruin` command is the same crate's, behind the `cli` feature: `cargo install ruin --features cli` (add
+`inspector` for the window's inspector).
 
 With no features it compiles no GPU or windowing code, for an engine that draws with a renderer of its own: it reads
 the display list (a short list of drawing commands, patched in place, with the ranges each change touched), or each
@@ -1304,7 +1309,7 @@ effects.draw_into(encoder, draw.target, Some(draw.scissor)); // in the canvas's 
 ```
 
 `ruin::fx::cpu::render` draws the same shapes on the CPU, the reference the GPU's are tested against; `cargo run
--p ruin-fx --features wgpu --example lightning` writes a few frames of lightning around a button.
+-p ruin --features wgpu --example fx_lightning` writes a few frames of lightning around a button.
 
 On the GPU, with your own wgpu device and a non-sRGB target:
 
@@ -1425,35 +1430,35 @@ ruin capture hud.ruincap --pixel 400 300 --draw 12 --png draw12.png
 
 The wgpu renderer is under 900 lines over the core: the model for a backend of your own.
 
-Under `ruin`, Ruin is a workspace of crates, one per stage. They're published so it can depend on them; depend
-on `ruin`, which re-exports each as a module (`ruin::style`, `ruin::paint`, `ruin::gpu`, ...).
+Ruin is one crate, `ruin`, with a module for each stage. One crate is published beside it because a procedural
+macro must be a crate of its own: `ruin-macros`, the `ui!`, `scene!` and `css!` macros, which check what they're
+given with ruin's own markup and CSS readers as it compiles. Depend on `ruin` alone: it brings them in.
 
-| Crate | |
-|---|---|
-| `ruin` | Ruin: the one crate to depend on, as `ruin` |
-| `ruin::dom` | The node arena, the markup parser, diagnostics |
-| `ruin::style` | CSS tokens, values, selectors, sheets and the cascade |
-| `ruin::jobs` | Work split across threads: rayon by default, or your engine's job system |
-| `ruin::text` | Fonts, shaping and paragraph layout through Glyphux |
-| `ruin::flow` | Box layout: CSS block, flexbox and grid, grown from taffy (MIT) |
-| `ruin::layout` | Styles and text into boxes, laid out by `ruin::flow` |
-| `ruin::image` | Images: PNG, JPEG, GIF, WebP, QOI, BMP, TGA, DDS and KTX2 decoded, block-compressed textures included, with lazy mip levels |
-| `ruin::paint` | The display list and the CPU reference renderer |
-| `ruin::render` | The GPU renderer's core: draw data and one shader, for any GPU API |
-| `ruin::gpu` | The GPU renderer on wgpu (native and WebGPU): a thin backend over `ruin::render` |
-| `ruin::document` | `Document` and `Frame`: the whole pipeline |
-| `ruin::im` | Immediate mode: the page built from Rust code every frame (`ruin::im`, feature `im`) |
-| `ruin::bind` | Data binding: text, classes and attributes that follow values in Rust (`ruin::bind`, feature `bind`) |
-| `ruin::components` | The markup and default theme of buttons, sliders, windows and the rest (`ruin::components`, feature `components`) |
-| `ruin::widgets` | Retained widgets that follow values in Rust, with bubbling events and the `ui!` macro (`ruin::widgets`, feature `widgets`) |
-| `ruin-macros` | The `ui!` and `css!` macros, used through `ruin::widgets` and `ruin` |
-| `ruin::reflector` | The inspector: a page's outline, element details and problems, as data and as a panel (`ruin::reflector`, feature `reflector`) |
-| `ruin::fx` | Vector effects: lines, arcs, discs and rectangles as GPU instances, with glow and light, lightning, and the effects pages name in CSS (`ruin::fx`) |
-| `ruin::window` | A window for a page: GPU or native CPU rendering, reloaded live |
-| `ruin::screen` | How dense a screen is, from its own report of its size (a monitor's EDID, the display's size): for `ruin::window` and the C API |
-| `ruin-cli` | The `ruin` command |
-| `ruin-web` | The playground's renderer for the browser, a WASI command (not published) |
-| `ruin-capi` | Ruin's C API: documents, input and the render core behind a C ABI, with the generated `include/ruin.h` |
+| Module | Feature | |
+|---|---|---|
+| `ruin::dom` | | The node arena, the markup parser, diagnostics |
+| `ruin::style` | | CSS tokens, values, selectors, sheets and the cascade |
+| `ruin::jobs` | (`threads` for rayon) | Work split across threads: rayon by default, or your engine's job system |
+| `ruin::text` | | Fonts, shaping and paragraph layout through Glyphux |
+| `ruin::flow` | | Box layout: CSS block, flexbox and grid, grown from taffy (MIT) |
+| `ruin::layout` | | Styles and text into boxes, laid out by `ruin::flow` |
+| `ruin::image` | | Images: PNG, JPEG, GIF, WebP, QOI, BMP, TGA, DDS and KTX2 decoded, block-compressed textures included, with lazy mip levels |
+| `ruin::paint` | | The display list and the CPU reference renderer |
+| `ruin::render` | | The GPU renderer's core: draw data and one shader, for any GPU API |
+| `ruin::document` | | `Document` and `Frame`: the whole pipeline, also at the crate's root |
+| `ruin::gpu` | `wgpu` | The GPU renderer on wgpu (native and WebGPU): a thin backend over `ruin::render` |
+| `ruin::im` | `im` | Immediate mode: the page built from Rust code every frame |
+| `ruin::bind` | `bind` | Data binding: text, classes and attributes that follow values in Rust |
+| `ruin::components` | `components` | The markup and default theme of buttons, sliders, windows and the rest |
+| `ruin::widgets` | `widgets` | Retained widgets that follow values in Rust, with bubbling events and the `ui!` macro |
+| `ruin::reflector` | `reflector` | The inspector: a page's outline, element details and problems, as data and as a panel |
+| `ruin::fx` | | Vector effects: lines, arcs, discs and rectangles as GPU instances, with glow and light, lightning, and the effects pages name in CSS |
+| `ruin::window` | `window`, or `window-software` without the GPU | A window for a page: GPU or native CPU rendering, reloaded live |
+| `ruin::screen` | `screen` | How dense a screen is, from its own report of its size (a monitor's EDID, the display's size): for `ruin::window` and the C API |
+
+Not published, in the same repository:
+`ruin-web`, the playground's renderer for the browser, and `ruin-capi`, Ruin's C API (documents, input and the
+render core behind a C ABI, with the generated `include/ruin.h`).
 
 ## Embedding from C
 
@@ -1557,7 +1562,7 @@ sharp). What ThorVG leaves out (twist, merge paths, mask feathering) has no case
 The specification's [JSON schema](../conform/lottie/spec/lottie-1.0.1.schema.json) is in `conform/lottie/spec/`
 (Community Specification License 1.0; see its [NOTICE](../conform/lottie/spec/NOTICE)). A test walks it and checks
 every object type, property and enumeration value against what the reader knows, and prints the coverage per
-section: `cargo test -p ruin-paint coverage -- --nocapture`.
+section: `cargo test -p ruin --lib coverage -- --nocapture`.
 
 ## Benchmarks
 

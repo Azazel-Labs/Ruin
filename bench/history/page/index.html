@@ -600,7 +600,7 @@ function detailCommit(point) {
   stagesView(`commit ${short(ref.commit)}`, ref.prepare?.stages, SUITES.prepare);
 }
 
-// Each thread a frame's stages run on keeps its color: Ruin's page and render threads in ruin-host, and the one
+// Each thread a frame's stages run on keeps its color: Ruin's page and render threads in its window, and the one
 // thread Dear ImGui and egui do everything on.
 const THREADS = {
   page: { name: "Page thread", color: "--s-blue" },
@@ -608,7 +608,7 @@ const THREADS = {
   app: { name: "App thread", color: "--s-yellow" },
 };
 const STAGE_NOTE = "Each bar is one frame's CPU time, split into its stages in the order they run (the mean per frame, "
-  + "in µs) and colored by the thread each stage runs on. In ruin-host, Ruin's page thread (your changes, then style, "
+  + "in µs) and colored by the thread each stage runs on. In its window, Ruin's page thread (your changes, then style, "
   + "layout, paint and recording the frame's delta) and its render thread (applying the delta, uploading, encoding and "
   + "submitting) work on consecutive frames at the same time, so a pipelined frame costs about the longer of the two "
   + "threads (the dashed mark), not the whole bar. Dear ImGui and egui run every stage on the app thread, so their "

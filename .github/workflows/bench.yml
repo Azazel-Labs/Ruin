@@ -281,7 +281,7 @@ jobs:
               echo
               echo "## Where each frame goes"
               echo
-              echo "Mean µs per frame of each stage, and the thread it runs on: Ruin's page and render threads in ruin-host, the app's thread for the others."
+              echo "Mean µs per frame of each stage, and the thread it runs on: Ruin's page and render threads in ruin::window, the app's thread for the others."
               echo
               grep '^|' "$OUT/prepare/stages.md"
             fi
@@ -350,8 +350,8 @@ jobs:
           GALLIUM_DRIVER: llvmpipe
         run: |
           for scale in 1 2; do
-            xvfb-run -a bench/target/rmlui/ruin-rmlui --software --smoke --scale "$scale" --font crates/ruin-text/fonts/InterVariable.ttf --out "$OUT/rendered/rmlui-check-${scale}x"
-            xvfb-run -a bench/target/rmlui/ruin-rmlui --software --scale "$scale" --font crates/ruin-text/fonts/InterVariable.ttf --out "$OUT/rendered/rmlui-${scale}x"
+            xvfb-run -a bench/target/rmlui/ruin-rmlui --software --smoke --scale "$scale" --font ../harness/crates/ruin/fonts/InterVariable.ttf --out "$OUT/rendered/rmlui-check-${scale}x"
+            xvfb-run -a bench/target/rmlui/ruin-rmlui --software --scale "$scale" --font ../harness/crates/ruin/fonts/InterVariable.ttf --out "$OUT/rendered/rmlui-${scale}x"
             cat "$OUT/rendered/rmlui-${scale}x/environment.txt" >> "$GITHUB_STEP_SUMMARY"
             cat "$OUT/rendered/rmlui-${scale}x/results.md" >> "$GITHUB_STEP_SUMMARY"
           done
@@ -369,7 +369,7 @@ jobs:
         continue-on-error: ${{ runner.environment == 'self-hosted' }}
         working-directory: ruin
         run: |
-          files=(--font crates/ruin-text/fonts/InterVariable.ttf --spinner bench/assets/spinner.json)
+          files=(--font ../harness/crates/ruin/fonts/InterVariable.ttf --spinner bench/assets/spinner.json)
           for scale in 1 2; do
             bench/target/thorvg/ruin-thorvg --smoke --scale "$scale" "${files[@]}" --out "$OUT/rendered/thorvg-check-${scale}x"
             bench/target/thorvg/ruin-thorvg --scale "$scale" "${files[@]}" --out "$OUT/rendered/thorvg-${scale}x"

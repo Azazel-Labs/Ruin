@@ -126,3 +126,5 @@ jobs:
       contents: write
     with:
       tag: v${{ matrix.version }}
+    secrets:
+      CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}

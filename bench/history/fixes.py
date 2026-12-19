@@ -43,12 +43,45 @@ def write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
-# Immediate mode (ruin-ui's `im` feature) arrived in 0.39.
+# Releases before Ruin was one crate (0.181 and earlier) are Sprig's: a crate for each stage, named `sprig-*`.
+SPRIG_DEPS = {
+    'ruin = { path = "../crates/ruin", features = ["im"] }':
+        'ruin = { package = "sprig-ui", path = "../crates/sprig-ui", features = ["im"] }',
+    'ruin-paint = { path = "shims/ruin-paint" }': 'ruin-paint = { package = "sprig-paint", path = "../crates/sprig-paint" }',
+    'ruin-wgpu = { path = "shims/ruin-wgpu" }': 'ruin-wgpu = { package = "sprig-wgpu", path = "../crates/sprig-wgpu" }',
+}
+# What the scenes name of Sprig's by its old spelling: the font's path, and the components' classes and custom
+# properties (`ru-` was `sp-`), so a scene's sheet styles what that release's components draw.
+SPRIG_TEXT = [
+    (re.compile(r"crates/ruin/fonts/"), "crates/sprig-text/fonts/"),
+    (re.compile(r"(?<![A-Za-z0-9_])(-{0,2})ru-"), r"\1sp-"),
+]
+
+
+def sprig_needed(sources: Path, _harness: Path | None) -> bool:
+    return (sources / "crates/sprig-ui/Cargo.toml").is_file()
+
+
+def sprig_apply(sources: Path, _harness: Path | None) -> None:
+    path = sources / "bench/Cargo.toml"
+    text = read(path)
+    for new, old in SPRIG_DEPS.items():
+        text = text.replace(new, old)
+    write(path, text)
+    for rs in sorted((sources / "bench/src").rglob("*.rs")):
+        text = original = read(rs)
+        for pattern, old in SPRIG_TEXT:
+            text = pattern.sub(old, text)
+        if text != original:
+            write(rs, text)
+
+
+# Immediate mode (the `im` feature) arrived in 0.39.
 BENCH_IM = re.compile(r', features = \["im"\]')
 
 
 def no_im_needed(sources: Path, _harness: Path | None) -> bool:
-    manifest = read(sources / "crates/ruin-ui/Cargo.toml")
+    manifest = read(sources / "crates/ruin/Cargo.toml") or read(sources / "crates/sprig-ui/Cargo.toml")
     return not re.search(r"^im = \[", manifest, re.M) and bool(BENCH_IM.search(read(sources / "bench/Cargo.toml")))
 
 
@@ -81,9 +114,17 @@ def glyphux_apply(sources: Path, harness: Path | None) -> None:
 
 
 FIXES = [
+    # First: the fixes after it read the manifest as this one leaves it.
+    Fix(
+        "sprig-crates",
+        "Built against Sprig's crates, as Ruin was before it was one crate (0.181 and earlier): the same scenes, "
+        "with the components' classes spelled as that release spells them.",
+        sprig_needed,
+        sprig_apply,
+    ),
     Fix(
         "no-im-feature",
-        "Built without ruin-ui's `im` feature, which arrived with immediate mode (0.39): Ruin im is unavailable.",
+        "Built without the `im` feature, which arrived with immediate mode (0.39): Ruin im is unavailable.",
         no_im_needed,
         no_im_apply,
     ),

@@ -31,10 +31,7 @@ impl ImguiApp {
         ctx.set_ini_filename(None::<String>).unwrap();
         // SAFETY: the repository's complete, immutable Inter font is valid stb_truetype input.
         let font = unsafe {
-            FontSource::ttf_data_with_size(
-                include_bytes!("../../../crates/ruin/fonts/InterVariable.ttf"),
-                14.0,
-            )
+            FontSource::ttf_data_with_size(include_bytes!("../../../crates/ruin/fonts/InterVariable.ttf"), 14.0)
         };
         ctx.font_atlas().add_font(&[font]);
         let style = ctx.style_mut();

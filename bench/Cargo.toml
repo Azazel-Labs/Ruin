@@ -10,12 +10,15 @@ publish = false
 [workspace]
 
 [dependencies]
-# Named `ruin` whatever its library is called: before 0.26 it was `ruin_ui`. Releases before immediate mode (0.39)
-# have no `im` feature, and the overlay leaves it out for them (history/fixes.py).
-ruin = { package = "ruin-ui", path = "../crates/ruin-ui", features = ["im"] }
-# The CPU renderer, from the stage that has it in every release: ruin-ui re-exports it only from 0.26.
-ruin-paint = { path = "../crates/ruin-paint" }
-ruin-wgpu = { path = "../crates/ruin-wgpu" }
+# Named `ruin` whatever it's called: before it was one crate (0.181) it was `sprig-ui`, whose library was `sprig_ui`
+# before 0.26. Releases before immediate mode (0.39) have no `im` feature, and the overlay leaves it out for them
+# (history/fixes.py).
+ruin = { path = "../crates/ruin", features = ["im"] }
+# The CPU renderer and the GPU renderer, as crates of their own as the scenes name them: every release before Ruin
+# was one crate has them so (sprig-ui re-exports the CPU renderer only from 0.26), and the overlay points these at
+# them; on one crate they're its modules, through the shims.
+ruin-paint = { path = "shims/ruin-paint" }
+ruin-wgpu = { path = "shims/ruin-wgpu" }
 wgpu = "30.0.1"
 bytemuck = { version = "1.25", features = ["derive"] }
 dear-imgui-rs = "0.23"

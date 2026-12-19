@@ -102,6 +102,34 @@ def migrate(data: Path) -> None:
         print(f"moved {path.relative_to(data).as_posix()} to {target.name}")
 
 
+# Ruin's libraries as records from before the rename (0.181 and earlier) name them.
+SPRIG_LIBRARIES = {"sprig": "ruin", "sprig-im": "ruin-im", "sprig-cpu": "ruin-cpu", "sprig-gpu": "ruin-gpu"}
+
+
+def relabel(value):
+    """`value` with Sprig's library names, and ratios between them (`sprig/egui`), named as Ruin's."""
+    def name(text: str) -> str:
+        return "/".join(SPRIG_LIBRARIES.get(part, part) for part in text.split("/"))
+
+    if isinstance(value, dict):
+        return {name(k): relabel(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [relabel(v) for v in value]
+    return name(value) if isinstance(value, str) else value
+
+
+def migrate_names(data: Path) -> None:
+    """Renames Sprig's libraries in the records and batches stored before the rename, so a library's history is one
+    line across it."""
+    for path in sorted(data.glob("runs/*/*.json")) + sorted(data.glob("batches/*/*.json")):
+        text = path.read_text(encoding="utf-8")
+        record = json.loads(text)
+        renamed = relabel(record)
+        if renamed != record:
+            path.write_text(json.dumps(renamed, indent=1) + "\n", encoding="utf-8")
+            print(f"renamed Sprig's libraries in {path.relative_to(data).as_posix()}")
+
+
 def index(data: Path) -> dict:
     versions = []
     setups: dict = {}
@@ -219,6 +247,7 @@ def main() -> None:
     # First, so a record of the older layout can't replace one stored now.
     if (args.data / "runs").is_dir():
         migrate(args.data)
+        migrate_names(args.data)
     records = [json.loads(p.read_text(encoding="utf-8")) for p in args.record]
     if any(r.get("schema") != SCHEMA for r in records):
         raise SystemExit(f"records must be of schema {SCHEMA}")

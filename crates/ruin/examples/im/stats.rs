@@ -1,4 +1,4 @@
-//! Builds an immediate-mode UI and draws it to a PNG: `cargo run -p ruin-im --example stats -- out.png`.
+//! Builds an immediate-mode UI and draws it to a PNG: `cargo run -p ruin --features im --example im_stats -- out.png`.
 
 use std::fs::File;
 use std::io::BufWriter;

@@ -175,7 +175,7 @@ pub fn document(doc: &mut ruin::Document) {
     lap("update");
 }
 
-/// The thread a stage runs on in a threaded host: for Ruin, ruin-host's page thread (the app's changes, the
+/// The thread a stage runs on in a threaded host: for Ruin, its window's page thread (the app's changes, the
 /// update, recording the delta) or render thread (the rest). Dear ImGui and egui build, tessellate and upload on
 /// the app's thread.
 pub fn thread(library: crate::scenes::Library, stage: &str) -> &'static str {
@@ -186,7 +186,7 @@ pub fn thread(library: crate::scenes::Library, stage: &str) -> &'static str {
     }
 }
 
-/// The thread a Ruin stage runs on in ruin-host: the page thread changes the document, updates it and records
+/// The thread a Ruin stage runs on in Ruin's window: the page thread changes the document, updates it and records
 /// the delta; the render thread applies it, prepares, encodes, rasterizes (with the CPU renderer) and submits.
 pub fn ruin_thread(stage: &str) -> &'static str {
     match stage {

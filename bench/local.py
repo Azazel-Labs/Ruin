@@ -31,7 +31,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BENCH = ROOT / "bench"
 TARGET = BENCH / "target"
-FONT = ROOT / "crates" / "ruin-text" / "fonts" / "InterVariable.ttf"
+FONT = ROOT / "crates" / "ruin" / "fonts" / "InterVariable.ttf"
 SPINNER = BENCH / "assets" / "spinner.json"
 EXE = ".exe" if os.name == "nt" else ""
 # The order of the summary's columns.

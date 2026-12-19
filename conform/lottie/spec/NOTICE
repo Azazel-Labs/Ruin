@@ -7,5 +7,5 @@ It is used under the Community Specification License 1.0
 (https://github.com/CommunitySpecification/1.0), which allows it to be reproduced and distributed with
 attribution to the working group: the material's name, version and source, as given above.
 
-Ruin's Lottie parser (crates/ruin-paint/src/lottie/spec.rs) implements the specification; a test walks
+Ruin's Lottie parser (crates/ruin/src/paint/lottie/spec.rs) implements the specification; a test walks
 this schema and checks every object type and property it defines against what the parser reads.
