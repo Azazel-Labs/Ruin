@@ -263,6 +263,36 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "`non-scaling-stroke`: an outline as wide as it says on the page, however the drawing is scaled",
     ),
     (
+        "marker-start",
+        "The `marker` drawn at a path's first vertex: `none` or `url(#id)`; inherited",
+    ),
+    (
+        "marker-mid",
+        "The `marker` drawn at a path's vertices between its first and last: `none` or `url(#id)`; inherited",
+    ),
+    (
+        "marker-end",
+        "The `marker` drawn at a path's last vertex: `none` or `url(#id)`; inherited",
+    ),
+    (
+        "markerwidth",
+        "`markerWidth`: a marker's viewport width (3 by default), in its `markerUnits`",
+    ),
+    (
+        "markerheight",
+        "`markerHeight`: a marker's viewport height (3 by default), in its `markerUnits`",
+    ),
+    (
+        "markerunits",
+        "`strokeWidth` (the default: a marker scales with the stroke's width) or `userSpaceOnUse`",
+    ),
+    ("refx", "`refX`: the x in a marker's drawing put on the vertex"),
+    ("refy", "`refY`: the y in a marker's drawing put on the vertex"),
+    (
+        "orient",
+        "How a marker turns: an angle (0 by default), `auto` (along the path) or `auto-start-reverse` (and the start marker backward)",
+    ),
+    (
         "paint-order",
         "`normal`, or `fill`, `stroke` and `markers` in the order they're drawn; inherited",
     ),

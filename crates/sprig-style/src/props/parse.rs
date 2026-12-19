@@ -968,6 +968,14 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             };
             push(out, Decl::VectorEffect(on));
         }
+        "marker" => {
+            let v = marker_ref(i)?;
+            (0..3).for_each(|k| out.push(Decl::SvgMarker(k, v.clone())));
+        }
+        "marker-start" | "marker-mid" | "marker-end" => {
+            let k = MARKERS.iter().position(|m| *m == name).unwrap_or(0);
+            push(out, Decl::SvgMarker(k, marker_ref(i)?));
+        }
         "paint-order" => {
             if i.eat_ident("normal") {
                 push(out, Decl::PaintOrder(PaintOrder::NORMAL));

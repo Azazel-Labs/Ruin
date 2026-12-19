@@ -110,6 +110,7 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
         "container" => &["container-name", "container-type"],
         "margin" => &["margin-top", "margin-right", "margin-bottom", "margin-left"],
         "padding" => &["padding-top", "padding-right", "padding-bottom", "padding-left"],
+        "marker" => &MARKERS,
         "scroll-padding" => &[
             "scroll-padding-top",
             "scroll-padding-right",
@@ -508,6 +509,10 @@ pub(super) fn apply(
         "stroke-dashoffset" => Arc::make_mut(&mut s.svg).stroke_dashoffset = value!(p.svg.stroke_dashoffset),
         "stroke-opacity" => Arc::make_mut(&mut s.svg).stroke_opacity = p.svg.stroke_opacity,
         "paint-order" => Arc::make_mut(&mut s.svg).paint_order = p.svg.paint_order,
+        "marker-start" | "marker-mid" | "marker-end" => {
+            let k = MARKERS.iter().position(|m| *m == name).unwrap_or(0);
+            Arc::make_mut(&mut s.svg).markers[k] = p.svg.markers[k].clone();
+        }
         "cx" | "cy" | "r" | "rx" | "ry" | "x" | "y" => {
             let g = Geometry::from_name(name).unwrap();
             let v = p.geometry().get(g).map(|l| value!(l));

@@ -188,6 +188,9 @@ pub struct SvgPaint {
     pub dominant_baseline: DominantBaseline,
     /// The order a shape's (or text's) fill, stroke and markers are drawn in, first to last.
     pub paint_order: PaintOrder,
+    /// `marker-start`, `marker-mid` and `marker-end`: the id of the `marker` drawn at a path's first vertex, its
+    /// others, and its last; `None` for `none`.
+    pub markers: [Option<Arc<str>>; 3],
 }
 
 impl SvgPaint {
@@ -210,6 +213,7 @@ impl SvgPaint {
             text_anchor: TextAnchor::Start,
             dominant_baseline: DominantBaseline::Alphabetic,
             paint_order: PaintOrder::NORMAL,
+            markers: [None, None, None],
         }
     }
 }

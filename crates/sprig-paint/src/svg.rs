@@ -4,6 +4,7 @@
 //!
 //! Each element's geometry is parsed once and kept, keyed by a hash of its attributes, so a repaint (a hover
 //! that changes `fill`, say) only walks the tree and emits commands.
+mod marker;
 mod text;
 
 pub(crate) use text::*;
@@ -51,6 +52,8 @@ enum Role {
     Use,
     /// A `symbol`: its children draw where a `use` names it.
     Symbol,
+    /// A `marker`: its children draw on the vertices of the paths that name it.
+    Marker,
     /// A `clipPath`: its shapes clip what names it.
     ClipPath,
     /// A `mask`: what it draws masks what names it.
@@ -91,6 +94,10 @@ pub(crate) struct Parsed {
     bbox_units: bool,
     /// A `mask`'s own attributes.
     mask: Option<MaskDef>,
+    /// A `marker`'s own attributes.
+    marker: Option<marker::MarkerDef>,
+    /// Whether it's a shape that takes markers (a `path`, `line`, `polyline` or `polygon`).
+    markable: bool,
     /// A `text`'s or a `tspan`'s `x` and `y` where it sets them (the first of a list), and its `dx` and `dy`.
     placed: [Option<f32>; 2],
     shift: [f32; 2],
@@ -290,6 +297,7 @@ fn parse(tag: &str, attrs: &[(&str, &str)], hash: u64, basis: [f32; 2], geo: Geo
         "path" | "rect" | "circle" | "ellipse" | "line" | "polyline" | "polygon" => Role::Shape,
         "use" => Role::Use,
         "symbol" => Role::Symbol,
+        "marker" => Role::Marker,
         "clippath" => Role::ClipPath,
         "mask" => Role::Mask,
         "text" => Role::Text,
@@ -362,7 +370,7 @@ fn parse(tag: &str, attrs: &[(&str, &str)], hash: u64, basis: [f32; 2], geo: Geo
         }
     });
     let offset = (tag == "stop").then(|| get("offset").and_then(coord).map_or(0.0, |(v, _)| v.clamp(0.0, 1.0)));
-    let view_box = matches!(tag, "svg" | "symbol")
+    let view_box = matches!(tag, "svg" | "symbol" | "marker")
         .then(|| get("viewbox"))
         .flatten()
         .and_then(|v| {
@@ -396,6 +404,8 @@ fn parse(tag: &str, attrs: &[(&str, &str)], hash: u64, basis: [f32; 2], geo: Geo
             content_bbox: get("maskcontentunits").is_some_and(|v| v.trim() == "objectBoundingBox"),
             region: ["x", "y", "width", "height"].map(|n| get(n).and_then(coord)),
         }),
+        marker: (role == Role::Marker).then(|| marker::MarkerDef::parse(&get, basis)),
+        markable: matches!(tag, "path" | "line" | "polyline" | "polygon"),
         view_box,
         placed: [
             get("x").and_then(|v| first_length(v, basis[0])),
@@ -785,7 +795,7 @@ impl Builder<'_> {
         }
         let inner = if layer.is_some() { opacity } else { opacity * own };
         match p.role {
-            Role::Other | Role::ClipPath | Role::Mask | Role::Symbol => {}
+            Role::Other | Role::ClipPath | Role::Mask | Role::Symbol | Role::Marker => {}
             Role::Text => self.svg_text(root, node, &t, inner, basis, via),
             Role::Group => self.svg_children(root, node, t, inner, basis, via, depth),
             Role::Viewport if is_root => self.svg_children(root, node, t, inner, basis, via, depth),
@@ -846,7 +856,11 @@ impl Builder<'_> {
                     path_length: p.path_length,
                 };
                 let from = self.cmds.len();
+                let path = p.path.clone();
                 self.svg_shape(root, style, p.path, p.bbox, color, &svg, &t, inner, basis, dashing);
+                if let Some(path) = path.filter(|_| p.markable && style.visibility == Visibility::Visible) {
+                    self.svg_markers(root, from, &svg, style, &path, &t, inner, basis, depth);
+                }
                 self.note_svg_shapes(root, node, from);
             }
         }

@@ -395,6 +395,7 @@ pub(crate) fn paint_through<'s>(style: &'s ComputedStyle, via: Option<&Through>)
         text_anchor,
         dominant_baseline,
         paint_order,
+        markers,
     );
     (color, Cow::Owned(svg))
 }

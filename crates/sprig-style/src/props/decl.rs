@@ -247,6 +247,8 @@ pub enum Decl {
     StrokeDashoffset(Length),
     StrokeOpacity(f32),
     PaintOrder(PaintOrder),
+    /// `marker-start` (0), `marker-mid` (1) or `marker-end` (2): the id of the `marker` it draws.
+    SvgMarker(usize, Option<Arc<str>>),
     /// An svg geometry property; `None` is `auto` (`rx` and `ry` only).
     Geometry(Geometry, Option<Length>),
     /// `scroll-snap-type`: its axes, and whether it's `mandatory`.

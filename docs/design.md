@@ -663,7 +663,7 @@ it is neither a strict XML parser nor the full browser HTML parser. The
 | `input`, `textarea` | Text/password editing, checkbox, radio and range; multiline editing through `textarea`. Specialized browser validation/input types are not complete. |
 | `select`, `option`, `optgroup` | Drop-down and single/multiple list selection |
 | `img`, `canvas`, `lottie` | Images, host drawing and the implemented Lottie subset; canvas/Lottie children are fallback and not rendered |
-| `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `defs`, `linearGradient`, `radialGradient`, `stop`, `clipPath`, `mask`, `symbol`, `use`, `text`, `tspan` | SVG subset described under Vector drawing, Masks and SVG text |
+| `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `defs`, `linearGradient`, `radialGradient`, `stop`, `clipPath`, `mask`, `symbol`, `use`, `marker`, `text`, `tspan` | SVG subset described under Vector drawing, Masks and SVG text |
 | `scene`, `script` | Recognized as planned, with diagnostics; no Speedline scene playback or embedded script execution |
 
 Attributes cover identity/classes, inline styles, media addresses, control values and selection, focus, drag/drop
@@ -1518,8 +1518,14 @@ of the viewport (`r`'s of its diagonal over the square root of 2). `width` and `
 and `y`, stay attributes. `vector-effect: non-scaling-stroke` (also an attribute, not inherited) strokes a shape's outline on the page, its
 width and dashes in the page's units, so a viewBox that scales the drawing leaves its lines as thin as they say.
 `paint-order` (also an attribute, and inherited) puts the stroke under the fill, for
-shapes, svg text and HTML text's `-webkit-text-stroke`; markers, which aren't drawn yet, keep their place in the
-order. Each fill or stroke is one `Path` command: a path in its own units, a transform to the page, a fill rule or a
+shapes, svg text and HTML text's `-webkit-text-stroke`, and moves a shape's markers among its fill and stroke.
+`marker-start`, `marker-mid` and `marker-end` (properties, inherited, and attributes; `marker` sets all three) name a
+`marker` by `url(#id)`. A path's vertices are its subpaths' starts and its segments' ends; a closed subpath's start
+joins its closing segment, and a curve's direction at an end is toward its nearest distinct control point. Each
+marker draws its children in a viewport `markerWidth` by `markerHeight` (3 by 3) fitted to its viewBox, whose
+`refX`, `refY` sits on the vertex, turned by `orient` (an angle, `auto` along the bisector of the directions in and
+out, or `auto-start-reverse`) and scaled by the stroke's width unless `markerUnits="userSpaceOnUse"`. What a
+marker draws is hit as its shape. Each fill or stroke is one `Path` command: a path in its own units, a transform to the page, a fill rule or a
 stroke, and a brush: a color, or a shared gradient as a matrix from the path's own units to the gradient's unit
 space (where a linear gradient runs along x and a radial one out to the unit circle, from its focal point), a
 spread method and stops. In the path's units, moving or scaling the command leaves the gradient as it is. `url(#id)` resolves when the svg paints: the id in the svg, then in the page, its `href` chain followed
@@ -2726,10 +2732,12 @@ differences, not a claim of complete browser compatibility. The
   more than 8 parts) are capped at 2048 pixels per dimension, so larger ones can be cut off even when the overall
   atlas can grow larger. `vector-effect: non-scaling-stroke` undoes the svg's own scaling (its viewBox and its
   shapes' `transform`s) but not CSS transforms on the svg or around it, which browsers undo too; `vector-effect`'s
-  other keywords, which no browser draws, are invalid.
+  other keywords, which no browser draws, are invalid. Markers always clip to their viewport (`overflow` on a
+  `marker` isn't read), only go on `path`, `line`, `polyline` and `polygon` (as SVG 1.1 says; SVG 2 adds every
+  shape), and only by an id in the page.
 - **SVG text:** uses only the first x/y/dx/dy list values. Text paths, textLength, per-character rotation,
   decorations, text shadows and vertical writing are unsupported; some baseline positions are estimates.
-  Patterns and markers are not implemented.
+  Patterns are not implemented.
 - **Lottie:** masks (feathered too) and alpha/luma mattes work, but effects other than blur, drop shadow, fill,
   tint, tritone and stroke, parts of text animators, text on a path, right-to-left text, expressions
   beyond loops, wiggle and time, 3D, blend modes, layer styles, strokes of merged paths and twist are incomplete

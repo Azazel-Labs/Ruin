@@ -209,6 +209,7 @@ impl Decl {
             Self::StrokeDasharray(..) => "stroke-dasharray",
             Self::StrokeDashoffset(..) => "stroke-dashoffset",
             Self::PaintOrder(..) => "paint-order",
+            Self::SvgMarker(k, _) => crate::props::MARKERS[*k],
             Self::ScrollSnapType(..) => "scroll-snap-type",
             Self::ScrollSnapAlign(..) => "scroll-snap-align",
             Self::ScrollSnapStop(..) => "scroll-snap-stop",

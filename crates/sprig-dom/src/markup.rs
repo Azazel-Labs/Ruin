@@ -164,6 +164,10 @@ pub const ELEMENTS: &[ElementSpec] = &[
         "An svg drawing drawn only where a `use` names it, in a viewport of the use's size (`viewBox`)",
     ),
     el(
+        "marker",
+        "An svg drawing put on a path's vertices by `marker-start`, `marker-mid` and `marker-end`, in a viewport (`markerWidth`, `markerHeight`, `viewBox`) whose `refX`, `refY` sits on the vertex, turned by `orient`",
+    ),
+    el(
         "use",
         "Draws the svg element its `href` names, moved by `x` and `y`, inheriting the use's paint",
     ),
@@ -291,6 +295,11 @@ const SVG_CASE: &[&str] = &[
     "maskUnits",
     "maskContentUnits",
     "pathLength",
+    "markerWidth",
+    "markerHeight",
+    "markerUnits",
+    "refX",
+    "refY",
 ];
 
 /// A `<style>` element's text, parsed as a style sheet by the caller.

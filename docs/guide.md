@@ -433,7 +433,9 @@ API once the answer comes.
   geometry: `cx`, `cy` and `r` of a circle, `rx` and `ry` of an ellipse or a rect's corners, and `x` and `y` of a
   rect or a nested svg (`circle:hover { r: 12px }`). `paint-order: stroke` draws a shape's or svg text's stroke
   under its fill, and HTML text's `-webkit-text-stroke` under its glyphs; `vector-effect: non-scaling-stroke`
-  keeps an outline's width on the page however the svg's viewBox scales it. CSS animations and transitions
+  keeps an outline's width on the page however the svg's viewBox scales it. `marker-start`, `marker-mid` and
+  `marker-end` (or the `marker` shorthand) put a `marker` element's drawing on a path's, line's or polyline's
+  vertices, turned along it with `orient="auto"` and scaled by the stroke's width, which draws arrowheads. CSS animations and transitions
   play on the shapes inside: `transform` (taking the place of the attribute, about a `transform-origin` that is
   `0 0` in user units unless set), `opacity`, the geometry properties, and `stroke-dashoffset`, which with `pathLength="1"` and
   `stroke-dasharray: 1` draws a line on from end to end. `examples/goat-garden.html` grows a garden and walks a

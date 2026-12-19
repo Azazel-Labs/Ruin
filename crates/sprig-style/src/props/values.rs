@@ -403,6 +403,21 @@ pub(crate) fn mask(i: &mut Input<'_, '_>) -> Result<MaskValue, Option<DeclError>
     Ok(MaskValue::Image(Arc::new(g)))
 }
 
+/// The longhands of `marker`, in the order [`crate::computed::SvgPaint::markers`] keeps them.
+pub(crate) const MARKERS: [&str; 3] = ["marker-start", "marker-mid", "marker-end"];
+
+/// A `marker-*` value: `none`, or the id of the svg `marker` its `url(#id)` names.
+pub(crate) fn marker_ref(i: &mut Input<'_, '_>) -> Result<Option<Arc<str>>, Option<DeclError>> {
+    if i.eat_ident("none") {
+        return Ok(None);
+    }
+    let url = take_url(i).ok_or(None)??;
+    let id = url.strip_prefix('#').ok_or(Some(DeclError::UnsupportedValue {
+        reason: "a marker's url() names an svg marker element by #id",
+    }))?;
+    Ok(Some(id.into()))
+}
+
 /// A `url()`, unquoted or quoted, if one is next: the address it names, or `Err` when it's malformed.
 pub(crate) fn take_url<'a>(i: &mut Input<'_, 'a>) -> Option<Result<std::borrow::Cow<'a, str>, Option<DeclError>>> {
     match i.peek()? {

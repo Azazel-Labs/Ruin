@@ -358,6 +358,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::ScrollPadding(i, v) => s.set_snap(|n| n.padding[*i] = *v),
         Decl::ScrollMargin(i, v) => s.set_snap(|n| n.margin[*i] = *v),
         Decl::PaintOrder(v) => Arc::make_mut(&mut s.svg).paint_order = *v,
+        Decl::SvgMarker(k, v) => Arc::make_mut(&mut s.svg).markers[*k] = v.clone(),
         Decl::StrokeOpacity(v) => Arc::make_mut(&mut s.svg).stroke_opacity = *v,
         Decl::Custom(..) | Decl::CustomWide(..) | Decl::Pending { .. } => {}
     }
