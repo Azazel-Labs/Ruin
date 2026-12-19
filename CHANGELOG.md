@@ -1,29 +1,14 @@
 # Changelog
 
-- 3D views redraw fast while their camera moves. A stroke that fades where solids hide it was tested against every solid in the view, at hundreds of points along each of its lines. Now each line is tested only against the solids that can come between it and the eye. In the city sample, panning took 70ms a frame on the CPU and now takes under 1ms, with the same pixels.
-- `sprig render --overdraw` and `sprig capture` count the edges that paths' fragments read, the work each path fragment does on the GPU.
+## 0.180.0
 
-- Big SVG shapes filled with a gradient, and big shapes whose outline is too ragged to split into a few rectangles, now skip the parts of the screen they don't touch instead of running their path program over their whole bounding box. Zooming into the world map sample does about a third less GPU work.
+- Font features: `font-feature-settings`, `font-kerning`, and `font-variant` with its `-ligatures`, `-caps`,
+  `-position`, `-east-asian` and `-alternates` (`historical-forms`) longhands turn the font's OpenType features
+  on and off in HTML and svg text, and `font` takes `small-caps`. Settings apply last, over the variants, and a
+  font without a requested feature keeps its default glyphs: small caps and sub/superscripts aren't synthesized.
+  Named alternates such as `stylistic()` warn until `@font-feature-values` lands.
 
-- Hit testing finds the shapes inside an svg where they're drawn: `hit_test`, hover and clicks land on the topmost shape whose fill (by its fill rule) or stroke (its width, joins, caps and dashes) is under the pointer, through transforms, clip paths and nested viewports, and on the `svg` itself where none is. A shape with `pointer-events: none` lets the one under it be hit, and what a `use` draws is hit as the `use`. Before, the whole `svg` was hit as one box.
-- The world map sample picks zones by their outlines through Sprig's hit test, in place of its own point-in-shape code.
-
-- `@font-face` rules bring a page's own fonts: TrueType, OpenType and WOFF2 files by `url()`, with `font-family`, `font-weight` (a weight, or a range a variable font draws across), `font-style`, `unicode-range` and `font-display`. `Document::open` reads them beside the page; hosts that keep files elsewhere use `load_fonts_with`, or `wanted_fonts` and `load_font` (`sprig_document_load_font` in C), and the browser component asks for them as `Font` requests. A rule's files are tried in order, and a rule none of whose files loads is a `missing-font` error. Text in a face still loading is drawn in the next font of its `font-family`.
-- A family's faces with `unicode-range`s each draw only their characters, newest first, so a font split into script subsets draws whole.
-- `Document::add_font` and `sprig_document_add_font` take WOFF2 files too.
-
-- An svg shape's geometry is CSS: `cx`, `cy` and `r` of a circle, `rx` and `ry` of an ellipse or a rect's corners,
-  and `x` and `y` of a rect or a nested svg. Rules set them over the attributes (`circle:hover { r: 12px }`), and
-  they transition and animate, moving and sizing the shape and where it's hit.
-- `sprig spec` lists `@font-face` among the at-rules.
-
-- `paint-order` (a property, and an svg attribute) draws a shape's or svg text's stroke under its fill, and HTML
-  text's `-webkit-text-stroke` under its glyphs: `paint-order: stroke` gives outlined text that keeps its letters'
-  full shape.
-
-- `vector-effect: non-scaling-stroke` (a property, and an svg attribute) strokes a shape's outline on the page:
-  its width and dashes stay as they say however the svg's viewBox or the shape's `transform` scales it, a
-  gradient on it stays where it was, and it's hit where it's drawn.
+## 0.179.0
 
 - Scroll snapping: `scroll-snap-type`, `scroll-snap-align`, `scroll-snap-stop`, `scroll-padding` and
   `scroll-margin` (with their longhands and logical forms) make a scroll container come to rest where its items
@@ -31,6 +16,45 @@
   touchpad or a stick snaps once it's been still a moment; a touch fling glides to the position it would have
   reached, and a slow release to the nearest; a dropped thumb snaps where it's let go. `scroll-snap-stop: always`
   can't be passed, and `proximity` snaps only near a position.
+
+## 0.178.0
+
+- `vector-effect: non-scaling-stroke` (a property, and an svg attribute) strokes a shape's outline on the page:
+  its width and dashes stay as they say however the svg's viewBox or the shape's `transform` scales it, a
+  gradient on it stays where it was, and it's hit where it's drawn.
+
+## 0.177.0
+
+- `paint-order` (a property, and an svg attribute) draws a shape's or svg text's stroke under its fill, and HTML
+  text's `-webkit-text-stroke` under its glyphs: `paint-order: stroke` gives outlined text that keeps its letters'
+  full shape.
+
+## 0.176.0
+
+- An svg shape's geometry is CSS: `cx`, `cy` and `r` of a circle, `rx` and `ry` of an ellipse or a rect's corners,
+  and `x` and `y` of a rect or a nested svg. Rules set them over the attributes (`circle:hover { r: 12px }`), and
+  they transition and animate, moving and sizing the shape and where it's hit.
+- `sprig spec` lists `@font-face` among the at-rules.
+
+## 0.175.0
+
+- `@font-face` rules bring a page's own fonts: TrueType, OpenType and WOFF2 files by `url()`, with `font-family`, `font-weight` (a weight, or a range a variable font draws across), `font-style`, `unicode-range` and `font-display`. `Document::open` reads them beside the page; hosts that keep files elsewhere use `load_fonts_with`, or `wanted_fonts` and `load_font` (`sprig_document_load_font` in C), and the browser component asks for them as `Font` requests. A rule's files are tried in order, and a rule none of whose files loads is a `missing-font` error. Text in a face still loading is drawn in the next font of its `font-family`.
+- A family's faces with `unicode-range`s each draw only their characters, newest first, so a font split into script subsets draws whole.
+- `Document::add_font` and `sprig_document_add_font` take WOFF2 files too.
+
+## 0.174.0
+
+- Hit testing finds the shapes inside an svg where they're drawn: `hit_test`, hover and clicks land on the topmost shape whose fill (by its fill rule) or stroke (its width, joins, caps and dashes) is under the pointer, through transforms, clip paths and nested viewports, and on the `svg` itself where none is. A shape with `pointer-events: none` lets the one under it be hit, and what a `use` draws is hit as the `use`. Before, the whole `svg` was hit as one box.
+- The world map sample picks zones by their outlines through Sprig's hit test, in place of its own point-in-shape code.
+
+## 0.173.0
+
+- Big SVG shapes filled with a gradient, and big shapes whose outline is too ragged to split into a few rectangles, now skip the parts of the screen they don't touch instead of running their path program over their whole bounding box. Zooming into the world map sample does about a third less GPU work.
+
+## 0.172.0
+
+- 3D views redraw fast while their camera moves. A stroke that fades where solids hide it was tested against every solid in the view, at hundreds of points along each of its lines. Now each line is tested only against the solids that can come between it and the eye. In the city sample, panning took 70ms a frame on the CPU and now takes under 1ms, with the same pixels.
+- `sprig render --overdraw` and `sprig capture` count the edges that paths' fragments read, the work each path fragment does on the GPU.
 
 ## 0.171.0
 
