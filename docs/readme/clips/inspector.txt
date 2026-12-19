@@ -8,7 +8,7 @@ move "Immediate, like ImGui" 1.0
 wait 0.2
 click
 wait 1.4
-move "Ruin widget inspector" 0.6
+move "Ruin inspector" 0.6
 drag 420 150 1.0
 wait 0.6
 click "Pick" 0.6
@@ -19,7 +19,7 @@ wait 1.4
 move 653 582 0.6
 drag 800 612 0.9
 wait 0.5
-move "Ruin widget inspector" 0.5
+move "Ruin inspector" 0.5
 drag 330 40 1.0
 wait 0.8
 click "Dock" 0.6
