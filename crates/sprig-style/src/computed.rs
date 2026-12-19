@@ -5,6 +5,7 @@ mod font_features;
 mod snap;
 mod svg;
 mod user_select;
+mod writing;
 pub use blend::BlendMode;
 pub use font_features::*;
 pub use snap::{ScrollSnap, SnapAlign, SnapAxis};
@@ -13,6 +14,7 @@ pub use svg::{
     PaintLayer, PaintOrder, ShapeRadius, SvgFill, SvgGeometry, SvgPaint, TextAnchor,
 };
 pub use user_select::UserSelect;
+pub use writing::{TextCombine, TextOrientation, WritingMode};
 
 use crate::anchor::{AnchorName, AnchorScope, PositionArea, PositionVisibility, TryOption, TryOrder};
 use std::sync::{Arc, LazyLock};
@@ -819,6 +821,11 @@ pub struct ComputedStyle {
     pub line_height: LineHeight,
     pub text_align: TextAlign,
     pub direction: TextDirection,
+    /// `writing-mode` (inherited): applied before the declarations that resolve against it, as `direction` is.
+    pub writing_mode: WritingMode,
+    pub text_orientation: TextOrientation,
+    /// `text-combine-upright` (inherited).
+    pub text_combine: TextCombine,
     pub white_space: WhiteSpace,
     pub overflow_wrap: OverflowWrap,
     pub word_break: WordBreak,
@@ -1171,6 +1178,9 @@ impl ComputedStyle {
             line_height: LineHeight::Normal,
             text_align: TextAlign::Start,
             direction: TextDirection::Ltr,
+            writing_mode: WritingMode::HorizontalTb,
+            text_orientation: TextOrientation::Mixed,
+            text_combine: TextCombine::None,
             white_space: WhiteSpace::Normal,
             overflow_wrap: OverflowWrap::Normal,
             word_break: WordBreak::Normal,
@@ -1239,6 +1249,9 @@ impl ComputedStyle {
             line_height: parent.line_height,
             text_align: parent.text_align,
             direction: parent.direction,
+            writing_mode: parent.writing_mode,
+            text_orientation: parent.text_orientation,
+            text_combine: parent.text_combine,
             white_space: parent.white_space,
             overflow_wrap: parent.overflow_wrap,
             word_break: parent.word_break,

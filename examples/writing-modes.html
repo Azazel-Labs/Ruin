@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html><head><title>Writing modes</title>
+<!-- `writing-mode` turns a box's lines: `vertical-rl` stacks them from the right, `vertical-lr` from the left, and
+     `sideways-lr` reads bottom to top, as the tabs down the side do. `text-orientation: upright` stands each letter
+     of the stage banner up, `text-combine-upright` fits the level number into one cell, and the margins and
+     padding written with flow-relative names (`margin-block-start`, `padding-inline`) follow each box's mode. -->
+<style>
+html { background: #10131c }
+body { margin: 0; padding: 18px; font: 15px/1.4 inter, sans-serif; color: #e6e9f2; display: flex; gap: 14px;
+  height: 320px }
+.tabs { display: flex; flex-direction: column; gap: 6px }
+.tab { writing-mode: sideways-lr; padding-inline: 14px; padding-block: 8px; border-radius: 10px;
+  background: #1a2030; border: 1px solid #2a3348; color: #9aa4bb; font-weight: 600; font-size: 13px }
+.tab:hover { border-color: #5b7bd6; color: #fff }
+.tab.on { background: #3b6cf6; border-color: #3b6cf6; color: #fff }
+.banner { writing-mode: vertical-rl; text-orientation: upright; padding-inline: 16px; padding-block: 10px;
+  border-radius: 14px; background: linear-gradient(#f6b93b, #e55039); color: #1b1208; font-weight: 800;
+  font-size: 22px; letter-spacing: 9px; text-align: center }
+.level { text-combine-upright: all; letter-spacing: 0 }
+.story { writing-mode: vertical-rl; padding: 14px; border-radius: 14px; background: #161b27;
+  border: 1px solid #262e40; inline-size: 260px }
+.story h2 { margin: 0; margin-block-end: 10px; font-size: 19px; color: #fff }
+.story p { margin: 0; margin-block-end: 8px; color: #b9c0d2 }
+.story b { color: #f6b93b }
+.log { writing-mode: vertical-lr; padding: 14px; border-radius: 14px; background: #161b27;
+  border: 1px solid #262e40; font-family: monospace; font-size: 13px; color: #8b94a8 }
+.log div { margin-inline-start: 4px; padding-block-start: 4px; border-block-start: 2px solid #3b6cf6 }
+</style></head><body>
+  <div class="tabs">
+    <div class="tab on">Story</div>
+    <div class="tab">Map</div>
+    <div class="tab">Crew</div>
+  </div>
+  <div class="banner">STAGE <span class="level">12</span></div>
+  <div class="story">
+    <h2>The northern pass</h2>
+    <p>Lines here run down the page, the first at the right, each column read top to bottom.</p>
+    <p>The caravan reaches the gate at <b>dusk</b>; the wind turns, and the lanterns go out one by one.</p>
+  </div>
+  <div class="log">
+    <div>08:12 camp struck</div>
+    <div>11:40 river forded</div>
+    <div>17:05 gate in sight</div>
+  </div>
+</body></html>

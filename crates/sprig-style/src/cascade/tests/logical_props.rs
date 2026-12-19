@@ -127,7 +127,10 @@ fn logical_shorthands_parse() {
     // One value for both sides.
     assert_eq!(
         parse("margin-block", "auto").unwrap(),
-        [Decl::Margin(0, LengthAuto::Auto), Decl::Margin(2, LengthAuto::Auto)]
+        [
+            Decl::Logical("margin-block-start", Box::new(Decl::Margin(0, LengthAuto::Auto))),
+            Decl::Logical("margin-block-end", Box::new(Decl::Margin(2, LengthAuto::Auto)))
+        ]
     );
     assert_eq!(
         parse("padding-inline", "1px 2px").unwrap(),
@@ -151,9 +154,54 @@ fn logical_shorthands_parse() {
     assert_eq!(
         parse("border-block-start", "unset").unwrap(),
         [
-            Decl::Wide("border-top-width", CssWide::Unset),
-            Decl::Wide("border-top-style", CssWide::Unset),
-            Decl::Wide("border-top-color", CssWide::Unset),
+            Decl::Wide("border-block-start-width", CssWide::Unset),
+            Decl::Wide("border-block-start-style", CssWide::Unset),
+            Decl::Wide("border-block-start-color", CssWide::Unset),
         ]
     );
+}
+
+#[test]
+fn logical_sides_map_by_writing_mode() {
+    let css = r"
+        div {
+            margin-block: 1px 2px; margin-inline: 3px 4px;
+            border-start-end-radius: 5px; inline-size: 50px; min-block-size: 60px;
+        }
+        #vrl { writing-mode: vertical-rl } #vlr { writing-mode: vertical-lr }
+        #slr { writing-mode: sideways-lr } #rtl { writing-mode: vertical-rl; direction: rtl }
+    ";
+    let d = doc(
+        "<div id='vrl'></div><div id='vlr'></div><div id='slr'></div><div id='rtl'></div>",
+        css,
+    );
+    assert!(d.diags.is_empty(), "{:?}", d.diags);
+    // [top, right, bottom, left]: block-start is the right in vertical-rl, the left in the -lr modes; inline-start
+    // the top, but the bottom in sideways-lr and right to left.
+    let vrl = d.by_id("vrl");
+    assert_eq!(vrl.margin, [auto_px(3.0), auto_px(1.0), auto_px(4.0), auto_px(2.0)]);
+    // The block-start and inline-end corner: top-right is [1], bottom-right [2], bottom-left [3].
+    assert_eq!(vrl.border_radius[2], px(5.0));
+    assert_eq!(vrl.height, Size::Length(px(50.0)));
+    assert_eq!(vrl.width, Size::Auto);
+    assert_eq!(vrl.min_width, Size::Length(px(60.0)));
+    let vlr = d.by_id("vlr");
+    assert_eq!(vlr.margin, [auto_px(3.0), auto_px(2.0), auto_px(4.0), auto_px(1.0)]);
+    assert_eq!(vlr.border_radius[3], px(5.0));
+    let slr = d.by_id("slr");
+    assert_eq!(slr.margin, [auto_px(4.0), auto_px(2.0), auto_px(3.0), auto_px(1.0)]);
+    assert_eq!(slr.border_radius[0], px(5.0));
+    let rtl = d.by_id("rtl");
+    assert_eq!(rtl.margin, [auto_px(4.0), auto_px(1.0), auto_px(3.0), auto_px(2.0)]);
+    assert_eq!(rtl.border_radius[1], px(5.0));
+}
+
+#[test]
+fn writing_mode_is_known_before_logical_declarations_whatever_their_order() {
+    let d = doc(
+        "<div id='a' style='padding-block-start: 2px; writing-mode: vertical-lr'></div>",
+        "",
+    );
+    assert_eq!(d.by_id("a").padding, [px(0.0), px(0.0), px(0.0), px(2.0)]);
+    assert_eq!(d.by_id("a").writing_mode, crate::computed::WritingMode::VerticalLr);
 }

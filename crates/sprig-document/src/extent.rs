@@ -164,6 +164,10 @@ fn counts(bits: &[u64], i: usize) -> Option<bool> {
 
 /// How far a text reaches: its lines may be wider than its box.
 fn text_reach(t: &TextLayout) -> (f32, f32) {
+    if t.turn().is_some() {
+        // Vertical text's lines run down its box.
+        return (t.rect.right(), t.rect.y + t.rect.h.max(t.paragraph.content_width));
+    }
     (t.rect.x + t.rect.w.max(t.paragraph.content_width), t.rect.bottom())
 }
 

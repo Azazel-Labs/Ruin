@@ -38,17 +38,20 @@ mod builder;
 mod built;
 mod convert;
 mod font_features;
+mod frame;
 mod lanes;
 mod layouter;
 mod leaf;
 mod markers;
 mod sizing;
+mod vertical;
 mod walk;
 
 pub use boxes::Anchored;
 use builder::*;
 use convert::*;
 pub use font_features::font_features;
+pub use frame::Frame;
 pub use layouter::*;
 use leaf::*;
 use sizing::*;
@@ -294,6 +297,23 @@ pub struct TextLayout {
     /// The alignment still to apply to the paragraph's lines, and the width to align them in.
     pub align: sprig_text::TextAlign,
     pub align_width: f32,
+    /// How its lines lie in `rect`: across, or turned as [`TextLayout::turn`] says.
+    pub frame: Frame,
+    /// In vertical text, the glyphs that stand upright rather than turned with their lines, in order: drawn on
+    /// the page as they are, not through [`TextLayout::turn`].
+    pub upright: Vec<Upright>,
+}
+
+/// A glyph of vertical text that stands upright (CSS `text-orientation`, `text-combine-upright`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Upright {
+    /// Its place in the paragraph's glyphs.
+    pub glyph: u32,
+    /// Its origin on the page, from the text's rect's top left, and how much it's scaled (combined text is
+    /// squeezed into one em).
+    pub x: f32,
+    pub y: f32,
+    pub scale: f32,
 }
 
 /// What a [`TextLayout`] holds of its text: shared with others, or its own. Text whose characters keep changing
@@ -425,6 +445,51 @@ impl TextLayout {
     #[inline]
     pub fn shift(&self, line: &Line) -> f32 {
         line.shift(self.align_width, self.align)
+    }
+
+    /// Where vertical text's paragraph goes on the page: `[a, b, c, d, e, f]`, a point `(x, y)` of the paragraph
+    /// at `(a x + c y + e, b x + d y + f)` from the rect's top left. `None` for text across the page, whose
+    /// paragraph is there as it is. (Vertical-lr text's lines are in the paragraph last first, so that it turns
+    /// as vertical-rl's does: see [`Paragraph::flip_lines`].)
+    pub fn turn(&self) -> Option<[f32; 6]> {
+        match self.frame {
+            Frame::Page => None,
+            Frame::Rl => Some([0.0, 1.0, -1.0, 0.0, self.rect.w, 0.0]),
+            Frame::Lr => Some([0.0, 1.0, -1.0, 0.0, self.paragraph.height, 0.0]),
+            Frame::Up => Some([0.0, -1.0, 1.0, 0.0, 0.0, self.rect.h]),
+        }
+    }
+
+    /// Point `(x, y)` of the paragraph on the page, from the rect's top left.
+    pub fn to_page(&self, x: f32, y: f32) -> (f32, f32) {
+        match self.turn() {
+            None => (x, y),
+            Some([a, b, c, d, e, f]) => (a * x + c * y + e, b * x + d * y + f),
+        }
+    }
+
+    /// Point `(x, y)` on the page, from the rect's top left, in the paragraph.
+    pub fn from_page(&self, x: f32, y: f32) -> (f32, f32) {
+        match self.turn() {
+            None => (x, y),
+            // Each turn is a quarter turn, undone by its transpose.
+            Some([a, b, c, d, e, f]) => {
+                let (x, y) = (x - e, y - f);
+                (a * x + b * y, c * x + d * y)
+            }
+        }
+    }
+
+    /// A rect of the paragraph (`x`, `y`, `w`, `h` from its origin) on the page, from the rect's top left.
+    pub fn rect_to_page(&self, r: Rect) -> Rect {
+        let (x0, y0) = self.to_page(r.x, r.y);
+        let (x1, y1) = self.to_page(r.x + r.w, r.y + r.h);
+        Rect::new(x0.min(x1), y0.min(y1), (x1 - x0).abs(), (y1 - y0).abs())
+    }
+
+    /// Whether glyph `g` of the paragraph is one of the [`TextLayout::upright`] ones.
+    pub fn is_upright(&self, g: usize) -> bool {
+        !self.upright.is_empty() && self.upright.binary_search_by_key(&(g as u32), |u| u.glyph).is_ok()
     }
 }
 

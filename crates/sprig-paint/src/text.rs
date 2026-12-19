@@ -441,7 +441,11 @@ impl<'a> Builder<'a> {
         let t = &layout.texts[i];
         let start = self.cmds.len();
         self.text_runs.clear();
-        if !self.moved_text(i, t) {
+        if t.turn().is_some() {
+            self.boxes = t.content.has_boxes();
+            self.vertical_text(i, t);
+            self.boxes = false;
+        } else if !self.moved_text(i, t) {
             self.boxes = t.content.has_boxes();
             self.text_cmds(i, t);
             self.boxes = false;
@@ -464,6 +468,54 @@ impl<'a> Builder<'a> {
                 .map(|r| r.node)
                 .chain(t.content.spans.iter().map(|s| s.node));
             index.node_texts.extend(nodes.map(|node| (node, i as u32)));
+        }
+    }
+
+    /// Draws vertical text `t` (text `i`): drawn as text across is, through its turn onto the page, but for its
+    /// upright glyphs, drawn on the page after it, each run of them at its scale.
+    fn vertical_text(&mut self, i: usize, t: &TextLayout) {
+        let Some([a, b, c, d, e, f]) = t.turn() else {
+            return;
+        };
+        let (ox, oy) = self.text_at(t);
+        // From the paragraph's place where it's drawn, `(ox, oy)` on, to the page.
+        let (e, f) = (ox + e - (a * ox + c * oy), oy + f - (b * ox + d * oy));
+        // Drawn again whenever it changes, rather than recolored or moved.
+        self.text_runs.push(TextRun::Cut);
+        self.cmds.push(Cmd::PushTransform([a, b, c, d, e, f]));
+        self.text_cmds(i, t);
+        self.cmds.push(Cmd::PopTransform);
+        let p = &t.paragraph;
+        let mut k = 0;
+        while k < t.upright.len() {
+            let u = t.upright[k];
+            let g = p.glyphs[u.glyph as usize];
+            let same = t.upright[k..]
+                .iter()
+                .take_while(|v| {
+                    let h = p.glyphs[v.glyph as usize];
+                    (h.font, h.size, h.style, v.scale) == (g.font, g.size, g.style, u.scale)
+                })
+                .count();
+            let run = &t.upright[k..k + same];
+            k += same;
+            let Some(style) = self.run_style(t, g.style) else {
+                continue;
+            };
+            let skew = self.skew(t, g.style);
+            let positions = run.iter().map(|v| GlyphPos {
+                glyph: p.glyphs[v.glyph as usize].glyph,
+                x: v.x,
+                y: v.y,
+            });
+            self.push_glyphs(
+                g.font,
+                g.size * u.scale,
+                style.text_color(),
+                [skew, 0.0],
+                [ox, oy],
+                positions,
+            );
         }
     }
 
@@ -603,11 +655,15 @@ impl<'a> Builder<'a> {
                 let (font, size, color) = (first.font, first.size, style.text_color());
                 if p.lines.len() <= 1 && cuts.is_empty() {
                     // One line with nothing cut (most text): every glyph, moved by its alignment.
-                    let positions = p.glyphs[i..j].iter().map(|g| GlyphPos {
-                        glyph: g.glyph,
-                        x: g.x + shift,
-                        y: g.y,
-                    });
+                    let positions = p.glyphs[i..j]
+                        .iter()
+                        .enumerate()
+                        .filter(|&(k, _)| !t.is_upright(i + k))
+                        .map(|(_, g)| GlyphPos {
+                            glyph: g.glyph,
+                            x: g.x + shift,
+                            y: g.y,
+                        });
                     self.push_glyphs(font, size, color, [skew, 0.0], [ox, oy], positions);
                 } else {
                     let positions = p.glyphs[i..j].iter().enumerate().filter_map(|(k, g)| {
@@ -615,7 +671,7 @@ impl<'a> Builder<'a> {
                             line += 1;
                             shift = t.shift(&p.lines[line]);
                         }
-                        (!Cut::hides(&cuts, line, i + k)).then_some(GlyphPos {
+                        (!Cut::hides(&cuts, line, i + k) && !t.is_upright(i + k)).then_some(GlyphPos {
                             glyph: g.glyph,
                             x: g.x + shift,
                             y: g.y,

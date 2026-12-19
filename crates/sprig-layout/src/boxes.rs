@@ -10,6 +10,7 @@ pub use anchored::Anchored;
 pub(crate) use anchors::Area;
 mod tries;
 pub(crate) use tries::{Tries, tries_of};
+mod frames;
 mod inline;
 mod stretch;
 mod view;
@@ -27,6 +28,7 @@ use sprig_flow::{
 use sprig_style::values::{Calc, LengthCtx};
 
 use crate::Kind;
+use crate::frame::Frame;
 
 /// A box's bookkeeping; its style (in [`Boxes::styles`], by [`Boxes::style_of`]) and layout are at its index in
 /// [`Boxes::style_of`] and [`Boxes::layouts`], and its cache, if it has one, at [`Node::cache`] in
@@ -72,6 +74,15 @@ struct Node {
     /// Its sprig-flow cache in [`Boxes::caches`], or [`NONE`]: taken the first time it keeps something there, which
     /// a leaf doesn't (see [`View::child_layout`]), so only the boxes holding others pay for one.
     cache: u32,
+    /// The frame it lays its content out in (its writing mode's), and the one it's laid out in (the box holding
+    /// it's): see [`Boxes::set_frames`].
+    frame: Frame,
+    outer: Frame,
+    /// Its style on the page, which `style_of` has in `outer`, once it's in a page with vertical writing (else
+    /// [`NONE`], and `style_of`'s is the page's); and when `frame` isn't `outer`, its style in `frame`, which it
+    /// lays its content out by.
+    page: u32,
+    inner: u32,
 }
 
 /// Whether a box is as big and where it is whatever it holds: an absolutely positioned box whose width and
@@ -396,6 +407,15 @@ pub(crate) struct Boxes {
     /// How many grids [`View::uniform_grid`] laid out.
     #[cfg(test)]
     pub(crate) uniform_grids: usize,
+    /// Whether any box is in a frame other than the page's, or lays out in one (see [`Boxes::set_frames`]).
+    vertical: bool,
+    /// How many boxes lay their content out in another frame than they're laid out in, and those being laid out,
+    /// innermost last: while one is, its style is the one in its own frame (see [`Boxes::style_at`]).
+    turns: usize,
+    inside: Vec<NodeId>,
+    /// The initial containing block's size, the room an orthogonal box's lines have when the box holding it has
+    /// no definite size across them.
+    pub(crate) icb: Size<f32>,
 }
 
 /// An element's math functions, as [`Boxes::set_calcs`] takes them.
@@ -450,6 +470,10 @@ impl Default for Boxes {
             once: Vec::new(),
             #[cfg(test)]
             uniform_grids: 0,
+            vertical: false,
+            turns: 0,
+            inside: Vec::new(),
+            icb: Size::ZERO,
         }
     }
 }
@@ -557,6 +581,9 @@ impl Boxes {
             c.anchored = false;
         }
         self.anchors.clear();
+        self.vertical = false;
+        self.turns = 0;
+        self.inside.clear();
     }
 
     /// How many boxes there are, the document's included.
@@ -669,6 +696,8 @@ impl Boxes {
                 n.input = NONE;
                 n.uniform = Uniform::No;
                 n.cache = NONE;
+                (n.frame, n.outer) = (Frame::Page, Frame::Page);
+                (n.page, n.inner) = (NONE, NONE);
                 n
             }
             None => Node {
@@ -691,6 +720,10 @@ impl Boxes {
                 widths: Widths::None,
                 input: NONE,
                 cache: NONE,
+                frame: Frame::Page,
+                outer: Frame::Page,
+                page: NONE,
+                inner: NONE,
             },
         };
         self.nodes.push(node);
@@ -760,8 +793,12 @@ impl Boxes {
         self.floaters += usize::from(floats_matter(&style));
         // Kept before the old is let go of, so that the same style stays where it is.
         let s = self.intern(style);
-        let old = std::mem::replace(&mut self.style_of[index(n)], s);
-        self.release(old);
+        if self.nodes[index(n)].page != NONE {
+            self.restyle_page(n, s);
+        } else {
+            let old = std::mem::replace(&mut self.style_of[index(n)], s);
+            self.release(old);
+        }
         self.mark_dirty(n);
     }
 
@@ -802,8 +839,15 @@ impl Boxes {
         }
     }
 
-    /// Box `n`'s style.
+    /// Box `n`'s style: in the frame it lays its content out in while it's doing that, else in the one it's laid
+    /// out in.
     fn style_at(&self, n: NodeId) -> &Style {
+        if !self.inside.is_empty() {
+            let inner = self.nodes[index(n)].inner;
+            if inner != NONE && self.inside.contains(&n) {
+                return &self.styles[inner as usize];
+            }
+        }
         &self.styles[self.style_of[index(n)] as usize]
     }
 
@@ -823,8 +867,9 @@ impl Boxes {
         self.nodes[index(n)].kind
     }
 
+    /// Box `n`'s style, in the frame it's laid out in.
     pub(crate) fn style(&self, n: NodeId) -> &Style {
-        self.style_at(n)
+        &self.styles[self.style_of[index(n)] as usize]
     }
 
     pub(crate) fn parent(&self, n: NodeId) -> Option<NodeId> {

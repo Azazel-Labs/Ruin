@@ -420,6 +420,13 @@ pub const PROPERTIES: &[PropSpec] = &[
     ),
     inh("direction", "text", "ltr | rtl"),
     inh(
+        "writing-mode",
+        "text",
+        "horizontal-tb | vertical-rl | vertical-lr | sideways-rl | sideways-lr",
+    ),
+    inh("text-orientation", "text", "mixed | upright | sideways"),
+    inh("text-combine-upright", "text", "none | all"),
+    inh(
         "white-space",
         "text",
         "normal | nowrap | pre | pre-wrap | pre-line | break-spaces",

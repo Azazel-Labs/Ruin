@@ -331,6 +331,7 @@ impl Builder<'_> {
                 info.white_space = Some(style.white_space);
                 info.floated = style.float != Float::None;
                 info.leaves = first_leaf..self.built.leaves.len() as u32;
+                self.built.vertical |= style.writing_mode.is_vertical();
                 info.flex_text = place.is_some();
             }
             self.built.boxes.name_anchor(anchors_at, n, style.anchor_names());
@@ -377,6 +378,7 @@ impl Builder<'_> {
             info.white_space = Some(style.white_space);
             info.floated = style.float != Float::None;
             info.leaves = first_leaf..self.built.leaves.len() as u32;
+            self.built.vertical |= style.writing_mode.is_vertical();
             info.flex_text = place.is_some();
         }
         self.built.boxes.name_anchor(anchors_at, n, style.anchor_names());

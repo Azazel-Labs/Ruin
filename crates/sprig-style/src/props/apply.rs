@@ -2,12 +2,16 @@
 
 use super::*;
 
-/// Whether a declaration resolves before the others: font size (other lengths' `em` depends on it) and custom
-/// properties.
+/// Whether a declaration resolves before the others: font size (other lengths' `em` depends on it), custom
+/// properties, and `direction` and `writing-mode` (flow-relative properties map by them).
 pub fn is_early(d: &Decl) -> bool {
     matches!(
         d,
-        Decl::FontSize(_) | Decl::Wide("font-size" | "direction", _) | Decl::Direction(_) | Decl::Custom(..)
+        Decl::FontSize(_)
+            | Decl::Wide("font-size" | "direction" | "writing-mode", _)
+            | Decl::Direction(_)
+            | Decl::WritingMode(_)
+            | Decl::Custom(..)
     )
 }
 
@@ -81,8 +85,10 @@ pub(crate) fn transitions(s: &mut ComputedStyle) -> &mut Transitions {
 pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root, viewport: (f32, f32)) {
     match d {
         Decl::Wide(name, keyword) => wide::apply(s, name, *keyword, parent, root, viewport),
-        Decl::Logical(_, d) if s.direction == TextDirection::Rtl => apply(s, &mirrored(d), parent, root, viewport),
-        Decl::Logical(_, d) => apply(s, d, parent, root, viewport),
+        Decl::Logical(_, d) => match logical::flow_relative(s) {
+            Some(sides) => apply(s, &logical::mapped(d, sides), parent, root, viewport),
+            None => apply(s, d, parent, root, viewport),
+        },
         Decl::Display(v) => s.display = *v,
         Decl::Position(v) => s.position = *v,
         Decl::ZIndex(v) => s.z_index = *v,
@@ -254,6 +260,9 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         }
         Decl::TextAlign(v) => s.text_align = *v,
         Decl::Direction(v) => s.direction = *v,
+        Decl::WritingMode(v) => s.writing_mode = *v,
+        Decl::TextOrientation(v) => s.text_orientation = *v,
+        Decl::TextCombine(v) => s.text_combine = *v,
         Decl::WhiteSpace(v) => s.white_space = *v,
         Decl::OverflowWrap(v) => s.overflow_wrap = *v,
         Decl::WordBreak(v) => s.word_break = *v,

@@ -203,10 +203,13 @@ impl Document {
                             let shift = t.shift(line);
                             for g in &p.glyphs[line.glyphs.clone()] {
                                 if span.range.contains(&(g.cluster as usize)) {
-                                    x0 = x0.min(t.rect.x + g.x + shift);
-                                    x1 = x1.max(t.rect.x + g.x + shift + g.advance);
-                                    y0 = y0.min(t.rect.y + line.top);
-                                    y1 = y1.max(t.rect.y + line.top + line.height);
+                                    // Vertical text's glyphs are turned onto the page.
+                                    let r = Rect::new(g.x + shift, line.top, g.advance, line.height);
+                                    let r = t.rect_to_page(r);
+                                    x0 = x0.min(t.rect.x + r.x);
+                                    x1 = x1.max(t.rect.x + r.x + r.w);
+                                    y0 = y0.min(t.rect.y + r.y);
+                                    y1 = y1.max(t.rect.y + r.y + r.h);
                                 }
                             }
                         }

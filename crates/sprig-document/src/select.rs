@@ -182,6 +182,8 @@ pub(crate) fn highlights(
 /// The byte of text `t` nearest `(x, y)`, which is in the text's own coordinates: on the nearest line, the
 /// boundary of the glyph nearest `x`, or the line's end past its last.
 fn byte_at(t: &TextLayout, x: f32, y: f32) -> u32 {
+    // Vertical text's lines run down: across them in its paragraph.
+    let (x, y) = t.from_page(x, y);
     let p = &t.paragraph;
     let Some(line) = p.lines.iter().find(|l| y < l.top + l.height).or(p.lines.last()) else {
         return 0;
@@ -212,6 +214,7 @@ fn byte_at(t: &TextLayout, x: f32, y: f32) -> u32 {
 
 /// Whether `(x, y)`, in text `t`'s own coordinates, is over a line of its glyphs.
 fn over_glyphs(t: &TextLayout, x: f32, y: f32) -> bool {
+    let (x, y) = t.from_page(x, y);
     let p = &t.paragraph;
     p.lines.iter().any(|line| {
         let shift = t.shift(line);

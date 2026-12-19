@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 /// These copies resolve lengths that ordinary computed styles leave relative until layout or paint.
 pub(super) fn freezes_lengths(name: &str) -> bool {
-    let name = logical::physical(name, false).unwrap_or(name);
+    let name = logical::physical(name, None).unwrap_or(name);
     matches!(
         name,
         "top"
@@ -79,7 +79,7 @@ fn all_longhands() -> &'static [&'static str] {
                 // A logical longhand repeats a physical one.
                 (!matches!(name, "direction" | "unicode-bidi")
                     && !name.starts_with("--")
-                    && logical::physical(name, false).is_none())
+                    && logical::physical(name, None).is_none())
                 .then_some(name)
             })
             .collect();
@@ -258,7 +258,7 @@ pub(super) fn apply(
     root: Root,
     viewport: (f32, f32),
 ) {
-    if let Some(physical) = logical::physical(name, s.direction == TextDirection::Rtl) {
+    if let Some(physical) = logical::physical(name, Some(s)) {
         return apply(s, physical, keyword, parent, root, viewport);
     }
     static INITIAL: LazyLock<ComputedStyle> = LazyLock::new(ComputedStyle::initial);
@@ -421,6 +421,9 @@ pub(super) fn apply(
         "line-height" => copy!(line_height),
         "text-align" => copy!(text_align),
         "direction" => copy!(direction),
+        "writing-mode" => copy!(writing_mode),
+        "text-orientation" => copy!(text_orientation),
+        "text-combine-upright" => copy!(text_combine),
         "white-space" => copy!(white_space),
         "overflow-wrap" | "word-wrap" => copy!(overflow_wrap),
         "word-break" => copy!(word_break),

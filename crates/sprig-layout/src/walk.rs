@@ -101,18 +101,25 @@ impl Walk<'_> {
         // is the box's content height.
         let room = match kids {
             [only] if matches!(boxes.kind(*only), Kind::Text(_)) => {
-                let l = boxes.layout(node);
+                let l = boxes.own_layout(node);
                 Some(l.size.height - l.padding.top - l.padding.bottom - l.border.top - l.border.bottom)
             }
             _ => None,
         };
+        let vertical = boxes.vertical();
         let in_flow = kids.iter().filter(|&&k| !boxes.out_of_flow(k));
         // Where among `kids` the last positioned child was found: they're mostly read in tree order, so the next
         // is looked for from there, and a box of thousands of them doesn't look through all for each.
         let mut near = 0;
         for &child in in_flow.chain(boxes.hoisted_of(node)) {
             let mut place = || tree_place(boxes, node, kids, child, &mut near);
-            let l = boxes.layout(child);
+            let turned;
+            let l = if vertical {
+                turned = boxes.physical(node, child);
+                &turned
+            } else {
+                boxes.layout(child)
+            };
             let rect = Rect::new(
                 origin.0 + l.location.x,
                 origin.1 + l.location.y,
@@ -393,6 +400,12 @@ impl Walk<'_> {
     /// Lays out leaf `i`'s text where a flex row with content box `c` would put it as its one item, and records it
     /// (at index `at` of the texts, or after them).
     pub(crate) fn flex_text(&mut self, i: usize, c: Rect, place: Place, at: Option<usize>) -> usize {
+        // Vertical text fills the row from its start.
+        if self.boxes.frame(self.leaves[i].node).vertical() {
+            let index = self.text(i, c, false, at);
+            self.leaves[i].walked = Walked::NONE;
+            return index;
+        }
         let start = sprig_text::TextAlign::Left;
         // Its max-content width, shrunk to the row but not past its min-content width (see `Leaf::flex_width`):
         // its unwrapped paragraph's, which it keeps (so a walk after the first needn't look it up), unless it has
@@ -431,6 +444,10 @@ impl Walk<'_> {
     /// Lays out leaf `i`'s text in `rect` and records it (at index `at` of the texts, or after them); with `fit`,
     /// the rect is as tall as the lines.
     pub(crate) fn text(&mut self, i: usize, mut rect: Rect, fit: bool, at: Option<usize>) -> usize {
+        let frame = self.boxes.frame(self.leaves[i].node);
+        if frame.vertical() {
+            return self.vertical_text(i, rect, fit, at, frame);
+        }
         let leaf = &mut self.leaves[i];
         let index = at.unwrap_or(self.texts);
         if at.is_none() {
@@ -481,6 +498,8 @@ impl Walk<'_> {
                 paragraph,
                 align: leaf.align,
                 align_width: rect.w + 1e-3,
+                frame: Frame::Page,
+                upright: Vec::new(),
             };
             match self.out.texts.get_mut(index) {
                 Some(old) => *old = t,
@@ -502,6 +521,8 @@ impl Walk<'_> {
             paragraph: paragraph.into(),
             align,
             align_width: rect.w + 1e-3,
+            frame: Frame::Page,
+            upright: Vec::new(),
         };
         match self.out.texts.get_mut(index) {
             Some(old) => *old = t,

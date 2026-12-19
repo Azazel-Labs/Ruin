@@ -1,97 +1,118 @@
-//! Logical properties (`margin-inline-start`, `border-block`, `inset-inline`, `inline-size`...) in the
-//! horizontal writing mode, the only one Sprig lays out: the block sides are top and bottom, and the inline sides
-//! are left and right, swapped when `direction: rtl`.
+//! Flow-relative properties (`margin-inline-start`, `border-block`, `inset-inline`, `inline-size`...), which name
+//! sides and sizes by the box's flow, not the page: its `writing-mode` and `direction` say which physical side
+//! the block and inline starts and ends are, and whether the inline size is the width or the height.
 //!
-//! A block-side or size name is an alias of its physical property. An inline-side name parses as its
-//! left-to-right physical declaration wrapped in [`Decl::Logical`], which mirrors it as it applies to a
-//! right-to-left box (`direction` applies before other declarations, so it's known by then).
+//! Each parses as its physical declaration in a horizontal left-to-right box (block-start is the top,
+//! inline-start the left, the inline size the width) wrapped in [`Decl::Logical`], which maps it to the box it
+//! applies to ([`mapped`]): `writing-mode` and `direction` apply before other declarations, so they're known by
+//! then.
 
 use super::*;
 
-/// Logical longhands, and the inline-side shorthands of one side, with their physical names left-to-right and
-/// right-to-left.
-const INLINE: &[(&str, &str, &str)] = &[
-    ("margin-inline-start", "margin-left", "margin-right"),
-    ("margin-inline-end", "margin-right", "margin-left"),
-    ("padding-inline-start", "padding-left", "padding-right"),
-    ("padding-inline-end", "padding-right", "padding-left"),
-    (
-        "scroll-padding-inline-start",
-        "scroll-padding-left",
-        "scroll-padding-right",
-    ),
-    (
-        "scroll-padding-inline-end",
-        "scroll-padding-right",
-        "scroll-padding-left",
-    ),
-    (
-        "scroll-margin-inline-start",
-        "scroll-margin-left",
-        "scroll-margin-right",
-    ),
-    ("scroll-margin-inline-end", "scroll-margin-right", "scroll-margin-left"),
-    ("inset-inline-start", "left", "right"),
-    ("inset-inline-end", "right", "left"),
-    ("border-inline-start", "border-left", "border-right"),
-    ("border-inline-end", "border-right", "border-left"),
-    ("border-inline-start-width", "border-left-width", "border-right-width"),
-    ("border-inline-end-width", "border-right-width", "border-left-width"),
-    ("border-inline-start-style", "border-left-style", "border-right-style"),
-    ("border-inline-end-style", "border-right-style", "border-left-style"),
-    ("border-inline-start-color", "border-left-color", "border-right-color"),
-    ("border-inline-end-color", "border-right-color", "border-left-color"),
-    (
-        "border-start-start-radius",
-        "border-top-left-radius",
-        "border-top-right-radius",
-    ),
-    (
-        "border-start-end-radius",
-        "border-top-right-radius",
-        "border-top-left-radius",
-    ),
-    (
-        "border-end-start-radius",
-        "border-bottom-left-radius",
-        "border-bottom-right-radius",
-    ),
-    (
-        "border-end-end-radius",
-        "border-bottom-right-radius",
-        "border-bottom-left-radius",
-    ),
-];
-
-/// Names that mean their physical property whatever the direction.
-const ALIASES: &[(&str, &str)] = &[
+/// The flow-relative longhands, and the shorthands of one side, with the physical property each is in a
+/// horizontal left-to-right box.
+const LONGHANDS: &[(&str, &str)] = &[
+    ("margin-block-start", "margin-top"),
+    ("margin-inline-end", "margin-right"),
+    ("margin-block-end", "margin-bottom"),
+    ("margin-inline-start", "margin-left"),
+    ("padding-block-start", "padding-top"),
+    ("padding-inline-end", "padding-right"),
+    ("padding-block-end", "padding-bottom"),
+    ("padding-inline-start", "padding-left"),
+    ("scroll-padding-block-start", "scroll-padding-top"),
+    ("scroll-padding-inline-end", "scroll-padding-right"),
+    ("scroll-padding-block-end", "scroll-padding-bottom"),
+    ("scroll-padding-inline-start", "scroll-padding-left"),
+    ("scroll-margin-block-start", "scroll-margin-top"),
+    ("scroll-margin-inline-end", "scroll-margin-right"),
+    ("scroll-margin-block-end", "scroll-margin-bottom"),
+    ("scroll-margin-inline-start", "scroll-margin-left"),
+    ("inset-block-start", "top"),
+    ("inset-inline-end", "right"),
+    ("inset-block-end", "bottom"),
+    ("inset-inline-start", "left"),
+    ("border-block-start", "border-top"),
+    ("border-inline-end", "border-right"),
+    ("border-block-end", "border-bottom"),
+    ("border-inline-start", "border-left"),
+    ("border-block-start-width", "border-top-width"),
+    ("border-inline-end-width", "border-right-width"),
+    ("border-block-end-width", "border-bottom-width"),
+    ("border-inline-start-width", "border-left-width"),
+    ("border-block-start-style", "border-top-style"),
+    ("border-inline-end-style", "border-right-style"),
+    ("border-block-end-style", "border-bottom-style"),
+    ("border-inline-start-style", "border-left-style"),
+    ("border-block-start-color", "border-top-color"),
+    ("border-inline-end-color", "border-right-color"),
+    ("border-block-end-color", "border-bottom-color"),
+    ("border-inline-start-color", "border-left-color"),
+    ("border-start-start-radius", "border-top-left-radius"),
+    ("border-start-end-radius", "border-top-right-radius"),
+    ("border-end-end-radius", "border-bottom-right-radius"),
+    ("border-end-start-radius", "border-bottom-left-radius"),
     ("inline-size", "width"),
     ("block-size", "height"),
     ("min-inline-size", "min-width"),
     ("min-block-size", "min-height"),
     ("max-inline-size", "max-width"),
     ("max-block-size", "max-height"),
-    ("margin-block-start", "margin-top"),
-    ("margin-block-end", "margin-bottom"),
-    ("padding-block-start", "padding-top"),
-    ("padding-block-end", "padding-bottom"),
-    ("scroll-padding-block-start", "scroll-padding-top"),
-    ("scroll-padding-block-end", "scroll-padding-bottom"),
-    ("scroll-margin-block-start", "scroll-margin-top"),
-    ("scroll-margin-block-end", "scroll-margin-bottom"),
-    ("inset-block-start", "top"),
-    ("inset-block-end", "bottom"),
-    ("border-block-start", "border-top"),
-    ("border-block-end", "border-bottom"),
-    ("border-block-start-width", "border-top-width"),
-    ("border-block-end-width", "border-bottom-width"),
-    ("border-block-start-style", "border-top-style"),
-    ("border-block-end-style", "border-bottom-style"),
-    ("border-block-start-color", "border-top-color"),
-    ("border-block-end-color", "border-bottom-color"),
-    // Sprig's lines run left to right or right to left, never top to bottom.
     ("overscroll-behavior-inline", "overscroll-behavior-x"),
     ("overscroll-behavior-block", "overscroll-behavior-y"),
+];
+
+/// Physical longhands of the four sides, top, right, bottom, left.
+const SIDED: &[[&str; 4]] = &[
+    ["margin-top", "margin-right", "margin-bottom", "margin-left"],
+    ["padding-top", "padding-right", "padding-bottom", "padding-left"],
+    [
+        "scroll-padding-top",
+        "scroll-padding-right",
+        "scroll-padding-bottom",
+        "scroll-padding-left",
+    ],
+    [
+        "scroll-margin-top",
+        "scroll-margin-right",
+        "scroll-margin-bottom",
+        "scroll-margin-left",
+    ],
+    ["top", "right", "bottom", "left"],
+    [
+        "border-top-width",
+        "border-right-width",
+        "border-bottom-width",
+        "border-left-width",
+    ],
+    [
+        "border-top-style",
+        "border-right-style",
+        "border-bottom-style",
+        "border-left-style",
+    ],
+    [
+        "border-top-color",
+        "border-right-color",
+        "border-bottom-color",
+        "border-left-color",
+    ],
+];
+
+/// The corners' radii, clockwise from the top left.
+const CORNERS: [&str; 4] = [
+    "border-top-left-radius",
+    "border-top-right-radius",
+    "border-bottom-right-radius",
+    "border-bottom-left-radius",
+];
+
+/// Physical properties of the two axes: sizes, the width's then the height's, and the like.
+const SIZES: &[[&str; 2]] = &[
+    ["width", "height"],
+    ["min-width", "min-height"],
+    ["max-width", "max-height"],
+    ["overscroll-behavior-x", "overscroll-behavior-y"],
 ];
 
 /// Shorthands of a start and an end side: one value for both, or the start's then the end's.
@@ -150,13 +171,17 @@ const BOTH: &[(&str, [&str; 2])] = &[
     ("border-inline", ["border-inline-start", "border-inline-end"]),
 ];
 
-/// Parses a logical property, or returns `false` for any other name.
+/// The physical sides a horizontal left-to-right box's stand for in a box of this writing mode and direction
+/// (see [`WritingMode::sides`]), the identity in one.
+pub type Sides = [usize; 4];
+
+const IDENTITY: Sides = [0, 1, 2, 3];
+
+/// Parses a flow-relative property, or returns `false` for any other name.
 pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> Result<bool, Option<DeclError>> {
-    if let Some(&(_, physical)) = ALIASES.iter().find(|(n, _)| *n == name) {
-        parse_into(physical, i, out)?;
-    } else if let Some(&(_, ltr, _)) = INLINE.iter().find(|(n, ..)| *n == name) {
+    if let Some(&(_, physical)) = LONGHANDS.iter().find(|(n, _)| *n == name) {
         let from = out.len();
-        parse_into(ltr, i, out)?;
+        parse_into(physical, i, out)?;
         for d in &mut out[from..] {
             let logical = logical_name(d.longhand_name()).ok_or(None)?;
             *d = Decl::Logical(logical, Box::new(d.clone()));
@@ -179,28 +204,77 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
     Ok(true)
 }
 
-/// The logical longhand whose left-to-right physical property this is.
+/// The flow-relative longhand whose physical property in a horizontal left-to-right box this is.
 fn logical_name(physical: &str) -> Option<&'static str> {
-    INLINE.iter().find(|(_, ltr, _)| *ltr == physical).map(|&(n, ..)| n)
+    LONGHANDS.iter().find(|(_, p)| *p == physical).map(|&(n, _)| n)
 }
 
-/// An inline-side logical longhand's physical property for a box of this direction.
-pub(super) fn physical(name: &str, rtl: bool) -> Option<&'static str> {
-    INLINE
-        .iter()
-        .find(|(n, ..)| *n == name)
-        .map(|&(_, ltr, r)| if rtl { r } else { ltr })
+/// How a box's flow maps the sides of a horizontal left-to-right one, or `None` when it is one.
+#[inline]
+pub(crate) fn flow_relative(s: &ComputedStyle) -> Option<Sides> {
+    let sides = s.writing_mode.sides(s.direction == TextDirection::Rtl);
+    (sides != IDENTITY).then_some(sides)
 }
 
-/// The longhands a logical shorthand or alias stands for, for CSS-wide keywords.
-pub(super) fn expand(name: &str) -> Option<&'static [&'static str]> {
-    if let Some((_, physical)) = ALIASES.iter().find(|(n, _)| *n == name) {
-        return Some(std::slice::from_ref(physical));
+/// A flow-relative longhand's physical property in box `s`; its physical property in a horizontal
+/// left-to-right box when `s` is `None`.
+pub(super) fn physical(name: &str, s: Option<&ComputedStyle>) -> Option<&'static str> {
+    let &(_, physical) = LONGHANDS.iter().find(|(n, _)| *n == name)?;
+    Some(match s.and_then(flow_relative) {
+        Some(sides) => physical_name(physical, sides),
+        None => physical,
+    })
+}
+
+/// Physical property `name` of a horizontal left-to-right box as the box `sides` maps it to has it.
+fn physical_name(name: &'static str, sides: Sides) -> &'static str {
+    for family in SIDED {
+        if let Some(s) = family.iter().position(|n| *n == name) {
+            return family[sides[s]];
+        }
     }
+    if let Some(c) = CORNERS.iter().position(|n| *n == name) {
+        return CORNERS[corner(c, sides)];
+    }
+    if let Some(pair) = SIZES.iter().find(|p| p.contains(&name)) {
+        let height = pair[1] == name;
+        return pair[(height != swaps_axes(sides)) as usize];
+    }
+    name
+}
+
+/// Whether the inline axis of the box `sides` maps to is the vertical one.
+#[inline]
+fn swaps_axes(sides: Sides) -> bool {
+    sides[0] % 2 == 1
+}
+
+/// Corner `c` (clockwise from the top left) of a horizontal left-to-right box in the box `sides` maps to.
+fn corner(c: usize, sides: Sides) -> usize {
+    // Each corner is where two sides meet: the top left is the top's and the left's, and so on.
+    const MEET: [[usize; 2]; 4] = [[0, 3], [0, 1], [2, 1], [2, 3]];
+    let [a, b] = MEET[c].map(|s| sides[s]);
+    MEET.iter()
+        .position(|m| (m[0] == a && m[1] == b) || (m[0] == b && m[1] == a))
+        .unwrap_or(c)
+}
+
+/// The longhands a flow-relative shorthand stands for, for CSS-wide keywords.
+pub(super) fn expand(name: &str) -> Option<&'static [&'static str]> {
     if let Some((_, sides)) = PAIRS.iter().chain(BOTH).find(|(n, _)| *n == name) {
         return Some(sides);
     }
     Some(match name {
+        "border-block-start" => &[
+            "border-block-start-width",
+            "border-block-start-style",
+            "border-block-start-color",
+        ],
+        "border-block-end" => &[
+            "border-block-end-width",
+            "border-block-end-style",
+            "border-block-end-color",
+        ],
         "border-inline-start" => &[
             "border-inline-start-width",
             "border-inline-start-style",
@@ -215,24 +289,42 @@ pub(super) fn expand(name: &str) -> Option<&'static [&'static str]> {
     })
 }
 
-/// A physical declaration as it applies to a right-to-left box: left and right swapped.
-pub(crate) fn mirrored(d: &Decl) -> Decl {
-    let side = |s: usize| match s {
-        1 => 3,
-        3 => 1,
-        s => s,
-    };
+/// A horizontal left-to-right box's physical declaration as it applies to the box `sides` maps to.
+pub(crate) fn mapped(d: &Decl, sides: Sides) -> Decl {
+    let swap = swaps_axes(sides);
     match d.clone() {
-        Decl::Margin(s, v) => Decl::Margin(side(s), v),
-        Decl::Padding(s, v) => Decl::Padding(side(s), v),
-        Decl::ScrollPadding(s, v) => Decl::ScrollPadding(side(s), v),
-        Decl::ScrollMargin(s, v) => Decl::ScrollMargin(side(s), v),
-        Decl::Inset(s, v) => Decl::Inset(side(s), v),
-        Decl::BorderWidth(s, v) => Decl::BorderWidth(side(s), v),
-        Decl::BorderStyle(s, v) => Decl::BorderStyle(side(s), v),
-        Decl::BorderColor(s, v) => Decl::BorderColor(side(s), v),
-        // Corners go clockwise from top-left.
-        Decl::BorderRadius(c, v) => Decl::BorderRadius([1, 0, 3, 2][c], v),
+        Decl::Margin(s, v) => Decl::Margin(sides[s], v),
+        Decl::Padding(s, v) => Decl::Padding(sides[s], v),
+        Decl::ScrollPadding(s, v) => Decl::ScrollPadding(sides[s], v),
+        Decl::ScrollMargin(s, v) => Decl::ScrollMargin(sides[s], v),
+        Decl::Inset(s, v) => Decl::Inset(sides[s], v),
+        Decl::BorderWidth(s, v) => Decl::BorderWidth(sides[s], v),
+        Decl::BorderStyle(s, v) => Decl::BorderStyle(sides[s], v),
+        Decl::BorderColor(s, v) => Decl::BorderColor(sides[s], v),
+        Decl::BorderRadius(c, v) => Decl::BorderRadius(corner(c, sides), v),
+        Decl::Width(v) if swap => Decl::Height(v),
+        Decl::Height(v) if swap => Decl::Width(v),
+        Decl::MinWidth(v) if swap => Decl::MinHeight(v),
+        Decl::MinHeight(v) if swap => Decl::MinWidth(v),
+        Decl::MaxWidth(v) if swap => Decl::MaxHeight(v),
+        Decl::MaxHeight(v) if swap => Decl::MaxWidth(v),
+        Decl::Overscroll(axis, v) if swap => Decl::Overscroll(1 - axis, v),
         other => other,
     }
+}
+
+/// Every physical declaration a flow-relative one may apply as, whichever writing mode and direction the box
+/// has.
+pub(crate) fn every_mapping(d: &Decl) -> impl Iterator<Item = Decl> + '_ {
+    const MODES: [WritingMode; 5] = [
+        WritingMode::HorizontalTb,
+        WritingMode::VerticalRl,
+        WritingMode::VerticalLr,
+        WritingMode::SidewaysRl,
+        WritingMode::SidewaysLr,
+    ];
+    MODES
+        .into_iter()
+        .flat_map(|m| [m.sides(false), m.sides(true)])
+        .map(move |sides| mapped(d, sides))
 }

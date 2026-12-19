@@ -91,6 +91,12 @@ impl Boxes {
     where
         M: Measure,
     {
+        // The document's box is in the root element's frame.
+        let avail = if self.vertical {
+            self.frame(root).size(avail)
+        } else {
+            avail
+        };
         let mut view = View { boxes: self, measure };
         sprig_flow::compute_root_layout(&mut view, root, avail);
         // Lay the boxes of a fixed size that changed inside out again on their own, as they were last laid out,
@@ -197,11 +203,14 @@ where
         &self.boxes.nodes[index(n)]
     }
 
-    pub(crate) fn child_layout(
+    /// Lays out box `n` from `inputs`, in the frame it lays its content out in (see [`View::child_layout`]),
+    /// keeping its inputs when `keep`.
+    pub(crate) fn flat_layout(
         &mut self,
         n: NodeId,
         mut inputs: LayoutInput,
         block_ctx: Option<&mut BlockContext<'_>>,
+        keep: bool,
     ) -> LayoutOutput {
         if inputs.run_mode == RunMode::PerformHiddenLayout {
             return sprig_flow::compute_hidden_layout(self, n);
@@ -225,7 +234,7 @@ where
         {
             inputs.available_space.height = AvailableSpace::MaxContent;
         }
-        if inputs.run_mode == RunMode::PerformLayout {
+        if keep && inputs.run_mode == RunMode::PerformLayout {
             self.boxes.keep_input(n, inputs);
         }
         // A leaf with inline boxes is laid out with them, which are its children.

@@ -32,7 +32,7 @@ fn feature_queries_use_supported_values_and_declaration_syntax() {
         "(display:table)",
         "(display:bogus)",
         "(made-up:initial)",
-        "(writing-mode:vertical-rl)",
+        "(writing-mode:upright)",
         "(width:)",
         "(width:1px;)",
         "(width:1px!important!important)",

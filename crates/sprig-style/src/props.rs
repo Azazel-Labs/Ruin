@@ -15,7 +15,7 @@ mod values;
 mod wide;
 mod wide_values;
 
-pub(crate) use logical::mirrored;
+pub(crate) use logical::every_mapping;
 pub(crate) use wide::inherits;
 #[cfg(feature = "inspect")]
 pub(crate) use wide::inspect_longhand;

@@ -94,6 +94,8 @@ fn every_supported_property_parses_something() {
         ("text-overflow", "ellipsis"),
         ("background-repeat", "no-repeat"),
         ("position-visibility", "no-overflow anchors-visible"),
+        ("writing-mode", "vertical-rl"),
+        ("text-orientation", "upright"),
     ];
     for p in PROPERTIES.iter().filter(|p| p.status == Status::Supported) {
         let value = samples.iter().find(|(n, _)| *n == p.name).map(|(_, v)| *v);

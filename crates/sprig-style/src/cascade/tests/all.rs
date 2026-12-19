@@ -18,10 +18,12 @@ fn all_expands_each_supported_longhand_once_and_rejects_ordinary_values() {
         .filter(|p| p.status == Status::Supported && p.name != "direction")
     {
         for decl in props::parse(property.name, &tokenize("initial")).unwrap() {
-            // An inline-side logical longhand is reset through the physical sides it writes.
-            let logical = decl.longhand_name().contains("inline-")
-                || decl.longhand_name().starts_with("border-start-")
-                || decl.longhand_name().starts_with("border-end-");
+            // A flow-relative longhand is reset through the physical sides it writes.
+            let name = decl.longhand_name();
+            let logical = matches!(decl, Decl::Logical(..))
+                || ["inline-", "block-", "border-start-", "border-end-"]
+                    .iter()
+                    .any(|part| name.contains(part));
             assert!(
                 logical || names.contains(&decl.longhand_name()),
                 "{}",

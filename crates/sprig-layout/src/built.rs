@@ -69,6 +69,7 @@ impl Built {
         // The document node is the initial containing block.
         let rtl = root_rtl(tree, styles);
         let doc = boxes.leaf(doc_style(viewport, rtl), Kind::Document);
+        let frame = root_frame(tree, styles);
         let mut built = Built {
             boxes,
             doc,
@@ -78,6 +79,8 @@ impl Built {
             viewport,
             root: styles.root,
             rtl,
+            frame,
+            vertical: frame.vertical(),
             plain_flex,
             scrollbar,
             dirty,
@@ -121,7 +124,29 @@ impl Built {
         }
         let kids = std::mem::take(&mut b.kids);
         built.boxes.set_children(doc, &kids);
+        built.frames(styles);
         built
+    }
+
+    /// Puts each box in the frame of the box holding it, and lays its content out in its own writing mode's (see
+    /// [`crate::frame`]), once any element's is vertical. The document's box is in the root element's.
+    pub(crate) fn frames(&mut self, styles: &Styles) {
+        if !self.vertical {
+            return;
+        }
+        self.boxes.set_frames(self.doc, self.frame, self.frame);
+        let mut stack = vec![(self.doc, self.frame)];
+        while let Some((n, f)) = stack.pop() {
+            for i in 0..self.boxes.kids_of(n).len() {
+                let k = self.boxes.kids_of(n)[i];
+                let own = match self.boxes.kind(k) {
+                    Kind::Element(e) | Kind::TextBox(e, _) => styles.get(e).map_or(f, |s| Frame::of(s.writing_mode)),
+                    Kind::Text(_) | Kind::Document => f,
+                };
+                self.boxes.set_frames(k, f, own);
+                stack.push((k, own));
+            }
+        }
     }
 
     /// Notes that element `n`'s sprig-flow style has a length in viewport units.
@@ -146,7 +171,11 @@ impl Built {
         viewport: Viewport,
         splice: Splice<'_>,
     ) -> bool {
-        if self.root != styles.root || self.viewport != viewport || self.rtl != root_rtl(tree, styles) {
+        if self.root != styles.root
+            || self.viewport != viewport
+            || self.rtl != root_rtl(tree, styles)
+            || self.frame != root_frame(tree, styles)
+        {
             return false;
         }
         if self.info.len() < tree.capacity() {
@@ -292,6 +321,7 @@ impl Built {
         self.splice_parents = parents;
         self.moved = true;
         self.restyled = true;
+        self.frames(styles);
         ok
     }
 
@@ -305,7 +335,11 @@ impl Built {
         viewport: Viewport,
         changed: &[NodeId],
     ) -> bool {
-        if self.info.len() != tree.capacity() || self.root != styles.root || self.rtl != root_rtl(tree, styles) {
+        if self.info.len() != tree.capacity()
+            || self.root != styles.root
+            || self.rtl != root_rtl(tree, styles)
+            || self.frame != root_frame(tree, styles)
+        {
             return false;
         }
         self.moved = false;
@@ -357,6 +391,10 @@ impl Built {
                     let Some(style) = styles.get(n) else { return false };
                     let flex_text = !self.plain_flex && flex_place(style).is_some();
                     if info.marker_position != style.marker
+                        || info
+                            .flow
+                            .is_some_and(|t| self.boxes.frame(t) != Frame::of(style.writing_mode))
+                        || (!self.vertical && style.writing_mode.is_vertical())
                         || info.display != Some(style.display)
                         || info.white_space != Some(style.white_space)
                         || info.floated != (style.float != Float::None)
@@ -565,9 +603,14 @@ impl Built {
     /// Lays the box tree out in its viewport.
     pub(crate) fn lay_out_boxes(&mut self, engine: &mut TextEngine) {
         let viewport = self.viewport;
+        self.boxes.icb = sprig_flow::Size {
+            width: viewport.width,
+            height: viewport.height,
+        };
         let avail = sprig_flow::Size {
             width: AvailableSpace::Definite(viewport.width),
-            height: if viewport.auto_height {
+            // A vertical page grows sideways, not down: its lines are as long as the viewport is tall.
+            height: if viewport.auto_height && !self.frame.vertical() {
                 AvailableSpace::MaxContent
             } else {
                 AvailableSpace::Definite(viewport.height)
@@ -671,7 +714,7 @@ impl Built {
         let doc_height = self.boxes.filled_height(self.doc);
         out.size = (
             viewport.width,
-            if viewport.auto_height {
+            if viewport.auto_height && !self.frame.vertical() {
                 doc_height.max(bottom).ceil()
             } else {
                 viewport.height

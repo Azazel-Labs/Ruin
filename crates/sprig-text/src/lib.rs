@@ -359,6 +359,25 @@ pub struct Paragraph {
     pub clamped: bool,
 }
 
+impl Paragraph {
+    /// It with its lines' order down it reversed, the first at the bottom, each line as it was: vertical-lr text
+    /// turned as vertical-rl text is has its first line at the left. A paragraph of its own (another id).
+    pub fn flip_lines(&self) -> Paragraph {
+        let mut p = self.clone();
+        p.id = paragraph_id();
+        for line in p.lines.iter_mut() {
+            let top = self.height - line.top - line.height;
+            let by = top - line.top;
+            line.top = top;
+            line.baseline += by;
+            for g in &mut p.glyphs[line.glyphs.clone()] {
+                g.y += by;
+            }
+        }
+        p
+    }
+}
+
 /// Paragraphs are equal when they lay out the same, whichever laying out made them.
 impl PartialEq for Paragraph {
     fn eq(&self, other: &Paragraph) -> bool {

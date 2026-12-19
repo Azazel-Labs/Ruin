@@ -54,7 +54,7 @@ impl Document {
                 .then_some(t.owner);
             }
             let p = &t.paragraph;
-            let (x, y) = (x - t.rect.x, y - t.rect.y);
+            let (x, y) = t.from_page(x - t.rect.x, y - t.rect.y);
             let line = p.lines.iter().find(|l| y >= l.top && y < l.top + l.height)?;
             let shift = t.shift(line);
             let g = p.glyphs[line.glyphs.clone()]

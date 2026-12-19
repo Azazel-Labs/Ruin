@@ -14,6 +14,7 @@ mod pages;
 mod updates;
 mod vertical_align;
 mod whitespace;
+mod writing_modes;
 
 struct Page {
     tree: Tree,

@@ -270,7 +270,11 @@ API once the answer comes.
   `grid-area`), implicit track sizes, line placement and spans, `direction: ltr | rtl` (and the `dir` attribute: rows,
   grid columns and start/end alignment mirror; the containing block sets the paragraph's base direction for Unicode bidi reordering),
   logical properties (`margin-inline`, `padding-block`, `inset-inline-start`, `border-inline-end`, `inline-size`,
-  `border-start-end-radius` and the rest), whose inline sides follow `direction`,
+  `border-start-end-radius` and the rest), whose sides follow `writing-mode` and `direction`, `writing-mode`
+  (`vertical-rl` and `vertical-lr` columns for Chinese, Japanese and Korean, with `text-orientation` standing
+  their characters upright and `text-combine-upright` fitting digits into one cell; `sideways-rl` and
+  `sideways-lr` turn every glyph; a vertical box in a horizontal page, or the other way round, is sized as CSS
+  sizes orthogonal flows),
   `position: static | relative | absolute | fixed` (an absolute box against its nearest positioned ancestor, a fixed
   one against the viewport, unless a transform holds it) with `z-index` and stacking contexts, anchor positioning
   (`anchor-name`, `position-anchor` and `anchor-scope`; `anchor()` and `anchor-size()` in a positioned box's

@@ -51,8 +51,8 @@ pub enum LineHeightValue {
 pub enum Decl {
     /// A CSS-wide keyword, with shorthands expanded to supported longhand names.
     Wide(&'static str, CssWide),
-    /// An inline-side logical property (named first), as its left-to-right physical declaration: mirrored when
-    /// it applies to a right-to-left box.
+    /// A flow-relative property (named first), as its physical declaration in a horizontal left-to-right box:
+    /// mapped to the sides and axes of the box it applies to by its `writing-mode` and `direction`.
     Logical(&'static str, Box<Decl>),
     /// Explicit OpenType settings; `None` leaves feature selection to the other font properties.
     FontFeatureSettings(FontFeatureSettings),
@@ -172,6 +172,9 @@ pub enum Decl {
     LineHeight(LineHeightValue),
     TextAlign(TextAlign),
     Direction(TextDirection),
+    WritingMode(WritingMode),
+    TextOrientation(TextOrientation),
+    TextCombine(TextCombine),
     WhiteSpace(WhiteSpace),
     OverflowWrap(OverflowWrap),
     WordBreak(WordBreak),

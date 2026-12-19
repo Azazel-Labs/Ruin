@@ -165,6 +165,10 @@ pub(crate) struct Built {
     pub(crate) root: Root,
     /// Whether the root element is right-to-left, and so the initial containing block (see [`root_rtl`]).
     pub(crate) rtl: bool,
+    /// The root element's frame, the initial containing block's (see [`root_frame`]), and whether any element
+    /// has a vertical writing mode, when the boxes' styles are put in their frames (see [`Built::frames`]).
+    pub(crate) frame: Frame,
+    pub(crate) vertical: bool,
     pub(crate) plain_flex: bool,
     /// What [`Layouter::set_scrollbar_width`] set when it was built.
     pub(crate) scrollbar: f32,
@@ -407,7 +411,9 @@ impl Layouter {
         moved: &mut Vec<NodeId>,
         texts: &mut Vec<usize>,
     ) -> bool {
-        let Some(b) = self.built.as_mut().filter(|b| !b.restyled) else {
+        // Boxes in vertical writing modes are placed from the far side of the box holding them, which a part
+        // read again doesn't know.
+        let Some(b) = self.built.as_mut().filter(|b| !b.restyled && !b.vertical) else {
             return false;
         };
         b.boxes.track_changes(true);
@@ -570,7 +576,8 @@ impl Layouter {
     /// where it was: each text where the pass put it, as tall as it was. Returns false, with `last` as it was,
     /// when that won't do.
     pub(crate) fn retext(&mut self, engine: &mut TextEngine, last: &mut LayoutResult, texts: &mut Vec<usize>) -> bool {
-        let Some(b) = self.built.as_mut().filter(|b| !b.moved) else {
+        // Vertical text is laid out across its frame and turned: it's laid out again in a pass.
+        let Some(b) = self.built.as_mut().filter(|b| !b.moved && !b.vertical) else {
             return false;
         };
         let mut redo = std::mem::take(&mut self.retexts);
@@ -634,6 +641,13 @@ pub(crate) fn doc_style(viewport: Viewport, rtl: bool) -> sprig_flow::Style {
         },
         ..Default::default()
     }
+}
+
+/// The frame of the root element of `tree`'s writing mode.
+pub(crate) fn root_frame(tree: &Tree, styles: &Styles) -> Frame {
+    tree.children(tree.root())
+        .find_map(|c| styles.get(c))
+        .map_or(Frame::Page, |s| Frame::of(s.writing_mode))
 }
 
 /// Whether the root element of `tree` is right-to-left.
