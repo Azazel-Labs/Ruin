@@ -878,7 +878,8 @@ pub struct ComputedStyle {
     pub touch_action: TouchAction,
     /// The element's own `scrollbar-width` (not inherited).
     pub scrollbar_width: ScrollbarWidth,
-    /// `overscroll-behavior-x` and `-y` (not inherited; `-inline` and `-block` are x and y).
+    /// `overscroll-behavior-x` and `-y` (not inherited; `-inline` and `-block` are whichever the writing mode makes
+    /// its inline and block axes).
     pub overscroll: [OverscrollBehavior; 2],
     /// `scrollbar-color`: its scrollbars' thumb and track colors, or `None` (`auto`) for Sprig's own.
     pub scrollbar_color: Option<(ColorValue, ColorValue)>,

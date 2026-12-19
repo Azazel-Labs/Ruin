@@ -197,6 +197,22 @@ fn logical_sides_map_by_writing_mode() {
 }
 
 #[test]
+fn overscroll_behavior_inline_and_block_follow_the_writing_mode() {
+    use crate::computed::OverscrollBehavior::{Contain, None};
+    let css = "div { overscroll-behavior-inline: contain; overscroll-behavior-block: none }
+        #vrl { writing-mode: vertical-rl }";
+    let d = doc(
+        "<div id='h'></div><div id='vrl'></div><div id='x' style='overscroll-behavior-x: none'></div>",
+        css,
+    );
+    assert!(d.diags.is_empty(), "{:?}", d.diags);
+    // [x, y]: the inline axis is across in a horizontal box, down in a vertical one.
+    assert_eq!(d.by_id("h").overscroll, [Contain, None]);
+    assert_eq!(d.by_id("vrl").overscroll, [None, Contain]);
+    assert_eq!(d.by_id("x").overscroll, [None, None]);
+}
+
+#[test]
 fn writing_mode_is_known_before_logical_declarations_whatever_their_order() {
     let d = doc(
         "<div id='a' style='padding-block-start: 2px; writing-mode: vertical-lr'></div>",
