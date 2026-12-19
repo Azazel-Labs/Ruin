@@ -78,7 +78,7 @@ test('filters search gaps, standardized values, modules and hidden entries witho
 test('all categories render, including descriptor contexts stored as strings', (t) => {
   const elements = new Map();
   global.$ = id => {
-    if (!elements.has(id)) elements.set(id, {value: id === 'cov-kind' ? 'property' : '', checked: true,
+    if (!elements.has(id)) elements.set(id, {value: {'cov-kind': 'property', 'cov-ships': 'everywhere'}[id] || '', checked: false,
       innerHTML: '', textContent: '', querySelectorAll: () => [], scrollIntoView() {},
       insertAdjacentHTML(_where, html) { this.innerHTML += html; },
       addEventListener(name, handler) { this[name] = handler; }});
@@ -97,6 +97,17 @@ test('all categories render, including descriptor contexts stored as strings', (
   assert.equal(($('compat-body').innerHTML.match(/<tr>/g) || []).length, rows.length);
   assert.match($('cov-pct').textContent, /^\d+%$/);
   assert.match($('cov-modules').innerHTML, /Writing modes/);
+  assert.match($('cov-summary').textContent, /that every major browser ships/);
+  $('cov-ships').value = 'most';
+  $('cov-ships').input();
+  assert.match($('cov-summary').textContent, /that most major browsers ship/);
+  $('compat-most').click();
+  assert.equal($('compat-unprefixed').checked, true);
+  assert(!/<code>-webkit-/.test($('compat-body').innerHTML));
+  assert.match($('compat-body').innerHTML, /In 3 of 4 browsers|In every browser/);
+  $('compat-reset').click();
+  assert.equal($('compat-unprefixed').checked, false);
+  assert.match($('compat-body').innerHTML, /<code>-webkit-/);
 });
 
 
@@ -115,6 +126,18 @@ test('rows say whether every browser ships them, and the gaps can be narrowed to
   assert(!modern.some(r => r.kind === 'selector' && r.name === ':has()'));
   assert(modern.every(r => ['high', 'low'].includes(r.ships) && r.status !== 'subset'));
   assert(filterCompatibility(rows, {ships: 'unknown'}).every(r => !r.ships));
+  // Most browsers: every one, or three of the four (Chromium and one other engine).
+  const {lacking} = require('./view.js');
+  const many = filterCompatibility(rows, {status: 'gaps', ships: 'most'});
+  assert(modern.every(r => many.includes(r)));
+  assert(many.length > modern.length);
+  assert(many.every(r => ['high', 'low'].includes(r.ships) || r.browsers >= 3));
+  const safari = find('property', 'text-justify');
+  assert.equal(safari.ships, 'limited');
+  assert.equal(safari.browsers, 3);
+  assert.equal(lacking(safari), 'Safari');
+  assert.equal(shipsText(safari).label, 'In 3 of 4 browsers');
+  assert(!filterCompatibility(rows, {ships: 'most'}).some(r => r.browsers === 2 && r.ships === 'limited'));
   // Media features are rated as the audit has them, not as @media descriptors nobody implements.
   const media = rows.find(r => r.kind === 'descriptor' && r.context === '@media' && r.name === 'prefers-color-scheme');
   assert.equal(media.status, find('media-feature', 'prefers-color-scheme').status);
@@ -180,12 +203,30 @@ test('predefined counter coverage lists its standard version and browser differe
 test('coverage bars count each module once per feature, without its level', () => {
   const {moduleCoverage, moduleOf} = require('./view.js');
   assert.equal(moduleOf(find('property', 'writing-mode')), 'css-writing-modes');
-  const {total, modules} = moduleCoverage(rows, {kind: 'property', everywhere: false});
+  const {total, modules} = moduleCoverage(rows, {kind: 'property', ships: ''});
   assert.equal(modules.reduce((n, m) => n + m.n, 0), total.n);
   assert.equal(total.n, total.supported + total.differs + total.planned + total.excluded + total.missing);
   const writing = modules.find(m => m.module === 'css-writing-modes');
   assert(writing.missing > 0);
   assert(!modules.some(m => /-\d+$/.test(m.module)));
   const everywhere = moduleCoverage(rows, {kind: 'property'}).total.n;
-  assert(everywhere > 0 && everywhere < total.n);
+  const most = moduleCoverage(rows, {kind: 'property', ships: 'most'}).total.n;
+  assert(everywhere > 0 && everywhere < most && most < total.n);
+});
+
+test('vendor-prefixed spellings stay in the inventory but out of coverage and the gap lists', () => {
+  const {moduleCoverage} = require('./view.js');
+  for (const name of ['-webkit-line-clamp', '-webkit-mask', '@-webkit-keyframes', '-webkit-image-set()']) {
+    const row = rows.find(r => r.name === name);
+    assert(row, name);
+    assert.equal(row.prefixed, true, name);
+  }
+  assert.equal(find('property', 'line-clamp').prefixed, false);
+  assert.equal(find('selector', ':has()').prefixed, false);
+  const prefixed = rows.filter(r => r.prefixed && r.kind === 'property').length;
+  assert(prefixed > 0);
+  assert.equal(moduleCoverage(rows, {kind: 'property', ships: ''}).total.n + prefixed,
+    rows.filter(r => r.kind === 'property' && ['subset', 'difference', 'planned', 'excluded', 'missing'].includes(r.status)).length);
+  assert(!filterCompatibility(rows, {status: 'gaps', unprefixed: true}).some(r => r.prefixed));
+  assert(filterCompatibility(rows, {status: 'gaps'}).some(r => r.prefixed));
 });

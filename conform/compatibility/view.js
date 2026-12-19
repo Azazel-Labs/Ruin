@@ -8,6 +8,12 @@ const COMPAT_LABELS = {
    every one (low), or not yet in all of them (limited). */
 const SHIPS_LABELS = {high: "Widely available", low: "Newly available", limited: "Limited availability"};
 const GAPS = ["missing", "planned", "excluded", "difference"];
+/* The major browsers web-features tracks. "Most" is at least three of them: Chromium and one other engine. */
+const BROWSERS = ["chrome", "edge", "firefox", "safari"];
+const MOST = 3;
+/* Vendor-prefixed spellings (-webkit-, -moz-, -ms-, ...): Sprig isn't any of those engines, and almost all of them
+   have a standard spelling, so they're left out of coverage and the gap lists. The inventory still has them. */
+const PREFIXED = /^[:@]*-[a-z]+-/;
 
 function compatibilityRows(spec, data) {
   const props = new Map(spec.properties.map(p => [p.name, p]));
@@ -89,16 +95,29 @@ function compatibilityRows(spec, data) {
     row.baseline = ships(row.kind, row.name, row.context) ||
       (row.kind === "media-feature" ? ships("descriptor", row.name, "@media") : undefined);
     row.ships = row.baseline ? row.baseline.baseline || "limited" : "";
+    row.browsers = row.baseline ? BROWSERS.filter(b => row.baseline.support[b]).length : 0;
+    row.prefixed = PREFIXED.test(row.name);
   }
   return rows.sort((a,b) => a.name.localeCompare(b.name) || a.kind.localeCompare(b.kind));
 }
 
-function filterCompatibility(rows, {query = "", kind = "", status = "", ships = ""} = {}) {
+/* Whether every major browser ships a row (Baseline), or at least most of them do. */
+const everywhere = row => ["high", "low"].includes(row.ships);
+const most = row => everywhere(row) || row.browsers >= MOST;
+
+/* Which browsers don't ship a row, for one that most ship: "Safari", "Firefox and Safari". */
+function lacking(row) {
+  const names = BROWSERS.filter(b => row.baseline && !row.baseline.support[b]).map(b => b[0].toUpperCase() + b.slice(1));
+  return names.join(" and ");
+}
+
+function filterCompatibility(rows, {query = "", kind = "", status = "", ships = "", unprefixed = false} = {}) {
   const q = query.trim().toLowerCase();
   return rows.filter(row => (!kind || row.kind === kind) && (!status || row.status === status ||
     (status === "gaps" && GAPS.includes(row.status))) &&
-    (!ships || row.ships === ships || (ships === "everywhere" && ["high", "low"].includes(row.ships)) ||
-      (ships === "unknown" && !row.ships)) &&
+    (!ships || row.ships === ships || (ships === "everywhere" && everywhere(row)) ||
+      (ships === "most" && most(row)) || (ships === "unknown" && !row.ships)) &&
+    (!unprefixed || !row.prefixed) &&
     (!q || JSON.stringify(row).toLowerCase().includes(q)));
 }
 
@@ -108,7 +127,9 @@ function shipsText(row) {
   if (!b) return "";
   const since = b.low ? ` since ${b.low.slice(0, 4)}` : "";
   const versions = Object.entries(b.support).map(([k, v]) => `${k[0].toUpperCase()}${k.slice(1)} ${v || "—"}`).join(" · ");
-  return {label: row.ships === "limited" ? "Not in every browser" : `In every browser${since}`, versions};
+  const label = row.ships !== "limited" ? `In every browser${since}` :
+    row.browsers ? `In ${row.browsers} of ${BROWSERS.length} browsers` : "In no major browser yet";
+  return {label, versions};
 }
 
 /* Coverage by specification module, for the bars: a row's module is its first definition's spec, without its
@@ -128,17 +149,18 @@ function moduleOf(row) {
 }
 
 function moduleName(module) {
-  const names = {svgwg: "SVG", css2: "CSS 2", "fill-stroke": "Fill and stroke", "mathml-core": "MathML", specs: "Other"};
+  const names = {svgwg: "SVG", css2: "CSS 2", "fill-stroke": "Fill and stroke", "mathml-core": "MathML", mediaqueries: "Media queries", "css-ui": "UI", specs: "Other"};
   if (names[module]) return names[module];
   const words = module.replace(/^css-/, "").replace(/-/g, " ");
   return words[0].toUpperCase() + words.slice(1);
 }
 
-/* Each module's counts of rows of `kind` by coverage, most rows first; `everywhere` keeps only what every major
-   browser ships. Returns the modules and the total. */
-function moduleCoverage(rows, {kind = "property", everywhere = true} = {}) {
-  const counted = rows.filter(r => r.kind === kind && COVERAGE.some(c => c[3].includes(r.status)) &&
-    (!everywhere || ["high", "low"].includes(r.ships)));
+/* Each module's counts of rows of `kind` by coverage, most rows first. `ships` keeps only what every major browser
+   ships ("everywhere", the default) or what most do ("most"); "" counts everything. Vendor-prefixed spellings are
+   never counted. Returns the modules and the total. */
+function moduleCoverage(rows, {kind = "property", ships = "everywhere"} = {}) {
+  const counted = rows.filter(r => r.kind === kind && COVERAGE.some(c => c[3].includes(r.status)) && !r.prefixed &&
+    (!ships || (ships === "most" ? most(r) : everywhere(r))));
   const tally = list => {
     const t = {n: list.length};
     for (const [key, , , statuses] of COVERAGE) t[key] = list.filter(r => statuses.includes(r.status)).length;
@@ -166,24 +188,25 @@ function coverageBar(t, cls = "") {
 
 function renderCoverage(rows, filterTo) {
   const draw = () => {
-    const kind = $("cov-kind").value, everywhere = $("cov-everywhere").checked;
-    const {total, modules} = moduleCoverage(rows, {kind, everywhere});
+    const kind = $("cov-kind").value, ships = $("cov-ships").value;
+    const {total, modules} = moduleCoverage(rows, {kind, ships});
+    const reach = {everywhere: " that every major browser ships", most: " that most major browsers ship"}[ships] || "";
     const share = t => t.n ? Math.round(100 * (t.supported + t.differs) / t.n) : 0;
     $("cov-pct").textContent = `${share(total)}%`;
     $("cov-summary").textContent = `${total.supported + total.differs} of ${total.n} ` +
-      `${kind === "property" ? "properties" : kind + "s"}${everywhere ? " that every major browser ships" : ""} are supported`;
+      `${kind === "property" ? "properties" : kind + "s"}${reach} are supported`;
     $("cov-bar").innerHTML = coverageBar(total, "tall");
     $("cov-modules").innerHTML = `<tr><th>Module</th><th class="r">Of</th><th style="width:45%">Coverage</th><th class="r">Supported</th></tr>` +
       modules.map(m => `<tr class="click" data-m="${esc(m.module)}" tabindex="0"><td><b>${esc(m.name)}</b></td>` +
         `<td class="r muted">${m.n}</td><td>${coverageBar(m)}</td><td class="r">${share(m)}%</td></tr>`).join("");
     for (const tr of $("cov-modules").querySelectorAll("tr.click")) {
-      const go = () => filterTo(tr.dataset.m, kind, everywhere);
+      const go = () => filterTo(tr.dataset.m, kind, ships);
       tr.addEventListener("click", go);
       tr.addEventListener("keydown", e => { if (e.key === "Enter") go(); });
     }
   };
   $("cov-legend").innerHTML = COVERAGE.map(([, label, color]) => `<span style="--c:${color}">${esc(label)}</span>`).join("");
-  for (const id of ["cov-kind", "cov-everywhere"]) $(id).addEventListener("input", draw);
+  for (const id of ["cov-kind", "cov-ships"]) $(id).addEventListener("input", draw);
   draw();
 }
 
@@ -192,9 +215,10 @@ function renderCompatibility(spec, data) {
   const source = path => `https://github.com/azazel-labs/Sprig/blob/main/${path}`;
   const link = (href, label) => /^https:\/\//.test(href || "") ? `<a href="${esc(href)}">${esc(label)}</a>` : esc(label);
   const counts = Object.entries(COMPAT_LABELS).map(([key,label]) => `${rows.filter(r => r.status === key).length} ${label.toLowerCase()}`);
-  const modern = rows.filter(r => GAPS.includes(r.status) && ["high", "low"].includes(r.ships)).length;
+  const gaps = rows.filter(r => GAPS.includes(r.status) && !r.prefixed);
   $("compat-summary").textContent = `${rows.length.toLocaleString()} entries: ` + counts.join(" · ") +
-    `. ${modern} of the gaps ship in every major browser.`;
+    `. Of the gaps, ${gaps.filter(everywhere).length} ship in every major browser and ${gaps.filter(most).length} ` +
+    `in most of them (${MOST} of ${BROWSERS.length}), not counting vendor-prefixed spellings.`;
   $("compat-source").innerHTML = `${link("https://github.com/w3c/webref", data.catalog.source)} ${esc(data.catalog.version)}: ` +
     `${data.catalog.upstreamCounts.properties} properties, ${data.catalog.upstreamCounts.selectors} selectors, ` +
     `${data.catalog.upstreamCounts.atrules} at-rules, ${data.catalog.upstreamCounts.functions} functions, ` +
@@ -209,7 +233,7 @@ function renderCompatibility(spec, data) {
     `<option value="${k}"${k === "property" ? " selected" : ""}>${k}</option>`).join(""));
   function draw() {
     const shown = filterCompatibility(rows, {query: $("compat-query").value, kind: $("compat-kind").value,
-      status: $("compat-status").value, ships: $("compat-ships").value});
+      status: $("compat-status").value, ships: $("compat-ships").value, unprefixed: $("compat-unprefixed").checked});
     $("compat-count").textContent = `${shown.length} of ${rows.length} entries shown. All matching entries are listed.`;
     $("compat-body").innerHTML = shown.length ? shown.map(row => {
       const definitions = row.definitions.map(d => `<div>${link(d.href, (d.href || "Specification").split("/")[3] || "Specification")}` +
@@ -227,23 +251,24 @@ function renderCompatibility(spec, data) {
         `<p class="muted">Inventory/audit status, not a feature-specific browser test result. Layout evidence is reported separately below.</p></details></td></tr>`;
     }).join("") : '<tr><td colspan="3" class="empty">No matching entries. Clear a filter to see more.</td></tr>';
   }
-  for (const id of ["compat-query", "compat-kind", "compat-status", "compat-ships"]) $(id).addEventListener("input", draw);
-  $("compat-reset").addEventListener("click", () => {
-    $("compat-query").value = ""; $("compat-kind").value = ""; $("compat-status").value = ""; $("compat-ships").value = ""; draw();
-  });
-  $("compat-modern").addEventListener("click", () => {
-    $("compat-query").value = ""; $("compat-kind").value = ""; $("compat-status").value = "gaps"; $("compat-ships").value = "everywhere"; draw();
-  });
+  for (const id of ["compat-query", "compat-kind", "compat-status", "compat-ships", "compat-unprefixed"]) $(id).addEventListener("input", draw);
+  const show = (status, ships, unprefixed) => {
+    $("compat-query").value = ""; $("compat-kind").value = ""; $("compat-status").value = status;
+    $("compat-ships").value = ships; $("compat-unprefixed").checked = unprefixed; draw();
+  };
+  $("compat-reset").addEventListener("click", () => show("", "", false));
+  $("compat-modern").addEventListener("click", () => show("gaps", "everywhere", true));
+  $("compat-most").addEventListener("click", () => show("gaps", "most", true));
   for (const [id, entries] of [["compat-additions", data.audit.additions], ["compat-differences", data.audit.differences]]) {
     $(id).innerHTML = entries.map(entry => `<article class="panel"><h3>${esc(entry.name)}</h3><p>${esc(entry.note)}</p>` +
       `<p class="muted">${link(source(entry.evidence), "Implementation / documentation")}</p></article>`).join("");
   }
   draw();
-  renderCoverage(rows, (module, kind, everywhere) => {
+  renderCoverage(rows, (module, kind, ships) => {
     $("compat-query").value = module; $("compat-kind").value = kind; $("compat-status").value = "";
-    $("compat-ships").value = everywhere ? "everywhere" : ""; draw();
+    $("compat-ships").value = ships; $("compat-unprefixed").checked = true; draw();
     $("compat-count").scrollIntoView({block: "start"});
   });
 }
 
-if (typeof module !== "undefined") module.exports = {compatibilityRows, filterCompatibility, moduleCoverage, moduleName, moduleOf, renderCompatibility, shipsText};
+if (typeof module !== "undefined") module.exports = {MOST, compatibilityRows, everywhere, filterCompatibility, lacking, moduleCoverage, moduleName, moduleOf, most, renderCompatibility, shipsText};
