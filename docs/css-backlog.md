@@ -5,7 +5,7 @@ Every CSS feature Sprig doesn't support yet, from the [compatibility report](htt
 it when its status changes in `crates/sprig-style/src/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 71% of the 432 every major browser ships are supported, 68% of the 460 most of them ship, and 42% of all 774.
+Properties: 73% of the 432 every major browser ships are supported, 70% of the 460 most of them ship, and 43% of all 774.
 
 Each entry says whether every major browser ships it (**everywhere**) or most of them do (**most**: at least
 3 of Chrome, Edge, Firefox and Safari, naming the one that doesn't), and whether it's planned or
@@ -26,7 +26,6 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Scroll animations:** `animation-range`, `animation-range-end`, `animation-range-start`, `scroll-timeline`, `scroll-timeline-axis`, `scroll-timeline-name`, `timeline-scope`, `view-timeline`, `view-timeline-axis`, `view-timeline-inset`, `view-timeline-name`
 - **View transitions:** `view-transition-class`, `view-transition-name`, `::view-transition`, `::view-transition-group()`, `::view-transition-image-pair()`, `::view-transition-new()`, `::view-transition-old()`, `:active-view-transition`, `:active-view-transition-type()`, `@view-transition`
 - **Text decor:** `text-decoration-skip-ink`, `text-emphasis`, `text-emphasis-color`, `text-emphasis-position`, `text-emphasis-style`, `text-underline-offset`, `text-underline-position`, `text-decoration-inset`
-- **SVG:** `color-interpolation`, `marker`, `marker-end`, `marker-mid`, `marker-start`, `shape-rendering`, `text-rendering`, `d`
 - **Motion:** `offset`, `offset-anchor`, `offset-distance`, `offset-path`, `offset-position`, `offset-rotate`, `ray()`
 - **Masking:** `mask-clip`, `mask-composite`, `mask-origin`, `mask-position`, `mask-repeat`, `mask-size`, `clip`, `mask-mode`, `rect()`
 - **Sizing:** `column-width`, `contain-intrinsic-block-size`, `contain-intrinsic-height`, `contain-intrinsic-inline-size`, `contain-intrinsic-size`, `contain-intrinsic-width`
@@ -44,11 +43,11 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Forms:** `field-sizing`, `::file-selector-button`, `::placeholder`, `::checkmark`, `::picker-icon`, `::picker()`
 - **Break:** `break-after`, `break-before`, `break-inside`, `box-decoration-break`, `orphans`, `widows`
 - **Page:** `page`, `@page`, `size` (@page), `page-orientation` (@page)
+- **SVG:** `color-interpolation`, `shape-rendering`, `text-rendering`, `d`
 - **Color:** `alpha()`, `contrast-color()`, `light-dark()`
 - **MathML:** `math-depth`, `math-shift`, `math-style`
 - **UI:** `appearance`, `caret-color`, `accent-color`, `resize`
 - **Color adjust:** `color-scheme`, `print-color-adjust`, `forced-color-adjust`
-- **Ruby:** `ruby-align`, `ruby-position`, `ruby-overhang`
 - **Animations:** `animation-composition`, `animation-timeline`
 - **Webvtt:** `::cue`, `::cue()`
 - **Images:** `image-set()`, `image()`
@@ -70,6 +69,7 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Content:** `string()`
 - **Color hdr:** `dynamic-range-limit`
 - **Box:** `margin-trim`
+- **Ruby:** `ruby-overhang`
 
 ## By module
 
@@ -329,18 +329,6 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `text-decoration-skip-box`: property
 - `text-decoration-skip-self`: property
 - `text-emphasis-skip`: property
-
-### SVG (9, 7 everywhere, 1 most)
-
-- `color-interpolation`: property, **everywhere**
-- `marker`: property, **everywhere**
-- `marker-end`: property, **everywhere**
-- `marker-mid`: property, **everywhere**
-- `marker-start`: property, **everywhere**
-- `shape-rendering`: property, **everywhere**
-- `text-rendering`: property, **everywhere**
-- `d`: property, **most** (not Safari)
-- `path-length`: property
 
 ### Motion (7, 7 everywhere, 0 most)
 
@@ -629,6 +617,14 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `marks`: descriptor in @page
 - `page-margin-safety`: descriptor in @page
 
+### SVG (5, 3 everywhere, 1 most)
+
+- `color-interpolation`: property, **everywhere**
+- `shape-rendering`: property, **everywhere**
+- `text-rendering`: property, **everywhere**
+- `d`: property, **most** (not Safari)
+- `path-length`: property
+
 ### Color (10, 3 everywhere, 0 most)
 
 - `alpha()`: function, **everywhere**
@@ -669,13 +665,6 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `print-color-adjust`: property, **everywhere**
 - `forced-color-adjust`: property, **most** (not Safari)
 - `color-adjust`: property
-
-### Ruby (4, 2 everywhere, 1 most)
-
-- `ruby-align`: property, **everywhere**
-- `ruby-position`: property, **everywhere**
-- `ruby-overhang`: property, **most** (not Firefox)
-- `ruby-merge`: property
 
 ### Animations (4, 2 everywhere, 0 most)
 
@@ -791,6 +780,10 @@ Modules with the most gaps every browser ships come first, then most browsers.
 ### Box (1, 0 everywhere, 1 most)
 
 - `margin-trim`: property, **most** (not Firefox)
+
+### Ruby (1, 0 everywhere, 1 most)
+
+- `ruby-overhang`: property, **most** (not Firefox)
 
 ### Borders (61, 0 everywhere, 0 most)
 

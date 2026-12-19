@@ -311,7 +311,9 @@ mod tests {
     // 1392: the scroll snap properties, all in one group.
     // 1416: inherited font features add 24 bytes: an optional shared slice and compact keyword sets.
     // The initial style and ordinary text allocate no feature storage.
-    const SIZE_BOUND: usize = 1416;
+    // 1424: seven one-byte keywords together (`writing-mode`, `text-orientation`, `text-combine-upright`,
+    // `image-orientation` and the three ruby properties) take one more 8-byte step.
+    const SIZE_BOUND: usize = 1424;
 
     #[test]
     fn user_agent_sheet_is_clean() {
