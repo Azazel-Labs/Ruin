@@ -1261,7 +1261,19 @@ impl Builder<'_> {
         } else {
             None
         };
-        if let Some(brush) = brush {
+        if let Some(mut brush) = brush {
+            // `vector-effect: non-scaling-stroke` strokes the path on the page, where its width, its dashes and
+            // its gradient's place are as they were in user units.
+            let (path, t) = if style.geometry().non_scaling_stroke && t != IDENTITY {
+                let Some(back) = vector::invert(&t) else { return };
+                if let Brush::Gradient(g) = &mut brush {
+                    let g = Arc::make_mut(g);
+                    g.to_unit = vector::concat(&g.to_unit, &back);
+                }
+                (Arc::new(path.transformed(&t)), IDENTITY)
+            } else {
+                (path, t)
+            };
             let line = Stroke {
                 width,
                 cap: match svg.stroke_linecap {

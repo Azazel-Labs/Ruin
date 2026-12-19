@@ -94,6 +94,7 @@ mod text_stroke;
 mod top_level;
 mod trail;
 mod transforms3d;
+mod vector_effect;
 mod viewport_height;
 mod views3d;
 mod web_fonts;

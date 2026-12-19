@@ -1514,7 +1514,9 @@ and 300 by 150 with none of those. Its shapes paint in its content box, after it
 A shape's geometry (`cx`, `cy`, `r`, `rx`, `ry`, `x`, `y`) is a CSS property its attribute presents, as in SVG 2:
 a rule or an animation moves and sizes it, a bare number is user units in the attribute only, and percentages are
 of the viewport (`r`'s of its diagonal over the square root of 2). `width` and `height` of a rect, and a use's `x`
-and `y`, stay attributes. `paint-order` (also an attribute, and inherited) puts the stroke under the fill, for
+and `y`, stay attributes. `vector-effect: non-scaling-stroke` (also an attribute, not inherited) strokes a shape's outline on the page, its
+width and dashes in the page's units, so a viewBox that scales the drawing leaves its lines as thin as they say.
+`paint-order` (also an attribute, and inherited) puts the stroke under the fill, for
 shapes, svg text and HTML text's `-webkit-text-stroke`; markers, which aren't drawn yet, keep their place in the
 order. Each fill or stroke is one `Path` command: a path in its own units, a transform to the page, a fill rule or a
 stroke, and a brush: a color, or a shared gradient as a matrix from the path's own units to the gradient's unit
@@ -2556,7 +2558,7 @@ differences, not a claim of complete browser compatibility. The
   decorations are unsupported. Text shadows cover glyphs, not decoration lines, and paint beneath the text block.
 - **Ellipsis:** only left-to-right line ends; uses the crossing glyph's font/style rather than the container's.
   Inline backgrounds can extend to the clip beyond the cut. Custom string ellipses are unsupported.
-- **Text strokes:** fill then centered stroke, with independent colors and inherited computed width. Width
+- **Text strokes:** fill then centered stroke (stroke first with `paint-order: stroke`), with independent colors and inherited computed width. Width
   animation switches discretely and repaints glyph coverage. SVG text uses separate SVG fill/stroke semantics.
 - **Generated content:** strings, `attr()` and quotation tokens work, including `<q>` and `contain:style` quote scoping. Scoped counters work. List markers and custom/predefined counter styles are implemented locally, subject to the dependency gate above. Generated image content, draft `quotes:match-parent` and counter/content/quotes animation remain missing. Automatic marks use pinned CLDR 48 data and can differ from a browser's typography; see [quotation marks](quotes.md).
 
@@ -2678,7 +2680,9 @@ differences, not a claim of complete browser compatibility. The
   file-image masks, mask positioning/repetition/compositing and mask-mode are not implemented. Gradient masks
   cover the border box. Path coverage masks (paths too busy to cover from their edges, dashed strokes, clips of
   more than 8 parts) are capped at 2048 pixels per dimension, so larger ones can be cut off even when the overall
-  atlas can grow larger.
+  atlas can grow larger. `vector-effect: non-scaling-stroke` undoes the svg's own scaling (its viewBox and its
+  shapes' `transform`s) but not CSS transforms on the svg or around it, which browsers undo too; `vector-effect`'s
+  other keywords, which no browser draws, are invalid.
 - **SVG text:** uses only the first x/y/dx/dy list values. Text paths, textLength, per-character rotation,
   decorations, text shadows and vertical writing are unsupported; some baseline positions are estimates.
   Patterns and markers are not implemented.

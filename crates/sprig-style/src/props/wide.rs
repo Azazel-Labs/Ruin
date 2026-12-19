@@ -462,6 +462,7 @@ pub(super) fn apply(
             let v = p.geometry().get(g).map(|l| value!(l));
             s.set_geometry(g, v);
         }
+        "vector-effect" => s.set_non_scaling_stroke(p.geometry().non_scaling_stroke),
         "text-anchor" => Arc::make_mut(&mut s.svg).text_anchor = p.svg.text_anchor,
         "dominant-baseline" => Arc::make_mut(&mut s.svg).dominant_baseline = p.svg.dominant_baseline,
         "transition-property" => motion!(transitions, property, Transitions),

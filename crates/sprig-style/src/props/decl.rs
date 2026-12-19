@@ -232,6 +232,8 @@ pub enum Decl {
     PaintOrder(PaintOrder),
     /// An svg geometry property; `None` is `auto` (`rx` and `ry` only).
     Geometry(Geometry, Option<Length>),
+    /// `vector-effect`: whether it's `non-scaling-stroke`.
+    VectorEffect(bool),
     /// `--name: value`.
     Custom(Arc<str>, Arc<str>),
     /// A CSS-wide keyword on an unregistered custom property.

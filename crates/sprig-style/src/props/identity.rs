@@ -194,6 +194,7 @@ impl Decl {
             Self::StrokeDasharray(..) => "stroke-dasharray",
             Self::StrokeDashoffset(..) => "stroke-dashoffset",
             Self::PaintOrder(..) => "paint-order",
+            Self::VectorEffect(..) => "vector-effect",
             Self::Geometry(g, _) => g.name(),
             Self::StrokeOpacity(..) => "stroke-opacity",
         }

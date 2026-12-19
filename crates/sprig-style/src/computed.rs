@@ -1000,8 +1000,17 @@ impl ComputedStyle {
 
     /// Sets svg geometry property `g` (`None` is `auto`), dropping the group when all are initial again.
     pub fn set_geometry(&mut self, g: Geometry, v: Option<Length>) {
+        self.set_shape(|s| s.set(g, v));
+    }
+
+    /// Sets `vector-effect`: whether the stroke doesn't scale.
+    pub fn set_non_scaling_stroke(&mut self, on: bool) {
+        self.set_shape(|s| s.non_scaling_stroke = on);
+    }
+
+    fn set_shape(&mut self, change: impl FnOnce(&mut SvgGeometry)) {
         let mut geometry = self.svg_geometry.as_deref().cloned().unwrap_or_default();
-        geometry.set(g, v);
+        change(&mut geometry);
         self.svg_geometry = (geometry != SvgGeometry::default()).then(|| Arc::new(geometry));
     }
 

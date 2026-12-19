@@ -259,6 +259,10 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "How far into the dash pattern an outline starts; inherited",
     ),
     (
+        "vector-effect",
+        "`non-scaling-stroke`: an outline as wide as it says on the page, however the drawing is scaled",
+    ),
+    (
         "paint-order",
         "`normal`, or `fill`, `stroke` and `markers` in the order they're drawn; inherited",
     ),

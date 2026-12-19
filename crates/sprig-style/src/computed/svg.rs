@@ -214,8 +214,8 @@ impl SvgPaint {
     }
 }
 
-/// An svg shape's geometry properties, `cx`, `cy`, `r`, `rx`, `ry`, `x` and `y`: as CSS sets them or their
-/// presentation attributes do. Not inherited. Each length is in user units; a percentage is of the viewport's
+/// An svg shape's geometry properties, `cx`, `cy`, `r`, `rx`, `ry`, `x` and `y`, and its `vector-effect`: as CSS
+/// sets them or their presentation attributes do. Not inherited. Each length is in user units; a percentage is of the viewport's
 /// width (`cx`, `rx`, `x`), its height (`cy`, `ry`, `y`) or its diagonal over the square root of 2 (`r`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct SvgGeometry {
@@ -227,6 +227,9 @@ pub struct SvgGeometry {
     pub ry: Option<Length>,
     pub x: Length,
     pub y: Length,
+    /// `vector-effect: non-scaling-stroke`: the stroke's width and dashes are the page's units, whatever the
+    /// shape's transforms and viewBox scale it by.
+    pub non_scaling_stroke: bool,
 }
 
 /// One of the geometry properties.
@@ -285,6 +288,7 @@ impl Default for SvgGeometry {
             ry: None,
             x: z,
             y: z,
+            non_scaling_stroke: false,
         }
     }
 }

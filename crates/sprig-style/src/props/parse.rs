@@ -947,6 +947,16 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             }
         }
         "stroke-dashoffset" => push(out, Decl::StrokeDashoffset(user_length(i).ok_or(None)?)),
+        "vector-effect" => {
+            let on = if i.eat_ident("none") {
+                false
+            } else if i.eat_ident("non-scaling-stroke") {
+                true
+            } else {
+                return Err(None);
+            };
+            push(out, Decl::VectorEffect(on));
+        }
         "paint-order" => {
             if i.eat_ident("normal") {
                 push(out, Decl::PaintOrder(PaintOrder::NORMAL));
