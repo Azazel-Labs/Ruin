@@ -530,6 +530,7 @@ pub const PROPERTIES: &[PropSpec] = &[
         "paint",
         "auto | smooth | high-quality | pixelated | crisp-edges",
     ),
+    inh("image-orientation", "paint", "from-image | none"),
     p("image-tint", "paint", "none | <color>"),
     p(
         "border-image",

@@ -7,7 +7,7 @@ pub(super) fn image(style: &ComputedStyle, media: &Media, old: Option<&ComputedS
     let image = style.marker_image.as_deref()?;
     let (w, h) = match image {
         // An image without a size of its own fits in a 1em square.
-        BgImage::Url(src) => (media.sprite(src)?)
+        BgImage::Url(src) => (media.sprite(src, style.image_orientation)?)
             .natural_size_in((style.font_size, style.font_size))
             .unwrap_or((style.font_size, style.font_size)),
         BgImage::Gradient(_) => (style.font_size, style.font_size),

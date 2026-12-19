@@ -236,3 +236,57 @@ fn a_gif_frame_smaller_than_its_screen_leaves_the_rest_clear() {
     assert_eq!(px(8, 5), [0; 4]);
     assert_eq!(px(7, 6), [0; 4]);
 }
+
+/// A PNG's pixels as its file stores them, premultiplied, and its size: read without turning them upright.
+fn stored_png(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+    decoder.set_transformations(
+        png::Transformations::EXPAND | png::Transformations::ALPHA | png::Transformations::STRIP_16,
+    );
+    let mut reader = decoder.read_info().unwrap();
+    let mut buf = vec![0; reader.output_buffer_size().unwrap()];
+    let frame = reader.next_frame(&mut buf).unwrap();
+    let mut px = buf[..frame.buffer_size()].to_vec();
+    premultiply(&mut px);
+    (frame.width, frame.height, px)
+}
+
+#[test]
+fn turned_images_keep_how_their_file_stored_them() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/");
+    for o in 1..=8u8 {
+        let bytes = std::fs::read(format!("{dir}orient{o}.png")).unwrap();
+        let image = Arc::new(Image::decode(&bytes).unwrap());
+        assert_eq!(image.orientation(), o);
+        let encoded = image.as_encoded();
+        assert_eq!(Arc::ptr_eq(&image, &encoded), o == 1, "orientation {o}");
+        assert!(Arc::ptr_eq(&encoded, &image.as_encoded()), "made once");
+        assert_eq!(encoded.orientation(), 1);
+        let (w, h, stored) = stored_png(&bytes);
+        assert_eq!(encoded.size(), (w, h), "orientation {o}");
+        assert!(encoded.rgba(0) == &stored[..], "orientation {o}: pixels as stored");
+        // A region of the upright pixels is the same pixels in the stored ones.
+        let (uw, uh) = image.size();
+        let r = [1, 2, uw / 2, uh / 3];
+        let e = image.encoded_region(r);
+        let pixel = |img: &Image, x: u32, y: u32| {
+            let at = ((y * img.width() + x) * 4) as usize;
+            img.rgba(0)[at..at + 4].to_vec()
+        };
+        let mut upright: Vec<Vec<u8>> = Vec::new();
+        for y in r[1]..r[1] + r[3] {
+            for x in r[0]..r[0] + r[2] {
+                upright.push(pixel(&image, x, y));
+            }
+        }
+        let mut there: Vec<Vec<u8>> = Vec::new();
+        for y in e[1]..e[1] + e[3] {
+            for x in e[0]..e[0] + e[2] {
+                there.push(pixel(&encoded, x, y));
+            }
+        }
+        upright.sort();
+        there.sort();
+        assert_eq!(upright, there, "orientation {o}: region {r:?} is {e:?}");
+    }
+}

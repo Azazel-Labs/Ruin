@@ -349,9 +349,16 @@ fn find_tagged(tree: &Tree, atoms: &Atoms, name: &str) -> Vec<NodeId> {
         .collect()
 }
 
-/// An image's natural size in CSS pixels: a pixel of it to a pixel.
-fn natural_size(sprite: &sprig_paint::Sprite) -> (f32, f32) {
-    sprite.natural_size()
+/// The natural size in CSS pixels, a pixel of it to a pixel, of the image an `img` shows (turned upright, as
+/// [`Media::images`] keeps it), shown as `node`'s `image-orientation` says: with `none`, a quarter-turned image's
+/// width and height swap back.
+fn natural_size(styles: &Styles, node: NodeId, sprite: &sprig_paint::Sprite) -> (f32, f32) {
+    let (w, h) = sprite.natural_size();
+    let turned = sprite.picture.is_none() && sprite.image.orientation() >= 5;
+    let none = styles
+        .get(node)
+        .is_some_and(|s| s.image_orientation == sprig_style::computed::ImageOrientation::None);
+    if turned && none { (h, w) } else { (w, h) }
 }
 
 /// [`Document::scroll_range`] in a layout.

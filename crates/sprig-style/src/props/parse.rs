@@ -1417,6 +1417,19 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             "high-quality" => ImageRendering::Auto, "pixelated" => ImageRendering::Pixelated,
             "crisp-edges" => ImageRendering::Pixelated)),
         ),
+        "image-orientation" => {
+            if i.eat_ident("from-image") {
+                push(out, Decl::ImageOrientation(ImageOrientation::FromImage));
+            } else if i.eat_ident("none") {
+                push(out, Decl::ImageOrientation(ImageOrientation::None));
+            } else if i.angle().is_some() || i.eat_ident("flip") {
+                return Err(Some(DeclError::UnsupportedValue {
+                    reason: "turning an image by an angle or flipping it is deprecated in CSS; use `transform`",
+                }));
+            } else {
+                return Err(None);
+            }
+        }
         "image-tint" => push(
             out,
             Decl::ImageTint(match i.eat_ident("none") {

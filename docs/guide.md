@@ -471,7 +471,8 @@ API once the answer comes.
   the shape modifiers the spec leaves out). `sprig check` names what a file uses that isn't drawn: a key that's in
   neither, a value the spec doesn't define, a feature not drawn, or a file made for a newer spec version.
 - **Images:** `<img src="logo.png">` draws a PNG, JPEG, GIF, WebP, QOI, BMP, TGA, DDS or KTX2 file (block-compressed BC1–BC5
-  and BC7 included, decoded on load; a camera's EXIF orientation turned upright, as browsers show it; an
+  and BC7 included, decoded on load; a camera's EXIF orientation turned upright, as browsers show it, unless
+  `image-orientation: none` asks for the pixels as the file stores them; an
   animation's first frame, with an `animated-image` warning), sized by its `width` and `height` attributes, its CSS size or the image's own,
   keeping the image's shape when only one is given. `object-fit` (`fill`, `contain`, `cover`, `none`,
   `scale-down`), `object-position` (including `right 10px bottom 5px` edge offsets), `border-radius` and

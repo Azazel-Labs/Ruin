@@ -169,6 +169,7 @@ impl Decl {
             Self::ObjectFit(..) => "object-fit",
             Self::ObjectPosition(..) => "object-position",
             Self::ImageRendering(..) => "image-rendering",
+            Self::ImageOrientation(..) => "image-orientation",
             Self::ImageTint(..) => "image-tint",
             Self::BorderImageSource(..) => "border-image-source",
             Self::BorderImageSlice(..) => "border-image-slice",

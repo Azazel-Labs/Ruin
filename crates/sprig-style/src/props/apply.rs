@@ -294,6 +294,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::ObjectFit(v) => s.object_fit = *v,
         Decl::ObjectPosition(v) => s.object_position = *v,
         Decl::ImageRendering(v) => s.image_rendering = *v,
+        Decl::ImageOrientation(v) => s.image_orientation = *v,
         Decl::ImageTint(v) => s.image_tint = *v,
         Decl::BorderImageSource(v) => {
             if v.is_some() || s.border_image.is_some() {

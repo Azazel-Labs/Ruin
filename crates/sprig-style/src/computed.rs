@@ -554,6 +554,18 @@ pub enum ImageRendering {
     Pixelated,
 }
 
+/// `image-orientation` (inherited): whether an image is shown turned upright by the orientation its file records
+/// (EXIF's), or as the file stores its pixels. It applies to every image an element shows: its `img`, its
+/// background and border images and its list marker.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ImageOrientation {
+    /// Turned upright (`from-image`): the image's natural size is the turned one.
+    #[default]
+    FromImage,
+    /// As stored (`none`).
+    None,
+}
+
 /// `isolation`: whether an element with `opacity` below 1 draws into a layer of its own, composited at its opacity
 /// (`isolate`, as a browser always does), or multiplies the alpha of everything it draws by its opacity (`auto`,
 /// Sprig's default: no offscreen pass, but overlapping parts show through each other).
@@ -842,6 +854,7 @@ pub struct ComputedStyle {
     pub object_fit: ObjectFit,
     pub object_position: (Length, Length),
     pub image_rendering: ImageRendering,
+    pub image_orientation: ImageOrientation,
     /// `image-tint` (not inherited): the color an element's images (its `img`, background and border images) are
     /// multiplied by; `None` for `none`.
     pub image_tint: Option<ColorValue>,
@@ -1183,6 +1196,7 @@ impl ComputedStyle {
             object_fit: ObjectFit::Fill,
             object_position: (Length::Percent(50.0), Length::Percent(50.0)),
             image_rendering: ImageRendering::Auto,
+            image_orientation: ImageOrientation::FromImage,
             image_tint: None,
             visibility: Visibility::Visible,
             cursor: Arc::from("auto"),
@@ -1242,6 +1256,7 @@ impl ComputedStyle {
             letter_spacing: parent.letter_spacing,
             decorations: parent.decorations.clone(),
             image_rendering: parent.image_rendering,
+            image_orientation: parent.image_orientation,
             visibility: parent.visibility,
             cursor: parent.cursor.clone(),
             pointer_events: parent.pointer_events,
@@ -1470,6 +1485,7 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.text_fit != b.text_fit
         || a.letter_spacing != b.letter_spacing
         || a.vertical_align != b.vertical_align
+        || a.image_orientation != b.image_orientation
         || a.content != b.content
         || a.quotes != b.quotes
         || a.counters != b.counters

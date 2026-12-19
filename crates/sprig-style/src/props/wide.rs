@@ -463,6 +463,7 @@ pub(super) fn apply(
         "object-fit" => copy!(object_fit),
         "object-position" => resolved!(object_position),
         "image-rendering" => copy!(image_rendering),
+        "image-orientation" => copy!(image_orientation),
         "image-tint" => resolved!(image_tint),
         "cursor" => copy!(cursor),
         "pointer-events" => copy!(pointer_events),

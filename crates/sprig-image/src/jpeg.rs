@@ -27,6 +27,6 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Image, Error> {
     for p in rgb.as_chunks::<3>().0 {
         pixels.extend_from_slice(&[p[0], p[1], p[2], 255]);
     }
-    let (width, height, pixels) = orient::upright(decoder.exif().map(Vec::as_slice), width, height, pixels);
-    Image::from_rgba8(width, height, pixels)
+    let (width, height, pixels, o) = orient::upright(decoder.exif().map(Vec::as_slice), width, height, pixels);
+    Ok(Image::from_rgba8(width, height, pixels)?.with_orientation(o))
 }

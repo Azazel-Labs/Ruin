@@ -249,7 +249,7 @@ impl Builder<'_> {
         // A vector image isn't cut into a border's pieces (yet): the box draws as if it weren't loaded.
         let Some(sprite) = bi
             .url()
-            .and_then(|u| self.media.sprite(u))
+            .and_then(|u| self.media.sprite(u, style.image_orientation))
             .filter(|s| s.picture.is_none())
         else {
             return false;

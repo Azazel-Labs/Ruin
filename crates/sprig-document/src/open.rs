@@ -541,12 +541,12 @@ impl Document {
                 .tree
                 .element(n)
                 .and_then(|e| e.attr(src))
-                .and_then(|s| self.media.sprite(s.value.as_str()));
+                .and_then(|s| self.media.upright_sprite(s.value.as_str()));
             if let Some(sprite) = sprite {
                 shown.insert(n, sprite);
             }
         }
-        let sizes = self.current.as_mut().map(|c| &mut c.0.styles.natural_sizes);
+        let styles = self.current.as_mut().map(|c| &mut c.0.styles);
         let mut changed: Vec<NodeId> = Vec::new();
         for (&n, image) in &shown {
             if before.get(&n).is_none_or(|b| b != image) {
@@ -554,11 +554,14 @@ impl Document {
             }
         }
         changed.extend(before.keys().filter(|n| !shown.contains_key(n)));
-        if let Some(sizes) = sizes {
+        if let Some(styles) = styles {
             for &n in &changed {
                 match shown.get(&n) {
-                    Some(image) => sizes.insert(n, natural_size(image)),
-                    None => sizes.remove(&n),
+                    Some(image) => {
+                        let size = natural_size(styles, n, image);
+                        styles.natural_sizes.insert(n, size)
+                    }
+                    None => styles.natural_sizes.remove(&n),
                 };
             }
         }

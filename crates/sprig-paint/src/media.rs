@@ -168,6 +168,19 @@ impl Sprite {
         }
     }
 
+    /// The sprite as `image-orientation` `o` shows it: as it is (its image turned upright, as decoded), or with
+    /// `none`, the same region of its pixels in its image as the file stored them ([`sprig_image::Image::as_encoded`]).
+    pub fn oriented(self, o: ImageOrientation) -> Sprite {
+        if o == ImageOrientation::FromImage || self.picture.is_some() || self.image.orientation() == 1 {
+            return self;
+        }
+        Sprite {
+            region: self.image.encoded_region(self.region),
+            image: self.image.as_encoded(),
+            picture: None,
+        }
+    }
+
     /// All of `image`.
     pub fn whole(image: Arc<sprig_image::Image>) -> Sprite {
         let (w, h) = image.size();
@@ -274,8 +287,14 @@ impl Media {
 
     /// The sprite an address names: a loaded image's whole, or with a `#xywh=` fragment, the region of the image
     /// its address before the `#` names (an image loaded under the whole address, `#` and all, comes first); or
-    /// a loaded picture.
-    pub fn sprite(&self, src: &str) -> Option<Sprite> {
+    /// a loaded picture; shown as `image-orientation` `o` says ([`Sprite::oriented`]).
+    pub fn sprite(&self, src: &str, o: ImageOrientation) -> Option<Sprite> {
+        self.upright_sprite(src).map(|s| s.oriented(o))
+    }
+
+    /// [`Media::sprite`] turned upright, as `image-orientation: from-image` shows it: what an `img` keeps in
+    /// `images`, whatever its style.
+    pub fn upright_sprite(&self, src: &str) -> Option<Sprite> {
         if let Some(image) = self.sources.get(src) {
             return Some(Sprite::whole(Arc::clone(image)));
         }

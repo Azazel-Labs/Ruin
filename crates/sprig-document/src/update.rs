@@ -433,6 +433,15 @@ impl Document {
         // What layout has to take in: styles that change it (or that appeared or went away), and text; but for
         // what was added, which is laid out from its new styles and text.
         moved.extend(changes.iter().filter(|c| c.layout).map(|c| c.node));
+        // An `img` whose `image-orientation` changed may have turned its image's natural size.
+        if !self.media.images.is_empty() {
+            for c in changes.iter().filter(|c| c.layout) {
+                if let Some(image) = self.media.images.get(&c.node) {
+                    let size = natural_size(&frame.styles, c.node, image);
+                    frame.styles.natural_sizes.insert(c.node, size);
+                }
+            }
+        }
         moved.append(texts_changed);
         // Layout transitions and animations move their boxes with the clock: the elements whose sampled values
         // changed (or whose tracks started or ended) are laid out and painted again, as restyled ones are.
@@ -1026,9 +1035,10 @@ impl Document {
                 self.media.tracks.retain(|t| self.tree.get(t.node).is_some());
                 self.media.ramps.retain(|r| self.tree.get(r.node).is_some());
             }
-            styles
-                .natural_sizes
-                .extend(self.media.images.iter().map(|(&n, image)| (n, natural_size(image))));
+            let sizes: Vec<_> = (self.media.images.iter())
+                .map(|(&n, image)| (n, natural_size(&styles, n, image)))
+                .collect();
+            styles.natural_sizes.extend(sizes);
             if live {
                 self.scrolled.clear();
                 self.translated.clear();

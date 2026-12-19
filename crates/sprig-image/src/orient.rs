@@ -48,27 +48,44 @@ pub(crate) fn apply(o: u16, width: u32, height: u32, pixels: Vec<u8>) -> (u32, u
     let mut out = vec![0; pixels.len()];
     for y in 0..oh {
         for x in 0..ow {
-            // Where in the stored pixels the shown pixel (x, y) comes from.
-            let (sx, sy) = match o {
-                2 => (w - 1 - x, y),
-                3 => (w - 1 - x, h - 1 - y),
-                4 => (x, h - 1 - y),
-                5 => (y, x),
-                6 => (y, h - 1 - x),
-                7 => (w - 1 - y, h - 1 - x),
-                _ => (w - 1 - y, x),
-            };
-            let (from, to) = ((sy * w + sx) * 4, (y * ow + x) * 4);
+            let (sx, sy) = stored_at(o, w as u32, h as u32, x as u32, y as u32);
+            let (from, to) = ((sy as usize * w + sx as usize) * 4, (y * ow + x) * 4);
             out[to..to + 4].copy_from_slice(&pixels[from..from + 4]);
         }
     }
     (ow as u32, oh as u32, out)
 }
 
-/// `pixels` turned or flipped as the EXIF data `exif`, if any, says.
-pub(crate) fn upright(exif: Option<&[u8]>, width: u32, height: u32, pixels: Vec<u8>) -> (u32, u32, Vec<u8>) {
+/// The orientation that undoes `o`: each is its own but the quarter turns, which undo each other.
+pub(crate) fn inverse(o: u16) -> u16 {
+    match o {
+        6 => 8,
+        8 => 6,
+        o => o,
+    }
+}
+
+/// Where the pixel at (`x`, `y`) of an image shown in orientation `o` is stored, for one stored `w` by `h`.
+pub(crate) fn stored_at(o: u16, w: u32, h: u32, x: u32, y: u32) -> (u32, u32) {
+    match o {
+        2 => (w - 1 - x, y),
+        3 => (w - 1 - x, h - 1 - y),
+        4 => (x, h - 1 - y),
+        5 => (y, x),
+        6 => (y, h - 1 - x),
+        7 => (w - 1 - y, h - 1 - x),
+        8 => (w - 1 - y, x),
+        _ => (x, y),
+    }
+}
+
+/// `pixels` turned or flipped as the EXIF data `exif`, if any, says, and the orientation that was (1 for none).
+pub(crate) fn upright(exif: Option<&[u8]>, width: u32, height: u32, pixels: Vec<u8>) -> (u32, u32, Vec<u8>, u16) {
     match exif.and_then(orientation) {
-        Some(o) => apply(o, width, height, pixels),
-        None => (width, height, pixels),
+        Some(o) => {
+            let (w, h, pixels) = apply(o, width, height, pixels);
+            (w, h, pixels, o)
+        }
+        None => (width, height, pixels, 1),
     }
 }

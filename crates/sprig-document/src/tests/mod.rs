@@ -48,6 +48,7 @@ mod font_size_animation;
 mod generated;
 mod geometry;
 mod has;
+mod image_orientation;
 mod important;
 mod individual_transforms;
 mod inline_opacity;

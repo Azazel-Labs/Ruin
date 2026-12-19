@@ -201,6 +201,7 @@ pub enum Decl {
     ObjectFit(ObjectFit),
     ObjectPosition((Length, Length)),
     ImageRendering(ImageRendering),
+    ImageOrientation(ImageOrientation),
     /// `None` for `none`.
     ImageTint(Option<ColorValue>),
     /// `None` for `none`.

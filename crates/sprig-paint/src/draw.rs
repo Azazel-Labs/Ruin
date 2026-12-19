@@ -324,6 +324,7 @@ impl<'a> Builder<'a> {
         let Some(sprite) = self.media.images.get(&b.node) else {
             return;
         };
+        let sprite = sprite.clone().oriented(style.image_orientation);
         let ctx = self.ctx(style);
         let content = RRect::new(b.rect, radii(style, b.rect, &ctx))
             .inset(b.border)
@@ -1090,7 +1091,7 @@ impl<'a> Builder<'a> {
                         });
                     }
                     BgImage::Url(src) => {
-                        let Some(sprite) = self.media.sprite(src) else {
+                        let Some(sprite) = self.media.sprite(src, style.image_orientation) else {
                             continue;
                         };
                         let natural = sprite.natural_size_in((area.w, area.h));

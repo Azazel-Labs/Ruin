@@ -82,10 +82,10 @@ fn fragments_name_regions_of_an_image() {
     // The media look an address up by its file, unless it was loaded under the whole address.
     let mut media = Media::default();
     media.sources.insert("sheet.png".into(), sheet.clone());
-    assert_eq!(media.sprite("sheet.png#xywh=0,0,4,4").unwrap().size(), (4, 4));
-    assert!(media.sprite("other.png#xywh=0,0,4,4").is_none());
+    assert_eq!(media.upright_sprite("sheet.png#xywh=0,0,4,4").unwrap().size(), (4, 4));
+    assert!(media.upright_sprite("other.png#xywh=0,0,4,4").is_none());
     media.sources.insert("odd#name.png".into(), image(3, 3));
-    assert_eq!(media.sprite("odd#name.png").unwrap().size(), (3, 3));
+    assert_eq!(media.upright_sprite("odd#name.png").unwrap().size(), (3, 3));
 }
 
 #[test]

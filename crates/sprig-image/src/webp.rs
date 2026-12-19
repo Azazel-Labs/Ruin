@@ -24,6 +24,8 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Image, Error> {
     };
     let animated = decoder.is_animated() && decoder.num_frames() > 1;
     let exif = decoder.exif_metadata().ok().flatten();
-    let (width, height, pixels) = orient::upright(exif.as_deref(), width, height, pixels);
-    Ok(Image::from_rgba8(width, height, pixels)?.with_animated(animated))
+    let (width, height, pixels, o) = orient::upright(exif.as_deref(), width, height, pixels);
+    Ok(Image::from_rgba8(width, height, pixels)?
+        .with_animated(animated)
+        .with_orientation(o))
 }

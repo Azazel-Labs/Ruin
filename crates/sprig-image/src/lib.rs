@@ -129,6 +129,10 @@ pub struct Image {
     texture: Option<u64>,
     /// Whether it's the first frame of an animated file.
     animated: bool,
+    /// The EXIF orientation (1 to 8) its pixels were turned upright by: 1 when its file recorded none.
+    orientation: u8,
+    /// The image as its file stored it, before that turn, made the first time it's asked for.
+    encoded: OnceLock<Arc<Image>>,
     /// Each mip level's premultiplied RGBA8, made the first time it's asked for.
     cache: Box<[OnceLock<Box<[u8]>>]>,
 }
@@ -164,6 +168,8 @@ impl Image {
             source,
             texture: None,
             animated: false,
+            orientation: 1,
+            encoded: OnceLock::new(),
             cache: (0..chain(width, height)).map(|_| OnceLock::new()).collect(),
         }
     }
@@ -306,7 +312,8 @@ impl Image {
 
     /// An image from a file's bytes: PNG, JPEG (baseline or progressive), GIF or WebP (lossy or lossless), each
     /// an animation's first frame ([`Image::is_animated`] says it was one) and turned upright by its EXIF
-    /// orientation, as CSS's default `image-orientation: from-image` shows it; QOI, BMP, TGA, DDS (its first
+    /// orientation, as CSS's default `image-orientation: from-image` shows it ([`Image::as_encoded`] has it as
+    /// stored); QOI, BMP, TGA, DDS (its first
     /// image) or KTX2 (its first image, uncompressed or in BC blocks, not supercompressed), by its first bytes;
     /// TGA, which has none to tell it by, when nothing else matches.
     pub fn decode(bytes: &[u8]) -> Result<Image, Error> {
@@ -333,6 +340,50 @@ impl Image {
     fn with_animated(mut self, animated: bool) -> Image {
         self.animated = animated;
         self
+    }
+
+    fn with_orientation(mut self, o: u16) -> Image {
+        self.orientation = o.clamp(1, 8) as u8;
+        self
+    }
+
+    /// The EXIF orientation, 1 to 8, that [`Image::decode`] turned its pixels upright by (1, upright already,
+    /// when its file recorded none): what CSS's `image-orientation: none` undoes ([`Image::as_encoded`]).
+    pub fn orientation(&self) -> u8 {
+        self.orientation
+    }
+
+    /// The image as its file stored it, not turned upright: itself when it wasn't turned
+    /// ([`Image::orientation`] is 1), or else an image of its own (made the first time it's asked for, then kept),
+    /// for CSS's `image-orientation: none`.
+    pub fn as_encoded(self: &Arc<Image>) -> Arc<Image> {
+        if self.orientation == 1 || !matches!(self.source, Source::Rgba) {
+            return Arc::clone(self);
+        }
+        Arc::clone(self.encoded.get_or_init(|| {
+            let o = u16::from(self.orientation);
+            let (w, h, pixels) = orient::apply(orient::inverse(o), self.width, self.height, self.rgba(0).to_vec());
+            let image = Image::from_premultiplied_rgba8(w, h, pixels).expect("the same pixels, turned");
+            Arc::new(image.with_animated(self.animated))
+        }))
+    }
+
+    /// Where region `r` (x, y, width, height) of its upright pixels is in [`Image::as_encoded`]'s: the same
+    /// pixels, as its file stored them.
+    pub fn encoded_region(&self, r: [u32; 4]) -> [u32; 4] {
+        let o = u16::from(self.orientation);
+        if o == 1 || r[2] == 0 || r[3] == 0 {
+            return r;
+        }
+        let (w, h) = if o >= 5 {
+            (self.height, self.width)
+        } else {
+            (self.width, self.height)
+        };
+        let a = orient::stored_at(o, w, h, r[0], r[1]);
+        let b = orient::stored_at(o, w, h, r[0] + r[2] - 1, r[1] + r[3] - 1);
+        let (x, y) = (a.0.min(b.0), a.1.min(b.1));
+        [x, y, a.0.max(b.0) - x + 1, a.1.max(b.1) - y + 1]
     }
 
     /// What tells this image apart from every other: equal images have equal ids, and only they do.
@@ -547,8 +598,10 @@ fn decode_png(bytes: &[u8]) -> Result<Image, Error> {
     }
     let info = reader.info();
     let animated = info.animation_control.is_some_and(|a| a.num_frames > 1);
-    let (w, h, out) = orient::upright(info.exif_metadata.as_deref(), frame.width, frame.height, out);
-    Ok(Image::from_rgba8(w, h, out)?.with_animated(animated))
+    let (w, h, out, o) = orient::upright(info.exif_metadata.as_deref(), frame.width, frame.height, out);
+    Ok(Image::from_rgba8(w, h, out)?
+        .with_animated(animated)
+        .with_orientation(o))
 }
 
 impl PartialEq for Image {
