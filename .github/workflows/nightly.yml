@@ -1,0 +1,133 @@
+name: Nightly
+
+# The whole test suite, on Linux and Windows: every crate's tests (the GPU drawing every example against the CPU, the
+# window hosts' event loops, the software host) and every example page rendered. It takes about 20 minutes, so it
+# runs once a night rather than on each push, where CI runs the smoke test instead (sprig-wgpu's tests/smoke.rs).
+# It runs only when main has moved since the last nightly that passed. Run it by hand (Actions → Nightly → Run
+# workflow) before a release that touches much, or to check a branch.
+
+on:
+  schedule:
+    # 08:00 UTC: 3 AM on the US east coast.
+    - cron: "0 8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != schedule ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          last="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs?branch=${GITHUB_REF_NAME}&status=success&per_page=1" \
+            --jq '.workflow_runs[0].head_sha // ""')"
+          if [ "$last" = "$GITHUB_SHA" ]; then
+            echo "The last nightly that passed was at $GITHUB_SHA already; nothing to do"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    # Optimized a little: the GPU and CPU drawings compared against each other take most of this job, and unoptimized
+    # they took 20 minutes. Debug assertions and overflow checks stay on, as in any debug build.
+    env:
+      CARGO_PROFILE_DEV_OPT_LEVEL: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      # The runners have no GPU: lavapipe (Linux) and WARP (Windows, built in) rasterize in software, so the
+      # GPU renderer's comparison against the CPU reference runs too. The window checks run under Xvfb, where
+      # winit loads the X11 keyboard library.
+      - name: Install lavapipe
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb xauth libxkbcommon-x11-0
+      # WARP compiles a shader to its own code at the first draw, and FXC's output of the paint shader is both slow
+      # for it to compile and drawn wrong by it; DXC's isn't. The Windows SDK on the runner has DXC: use it.
+      - name: Use the Windows SDK's DXC
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          dxc=$(find "/c/Program Files (x86)/Windows Kits/10/bin" -maxdepth 2 -path '*/10.*/x64' | sort -V | tail -1)
+          test -f "$dxc/dxcompiler.dll"
+          cygpath -w "$dxc" >> "$GITHUB_PATH"
+          echo WGPU_DX12_COMPILER=dxc >> "$GITHUB_ENV"
+      # One test at a time on Linux: lavapipe has crashed with several test threads making devices at once.
+      - if: runner.os == 'Linux'
+        run: cargo test --workspace --locked -- --test-threads=1
+      # On Windows the tests draw nothing on the GPU: WARP takes many minutes to compile the paint shader at its first
+      # draw, once per test process, and lavapipe on Linux runs every GPU comparison already. With only Vulkan asked
+      # for there's no adapter on the runner, so the GPU tests skip as on a machine without a GPU.
+      - if: runner.os != 'Linux'
+        run: cargo test --workspace --locked
+        env:
+          WGPU_BACKEND: vulkan
+      - name: Check repaint deadlines through the native Linux event loop
+        if: runner.os == 'Linux'
+        run: xvfb-run -a cargo test -p sprig-host --locked repaint_deadlines_wake_the_real_event_loop -- --ignored
+      - name: Check repaint deadlines through the native Windows event loop
+        if: runner.os == 'Windows'
+        run: cargo test -p sprig-host --locked repaint_deadlines_wake_the_real_event_loop -- --ignored
+      - name: Check the native software host and optional inspector
+        shell: bash
+        run: |
+          # Without the GPU, the CPU renderer is all the host has.
+          for features in "" inspector; do
+            cargo test -p sprig-host --no-default-features --features "$features" --locked --lib
+            if [ "$RUNNER_OS" = Linux ]; then
+              xvfb-run -a cargo test -p sprig-host --no-default-features --features "$features" --locked software_presents_on_owner_and_render_threads -- --ignored
+            else
+              cargo test -p sprig-host --no-default-features --features "$features" --locked software_presents_on_owner_and_render_threads -- --ignored
+            fi
+          done
+      # The GPU renders only on Linux: each is a new process, which WARP compiles the paint shader for again, and
+      # sprig-wgpu's parity test has drawn every example on the GPU against the CPU already.
+      - name: Render the example pages
+        shell: bash
+        run: |
+          for page in examples/*.html; do
+            cargo run --quiet --locked -p sprig-cli -- render "$page" -o "$RUNNER_TEMP/$(basename "$page" .html).png"
+            if [ "$RUNNER_OS" = Linux ]; then
+              cargo run --quiet --locked -p sprig-cli -- render "$page" --gpu -o "$RUNNER_TEMP/$(basename "$page" .html)-gpu.png"
+            fi
+          done
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: drawings-${{ matrix.os }}
+          path: |
+            target/tmp/parity
+            target/tmp/smoke
+          if-no-files-found: ignore

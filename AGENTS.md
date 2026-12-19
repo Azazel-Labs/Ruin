@@ -30,6 +30,11 @@ has the plan, the subset and the milestones; read it before changing what Sprig 
 - `crates/sprig-render/src/paint.wgsl` ports the coverage math of `crates/sprig-paint/src/cpu.rs` and `cpu/`: change them
   together. `sprig-wgpu`'s parity test renders every example and a page of every item kind both ways and fails
   when they differ by more than rounding (`SPRIG_PARITY_IMAGES=1` keeps the images).
+- **CI runs the smoke test; the whole suite runs nightly.** `cargo test -p sprig-wgpu --test smoke` opens
+  `crates/sprig-wgpu/tests/smoke/everything.html`, a tile for each feature that states its own size, place, colors
+  or ink, drives it (hover, click, type, Tab, wheel), and draws it on the CPU and GPU: red anywhere fails. A new
+  feature gets a tile there, one that shows red when the feature breaks. `nightly.yml` runs `cargo test --workspace`
+  on Linux and Windows and renders every example; run it by hand before a release that touches much.
 - The workspace lints forbid `unsafe`, except in `sprig-capi`, the C boundary, where each block says why it's sound.
   `crates/sprig-capi/include/sprig.h` is generated from that crate's sources: after changing its public items, run
   `cargo run -p sprig-capi-gen` and commit the header (a test and CI fail when it's stale).

@@ -6,7 +6,8 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
-# One test binary (tests/gpu.rs), which compiles the paint shader once.
+# Two test binaries, each compiling the paint shader once: tests/gpu.rs, every GPU test, and tests/smoke.rs, the
+# quick run CI makes on every push.
 autotests = false
 
 [dependencies]
@@ -19,6 +20,7 @@ bytemuck.workspace = true
 
 [dev-dependencies]
 sprig-document.workspace = true
+sprig-im.workspace = true
 png.workspace = true
 
 [lints]
@@ -27,3 +29,7 @@ workspace = true
 [[test]]
 name = "gpu"
 path = "tests/gpu.rs"
+
+[[test]]
+name = "smoke"
+path = "tests/smoke.rs"

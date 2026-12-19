@@ -1,0 +1,483 @@
+//! The smoke test: one quick run that touches most of Sprig, for CI to run on every push (the whole suite runs
+//! nightly). `cargo test -p sprig-wgpu --test smoke` runs it.
+//!
+//! `smoke/everything.html` has a tile for each feature, and each tile says what it must look like (its size, its
+//! place, colors at points, that it drew something; see the comment at its top). The test opens it, checks it
+//! has no diagnostics, lets its animations run, hovers, clicks, types, tabs and scrolls it, then draws it on the
+//! CPU and checks every tile, fails on any red pixel (what a broken feature leaves showing), and draws it on the
+//! GPU, which must match the CPU at 1x and 2x. An immediate-mode UI is built, clicked and drawn the same way.
+//! Every broken check is listed at once. The drawings are kept in `target/tmp/smoke`.
+//!
+//! Without a GPU (or a software rasterizer such as lavapipe or WARP) the GPU half says so and is skipped.
+
+#[path = "common/mod.rs"]
+mod common;
+
+use std::path::Path;
+
+use sprig_document::{
+    Button, Document, Event, EventKind, FallbackFont, FocusFrom, Image, Input, NodeId, Pointer, Rect, User, Viewport,
+};
+
+const USER: User = User::FIRST;
+
+fn viewport() -> Viewport {
+    Viewport {
+        width: 1000.0,
+        height: 750.0,
+        auto_height: true,
+    }
+}
+
+#[test]
+fn everything() {
+    let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/smoke/everything.html");
+    let mut doc = Document::open(&page).unwrap();
+    let fonts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../sprig-text/fonts");
+    for file in ["NotoSansArabic.ttf", "NotoSansHebrew.ttf"] {
+        let bytes = std::fs::read(fonts.join(file)).unwrap();
+        let font = FallbackFont::new(bytes);
+        assert!(doc.add_fallback_font(&font), "{file}: not added");
+    }
+    let diagnostics = doc.diagnostics();
+    assert!(
+        diagnostics.is_empty(),
+        "the smoke page has diagnostics:\n{}",
+        doc.render_diagnostics(&diagnostics)
+    );
+
+    let mut failures = Vec::new();
+    // The animations run to their ends, the infinite ones partway.
+    tick(&mut doc, 0.0);
+    tick(&mut doc, 2.0);
+    drive(&mut doc, &mut failures);
+
+    let frame = doc.frame(viewport());
+    let cpu = doc.render(&frame, 1.0);
+    let out = out_dir();
+    save(&out.join("everything-cpu.png"), &cpu);
+    check_tiles(&doc, &cpu, &mut failures);
+    no_red(&doc, &cpu, "CPU", &mut failures);
+
+    if let Some(mut gpu) = common::gpu() {
+        let list = frame.display_list.scaled(1.0);
+        let image = gpu
+            .renderer
+            .render_image(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+        save(&out.join("everything-gpu.png"), &image);
+        no_red(&doc, &image, "GPU", &mut failures);
+        // Last: a parity failure panics with where its images are.
+        report(failures);
+        common::check("smoke", &cpu, &image, 1.0);
+        common::compare("smoke", &mut doc, &mut gpu, viewport(), 2.0);
+    } else {
+        report(failures);
+    }
+}
+
+/// An immediate-mode UI: a window of widgets from sprig-components, built, clicked and drawn both ways.
+#[test]
+fn immediate_mode() {
+    let mut doc = Document::new();
+    let mut im = sprig_im::Context::new(&mut doc);
+    let (mut clicks, mut vsync, mut volume, mut name) = (0, true, 0.25f32, String::from("smoke"));
+    let mut build = |doc: &mut Document, im: &mut sprig_im::Context| {
+        im.frame(doc, |ui| {
+            let mut button = None;
+            ui.window("Smoke", |ui| {
+                ui.text(format_args!("clicked {clicks} times"));
+                let b = ui.button("Click");
+                if b.clicked() {
+                    clicks += 1;
+                }
+                button = Some(b.node());
+                ui.checkbox("Vsync", &mut vsync);
+                ui.slider("Volume", &mut volume, 0.0..=1.0);
+                ui.input_text("Name", &mut name);
+                ui.progress(0.6);
+                ui.separator();
+            });
+            button.expect("the window was built")
+        })
+    };
+    let viewport = Viewport {
+        width: 480.0,
+        height: 360.0,
+        auto_height: false,
+    };
+    let button = build(&mut doc, &mut im);
+    doc.update(viewport);
+    let r = doc.drawn_rect(button).expect("the button is drawn");
+    click(&mut doc, (r.x + r.w / 2.0, r.y + r.h / 2.0));
+    build(&mut doc, &mut im);
+    doc.update(viewport);
+    let problems = im.problems();
+    assert!(problems.is_empty(), "immediate-mode problems: {problems:?}");
+    assert_eq!(clicks, 1, "the click didn't reach the button");
+
+    let frame = doc.frame(viewport);
+    let cpu = doc.render(&frame, 1.0);
+    save(&out_dir().join("immediate-cpu.png"), &cpu);
+    let ink = ink(
+        &cpu,
+        Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 480.0,
+            h: 360.0,
+        },
+    );
+    assert!(ink > 0.02, "the window drew almost nothing ({:.1}% ink)", ink * 100.0);
+    if let Some(mut gpu) = common::gpu() {
+        common::compare("smoke-immediate", &mut doc, &mut gpu, viewport, 1.0);
+        common::compare("smoke-immediate", &mut doc, &mut gpu, viewport, 2.0);
+    }
+}
+
+/// Every example page opens without a diagnostic and lays out and paints (not drawn: the nightly suite draws
+/// them all on both renderers).
+#[test]
+fn examples_open_clean() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let mut pages: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "html"))
+        .collect();
+    pages.sort();
+    assert!(pages.len() > 20, "examples/ has {} pages", pages.len());
+    let mut failures = Vec::new();
+    for page in pages {
+        let mut doc = Document::open(&page).unwrap();
+        let diagnostics = doc.diagnostics();
+        if !diagnostics.is_empty() {
+            failures.push(doc.render_diagnostics(&diagnostics));
+        }
+        let frame = doc.frame(viewport());
+        if frame.display_list.cmds.is_empty() {
+            failures.push(format!("{}: painted nothing", page.display()));
+        }
+    }
+    report(failures);
+}
+
+/// Moves the page's clock to `seconds` and brings it up to date.
+fn tick(doc: &mut Document, seconds: f64) {
+    doc.set_time(seconds);
+    doc.update(viewport());
+}
+
+fn id(doc: &Document, id: &str) -> NodeId {
+    doc.element_by_id(id)
+        .unwrap_or_else(|| panic!("no #{id} on the smoke page"))
+}
+
+fn center(doc: &Document, node: NodeId) -> (f32, f32) {
+    let r = doc.element_rect(node).expect("drawn");
+    (r.x + r.w / 2.0, r.y + r.h / 2.0)
+}
+
+fn click(doc: &mut Document, (x, y): (f32, f32)) {
+    let pointer = Pointer::mouse(x, y);
+    doc.input(USER, Input::PointerMove(pointer));
+    let button = Button::Primary;
+    doc.input(USER, Input::PointerDown { pointer, button });
+    doc.input(USER, Input::PointerUp { pointer, button });
+}
+
+fn first_child(doc: &Document, node: NodeId) -> NodeId {
+    doc.tree()
+        .children(node)
+        .find(|&c| doc.tree().element(c).is_some())
+        .unwrap()
+}
+
+/// What smoke.rs does to the page, as a user would: each step checks what it can only see then.
+fn drive(doc: &mut Document, failures: &mut Vec<String>) {
+    let mut fail = |what: String| failures.push(what);
+    let mut t = 2.0;
+
+    // Typing into a text field.
+    let name = id(doc, "name");
+    doc.focus(USER, Some(name), FocusFrom::Keyboard);
+    doc.input(USER, Input::Text("smoke"));
+    t += 0.1;
+    tick(doc, t);
+    if doc.value(name) != Some("smoke") {
+        fail(format!("#name: typed `smoke`, the field has {:?}", doc.value(name)));
+    }
+
+    // A click on a label checks its checkbox, and the button logs its activation.
+    doc.set_event_log(true);
+    let label = id(doc, "click");
+    let input = first_child(doc, label);
+    click(doc, center(doc, label));
+    tick(doc, t);
+    if doc.checked(input) != Some(true) {
+        fail("#click: clicking the label didn't check its checkbox".into());
+    }
+    let go = id(doc, "go");
+    click(doc, center(doc, go));
+    // Read between the input and the update, which starts the next frame's list.
+    let activated = |e: &Event| e.node == go && matches!(e.kind, EventKind::Activated);
+    if !doc.events().iter().any(activated) {
+        fail("#go: a click logged no Activated event".into());
+    }
+    tick(doc, t);
+
+    // Hit testing: through `pointer-events: none`, and onto an SVG shape rather than its box.
+    let under = id(doc, "under");
+    let (x, y) = center(doc, under);
+    if doc.hit_test(x, y) != Some(under) {
+        fail("#under: hit testing didn't go through the `pointer-events: none` cover".into());
+    }
+    let svg = doc
+        .element_rect(first_child(doc, id(doc, "svg")))
+        .expect("the svg is drawn");
+    let dot = id(doc, "dot");
+    if doc.hit_test(svg.x + 70.0, svg.y + 24.0) != Some(dot) {
+        fail("#dot: hit testing at the circle's center didn't find the circle".into());
+    }
+    if doc.hit_test(svg.x + 80.0, svg.y + 70.0) == Some(dot) {
+        fail("#dot: hit testing outside the circle found it".into());
+    }
+
+    // A wheel over a snapping scroller settles on the next item.
+    let scroller = id(doc, "scroller");
+    let (x, y) = center(doc, scroller);
+    doc.input(USER, Input::PointerMove(Pointer::mouse(x, y)));
+    doc.input(USER, Input::Wheel { dx: 0.0, dy: 30.0 });
+    for _ in 0..20 {
+        t += 0.05;
+        tick(doc, t);
+    }
+    let (_, sy) = doc.scroll_offset(scroller);
+    if (sy - 48.0).abs() > 0.5 {
+        fail(format!("#scroller: a 30px wheel should snap to 48, it's at {sy}"));
+    }
+
+    // Hover, through a transition.
+    let hover = id(doc, "hover");
+    let (x, y) = center(doc, hover);
+    doc.input(USER, Input::PointerMove(Pointer::mouse(x, y)));
+    tick(doc, t);
+    t += 0.5;
+    tick(doc, t);
+    if doc.hovered(USER) != Some(hover) {
+        fail(format!("#hover: hovered is {:?}", doc.hovered(USER)));
+    }
+
+    // Keyboard focus moves on, and :focus-visible shows it (checked on the drawing).
+    let (first, second) = (id(doc, "first"), id(doc, "second"));
+    doc.focus(USER, Some(first), FocusFrom::Keyboard);
+    tick(doc, t);
+    let next = doc.focus_next(USER, false);
+    tick(doc, t);
+    if next != Some(second) || doc.focused(USER) != Some(second) {
+        fail(format!("#first: Tab went to {next:?}, not #second"));
+    }
+}
+
+/// The attributes that are checks: see the comment at the top of the page.
+const CHECKS: [&str; 5] = ["data-size", "data-at", "data-color", "data-ink", "data-hit"];
+
+/// The checks the page's elements carry.
+fn check_tiles(doc: &Document, image: &Image, failures: &mut Vec<String>) {
+    let tree = doc.tree();
+    let mut checked = 0;
+    for node in tree.descendants(tree.root()) {
+        let Some(element) = tree.element(node) else {
+            continue;
+        };
+        for attr in element.attrs.iter() {
+            let name = doc.atoms().name(attr.name);
+            if !CHECKS.contains(&name) {
+                continue;
+            }
+            let value = attr.value.as_str();
+            let what = || describe(doc, node);
+            let Some(rect) = doc.element_rect(node) else {
+                failures.push(format!("{}: not drawn", what()));
+                break;
+            };
+            checked += 1;
+            match name {
+                "data-size" => {
+                    let want = numbers(value);
+                    let got = [rect.w, rect.h];
+                    if !matches(&want, &got) {
+                        failures.push(format!("{}: size {}x{}, should be {value}", what(), rect.w, rect.h));
+                    }
+                }
+                "data-at" => {
+                    let parent = tree.node(node).parent().and_then(|p| doc.element_rect(p)).unwrap();
+                    let got = [rect.x - parent.x, rect.y - parent.y];
+                    if !matches(&numbers(value), &got) {
+                        failures.push(format!("{}: at {} {}, should be at {value}", what(), got[0], got[1]));
+                    }
+                }
+                "data-color" => {
+                    for probe in value.split(';') {
+                        if let Some(problem) = probe_color(image, rect, probe.trim()) {
+                            failures.push(format!("{}: {problem}", what()));
+                        }
+                    }
+                }
+                "data-ink" => {
+                    let share = ink(image, rect);
+                    if share < 0.01 {
+                        failures.push(format!("{}: drew nothing ({:.2}% ink)", what(), share * 100.0));
+                    }
+                }
+                "data-hit" => {
+                    let (x, y) = (rect.x + rect.w / 2.0, rect.y + rect.h / 2.0);
+                    let hit = doc.hit_test(x, y);
+                    if hit != Some(node) {
+                        let hit = hit.map(|h| describe(doc, h));
+                        failures.push(format!("{}: hit testing its center found {hit:?}", what()));
+                    }
+                }
+                _ => unreachable!(),
+            }
+        }
+    }
+    if checked < 80 {
+        failures.push(format!("only {checked} checks found: is the page's markup read?"));
+    }
+    eprintln!("smoke: {checked} checks on the page");
+}
+
+/// The element and the tile it's in, for a failure's message.
+fn describe(doc: &Document, node: NodeId) -> String {
+    let tile = std::iter::once(node)
+        .chain(doc.tree().ancestors(node))
+        .find(|&n| is_tile(doc, n));
+    let own = doc.selector(node);
+    match tile {
+        Some(t) if t != node => format!("{} {own}", doc.selector(t)),
+        _ => own,
+    }
+}
+
+/// Whether the element is one of the page's tiles (class `t`).
+fn is_tile(doc: &Document, node: NodeId) -> bool {
+    doc.selector(node).split('.').skip(1).any(|c| c == "t")
+}
+
+fn numbers(value: &str) -> Vec<Option<f32>> {
+    value.split_whitespace().map(|v| v.parse().ok()).collect()
+}
+
+fn matches(want: &[Option<f32>], got: &[f32]) -> bool {
+    want.len() == got.len()
+        && want
+            .iter()
+            .zip(got)
+            .all(|(w, g)| w.is_none_or(|w| (w - g).abs() <= 0.5))
+}
+
+/// Checks one "X Y #rrggbb[~N]" (or "c #rrggbb") probe, saying what's wrong.
+fn probe_color(image: &Image, rect: Rect, probe: &str) -> Option<String> {
+    let parts: Vec<&str> = probe.split_whitespace().collect();
+    let (x, y, color) = match parts.as_slice() {
+        ["c", color] | [color] => (rect.w / 2.0, rect.h / 2.0, *color),
+        [x, y, color] => (x.parse().ok()?, y.parse().ok()?, *color),
+        _ => return Some(format!("can't read the probe `{probe}`")),
+    };
+    let (hex, leeway) = color.split_once('~').unwrap_or((color, "8"));
+    let leeway: i32 = leeway.parse().ok()?;
+    let want = u32::from_str_radix(hex.trim_start_matches('#'), 16).ok()?;
+    let want = [(want >> 16) as u8, (want >> 8) as u8, want as u8];
+    let (px, py) = ((rect.x + x).floor(), (rect.y + y).floor());
+    if px < 0.0 || py < 0.0 || px as u32 >= image.width || py as u32 >= image.height {
+        return Some(format!("the probe {x} {y} is off the page"));
+    }
+    let i = ((py as u32 * image.width + px as u32) * 4) as usize;
+    let got = &image.pixels[i..i + 3];
+    let off = got
+        .iter()
+        .zip(want)
+        .map(|(&g, w)| (i32::from(g) - i32::from(w)).abs())
+        .max()
+        .unwrap();
+    (off > leeway).then(|| {
+        format!(
+            "at {x} {y} the color is #{:02x}{:02x}{:02x}, should be {hex} (±{leeway})",
+            got[0], got[1], got[2]
+        )
+    })
+}
+
+/// The share of the box's pixels that aren't (nearly) white.
+fn ink(image: &Image, rect: Rect) -> f64 {
+    let x0 = rect.x.max(0.0) as u32;
+    let y0 = rect.y.max(0.0) as u32;
+    let x1 = ((rect.x + rect.w).ceil() as u32).min(image.width);
+    let y1 = ((rect.y + rect.h).ceil() as u32).min(image.height);
+    let (mut inked, mut all) = (0usize, 0usize);
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let i = ((y * image.width + x) * 4) as usize;
+            let p = &image.pixels[i..i + 3];
+            let distance: u32 = p.iter().map(|&c| 255 - u32::from(c)).sum();
+            inked += usize::from(distance > 60);
+            all += 1;
+        }
+    }
+    if all == 0 { 0.0 } else { inked as f64 / all as f64 }
+}
+
+/// Fails on red: what the page shows where a feature didn't do its part. Says which tiles it's in.
+fn no_red(doc: &Document, image: &Image, renderer: &str, failures: &mut Vec<String>) {
+    let tiles: Vec<(NodeId, Rect)> = doc
+        .tree()
+        .descendants(doc.tree().root())
+        .filter(|&n| is_tile(doc, n))
+        .filter_map(|n| Some((n, doc.element_rect(n)?)))
+        .collect();
+    let mut found: Vec<(NodeId, usize)> = Vec::new();
+    let mut elsewhere = 0;
+    for (i, p) in image.pixels.chunks(4).enumerate() {
+        if !(p[0] >= 200 && p[1] <= 60 && p[2] <= 60 && p[3] >= 200) {
+            continue;
+        }
+        let (x, y) = (
+            (i as u32 % image.width) as f32 + 0.5,
+            (i as u32 / image.width) as f32 + 0.5,
+        );
+        let inside = |r: &Rect| x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+        match tiles.iter().find(|(_, r)| inside(r)) {
+            Some(&(tile, _)) => match found.iter_mut().find(|(t, _)| *t == tile) {
+                Some((_, n)) => *n += 1,
+                None => found.push((tile, 1)),
+            },
+            None => elsewhere += 1,
+        }
+    }
+    for (tile, n) in found {
+        failures.push(format!("{}: {n} red pixels on the {renderer}", doc.selector(tile)));
+    }
+    if elsewhere > 0 {
+        failures.push(format!("{elsewhere} red pixels outside the tiles on the {renderer}"));
+    }
+}
+
+fn report(failures: Vec<String>) {
+    assert!(
+        failures.is_empty(),
+        "{} smoke checks failed (drawings in {}):\n  {}",
+        failures.len(),
+        out_dir().display(),
+        failures.join("\n  ")
+    );
+}
+
+fn out_dir() -> std::path::PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("smoke");
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn save(path: &Path, image: &Image) {
+    common::save(path, image);
+}

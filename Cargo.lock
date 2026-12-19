@@ -2284,6 +2284,7 @@ dependencies = [
  "png",
  "sprig-document",
  "sprig-fx",
+ "sprig-im",
  "sprig-paint",
  "sprig-render",
  "sprig-text",
