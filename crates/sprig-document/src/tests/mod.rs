@@ -43,6 +43,7 @@ mod filtered_nth;
 mod float_metrics;
 mod flow;
 mod font_features;
+mod font_features_rendering;
 mod font_size_animation;
 mod generated;
 mod geometry;
