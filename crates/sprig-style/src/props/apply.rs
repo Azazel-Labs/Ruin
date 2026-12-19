@@ -331,6 +331,11 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::StrokeDashoffset(v) => Arc::make_mut(&mut s.svg).stroke_dashoffset = *v,
         Decl::Geometry(g, v) => s.set_geometry(*g, *v),
         Decl::VectorEffect(on) => s.set_non_scaling_stroke(*on),
+        Decl::ScrollSnapType(axis, mandatory) => s.set_snap(|n| (n.axis, n.mandatory) = (*axis, *mandatory)),
+        Decl::ScrollSnapAlign(v) => s.set_snap(|n| n.align = *v),
+        Decl::ScrollSnapStop(v) => s.set_snap(|n| n.always = *v),
+        Decl::ScrollPadding(i, v) => s.set_snap(|n| n.padding[*i] = *v),
+        Decl::ScrollMargin(i, v) => s.set_snap(|n| n.margin[*i] = *v),
         Decl::PaintOrder(v) => Arc::make_mut(&mut s.svg).paint_order = *v,
         Decl::StrokeOpacity(v) => Arc::make_mut(&mut s.svg).stroke_opacity = *v,
         Decl::Custom(..) | Decl::CustomWide(..) | Decl::Pending { .. } => {}

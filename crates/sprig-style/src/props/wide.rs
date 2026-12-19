@@ -109,6 +109,18 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
         "container" => &["container-name", "container-type"],
         "margin" => &["margin-top", "margin-right", "margin-bottom", "margin-left"],
         "padding" => &["padding-top", "padding-right", "padding-bottom", "padding-left"],
+        "scroll-padding" => &[
+            "scroll-padding-top",
+            "scroll-padding-right",
+            "scroll-padding-bottom",
+            "scroll-padding-left",
+        ],
+        "scroll-margin" => &[
+            "scroll-margin-top",
+            "scroll-margin-right",
+            "scroll-margin-bottom",
+            "scroll-margin-left",
+        ],
         "gap" => &["row-gap", "column-gap"],
         "flex" => &["flex-grow", "flex-shrink", "flex-basis"],
         "flex-flow" => &["flex-direction", "flex-wrap"],
@@ -461,6 +473,28 @@ pub(super) fn apply(
             let g = Geometry::from_name(name).unwrap();
             let v = p.geometry().get(g).map(|l| value!(l));
             s.set_geometry(g, v);
+        }
+        "scroll-snap-type" => {
+            let (axis, mandatory) = (p.snap().axis, p.snap().mandatory);
+            s.set_snap(|n| (n.axis, n.mandatory) = (axis, mandatory));
+        }
+        "scroll-snap-align" => {
+            let v = p.snap().align;
+            s.set_snap(|n| n.align = v);
+        }
+        "scroll-snap-stop" => {
+            let v = p.snap().always;
+            s.set_snap(|n| n.always = v);
+        }
+        "scroll-padding-top" | "scroll-padding-right" | "scroll-padding-bottom" | "scroll-padding-left" => {
+            let i = side(&name[15..]);
+            let v = p.snap().padding[i].map(|l| value!(l));
+            s.set_snap(|n| n.padding[i] = v);
+        }
+        "scroll-margin-top" | "scroll-margin-right" | "scroll-margin-bottom" | "scroll-margin-left" => {
+            let i = side(&name[14..]);
+            let v = value!(p.snap().margin[i]);
+            s.set_snap(|n| n.margin[i] = v);
         }
         "vector-effect" => s.set_non_scaling_stroke(p.geometry().non_scaling_stroke),
         "text-anchor" => Arc::make_mut(&mut s.svg).text_anchor = p.svg.text_anchor,

@@ -5,7 +5,7 @@ Every CSS feature Sprig doesn't support yet, from the [compatibility report](htt
 it when its status changes in `crates/sprig-style/src/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 63% of the 436 every major browser ships are supported (34% of all 844).
+Properties: 69% of the 436 every major browser ships are supported (37% of all 844).
 
 Each entry says whether every major browser ships it (**everywhere**), and whether it's planned or
 supported with a difference. Deliberately unsupported features are listed last, with why.
@@ -115,40 +115,6 @@ Modules with the most gaps every browser ships come first.
 - `subscript-size-override`: descriptor in @font-face
 - `superscript-position-override`: descriptor in @font-face
 - `superscript-size-override`: descriptor in @font-face
-
-### Scroll snap (31, 25 everywhere)
-
-- `scroll-margin`: property, **everywhere**
-- `scroll-margin-block`: property, **everywhere**
-- `scroll-margin-block-end`: property, **everywhere**
-- `scroll-margin-block-start`: property, **everywhere**
-- `scroll-margin-bottom`: property, **everywhere**
-- `scroll-margin-inline`: property, **everywhere**
-- `scroll-margin-inline-end`: property, **everywhere**
-- `scroll-margin-inline-start`: property, **everywhere**
-- `scroll-margin-left`: property, **everywhere**
-- `scroll-margin-right`: property, **everywhere**
-- `scroll-margin-top`: property, **everywhere**
-- `scroll-padding`: property, **everywhere**
-- `scroll-padding-block`: property, **everywhere**
-- `scroll-padding-block-end`: property, **everywhere**
-- `scroll-padding-block-start`: property, **everywhere**
-- `scroll-padding-bottom`: property, **everywhere**
-- `scroll-padding-inline`: property, **everywhere**
-- `scroll-padding-inline-end`: property, **everywhere**
-- `scroll-padding-inline-start`: property, **everywhere**
-- `scroll-padding-left`: property, **everywhere**
-- `scroll-padding-right`: property, **everywhere**
-- `scroll-padding-top`: property, **everywhere**
-- `scroll-snap-align`: property, **everywhere**
-- `scroll-snap-stop`: property, **everywhere**
-- `scroll-snap-type`: property, **everywhere**
-- `scroll-initial-target`: property
-- `:snapped`: selector
-- `:snapped-block`: selector
-- `:snapped-inline`: selector
-- `:snapped-x`: selector
-- `:snapped-y`: selector
 
 ### Values (38, 21 everywhere)
 
@@ -995,6 +961,15 @@ Modules with the most gaps every browser ships come first.
 - `block-step-round`: property
 - `block-step-size`: property
 - `line-height-step`: property
+
+### Scroll snap (6, 0 everywhere)
+
+- `scroll-initial-target`: property
+- `:snapped`: selector
+- `:snapped-block`: selector
+- `:snapped-inline`: selector
+- `:snapped-x`: selector
+- `:snapped-y`: selector
 
 ### Navigation (5, 0 everywhere)
 

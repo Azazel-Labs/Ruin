@@ -623,6 +623,20 @@ pub(crate) fn user_length(i: &mut Input<'_, '_>) -> Option<Length> {
     }
 }
 
+/// A side of `scroll-padding`: `auto` (`None`), or a length or percentage that isn't negative.
+pub(crate) fn scroll_padding(i: &mut Input<'_, '_>) -> Option<Option<Length>> {
+    if i.eat_ident("auto") {
+        Some(None)
+    } else {
+        non_negative(i).map(Some)
+    }
+}
+
+/// A side of `scroll-margin`: a length, with no percentages.
+pub(crate) fn scroll_margin(i: &mut Input<'_, '_>) -> Option<Length> {
+    i.length().filter(|l| !matches!(l, Length::Percent(_)))
+}
+
 /// A length that can't be negative. A negative one doesn't parse, but a math function's is clamped to 0, as CSS
 /// has it (when it's known only at layout, by `max(0, ...)`).
 pub(crate) fn non_negative(i: &mut Input<'_, '_>) -> Option<Length> {

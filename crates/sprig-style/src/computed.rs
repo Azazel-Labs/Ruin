@@ -1,9 +1,11 @@
 //! Computed styles: one compact struct per element, every property a typed field.
 
 mod blend;
+mod snap;
 mod svg;
 mod user_select;
 pub use blend::BlendMode;
+pub use snap::{ScrollSnap, SnapAlign, SnapAxis};
 pub use svg::{
     BasicShape, ClipPathValue, DominantBaseline, FillRule, Geometry, LineCap, LineJoin, MaskType, MaskValue,
     PaintLayer, PaintOrder, ShapeRadius, SvgFill, SvgGeometry, SvgPaint, TextAnchor,
@@ -765,6 +767,8 @@ pub struct ComputedStyle {
     pub individual_transforms: Option<Arc<IndividualTransforms>>,
     /// CSS Anchor Positioning's properties; `None` when all are initial. See [`Anchoring`].
     pub anchoring: Option<Arc<Anchoring>>,
+    /// CSS Scroll Snap's properties; `None` when all are initial. See [`ComputedStyle::snap`].
+    pub scroll_snap: Option<Arc<ScrollSnap>>,
     pub transform_origin: (Length, Length),
     /// `perspective`: how far in front of the box the eye its transformed children are seen from is; `None` for
     /// `none`. No percentages.
@@ -992,6 +996,18 @@ impl ComputedStyle {
         self.anchoring.as_deref()?.tried.as_deref()?.get(i)?.as_deref()
     }
 
+    /// The scroll snap properties' values.
+    pub fn snap(&self) -> &ScrollSnap {
+        static INITIAL: LazyLock<ScrollSnap> = LazyLock::new(ScrollSnap::default);
+        self.scroll_snap.as_deref().unwrap_or(&INITIAL)
+    }
+
+    pub(crate) fn set_snap(&mut self, change: impl FnOnce(&mut ScrollSnap)) {
+        let mut s = self.scroll_snap.as_deref().cloned().unwrap_or_default();
+        change(&mut s);
+        self.scroll_snap = (s != ScrollSnap::default()).then(|| Arc::new(s));
+    }
+
     pub(crate) fn set_anchoring(&mut self, change: impl FnOnce(&mut Anchoring)) {
         let mut a = self.anchoring.as_deref().cloned().unwrap_or_default();
         change(&mut a);
@@ -1114,6 +1130,7 @@ impl ComputedStyle {
             transform: Arc::from([]),
             individual_transforms: None,
             anchoring: None,
+            scroll_snap: None,
             transform_origin: (Length::Percent(50.0), Length::Percent(50.0)),
             perspective: None,
             perspective_origin: (Length::Percent(50.0), Length::Percent(50.0)),

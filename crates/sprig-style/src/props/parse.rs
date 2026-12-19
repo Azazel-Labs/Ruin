@@ -242,6 +242,17 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         "padding-top" | "padding-right" | "padding-bottom" | "padding-left" => {
             push(out, Decl::Padding(side(&name[8..]), non_negative(i).ok_or(None)?))
         }
+        "scroll-snap-type" | "scroll-snap-align" | "scroll-snap-stop" => snap::parse(name, i, out)?,
+        "scroll-padding"
+        | "scroll-padding-top"
+        | "scroll-padding-right"
+        | "scroll-padding-bottom"
+        | "scroll-padding-left"
+        | "scroll-margin"
+        | "scroll-margin-top"
+        | "scroll-margin-right"
+        | "scroll-margin-bottom"
+        | "scroll-margin-left" => snap::parse(name, i, out)?,
         "gap" => {
             let row = non_negative(i).ok_or(None)?;
             let col = if i.at_end() { row } else { non_negative(i).ok_or(None)? };

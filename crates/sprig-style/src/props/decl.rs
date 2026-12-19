@@ -232,6 +232,16 @@ pub enum Decl {
     PaintOrder(PaintOrder),
     /// An svg geometry property; `None` is `auto` (`rx` and `ry` only).
     Geometry(Geometry, Option<Length>),
+    /// `scroll-snap-type`: its axes, and whether it's `mandatory`.
+    ScrollSnapType(SnapAxis, bool),
+    /// `scroll-snap-align`, along x then y.
+    ScrollSnapAlign([SnapAlign; 2]),
+    /// `scroll-snap-stop`: whether it's `always`.
+    ScrollSnapStop(bool),
+    /// A side of `scroll-padding` (top, right, bottom, left): `None` is `auto`.
+    ScrollPadding(usize, Option<Length>),
+    /// A side of `scroll-margin`.
+    ScrollMargin(usize, Length),
     /// `vector-effect`: whether it's `non-scaling-stroke`.
     VectorEffect(bool),
     /// `--name: value`.

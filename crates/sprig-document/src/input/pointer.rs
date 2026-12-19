@@ -14,6 +14,7 @@ use sprig_style::computed::TouchAction;
 
 use super::{Button, Gesture, Pointer, PointerKind, Response};
 use crate::focus::{KeyOutcome, User};
+use crate::snap::SnapIntent;
 use crate::{Document, NodeId};
 
 /// How soon and how near a click follows the last to count with it (a double or triple click).
@@ -329,9 +330,7 @@ impl Document {
         {
             let pad = b.padding_box();
             let page = PAGE * if bar.vertical { pad.h } else { pad.w } * if p < start { -1.0 } else { 1.0 };
-            let (x, y) = self.media.scroll_offset(node);
-            let to = if bar.vertical { (x, y + page) } else { (x + page, y) };
-            self.scroll_to(node, to);
+            self.scroll_by(node, if bar.vertical { (0.0, page) } else { (page, 0.0) });
             self.input.pointers.tracks[i].drag = Drag::Done;
         }
         Response::over(true)
@@ -361,7 +360,8 @@ impl Document {
         }
         let by = (p - grab - start) * range / travel;
         let (x, y) = self.media.scroll_offset(node);
-        self.scroll_to(node, if vertical { (x, y + by) } else { (x + by, y) });
+        self.stop_snapping(node);
+        self.scroll_set(node, if vertical { (x, y + by) } else { (x + by, y) });
     }
 
     fn touch_move(&mut self, user: User, i: usize, last: Pointer) -> Response {
@@ -483,7 +483,7 @@ impl Document {
         let rest = match n {
             Some(n) => {
                 self.input.pointers.tracks[i].drag = Drag::Scroll(Some(n));
-                self.scroll_taking(n, delta)
+                self.scroll_taking(n, delta, false)
             }
             None => delta,
         };
@@ -638,6 +638,11 @@ impl Document {
         self.input.pointers.tracks[i].down = false;
         self.sample(i);
         let t = self.input.pointers.tracks[i].clone();
+        if let Drag::Thumb(node, _) = t.drag {
+            // A dropped thumb snaps where it's let go.
+            let at = self.media.scroll_offset(node);
+            self.scroll_snapped(node, at, SnapIntent::Nearest);
+        }
         if p.kind != PointerKind::Touch {
             self.input.pointers.tracks[i].drag = Drag::None;
             self.users[u].pointer = Some((p.x, p.y));
@@ -687,7 +692,22 @@ impl Document {
             Drag::Scroll(scroller) => {
                 let (vx, vy) = speed(&t);
                 let v = along((-vx, -vy), t.allowed);
-                if v.0.hypot(v.1) >= FLING_START {
+                let fast = v.0.hypot(v.1) >= FLING_START;
+                // A scroll container that snaps glides to where the fling would have taken it snaps.
+                let snapped = scroller.is_some_and(|n| {
+                    let at = self.media.scroll_offset(n);
+                    let (end, intent, tau) = if fast {
+                        (
+                            (at.0 + v.0 * FLING_TAU, at.1 + v.1 * FLING_TAU),
+                            SnapIntent::Onward,
+                            FLING_TAU,
+                        )
+                    } else {
+                        (at, SnapIntent::Nearest, crate::snap::GLIDE_TAU)
+                    };
+                    self.glide_to_snap(n, at, end, intent, tau)
+                });
+                if fast && !snapped {
                     self.input.pointers.flings.push(Fling { user, scroller, v });
                 }
                 Response::over(true)
@@ -896,7 +916,7 @@ impl Document {
             let gone = FLING_TAU * (1.0 - decay);
             let delta = (f.v.0 * gone, f.v.1 * gone);
             let rest = match f.scroller {
-                Some(n) => self.scroll_taking(n, delta),
+                Some(n) => self.scroll_taking(n, delta, true),
                 None => {
                     let page = &mut self.input.pointers.unscrolled;
                     page.0 += delta.0;

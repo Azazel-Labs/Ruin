@@ -168,7 +168,7 @@ impl Document {
                 let delta = (speed(pad.scroll.0), speed(pad.scroll.1));
                 let from = self.focused(user).or(self.hovered(user));
                 let rest = match self.scroller_from(from, delta) {
-                    Some(n) => self.scroll_taking(n, delta),
+                    Some(n) => self.scroll_taking(n, delta, true),
                     None => delta,
                 };
                 let page = &mut self.input.pointers.unscrolled;

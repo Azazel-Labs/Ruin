@@ -8,6 +8,7 @@ mod individual;
 mod lists;
 mod logical;
 mod parse;
+mod snap;
 mod table;
 mod values;
 mod wide;

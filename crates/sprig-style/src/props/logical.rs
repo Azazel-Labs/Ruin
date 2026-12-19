@@ -15,6 +15,22 @@ const INLINE: &[(&str, &str, &str)] = &[
     ("margin-inline-end", "margin-right", "margin-left"),
     ("padding-inline-start", "padding-left", "padding-right"),
     ("padding-inline-end", "padding-right", "padding-left"),
+    (
+        "scroll-padding-inline-start",
+        "scroll-padding-left",
+        "scroll-padding-right",
+    ),
+    (
+        "scroll-padding-inline-end",
+        "scroll-padding-right",
+        "scroll-padding-left",
+    ),
+    (
+        "scroll-margin-inline-start",
+        "scroll-margin-left",
+        "scroll-margin-right",
+    ),
+    ("scroll-margin-inline-end", "scroll-margin-right", "scroll-margin-left"),
     ("inset-inline-start", "left", "right"),
     ("inset-inline-end", "right", "left"),
     ("border-inline-start", "border-left", "border-right"),
@@ -59,6 +75,10 @@ const ALIASES: &[(&str, &str)] = &[
     ("margin-block-end", "margin-bottom"),
     ("padding-block-start", "padding-top"),
     ("padding-block-end", "padding-bottom"),
+    ("scroll-padding-block-start", "scroll-padding-top"),
+    ("scroll-padding-block-end", "scroll-padding-bottom"),
+    ("scroll-margin-block-start", "scroll-margin-top"),
+    ("scroll-margin-block-end", "scroll-margin-bottom"),
     ("inset-block-start", "top"),
     ("inset-block-end", "bottom"),
     ("border-block-start", "border-top"),
@@ -77,6 +97,22 @@ const PAIRS: &[(&str, [&str; 2])] = &[
     ("margin-inline", ["margin-inline-start", "margin-inline-end"]),
     ("padding-block", ["padding-block-start", "padding-block-end"]),
     ("padding-inline", ["padding-inline-start", "padding-inline-end"]),
+    (
+        "scroll-padding-block",
+        ["scroll-padding-block-start", "scroll-padding-block-end"],
+    ),
+    (
+        "scroll-padding-inline",
+        ["scroll-padding-inline-start", "scroll-padding-inline-end"],
+    ),
+    (
+        "scroll-margin-block",
+        ["scroll-margin-block-start", "scroll-margin-block-end"],
+    ),
+    (
+        "scroll-margin-inline",
+        ["scroll-margin-inline-start", "scroll-margin-inline-end"],
+    ),
     ("inset-block", ["inset-block-start", "inset-block-end"]),
     ("inset-inline", ["inset-inline-start", "inset-inline-end"]),
     (
@@ -186,6 +222,8 @@ pub(crate) fn mirrored(d: &Decl) -> Decl {
     match d.clone() {
         Decl::Margin(s, v) => Decl::Margin(side(s), v),
         Decl::Padding(s, v) => Decl::Padding(side(s), v),
+        Decl::ScrollPadding(s, v) => Decl::ScrollPadding(side(s), v),
+        Decl::ScrollMargin(s, v) => Decl::ScrollMargin(side(s), v),
         Decl::Inset(s, v) => Decl::Inset(side(s), v),
         Decl::BorderWidth(s, v) => Decl::BorderWidth(side(s), v),
         Decl::BorderStyle(s, v) => Decl::BorderStyle(side(s), v),

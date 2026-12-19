@@ -305,7 +305,8 @@ mod tests {
 
     // 1376: CSS Anchor Positioning's properties, all in one group.
     // 1384: svg shapes' geometry properties, all in one group.
-    const SIZE_BOUND: usize = 1384;
+    // 1392: the scroll snap properties, all in one group.
+    const SIZE_BOUND: usize = 1392;
 
     #[test]
     fn user_agent_sheet_is_clean() {

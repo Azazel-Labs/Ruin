@@ -238,9 +238,18 @@ impl Document {
         Some(r)
     }
 
-    /// Scrolls scroll container `node` to `offset`, kept within its range in the live frame. Returns whether
-    /// it moved. The next update moves its content by rewriting one transform.
+    /// Scrolls scroll container `node` to `offset`, kept within its range in the live frame, or, when it snaps
+    /// (`scroll-snap-type`), to the snap position nearest it. Returns whether it moved. The next update moves its
+    /// content by rewriting one transform.
     pub fn scroll_to(&mut self, node: NodeId, offset: (f32, f32)) -> bool {
+        if self.snaps(node) {
+            return self.scroll_snapped(node, offset, SnapIntent::Nearest);
+        }
+        self.scroll_set(node, offset)
+    }
+
+    /// Scrolls scroll container `node` to `offset`, kept within its range, whether or not it snaps there.
+    pub(crate) fn scroll_set(&mut self, node: NodeId, offset: (f32, f32)) -> bool {
         let Some((w, h)) = self.kept_scroll_range(node) else {
             return false;
         };
@@ -294,10 +303,16 @@ impl Document {
         self.media.translate.get(&node).copied()
     }
 
-    /// Scrolls scroll container `node` by `delta`, as [`Document::scroll_to`] does.
+    /// Scrolls scroll container `node` by `delta`, as [`Document::scroll_to`] does, but one that snaps goes on
+    /// to the next snap position the way it scrolls (as a key or a scrollbar's page does), unless a
+    /// `scroll-snap-stop: always` one is on the way.
     pub fn scroll_by(&mut self, node: NodeId, delta: (f32, f32)) -> bool {
         let (x, y) = self.media.scroll_offset(node);
-        self.scroll_to(node, (x + delta.0, y + delta.1))
+        let end = (x + delta.0, y + delta.1);
+        if self.snaps(node) {
+            return self.scroll_snapped(node, end, SnapIntent::Onward);
+        }
+        self.scroll_set(node, end)
     }
 
     /// The innermost scroll container at a point of the live frame that can scroll some way by `delta`: what a

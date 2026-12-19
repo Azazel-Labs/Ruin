@@ -128,6 +128,7 @@ mod scaled;
 mod scene_input;
 mod scenes3d;
 mod select;
+mod snap;
 mod stylesheet;
 mod svg;
 mod svg_image;
@@ -141,6 +142,7 @@ mod views3d;
 mod virtual_list;
 mod web_fonts;
 
+use snap::SnapIntent;
 use svg::*;
 use timing::{Stage, Stopwatch, Total};
 use transition::*;

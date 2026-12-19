@@ -547,12 +547,14 @@ pub(crate) struct InputState {
     mods: [Modifiers; USERS as usize],
     /// Whether touch adjustment is off: see [`Document::set_touch_adjustment`].
     touch_adjustment_off: bool,
+    /// The scroll containers on their way to a snap position.
+    pub(crate) snapping: crate::snap::Snapping,
 }
 
 impl InputState {
     /// Whether anything moves while no input comes in.
     pub(crate) fn moving(&self) -> bool {
-        self.pointers.moving() || self.pads.iter().any(pad::Pad::moving)
+        self.pointers.moving() || self.pads.iter().any(pad::Pad::moving) || self.snapping.moving()
     }
 }
 
@@ -712,7 +714,7 @@ impl Document {
     fn scroll_at(&mut self, at: Option<(f32, f32)>, delta: (f32, f32)) -> Response {
         let scroller = at.and_then(|(x, y)| self.scroller_at(x, y, delta));
         let rest = match scroller {
-            Some(n) => self.scroll_taking(n, delta),
+            Some(n) => self.scroll_taking(n, delta, true),
             None => delta,
         };
         Response {
@@ -722,10 +724,16 @@ impl Document {
         }
     }
 
-    /// Scrolls `node` by `delta` as far as it goes; returns the rest.
-    fn scroll_taking(&mut self, node: NodeId, delta: (f32, f32)) -> (f32, f32) {
+    /// Scrolls `node` by `delta` as far as it goes, past its snap positions; returns the rest. With `settle`,
+    /// it snaps once it's been still a moment (as after a wheel); without, it's held where it is (by a touch).
+    fn scroll_taking(&mut self, node: NodeId, delta: (f32, f32), settle: bool) -> (f32, f32) {
         let (x0, y0) = self.scroll_offset(node);
-        self.scroll_by(node, delta);
+        if settle {
+            self.settle_later(node, (x0, y0));
+        } else {
+            self.stop_snapping(node);
+        }
+        self.scroll_set(node, (x0 + delta.0, y0 + delta.1));
         let (x1, y1) = self.scroll_offset(node);
         let rest = |d: f32, moved: f32| if (d - moved).abs() < 0.01 { 0.0 } else { d - moved };
         (rest(delta.0, x1 - x0), rest(delta.1, y1 - y0))
@@ -951,6 +959,7 @@ impl Document {
         self.advance_pads(now, dt as f32);
         self.advance_flings(dt as f32);
         self.advance_list_drags(dt as f32);
+        self.advance_snaps(dt as f32);
     }
 
     /// What flings and the right stick scrolled that no scroll container took, since this was last asked: the
