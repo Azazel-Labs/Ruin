@@ -527,6 +527,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("ry", "svg", "<length> | <percentage> | auto"),
     p("x", "svg", "<length> | <percentage>"),
     p("y", "svg", "<length> | <percentage>"),
+    inh("paint-order", "svg", "normal | [fill || stroke || markers]"),
     inh("text-anchor", "svg", "start | middle | end"),
     inh(
         "dominant-baseline",

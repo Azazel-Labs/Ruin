@@ -330,6 +330,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::StrokeDasharray(v) => Arc::make_mut(&mut s.svg).stroke_dasharray = v.clone(),
         Decl::StrokeDashoffset(v) => Arc::make_mut(&mut s.svg).stroke_dashoffset = *v,
         Decl::Geometry(g, v) => s.set_geometry(*g, *v),
+        Decl::PaintOrder(v) => Arc::make_mut(&mut s.svg).paint_order = *v,
         Decl::StrokeOpacity(v) => Arc::make_mut(&mut s.svg).stroke_opacity = *v,
         Decl::Custom(..) | Decl::CustomWide(..) | Decl::Pending { .. } => {}
     }

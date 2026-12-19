@@ -947,6 +947,29 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             }
         }
         "stroke-dashoffset" => push(out, Decl::StrokeDashoffset(user_length(i).ok_or(None)?)),
+        "paint-order" => {
+            if i.eat_ident("normal") {
+                push(out, Decl::PaintOrder(PaintOrder::NORMAL));
+            } else {
+                let mut named = Vec::new();
+                while let Some(word) = i.ident() {
+                    let layer = match lowercase(word).as_ref() {
+                        "fill" => PaintLayer::Fill,
+                        "stroke" => PaintLayer::Stroke,
+                        "markers" => PaintLayer::Markers,
+                        _ => return Err(None),
+                    };
+                    if named.contains(&layer) {
+                        return Err(None);
+                    }
+                    named.push(layer);
+                }
+                if named.is_empty() {
+                    return Err(None);
+                }
+                push(out, Decl::PaintOrder(PaintOrder::of(&named)));
+            }
+        }
         "cx" | "cy" | "r" | "rx" | "ry" | "x" | "y" => {
             let g = Geometry::from_name(name).ok_or(None)?;
             let v = if g.has_auto() && i.eat_ident("auto") {

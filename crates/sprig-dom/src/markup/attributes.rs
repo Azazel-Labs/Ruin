@@ -258,6 +258,10 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "stroke-dashoffset",
         "How far into the dash pattern an outline starts; inherited",
     ),
+    (
+        "paint-order",
+        "`normal`, or `fill`, `stroke` and `markers` in the order they're drawn; inherited",
+    ),
     ("fx", "Focal point x of an svg radial gradient"),
     ("fy", "Focal point y of an svg radial gradient"),
     ("offset", "Where a gradient stop falls, 0 to 1 or a percentage"),

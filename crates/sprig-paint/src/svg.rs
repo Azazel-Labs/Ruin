@@ -1229,6 +1229,8 @@ impl Builder<'_> {
             return;
         }
         let current = color;
+        // `paint-order` can draw the stroke first, under the fill: it's moved there once it's pushed.
+        let fill_at = self.cmds.len();
         if let Some(brush) = self.svg_brush(&svg.fill, current, svg.fill_opacity * opacity, root, bbox, &t, basis) {
             let rule = match svg.fill_rule {
                 computed::FillRule::NonZero => FillRule::NonZero,
@@ -1290,12 +1292,17 @@ impl Builder<'_> {
                     Dash::new(&lengths[..n], offset * scale).map(Arc::new)
                 },
             };
-            self.cmds.push(Cmd::Path {
+            let stroke = Cmd::Path {
                 path,
                 transform: t,
                 style: PathStyle::Stroke(line),
                 brush,
-            });
+            };
+            if svg.paint_order.stroke_first() {
+                self.cmds.insert(fill_at, stroke);
+            } else {
+                self.cmds.push(stroke);
+            }
         }
     }
 }

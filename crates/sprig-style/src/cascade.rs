@@ -833,6 +833,7 @@ const PRESENTATION: &[&str] = &[
     "stroke-opacity",
     "stroke-dasharray",
     "stroke-dashoffset",
+    "paint-order",
     "cx",
     "cy",
     "r",

@@ -1514,7 +1514,9 @@ and 300 by 150 with none of those. Its shapes paint in its content box, after it
 A shape's geometry (`cx`, `cy`, `r`, `rx`, `ry`, `x`, `y`) is a CSS property its attribute presents, as in SVG 2:
 a rule or an animation moves and sizes it, a bare number is user units in the attribute only, and percentages are
 of the viewport (`r`'s of its diagonal over the square root of 2). `width` and `height` of a rect, and a use's `x`
-and `y`, stay attributes. Each fill or stroke is one `Path` command: a path in its own units, a transform to the page, a fill rule or a
+and `y`, stay attributes. `paint-order` (also an attribute, and inherited) puts the stroke under the fill, for
+shapes, svg text and HTML text's `-webkit-text-stroke`; markers, which aren't drawn yet, keep their place in the
+order. Each fill or stroke is one `Path` command: a path in its own units, a transform to the page, a fill rule or a
 stroke, and a brush: a color, or a shared gradient as a matrix from the path's own units to the gradient's unit
 space (where a linear gradient runs along x and a radial one out to the unit circle, from its focal point), a
 spread method and stops. In the path's units, moving or scaling the command leaves the gradient as it is. `url(#id)` resolves when the svg paints: the id in the svg, then in the page, its `href` chain followed

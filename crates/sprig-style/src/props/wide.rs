@@ -456,6 +456,7 @@ pub(super) fn apply(
         "stroke-dasharray" => Arc::make_mut(&mut s.svg).stroke_dasharray = value!(p.svg.stroke_dasharray),
         "stroke-dashoffset" => Arc::make_mut(&mut s.svg).stroke_dashoffset = value!(p.svg.stroke_dashoffset),
         "stroke-opacity" => Arc::make_mut(&mut s.svg).stroke_opacity = p.svg.stroke_opacity,
+        "paint-order" => Arc::make_mut(&mut s.svg).paint_order = p.svg.paint_order,
         "cx" | "cy" | "r" | "rx" | "ry" | "x" | "y" => {
             let g = Geometry::from_name(name).unwrap();
             let v = p.geometry().get(g).map(|l| value!(l));

@@ -6,7 +6,7 @@ mod user_select;
 pub use blend::BlendMode;
 pub use svg::{
     BasicShape, ClipPathValue, DominantBaseline, FillRule, Geometry, LineCap, LineJoin, MaskType, MaskValue,
-    ShapeRadius, SvgFill, SvgGeometry, SvgPaint, TextAnchor,
+    PaintLayer, PaintOrder, ShapeRadius, SvgFill, SvgGeometry, SvgPaint, TextAnchor,
 };
 pub use user_select::UserSelect;
 

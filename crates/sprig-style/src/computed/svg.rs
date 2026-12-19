@@ -10,6 +10,39 @@ pub enum FillRule {
     EvenOdd,
 }
 
+/// What `paint-order` puts in order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PaintLayer {
+    Fill,
+    Stroke,
+    Markers,
+}
+
+/// `paint-order`: the fill, the stroke and the markers, first drawn to last.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PaintOrder(pub [PaintLayer; 3]);
+
+impl PaintOrder {
+    /// `normal`: the fill, then the stroke, then the markers.
+    pub const NORMAL: PaintOrder = PaintOrder([PaintLayer::Fill, PaintLayer::Stroke, PaintLayer::Markers]);
+
+    /// The order the layers named (each at most once) start, the rest after them in their normal order.
+    pub fn of(named: &[PaintLayer]) -> PaintOrder {
+        let mut order = PaintOrder::NORMAL.0;
+        let rest = PaintOrder::NORMAL.0.into_iter().filter(|l| !named.contains(l));
+        for (slot, layer) in order.iter_mut().zip(named.iter().copied().chain(rest)) {
+            *slot = layer;
+        }
+        PaintOrder(order)
+    }
+
+    /// Whether the stroke is drawn under the fill.
+    pub fn stroke_first(self) -> bool {
+        let at = |l: PaintLayer| self.0.iter().position(|&m| m == l);
+        at(PaintLayer::Stroke) < at(PaintLayer::Fill)
+    }
+}
+
 /// Where an svg `text` chunk sits on its `x`: its start, middle or end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextAnchor {
@@ -153,6 +186,8 @@ pub struct SvgPaint {
     pub stop_opacity: f32,
     pub text_anchor: TextAnchor,
     pub dominant_baseline: DominantBaseline,
+    /// The order a shape's (or text's) fill, stroke and markers are drawn in, first to last.
+    pub paint_order: PaintOrder,
 }
 
 impl SvgPaint {
@@ -174,6 +209,7 @@ impl SvgPaint {
             stop_opacity: 1.0,
             text_anchor: TextAnchor::Start,
             dominant_baseline: DominantBaseline::Alphabetic,
+            paint_order: PaintOrder::NORMAL,
         }
     }
 }

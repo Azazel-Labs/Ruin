@@ -62,6 +62,7 @@ mod named_counters;
 mod navigation;
 mod nesting;
 mod paint_memory;
+mod paint_order;
 mod patching;
 mod positions;
 mod predefined_counters;

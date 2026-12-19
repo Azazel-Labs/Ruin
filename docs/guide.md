@@ -420,7 +420,8 @@ API once the answer comes.
   `currentColor`; `clipPath`, `symbol` and `use`, nested `svg` viewports, and group opacity; `fill`,
   `stroke` and the rest are CSS properties too, so `.icon:hover path { stroke: red }` works, and so is a shape's
   geometry: `cx`, `cy` and `r` of a circle, `rx` and `ry` of an ellipse or a rect's corners, and `x` and `y` of a
-  rect or a nested svg (`circle:hover { r: 12px }`). CSS animations and transitions
+  rect or a nested svg (`circle:hover { r: 12px }`). `paint-order: stroke` draws a shape's or svg text's stroke
+  under its fill, and HTML text's `-webkit-text-stroke` under its glyphs. CSS animations and transitions
   play on the shapes inside: `transform` (taking the place of the attribute, about a `transform-origin` that is
   `0 0` in user units unless set), `opacity`, the geometry properties, and `stroke-dashoffset`, which with `pathLength="1"` and
   `stroke-dasharray: 1` draws a line on from end to end. `examples/goat-garden.html` grows a garden and walks a
@@ -491,7 +492,8 @@ API once the answer comes.
   sits in its line of text like an inline block, its bottom edge on the baseline.
 - **Text:** `-webkit-text-fill-color` sets and animates HTML text's foreground independently of `color`,
   without changing borders, decorations, shadows or SVG `fill`. `-webkit-text-stroke` and its `-width` and
-  `-color` longhands add centered outlines, inherited by generated text, controls and ellipses. Stroke color
+  `-color` longhands add centered outlines, inherited by generated text, controls and ellipses, drawn under the
+  glyphs with `paint-order: stroke`. Stroke color
   transitions and keyframes run on GPU tracks; widths switch discretely in keyframes and `allow-discrete`
   transitions. The `font` shorthand, `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `text-align`, `white-space`,
   `overflow-wrap` and `word-break` (a word too wide for its line overflows it unless told to break), `letter-spacing` (in svg text too), `text-transform` (`uppercase`, `lowercase`, `capitalize`, in svg text too), `font-variant-numeric` (tabular, lining or old-style figures, fractions, ordinals, slashed zeros: where the font has the OpenType feature), `vertical-align` (`sub`, `super`, `middle`,

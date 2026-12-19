@@ -289,14 +289,13 @@ Modules with the most gaps every browser ships come first.
 - `navigation`: descriptor in @view-transition
 - `types`: descriptor in @view-transition
 
-### SVG (11, 9 everywhere)
+### SVG (10, 8 everywhere)
 
 - `color-interpolation`: property, **everywhere**
 - `marker`: property, **everywhere**
 - `marker-end`: property, **everywhere**
 - `marker-mid`: property, **everywhere**
 - `marker-start`: property, **everywhere**
-- `paint-order`: property, **everywhere**
 - `shape-rendering`: property, **everywhere**
 - `text-rendering`: property, **everywhere**
 - `vector-effect`: property, **everywhere**

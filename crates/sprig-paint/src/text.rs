@@ -692,11 +692,17 @@ impl<'a> Builder<'a> {
         };
         let start = self.glyphs.len() as u32;
         self.glyphs.extend_from_within(glyphs.range());
+        // `paint-order: stroke` draws it under the glyphs it outlines, which then come one command later.
+        let under = style.svg.paint_order.stroke_first();
+        let at = if under { self.cmds.len() - 1 } else { self.cmds.len() };
+        if under && let Some(TextRun::Glyphs { command, .. }) = self.text_runs.last_mut() {
+            *command += 1;
+        }
         self.text_runs.push(TextRun::TextStroke {
             node,
-            command: (self.cmds.len() - first_cmd) as u32,
+            command: (at - first_cmd) as u32,
         });
-        self.cmds.push(Cmd::Glyphs {
+        let stroke = Cmd::Glyphs {
             font,
             size,
             skew,
@@ -709,7 +715,8 @@ impl<'a> Builder<'a> {
                 start,
                 end: self.glyphs.len() as u32,
             },
-        });
+        };
+        self.cmds.insert(at, stroke);
     }
 
     /// The shear of text `t`'s glyph runs in run style `style`: synthetic italics lean.
