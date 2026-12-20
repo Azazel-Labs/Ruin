@@ -2,8 +2,8 @@ use super::*;
 
 const STACKED: &str = r#"<html><head><style>
     body { margin: 0; background: white }
-    #a { position: absolute; left: 10px; top: 10px; width: 50px; height: 40px; background: red }
-    #b { position: absolute; left: 30px; top: 20px; width: 50px; height: 40px; background: blue }
+    #a { position: absolute; left: 10px; top: 10px; width: 50px; height: 40px; background: rgb(255 0 0 / 0.5) }
+    #b { position: absolute; left: 30px; top: 20px; width: 50px; height: 40px; background: rgb(0 0 255 / 0.5) }
     #c { position: absolute; left: 100px; top: 0; width: 60px; height: 60px; overflow: hidden; border-radius: 8px }
     #c div { width: 200px; height: 200px; background: green }
     #d { position: absolute; left: 0; top: 70px; width: 30px; height: 20px; background: black; opacity: 0 }

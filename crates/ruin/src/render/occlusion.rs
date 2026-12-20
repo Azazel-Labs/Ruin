@@ -7,8 +7,9 @@
 //! rectangles moved the same way around it: it covers each whole pixel inside its rectangle and its clip's bounds
 //! with full alpha, so what was there before it doesn't show. With rounded corners, it covers that inside its
 //! rectangle less [`CORNER_INSET`] of its biggest radius (and a pixel) on each side: a rounded panel hides the
-//! page's background under it. Only big ones count, and only a few of them, so
-//! finding them costs little: candidates are found when instances are written (a build, a splice, a patch's
+//! page's background under it. Only ones of a 32 by 32 box or more count, and a grid of cells over each
+//! pass gives each instance only the few near it, so finding them costs little: candidates are found when
+//! instances are written (a build, a splice, a patch's
 //! writes), and checked again each time what's hidden is worked out. What's hidden is worked out again whenever
 //! records or passes may have changed, from the records alone, so a patched core hides what a fresh one does.
 //!
@@ -24,17 +25,18 @@ use super::*;
 const CORNER_INSET: f32 = 1.0 - std::f32::consts::FRAC_1_SQRT_2;
 
 /// The fewest device pixels an occluder covers.
-const OCCLUDER_AREA: i64 = 128 * 128;
-/// The most occluders kept, the biggest.
-const OCCLUDERS: usize = 16;
+const OCCLUDER_AREA: i64 = 32 * 32;
+/// The most occluders kept, the biggest: past those, a page's many small ones cover little.
+const OCCLUDERS: usize = 1024;
 /// The most instances looked at, in all, for whether an occluder hides them.
-const HIDDEN_SCAN: usize = 8192;
+const HIDDEN_SCAN: usize = 1 << 16;
 /// The most rectangles an instance partly hidden is drawn in, each a draw, and the fewest fragments under the
 /// occluders for it to be: an instance that shows in more, or saves less, is drawn whole.
-const TRIM_PIECES: usize = 4;
-const TRIM_SAVES: u64 = 128 * 128;
-/// The most rectangles what shows of an instance is cut into on the way, before it's taken as showing all over.
-const SHOWING_PIECES: usize = 8;
+const TRIM_PIECES: usize = 16;
+const TRIM_SAVES: u64 = 16 * 16;
+/// The most rectangles what shows of an instance is cut into on the way: an occluder that would cut it into more
+/// is passed over, and what it covers drawn.
+const SHOWING_PIECES: usize = 16;
 
 /// An occluder found: its pass, its item and instance there, and the whole device pixels it covers.
 #[derive(Clone, Copy, Debug)]
@@ -74,7 +76,8 @@ fn opaque_rect(hot: &Hot, color: u32, colds: &[Cold], stops: &[StopRecord]) -> b
 
 /// Whether rectangle `d` (whole pixels: x0, y0, x1, y1) shows past the rectangles `over`, and if so, what of it
 /// does into `out`, as few rectangles (none when they cover it all), using `spare`. `false` when they don't
-/// overlap it or it's cut into more than [`SHOWING_PIECES`] on the way.
+/// overlap it. One that would cut what shows into more than [`SHOWING_PIECES`] is passed over: what's left then
+/// shows past the rest, and more besides.
 fn shows(
     d: [i32; 4],
     over: impl Iterator<Item = [i32; 4]>,
@@ -110,7 +113,7 @@ fn shows(
             }
         }
         if spare.len() > SHOWING_PIECES {
-            return false;
+            continue;
         }
         std::mem::swap(out, spare);
         if out.is_empty() {
@@ -118,6 +121,112 @@ fn shows(
         }
     }
     cut
+}
+
+/// A pass's occluders by where they cover: a grid of square cells over the pass's target, each listing those
+/// that meet it, in paint order, so an instance looks only at the few near it.
+#[derive(Default)]
+struct Cells {
+    origin: [i32; 2],
+    shift: u32,
+    cols: i32,
+    rows: i32,
+    starts: Vec<u32>,
+    list: Vec<u32>,
+    /// Which query last took each occluder, so one in many cells is taken once.
+    seen: Vec<u32>,
+    query: u32,
+}
+
+/// The most cells a grid has across or down.
+const CELLS: i32 = 64;
+
+impl Cells {
+    /// Over `within` (whole pixels), the occluders `mine` (in paint order) meeting it.
+    fn build(&mut self, mine: &[Occluder], within: [i32; 4]) {
+        let (w, h) = (within[2] - within[0], within[3] - within[1]);
+        self.shift = 5;
+        while (w >> self.shift) >= CELLS || (h >> self.shift) >= CELLS {
+            self.shift += 1;
+        }
+        self.origin = [within[0], within[1]];
+        self.cols = ((w.max(1) - 1) >> self.shift) + 1;
+        self.rows = ((h.max(1) - 1) >> self.shift) + 1;
+        let n = (self.cols * self.rows) as usize;
+        self.starts.clear();
+        self.starts.resize(n + 1, 0);
+        // Counted, then laid out, then filled in.
+        for pass in 0..2 {
+            for (j, o) in mine.iter().enumerate() {
+                let Some([c0, r0, c1, r1]) = self.span(o.covers) else {
+                    continue;
+                };
+                for r in r0..=r1 {
+                    for c in c0..=c1 {
+                        let cell = (r * self.cols + c) as usize;
+                        if pass == 0 {
+                            self.starts[cell + 1] += 1;
+                        } else {
+                            let at = self.starts[cell] as usize;
+                            self.list[at] = j as u32;
+                            self.starts[cell] += 1;
+                        }
+                    }
+                }
+            }
+            if pass == 0 {
+                for cell in 0..n {
+                    self.starts[cell + 1] += self.starts[cell];
+                }
+                self.list.clear();
+                self.list.resize(self.starts[n] as usize, 0);
+            }
+        }
+        // Filling moved each start to its cell's end, where the next cell starts.
+        for cell in (0..n).rev() {
+            self.starts[cell + 1] = self.starts[cell];
+        }
+        self.starts[0] = 0;
+        self.seen.clear();
+        self.seen.resize(mine.len(), u32::MAX);
+        self.query = 0;
+    }
+
+    /// The cells (first and last column and row) rectangle `r` meets, if any.
+    fn span(&self, r: [i32; 4]) -> Option<[i32; 4]> {
+        let c0 = (r[0] - self.origin[0]).max(0) >> self.shift;
+        let r0 = (r[1] - self.origin[1]).max(0) >> self.shift;
+        let c1 = ((r[2] - self.origin[0] - 1) >> self.shift).min(self.cols - 1);
+        let r1 = ((r[3] - self.origin[1] - 1) >> self.shift).min(self.rows - 1);
+        (r[2] > r[0] && r[3] > r[1] && c0 <= c1 && r0 <= r1).then_some([c0, r0, c1, r1])
+    }
+
+    /// Into `out`, the occluders (indices into the pass's) from `from` on in paint order that meet rectangle `d`.
+    fn near(&mut self, mine: &[Occluder], from: usize, d: [i32; 4], out: &mut Vec<u32>) {
+        out.clear();
+        let Some([c0, r0, c1, r1]) = self.span(d) else {
+            return;
+        };
+        self.query = self.query.wrapping_add(1);
+        let meets = |a: [i32; 4], b: [i32; 4]| a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+        for r in r0..=r1 {
+            for c in c0..=c1 {
+                let cell = (r * self.cols + c) as usize;
+                for &j in &self.list[self.starts[cell] as usize..self.starts[cell + 1] as usize] {
+                    if (j as usize) < from || self.seen[j as usize] == self.query {
+                        continue;
+                    }
+                    self.seen[j as usize] = self.query;
+                    if meets(mine[j as usize].covers, d) {
+                        out.push(j);
+                    }
+                }
+            }
+        }
+        // The biggest first, which cut what shows into the fewest pieces.
+        let area = |o: &Occluder| i64::from(o.covers[2] - o.covers[0]) * i64::from(o.covers[3] - o.covers[1]);
+        out.sort_unstable_by(|&a, &b| area(&mine[b as usize]).cmp(&area(&mine[a as usize])).then(a.cmp(&b)));
+    }
 }
 
 impl RenderCore {
@@ -372,6 +481,7 @@ impl RenderCore {
         let mut scanned = 0;
         let mut moving = Vec::new();
         let (mut showing, mut spare) = (Vec::new(), Vec::new());
+        let (mut cells, mut near) = (Cells::default(), Vec::new());
         let mut at = 0;
         while at < occluders.len() {
             let p = occluders[at].pass;
@@ -392,6 +502,15 @@ impl RenderCore {
             };
             let [x0, y0] = if p == 0 { [0, 0] } else { self.passes[p].offset };
             let texels = [x0 as f32, y0 as f32, (x0 + w) as f32, (y0 + h) as f32];
+            let whole = [
+                visible[0].floor().clamp(-1e9, 1e9) as i32,
+                visible[1].floor().clamp(-1e9, 1e9) as i32,
+                visible[2].ceil().clamp(-1e9, 1e9) as i32,
+                visible[3].ceil().clamp(-1e9, 1e9) as i32,
+            ];
+            cells.build(mine, whole);
+            // The first of the pass's occluders drawn after the instance looked at.
+            let mut after = 0;
             'items: for (k, item) in self.passes[p].items.iter().enumerate().take(last.item + 1) {
                 let PassItem::Instances(r) = item else {
                     continue;
@@ -408,7 +527,11 @@ impl RenderCore {
                         continue;
                     };
                     // Under one drawn after it, or what those drawn after it leave showing.
-                    let over = mine.iter().filter(|o| (o.item, o.index) > (k, i)).map(|o| o.covers);
+                    while after < mine.len() && (mine[after].item, mine[after].index) <= (k, i) {
+                        after += 1;
+                    }
+                    cells.near(mine, after, d, &mut near);
+                    let over = near.iter().map(|&j| mine[j as usize].covers);
                     let under = over
                         .clone()
                         .any(|c| d[0] >= c[0] && d[1] >= c[1] && d[2] <= c[2] && d[3] <= c[3]);

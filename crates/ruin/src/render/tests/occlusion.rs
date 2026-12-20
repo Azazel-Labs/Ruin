@@ -189,9 +189,11 @@ fn what_panels_leave_showing_is_all_that_is_drawn() {
         let list = doc.current().unwrap().display_list.scaled(scale);
         let mut core = RenderCore::new(8192);
         core.prepare(&list, doc.engine_mut());
-        // The canvas color between the five panels (four strips), and the document around its page (its top,
-        // under the tabs, its sides and its bottom).
-        assert_eq!(trims(&core, 0), (2, 8), "@{scale}x: {:?}", core.trimmed(0));
+        // The canvas color between the five panels (four strips), and the document around its page and its tabs
+        // (between the two, its sides and its bottom; between pixels, the column at its left edge beside the tabs
+        // too).
+        let pieces = if scale == 1.25 { 9 } else { 8 };
+        assert_eq!(trims(&core, 0), (2, pieces), "@{scale}x: {:?}", core.trimmed(0));
         assert_eq!(core.trimmed(0)[0].0, 0, "@{scale}x: the canvas color is trimmed");
         // In the layer, the panel above what covers it (and, between pixels, the column at its left edge too).
         let layer = (1..core.passes.len()).find(|&p| !core.trimmed(p).is_empty());

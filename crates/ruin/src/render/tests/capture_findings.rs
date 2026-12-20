@@ -104,15 +104,15 @@ fn a_clip_that_trims_nothing_is_found() {
 fn a_draw_hidden_under_an_opaque_one_is_found() {
     // Too small an occluder for the renderer to leave what's under it out.
     let html = r#"<style>body { margin: 0 } div { position: absolute; top: 0; left: 0 }
-        #under { width: 100px; height: 100px; background: red }
-        #over { width: 120px; height: 120px; background: blue }</style><div id="under"></div><div id="over"></div>"#;
+        #under { width: 24px; height: 24px; background: red }
+        #over { width: 31px; height: 31px; background: blue }</style><div id="under"></div><div id="over"></div>"#;
     let capture = capture_after(html, 1, |_, _| {});
     let f = found(&capture, FindingKind::Covered);
     assert_eq!(labels(&capture, &f), ["div#under", "div#over"]);
-    assert_eq!(f.gpu, 100.0 * 100.0);
+    assert_eq!(f.gpu, 24.0 * 24.0);
     assert!(f.draws.len() == 2, "{f:?}");
     // A big one the renderer hides it under already: it costs nothing, and isn't found.
-    let big = html.replace("width: 120px; height: 120px", "width: 200px; height: 200px");
+    let big = html.replace("width: 31px; height: 31px", "width: 200px; height: 200px");
     let capture = capture_after(&big, 1, |_, _| {});
     assert!(
         !kinds(&capture).contains(&FindingKind::Covered),
@@ -299,8 +299,8 @@ fn a_region_shaded_many_times_is_found() {
 #[test]
 fn findings_come_costliest_first_and_from_a_loaded_capture_too() {
     let html = r#"<style>body { margin: 0 } div { position: absolute; top: 0; left: 0 }
-        #under { width: 100px; height: 100px; background: red }
-        #over { width: 120px; height: 120px; background: blue }
+        #under { width: 24px; height: 24px; background: red }
+        #over { width: 31px; height: 31px; background: blue }
         #dot { left: 180px; top: 130px; width: 40px; height: 40px; box-shadow: 0 0 240px black }
         </style><div id="under"></div><div id="over"></div><div id="dot"></div>"#;
     let capture = capture_after(html, 1, |_, _| {});

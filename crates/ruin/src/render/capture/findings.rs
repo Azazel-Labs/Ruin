@@ -89,8 +89,8 @@ impl FrameCapture {
     /// use ruin::render::capture::{FindingKind, FrameCapture};
     ///
     /// // Too small for the renderer to leave what's under it out (a big one it does: that isn't found).
-    /// let html = r#"<body style="margin: 0"><div style="width: 100px; height: 100px; background: red"></div>
-    ///     <div style="position: absolute; top: 0; width: 120px; height: 120px; background: blue"></div></body>"#;
+    /// let html = r#"<body style="margin: 0"><div style="width: 24px; height: 24px; background: red"></div>
+    ///     <div style="position: absolute; top: 0; width: 31px; height: 31px; background: blue"></div></body>"#;
     /// let mut doc = Document::from_html("page.html", html);
     /// let viewport = Viewport { width: 320.0, height: 320.0, auto_height: false };
     /// let capture = FrameCapture::next_frame(&mut doc, viewport, 1.0);
@@ -377,10 +377,20 @@ impl FrameCapture {
                     v.gpu += d.cost() * f64::from(1.0 - alpha);
                 }
                 Cmd::Shadow { shape, sigma, .. } => {
+                    // A shadow trimmed around what's drawn over it is drawn in pieces, one after another: one
+                    // finding for them all, at the first.
+                    let draws = &self.table.draws;
+                    let same = |o: &Draw| o.instance == d.instance && o.pass == d.pass;
+                    if i > 0 && same(&draws[i - 1]) {
+                        continue;
+                    }
+                    let pieces = draws[i..].iter().take_while(|o| same(o)).count();
+                    let fragments: u64 = draws[i..i + pieces].iter().map(|o| o.fragments).sum();
+                    let cost: f64 = draws[i..i + pieces].iter().map(|o| o.cost()).sum();
                     let r = shape.rect;
                     let boxed = f64::from(r.w * self.page.scale) * f64::from(r.h * self.page.scale);
                     let spread = area(d.raw) as f64;
-                    if d.fragments < 65_536 || spread < boxed.max(1.0) * 4.0 {
+                    if fragments < 65_536 || spread < boxed.max(1.0) * 4.0 {
                         continue;
                     }
                     let what = self
@@ -398,11 +408,11 @@ impl FrameCapture {
                              a fraction of that.",
                             sigma * 2.0,
                             spread / boxed.max(1.0),
-                            d.fragments
+                            fragments
                         ),
-                        gpu: d.cost() - boxed.min(d.fragments as f64) * d.cost_per_fragment(),
+                        gpu: cost - boxed.min(fragments as f64) * d.cost_per_fragment(),
                         cpu_ms: 0.0,
-                        draws: vec![i as u32],
+                        draws: (i..i + pieces).map(|j| j as u32).collect(),
                         elements: element.into_iter().collect(),
                     });
                 }

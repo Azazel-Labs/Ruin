@@ -316,24 +316,28 @@ impl DrawTable {
                         LeftOut::No
                     };
                     p.instances += 1;
-                    // One partly hidden is drawn once for each rectangle of what shows, each a call of its own.
+                    // One partly hidden is drawn once for each rectangle of what shows, each a call of its own;
+                    // the fill under everything, cleared to instead, is as many pieces left out.
                     let from = trims.partition_point(|t| t.0 < k);
                     let pieces = trims[from..].iter().take_while(|t| t.0 == k);
-                    if left_out == LeftOut::No && trims.get(from).is_some_and(|t| t.0 == k) {
-                        call += 1;
+                    let shown = matches!(left_out, LeftOut::No | LeftOut::Cleared);
+                    if shown && trims.get(from).is_some_and(|t| t.0 == k) {
+                        let drawn = u32::from(left_out == LeftOut::No);
+                        call += drawn;
                         for &(_, piece) in pieces {
                             let within = overlap(core.trim_page(i, piece), rect).unwrap_or_default();
                             let fragments = core.fragments_in(k as usize, within);
-                            p.fragments += fragments;
-                            p.calls += 1;
+                            p.fragments += fragments * u64::from(drawn);
+                            p.calls += drawn;
                             t.draws.push(Draw {
                                 call,
                                 source,
+                                left_out,
                                 quad: overlap(draw.quad, within).unwrap_or_default(),
                                 fragments,
                                 ..draw
                             });
-                            call += 1;
+                            call += drawn;
                         }
                         continue;
                     }

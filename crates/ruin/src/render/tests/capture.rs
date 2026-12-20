@@ -99,8 +99,14 @@ fn a_capture_links_draws_to_the_elements_that_drew_them() {
     let mut doc = mixed();
     let capture = FrameCapture::next_frame(&mut doc, viewport(), 1.0);
     let t = &capture.table;
-    assert_eq!(t.draws.len() as u64, t.stats.instances);
-    assert_eq!(t.draws.iter().map(|d| d.fragments).sum::<u64>(), t.stats.fragments);
+    // One partly hidden is drawn in pieces, one after another, each a draw.
+    let instances = (0..t.draws.len())
+        .filter(|&i| i == 0 || (t.draws[i - 1].pass, t.draws[i - 1].instance) != (t.draws[i].pass, t.draws[i].instance))
+        .count();
+    assert_eq!(instances as u64, t.stats.instances);
+    // What's hidden under an opaque box drawn after it isn't drawn, so shades nothing.
+    let shaded = t.draws.iter().filter(|d| d.left_out != LeftOut::Hidden);
+    assert_eq!(shaded.map(|d| d.fragments).sum::<u64>(), t.stats.fragments);
     let label = |id: &str| {
         t.draws
             .iter()
