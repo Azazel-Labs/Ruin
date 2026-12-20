@@ -223,16 +223,22 @@ impl Raster {
         let total: f32 = weights.iter().sum();
         let (w, l) = (self.w, self.limit);
         let mut across = self.new_layer();
+        // Each pixel takes the taps inside the limit, in order; a column's are rows of `across` added a row at
+        // a time, which reads it in order.
+        let taps = |at: usize, lo: usize, hi: usize| {
+            let first = (at as i32 - r).max(lo as i32);
+            let end = (at as i32 + r + 1).min(hi as i32);
+            let k = (first - (at as i32 - r)) as usize;
+            (first.max(0) as usize..end.max(first) as usize, k)
+        };
         for y in area.y0..area.y1 {
+            let row = &px[y * w..(y + 1) * w];
             for x in area.x0..area.x1 {
+                let (from, k) = taps(x, l.x0, l.x1);
                 let mut acc = [0.0f32; 4];
-                for (k, wt) in weights.iter().enumerate() {
-                    let sx = x as i32 + k as i32 - r;
-                    if sx >= l.x0 as i32 && sx < l.x1 as i32 {
-                        let s = px[y * w + sx as usize];
-                        for c in 0..4 {
-                            acc[c] += wt * s[c];
-                        }
+                for (wt, s) in weights.get(k..).unwrap_or_default().iter().zip(&row[from]) {
+                    for c in 0..4 {
+                        acc[c] += wt * s[c];
                     }
                 }
                 across[y * w + x] = acc.map(|v| v / total);
@@ -240,18 +246,19 @@ impl Raster {
         }
         let mut down = px;
         for y in area.y0..area.y1 {
-            for x in area.x0..area.x1 {
-                let mut acc = [0.0f32; 4];
-                for (k, wt) in weights.iter().enumerate() {
-                    let sy = y as i32 + k as i32 - r;
-                    if sy >= l.y0 as i32 && sy < l.y1 as i32 {
-                        let s = across[sy as usize * w + x];
-                        for c in 0..4 {
-                            acc[c] += wt * s[c];
-                        }
+            let (from, k) = taps(y, l.y0, l.y1);
+            let out = &mut down[y * w + area.x0..y * w + area.x1];
+            out.fill([0.0; 4]);
+            for (wt, sy) in weights.get(k..).unwrap_or_default().iter().zip(from) {
+                let src = &across[sy * w + area.x0..sy * w + area.x1];
+                for (d, s) in out.iter_mut().zip(src) {
+                    for c in 0..4 {
+                        d[c] += wt * s[c];
                     }
                 }
-                down[y * w + x] = acc.map(|v| v / total);
+            }
+            for d in out {
+                *d = d.map(|v| v / total);
             }
         }
         self.spare.push(across);
