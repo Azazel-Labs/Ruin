@@ -497,7 +497,8 @@ API once the answer comes.
   `examples/achievements.html`, whose badges morph between shapes.
 - **Masks:** `mask` or `mask-image` on boxes, with a gradient (its alpha) or `url(#id)` of an svg `mask`, and
   `mask="url(#id)"` on svg elements: by luminance or alpha (`mask-type`), in a region (`maskUnits`, `x`, `y`,
-  `width`, `height`), with `maskContentUnits`. What a mask draws, and what it masks, repaint in place.
+  `width`, `height`), with `maskContentUnits`. What a mask draws, and what it masks, repaint in place. Where a
+  mask or a clip path hides an element, it isn't hit either, as in Chrome.
 - **Svg text:** `text` and `tspan` at `x`, `y`, `dx` and `dy`, in the page's fonts (`font-family`, `font-size` in
   user units, `font-weight`, `font-style`), placed by `text-anchor` and `dominant-baseline`, and painted like a
   shape: filled with a color it's glyph runs, as crisp as the page's text; in a gradient, stroked, or turned, it

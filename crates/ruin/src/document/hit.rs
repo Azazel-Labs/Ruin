@@ -148,6 +148,10 @@ impl Document {
             planes: bool,
         ) -> Option<NodeId> {
             let b = &frame.layout.boxes[i];
+            // Where its clip path or its mask hides it, neither it nor what it holds is hit.
+            if !seek.index.box_shows(&frame.display_list, i, [x, y]) {
+                return None;
+            }
             // What its overflow clips is hit only inside its padding box, and a scroll container's content
             // where it's scrolled to.
             let clips = style.is_some_and(ComputedStyle::clips);

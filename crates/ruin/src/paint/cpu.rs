@@ -809,6 +809,16 @@ fn to8(v: f32) -> u8 {
     (v * 255.0 + 0.5) as u8
 }
 
+/// The premultiplied color of `paint` at `p`, its tile repeated: what a mask draws at a point that's hit.
+pub(crate) fn paint_color(paint: &Paint, p: [f32; 2]) -> [f32; 4] {
+    paint_at(paint, p[0], p[1], 0.0)
+}
+
+/// The premultiplied color gradient `stops` have at `t`.
+pub(crate) fn stops_color(stops: &[Stop], t: f32) -> [f32; 4] {
+    sample(stops, t)
+}
+
 fn premul(c: Color) -> [f32; 4] {
     [c.r * c.a, c.g * c.a, c.b * c.a, c.a]
 }

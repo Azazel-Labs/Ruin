@@ -1,9 +1,10 @@
 //! Hit testing what an svg draws: which of its shapes are under a point, as they're drawn. A shape is hit where
 //! its fill (by its fill rule) or its stroke (its width, joins, caps and dashes) covers the point, and its clips
-//! (a nested viewport, a `clip-path`, a mask's region) let it show; not where its fill or stroke is `none`.
+//! (a nested viewport, a `clip-path`, a mask) let it show; not where its fill or stroke is `none`. A box's own
+//! clip path and mask leave it, and all it holds, unhit where they hide it.
 
 use crate::paint::vector::{self, FillRule, PathStyle, Point, Polylines, Transform};
-use crate::paint::{ClipPath, Cmd, DisplayList, NodeId, PaintIndex, RRect};
+use crate::paint::{Brush, ClipPath, Cmd, DisplayList, NodeId, PaintIndex, PathGradient, RRect};
 
 /// Whether `p`, in the command's coordinates, is in what `path`, drawn with `style` through `t` (from its
 /// coordinates to the command's), covers: its outline flattened, dashed and stroked as it's drawn.
@@ -86,6 +87,99 @@ fn clip_shows(c: &Cmd, p: Point) -> bool {
     }
 }
 
+/// Whether the mask `cmds` open (its region's clip, then [`Cmd::PushMask`], what masks, through the matching
+/// [`Cmd::MaskContent`]) lets what it masks show at `p`: whether what masks there, by its alpha or its luminance
+/// and inverted or not, is more than nothing. Only the fills and paths that cover `p` are tested; a mask that
+/// draws anything else (text, an image, a filter) lets everything in its region show.
+fn mask_shows(cmds: &[Cmd], p: Point) -> bool {
+    let (mut mode, mut depth) = (None, 0);
+    // The clips, opacities and transforms open inside the mask, as the point is in each.
+    let mut clips: Vec<bool> = Vec::new();
+    let mut opacity = vec![1.0f32];
+    let mut points = vec![p];
+    let mut acc = [0.0f32; 4];
+    for c in cmds {
+        let q = *points.last().unwrap_or(&p);
+        let shown = clips.iter().all(|&s| s);
+        let mut put = |color: [f32; 4]| {
+            let o = opacity.last().copied().unwrap_or(1.0);
+            for k in 0..4 {
+                acc[k] = color[k] * o + acc[k] * (1.0 - color[3] * o);
+            }
+        };
+        match c {
+            Cmd::PushMask { luminance, inverted } if mode.is_none() => mode = Some((*luminance, *inverted)),
+            Cmd::PushClip(_) | Cmd::PushClipPath(_) if mode.is_none() => {
+                if !clip_shows(c, q) {
+                    return false;
+                }
+            }
+            Cmd::PushMask { .. } | Cmd::PushFilter(_) | Cmd::PushProjection(_) => depth += 1,
+            Cmd::PopMask | Cmd::PopFilter | Cmd::PopProjection => depth -= 1,
+            _ if depth > 0 => {}
+            Cmd::MaskContent => break,
+            Cmd::PushClip(_) | Cmd::PushClipPath(_) => clips.push(clip_shows(c, q)),
+            Cmd::PopClip => {
+                clips.pop();
+            }
+            Cmd::PushOpacity { opacity: o } | Cmd::PushLayer { opacity: o, .. } => {
+                let under = opacity.last().copied().unwrap_or(1.0);
+                opacity.push(under * o);
+            }
+            Cmd::PopOpacity | Cmd::PopLayer => {
+                opacity.pop();
+            }
+            Cmd::PushTransform(t) => points.push(vector::invert(t).map_or([f32::NAN; 2], |inv| vector::apply(&inv, q))),
+            Cmd::PopTransform => {
+                points.pop();
+            }
+            Cmd::Fill { shape, paint, .. } => {
+                if shown && rrect_contains(shape, q) {
+                    put(crate::paint::cpu::paint_color(paint, q));
+                }
+            }
+            Cmd::Path {
+                path,
+                transform,
+                style,
+                brush,
+            } => {
+                if shown && path_contains(path, transform, style, q) {
+                    put(match brush {
+                        Brush::Solid(c) => premultiplied(*c),
+                        Brush::Gradient(g) => match g.to_unit_through(transform) {
+                            Some(to_unit) => {
+                                let g = PathGradient {
+                                    to_unit,
+                                    ..(**g).clone()
+                                };
+                                crate::paint::cpu::stops_color(&g.stops, g.t(q))
+                            }
+                            None => [0.0; 4],
+                        },
+                    });
+                }
+            }
+            _ => return true,
+        }
+    }
+    let Some((luminance, inverted)) = mode else {
+        return true;
+    };
+    // Premultiplied, the luminance is already times the alpha.
+    let v = if luminance {
+        0.2125 * acc[0] + 0.7154 * acc[1] + 0.0721 * acc[2]
+    } else {
+        acc[3]
+    };
+    let v = if inverted { 1.0 - v } else { v };
+    v > 0.5 / 255.0
+}
+
+fn premultiplied(c: crate::paint::Color) -> [f32; 4] {
+    [c.r * c.a, c.g * c.a, c.b * c.a, c.a]
+}
+
 /// Whether `p` is in the rounded rectangle `r` (radii top left, top right, bottom right, bottom left).
 fn rrect_contains(r: &RRect, p: Point) -> bool {
     let (x0, y0, x1, y1) = (r.rect.x, r.rect.y, r.rect.x + r.rect.w, r.rect.y + r.rect.h);
@@ -124,13 +218,20 @@ impl PaintIndex {
         let content = bc.content();
         let (start, end) = (content.start as usize, (content.end as usize).min(list.cmds.len()));
         let mut clips: Vec<&Cmd> = Vec::new();
+        // The masks open, each where it starts and, once a shape under it is under `p`, whether it shows there.
+        let mut masks: Vec<(usize, Option<bool>)> = Vec::new();
+        let cmds = list.cmds.get(start..end).unwrap_or_default();
         let mut hit = None;
         let mut next = shapes.iter().peekable();
-        for (k, c) in list.cmds.get(start..end).unwrap_or_default().iter().enumerate() {
+        for (k, c) in cmds.iter().enumerate() {
             match c {
                 Cmd::PushClip(_) | Cmd::PushClipPath(_) => clips.push(c),
                 Cmd::PopClip => {
                     clips.pop();
+                }
+                Cmd::PushMask { .. } => masks.push((k, None)),
+                Cmd::PopMask => {
+                    masks.pop();
                 }
                 Cmd::Path {
                     path, transform, style, ..
@@ -149,6 +250,9 @@ impl PaintIndex {
                         && takes(owner)
                         && path_contains(path, transform, style, p)
                         && clips.iter().all(|c| clip_shows(c, p))
+                        && masks
+                            .iter_mut()
+                            .all(|(at, shows)| *shows.get_or_insert_with(|| mask_shows(&cmds[*at..], p)))
                     {
                         hit = Some(owner);
                     }
@@ -157,5 +261,18 @@ impl PaintIndex {
             }
         }
         hit
+    }
+
+    /// Whether box `i`'s `clip-path` and `mask` let what it draws, and what it holds, show at `p` (in the
+    /// coordinates its decor is drawn in): where they don't, none of it is hit. True for a box with neither.
+    pub fn box_shows(&self, list: &DisplayList, i: usize, p: Point) -> bool {
+        let Some(b) = self.boxes.get(i) else {
+            return true;
+        };
+        b.clip_path()
+            .and_then(|k| list.cmds.get(k))
+            .is_none_or(|c| clip_shows(c, p))
+            && b.mask()
+                .is_none_or(|r| mask_shows(list.cmds.get(r.start..).unwrap_or_default(), p))
     }
 }

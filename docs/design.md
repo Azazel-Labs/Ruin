@@ -1833,8 +1833,12 @@ readback; capture and test paths can read pixels separately. Inside a line,
 the pointer is over the innermost inline element whose glyphs it's on, so a link in a paragraph takes the hover,
 the hand cursor and the click. Inside an svg, the pointer is over the topmost shape whose fill or stroke covers it,
 tested against the paths the list draws: painting notes which element drew each of an svg's paths (the outermost
-`use` for what one draws), and the test walks them in order with the clips open around each. A mask's content
-and what's inside it aren't told apart: a shape masked out is still hit where it would draw.
+`use` for what one draws), and the test walks them in order with the clips and masks open around each. A box's
+own `clip-path` and `mask` leave it and all it holds unhit where they hide it. A mask is tested only at the
+pointer, and only when something under it would be hit: its fills and paths that cover the point are blended
+there, and the point is masked out where that leaves nothing, by the mask's alpha or luminance. This is what
+Chrome and Firefox do; the CSS masking spec (since 2025) and Safari leave hit testing to clips alone. A mask that
+draws text, an image or a filter isn't tested and hides nothing from the pointer.
 
 ## Animation
 
