@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.185.1
+
+- Ruin is published to crates.io. 0.185.0 published only ruin-macros: ruin's upload stopped on a ruin-macros
+  checksum taken from the copy packed beside it rather than the one on crates.io.
+
 ## 0.185.0
 
 **Sprig is now Ruin.** Every crate, type, function, C symbol, environment variable, element and file is renamed to

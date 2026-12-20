@@ -557,7 +557,7 @@ dependencies = [
 
 [[package]]
 name = "ruin"
-version = "0.185.0"
+version = "0.185.1"
 dependencies = [
  "brotli-decompressor",
  "bytemuck",
@@ -582,7 +582,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-macros"
-version = "0.185.0"
+version = "0.185.1"
 dependencies = [
  "proc-macro2",
  "quote",
