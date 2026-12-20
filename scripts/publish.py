@@ -111,6 +111,17 @@ def bring_in(out, home):
                 open(path, "w", encoding="utf-8", newline="").write(new)
 
 
+def unpin(out, pkg):
+    """Drops `pkg`'s checksum from `out`'s Cargo.lock. Packing the crates together pins the one packed beside, but
+    it's published from its own staged folder with copies brought in, so crates.io's checksum differs; cargo takes
+    crates.io's when the lock has none."""
+    path = os.path.join(out, "Cargo.lock")
+    lock = open(path, encoding="utf-8").read()
+    new = re.sub(r'(\[\[package\]\]\nname = "' + re.escape(pkg) + r'"\n(?:(?!\n\n).)*?)\nchecksum = "[0-9a-f]+"', r"\1",
+                 lock, flags=re.S)
+    open(path, "w", encoding="utf-8", newline="").write(new)
+
+
 def test_only(path, src, at):
     """Whether position `at` of the file at `path` is test code: a test module's own file, or after `#[cfg(test)]`."""
     parts = os.path.normpath(path).split(os.sep)
@@ -149,6 +160,8 @@ def main():
                 if published(pkg, ver):
                     print(f"{pkg} {ver} is on crates.io already")
                 else:
+                    if pkg == "ruin":
+                        unpin(folder, "ruin-macros")
                     run(*publish, cwd=folder)
     finally:
         shutil.rmtree(stage, ignore_errors=True)
