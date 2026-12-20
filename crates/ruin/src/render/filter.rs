@@ -457,6 +457,7 @@ impl Build {
             target: 0,
             offset: [0; 2],
             late: false,
+            kind: PassKind::Filter,
         });
         self.open.push((index, 1.0, [0.0; 4], self.records.len()));
         self.filters.push(FilterOpen {
@@ -543,6 +544,7 @@ impl Build {
             target: 0,
             offset: [0; 2],
             late: true,
+            kind: PassKind::BackdropCopy,
         });
         let backdrop = self.backdrops.len();
         self.passes[parent].items.push(PassItem::Backdrop(backdrop));
@@ -613,7 +615,7 @@ impl Build {
                     if empty_px(d_b) {
                         return None;
                     }
-                    let d = self.open_pass(Some(d_b));
+                    let d = self.open_pass(Some(d_b), PassKind::FilterStep);
                     self.passes[d].composited = true;
                     self.layer_texels += texels(d_b);
                     let saved = self.clip;
@@ -670,7 +672,7 @@ impl Build {
                     if empty_px(d_b) {
                         return None;
                     }
-                    let d = self.open_pass(Some(d_b));
+                    let d = self.open_pass(Some(d_b), PassKind::FilterStep);
                     self.passes[d].composited = true;
                     self.layer_texels += texels(d_b);
                     let saved = self.clip;
@@ -849,7 +851,7 @@ impl Build {
         param: f32,
         flags: u32,
     ) -> usize {
-        let pass = self.open_pass(Some(bounds));
+        let pass = self.open_pass(Some(bounds), PassKind::Blur);
         self.passes[pass].composited = true;
         self.layer_texels += texels(bounds);
         let saved = self.clip;

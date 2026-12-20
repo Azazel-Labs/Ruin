@@ -402,6 +402,7 @@ impl Build {
                     target: 0,
                     offset: [0; 2],
                     late: false,
+                    kind: PassKind::Layer,
                 });
                 self.open.push((index, *opacity, [0.0; 4], self.records.len()));
                 self.blends.push(*blend);
@@ -432,7 +433,7 @@ impl Build {
                 // A mask's passes cover its clip, not just what they drew, so what's in them can move when a
                 // tick patches it.
                 let bounds = self.clip_pass_bounds();
-                let pass = self.open_pass(bounds);
+                let pass = self.open_pass(bounds, PassKind::Mask);
                 self.passes[pass].composited = bounds.is_some();
                 self.masks.push(MaskOpen {
                     pass,
@@ -662,6 +663,7 @@ impl Build {
             target: 0,
             offset: [0; 2],
             late: false,
+            kind: PassKind::Canvas,
         });
         self.hosts.push(HostSlot {
             node,

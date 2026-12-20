@@ -45,7 +45,8 @@ impl Gfx {
             .file_name()
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         let title = format!("{name} - Ruin");
-        let fps = options.show_fps.then(|| Fps::new(title.clone()));
+        let fps = (options.show_fps || options.gpu_passes)
+            .then(|| Fps::new(title.clone(), options.show_fps, options.gpu_passes));
         let attrs = Window::default_attributes()
             .with_title(title)
             .with_inner_size(LogicalSize::new(options.size.0, options.size.1));
@@ -173,7 +174,16 @@ impl Gfx {
             }
         };
         if shown && let Some(fps) = &mut self.fps {
-            fps.tick(&self.window);
+            let gpu = match &mut self.backend {
+                #[cfg(feature = "window")]
+                Backend::Gpu(gpu) => gpu.renderer.gpu_frame_time().map(|t| crate::window::fps::GpuSample {
+                    frame: t.frame,
+                    ms: t.ms,
+                    table: fps.wants_table().then(|| t.to_string()),
+                }),
+                Backend::Software(_) => None,
+            };
+            fps.tick(&self.window, gpu);
         }
         #[cfg(feature = "inspector")]
         if let Some(own) = &mut self.own {

@@ -302,6 +302,7 @@ impl Build {
             target: 0,
             offset: [0; 2],
             late: false,
+            kind: PassKind::Root,
         });
         hosts.clear();
         records.clear();

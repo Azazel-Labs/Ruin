@@ -230,6 +230,7 @@ impl RenderCore {
                 target: 0,
                 offset: [0; 2],
                 late: false,
+                kind: PassKind::Root,
             });
         }
         passes[0].items.clear();

@@ -28,6 +28,7 @@ mod external;
 mod fx;
 #[cfg(not(target_arch = "wasm32"))]
 mod headless;
+mod marks;
 mod parsed;
 mod pipelines;
 mod release;
@@ -49,7 +50,7 @@ pub use crate::render::{ATLAS_BUDGET, ATLAS_PAGE, AtlasStats, IMAGE_ATLAS_BUDGET
 #[cfg(not(target_arch = "wasm32"))]
 pub use headless::{block_on, headless_device, headless_renderer};
 pub use release::GpuMemory;
-pub use timing::{GpuFrameTime, GpuPass};
+pub use timing::{GpuFrameTime, GpuPass, timing_features};
 pub use wgpu;
 
 /// What [`Renderer::render_with`] calls to draw a canvas.
@@ -189,6 +190,11 @@ pub struct Renderer {
     backdrop: Option<wgpu::Color>,
     /// Times frames on the GPU, when that's on (see [`Renderer::set_gpu_timing`]).
     timer: Option<timing::GpuTimer>,
+    /// What its frames' debug groups are called (see [`Renderer::set_debug_name`]), the frames it drew, and
+    /// room to write the names of a frame's targets, passes and draws in ([`marks`]).
+    debug_name: String,
+    frames: u64,
+    names: [String; 3],
     /// Whether the frame is kept from render to render (see [`Renderer::set_retained`]), and where.
     retain: bool,
     retained: Option<retained::Retained>,
@@ -301,6 +307,9 @@ impl Renderer {
             runs: Vec::new(),
             backdrop: None,
             timer: None,
+            debug_name: "ruin".into(),
+            frames: 0,
+            names: Default::default(),
             retain: false,
             retained: None,
             retired: Default::default(),
@@ -310,6 +319,13 @@ impl Renderer {
     /// The draw data it draws.
     pub fn core(&self) -> &RenderCore {
         &self.core
+    }
+
+    /// Names the debug group each frame it draws is recorded in, which a frame debugger (RenderDoc, PIX) shows
+    /// as "`name` frame 12" around the frame's targets, passes and draws: "ruin" at first. A host with several
+    /// renderers (a page and an overlay) tells their frames apart by it.
+    pub fn set_debug_name(&mut self, name: &str) {
+        name.clone_into(&mut self.debug_name);
     }
 
     /// Caps the bytes the atlas of glyph and path masks may take, and lets its least recently used pages go past
@@ -560,7 +576,8 @@ impl Renderer {
                 if self.pool[t].masked.iter().any(|(was, _)| *was == id) {
                     continue;
                 }
-                let bind = self.layer_bind(device, &self.pool[t].view, &self.pool[mask].view);
+                let label = format!("ruin layer {} masked by layer {id}", self.pool[t].id);
+                let bind = self.layer_bind(device, &self.pool[t].view, &self.pool[mask].view, &label);
                 self.pool[t].masked.push((id, bind));
             }
         }
@@ -592,11 +609,12 @@ impl Renderer {
 
     /// Makes the bind group of the paint buffers and the atlas again, after a buffer was replaced.
     fn bind(&mut self, device: &wgpu::Device) {
-        self.bind0 = Some(self.paint_bind(device, self.images.as_ref().map_or(&self.empty_view, |t| &t.view)));
+        let images = self.images.as_ref().map_or(&self.empty_view, |t| &t.view);
+        self.bind0 = Some(self.paint_bind(device, images, "ruin paint"));
         let replacements: Vec<_> = self
             .external
             .iter()
-            .map(|(&id, t)| (id, self.paint_bind(device, &t.view)))
+            .map(|(&id, t)| (id, self.paint_bind(device, &t.view, &external::bind_label(t.key))))
             .collect();
         for (id, bind) in replacements {
             self.external.get_mut(&id).expect("existing texture").bind = bind;
@@ -615,10 +633,12 @@ impl Renderer {
         }));
     }
 
-    fn paint_bind(&self, device: &wgpu::Device, image: &wgpu::TextureView) -> wgpu::BindGroup {
+    /// The group 0 binding of the paint buffers, the atlas and `image` (the image atlas, or a texture images
+    /// draw from), called `label`.
+    fn paint_bind(&self, device: &wgpu::Device, image: &wgpu::TextureView, label: &str) -> wgpu::BindGroup {
         let buffer = |b: Buffer| self.buffers[b as usize].buffer.as_entire_binding();
         device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("ruin paint"),
+            label: Some(label),
             layout: &self.shared.layout0,
             entries: &[
                 wgpu::BindGroupEntry {
@@ -664,15 +684,16 @@ impl Renderer {
         self.flush();
     }
 
-    /// A group 1 binding of a layer texture, and a mask's.
+    /// A group 1 binding of a layer texture, and a mask's, called `label`.
     fn layer_bind(
         &self,
         device: &wgpu::Device,
         layer: &wgpu::TextureView,
         mask: &wgpu::TextureView,
+        label: &str,
     ) -> wgpu::BindGroup {
         device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("ruin layer"),
+            label: Some(label),
             layout: &self.shared.layout1,
             entries: &[
                 wgpu::BindGroupEntry {
@@ -705,8 +726,11 @@ impl Renderer {
             self.pool[i].in_use = true;
             return i;
         }
+        // Pool textures are shared by the layers that fit them, frame to frame: named by id and size.
+        let id = self.pool_ids + 1;
+        let label = format!("ruin layer {id} ({}x{})", size.0, size.1);
         let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("ruin layer"),
+            label: Some(&label),
             size: wgpu::Extent3d {
                 width: size.0,
                 height: size.1,
@@ -724,15 +748,15 @@ impl Renderer {
             view_formats: &[],
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let bind_group = self.layer_bind(device, &view, &self.empty_view);
-        self.pool_ids += 1;
+        let bind_group = self.layer_bind(device, &view, &self.empty_view, &label);
+        self.pool_ids = id;
         self.pool.push(PoolTexture {
             size,
             texture,
             view,
             bind_group,
             in_use: true,
-            id: self.pool_ids,
+            id,
             idle: 0,
             masked: Vec::new(),
         });
@@ -767,14 +791,45 @@ impl Renderer {
         self.draw(encoder, target, Some(&mut host));
     }
 
-    fn draw(
+    /// Records a frame into `encoder`, in a debug group of its own (see [`marks`]).
+    fn draw(&mut self, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, host: Option<&mut HostFn<'_>>) {
+        self.frames += 1;
+        let mut names = std::mem::take(&mut self.names);
+        let size = target.texture().size();
+        encoder.push_debug_group(marks::name(
+            &mut names[0],
+            format_args!(
+                "{} frame {} ({}x{})",
+                self.debug_name, self.frames, size.width, size.height
+            ),
+        ));
+        self.draw_frame(encoder, target, host, &mut names);
+        encoder.pop_debug_group();
+        self.names = names;
+    }
+
+    fn draw_frame(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
         target: &wgpu::TextureView,
         mut host: Option<&mut HostFn<'_>>,
+        names: &mut [String; 3],
     ) {
+        let [target_name, pass_name, item_name] = names;
         self.retired.render();
-        self.uploads.record(encoder, &self.buffers);
+        // The frame's time starts at its uploads, where the device can time them.
+        if let Some(timer) = &mut self.timer {
+            timer.begin_frame(&self.device);
+        }
+        if self.uploads.pending() {
+            encoder.push_debug_group("uploads");
+            let span = (self.timer.as_ref()).and_then(|tm| tm.begin_span(encoder, GpuPass::Uploads, "uploads"));
+            self.uploads.record(encoder, &self.buffers);
+            if let Some(tm) = &self.timer {
+                tm.end_span(encoder, span);
+            }
+            encoder.pop_debug_group();
+        }
         self.uploads.retire_staging(&mut self.retired);
         if self.bind0.is_none() || !self.core.is_prepared() {
             return;
@@ -822,9 +877,6 @@ impl Renderer {
             self.backdrops_drawn.clear();
         }
         self.backdrops_drawn.resize(self.core.backdrops_kept().len(), false);
-        if let Some(timer) = &mut self.timer {
-            timer.begin_frame(&self.device);
-        }
         let instances = &self.buffers[Buffer::Instances as usize].buffer;
         let colors = &self.buffers[Buffer::Colors as usize].buffer;
         let effects = &self.buffers[Buffer::Effects as usize].buffer;
@@ -838,6 +890,14 @@ impl Renderer {
                 }
                 self.kept[k] = true;
             }
+            let target_size = match t.checked_sub(1) {
+                Some(k) => self.core.targets()[k],
+                None => (root_size.width, root_size.height),
+            };
+            // Each render pass into the target is named for it, the second and later (after a backdrop or a
+            // canvas breaks it) by their part: a frame debugger lists them with the backdrops between.
+            let target_name = marks::target_name(target_name, &self.core, t, target_size);
+            let parts = std::cell::Cell::new(0u32);
             // A layer's target starts clear; the root starts as the backdrop, or as it is. The canvas color is an
             // instance of the root pass.
             let (view, first, size) = match t.checked_sub(1) {
@@ -856,9 +916,15 @@ impl Renderer {
                 ),
             };
             let begin = |encoder: &mut wgpu::CommandEncoder, load| {
+                let part = parts.get() + 1;
+                parts.set(part);
+                let name: std::borrow::Cow<'_, str> = match part {
+                    1 => target_name.into(),
+                    _ => format!("{target_name}, part {part}").into(),
+                };
                 let mut rp = encoder
                     .begin_render_pass(&wgpu::RenderPassDescriptor {
-                        label: Some("ruin paint"),
+                        label: Some(&name),
                         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                             view,
                             depth_slice: None,
@@ -872,7 +938,7 @@ impl Renderer {
                         timestamp_writes: self
                             .timer
                             .as_ref()
-                            .and_then(|timer| timer.pass_writes(GpuPass::Target(t))),
+                            .and_then(|timer| timer.pass_writes(GpuPass::Target(t), &name)),
                         occlusion_query_set: None,
                         multiview_mask: None,
                     })
@@ -888,6 +954,15 @@ impl Renderer {
                 rp
             };
             let mut rp: Option<wgpu::RenderPass<'static>> = None;
+            // The pass whose debug group is open in rp, and what ends rp, closing it first.
+            let grouped: std::cell::Cell<Option<usize>> = std::cell::Cell::new(None);
+            let close = |rp: &mut Option<wgpu::RenderPass<'static>>| {
+                if let Some(mut r) = rp.take()
+                    && grouped.take().is_some()
+                {
+                    r.pop_debug_group();
+                }
+            };
             // The shading of the pipeline bound in rp: a render pass starts page.
             let mut bound = Shading::Page;
             let mut load = first;
@@ -901,6 +976,8 @@ impl Renderer {
                 if !drawn {
                     continue;
                 }
+                let pieces_drawn = (t == 0 && piecewise).then_some(pieces.len());
+                let pass_name = marks::pass_name(pass_name, &self.core, i, pieces_drawn);
                 // The root pass draws once for each piece of its target drawn again.
                 for &[px, py, pw, ph] in if t == 0 { &pieces[..] } else { &[[0; 4]][..] } {
                     // Each pass draws with its own uniforms, in its own rectangle of the target.
@@ -921,12 +998,23 @@ impl Renderer {
                         if rp.is_none() {
                             let mut new = begin(encoder, load);
                             load = wgpu::LoadOp::Load;
+                            new.push_debug_group(pass_name);
+                            grouped.set(Some(i));
                             enter(&mut new);
                             *rp = Some(new);
                         }
                     };
                     match rp.as_mut() {
-                        Some(rp) => enter(rp),
+                        Some(rp) => {
+                            if grouped.get() != Some(i) {
+                                if grouped.get().is_some() {
+                                    rp.pop_debug_group();
+                                }
+                                rp.push_debug_group(pass_name);
+                                grouped.set(Some(i));
+                            }
+                            enter(rp)
+                        }
                         // The first opens the target, clearing it or loading it.
                         None => {
                             bound = Shading::Page;
@@ -955,11 +1043,13 @@ impl Renderer {
                                 }
                                 open(&mut rp, encoder);
                                 let rp = rp.as_mut().expect("open");
-                                self.shared.bind_for(rp, &mut bound, &self.core, *instance);
                                 let texture = &self.external[&image.id()];
+                                rp.push_debug_group(&external::bind_label(texture.key));
+                                self.shared.bind_for(rp, &mut bound, &self.core, *instance);
                                 rp.set_bind_group(0, &texture.bind, &[(i as u64 * GLOBALS_STRIDE) as u32]);
                                 rp.draw(0..4, *instance..*instance + 1);
                                 enter(rp);
+                                rp.pop_debug_group();
                             }
                             PassItem::Instances(range) => {
                                 let range = match t == 0 && skip == Some(range.start) {
@@ -1012,10 +1102,12 @@ impl Renderer {
                                 }
                                 open(&mut rp, encoder);
                                 let rp = rp.as_mut().expect("open");
+                                rp.push_debug_group(marks::composite_name(item_name, &self.core, *child, None));
                                 self.shared.bind_for(rp, &mut bound, &self.core, *instance);
                                 rp.set_bind_group(1, &self.pool[c].bind_group, &[]);
                                 rp.draw(0..4, *instance..*instance + 1);
                                 rp.set_bind_group(1, &self.no_layer, &[]);
+                                rp.pop_debug_group();
                             }
                             PassItem::Masked(content, mask, instance) => {
                                 let Some(c) = self.pass_textures[*content] else {
@@ -1039,10 +1131,12 @@ impl Renderer {
                                 }
                                 open(&mut rp, encoder);
                                 let rp = rp.as_mut().expect("open");
+                                rp.push_debug_group(marks::composite_name(item_name, &self.core, *content, *mask));
                                 self.shared.bind_for(rp, &mut bound, &self.core, *instance);
                                 rp.set_bind_group(1, bind, &[]);
                                 rp.draw(0..4, *instance..*instance + 1);
                                 rp.set_bind_group(1, &self.no_layer, &[]);
+                                rp.pop_debug_group();
                             }
                             PassItem::Effect(e) => {
                                 let (Some(fx_bind), Some(place)) = (&self.fx_bind, self.core.effect_place(i, *e))
@@ -1057,6 +1151,7 @@ impl Renderer {
                                 }
                                 open(&mut rp, encoder);
                                 let rp = rp.as_mut().expect("open");
+                                rp.push_debug_group(marks::name(item_name, format_args!("effect {e}")));
                                 rp.set_pipeline(&self.shared.fx_pipeline);
                                 rp.set_bind_group(0, fx_bind, &[place.globals as u32]);
                                 rp.set_vertex_buffer(0, effects.slice(..));
@@ -1071,6 +1166,7 @@ impl Renderer {
                                     rp.set_scissor_rect(0, 0, root_size.width, root_size.height);
                                 }
                                 enter(rp);
+                                rp.pop_debug_group();
                             }
                             PassItem::Backdrop(k) => {
                                 // One whose passes hold what they'd draw is only composited, in the same render pass.
@@ -1080,12 +1176,12 @@ impl Renderer {
                                 // What's under it is drawn: the target is open (cleared, if it clears) and closed for
                                 // the copy, and opens again over what it holds.
                                 open(&mut rp, encoder);
-                                drop(rp.take());
+                                close(&mut rp);
                                 let source = match t.checked_sub(1) {
                                     Some(k) => &self.pool[self.target_textures[k]].texture,
                                     None => root_texture,
                                 };
-                                self.draw_backdrop(encoder, bind0, source, i, *k, &mut runs);
+                                self.draw_backdrop(encoder, bind0, source, i, *k, (&mut runs, item_name));
                                 self.backdrops_drawn[*k] = true;
                             }
                             PassItem::Host(h) => {
@@ -1097,7 +1193,11 @@ impl Renderer {
                                     continue;
                                 };
                                 // The host's passes go between Ruin's.
-                                drop(rp.take());
+                                close(&mut rp);
+                                let name = marks::name(item_name, format_args!("canvas node {}", place.node.index()));
+                                encoder.push_debug_group(name);
+                                let span = (self.timer.as_ref())
+                                    .and_then(|tm| tm.begin_span(encoder, GpuPass::Canvas(place.node), name));
                                 host(
                                     &HostDraw {
                                         node: place.node,
@@ -1110,21 +1210,35 @@ impl Renderer {
                                     },
                                     encoder,
                                 );
+                                if let Some(tm) = &self.timer {
+                                    tm.end_span(encoder, span);
+                                }
+                                encoder.pop_debug_group();
                             }
                         }
                     }
                 }
             }
+            close(&mut rp);
         }
         self.runs = runs;
         // The kept frame, into the target.
         if let Some(r) = &mut retained {
+            encoder.push_debug_group("kept frame to target");
+            let span =
+                (self.timer.as_ref()).and_then(|tm| tm.begin_span(encoder, GpuPass::KeptCopy, "kept frame to target"));
             encoder.copy_texture_to_texture(r.texture.as_image_copy(), target.texture().as_image_copy(), root_size);
+            if let Some(tm) = &self.timer {
+                tm.end_span(encoder, span);
+            }
+            encoder.pop_debug_group();
             r.drawn = true;
         }
         self.retained = retained;
         if let Some(timer) = &mut self.timer {
+            encoder.push_debug_group("gpu timing");
             timer.end_frame(&self.device, encoder);
+            encoder.pop_debug_group();
         }
     }
 }

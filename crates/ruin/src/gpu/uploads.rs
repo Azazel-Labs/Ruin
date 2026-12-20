@@ -326,6 +326,11 @@ impl Uploads {
 
     /// Records the copies staged into `encoder`; their memory comes back once it's submitted and the GPU is
     /// done with it.
+    /// Whether there are copies staged for [`Uploads::record`] to record.
+    pub(crate) fn pending(&self) -> bool {
+        !self.copies.is_empty() || !self.texels.is_empty()
+    }
+
     pub(crate) fn record(&mut self, encoder: &mut wgpu::CommandEncoder, buffers: &[GpuBuffer; 9]) {
         if self.copies.is_empty() && self.texels.is_empty() {
             return;

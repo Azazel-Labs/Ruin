@@ -81,6 +81,11 @@ fn timed_frames_draw_the_same_and_say_what_they_took() {
             "{ms} ms: {:?}",
             frame.passes
         );
+        // Each span has a name, and the frame prints as a table of them.
+        assert_eq!(frame.names.len(), frame.passes.len(), "{:?}", frame.names);
+        assert!(frame.names.iter().any(|n| n.starts_with("frame")), "{:?}", frame.names);
+        let table = frame.to_string();
+        assert!(table.starts_with("GPU frame") && table.contains("frame ("), "{table}");
         // Another frame comes after it.
         gpu.renderer.capture(&gpu.device, &gpu.queue, (160, 120));
         gpu.device.poll(wgpu::PollType::wait_indefinitely()).unwrap();

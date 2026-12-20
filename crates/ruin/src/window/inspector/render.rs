@@ -22,10 +22,12 @@ impl InspectorGpu {
             return;
         }
         if frame.fresh || slot.is_none() {
+            // The page's compiled pipelines: opening the panel compiles no shader.
+            let mut renderer = page.sibling();
+            renderer.set_debug_name("ruin inspector");
             *slot = Some(InspectorGpu {
                 mirror: Mirror::new(),
-                // The page's compiled pipelines: opening the panel compiles no shader.
-                renderer: page.sibling(),
+                renderer,
             });
         }
         let inspector = slot.as_mut().unwrap();

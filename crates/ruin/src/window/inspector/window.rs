@@ -236,6 +236,7 @@ mod gpu {
                 Renderer::new(&gpu.device, view_format)
             };
             renderer.set_backdrop(Some(wgpu::Color::BLACK));
+            renderer.set_debug_name("ruin inspector window");
             Ok(OwnGpu {
                 window,
                 surface,
@@ -289,9 +290,9 @@ mod gpu {
                 format: Some(self.config.view_formats.first().copied().unwrap_or(self.config.format)),
                 ..Default::default()
             });
-            let mut encoder = gpu
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            let mut encoder = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("ruin inspector window frame"),
+            });
             self.renderer.set_view(size, (0.0, 0.0));
             self.renderer.render(&mut encoder, &target);
             gpu.queue.submit([encoder.finish()]);

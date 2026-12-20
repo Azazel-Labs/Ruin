@@ -355,6 +355,7 @@ fn layers_at_one_depth_share_a_texture_without_overlapping() {
         target: 0,
         offset: [0; 2],
         late: false,
+        kind: PassKind::Layer,
     };
     // The root composites two layers and a masked pair; the first layer composites another, which has a canvas.
     let mut passes = vec![

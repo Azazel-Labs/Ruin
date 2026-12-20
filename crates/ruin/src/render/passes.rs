@@ -22,6 +22,52 @@ pub struct Pass {
     /// Whether it's drawn at a [`PassItem::Backdrop`], in a texture of its own, rather than before the passes
     /// that read it: a backdrop's copy, and the filter passes after it.
     pub late: bool,
+    /// What it's for, to name it where it's drawn: a frame debugger's groups, GPU timings.
+    pub kind: PassKind,
+}
+
+/// What a [`Pass`] is for: see [`PassKind::name`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PassKind {
+    /// The frame's own target, pass 0.
+    #[default]
+    Root,
+    /// An opacity or blended layer (`opacity`, `mix-blend-mode`).
+    Layer,
+    /// A mask's own drawing.
+    Mask,
+    /// What a mask masks.
+    Masked,
+    /// What a filter filters, before its steps.
+    Filter,
+    /// A filter step drawn into a pass of its own (a drop shadow's, a tritone's).
+    FilterStep,
+    /// One direction of a blur, or a shrunk blur grown back.
+    Blur,
+    /// A rounded canvas, which the host draws into.
+    Canvas,
+    /// A group drawn flat, then projected (a 3D transform).
+    Projection,
+    /// A copy of what's under a backdrop filter or a blended layer, which its passes read.
+    BackdropCopy,
+}
+
+impl PassKind {
+    /// A short name in words: "layer", "blur".
+    pub fn name(self) -> &'static str {
+        match self {
+            PassKind::Root => "frame",
+            PassKind::Layer => "layer",
+            PassKind::Mask => "mask",
+            PassKind::Masked => "masked content",
+            PassKind::Filter => "filter",
+            PassKind::FilterStep => "filter step",
+            PassKind::Blur => "blur",
+            PassKind::Canvas => "canvas",
+            PassKind::Projection => "3D projection",
+            PassKind::BackdropCopy => "backdrop copy",
+        }
+    }
 }
 
 impl Pass {
@@ -143,8 +189,9 @@ impl Build {
         (b[2] > b[0] && b[3] > b[1]).then_some(b)
     }
 
-    /// Opens a pass for a mask or what it masks, bounded by `bounds` (or an empty rectangle), and returns it.
-    pub(crate) fn open_pass(&mut self, bounds: Option<[i32; 4]>) -> usize {
+    /// Opens a pass of `kind` (a mask, what it masks, a filter step), bounded by `bounds` (or an empty
+    /// rectangle), and returns it.
+    pub(crate) fn open_pass(&mut self, bounds: Option<[i32; 4]>, kind: PassKind) -> usize {
         let index = self.passes.len();
         let items = self.item_pool.pop().unwrap_or_default();
         self.passes.push(Pass {
@@ -154,6 +201,7 @@ impl Build {
             target: 0,
             offset: [0; 2],
             late: false,
+            kind,
         });
         self.open.push((index, 1.0, [0.0; 4], self.records.len()));
         index
@@ -179,7 +227,7 @@ impl Build {
         let bounds = m.drawn;
         self.open.pop();
         self.bounds_through_transforms();
-        let pass = self.open_pass(bounds);
+        let pass = self.open_pass(bounds, PassKind::Masked);
         self.passes[pass].composited = bounds.is_some();
     }
 
@@ -307,6 +355,7 @@ impl Build {
             target: 0,
             offset: [0; 2],
             late: true,
+            kind: PassKind::BackdropCopy,
         });
         self.layer_texels += texels(b);
         let backdrop = self.backdrops.len();

@@ -9,6 +9,11 @@ pub(crate) struct ExternalTexture {
     pub(crate) bind: wgpu::BindGroup,
 }
 
+/// The label of the binding images keyed `key` draw with, and the debug group of their draws.
+pub(crate) fn bind_label(key: u64) -> String {
+    format!("ruin image texture {key:#x}")
+}
+
 impl Renderer {
     /// Binds a host texture to an [`ruin::paint::image::Image::external`] key. `None` restores its CPU
     /// reference (transparent if absent). The renderer holds a texture handle until replaced or removed.
@@ -84,11 +89,17 @@ impl Renderer {
                 (texture.clone(), false)
             } else if let Some(job) = solids {
                 // A 3D view's solids: drawn here, not uploaded from the CPU.
+                let name = format!("3D solids {key:#x} ({width}x{height})");
+                // Timed with the next frame drawn, apart from its time (see GpuPass::Solids).
+                if let Some(timer) = &mut self.timer {
+                    timer.begin_frame(device);
+                }
+                let writes = (self.timer.as_ref()).and_then(|tm| tm.pass_writes(GpuPass::Solids, &name));
                 let texture = self
                     .shared
                     .solids
                     .get_or_init(|| solids::SolidsPipeline::new(device))
-                    .draw(device, queue, &job, &mut self.retired);
+                    .draw(device, queue, &job, &mut self.retired, &name, writes);
                 (texture, true)
             } else {
                 let texture = device.create_texture(&wgpu::TextureDescriptor {
@@ -121,7 +132,7 @@ impl Renderer {
                 mip_level_count: Some(1),
                 ..Default::default()
             });
-            let bind = self.paint_bind(device, &view);
+            let bind = self.paint_bind(device, &view, &bind_label(key));
             let owned = owned.then_some(texture);
             self.external.insert(id, ExternalTexture { key, owned, view, bind });
         }

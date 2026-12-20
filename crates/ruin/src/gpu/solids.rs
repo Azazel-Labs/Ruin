@@ -91,6 +91,8 @@ impl SolidsPipeline {
         queue: &wgpu::Queue,
         job: &SolidsJob,
         retired: &mut crate::gpu::release::Retired,
+        name: &str,
+        timestamps: Option<wgpu::RenderPassTimestampWrites<'_>>,
     ) -> wgpu::Texture {
         let size = wgpu::Extent3d {
             width: job.size.0,
@@ -155,11 +157,12 @@ impl SolidsPipeline {
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("ruin solids"),
         });
+        encoder.push_debug_group(name);
         {
             let color = texture.create_view(&Default::default());
             let depth = depth.create_view(&Default::default());
             let mut rp = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("ruin solids"),
+                label: Some(name),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: &color,
                     depth_slice: None,
@@ -177,7 +180,7 @@ impl SolidsPipeline {
                     }),
                     stencil_ops: None,
                 }),
-                timestamp_writes: None,
+                timestamp_writes: timestamps,
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
@@ -188,6 +191,7 @@ impl SolidsPipeline {
                 rp.draw(0..4, 0..job.count());
             }
         }
+        encoder.pop_debug_group();
         queue.submit([encoder.finish()]);
         retired.texture(depth);
         retired.buffer(uniforms);

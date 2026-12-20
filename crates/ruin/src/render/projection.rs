@@ -92,6 +92,7 @@ impl Build {
             target: 0,
             offset: [0; 2],
             late: false,
+            kind: PassKind::Projection,
         });
         self.open.push((index, 1.0, [0.0; 4], self.records.len()));
         self.projections.push(ProjectionOpen {

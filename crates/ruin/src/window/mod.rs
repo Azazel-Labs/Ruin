@@ -116,8 +116,13 @@ pub struct Options {
     /// Wait for the display's refresh to present GPU frames (the default). Native software presentation
     /// follows the platform compositor and does not expose a swap-interval setting.
     pub vsync: bool,
-    /// Show frames a second and frame times in the window's title, twice a second.
+    /// Show frames a second and frame times in the window's title, twice a second, and the GPU's time for a
+    /// frame where the GPU renderer's device has timestamp queries.
     pub show_fps: bool,
+    /// Print the GPU's time for a frame span by span (each target, pass, backdrop and canvas, by the names a frame
+    /// debugger shows them under) to stderr, twice a second, where the GPU renderer's device has timestamp
+    /// queries. Off by default; off, nothing is timed.
+    pub gpu_passes: bool,
     /// How big a CSS pixel is on the screen, in place of what the window finds (see
     /// [`Document::set_screen_density`]): `None` (the default) measures the screen the window is on where the
     /// system says how big it is (a monitor's EDID on Windows and Linux, the display's size on macOS), and
@@ -164,6 +169,7 @@ impl Default for Options {
             image_atlas_budget: IMAGE_ATLAS_BUDGET,
             vsync: true,
             show_fps: false,
+            gpu_passes: false,
             screen_density: None,
             media_preferences: None,
             media_input: None,

@@ -109,8 +109,16 @@ impl Pipelines {
         let attrs = wgpu::vertex_attr_array![0 => Float32x4, 1 => Uint32x4];
         let color_attrs = wgpu::vertex_attr_array![2 => Uint32];
         let paint = |fragment: &str| {
+            let label = match fragment {
+                "fs" => "ruin paint: whole",
+                "fs_path" => "ruin paint: paths",
+                "fs_page" => "ruin paint: page",
+                "fs_plain" => "ruin paint: plain",
+                "fs_filter" => "ruin paint: filters",
+                _ => "ruin paint",
+            };
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("ruin paint"),
+                label: Some(label),
                 layout: Some(&pipeline_layout),
                 vertex: wgpu::VertexState {
                     module: &module,

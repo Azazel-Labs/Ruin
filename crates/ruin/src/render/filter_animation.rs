@@ -205,7 +205,7 @@ impl Build {
                     bounds[3].max(expanded[3]),
                 ];
                 let output_bounds = intersect_px(both, limit);
-                let output = self.open_pass(Some(output_bounds));
+                let output = self.open_pass(Some(output_bounds), PassKind::FilterStep);
                 self.passes[output].composited = true;
                 self.layer_texels += texels(output_bounds);
                 let saved = self.clip;
@@ -351,7 +351,7 @@ impl Build {
             ends.push((d, d_b, out, gate | BLUR_GROW));
         }
         // The pass at full size: each chain's last step draws into it.
-        let pass = self.open_pass(Some(out));
+        let pass = self.open_pass(Some(out), PassKind::Blur);
         self.passes[pass].composited = true;
         self.layer_texels += texels(out);
         let saved = self.clip;

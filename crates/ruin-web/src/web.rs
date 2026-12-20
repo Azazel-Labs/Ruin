@@ -444,9 +444,9 @@ impl Gpu {
             format: Some(self.view_format),
             ..Default::default()
         });
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("ruin web frame"),
+        });
         match canvases {
             Some(canvases) => {
                 let (device, queue, scale) = (&self.device, &self.queue, canvas.scale);

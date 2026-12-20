@@ -15,6 +15,7 @@ ruin view   page.html [--size WxH] [--renderer auto|gpu|software]               
 ruin view   im.rs | widgets.rs | both.rs | editor.rs | gallery.rs |  the samples built from Rust, in a window as an
              table.rs | hud.rs | servers.rs
                                                                        app runs them (--fps: rate in the title,
+                                                                       --gpu-passes: GPU time per pass, printed,
                                                                        --no-vsync: uncapped)
 ruin record page.html -o clip.webp [--do "move #play; click"]         play the page as a user would (glide the
                                                                        pointer, click, drag, type, keys, scroll)
@@ -148,7 +149,15 @@ read back without waiting, so it's a frame or a few behind. Where the browser ha
 of it. The HUD sample's Performance panel shows the same GPU time. A host that draws with
 `ruin::gpu::Renderer` itself can time its frames the same way, with `Renderer::set_gpu_timing` and
 `Renderer::gpu_time` (or `Renderer::gpu_frame_time`, which also times each render pass: the frame's target,
-each layer target, each backdrop filter pass), on a device made with `wgpu::Features::TIMESTAMP_QUERY`. The **Gameplay in JavaScript**
+each layer target, each backdrop filter pass, and with encoder timestamps the uploads, canvases and copies; it
+prints as a table in the order the GPU ran them), on a device made with `ruin::gpu::timing_features(&adapter)`.
+`ruin view --gpu-passes` prints that table twice a second.
+
+Every frame's GPU work is in named blocks for GPU debuggers such as RenderDoc, PIX and Nsight: the frame (`ruin
+frame N (WxH)`), its uploads, each target and render pass (by kind: layer, mask, filter, blur, canvas, backdrop
+copy, with its size and place), each layer composited, image, effect, backdrop and canvas, and every texture,
+buffer and pipeline has a label. `Renderer::set_debug_name` names a renderer's frames, as the inspector's do.
+On DX12 the blocks are always there; on Vulkan, start with `WGPU_DEBUG=1` so wgpu turns on debug labels. The **Gameplay in JavaScript**
 sample (`examples/gameplay.html`, with `gameplay.js` in a tab) is a small game whose logic runs on the page's
 thread and changes the page only with edits.
 

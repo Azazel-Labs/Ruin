@@ -55,7 +55,7 @@ fn open() -> Option<(wgpu::Device, wgpu::Queue)> {
     };
     block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("ruin"),
-        required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
+        required_features: crate::gpu::timing_features(&adapter),
         required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
         experimental_features: wgpu::ExperimentalFeatures::disabled(),
         memory_hints: wgpu::MemoryHints::MemoryUsage,

@@ -29,7 +29,7 @@ ruin: render, check and inspect Ruin pages
 usage:
   ruin render <page.html | editor.rs | ...> [-o out.png] [--size WxH|Wxauto] [--scale N] [--time S] [--gpu] [--overdraw] [--system-fonts] [--browser]
   ruin view   <page.html | im.rs | widgets.rs | both.rs | editor.rs | gallery.rs | table.rs | hud.rs | servers.rs> [--size WxH] [--system-fonts] [--on-screen-keyboard]
-               [--one-thread] [--event-driven] [--renderer auto|gpu|software] [--fps] [--no-vsync] [--inspector-in-page]
+               [--one-thread] [--event-driven] [--renderer auto|gpu|software] [--fps] [--gpu-passes] [--no-vsync] [--inspector-in-page]
   ruin record <page.html | im.rs | ...> [-o clip.webp | -o frames/] [--size WxH] [--scale N] [--fps N] [--seconds S]
                [--script steps.txt] [--do \"move #play; click\"] [--quality N] [--no-cursor] [--gpu]
                [--encoder auto|ffmpeg|builtin] [--system-fonts] [--on-screen-keyboard]
@@ -89,6 +89,8 @@ spec     prints the supported HTML and CSS subset as JSON
          in for one), gpu (any GPU adapter, a CPU stand-in included), or software (no GPU initialization)
 --fps    view shows frames a second and frame times in the window's title; record takes a number, its
          frames a second (default 30)
+--gpu-passes  view prints the GPU's time for a frame twice a second, span by span (targets, passes, backdrops,
+         canvases, named as a frame debugger such as RenderDoc shows them), where the GPU has timestamp queries
 --no-vsync  present GPU frames uncapped (--vsync is the default); software follows the platform compositor
 --inspector-in-page  Ctrl+Shift+W docks the inspector in the page's window rather than opening a window of its own
 --seconds  how long record's clip runs (default: the script, and a moment after)
@@ -126,6 +128,7 @@ struct Args {
     event_driven: bool,
     renderer: ruin::window::Renderer,
     fps: bool,
+    gpu_passes: bool,
     vsync: bool,
     record_fps: u32,
     seconds: Option<f64>,
@@ -180,6 +183,7 @@ fn parse_args() -> Result<Args, String> {
         event_driven: false,
         renderer: ruin::window::Renderer::Auto,
         fps: false,
+        gpu_passes: false,
         vsync: true,
         record_fps: 30,
         seconds: None,
@@ -283,6 +287,7 @@ fn parse_args() -> Result<Args, String> {
             "--png" => args.capture.png = Some(it.next().ok_or("--png needs a file")?.into()),
             "--heat" => args.capture.heat = Some(it.next().ok_or("--heat needs a file")?.into()),
             "--gpu-time" => args.capture.gpu_time = true,
+            "--gpu-passes" => args.gpu_passes = true,
             "--encoder" => {
                 args.encoder = match it.next().as_deref() {
                     Some("auto") => record::Encoder::Auto,
@@ -386,6 +391,7 @@ fn run(args: Args) -> Result<ExitCode, String> {
             options.effects = samples::effects();
             options.fallback_fonts = samples::fallback_fonts().to_vec();
             options.show_fps = args.fps;
+            options.gpu_passes = args.gpu_passes;
             options.vsync = args.vsync;
             let name = page.to_string_lossy().into_owned();
             // A sample built from Rust, unless there's a file by that name, or one of Ruin's own examples a small

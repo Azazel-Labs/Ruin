@@ -48,7 +48,8 @@ impl Gpu {
         }
         let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("ruin"),
-            required_features: wgpu::Features::empty(),
+            // Timestamps where the GPU has them, to time frames when asked to.
+            required_features: crate::gpu::timing_features(&adapter),
             required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
             experimental_features: wgpu::ExperimentalFeatures::disabled(),
             memory_hints: wgpu::MemoryHints::MemoryUsage,
@@ -99,6 +100,7 @@ impl Gpu {
         renderer.set_retained(true);
         renderer.set_atlas_budget(options.atlas_budget);
         renderer.set_image_atlas_budget(options.image_atlas_budget);
+        renderer.set_gpu_timing(&queue, options.show_fps || options.gpu_passes);
         Ok(Gpu {
             window,
             instance,
@@ -141,9 +143,9 @@ impl Gpu {
             format: Some(self.view_format),
             ..Default::default()
         });
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("ruin window frame"),
+        });
         match &self.canvases {
             Some(canvases) => {
                 let (device, queue) = (&self.device, &self.queue);
