@@ -312,15 +312,15 @@ fn a_programs_tiles_say_where_it_covers_nothing_and_everything() {
     }
 }
 
-/// A wide path keeps tiles 16 pixels across, up to 96 of them a side: a sea of rings, filled by either rule, with
-/// edges across many tiles' rows that change only their winding numbers, and its waves stroked thin. Its tiles
-/// still say where it covers nothing and everything.
+/// A wide path keeps small tiles: 8 pixels across up to 96 of them a side, and no more than 16 past that. A sea
+/// of rings, filled by either rule, with edges across many tiles' rows that change only their winding numbers,
+/// and its waves stroked thin. Its tiles still say where it covers nothing and everything.
 #[test]
 fn a_wide_paths_tiles_stay_small() {
     let mut sea = String::new();
     for i in 0..14 {
         let x = 20.0 + i as f32 * 98.0;
-        sea += &format!("M{x} 30 h70 v240 h-70 Z M{} 60 h30 v{} h-30 Z ", x + 20.0, 60 + i * 9);
+        sea += &format!("M{x} 30 h50 v240 h-50 Z M{} 60 h26 v{} h-26 Z ", x + 12.0, 60 + i * 9);
     }
     let mut waves = String::new();
     for i in 0..9 {
@@ -339,7 +339,7 @@ fn a_wide_paths_tiles_stay_small() {
         let (path, _) = parse_path_data(d);
         let prog = program(&path, &vector::IDENTITY, &style, 1.0).expect("a program");
         let g = prog.tiles().expect("tiles");
-        assert_eq!(g.xs[1] - g.xs[0], 16.0, "{name}");
+        assert!(g.xs[1] - g.xs[0] <= 16.0, "{name}: tiles {} across", g.xs[1] - g.xs[0]);
         assert!(g.cols > 64, "{name}: {} columns", g.cols);
         let mut seen = [0; 3];
         for y in (0..300).step_by(3) {

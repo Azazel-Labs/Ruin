@@ -33,7 +33,7 @@ pub type Stops = Vec<[f32; 2]>;
 pub const MAX_TILE_ENTRIES: usize = 64;
 
 /// A tile's side, in device pixels, to begin with, and the least it's halved to when a tile lists too many edges.
-const TILE_PX: f32 = 16.0;
+const TILE_PX: f32 = 8.0;
 const MIN_TILE_PX: f32 = 4.0;
 
 /// The most tiles along a side to begin with, and when halving them.
