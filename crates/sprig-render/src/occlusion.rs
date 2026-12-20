@@ -231,19 +231,23 @@ impl RenderCore {
         self.occluder_candidates = candidates;
     }
 
-    /// What a root target of `size` may be cleared to in place of drawing the root pass's first instance, and
-    /// that instance: a fill that covers every pixel of the target with one opaque color, as an opaque canvas
-    /// color ([`RenderCore::canvas`]) does, or a page's background over the whole view. Its color is as the
-    /// instance draws it, each channel a byte. A backend that clears to it and leaves the instance out draws the
-    /// frame it would have drawn, without shading the whole target once more.
+    /// What a root target of `size` may be cleared to in place of drawing the first instance the root pass draws
+    /// ([`RenderCore::draw_items`]), and that instance: a fill that covers every pixel of the target with one
+    /// opaque color, as an opaque canvas color ([`RenderCore::canvas`]) does, or a page's background over the
+    /// whole view, or a box over the whole view that hides what's under it, such as a map's ground over the
+    /// page's. Its color is as the instance draws it, each channel a byte. A backend that clears to it and leaves
+    /// the instance out (and what it hides) draws the frame it would have drawn, without shading the whole target
+    /// once more.
     pub fn root_clear(&self, size: (u32, u32)) -> Option<([f64; 4], u32)> {
-        let Some(PassItem::Instances(r)) = self.passes.first()?.items.first() else {
-            return None;
+        self.passes.first()?;
+        let k = match self.draw_items(0).next()? {
+            PassItem::Instances(r) if !r.is_empty() => r.start,
+            PassItem::Trimmed(k, _) => k,
+            _ => return None,
         };
-        let k = r.start;
         let (i, color) = (k as usize, *self.cpu_colors.get(k as usize)?);
         let hot = self.cpu_hot.get(i)?;
-        if !r.contains(&k) || hot.kind != FILL || !opaque_rect(hot, color, &self.cpu_colds, &self.cpu_stops) {
+        if hot.kind != FILL || !opaque_rect(hot, color, &self.cpu_colds, &self.cpu_stops) {
             return None;
         }
         let mut covers = self.covers(k, &mut Vec::new())?;

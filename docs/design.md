@@ -1401,10 +1401,11 @@ getters, and the batched forms, give the trimmed instances whole. Nothing is lef
 out of a pass with a backdrop or a custom effect, which may read what's under them, nor anything a transition
 moves. Candidates are found as instances are written; what's hidden and trimmed is worked out again from the
 records after every build, patch and splice and when the view changes, so a patched core draws what a fresh one
-does. The fill under everything is cleared rather than drawn: when the root pass's first instance is
-such a fill and covers every pixel of the target (an opaque canvas color, or a page's background over the whole
-view), `RenderCore::root_clear` gives its color as the instance draws it, and `sprig-wgpu` clears the root target
-to that and leaves the instance out, so a full frame shades the window once less.
+does. The fill under everything is cleared rather than drawn: when the first instance the root pass draws, past
+what's hidden, is such a fill and covers every pixel of the target (an opaque canvas color, a page's background
+over the whole view, or a box over the whole view that hides the background, such as a map's ground),
+`RenderCore::root_clear` gives its color as the instance draws it, and `sprig-wgpu` clears the root target to that
+and leaves the instance out, so a full frame shades the window once less.
 
 **Layers share textures.** Isolated opacity layers, masks and what they mask draw into textures before they're composited,
 but not one each: the render core packs the layers at one depth (how many layers enclose them) into one texture, a

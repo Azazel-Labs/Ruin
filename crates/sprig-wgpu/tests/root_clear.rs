@@ -1,6 +1,6 @@
 //! A root target cleared to the color of the fill under the rest ([`sprig_render::RenderCore::root_clear`]), the
 //! fill left out, is the frame drawn with it, pixel for pixel: a page's background over the whole view, and an
-//! opaque canvas color.
+//! opaque canvas color, and a box over the whole view that hides the background.
 
 use sprig_document::{Document, Image, Viewport};
 use sprig_wgpu::wgpu;
@@ -70,5 +70,29 @@ fn a_root_is_cleared_to_an_opaque_canvas_color() {
             [31, 97, 141, 255],
             "{target:?}: the bottom right corner"
         );
+    }
+}
+
+/// A box over the whole view that hides the page's background under it, such as a map's ground, is what the root
+/// is cleared to, whether it's drawn whole or, partly under an opaque panel, in pieces; the background isn't drawn.
+#[test]
+fn a_root_is_cleared_to_a_box_over_the_whole_view() {
+    let Some(gpu) = gpu() else { return };
+    for (name, panel) in [
+        ("ground", ""),
+        ("ground-under-a-panel", "<div class='panel'>Panel</div>"),
+    ] {
+        let html = format!(
+            "<style>body {{ margin: 0; background: #e3e9f1; font-size: 13px }}
+             .ground {{ position: absolute; inset: 0; background: rgb(10, 23, 36); color: white }}
+             .panel {{ position: absolute; left: 10px; top: 10px; width: 140px; height: 130px; background: #345 }}
+             </style><body><div class='ground'><p>Over the ground</p>{panel}</div></body>"
+        );
+        let size = (160, 160);
+        let (cleared, color) = draw(&gpu, &html, size, size);
+        let (drawn, none) = draw(&gpu, &html, size, (size.0 + 1, size.1));
+        assert_eq!(color, Some([10.0, 23.0, 36.0, 255.0].map(|v| v / 255.0)), "{name}");
+        assert_eq!(none, None, "{name}: a target the ground doesn't cover was cleared");
+        same_where_both(name, &cleared, &drawn);
     }
 }
