@@ -71,6 +71,8 @@ pub(crate) struct Parsed {
     hash: u64,
     role: Role,
     path: Option<Arc<Path>>,
+    /// The shape a `rect` (with even corners), `circle` or `ellipse` is, which a clip path covers exactly.
+    exact: Option<ExactShape>,
     /// A shape's `pathLength`: the length its dashes are measured along it by, in place of its own.
     path_length: Option<f32>,
     transform: Option<Transform>,
@@ -341,6 +343,35 @@ fn parse(tag: &str, attrs: &[(&str, &str)], hash: u64, basis: [f32; 2], geo: Geo
         }
         Arc::new(b.finish())
     });
+    let exact = match tag {
+        "rect" => {
+            let (w, h) = (x("width"), y("height"));
+            // As the path is: radii no more than half the sides, and a corner square where either is 0.
+            let [rx, ry] = match geo.radii {
+                [Some(rx), Some(ry)] => [rx, ry],
+                [Some(r), None] | [None, Some(r)] => [r, r],
+                [None, None] => [0.0, 0.0],
+            };
+            let (rx, ry) = (rx.clamp(0.0, w / 2.0), ry.clamp(0.0, h / 2.0));
+            let r = if rx == 0.0 || ry == 0.0 { 0.0 } else { rx };
+            (w > 0.0 && h > 0.0 && (r == 0.0 || rx == ry))
+                .then(|| ExactShape::Rounded(RRect::new(Rect::new(geo.at[0], geo.at[1], w, h), [r; 4])))
+        }
+        "ellipse" => match geo.radii {
+            [Some(rx), Some(ry)] | [Some(rx @ ry), None] | [None, Some(rx @ ry)] if rx > 0.0 && ry > 0.0 => {
+                Some(ExactShape::Ellipse {
+                    center: geo.center,
+                    radii: [rx, ry],
+                })
+            }
+            _ => None,
+        },
+        "circle" if geo.r > 0.0 => Some(ExactShape::Ellipse {
+            center: geo.center,
+            radii: [geo.r, geo.r],
+        }),
+        _ => None,
+    };
     let gradient = matches!(tag, "lineargradient" | "radialgradient").then(|| {
         let radial = tag == "radialgradient";
         let names = if radial {
@@ -381,6 +412,7 @@ fn parse(tag: &str, attrs: &[(&str, &str)], hash: u64, basis: [f32; 2], geo: Geo
     Parsed {
         hash,
         role,
+        exact,
         bbox: path.as_deref().and_then(path_bounds),
         gradient,
         offset,
@@ -1244,12 +1276,20 @@ impl Builder<'_> {
             let Some(path) = shape.path.filter(|p| !p.is_empty()) else {
                 continue;
             };
+            let rule = fill_rule(style.svg.clip_rule);
+            if m == IDENTITY
+                && let Some(exact) = shape.exact.clone()
+            {
+                // A rectangle, circle or ellipse, covered exactly rather than from a mask.
+                parts.push(ClipPart::exact(exact, rule));
+                continue;
+            }
             let path = if m == IDENTITY {
                 path
             } else {
                 Arc::new(path.transformed(&m))
             };
-            parts.push(ClipPart::new(path, fill_rule(style.svg.clip_rule)));
+            parts.push(ClipPart::new(path, rule));
         }
         Some(ClipPath {
             parts: parts.into(),

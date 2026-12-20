@@ -3,6 +3,7 @@
 //! writes its records again rather than drawing a mask.
 
 use super::*;
+use crate::paint::ClipOp;
 use crate::paint::cpu::{ExactClip, ExactGeom, ExactPart, MAX_PART_STOPS, exact_clip};
 use crate::paint::vector::FillRule;
 
@@ -113,8 +114,30 @@ impl Build {
     /// ([`Build::exact_clip`]), from its mask otherwise ([`Build::mask_clip`]).
     pub(crate) fn clip_path(&mut self, c: &ClipPath, atlas: &mut Atlas) -> ClipRecord {
         match exact_clip(c, &self.xf()) {
-            Some(e) => self.exact_clip(&e),
+            Some(e) => match rounded_part(&e) {
+                Some(shape) => self.rounded_clip(&shape),
+                None => self.exact_clip(&e),
+            },
             None => self.mask_clip(c, atlas),
+        }
+    }
+
+    /// The record of a clip path that is one rectangle, rounded or not, in the page's coordinates: a clip's, as
+    /// `overflow` makes, which the shader covers as its program's one part would (`coverage_x`) and passes over
+    /// where it holds what's drawn whole (`clip_holds`), as it can't a program.
+    fn rounded_clip(&mut self, shape: &RRect) -> ClipRecord {
+        let rect = rect4(shape);
+        let device = self
+            .xf()
+            .device_bounds([rect[0], rect[1], rect[0] + rect[2], rect[1] + rect[3]]);
+        ClipRecord {
+            rect,
+            radii: shape.radii,
+            bounds: intersect(self.clip_bounds(), device),
+            parent: self.clip,
+            xform: self.xform,
+            alpha: self.clips[self.clip as usize].alpha,
+            flags: 0,
         }
     }
 
@@ -153,6 +176,20 @@ impl Build {
             alpha: self.clips[self.clip as usize].alpha,
             flags,
         }
+    }
+}
+
+/// The rectangle, rounded or not, that clip path `e` is, when it's one part that covers it plainly (added, not
+/// inverted, at full strength) in the page's coordinates.
+fn rounded_part(e: &ExactClip<'_>) -> Option<RRect> {
+    let mut parts = e.parts();
+    let p = parts.next()?;
+    if parts.next().is_some() || p.op != ClipOp::Union || p.inverted || p.alpha != 1.0 || p.whole {
+        return None;
+    }
+    match p.geom {
+        ExactGeom::Rounded { shape, to_shape: None } => Some(shape),
+        _ => None,
     }
 }
 
