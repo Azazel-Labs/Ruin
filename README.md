@@ -6,6 +6,7 @@
   <a href="https://azazel-labs.github.io/Ruin/"><img alt="Try it in your browser" src="https://img.shields.io/badge/try_it-in_your_browser-ff8a3d?logo=webassembly&logoColor=white"></a>
   <a href="https://azazel-labs.github.io/Ruin/conform/"><img alt="Layout cases that match Chrome" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fazazel-labs.github.io%2FRuin%2Fconform%2Fbadge.json"></a>
   <a href="https://azazel-labs.github.io/Ruin/history/"><img alt="Performance history" src="https://img.shields.io/badge/perf-measured_every_release-8a63d2"></a>
+  <a href="https://discord.gg/zf9ncS4EW"><img alt="Chat on Discord" src="https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white"></a>
   <br>
   <a href="https://www.rust-lang.org"><img alt="Rust 1.93 or later" src="https://img.shields.io/badge/rust-1.93%2B-dea584?logo=rust&logoColor=white"></a>
   <a href="crates/ruin-capi/include/ruin.h"><img alt="C API" src="https://img.shields.io/badge/C_%2F_C%2B%2B-ruin.h-00599c?logo=c&logoColor=white"></a>
@@ -239,6 +240,7 @@ it. It's rebuilt from `main` on every push, next to the layout conformance resul
 - [Engines](docs/engines.md), [input](docs/input.md), [threads and jobs](docs/jobs.md),
   [the inspector](docs/inspector.md) and [localization](docs/localization.md).
 - [Changelog](CHANGELOG.md).
+- Questions, ideas or something you made with it: [come say hi on Discord](https://discord.gg/zf9ncS4EW).
 
 ## License
 
