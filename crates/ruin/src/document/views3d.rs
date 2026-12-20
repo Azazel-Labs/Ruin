@@ -135,6 +135,11 @@ impl Document {
         self.media.views.get(&node).map(|v| &**v)
     }
 
+    /// The elements that are 3D views ([`Document::set_camera`]), in no particular order.
+    pub fn views3d(&self) -> impl Iterator<Item = NodeId> + '_ {
+        self.media.views.keys().copied()
+    }
+
     /// Where scene point `point` falls in 3D view `node`, in the box's own coordinates (from its border box's
     /// top left corner, as [`Document::point_in`] gives them): where to put a label that follows it, absolutely
     /// positioned in the box. `None` behind the camera's near plane, or for a node that isn't a laid out view.

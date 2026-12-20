@@ -24,6 +24,8 @@ pub(crate) struct CaptureArgs {
     pub(crate) png: Option<PathBuf>,
     pub(crate) heat: Option<PathBuf>,
     pub(crate) gpu_time: bool,
+    /// Camera turns timed after the capture (`--orbit`).
+    pub(crate) orbit: Option<crate::orbit3d::Orbit>,
 }
 
 pub(crate) fn run(args: &Args) -> Result<(), String> {
@@ -36,7 +38,11 @@ pub(crate) fn run(args: &Args) -> Result<(), String> {
         }
         capture
     } else {
-        let capture = capture_page(args, &page)?;
+        let (capture, doc) = capture_page(args, &page)?;
+        if let (Some(orbit), Some(mut doc)) = (c.orbit, doc) {
+            let time = args.time + f64::from(c.frames.max(1)) / 60.0;
+            crate::orbit3d::run(&mut doc, args.viewport, args.scale, orbit, time);
+        }
         if let Some(out) = &args.out {
             capture
                 .write_file(out)
@@ -81,7 +87,7 @@ pub(crate) fn run(args: &Args) -> Result<(), String> {
 }
 
 /// Opens the page, runs `--frames` updates (a sample's app with them), and captures the next.
-fn capture_page(args: &Args, page: &std::path::Path) -> Result<FrameCapture, String> {
+fn capture_page(args: &Args, page: &std::path::Path) -> Result<(FrameCapture, Option<Document>), String> {
     let name = page.to_string_lossy().into_owned();
     let built = samples::SAMPLES.iter().any(|(n, html)| *n == name && html.is_empty()) && !page.exists();
     let mut doc = if built {
@@ -113,7 +119,8 @@ fn capture_page(args: &Args, page: &std::path::Path) -> Result<FrameCapture, Str
             doc.update(args.viewport);
         }
     }
-    Ok(FrameCapture::next_frame(&mut doc, args.viewport, args.scale))
+    let capture = FrameCapture::next_frame(&mut doc, args.viewport, args.scale);
+    Ok((capture, args.capture.orbit.is_some().then_some(doc)))
 }
 
 /// The commands `draws` (indices into the capture's draws) are drawn for, each once.
