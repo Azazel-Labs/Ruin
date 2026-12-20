@@ -555,6 +555,7 @@ fn shape(
         base_rtl: Some(false),
         max_lines: None,
         fit: None,
+        wrap_style: Default::default(),
     };
     // Capitals stand in for lowercase letters byte for byte, so clusters keep their places in the text.
     let text = if doc.caps {
@@ -582,6 +583,7 @@ fn shape(
             vertical_align: crate::text::VerticalAlign::default(),
             edges: [0.0; 2],
             spaces: Default::default(),
+            spacing: Default::default(),
         };
         let p = engine.layout(line, &[run], &params);
         let baseline = p.lines.first().map_or(0.0, |l| l.baseline);

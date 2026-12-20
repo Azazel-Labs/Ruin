@@ -1,10 +1,11 @@
 //! ## Host preferences for CSS media queries
-//! Supply application or platform settings explicitly. Defaults are light and no reduced-motion preference.
+//! Supply application or platform settings explicitly. Defaults are light, no reduced-motion or contrast preference
+//! and no forced colors.
 //! These values select CSS branches; they do not recolor controls or suppress animations on their own.
 
 use crate::document::RuinDocument;
 use crate::ffi::{Fail, RuinStatus, with, with_status};
-use ruin::{ColorScheme, MediaPreferences};
+use ruin::{ColorScheme, Contrast, MediaPreferences};
 
 /// Preferred color scheme for `prefers-color-scheme` queries.
 pub type RuinColorScheme = u32;
@@ -12,6 +13,17 @@ pub type RuinColorScheme = u32;
 pub const RUIN_COLOR_SCHEME_LIGHT: RuinColorScheme = 0;
 /// Dark scheme.
 pub const RUIN_COLOR_SCHEME_DARK: RuinColorScheme = 1;
+
+/// The user's contrast preference for `prefers-contrast` queries.
+pub type RuinContrast = u32;
+/// No contrast preference.
+pub const RUIN_CONTRAST_NO_PREFERENCE: RuinContrast = 0;
+/// More contrast.
+pub const RUIN_CONTRAST_MORE: RuinContrast = 1;
+/// Less contrast.
+pub const RUIN_CONTRAST_LESS: RuinContrast = 2;
+/// A palette of the user's own that is neither (`prefers-contrast: custom`).
+pub const RUIN_CONTRAST_CUSTOM: RuinContrast = 3;
 
 /// Host preferences shared by `@media` and style/link media attributes.
 #[repr(C)]
@@ -21,10 +33,14 @@ pub struct RuinMediaPreferences {
     pub color_scheme: RuinColorScheme,
     /// True selects `prefers-reduced-motion: reduce`; false selects `no-preference`.
     pub reduced_motion: bool,
+    /// One of the `RUIN_CONTRAST_*` constants.
+    pub contrast: RuinContrast,
+    /// True selects `forced-colors: active` (Ruin doesn't force colors itself).
+    pub forced_colors: bool,
 }
 
 /// Changes media-query inputs for the next document update. Invalid color schemes leave both preferences
-/// unchanged and return `RUIN_ERROR_RANGE`. Existing layout, animation and transition rules apply normally.
+/// unchanged and return `RUIN_ERROR_RANGE`, as do invalid contrast preferences. Existing layout, animation and transition rules apply normally.
 ///
 /// # Safety
 /// `doc` is null or a live document.
@@ -41,9 +57,18 @@ pub unsafe extern "C" fn ruin_document_set_media_preferences(
                 RUIN_COLOR_SCHEME_DARK => ColorScheme::Dark,
                 _ => return Err(Fail::range("unknown media color scheme")),
             };
+            let contrast = match preferences.contrast {
+                RUIN_CONTRAST_NO_PREFERENCE => Contrast::NoPreference,
+                RUIN_CONTRAST_MORE => Contrast::More,
+                RUIN_CONTRAST_LESS => Contrast::Less,
+                RUIN_CONTRAST_CUSTOM => Contrast::Custom,
+                _ => return Err(Fail::range("unknown media contrast preference")),
+            };
             d.doc.set_media_preferences(MediaPreferences {
                 color_scheme,
                 reduced_motion: preferences.reduced_motion,
+                contrast,
+                forced_colors: preferences.forced_colors,
             });
             Ok(())
         })
@@ -67,6 +92,13 @@ pub unsafe extern "C" fn ruin_document_media_preferences(doc: *mut RuinDocument)
                     ColorScheme::Dark => RUIN_COLOR_SCHEME_DARK,
                 },
                 reduced_motion: preferences.reduced_motion,
+                contrast: match preferences.contrast {
+                    Contrast::NoPreference => RUIN_CONTRAST_NO_PREFERENCE,
+                    Contrast::More => RUIN_CONTRAST_MORE,
+                    Contrast::Less => RUIN_CONTRAST_LESS,
+                    Contrast::Custom => RUIN_CONTRAST_CUSTOM,
+                },
+                forced_colors: preferences.forced_colors,
             })
         })
     }

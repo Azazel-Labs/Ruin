@@ -24,6 +24,11 @@ pub(crate) struct NodeInfo {
     pub(crate) flex_text: bool,
     /// Whether its `ruin::flow` style has had a length in viewport units, and it's in [`Built::viewport_boxes`].
     pub(crate) viewport: bool,
+    /// Its `text-box-trim` when laid out: one gained or lost changes which leaves' lines are trimmed.
+    pub(crate) text_box_trim: crate::style::computed::TextBoxTrim,
+    /// Whether a leaf's lines are trimmed through it: it's between the leaf's owner and the block that asked (see
+    /// [`Builder::leaf_trim`]), so its padding, border or display decides whether they are.
+    pub(crate) trim_chain: bool,
 }
 
 /// Layout that lasts between passes: the `ruin::flow` tree and text leaves of the last pass, updated in place when only
@@ -169,6 +174,9 @@ pub(crate) struct Built {
     /// has a vertical writing mode, when the boxes' styles are put in their frames (see [`Built::frames`]).
     pub(crate) frame: Frame,
     pub(crate) vertical: bool,
+    /// Whether any box lays its content out in columns: what's read out of those is moved into them, so the
+    /// layout is read out whole (see [`crate::layout::columns`]).
+    pub(crate) multicol: bool,
     pub(crate) plain_flex: bool,
     /// What [`Layouter::set_scrollbar_width`] set when it was built.
     pub(crate) scrollbar: f32,
@@ -412,8 +420,12 @@ impl Layouter {
         texts: &mut Vec<usize>,
     ) -> bool {
         // Boxes in vertical writing modes are placed from the far side of the box holding them, which a part
-        // read again doesn't know.
-        let Some(b) = self.built.as_mut().filter(|b| !b.restyled && !b.vertical) else {
+        // read again doesn't know; and what's in columns is moved into them as the layout is read out whole.
+        let Some(b) = self
+            .built
+            .as_mut()
+            .filter(|b| !b.restyled && !b.vertical && !b.multicol)
+        else {
             return false;
         };
         b.boxes.track_changes(true);
@@ -511,6 +523,7 @@ impl Layouter {
             was: 0.0,
             depth: 0,
             clipped: false,
+            cols: None,
             texts: read_out,
             last: &mut [],
         };
@@ -589,8 +602,9 @@ impl Layouter {
     /// where it was: each text where the pass put it, as tall as it was. Returns false, with `last` as it was,
     /// when that won't do.
     pub(crate) fn retext(&mut self, engine: &mut TextEngine, last: &mut LayoutResult, texts: &mut Vec<usize>) -> bool {
-        // Vertical text is laid out across its frame and turned: it's laid out again in a pass.
-        let Some(b) = self.built.as_mut().filter(|b| !b.moved && !b.vertical) else {
+        // Vertical text is laid out across its frame and turned, and text in columns moved into them: it's laid
+        // out again in a pass.
+        let Some(b) = self.built.as_mut().filter(|b| !b.moved && !b.vertical && !b.multicol) else {
             return false;
         };
         let mut redo = std::mem::take(&mut self.retexts);

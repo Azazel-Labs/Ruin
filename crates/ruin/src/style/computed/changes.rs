@@ -1,0 +1,116 @@
+//! Which style changes reach layout, and which make a box a stacking context for paint.
+
+use super::*;
+
+/// Whether a box with this style is a stacking context for paint alone, its z-index aside: what it draws is
+/// drawn through something it pushes first (a layer, a clip path, a mask, an effect), so a descendant's
+/// `z-index` can't lift it out. Layout keeps descendants under such a box (see `ruin::layout`'s paint order).
+/// A box that animates is counted, as it may fade or move while its style stays as it is.
+pub fn stacks(s: &ComputedStyle) -> bool {
+    s.opacity < 1.0
+        || s.isolation == Isolation::Isolate
+        || s.mix_blend_mode != BlendMode::Normal
+        || !s.filter.is_empty()
+        || !s.backdrop_filter.is_empty()
+        || s.has_transform()
+        || s.perspective.is_some()
+        || s.transform_style == TransformStyle::Preserve3d
+        || s.effect.is_some()
+        || s.clip_path != ClipPathValue::None
+        || !matches!(s.mask, MaskValue::None)
+        || s.animations.is_some()
+}
+
+/// Whether a style change can move or resize anything, as opposed to only changing pixels: a box's geometry,
+/// how its children flow, or how its text shapes. A change that doesn't can skip layout.
+pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
+    let borders = |s: &ComputedStyle| s.border_style.map(|b| b != BorderStyle::None);
+    a.display != b.display
+        || a.marker != b.marker
+        || a.list_style_type != b.list_style_type
+        || a.list_style_position != b.list_style_position
+        || a.list_style_image != b.list_style_image
+        || a.marker_image != b.marker_image
+        || a.position != b.position
+        || a.z_index != b.z_index
+        || stacks(a) != stacks(b)
+        || (a.has_transform() != b.has_transform())
+        || (a.effect.is_some() != b.effect.is_some())
+        || a.inset != b.inset
+        || a.anchoring != b.anchoring
+        || a.width != b.width
+        || a.height != b.height
+        || a.min_width != b.min_width
+        || a.min_height != b.min_height
+        || a.max_width != b.max_width
+        || a.max_height != b.max_height
+        || a.aspect_ratio != b.aspect_ratio
+        || a.box_sizing != b.box_sizing
+        || a.float != b.float
+        || a.clear != b.clear
+        || a.contain != b.contain
+        || a.container != b.container
+        || a.cq != b.cq
+        || a.overflow_x != b.overflow_x
+        || a.text_overflow != b.text_overflow
+        || a.line_clamp != b.line_clamp
+        || a.overflow_y != b.overflow_y
+        || a.margin != b.margin
+        || a.padding != b.padding
+        || a.row_gap != b.row_gap
+        || a.column_gap != b.column_gap
+        || a.flex_direction != b.flex_direction
+        || a.flex_wrap != b.flex_wrap
+        || a.flex_line_count != b.flex_line_count
+        || a.flex_grow != b.flex_grow
+        || a.flex_shrink != b.flex_shrink
+        || a.flex_basis != b.flex_basis
+        || a.order != b.order
+        || a.justify_content != b.justify_content
+        || a.align_content != b.align_content
+        || a.align_items != b.align_items
+        || a.align_self != b.align_self
+        || a.justify_items != b.justify_items
+        || a.justify_self != b.justify_self
+        || a.grid_template_columns != b.grid_template_columns
+        || a.grid_template_rows != b.grid_template_rows
+        || a.grid_template_areas != b.grid_template_areas
+        || a.grid_auto_columns != b.grid_auto_columns
+        || a.grid_auto_rows != b.grid_auto_rows
+        || a.grid_column != b.grid_column
+        || a.grid_row != b.grid_row
+        || a.grid_auto_flow != b.grid_auto_flow
+        || a.border_width != b.border_width
+        || borders(a) != borders(b)
+        || a.font_family != b.font_family
+        || a.font_size != b.font_size
+        || a.font_weight != b.font_weight
+        || a.font_style != b.font_style
+        || a.line_height != b.line_height
+        || a.text_align != b.text_align
+        || a.direction != b.direction
+        || a.white_space != b.white_space
+        || a.overflow_wrap != b.overflow_wrap
+        || a.word_break != b.word_break
+        || a.text_transform != b.text_transform
+        || a.font_feature_settings != b.font_feature_settings
+        || a.font_kerning != b.font_kerning
+        || a.font_variant_ligatures != b.font_variant_ligatures
+        || a.font_variant_caps != b.font_variant_caps
+        || a.font_variant_position != b.font_variant_position
+        || a.font_variant_east_asian != b.font_variant_east_asian
+        || a.font_variant_alternates != b.font_variant_alternates
+        || a.font_variant_numeric != b.font_variant_numeric
+        || a.text_fit != b.text_fit
+        || a.ruby != b.ruby
+        || a.spacing != b.spacing
+        || a.text_box != b.text_box
+        || a.multicol != b.multicol
+        || a.letter_spacing != b.letter_spacing
+        || a.vertical_align != b.vertical_align
+        || a.image_orientation != b.image_orientation
+        || a.content != b.content
+        || a.quotes != b.quotes
+        || a.counters != b.counters
+        || a.generated != b.generated
+}

@@ -128,8 +128,10 @@ impl Document {
                 features.extend(e.id.into_iter().chain(new).map(Feature::Id));
                 e.id = new;
             }
-            // `:disabled` and `:enabled` read it.
-            "disabled" => features.push(Feature::State),
+            // `:disabled` and `:enabled` read it, and these the form-control and link pseudo-classes.
+            "disabled" | "href" | "required" | "readonly" | "checked" | "selected" | "type" | "min" | "max" => {
+                features.push(Feature::State)
+            }
             _ => {}
         }
         set_attr_value(self.tree.element_mut(node).expect("an element"), name_atom, value);
@@ -186,7 +188,36 @@ impl Document {
         if matches!(name, "selected" | "label" | "value" | "disabled" | "multiple" | "size") {
             self.select_attr_changed(node, name);
         }
+        if matches!(
+            name,
+            "required" | "min" | "max" | "step" | "minlength" | "multiple" | "type" | "name" | "disabled" | "readonly"
+        ) {
+            self.constraint_attr_changed(node, name);
+        }
         true
+    }
+
+    /// Makes `node` the document's target element (`:target`), as a URL's fragment names one, or leaves it with
+    /// none. A host following a link to `#id` finds it with [`Document::element_by_id`]. Returns whether it
+    /// changed; false too when `node` isn't an element of the page.
+    pub fn set_target(&mut self, node: Option<NodeId>) -> bool {
+        if node.is_some_and(|n| self.tree.element(n).is_none()) || node == self.target() {
+            return false;
+        }
+        if let Some(old) = self.target() {
+            self.set_state(old, ElementState::TARGET, false);
+        }
+        self.target = node;
+        if let Some(n) = node {
+            self.set_state(n, ElementState::TARGET, true);
+        }
+        true
+    }
+
+    /// The document's target element, if it has one (see [`Document::set_target`]); none once it's removed.
+    pub fn target(&self) -> Option<NodeId> {
+        self.target
+            .filter(|&n| self.tree.get(n).is_some_and(|n| n.state.contains(ElementState::TARGET)))
     }
 
     /// Replaces a text node's text, or an element's first text child's, as the C API's `ruin_document_set_text`
@@ -202,9 +233,17 @@ impl Document {
             }
         };
         let Some(n) = self.tree.get_mut(node) else { return false };
-        match &mut n.kind {
-            NodeKind::Text(t) if t != text => t.set(text),
+        let emptied = match &mut n.kind {
+            NodeKind::Text(t) if t != text => {
+                let was = t.is_empty();
+                t.set(text);
+                was != text.is_empty()
+            }
             _ => return false,
+        };
+        // `:empty` reads whether there's text.
+        if emptied && let Some(p) = self.tree.node(node).parent() {
+            self.emptiness_changed(p);
         }
         // Text in an svg is part of its drawing, which repaints; layout doesn't see it.
         let svg = if self.has_svg {

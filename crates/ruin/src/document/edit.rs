@@ -341,6 +341,7 @@ impl Document {
             self.splices.parent(old);
             self.svgs_changed
                 .extend(crate::document::svg::svg_root(&self.tree, &self.atoms, old));
+            self.children_changed(old);
         }
         match before {
             Some(b) => self.tree.insert_before(b, node),
@@ -398,7 +399,11 @@ impl Document {
                 lotties |= Some(e.tag) == lottie;
             }
         }
+        let parent = self.tree.node(node).parent();
         self.tree.remove(node);
+        if let Some(p) = parent {
+            self.children_changed(p);
+        }
         self.prune_stylesheets();
         self.media_changed(svgs, lotties);
         let tree = &self.tree;
@@ -452,6 +457,11 @@ impl Document {
         }
         self.select_content_changed(node);
         self.area_content_changed(node);
+        self.children_changed(parent);
+        // A radio button moved can join another group.
+        if moved && self.tree.descendants(node).any(|n| self.tag_name(n) == Some("input")) {
+            self.check_radios();
+        }
         let (svg, lottie) = (self.atoms.svg(), self.atoms.get("lottie"));
         let (mut svgs, mut lotties) = (false, false);
         if svg.is_some() || lottie.is_some() {

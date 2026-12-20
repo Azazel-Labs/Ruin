@@ -13,7 +13,7 @@ impl Document {
     /// loses nothing: how far each scroll container is scrolled, each user's focus and their caret and selection
     /// in the field they're editing, what's been typed into text fields and text areas, checkboxes and radio
     /// buttons checked, sliders' values and selects' choices, and compatible host effect inputs (register the
-    /// effects first). Host media preferences, input capabilities, resolution, touch adjustment and the shared job
+    /// effects first). Host media preferences, input capabilities, resolution, screen, environment variables, touch adjustment and the shared job
     /// pool also carry over. Call it before this document's first update.
     ///
     /// Elements are matched by `id`, or else by their place under the nearest element with one (the second `li`
@@ -25,6 +25,8 @@ impl Document {
         self.set_media_preferences(old.media_preferences());
         self.set_media_input(old.media_input());
         self.set_media_resolution(old.media_resolution());
+        self.set_media_screen(old.media_screen());
+        self.set_env_variables(old.env_variables());
         self.set_touch_adjustment(old.touch_adjustment());
         let mut places = HashMap::new();
         let mut prefix = String::new();

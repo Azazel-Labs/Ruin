@@ -83,11 +83,14 @@ pub enum Fallback {
     /// drawn alone (copied for its pieces), or one scrolled, or a box in one had children added or taken out, or
     /// the list was spliced or slid with a scroll container drawn in one.
     Space3d,
+    /// A scroll container scrolled with a background in it that doesn't move with its content (`fixed`), or one
+    /// of its own that does (`local`): those boxes are patched as it moves.
+    ScrolledBackground,
 }
 
 impl Fallback {
     /// Every reason, in order.
-    pub const ALL: [Fallback; 35] = [
+    pub const ALL: [Fallback; 36] = [
         Fallback::FirstFrame,
         Fallback::Restructured,
         Fallback::ViewportResized,
@@ -123,6 +126,7 @@ impl Fallback {
         Fallback::TextOwnerChanged,
         Fallback::ScrollerRemoved,
         Fallback::Space3d,
+        Fallback::ScrolledBackground,
     ];
 
     /// A short name, kebab case, for a file or a log line.
@@ -292,6 +296,12 @@ impl Fallback {
                 "a preserve-3d scene couldn't be drawn again in place (a plane drawn alone, a box in one whose \
                  children changed, or a scroll container inside one)",
                 "keep scroll containers and lists that grow and shrink out of preserve-3d scenes, or flatten them",
+            ),
+            Fallback::ScrolledBackground => (
+                "scrolled-background",
+                "a scroll container scrolled a background attached to the viewport or to its content, which is \
+                 patched as it moves",
+                "use background-attachment: scroll where a background needn't stay put or move with the content",
             ),
         }
     }

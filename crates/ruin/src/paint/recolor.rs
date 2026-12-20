@@ -28,6 +28,7 @@ impl Builder<'_> {
     ) -> bool {
         if !style.box_shadow.is_empty()
             || style.background_image.is_some()
+            || style.background_layers.is_some()
             || style.border_image.is_some()
             || !style.backdrop_filter.is_empty()
             || !style.filter.is_empty()

@@ -206,6 +206,10 @@ test('coverage bars count each module once per feature, without its level', () =
   const {total, modules} = moduleCoverage(rows, {kind: 'property', ships: ''});
   assert.equal(modules.reduce((n, m) => n + m.n, 0), total.n);
   assert.equal(total.n, total.supported + total.differs + total.planned + total.excluded + total.missing);
+  // Fully supported properties count as supported, as the ones with a subset do.
+  assert.equal(find('property', 'object-fit').status, 'supported');
+  const images = modules.find(m => m.module === moduleOf(find('property', 'object-fit')));
+  assert(images.supported >= 1);
   const writing = modules.find(m => m.module === 'css-writing-modes');
   assert(writing.missing > 0);
   assert(!modules.some(m => /-\d+$/.test(m.module)));
@@ -226,7 +230,7 @@ test('vendor-prefixed spellings stay in the inventory but out of coverage and th
   const prefixed = rows.filter(r => r.prefixed && r.kind === 'property').length;
   assert(prefixed > 0);
   assert.equal(moduleCoverage(rows, {kind: 'property', ships: ''}).total.n + prefixed,
-    rows.filter(r => r.kind === 'property' && ['subset', 'difference', 'planned', 'excluded', 'missing'].includes(r.status)).length);
+    rows.filter(r => r.kind === 'property' && ['supported', 'subset', 'difference', 'planned', 'excluded', 'missing'].includes(r.status)).length);
   assert(!filterCompatibility(rows, {status: 'gaps', unprefixed: true}).some(r => r.prefixed));
   assert(filterCompatibility(rows, {status: 'gaps'}).some(r => r.prefixed));
 });

@@ -1,5 +1,6 @@
 //! The cascade: which declarations apply to each element, in which order, and the computed styles they make.
 mod cascader;
+pub(crate) mod functions;
 mod has;
 mod inline_checks;
 mod siblings;
@@ -11,6 +12,7 @@ pub(crate) mod resolve;
 mod rollback;
 
 use cascader::*;
+pub(crate) use functions::check_light_dark;
 pub(crate) use resolve::*;
 
 use crate::hash::{FastHasher, FastMap, FastSet};
@@ -66,6 +68,10 @@ pub struct RuleIndex {
     /// whether one tests it of an element's ancestor (`li:nth-child(odd) span`) rather than of the element.
     positional: bool,
     positional_ancestors: bool,
+    /// Whether a selector tests `:empty`, which a child added or removed, or text emptied or filled, can change.
+    reads_children: bool,
+    /// Whether one tests what's in a form (`:default`, `:valid`, `:invalid`; see [`crate::style::selector::Pseudo::reads_form`]).
+    reads_forms: bool,
     /// What `:has()` arguments test and the compounds they're written on.
     has: has::HasIndex,
     /// Whether a rule in effect is in an `@container` group.
@@ -77,6 +83,12 @@ pub struct RuleIndex {
     /// Tells this index, as it is, from any other and from itself as it was: what a restyle keeps for the next
     /// (styles made to share) is of the rules and environment it was made with (see `Scratch::epoch`).
     generation: u64,
+}
+
+/// Whether what `env()` and `light-dark()` read differs between two environments: the variables, or the preferred
+/// color scheme.
+pub fn environment_differs(a: &crate::style::media::Environment, b: &crate::style::media::Environment) -> bool {
+    a.variables != b.variables || a.preferences.color_scheme != b.preferences.color_scheme
 }
 
 /// The next [`RuleIndex::generation`]: never 0, and never one before, in any index.
@@ -106,6 +118,8 @@ impl Default for RuleIndex {
             sibling_features: FastMap::default(),
             positional: false,
             positional_ancestors: false,
+            reads_children: false,
+            reads_forms: false,
             has: has::HasIndex::default(),
             container_queries: false,
             container_units: false,
@@ -144,12 +158,19 @@ impl RuleIndex {
     /// Rebuild only when a sheet or media group's active state changes. Sheet contents/order must be unchanged;
     /// after editing only sheet conditions, call `invalidate_media` first.
     /// True requires restyling the document and refreshing named animation tracks.
+    /// Values that read `env()` or `light-dark()` ([`Styles::reads_environment`]) are to be restyled when the
+    /// variables or preferred color scheme change, which this doesn't report.
     pub fn update_media(
         &mut self,
         sheets: &[StyleSheet],
         environment: impl Into<crate::style::media::Environment>,
     ) -> bool {
-        if !self.media.update(sheets, environment.into()) {
+        let environment = environment.into();
+        if environment_differs(&self.media.environment(), &environment) {
+            // Styles kept to share were made with the old values.
+            self.generation = next_generation();
+        }
+        if !self.media.update(sheets, environment) {
             return false;
         }
         let containers = std::mem::take(&mut self.containers);
@@ -158,6 +179,11 @@ impl RuleIndex {
         self.containers = containers;
         self.set_registered(sheets, host);
         true
+    }
+
+    /// The host environment the queries were last evaluated in.
+    pub fn environment(&self) -> crate::style::media::Environment {
+        self.media.environment()
     }
 
     /// The registered custom properties in effect: each name's winning `@property` rule, or the host's.
@@ -301,6 +327,19 @@ impl RuleIndex {
     pub fn positional_ancestors(&self) -> bool {
         self.positional_ancestors
     }
+
+    /// Whether a selector tests `:empty`: an element whose children change (one added or removed, a text of
+    /// theirs emptied or filled) is then restyled as for a change of [`Feature::State`].
+    pub fn reads_children(&self) -> bool {
+        self.reads_children
+    }
+
+    /// Whether a selector tests what's in a form (`:default`, `:valid`, `:invalid`): a form whose controls
+    /// change (one added, removed, made valid or invalid, or no longer validated) is then restyled with what's in
+    /// it.
+    pub fn reads_forms(&self) -> bool {
+        self.reads_forms
+    }
 }
 
 /// The computed styles of a document's elements, indexed by node slot.
@@ -325,9 +364,16 @@ pub struct Styles {
     /// Whether any computed value depends on the viewport's size (a font size or line height in `vw` or `vh`),
     /// so a resize must restyle.
     pub viewport_dependent: bool,
+    /// Whether a value read `env()` or `light-dark()`, so that the host changing its environment variables or
+    /// preferred color scheme must restyle. Once set, it stays.
+    pub reads_environment: bool,
     /// Whether a sheet or a `style` attribute has a length in a container unit (`cqw` and so on), so that the
     /// styles of what's in a container that resized must be made again. Once set, it stays.
     pub container_units: bool,
+    /// Whether a computed value is of where its element is among its siblings (`sibling-index()`,
+    /// `sibling-count()`), so that adding, removing or moving a child must restyle its siblings. Once set, it
+    /// stays.
+    pub tree_counting: bool,
     /// What restyles changed of elements that have transitions (before or after): each element and its
     /// animatable values before, for the caller to start transitions from. Restyles add to it; the caller takes
     /// them.
@@ -386,6 +432,8 @@ struct Scratch {
     known: Option<KnownAtoms>,
     /// See [`Work`].
     vars: FastMap<VarKey, Resolved>,
+    /// The `env()` variables `vars` were resolved with.
+    variables: crate::style::media::Variables,
     /// Every set of custom properties an element has had, so an element that's back to a set it had (a theme
     /// toggled back) shares it, and its `var()`s are already resolved for it.
     customs: FastSet<CustomProperties>,
@@ -409,6 +457,8 @@ struct Scratch {
     diffed_next: usize,
     /// Makes every style anew, for the tests to compare sharing with.
     no_share: bool,
+    /// Elements' places among their siblings found this run, for `sibling-index()` and `sibling-count()`.
+    siblings: crate::style::calc::tree::Memo,
     /// The style [`Cascader::styled`] last made, until it's stored: kept here rather than returned, so the
     /// many elements that share a style never move one around (see [`Styled`]).
     fresh: Option<ComputedStyle>,
@@ -435,16 +485,20 @@ struct Shared {
     viewport_dependent: bool,
     /// The size container units are of for the element it was made for.
     cq: (f32, f32),
+    /// The index among its siblings and their count of the element it was made for, if a value of its was of
+    /// them (`sibling-index()`): only an element in the same place takes it.
+    siblings: Option<(u32, u32)>,
     /// When it was last made or shared (see `Scratch::shared_clock`).
     used: u64,
 }
 
 /// The atoms of names the cascade looks for (see `Scratch::known`).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct KnownAtoms {
     style: Atom,
-    disabled: Atom,
+    forms: crate::style::selector::FormAtoms,
     replaced: [Option<Atom>; 3],
+    caret: Option<Atom>,
     list_hints: crate::style::lists::hints::Hints,
     len: usize,
 }

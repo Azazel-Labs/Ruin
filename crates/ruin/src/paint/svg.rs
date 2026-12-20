@@ -16,7 +16,7 @@ use crate::dom::{Atoms, NodeId, NodeKind, Tree};
 use crate::layout::{BoxLayout, Rect};
 use crate::style::computed::{
     self, BlendMode, ClipPathValue, ComputedStyle, Display, DominantBaseline, FontStyle, Geometry, Isolation, MaskType,
-    MaskValue, SvgFill, SvgPaint, TextAnchor, Visibility,
+    MaskValue, SvgFill, SvgPaint, TextAnchor, TransformBox, Visibility,
 };
 use crate::style::transition::{Animatable, AnimatedValue};
 use crate::style::values::{Color, ColorValue, Length};
@@ -751,7 +751,7 @@ impl Builder<'_> {
         let css = if is_root {
             None
         } else {
-            self.svg_transform(node, style, basis)
+            self.svg_transform(root, node, style, &p, basis, depth)
         };
         let t = match css.as_ref().or(p.transform.as_ref()) {
             Some(m) => vector::concat(&outer, m),
@@ -869,19 +869,48 @@ impl Builder<'_> {
 
     /// The transform CSS gives svg element `node`, a running animation's or transition's at the media's time or
     /// its style's, about its `transform-origin` (`0 0` unless it sets one), in the coordinates it's drawn in:
-    /// what it's drawn through in place of its `transform` attribute. Percentages are of the viewport (`basis`),
-    /// as `transform-box: view-box` has them. `None` where CSS gives it no transform.
-    fn svg_transform(&self, node: NodeId, style: &ComputedStyle, basis: [f32; 2]) -> Option<Transform> {
+    /// what it's drawn through in place of its `transform` attribute. The origin and percentages are of its
+    /// `transform-box`: the viewport (`basis`) for `view-box`, else its bounding box (`fill-box`, and
+    /// `content-box`), that outset by half its stroke's width (`stroke-box`, and `border-box`). `None` where CSS
+    /// gives it no transform.
+    fn svg_transform(
+        &mut self,
+        root: NodeId,
+        node: NodeId,
+        style: &ComputedStyle,
+        p: &Parsed,
+        basis: [f32; 2],
+        depth: u32,
+    ) -> Option<Transform> {
+        if !style.has_transform() && self.track(node, Animatable::Transform).is_none() {
+            return None;
+        }
         let ctx = self.ctx(style);
-        let viewport = Rect::new(0.0, 0.0, basis[0], basis[1]);
+        let reference = match style.transform_box() {
+            TransformBox::ViewBox => Rect::new(0.0, 0.0, basis[0], basis[1]),
+            b => {
+                let [x0, y0, x1, y1] = self.svg_bbox(root, node, p, basis, depth).unwrap_or([0.0; 4]);
+                let grow = match b {
+                    TransformBox::StrokeBox | TransformBox::BorderBox if style.svg.stroke != SvgFill::None => {
+                        let diagonal = basis[0].hypot(basis[1]) / std::f32::consts::SQRT_2;
+                        style.svg.stroke_width.resolve(diagonal, &ctx).max(0.0) / 2.0
+                    }
+                    _ => 0.0,
+                };
+                Rect::new(x0 - grow, y0 - grow, x1 - x0 + 2.0 * grow, y1 - y0 + 2.0 * grow)
+            }
+        };
         let Some(k) = self.track(node, Animatable::Transform) else {
-            return crate::paint::box_transform(style, viewport, &ctx);
+            return crate::paint::box_transform(style, reference, &ctx, None);
         };
         let AnimatedValue::Transform(v) = self.media.tracks[k].at(self.media.time) else {
             return None;
         };
         let (ox, oy) = style.transform_origin;
-        let (x, y) = (ox.resolve(basis[0], &ctx), oy.resolve(basis[1], &ctx));
+        let (x, y) = (
+            reference.x + ox.resolve(reference.w, &ctx),
+            reference.y + oy.resolve(reference.h, &ctx),
+        );
         let m = vector::concat(
             &vector::concat(&[1.0, 0.0, 0.0, 1.0, x, y], &v.matrix()),
             &[1.0, 0.0, 0.0, 1.0, -x, -y],

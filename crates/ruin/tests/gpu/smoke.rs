@@ -256,6 +256,22 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
         fail(format!("#scroller: a 30px wheel should snap to 48, it's at {sy}"));
     }
 
+    // A wheel over a scroller whose background scrolls with its content (background-attachment: local).
+    let local = id(doc, "bg-local");
+    let (x, y) = center(doc, local);
+    doc.input(USER, Input::PointerMove(Pointer::mouse(x, y)));
+    doc.input(USER, Input::Wheel { dx: 0.0, dy: 30.0 });
+    for _ in 0..20 {
+        t += 0.05;
+        tick(doc, t);
+    }
+    if doc.scroll_offset(local).1 < 20.0 {
+        fail(format!(
+            "#bg-local: a 30px wheel left it at {}",
+            doc.scroll_offset(local).1
+        ));
+    }
+
     // Hover, through a transition.
     let hover = id(doc, "hover");
     let (x, y) = center(doc, hover);
@@ -265,6 +281,34 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     tick(doc, t);
     if doc.hovered(USER) != Some(hover) {
         fail(format!("#hover: hovered is {:?}", doc.hovered(USER)));
+    }
+
+    // A focused field's caret is drawn in its `caret-color`.
+    let field = id(doc, "td-caret-field");
+    doc.focus(USER, Some(field), FocusFrom::Keyboard);
+    tick(doc, t);
+    let caret = doc.tree().descendants(field).find(|&n| {
+        doc.tree()
+            .element(n)
+            .is_some_and(|e| doc.atoms().name(e.tag) == "ruin-caret")
+    });
+    match caret.and_then(|c| doc.drawn_rect(c)) {
+        None => fail("#td-caret: the focused field has no caret".into()),
+        Some(r) => {
+            let frame = doc.frame(viewport());
+            let image = doc.render(&frame, 1.0);
+            let y = (r.y + r.h / 2.0) as u32;
+            let green = (r.x.floor() as u32..(r.x + r.w).ceil() as u32 + 1).any(|x| {
+                let i = ((y * image.width + x) * 4) as usize;
+                let [red, green, blue] = [0, 1, 2].map(|c| image.pixels[i + c]);
+                green > 0x60 && red < 0x50 && blue < 0x50
+            });
+            if !green {
+                fail(format!(
+                    "#td-caret: the caret at {r:?} isn't in the field's caret-color"
+                ));
+            }
+        }
     }
 
     // Keyboard focus moves on, and :focus-visible shows it (checked on the drawing).

@@ -25,8 +25,9 @@ pub(crate) fn ends(toks: &[Token<'_>]) -> Option<Vec<usize>> {
     stack.is_empty().then_some(ends)
 }
 
-/// Validate a declaration value after removing !important, including every var() argument.
-/// The result says whether substitution is needed. Custom properties may have empty values.
+/// Validate a declaration value after removing !important, including every var() argument and that
+/// `sibling-index()` and `sibling-count()` have none. The result says whether substitution is needed: of `var()`,
+/// `env()`, `light-dark()`, `sibling-index()` or `sibling-count()`. Custom properties may have empty values.
 pub(super) fn value(toks: &[Token<'_>]) -> Option<bool> {
     // Ordinary values need neither a stack nor an index allocation.
     if !toks
@@ -52,6 +53,26 @@ pub(super) fn value(toks: &[Token<'_>]) -> Option<bool> {
     let mut uses_var = false;
     for (i, t) in toks.iter().enumerate() {
         if let Tok::Function(f) = t.tok
+            && name_eq(f, "light-dark")
+        {
+            uses_var = true;
+        }
+        if let Tok::Function(f) = t.tok
+            && name_eq(f, "env")
+        {
+            // `env(<custom-ident> <integer>*, <fallback>?)`.
+            uses_var = true;
+            let mut args = toks[i + 1..ends[i]].iter().filter(|t| t.tok != Tok::Whitespace);
+            let Tok::Ident(_) = args.next()?.tok else { return None };
+            for next in args {
+                match next.tok {
+                    Tok::Comma => break,
+                    Tok::Number(..) if next.integer.is_some() => {}
+                    _ => return None,
+                }
+            }
+        }
+        if let Tok::Function(f) = t.tok
             && name_eq(f, "var")
         {
             uses_var = true;
@@ -76,5 +97,5 @@ pub(super) fn value(toks: &[Token<'_>]) -> Option<bool> {
             }
         }
     }
-    Some(uses_var)
+    Some(uses_var | crate::style::calc::tree::in_value(toks)?)
 }

@@ -185,7 +185,9 @@ fn byte_at(t: &TextLayout, x: f32, y: f32) -> u32 {
     // Vertical text's lines run down: across them in its paragraph.
     let (x, y) = t.from_page(x, y);
     let p = &t.paragraph;
-    let Some(line) = p.lines.iter().find(|l| y < l.top + l.height).or(p.lines.last()) else {
+    // Of text in columns, the nearest column's.
+    let lines = t.column_lines(x);
+    let Some(line) = lines.iter().find(|l| y < l.top + l.height).or(lines.last()) else {
         return 0;
     };
     let shift = t.shift(line);

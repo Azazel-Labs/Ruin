@@ -405,6 +405,7 @@ fn the_contract_matches_the_shaders() {
         ("FILL_JOIN_TOP", RUIN_FILL_JOIN_TOP),
         ("GRADIENT_RAMP", RUIN_GRADIENT_RAMP),
         ("IMAGE_GAPS", RUIN_IMAGE_GAPS),
+        ("IMAGE_PIXELATED", RUIN_IMAGE_PIXELATED),
         ("FADES", RUIN_CLIP_FADES),
         ("ANIMATION", RUIN_TRACK_ANIMATION),
     ] {

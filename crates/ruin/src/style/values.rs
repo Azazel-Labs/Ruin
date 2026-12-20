@@ -5,6 +5,7 @@ mod colors;
 mod input;
 mod parse;
 
+pub(crate) use color_fns::contrast_color;
 pub use colors::*;
 pub use input::*;
 pub use parse::*;

@@ -243,6 +243,11 @@ i { display: block; }
 </div>
 <div class="t" id="svgimg"><img src="../../../../../examples/leaf.svg" width="80" height="80" data-size="80 80" data-ink></div>
 <div class="t" id="png"><img src="../../../../../examples/hero-button.png" style="width: 100px; height: 60px; object-fit: contain" data-size="100 60" data-ink></div>
+<div class="t" id="rendering">
+  <img src="pair.png" style="display: block; width: 25px; height: 10px; image-rendering: pixelated" data-color="11 5 #00aa00; 13 5 #0000ff">
+  <img src="pair.png" style="display: block; width: 25px; height: 10px; image-rendering: crisp-edges" data-color="11 5 #00aa00; 12 5 #0000ff">
+  <img src="pair.png" style="display: block; width: 20px; height: 41px; object-fit: cover scale-down" data-color="9 20 #00aa00; 10 20 #0000ff; 1 20 #ffffff">
+</div>
 <div class="t" id="bgimg" style="background: url(../../../../../examples/moba-icons.png) center / cover" data-ink></div>
 <div class="t" id="lottie"><lottie src="../../../../../examples/loader.json" width="96" height="96" loop data-ink></lottie></div>
 <div class="t" id="markers">
@@ -267,6 +272,10 @@ i { display: block; }
   <i class="g" style="inline-size: 40px; block-size: 20px" data-size="20 40" data-at="92 0"></i><i class="u" style="inline-size: 40px; block-size: 20px" data-size="20 40" data-at="72 0"></i>
 </div></div>
 <div class="t" id="ruby" data-color="40 50 #0000ff; 40 34 #00aa00"><p style="margin: 30px 0 0 20px; line-height: 1"><ruby><b style="display: inline-block; width: 40px; height: 20px; background: #0000ff"></b><rt><b style="display: inline-block; width: 20px; height: 8px; background: #00aa00"></b></rt></ruby></p></div>
+
+<!-- text-box: the line trimmed to the capitals (or the glyphs' ink) pulls the blue bar up over the red one. -->
+<div class="t" id="textbox" style="z-index: 0" data-color="56 44 #0000ff"><i style="position: absolute; z-index: -1; left: 0; right: 0; top: 36px; height: 16px; background: #f00"></i><p style="margin: 0; font-size: 40px; line-height: 60px; color: #00aa00; text-box: trim-both cap alphabetic">H</p><i class="u" style="height: 50px"></i></div>
+<div class="t" id="textink" style="z-index: 0" data-color="56 34 #0000ff"><i style="position: absolute; z-index: -1; left: 0; right: 0; top: 26px; height: 14px; background: #f00"></i><p style="margin: 0; font-size: 40px; line-height: 60px; color: #00aa00; text-box: ink">x</p><i class="u" style="height: 50px"></i></div>
 
 <!-- Selectors, the cascade, values -->
 <div class="t" id="sel">
@@ -303,6 +312,223 @@ i { display: block; }
   <i class="g"></i><i class="u"></i><i class="y"></i><i class="g"></i><i class="u"></i><i class="y"></i>
 </div>
 <div class="t" id="passthrough"><button id="under" data-hit>Under</button><i class="over"></i></div>
+
+<!-- css-text-spacing: start -->
+<style>
+/* Each red stripe is the paragraph's background, covered by a green box where the spacing puts it. */
+.ts p { margin: 0; line-height: 20px; overflow: hidden; }
+.ts .k { display: inline-block; vertical-align: top; width: 30px; height: 20px; background: #00aa00; }
+#ts-indent p { text-indent: 40px; background: linear-gradient(#f00, #f00) 40px 0 / 30px 20px no-repeat; }
+#ts-tab p { white-space: pre; tab-size: 50px; background: linear-gradient(#f00, #f00) 50px 0 / 30px 20px no-repeat; }
+#ts-words p { white-space: nowrap; word-spacing: 40px; background: linear-gradient(#f00, #f00) 76px 0 / 30px 20px no-repeat; }
+#ts-words .k + .k { width: 60px; }
+#ts-justify p { width: 100px; text-align: justify; background: linear-gradient(#f00, #f00) 70px 0 / 30px 20px no-repeat; }
+#ts-balance p { width: 100px; text-wrap: balance; background: linear-gradient(#f00, #f00) 40px 20px / 20px 20px no-repeat; }
+#ts-hyphen p { width: 60px; font-size: 13px; }
+#ts-hyphen p + p { hyphens: none; }
+#ts-discard p { white-space-collapse: discard; background: linear-gradient(#f00, #f00) 30px 0 / 4px 20px no-repeat; }
+</style>
+<div class="t ts" id="ts-indent"><p><span class="k" data-at="40 0"></span></p></div>
+<div class="t ts" id="ts-tab"><p>	<span class="k" data-at="50 0"></span></p></div>
+<div class="t ts" id="ts-words"><p><span class="k"></span> <span class="k"></span></p></div>
+<div class="t ts" id="ts-justify"><p><span class="k"></span> <span class="k"></span> <span class="k" data-at="70 0"></span> <span class="k" data-at="0 20"></span></p></div>
+<div class="t ts" id="ts-balance"><p><span class="k"></span> <span class="k"></span> <span class="k" data-at="0 20"></span> <span class="k"></span></p></div>
+<div class="t ts" id="ts-hyphen"><p data-size="60 40" data-ink>extra&shy;ordinary</p><p data-size="60 20">extra&shy;ordinary</p></div>
+<div class="t ts" id="ts-discard"><p><span class="k"></span> <span class="k" data-at="30 0"></span></p></div>
+<!-- css-text-spacing: end -->
+<!-- css-scroll-anim: start -->
+<style>
+/* Scroll-driven animations: #scroller (the snap tile smoke.rs wheels to 48 of its 192) names its timeline. */
+#scroller { scroll-timeline: --scroll-anim-snap; }
+@keyframes scroll-anim-color { 0%, 10% { background-color: #f00; } 15%, 35% { background-color: #00aa00; } 40%, 100% { background-color: #f00; } }
+@keyframes scroll-anim-fade { 0%, 10% { opacity: 1; } 15%, 35% { opacity: 0; } 40%, 100% { opacity: 1; } }
+@keyframes scroll-anim-away { 0%, 10% { transform: none; } 15%, 35% { transform: translateX(300px); } 40%, 100% { transform: none; } }
+@keyframes scroll-anim-view { 0%, 65% { background-color: #f00; } 70%, 80% { background-color: #00aa00; } 85%, 100% { background-color: #f00; } }
+@keyframes scroll-anim-shift { to { transform: translateX(200px); } }
+#scroll-anim-follow { overflow: hidden; }
+#scroll-anim-follow i { height: 30px; background: #f00; animation: linear both; animation-timeline: --scroll-anim-snap; }
+#scroll-anim-follow .color { animation-name: scroll-anim-color; }
+#scroll-anim-follow .fade { animation-name: scroll-anim-fade; }
+#scroll-anim-follow .away { animation-name: scroll-anim-away; }
+#scroll-anim-port { overflow-y: auto; }
+#scroll-anim-port .subject { margin-top: 10px; height: 20px; background: #f00; animation: scroll-anim-view linear both; animation-timeline: view(); }
+#scroll-anim-port .filler { height: 300px; }
+#scroll-anim-compose { overflow: hidden; }
+#scroll-anim-compose i { position: absolute; left: 20px; width: 72px; height: 30px; background: #00aa00; transform: translateX(-200px); animation: scroll-anim-shift 0.4s linear forwards; }
+#scroll-anim-compose .add { top: 10px; animation-composition: add; }
+#scroll-anim-compose .accumulate { top: 56px; animation-composition: accumulate; }
+</style>
+<div class="t" id="scroll-anim-follow"><i class="color" data-color="c #00aa00"></i><i class="fade"></i><i class="away"></i></div>
+<div class="t" id="scroll-anim-port"><i class="subject" data-color="c #00aa00"></i><i class="filler"></i></div>
+<div class="t" id="scroll-anim-compose"><i class="add" data-color="c #00aa00"></i><i class="accumulate" data-color="c #00aa00"></i></div>
+<!-- css-scroll-anim: end -->
+
+<!-- css-math: start -->
+<style>
+#math-fns i, #math-sib i { background: #00aa00; }
+#math-fns .no, #math-sib .no { position: absolute; inset: 0; background: #f00; }
+#math-fns .no { opacity: calc(1 - sin(90deg) * exp(0) * log(e) / sqrt(4) * 2); }
+#math-sib .no { opacity: calc(sibling-count() - 2); }
+#math-sib .row i { height: 10px; width: calc(sibling-index() * 20px); margin-bottom: 2px; }
+#math-sib .row { --n: sibling-count(); }
+#math-sib .row i:last-child { height: calc(var(--n) * 4px); }
+</style>
+<div class="t" id="math-fns">
+  <div><i class="no"></i></div>
+  <i style="width: calc(100px * sin(30deg)); height: calc(40px * cos(60deg))" data-size="50 20"></i>
+  <i style="width: calc(1px * pow(2, 5)); height: hypot(6px, 8px)" data-size="32 10"></i>
+  <i style="width: calc(10px * round(up, 2.1)); height: calc(4 * mod(-7px, 5px))" data-size="30 12"></i>
+  <i style="width: calc(80px * tan(45deg)); height: calc(20px * progress(15px, 10px, 20px))" data-size="80 10"></i>
+  <i style="width: calc(100px * abs(-0.5)); height: calc(20px * sign(-3px) + 30px); rotate: atan2(0, -1)" data-size="50 10"></i>
+</div>
+<div class="t" id="math-sib">
+  <div><i class="no"></i><i class="no" style="opacity: 0"></i></div>
+  <div class="row"><i data-size="20 10"></i><i data-size="40 10"></i><i data-size="60 10"></i><i data-size="80 16" data-color="c #00aa00"></i></div>
+</div>
+<!-- css-math: end -->
+<!-- css-selectors: start -->
+<style>
+/* Each bar is red until its pseudo-class matches; those that must not match turn red if they do. */
+#sel-structure i, #sel-structure a, #sel-forms input, #sel-forms form, #sel-forms button {
+  display: block; box-sizing: border-box; width: 100px; height: 8px; margin: 2px 6px; padding: 0; border: 0;
+  border-radius: 0; background: #f00; color: transparent;
+}
+#sel-structure .empty:empty, #sel-structure .link:any-link, #sel-structure .link:link,
+:scope #sel-structure .scope, #sel-structure .defined:defined, #sel-structure .rtl:dir(rtl),
+#sel-structure .ltr:dir(ltr), #sel-structure .ok { background: #00aa00; }
+#sel-structure .full:empty, #sel-structure .link:visited, #sel-structure .ltr:dir(rtl),
+#sel-structure .rtl:dir(ltr) { background: #f00; }
+#sel-forms .required:required:invalid:read-write, #sel-forms .email:valid:optional,
+#sel-forms .high:out-of-range:invalid, #sel-forms .mid:in-range:valid, #sel-forms .fixed:read-only,
+#sel-forms .box:default, #sel-forms .alone:indeterminate, #sel-forms form:invalid,
+#sel-forms button:default, #sel-forms form.valid:valid { background: #00aa00; }
+#sel-forms .required:user-invalid, #sel-forms .email:invalid, #sel-forms .mid:out-of-range { background: #f00; }
+#sel-forms input[type="checkbox"], #sel-forms input[type="radio"] { width: 13px; height: 13px; display: inline-block; }
+#sel-forms input, #sel-forms form { margin: 1px 6px; }
+#sel-forms form input { width: 50px; margin: 0; }
+</style>
+<div class="t" id="sel-structure">
+  <i class="empty" data-color="c #00aa00"></i><i class="full ok" data-color="c #00aa00"> </i>
+  <a class="link" href="#sel-structure" data-color="c #00aa00"></a><i class="scope" data-color="c #00aa00"></i>
+  <i class="defined" data-color="c #00aa00"></i>
+  <div dir="rtl"><i class="rtl" data-color="c #00aa00"></i></div>
+  <div dir="RTL"><div dir="ltr"><i class="ltr" data-color="c #00aa00"></i></div></div>
+</div>
+<div class="t" id="sel-forms">
+  <input class="required" required data-color="c #00aa00">
+  <input class="email" type="email" value="me@example.com" data-color="c #00aa00">
+  <input class="high" type="number" min="1" max="5" value="9" data-color="c #00aa00">
+  <input class="mid" type="number" min="1" max="5" value="3" data-color="c #00aa00">
+  <input class="fixed" readonly data-color="c #00aa00">
+  <form data-color="c #00aa00"><input class="required" required></form>
+  <form class="valid" data-color="c #00aa00"><button data-color="c #00aa00"></button></form>
+  <input class="box" type="checkbox" checked data-color="1 1 #00aa00">
+  <input class="alone" type="radio" name="sel-alone" data-color="1 1 #00aa00">
+</div>
+<!-- css-selectors: end -->
+<!-- css-backgrounds: start -->
+<style>
+#bg-clip { padding: 20px; border: 6px solid transparent;
+           background: linear-gradient(#00aa00, #00aa00) content-box, #fff padding-box; }
+#bg-origin { padding: 20px; background: linear-gradient(#00aa00, #00aa00) no-repeat content-box #fff;
+             background-size: 10px 10px; background-position-x: right 4px; background-position-y: bottom 6px; }
+#bg-text { font: bold 44px inter; line-height: 90px; color: transparent;
+           background: linear-gradient(#00aa00, #00aa00) text, #fff; }
+#bg-blend { background: linear-gradient(rgb(255, 128, 0), rgb(255, 128, 0)), rgb(0, 255, 255);
+            background-blend-mode: multiply; }
+#bg-local { overflow-y: scroll; scrollbar-width: none;
+            background: linear-gradient(#00aa00 75%, #f00 75%) local; }
+#bg-local i { height: 384px; }
+</style>
+<div class="t" id="bg-clip" data-color="3 3 #e8e8e8; 14 14 #ffffff; c #00aa00"></div>
+<div class="t" id="bg-origin" data-color="83 65 #00aa00; 25 25 #ffffff"></div>
+<div class="t" id="bg-text" data-ink data-color="2 2 #ffffff; 2 92 #ffffff">WW</div>
+<div class="t" id="bg-blend" data-color="c #008000"></div>
+<div class="t" id="bg-local" data-color="c #00aa00; 56 92 #00aa00"><i></i></div>
+<!-- css-backgrounds: end -->
+<!-- css-motion: start -->
+<style>
+#motion-path b, #motion-ray b, #motion-rotate b, #motion-anim b { position: absolute; background: #f00; }
+#motion-path i, #motion-ray i, #motion-rotate i, #motion-anim i { position: absolute; left: 0; top: 0; background: #00aa00; }
+#motion-path b { left: 52px; top: 42px; width: 8px; height: 8px; }
+#motion-path i { width: 16px; height: 16px; offset-path: path('M16 46 H96'); offset-distance: 50%; }
+#motion-ray b { left: 88px; top: 44px; width: 8px; height: 8px; }
+#motion-ray i { width: 16px; height: 16px; offset: ray(90deg closest-side) 75%; }
+#motion-rotate b { left: 54px; top: 33px; width: 4px; height: 30px; }
+#motion-rotate i { width: 40px; height: 8px; offset: path('M56 8 V88') 50% auto; }
+#motion-anim b { left: 92px; top: 44px; width: 8px; height: 8px; }
+#motion-anim i { width: 16px; height: 16px; offset-path: path('M16 48 H96'); animation: motion-along 1s linear forwards; }
+@keyframes motion-along { from { offset-distance: 0% } to { offset-distance: 100% } }
+#motion-box svg { display: block; }
+#motion-box .turned { transform-box: fill-box; transform-origin: center; transform: rotate(90deg); }
+</style>
+<div class="t" id="motion-path" data-color="56 46 #00aa00"><b></b><i></i></div>
+<div class="t" id="motion-ray" data-color="92 48 #00aa00"><b></b><i></i></div>
+<div class="t" id="motion-rotate" data-color="56 36 #00aa00; 56 60 #00aa00; 40 48 #ffffff"><b></b><i></i></div>
+<div class="t" id="motion-anim" data-color="96 48 #00aa00"><b></b><i></i></div>
+<div class="t" id="motion-box" data-color="80 28 #00aa00; 80 14 #00aa00; 76 72 #ffffff">
+  <svg width="112" height="96"><rect x="76" y="12" width="8" height="32" fill="#f00"/><rect class="turned" x="60" y="20" width="40" height="16" fill="#00aa00"/></svg>
+</div>
+<!-- css-motion: end -->
+<!-- css-text-decor: start -->
+<style>
+#td-offset, #td-under, #td-skip, #td-emphasis { line-height: 0; font-size: 20px; }
+#td-offset .strut, #td-under .strut, #td-skip .strut, #td-emphasis .strut { display: inline-block; width: 1px; height: 30px; }
+#td-offset .bar { height: 6px; margin: 44px 30px -50px 4px; background: #f00; }
+#td-offset span { text-decoration: underline #00aa00 6px; text-decoration-skip-ink: none; text-underline-offset: 14px; }
+#td-under .bar { height: 3px; margin: 38px 30px -41px 4px; background: #f00; }
+#td-under span { text-decoration: underline #00aa00 8px; text-decoration-skip-ink: none; text-underline-position: under; }
+#td-skip span { text-decoration: underline #00aa00 4px; text-underline-offset: 2px; }
+#td-emphasis .strut { height: 40px; }
+#td-emphasis span { font-size: 24px; text-emphasis: dot #00aa00; }
+#td-emphasis .probe { position: absolute; left: 0; top: 2px; width: 100px; height: 14px; }
+#td-caret input { width: 90px; caret-color: #00aa00; }
+</style>
+<div class="t" id="td-offset"><i class="bar" data-color="c #00aa00"></i><div><i class="strut"></i><span>xxxxxxxx</span></div></div>
+<div class="t" id="td-under"><i class="bar" data-color="c #00aa00"></i><div><i class="strut"></i><span>xxxxxxxx</span></div></div>
+<div class="t" id="td-skip" data-color="28 34 #ffffff; 15 34 #00aa00; 40 34 #00aa00"><div><i class="strut"></i><span>pxpx</span></div></div>
+<div class="t" id="td-emphasis"><div><i class="strut"></i><span>xxxx</span></div><i class="probe" data-ink></i></div>
+<div class="t" id="td-caret"><input id="td-caret-field" value="caret"></div>
+<!-- css-text-decor: end -->
+<!-- css-multicol: start -->
+<style>
+#mc { padding: 4px; columns: 3; column-gap: 8px; column-rule: 2px solid #0000ff; }
+#mc h4 { column-span: all; margin: 0; height: 16px; background: #00aa00; }
+#mc i { height: 30px; background: #ffcc00; }
+#mctext > div { columns: 3; column-gap: 8px; line-height: 20px; }
+#mctext b { display: inline-block; width: 20px; height: 12px; background: #0000ff; }
+</style>
+<div class="t" id="mc" data-color="37 40 #0000ff; 74 40 #0000ff; 37 70 #ffffff">
+  <h4 data-size="104 16" data-at="4 4"></h4><i data-size="29.33 30" data-at="4 20"></i><i data-at="41.33 20"></i><i data-at="78.67 20" data-color="c #ffcc00"></i>
+</div>
+<div class="t" id="mctext"><div data-size="112 40">one<br>two<br><b data-at="40 *" data-hit></b><br>four<br>five<br>six</div></div>
+<!-- css-multicol: end -->
+
+<!-- css-env-color: start -->
+<style>
+#ec-media i { height: 40px; background: #f00; }
+@media (color-gamut: srgb) and (dynamic-range: standard) { #ec-media .gamut { background: #00aa00; } }
+@media (color: 8) and (not (monochrome)) and (forced-colors: none) and (prefers-contrast: no-preference)
+  and (display-mode: standalone) and (scripting: enabled) and (update: fast) and (overflow-block: scroll) {
+  #ec-media .display { background: #00aa00; }
+}
+#ec-scheme i { height: 40px; }
+#ec-scheme .light { color-scheme: light; background: light-dark(#00aa00, #f00); }
+#ec-scheme .dark { color-scheme: dark; background: light-dark(#f00, #0000ff); }
+#ec-env i { background: #00aa00; width: env(titlebar-area-width, 56px);
+            height: calc(40px + env(safe-area-inset-top, 30px)); }
+#ec-colors { display: flex; }
+#ec-colors i { flex: 1; height: 40px; background: #f00; }
+#ec-colors .alpha { background: alpha(from #00aa0040 / calc(alpha * 4)); }
+#ec-colors .contrast { background: contrast-color(#eeeeee); }
+#ec-accent input { width: 40px; height: 40px; margin: 4px; accent-color: #00aa00; }
+</style>
+<div class="t" id="ec-media"><i class="gamut" data-color="c #00aa00"></i><i class="display" data-color="c #00aa00"></i></div>
+<div class="t" id="ec-scheme"><i class="light" data-color="c #00aa00"></i><i class="dark" data-color="c #0000ff"></i></div>
+<div class="t" id="ec-env"><i data-size="56 40"></i></div>
+<div class="t" id="ec-colors"><i class="alpha" data-color="c #00aa00"></i><i class="contrast" data-color="c #000000"></i></div>
+<div class="t" id="ec-accent"><input type="checkbox" checked data-color="4 20 #00aa00; 36 20 #00aa00"></div>
+<!-- css-env-color: end -->
 
 </body>
 </html>

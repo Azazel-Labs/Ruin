@@ -1,18 +1,26 @@
 //! Properties: the table of what Ruin supports, the declaration parser, and how declarations apply to a computed
 //! style.
 mod apply;
+mod backgrounds;
+mod color_adjust;
 mod counters;
 mod decl;
+mod decor;
 mod font_features;
 mod identity;
 mod image;
 mod individual;
 mod lists;
 mod logical;
+mod motion;
+mod multicol;
 mod parse;
 mod ruby;
 mod snap;
 mod table;
+mod text_box;
+mod text_spacing;
+mod timeline;
 mod values;
 mod wide;
 mod wide_values;
@@ -23,9 +31,13 @@ pub(crate) use wide::inherits;
 pub(crate) use wide::inspect_longhand;
 
 pub use apply::*;
+pub(crate) use color_adjust::user_agent;
+pub use color_adjust::{AccentTarget, ColorAdjustDecl};
 pub use decl::*;
+pub use multicol::ColumnDecl;
 pub use parse::*;
 pub use table::*;
+pub use text_spacing::{Spacing, TabSizeValue};
 use values::*;
 pub(crate) use values::{take_image, take_url};
 

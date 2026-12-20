@@ -35,12 +35,36 @@ impl Document {
         self.media_resolution = resolution;
     }
 
+    /// The screen media queries describe: how the app is displayed (`display-mode`, standalone unless set) and
+    /// the screen's size (`device-width` and `device-height`, the viewport's unless set).
+    pub fn media_screen(&self) -> MediaScreen {
+        self.media_screen
+    }
+
+    /// Update the screen for media queries, from the next update.
+    pub fn set_media_screen(&mut self, screen: MediaScreen) {
+        self.media_screen = screen;
+    }
+
+    /// The environment variables `env()` reads: safe area insets, the title bar area and the virtual keyboard's
+    /// rect. All zero, with no title bar area, unless set.
+    pub fn env_variables(&self) -> EnvVariables {
+        self.env_variables
+    }
+
+    /// Update `env()`'s variables. The next update restyles what reads `env()` when they changed.
+    pub fn set_env_variables(&mut self, variables: EnvVariables) {
+        self.env_variables = variables;
+    }
+
     pub(crate) fn media_environment(&self, viewport: Viewport) -> MediaEnvironment {
         MediaEnvironment {
             viewport: (viewport.width, viewport.height),
             preferences: self.media_preferences,
             input: self.media_input,
             resolution: self.media_resolution,
+            screen: self.media_screen,
+            variables: self.env_variables,
         }
     }
 }

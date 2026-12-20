@@ -125,3 +125,74 @@ pub unsafe extern "C" fn ruin_document_is_open(doc: *mut RuinDocument, node: Rui
         })
     }
 }
+
+/// Whether a checkbox is indeterminate (`:indeterminate`): 1 when it is, 0 when it isn't, -1 for a node that
+/// isn't a checkbox.
+///
+/// # Safety
+///
+/// `doc` is null or a live document.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_document_indeterminate(doc: *mut RuinDocument, node: RuinNode) -> i32 {
+    // SAFETY: the caller promises `doc` is null or live.
+    unsafe {
+        with(doc, -1, |d| {
+            let n = d.node(node)?;
+            Ok(d.doc.indeterminate(n).map_or(-1, i32::from))
+        })
+    }
+}
+
+/// Makes a checkbox indeterminate or not (`:indeterminate`), as a script's `indeterminate` does; a user toggling
+/// it ends it. Returns whether it changed (false for a node that isn't a checkbox).
+///
+/// # Safety
+///
+/// `doc` is null or a live document.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_document_set_indeterminate(doc: *mut RuinDocument, node: RuinNode, on: bool) -> bool {
+    // SAFETY: the caller promises `doc` is null or live.
+    unsafe {
+        with(doc, false, |d| {
+            let n = d.node(node)?;
+            Ok(d.doc.set_indeterminate(n, on))
+        })
+    }
+}
+
+/// The document's target element (`:target`), or [`RUIN_NO_NODE`] when it has none.
+///
+/// # Safety
+///
+/// `doc` is null or a live document.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_document_target(doc: *mut RuinDocument) -> RuinNode {
+    // SAFETY: the caller promises `doc` is null or live.
+    unsafe {
+        with(doc, RUIN_NO_NODE, |d| {
+            Ok(d.doc.target().map_or(RUIN_NO_NODE, handle_of))
+        })
+    }
+}
+
+/// Makes an element the document's target (`:target`), as a URL's fragment names one; [`RUIN_NO_NODE`] leaves
+/// it with none. A host following a link to `#id` finds the element with `ruin_document_element`. Returns
+/// whether the target changed.
+///
+/// # Safety
+///
+/// `doc` is null or a live document.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_document_set_target(doc: *mut RuinDocument, node: RuinNode) -> bool {
+    // SAFETY: the caller promises `doc` is null or live.
+    unsafe {
+        with(doc, false, |d| {
+            let node = if node == RUIN_NO_NODE {
+                None
+            } else {
+                Some(d.node(node)?)
+            };
+            Ok(d.doc.set_target(node))
+        })
+    }
+}

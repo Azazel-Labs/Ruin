@@ -59,7 +59,7 @@ impl ImageAsset {
                 gap: [0.0; 2],
             },
             shape: RRect::new(Rect::new(0.0, 0.0, w, h), [0.0; 4]),
-            smooth: true,
+            filter: crate::paint::ImageFilter::Smooth,
             joins: [false; 4],
         });
         out.push(Cmd::PopTransform);

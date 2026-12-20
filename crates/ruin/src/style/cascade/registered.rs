@@ -96,6 +96,8 @@ pub(crate) fn fix<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, Scope
                 } else {
                     Some(written.to_string())
                 };
+                // A registered value is computed on the element, so `sibling-index()` in it is the element's.
+                let text = text.map(|t| ctx.siblings.replace(&t).unwrap_or(t));
                 let value = match text.as_deref().map(|t| r.syntax.compute(t, None)) {
                     Some(Ok(v)) => Some(Arc::from(v.to_css())),
                     Some(Err(Invalid::Dependent)) => {

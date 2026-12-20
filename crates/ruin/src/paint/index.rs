@@ -33,6 +33,12 @@ pub struct PaintIndex {
     /// The elements whose border lays its color under their children's edges ([`Builder::seam_underlays`]),
     /// so a patch of a child patches them too: maybe out of order, repeated, or stale since a patch.
     pub(crate) seamed: Vec<NodeId>,
+    /// (Scroll container, element) pairs: the element's background moves otherwise than with the rest of it when
+    /// the container scrolls ([`background::scroll_ties`]), so a scroll patches it. Maybe repeated or stale.
+    pub(crate) scroll_bgs: Vec<(NodeId, NodeId)>,
+    /// The boxes whose background shows through their text's glyphs, drawn again in their decor, so a patch of a
+    /// text in one patches it too. Maybe repeated or stale.
+    pub(crate) text_bgs: Vec<NodeId>,
     /// Parallel to `texts`: where each text's runs are in `text_runs`, or `STALE_RUNS` when a patch changed how
     /// many it has.
     pub(crate) run_ranges: Vec<Range<u32>>,

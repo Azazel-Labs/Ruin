@@ -23,8 +23,8 @@ use crate::jobs::{Jobs, Pool};
 use crate::style::Styles;
 use crate::style::computed::{
     AlignSafety, Aligned, BoxSizing, Clear, ComputedStyle, ContentAlign, Display, FlexDirection, FlexWrap, Float,
-    FontStyle, GridAutoFlow, ItemAlign, Overflow, OverflowWrap, Position, TextAlign, TextDirection, TextTransform,
-    VerticalAlign, WhiteSpace, WordBreak, stacks,
+    FontStyle, GridAutoFlow, ItemAlign, LineBreak, Overflow, OverflowWrap, Position, TextAlign, TextDirection,
+    TextTransform, VerticalAlign, WhiteSpace, WhiteSpaceCollapse, WordBreak, stacks,
 };
 use crate::style::transition::layout::{MARGINS, PADDINGS, non_negative};
 use crate::style::transition::{Animatable, LayoutSample, LayoutValue};
@@ -36,6 +36,7 @@ use crate::text::{FontId, Line, Paragraph, ParagraphParams, TextEngine, TextRun}
 mod boxes;
 mod builder;
 mod built;
+mod columns;
 mod convert;
 mod font_features;
 mod frame;
@@ -44,6 +45,8 @@ mod layouter;
 mod leaf;
 mod markers;
 mod sizing;
+mod spacing;
+mod text_box;
 mod vertical;
 mod walk;
 
@@ -59,7 +62,8 @@ pub use walk::*;
 
 pub use crate::dom::SmallString;
 pub use crate::text::Few;
-use boxes::{Area, Boxes, RubyRole, tries_of};
+use boxes::{Area, Boxes, Col, Frag, RubyRole, tries_of};
+use columns::Cols;
 
 /// A rectangle in page pixels.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -202,6 +206,8 @@ pub struct RunStyle {
     pub line_height: f32,
     /// Where the run sits up and down in its line: its elements' `vertical-align`, added up.
     pub align: RunAlign,
+    /// How its words and tabs are spaced (its tab size kept for its tabs' runs) and where it hyphenates.
+    pub spacing: crate::text::RunSpacing,
 }
 
 /// How `style`'s `text-fit` scales its lines; `None` for `none`.
@@ -447,6 +453,38 @@ impl TextLayout {
         line.shift(self.align_width, self.align)
     }
 
+    /// The lines of the column nearest `x` (in the text's own coordinates), of text broken across a
+    /// multi-column box's columns: each column's lines go down it, and the next column's start back up. All
+    /// its lines, for text in one column.
+    pub fn column_lines(&self, x: f32) -> &[Line] {
+        let lines: &[Line] = &self.paragraph.lines;
+        let starts = |i: usize| i == 0 || lines[i].top < lines[i - 1].top;
+        // Vertical-lr text's lines go up its paragraph (see [`Paragraph::flip_lines`]); none is in columns.
+        if !matches!(self.frame, Frame::Page) || !(1..lines.len()).any(starts) {
+            return lines;
+        }
+        let away = |run: &[Line]| {
+            let (a, b) = run.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), l| {
+                let left = l.x + self.shift(l);
+                (a.min(left), b.max(left + l.width))
+            });
+            (a - x).max(x - b).max(0.0)
+        };
+        let mut best: (f32, &[Line]) = (f32::INFINITY, &[]);
+        let mut from = 0;
+        for i in 1..=lines.len() {
+            if i == lines.len() || starts(i) {
+                let run = &lines[from..i];
+                let d = away(run);
+                if d < best.0 {
+                    best = (d, run);
+                }
+                from = i;
+            }
+        }
+        best.1
+    }
+
     /// Where vertical text's paragraph goes on the page: `[a, b, c, d, e, f]`, a point `(x, y)` of the paragraph
     /// at `(a x + c y + e, b x + d y + f)` from the rect's top left. `None` for text across the page, whose
     /// paragraph is there as it is. (Vertical-lr text's lines are in the paragraph last first, so that it turns
@@ -523,6 +561,10 @@ pub struct LayoutResult {
     /// The page size: the viewport, grown to fit the content when the height is automatic.
     pub size: (f32, f32),
     by_node: Vec<Option<u32>>,
+    /// The rules between multi-column boxes' columns, and which are each box's, by box index (see
+    /// [`LayoutResult::column_rules`]).
+    rules: Vec<Rect>,
+    columns: Vec<(u32, Range<u32>)>,
     /// Which of its layouter's passes made it.
     pass: u64,
 }

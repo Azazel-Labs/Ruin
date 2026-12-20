@@ -148,6 +148,19 @@ impl ElementState {
     pub const CHECKED: ElementState = ElementState(512);
     /// A `select` whose list of options is open (`:open`).
     pub const OPEN: ElementState = ElementState(1024);
+    /// A form control whose value breaks one of its constraints Ruin checks: `required`, `type="email"` or
+    /// `"url"`, a number's `min`, `max` and `step`, `minlength` (`:invalid`). The document keeps it.
+    pub const INVALID: ElementState = ElementState(2048);
+    /// A number field whose value is below its `min` or above its `max` (`:out-of-range`).
+    pub const OUT_OF_RANGE: ElementState = ElementState(4096);
+    /// A form control a user changed, so its validity shows (`:user-valid`, `:user-invalid`): a checkbox, radio
+    /// button, slider or select once changed, a text field once left after an edit.
+    pub const USER_INTERACTED: ElementState = ElementState(8192);
+    /// A checkbox the host made indeterminate, or a radio button none of whose group is checked
+    /// (`:indeterminate`).
+    pub const INDETERMINATE: ElementState = ElementState(16384);
+    /// The document's target element, as a URL's fragment names one (`:target`).
+    pub const TARGET: ElementState = ElementState(32768);
 
     #[inline]
     pub fn contains(self, other: ElementState) -> bool {

@@ -102,6 +102,20 @@ pub fn parse_sheet(
     atoms: &mut Atoms,
     diags: &mut Vec<Diagnostic>,
 ) -> StyleSheet {
+    if origin == Origin::UserAgent {
+        return props::user_agent(|| parse_any_sheet(text, source, base, origin, atoms, diags));
+    }
+    parse_any_sheet(text, source, base, origin, atoms, diags)
+}
+
+fn parse_any_sheet(
+    text: &str,
+    source: SourceId,
+    base: u32,
+    origin: Origin,
+    atoms: &mut Atoms,
+    diags: &mut Vec<Diagnostic>,
+) -> StyleSheet {
     let toks = nesting::flatten(tokenize(text), source, base, diags);
     let container_units = crate::style::values::has_container_units(&toks);
     // One declaration list's worth of memory, reused by every rule; each rule keeps an exact-size list.
@@ -617,6 +631,10 @@ fn parse_keyframes(
                 }
                 continue;
             }
+            if crate::style::calc::tree::pending(&d.decl) {
+                diags.push(crate::style::calc::tree::unsupported_in(source, d.span, "a keyframe"));
+                continue;
+            }
             match &d.decl {
                 Decl::AnimationTimingFunction(e) => easing = e.first().cloned(),
                 // Custom properties animate: registered ones by their syntax, the others flipping halfway.
@@ -710,6 +728,12 @@ fn parse_position_try(
                 source,
                 d.span,
                 "an !important declaration is invalid in `@position-try` and is ignored",
+            ));
+        } else if crate::style::calc::tree::pending(&d.decl) {
+            diags.push(crate::style::calc::tree::unsupported_in(
+                source,
+                d.span,
+                "`@position-try`",
             ));
         } else if !crate::style::anchor::tried_property(&lowercase(property)) {
             diags.push(
@@ -982,12 +1006,18 @@ fn declaration(
         return;
     }
     let result = if uses_var {
-        props::lookup(&name).map(|spec| {
-            decls.push(Decl::Pending {
-                name: spec.name,
-                value: Arc::from(raw_value),
+        // Whether `light-dark()`, `sibling-index()` and `sibling-count()` make a valid value is known now when
+        // there's no `var()` or `env()`: with each of `light-dark()`'s branches, and the first of one child.
+        let counted = crate::style::calc::tree::replace(raw_value, || (1, 1));
+        let checked = counted.as_deref().unwrap_or(raw_value);
+        props::lookup(&name)
+            .and_then(|spec| crate::style::cascade::check_light_dark(spec.name, checked).map(|()| spec))
+            .map(|spec| {
+                decls.push(Decl::Pending {
+                    name: spec.name,
+                    value: Arc::from(raw_value),
+                })
             })
-        })
     } else {
         props::parse_onto(&name, value, decls)
     };
@@ -1063,6 +1093,13 @@ pub fn decl_error(
             name_span,
             format!("`{name}` is planned for {milestone} and ignored until then"),
         ),
+        DeclError::Invalid { .. } if crate::style::calc::uses_random(value) => Diagnostic::warning(
+            "planned-value",
+            source,
+            value_span,
+            format!("`random()` is planned and `{name}: {value}` is ignored until then"),
+        )
+        .with_help("a value that's the same on every element can be worked out ahead and written in"),
         DeclError::Invalid { syntax } => Diagnostic::error(
             "invalid-value",
             source,

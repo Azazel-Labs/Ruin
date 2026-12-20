@@ -53,8 +53,9 @@ pub use crate::paint::image;
 pub use crate::paint::view3d;
 pub use crate::paint::{Cmd, DisplayList, Fallback, FrameDelta, Mirror, RRect, Splice, Translate};
 pub use crate::style::media::{
-    ColorScheme, Environment as MediaEnvironment, InputCapabilities as MediaInput, PointerAccuracy,
-    Preferences as MediaPreferences, Resolution as MediaResolution,
+    ColorScheme, Contrast, DisplayMode, EdgeInsets, EnvRect, Environment as MediaEnvironment,
+    InputCapabilities as MediaInput, PointerAccuracy, Preferences as MediaPreferences, Resolution as MediaResolution,
+    Screen as MediaScreen, Variables as EnvVariables,
 };
 pub use crate::style::{ComputedStyle, Origin, Styles, spec_json};
 pub use crate::text::{FaceInfo, FallbackFont, GlyphSource, Glyphs, TextEngine};
@@ -180,6 +181,8 @@ pub struct Document {
     media_preferences: MediaPreferences,
     media_input: MediaInput,
     media_resolution: MediaResolution,
+    media_screen: MediaScreen,
+    env_variables: EnvVariables,
     sources: Sources,
     atoms: Atoms,
     tree: Tree,
@@ -265,6 +268,8 @@ pub struct Document {
     /// The checkboxes, radio buttons and sliders.
     controls: controls::Controls,
     selects: dropdown::Selects,
+    /// The target element (`:target`): see [`Document::set_target`].
+    target: Option<NodeId>,
     /// Each user's pointers, gamepad and the rest of their input.
     input: input::InputState,
     /// What input did, while it's logged.

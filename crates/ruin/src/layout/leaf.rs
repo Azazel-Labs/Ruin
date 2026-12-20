@@ -80,6 +80,8 @@ pub(crate) struct Leaf {
     pub(crate) max_lines: Option<u16>,
     /// Its owner's `text-fit`: how its lines are scaled to their width.
     pub(crate) fit: Option<crate::text::TextFit>,
+    /// Its owner's `text-wrap-style`.
+    pub(crate) wrap_style: crate::text::WrapStyle,
     /// The height text fitted to its box fits, when that isn't its own (an anonymous text alone in a box that
     /// clips: the box's content height), as the last walk found it.
     pub(crate) room: Option<f32>,
@@ -209,6 +211,7 @@ impl Words {
     pub(crate) fn of(style: &ComputedStyle) -> Words {
         use crate::text::BreakWords;
         let (breaks, clusters) = match (style.word_break, style.overflow_wrap) {
+            _ if style.text_spacing().line_break == LineBreak::Anywhere => (BreakWords::Anywhere, true),
             (WordBreak::BreakAll, _) => (BreakWords::Anywhere, true),
             (WordBreak::BreakWord, _) | (_, OverflowWrap::Anywhere) => (BreakWords::Overflowing, true),
             (_, OverflowWrap::BreakWord) => (BreakWords::Overflowing, false),
@@ -230,6 +233,8 @@ pub(crate) struct LeafContent {
     pub(crate) max_lines: Option<u16>,
     /// Its owner's `text-fit`: how its lines are scaled to their width.
     pub(crate) fit: Option<crate::text::TextFit>,
+    /// Its owner's `text-wrap-style`: how its wrapped lines are balanced.
+    pub(crate) wrap_style: crate::text::WrapStyle,
 }
 
 impl Leaf {
@@ -243,6 +248,7 @@ impl Leaf {
             base_rtl: Some(self.base_rtl),
             max_lines: self.max_lines,
             fit: self.fit,
+            wrap_style: self.wrap_style,
         }
     }
 
@@ -360,6 +366,7 @@ impl Leaf {
         self.base_rtl = c.base_rtl;
         self.max_lines = c.max_lines;
         self.fit = c.fit;
+        self.wrap_style = c.wrap_style;
         self.min_content = None;
         if let Some(Some((_, p))) = self.unwrapped.take() {
             self.retired.rotate_right(1);
@@ -412,6 +419,12 @@ impl Leaf {
     pub(crate) fn baselines(&mut self, engine: &mut TextEngine, width: f32) -> Option<(f32, f32)> {
         let (p, _) = self.paragraph(engine, Rect::new(0.0, 0.0, width, 0.0));
         Some((p.lines.first()?.baseline, p.lines.last()?.baseline))
+    }
+
+    /// The top and bottom of each of its lines laid out `width` wide, from its top, into `out`.
+    pub(crate) fn lines(&mut self, engine: &mut TextEngine, width: f32, out: &mut Vec<(f32, f32)>) {
+        let (p, _) = self.paragraph(engine, Rect::new(0.0, 0.0, width, 0.0));
+        out.extend(p.lines.iter().map(|l| (l.top, l.top + l.height)));
     }
 
     /// Its size given `known` and `avail`. Only the width when `width_only` (a width `ruin::flow` asks for alone): at a
@@ -517,6 +530,8 @@ impl Leaf {
             .runs
             .iter()
             .all(|r| r.spaces == crate::text::SpaceHandling::Hang)
+            // A line broken at a soft hyphen is as wide as its hyphen makes it.
+            && !self.content.text.contains('\u{ad}')
             && self.fitting(engine, None).is_some()
             && let Some(Some((_, p))) = &self.unwrapped
         {
@@ -559,6 +574,7 @@ pub(crate) fn min_content_width(
         base_rtl: Some(base_rtl),
         max_lines: None,
         fit: None,
+        wrap_style: Default::default(),
     };
     engine.measure(&content.text, &content.runs, &params).0
 }

@@ -572,7 +572,9 @@ impl Document {
             self.reset_select_search(user);
         }
         if !self.events.enabled() {
-            return self.dispatch(user, input);
+            let r = self.dispatch(user, input);
+            self.user_changed(r.outcome);
+            return r;
         }
         let pressed = self.users[user.index()].press_target;
         let moved = matches!(input, Input::PointerMove(_));
@@ -604,6 +606,7 @@ impl Document {
             self.emit_event(crate::document::Event { user, node, kind });
         }
         self.log_input(user, pressed, moved, adjusted.map(|a| (a.target, a.from)), &r);
+        self.user_changed(r.outcome);
         r
     }
 

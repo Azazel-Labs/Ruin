@@ -450,7 +450,7 @@ fn write_cmd(w: &mut Writer, cmd: &Cmd, list: &DisplayList, images: &mut ImageTa
             tint,
             tile: t,
             shape,
-            smooth,
+            filter,
             joins,
         } => {
             w.u8(24);
@@ -463,7 +463,11 @@ fn write_cmd(w: &mut Writer, cmd: &Cmd, list: &DisplayList, images: &mut ImageTa
             }
             tile(w, t);
             rrect(w, shape);
-            w.bool(*smooth);
+            w.u8(match filter {
+                ImageFilter::Crisp => 0,
+                ImageFilter::Smooth => 1,
+                ImageFilter::Pixelated => 2,
+            });
             bools4(w, *joins);
         }
         Cmd::Host { node, shape } => {
@@ -897,7 +901,13 @@ fn read_cmd(
                 tint: [r.u8()?, r.u8()?, r.u8()?, r.u8()?],
                 tile: read_tile(r)?,
                 shape: read_rrect(r)?,
-                smooth: r.bool()?,
+                // 0 and 1 were "smooth" off and on before pixelated images had a filter of their own.
+                filter: match r.u8()? {
+                    0 => ImageFilter::Crisp,
+                    1 => ImageFilter::Smooth,
+                    2 => ImageFilter::Pixelated,
+                    v => return Err(r.error(format!("{v} isn't an image filter"))),
+                },
                 joins: read_bools4(r)?,
             }
         }

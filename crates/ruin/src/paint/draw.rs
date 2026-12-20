@@ -289,6 +289,7 @@ impl<'a> Builder<'a> {
 
     /// What a replaced element draws in its content box: an svg's shapes, or a lottie's animation.
     pub(crate) fn content(&mut self, b: &BoxLayout, style: &ComputedStyle) {
+        self.column_rules(b, style);
         self.svg_content(b, style);
         self.lottie_content(b, style);
         self.image_content(b, style);
@@ -335,16 +336,14 @@ impl<'a> Builder<'a> {
         if !(c.w > 0.0 && c.h > 0.0) {
             return;
         }
-        let contain = (c.w / iw).min(c.h / ih);
+        let (contain, cover) = ((c.w / iw).min(c.h / ih), (c.w / iw).max(c.h / ih));
         let (w, h) = match style.object_fit {
             ObjectFit::Fill => (c.w, c.h),
             ObjectFit::Contain => (iw * contain, ih * contain),
-            ObjectFit::Cover => {
-                let s = (c.w / iw).max(c.h / ih);
-                (iw * s, ih * s)
-            }
+            ObjectFit::Cover => (iw * cover, ih * cover),
             ObjectFit::None => (iw, ih),
             ObjectFit::ScaleDown => (iw * contain.min(1.0), ih * contain.min(1.0)),
+            ObjectFit::CoverScaleDown => (iw * cover.min(1.0), ih * cover.min(1.0)),
         };
         let (px_, py_) = style.object_position;
         let dest = Rect::new(c.x + px_.resolve(c.w - w, &ctx), c.y + py_.resolve(c.h - h, &ctx), w, h);
@@ -354,7 +353,7 @@ impl<'a> Builder<'a> {
             repeat: [false; 2],
             gap: [0.0; 2],
         };
-        let smooth = style.image_rendering == ImageRendering::Auto;
+        let filter = ImageFilter::of(style.image_rendering);
         let (image, region, tint) = (sprite.image.clone(), sprite.region, border_image::tint(style));
         let bounds = tile.bounds(c);
         if bounds.w <= 0.0 || bounds.h <= 0.0 {
@@ -370,7 +369,7 @@ impl<'a> Builder<'a> {
             tint,
             tile,
             shape: content,
-            smooth,
+            filter,
             joins: [false; 4],
         });
     }
@@ -493,7 +492,7 @@ impl<'a> Builder<'a> {
                 // What's under the border box, filtered, cut to its rounded shape, under all it draws.
                 self.cmds.extend([Cmd::PushClip(shape), backdrop, Cmd::PopClip]);
             }
-            radius_end = self.decorate(b.node, style, &ctx, shape, shape.inset(b.border), b.border);
+            radius_end = self.decorate(b.node, style, &ctx, shape, b.border, &BgEdges::of(b));
             seamed = self.seam_underlays(b, style, shape);
             if self.canvas_tag.is_some() && self.tree.element(b.node).map(|e| e.tag) == self.canvas_tag {
                 // The host draws in the content box, rounded as the padding edge's corners continue inward.
@@ -585,6 +584,7 @@ impl<'a> Builder<'a> {
             return true;
         }
         !by_kind
+            && column_rule(style, &self.ctx(style)).is_none()
             && (self.media.playing.is_empty() || !self.media.playing.contains_key(&node))
             && (self.media.images.is_empty() || !self.media.images.contains_key(&node))
             && (self.media.views.is_empty() || !self.media.views.contains_key(&node))
@@ -1028,7 +1028,8 @@ impl<'a> Builder<'a> {
         !moving && colors.iter().all(|c| c.a >= 1.0)
     }
 
-    /// Shadows, background and border of one box (or one line fragment of an inline element).
+    /// Shadows, background and border of one box (or one line fragment of an inline element), whose border box
+    /// is `shape`, border widths `border` and padding and glyphs `edges`.
     /// Returns where commands following its corner radii end; border images keep their own corners.
     pub(crate) fn decorate(
         &mut self,
@@ -1036,9 +1037,10 @@ impl<'a> Builder<'a> {
         style: &ComputedStyle,
         ctx: &LengthCtx,
         shape: RRect,
-        padding_shape: RRect,
         border: [f32; 4],
+        edges: &BgEdges,
     ) -> usize {
+        let padding_shape = shape.inset(border);
         let current = style.color;
         let (clip_out, fill) = self.edge_shapes(node, style, shape, border);
         let shadow_track = self.track(node, Animatable::BoxShadow);
@@ -1065,29 +1067,49 @@ impl<'a> Builder<'a> {
                 clip_out,
             });
         }
-        if let Some(bg) = self.bg_fill(node, style) {
+        // Where each layer is placed and shows, and how it mixes (background.rs).
+        if let Some(index) = &mut self.index {
+            note(index, self.tree, self.styles, self.layout, node, style);
+        }
+        let mut plan = self.bg_plan(node, style, shape, padding_shape, edges);
+        let bg = self.bg_fill(node, style);
+        if bg.is_some() || style.background_image.is_some() {
+            self.bg_open(&mut plan, node);
+        }
+        if let Some(bg) = bg {
+            self.bg_layer(&mut plan, node, None);
             self.cmds.push(Cmd::Fill {
                 joins: [false; 4],
-                shape: fill,
+                shape: plan.color_clip().unwrap_or(fill),
                 paint: Paint::Solid(bg),
             });
         }
         // The image layers, the last at the bottom, each in its tile.
         if let Some(layers) = &style.background_image {
-            let area = padding_shape.rect;
             // Under a border that hides what's under it, the fill stops inside it ([`Self::edge_shapes`]).
             let ring = fill.rect != shape.rect;
             for (k, layer) in layers.iter().enumerate().rev() {
+                self.bg_layer(&mut plan, node, Some(k));
+                let area = plan.area(k);
+                let clip = plan.clip(k);
                 match layer {
                     BgImage::Gradient(g) => {
                         let Some((rect, tile)) = layer_tile(style, k, area, ctx, None) else {
                             continue;
                         };
-                        // A gradient that fills the area is drawn without a tile.
-                        let tile = (rect != area).then(|| if ring { under_ring(tile, area, shape.rect) } else { tile });
+                        // A gradient that fills the area it shows in is drawn without a tile.
+                        let plain = plan.plain(k);
+                        let tile = (rect != area || !plain && !contains(area, clip.map_or(shape.rect, |c| c.rect)))
+                            .then(|| {
+                                if ring && plain {
+                                    under_ring(tile, area, shape.rect)
+                                } else {
+                                    tile
+                                }
+                            });
                         self.cmds.push(Cmd::Fill {
                             joins: [false; 4],
-                            shape: fill,
+                            shape: clip.unwrap_or(fill),
                             paint: gradient(g, rect, current, ctx, tile),
                         });
                     }
@@ -1099,6 +1121,7 @@ impl<'a> Builder<'a> {
                         let Some((_, tile)) = layer_tile(style, k, area, ctx, natural) else {
                             continue;
                         };
+                        let shape = clip.unwrap_or(shape);
                         let bounds = tile.bounds(shape.rect);
                         if bounds.w <= 0.0 || bounds.h <= 0.0 {
                             continue;
@@ -1109,20 +1132,21 @@ impl<'a> Builder<'a> {
                         }
                         let (image, region) = (sprite.image, sprite.region);
                         let tint = border_image::tint(style);
-                        let smooth = style.image_rendering == ImageRendering::Auto;
+                        let filter = ImageFilter::of(style.image_rendering);
                         self.cmds.push(Cmd::Image {
                             image,
                             region,
                             tint,
                             tile,
                             shape,
-                            smooth,
+                            filter,
                             joins: [false; 4],
                         });
                     }
                 }
             }
         }
+        self.bg_close(&mut plan, node);
         if let Some(k) = shadow_track {
             shadow::animated_shadows(
                 &mut self.cmds,
@@ -1173,6 +1197,11 @@ pub(crate) fn plain(style: &ComputedStyle, border: [f32; 4]) -> bool {
         && style.backdrop_filter.is_empty()
         && !border.iter().any(|&w| w > 0.0)
         && style.background_color.resolve(style.color).is_transparent()
+}
+
+/// Whether `outer` holds all of `inner`.
+fn contains(outer: Rect, inner: Rect) -> bool {
+    inner.x >= outer.x && inner.y >= outer.y && inner.right() <= outer.right() && inner.bottom() <= outer.bottom()
 }
 
 /// Tile `tile` of a layer positioned in `area` (the padding box), taken on under an opaque border out to `outer`

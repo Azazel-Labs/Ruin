@@ -554,19 +554,21 @@ pub(crate) fn attach_tracks(
         if t.property == Animatable::Transform {
             if let (Some(i), Some(at)) = (layout.box_index(t.node), bc.and_then(|bc| bc.transform())) {
                 let o = PaintIndex::origin(layout, index.boxes[i].space);
-                let r = layout.boxes[i].rect;
+                let r = transform_rect(style, &layout.boxes[i]);
                 let rect = Rect::new(r.x - o.0, r.y - o.1, r.w, r.h);
                 let ctx = style.length_ctx(styles.root, viewport);
                 list.tracks[k].pivot = transform_pivot(style, rect, &ctx, media.translate(t.node, rect.w, rect.h));
                 // What a renderer can't move by rewriting the transform alone is drawn at the value now, and
                 // painted again each time the clock moves (see `Document::set_time`): one seen in perspective
-                // is, as it's drawn at the value now already (see `drawn_placement`).
+                // is, as it's drawn at the value now already (see `drawn_placement`). So is one on a motion
+                // path, whose transform goes before the transition's value.
                 if bc.is_some_and(BoxCmds::projected) {
                     continue;
                 }
-                if pins_transform(cmds, at) {
+                let motion = motion_transform(tree, styles, layout, viewport, media, t.node);
+                if motion.is_some() || pins_transform(cmds, at) {
                     if let Some(m) = list.tracks[k].transform_at(media.time) {
-                        pinned.push((at, m));
+                        pinned.push((at, motion_before(m, motion, list.tracks[k].pivot)));
                     }
                 } else {
                     tie(&mut now, at, k);

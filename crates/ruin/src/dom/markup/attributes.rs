@@ -52,14 +52,29 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "checked",
         "Checks a checkbox or radio button; it then matches `:checked`, and in a radio group the others uncheck",
     ),
-    ("min", "Lowest value of a range input (0 when left out)"),
+    (
+        "required",
+        "A control needs a value: an input, select or textarea matches `:required`, and `:invalid` while it's empty (a checkbox unchecked, a radio group with none checked)",
+    ),
+    (
+        "readonly",
+        "A text field or textarea the user can't change (`:read-only`); it's left out of validation",
+    ),
+    (
+        "minlength",
+        "Fewest characters a text field's value needs once the user edits it, or it's `:invalid` (an empty value is left to `required`)",
+    ),
+    (
+        "min",
+        "Lowest value of a range input (0 when left out), or of a number field (`:out-of-range` below it)",
+    ),
     (
         "max",
-        "Highest value of a range input (100 when left out, and never below `min`)",
+        "Highest value of a range input (100 when left out, and never below `min`), or of a number field (`:out-of-range` above it)",
     ),
     (
         "step",
-        "What a range input's value moves by, from `min` (1 when left out); `any` takes every value",
+        "What a range input's value moves by, from `min` (1 when left out); `any` takes every value. A number field off its steps is `:invalid`",
     ),
     (
         "for",

@@ -155,6 +155,7 @@ fn host_preferences_have_discrete_css_values_and_boolean_semantics() {
                 preferences: Preferences {
                     color_scheme,
                     reduced_motion,
+                    ..Preferences::default()
                 },
                 ..Environment::default()
             };

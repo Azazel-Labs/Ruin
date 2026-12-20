@@ -733,6 +733,13 @@ impl Document {
     /// its checked button), Left and Right turn a checkbox off and on, and Enter toggles a checkbox or radio
     /// button.
     pub fn key_down(&mut self, user: User, key: Key, shift: bool) -> KeyOutcome {
+        let out = self.key_down_of(user, key, shift);
+        self.user_changed(out);
+        out
+    }
+
+    /// What [`Document::key_down`] does, before what it changed is marked the user's.
+    fn key_down_of(&mut self, user: User, key: Key, shift: bool) -> KeyOutcome {
         // Inside `navkeys="dpad"`, Up and Down leave a one-line field, a slider, a closed drop-down or a radio
         // button for the focus to move on; they keep Left and Right.
         if matches!(key, Key::Up | Key::Down)

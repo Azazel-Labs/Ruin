@@ -4,10 +4,34 @@ use super::*;
 use crate::style::transform3d::{self as t3, M4};
 use crate::style::transition::AnimatedValue;
 
-/// The matrix a box's `transform` and `transform-origin` make, from the box's coordinates to its parent's (both
-/// in page pixels, as the box is laid out); `None` for `transform: none`. Percentages are of the border box.
-pub fn box_transform(style: &ComputedStyle, rect: Rect, ctx: &LengthCtx) -> Option<vector::Transform> {
+/// A box's transform functions with its motion path's transform (see [`motion_transform`]) where CSS puts it:
+/// after `translate`, `rotate` and `scale`, before `transform`.
+fn with_motion(style: &ComputedStyle, motion: Option<vector::Transform>) -> std::borrow::Cow<'_, [TransformFn]> {
     let fns = style.transforms();
+    let Some(m) = motion else { return fns };
+    let mut all = fns.into_owned();
+    all.insert(style.motion_at().min(all.len()), TransformFn::Matrix(m));
+    std::borrow::Cow::Owned(all)
+}
+
+/// `m`, a matrix about the origin, turning about `at` instead.
+fn about(m: &vector::Transform, at: [f32; 2]) -> vector::Transform {
+    let to = [1.0, 0.0, 0.0, 1.0, at[0], at[1]];
+    let back = [1.0, 0.0, 0.0, 1.0, -at[0], -at[1]];
+    vector::concat(&vector::concat(&to, m), &back)
+}
+
+/// The matrix a box's `transform` and `transform-origin` make, and its motion path's transform `motion` (see
+/// [`motion_transform`]), from the box's coordinates to its parent's (both in page pixels, as the box is laid
+/// out); `None` for `transform: none` and no motion path. `rect` is its [`transform_rect`]: the origin and the
+/// percentages are of it.
+pub fn box_transform(
+    style: &ComputedStyle,
+    rect: Rect,
+    ctx: &LengthCtx,
+    motion: Option<vector::Transform>,
+) -> Option<vector::Transform> {
+    let fns = with_motion(style, motion);
     if fns.is_empty() {
         return None;
     }
@@ -45,8 +69,9 @@ pub fn element_transform(
     rect: Rect,
     ctx: &LengthCtx,
     translate: Option<(f32, f32)>,
+    motion: Option<vector::Transform>,
 ) -> Option<vector::Transform> {
-    let t = box_transform(style, rect, ctx);
+    let t = box_transform(style, rect, ctx, motion);
     let Some((x, y)) = translate else { return t };
     let moved = [1.0, 0.0, 0.0, 1.0, x, y];
     let m = match t {
@@ -98,9 +123,10 @@ fn drawn_transform(
     rect: Rect,
     ctx: &LengthCtx,
     translate: Option<(f32, f32)>,
+    motion: Option<vector::Transform>,
     moves: bool,
 ) -> Option<vector::Transform> {
-    element_transform(style, rect, ctx, translate).or_else(|| {
+    element_transform(style, rect, ctx, translate, motion).or_else(|| {
         moves.then(|| {
             let (x, y) = translate.unwrap_or_default();
             [1.0, 0.0, 0.0, 1.0, x, y]
@@ -109,22 +135,41 @@ fn drawn_transform(
 }
 
 /// [`element_transform`] as it's drawn at the media's time: a running transition's value in place of the
-/// transform. `rect` is the box in the page.
+/// transform. `rect` is the box's [`transform_rect`] in the page.
 pub fn transform_now(
     style: &ComputedStyle,
     rect: Rect,
     ctx: &LengthCtx,
     media: &Media,
     node: NodeId,
+    motion: Option<vector::Transform>,
 ) -> Option<vector::Transform> {
     let translate = media.translate(node, rect.w, rect.h);
     match media.track(node, Animatable::Transform) {
-        Some(k) => Track {
-            pivot: transform_pivot(style, rect, ctx, translate),
-            ..media.tracks[k].clone()
+        Some(k) => {
+            let pivot = transform_pivot(style, rect, ctx, translate);
+            let t = Track {
+                pivot,
+                ..media.tracks[k].clone()
+            }
+            .transform_at(media.time)?;
+            Some(motion_before(t, motion, pivot))
         }
-        .transform_at(media.time),
-        None => element_transform(style, rect, ctx, translate),
+        None => element_transform(style, rect, ctx, translate, motion),
+    }
+}
+
+/// A transform transition's matrix `t` (about `pivot`, see [`Track::pivot`]) with the box's motion path's
+/// transform before it all: while `transform` transitions, the motion path goes before `translate`, `rotate` and
+/// `scale` too, which the transition's value holds.
+pub(crate) fn motion_before(
+    t: vector::Transform,
+    motion: Option<vector::Transform>,
+    pivot: [f32; 4],
+) -> vector::Transform {
+    match motion {
+        Some(m) => vector::concat(&about(&m, [pivot[0], pivot[1]]), &t),
+        None => t,
     }
 }
 
@@ -187,8 +232,9 @@ pub fn box_matrix4(
     ctx: &LengthCtx,
     translate: Option<(f32, f32)>,
     eye: Option<[f32; 3]>,
+    motion: Option<vector::Transform>,
 ) -> Option<M4> {
-    let all = style.transforms();
+    let all = with_motion(style, motion);
     if !all.iter().any(TransformFn::is_3d) {
         return None;
     }
@@ -227,6 +273,7 @@ pub const HIDDEN: vector::Projective = [0.0; 9];
 /// flat, else through its 4×4 matrix, a running transition's in place of its own, seen from the holder's `eye`
 /// ([`holder_eye`]). `None` for a box drawn untransformed. `track` is where its transform's track is in the
 /// media's tracks, if it has one.
+#[allow(clippy::too_many_arguments)]
 fn drawn_placement(
     style: &ComputedStyle,
     rect: Rect,
@@ -235,6 +282,7 @@ fn drawn_placement(
     node: NodeId,
     eye: Option<[f32; 3]>,
     track: Option<usize>,
+    motion: Option<vector::Transform>,
 ) -> Option<Placement> {
     let translate = media.translate(node, rect.w, rect.h);
     if let Some(k) = track {
@@ -244,17 +292,31 @@ fn drawn_placement(
                 return None;
             };
             let pivot = transform_pivot(style, rect, ctx, translate);
-            let m = crate::style::transition::placed(pivot, eye.unwrap_or_default(), &v.matrix4());
+            let m =
+                crate::style::transition::placed(pivot, eye.unwrap_or_default(), &with_motion4(&v.matrix4(), motion));
             return Some(match placement_of(style, &m) {
                 Placement::Hidden => Placement::Projected(HIDDEN),
                 Placement::Flat(t) => Placement::Projected(vector::projective_of(&t)),
                 p => p,
             });
         }
-    } else if let Some(m) = box_matrix4(style, rect, ctx, translate, eye) {
+    } else if let Some(m) = box_matrix4(style, rect, ctx, translate, eye, motion) {
         return Some(placement_of(style, &m));
     }
-    drawn_transform(style, rect, ctx, translate, track.is_some()).map(Placement::Flat)
+    let t = drawn_transform(style, rect, ctx, translate, motion, track.is_some());
+    match track {
+        // The transition's value is drawn in place of `t`, with the motion path before it: see `motion_before`.
+        Some(_) if motion.is_some() => transform_now(style, rect, ctx, media, node, motion).map(Placement::Flat),
+        _ => t.map(Placement::Flat),
+    }
+}
+
+/// A transform transition's 4×4 matrix `v` with the motion path's transform before it (see [`motion_before`]).
+pub(crate) fn with_motion4(v: &M4, motion: Option<vector::Transform>) -> M4 {
+    match motion {
+        Some(m) => t3::mul(&t3::from_2d(&m), v),
+        None => *v,
+    }
 }
 
 impl Builder<'_> {
@@ -268,7 +330,17 @@ impl Builder<'_> {
     pub(crate) fn placement(&self, style: &ComputedStyle, b: &BoxLayout) -> Option<Placement> {
         let eye = self.eye(b.node);
         let track = self.track(b.node, Animatable::Transform);
-        drawn_placement(style, b.rect, &self.ctx(style), self.media, b.node, eye, track)
+        let motion = self.motion(style, b.node);
+        let rect = transform_rect(style, b);
+        drawn_placement(style, rect, &self.ctx(style), self.media, b.node, eye, track, motion)
+    }
+
+    /// [`motion_transform`] for box `node`, if its style has a motion path.
+    pub(crate) fn motion(&self, style: &ComputedStyle, node: NodeId) -> Option<vector::Transform> {
+        if !style.has_motion_path() {
+            return None;
+        }
+        motion_transform(self.tree, self.styles, self.layout, self.viewport, self.media, node)
     }
 }
 
@@ -277,7 +349,7 @@ impl Builder<'_> {
 /// hit testing, which asks of every box it passes, asks this first, without looking the box up.
 #[inline]
 pub fn may_move(style: &ComputedStyle, media: &Media, node: NodeId) -> bool {
-    media.track(node, Animatable::Transform).is_some() || media.translated(node) || !style.transforms().is_empty()
+    media.track(node, Animatable::Transform).is_some() || media.translated(node) || style.has_transform()
 }
 
 /// How element `node`'s box is drawn at the media's time, in page coordinates ([`Placement`]), as hit testing and
@@ -297,18 +369,20 @@ pub fn placement_now(
     }
     let track = media.track(node, Animatable::Transform);
     let ctx = style.length_ctx(styles.root, viewport);
+    let motion = motion_transform(tree, styles, layout, viewport, media, node);
+    let rect = transform_rect(style, b);
     let off_plane = match track {
         Some(k) => track_is_3d(&media.tracks[k], media.time),
         None => style.transforms().iter().any(TransformFn::is_3d),
     };
     if off_plane {
         let eye = holder_eye(tree, styles, layout, viewport, node, (0.0, 0.0));
-        return match drawn_placement(style, b.rect, &ctx, media, node, eye, track)? {
+        return match drawn_placement(style, rect, &ctx, media, node, eye, track, motion)? {
             Placement::Projected(HIDDEN) => Some(Placement::Hidden),
             p => Some(p),
         };
     }
-    transform_now(style, b.rect, &ctx, media, node).map(Placement::Flat)
+    transform_now(style, rect, &ctx, media, node, motion).map(Placement::Flat)
 }
 
 impl Placement {

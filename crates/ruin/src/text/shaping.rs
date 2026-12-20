@@ -125,7 +125,8 @@ impl TextEngine {
             (width.map_or(u32::MAX, f32::to_bits) as u64
                 | (params.break_words as u64) << 32
                 | u64::from(params.max_lines.unwrap_or(0)) << 40
-                | u64::from(params.wrap) << 56) as u128
+                | u64::from(params.wrap) << 56
+                | (params.wrap_style as u64) << 57) as u128
                 | u128::from(fit) << 64,
             fit_height,
         );
@@ -139,6 +140,7 @@ impl TextEngine {
                 base_rtl: params.base_rtl,
                 max_lines: params.max_lines,
                 fit: params.fit,
+                wrap_style: params.wrap_style,
             };
             // The oldest layout makes way, its buffers filled again when nothing else holds it.
             let wrapped = self.entry(key).wrapped_mut();
@@ -231,6 +233,7 @@ impl TextEngine {
             base_rtl,
             max_lines: None,
             fit: None,
+            wrap_style: Default::default(),
         };
         !self.layout_uncached_into(text, runs, &params, out)
     }
@@ -327,6 +330,7 @@ impl TextEngine {
             base_rtl,
             max_lines: None,
             fit: None,
+            wrap_style: Default::default(),
         };
         // The oldest spare entry, unless a layout still holds its paragraph: then it goes to the back, and the
         // spares grow until the oldest are let go by the time they come round.
@@ -437,6 +441,13 @@ impl TextEngine {
         params: &ParagraphParams,
         out: &mut Paragraph,
     ) -> bool {
+        let rtl = self.lay_out_into(text, runs, params, out);
+        self.trim_paragraph(out, params.metrics.trim);
+        rtl
+    }
+
+    /// [`TextEngine::layout_uncached_into`] before its lines are trimmed.
+    fn lay_out_into(&mut self, text: &str, runs: &[TextRun], params: &ParagraphParams, out: &mut Paragraph) -> bool {
         // The usual label or number, unwrapped: straight into `out`. With no width, one line lands where any
         // alignment puts it.
         if let [run] = runs
@@ -461,7 +472,7 @@ impl TextEngine {
                 ids.push(r.font);
                 ids.len() - 1
             });
-            spans.push(Span {
+            let span = Span {
                 range: r.range.clone(),
                 fonts: k,
                 size: r.size,
@@ -472,7 +483,8 @@ impl TextEngine {
                 edges: r.edges,
                 spaces: r.spaces,
                 line_height: r.line_height.or(params.metrics.height),
-            });
+            };
+            self.push_spans(&mut spans, text, r, span);
         }
         let fallback = self.instance(self.builtin, 400);
         // Each run's features over its own bytes (HarfBuzz's `tag[start:end]=value`), for this layout only.
@@ -495,7 +507,7 @@ impl TextEngine {
                 self.box_fit(text, &ids, &mut spans, &style, fallback, params, fit, width, out)
             }
             _ => {
-                let rtl = self.lay_lines(text, &ids, &spans, &style, fallback, out);
+                let rtl = self.lay_spaced(text, &ids, &spans, &style, fallback, runs, params.wrap_style, out);
                 clamp_lines(out, params.max_lines);
                 if let (Some(fit), Some(width)) = (params.fit, params.width)
                     && self.bands.is_empty()
@@ -522,7 +534,7 @@ impl TextEngine {
             let x = match params.align {
                 TextAlign::Left => left,
                 TextAlign::Right => width - right - line.width,
-                TextAlign::Center | TextAlign::SpaceBetween | TextAlign::SpaceAround => {
+                TextAlign::Center | TextAlign::SpaceBetween | TextAlign::SpaceAround | TextAlign::Justify(_) => {
                     left + 0.5 * (width - left - right - line.width)
                 }
             };
@@ -542,7 +554,7 @@ impl TextEngine {
     /// Shapes and breaks `spans` of `text` as `style` sets them, into `out` (unaligned and unclamped): each span's
     /// font from its list in `ids`, `fallback` after it. Returns whether any line is right-to-left.
     #[allow(clippy::too_many_arguments)]
-    fn lay_lines(
+    pub(crate) fn lay_lines(
         &mut self,
         text: &str,
         ids: &[FontId],
@@ -795,7 +807,9 @@ impl TextEngine {
         // Preserved spaces count toward intrinsic width. Ask the same line breaker at zero width,
         // without emergency word breaks: every legal segment overflows intact. This also handles
         // mixed spans and RTL without replacing characters or losing preserved space advances.
-        if runs.iter().any(|r| r.spaces != SpaceHandling::Hang) {
+        // So do the hyphens lines broken at soft hyphens end with.
+        let hyphens = text.contains('\u{ad}') && runs.iter().any(|r| r.spacing.hyphen.is_some());
+        if hyphens || runs.iter().any(|r| r.spaces != SpaceHandling::Hang) {
             let params = ParagraphParams {
                 width: Some(0.0),
                 wrap: true,
@@ -805,6 +819,7 @@ impl TextEngine {
                 base_rtl,
                 max_lines: None,
                 fit: None,
+                wrap_style: Default::default(),
             };
             let mut p = std::mem::take(&mut self.scratch);
             self.layout_uncached_into(text, runs, &params, &mut p);
@@ -846,6 +861,7 @@ impl TextEngine {
             base_rtl,
             max_lines: None,
             fit: None,
+            wrap_style: Default::default(),
         };
         let mut p = std::mem::take(&mut self.scratch);
         self.layout_uncached_into(&words, runs, &params, &mut p);

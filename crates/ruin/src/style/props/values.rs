@@ -32,18 +32,19 @@ pub(crate) fn comma_list_err<T>(
     Ok(out.into())
 }
 
-/// A `<time>` in seconds: `s` or `ms` (a bare number isn't one, not even 0).
+/// A `<time>` in seconds: `s` or `ms` (a bare number isn't one, not even 0), or a math function of times.
 pub(crate) fn time(i: &mut Input<'_, '_>) -> Option<f32> {
-    let Some(Tok::Dimension(v, unit)) = i.peek() else {
-        return None;
-    };
-    let v = match lowercase(unit).as_ref() {
-        "s" => v,
-        "ms" => v / 1000.0,
-        _ => return None,
-    };
-    i.next();
-    Some(v)
+    i.time()
+}
+
+/// A `<time>` that can't be negative: a negative one doesn't parse, but a math function's is clamped to 0.
+pub(crate) fn duration(i: &mut Input<'_, '_>) -> Option<f32> {
+    let math = i.at_math();
+    let t = i.time()?;
+    match t >= 0.0 {
+        true => Some(t),
+        false => math.then_some(0.0),
+    }
 }
 
 /// A `transition-property` name other than `none`: one Ruin animates, or one it doesn't (reported, see
@@ -219,11 +220,13 @@ pub(crate) fn animation_shorthand(i: &mut Input<'_, '_>) -> Result<Animations, O
         let (mut name, mut times, mut ease) = (None, Vec::new(), None);
         let (mut count, mut direction, mut fill, mut paused) = (None, None, None, None);
         while !i.at_end() {
+            let math = i.at_math();
             if let Some(t) = time(i) {
                 if times.len() == 2 {
                     return Err(None);
                 }
-                times.push(t);
+                // The first is the duration: a math function's below 0 is 0.
+                times.push(if math && times.is_empty() { t.max(0.0) } else { t });
                 continue;
             }
             if count.is_none()
@@ -299,6 +302,7 @@ pub(crate) fn animation_shorthand(i: &mut Input<'_, '_>) -> Result<Animations, O
         direction: entries.iter().map(|e| e.5).collect(),
         fill: entries.iter().map(|e| e.6).collect(),
         paused: entries.iter().map(|e| e.7).collect(),
+        ..Animations::initial()
     })
 }
 
@@ -308,11 +312,13 @@ pub(crate) fn transition_shorthand(i: &mut Input<'_, '_>) -> Result<Transitions,
     let entries = comma_list_err(i, |i| {
         let (mut property, mut times, mut ease, mut behavior) = (None, Vec::new(), None, None);
         while !i.at_end() {
+            let math = i.at_math();
             if let Some(t) = time(i) {
                 if times.len() == 2 {
                     return Err(None);
                 }
-                times.push(t);
+                // The first is the duration: a math function's below 0 is 0.
+                times.push(if math && times.is_empty() { t.max(0.0) } else { t });
                 continue;
             }
             let is_easing = match i.peek() {

@@ -48,7 +48,8 @@ use crate::paint::vector::{
     self, FillRule, Path, PathStyle, Polylines, Projective, Transform, flatten, max_scale, signed_area, stroke,
 };
 use crate::paint::{
-    Brush, ClipPath, Cmd, Dash, DisplayList, GlyphPos, NodeId, Paint, PathGradient, RRect, Rgba8, Stop, Tile,
+    Brush, ClipPath, Cmd, Dash, DisplayList, GlyphPos, ImageFilter, NodeId, Paint, PathGradient, RRect, Rgba8, Stop,
+    Tile,
 };
 
 /// An image in straight-alpha RGBA8, rows top to bottom.

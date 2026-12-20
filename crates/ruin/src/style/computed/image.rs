@@ -12,18 +12,24 @@ pub enum ObjectFit {
     Cover,
     /// At its own size.
     None,
-    /// At its own size, or as `contain` when that's smaller.
+    /// At its own size, or as `contain` when that's smaller (`scale-down`, or `contain scale-down`).
     ScaleDown,
+    /// At its own size, or as `cover` when that's smaller (`cover scale-down`).
+    CoverScaleDown,
 }
 
-/// `image-rendering`: how an image drawn bigger than it is fills the pixels between its own.
+/// `image-rendering` (inherited): how an image drawn at another size than its own is scaled.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ImageRendering {
-    /// Blended between its pixels.
+    /// Blended between its pixels (`auto`, `smooth`, `high-quality`, and the old `optimizeQuality`).
     #[default]
     Auto,
-    /// Each pixel a square of its color (`pixelated`, or `crisp-edges`): for pixel art. Drawn smaller, it's
-    /// blended as `auto` is.
+    /// Each drawn pixel the color of the image pixel it's in, never blended, at any size (`crisp-edges`, and the
+    /// old `optimizeSpeed`).
+    CrispEdges,
+    /// For pixel art: drawn bigger, each pixel a square of its color, made as big as a whole number of pixels
+    /// fits along each axis and blended only at the edges between squares to take up the rest, so the squares
+    /// stay one size; drawn smaller, blended as `auto` is.
     Pixelated,
 }
 

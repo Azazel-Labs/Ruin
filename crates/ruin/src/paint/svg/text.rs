@@ -185,6 +185,7 @@ impl Builder<'_> {
             base_rtl: None,
             max_lines: None,
             fit: None,
+            wrap_style: Default::default(),
         };
         let styles = self.styles;
         let mut pen = [0.0f32; 2];
@@ -339,6 +340,7 @@ impl Builder<'_> {
                             vertical_align: crate::text::VerticalAlign::default(),
                             edges: [0.0; 2],
                             spaces: Default::default(),
+                            spacing: Default::default(),
                         }),
                     }
                 }

@@ -94,23 +94,25 @@ pub fn scene_matrix(
     let (Some(style), Some(b)) = (styles.get(node), layout.box_of(node)) else {
         return t3::IDENTITY;
     };
-    let rect = b.rect;
+    let rect = transform_rect(style, b);
     let ctx = style.length_ctx(styles.root, viewport);
     let translate = media.translate(node, rect.w, rect.h);
     let eye = holder_eye(tree, styles, layout, viewport, node, (0.0, 0.0));
+    let motion = motion_transform(tree, styles, layout, viewport, media, node);
     if let Some(k) = media.track(node, Animatable::Transform)
         && let AnimatedValue::Transform(v) = media.tracks[k].at(media.time)
     {
         let pivot = transform_pivot(style, rect, &ctx, translate);
-        let m = crate::style::transition::placed(pivot, eye.unwrap_or_default(), &v.matrix4());
+        let fns = with_motion4(&v.matrix4(), motion);
+        let m = crate::style::transition::placed(pivot, eye.unwrap_or_default(), &fns);
         if m.iter().all(|v| v.is_finite()) {
             return m;
         }
     }
-    if let Some(m) = box_matrix4(style, rect, &ctx, translate, eye) {
+    if let Some(m) = box_matrix4(style, rect, &ctx, translate, eye, motion) {
         return m;
     }
-    element_transform(style, rect, &ctx, translate).map_or(t3::IDENTITY, |t| t3::from_2d(&t))
+    element_transform(style, rect, &ctx, translate, motion).map_or(t3::IDENTITY, |t| t3::from_2d(&t))
 }
 
 /// The 3D scene box `root` starts (one whose style [preserves 3D](ComputedStyle::preserves_3d)), in page pixels.

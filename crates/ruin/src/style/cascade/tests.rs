@@ -6,6 +6,7 @@ use crate::style::values::{Color, ColorValue, Length, LengthAuto, Size};
 
 mod all;
 mod contextual;
+mod environment;
 mod escapes;
 mod important;
 mod language;
@@ -19,6 +20,7 @@ mod siblings;
 mod supports;
 mod text_fill;
 mod text_stroke;
+mod tree_counting;
 mod wide;
 
 #[test]

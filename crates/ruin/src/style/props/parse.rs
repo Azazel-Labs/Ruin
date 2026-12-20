@@ -69,6 +69,12 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
     if name.starts_with("border-image") && crate::style::border_image::parse(name, i, out)? {
         return Ok(());
     }
+    if color_adjust::parse(name, i, out)? {
+        return Ok(());
+    }
+    if timeline::parse(name, i, out)? {
+        return Ok(());
+    }
     match name {
         "nav-up" | "nav-right" | "nav-down" | "nav-left" => {
             let side = match name {
@@ -257,13 +263,22 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         | "scroll-margin-bottom"
         | "scroll-margin-left" => snap::parse(name, i, out)?,
         "gap" => {
-            let row = non_negative(i).ok_or(None)?;
-            let col = if i.at_end() { row } else { non_negative(i).ok_or(None)? };
-            push(out, Decl::RowGap(row));
+            let row = multicol::gap(i).ok_or(None)?;
+            let col = if i.at_end() { row } else { multicol::gap(i).ok_or(None)? };
+            push(out, Decl::RowGap(row.unwrap_or(Length::Px(0.0))));
             push(out, Decl::ColumnGap(col));
         }
-        "row-gap" => push(out, Decl::RowGap(non_negative(i).ok_or(None)?)),
-        "column-gap" => push(out, Decl::ColumnGap(non_negative(i).ok_or(None)?)),
+        // `normal` is no gap between rows: only columns of text have one (`1em`).
+        "row-gap" => push(
+            out,
+            Decl::RowGap(multicol::gap(i).ok_or(None)?.unwrap_or(Length::Px(0.0))),
+        ),
+        "column-gap" => push(out, Decl::ColumnGap(multicol::gap(i).ok_or(None)?)),
+        "columns" | "column-count" | "column-width" | "column-fill" | "column-span" | "column-rule"
+        | "column-rule-width" | "column-rule-style" | "column-rule-color" | "break-before" | "break-after"
+        | "break-inside" | "page-break-before" | "page-break-after" | "page-break-inside" | "orphans" | "widows" => {
+            multicol::parse(name, i, out)?
+        }
         "flex" => {
             let (g, s, b) = if i.eat_ident("none") {
                 (0.0, 0.0, Size::Auto)
@@ -410,96 +425,13 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             );
         }
         "background-color" => push(out, Decl::BackgroundColor(i.color().ok_or(None)?)),
-        "background" | "background-image" => {
-            let shorthand = name == "background";
-            if i.eat_ident("none") {
-                push(out, Decl::BackgroundImage(None));
-                if shorthand {
-                    push(out, Decl::BackgroundColor(ColorValue::Color(Color::TRANSPARENT)));
-                    push(out, Decl::BackgroundPosition(None));
-                    push(out, Decl::BackgroundSize(None));
-                    push(out, Decl::BackgroundRepeat(None));
-                }
-                return Ok(());
-            }
-            // Layers split by commas, the first on top, each a gradient or an image's url(); `background`'s can also have a position,
-            // a size after it and a repeat, and its last a color, or be only one.
-            if i.ends_in_comma() {
-                return Err(None);
-            }
-            let mut layers = Vec::new();
-            let (mut positions, mut sizes, mut repeats) = (Vec::new(), Vec::new(), Vec::new());
-            let mut color = None;
-            while !i.at_end() {
-                if color.is_some() {
-                    // Only the last layer has a color.
-                    return Err(None);
-                }
-                let mut part = i.until_comma();
-                if part.at_end() {
-                    return Err(None);
-                }
-                let (mut image, mut at, mut size, mut repeat) = (None, None, None, None);
-                while !part.at_end() {
-                    if image.is_none()
-                        && let Some(url) = take_url(&mut part)
-                    {
-                        let url = url?;
-                        if url.is_empty() {
-                            return Err(None);
-                        }
-                        image = Some(BgImage::Url(url.into()));
-                        continue;
-                    }
-                    if let Some(Tok::Function(f)) = part.peek()
-                        && lowercase(f).ends_with("gradient")
-                        && image.is_none()
-                    {
-                        part.next();
-                        let g = gradient(f, &mut part.args().ok_or(None)?).ok_or(None)?;
-                        image = Some(BgImage::Gradient(g));
-                        continue;
-                    }
-                    if !shorthand {
-                        return Err(None);
-                    }
-                    if at.is_none()
-                        && let Some(p) = background_position(&mut part)
-                    {
-                        at = Some(p);
-                        if part.eat(Tok::Delim('/')) {
-                            size = Some(bg_size(&mut part).ok_or(None)?);
-                        }
-                    } else if repeat.is_none()
-                        && let Some(r) = bg_repeat(&mut part)
-                    {
-                        repeat = Some(r);
-                    } else if color.is_none()
-                        && let Some(c) = part.color()
-                    {
-                        color = Some(c);
-                    } else {
-                        return Err(None);
-                    }
-                }
-                if let Some(g) = image {
-                    layers.push(g);
-                    positions.push(at.unwrap_or(BG_ORIGIN));
-                    sizes.push(size.unwrap_or(BgSize::AUTO));
-                    repeats.push(repeat.unwrap_or_default());
-                }
-            }
-            push(out, Decl::BackgroundImage((!layers.is_empty()).then(|| layers.into())));
-            if shorthand {
-                push(
-                    out,
-                    Decl::BackgroundColor(color.unwrap_or(ColorValue::Color(Color::TRANSPARENT))),
-                );
-                push(out, Decl::BackgroundPosition(layer_list(positions, BG_ORIGIN)));
-                push(out, Decl::BackgroundSize(layer_list(sizes, BgSize::AUTO)));
-                push(out, Decl::BackgroundRepeat(layer_list(repeats, [BgRepeat::Repeat; 2])));
-            }
-        }
+        "background" | "background-image" => backgrounds::shorthand(name, i, out)?,
+        "background-clip"
+        | "background-origin"
+        | "background-attachment"
+        | "background-blend-mode"
+        | "background-position-x"
+        | "background-position-y" => backgrounds::parse(name, i, out)?,
         "background-position" | "background-size" | "background-repeat" => {
             if i.ends_in_comma() {
                 return Err(None);
@@ -635,9 +567,19 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         "backdrop-filter" => push(out, Decl::BackdropFilter(filters(i).ok_or(None)?)),
         "text-shadow" => push(out, Decl::TextShadow(text_shadows(i).ok_or(None)?)),
         "opacity" => {
-            let v = match i.next() {
-                Some(Tok::Number(v)) => v,
-                Some(Tok::Percentage(p)) => p / 100.0,
+            let v = match i.peek() {
+                _ if i.at_math() => match crate::style::calc::number_or_percentage(i).ok_or(None)? {
+                    (true, p) => p / 100.0,
+                    (false, v) => v,
+                },
+                Some(Tok::Number(v)) => {
+                    i.next();
+                    v
+                }
+                Some(Tok::Percentage(p)) => {
+                    i.next();
+                    p / 100.0
+                }
                 _ => return Err(None),
             };
             push(out, Decl::Opacity(v.clamp(0.0, 1.0)));
@@ -753,10 +695,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             };
             push(out, Decl::TransitionProperty(v));
         }
-        "transition-duration" => push(
-            out,
-            Decl::TransitionDuration(comma_list(i, |i| time(i).filter(|t| *t >= 0.0))?),
-        ),
+        "transition-duration" => push(out, Decl::TransitionDuration(comma_list(i, duration)?)),
         "transition-delay" => push(out, Decl::TransitionDelay(comma_list(i, time)?)),
         "transition-timing-function" => push(out, Decl::TransitionTimingFunction(comma_list_err(i, easing)?)),
         "transition-behavior" => push(
@@ -777,11 +716,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         "animation-duration" => push(
             out,
             Decl::AnimationDuration(comma_list(i, |i| {
-                if i.eat_ident("auto") {
-                    Some(0.0)
-                } else {
-                    time(i).filter(|t| *t >= 0.0)
-                }
+                if i.eat_ident("auto") { Some(0.0) } else { duration(i) }
             })?),
         ),
         "animation-timing-function" => push(out, Decl::AnimationTimingFunction(comma_list_err(i, easing)?)),
@@ -796,20 +731,9 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             Decl::AnimationFillMode(comma_list(i, |i| Fill::named(&lowercase(i.ident()?)))?),
         ),
         "animation-play-state" => push(out, Decl::AnimationPlayState(comma_list(i, play_state)?)),
-        "animation" => {
-            let a = animation_shorthand(i)?;
-            out.extend([
-                Decl::AnimationName(a.name),
-                Decl::AnimationDuration(a.duration),
-                Decl::AnimationTimingFunction(a.easing),
-                Decl::AnimationDelay(a.delay),
-                Decl::AnimationIterationCount(a.iterations),
-                Decl::AnimationDirection(a.direction),
-                Decl::AnimationFillMode(a.fill),
-                Decl::AnimationPlayState(a.paused),
-            ]);
-        }
         "transform" => push(out, Decl::Transform(transform_list(i).ok_or(None)?)),
+        "offset" | "offset-path" | "offset-distance" | "offset-rotate" | "offset-anchor" | "offset-position"
+        | "transform-box" => motion::parse(name, i, out)?,
         "translate" => push(out, Decl::Translate(individual::translate(i).ok_or(None)?)),
         "rotate" => push(out, Decl::Rotate(individual::rotate(i).ok_or(None)?)),
         "scale" => push(out, Decl::Scale(individual::scale(i).ok_or(None)?)),
@@ -1172,7 +1096,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             "-webkit-left" => TextAlign::LegacyLeft, "-moz-left" => TextAlign::LegacyLeft,
             "-webkit-right" => TextAlign::LegacyRight, "-moz-right" => TextAlign::LegacyRight,
             "-webkit-center" => TextAlign::LegacyCenter, "-moz-center" => TextAlign::LegacyCenter,
-            "justify" => return Err(Some(DeclError::Planned { milestone: "M1" }))),
+            "justify" => TextAlign::Justify),
             ),
         ),
         "direction" => push(
@@ -1309,6 +1233,15 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         | "font-variant-east-asian"
         | "font-variant-alternates" => font_features::parse(name, i, out)?,
         "ruby-position" | "ruby-align" | "ruby-merge" => ruby::parse(name, i, out)?,
+        "text-box" | "text-box-trim" | "text-box-edge" => text_box::parse(name, i, out)?,
+        "text-underline-offset"
+        | "text-underline-position"
+        | "text-decoration-skip-ink"
+        | "text-emphasis"
+        | "text-emphasis-style"
+        | "text-emphasis-color"
+        | "text-emphasis-position"
+        | "caret-color" => decor::parse(name, i, out)?,
         "text-transform" => {
             if let Some(Tok::Ident(v)) = i.peek()
                 && matches!(lowercase(v).as_str(), "full-width" | "full-size-kana" | "math-auto")
@@ -1414,12 +1347,20 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 Decl::TextOverflow(kw!("clip" => TextOverflow::Clip, "ellipsis" => TextOverflow::Ellipsis)),
             );
         }
-        "white-space" => push(
-            out,
-            Decl::WhiteSpace(kw!("normal" => WhiteSpace::Normal, "nowrap" => WhiteSpace::NoWrap,
-            "pre" => WhiteSpace::Pre, "pre-wrap" => WhiteSpace::PreWrap, "pre-line" => WhiteSpace::PreLine,
-            "break-spaces" => WhiteSpace::BreakSpaces)),
-        ),
+        "white-space"
+        | "white-space-collapse"
+        | "text-wrap"
+        | "text-wrap-mode"
+        | "text-wrap-style"
+        | "word-spacing"
+        | "tab-size"
+        | "text-indent"
+        | "text-align-last"
+        | "text-justify"
+        | "hyphens"
+        | "hyphenate-character"
+        | "hyphenate-limit-chars"
+        | "line-break" => text_spacing::parse(name, i, out)?,
         "overflow-wrap" | "word-wrap" => push(
             out,
             Decl::OverflowWrap(

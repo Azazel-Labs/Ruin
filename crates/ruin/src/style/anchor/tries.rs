@@ -235,6 +235,7 @@ pub(crate) fn tried_styles<'r>(
     parent: &ComputedStyle,
     root: Root,
     viewport: (f32, f32),
+    environment: &crate::style::media::Environment,
     rule: impl Fn(AnchorName) -> Option<&'r PositionTryRule>,
 ) -> Option<Arc<[Option<Arc<ComputedStyle>>]>> {
     let a = style.anchoring.as_deref()?;
@@ -257,7 +258,7 @@ pub(crate) fn tried_styles<'r>(
                     Decl::Pending { name, value, .. } => {
                         // A `var()` in the rule is substituted with the box's custom properties; one that doesn't
                         // resolve is `unset`, as in a style rule.
-                        let decls = crate::style::cascade::resolve::substitute(value, style, 0)
+                        let decls = crate::style::cascade::functions::substitute_all(value, style, environment)
                             .and_then(|text| {
                                 crate::style::props::parse(name, &crate::style::token::tokenize(&text)).ok()
                             })

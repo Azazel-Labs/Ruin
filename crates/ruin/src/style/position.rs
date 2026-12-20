@@ -42,6 +42,34 @@ pub(crate) fn background_position(input: &mut Input<'_, '_>) -> Option<(Length, 
     parse(input, true)
 }
 
+/// One axis of a background position (`background-position-x` on axis 0, `-y` on 1): `center`, or an edge of
+/// that axis and an offset from it, or either alone.
+pub(crate) fn background_position_axis(input: &mut Input<'_, '_>, axis: usize) -> Option<Length> {
+    let mut scan = input.clone();
+    let value = match Part::read(&mut scan)? {
+        Part::Center => Length::Percent(50.0),
+        Part::Length(l) => l,
+        Part::Edge(a, end) if a == axis => {
+            let mut next = scan.clone();
+            let offset = match Part::read(&mut next) {
+                Some(Part::Length(l)) => {
+                    scan = next;
+                    l
+                }
+                _ => Length::Percent(0.0),
+            };
+            if end {
+                crate::style::calc::from_end(offset)?
+            } else {
+                offset
+            }
+        }
+        Part::Edge(..) => return None,
+    };
+    *input = scan;
+    Some(value)
+}
+
 fn parse(input: &mut Input<'_, '_>, three: bool) -> Option<(Length, Length)> {
     let mut scan = input.clone();
     let mut parts = [Part::Center; 4];

@@ -254,7 +254,7 @@ impl Builder<'_> {
         else {
             return false;
         };
-        let (tint, smooth) = (tint(style), style.image_rendering == ImageRendering::Auto);
+        let (tint, filter) = (tint(style), ImageFilter::of(style.image_rendering));
         let cmds = &mut self.cmds;
         pieces(bi, sprite.size(), border_box, border, ctx, |p| {
             if let Some(part) = sprite.part(p.part.map(|v| v as u32)) {
@@ -264,7 +264,7 @@ impl Builder<'_> {
                     tint,
                     tile: p.tile,
                     shape: RRect::new(p.shape, [0.0; 4]),
-                    smooth,
+                    filter,
                     joins: p.joins,
                 });
             }

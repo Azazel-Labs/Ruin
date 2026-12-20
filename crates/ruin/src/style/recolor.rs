@@ -59,6 +59,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         background_position,
         background_size,
         background_repeat,
+        background_layers,
         border_width,
         border_style,
         border_color: _,
@@ -76,8 +77,11 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         effect,
         transform,
         individual_transforms,
+        motion,
         anchoring,
         scroll_snap,
+        timelines,
+        multicol,
         transform_origin,
         perspective,
         perspective_origin,
@@ -132,6 +136,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         text_decoration_style,
         text_decoration_thickness,
         decorations,
+        text_decor,
         object_fit,
         object_position,
         image_rendering,
@@ -144,10 +149,13 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         navigation_inherit,
         user_select,
         ruby,
+        spacing,
+        text_box,
         touch_action,
         scrollbar_width,
         overscroll,
         scrollbar_color,
+        color_adjust: _,
         svg,
         svg_geometry,
         custom: _,
@@ -212,6 +220,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *background_position == b.background_position
         && *background_size == b.background_size
         && *background_repeat == b.background_repeat
+        && *background_layers == b.background_layers
         && *border_width == b.border_width
         && *border_style == b.border_style
         && *border_radius == b.border_radius
@@ -227,8 +236,11 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *effect == b.effect
         && *transform == b.transform
         && *individual_transforms == b.individual_transforms
+        && *motion == b.motion
         && *anchoring == b.anchoring
         && *scroll_snap == b.scroll_snap
+        && *timelines == b.timelines
+        && *multicol == b.multicol
         && *transform_origin == b.transform_origin
         && *perspective == b.perspective
         && *perspective_origin == b.perspective_origin
@@ -275,6 +287,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *text_decoration_color == b.text_decoration_color
         && *text_decoration_style == b.text_decoration_style
         && *text_decoration_thickness == b.text_decoration_thickness
+        && *text_decor == b.text_decor
         && *decorations == b.decorations
         && *object_fit == b.object_fit
         && *object_position == b.object_position
@@ -288,6 +301,8 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *navigation_inherit == b.navigation_inherit
         && *user_select == b.user_select
         && *ruby == b.ruby
+        && *spacing == b.spacing
+        && *text_box == b.text_box
         && *touch_action == b.touch_action
         && *scrollbar_width == b.scrollbar_width
         && *overscroll == b.overscroll

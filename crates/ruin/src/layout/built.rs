@@ -81,6 +81,7 @@ impl Built {
             rtl,
             frame,
             vertical: frame.vertical(),
+            multicol: false,
             plain_flex,
             scrollbar,
             dirty,
@@ -280,7 +281,10 @@ impl Built {
             }
             // Only children that are boxes of their own: inline content would join or leave a leaf.
             let inline_runs = style.display.lays_out_text();
-            let collapses = matches!(style.white_space, WhiteSpace::Normal | WhiteSpace::NoWrap);
+            let collapses = matches!(
+                style.white_space.collapse,
+                WhiteSpaceCollapse::Collapse | WhiteSpaceCollapse::Discard
+            );
             kids.clear();
             for child in tree.rendered(p) {
                 if let NodeKind::Text(t) = &tree.node(child).kind {
@@ -370,6 +374,7 @@ impl Built {
                 self.boxes.set_tries(n.index(), tries);
                 self.boxes.set_anchor_area(n.index(), Area::of(style));
                 self.boxes.set_ruby(n.index(), RubyRole::of(style));
+                self.boxes.set_frag(n.index(), Frag::of(style, &ctx));
                 self.boxes.set_default_anchor(n, t, style);
                 self.boxes.set_style(t, ts);
             }
@@ -393,10 +398,17 @@ impl Built {
                             .flow
                             .is_some_and(|t| self.boxes.frame(t) != Frame::of(style.writing_mode))
                         || (!self.vertical && style.writing_mode.is_vertical())
+                        // In columns or not, its text is a leaf of its own or its child.
+                        || Frag::of(style, &style.length_ctx(styles.root, (viewport.width, viewport.height)))
+                            .columns
+                            .is_some()
+                            != self.boxes.frag_of(n).columns.is_some()
                         || info.display != Some(style.display)
                         || info.white_space != Some(style.white_space)
                         || info.floated != (style.float != Float::None)
                         || info.flex_text != flex_text
+                        || info.text_box_trim != style.text_box.trim
+                        || info.trim_chain
                         || info.flow.is_some_and(|t| {
                             !self.boxes.anchor_names_are(t, style.anchor_names())
                                 || !self.boxes.anchor_scope_is(t, style.anchor_scope())
@@ -426,6 +438,7 @@ impl Built {
                         self.boxes.set_tries(n.index(), tries);
                         self.boxes.set_anchor_area(n.index(), Area::of(style));
                         self.boxes.set_ruby(n.index(), RubyRole::of(style));
+                        self.boxes.set_frag(n.index(), Frag::of(style, &ctx));
                         self.boxes.set_default_anchor(n, t, style);
                         self.boxes.set_style(t, ts);
                         viewport_lengths = rel.viewport;
@@ -680,6 +693,8 @@ impl Built {
         out.items.reserve(self.boxes.len() + self.leaves.len());
         out.by_node.clear();
         out.by_node.resize(tree.capacity(), None);
+        out.rules.clear();
+        out.columns.clear();
         flow.clear();
         positioned.clear();
         lifted.clear();
@@ -700,6 +715,7 @@ impl Built {
             was: 0.0,
             depth: 0,
             clipped: false,
+            cols: None,
             texts: 0,
             last,
         };
@@ -814,6 +830,13 @@ impl boxes::Measure for Measurer<'_> {
             return Some((p.lines.first()?.baseline, p.lines.last()?.baseline));
         }
         leaf.baselines(engine, width)
+    }
+
+    fn lines(&mut self, kind: Kind, width: f32, out: &mut Vec<(f32, f32)>) {
+        out.clear();
+        if let Some((leaf, engine)) = self.of(kind) {
+            leaf.lines(engine, width, out);
+        }
     }
 
     fn box_align(&mut self, kind: Kind, i: usize) -> (f32, f32) {

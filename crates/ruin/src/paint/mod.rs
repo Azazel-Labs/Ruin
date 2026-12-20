@@ -9,6 +9,7 @@
 //! play by) comes in as [`Media`].
 
 mod animation;
+mod background;
 mod border_image;
 mod builder;
 pub mod capture;
@@ -28,6 +29,7 @@ mod index;
 mod list;
 pub mod lottie;
 mod media;
+mod motion;
 mod picture;
 mod recolor;
 mod redraw;
@@ -39,6 +41,7 @@ mod shadow;
 mod splice;
 mod svg;
 mod text;
+mod text_decor;
 mod text_shadow;
 mod tile;
 mod transform;
@@ -72,6 +75,7 @@ use discrete::Running;
 use fade::Fades;
 
 pub use animation::{animated, animated_tracks};
+use background::*;
 pub use builder::*;
 pub use decor::*;
 pub use fallback::Fallback;
@@ -82,6 +86,7 @@ pub use hit::path_contains;
 pub use index::*;
 pub use list::*;
 pub use media::*;
+pub use motion::{motion_transform, transform_rect};
 pub use picture::{MAX_PICTURE_TILES, Picture};
 use recolor::*;
 pub use repaint::*;

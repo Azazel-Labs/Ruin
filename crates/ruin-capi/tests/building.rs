@@ -425,6 +425,22 @@ fn checkboxes_radio_buttons_and_sliders() {
         assert!(!ruin_document_set_checked(doc, c, false));
         assert!(!ruin_document_set_checked(doc, s, true));
         assert_eq!(ruin_document_checked(doc, c), 0);
+
+        // Indeterminate, which a user's toggle ends; and the target.
+        assert_eq!(ruin_document_indeterminate(doc, c), 0);
+        assert_eq!(ruin_document_indeterminate(doc, r), -1);
+        assert!(ruin_document_set_indeterminate(doc, c, true));
+        assert!(!ruin_document_set_indeterminate(doc, r, true));
+        assert_eq!(ruin_document_indeterminate(doc, c), 1);
+        ruin_document_pointer_down(doc, 10.0, 10.0, RUIN_BUTTON_PRIMARY);
+        ruin_document_pointer_up(doc, 10.0, 10.0, RUIN_BUTTON_PRIMARY);
+        assert_eq!(ruin_document_indeterminate(doc, c), 0);
+        assert_eq!(ruin_document_target(doc), RUIN_NO_NODE);
+        assert!(ruin_document_set_target(doc, t));
+        assert!(!ruin_document_set_target(doc, t));
+        assert_eq!(ruin_document_target(doc), t);
+        assert!(ruin_document_set_target(doc, RUIN_NO_NODE));
+        assert_eq!(ruin_document_target(doc), RUIN_NO_NODE);
         ruin_document_free(doc);
     }
 }

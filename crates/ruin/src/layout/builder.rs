@@ -289,9 +289,14 @@ impl Builder<'_> {
         // A block of nothing but inline content is that content's leaf. (Not when it scrolls or clips: `ruin::flow`
         // lays out scroll containers' contents its own way.)
         let visible = style.overflow_x == Overflow::Visible && style.overflow_y == Overflow::Visible;
+        // Nor when it lays its content out in columns: the text is its child, moved into them.
+        let frag = Frag::of(style, &ctx);
+        self.built.multicol |= frag.columns.is_some();
+        self.built.boxes.set_frag(node.index(), frag);
         if !blocks
             && (inline_runs || place.is_some())
             && visible
+            && frag.columns.is_none()
             && let Some(run) = run
             && let Some(c) = self.leaf_content(node, run)
         {
@@ -328,6 +333,7 @@ impl Builder<'_> {
                 info.marker_position = style.marker;
                 info.white_space = Some(style.white_space);
                 info.floated = style.float != Float::None;
+                info.text_box_trim = style.text_box.trim;
                 info.leaves = first_leaf..self.built.leaves.len() as u32;
                 self.built.vertical |= style.writing_mode.is_vertical();
                 info.flex_text = place.is_some();
@@ -376,6 +382,7 @@ impl Builder<'_> {
             info.marker_position = style.marker;
             info.white_space = Some(style.white_space);
             info.floated = style.float != Float::None;
+            info.text_box_trim = style.text_box.trim;
             info.leaves = first_leaf..self.built.leaves.len() as u32;
             self.built.vertical |= style.writing_mode.is_vertical();
             info.flex_text = place.is_some();
@@ -468,6 +475,7 @@ impl Builder<'_> {
             base_rtl: c.base_rtl,
             max_lines: c.max_lines,
             fit: c.fit,
+            wrap_style: c.wrap_style,
             room: None,
             min_content: None,
             unwrapped: None,
@@ -514,6 +522,8 @@ impl Builder<'_> {
         let mut content = self.spare_content();
         let c = Arc::get_mut(&mut content).expect("not shared");
         b.finish_into(&mut c.runs);
+        let first = self.tree.rendered(owner).next() == Some(run.0);
+        spacing::indent(&mut c.runs, &b.text, style, first);
         let blank = b.text.is_empty();
         c.text.clear();
         c.text.push_str(&b.text);
@@ -533,27 +543,16 @@ impl Builder<'_> {
         );
         let (ascent, descent, natural) = self.engine.metrics(choice.font);
         let height = style.line_height_px(natural);
+        let trim = self.leaf_trim(owner, run, choice.font);
+        let style = self.styles.get(owner).expect("owner style");
         Some(LeafContent {
             content,
-            wrap: matches!(
-                style.white_space,
-                WhiteSpace::Normal | WhiteSpace::PreWrap | WhiteSpace::PreLine | WhiteSpace::BreakSpaces
-            ),
+            wrap: style.white_space.wrap,
             words: Words::of(style),
             // Lines are set left to right: a right-to-left line starts at the right. A ruby's bases and its
             // annotations are placed in their columns by `ruby-align` (see `boxes::ruby`).
-            align: match ruby_align(style) {
-                Some(align) => align,
-                None => match (style.text_align, style.direction) {
-                    (TextAlign::Left | TextAlign::LegacyLeft, _)
-                    | (TextAlign::Start, TextDirection::Ltr)
-                    | (TextAlign::End, TextDirection::Rtl) => crate::text::TextAlign::Left,
-                    (TextAlign::Right | TextAlign::LegacyRight, _)
-                    | (TextAlign::End, TextDirection::Ltr)
-                    | (TextAlign::Start, TextDirection::Rtl) => crate::text::TextAlign::Right,
-                    (TextAlign::Center | TextAlign::LegacyCenter, _) => crate::text::TextAlign::Center,
-                },
-            },
+            align: ruby_align(style).unwrap_or_else(|| spacing::line_align(style)),
+            wrap_style: spacing::wrap_style(style),
             metrics: crate::text::LineMetrics {
                 height: Some(height),
                 strut: Some(crate::text::LineStrut::new(
@@ -561,6 +560,7 @@ impl Builder<'_> {
                     descent * style.font_size,
                     height,
                 )),
+                trim,
             },
             base_rtl: style.direction == TextDirection::Rtl,
             max_lines: style.line_clamp,
@@ -604,15 +604,13 @@ impl Builder<'_> {
             return None;
         }
         let (run, style) = (old.runs[0].clone(), old.run_styles[0].clone());
-        // Text drawn in another case is made by reading it again.
-        if self
-            .styles
-            .get(style.node)
-            .is_none_or(|s| s.text_transform != TextTransform::None)
-        {
+        // Text drawn in another case, or with its spaces discarded, is made by reading it again.
+        if self.styles.get(style.node).is_none_or(|s| {
+            s.text_transform != TextTransform::None || s.white_space.collapse == WhiteSpaceCollapse::Discard
+        }) {
             return None;
         }
-        let (wrap, words, align, metrics, base_rtl, max_lines, fit) = (
+        let (wrap, words, align, metrics, base_rtl, max_lines, fit, wrap_style) = (
             leaf.wrap,
             leaf.words,
             leaf.align,
@@ -620,6 +618,7 @@ impl Builder<'_> {
             leaf.base_rtl,
             leaf.max_lines,
             leaf.fit,
+            leaf.wrap_style,
         );
         let mut content = self.spare_content();
         let c = Arc::get_mut(&mut content).expect("not shared");
@@ -646,6 +645,7 @@ impl Builder<'_> {
             base_rtl,
             max_lines,
             fit,
+            wrap_style,
         })
     }
 
@@ -743,11 +743,15 @@ impl Builder<'_> {
             node,
             font: choice.font,
             synthetic_italic: choice.synthetic_italic,
-            spaces: match style.white_space {
-                WhiteSpace::Pre => crate::text::SpaceHandling::Preserve,
-                WhiteSpace::BreakSpaces => crate::text::SpaceHandling::BreakSpaces,
+            spaces: match (style.white_space.collapse, style.white_space.wrap) {
+                (WhiteSpaceCollapse::BreakSpaces, true) => crate::text::SpaceHandling::BreakSpaces,
+                (
+                    WhiteSpaceCollapse::Preserve | WhiteSpaceCollapse::PreserveSpaces | WhiteSpaceCollapse::BreakSpaces,
+                    false,
+                ) => crate::text::SpaceHandling::Preserve,
                 _ => crate::text::SpaceHandling::Hang,
             },
+            spacing: spacing::run_spacing(style),
             letter_spacing: style.letter_spacing,
             features: font_features(style),
             line_height: style.line_height_px(self.engine.metrics(choice.font).2),
@@ -847,6 +851,8 @@ pub(crate) struct InlineBuilder {
     pub(crate) boxes: Vec<usize>,
     /// Its inline boxes' elements, in order, for the builder to make their boxes.
     pub(crate) objects: Vec<NodeId>,
+    /// Where its preserved tabs are: the byte offset of the space standing for each, in order.
+    pub(crate) tabs: Vec<usize>,
     /// Whether a letter or digit came since the last whitespace, for `text-transform: capitalize`.
     pub(crate) in_word: bool,
     /// Only a collapsible trailing space can be removed. Preserved spaces in adjacent inlines stay.
@@ -875,44 +881,62 @@ impl InlineBuilder {
     }
 
     pub(crate) fn text(&mut self, t: &str, ws: WhiteSpace, case: TextTransform, style: (RunStyle, f32)) {
+        // With `hyphens: none` a soft hyphen is no break: a combining grapheme joiner, as long and as invisible.
+        let soft_hyphens = style.0.spacing.hyphen.is_some();
+        let letter = |b: &mut InlineBuilder, c: char| match c {
+            '\u{ad}' if !soft_hyphens => b.text.push('\u{34f}'),
+            c => case.push(c, &mut b.in_word, &mut b.text),
+        };
         self.begin(style.clone());
-        match ws {
-            WhiteSpace::Normal | WhiteSpace::NoWrap | WhiteSpace::PreLine => {
+        match ws.collapse {
+            WhiteSpaceCollapse::Collapse | WhiteSpaceCollapse::PreserveBreaks | WhiteSpaceCollapse::Discard => {
                 for c in t.chars() {
-                    if c == '\n' && ws == WhiteSpace::PreLine {
+                    if c == '\n' && ws.collapse == WhiteSpaceCollapse::PreserveBreaks {
                         self.line_break(style.clone());
                     } else if matches!(c, ' ' | '\t' | '\n' | '\r') {
                         self.in_word = false;
-                        if !self.text.is_empty() && !self.text.ends_with('\n') && !self.collapsible_tail {
+                        if ws.collapse != WhiteSpaceCollapse::Discard
+                            && !self.text.is_empty()
+                            && !self.text.ends_with('\n')
+                            && !self.collapsible_tail
+                        {
                             self.text.push(' ');
                             self.collapsible_tail = true;
                         }
                     } else {
-                        case.push(c, &mut self.in_word, &mut self.text);
+                        letter(self, c);
                         self.collapsible_tail = false;
                     }
                 }
             }
-            WhiteSpace::Pre | WhiteSpace::PreWrap | WhiteSpace::BreakSpaces => {
+            WhiteSpaceCollapse::Preserve | WhiteSpaceCollapse::BreakSpaces | WhiteSpaceCollapse::PreserveSpaces => {
+                // `preserve-spaces` keeps spaces, its tabs and newlines made spaces.
+                let spaces = ws.collapse == WhiteSpaceCollapse::PreserveSpaces;
                 for c in t.chars() {
                     // Raw HTML newlines are normalized by the parser. A CR introduced by an entity or
                     // document edit is a space in CSS, not a newline and not discarded.
-                    let c = if c == '\r' { ' ' } else { c };
+                    let c = if c == '\r' || spaces && matches!(c, '\n' | '\t') {
+                        ' '
+                    } else {
+                        c
+                    };
                     match c {
                         '\n' => {
                             self.trim_collapsible_tail();
                             self.in_word = false;
                             self.text.push('\n');
                         }
+                        // A space that is a run of its own, as wide as its tab stops are apart (see `finish_into`).
                         '\t' => {
                             self.in_word = false;
-                            self.text.push_str("        ");
+                            self.tabs.push(self.text.len());
+                            self.text.push(' ');
                         }
                         c if c.is_whitespace() => {
                             self.in_word = false;
                             self.text.push(c);
                         }
-                        c => case.push(c, &mut self.in_word, &mut self.text),
+                        c => letter(self, c),
                     }
                     self.collapsible_tail = false;
                 }
@@ -966,6 +990,7 @@ impl InlineBuilder {
         self.spans.clear();
         self.boxes.clear();
         self.objects.clear();
+        self.tabs.clear();
         self.edges.clear();
     }
 
@@ -986,6 +1011,7 @@ impl InlineBuilder {
         let len = self.text.len();
         runs.clear();
         let mut boxes = self.boxes.iter().copied().peekable();
+        let mut tabs = self.tabs.iter().copied().peekable();
         let edges = &self.edges;
         // The edges a run of bytes `range` starts and ends with.
         let edged = |range: &Range<usize>| {
@@ -1002,7 +1028,7 @@ impl InlineBuilder {
             let end = self.starts.get(k + 1).map_or(len, |n| n.0.min(len));
             if start < end {
                 let s = &self.styles[style as usize];
-                let run = |range: Range<usize>, inline_box| TextRun {
+                let run = |range: Range<usize>, inline_box, tab: bool| TextRun {
                     features: s.features.clone(),
                     line_height: Some(s.line_height),
                     edges: if edges.is_empty() { [0.0; 2] } else { edged(&range) },
@@ -1014,18 +1040,34 @@ impl InlineBuilder {
                     letter_spacing: s.letter_spacing,
                     inline_box,
                     vertical_align: s.align.text(),
+                    spacing: crate::text::RunSpacing {
+                        tab: s.spacing.tab.filter(|_| tab),
+                        ..s.spacing
+                    },
                 };
-                // Each inline box is a run of its own, sized when it's laid out.
+                // Each inline box is a run of its own, sized when it's laid out, and so is each tab.
                 let mut at = start;
-                while let Some(b) = boxes.next_if(|&b| b < end) {
-                    if at < b {
-                        runs.push(run(at..b, None));
+                loop {
+                    let (b, t) = (boxes.peek().filter(|&&b| b < end), tabs.peek().filter(|&&t| t < end));
+                    let (from, boxed) = match (b, t) {
+                        (Some(&b), Some(&t)) if t < b => (t, false),
+                        (Some(&b), _) => (b, true),
+                        (None, Some(&t)) => (t, false),
+                        (None, None) => break,
+                    };
+                    if boxed {
+                        boxes.next();
+                    } else {
+                        tabs.next();
                     }
-                    at = b + OBJECT.len_utf8();
-                    runs.push(run(b..at, Some(Box::default())));
+                    if at < from {
+                        runs.push(run(at..from, None, false));
+                    }
+                    at = from + if boxed { OBJECT.len_utf8() } else { 1 };
+                    runs.push(run(from..at, boxed.then(Box::default), !boxed));
                 }
                 if at < end {
-                    runs.push(run(at..end, None));
+                    runs.push(run(at..end, None, false));
                 }
             }
         }

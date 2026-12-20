@@ -151,7 +151,7 @@ impl<'t, 'a> Input<'t, 'a> {
                 match self.math()? {
                     Value::Number(v) => Some(v),
                     // A length, for the caller to read next (`line-height: calc(20px - 2px)`).
-                    Value::Length(_) => {
+                    _ => {
                         self.pos = save;
                         None
                     }
@@ -187,7 +187,7 @@ impl<'t, 'a> Input<'t, 'a> {
                 let save = self.pos;
                 return match self.math()? {
                     Value::Length(l) => Some(l),
-                    Value::Number(_) => {
+                    _ => {
                         self.pos = save;
                         None
                     }
@@ -250,10 +250,20 @@ impl<'t, 'a> Input<'t, 'a> {
         Some(s)
     }
 
-    /// An angle in degrees.
+    /// An angle in degrees, or a math function of angles (`calc(sibling-index() * 30deg)`, `atan2(3, 4)`).
     pub fn angle(&mut self) -> Option<f32> {
         let a = match self.peek()? {
             Tok::Number(0.0) => 0.0,
+            Tok::Function(f) if calc::is_math(f) => {
+                let save = self.pos;
+                return match self.math()? {
+                    Value::Angle(a) => Some(a),
+                    _ => {
+                        self.pos = save;
+                        None
+                    }
+                };
+            }
             Tok::Dimension(v, unit) => match lowercase(unit).as_str() {
                 "deg" => v,
                 "rad" => v.to_degrees(),
@@ -265,6 +275,30 @@ impl<'t, 'a> Input<'t, 'a> {
         };
         self.pos += 1;
         Some(a)
+    }
+
+    /// A time in seconds (`s` or `ms`; a bare number isn't one, not even 0), or a math function of times.
+    pub fn time(&mut self) -> Option<f32> {
+        let t = match self.peek()? {
+            Tok::Dimension(v, unit) => match lowercase(unit).as_ref() {
+                "s" => v,
+                "ms" => v / 1000.0,
+                _ => return None,
+            },
+            Tok::Function(f) if calc::is_math(f) => {
+                let save = self.pos;
+                return match self.math()? {
+                    Value::Time(t) => Some(t),
+                    _ => {
+                        self.pos = save;
+                        None
+                    }
+                };
+            }
+            _ => return None,
+        };
+        self.pos += 1;
+        Some(t)
     }
 
     pub fn color(&mut self) -> Option<ColorValue> {

@@ -33,24 +33,44 @@ pub struct ImageSampling {
     pub texels: [f32; 2],
     /// Whether it takes the nearest texel, rather than blending the four around.
     pub nearest: bool,
+    /// For a pixelated image drawn bigger, the whole number of drawn pixels each texel's square spans across and
+    /// down (at most [`MAX_PIXELATED`]): it's sampled as though scaled up that much nearest and then blended to
+    /// the size it's drawn. 1 on an axis it isn't.
+    pub pixelated: [u32; 2],
 }
+
+/// The most drawn pixels a pixelated image's texel squares span on an axis (8 bits each in the GPU's flags).
+pub const MAX_PIXELATED: u32 = 255;
 
 /// How `region` of an image (x, y, width, height in its pixels), drawn in `tile` through a transform that scales
 /// by `scale`, is sampled, as the GPU renderer samples it: from the mip level with at least one texel for each
-/// drawn pixel the less shrunk way ([`ruin::image::Image::level_for`]), blended bilinearly; or, when not `smooth`
-/// and drawn at its size or bigger, from the image itself, nearest.
+/// drawn pixel the less shrunk way ([`ruin::image::Image::level_for`]), blended bilinearly; [`ImageFilter::Crisp`],
+/// from the image itself, nearest; [`ImageFilter::Pixelated`], drawn at its size or bigger on some axis, from the
+/// image itself, in squares of whole pixels ([`ImageSampling::pixelated`]).
 pub fn image_sampling(
     image: &crate::image::Image,
     region: [u32; 4],
     tile: &Tile,
     scale: f32,
-    smooth: bool,
+    filter: ImageFilter,
 ) -> ImageSampling {
     let per = |n: u32, len: f32| n as f32 / (len * scale).abs();
-    let shrink = per(region[2], tile.size[0]).min(per(region[3], tile.size[1]));
-    let nearest = !smooth && shrink <= 1.0;
-    let level = if nearest { 0 } else { image.level_for(shrink) };
-    level_sampling(image, region, tile, level, nearest)
+    let per_axis = [per(region[2], tile.size[0]), per(region[3], tile.size[1])];
+    let shrink = per_axis[0].min(per_axis[1]);
+    let whole = filter == ImageFilter::Crisp || (filter == ImageFilter::Pixelated && shrink <= 1.0);
+    let level = if whole { 0 } else { image.level_for(shrink) };
+    let mut s = level_sampling(image, region, tile, level, filter == ImageFilter::Crisp);
+    if filter == ImageFilter::Pixelated && whole {
+        s.pixelated = per_axis.map(|t| {
+            let k = (1.0 / t).round();
+            if k.is_finite() {
+                (k as u32).clamp(1, MAX_PIXELATED)
+            } else {
+                1
+            }
+        });
+    }
+    s
 }
 
 /// [`image_sampling`] from mip `level`.
@@ -70,6 +90,7 @@ pub fn level_sampling(
         pitch: full.0,
         texels: [size.0 as f32 / tile.size[0], size.1 as f32 / tile.size[1]],
         nearest,
+        pixelated: [1; 2],
     }
 }
 
@@ -121,7 +142,7 @@ pub fn image_color(rgba: &[u8], s: &ImageSampling, tile: &Tile, p: [f32; 2]) -> 
     if s.nearest {
         return fetch(u.floor() as i64, v.floor() as i64);
     }
-    let (x, y) = (u - 0.5, v - 0.5);
+    let (x, y) = (pixelated(u, s.pixelated[0]), pixelated(v, s.pixelated[1]));
     let (i, j) = (x.floor(), y.floor());
     let (fx, fy) = (x - i, y - j);
     let (i, j) = (i as i64, j as i64);
@@ -131,6 +152,23 @@ pub fn image_color(rgba: &[u8], s: &ImageSampling, tile: &Tile, p: [f32; 2]) -> 
         let bottom = c[k] * (1.0 - fx) + d[k] * fx;
         top * (1.0 - fy) + bottom * fy
     })
+}
+
+/// Where to blend from on an axis, at `u` texels along it, for an image whose texels are squares `k` drawn pixels
+/// wide (1 for none): `u - 0.5`, the point bilinear blending starts from. Scaled up `k` times nearest, the pixel
+/// before `u` is in texel `t` and only the last of each texel's `k` blends with the next texel's first, so it's `t`
+/// (its center, unblended) or, in that last pixel, `t` and as far toward `t + 1` as `u` is past that pixel's
+/// center. As paint.wgsl's `pixelated`.
+pub fn pixelated(u: f32, k: u32) -> f32 {
+    if k <= 1 {
+        return u - 0.5;
+    }
+    let k = k as f32;
+    let q = u * k - 0.5;
+    let i = q.floor();
+    // Half a pixel in, as a GPU's division is inexact: i / k may land a hair under a whole number.
+    let t = ((i + 0.5) / k).floor();
+    if i + 1.0 == k * (t + 1.0) { t + (q - i) } else { t }
 }
 
 /// Where a canvas goes in device pixels: its shape moved, or the bounds of its shape through a transform that

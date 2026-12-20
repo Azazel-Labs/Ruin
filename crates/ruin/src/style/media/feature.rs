@@ -1,4 +1,4 @@
-use super::{ColorScheme, Environment, PointerAccuracy, trim};
+use super::{ColorScheme, Contrast, DisplayMode, Environment, PointerAccuracy, trim};
 use crate::style::token::{Tok, Token, lowercase};
 use crate::style::values::{Input, Length, LengthCtx, Root};
 
@@ -15,6 +15,100 @@ enum Name {
     AnyPointer,
     AnyHover,
     Resolution,
+    DeviceWidth,
+    DeviceHeight,
+    DeviceAspectRatio,
+    /// Bits per color channel: 8, as Ruin draws 8-bit sRGB.
+    Color,
+    /// No color lookup table: 0.
+    ColorIndex,
+    /// Not a monochrome device: 0.
+    Monochrome,
+    /// A bitmap screen, not a grid of characters: 0.
+    Grid,
+    /// The discrete features, each a keyword (see [`keywords`]).
+    ColorGamut,
+    DynamicRange,
+    ForcedColors,
+    Contrast,
+    OverflowBlock,
+    OverflowInline,
+    Scripting,
+    Update,
+    DisplayMode,
+}
+
+impl Name {
+    /// Whether it takes `min-`/`max-` prefixes and range syntax.
+    fn ranged(self) -> bool {
+        matches!(
+            self,
+            Self::Width
+                | Self::Height
+                | Self::AspectRatio
+                | Self::Resolution
+                | Self::DeviceWidth
+                | Self::DeviceHeight
+                | Self::DeviceAspectRatio
+                | Self::Color
+                | Self::ColorIndex
+                | Self::Monochrome
+        )
+    }
+}
+
+/// A discrete feature's keywords, in the order its [`Value::Keyword`] numbers them.
+fn keywords(name: Name) -> &'static [&'static str] {
+    match name {
+        Name::ColorGamut => &["srgb", "p3", "rec2020"],
+        Name::DynamicRange => &["standard", "high"],
+        Name::ForcedColors => &["none", "active"],
+        Name::Contrast => &["no-preference", "more", "less", "custom"],
+        Name::OverflowBlock => &["none", "scroll", "optional-paged", "paged"],
+        Name::OverflowInline => &["none", "scroll"],
+        Name::Scripting => &["none", "initial-only", "enabled"],
+        Name::Update => &["none", "slow", "fast"],
+        Name::DisplayMode => &[
+            "browser",
+            "minimal-ui",
+            "standalone",
+            "fullscreen",
+            "picture-in-picture",
+            "window-controls-overlay",
+        ],
+        _ => &[],
+    }
+}
+
+/// Whether a discrete feature has keyword `k` (see [`keywords`]) in `environment`. Ruin draws an sRGB,
+/// standard-dynamic-range screen that scrolls, updates fast and is driven by its application's code.
+fn has_keyword(name: Name, k: u8, environment: &Environment) -> bool {
+    let p = &environment.preferences;
+    match name {
+        Name::ColorGamut | Name::DynamicRange => k == 0,
+        Name::ForcedColors => (k == 1) == p.forced_colors,
+        Name::Contrast => {
+            k == match p.contrast {
+                Contrast::NoPreference => 0,
+                Contrast::More => 1,
+                Contrast::Less => 2,
+                Contrast::Custom => 3,
+            }
+        }
+        Name::OverflowBlock | Name::OverflowInline => k == 1,
+        Name::Scripting | Name::Update => k == 2,
+        Name::DisplayMode => {
+            k == match environment.screen.display_mode {
+                DisplayMode::Browser => 0,
+                DisplayMode::MinimalUi => 1,
+                DisplayMode::Standalone => 2,
+                DisplayMode::Fullscreen => 3,
+                DisplayMode::PictureInPicture => 4,
+                DisplayMode::WindowControlsOverlay => 5,
+            }
+        }
+        _ => false,
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Compare {
@@ -61,6 +155,8 @@ enum Value {
     Pointer(PointerAccuracy),
     Hover(bool),
     Resolution(f32),
+    Integer(i32),
+    Keyword(u8),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -120,8 +216,7 @@ impl Feature {
             let [t] = trim(part) else { return None };
             let Tok::Ident(raw) = t.tok else { return None };
             let (name, prefix) = feature_name(raw)?;
-            (prefix.is_none() && matches!(name, Name::Width | Name::Height | Name::AspectRatio | Name::Resolution))
-                .then_some(name)
+            (prefix.is_none() && name.ranged()).then_some(name)
         };
         match *operators.as_slice() {
             [(a, b, op)] => {
@@ -160,10 +255,24 @@ impl Feature {
     pub fn matches(self, environment: Environment) -> bool {
         let viewport = environment.viewport;
         let (w, h) = viewport;
+        let (sw, sh) = environment.screen.size.unwrap_or(viewport);
         if self.comparisons.iter().all(Option::is_none) {
             return match self.name {
                 Name::Width | Name::AspectRatio => w > 0.0,
                 Name::Height => h > 0.0,
+                Name::DeviceWidth | Name::DeviceAspectRatio => sw > 0.0,
+                Name::DeviceHeight => sh > 0.0,
+                Name::Color => true,
+                Name::ColorIndex | Name::Monochrome | Name::Grid => false,
+                Name::ForcedColors => environment.preferences.forced_colors,
+                Name::Contrast => environment.preferences.contrast != Contrast::NoPreference,
+                Name::ColorGamut
+                | Name::DynamicRange
+                | Name::OverflowBlock
+                | Name::OverflowInline
+                | Name::Scripting
+                | Name::Update
+                | Name::DisplayMode => true,
                 Name::Orientation | Name::ColorScheme => true,
                 Name::ReducedMotion => environment.preferences.reduced_motion,
                 Name::Pointer => environment.input.pointer != PointerAccuracy::None,
@@ -182,11 +291,27 @@ impl Feature {
             viewport,
             container: viewport,
         };
+        let (side, ratio) = match self.name {
+            Name::Width => (w, (w, h)),
+            Name::Height => (h, (w, h)),
+            Name::DeviceWidth => (sw, (sw, sh)),
+            Name::DeviceHeight => (sh, (sw, sh)),
+            Name::DeviceAspectRatio => (0.0, (sw, sh)),
+            _ => (0.0, (w, h)),
+        };
         self.comparisons.into_iter().flatten().all(|(op, value)| match value {
             Value::Length(length) => length
                 .to_px(&ctx)
-                .is_some_and(|v| op.test(f64::from(if self.name == Name::Width { w } else { h }), f64::from(v))),
-            Value::Ratio(a, b) => op.test(f64::from(w) / f64::from(h), f64::from(a) / f64::from(b)),
+                .is_some_and(|v| op.test(f64::from(side), f64::from(v))),
+            Value::Ratio(a, b) => op.test(f64::from(ratio.0) / f64::from(ratio.1), f64::from(a) / f64::from(b)),
+            Value::Integer(n) => {
+                let own = match self.name {
+                    Name::Color => 8,
+                    _ => 0,
+                };
+                op.test(f64::from(own), f64::from(n))
+            }
+            Value::Keyword(k) => has_keyword(self.name, k, &environment),
             Value::Landscape(landscape) => (w > h) == landscape,
             Value::ColorScheme(scheme) => environment.preferences.color_scheme == scheme,
             Value::ReducedMotion(reduce) => environment.preferences.reduced_motion == reduce,
@@ -237,6 +362,22 @@ fn feature_name(raw: &str, container: bool) -> Option<(Name, Option<Compare>)> {
         "any-hover" if prefix.is_none() => Name::AnyHover,
         "prefers-color-scheme" if prefix.is_none() => Name::ColorScheme,
         "prefers-reduced-motion" if prefix.is_none() => Name::ReducedMotion,
+        "device-width" => Name::DeviceWidth,
+        "device-height" => Name::DeviceHeight,
+        "device-aspect-ratio" => Name::DeviceAspectRatio,
+        "color" => Name::Color,
+        "color-index" => Name::ColorIndex,
+        "monochrome" => Name::Monochrome,
+        "grid" if prefix.is_none() => Name::Grid,
+        "color-gamut" if prefix.is_none() => Name::ColorGamut,
+        "dynamic-range" if prefix.is_none() => Name::DynamicRange,
+        "forced-colors" if prefix.is_none() => Name::ForcedColors,
+        "prefers-contrast" if prefix.is_none() => Name::Contrast,
+        "overflow-block" if prefix.is_none() => Name::OverflowBlock,
+        "overflow-inline" if prefix.is_none() => Name::OverflowInline,
+        "scripting" if prefix.is_none() => Name::Scripting,
+        "update" if prefix.is_none() => Name::Update,
+        "display-mode" if prefix.is_none() => Name::DisplayMode,
         _ => return None,
     };
     Some((name, prefix))
@@ -245,7 +386,23 @@ fn feature_name(raw: &str, container: bool) -> Option<(Name, Option<Compare>)> {
 fn value(name: Name, toks: &[Token<'_>]) -> Option<Value> {
     let mut input = Input::new(toks);
     let value = match name {
-        Name::Width | Name::Height => Value::Length(input.length_no_percent()?),
+        Name::Width | Name::Height | Name::DeviceWidth | Name::DeviceHeight => {
+            Value::Length(input.length_no_percent()?)
+        }
+        Name::Color | Name::ColorIndex | Name::Monochrome => Value::Integer(input.integer()?),
+        Name::Grid => Value::Integer(input.integer().filter(|n| matches!(n, 0 | 1))?),
+        Name::ColorGamut
+        | Name::DynamicRange
+        | Name::ForcedColors
+        | Name::Contrast
+        | Name::OverflowBlock
+        | Name::OverflowInline
+        | Name::Scripting
+        | Name::Update
+        | Name::DisplayMode => {
+            let word = lowercase(input.ident()?);
+            Value::Keyword(keywords(name).iter().position(|k| word == *k)? as u8)
+        }
         Name::Resolution => Value::Resolution(super::resolution::parse(&mut input)?),
         Name::Pointer | Name::AnyPointer => Value::Pointer(match lowercase(input.ident()?).as_str() {
             "none" => PointerAccuracy::None,
@@ -258,7 +415,7 @@ fn value(name: Name, toks: &[Token<'_>]) -> Option<Value> {
             "hover" => true,
             _ => return None,
         }),
-        Name::AspectRatio => {
+        Name::AspectRatio | Name::DeviceAspectRatio => {
             let a = input.number()?;
             let b = if input.eat(Tok::Delim('/')) {
                 input.number()?

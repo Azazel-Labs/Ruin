@@ -1,12 +1,19 @@
 //! Compiled screen media queries. Sizes are CSS pixels; font-relative queries use initial font metrics.
 //! Unsupported features remain unknown under negation, following Media Queries Level 4.
 
+mod env;
 mod environment;
 mod feature;
 mod resolution;
-pub use environment::{ColorScheme, Environment, InputCapabilities, PointerAccuracy, Preferences, Resolution};
+pub use env::{EdgeInsets, EnvRect, Variables};
+pub use environment::{
+    ColorScheme, Contrast, DisplayMode, Environment, InputCapabilities, PointerAccuracy, Preferences, Resolution,
+    Screen,
+};
 #[cfg(test)]
 mod device_tests;
+#[cfg(test)]
+mod display_tests;
 #[cfg(test)]
 mod tests;
 
@@ -96,7 +103,7 @@ impl QueryList {
                     "a media feature is unsupported or has an invalid value; it remains unknown even under `not`",
                 )
                 .with_help(
-                    "supported features: width, height, aspect-ratio, orientation, prefers-color-scheme and prefers-reduced-motion, pointer, hover, any-pointer, any-hover and resolution; ranges apply to dimensions, aspect-ratio and resolution",
+                    "supported features: width, height, aspect-ratio, orientation, device-width, device-height, device-aspect-ratio, resolution, color, color-index, monochrome, color-gamut, dynamic-range, grid, update, overflow-block, overflow-inline, scripting, display-mode, prefers-color-scheme, prefers-reduced-motion, prefers-contrast, forced-colors, pointer, hover, any-pointer and any-hover; ranges apply to dimensions, ratios, resolution and the color depths",
                 ),
             );
         }
@@ -344,15 +351,23 @@ pub(crate) struct Matches {
     conditions: Vec<bool>,
     scratch: Vec<Truth>,
     environment: Option<Environment>,
+    /// The environment of the last update, kept through [`Matches::invalidate`].
+    last: Environment,
 }
 
 impl Matches {
+    /// The environment the queries were last evaluated in.
+    pub fn environment(&self) -> Environment {
+        self.last
+    }
+
     pub fn new(sheets: &[crate::style::StyleSheet], environment: Environment) -> Self {
         let mut result = Self {
             sheets: sheets.iter().map(|s| vec![false; s.media.len()]).collect(),
             conditions: vec![false; sheets.len()],
             scratch: Vec::new(),
             environment: None,
+            last: environment,
         };
         result.update(sheets, environment);
         result
@@ -362,6 +377,7 @@ impl Matches {
             return false;
         }
         self.environment = Some(environment);
+        self.last = environment;
         let mut changed = false;
         for ((sheet, active), condition) in sheets.iter().zip(&mut self.sheets).zip(&mut self.conditions) {
             let applies = sheet

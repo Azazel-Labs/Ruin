@@ -92,6 +92,43 @@ pub(crate) fn rings(
     [outer, shows(inner, inner_colors).then_some((inner, inner_colors))]
 }
 
+/// The rule a multi-column box with style `style` draws between its columns (`column-rule`), if it draws one:
+/// its width, color and style.
+pub(crate) fn column_rule(style: &ComputedStyle, ctx: &LengthCtx) -> Option<(f32, Color, BorderStyle)> {
+    let c = style.multicol.as_deref()?;
+    if c.rule_style == BorderStyle::None || style.visibility != Visibility::Visible {
+        return None;
+    }
+    let width = px(c.rule_width, ctx).max(0.0);
+    let color = c.rule_color.resolve(style.color);
+    (width > 0.0 && !color.is_transparent()).then_some((width, color, c.rule_style))
+}
+
+impl Builder<'_> {
+    /// The rules between multi-column box `b`'s columns, each drawn as the left side of a border as wide as the
+    /// rule, centered in its gap.
+    pub(crate) fn column_rules(&mut self, b: &BoxLayout, style: &ComputedStyle) {
+        let layout = self.layout;
+        if style.multicol.is_none() {
+            return;
+        }
+        let Some(rules) = layout.box_index(b.node).map(|i| layout.column_rules(i)) else {
+            return;
+        };
+        if rules.is_empty() {
+            return;
+        }
+        let Some((width, color, rule)) = column_rule(style, &self.ctx(style)) else {
+            return;
+        };
+        let (x, y) = self.origin;
+        for r in rules {
+            let shape = RRect::new(Rect::new(r.x - x - 0.5 * width, r.y - y, width, r.h), [0.0; 4]);
+            self.border(shape, [0.0, 0.0, 0.0, width], [color; 4], [rule; 4], false);
+        }
+    }
+}
+
 pub(crate) fn px(l: Length, ctx: &LengthCtx) -> f32 {
     l.to_px(ctx).unwrap_or(0.0)
 }

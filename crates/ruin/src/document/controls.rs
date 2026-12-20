@@ -109,6 +109,8 @@ struct Control {
     part: NodeId,
     /// A slider's `ruin-fill`.
     fill: Option<NodeId>,
+    /// A checkbox the host made indeterminate (`:indeterminate`), until a user toggles it.
+    indeterminate: bool,
 }
 
 /// The document's controls.
@@ -138,6 +140,7 @@ impl Document {
             text: String::new(),
             part,
             fill,
+            indeterminate: false,
         });
         let i = self.controls.list.len() - 1;
         self.read_bounds(i);
@@ -160,9 +163,70 @@ impl Document {
     /// Lets go of the controls whose nodes were removed from the tree.
     pub(crate) fn forget_controls(&mut self) {
         let tree = &self.tree;
-        self.controls
-            .list
-            .retain(|c| tree.get(c.node).is_some() && tree.get(c.part).is_some());
+        let mut radios = false;
+        self.controls.list.retain(|c| {
+            let kept = tree.get(c.node).is_some() && tree.get(c.part).is_some();
+            radios |= !kept && c.kind == Kind::Radio;
+            kept
+        });
+        // What's left of a group a radio button left may have none checked now.
+        if radios {
+            self.check_radios();
+        }
+    }
+
+    /// Re-reads the validity of every radio button, whose groups changed.
+    pub(crate) fn check_radios(&mut self) {
+        let radios: Vec<NodeId> = (self.controls.list.iter())
+            .filter(|c| c.kind == Kind::Radio)
+            .map(|c| c.node)
+            .collect();
+        for n in radios {
+            self.check_validity(n);
+        }
+    }
+
+    /// Whether control `node` breaks its constraint, and whether it's `:indeterminate`: a `required` checkbox
+    /// unchecked, or a radio button of a group with a `required` one and none checked. A radio button of a
+    /// group with none checked is indeterminate, as is a checkbox the host made so. `None` when `node` isn't a
+    /// control.
+    pub(crate) fn control_validity(&self, node: NodeId) -> Option<(bool, bool)> {
+        let c = self.controls.list.iter().find(|c| c.node == node)?;
+        Some(match c.kind {
+            Kind::Range => (false, false),
+            Kind::Check => (!c.checked && self.attr(node, "required").is_some(), c.indeterminate),
+            Kind::Radio => {
+                let group = self.group_of(node);
+                let none = !group.iter().any(|&j| self.controls.list[j].checked);
+                let required = group
+                    .iter()
+                    .any(|&j| self.attr(self.controls.list[j].node, "required").is_some());
+                (none && required, none)
+            }
+        })
+    }
+
+    /// Makes a checkbox indeterminate, or not (`:indeterminate`), as a script's `indeterminate` does: a user
+    /// toggling it ends it. Returns whether it changed; false too when `node` isn't a checkbox.
+    pub fn set_indeterminate(&mut self, node: NodeId, on: bool) -> bool {
+        let Some(i) = self
+            .control_index(node)
+            .filter(|&i| self.controls.list[i].kind == Kind::Check)
+        else {
+            return false;
+        };
+        if self.controls.list[i].indeterminate == on {
+            return false;
+        }
+        self.controls.list[i].indeterminate = on;
+        self.check_validity(node);
+        true
+    }
+
+    /// Whether a checkbox is indeterminate (see [`Document::set_indeterminate`]); `None` when `node` isn't one.
+    pub fn indeterminate(&self, node: NodeId) -> Option<bool> {
+        let c = self.controls.list.iter().find(|c| c.node == node)?;
+        (c.kind == Kind::Check).then_some(c.indeterminate)
     }
 
     /// Lets go of control `node` (its anonymous boxes are the caller's to remove).
@@ -253,7 +317,15 @@ impl Document {
         let c = &self.controls.list[i];
         let (node, checked, fill) = (c.node, c.checked, c.fill);
         let share = c.span.share();
+        let radio = c.kind == Kind::Radio;
         self.set_state(node, ElementState::CHECKED, checked);
+        if radio {
+            for j in self.group_of(node) {
+                self.check_validity(self.controls.list[j].node);
+            }
+        } else {
+            self.check_validity(node);
+        }
         if let Some(fill) = fill {
             let style = format!("width: {}%", format_number((share * 100.0 * 1000.0).round() / 1000.0));
             self.set_attr(fill, "style", Some(&style));
@@ -370,6 +442,10 @@ impl Document {
         let i = self.control_index(target)?;
         if self.attr(target, "disabled").is_some() {
             return Some(KeyOutcome::Ignored);
+        }
+        // A user's toggle ends a checkbox's indeterminate state.
+        if std::mem::take(&mut self.controls.list[i].indeterminate) {
+            self.check_validity(target);
         }
         let c = &self.controls.list[i];
         let changed = match c.kind {

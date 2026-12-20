@@ -97,6 +97,8 @@ const IMAGE_JOIN_BOTTOM: u32 = 32u;
 const IMAGE_JOIN_LEFT: u32 = 64u;
 const IMAGE_CUT: u32 = 128u;
 const IMAGE_GAPS: u32 = 256u;
+// A pixelated image's flag; its squares' size in drawn pixels in bits 16-23 and 24-31 (lib.rs `IMAGE_PIXELATED`).
+const IMAGE_PIXELATED: u32 = 512u;
 // How far past a joined side its rectangle is taken to reach (cpu.rs `JOIN_PAST`).
 const JOIN_PAST: f32 = 1024.0;
 const TAU: f32 = 6.2831855;
@@ -1915,13 +1917,30 @@ fn image_color(v: Varyings, point: vec2<f32>) -> vec4<f32> {
     if (flags & IMAGE_NEAREST) != 0u {
         return image_texel(base, size, flags, vec2<i32>(floor(u)), v.tail.z);
     }
-    let q = u - 0.5;
+    var q = u - 0.5;
+    if (flags & IMAGE_PIXELATED) != 0u {
+        q = vec2(pixelated(u.x, (flags >> 16u) & 0xffu), pixelated(u.y, flags >> 24u));
+    }
     let i = floor(q);
     let f = q - i;
     let k = vec2<i32>(i);
     let top = mix(image_texel(base, size, flags, k, v.tail.z), image_texel(base, size, flags, k + vec2(1, 0), v.tail.z), f.x);
     let bottom = mix(image_texel(base, size, flags, k + vec2(0, 1), v.tail.z), image_texel(base, size, flags, k + vec2(1, 1), v.tail.z), f.x);
     return mix(top, bottom, f.y);
+}
+
+// Where to blend from on an axis at u texels along it, for texels that are squares k drawn pixels wide (cpu.rs
+// `pixelated`): the texel's center, or in the last pixel of its square, as far toward the next as u is past it.
+fn pixelated(u: f32, k: u32) -> f32 {
+    if k <= 1u {
+        return u - 0.5;
+    }
+    let n = f32(k);
+    let q = u * n - 0.5;
+    let i = floor(q);
+    // Half a pixel in: division here is inexact, and i / n may land a hair under a whole number.
+    let t = floor((i + 0.5) / n);
+    return select(t, t + (q - i), i + 1.0 == n * (t + 1.0));
 }
 
 // A path's gradient at local point c (lib.rs `PathGradient::t`): the matrix to unit space in radii and aux0.zw,

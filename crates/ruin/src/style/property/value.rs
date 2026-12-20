@@ -160,20 +160,7 @@ fn item(component: &Component, i: &mut Input<'_, '_>, ctx: Option<&LengthCtx>) -
         Component::Number => i.number().map(Item::Number),
         Component::Integer => i.integer().map(Item::Integer),
         Component::Angle => i.angle().map(Item::Angle),
-        Component::Time => match i.peek() {
-            Some(Tok::Dimension(v, unit)) => {
-                let s = match lowercase(unit).as_ref() {
-                    "s" => Some(v),
-                    "ms" => Some(v / 1000.0),
-                    _ => None,
-                };
-                if s.is_some() {
-                    i.pos += 1;
-                }
-                s.map(Item::Time)
-            }
-            _ => None,
-        },
+        Component::Time => i.time().map(Item::Time),
         Component::Resolution => match i.peek() {
             Some(Tok::Dimension(v, unit)) => {
                 let dppx = match lowercase(unit).as_ref() {

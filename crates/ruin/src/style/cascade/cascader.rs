@@ -12,10 +12,14 @@ pub(crate) struct Cascader<'a> {
     pub(crate) index: &'a RuleIndex,
     pub(crate) source: SourceId,
     pub(crate) viewport: (f32, f32),
+    /// The host's environment the index was last brought up to date with.
+    pub(crate) environment: crate::style::media::Environment,
     pub(crate) ma: MatchAtoms,
     pub(crate) style_attr: Atom,
     /// The replaced elements' tags other than svg's (`img`, `canvas`, `lottie`): made inline, each is a box.
     replaced: [Option<Atom>; 3],
+    /// A field's caret's tag, `ruin-caret`: its `currentColor` is its field's `caret-color`.
+    caret: Option<Atom>,
     list_hints: crate::style::lists::hints::Hints,
     /// Its lists: `svg_tags`, the svg elements, whose presentation attributes are declarations (see
     /// [`PRESENTATION`]); `presentation`, the presentation attributes in this document, with their property names;
@@ -50,20 +54,36 @@ impl<'a> Cascader<'a> {
                 scratch
                     .presentation
                     .extend(PRESENTATION.iter().filter_map(|&n| Some((atoms.get(n)?, n))));
-                let (style, disabled) = (atoms.intern("style"), atoms.intern("disabled"));
+                let style = atoms.intern("style");
+                let forms = crate::style::selector::FormAtoms::new(atoms);
                 let list_hints = crate::style::lists::hints::Hints::new(atoms);
                 KnownAtoms {
                     style,
-                    disabled,
+                    forms,
                     replaced: ["img", "canvas", "lottie"].map(|t| atoms.get(t)),
+                    caret: atoms.get("ruin-caret"),
                     list_hints,
                     len: atoms.len(),
                 }
             }
         };
+        let (ma, style_attr, replaced, caret, list_hints) = (
+            MatchAtoms::with(known.forms.clone()),
+            known.style,
+            known.replaced,
+            known.caret,
+            known.list_hints,
+        );
         scratch.known = Some(known);
         scratch.fixing = None;
-        if scratch.vars.len() > SCRATCH_VARS || scratch.customs.len() > SCRATCH_CUSTOMS {
+        scratch.siblings.clear();
+        let environment = index.media.environment();
+        // Resolved `env()`s are of the variables they were resolved with.
+        if scratch.vars.len() > SCRATCH_VARS
+            || scratch.customs.len() > SCRATCH_CUSTOMS
+            || scratch.variables != environment.variables
+        {
+            scratch.variables = environment.variables;
             scratch.vars.clear();
             scratch.customs.clear();
         }
@@ -82,10 +102,12 @@ impl<'a> Cascader<'a> {
             index,
             source,
             viewport,
-            ma: MatchAtoms::with(known.disabled),
-            style_attr: known.style,
-            replaced: known.replaced,
-            list_hints: known.list_hints,
+            environment,
+            ma,
+            style_attr,
+            replaced,
+            caret,
+            list_hints,
             scratch,
         }
     }
@@ -502,10 +524,16 @@ impl<'a> Cascader<'a> {
             }
             s.shared_clock += 1;
             let ways_at = (hash as usize) % (SHARED_SLOTS / SHARED_WAYS) * SHARED_WAYS;
+            // A style of an element's place among its siblings is shared only by elements in the same place.
+            let place = s.shared[ways_at..ways_at + SHARED_WAYS]
+                .iter()
+                .any(|e| e.hash == hash && e.siblings.is_some())
+                .then(|| s.siblings.of(tree, node));
             let ways = &mut s.shared[ways_at..ways_at + SHARED_WAYS];
             let found = ways.iter_mut().find(|e| {
                 e.style.is_some()
                     && e.hash == hash
+                    && e.siblings.is_none_or(|at| Some(at) == place)
                     && e.parent == Some(parent)
                     && e.root == root
                     && e.cq == cq
@@ -519,6 +547,7 @@ impl<'a> Cascader<'a> {
                 if e.viewport_dependent {
                     styles.viewport_dependent = true;
                 }
+                styles.tree_counting |= e.siblings.is_some();
                 return Styled::Shared(e.style.expect("a style to share"));
             }
             // This element's style takes the set's emptiest or least recently used slot, once it's made.
@@ -531,6 +560,7 @@ impl<'a> Cascader<'a> {
             e.hash = hash;
             e.root = root;
             e.cq = cq;
+            e.siblings = None;
             e.set = set;
             e.matched.clear();
             if set == NO_SET {
@@ -557,8 +587,10 @@ impl<'a> Cascader<'a> {
             seen,
             root: style_root,
             viewport_dependent,
+            reads_environment,
             container_units,
             custom_samples,
+            tree_counting,
             ..
         } = styles;
         let samples_of = |node: Option<NodeId>| -> Option<&[crate::style::property::Sample]> {
@@ -568,11 +600,20 @@ impl<'a> Cascader<'a> {
             custom_samples.get(&node?).map(|s| &**s)
         };
         let (parent_style, style_root) = (&slab[parent.0 as usize], *style_root);
+        let mut memo = std::mem::take(&mut self.scratch.siblings);
         let mut ctx = Ctx {
             diags,
             seen,
             viewport_dependent: false,
+            reads_environment: false,
             reported: false,
+            siblings: crate::style::calc::tree::Siblings {
+                tree,
+                node,
+                memo: &mut memo,
+                found: None,
+                asked: false,
+            },
         };
         let source = tree.node(node).source.unwrap_or(self.source);
         let mut inline_decls = std::mem::take(&mut self.scratch.inline);
@@ -665,6 +706,11 @@ impl<'a> Cascader<'a> {
         };
         let mut style = ComputedStyle::inherit(parent_style);
         style.cq = cq;
+        // A caret is drawn in `currentColor` (the user agent's sheet has it so), which is its field's
+        // `caret-color`: `auto` keeps the field's color.
+        if self.caret.is_some() && tree.element(node).is_some_and(|e| Some(e.tag) == self.caret) {
+            style.color = parent_style.decor().caret_color.resolve(parent_style.color);
+        }
         // What's drawn inside an svg turns about the origin of its coordinates, as browsers' own sheet has it.
         if in_svg_parent {
             style.transform_origin = (crate::style::values::Length::ZERO, crate::style::values::Length::ZERO);
@@ -680,14 +726,18 @@ impl<'a> Cascader<'a> {
             registry: &self.index.properties,
             samples: samples_of(Some(node)),
             fixing,
+            environment: &self.environment,
             ctx: &mut ctx,
         };
         cascade_into(&mut style, parent_style, decls, style_root, self.viewport, &mut work);
-        if let Some(tried) =
-            crate::style::anchor::tried_styles(&style, parent_style, style_root, self.viewport, |name| {
-                self.index.layers.position_try(self.sheets, name)
-            })
-        {
+        if let Some(tried) = crate::style::anchor::tried_styles(
+            &style,
+            parent_style,
+            style_root,
+            self.viewport,
+            &self.environment,
+            |name| self.index.layers.position_try(self.sheets, name),
+        ) {
             style.set_anchoring(|a| a.tried = Some(tried));
         }
         self.index.counter_styles.compute(&mut style);
@@ -792,6 +842,21 @@ impl<'a> Cascader<'a> {
                 );
             }
         }
+        // An svg element inside an svg isn't placed along a motion path.
+        if in_svg_parent && style.has_motion_path() {
+            let declared = decls().rfind(|(_, d, _, _)| matches!(d.decl, Decl::OffsetPath(..)));
+            if let Some((src, d, _, _)) = declared {
+                ctx.report(
+                    Diagnostic::warning(
+                        "unsupported-value",
+                        src,
+                        d.span,
+                        "an svg element isn't placed along its `offset-path`",
+                    )
+                    .with_help("put the motion path on the `svg` element, or move the shape with `transform`"),
+                );
+            }
+        }
         // A float inside an inline element is laid out with the inline's text, not floated.
         if parent_style.display == Display::Inline && style.float != Float::None {
             let declared = decls().rfind(|(_, d, _, _)| matches!(d.decl, Decl::Float(f) if f != Float::None));
@@ -827,13 +892,20 @@ impl<'a> Cascader<'a> {
         if ctx.viewport_dependent {
             *viewport_dependent = true;
         }
+        if ctx.reads_environment {
+            *reads_environment = true;
+        }
         // A style whose inline declarations had something to report isn't shared, so that another element with the
         // same `style` attribute is reported where its own declarations are. (The slot, never filled, is found by
         // nothing.)
         let slot = slot.filter(|_| !(own && ctx.reported));
+        let place = ctx.siblings.found;
+        *tree_counting |= place.is_some();
         if let Some(slot) = slot {
             self.scratch.shared[slot].viewport_dependent = ctx.viewport_dependent;
+            self.scratch.shared[slot].siblings = place;
         }
+        self.scratch.siblings = memo;
         self.scratch.inline = inline_decls;
         #[cfg(test)]
         {
@@ -848,8 +920,12 @@ pub(crate) struct Ctx<'a> {
     pub(crate) diags: &'a mut Vec<Diagnostic>,
     pub(crate) seen: &'a mut FastSet<(SourceId, u32, &'static str)>,
     pub(crate) viewport_dependent: bool,
+    /// Whether a value read `env()` or `light-dark()`, so the host changing either restyles.
+    pub(crate) reads_environment: bool,
     /// Whether anything was reported, seen before or not.
     pub(crate) reported: bool,
+    /// Where the element is among its siblings, for `sibling-index()` and `sibling-count()`.
+    pub(crate) siblings: crate::style::calc::tree::Siblings<'a>,
 }
 
 impl Ctx<'_> {
@@ -863,8 +939,9 @@ impl Ctx<'_> {
 
 pub(crate) use crate::style::computed::CustomProperties;
 
-/// A `var()` declaration's property, value and custom properties, by address.
-pub(crate) type VarKey = (usize, usize, usize);
+/// A `var()` declaration's property, value and custom properties, by address, and whether the element's color
+/// scheme is dark (which `light-dark()` reads).
+pub(crate) type VarKey = (usize, usize, usize, bool);
 
 /// A `var()` declaration resolved against a set of custom properties: its declarations, or `None` if it failed
 /// (and was reported). Its value and the properties are kept so their addresses, the key, stay theirs.
@@ -873,6 +950,8 @@ pub(crate) struct Resolved {
     pub(crate) _value: Arc<str>,
     pub(crate) _custom: CustomProperties,
     pub(crate) decls: Vec<Decl>,
+    /// Whether it read `env()` or `light-dark()`.
+    pub(crate) reads_environment: bool,
 }
 
 /// What cascading reuses from element to element.
@@ -896,5 +975,7 @@ pub(crate) struct Work<'a, 'c> {
     pub(crate) samples: Option<&'a [crate::style::property::Sample]>,
     /// See [`Scratch`].
     pub(crate) fixing: &'a mut Option<(CustomProperties, bool)>,
+    /// What `env()` and `light-dark()` read: the host's variables and preferred color scheme.
+    pub(crate) environment: &'a crate::style::media::Environment,
     pub(crate) ctx: &'a mut Ctx<'c>,
 }

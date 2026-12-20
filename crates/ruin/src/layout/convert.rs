@@ -150,7 +150,7 @@ impl Lengths<'_> {
 
     /// Puts the sampled values of the element's running layout transitions and animations (see
     /// [`ruin::style::transition::LayoutSamples`]) in place of its style's.
-    fn animate(&mut self, t: &mut crate::flow::Style, samples: &[LayoutSample]) {
+    fn animate(&mut self, t: &mut crate::flow::Style, samples: &[LayoutSample], multicol: bool) {
         use Animatable as A;
         for &(_, p, v) in samples {
             let v = if non_negative(p) { v.at_least_zero() } else { v };
@@ -178,7 +178,12 @@ impl Lengths<'_> {
                 A::PaddingBottom => t.padding.bottom = self.animated_lp(v),
                 A::PaddingLeft => t.padding.left = self.animated_lp(v),
                 A::RowGap => t.gap.height = self.animated_lp(v),
-                A::ColumnGap => t.gap.width = self.animated_lp(v),
+                A::ColumnGap => {
+                    t.gap.width = match v {
+                        LayoutValue::Size(Size::Auto) => gap_normal(self.ctx, multicol),
+                        v => self.animated_lp(v),
+                    }
+                }
                 A::FlexBasis => t.flex_basis = self.animated_dimension(v),
                 A::FlexGrow => t.flex_grow = number(v, t.flex_grow),
                 A::FlexShrink => t.flex_shrink = number(v, t.flex_shrink),
@@ -400,7 +405,7 @@ pub(crate) fn to_flow(
     let mut t = style_to_flow(s, ctx, owner, out);
     if !samples.is_empty() {
         let mut l = Lengths { ctx, owner, out };
-        l.animate(&mut t, samples);
+        l.animate(&mut t, samples, s.is_multicol());
         // CSS ignores the ratio when both sizes are given, as they are now.
         t.aspect_ratio = s
             .aspect_ratio
@@ -458,6 +463,11 @@ impl Placement {
     }
 }
 
+/// `column-gap: normal`: `1em` between columns, nothing between flex or grid tracks.
+fn gap_normal(ctx: &LengthCtx, multicol: bool) -> crate::flow::LengthPercentage {
+    crate::flow::LengthPercentage::length(if multicol { ctx.font_size } else { 0.0 })
+}
+
 pub(crate) fn style_to_flow(
     s: &ComputedStyle,
     ctx: &LengthCtx,
@@ -475,6 +485,8 @@ pub(crate) fn style_to_flow(
     crate::flow::Style {
         display: match s.display.inner() {
             Display::None => crate::flow::Display::None,
+            // A multi-column box holds a formatting context of its own (see `View::multicol_layout`).
+            Display::Block if s.is_multicol() => crate::flow::Display::FlowRoot,
             Display::Block | Display::Inline => crate::flow::Display::Block,
             // An inline box lays out what's in it as the block it is inside; where it sits is its text's (see
             // `View::inline_layout`), or a flex or grid container's when it's their item.
@@ -543,7 +555,9 @@ pub(crate) fn style_to_flow(
             .justify_content
             .map_or(crate::flow::AlignContent::NORMAL, content_align),
         gap: crate::flow::Size {
-            width: l.lp(s.column_gap),
+            width: s
+                .column_gap
+                .map_or_else(|| gap_normal(ctx, s.is_multicol()), |g| l.lp(g)),
             height: l.lp(s.row_gap),
         },
         flex_direction: match s.flex_direction {

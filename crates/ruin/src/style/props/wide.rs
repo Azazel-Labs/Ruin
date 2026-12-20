@@ -23,6 +23,8 @@ pub(super) fn freezes_lengths(name: &str) -> bool {
             | "flex-basis"
             | "background-image"
             | "background-position"
+            | "background-position-x"
+            | "background-position-y"
             | "background-size"
             | "box-shadow"
             | "filter"
@@ -30,6 +32,9 @@ pub(super) fn freezes_lengths(name: &str) -> bool {
             | "transform"
             | "translate"
             | "transform-origin"
+            | "offset-distance"
+            | "offset-anchor"
+            | "offset-position"
             | "object-position"
             | "clip-path"
             | "mask"
@@ -45,6 +50,8 @@ pub(super) fn freezes_lengths(name: &str) -> bool {
             | "x"
             | "y"
             | "outline-width"
+            | "column-width"
+            | "column-rule-width"
             | "outline-offset"
             | "border-image-source"
             | "border-image-width"
@@ -95,7 +102,7 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
         out.extend(all_longhands().iter().map(|&name| Decl::Wide(name, keyword)));
         return;
     }
-    if let Some(names) = logical::expand(name) {
+    if let Some(names) = logical::expand(name).or_else(|| multicol::longhands(name)) {
         for &name in names {
             expand(name, keyword, out);
         }
@@ -104,9 +111,12 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
     let names: &[&'static str] = match name {
         "-webkit-text-stroke" => &["-webkit-text-stroke-width", "-webkit-text-stroke-color"],
         "list-style" => &["list-style-type", "list-style-position", "list-style-image"],
+        "white-space" => &["white-space-collapse", "text-wrap-mode"],
+        "text-wrap" => &["text-wrap-mode", "text-wrap-style"],
         "inset" => &["top", "right", "bottom", "left"],
         "overflow" => &["overflow-x", "overflow-y"],
         "overscroll-behavior" => &["overscroll-behavior-x", "overscroll-behavior-y"],
+        "text-box" => &["text-box-trim", "text-box-edge"],
         "container" => &["container-name", "container-type"],
         "margin" => &["margin-top", "margin-right", "margin-bottom", "margin-left"],
         "padding" => &["padding-top", "padding-right", "padding-bottom", "padding-left"],
@@ -124,6 +134,13 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
             "scroll-margin-left",
         ],
         "gap" => &["row-gap", "column-gap"],
+        "offset" => &[
+            "offset-position",
+            "offset-path",
+            "offset-distance",
+            "offset-rotate",
+            "offset-anchor",
+        ],
         "flex" => &["flex-grow", "flex-shrink", "flex-basis"],
         "flex-flow" => &["flex-direction", "flex-wrap"],
         "place-content" => &["align-content", "justify-content"],
@@ -140,6 +157,9 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
             "background-position",
             "background-size",
             "background-repeat",
+            "background-origin",
+            "background-clip",
+            "background-attachment",
         ],
         "border" => &["border-width", "border-style", "border-color", "border-image"],
         "border-width" => &[
@@ -207,6 +227,7 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
             "text-decoration-color",
             "text-decoration-thickness",
         ],
+        "text-emphasis" => &["text-emphasis-style", "text-emphasis-color"],
         "transition" => &[
             "transition-property",
             "transition-duration",
@@ -223,7 +244,13 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
             "animation-direction",
             "animation-fill-mode",
             "animation-play-state",
+            "animation-timeline",
+            "animation-range-start",
+            "animation-range-end",
         ],
+        "animation-range" => &["animation-range-start", "animation-range-end"],
+        "scroll-timeline" => &["scroll-timeline-name", "scroll-timeline-axis"],
+        "view-timeline" => &["view-timeline-name", "view-timeline-axis", "view-timeline-inset"],
         _ => {
             out.push(Decl::Wide(name, keyword));
             return;
@@ -281,6 +308,13 @@ pub(super) fn apply(
             s.$field = value!(p.$field)
         };
     }
+    // The inherited decoration group's properties: currentColor stays a keyword, resolved where it's used.
+    macro_rules! decor {
+        ($field:ident) => {{
+            let v = p.decor().$field.clone();
+            s.set_decor(|d| d.$field = v);
+        }};
+    }
     macro_rules! motion {
         ($helper:ident, $field:ident, $ty:ident) => {{
             let initial = $ty::initial();
@@ -290,6 +324,9 @@ pub(super) fn apply(
                 s.$helper = None;
             }
         }};
+    }
+    if multicol::copy(s, name, p, |l| value!(l), |c| value!(c)) {
+        return;
     }
     match name {
         "display" => copy!(display),
@@ -352,6 +389,21 @@ pub(super) fn apply(
         "background-position" => resolved!(background_position),
         "background-size" => resolved!(background_size),
         "background-repeat" => copy!(background_repeat),
+        "background-position-x" | "background-position-y" => {
+            let axis = usize::from(name.ends_with('y'));
+            let from: Option<Arc<[Length]>> =
+                value!(p.background_position).map(|l| l.iter().map(|&(x, y)| if axis == 0 { x } else { y }).collect());
+            s.background_position = backgrounds::with_axis(&s.background_position, axis, &from);
+        }
+        "background-clip" | "background-origin" | "background-attachment" | "background-blend-mode" => {
+            let from = p.background_layers.as_deref();
+            s.background_layers = BackgroundLayers::edited(&s.background_layers, |l| match name {
+                "background-clip" => l.clip = from.and_then(|f| f.clip.clone()),
+                "background-origin" => l.origin = from.and_then(|f| f.origin.clone()),
+                "background-attachment" => l.attachment = from.and_then(|f| f.attachment.clone()),
+                _ => l.blend = from.and_then(|f| f.blend.clone()),
+            });
+        }
         "border-top-width" | "border-right-width" | "border-bottom-width" | "border-left-width" => {
             let i = side(name);
             s.border_width[i] = value!(p.border_width[i]);
@@ -398,6 +450,27 @@ pub(super) fn apply(
         "perspective" => resolved!(perspective),
         "perspective-origin" => resolved!(perspective_origin),
         "backface-visibility" => copy!(backface_visibility),
+        "transform-box" => s.set_motion(|m| m.transform_box = p.transform_box()),
+        "offset-path" => {
+            let (path, coord_box) = (p.motion().path.clone(), p.motion().coord_box);
+            s.set_motion(|m| (m.path, m.coord_box) = (path, coord_box));
+        }
+        "offset-distance" => {
+            let v = value!(p.motion().distance);
+            s.set_motion(|m| m.distance = v);
+        }
+        "offset-rotate" => s.set_motion(|m| m.rotate = p.motion().rotate),
+        "offset-anchor" => {
+            let v = value!(p.motion().anchor);
+            s.set_motion(|m| m.anchor = v);
+        }
+        "offset-position" => {
+            let v = match p.motion().position {
+                OffsetPosition::At(x, y) => OffsetPosition::At(value!(x), value!(y)),
+                v => v,
+            };
+            s.set_motion(|m| m.position = v);
+        }
         "transform-style" => copy!(transform_style),
         "-webkit-text-stroke-width" => {
             s.text_stroke_width = p.text_stroke_width;
@@ -425,7 +498,8 @@ pub(super) fn apply(
         "writing-mode" => copy!(writing_mode),
         "text-orientation" => copy!(text_orientation),
         "text-combine-upright" => copy!(text_combine),
-        "white-space" => copy!(white_space),
+        "white-space-collapse" => s.white_space.collapse = p.white_space.collapse,
+        "text-wrap-mode" => s.white_space.wrap = p.white_space.wrap,
         "overflow-wrap" | "word-wrap" => copy!(overflow_wrap),
         "word-break" => copy!(word_break),
         "text-overflow" => copy!(text_overflow),
@@ -463,6 +537,13 @@ pub(super) fn apply(
         "text-decoration-color" => resolved!(text_decoration_color),
         "text-decoration-style" => copy!(text_decoration_style),
         "text-decoration-thickness" => copy!(text_decoration_thickness),
+        "text-underline-offset" => decor!(underline_offset),
+        "text-underline-position" => decor!(underline_position),
+        "text-decoration-skip-ink" => decor!(skip_ink),
+        "text-emphasis-style" => decor!(emphasis_style),
+        "text-emphasis-color" => decor!(emphasis_color),
+        "text-emphasis-position" => decor!(emphasis_position),
+        "caret-color" => decor!(caret_color),
         "visibility" => copy!(visibility),
         "object-fit" => copy!(object_fit),
         "object-position" => resolved!(object_position),
@@ -486,11 +567,17 @@ pub(super) fn apply(
         "ruby-position" => s.ruby.position = p.ruby.position,
         "ruby-align" => s.ruby.align = p.ruby.align,
         "ruby-merge" => s.ruby.merge = p.ruby.merge,
+        "text-box-trim" => s.text_box.trim = p.text_box.trim,
+        "text-box-edge" => s.text_box.edge = p.text_box.edge,
         "touch-action" => copy!(touch_action),
         "scrollbar-width" => copy!(scrollbar_width),
         "overscroll-behavior-x" => s.overscroll[0] = p.overscroll[0],
         "overscroll-behavior-y" => s.overscroll[1] = p.overscroll[1],
         "scrollbar-color" => resolved!(scrollbar_color),
+        "color-scheme" => s.set_color_adjust(|c| c.color_scheme = p.color_adjust().color_scheme),
+        "accent-color" => s.set_color_adjust(|c| c.accent_color = p.color_adjust().accent_color),
+        "print-color-adjust" => s.set_color_adjust(|c| c.print_exact = p.color_adjust().print_exact),
+        "forced-color-adjust" => s.set_color_adjust(|c| c.forced_color_adjust = p.color_adjust().forced_color_adjust),
         "clip-path" => resolved!(clip_path),
         "mask" | "mask-image" => resolved!(mask),
         "mask-type" => copy!(mask_type),
@@ -556,6 +643,16 @@ pub(super) fn apply(
         "animation-direction" => motion!(animations, direction, Animations),
         "animation-fill-mode" => motion!(animations, fill, Animations),
         "animation-play-state" => motion!(animations, paused, Animations),
+        "animation-timeline" => motion!(animations, timeline, Animations),
+        "animation-range-start" => motion!(animations, range_start, Animations),
+        "animation-range-end" => motion!(animations, range_end, Animations),
+        "animation-composition" => motion!(animations, composition, Animations),
+        "scroll-timeline-name" => s.set_timelines(|t| t.scroll_name.clone_from(&p.timelines().scroll_name)),
+        "scroll-timeline-axis" => s.set_timelines(|t| t.scroll_axis.clone_from(&p.timelines().scroll_axis)),
+        "view-timeline-name" => s.set_timelines(|t| t.view_name.clone_from(&p.timelines().view_name)),
+        "view-timeline-axis" => s.set_timelines(|t| t.view_axis.clone_from(&p.timelines().view_axis)),
+        "view-timeline-inset" => s.set_timelines(|t| t.view_inset.clone_from(&p.timelines().view_inset)),
+        "timeline-scope" => s.set_timelines(|t| t.scope.clone_from(&p.timelines().scope)),
         name if name.starts_with("border-image-") => {
             let initial = crate::style::border_image::BorderImage::initial();
             let from = p.border_image.as_deref().unwrap_or(&initial);
@@ -575,6 +672,7 @@ pub(super) fn apply(
                 s.border_image = None;
             }
         }
+        _ if text_spacing::copy(name, s, p) => {}
         _ => unreachable!("CSS-wide keyword on an unexpanded or unsupported property: {name}"),
     }
 }

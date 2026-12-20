@@ -85,6 +85,9 @@ pub fn patch(
     // A child's change may change what its parent's border lays under its edges: the parent is patched too.
     let seam_nodes = seamed_parents(index, tree, nodes);
     let nodes = seam_nodes.as_deref().unwrap_or(nodes);
+    // A scroll moves the backgrounds tied to it, and a text change the backgrounds drawn through it.
+    let tied_nodes = tied(index, tree, layout, nodes, texts);
+    let nodes = tied_nodes.as_deref().unwrap_or(nodes);
     // An inline element's opacity is that of the boxes it holds too (see `fade.rs`): they're patched with it.
     let held_nodes = inline_held(tree, layout, styles, nodes);
     let nodes = held_nodes.as_deref().unwrap_or(nodes);
@@ -210,6 +213,10 @@ fn scroll_in_place(
 ) -> Result<Vec<Range<usize>>, Fallback> {
     index.reaches_hold = false;
     let not = Fallback::NotAScroller;
+    // A background that doesn't move with what scrolls is patched instead.
+    if index.scroll_bgs.iter().any(|(s, _)| nodes.contains(s)) {
+        return Err(Fallback::ScrolledBackground);
+    }
     let mut bars = std::mem::take(&mut index.work.bars);
     bars.clear();
     // Every one is checked first, so nothing changes when one can't be scrolled in place.
@@ -554,6 +561,7 @@ pub(crate) fn patch_with(
         if seamed {
             index.seamed.push(node);
         }
+        note(index, b.tree, b.styles, b.layout, node, style);
         let bc = &index.boxes[i];
         // A decor that takes more commands or fewer now (a background that shows on hover) is spliced in.
         let decor_len = b.cmds.len() - at;

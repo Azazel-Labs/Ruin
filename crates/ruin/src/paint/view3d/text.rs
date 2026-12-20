@@ -44,6 +44,7 @@ impl<'a> Letters<'a> {
             base_rtl: None,
             max_lines: None,
             fit: None,
+            wrap_style: Default::default(),
         };
         let run = TextRun {
             features: Default::default(),
@@ -57,6 +58,7 @@ impl<'a> Letters<'a> {
             vertical_align: crate::text::VerticalAlign::default(),
             edges: [0.0; 2],
             spaces: Default::default(),
+            spacing: Default::default(),
         };
         let p = self.engine.layout(text, &[run], &params);
         let baseline = p.lines.first().map_or(0.0, |l| l.baseline);

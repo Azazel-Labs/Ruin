@@ -20,10 +20,12 @@ impl Boxes {
             self.unstretch(index(n));
             self.nodes[index(n)].widths = Widths::None;
             // While there are floats a block in another's formatting context isn't cached (see
-            // [`View::child_layout`]), so an empty one says nothing of the boxes holding it.
+            // [`View::child_layout`]), so an empty one says nothing of the boxes holding it; nor does a
+            // multi-column box, whose layouts aren't cached.
             if matches!(self.clear_cache(index(n)), crate::flow::ClearState::AlreadyEmpty)
                 && !first
                 && self.floaters == 0
+                && self.multicol(n).is_none()
             {
                 break;
             }
@@ -184,6 +186,10 @@ pub(crate) trait Measure {
     /// for a leaf with no lines.
     fn baselines(&mut self, kind: Kind, width: f32, bands: Option<&[crate::text::Band]>) -> Option<(f32, f32)>;
 
+    /// The top and bottom of each of leaf `kind`'s lines laid out `width` wide, from its content box's top, into
+    /// `out`.
+    fn lines(&mut self, kind: Kind, width: f32, out: &mut Vec<(f32, f32)>);
+
     /// The shares of its ascent and of its descent leaf `kind`'s inline box `i` (in the text's order) is raised by
     /// for its height: see [`crate::layout::RunAlign::ascent`].
     fn box_align(&mut self, kind: Kind, i: usize) -> (f32, f32);
@@ -284,6 +290,11 @@ where
         if self.node(n).len == 0 && self.boxes.style_at(n).display != crate::flow::Display::None {
             return self.uncached_layout(n, inputs, block_ctx);
         }
+        // A multi-column box lays its children out at other widths as it's measured: laid out, it lays them out
+        // again where they go.
+        if inputs.run_mode == RunMode::PerformLayout && self.boxes.multicol(n).is_some() {
+            return self.uncached_layout(n, inputs, block_ctx);
+        }
         crate::flow::compute_cached_layout(self, n, inputs, |tree, n, inputs| {
             tree.uncached_layout(n, inputs, block_ctx)
         })
@@ -315,7 +326,10 @@ where
                     }
                 }
             }
-            (crate::flow::Display::FlowRoot, true, _) => crate::flow::compute_block_layout(self, n, inputs, None),
+            (crate::flow::Display::FlowRoot, true, _) => match self.boxes.multicol(n) {
+                Some(spec) => self.multicol_layout(n, inputs, spec),
+                None => crate::flow::compute_block_layout(self, n, inputs, None),
+            },
             (crate::flow::Display::Flex, true, _) => crate::flow::compute_flexbox_layout(self, n, inputs),
             (crate::flow::Display::Grid, true, _) => match self.uniform_grid(n, inputs) {
                 Some(output) => output,

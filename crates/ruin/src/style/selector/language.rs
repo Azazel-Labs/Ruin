@@ -1,4 +1,5 @@
-//! Inherited content languages and Selectors 4 extended language-range matching.
+//! Inherited content languages and Selectors 4 extended language-range matching, and inherited directions
+//! (`:dir()`).
 use super::*;
 use crate::hash::FastMap;
 
@@ -7,11 +8,21 @@ mod registry;
 #[cfg(test)]
 mod tests;
 
-/// One :lang() test: OR between its language ranges, AND with other tests on the compound.
+/// One test of what an element inherits from the nearest ancestor (or itself) with an attribute: a `:lang()`, OR
+/// between its language ranges, or a `:dir()`. AND with other tests on the compound.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Language {
     pub(crate) attribute: Atom,
-    ranges: Vec<String>,
+    test: Inherited,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Inherited {
+    /// `:lang()`'s ranges, from the `lang` attribute.
+    Ranges(Vec<String>),
+    /// `:dir(rtl)` (true) or `:dir(ltr)`, from the `dir` attribute: the nearest `ltr` or `rtl`, as the user-agent
+    /// sheet's `direction` follows it, and left to right without one.
+    Direction(bool),
 }
 
 #[derive(Debug, Default)]
@@ -24,7 +35,8 @@ pub(super) struct Cache {
 }
 
 impl Cache {
-    fn owner(&mut self, tree: &Tree, node: NodeId, attr: Atom) -> Option<NodeId> {
+    /// The nearest of `node` and its ancestors whose `attr` is one `counts` takes.
+    fn owner(&mut self, tree: &Tree, node: NodeId, attr: Atom, counts: fn(&str) -> bool) -> Option<NodeId> {
         self.path.clear();
         let mut at = Some(node);
         let owner = loop {
@@ -38,7 +50,11 @@ impl Cache {
             }
             self.path.push(n);
             // An explicit empty language stops inheritance, just like a nonempty one.
-            if tree.element(n).is_some_and(|e| e.attr(attr).is_some()) {
+            if tree
+                .element(n)
+                .and_then(|e| e.attr(attr))
+                .is_some_and(|a| counts(&a.value))
+            {
                 break Some(n);
             }
             at = tree.node(n).parent();
@@ -50,11 +66,25 @@ impl Cache {
     }
 }
 
+/// Whether a `dir` value says a direction: `auto`, which Ruin doesn't resolve from the text, and anything else
+/// leave it to the parent.
+fn direction(value: &str) -> bool {
+    value.eq_ignore_ascii_case("ltr") || value.eq_ignore_ascii_case("rtl")
+}
+
 impl Language {
     pub(super) fn matches(&self, tree: &Tree, node: NodeId, ma: &MatchAtoms) -> bool {
+        let ranges = match &self.test {
+            Inherited::Ranges(ranges) => ranges,
+            &Inherited::Direction(rtl) => {
+                let owner = ma.directions.borrow_mut().owner(tree, node, self.attribute, direction);
+                let value = |o: NodeId| tree.element(o).and_then(|e| e.attr(self.attribute)).map(|a| &*a.value);
+                return owner.and_then(value).is_some_and(|v| v.eq_ignore_ascii_case("rtl")) == rtl;
+            }
+        };
         let mut cache = ma.languages.borrow_mut();
-        let Some(owner) = cache.owner(tree, node, self.attribute) else {
-            return self.ranges.iter().any(String::is_empty);
+        let Some(owner) = cache.owner(tree, node, self.attribute, |_| true) else {
+            return ranges.iter().any(String::is_empty);
         };
         let tag = cache.tags.entry(owner).or_insert_with(|| {
             canonical::extlang(
@@ -66,7 +96,7 @@ impl Language {
                     .value,
             )
         });
-        self.ranges.iter().any(|range| extended(range, tag))
+        ranges.iter().any(|range| extended(range, tag))
     }
 }
 
@@ -126,6 +156,33 @@ pub(super) fn parse(toks: &[Token<'_>], span: Span, atoms: &mut Atoms) -> Result
     }
     Ok(Language {
         attribute: atoms.intern("lang"),
-        ranges,
+        test: Inherited::Ranges(ranges),
+    })
+}
+
+/// Reads `:dir()`'s direction, `ltr` or `rtl`.
+pub(super) fn parse_dir(toks: &[Token<'_>], span: Span, atoms: &mut Atoms) -> Result<Language, SelectorError> {
+    let rtl = match trim_ws(toks) {
+        [
+            Token {
+                tok: Tok::Ident(raw), ..
+            },
+        ] if crate::style::token::name_eq(raw, "ltr") => false,
+        [
+            Token {
+                tok: Tok::Ident(raw), ..
+            },
+        ] if crate::style::token::name_eq(raw, "rtl") => true,
+        _ => {
+            return Err(err(
+                span,
+                "`:dir()` takes `ltr` or `rtl`",
+                Some("`:dir(rtl)` matches what's right to left, from its own `dir` or an ancestor's"),
+            ));
+        }
+    };
+    Ok(Language {
+        attribute: atoms.intern("dir"),
+        test: Inherited::Direction(rtl),
     })
 }

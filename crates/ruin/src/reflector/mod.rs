@@ -231,7 +231,11 @@ pub fn details(page: &Document, node: NodeId) -> Details {
                 ("flex-direction", css::keyword(&s.flex_direction)),
                 (
                     "gap",
-                    format!("{} {}", css::length(&s.row_gap), css::length(&s.column_gap)),
+                    format!(
+                        "{} {}",
+                        css::length(&s.row_gap),
+                        s.column_gap.as_ref().map_or_else(|| "normal".into(), css::length)
+                    ),
                 ),
                 (
                     "overflow",

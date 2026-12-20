@@ -8,12 +8,48 @@ pub enum ColorScheme {
     Dark,
 }
 
+/// The user's contrast preference, for `prefers-contrast`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Contrast {
+    #[default]
+    NoPreference,
+    More,
+    Less,
+    /// A specific palette that is neither more nor less contrasting (as a forced-colors palette can be).
+    Custom,
+}
+
 /// Preferences supplied by the application or platform adapter, never inferred from the page's colors.
-/// Reduced motion is a query input, not an instruction to disable animations globally.
+/// Reduced motion is a query input, not an instruction to disable animations globally. `forced_colors` says the
+/// platform is in a forced-colors (high contrast) mode: it selects `forced-colors: active` rules, and Ruin doesn't
+/// replace the page's colors itself.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Preferences {
     pub color_scheme: ColorScheme,
     pub reduced_motion: bool,
+    pub contrast: Contrast,
+    pub forced_colors: bool,
+}
+
+/// How the application is shown, for `display-mode`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DisplayMode {
+    Browser,
+    MinimalUi,
+    /// A window of its own with no browser interface: what a Ruin application is unless its host says otherwise.
+    #[default]
+    Standalone,
+    Fullscreen,
+    PictureInPicture,
+    WindowControlsOverlay,
+}
+
+/// The output device as a whole, beyond the viewport: its display mode and the screen's size in CSS pixels, which
+/// `device-width`, `device-height` and `device-aspect-ratio` read (`None` for the viewport's size).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Screen {
+    pub display_mode: DisplayMode,
+    pub size: Option<(f32, f32)>,
 }
 
 /// Accuracy of the primary pointing device, including a non-pointing primary input.
@@ -68,6 +104,9 @@ pub struct Environment {
     pub preferences: Preferences,
     pub input: InputCapabilities,
     pub resolution: Resolution,
+    pub screen: Screen,
+    /// The values of `env()`'s variables. They don't change what queries match; the cascade reads them.
+    pub variables: super::env::Variables,
 }
 
 impl From<(f32, f32)> for Environment {

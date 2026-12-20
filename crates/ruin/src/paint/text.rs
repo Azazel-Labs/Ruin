@@ -337,7 +337,7 @@ pub(crate) fn decorated(style: &ComputedStyle) -> bool {
 /// Whether text in this style draws more than its glyphs: decoration lines or shadows (which only drawing it
 /// again makes).
 pub(crate) fn adorned(style: &ComputedStyle) -> bool {
-    decorated(style) || !style.text_shadow.is_empty() || style.text_stroke_width > 0.0
+    decorated(style) || !style.text_shadow.is_empty() || style.text_stroke_width > 0.0 || text_decor::emphasized(style)
 }
 
 /// Whether text in this style is drawn: visible, and not transparent.
@@ -519,6 +519,9 @@ impl<'a> Builder<'a> {
                 positions,
             );
         }
+        if self.vertical_typography(t) {
+            self.emphasis_marks(t, true);
+        }
     }
 
     /// The highlights of text `i`.
@@ -563,7 +566,6 @@ impl<'a> Builder<'a> {
             for line in &p.lines {
                 if let Some((shape, border)) = span_fragment(t, (ox, oy), line, span, style, &ctx, &edges) {
                     let start = (self.cmds.len() - first_cmd) as u32;
-                    let radius_end = self.decorate(span.node, style, &ctx, shape, shape.inset(border), border);
                     let starts = line.range.contains(&span.range.start);
                     let ends = span.range.end > 0 && line.range.contains(&(span.range.end - 1));
                     let (left, right) = if style.direction == crate::style::computed::TextDirection::Rtl {
@@ -571,6 +573,19 @@ impl<'a> Builder<'a> {
                     } else {
                         (starts, ends)
                     };
+                    // Its padding, sliced as its border is.
+                    let mut padding = [0, 1, 2, 3].map(|s| edges.outer[s] - edges.border[s]);
+                    for (side, kept) in [(3, left), (1, right)] {
+                        if !kept {
+                            padding[side] = 0.0;
+                        }
+                    }
+                    let glyphs = Some(SpanGlyphs {
+                        text: i,
+                        clusters: span.range.clone(),
+                        line: line.glyphs.clone(),
+                    });
+                    let radius_end = self.decorate(span.node, style, &ctx, shape, border, &BgEdges { padding, glyphs });
                     if Animatable::RADII.iter().any(|&p| self.track(span.node, p).is_some()) {
                         self.text_runs.push(TextRun::Fragment {
                             node: span.node,
@@ -708,6 +723,9 @@ impl<'a> Builder<'a> {
             }
         }
         self.cuts = cuts;
+        if !self.vertical_typography(t) {
+            self.emphasis_marks(t, false);
+        }
 
         // Inline elements' outlines, over their text, one per line fragment.
         for span in &t.content.spans {
@@ -853,6 +871,7 @@ impl<'a> Builder<'a> {
                 vertical_align: crate::text::VerticalAlign::default(),
                 edges: [0.0; 2],
                 spaces: Default::default(),
+                spacing: Default::default(),
             }];
             let params = ParagraphParams {
                 width: None,
@@ -863,6 +882,7 @@ impl<'a> Builder<'a> {
                 base_rtl: Some(false),
                 max_lines: None,
                 fit: None,
+                wrap_style: Default::default(),
             };
             let ellipsis = self.engine.layout_shared(ELLIPSIS, &run, &params);
             let width = ellipsis.lines.first().map_or(0.0, |l| l.width);
@@ -920,8 +940,8 @@ impl<'a> Builder<'a> {
 
     /// Draws decoration lines (underline, overline, line-through, each in its color and style if drawn) through
     /// the glyphs `glyphs` of text `t`, placed by the metrics of font `by` at its size, on each line they're on:
-    /// from the first glyph's start to the last's end, without the spaces that end a line. Each is snapped to
-    /// whole pixels, so a thin line is crisp.
+    /// from the first glyph's start to the last's end, without the spaces that end a line, and with gaps where
+    /// an underline or overline skips the glyphs' ink. Each is snapped to whole pixels, so a thin line is crisp.
     pub(crate) fn decoration(
         &mut self,
         t: &TextLayout,
@@ -934,7 +954,7 @@ impl<'a> Builder<'a> {
         let (ox, oy) = self.text_at(t);
         let (font, size) = by;
         let (under_y, thickness) = self.engine.underline(font);
-        let (ascent, _, _) = self.engine.metrics(font);
+        let (ascent, descent, _) = self.engine.metrics(font);
         let heights = lines.each_ref().map(|line| {
             let Some(d) = line.as_deref() else { return 0.0 };
             let metric = d.font.as_ref().map_or(thickness * size, |f| {
@@ -943,9 +963,14 @@ impl<'a> Builder<'a> {
             });
             d.thickness.unwrap_or(metric).round().max(1.0)
         });
-        // Above the baseline: the underline's center from the font; the overline's top at the ascent; the
-        // line-through a third of the ascent up, about half the x-height.
-        let centers = [under_y * size, ascent * size - 0.5 * heights[1], ascent * size / 3.0];
+        let placing = text_decor::Placing {
+            under: under_y * size,
+            thickness: thickness * size,
+            ascent: ascent * size,
+            descent: descent * size,
+        };
+        let vertical = self.vertical_typography(t);
+        let mut drawn = Vec::new();
         for (n, line) in p.lines.iter().enumerate() {
             let end = cuts.iter().find(|c| c.line == n).map_or(line.glyphs.end, |c| c.glyph);
             let (a, b) = (line.glyphs.start.max(glyphs.start), end.min(glyphs.end));
@@ -962,16 +987,30 @@ impl<'a> Builder<'a> {
                 continue;
             }
             let shift = t.shift(line);
-            for ((d, center), h) in lines.iter().zip(centers).zip(heights) {
+            for (kind, (d, h)) in lines.iter().zip(heights).enumerate() {
                 let Some(d) = d.as_deref() else { continue };
-                let top = (oy + line.baseline - center - 0.5 * h).round();
-                self.decoration_line(d, Rect::new(ox + x0 + shift, top, x1 - x0, h));
+                let top = (oy + line.baseline + text_decor::line_top(kind, d, h, &placing, vertical)).round();
+                if kind == 2 {
+                    self.decoration_line(d, Rect::new(ox + x0 + shift, top, x1 - x0, h), ox + x0 + shift);
+                    continue;
+                }
+                // What it skips is the ink of all it's drawn across, a double line's two.
+                let band = if d.style == DecorationStyle::Double {
+                    [top - h - oy, top + 2.0 * h - oy]
+                } else {
+                    [top - oy, top + h - oy]
+                };
+                self.ink_skipped(t, d, n, [x0, x1], band, cuts, &mut drawn);
+                for &[s, e] in &drawn {
+                    self.decoration_line(d, Rect::new(ox + s + shift, top, e - s, h), ox + x0 + shift);
+                }
             }
         }
     }
 
-    /// Draws one decoration line where a solid one fills `rect`, as thick as it is tall.
-    pub(crate) fn decoration_line(&mut self, d: &Decoration, rect: Rect) {
+    /// Draws one decoration line where a solid one fills `rect`, as thick as it is tall: a piece of one from
+    /// `from`, where its dots or dashes start.
+    pub(crate) fn decoration_line(&mut self, d: &Decoration, rect: Rect, from: f32) {
         let h = rect.h;
         let fill = |rect: Rect, paint| Cmd::Fill {
             joins: [false; 4],
@@ -990,7 +1029,7 @@ impl<'a> Builder<'a> {
             DecorationStyle::Dotted | DecorationStyle::Dashed => {
                 // A repeating gradient, on and off, from a whole pixel so each dot or dash is crisp.
                 let on = if d.style == DecorationStyle::Dotted { h } else { 3.0 * h };
-                let x = rect.x.round();
+                let x = from.round();
                 let clear = d.color.with_alpha(0.0);
                 let stops = [(0.0, d.color), (0.5, d.color), (0.5, clear), (1.0, clear)];
                 self.cmds.push(fill(

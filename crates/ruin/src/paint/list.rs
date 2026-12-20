@@ -439,6 +439,30 @@ impl ClipOp {
     }
 }
 
+/// How an image drawn at another size than its own is scaled (`image-rendering`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ImageFilter {
+    /// Blended between its pixels, from the mip level that suits how much it's shrunk.
+    #[default]
+    Smooth,
+    /// Each drawn pixel the color of the image pixel its center is in, at any size.
+    Crisp,
+    /// Drawn bigger, each pixel a square of its color, as big as a whole number of drawn pixels fits along each
+    /// axis, blended only where two squares meet so they stay one size; drawn smaller, as [`ImageFilter::Smooth`].
+    Pixelated,
+}
+
+impl ImageFilter {
+    /// The filter `image-rendering` asks for.
+    pub fn of(rendering: ImageRendering) -> ImageFilter {
+        match rendering {
+            ImageRendering::Auto => ImageFilter::Smooth,
+            ImageRendering::CrispEdges => ImageFilter::Crisp,
+            ImageRendering::Pixelated => ImageFilter::Pixelated,
+        }
+    }
+}
+
 // Commands are pushed, moved and compared on every rebuild, so every byte is copied many times a frame: what's
 // big and rare (a seam underlay, a gradient's tile) is shared rather than stored in each.
 const _: () = assert!(size_of::<Cmd>() <= 96);
@@ -565,8 +589,7 @@ pub enum Cmd {
     },
     /// An image, its whole drawn in `tile` (repeated on the axes it repeats, drawn once on the others), showing
     /// only inside `shape`: an `img`'s content box, or a background's area. Through a transform, it's drawn
-    /// in the transform's coordinates. Blended between its pixels when `smooth`, or else (drawn bigger than it
-    /// is) each pixel a square of its color. See [`cpu::image_sampling`] for how it's sampled. Only `region` of the
+    /// in the transform's coordinates, scaled as `filter` says. See [`cpu::image_sampling`] for how it's sampled. Only `region` of the
     /// image is drawn (x, y, width, height in its pixels: a sprite on a sheet, a slice of a border image), as if it
     /// were all there is; its pixels are multiplied by `tint` (sRGB, straight alpha: `image-tint`), white for none.
     /// `joins` are the sides of `shape` (top, right, bottom, left) another image meets edge to edge, as a border
@@ -578,7 +601,7 @@ pub enum Cmd {
         tint: [u8; 4],
         tile: Tile,
         shape: RRect,
-        smooth: bool,
+        filter: ImageFilter,
         joins: [bool; 4],
     },
     /// A `canvas` element's content box, where the host draws (a game view, a 3D model, video) after what came
@@ -1318,7 +1341,7 @@ impl Cmd {
                 tint,
                 tile,
                 shape,
-                smooth,
+                filter,
                 joins,
             } => Cmd::Image {
                 image: image.clone(),
@@ -1331,7 +1354,7 @@ impl Cmd {
                     repeat: tile.repeat,
                 },
                 shape: rr(*shape),
-                smooth: *smooth,
+                filter: *filter,
                 joins: *joins,
             },
             Cmd::Effect {

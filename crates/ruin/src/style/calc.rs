@@ -1,10 +1,16 @@
-//! `calc()`, `min()`, `max()` and `clamp()`: lengths worked out from other lengths.
+//! CSS math functions: `calc()`, `min()`, `max()`, `clamp()`, and the rest of CSS Values' ([`functions`]):
+//! lengths, numbers, angles and times worked out from others.
 //!
 //! An expression that comes to one unit when parsed (`calc(2 * 1.5em)`, `calc(100% / 3)`, `calc(1in - 16px)`)
 //! is just that length. Any other is interned for the life of the process as a [`Calc`]: a small stack program
 //! in a table that only grows, so that a [`Length`] stays `Copy` and eight bytes. A linear one (without `min()`,
-//! `max()` or `clamp()`) is kept as a sum with one term for each unit, so `calc(50% + 1em)` and
-//! `calc(1em + 50%)` are the same expression.
+//! `max()`, `clamp()` or another function of a length) is kept as a sum with one term for each unit, so
+//! `calc(50% + 1em)` and `calc(1em + 50%)` are the same expression. What doesn't depend on a length
+//! (`sin(30deg)`, `pow(2, 3)`) is worked out as it's parsed. Numbers, angles (in degrees) and times (in seconds)
+//! come to a number when parsed, so their expressions can only hold absolute lengths.
+
+mod functions;
+pub(crate) mod tree;
 
 use std::sync::{LazyLock, Mutex, OnceLock};
 
@@ -13,6 +19,7 @@ use crate::hash::FastMap;
 use crate::style::anchor::{self, AnchorFn, AnchorRef};
 use crate::style::token::{Tok, lowercase};
 use crate::style::values::{Input, Length, LengthCtx, dimension};
+use functions::{Binary, Unary};
 
 /// An interned expression. Two equal expressions are the same `Calc`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -41,6 +48,25 @@ enum Op {
     Clamp,
     /// Pushes an `anchor()` or `anchor-size()`, which only layout resolves.
     Anchor(AnchorRef),
+    /// Pops one and pushes a function of it.
+    Unary(Unary),
+    /// Pops two and pushes a function of them, the one pushed first first.
+    Binary(Binary),
+    /// Pops that many and pushes the square root of the sum of their squares.
+    Hypot(u8),
+    /// Pops a value, a start and an end, and pushes where the value is from start to end: clamped to 0 to 1, or
+    /// not (`no-clamp`).
+    Progress(bool),
+}
+
+impl Op {
+    /// Whether it's a function that keeps an expression of lengths from being a sum of one term for each unit.
+    fn nonlinear(&self) -> bool {
+        matches!(
+            self,
+            Op::Min(_) | Op::Max(_) | Op::Clamp | Op::Unary(_) | Op::Binary(_) | Op::Hypot(_) | Op::Progress(_)
+        )
+    }
 }
 
 struct Program {
@@ -63,66 +89,97 @@ impl Program {
 
     /// [`Program::eval`] with anchor functions `anchor` resolves: NaN when one it can't resolve has no fallback.
     fn eval_anchored(&self, leaf: &dyn Fn(Length) -> f32, anchor: &dyn Fn(AnchorRef) -> Option<f32>) -> f32 {
-        let mut stack = [0.0f32; DEPTH];
-        let mut n = 0;
-        let mut invalid = false;
-        for op in &self.ops {
-            match *op {
-                Op::Len(l) => {
-                    stack[n] = leaf(l);
-                    n += 1;
-                }
-                Op::Anchor(a) => {
-                    let v = anchor(a).or_else(|| {
-                        Some(match a.get().fallback? {
-                            Length::Calc(c) => c.program().eval_anchored(leaf, anchor),
-                            l => leaf(l),
-                        })
-                    });
-                    stack[n] = v.filter(|v| !v.is_nan()).unwrap_or_else(|| {
-                        invalid = true;
-                        0.0
-                    });
-                    n += 1;
-                }
-                Op::Num(v) => {
-                    stack[n] = v;
-                    n += 1;
-                }
-                Op::Add | Op::Sub | Op::Mul | Op::Div => {
-                    n -= 1;
-                    let b = stack[n];
-                    let a = &mut stack[n - 1];
-                    match op {
-                        Op::Add => *a += b,
-                        Op::Sub => *a -= b,
-                        Op::Mul => *a *= b,
-                        _ => *a /= b,
-                    }
-                }
-                Op::Min(k) | Op::Max(k) => {
-                    let from = n - k as usize;
-                    let values = stack[from..n].iter().copied();
-                    stack[from] = match op {
-                        Op::Min(_) => values.fold(f32::INFINITY, f32::min),
-                        _ => values.fold(f32::NEG_INFINITY, f32::max),
-                    };
-                    n = from + 1;
-                }
-                Op::Clamp => {
-                    n -= 2;
-                    let (lo, v, hi) = (stack[n - 1], stack[n], stack[n + 1]);
-                    stack[n - 1] = v.min(hi).max(lo);
-                }
-            }
+        match eval_ops(&self.ops, leaf, anchor) {
+            Some(v) => finite(v),
+            None => f32::NAN,
         }
-        if invalid { f32::NAN } else { finite(stack[0]) }
     }
 }
 
+/// What `ops` come to, unclamped (NaN and infinities stay); `None` when an anchor function `anchor` can't resolve
+/// has no fallback. Worked in `f64`, so that `100px * sin(30deg)` is 50px.
+fn eval_ops(ops: &[Op], leaf: &dyn Fn(Length) -> f32, anchor: &dyn Fn(AnchorRef) -> Option<f32>) -> Option<f64> {
+    let mut stack = [0.0f64; DEPTH];
+    let mut n = 0;
+    let mut invalid = false;
+    for op in ops {
+        match *op {
+            Op::Len(l) => {
+                stack[n] = f64::from(leaf(l));
+                n += 1;
+            }
+            Op::Anchor(a) => {
+                let v = anchor(a).or_else(|| {
+                    Some(match a.get().fallback? {
+                        Length::Calc(c) => c.program().eval_anchored(leaf, anchor),
+                        l => leaf(l),
+                    })
+                });
+                stack[n] = v.filter(|v| !v.is_nan()).map_or_else(
+                    || {
+                        invalid = true;
+                        0.0
+                    },
+                    f64::from,
+                );
+                n += 1;
+            }
+            Op::Num(v) => {
+                stack[n] = f64::from(v);
+                n += 1;
+            }
+            Op::Add | Op::Sub | Op::Mul | Op::Div => {
+                n -= 1;
+                let b = stack[n];
+                let a = &mut stack[n - 1];
+                match op {
+                    Op::Add => *a += b,
+                    Op::Sub => *a -= b,
+                    Op::Mul => *a *= b,
+                    _ => *a /= b,
+                }
+            }
+            // A NaN argument makes any of these NaN.
+            Op::Min(k) | Op::Max(k) => {
+                let from = n - k as usize;
+                let values = stack[from..n].iter().copied();
+                stack[from] = match op {
+                    Op::Min(_) => values.fold(f64::INFINITY, |a, b| if b.is_nan() || b < a { b } else { a }),
+                    _ => values.fold(f64::NEG_INFINITY, |a, b| if b.is_nan() || b > a { b } else { a }),
+                };
+                n = from + 1;
+            }
+            Op::Clamp => {
+                n -= 2;
+                let (lo, v, hi) = (stack[n - 1], stack[n], stack[n + 1]);
+                stack[n - 1] = if lo.is_nan() || v.is_nan() || hi.is_nan() {
+                    f64::NAN
+                } else {
+                    v.min(hi).max(lo)
+                };
+            }
+            Op::Unary(f) => stack[n - 1] = f.apply(stack[n - 1]),
+            Op::Binary(f) => {
+                n -= 1;
+                stack[n - 1] = f.apply(stack[n - 1], stack[n]);
+            }
+            Op::Hypot(k) => {
+                let from = n - k as usize;
+                stack[from] = functions::hypot(&stack[from..n]);
+                n = from + 1;
+            }
+            Op::Progress(clamp) => {
+                n -= 2;
+                stack[n - 1] = functions::progress(stack[n - 1], stack[n], stack[n + 1], clamp);
+            }
+        }
+    }
+    (!invalid).then_some(stack[0])
+}
+
 /// `v`, or 0 for NaN, and no further than layout can go for infinities.
-fn finite(v: f32) -> f32 {
-    if v.is_nan() { 0.0 } else { v.clamp(-1e9, 1e9) }
+fn finite(v: f64) -> f32 {
+    if v.is_nan() { 0.0 } else { v.clamp(-1e9, 1e9) as f32 }
 }
 
 impl Calc {
@@ -251,11 +308,16 @@ static TABLE: [OnceLock<Box<[OnceLock<Program>]>>; CHUNKS] = [const { OnceLock::
 /// What's in [`TABLE`], by the programs' ops written as bits.
 static INTERNED: LazyLock<Mutex<FastMap<Box<[u32]>, u32>>> = LazyLock::new(Mutex::default);
 
-/// What a value in an expression is.
-#[derive(Clone, Copy, PartialEq)]
+/// What a value in an expression is. Percentages are lengths: where a math function is a number, an angle or a
+/// time, it can't have one.
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Ty {
     Number,
     Length,
+    /// In degrees.
+    Angle,
+    /// In seconds.
+    Time,
 }
 
 /// What a math function comes to.
@@ -263,13 +325,29 @@ enum Ty {
 pub(crate) enum Value {
     Number(f32),
     Length(Length),
+    /// Degrees.
+    Angle(f32),
+    /// Seconds.
+    Time(f32),
 }
 
 /// Whether `name` is a math function this parses.
 pub(crate) fn is_math(name: &str) -> bool {
-    ["calc", "min", "max", "clamp"]
-        .iter()
-        .any(|f| crate::style::token::name_eq(name, f))
+    [
+        "calc", "min", "max", "clamp", "round", "mod", "rem", "abs", "sign", "sin", "cos", "tan", "asin", "acos",
+        "atan", "atan2", "pow", "sqrt", "hypot", "log", "exp", "progress",
+    ]
+    .iter()
+    .any(|f| crate::style::token::name_eq(name, f))
+}
+
+/// Whether `text` calls `random()`, which is planned: a value with it is reported as planned, not invalid.
+pub(crate) fn uses_random(text: &str) -> bool {
+    let b = text.as_bytes();
+    (text.contains('\\') || b.windows(7).any(|w| w.eq_ignore_ascii_case(b"random(")))
+        && crate::style::token::tokenize(text)
+            .iter()
+            .any(|t| matches!(t.tok, Tok::Function(f) if crate::style::token::name_eq(f, "random")))
 }
 
 /// Parses a math function, next in `i`. `None` (with `i` anywhere) when it isn't one or doesn't parse.
@@ -281,10 +359,22 @@ pub(crate) fn parse(i: &mut Input<'_, '_>) -> Option<Value> {
     let mut p = Parser::default();
     let ty = p.function(name, args)?;
     (p.most <= DEPTH).then_some(())?;
-    match ty {
-        Ty::Number => Some(Value::Number(finite(run(&p.ops, |_| 0.0)))),
-        Ty::Length => simplify(p.ops).map(Value::Length),
+    if ty == Ty::Length {
+        return simplify(p.ops).map(Value::Length);
     }
+    // A number, angle or time is worked out now: only absolute lengths (pixels by now) can be in one.
+    if p.ops
+        .iter()
+        .any(|op| matches!(op, Op::Anchor(_)) || matches!(op, Op::Len(l) if !matches!(l, Length::Px(_))))
+    {
+        return None;
+    }
+    let v = run(&p.ops, |l| unit(l).1);
+    Some(match ty {
+        Ty::Angle => Value::Angle(v),
+        Ty::Time => Value::Time(v),
+        _ => Value::Number(v),
+    })
 }
 
 /// A context-free number or percentage expression, preserving the percentage type even at zero.
@@ -296,25 +386,25 @@ pub(crate) fn number_or_percentage(i: &mut Input<'_, '_>) -> Option<(bool, f32)>
     let mut parser = Parser::default();
     let kind = parser.function(name, i.args()?)?;
     if parser.most > DEPTH
+        || matches!(kind, Ty::Angle | Ty::Time)
         || parser
             .ops
             .iter()
-            .any(|op| matches!(op, Op::Len(l) if !matches!(l, Length::Percent(_))))
+            .any(|op| matches!(op, Op::Anchor(_)) || matches!(op, Op::Len(l) if !matches!(l, Length::Percent(_))))
     {
         return None;
     }
-    Some((kind == Ty::Length, finite(run(&parser.ops, |l| unit(l).1))))
+    Some((kind == Ty::Length, run(&parser.ops, |l| unit(l).1)))
 }
 
+/// What `ops`, with no anchor functions, come to, as [`finite`] makes it.
 fn run(ops: &[Op], leaf: impl Fn(Length) -> f32) -> f32 {
-    let p = Program {
-        ops: ops.into(),
-        percent: false,
-        viewport: false,
-        linear: false,
-        anchor: false,
-    };
-    p.eval(leaf)
+    finite(run_raw(ops, leaf))
+}
+
+/// [`run`], unclamped.
+fn run_raw(ops: &[Op], leaf: impl Fn(Length) -> f32) -> f64 {
+    eval_ops(ops, &leaf, &|_| None).unwrap_or(f64::NAN)
 }
 
 /// The units a linear expression is a sum of, each a term.
@@ -364,14 +454,13 @@ fn simplify(ops: Vec<Op>) -> Option<Length> {
     if ops.iter().any(|op| matches!(op, Op::Anchor(_))) {
         return intern(ops);
     }
-    let linear = !ops.iter().any(|op| matches!(op, Op::Min(_) | Op::Max(_) | Op::Clamp));
-    if !linear {
+    if ops.iter().any(Op::nonlinear) {
         // Absolute lengths alone come to pixels.
         if ops
             .iter()
             .all(|op| !matches!(op, Op::Len(l) if !matches!(l, Length::Px(_))))
         {
-            return Some(Length::Px(finite(run(&ops, |l| unit(l).1))));
+            return Some(Length::Px(run(&ops, |l| unit(l).1)));
         }
         return intern(ops);
     }
@@ -382,10 +471,10 @@ fn simplify(ops: Vec<Op>) -> Option<Length> {
         if !ops.iter().any(|op| matches!(*op, Op::Len(l) if unit(l).0 == u)) {
             continue;
         }
-        let c = finite(run(&ops, |l| {
+        let c = run(&ops, |l| {
             let (k, v) = unit(l);
             if k == u { v } else { 0.0 }
-        }));
+        });
         if c != 0.0 {
             terms.push(of_unit(u, c));
         }
@@ -424,6 +513,10 @@ fn intern(ops: Vec<Op>) -> Option<Length> {
             Op::Max(k) => (22 + 256 * k as u32, 0.0),
             Op::Clamp => (23, 0.0),
             Op::Anchor(a) => (24, f32::from_bits(a.bits())),
+            Op::Unary(f) => (25 + 256 * f as u32, 0.0),
+            Op::Binary(f) => (26 + 256 * f.bits(), 0.0),
+            Op::Hypot(k) => (27 + 256 * k as u32, 0.0),
+            Op::Progress(clamp) => (28 + 256 * clamp as u32, 0.0),
         };
         key.extend([tag, v.to_bits()]);
     }
@@ -452,9 +545,7 @@ fn intern(ops: Vec<Op>) -> Option<Length> {
                 )
             )
         }),
-        linear: !ops
-            .iter()
-            .any(|op| matches!(op, Op::Min(_) | Op::Max(_) | Op::Clamp | Op::Anchor(_))),
+        linear: !ops.iter().any(|op| op.nonlinear() || matches!(op, Op::Anchor(_))),
         anchor: ops.iter().any(|op| matches!(op, Op::Anchor(_))),
         ops: ops.into(),
     };
@@ -481,9 +572,10 @@ impl Parser {
                 self.depth += 1;
                 self.most = self.most.max(self.depth);
             }
-            Op::Add | Op::Sub | Op::Mul | Op::Div => self.depth -= 1,
-            Op::Min(k) | Op::Max(k) => self.depth -= k as usize - 1,
-            Op::Clamp => self.depth -= 2,
+            Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Binary(_) => self.depth -= 1,
+            Op::Min(k) | Op::Max(k) | Op::Hypot(k) => self.depth -= k as usize - 1,
+            Op::Clamp | Op::Progress(_) => self.depth -= 2,
+            Op::Unary(_) => {}
         }
         self.ops.push(op);
     }
@@ -494,30 +586,58 @@ impl Parser {
         if self.nesting > NESTING {
             return None;
         }
-        let ty = if crate::style::token::name_eq(name, "calc") {
-            let ty = self.sum(&mut args)?;
-            args.at_end().then_some(ty)?
-        } else {
-            let (mut n, mut ty) = (0u8, None);
-            while !args.at_end() {
-                let mut part = args.until_comma();
-                let t = self.sum(&mut part)?;
-                if !part.at_end() || ty.is_some_and(|ty| ty != t) || n == u8::MAX {
-                    return None;
-                }
-                (n, ty) = (n + 1, Some(t));
+        let start = self.ops.len();
+        let name = lowercase(name);
+        let ty = match name.as_str() {
+            "calc" => {
+                let ty = self.sum(&mut args)?;
+                args.at_end().then_some(ty)?
             }
-            let op = match lowercase(name).as_str() {
-                "min" if n > 0 => Op::Min(n),
-                "max" if n > 0 => Op::Max(n),
-                "clamp" if n == 3 => Op::Clamp,
-                _ => return None,
-            };
-            self.push(op);
-            ty?
+            "min" | "max" | "clamp" => {
+                let (n, ty) = self.same(&mut args)?;
+                self.push(match name.as_str() {
+                    "min" => Op::Min(n),
+                    "max" => Op::Max(n),
+                    _ if n == 3 => Op::Clamp,
+                    _ => return None,
+                });
+                ty
+            }
+            name => self.other(name, args)?,
         };
         self.nesting -= 1;
+        self.fold(start)?;
         Some(ty)
+    }
+
+    /// Comma-separated arguments of one type: how many (at least one), and the type.
+    fn same(&mut self, args: &mut Input<'_, '_>) -> Option<(u8, Ty)> {
+        if functions::trailing_comma(args) {
+            return None;
+        }
+        let (mut n, mut ty) = (0u8, None);
+        while !args.at_end() {
+            let mut part = args.until_comma();
+            let t = self.sum(&mut part)?;
+            if !part.at_end() || ty.is_some_and(|ty| ty != t) || n == u8::MAX {
+                return None;
+            }
+            (n, ty) = (n + 1, Some(t));
+        }
+        Some((n, ty?))
+    }
+
+    /// Works out the ops from `start` on now if they don't depend on a length: `sin(30deg)` is a number, and
+    /// `calc(50% * pow(2, 3))` stays a sum of terms. `None` if they'd need too deep a stack.
+    fn fold(&mut self, start: usize) -> Option<()> {
+        let ops = &self.ops[start..];
+        if ops.len() > 1 && !ops.iter().any(|op| matches!(op, Op::Len(_) | Op::Anchor(_))) {
+            (self.most <= DEPTH).then_some(())?;
+            let v = run_raw(ops, |_| 0.0) as f32;
+            self.ops.truncate(start);
+            self.ops.push(Op::Num(v));
+        }
+        Some(())
     }
 
     fn sum(&mut self, i: &mut Input<'_, '_>) -> Option<Ty> {
@@ -550,13 +670,14 @@ impl Parser {
             match i.peek() {
                 Some(Tok::Delim('*')) => {
                     i.next();
+                    // Only one side can have a unit: CSS's typed arithmetic beyond that isn't supported.
                     let t = self.value(i)?;
-                    if ty == Ty::Length && t == Ty::Length {
+                    if ty != Ty::Number && t != Ty::Number {
                         return None;
                     }
                     self.push(Op::Mul);
-                    if t == Ty::Length {
-                        ty = Ty::Length;
+                    if t != Ty::Number {
+                        ty = t;
                     }
                 }
                 Some(Tok::Delim('/')) => {
@@ -581,16 +702,23 @@ impl Parser {
                 self.push(Op::Len(Length::Percent(v)));
                 Some(Ty::Length)
             }
-            Tok::Dimension(v, u) => {
-                self.push(Op::Len(dimension(v, u)?));
-                Some(Ty::Length)
-            }
+            Tok::Dimension(v, u) => match functions::angle_or_time(v, u) {
+                Some((v, ty)) => {
+                    self.push(Op::Num(v));
+                    Some(ty)
+                }
+                None => {
+                    self.push(Op::Len(dimension(v, u)?));
+                    Some(Ty::Length)
+                }
+            },
             Tok::Ident(s) => {
                 let v = match lowercase(s).as_str() {
                     "pi" => std::f32::consts::PI,
                     "e" => std::f32::consts::E,
                     "infinity" => f32::INFINITY,
                     "-infinity" => f32::NEG_INFINITY,
+                    "nan" => f32::NAN,
                     _ => return None,
                 };
                 self.push(Op::Num(v));
@@ -621,129 +749,4 @@ impl Parser {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::style::token::tokenize;
-
-    fn parse_str(s: &str) -> Option<Value> {
-        let toks = tokenize(s);
-        let mut i = Input::new(&toks);
-        let v = parse(&mut i)?;
-        i.at_end().then_some(v)
-    }
-
-    fn len(s: &str) -> Length {
-        match parse_str(s) {
-            Some(Value::Length(l)) => l,
-            v => panic!("{s}: {v:?}"),
-        }
-    }
-
-    const CTX: LengthCtx = LengthCtx {
-        font_size: 20.0,
-        line_height: 30.0,
-        root_font_size: 16.0,
-        root_line_height: 24.0,
-        viewport: (800.0, 600.0),
-        container: (800.0, 600.0),
-    };
-
-    #[test]
-    fn single_units_fold() {
-        assert_eq!(len("calc(2 * 1.5em)"), Length::Em(3.0));
-        assert_eq!(len("calc(1in - 16px)"), Length::Px(80.0));
-        assert_eq!(len("calc((100% - 10%) / 3)"), Length::Percent(30.0));
-        assert_eq!(len("calc(10px - 10px)"), Length::ZERO);
-        assert_eq!(len("max(1px, 2mm)"), Length::Px(2.0 * 96.0 / 25.4));
-        assert_eq!(len("calc(100vw * 2 / 4)"), Length::Vw(50.0));
-    }
-
-    #[test]
-    fn numbers_fold() {
-        assert_eq!(parse_str("calc(1 + 2 * 3)"), Some(Value::Number(7.0)));
-        assert_eq!(parse_str("min(3, 1, 2)"), Some(Value::Number(1.0)));
-        assert_eq!(parse_str("clamp(0, 5, 1)"), Some(Value::Number(1.0)));
-    }
-
-    #[test]
-    fn mixed_units_resolve() {
-        let l = len("calc(50% + 1em - 4px)");
-        assert!(matches!(l, Length::Calc(c) if c.has_percent() && c.is_linear()));
-        assert_eq!(l.resolve(200.0, &CTX), 100.0 + 20.0 - 4.0);
-        assert_eq!(l.to_px(&CTX), None);
-        assert_eq!(len("calc(1em + 50% - 4px)"), l, "terms are kept in one order");
-        let v = len("calc(100vh - 2rem)");
-        assert_eq!(v.to_px(&CTX), Some(600.0 - 32.0));
-        assert!(matches!(v, Length::Calc(c) if c.uses_viewport()));
-        assert_eq!(len("calc(2lh + 1rlh)").to_px(&CTX), Some(84.0));
-    }
-
-    #[test]
-    fn min_max_clamp_resolve() {
-        let l = len("min(100%, 30em)");
-        assert_eq!(l.resolve(400.0, &CTX), 400.0);
-        assert_eq!(l.resolve(1000.0, &CTX), 600.0);
-        let c = len("clamp(1rem, 2.5vw, 2rem)");
-        assert_eq!(c.to_px(&CTX), Some(20.0));
-        assert_eq!(
-            c.to_px(&LengthCtx {
-                viewport: (100.0, 100.0),
-                container: (100.0, 100.0),
-                ..CTX
-            }),
-            Some(16.0)
-        );
-        assert_eq!(
-            c.to_px(&LengthCtx {
-                viewport: (4000.0, 100.0),
-                container: (4000.0, 100.0),
-                ..CTX
-            }),
-            Some(32.0)
-        );
-        assert_eq!(len("max(10px, calc(50% - 1em), 2vw)").resolve(100.0, &CTX), 30.0);
-    }
-
-    #[test]
-    fn wrong_types_and_syntax_fail() {
-        for s in [
-            "calc(1px * 2px)",
-            "calc(1px / 2px)",
-            "calc(1px + 2)",
-            "calc(1px 2px)",
-            "calc()",
-            "min()",
-            "clamp(1px, 2px)",
-            "calc(1px + )",
-            "min(1px, 2)",
-            "calc(1foo)",
-        ] {
-            assert_eq!(parse_str(s), None, "{s}");
-        }
-        assert_eq!(parse_str("calc(1)"), Some(Value::Number(1.0)));
-    }
-
-    #[test]
-    fn deep_nesting_fails_without_overflowing() {
-        let deep = format!("{}1px{}", "calc(".repeat(200), ")".repeat(200));
-        assert_eq!(parse_str(&deep), None);
-        let wide = format!("calc({})", vec!["(1px + "; 40].concat() + "1px" + &")".repeat(40));
-        assert_eq!(parse_str(&wide), None);
-    }
-
-    #[test]
-    fn divide_by_zero_is_finite() {
-        assert_eq!(len("calc(1px / 0)"), Length::Px(1e9));
-        assert_eq!(len("calc(50% + 1px / 0)").resolve(100.0, &CTX), 1e9);
-    }
-
-    #[test]
-    fn at_least_zero_clamps() {
-        let Length::Calc(c) = len("calc(50% - 20px)") else {
-            panic!()
-        };
-        let l = c.at_least_zero().unwrap();
-        assert_eq!(l.resolve(10.0, &CTX), 0.0);
-        assert_eq!(l.resolve(100.0, &CTX), 30.0);
-    }
-}
+mod tests;

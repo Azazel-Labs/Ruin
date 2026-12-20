@@ -30,7 +30,8 @@ pub mod transition;
 pub mod values;
 
 pub use cascade::{
-    CascadeInput, Feature, RestyleRoot, RuleIndex, StyleChange, Styles, compute, compute_sampled, restyle, restyle_into,
+    CascadeInput, Feature, RestyleRoot, RuleIndex, StyleChange, Styles, compute, compute_sampled, environment_differs,
+    restyle, restyle_into,
 };
 pub use computed::ComputedStyle;
 pub use recolor::only_colors_differ;
@@ -121,16 +122,25 @@ input[type="checkbox"], input[type="radio"] {
   margin: 3px 3px 3px 4px; padding: 0; cursor: default; overflow: visible;
 }
 input[type="radio"] { border-radius: 50% }
-input[type="checkbox"]:checked, input[type="radio"]:checked { background-color: #2f6fdf; border-color: #2f6fdf }
-input[type="checkbox"]:disabled:checked, input[type="radio"]:disabled:checked {
+input[type="checkbox"]:checked, input[type="radio"]:checked, input[type="checkbox"]:indeterminate {
+  background-color: -ruin-accent-color; border-color: -ruin-accent-color;
+}
+input[type="checkbox"]:disabled:checked, input[type="radio"]:disabled:checked,
+input[type="checkbox"]:disabled:indeterminate {
   background-color: #a0a0a0; border-color: #a0a0a0;
 }
 ruin-check { display: block; flex: none; visibility: hidden; pointer-events: none }
 input:checked > ruin-check { visibility: visible }
 input[type="checkbox"] > ruin-check {
-  width: 28%; height: 60%; margin-top: -15%; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg);
+  width: 28%; height: 60%; margin-top: -15%; border: solid; border-width: 0 2px 2px 0; transform: rotate(45deg);
+  border-color: -ruin-accent-contrast;
 }
-input[type="radio"] > ruin-check { width: 42%; height: 42%; border-radius: 50%; background-color: #fff }
+input[type="radio"] > ruin-check {
+  width: 42%; height: 42%; border-radius: 50%; background-color: -ruin-accent-contrast;
+}
+input[type="checkbox"]:indeterminate > ruin-check {
+  visibility: visible; width: 60%; height: 0; margin-top: 0; border-width: 0 0 2px 0; transform: none;
+}
 input[type="range"] {
   display: flex; align-items: center; box-sizing: border-box; width: 129px; height: 16px; margin: 2px;
   padding: 0 7px; border: none; background-color: transparent; cursor: default; overflow: visible;
@@ -139,10 +149,12 @@ ruin-track {
   display: flex; align-items: center; flex: 1; height: 4px; border-radius: 2px; background-color: #c4c4c4;
   pointer-events: none;
 }
-ruin-fill { display: block; flex: none; width: 50%; height: 100%; border-radius: 2px; background-color: #2f6fdf }
+ruin-fill {
+  display: block; flex: none; width: 50%; height: 100%; border-radius: 2px; background-color: -ruin-accent-color;
+}
 ruin-thumb {
   display: block; flex: none; box-sizing: border-box; width: 14px; height: 14px; margin: 0 -7px; border-radius: 50%;
-  border: 2px solid #fff; background-color: #2f6fdf; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3);
+  border: 2px solid #fff; background-color: -ruin-accent-color; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3);
 }
 input[type="range"]:disabled ruin-fill, input[type="range"]:disabled ruin-thumb { background-color: #a0a0a0 }
 input[type="checkbox"]:focus, input[type="radio"]:focus, input[type="range"]:focus { outline: none }
@@ -313,7 +325,14 @@ mod tests {
     // The initial style and ordinary text allocate no feature storage.
     // 1424: seven one-byte keywords together (`writing-mode`, `text-orientation`, `text-combine-upright`,
     // `image-orientation` and the three ruby properties) take one more 8-byte step.
-    const SIZE_BOUND: usize = 1424;
+    // 1432: CSS Scroll-driven Animations' named timelines and `timeline-scope`, all in one group.
+    // 1440: `background-clip`, `-origin`, `-attachment` and `-blend-mode`, all in one group.
+    // 1448: CSS Motion Path's `offset-*` properties and `transform-box`, all in one group.
+    // 1456: underline placement, skip-ink, emphasis marks and `caret-color`, all in one inherited group.
+    // 1464: the multi-column layout and break properties, all in one group.
+    // 1472: `color-scheme`, `accent-color`, `print-color-adjust` and `forced-color-adjust`, all in one group.
+    // 1480: the text spacing, justification, wrapping style and hyphenation properties, all in one group.
+    const SIZE_BOUND: usize = 1480;
 
     #[test]
     fn user_agent_sheet_is_clean() {

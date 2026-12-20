@@ -6,7 +6,7 @@ use ruin_capi::{document::*, ffi::*, preferences::*};
 fn c_preferences_restyle_validate_and_survive_reload() {
     // SAFETY: documents remain live until freed; all C literals and output rectangles are valid.
     unsafe {
-        let html = c"<style>#c {width:10px;height:10px} @media (prefers-color-scheme:dark) {#c {width:30px}} @media (prefers-reduced-motion:reduce) {#c {height:40px}}</style><div id='c'></div>";
+        let html = c"<style>#c {width:10px;height:10px} @media (prefers-color-scheme:dark) {#c {width:30px}} @media (prefers-reduced-motion:reduce) {#c {height:40px}} @media (prefers-contrast:more) and (forced-colors) {#c {margin-left:5px}}</style><div id='c'></div>";
         let d = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
         let next = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
         assert!(!d.is_null() && !next.is_null());
@@ -19,17 +19,29 @@ fn c_preferences_restyle_validate_and_survive_reload() {
         let preferences = RuinMediaPreferences {
             color_scheme: RUIN_COLOR_SCHEME_DARK,
             reduced_motion: true,
+            contrast: RUIN_CONTRAST_MORE,
+            forced_colors: true,
         };
         assert_eq!(ruin_document_set_media_preferences(d, preferences), RUIN_OK);
         ruin_document_update(d, 800, 600, 1.0);
         assert_eq!(ruin_document_element_rect(d, c, &mut rect), RUIN_OK);
-        assert_eq!((rect.width, rect.height), (30.0, 40.0));
+        assert_eq!((rect.x, rect.width, rect.height), (5.0, 30.0, 40.0));
         assert_eq!(
             ruin_document_set_media_preferences(
                 d,
                 RuinMediaPreferences {
                     color_scheme: 99,
-                    reduced_motion: false
+                    ..RuinMediaPreferences::default()
+                }
+            ),
+            RUIN_ERROR_RANGE
+        );
+        assert_eq!(
+            ruin_document_set_media_preferences(
+                d,
+                RuinMediaPreferences {
+                    contrast: 9,
+                    ..RuinMediaPreferences::default()
                 }
             ),
             RUIN_ERROR_RANGE
@@ -55,6 +67,75 @@ fn c_preferences_restyle_validate_and_survive_reload() {
         assert_eq!(
             ruin_document_media_preferences(std::ptr::null_mut()),
             RuinMediaPreferences::default()
+        );
+        assert_eq!(ruin_last_status(), RUIN_ERROR_NULL);
+        ruin_document_free(d);
+        ruin_document_free(next);
+    }
+}
+
+#[test]
+fn c_screen_and_env_variables_restyle_validate_and_survive_reload() {
+    use ruin_capi::environment::*;
+    // SAFETY: documents remain live until freed; all C literals and output rectangles are valid.
+    unsafe {
+        let html = c"<style>#c {width:env(safe-area-inset-left, 7px);height:env(titlebar-area-height, 9px)} @media (display-mode: fullscreen) and (min-device-width: 1000px) {#c {margin-left:3px}}</style><div id='c'></div>";
+        let d = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
+        let next = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
+        assert!(!d.is_null() && !next.is_null());
+        assert_eq!(ruin_document_media_screen(d), RuinMediaScreen::default());
+        assert_eq!(ruin_document_env_variables(d), RuinEnvVariables::default());
+        let c = ruin_document_element(d, c"c".as_ptr(), RUIN_NUL);
+        let mut rect = RuinRect::default();
+        ruin_document_update(d, 800, 600, 1.0);
+        assert_eq!(ruin_document_element_rect(d, c, &mut rect), RUIN_OK);
+        assert_eq!((rect.x, rect.width, rect.height), (0.0, 0.0, 9.0));
+        let screen = RuinMediaScreen {
+            display_mode: RUIN_DISPLAY_MODE_FULLSCREEN,
+            width: 1920.0,
+            height: 1080.0,
+        };
+        let variables = RuinEnvVariables {
+            safe_area_inset: RuinEdgeInsets {
+                left: 20.0,
+                ..RuinEdgeInsets::default()
+            },
+            has_titlebar_area: true,
+            titlebar_area: RuinRect {
+                x: 0.0,
+                y: 0.0,
+                width: 700.0,
+                height: 30.0,
+            },
+            ..RuinEnvVariables::default()
+        };
+        assert_eq!(ruin_document_set_media_screen(d, screen), RUIN_OK);
+        assert_eq!(ruin_document_set_env_variables(d, variables), RUIN_OK);
+        ruin_document_update(d, 800, 600, 1.0);
+        assert_eq!(ruin_document_element_rect(d, c, &mut rect), RUIN_OK);
+        assert_eq!((rect.x, rect.width, rect.height), (3.0, 20.0, 30.0));
+        let bad = RuinMediaScreen {
+            display_mode: 99,
+            ..screen
+        };
+        assert_eq!(ruin_document_set_media_screen(d, bad), RUIN_ERROR_RANGE);
+        let bad = RuinMediaScreen { width: -1.0, ..screen };
+        assert_eq!(ruin_document_set_media_screen(d, bad), RUIN_ERROR_RANGE);
+        let mut bad = variables;
+        bad.keyboard.height = f32::NAN;
+        assert_eq!(ruin_document_set_env_variables(d, bad), RUIN_ERROR_RANGE);
+        assert_eq!(ruin_document_media_screen(d), screen);
+        assert_eq!(ruin_document_env_variables(d), variables);
+        assert_eq!(ruin_document_keep_state_from(next, d), RUIN_OK);
+        assert_eq!(ruin_document_media_screen(next), screen);
+        assert_eq!(ruin_document_env_variables(next), variables);
+        assert_eq!(
+            ruin_document_set_env_variables(std::ptr::null_mut(), variables),
+            RUIN_ERROR_NULL
+        );
+        assert_eq!(
+            ruin_document_env_variables(std::ptr::null_mut()),
+            RuinEnvVariables::default()
         );
         assert_eq!(ruin_last_status(), RUIN_ERROR_NULL);
         ruin_document_free(d);

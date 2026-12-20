@@ -90,7 +90,8 @@ pub enum Decl {
     Margin(usize, LengthAuto),
     Padding(usize, Length),
     RowGap(Length),
-    ColumnGap(Length),
+    /// `None` is `normal`.
+    ColumnGap(Option<Length>),
     FlexDirection(FlexDirection),
     FlexWrap(FlexWrap),
     FlexLineCount(u16),
@@ -119,6 +120,13 @@ pub enum Decl {
     BackgroundPosition(Option<Arc<[(Length, Length)]>>),
     BackgroundSize(Option<Arc<[BgSize]>>),
     BackgroundRepeat(Option<Arc<[[BgRepeat; 2]]>>),
+    /// `background-position-x` and `-y`: one axis of each layer's position, the other kept.
+    BackgroundPositionX(Option<Arc<[Length]>>),
+    BackgroundPositionY(Option<Arc<[Length]>>),
+    BackgroundClip(Option<Arc<[BgClip]>>),
+    BackgroundOrigin(Option<Arc<[BgBox]>>),
+    BackgroundAttachment(Option<Arc<[BgAttachment]>>),
+    BackgroundBlendMode(Option<Arc<[BlendMode]>>),
     BorderWidth(usize, Length),
     BorderStyle(usize, BorderStyle),
     BorderColor(usize, ColorValue),
@@ -155,12 +163,32 @@ pub enum Decl {
     AnimationDirection(Arc<[Direction]>),
     AnimationFillMode(Arc<[Fill]>),
     AnimationPlayState(Arc<[bool]>),
+    AnimationTimeline(Arc<[crate::style::animation::AnimationTimeline]>),
+    AnimationRangeStart(Arc<[crate::style::animation::RangeEdge]>),
+    AnimationRangeEnd(Arc<[crate::style::animation::RangeEdge]>),
+    AnimationComposition(Arc<[crate::style::animation::Composite]>),
+    /// `none` entries are `None`.
+    ScrollTimelineName(Arc<[Option<Arc<str>>]>),
+    ScrollTimelineAxis(Arc<[crate::style::animation::TimelineAxis]>),
+    ViewTimelineName(Arc<[Option<Arc<str>>]>),
+    ViewTimelineAxis(Arc<[crate::style::animation::TimelineAxis]>),
+    ViewTimelineInset(Arc<[crate::style::animation::Inset]>),
+    TimelineScope(crate::style::animation::TimelineScope),
     Transform(Arc<[TransformFn]>),
     TransformOrigin(Length, Length),
     Perspective(Option<Length>),
     PerspectiveOrigin(Length, Length),
     BackfaceVisibility(BackfaceVisibility),
     TransformStyle(TransformStyle),
+    /// `transform-box`.
+    TransformBox(TransformBox),
+    /// `offset-path`: its path and its `<coord-box>`.
+    OffsetPath(OffsetPath, CoordBox),
+    OffsetDistance(Length),
+    OffsetRotate(OffsetRotate),
+    /// `offset-anchor`; `None` for `auto`.
+    OffsetAnchor(Option<(Length, Length)>),
+    OffsetPosition(OffsetPosition),
     Color(ColorValue),
     TextFillColor(ColorValue),
     TextStrokeColor(ColorValue),
@@ -175,7 +203,11 @@ pub enum Decl {
     WritingMode(WritingMode),
     TextOrientation(TextOrientation),
     TextCombine(TextCombine),
-    WhiteSpace(WhiteSpace),
+    WhiteSpaceCollapse(WhiteSpaceCollapse),
+    /// `text-wrap-mode`: whether lines wrap.
+    TextWrapMode(bool),
+    /// A text spacing, justification, wrapping style or hyphenation property.
+    Spacing(Spacing),
     OverflowWrap(OverflowWrap),
     WordBreak(WordBreak),
     TextOverflow(TextOverflow),
@@ -200,6 +232,15 @@ pub enum Decl {
     TextDecorationColor(ColorValue),
     TextDecorationStyle(DecorationStyle),
     TextDecorationThickness(DecorationThickness),
+    /// `None` is `auto`.
+    TextUnderlineOffset(Option<Length>),
+    TextUnderlinePosition(UnderlinePosition),
+    TextDecorationSkipInk(SkipInk),
+    TextEmphasisStyle(EmphasisStyle),
+    TextEmphasisColor(ColorValue),
+    TextEmphasisPosition(EmphasisPosition),
+    /// `auto` is `currentColor`.
+    CaretColor(ColorValue),
     Visibility(Visibility),
     ObjectFit(ObjectFit),
     ObjectPosition((Length, Length)),
@@ -207,6 +248,10 @@ pub enum Decl {
     ImageOrientation(ImageOrientation),
     /// `None` for `none`.
     ImageTint(Option<ColorValue>),
+    /// `color-scheme`, `accent-color`, `print-color-adjust` or `forced-color-adjust`.
+    ColorAdjust(ColorAdjustDecl),
+    /// The user agent sheet's accent color for a control's part, or (`true`) the color that stands out on it.
+    Accent(AccentTarget, bool),
     /// `None` for `none`.
     BorderImageSource(Option<BgImage>),
     /// The cuts, and whether the middle is drawn (`fill`).
@@ -222,6 +267,8 @@ pub enum Decl {
     RubyPosition(RubyPosition),
     RubyAlign(RubyAlign),
     RubyMerge(RubyMerge),
+    TextBoxTrim(TextBoxTrim),
+    TextBoxEdge(TextBoxEdge),
     TouchAction(TouchAction),
     ScrollbarWidth(ScrollbarWidth),
     /// `overscroll-behavior-x` (0) or `-y` (1).
@@ -261,6 +308,8 @@ pub enum Decl {
     ScrollPadding(usize, Option<Length>),
     /// A side of `scroll-margin`.
     ScrollMargin(usize, Length),
+    /// A multi-column or break longhand.
+    Column(ColumnDecl),
     /// `vector-effect`: whether it's `non-scaling-stroke`.
     VectorEffect(bool),
     /// `--name: value`.

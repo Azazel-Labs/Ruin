@@ -95,10 +95,12 @@ fn animation_masks_protect_only_important_sides_and_resolve_variable_shorthands(
             frames,
             property,
             Easing::LINEAR,
+            crate::style::animation::Composite::Replace,
             style,
             &ComputedStyle::default(),
             Root::default(),
             (800.0, 600.0),
+            &Default::default(),
             (100.0, 100.0),
         );
         if side == 3 {
@@ -135,10 +137,12 @@ fn important_corner_does_not_disable_other_radius_keyframes() {
             crate::style::animation::find(&d.sheets, "a", (800.0, 600.0)).unwrap(),
             property,
             Easing::LINEAR,
+            crate::style::animation::Composite::Replace,
             d.by_id("c"),
             &ComputedStyle::default(),
             Root::default(),
             (800.0, 600.0),
+            &Default::default(),
             (100.0, 100.0),
         );
         if corner == 1 {

@@ -22,6 +22,8 @@ mod has;
 pub use has::{Has, leading as has_leading};
 mod logical;
 pub use logical::Logical;
+mod forms;
+pub use forms::FormAtoms;
 pub(crate) use logical::SubjectKey;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,8 +71,39 @@ pub enum Pseudo {
     OnlyOfType,
     Root,
     /// The element a `:has()` is tested from: the stand-in that ends each of its relative selectors. Never
-    /// parsed from a sheet.
+    /// parsed from a sheet; `:scope` there is [`Pseudo::Root`], as no `@scope` makes another scoping root.
     Scope,
+    /// No children but empty text (`:empty`).
+    Empty,
+    /// A link: an `a` or `area` with an `href` (`:any-link`, and `:link`, as Ruin keeps no history).
+    AnyLink,
+    /// A link visited before: never, as Ruin keeps no history (`:visited`).
+    Visited,
+    /// Not a custom element, which nothing defines in Ruin (`:defined`).
+    Defined,
+    /// `:required` and `:optional`: an input, select or textarea with or without `required`.
+    Required,
+    Optional,
+    /// `:read-write`: a text field or text area that isn't `readonly` or disabled; `:read-only` is the rest.
+    ReadWrite,
+    ReadOnly,
+    /// A checkbox or radio button `checked` in markup, an option `selected` there, or a form's first submit
+    /// button (`:default`).
+    Default,
+    /// A checkbox made indeterminate, or a radio button none of whose group is checked (`:indeterminate`).
+    Indeterminate,
+    /// A form control that meets its constraints, or a form whose controls all do (`:valid`), or not
+    /// (`:invalid`); and the same once a user changed the control (`:user-valid`, `:user-invalid`).
+    Valid,
+    Invalid,
+    UserValid,
+    UserInvalid,
+    /// A number field with a `min` or `max`, or a slider, whose value is in its range (`:in-range`) or not
+    /// (`:out-of-range`).
+    InRange,
+    OutOfRange,
+    /// The document's target element (`:target`).
+    Target,
 }
 
 const PSEUDOS: &[(&str, Pseudo)] = &[
@@ -109,6 +142,25 @@ const PSEUDOS: &[(&str, Pseudo)] = &[
     ),
     ("only-of-type", Pseudo::OnlyOfType),
     ("root", Pseudo::Root),
+    ("scope", Pseudo::Root),
+    ("empty", Pseudo::Empty),
+    ("any-link", Pseudo::AnyLink),
+    ("link", Pseudo::AnyLink),
+    ("visited", Pseudo::Visited),
+    ("defined", Pseudo::Defined),
+    ("required", Pseudo::Required),
+    ("optional", Pseudo::Optional),
+    ("read-write", Pseudo::ReadWrite),
+    ("read-only", Pseudo::ReadOnly),
+    ("default", Pseudo::Default),
+    ("indeterminate", Pseudo::Indeterminate),
+    ("valid", Pseudo::Valid),
+    ("invalid", Pseudo::Invalid),
+    ("user-valid", Pseudo::UserValid),
+    ("user-invalid", Pseudo::UserInvalid),
+    ("in-range", Pseudo::InRange),
+    ("out-of-range", Pseudo::OutOfRange),
+    ("target", Pseudo::Target),
 ];
 
 /// The structural pseudo-classes that take an `an+b`, with whether they count from the last and only the
@@ -134,6 +186,7 @@ pub fn pseudo_classes() -> impl Iterator<Item = &'static str> {
     PSEUDOS.iter().map(|(n, _)| *n).chain([
         "drop()",
         "lang()",
+        "dir()",
         "nth-child()",
         "nth-last-child()",
         "nth-of-type()",
@@ -151,7 +204,8 @@ pub fn pseudo_classes() -> impl Iterator<Item = &'static str> {
 }
 
 impl Pseudo {
-    /// Whether it reads an interaction state, which changes without the tree changing.
+    /// Whether it reads an interaction or control state, or attributes that say one, which change without the
+    /// tree changing; or, for `:empty`, children, whose changes restyle their parent as a state's do.
     pub fn is_state(self) -> bool {
         matches!(
             self,
@@ -169,7 +223,29 @@ impl Pseudo {
                 | Pseudo::Dragging
                 | Pseudo::Drop
                 | Pseudo::DropActive
+                | Pseudo::Empty
+                | Pseudo::AnyLink
+                | Pseudo::Required
+                | Pseudo::Optional
+                | Pseudo::ReadWrite
+                | Pseudo::ReadOnly
+                | Pseudo::Default
+                | Pseudo::Indeterminate
+                | Pseudo::Valid
+                | Pseudo::Invalid
+                | Pseudo::UserValid
+                | Pseudo::UserInvalid
+                | Pseudo::InRange
+                | Pseudo::OutOfRange
+                | Pseudo::Target
         )
+    }
+
+    /// Whether it reads what's in a form, beyond the element itself: `:default` (a form's first submit button)
+    /// and `:valid` or `:invalid` (a form's controls). Adding, removing or changing a form's controls restyles
+    /// the form then.
+    pub fn reads_form(self) -> bool {
+        matches!(self, Pseudo::Default | Pseudo::Valid | Pseudo::Invalid)
     }
 
     /// Whether it tests where the element is among its siblings, which adding or removing a sibling changes.
@@ -261,7 +337,7 @@ pub struct Compound {
     pub logical: Vec<Logical>,
     /// Structural positions in a sibling list filtered by complex selectors.
     pub filtered_nth: Vec<FilteredNth>,
-    /// Inherited content-language tests.
+    /// Inherited content-language and direction tests (`:lang()`, `:dir()`).
     pub languages: Vec<Language>,
     /// `:has()` lists, tested from this element.
     pub has: Vec<Has>,
@@ -505,9 +581,14 @@ fn parse_one(
                             cur_empty = false;
                             continue;
                         }
-                        if n == "lang" {
+                        if n == "lang" || n == "dir" {
                             let close = logical::close(toks, i + 1)?;
-                            cur.languages.push(language::parse(&toks[i + 2..close], *span, atoms)?);
+                            let args = &toks[i + 2..close];
+                            cur.languages.push(if n == "lang" {
+                                language::parse(args, *span, atoms)?
+                            } else {
+                                language::parse_dir(args, *span, atoms)?
+                            });
                             classes += 1;
                             i = close + 1;
                             cur_empty = false;
@@ -664,30 +745,32 @@ fn trim_ws<'t, 'a>(mut toks: &'t [Token<'a>]) -> &'t [Token<'a>] {
 /// Atoms matching needs, interned once per document.
 #[derive(Debug)]
 pub struct MatchAtoms {
-    pub disabled: Atom,
+    pub(crate) forms: FormAtoms,
     /// Positions among siblings found so far: make one `MatchAtoms` per pass over a tree that doesn't change,
     /// as the cascade does, for these to hold.
     nth: RefCell<NthCache>,
     siblings: RefCell<sibling::Cache>,
     filtered: RefCell<filtered::Cache>,
     languages: RefCell<language::Cache>,
+    directions: RefCell<language::Cache>,
     /// The anchor of the `:has()` being tested, which [`Pseudo::Scope`] matches.
     scope: Cell<Option<NodeId>>,
 }
 
 impl MatchAtoms {
     pub fn new(atoms: &mut Atoms) -> MatchAtoms {
-        MatchAtoms::with(atoms.intern("disabled"))
+        MatchAtoms::with(FormAtoms::new(atoms))
     }
 
-    /// [`MatchAtoms::new`], `disabled` being the atom of its name.
-    pub(crate) fn with(disabled: Atom) -> MatchAtoms {
+    /// [`MatchAtoms::new`], with the names its tests read already interned.
+    pub(crate) fn with(forms: FormAtoms) -> MatchAtoms {
         MatchAtoms {
-            disabled,
+            forms,
             nth: RefCell::default(),
             siblings: RefCell::default(),
             filtered: RefCell::default(),
             languages: RefCell::default(),
+            directions: RefCell::default(),
             scope: Cell::new(None),
         }
     }
@@ -837,8 +920,8 @@ fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms, ke
             Pseudo::FocusVisible => n.state.contains(ElementState::FOCUS_VISIBLE),
             Pseudo::FocusWithin => n.state.contains(ElementState::FOCUS_WITHIN),
             Pseudo::By(state, users) => n.users.get(*state) & users != 0,
-            Pseudo::Disabled => e.attr(ma.disabled).is_some(),
-            Pseudo::Enabled => e.attr(ma.disabled).is_none(),
+            Pseudo::Disabled => e.attr(ma.forms.disabled).is_some(),
+            Pseudo::Enabled => e.attr(ma.forms.disabled).is_none(),
             Pseudo::Checked => n.state.contains(ElementState::CHECKED),
             Pseudo::Open => n.state.contains(ElementState::OPEN),
             Pseudo::PlaceholderShown => n.state.contains(ElementState::PLACEHOLDER_SHOWN),
@@ -858,6 +941,7 @@ fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms, ke
                 .parent()
                 .is_some_and(|p| matches!(tree.node(p).kind, NodeKind::Document)),
             Pseudo::Scope => ma.scope.get() == Some(node),
+            &p => forms::matches(p, tree, node, e, &ma.forms).expect("a form pseudo-class"),
         };
         if !ok {
             return false;

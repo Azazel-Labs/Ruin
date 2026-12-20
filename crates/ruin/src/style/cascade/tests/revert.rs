@@ -139,10 +139,12 @@ fn animation_revert_uses_lower_origin_and_var_substitution() {
             keyframes,
             property,
             Easing::LINEAR,
+            crate::style::animation::Composite::Replace,
             c,
             &parent,
             Root::default(),
             (800.0, 600.0),
+            &Default::default(),
             (40.0, 40.0),
         )
     };

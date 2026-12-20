@@ -168,6 +168,8 @@ pub(crate) fn track_value(v: &AnimatedValue) -> [u32; 4] {
         AnimatedValue::Layout(_) => [0; 4],
         // Drawn by svg paint, which samples it itself.
         AnimatedValue::SvgLength(_) => [0; 4],
+        // Placed by paint along the box's path, which rewrites its transform each frame.
+        AnimatedValue::OffsetDistance(_) | AnimatedValue::OffsetRotate(_) => [0; 4],
         AnimatedValue::ShadowItem(s) => [s.value.x, s.value.y, s.value.blur, s.value.spread].map(f32::to_bits),
     }
 }

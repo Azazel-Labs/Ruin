@@ -22,6 +22,7 @@ use timeline::Timeline;
 use crate::document::AnimationEvent;
 mod reporter;
 pub(crate) use reporter::Reporter;
+mod scroll;
 #[cfg(feature = "event-trace")]
 mod trace;
 
@@ -94,11 +95,17 @@ pub(crate) struct Ctx<'a> {
 }
 
 impl Ctx<'_> {
-    /// `node`'s border box size, or nothing for one not laid out yet.
+    /// The size of `node`'s box its transform's percentages are of (its `transform-box`), or nothing for one not
+    /// laid out yet.
     fn size(&self, node: NodeId) -> (f32, f32) {
-        self.layout.box_index(node).map_or((0.0, 0.0), |i| {
-            (self.layout.boxes[i].rect.w, self.layout.boxes[i].rect.h)
-        })
+        match (self.layout.box_of(node), self.styles.get(node)) {
+            (Some(b), Some(s)) => {
+                let r = crate::paint::transform_rect(s, b);
+                (r.w, r.h)
+            }
+            (Some(b), None) => (b.rect.w, b.rect.h),
+            _ => (0.0, 0.0),
+        }
     }
 }
 
@@ -109,7 +116,98 @@ impl Animating {
         if self.trace_active() {
             return false;
         }
-        self.restart.is_empty() && !media.tracks.iter().any(|t| t.animation.is_some()) && !self.reporter.active()
+        self.restart.is_empty()
+            && !media
+                .tracks
+                .iter()
+                .any(|t| t.animation.is_some() && !self.scroll_driven(t))
+            && !self.reporter.active()
+    }
+
+    /// Whether `track` is of an animation that follows scrolling, which the clock doesn't move.
+    pub fn scroll_driven(&self, track: &Track) -> bool {
+        let Some(a) = &track.animation else {
+            return false;
+        };
+        let lo = self.timelines.partition_point(|t| t.node < track.node);
+        self.timelines[lo..]
+            .iter()
+            .take_while(|t| t.node == track.node)
+            .any(|t| t.name == a.name && t.driven.is_some())
+    }
+
+    /// Moves the scroll-driven animations of the scroll containers in `scrolled` (every one, its timeline found
+    /// again, for `None`: after a layout) to where their timelines are now, pushing to `repaint` each element
+    /// whose drawing that changes. Only the tracks' holds move; an animation whose timeline came or went, or
+    /// whose timing changed (at its timeline's very end), is worked out again. Returns whether any did.
+    pub fn follow(
+        &mut self,
+        media: &mut Media,
+        cx: &Ctx<'_>,
+        scrolled: Option<&[NodeId]>,
+        repaint: &mut Vec<NodeId>,
+    ) -> bool {
+        let before = repaint.len();
+        let mut resync = Vec::new();
+        for t in &mut self.timelines {
+            let Some(d) = &t.driven else {
+                continue;
+            };
+            let source = match scrolled {
+                Some(s) => {
+                    if !d.source.is_some_and(|src| s.contains(&src.scroller())) {
+                        continue;
+                    }
+                    d.source
+                }
+                None => scroll::resolve(cx.tree, cx.styles, cx.layout, t.node, &d.raw.timeline),
+            };
+            let now = scroll::Driven {
+                raw: d.raw.clone(),
+                source,
+            };
+            let at = scroll::timing(media, cx.styles, cx.layout, cx.viewport, t.node, &now);
+            if source.filter(|_| at.is_some()) != d.source {
+                resync.push(t.node);
+                continue;
+            }
+            let Some((timing, held)) = at else {
+                continue;
+            };
+            if d.raw.paused || t.held == Some(held) && t.timing == timing {
+                continue;
+            }
+            if t.timing != timing {
+                resync.push(t.node);
+                continue;
+            }
+            t.held = Some(held);
+            let first = media.tracks.partition_point(|k| k.node < t.node);
+            for k in media.tracks[first..].iter_mut().take_while(|k| k.node == t.node) {
+                if let Some(a) = &mut k.animation
+                    && a.name == t.name
+                {
+                    Arc::make_mut(a).held = Some(held);
+                    if repaint.last() != Some(&t.node) {
+                        repaint.push(t.node);
+                    }
+                }
+            }
+            let first = self.custom.partition_point(|c| c.node < t.node);
+            for c in self.custom[first..].iter_mut().take_while(|c| c.node == t.node) {
+                c.follow(t);
+            }
+        }
+        resync.dedup();
+        for node in resync {
+            self.sync_node(media, cx, node, repaint);
+        }
+        let changed = repaint.len() > before;
+        if changed {
+            self.reporter
+                .sync(&self.timelines, media.time, cx.tree, |e| self.events.push(e));
+        }
+        changed
     }
 
     /// Event subscribers still need clock ticks when importance hides all paint tracks.
@@ -169,8 +267,11 @@ impl Animating {
         #[cfg(feature = "event-trace")]
         self.trace_sample(time);
         let before = repaint.len();
-        for node in self.restart.drain(..) {
+        for node in std::mem::take(&mut self.restart) {
             for t in media.tracks.iter_mut().filter(|t| t.node == node) {
+                if self.scroll_driven(t) {
+                    continue;
+                }
                 if let Some(a) = &mut t.animation {
                     t.start = time + f64::from(a.delay);
                     if let Some(held) = &mut Arc::make_mut(a).held {
@@ -179,7 +280,11 @@ impl Animating {
                     repaint.push(node);
                 }
             }
-            for t in self.timelines.iter_mut().filter(|t| t.node == node) {
+            for t in self
+                .timelines
+                .iter_mut()
+                .filter(|t| t.node == node && t.driven.is_none())
+            {
                 t.restart(time);
                 for c in self.custom.iter_mut().filter(|c| c.node == node) {
                     c.follow(t);
@@ -246,7 +351,17 @@ impl Animating {
                     continue;
                 }
                 let old = self.timelines[lo..hi].iter().find(|t| t.name == *name);
-                let timeline = Timeline::updated(old, node, name.clone(), timing, time);
+                let timeline = if timing.timeline.scroll_driven() {
+                    let source = scroll::resolve(cx.tree, cx.styles, cx.layout, node, &timing.timeline);
+                    let driven = scroll::Driven {
+                        raw: timing.clone(),
+                        source,
+                    };
+                    let at = scroll::timing(media, cx.styles, cx.layout, cx.viewport, node, &driven);
+                    Timeline::driven(old, node, name.clone(), timing, source, at)
+                } else {
+                    Timeline::updated(old, node, name.clone(), timing, time)
+                };
                 #[cfg(feature = "inspect")]
                 let timeline = Timeline {
                     source: cx.index.keyframes(cx.sheets, name).map(|k| k.source.clone()),
@@ -272,7 +387,7 @@ impl Animating {
             };
             let own = AnimatedValues::of(style);
             let size = cx.size(node);
-            for (name, timing) in named.each() {
+            for (name, _) in named.each() {
                 let Some(keyframes) = cx.index.keyframes(cx.sheets, name) else {
                     continue;
                 };
@@ -280,7 +395,11 @@ impl Animating {
                     .iter()
                     .find(|t| t.name == *name)
                     .expect("a named animation has a timeline");
-                if !timing.fill.forwards() && timeline.phase(time).0 == Phase::Ended {
+                // A scroll-driven one keeps its tracks wherever its timeline is, for scrolling to move them.
+                let timing = timeline.timing.clone();
+                if timeline.inactive()
+                    || timeline.driven.is_none() && !timing.fill.forwards() && timeline.phase(time).0 == Phase::Ended
+                {
                     continue;
                 }
                 // Custom properties are sampled into the styles, so they're of the element's own values.
@@ -316,10 +435,12 @@ impl Animating {
                         keyframes,
                         p,
                         timing.easing.clone(),
+                        timing.composite,
                         style,
                         parent,
                         root,
                         cx.viewport,
+                        &cx.index.environment(),
                         size,
                     ) else {
                         continue;

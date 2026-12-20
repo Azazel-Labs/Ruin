@@ -26,7 +26,8 @@ mod dom;
 #[allow(dead_code, unused_imports, unreachable_pub)]
 #[path = "../../ruin/src/hash/mod.rs"]
 mod hash;
-#[allow(dead_code, unused_imports, unreachable_pub)]
+// Names that are ruin's public API, where clippy leaves them be, look private here.
+#[allow(dead_code, unused_imports, unreachable_pub, clippy::enum_variant_names)]
 #[path = "../../ruin/src/style/mod.rs"]
 mod style;
 

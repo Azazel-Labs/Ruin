@@ -122,6 +122,11 @@ impl Document {
             tied: _,
         } = work;
         let environment = self.media_environment(viewport);
+        // `env()` and `light-dark()` read the variables and the preferred color scheme.
+        let environment_changed = self
+            .index
+            .as_ref()
+            .is_some_and(|index| crate::style::environment_differs(&index.environment(), &environment));
         let media_changed = self
             .index
             .as_mut()
@@ -154,7 +159,7 @@ impl Document {
             self.current = Some(self.run(viewport, true, watch));
             return Damage::Full;
         }
-        if media_changed {
+        if media_changed || (environment_changed && frame.styles.reads_environment) {
             roots.clear();
             roots.extend(
                 self.tree
@@ -168,7 +173,8 @@ impl Document {
         let spliced = !self.splices.is_empty();
         if spliced {
             let index = self.index.as_ref().expect("the rule index");
-            let (positional, deep) = (index.positional(), index.positional_ancestors());
+            let positional = index.positional() || frame.styles.tree_counting;
+            let deep = index.positional_ancestors();
             let parents: &[NodeId] = if positional && deep { &self.splices.parents } else { &[] };
             for &node in self.splices.inserted.iter().chain(&self.splices.moved).chain(parents) {
                 if node == self.tree.root() {
@@ -348,6 +354,26 @@ impl Document {
                     .chain(self.splices.removed.iter().copied()),
                 translated,
             );
+        // Scroll-driven animations of what scrolled move with it, without a restyle.
+        if !scrolled.is_empty() {
+            animated |= self.animating.follow(
+                &mut self.media,
+                &animate::Ctx {
+                    styles: &frame.styles,
+                    sheets: &self.sheets,
+                    index: self.index.as_ref().expect("the rule index"),
+                    tree: &self.tree,
+                    #[cfg(feature = "event-trace")]
+                    atoms: &self.atoms,
+                    #[cfg(feature = "event-trace")]
+                    frame: self.events.frame,
+                    viewport: (viewport.width, viewport.height),
+                    layout: &frame.layout,
+                },
+                Some(scrolled.as_slice()),
+                translated,
+            );
+        }
         // Transitions of registered custom properties start from what restyled elements were; with them and the
         // keyframe animations just started, the elements whose samples changed are restyled again.
         let registry = self.index.as_ref().expect("the rule index").registry().clone();
@@ -581,7 +607,7 @@ impl Document {
                     replaced = true;
                     let old = std::mem::replace(&mut frame.layout, layout);
                     let (restyled, laid_out) = (nodes.len(), texts.len());
-                    patchable = layout_moves(&old, &frame.layout, paint_index, nodes, texts);
+                    patchable = layout_moves(&old, &frame.layout, paint_index, &frame.styles, nodes, texts);
                     if !patchable {
                         nodes.truncate(restyled);
                         texts.truncate(laid_out);
@@ -644,23 +670,22 @@ impl Document {
                 None => {}
             }
             watch.lap(Stage::Layout);
-            // Transform animations of percentages of boxes that changed size are worked out again.
-            self.animating.resize(
-                &mut self.media,
-                &animate::Ctx {
-                    styles: &frame.styles,
-                    sheets: &self.sheets,
-                    index: self.index.as_ref().expect("the rule index"),
-                    tree: &self.tree,
-                    #[cfg(feature = "event-trace")]
-                    atoms: &self.atoms,
-                    #[cfg(feature = "event-trace")]
-                    frame: self.events.frame,
-                    viewport: (viewport.width, viewport.height),
-                    layout: &frame.layout,
-                },
-                nodes,
-            );
+            // Transform animations of percentages of boxes that changed size are worked out again, and
+            // scroll-driven ones follow their timelines as this layout has them.
+            let cx = animate::Ctx {
+                styles: &frame.styles,
+                sheets: &self.sheets,
+                index: self.index.as_ref().expect("the rule index"),
+                tree: &self.tree,
+                #[cfg(feature = "event-trace")]
+                atoms: &self.atoms,
+                #[cfg(feature = "event-trace")]
+                frame: self.events.frame,
+                viewport: (viewport.width, viewport.height),
+                layout: &frame.layout,
+            };
+            self.animating.resize(&mut self.media, &cx, nodes);
+            self.animating.follow(&mut self.media, &cx, None, nodes);
             // Anchored boxes are placed again: where they follow their anchors to, and whether they show.
             self.layouter.anchored(&mut self.anchored);
             if !self.anchored.is_empty() || !self.media.follow.is_empty() || !self.media.hidden.is_empty() {
@@ -1234,6 +1259,24 @@ impl Document {
                 None,
             );
             self.extents_stale = false;
+            // Scroll-driven animations follow their timelines as this layout has them.
+            self.animating.follow(
+                &mut self.media,
+                &animate::Ctx {
+                    styles: &styles,
+                    sheets: &self.sheets,
+                    index: self.index.as_ref().expect("the rule index"),
+                    tree: &self.tree,
+                    #[cfg(feature = "event-trace")]
+                    atoms: &self.atoms,
+                    #[cfg(feature = "event-trace")]
+                    frame: self.events.frame,
+                    viewport: (viewport.width, viewport.height),
+                    layout: &layout,
+                },
+                None,
+                &mut Vec::new(),
+            );
         }
         // Selected text is highlighted; aside, afresh, the live highlights kept.
         let mut lit = Vec::new();

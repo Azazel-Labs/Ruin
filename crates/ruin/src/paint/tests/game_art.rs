@@ -37,7 +37,7 @@ fn a_partial_image_antialiases_a_shared_edge_only_once() {
                 tint: [255; 4],
                 tile,
                 shape: RRect::new(shape, [0.0; 4]),
-                smooth: true,
+                filter: ImageFilter::Smooth,
                 joins: [false; 4],
             }],
             ..DisplayList::default()

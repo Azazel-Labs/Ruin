@@ -231,7 +231,7 @@ impl Solids {
             tint: [255; 4],
             tile,
             shape,
-            smooth: true,
+            filter: crate::paint::ImageFilter::Smooth,
             joins: [false; 4],
         })
     }

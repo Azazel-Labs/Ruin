@@ -371,6 +371,86 @@ impl Ops {
     }
 }
 
+impl Ops {
+    /// `over` applied after `self`: what `animation-composition: add` makes of a keyframe's transform `over` on
+    /// the element's own. Longer than [`Ops`] holds, the two are kept as one matrix.
+    pub fn added(&self, over: &Ops) -> Ops {
+        let n = self.len + over.len;
+        if n > MAX_OPS {
+            let mut ops = Ops {
+                len: 1,
+                ops: [Op::Matrix(transform3d::IDENTITY); MAX_OPS],
+            };
+            ops.ops[0] = Op::Matrix(transform3d::mul(&self.matrix(), &over.matrix()));
+            return ops;
+        }
+        let mut ops = *self;
+        ops.ops[self.len..n].copy_from_slice(over.as_slice());
+        ops.len = n;
+        ops
+    }
+
+    /// `over` accumulated onto `self` (`animation-composition: accumulate`): lists that pair up as a transition
+    /// pairs them combine function by function (moves, turns and skews add, scales multiply as `a + b - 1`);
+    /// 2D lists that don't, by their matrices taken apart; 3D ones that don't are [`Ops::added`].
+    pub fn accumulated(&self, over: &Ops) -> Ops {
+        let (a, b) = (self.as_slice(), over.as_slice());
+        let n = a.len().max(b.len());
+        let paired = n <= MAX_PRIMS
+            && a.iter().chain(b).all(|o| o.prim().is_some())
+            && a.iter()
+                .zip(b)
+                .all(|(x, y)| x.prim().map(family) == y.prim().map(family));
+        let prims: Vec<Prim> = if paired {
+            (0..n)
+                .map(|k| {
+                    let (x, y) = (a.get(k).and_then(|o| o.prim()), b.get(k).and_then(|o| o.prim()));
+                    let x = x.or(y.map(Prim::identity)).unwrap_or(Prim::Translate(0.0, 0.0));
+                    let y = y.unwrap_or(x.identity());
+                    accumulate(x, y)
+                })
+                .collect()
+        } else if let (Some(ma), Some(mb)) = (as_2d(&self.matrix()), as_2d(&over.matrix())) {
+            decompose(&ma)
+                .into_iter()
+                .zip(decompose(&mb))
+                .map(|(x, y)| accumulate(x, y))
+                .collect()
+        } else {
+            return self.added(over);
+        };
+        let mut ops = Ops {
+            len: prims.len(),
+            ops: [Op::Matrix(transform3d::IDENTITY); MAX_OPS],
+        };
+        for (k, p) in prims.into_iter().enumerate() {
+            ops.ops[k] = Op::Prim(p);
+        }
+        ops
+    }
+}
+
+/// Function `b` accumulated onto `a` of the same family.
+fn accumulate(a: Prim, b: Prim) -> Prim {
+    match (a, b) {
+        (Prim::Translate(x, y), Prim::Translate(u, v)) => Prim::Translate(x + u, y + v),
+        (Prim::Scale(x, y), Prim::Scale(u, v)) => Prim::Scale(x + u - 1.0, y + v - 1.0),
+        (Prim::Rotate(x), Prim::Rotate(u)) => Prim::Rotate(x + u),
+        (Prim::Skew(x, y), Prim::Skew(u, v)) => Prim::Skew(x + u, y + v),
+        (Prim::TranslateZ(z), Prim::TranslateZ(w)) => Prim::TranslateZ(z + w),
+        (Prim::ScaleZ(z), Prim::ScaleZ(w)) => Prim::ScaleZ(z + w - 1.0),
+        (Prim::Rotate3d(x, y, z, d), Prim::Rotate3d(u, v, w, e))
+            if (x - u).abs() < 1e-6 && (y - v).abs() < 1e-6 && (z - w).abs() < 1e-6 =>
+        {
+            Prim::Rotate3d(x, y, z, d + e)
+        }
+        (Prim::Rotate(_), Prim::Rotate3d(..)) | (Prim::Rotate3d(..), Prim::Rotate(_)) => {
+            accumulate(a.as_3d(), b.as_3d())
+        }
+        _ => b,
+    }
+}
+
 /// The ends of a transition from `from` to `to`, as CSS pairs them: `none` is the other's functions doing
 /// nothing; lists whose functions are of the same kinds, the shorter one padded with ones doing nothing, mix
 /// function by function; any others (or a pair longer than [`MAX_PRIMS`], or one with a `matrix()`) mix as

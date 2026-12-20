@@ -1,9 +1,17 @@
 use super::*;
 use crate::style::token::tokenize;
 
+mod backgrounds;
+mod decor;
 mod font_features;
+mod image;
+mod math;
+mod motion;
+mod multicol;
 mod ruby;
 mod text;
+mod text_box;
+mod text_spacing;
 
 fn parse_str(name: &str, value: &str) -> Result<Vec<Decl>, DeclError> {
     parse(name, &tokenize(value))
@@ -92,13 +100,41 @@ fn every_supported_property_parses_something() {
         ("perspective-origin", "left top"),
         ("backface-visibility", "hidden"),
         ("transform-style", "preserve-3d"),
+        ("transform-box", "fill-box"),
+        ("offset-path", "ray(45deg)"),
+        ("offset-rotate", "reverse 10deg"),
+        ("offset", "path('M0 0 H10') 50% auto"),
         ("text-overflow", "ellipsis"),
         ("background-repeat", "no-repeat"),
+        ("background-clip", "text"),
+        ("background-origin", "content-box"),
+        ("background-attachment", "fixed"),
         ("position-visibility", "no-overflow anchors-visible"),
         ("writing-mode", "vertical-rl"),
         ("text-orientation", "upright"),
         ("ruby-position", "under"),
         ("ruby-merge", "merge"),
+        ("white-space-collapse", "preserve"),
+        ("text-wrap-mode", "nowrap"),
+        ("print-color-adjust", "exact"),
+        ("color-scheme", "light dark"),
+        ("animation-composition", "add"),
+        ("animation-timeline", "scroll()"),
+        ("animation-range", "entry 10% exit"),
+        ("animation-range-start", "cover 10%"),
+        ("animation-range-end", "contain"),
+        ("scroll-timeline", "--a x"),
+        ("scroll-timeline-name", "--a"),
+        ("scroll-timeline-axis", "inline"),
+        ("view-timeline", "--a y 10px"),
+        ("view-timeline-name", "--a"),
+        ("view-timeline-axis", "inline"),
+        ("view-timeline-inset", "10% auto"),
+        ("timeline-scope", "--a"),
+        ("text-box", "trim-both cap alphabetic"),
+        ("text-box-trim", "trim-start"),
+        ("text-box-edge", "ex alphabetic"),
+        ("text-emphasis-position", "under left"),
     ];
     for p in PROPERTIES.iter().filter(|p| p.status == Status::Supported) {
         let value = samples.iter().find(|(n, _)| *n == p.name).map(|(_, v)| *v);
@@ -803,6 +839,9 @@ fn background_layers_take_positions_sizes_and_repeats() {
             at(&[(pc(50.0), pc(50.0)), (px(5.0), px(6.0))]),
             size(&[BgSize::Size(Some(px(10.0)), Some(px(20.0))), BgSize::AUTO]),
             rep(&[[NoRepeat, NoRepeat], [Repeat, NoRepeat]]),
+            Decl::BackgroundOrigin(None),
+            Decl::BackgroundClip(None),
+            Decl::BackgroundAttachment(None),
         ]
     );
     // A plain one resets them.
@@ -812,7 +851,10 @@ fn background_layers_take_positions_sizes_and_repeats() {
         [
             Decl::BackgroundPosition(None),
             Decl::BackgroundSize(None),
-            Decl::BackgroundRepeat(None)
+            Decl::BackgroundRepeat(None),
+            Decl::BackgroundOrigin(None),
+            Decl::BackgroundClip(None),
+            Decl::BackgroundAttachment(None),
         ]
     );
     for (name, v) in [

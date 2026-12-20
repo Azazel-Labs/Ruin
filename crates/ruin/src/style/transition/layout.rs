@@ -125,7 +125,7 @@ pub struct LayoutValues {
     pub margin: [LengthAuto; 4],
     pub padding: [Length; 4],
     pub row_gap: Length,
-    pub column_gap: Length,
+    pub column_gap: Option<Length>,
     pub flex_basis: Size,
     pub flex_grow: f32,
     pub flex_shrink: f32,
@@ -177,7 +177,8 @@ impl LayoutValues {
                 Raw::Length(self.padding[side(&PADDINGS, p)])
             }
             A::RowGap => Raw::Length(self.row_gap),
-            A::ColumnGap => Raw::Length(self.column_gap),
+            // `normal` doesn't interpolate: it switches, as `auto` does.
+            A::ColumnGap => Raw::Auto(self.column_gap.map_or(LengthAuto::Auto, LengthAuto::Length)),
             A::FlexBasis => Raw::Size(self.flex_basis),
             A::FlexGrow => Raw::Number(self.flex_grow),
             A::FlexShrink => Raw::Number(self.flex_shrink),

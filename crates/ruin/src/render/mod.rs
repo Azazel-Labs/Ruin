@@ -109,7 +109,8 @@ use crate::paint::cpu::{
 use crate::paint::image::Image;
 use crate::paint::vector::{self, MaskKey};
 use crate::paint::{
-    Brush, ClipPath, Cmd, Dash, DisplayList, GlyphPos, NodeId, Paint, RRect, Rgba8, Splice, Spread, Stop, Tile, fit,
+    Brush, ClipPath, Cmd, Dash, DisplayList, GlyphPos, ImageFilter, NodeId, Paint, RRect, Rgba8, Splice, Spread, Stop,
+    Tile, fit,
 };
 use crate::style::computed::BlendMode;
 use crate::style::transition::{AnimatedValue, Easing, StepPosition, Track};
@@ -225,6 +226,9 @@ const IMAGE_JOIN_TOP: u32 = 8;
 /// A non-repeating tile ends inside its rounded shape.
 const IMAGE_CUT: u32 = 128;
 const IMAGE_GAPS: u32 = 256;
+/// A pixelated image drawn bigger: its texels' squares span the drawn pixels in bits 16-23 across and 24-31 down
+/// ([`ruin::paint::cpu::ImageSampling::pixelated`]).
+const IMAGE_PIXELATED: u32 = 512;
 /// Side of the glyph atlas texture to start with; it doubles when a page's masks don't fit, up to its budget's side
 /// (see [`RenderCore::set_atlas_budget`]).
 const ATLAS_SIZE: u32 = 2048;

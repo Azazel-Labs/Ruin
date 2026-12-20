@@ -66,11 +66,21 @@ impl Document {
             }
         }
         if seconds != before {
+            // Paint samples these and rewrites the box: a text stroke's width, and where on its motion path a box
+            // is (an svg element's is painted again above).
+            let layout = self.current.as_ref().map(|(frame, _)| &frame.layout);
             self.translated.extend(
                 self.media
                     .tracks
                     .iter()
-                    .filter(|t| t.property == Animatable::TextStrokeWidth && t.at(before) != t.at(seconds))
+                    .filter(|t| match t.property {
+                        Animatable::TextStrokeWidth => true,
+                        Animatable::OffsetDistance | Animatable::OffsetRotate => {
+                            layout.is_some_and(|l| l.box_index(t.node).is_some())
+                        }
+                        _ => false,
+                    })
+                    .filter(|t| t.at(before) != t.at(seconds))
                     .map(|t| t.node),
             );
         }
@@ -92,7 +102,7 @@ impl Document {
             .values()
             .any(|p| p.playback.moving(&p.animation, time, p.looping))
             || self.animating.needs_clock()
-            || !self.media.tracks.is_empty()
+            || self.media.tracks.iter().any(|t| !self.animating.scroll_driven(t))
             || !self.media.ramps.is_empty()
             || !self.media.properties.is_empty()
             || self.animating.custom_moving(time)

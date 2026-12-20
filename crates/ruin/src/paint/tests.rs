@@ -8,6 +8,7 @@ mod cpu_spans;
 mod fields;
 mod filter;
 mod game_art;
+mod motion;
 mod splices;
 mod viewport;
 
@@ -397,6 +398,20 @@ fn borders_take_their_side_colors() {
     assert_eq!(img.pixel(14, 1), [255, 0, 0, 255]);
     assert_eq!(img.pixel(1, 14), [0, 255, 0, 255]);
     assert_eq!(img.pixel(14, 14), [255, 255, 255, 255]);
+}
+
+#[test]
+fn column_rules_are_drawn_down_the_middle_of_the_gaps() {
+    let css = format!(
+        "{BASE} #m {{ width: 60px; columns: 2; column-gap: 10px; column-rule: 4px solid #00f }}
+         #m > div {{ height: 20px }}"
+    );
+    let (_, img) = draw(r#"<div id="m"><div></div><div></div></div>"#, &css, 80.0, 40.0);
+    // Columns 25 wide; the gap from 25 to 35, its rule from 28 to 32.
+    assert_eq!(img.pixel(30, 10), [0, 0, 255, 255]);
+    assert_eq!(img.pixel(27, 10), [255, 255, 255, 255]);
+    assert_eq!(img.pixel(33, 10), [255, 255, 255, 255]);
+    assert_eq!(img.pixel(30, 25), [255, 255, 255, 255]);
 }
 
 #[test]

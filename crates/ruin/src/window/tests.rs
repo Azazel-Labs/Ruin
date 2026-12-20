@@ -307,6 +307,7 @@ fn host_options_preserve_or_explicitly_override_document_media_preferences() {
     let preferences = MediaPreferences {
         color_scheme: crate::document::ColorScheme::Dark,
         reduced_motion: true,
+        ..MediaPreferences::default()
     };
     let mut doc = Document::new();
     doc.set_media_preferences(preferences);

@@ -28,8 +28,10 @@ mod features;
 mod field;
 mod fonts;
 mod glyphs;
+mod ink;
 mod shaping;
 mod system;
+mod trim;
 mod woff2;
 
 pub use features::FontFeatures;
@@ -39,7 +41,9 @@ pub use field::{
 };
 pub use glyphs::{GlyphFont, GlyphSource, Glyphs};
 pub use glyphux_gpu::paragraph::{BreakWords, INLINE_BOX, InlineBox, SpaceHandling, VerticalAlign};
+pub use ink::{Crossings, crossings};
 pub use system::describe_font;
+pub use trim::{FontEdges, LineTrim, TrimEdge};
 pub use woff2::font_file;
 
 /// Inter 4.1, the built-in font: variable weight 100 to 900, optical size pinned at text size, subset to Latin,
@@ -193,6 +197,8 @@ pub struct TextRun {
     pub spaces: SpaceHandling,
     /// OpenType features it enables, disables or selects beyond the font's defaults.
     pub features: FontFeatures,
+    /// How its words and tabs are spaced, and what a line broken at one of its soft hyphens ends with.
+    pub spacing: RunSpacing,
 }
 
 /// Physical alignment; the layout caller resolves CSS start/end using the containing block.
@@ -207,13 +213,19 @@ pub enum TextAlign {
     /// As [`TextAlign::SpaceBetween`], with half a share of the space before the line's first character and after
     /// its last (`ruby-align: space-around`).
     SpaceAround,
+    /// Lines justified, or the last aligned apart from the rest (CSS `text-align: justify` and
+    /// `text-align-last`).
+    Justify(Justify),
 }
 
 impl TextAlign {
     /// Whether it spreads a line's characters apart, which moves each glyph by its own amount: such a paragraph is
     /// never left for its lines to be moved by [`Line::shift`], but comes aligned.
     pub fn distributes(self) -> bool {
-        matches!(self, TextAlign::SpaceBetween | TextAlign::SpaceAround)
+        matches!(
+            self,
+            TextAlign::SpaceBetween | TextAlign::SpaceAround | TextAlign::Justify(_)
+        )
     }
 }
 
@@ -236,6 +248,8 @@ pub struct ParagraphParams {
     /// How its lines are scaled to fit [`ParagraphParams::width`] once broken (CSS `text-fit`); `None`, or with
     /// no width, as they are.
     pub fit: Option<TextFit>,
+    /// How its wrapped lines are balanced (CSS `text-wrap-style`).
+    pub wrap_style: WrapStyle,
 }
 
 /// How a paragraph's lines are scaled to fit their width once broken (CSS `text-fit`): glyphs grow or shrink
@@ -290,23 +304,35 @@ pub struct LineMetrics {
     pub height: Option<f32>,
     /// Minimum extents above and below the shared baseline, independent of the first run's font.
     pub strut: Option<LineStrut>,
+    /// How the first line's top and the last line's bottom are trimmed (CSS `text-box-trim`).
+    pub trim: LineTrim,
 }
 
 impl From<Option<f32>> for LineMetrics {
     fn from(height: Option<f32>) -> Self {
-        Self { height, strut: None }
+        Self {
+            height,
+            ..Self::default()
+        }
     }
 }
 
 impl LineMetrics {
-    fn bits(self) -> [u32; 3] {
+    fn bits(self) -> MetricBits {
+        let [kinds, start, end] = self.trim.bits();
         [
             line_bits(self.height),
             line_bits(self.strut.map(|s| s.above)),
             line_bits(self.strut.map(|s| s.below)),
+            kinds,
+            start,
+            end,
         ]
     }
 }
+
+/// [`LineMetrics`] as a cache key has them.
+type MetricBits = [u32; 6];
 
 /// A laid out glyph: its origin on the baseline, in pixels from the paragraph's top-left, y down.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -351,13 +377,16 @@ impl Line {
             TextAlign::Center | TextAlign::SpaceBetween | TextAlign::SpaceAround => {
                 left + 0.5 * (width - left - right - self.width)
             }
+            TextAlign::Justify(j) => return self.shift(width, j.lines.whole(j.start)),
         };
         x - self.x
     }
 }
 
 mod distribute;
-pub use distribute::{align_paragraph, distribute};
+mod spacing;
+pub use distribute::{Justify, JustifyBy, LineAlign, align_paragraph, distribute};
+pub use spacing::{RunSpacing, TabSize, WrapStyle};
 
 /// Laid out text, its lines aligned in the width it was laid out in (or the widest line's).
 #[derive(Clone, Debug, Default)]
@@ -393,6 +422,26 @@ impl Paragraph {
             line.baseline += by;
             for g in &mut p.glyphs[line.glyphs.clone()] {
                 g.y += by;
+            }
+        }
+        p
+    }
+
+    /// It with each line and its glyphs moved by what `by` says of it, `(x, y)`, and `height` tall: a paragraph
+    /// of its own (another id). Multi-column layout moves the lines of a paragraph broken across columns into
+    /// them.
+    pub fn move_lines(&self, height: f32, mut by: impl FnMut(&Line) -> (f32, f32)) -> Paragraph {
+        let mut p = self.clone();
+        p.id = paragraph_id();
+        p.height = height;
+        for line in p.lines.iter_mut() {
+            let (x, y) = by(line);
+            line.x += x;
+            line.top += y;
+            line.baseline += y;
+            for g in &mut p.glyphs[line.glyphs.clone()] {
+                g.x += x;
+                g.y += y;
             }
         }
         p
@@ -456,7 +505,7 @@ fn ascii_line(
     metrics: LineMetrics,
     out: &mut Paragraph,
 ) -> bool {
-    if !run.features.is_empty() {
+    if !run.features.is_empty() || run.spacing.word != 0.0 || run.spacing.tab.is_some() {
         return false;
     }
     // The standalone Glyphux shortcut hangs trailing spaces. Other policies use paragraph layout.
@@ -674,14 +723,20 @@ impl SharedFonts<'_> {
         out: &mut Paragraph,
     ) -> bool {
         let metrics = metrics.into();
+        // Lines trimmed to their ink are the engine's to lay out, which reads glyphs' outlines.
         if run.range != (0..text.len())
             || run.vertical_align != VerticalAlign::default()
             || run.edges != [0.0; 2]
+            || run.spacing.word != 0.0
+            || run.spacing.tab.is_some()
             || self.own_way.get(run.font.0 as usize).copied().unwrap_or(true)
+            || metrics.trim.inks()
         {
             return false;
         }
+        let trim = |out: &mut Paragraph| trim::trim_lines(out, metrics.trim, |_, _| None);
         if base_rtl != Some(true) && ascii_line(self.fonts, &mut worker.shaper, text, run, metrics, out) {
+            trim(out);
             return true;
         }
         // The general way, as the engine's, which also measures the pairs of characters the shortcut lacked.
@@ -722,7 +777,9 @@ impl SharedFonts<'_> {
             return false;
         }
         let (font, fallback) = (run.font, self.fallback);
-        !fill_paragraph(&worker.laid, |_, i| if i == 0 { font } else { fallback }, out)
+        let laid = !fill_paragraph(&worker.laid, |_, i| if i == 0 { font } else { fallback }, out);
+        trim(out);
+        laid
     }
 }
 
@@ -787,6 +844,12 @@ pub struct TextEngine {
     fallbacks_tried: usize,
     /// The installed fonts looked in: the machine's unless a test gives others.
     installed: Option<&'static system::Fonts>,
+    /// Each font's edges for trimming lines, and each glyph's ink from its baseline (NaNs for none), as they're
+    /// asked for (see [`TextEngine::font_edges`] and [`TextEngine::glyph_ink`]).
+    edges: FastMap<FontId, FontEdges>,
+    inks: FastMap<(FontId, u32), [f32; 2]>,
+    /// Where glyphs' ink crosses bands across them, by glyph and band (see [`TextEngine::ink_crossings`]).
+    ink: FastMap<(FontId, u32, i32, i32), Crossings>,
 }
 
 /// A [`TextEngine::choose`] call and what it chose.
@@ -885,14 +948,14 @@ const STACK_FONTS: usize = 8;
 
 /// A paragraph shaped once, kept for laying it out again.
 ///
-/// There's one for every paragraph laid out, so it's kept small (160 bytes): its line height and min-content width
+/// There's one for every paragraph laid out, so it's kept small (184 bytes): its line height and min-content width
 /// are kept with sentinels rather than as `Option`s, and its wrapped layouts, which most paragraphs never have,
 /// behind a pointer.
 pub(crate) struct Shaped {
     text: SmallString,
     runs: Few<TextRun>,
     /// Default height and strut extents as [`LineMetrics::bits`] has them.
-    metrics: [u32; 3],
+    metrics: MetricBits,
     base_rtl: Option<bool>,
     /// Laid out unwrapped and left-aligned. The reusable layout cache currently accepts only left-to-right
     /// paragraphs; right-to-left paragraphs use the general layout path.
@@ -919,7 +982,7 @@ impl Default for Shaped {
         Shaped {
             text: SmallString::new(),
             runs: Few::default(),
-            metrics: [NO_LINE_HEIGHT; 3],
+            metrics: [NO_LINE_HEIGHT, NO_LINE_HEIGHT, NO_LINE_HEIGHT, 0, 0, 0],
             base_rtl: None,
             unwrapped: None,
             min_content: f32::NAN,
@@ -929,7 +992,7 @@ impl Default for Shaped {
 }
 
 impl Shaped {
-    fn is(&self, text: &str, runs: &[TextRun], metrics: [u32; 3], base_rtl: Option<bool>) -> bool {
+    fn is(&self, text: &str, runs: &[TextRun], metrics: MetricBits, base_rtl: Option<bool>) -> bool {
         self.base_rtl == base_rtl && self.metrics == metrics && self.text == *text && *self.runs == *runs
     }
 
@@ -966,9 +1029,9 @@ fn line_bits(line_height: Option<f32>) -> u32 {
     }
 }
 
-const _: () = assert!(size_of::<usize>() != 8 || size_of::<Shaped>() == 160);
+const _: () = assert!(size_of::<usize>() != 8 || size_of::<Shaped>() == 184);
 
-fn shaped_key(text: &str, runs: &[TextRun], metrics: [u32; 3], base_rtl: Option<bool>) -> u64 {
+fn shaped_key(text: &str, runs: &[TextRun], metrics: MetricBits, base_rtl: Option<bool>) -> u64 {
     let mut h = FastHasher::default();
     text.hash(&mut h);
     metrics.hash(&mut h);
@@ -986,6 +1049,7 @@ fn shaped_key(text: &str, runs: &[TextRun], metrics: [u32; 3], base_rtl: Option<
         r.edges.map(f32::to_bits).hash(&mut h);
         r.spaces.hash(&mut h);
         r.features.hash(&mut h);
+        r.spacing.hash_into(&mut h);
         match r.vertical_align {
             VerticalAlign::Raise(by) => by.to_bits().hash(&mut h),
             VerticalAlign::Top => 1u8.hash(&mut h),
@@ -1034,7 +1098,8 @@ pub fn widest_word(text: &str, p: &Paragraph) -> f32 {
     let bytes = text.as_bytes();
     let mut widest = 0.0f32;
     for line in &p.lines {
-        let mut word = 0.0f32;
+        // The first word starts where the line does: after an indent or an inline element's start edge.
+        let mut word = p.glyphs.get(line.glyphs.start).map_or(0.0, |g| (g.x - line.x).max(0.0));
         for g in &p.glyphs[line.glyphs.clone()] {
             // A zero-width space is E2 80 8B in UTF-8.
             let at = g.cluster as usize;
@@ -1122,6 +1187,9 @@ impl TextEngine {
             fallback_fonts: Vec::new(),
             fallbacks_tried: 0,
             installed: None,
+            edges: FastMap::default(),
+            inks: FastMap::default(),
+            ink: FastMap::default(),
         };
         // Every engine shares the built-in fonts' bytes, copied once.
         static BUILTIN: OnceLock<[Arc<Vec<u8>>; 2]> = OnceLock::new();

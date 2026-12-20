@@ -579,6 +579,12 @@ typedef uint32_t RuinBuffer;
 // Tile size is the packed region size in `aux1[1]` divided by `aux0.zw`; shared outer edges are antialiased once.
 #define RUIN_IMAGE_CUT 128u
 
+// An image's flag in `aux1[2]`: it's pixel art drawn bigger, each texel a square a whole number of pixels wide,
+// `kx` across in bits 16-23 and `ky` down in bits 24-31. On each axis, with `q = u * k - 0.5` (`u` being
+// `(p - origin) * texels`), `i = floor(q)` and `t = floor(i / k)`, bilinear blending starts from `t + (q - i)` when
+// `i + 1 == k * (t + 1)` (the last pixel of a square) and from `t` otherwise, rather than from `u - 0.5`.
+#define RUIN_IMAGE_PIXELATED 512u
+
 // An image's flag in `aux1[2]`: the following cold record's `radii[0..2]` are its tile gaps,
 // as for `RUIN_GRADIENT_TILE_GAPS`. Spaced axes clamp image texels at each copy's edge.
 #define RUIN_IMAGE_GAPS 256u
@@ -1731,7 +1737,8 @@ RuinStatus ruin_document_save_frame_capture(RuinDocument *doc, const char *path,
 // preferences ---------------------------------------------------------------------------------------------------------
 //
 // ## Host preferences for CSS media queries
-// Supply application or platform settings explicitly. Defaults are light and no reduced-motion preference.
+// Supply application or platform settings explicitly. Defaults are light, no reduced-motion or contrast preference
+// and no forced colors.
 // These values select CSS branches; they do not recolor controls or suppress animations on their own.
 
 // Preferred color scheme for `prefers-color-scheme` queries.
@@ -1743,16 +1750,35 @@ typedef uint32_t RuinColorScheme;
 // Dark scheme.
 #define RUIN_COLOR_SCHEME_DARK 1u
 
+// The user's contrast preference for `prefers-contrast` queries.
+typedef uint32_t RuinContrast;
+
+// No contrast preference.
+#define RUIN_CONTRAST_NO_PREFERENCE 0u
+
+// More contrast.
+#define RUIN_CONTRAST_MORE 1u
+
+// Less contrast.
+#define RUIN_CONTRAST_LESS 2u
+
+// A palette of the user's own that is neither (`prefers-contrast: custom`).
+#define RUIN_CONTRAST_CUSTOM 3u
+
 // Host preferences shared by `@media` and style/link media attributes.
 typedef struct RuinMediaPreferences {
     // `RUIN_COLOR_SCHEME_LIGHT` or `RUIN_COLOR_SCHEME_DARK`.
     RuinColorScheme color_scheme;
     // True selects `prefers-reduced-motion: reduce`; false selects `no-preference`.
     bool reduced_motion;
+    // One of the `RUIN_CONTRAST_*` constants.
+    RuinContrast contrast;
+    // True selects `forced-colors: active` (Ruin doesn't force colors itself).
+    bool forced_colors;
 } RuinMediaPreferences;
 
 // Changes media-query inputs for the next document update. Invalid color schemes leave both preferences
-// unchanged and return `RUIN_ERROR_RANGE`. Existing layout, animation and transition rules apply normally.
+// unchanged and return `RUIN_ERROR_RANGE`, as do invalid contrast preferences. Existing layout, animation and transition rules apply normally.
 //
 // Safety:
 // `doc` is null or a live document.
@@ -1815,6 +1841,91 @@ RuinStatus ruin_document_set_media_resolution(RuinDocument *doc, float dppx);
 // Safety:
 // `doc` is null or a live document.
 float ruin_document_media_resolution(RuinDocument *doc);
+
+// environment ---------------------------------------------------------------------------------------------------------
+//
+// ## The screen and environment variables
+// How the app is displayed and how big its screen is, for `display-mode` and `device-width`/`device-height`
+// queries, and the variables CSS `env()` reads: safe area insets, the title bar area and the virtual keyboard.
+// Both carry over through `ruin_document_keep_state_from`.
+
+// How the app is displayed, for `display-mode` queries.
+typedef uint32_t RuinDisplayMode;
+
+// A window of its own with no browser interface (the default).
+#define RUIN_DISPLAY_MODE_STANDALONE 0u
+
+// A browser tab or window.
+#define RUIN_DISPLAY_MODE_BROWSER 1u
+
+// A window with a minimal set of navigation controls.
+#define RUIN_DISPLAY_MODE_MINIMAL_UI 2u
+
+// The whole screen.
+#define RUIN_DISPLAY_MODE_FULLSCREEN 3u
+
+// A floating window above others.
+#define RUIN_DISPLAY_MODE_PICTURE_IN_PICTURE 4u
+
+// A window whose content goes under the title bar, beside the window controls.
+#define RUIN_DISPLAY_MODE_WINDOW_CONTROLS_OVERLAY 5u
+
+// The screen media queries describe.
+typedef struct RuinMediaScreen {
+    // One of the `RUIN_DISPLAY_MODE_*` constants.
+    RuinDisplayMode display_mode;
+    // The screen's width and height in CSS pixels, or both zero for the viewport's.
+    float width;
+    float height;
+} RuinMediaScreen;
+
+// Insets from each edge, in CSS pixels.
+typedef struct RuinEdgeInsets {
+    float top;
+    float right;
+    float bottom;
+    float left;
+} RuinEdgeInsets;
+
+// The variables `env()` reads, in CSS pixels. All zero by default.
+typedef struct RuinEnvVariables {
+    // `safe-area-inset-*`.
+    RuinEdgeInsets safe_area_inset;
+    // `safe-area-max-inset-*`.
+    RuinEdgeInsets safe_area_max_inset;
+    // Whether there is a title bar area; without one `titlebar-area-*` are undefined, so `env()` takes its fallback.
+    bool has_titlebar_area;
+    // `titlebar-area-x`, `-y`, `-width` and `-height`.
+    RuinRect titlebar_area;
+    // The virtual keyboard's rect, for `keyboard-inset-*` (all zero when it's hidden).
+    RuinRect keyboard;
+} RuinEnvVariables;
+
+// Supplies the screen for the next update. An unknown display mode, or a size that isn't finite and positive
+// (or both zero), returns `RUIN_ERROR_RANGE` and changes nothing.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinStatus ruin_document_set_media_screen(RuinDocument *doc, RuinMediaScreen screen);
+
+// Reads the document's screen. On error returns defaults and sets the thread's last status.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinMediaScreen ruin_document_media_screen(RuinDocument *doc);
+
+// Supplies `env()`'s variables. The next update restyles what reads `env()` when they changed. A value that
+// isn't finite returns `RUIN_ERROR_RANGE` and changes nothing.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinStatus ruin_document_set_env_variables(RuinDocument *doc, RuinEnvVariables variables);
+
+// Reads the document's environment variables. On error returns zeros and sets the thread's last status.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinEnvVariables ruin_document_env_variables(RuinDocument *doc);
 
 // lottie --------------------------------------------------------------------------------------------------------------
 //
@@ -2187,6 +2298,34 @@ bool ruin_document_set_option_selected(RuinDocument *doc, RuinNode option, bool 
 // Safety:
 // `doc` is null or a live document.
 int32_t ruin_document_is_open(RuinDocument *doc, RuinNode node);
+
+// Whether a checkbox is indeterminate (`:indeterminate`): 1 when it is, 0 when it isn't, -1 for a node that
+// isn't a checkbox.
+//
+// Safety:
+// `doc` is null or a live document.
+int32_t ruin_document_indeterminate(RuinDocument *doc, RuinNode node);
+
+// Makes a checkbox indeterminate or not (`:indeterminate`), as a script's `indeterminate` does; a user toggling
+// it ends it. Returns whether it changed (false for a node that isn't a checkbox).
+//
+// Safety:
+// `doc` is null or a live document.
+bool ruin_document_set_indeterminate(RuinDocument *doc, RuinNode node, bool on);
+
+// The document's target element (`:target`), or `RUIN_NO_NODE` when it has none.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinNode ruin_document_target(RuinDocument *doc);
+
+// Makes an element the document's target (`:target`), as a URL's fragment names one; `RUIN_NO_NODE` leaves
+// it with none. A host following a link to `#id` finds the element with `ruin_document_element`. Returns
+// whether the target changed.
+//
+// Safety:
+// `doc` is null or a live document.
+bool ruin_document_set_target(RuinDocument *doc, RuinNode node);
 
 // domain --------------------------------------------------------------------------------------------------------------
 //

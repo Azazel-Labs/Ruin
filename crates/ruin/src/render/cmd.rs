@@ -471,9 +471,9 @@ impl Build {
                 tint,
                 tile,
                 shape,
-                smooth,
+                filter,
                 joins,
-            } => self.image(image, *region, *tint, tile, shape, (*smooth, *joins), atlas),
+            } => self.image(image, *region, *tint, tile, shape, (*filter, *joins), atlas),
             Cmd::Host { node, shape } => self.host(*node, shape),
             Cmd::Effect {
                 node,
@@ -495,7 +495,7 @@ impl Build {
         tint: [u8; 4],
         tile: &Tile,
         shape: &RRect,
-        (smooth, joins): (bool, [bool; 4]),
+        (filter, joins): (ImageFilter, [bool; 4]),
         atlas: &mut Atlas,
     ) {
         if !(tile.size[0] > 0.0 && tile.size[1] > 0.0) {
@@ -505,7 +505,7 @@ impl Build {
         if !(r.w > 0.0 && r.h > 0.0) {
             return;
         }
-        let mut s = image_sampling(image, region, tile, self.xf().scale, smooth);
+        let mut s = image_sampling(image, region, tile, self.xf().scale, filter);
         let limit = atlas.images.limit;
         let too_big = |level: u32| {
             let (w, h) = image.level_size(level);
@@ -537,7 +537,11 @@ impl Build {
             | [0, IMAGE_GAPS][usize::from(tile.has_gaps())]
             | [0, IMAGE_REPEAT_X][usize::from(tile.repeat[0])]
             | [0, IMAGE_REPEAT_Y][usize::from(tile.repeat[1])]
-            | (0..4).filter(|&k| joins[k]).fold(0, |f, k| f | IMAGE_JOIN_TOP << k);
+            | (0..4).filter(|&k| joins[k]).fold(0, |f, k| f | IMAGE_JOIN_TOP << k)
+            | match s.pixelated {
+                [1, 1] => 0,
+                [kx, ky] => IMAGE_PIXELATED | kx << 16 | ky << 24,
+            };
         let instance = self.hot.len() as u32;
         self.push(
             Instance {

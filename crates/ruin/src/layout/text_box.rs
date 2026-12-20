@@ -1,0 +1,142 @@
+//! `text-box-trim` and `text-box-edge`: which text leaf holds a block's first or last formatted line, and the edges
+//! its lines are trimmed to (see [`ruin::text::LineTrim`]).
+
+use super::*;
+use crate::style::computed::{BorderStyle, TextBoxEdge, TextEdge};
+use crate::style::values::Length;
+use crate::text::{LineTrim, TrimEdge};
+
+impl Builder<'_> {
+    /// How a leaf of `owner`'s made of `run`, in its owner's font `font`, trims its lines: its first line's top
+    /// when it's the first formatted line of a block asking for `trim-start` (its own owner, or a block it's first
+    /// in with no padding or border between), its last line's bottom likewise for `trim-end`. The edges are the
+    /// innermost such block's `text-box-edge`, in the owner's font (its root inline box's).
+    pub(crate) fn leaf_trim(&mut self, owner: NodeId, run: (NodeId, NodeId), font: FontId) -> LineTrim {
+        let start = self.trimmed(owner, run.0, false);
+        let end = self.trimmed(owner, run.1, true);
+        if start.is_none() && end.is_none() {
+            return LineTrim::default();
+        }
+        let style = self.styles.get(owner).expect("owner style");
+        let size = style.font_size;
+        let e = self.engine.font_edges(font);
+        let over = |edge: TextBoxEdge| match edge.over {
+            TextEdge::Text | TextEdge::Alphabetic => TrimEdge::Metric(e.ascent * size),
+            TextEdge::Cap => TrimEdge::Metric(e.cap_height * size),
+            TextEdge::Ex => TrimEdge::Metric(e.x_height * size),
+            TextEdge::Ideographic => TrimEdge::Metric(e.ideographic[0] * size),
+            TextEdge::IdeographicInk => TrimEdge::Metric(e.ideographic_ink[0] * size),
+            TextEdge::Ink => TrimEdge::Ink {
+                fallback: e.ascent * size,
+            },
+        };
+        let under = |edge: TextBoxEdge| match edge.under {
+            TextEdge::Text | TextEdge::Cap | TextEdge::Ex => TrimEdge::Metric(e.descent * size),
+            TextEdge::Alphabetic => TrimEdge::Metric(0.0),
+            TextEdge::Ideographic => TrimEdge::Metric(e.ideographic[1] * size),
+            TextEdge::IdeographicInk => TrimEdge::Metric(e.ideographic_ink[1] * size),
+            TextEdge::Ink => TrimEdge::Ink {
+                fallback: e.descent * size,
+            },
+        };
+        LineTrim {
+            start: start.map(over),
+            end: end.map(under),
+        }
+    }
+
+    /// The `text-box-edge` of the innermost block asking to trim the side of a leaf's line its `edge` node (the
+    /// first of its run for the start, the last for the end) is on, if the leaf holds that block's first (or
+    /// last) formatted line. When a box around asks, each box looked through is noted (see
+    /// [`NodeInfo::trim_chain`]), the one that stops the walk too: a change to any of them lays the tree out again.
+    fn trimmed(&mut self, owner: NodeId, edge: NodeId, end: bool) -> Option<TextBoxEdge> {
+        let asks = |s: &ComputedStyle| {
+            if end {
+                s.text_box.trim.end()
+            } else {
+                s.text_box.trim.start()
+            }
+        };
+        // Most pages ask for none: a look up the ancestors, without their children, says so.
+        let wanted = std::iter::once(owner)
+            .chain(self.tree.ancestors(owner))
+            .any(|n| self.styles.get(n).is_some_and(asks));
+        if !wanted {
+            return None;
+        }
+        let (mut block, mut child) = (owner, edge);
+        let mut chain: Vec<usize> = Vec::new();
+        let found = loop {
+            let Some(style) = self.styles.get(block) else {
+                break None;
+            };
+            chain.push(block.index());
+            // Vertical lines are trimmed across, not up and down: Ruin leaves them.
+            if style.writing_mode.is_vertical() || !self.leads(block, child, end) {
+                break None;
+            }
+            if asks(style) {
+                break Some(style.text_box.edge);
+            }
+            // Its padding or border comes between the line and any block around it; and trimming doesn't reach
+            // through flex, grid or replaced boxes, or out of a box out of flow.
+            let side = if end { 2 } else { 0 };
+            let padded = !matches!(style.padding[side], Length::Px(0.0));
+            let bordered = style.border_style[side] != BorderStyle::None && style.border_width[side] != Length::Px(0.0);
+            let block_container = matches!(style.display.inner(), Display::Block | Display::FlowRoot);
+            if padded || bordered || !block_container || style.float != Float::None || style.position.out_of_flow() {
+                break None;
+            }
+            let Some(parent) = self.tree.node(block).parent() else {
+                break None;
+            };
+            if !self
+                .styles
+                .get(parent)
+                .is_some_and(|p| matches!(p.display.inner(), Display::Block | Display::FlowRoot))
+            {
+                break None;
+            }
+            (block, child) = (parent, block);
+        };
+        for n in chain {
+            if let Some(info) = self.built.info.get_mut(n) {
+                info.trim_chain = true;
+            }
+        }
+        found
+    }
+
+    /// Whether `child` comes first (or with `end`, last) of `block`'s rendered children that hold a line or are
+    /// boxes in its flow: floats, boxes out of flow and collapsible white space don't count.
+    fn leads(&self, block: NodeId, child: NodeId, end: bool) -> bool {
+        let counts = |n: NodeId| -> bool {
+            match &self.tree.node(n).kind {
+                NodeKind::Text(t) => {
+                    let collapses = self.styles.get(block).is_none_or(|s| {
+                        matches!(
+                            s.white_space.collapse,
+                            WhiteSpaceCollapse::Collapse
+                                | WhiteSpaceCollapse::PreserveBreaks
+                                | WhiteSpaceCollapse::Discard
+                        )
+                    });
+                    !(collapses && t.bytes().all(|b| matches!(b, b' ' | b'\t' | b'\n' | b'\r' | b'\x0c')))
+                }
+                NodeKind::Element(_) => self.styles.get(n).is_some_and(|s| {
+                    s.display != Display::None
+                        && s.marker != Some(crate::style::lists::Position::Outside)
+                        && s.float == Float::None
+                        && !s.position.out_of_flow()
+                }),
+                NodeKind::Document => false,
+            }
+        };
+        if end {
+            // Nothing after it counts: a look from it forward, which stops at the first that does.
+            !std::iter::successors(self.tree.next_rendered(child), |&n| self.tree.next_rendered(n)).any(counts)
+        } else {
+            self.tree.rendered(block).find(|&n| n == child || counts(n)) == Some(child)
+        }
+    }
+}

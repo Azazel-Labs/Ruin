@@ -3,7 +3,12 @@
 //! without style, layout or paint running again.
 
 mod important;
+mod timeline;
 pub use important::Important;
+pub(crate) use timeline::cycled;
+pub use timeline::{
+    AnimationTimeline, Composite, Inset, RangeEdge, RangeName, Scroller, TimelineAxis, TimelineScope, Timelines,
+};
 
 use std::sync::Arc;
 
@@ -11,7 +16,7 @@ use crate::style::computed::ComputedStyle;
 use crate::style::props::{self, Decl};
 use crate::style::sheet::Declaration;
 use crate::style::token::tokenize;
-use crate::style::transition::{Animatable, AnimatedValue, AnimatedValues, Easing, Ops, transform_stops};
+use crate::style::transition::{Animatable, AnimatedValue, AnimatedValues, Easing, Ops, compose, transform_stops};
 use crate::style::values::{Root, TransformFn};
 
 /// `animation-direction`.
@@ -94,6 +99,13 @@ pub struct Animations {
     pub fill: Arc<[Fill]>,
     /// `animation-play-state: paused`.
     pub paused: Arc<[bool]>,
+    /// `animation-timeline`: the clock (`auto`) or a scroll-driven timeline.
+    pub timeline: Arc<[AnimationTimeline]>,
+    /// `animation-range-start` and `animation-range-end`.
+    pub range_start: Arc<[RangeEdge]>,
+    pub range_end: Arc<[RangeEdge]>,
+    /// `animation-composition`.
+    pub composition: Arc<[Composite]>,
 }
 
 /// How one animation plays.
@@ -109,6 +121,12 @@ pub struct Timing {
     pub direction: Direction,
     pub fill: Fill,
     pub paused: bool,
+    /// What it follows: the clock, or scrolling.
+    pub timeline: AnimationTimeline,
+    /// The part of a scroll-driven timeline it plays over, from start to end.
+    pub range: (RangeEdge, RangeEdge),
+    /// How its keyframes combine with the element's own value.
+    pub composite: Composite,
 }
 
 impl Animations {
@@ -123,6 +141,10 @@ impl Animations {
             direction: Arc::from([Direction::Normal]),
             fill: Arc::from([Fill::None]),
             paused: Arc::from([false]),
+            timeline: Arc::from([AnimationTimeline::Auto]),
+            range_start: Arc::from([RangeEdge::Normal]),
+            range_end: Arc::from([RangeEdge::Normal]),
+            composition: Arc::from([Composite::Replace]),
         }
     }
 
@@ -131,23 +153,22 @@ impl Animations {
     pub fn each(&self) -> impl Iterator<Item = (&Arc<str>, Timing)> + '_ {
         self.name.iter().enumerate().filter_map(|(i, name)| {
             let name = name.as_ref()?;
-            fn at<T: Clone>(list: &[T], i: usize, or: T) -> T {
-                if list.is_empty() {
-                    or
-                } else {
-                    list[i % list.len()].clone()
-                }
-            }
             Some((
                 name,
                 Timing {
-                    duration: at(&self.duration, i, 0.0).max(0.0),
-                    delay: at(&self.delay, i, 0.0),
-                    easing: at(&self.easing, i, Easing::EASE),
-                    iterations: at(&self.iterations, i, 1.0).max(0.0),
-                    direction: at(&self.direction, i, Direction::Normal),
-                    fill: at(&self.fill, i, Fill::None),
-                    paused: at(&self.paused, i, false),
+                    duration: cycled(&self.duration, i, 0.0).max(0.0),
+                    delay: cycled(&self.delay, i, 0.0),
+                    easing: cycled(&self.easing, i, Easing::EASE),
+                    iterations: cycled(&self.iterations, i, 1.0).max(0.0),
+                    direction: cycled(&self.direction, i, Direction::Normal),
+                    fill: cycled(&self.fill, i, Fill::None),
+                    paused: cycled(&self.paused, i, false),
+                    timeline: cycled(&self.timeline, i, AnimationTimeline::Auto),
+                    range: (
+                        cycled(&self.range_start, i, RangeEdge::Normal),
+                        cycled(&self.range_end, i, RangeEdge::Normal),
+                    ),
+                    composite: cycled(&self.composition, i, Composite::Replace),
                 },
             ))
         })
@@ -353,48 +374,84 @@ impl Animation {
 /// declarations on it (so `currentColor`, `em` and `var()` are the element's), in order. A missing `0%` or
 /// `100%` is the element's own value. `easing` is the animation's, for the keyframes that don't give their own.
 /// A transform's percentages are of `size`, the element's border box; with the stops comes whether any was (so
-/// they're worked out again when the box changes size). `None` if no keyframe sets the property.
+/// they're worked out again when the box changes size). `None` if no keyframe sets the property. `composite`,
+/// the animation's `animation-composition`, combines each keyframe's value with the element's own (the missing
+/// ends stay the element's own).
 #[allow(clippy::too_many_arguments)]
 pub fn stops(
     keyframes: &Keyframes,
     property: Animatable,
     easing: Easing,
+    composite: Composite,
     style: &ComputedStyle,
     parent: &ComputedStyle,
     root: Root,
     viewport: (f32, f32),
+    environment: &crate::style::media::Environment,
     size: (f32, f32),
 ) -> Option<(Arc<[Stop]>, bool)> {
     if property != Animatable::Transform {
         let mut relative = false;
-        let stops = frames(keyframes, property, easing, style, parent, root, viewport, |s| {
-            relative |= property
-                .radius_corner()
-                .is_some_and(|c| s.border_radius[c].has_percent());
-            AnimatedValues::of(s).resolved(property, size, &s.length_ctx(root, viewport))
-        })?;
+        let (own, stops) = frames(
+            keyframes,
+            property,
+            easing,
+            style,
+            parent,
+            (root, viewport),
+            environment,
+            |s| {
+                relative |= property
+                    .radius_corner()
+                    .is_some_and(|c| s.border_radius[c].has_percent());
+                AnimatedValues::of(s).resolved(property, size, &s.length_ctx(root, viewport))
+            },
+        )?;
         return Some((
             stops
                 .into_iter()
-                .map(|(offset, value, easing)| Stop { offset, value, easing })
+                .map(|(offset, value, easing, set)| Stop {
+                    offset,
+                    value: if set { compose(&own, &value, composite) } else { value },
+                    easing,
+                })
                 .collect(),
             relative,
         ));
     }
     // A transform's are lined up with each other once they're all known, so each mixes with the next.
     let mut relative = false;
-    let lists = frames(keyframes, property, easing, style, parent, root, viewport, |s| {
-        let all = s.transforms();
-        relative |= all
+    let (own, lists) = frames(
+        keyframes,
+        property,
+        easing,
+        style,
+        parent,
+        (root, viewport),
+        environment,
+        |s| {
+            let all = s.transforms();
+            relative |= all
+                .iter()
+                .any(|f| matches!(f, TransformFn::Translate(x, y) if x.has_percent() || y.has_percent()));
+            Some(Ops::of(&all, size, &s.length_ctx(root, viewport)))
+        },
+    )?;
+    let composed = |ops: &Ops, set: bool| match composite {
+        Composite::Add if set => own.added(ops),
+        Composite::Accumulate if set => own.accumulated(ops),
+        _ => *ops,
+    };
+    let values = transform_stops(
+        &lists
             .iter()
-            .any(|f| matches!(f, TransformFn::Translate(x, y) if x.has_percent() || y.has_percent()));
-        Some(Ops::of(&all, size, &s.length_ctx(root, viewport)))
-    })?;
-    let values = transform_stops(&lists.iter().map(|&(_, ops, _)| ops).collect::<Vec<_>>());
+            .map(|(_, ops, _, set)| composed(ops, *set))
+            .collect::<Vec<_>>(),
+    );
     let stops = lists
         .iter()
         .zip(values)
-        .map(|(&(offset, _, ref easing), v)| Stop {
+        .map(|(&(offset, _, ref easing, _), v)| Stop {
             offset,
             value: AnimatedValue::Transform(v),
             easing: easing.clone(),
@@ -403,7 +460,10 @@ pub fn stops(
     Some((stops, relative))
 }
 
-/// [`stops`]' work, with each style's value of the property from `value`: each stop's offset, value and easing.
+/// The element's own value, and each stop's offset, value, easing and whether a keyframe sets it.
+type Frames<V> = (V, Vec<(f32, V, Easing, bool)>);
+
+/// [`stops`]' work, with each style's value of the property from `value`.
 #[allow(clippy::too_many_arguments)]
 fn frames<V: Clone>(
     keyframes: &Keyframes,
@@ -411,12 +471,12 @@ fn frames<V: Clone>(
     easing: Easing,
     style: &ComputedStyle,
     parent: &ComputedStyle,
-    root: Root,
-    viewport: (f32, f32),
+    (root, viewport): (Root, (f32, f32)),
+    environment: &crate::style::media::Environment,
     mut value: impl FnMut(&ComputedStyle) -> Option<V>,
-) -> Option<Vec<(f32, V, Easing)>> {
+) -> Option<Frames<V>> {
     let own = value(style)?;
-    let mut stops: Vec<(f32, V, Easing)> = Vec::new();
+    let mut stops: Vec<(f32, V, Easing, bool)> = Vec::new();
     for frame in &keyframes.frames {
         let set = frame
             .declarations
@@ -427,7 +487,7 @@ fn frames<V: Clone>(
         for d in set {
             match &d.decl {
                 Decl::Pending { name, value } => {
-                    let Some(text) = crate::style::cascade::substitute(value, style, 0) else {
+                    let Some(text) = crate::style::cascade::functions::substitute_all(value, style, environment) else {
                         continue;
                     };
                     let Ok(decls) = props::parse(name, &tokenize(&text)) else {
@@ -452,6 +512,7 @@ fn frames<V: Clone>(
                 frame.offset,
                 value(&s)?,
                 frame.easing.as_ref().unwrap_or(&easing).clone(),
+                true,
             ));
         }
     }
@@ -464,10 +525,10 @@ fn frames<V: Clone>(
     stops.dedup_by(|later, earlier| later.0 == earlier.0);
     stops.reverse();
     if stops[0].0 > 0.0 {
-        stops.insert(0, (0.0, own.clone(), easing.clone()));
+        stops.insert(0, (0.0, own.clone(), easing.clone(), false));
     }
     if stops[stops.len() - 1].0 < 1.0 {
-        stops.push((1.0, own, easing));
+        stops.push((1.0, own.clone(), easing, false));
     }
     // Past what the GPU holds, the ones in between go.
     if stops.len() > MAX_STOPS {
@@ -475,7 +536,7 @@ fn frames<V: Clone>(
         stops.truncate(MAX_STOPS - 1);
         stops.push(last);
     }
-    Some(stops)
+    Some((own, stops))
 }
 
 /// Keyframes share the author origin for rollback, so revert exposes the lower-origin
@@ -585,6 +646,9 @@ mod tests {
                 direction: Direction::Alternate,
                 fill: Fill::Both,
                 paused: false,
+                timeline: AnimationTimeline::Auto,
+                range: (RangeEdge::Normal, RangeEdge::Normal),
+                composite: Composite::Replace,
             }
         );
         assert_eq!(
@@ -626,10 +690,12 @@ mod tests {
                 &s.keyframes[k],
                 p,
                 Easing::LINEAR,
+                Composite::Replace,
                 &style,
                 &parent,
                 Root::default(),
                 (800.0, 600.0),
+                &Default::default(),
                 (100.0, 50.0),
             )
             .map(|(s, _)| s)

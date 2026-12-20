@@ -13,12 +13,14 @@ use crate::style::values::{Color, Length, LengthCtx, TransformFn};
 
 #[cfg(test)]
 mod border;
+mod compose;
 pub mod filter;
 pub mod layout;
 pub mod radius;
 pub mod shadow;
 mod transform;
 
+pub use compose::compose;
 pub use layout::{LayoutSample, LayoutSamples, LayoutValue, LayoutValues};
 pub use transform::{MAX_PRIMS, Op, Ops, Prim, TransformValue, concat, decompose, transform_pair, transform_stops};
 
@@ -63,6 +65,10 @@ pub enum Animatable {
     Ry,
     X,
     Y,
+    /// `offset-distance` and `offset-rotate`: where along its `offset-path` a box is, and how it's turned there.
+    /// Paint samples them each frame and rewrites the box's transform.
+    OffsetDistance,
+    OffsetRotate,
     // Layout properties, last, so an element's paint tracks come before them.
     Width,
     Height,
@@ -90,7 +96,7 @@ pub enum Animatable {
 }
 
 impl Animatable {
-    pub const ALL: [Animatable; 54] = [
+    pub const ALL: [Animatable; 56] = [
         Animatable::Color,
         Animatable::BackgroundColor,
         Animatable::BorderTopColor,
@@ -122,6 +128,8 @@ impl Animatable {
         Animatable::Ry,
         Animatable::X,
         Animatable::Y,
+        Animatable::OffsetDistance,
+        Animatable::OffsetRotate,
         Animatable::Width,
         Animatable::Height,
         Animatable::MinWidth,
@@ -236,6 +244,7 @@ impl Animatable {
             "border-bottom" => &[Self::BorderBottomColor],
             "border-left" => &[Self::BorderLeftColor],
             "-webkit-text-stroke" => &[Self::TextStrokeColor, Self::TextStrokeWidth],
+            "offset" => &[Self::OffsetDistance, Self::OffsetRotate],
             name => layout::shorthand(name),
         }
     }
@@ -273,6 +282,8 @@ impl Animatable {
             Decl::BackdropFilter(_) => Some(Animatable::BackdropFilter),
             Decl::StrokeDashoffset(_) => Some(Animatable::StrokeDashoffset),
             Decl::Geometry(g, _) => Some(Animatable::of_geometry(*g)),
+            Decl::OffsetDistance(_) => Some(Animatable::OffsetDistance),
+            Decl::OffsetRotate(_) => Some(Animatable::OffsetRotate),
             Decl::Pending { name, .. } | Decl::Wide(name, _) => Animatable::from_name(name),
             d => layout::of_decl(d),
         }
@@ -309,6 +320,8 @@ impl Animatable {
             "ry" => Animatable::Ry,
             "x" => Animatable::X,
             "y" => Animatable::Y,
+            "offset-distance" => Animatable::OffsetDistance,
+            "offset-rotate" => Animatable::OffsetRotate,
             "border-top-left-radius" => Animatable::BorderTopLeftRadius,
             "border-top-right-radius" => Animatable::BorderTopRightRadius,
             "border-bottom-right-radius" => Animatable::BorderBottomRightRadius,
@@ -343,6 +356,8 @@ impl Animatable {
             Animatable::Filter => "filter",
             Animatable::BackdropFilter => "backdrop-filter",
             Animatable::StrokeDashoffset => "stroke-dashoffset",
+            Animatable::OffsetDistance => "offset-distance",
+            Animatable::OffsetRotate => "offset-rotate",
             p => match p.geometry() {
                 Some(g) => g.name(),
                 None => layout::name(p),
@@ -631,6 +646,10 @@ pub enum AnimatedValue {
     /// A length an svg shape is drawn with (its `stroke-dashoffset`), its percentage left for paint to resolve
     /// against the viewport.
     SvgLength(LayoutValue),
+    /// `offset-distance`, its percentage of the path's length left for paint, which knows the path.
+    OffsetDistance(LayoutValue),
+    /// `offset-rotate`: see [`OffsetRotate::mix`](crate::style::computed::OffsetRotate::mix).
+    OffsetRotate(crate::style::computed::OffsetRotate),
 }
 
 impl AnimatedValue {
@@ -682,6 +701,12 @@ impl AnimatedValue {
             (AnimatedValue::FilterData(a), AnimatedValue::FilterData(b)) => AnimatedValue::FilterData(a.mix(*b, e)),
             (AnimatedValue::Layout(a), AnimatedValue::Layout(b)) => AnimatedValue::Layout(a.mix(b, e)),
             (AnimatedValue::SvgLength(a), AnimatedValue::SvgLength(b)) => AnimatedValue::SvgLength(a.mix(b, e)),
+            (AnimatedValue::OffsetDistance(a), AnimatedValue::OffsetDistance(b)) => {
+                AnimatedValue::OffsetDistance(a.mix(b, e))
+            }
+            (AnimatedValue::OffsetRotate(a), AnimatedValue::OffsetRotate(b)) => {
+                AnimatedValue::OffsetRotate(a.mix(b, e))
+            }
             _ => to.clone(),
         }
     }
@@ -827,6 +852,8 @@ pub struct AnimatedValues {
     pub border_color: [Color; 4],
     pub opacity: f32,
     pub stroke_dashoffset: Length,
+    pub offset_distance: Length,
+    pub offset_rotate: crate::style::computed::OffsetRotate,
     /// An svg shape's geometry, as written: its percentages are of the viewport, which paint knows.
     pub geometry: Option<Arc<SvgGeometry>>,
     /// As written: its lengths are resolved against the element's box ([`Ops::of`]).
@@ -870,6 +897,8 @@ impl AnimatedValues {
             border_color: style.border_color.map(|c| c.resolve(style.color)),
             opacity: style.opacity,
             stroke_dashoffset: style.svg.stroke_dashoffset,
+            offset_distance: style.motion().distance,
+            offset_rotate: style.motion().rotate,
             geometry: style.svg_geometry.clone(),
             transform: match style.transforms() {
                 std::borrow::Cow::Borrowed(_) => style.transform.clone(),
@@ -909,6 +938,7 @@ impl AnimatedValues {
             | Animatable::BorderBottomColor
             | Animatable::BorderLeftColor => AnimatedValue::Colors([self.border_color[p.border_side().unwrap()]; 4]),
             Animatable::Opacity => AnimatedValue::Opacity(self.opacity),
+            Animatable::OffsetRotate => AnimatedValue::OffsetRotate(self.offset_rotate),
             Animatable::Transform
             | Animatable::BorderTopLeftRadius
             | Animatable::BorderTopRightRadius
@@ -949,6 +979,7 @@ impl AnimatedValues {
             Animatable::BackdropFilter => same(&self.backdrop_filter, &to.backdrop_filter, color),
             p if p.is_layout() => self.layout.unchanged(&to.layout, p),
             Animatable::StrokeDashoffset => self.stroke_dashoffset == to.stroke_dashoffset,
+            Animatable::OffsetDistance => self.offset_distance == to.offset_distance,
             p if p.geometry().is_some() => {
                 let g = p.geometry().unwrap();
                 self.geometry_of(g) == to.geometry_of(g)
@@ -968,6 +999,12 @@ impl AnimatedValues {
                 Some(l) => LayoutValue::of_length(l, ctx),
                 None => LayoutValue::Size(crate::style::values::Size::Auto),
             }));
+        }
+        if p == Animatable::OffsetDistance {
+            return Some(AnimatedValue::OffsetDistance(LayoutValue::of_length(
+                self.offset_distance,
+                ctx,
+            )));
         }
         if p == Animatable::StrokeDashoffset {
             return Some(AnimatedValue::SvgLength(LayoutValue::of_length(

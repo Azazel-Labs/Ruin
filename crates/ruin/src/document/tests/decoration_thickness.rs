@@ -42,7 +42,7 @@ fn thickness_syntax_matches_browser_except_documented_new_draft_width_keywords()
 fn originating_thickness_survives_descendants_and_independent_decoration_lines() {
     let mut doc = Document::from_html(
         "thickness.html",
-        "<style>body{margin:0}#a{font-size:20px;text-decoration:underline red 10%}#b{font-size:40px;text-decoration:overline blue;text-decoration-thickness:inherit}#c{font-size:10px;text-decoration-thickness:50px}</style><div id='a'>base <span id='b'>large <i id='c'>small</i></span></div>",
+        "<style>body{margin:0}#a{font-size:20px;text-decoration:underline red 10%;text-decoration-skip-ink:none}#b{font-size:40px;text-decoration:overline blue;text-decoration-thickness:inherit}#c{font-size:10px;text-decoration-thickness:50px}</style><div id='a'>base <span id='b'>large <i id='c'>small</i></span></div>",
     );
     doc.update(viewport());
     assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());

@@ -62,11 +62,17 @@ impl Document {
                         .is_some_and(|s| s.marker.is_some() && takes(s, painted)))
                 .then_some(t.owner);
             }
-            let line = line?;
-            let shift = t.shift(line);
-            let g = p.glyphs[line.glyphs.clone()]
+            // Lines side by side, in columns, may share a height.
+            let g = p
+                .lines
                 .iter()
-                .find(|g| x >= g.x + shift && x < g.x + shift + g.advance)?;
+                .filter(|l| y >= l.top && y < l.top + l.height)
+                .find_map(|line| {
+                    let shift = t.shift(line);
+                    p.glyphs[line.glyphs.clone()]
+                        .iter()
+                        .find(|g| x >= g.x + shift && x < g.x + shift + g.advance)
+                })?;
             let at = g.cluster as usize;
             spans
                 .iter()

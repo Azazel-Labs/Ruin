@@ -366,6 +366,11 @@ pub const RUIN_IMAGE_JOIN_TOP: u32 = 8;
 /// An image's flag in `aux1[2]`: cut non-repeating tile edges that end inside its rounded shape.
 /// Tile size is the packed region size in `aux1[1]` divided by `aux0.zw`; shared outer edges are antialiased once.
 pub const RUIN_IMAGE_CUT: u32 = 128;
+/// An image's flag in `aux1[2]`: it's pixel art drawn bigger, each texel a square a whole number of pixels wide,
+/// `kx` across in bits 16-23 and `ky` down in bits 24-31. On each axis, with `q = u * k - 0.5` (`u` being
+/// `(p - origin) * texels`), `i = floor(q)` and `t = floor(i / k)`, bilinear blending starts from `t + (q - i)` when
+/// `i + 1 == k * (t + 1)` (the last pixel of a square) and from `t` otherwise, rather than from `u - 0.5`.
+pub const RUIN_IMAGE_PIXELATED: u32 = 512;
 /// An image's flag in `aux1[2]`: the following cold record's `radii[0..2]` are its tile gaps,
 /// as for [`RUIN_GRADIENT_TILE_GAPS`]. Spaced axes clamp image texels at each copy's edge.
 pub const RUIN_IMAGE_GAPS: u32 = 256;

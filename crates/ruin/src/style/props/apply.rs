@@ -3,7 +3,8 @@
 use super::*;
 
 /// Whether a declaration resolves before the others: font size (other lengths' `em` depends on it), custom
-/// properties, and `direction` and `writing-mode` (flow-relative properties map by them).
+/// properties, `direction` and `writing-mode` (flow-relative properties map by them) and `accent-color` (the user
+/// agent's controls are drawn in it).
 pub fn is_early(d: &Decl) -> bool {
     matches!(
         d,
@@ -11,6 +12,8 @@ pub fn is_early(d: &Decl) -> bool {
             | Decl::Wide("font-size" | "direction" | "writing-mode", _)
             | Decl::Direction(_)
             | Decl::WritingMode(_)
+            | Decl::ColorAdjust(ColorAdjustDecl::AccentColor(_))
+            | Decl::Wide("accent-color", _)
             | Decl::Custom(..)
     )
 }
@@ -56,8 +59,11 @@ pub fn uses_viewport(d: &Decl) -> bool {
         | Decl::TextStrokeWidth(l)
         | Decl::LetterSpacing(l)
         | Decl::VerticalAlignLength(l) => l.uses_viewport(),
-        Decl::TextDecorationThickness(DecorationThickness::Length(l)) => l.uses_viewport(),
+        Decl::TextDecorationThickness(DecorationThickness::Length(l)) | Decl::TextUnderlineOffset(Some(l)) => {
+            l.uses_viewport()
+        }
         Decl::ListStyleImage(v) => lists::image_uses_viewport(v),
+        Decl::Spacing(v) => v.uses_viewport(),
         Decl::TextShadow(v) => v.iter().any(|s| [s.x, s.y, s.blur].iter().any(|l| l.uses_viewport())),
         _ => false,
     }
@@ -140,6 +146,20 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::BackgroundPosition(v) => s.background_position = v.clone(),
         Decl::BackgroundSize(v) => s.background_size = v.clone(),
         Decl::BackgroundRepeat(v) => s.background_repeat = v.clone(),
+        Decl::BackgroundPositionX(v) => s.background_position = backgrounds::with_axis(&s.background_position, 0, v),
+        Decl::BackgroundPositionY(v) => s.background_position = backgrounds::with_axis(&s.background_position, 1, v),
+        Decl::BackgroundClip(v) => {
+            s.background_layers = BackgroundLayers::edited(&s.background_layers, |l| l.clip.clone_from(v))
+        }
+        Decl::BackgroundOrigin(v) => {
+            s.background_layers = BackgroundLayers::edited(&s.background_layers, |l| l.origin.clone_from(v))
+        }
+        Decl::BackgroundAttachment(v) => {
+            s.background_layers = BackgroundLayers::edited(&s.background_layers, |l| l.attachment.clone_from(v))
+        }
+        Decl::BackgroundBlendMode(v) => {
+            s.background_layers = BackgroundLayers::edited(&s.background_layers, |l| l.blend.clone_from(v))
+        }
         Decl::BorderWidth(i, v) => s.border_width[*i] = *v,
         Decl::BorderStyle(i, v) => s.border_style[*i] = *v,
         Decl::BorderColor(i, v) => s.border_color[*i] = *v,
@@ -196,6 +216,16 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::AnimationDirection(v) => animations(s).direction = v.clone(),
         Decl::AnimationFillMode(v) => animations(s).fill = v.clone(),
         Decl::AnimationPlayState(v) => animations(s).paused = v.clone(),
+        Decl::AnimationTimeline(v) => animations(s).timeline = v.clone(),
+        Decl::AnimationRangeStart(v) => animations(s).range_start = v.clone(),
+        Decl::AnimationRangeEnd(v) => animations(s).range_end = v.clone(),
+        Decl::AnimationComposition(v) => animations(s).composition = v.clone(),
+        Decl::ScrollTimelineName(v) => s.set_timelines(|t| t.scroll_name = v.clone()),
+        Decl::ScrollTimelineAxis(v) => s.set_timelines(|t| t.scroll_axis = v.clone()),
+        Decl::ViewTimelineName(v) => s.set_timelines(|t| t.view_name = v.clone()),
+        Decl::ViewTimelineAxis(v) => s.set_timelines(|t| t.view_axis = v.clone()),
+        Decl::ViewTimelineInset(v) => s.set_timelines(|t| t.view_inset = v.clone()),
+        Decl::TimelineScope(v) => s.set_timelines(|t| t.scope = v.clone()),
         Decl::Transform(v) => s.transform = v.clone(),
         Decl::FontFeatureSettings(v) => s.font_feature_settings = v.clone(),
         Decl::FontKerning(v) => s.font_kerning = *v,
@@ -213,6 +243,12 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::PerspectiveOrigin(x, y) => s.perspective_origin = (*x, *y),
         Decl::BackfaceVisibility(v) => s.backface_visibility = *v,
         Decl::TransformStyle(v) => s.transform_style = *v,
+        Decl::TransformBox(v) => s.set_motion(|m| m.transform_box = *v),
+        Decl::OffsetPath(path, coord_box) => s.set_motion(|m| (m.path, m.coord_box) = (path.clone(), *coord_box)),
+        Decl::OffsetDistance(v) => s.set_motion(|m| m.distance = *v),
+        Decl::OffsetRotate(v) => s.set_motion(|m| m.rotate = *v),
+        Decl::OffsetAnchor(v) => s.set_motion(|m| m.anchor = *v),
+        Decl::OffsetPosition(v) => s.set_motion(|m| m.position = *v),
         Decl::TextStrokeWidth(v) => {
             s.text_stroke_width_set = true;
             s.text_stroke_width = v.resolve(0.0, &s.length_ctx(root, viewport)).max(0.0);
@@ -263,7 +299,9 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::WritingMode(v) => s.writing_mode = *v,
         Decl::TextOrientation(v) => s.text_orientation = *v,
         Decl::TextCombine(v) => s.text_combine = *v,
-        Decl::WhiteSpace(v) => s.white_space = *v,
+        Decl::WhiteSpaceCollapse(v) => s.white_space.collapse = *v,
+        Decl::TextWrapMode(v) => s.white_space.wrap = *v,
+        Decl::Spacing(v) => v.apply(s, s.font_size, &s.length_ctx(root, viewport)),
         Decl::OverflowWrap(v) => s.overflow_wrap = *v,
         Decl::WordBreak(v) => s.word_break = *v,
         Decl::TextOverflow(v) => s.text_overflow = *v,
@@ -291,6 +329,16 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::TextDecorationLine(v) => s.text_decoration_line = *v,
         Decl::TextDecorationColor(v) => s.text_decoration_color = *v,
         Decl::TextDecorationStyle(v) => s.text_decoration_style = *v,
+        Decl::TextUnderlineOffset(v) => {
+            let offset = v.map(|l| wide_values::get(&l, &s.length_ctx(root, viewport), s.color, true));
+            s.set_decor(|d| d.underline_offset = offset);
+        }
+        Decl::TextUnderlinePosition(v) => s.set_decor(|d| d.underline_position = *v),
+        Decl::TextDecorationSkipInk(v) => s.set_decor(|d| d.skip_ink = *v),
+        Decl::TextEmphasisStyle(v) => s.set_decor(|d| d.emphasis_style = v.clone()),
+        Decl::TextEmphasisColor(v) => s.set_decor(|d| d.emphasis_color = *v),
+        Decl::TextEmphasisPosition(v) => s.set_decor(|d| d.emphasis_position = *v),
+        Decl::CaretColor(v) => s.set_decor(|d| d.caret_color = *v),
         Decl::TextDecorationThickness(v) => {
             s.text_decoration_thickness = match *v {
                 DecorationThickness::Length(l) => {
@@ -305,6 +353,8 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::ImageRendering(v) => s.image_rendering = *v,
         Decl::ImageOrientation(v) => s.image_orientation = *v,
         Decl::ImageTint(v) => s.image_tint = *v,
+        Decl::ColorAdjust(d) => d.apply(s),
+        Decl::Accent(target, contrast) => color_adjust::apply_accent(s, *target, *contrast),
         Decl::BorderImageSource(v) => {
             if v.is_some() || s.border_image.is_some() {
                 border_image(s).source = v.clone();
@@ -323,6 +373,8 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::RubyPosition(v) => s.ruby.position = *v,
         Decl::RubyAlign(v) => s.ruby.align = *v,
         Decl::RubyMerge(v) => s.ruby.merge = *v,
+        Decl::TextBoxTrim(v) => s.text_box.trim = *v,
+        Decl::TextBoxEdge(v) => s.text_box.edge = *v,
         Decl::UserSelect(v) => {
             if let Some(v) = v {
                 s.user_select = v.under(parent.user_select);
@@ -352,6 +404,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::StrokeDashoffset(v) => Arc::make_mut(&mut s.svg).stroke_dashoffset = *v,
         Decl::Geometry(g, v) => s.set_geometry(*g, *v),
         Decl::VectorEffect(on) => s.set_non_scaling_stroke(*on),
+        Decl::Column(c) => c.apply(s),
         Decl::ScrollSnapType(axis, mandatory) => s.set_snap(|n| (n.axis, n.mandatory) = (*axis, *mandatory)),
         Decl::ScrollSnapAlign(v) => s.set_snap(|n| n.align = *v),
         Decl::ScrollSnapStop(v) => s.set_snap(|n| n.always = *v),

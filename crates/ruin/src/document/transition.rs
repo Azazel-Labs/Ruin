@@ -10,6 +10,7 @@ pub(crate) fn layout_moves(
     old: &LayoutResult,
     new: &LayoutResult,
     paint: &PaintIndex,
+    styles: &Styles,
     nodes: &mut Vec<NodeId>,
     texts: &mut Vec<usize>,
 ) -> bool {
@@ -46,6 +47,22 @@ pub(crate) fn layout_moves(
         if !same_content || paint.text_moved_in(old, new, i, &mut spaces) {
             texts.push(i);
             moved += 1;
+        }
+    }
+    // A box on a motion path is placed against the box holding it, which may have moved or resized without it
+    // (even one that draws nothing): when any box's geometry changed, those boxes are drawn again.
+    let resized = |(a, b): (&BoxLayout, &BoxLayout)| a.rect != b.rect || a.border != b.border || a.padding != b.padding;
+    let mut on_paths = new
+        .boxes
+        .iter()
+        .filter(|b| styles.get(b.node).is_some_and(|s| s.has_motion_path()))
+        .peekable();
+    if on_paths.peek().is_some() && old.boxes.iter().zip(&new.boxes).any(resized) {
+        for b in on_paths {
+            if !nodes.contains(&b.node) {
+                nodes.push(b.node);
+                moved += 1;
+            }
         }
     }
     moved <= budget
@@ -96,10 +113,14 @@ pub(crate) fn transition(
     } = cx;
     let time = media.time;
     let before = repaint.len();
-    let size = |node: NodeId| {
-        layout
-            .box_index(node)
-            .map_or((0.0, 0.0), |i| (layout.boxes[i].rect.w, layout.boxes[i].rect.h))
+    // The size of the box a transform's percentages are of (its `transform-box`).
+    let size = |node: NodeId| match (layout.box_of(node), styles.get(node)) {
+        (Some(b), Some(s)) => {
+            let r = crate::paint::transform_rect(s, b);
+            (r.w, r.h)
+        }
+        (Some(b), None) => (b.rect.w, b.rect.h),
+        _ => (0.0, 0.0),
     };
     // New tracks and the indices of those that stop wait to the end, to be put in and taken out in one pass: one
     // at a time, each moved every track after it, which made a theme switch's thousands of tracks quadratic. In
@@ -196,6 +217,8 @@ pub(crate) fn transition(
                         }
                         // `auto`, a keyword or a nonlinear math function with a percentage, against anything else.
                         (AnimatedValue::Layout(a), AnimatedValue::Layout(b)) => a.interpolates(b),
+                        (AnimatedValue::OffsetDistance(a), AnimatedValue::OffsetDistance(b)) => a.interpolates(b),
+                        (AnimatedValue::OffsetRotate(a), AnimatedValue::OffsetRotate(b)) => a.interpolates(b),
                         _ => true,
                     }
             });

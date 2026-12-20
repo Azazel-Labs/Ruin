@@ -23,7 +23,8 @@ impl Built {
         lane: &mut Lane,
         jobs: &dyn Jobs,
     ) -> bool {
-        if self.info.len() != tree.capacity() || self.root != styles.root || self.viewport != viewport {
+        if self.info.len() != tree.capacity() || self.root != styles.root || self.viewport != viewport || self.multicol
+        {
             return false;
         }
         let planned = !changed.is_empty() && lane.plan == changed;

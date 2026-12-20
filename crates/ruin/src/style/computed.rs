@@ -1,32 +1,53 @@
 //! Computed styles: one compact struct per element, every property a typed field.
 
+mod background;
 mod blend;
+mod changes;
+mod color_adjust;
+mod decor;
 mod font_features;
 mod image;
+mod multicol;
 mod ruby;
 mod snap;
 mod svg;
+mod text_box;
+mod text_spacing;
+mod transforms;
 mod user_select;
 mod writing;
+pub use background::{BackgroundLayers, BgAttachment, BgBox, BgClip};
 pub use blend::BlendMode;
+pub use changes::{affects_layout, stacks};
+pub use color_adjust::{ColorAdjust, ColorSchemes, DEFAULT_ACCENT, ForcedColorAdjust};
+pub use decor::*;
 pub use font_features::*;
 pub use image::{ImageOrientation, ImageRendering, ObjectFit};
+pub use multicol::{Break, BreakInside, ColumnFill, Columns};
 pub use ruby::{Ruby, RubyAlign, RubyMerge, RubyPosition};
 pub use snap::{ScrollSnap, SnapAlign, SnapAxis};
 pub use svg::{
     BasicShape, ClipPathValue, DominantBaseline, FillRule, Geometry, LineCap, LineJoin, MaskType, MaskValue,
     PaintLayer, PaintOrder, ShapeRadius, SvgFill, SvgGeometry, SvgPaint, TextAnchor,
 };
+pub use text_box::{TextBox, TextBoxEdge, TextBoxTrim, TextEdge};
+pub use text_spacing::{
+    Hyphens, LineBreak, OverflowWrap, TabSize, TextAlignLast, TextJustify, TextSpacing, TextWrapStyle, WhiteSpace,
+    WhiteSpaceCollapse, WordBreak,
+};
+pub use transforms::{
+    CoordBox, IndividualTransforms, MotionPath, OffsetPath, OffsetPosition, OffsetRotate, Ray, RaySize, RotateFollow,
+    TransformBox,
+};
 pub use user_select::UserSelect;
 pub use writing::{TextCombine, TextOrientation, WritingMode};
 
 use crate::style::anchor::{AnchorName, AnchorScope, PositionArea, PositionVisibility, TryOption, TryOrder};
-use std::sync::{Arc, LazyLock};
-
 use crate::style::values::{
     BgImage, BgRepeat, BgSize, Color, ColorValue, FilterFn, GridAreas, GridLine, Length, LengthAuto, LengthCtx, Root,
     Shadow, Size, Track, TrackSize, TransformFn,
 };
+use std::sync::{Arc, LazyLock};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Display {
@@ -81,8 +102,7 @@ impl Display {
         )
     }
 
-    /// How it lays out its children: an inline box as the block it is inside (`inline-flex` as `flex`), anything
-    /// else as itself.
+    /// How it lays out its children: an inline box as the block it's inside (`inline-flex` as `flex`), else itself.
     pub fn inner(self) -> Display {
         match self {
             Display::InlineBlock => Display::FlowRoot,
@@ -315,6 +335,7 @@ pub enum TextAlign {
     LegacyLeft,
     LegacyRight,
     LegacyCenter,
+    Justify,
 }
 
 /// `direction`: which way inline content runs, and so where a line's start is.
@@ -323,73 +344,6 @@ pub enum TextDirection {
     #[default]
     Ltr,
     Rtl,
-}
-
-/// The lines `text-decoration-line` draws through text.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct DecorationLines {
-    pub underline: bool,
-    pub overline: bool,
-    pub line_through: bool,
-}
-
-/// `text-decoration-style`: how a decoration line is drawn.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum DecorationStyle {
-    #[default]
-    Solid,
-    /// Two lines, each as thick as a solid one, a line's thickness apart.
-    Double,
-    /// Square dots as wide as the line is thick, a dot apart.
-    Dotted,
-    /// Dashes three times as long as the line is thick, as far apart.
-    Dashed,
-    Wavy,
-}
-
-/// The specified/computed thickness. Relative lengths compute before propagation; percentages remain relative
-/// for explicit inheritance and resolve against the font size of the element originating a decoration.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub enum DecorationThickness {
-    #[default]
-    Auto,
-    FromFont,
-    Length(Length),
-}
-
-/// Font selection for `from-font`, captured from the decorating element rather than a descendant glyph.
-#[derive(Clone, Debug, PartialEq)]
-pub struct DecorationFont {
-    pub family: Arc<[Arc<str>]>,
-    pub weight: u16,
-    pub italic: bool,
-    pub size: f32,
-}
-
-/// One decoration line, shared by the element that declared it and its decorated descendants.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Decoration {
-    pub color: Color,
-    pub style: DecorationStyle,
-    /// Explicit used thickness in CSS pixels; `None` uses font metrics.
-    pub thickness: Option<f32>,
-    /// Only `from-font` captures a particular decorating font. Auto keeps the run-based metric choice.
-    pub font: Option<DecorationFont>,
-}
-
-/// The decoration lines drawn through an element's text: its own and those its ancestors propagate to it, each
-/// in the color and style of the element that declared it (the innermost, when two declare the same line).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Decorations {
-    pub underline: Option<Arc<Decoration>>,
-    pub overline: Option<Arc<Decoration>>,
-    pub line_through: Option<Arc<Decoration>>,
-}
-
-impl Decorations {
-    pub fn is_none(&self) -> bool {
-        self.underline.is_none() && self.overline.is_none() && self.line_through.is_none()
-    }
 }
 
 /// `vertical-align`: where an inline element, inline box or image sits up and down in its line, against its
@@ -504,34 +458,6 @@ impl TextTransform {
             TextTransform::Capitalize => out.push(c),
         }
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WhiteSpace {
-    Normal,
-    NoWrap,
-    Pre,
-    PreWrap,
-    PreLine,
-    BreakSpaces,
-}
-
-/// Where a word too wide for its line may break (CSS `overflow-wrap`): only between words (`Normal`), anywhere in it
-/// when it overflows (`BreakWord`), or that too and its clusters count for min-content sizing (`Anywhere`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OverflowWrap {
-    Normal,
-    BreakWord,
-    Anywhere,
-}
-
-/// Where words break (CSS `word-break`): between them (`Normal`), at any cluster to fill each line (`BreakAll`), or
-/// as `overflow-wrap: anywhere` has it (`BreakWord`). `keep-all` reads as `Normal`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WordBreak {
-    Normal,
-    BreakAll,
-    BreakWord,
 }
 
 /// What a line that overflows its clipping container shows at the end: nothing more (`Clip`), or `…`.
@@ -678,9 +604,8 @@ pub struct ComputedStyle {
     pub contain: Contain,
     /// `container-type` and `container-name`. Not inherited.
     pub container: crate::style::container::Container,
-    /// The size container units (`cqw`, `cqh` and so on) are of: the content box of the nearest query container
-    /// on each axis, from the last layout, or a negative size for an axis with none, where they're the
-    /// viewport's.
+    /// The size container units (`cqw`, `cqh` and so on) are of: the nearest query container's content box on each
+    /// axis, from the last layout, or a negative size for an axis with none (then they're the viewport's).
     pub cq: (f32, f32),
     pub overflow_x: Overflow,
     pub overflow_y: Overflow,
@@ -692,7 +617,8 @@ pub struct ComputedStyle {
     pub margin: Sides<LengthAuto>,
     pub padding: Sides<Length>,
     pub row_gap: Length,
-    pub column_gap: Length,
+    /// `None` for `normal`: no gap between flex or grid tracks, `1em` between columns.
+    pub column_gap: Option<Length>,
     // Flex.
     pub flex_direction: FlexDirection,
     pub flex_wrap: FlexWrap,
@@ -729,6 +655,7 @@ pub struct ComputedStyle {
     pub background_position: Option<Arc<[(Length, Length)]>>,
     pub background_size: Option<Arc<[BgSize]>>,
     pub background_repeat: Option<Arc<[[BgRepeat; 2]]>>,
+    pub background_layers: Option<Arc<BackgroundLayers>>,
     pub border_width: Sides<Length>,
     pub border_style: Sides<BorderStyle>,
     pub border_color: Sides<ColorValue>,
@@ -753,13 +680,19 @@ pub struct ComputedStyle {
     pub transform: Arc<[TransformFn]>,
     /// `translate`, `rotate` and `scale`; `None` when all three are `none`. See [`ComputedStyle::transforms`].
     pub individual_transforms: Option<Arc<IndividualTransforms>>,
+    /// The `offset-*` properties and `transform-box`; `None` while all are initial. See [`ComputedStyle::motion`].
+    pub motion: Option<Arc<MotionPath>>,
     /// CSS Anchor Positioning's properties; `None` when all are initial. See [`Anchoring`].
     pub anchoring: Option<Arc<Anchoring>>,
     /// CSS Scroll Snap's properties; `None` when all are initial. See [`ComputedStyle::snap`].
     pub scroll_snap: Option<Arc<ScrollSnap>>,
+    /// CSS Scroll-driven Animations' named timelines; `None` when all are initial. See [`ComputedStyle::timelines`].
+    pub timelines: Option<Arc<crate::style::animation::Timelines>>,
+    /// CSS Multi-column Layout's and CSS Fragmentation's properties; `None` when all are initial. See
+    /// [`ComputedStyle::columns`].
+    pub multicol: Option<Arc<Columns>>,
     pub transform_origin: (Length, Length),
-    /// `perspective`: how far in front of the box the eye its transformed children are seen from is; `None` for
-    /// `none`. No percentages.
+    /// `perspective`: the length in front of the box its transformed children are seen from; `None` for `none`.
     pub perspective: Option<Length>,
     /// `perspective-origin`: where, over its border box, that eye is.
     pub perspective_origin: (Length, Length),
@@ -831,6 +764,9 @@ pub struct ComputedStyle {
     pub text_shadow_set: bool,
     /// `letter-spacing` in pixels, added after each character; `normal` is 0.
     pub letter_spacing: f32,
+    /// `word-spacing`, `tab-size`, `text-indent`, justification, `text-wrap-style`, hyphenation and `line-break`
+    /// (inherited; see [`ComputedStyle::text_spacing`]): `None` while all are initial.
+    pub spacing: Option<Arc<TextSpacing>>,
     /// Where an inline element sits up and down in its line (not inherited).
     pub vertical_align: VerticalAlign,
     /// The element's own `text-decoration-line` (not inherited; see `decorations`).
@@ -842,6 +778,9 @@ pub struct ComputedStyle {
     pub text_decoration_thickness: DecorationThickness,
     /// The lines drawn through the element's text, set by [`ComputedStyle::finish_decorations`].
     pub decorations: Decorations,
+    /// The inherited underline placement, ink skipping, emphasis and caret properties: `None` while all are
+    /// initial (see [`ComputedStyle::decor`]).
+    pub text_decor: Option<Arc<TextDecor>>,
     /// How an image fills its content box, and where it goes in it (both not inherited).
     pub object_fit: ObjectFit,
     pub object_position: (Length, Length),
@@ -861,6 +800,8 @@ pub struct ComputedStyle {
     pub user_select: UserSelect,
     /// `ruby-position`, `ruby-align` and `ruby-merge` (inherited).
     pub ruby: Ruby,
+    /// `text-box-trim` (not inherited) and `text-box-edge` (inherited).
+    pub text_box: TextBox,
     /// The element's own `touch-action` (not inherited).
     pub touch_action: TouchAction,
     /// The element's own `scrollbar-width` (not inherited).
@@ -870,6 +811,8 @@ pub struct ComputedStyle {
     pub overscroll: [OverscrollBehavior; 2],
     /// `scrollbar-color`: its scrollbars' thumb and track colors, or `None` (`auto`) for Ruin's own.
     pub scrollbar_color: Option<(ColorValue, ColorValue)>,
+    /// `color-scheme`, `accent-color`, `print-color-adjust` and `forced-color-adjust` (inherited; see [`ColorAdjust`]).
+    pub color_adjust: Option<Arc<ColorAdjust>>,
     // Svg (inherited).
     pub svg: Arc<SvgPaint>,
     /// An svg shape's `cx`, `cy`, `r`, `rx`, `ry`, `x` and `y`, not inherited; `None` where all are initial.
@@ -926,38 +869,7 @@ pub struct Anchoring {
     pub tried: Option<Arc<[Option<Arc<ComputedStyle>>]>>,
 }
 
-/// `translate`, `rotate` and `scale`, each as the transform functions it stands for (empty for `none`).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct IndividualTransforms {
-    pub translate: Arc<[TransformFn]>,
-    pub rotate: Arc<[TransformFn]>,
-    pub scale: Arc<[TransformFn]>,
-}
-
 impl ComputedStyle {
-    /// Whether the box is transformed: by `transform`, or by `translate`, `rotate` or `scale`.
-    pub fn has_transform(&self) -> bool {
-        !self.transform.is_empty() || self.individual_transforms.is_some()
-    }
-
-    /// The box's whole transform: `translate`, then `rotate`, then `scale`, then `transform`'s functions, as CSS
-    /// composes them. Borrowed unless one of the first three is set.
-    pub fn transforms(&self) -> std::borrow::Cow<'_, [TransformFn]> {
-        match &self.individual_transforms {
-            None => std::borrow::Cow::Borrowed(&self.transform),
-            Some(i) => std::borrow::Cow::Owned(
-                i.translate
-                    .iter()
-                    .chain(i.rotate.iter())
-                    .chain(i.scale.iter())
-                    .chain(self.transform.iter())
-                    .cloned()
-                    .collect(),
-            ),
-        }
-    }
-
-    /// Sets one of `translate`, `rotate` and `scale` (by `part`), dropping the three when all are `none`.
     /// The anchor names it has (`anchor-name`).
     pub fn anchor_names(&self) -> &[AnchorName] {
         self.anchoring.as_deref().map_or(&[], |a| &a.names)
@@ -1002,18 +914,6 @@ impl ComputedStyle {
         self.anchoring.as_deref()?.tried.as_deref()?.get(i)?.as_deref()
     }
 
-    /// The scroll snap properties' values.
-    pub fn snap(&self) -> &ScrollSnap {
-        static INITIAL: LazyLock<ScrollSnap> = LazyLock::new(ScrollSnap::default);
-        self.scroll_snap.as_deref().unwrap_or(&INITIAL)
-    }
-
-    pub(crate) fn set_snap(&mut self, change: impl FnOnce(&mut ScrollSnap)) {
-        let mut s = self.scroll_snap.as_deref().cloned().unwrap_or_default();
-        change(&mut s);
-        self.scroll_snap = (s != ScrollSnap::default()).then(|| Arc::new(s));
-    }
-
     pub(crate) fn set_anchoring(&mut self, change: impl FnOnce(&mut Anchoring)) {
         let mut a = self.anchoring.as_deref().cloned().unwrap_or_default();
         change(&mut a);
@@ -1040,16 +940,6 @@ impl ComputedStyle {
     pub fn geometry(&self) -> &SvgGeometry {
         static INITIAL: LazyLock<SvgGeometry> = LazyLock::new(SvgGeometry::default);
         self.svg_geometry.as_deref().unwrap_or(&INITIAL)
-    }
-
-    pub(crate) fn set_individual_transform(
-        &mut self,
-        part: fn(&mut IndividualTransforms) -> &mut Arc<[TransformFn]>,
-        value: Arc<[TransformFn]>,
-    ) {
-        let mut parts = self.individual_transforms.as_deref().cloned().unwrap_or_default();
-        *part(&mut parts) = value;
-        self.individual_transforms = (parts != IndividualTransforms::default()).then(|| Arc::new(parts));
     }
 
     /// The foreground color of HTML text, independently of decorations and currentColor consumers.
@@ -1091,7 +981,7 @@ impl ComputedStyle {
             margin: [LengthAuto::Length(zero); 4],
             padding: [zero; 4],
             row_gap: zero,
-            column_gap: zero,
+            column_gap: None,
             flex_direction: FlexDirection::Row,
             flex_wrap: FlexWrap::NoWrap,
             flex_line_count: 1,
@@ -1118,6 +1008,7 @@ impl ComputedStyle {
             background_position: None,
             background_size: None,
             background_repeat: None,
+            background_layers: None,
             border_width: [Length::Px(3.0); 4],
             border_style: [BorderStyle::None; 4],
             border_color: [ColorValue::CurrentColor; 4],
@@ -1135,8 +1026,11 @@ impl ComputedStyle {
             effect: None,
             transform: Arc::from([]),
             individual_transforms: None,
+            motion: None,
             anchoring: None,
             scroll_snap: None,
+            timelines: None,
+            multicol: None,
             transform_origin: (Length::Percent(50.0), Length::Percent(50.0)),
             perspective: None,
             perspective_origin: (Length::Percent(50.0), Length::Percent(50.0)),
@@ -1169,7 +1063,7 @@ impl ComputedStyle {
             writing_mode: WritingMode::HorizontalTb,
             text_orientation: TextOrientation::Mixed,
             text_combine: TextCombine::None,
-            white_space: WhiteSpace::Normal,
+            white_space: WhiteSpace::NORMAL,
             overflow_wrap: OverflowWrap::Normal,
             word_break: WordBreak::Normal,
             text_transform: TextTransform::None,
@@ -1191,6 +1085,7 @@ impl ComputedStyle {
             text_decoration_style: DecorationStyle::Solid,
             text_decoration_thickness: DecorationThickness::Auto,
             decorations: Decorations::default(),
+            text_decor: None,
             object_fit: ObjectFit::Fill,
             object_position: (Length::Percent(50.0), Length::Percent(50.0)),
             image_rendering: ImageRendering::Auto,
@@ -1203,10 +1098,13 @@ impl ComputedStyle {
             navigation_inherit: 0,
             user_select: UserSelect::Text,
             ruby: Ruby::default(),
+            spacing: None,
+            text_box: TextBox::default(),
             touch_action: TouchAction::AUTO,
             scrollbar_width: ScrollbarWidth::Auto,
             overscroll: [OverscrollBehavior::Auto; 2],
             scrollbar_color: None,
+            color_adjust: None,
             svg: Arc::new(SvgPaint::initial()),
             svg_geometry: None,
             custom: Arc::from([]),
@@ -1257,6 +1155,7 @@ impl ComputedStyle {
             text_shadow: parent.text_shadow.clone(),
             letter_spacing: parent.letter_spacing,
             decorations: parent.decorations.clone(),
+            text_decor: parent.text_decor.clone(),
             image_rendering: parent.image_rendering,
             image_orientation: parent.image_orientation,
             visibility: parent.visibility,
@@ -1264,7 +1163,10 @@ impl ComputedStyle {
             pointer_events: parent.pointer_events,
             user_select: parent.user_select,
             ruby: parent.ruby,
+            spacing: parent.spacing.clone(),
+            text_box: parent.text_box.inherited(),
             scrollbar_color: parent.scrollbar_color,
+            color_adjust: parent.color_adjust.clone(),
             svg: parent.svg.clone(),
             custom: parent.custom.clone(),
             custom_base: None,
@@ -1273,54 +1175,8 @@ impl ComputedStyle {
             list_style_position: parent.list_style_position,
             list_style_image: parent.list_style_image.clone(),
             cq: parent.cq,
+            multicol: multicol::inherited(&parent.multicol),
             ..ComputedStyle::initial()
-        }
-    }
-
-    /// Adds the element's own decoration lines, in its `text-decoration-color`, to those it inherited, once its
-    /// declarations are applied. An absolutely positioned box's text isn't decorated by its ancestors' lines, as
-    /// in CSS: they reach only in-flow descendants.
-    pub fn finish_decorations(&mut self, root: Root, viewport: (f32, f32)) {
-        if self.position.out_of_flow() {
-            self.decorations = Decorations::default();
-        }
-        let lines = self.text_decoration_line;
-        if lines == DecorationLines::default() {
-            return;
-        }
-        let color = self.text_decoration_color.resolve(self.color);
-        let style = self.text_decoration_style;
-        let (thickness, font) = match self.text_decoration_thickness {
-            DecorationThickness::Auto => (None, None),
-            DecorationThickness::FromFont => (
-                None,
-                Some(DecorationFont {
-                    family: self.font_family.clone(),
-                    weight: self.font_weight,
-                    italic: self.font_style != FontStyle::Normal,
-                    size: self.font_size,
-                }),
-            ),
-            DecorationThickness::Length(length) => (
-                Some(length.resolve(self.font_size, &self.length_ctx(root, viewport))),
-                None,
-            ),
-        };
-        let decoration = Arc::new(Decoration {
-            color,
-            style,
-            thickness,
-            font,
-        });
-        let d = &mut self.decorations;
-        for (on, slot) in [
-            (lines.underline, &mut d.underline),
-            (lines.overline, &mut d.overline),
-            (lines.line_through, &mut d.line_through),
-        ] {
-            if on {
-                *slot = Some(decoration.clone());
-            }
         }
     }
 
@@ -1335,8 +1191,7 @@ impl ComputedStyle {
         }
     }
 
-    /// Whether the box clips what overflows its padding box: its overflow isn't visible, or it has paint
-    /// containment.
+    /// Whether the box clips what overflows its padding box: overflow other than visible, or paint containment.
     pub fn clips(&self) -> bool {
         self.overflow_x != Overflow::Visible || self.overflow_y != Overflow::Visible || self.contain.paint
     }
@@ -1384,114 +1239,4 @@ impl ComputedStyle {
     pub fn custom_property(&self, name: &str) -> Option<&str> {
         self.custom.iter().rev().find(|(n, _)| &**n == name).map(|(_, v)| &**v)
     }
-}
-
-/// Whether a box with this style is a stacking context for paint alone, its z-index aside: what it draws is
-/// drawn through something it pushes first (a layer, a clip path, a mask, an effect), so a descendant's
-/// `z-index` can't lift it out. Layout keeps descendants under such a box (see `ruin::layout`'s paint order).
-/// A box that animates is counted, as it may fade or move while its style stays as it is.
-pub fn stacks(s: &ComputedStyle) -> bool {
-    s.opacity < 1.0
-        || s.isolation == Isolation::Isolate
-        || s.mix_blend_mode != BlendMode::Normal
-        || !s.filter.is_empty()
-        || !s.backdrop_filter.is_empty()
-        || s.has_transform()
-        || s.perspective.is_some()
-        || s.transform_style == TransformStyle::Preserve3d
-        || s.effect.is_some()
-        || s.clip_path != ClipPathValue::None
-        || !matches!(s.mask, MaskValue::None)
-        || s.animations.is_some()
-}
-
-/// Whether a style change can move or resize anything, as opposed to only changing pixels: a box's geometry,
-/// how its children flow, or how its text shapes. A change that doesn't can skip layout.
-pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
-    let borders = |s: &ComputedStyle| s.border_style.map(|b| b != BorderStyle::None);
-    a.display != b.display
-        || a.marker != b.marker
-        || a.list_style_type != b.list_style_type
-        || a.list_style_position != b.list_style_position
-        || a.list_style_image != b.list_style_image
-        || a.marker_image != b.marker_image
-        || a.position != b.position
-        || a.z_index != b.z_index
-        || stacks(a) != stacks(b)
-        || (a.has_transform() != b.has_transform())
-        || (a.effect.is_some() != b.effect.is_some())
-        || a.inset != b.inset
-        || a.anchoring != b.anchoring
-        || a.width != b.width
-        || a.height != b.height
-        || a.min_width != b.min_width
-        || a.min_height != b.min_height
-        || a.max_width != b.max_width
-        || a.max_height != b.max_height
-        || a.aspect_ratio != b.aspect_ratio
-        || a.box_sizing != b.box_sizing
-        || a.float != b.float
-        || a.clear != b.clear
-        || a.contain != b.contain
-        || a.container != b.container
-        || a.cq != b.cq
-        || a.overflow_x != b.overflow_x
-        || a.text_overflow != b.text_overflow
-        || a.line_clamp != b.line_clamp
-        || a.overflow_y != b.overflow_y
-        || a.margin != b.margin
-        || a.padding != b.padding
-        || a.row_gap != b.row_gap
-        || a.column_gap != b.column_gap
-        || a.flex_direction != b.flex_direction
-        || a.flex_wrap != b.flex_wrap
-        || a.flex_line_count != b.flex_line_count
-        || a.flex_grow != b.flex_grow
-        || a.flex_shrink != b.flex_shrink
-        || a.flex_basis != b.flex_basis
-        || a.order != b.order
-        || a.justify_content != b.justify_content
-        || a.align_content != b.align_content
-        || a.align_items != b.align_items
-        || a.align_self != b.align_self
-        || a.justify_items != b.justify_items
-        || a.justify_self != b.justify_self
-        || a.grid_template_columns != b.grid_template_columns
-        || a.grid_template_rows != b.grid_template_rows
-        || a.grid_template_areas != b.grid_template_areas
-        || a.grid_auto_columns != b.grid_auto_columns
-        || a.grid_auto_rows != b.grid_auto_rows
-        || a.grid_column != b.grid_column
-        || a.grid_row != b.grid_row
-        || a.grid_auto_flow != b.grid_auto_flow
-        || a.border_width != b.border_width
-        || borders(a) != borders(b)
-        || a.font_family != b.font_family
-        || a.font_size != b.font_size
-        || a.font_weight != b.font_weight
-        || a.font_style != b.font_style
-        || a.line_height != b.line_height
-        || a.text_align != b.text_align
-        || a.direction != b.direction
-        || a.white_space != b.white_space
-        || a.overflow_wrap != b.overflow_wrap
-        || a.word_break != b.word_break
-        || a.text_transform != b.text_transform
-        || a.font_feature_settings != b.font_feature_settings
-        || a.font_kerning != b.font_kerning
-        || a.font_variant_ligatures != b.font_variant_ligatures
-        || a.font_variant_caps != b.font_variant_caps
-        || a.font_variant_position != b.font_variant_position
-        || a.font_variant_east_asian != b.font_variant_east_asian
-        || a.font_variant_alternates != b.font_variant_alternates
-        || a.font_variant_numeric != b.font_variant_numeric
-        || a.text_fit != b.text_fit
-        || a.ruby != b.ruby
-        || a.letter_spacing != b.letter_spacing
-        || a.vertical_align != b.vertical_align
-        || a.image_orientation != b.image_orientation
-        || a.content != b.content
-        || a.quotes != b.quotes
-        || a.counters != b.counters
-        || a.generated != b.generated
 }

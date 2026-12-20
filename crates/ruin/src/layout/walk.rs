@@ -25,6 +25,8 @@ pub(crate) struct Walk<'a> {
     /// that they don't reach the page's bottom (see [`clips_page`]).
     pub(crate) depth: u32,
     pub(crate) clipped: bool,
+    /// The multi-column box whose content is being moved into its columns, if one is (see [`Walk::place_in_columns`]).
+    pub(crate) cols: Option<Cols>,
     /// Where the next text read out goes in the result's texts. A whole readout writes over the last one's,
     /// which it keeps until the end (see [`Walk::text`]).
     pub(crate) texts: usize,
@@ -126,6 +128,10 @@ impl Walk<'_> {
                 l.size.width,
                 l.size.height,
             );
+            // In a multi-column box, where its column puts it (see [`Walk::place_in_columns`]).
+            let (flow_rect, outer) = (rect, self.cols);
+            let placed = self.place_in_columns(node, child, rect);
+            let (rect, inner) = (placed.rect, placed.origin);
             let fixed = boxes.style(child).position == crate::flow::Position::Fixed;
             // A fixed box is the viewport's, and doesn't make the page longer.
             if !fixed {
@@ -136,7 +142,10 @@ impl Walk<'_> {
                 Kind::Document => {}
                 Kind::Text(i) => {
                     self.leaves[i as usize].room = room;
+                    // Its lines go into the columns they're in, and its inline boxes into theirs.
+                    let rect = if outer.is_some() { flow_rect } else { rect };
                     let index = self.text(i as usize, rect, false, None);
+                    self.text_in_columns(index);
                     self.flow.push(Item::Text(index));
                     // Its inline boxes, over it, are the block's it's in.
                     if !boxes.kids_of(child).is_empty() {
@@ -169,15 +178,23 @@ impl Walk<'_> {
                         .filter(|_| positioned || (items_stack && !boxes.out_of_flow(child)));
                     let back = self.enter(dom);
                     self.clipped |= fixed;
+                    self.cols = placed.cols;
+                    self.enter_columns(child, rect, border[0] + padding[0], index);
                     let items = if let Kind::TextBox(_, leaf) = kind {
                         let leaf = leaf as usize;
                         // The text fills the content box's width, as an anonymous block child would, and is as
-                        // tall as its lines.
-                        let content = rect.inset(border).inset(padding);
+                        // tall as its lines (broken across columns, as it was laid out in one).
+                        let content = match self.cols {
+                            Some(_) => Rect::new(inner.0, inner.1, flow_rect.w, flow_rect.h),
+                            None => rect,
+                        }
+                        .inset(border)
+                        .inset(padding);
                         let text = match self.leaves[leaf].place {
                             None => self.text(leaf, content, true, None),
                             Some(place) => self.flex_text(leaf, content, place, None),
                         };
+                        self.text_in_columns(text);
                         if boxes.kids_of(child).is_empty() {
                             let at = self.out.items.len() as u32;
                             self.out.items.push(Item::Text(text));
@@ -185,7 +202,7 @@ impl Walk<'_> {
                         } else {
                             // The text, then its inline boxes over it.
                             let keeps = style.is_some_and(|s| keeps_lifted(s, z.is_some()));
-                            let r = self.collect(child, (rect.x, rect.y), keeps);
+                            let r = self.collect(child, inner, keeps);
                             self.out.items.insert(r.start as usize, Item::Text(text));
                             r.start..r.end + 1
                         }
@@ -193,10 +210,11 @@ impl Walk<'_> {
                         // The root element is the page's stacking context.
                         let root = matches!(boxes.kind(node), Kind::Document);
                         let keeps = root || style.is_some_and(|s| keeps_lifted(s, z.is_some()));
-                        self.collect(child, (rect.x, rect.y), keeps)
+                        self.collect(child, inner, keeps)
                     };
                     let items = self.marker(dom, rect.inset(border).inset(padding), rect.inset(border), items);
                     (self.depth, self.clipped) = back;
+                    self.cols = outer;
                     self.out.boxes[index].children = items;
                     let item = Item::Box(index);
                     match z {

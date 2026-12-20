@@ -249,6 +249,13 @@ API once the answer comes.
   `:nth-child()` and `:nth-last-child()` accept `of S` complex-selector filters, for example
   `:nth-child(even of :not([hidden]))` to stripe only visible rows. `:has()` styles an element by what's inside or
   after it: `.card:has(> img)`, `form:has(input:invalid)`, `li:has(+ li.active)`.
+  Links match `:any-link` and `:link` (`:visited` never does: there's no history), and `:empty`, `:defined`,
+  `:scope` (the root, as there's no `@scope`), `:target` (the host names it with `Document::set_target`) and
+  `:dir(ltr)` / `:dir(rtl)` from `dir` attributes work. Form controls match `:required`, `:optional`,
+  `:read-only`, `:read-write`, `:default`, `:checked` and `:indeterminate` (`Document::set_indeterminate`), and
+  `:valid`, `:invalid`, `:user-valid`, `:user-invalid`, `:in-range` and `:out-of-range` by the constraints Ruin
+  checks: `required`, `type="email"` and `"url"`, a number field's `min`, `max` and `step`, and `minlength` once a
+  user edits (not `pattern`). `form:invalid` matches while one of its controls is invalid.
   All six attribute value operators accept ASCII-insensitive `i` and exact `s` flags. Unflagged values follow
   HTML defaults (including `dir`, `lang` and `type`); SVG defaults are case-sensitive.
   `::before` and `::after`
@@ -285,7 +292,14 @@ API once the answer comes.
   its button however the page moves, and over it near the bottom of the screen; a box follows an anchor that
   scrolls in a container it isn't in, and `position-visibility` hides it when its anchor is missing or scrolled out
   of sight, or when it doesn't fit anywhere; see
-  [Anchor positioning](anchor.md)), `overflow`, `float: left | right` and `clear` (blocks and formatting contexts
+  [Anchor positioning](anchor.md)), multi-column layout (`columns`, `column-count` and `column-width` lay a
+  block's content out in columns side by side, `column-gap` 1em apart when `normal`, with `column-rule` and its
+  longhands drawn down the gaps; columns are balanced, or with `column-fill: auto` in a box of a set height filled
+  one after another, and what doesn't fit a box of a set height goes on in more columns past its side; lines of
+  text and the blocks holding them break between columns, as `break-before`, `break-after`, `break-inside`,
+  `orphans` and `widows` say, while images, flex and grid containers, scroll containers and floats move whole;
+  `column-span: all` sets a child across all the columns, between those before and after it), `overflow`,
+  `float: left | right` and `clear` (blocks and formatting contexts
   go around floats, and text wraps around them), `contain: layout | paint | style | size | inline-size | content | strict` (size containment sizes a box as if it were empty in those axes, then lays its content out in that size), and `container-type: size | inline-size`, `container-name` and the `container` shorthand, which make a box a query container for `@container` (with style containment and size containment in the axes it answers). A change inside an absolutely positioned box with a set width and
   height lays out that box alone, however much else the page holds. A scroll container (`overflow: scroll` or `auto`) scrolls by
   rewriting one GPU transform, however much it holds, and hit testing follows it; only the children near its view
@@ -300,10 +314,15 @@ API once the answer comes.
   `auto | contain | none`) keeps it there: wheels, touch drags and their flings, scroll keys and the right stick
   all stop at it. A `VirtualList` shows a list
   of any length with a screenful of rows, reused as it scrolls (see below).
-- **Paint:** colors (hex, named, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `color()`, `color-mix()` and relative colors such as `oklch(from var(--brand) calc(l + 0.1) c h)`, drawn in sRGB: wider colors are gamut mapped into it), `linear-gradient()`, `radial-gradient()` (sized by an extent keyword, a circle's radius or an ellipse's two
+- **Paint:** colors (hex, named, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `color()`, `color-mix()`, relative colors such as `oklch(from var(--brand) calc(l + 0.1) c h)`, `alpha(from <color> / <alpha>)`, `contrast-color()` (black or white, whichever stands out) and `light-dark(<light>, <dark>)` by the element's `color-scheme` and the host's preferred scheme, drawn in sRGB: wider colors are gamut mapped into it; `accent-color` tints checkboxes, radio buttons and range sliders, their marks in the color that stands out on it; `print-color-adjust` and `forced-color-adjust` are computed and inherited, though Ruin neither prints nor forces colors), `linear-gradient()`, `radial-gradient()` (sized by an extent keyword, a circle's radius or an ellipse's two
   radii, such as `ellipse 70% 45% at 50% 30%`) and `conic-gradient()` and their `repeating-` forms, in as many background layers as you
-  like, each tiled by its own `background-size`, `-position` and `-repeat` (including `space` for equal gaps
-  between whole copies; images and gradients use one draw per layer), borders per side
+  like, each tiled by its own `background-size`, `-position` (or `-position-x` and `-position-y`, such as
+  `right 10px`) and `-repeat` (including `space` for equal gaps
+  between whole copies; images and gradients use one draw per layer), placed in the box `background-origin` names,
+  shown in the one `background-clip` names (`text` shows it only through the glyphs of the element's text, with
+  `color: transparent` for gradient text), attached by `background-attachment` to the element (`scroll`), the
+  viewport (`fixed`) or a scroll container's content (`local`), and mixed with the layers under it by
+  `background-blend-mode` (the sixteen modes of `mix-blend-mode`, within the element's background alone), borders per side
   (solid, dashed, dotted, double, groove, ridge, inset, outset), radii per corner, outer and inset `box-shadow`, `outline` and `outline-offset`, `opacity`,
   `visibility`. `opacity` multiplies the alpha of what an element draws, with no offscreen pass; `isolation: isolate`
   composites it as one layer instead, as a browser does. `mix-blend-mode` (all sixteen modes, from `multiply` to
@@ -320,7 +339,16 @@ API once the answer comes.
   animate on their own. Edges stay antialiased at any angle, hit testing follows them, and changing one moves
   everything inside by rewriting one GPU record. `Document::set_translate` moves a box from the host, before its
   own `transform`, without restyling or laying out anything: what places or animates many boxes every frame
-  moves them this way.
+  moves them this way. `transform-box` picks the box `transform-origin` and percentages are of: the border box
+  or the content box (`content-box`, `fill-box`) of a box, and of an svg shape its own bounding box (`fill-box`),
+  that grown by half its stroke (`stroke-box`) or its viewport (`view-box`, the default).
+- **Motion paths:** `offset-path` places a box along a `path()`, a `ray()` (an angle, a size keyword, `contain`,
+  `at <position>`), a basic shape (`circle()`, `ellipse()`, `inset()`, `polygon()`) or a `<coord-box>` of its
+  containing block, `offset-distance` along it (closed paths wrap), turned by `offset-rotate` (`auto`, `reverse`,
+  an angle, or both), its `offset-anchor` on the path, from `offset-position`; and the `offset` shorthand. The
+  path's move goes after `translate`, `rotate` and `scale` and before `transform`, as in CSS. `offset-distance`
+  and `offset-rotate` transition and animate: each frame paint places the box again and rewrites its one
+  transform, without restyling or laying out anything.
 - **3D transforms:** `translateZ`, `translate3d`, `scaleZ`, `scale3d`, `rotateX`, `rotateY`, `rotate3d`,
   `perspective()` and `matrix3d()`, seen through the parent's `perspective` and `perspective-origin`, with
   `backface-visibility`. A box turned off the page is drawn through the projection itself: each pixel is taken
@@ -339,7 +367,7 @@ API once the answer comes.
   and `examples/cube-3d.html`.
 - **Transitions:** `transition` and its longhands (`-property`, `-duration`, `-delay`, `-timing-function` with
   the named easings, `cubic-bezier()`, `steps()` and `linear()`, `-behavior`) on `color` (text that inherits it follows),
-  `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color`, `opacity`, `transform`,
+  `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color`, `opacity`, `transform`, `offset-distance`, `offset-rotate`,
   `box-shadow`, `border-radius`, `filter`, `backdrop-filter` and `text-shadow`. Border-color longhands have independent
   clocks, delays, keyframes and events; corner-radius longhands do too. Shorthands keep one timing-list position.
   Corners are sampled together before overlap reduction; elliptical radius pairs remain unsupported.
@@ -370,6 +398,20 @@ API once the answer comes.
   transitions only with `allow-discrete`. Keyframes animate unregistered custom properties too, switching
   halfway; unregistered ones transition only as a custom effect's inputs. `transitionrun`/`start`/`end` events
   report registered properties by name. See `examples/property.html`.
+- **Scroll-driven animations:** `animation-timeline` plays a keyframe animation along a scroll container's
+  scrolling rather than the clock: `scroll()` (`nearest`, `root` or `self`; `block`, `inline`, `x` or `y`),
+  `view()` (where the element is in its scroll container's scrollport, with an axis and insets), a timeline an
+  element names with `scroll-timeline` or `view-timeline` (and their `-name`, `-axis` and `-inset` longhands), or
+  `none`. Names are found on the element, then around it, then anywhere under the nearest element whose
+  `timeline-scope` takes them in (the root takes in every name). `animation-range` (and `-start`/`-end`) plays it
+  over part of the timeline: a percentage or length into it, or a view timeline's `cover`, `contain`, `entry`,
+  `exit`, `entry-crossing` and `exit-crossing` with an offset. `animation-duration: auto` fills the range; times
+  are taken as proportions of it. The `animation` shorthand resets the timeline and the range but can't set them.
+  Scrolling only moves the tracks' holds, so it costs no restyle and the clock doesn't run for them. The page's
+  own scrolling is the host's, so `scroll(root)` follows the root element only when it's a scroll container
+  itself (see the Status section of design.md). `animation-composition: add` and `accumulate` combine
+  keyframes with the element's own value (colors, opacity, lengths, radii, transforms). See
+  `crates/ruin/tests/gpu/smoke/everything.html`'s `scroll-anim` tiles.
 - **Text entry:** `<input>` (`value`, `placeholder`, `maxlength`, `type="password"`) is a one-line text field
   that up to eight users edit apart, even the same field at once: each has their own caret and selection, in
   their own color, and one user's typing shifts the others' carets rather than moving them. Arrow keys, Home,
@@ -481,9 +523,11 @@ API once the answer comes.
   `image-orientation: none` asks for the pixels as the file stores them; an
   animation's first frame, with an `animated-image` warning), sized by its `width` and `height` attributes, its CSS size or the image's own,
   keeping the image's shape when only one is given. `object-fit` (`fill`, `contain`, `cover`, `none`,
-  `scale-down`), `object-position` (including `right 10px bottom 5px` edge offsets), `border-radius` and
-  `image-rendering: pixelated` work; an image drawn smaller
-  draws from a smaller mip level. An SVG file draws as shapes, not pixels, sharp at any size: its `width` and `height`, or
+  `scale-down`, and `cover scale-down`, which covers at most at the image's own size), `object-position`
+  (including `right 10px bottom 5px` edge offsets) and `border-radius` work. `image-rendering` scales smoothly
+  (`auto`), with no blending at any size (`crisp-edges`), or for pixel art (`pixelated`: each pixel a square a
+  whole number of pixels wide, blended only where two squares meet, so they stay one size); an image drawn
+  smaller draws from a smaller mip level. An SVG file draws as shapes, not pixels, sharp at any size: its `width` and `height`, or
   its `viewBox` fitted in 300 by 150, give its own size (see [the SVG images example](../examples/vector-images.html)). `background-image: url(tile.png)` draws one as a background layer, with
   `background-size` (`auto` is the image's size), `-position` (one to four values) and `-repeat`. The same
   standard positions place radial/conic gradient centers and circle/ellipse clip centers. See
@@ -520,17 +564,38 @@ API once the answer comes.
   Ruby (`<ruby>` with `<rt>`, or `display: ruby` and `ruby-text`) sets annotations over their bases, or under them with
   `ruby-position: under`; `ruby-align` places or spreads the text of each column, and `ruby-merge` lays a ruby's
   annotations out side by side over all its bases. A ruby stays on one line.
+  `text-box` (with its `text-box-trim` and `text-box-edge` longhands) trims a block's first and last lines to its
+  text's edges: `text-box: trim-both cap alphabetic` makes a button's padding measure from its label's capitals to
+  its baseline, so the label sits centered without hand nudging. Every `text-edge` keyword works, with cap and x
+  heights read from the font's own glyphs. Ruin's own `text-box: ink` trims to the glyphs actually drawn on each
+  line, for labels such as digits, symbols or lowercase that no font metric fits.
   Text also supports `vertical-align` (`sub`, `super`, `middle`,
   `text-top`, `text-bottom`, `top`, `bottom`, lengths and percentages, on text and inline boxes alike; `sub` and
   `sup` elements use it). Line heights can be smaller than the font, with ink extending past the line box.
   `white-space: pre-line` collapses spaces/tabs while keeping newlines, including across inline elements.
   `pre` counts trailing spaces; `break-spaces` also wraps between spaces and counts them for intrinsic sizing.
-  Tab stops and conditional `pre-wrap` hanging remain incomplete; see the design.
+  `white-space` is the shorthand of `white-space-collapse` (`collapse`, `discard`, `preserve`,
+  `preserve-breaks`, `preserve-spaces`, `break-spaces`) and `text-wrap-mode` (`wrap`, `nowrap`); `text-wrap`
+  sets `text-wrap-mode` and `text-wrap-style` (`auto`, `balance`, `pretty`, `stable`). Balanced lines come out
+  near the same width; `pretty` keeps a paragraph's last line from being a lone word. A preserved tab reaches
+  the next stop of `tab-size` (a number of spaces or a length). `text-indent` (a length, with `each-line`)
+  indents a block's first line, `word-spacing` widens the spaces between words, `text-align: justify` spreads
+  lines to fill their width (`text-justify`: `auto`, `none`, `inter-word`, `inter-character`) and
+  `text-align-last` aligns the last line and those before a forced break. A line broken at a soft hyphen
+  (`&shy;`) ends in `hyphenate-character` (a hyphen unless one is named) unless `hyphens: none`;
+  `line-break: anywhere` breaks between any two characters. These count toward a box's min- and max-content
+  widths; see the design for what they leave out.
   Inline elements' padding, borders and margins (room in the line before and after
   their text, sliced where lines break), and `text-decoration`
   (`underline`, `overline`, `line-through`, in any color) with its `-line`, `-color` and `-style` (`solid`, `double`, `dotted`, `dashed`, `wavy`)
-  longhands, plus `text-decoration-thickness` (lengths, percentages, `auto`, `from-font` and draft width keywords).
+  longhands, plus `text-decoration-thickness` (lengths, percentages, `auto`, `from-font` and draft width keywords),
+  `text-underline-offset` (`auto`, lengths, percentages of the font size), `text-underline-position` (`auto`,
+  `from-font`, `under`, and `left` or `right` for vertical text) and `text-decoration-skip-ink` (`auto`, `none`,
+  `all`: underlines and overlines break where glyphs' ink crosses them, found from the outlines once per glyph).
   Originating thickness follows decorated descendants; see [text decoration behavior and limits](text-decorations.md).
+  `text-emphasis` and its `-style` (`filled` or `open` `dot`, `circle`, `double-circle`, `triangle`, `sesame`, or a
+  string), `-color` and `-position` longhands put a mark half the text's size over or under each character but
+  spaces and punctuation, upright beside vertical text. `caret-color` (`auto` or a color) colors a field's caret.
   `text-shadow`, any number, offset and blurred, each
   static blurred glyph cached like any other. Animated shadows reuse unblurred glyph masks and retained blur
   passes; blur, offset and color advance on GPU tracks with only a clock upload. `text-overflow: ellipsis` ends a line that runs out of a clipping
@@ -557,7 +622,15 @@ API once the answer comes.
   its `font-family`.
 - **Values:** every CSS length unit (`px`, `%`, `em`, `rem`, `ex`, `ch`, `lh`, `rlh`, `vw`, `vh`, `vmin`, `vmax` and
   their small, large and dynamic forms, the container units, `cm`, `mm`, `in`, `pt`, `pc`, `Q`), `calc()`, `min()`, `max()`
-  and `clamp()` of them, percentages included, and custom properties with `var(--name, fallback)`. `@property`
+  and `clamp()` of them, percentages included, and custom properties with `var(--name, fallback)`. Math works on
+  numbers, lengths, angles (`deg`, `rad`, `grad`, `turn`) and times (`s`, `ms`) wherever a value takes one, with
+  CSS's other math functions: `round()` (`nearest`, `up`, `down`, `to-zero`), `mod()`, `rem()`, `abs()`, `sign()`,
+  `sin()`, `cos()`, `tan()`, `asin()`, `acos()`, `atan()`, `atan2()`, `pow()`, `sqrt()`, `hypot()`, `log()`,
+  `exp()` and `progress()`, and the constants `e`, `pi`, `infinity` and `NaN`; `sibling-index()` and
+  `sibling-count()` are where the element is among its parent's element children, so `width: calc(sibling-index()
+  * 20px)` steps across a list and follows it as children come and go. A number, angle or time is worked out
+  as the sheet is read, so the lengths in it must be absolute (`sign(1em - 10px)` is a length's sign only inside a
+  length). `random()` is planned. `@property`
   registers a custom property with a `syntax` (`'*'`, `<length>`, `<number>`, `<percentage>`,
   `<length-percentage>`, `<color>`, `<angle>`, `<time>`, `<integer>`, `<resolution>`, `<custom-ident>` and
   keywords, joined with `|` and repeated with `+` or `#`), whether it `inherits`, and an `initial-value`: an
@@ -592,7 +665,16 @@ API once the answer comes.
   `prefers-color-scheme` and `prefers-reduced-motion` read explicit host preferences through Rust or C;
   changes restyle the live page and survive reload. `pointer`, `hover`, `any-pointer` and `any-hover` read
   host capabilities, including mixed touch/mouse setups. `resolution` supports dppx/x, dpi, dpcm and ranges;
-  C, window and web hosts supply their output scale automatically. Other media features remain unsupported.
+  C, window and web hosts supply their output scale automatically. Ruin is an 8-bit sRGB, standard dynamic
+  range screen that scrolls and updates fast: `color`, `color-index`, `monochrome`, `grid`, `color-gamut`,
+  `dynamic-range`, `overflow-block`, `overflow-inline`, `update` and `scripting` (`enabled`) answer as one does.
+  The host sets `prefers-contrast` and `forced-colors` (with the other preferences), and `display-mode`
+  (standalone unless set) and the screen's size for `device-width`, `device-height` and `device-aspect-ratio`
+  (the viewport's unless set) with `Document::set_media_screen` or `ruin_document_set_media_screen`.
+- `env()` reads the host's `safe-area-inset-*`, `safe-area-max-inset-*`, `keyboard-inset-*` and, in a window
+  that sets one, `titlebar-area-*` (`Document::set_env_variables`, `ruin_document_set_env_variables`), with
+  a fallback as `var()` takes one: `padding-top: env(safe-area-inset-top, 12px)`. All are 0 until the host
+  sets them, except `titlebar-area-*`, which take the fallback; changing them restyles what reads them.
   CSS escapes work in selectors, property and animation names, layer names, units, strings and URLs.
   Case-sensitive names keep their case; escaped punctuation stays part of its name.
   `!important` honors author, user and user-agent priority, including inline styles and custom properties.

@@ -39,6 +39,8 @@ pub(crate) const CONTENT: &str = "[safe | unsafe]? <start | end | flex-start | f
 pub(crate) const ITEMS: &str = "[safe | unsafe]? <start | end | self-start | self-end | flex-start | flex-end | center | left | \
      right> | baseline | stretch | normal";
 
+pub(crate) const BREAK: &str =
+    "auto | avoid | avoid-column | column | always | all | avoid-page | page | left | right | recto | verso";
 pub(crate) const BORDER_STYLE: &str = "none | solid | dashed | dotted | double | groove | ridge | inset | outset";
 pub(crate) const AUTO_TRACKS: &str = "<track-size>+ where <track-size> = <length> | <percentage> | <flex> | auto | min-content | max-content | minmax(<min>, <max>) | fit-content(<length>)";
 pub(crate) const TRACKS: &str = "none | [<line-names>? <track>]+ <line-names>? where <track> = <length> | <percentage> | <flex> | auto | min-content | max-content | minmax(<min>, <max>) | fit-content(<length>) | repeat(<count> | auto-fill | auto-fit, [<line-names>? <track>]+ <line-names>?), and <line-names> = [<custom-ident>*]";
@@ -153,8 +155,30 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("padding-inline-start", "spacing", LEN),
     p("padding-inline-end", "spacing", LEN),
     p("gap", "spacing", "<row-gap> <column-gap>?"),
-    p("row-gap", "spacing", LEN),
-    p("column-gap", "spacing", LEN),
+    p("row-gap", "spacing", "normal | <length> | <percentage>"),
+    p("column-gap", "spacing", "normal | <length> | <percentage>"),
+    // Multi-column layout and breaks.
+    p("columns", "multicol", "<column-width> || <column-count>"),
+    p("column-count", "multicol", "auto | <integer [1,∞]>"),
+    p("column-width", "multicol", "auto | <length [0,∞]>"),
+    p("column-fill", "multicol", "balance | auto | balance-all"),
+    p("column-span", "multicol", "none | all"),
+    p(
+        "column-rule",
+        "multicol",
+        "<column-rule-width> || <column-rule-style> || <color>",
+    ),
+    p("column-rule-width", "multicol", "thin | medium | thick | <length>"),
+    p("column-rule-style", "multicol", BORDER_STYLE),
+    p("column-rule-color", "multicol", "<color>"),
+    p("break-before", "multicol", BREAK),
+    p("break-after", "multicol", BREAK),
+    p("break-inside", "multicol", "auto | avoid | avoid-column | avoid-page"),
+    p("page-break-before", "multicol", "auto | always | avoid | left | right"),
+    p("page-break-after", "multicol", "auto | always | avoid | left | right"),
+    p("page-break-inside", "multicol", "auto | avoid"),
+    inh("orphans", "multicol", "<integer [1,∞]>"),
+    inh("widows", "multicol", "<integer [1,∞]>"),
     // Flex.
     p(
         "flex",
@@ -219,7 +243,8 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "background",
         "paint",
-        "[<gradient> || <bg-position> [/ <size>]? || <repeat>]#, the last with a <color> or only one | none",
+        "[<gradient> || <bg-position> [/ <size>]? || <repeat> || <attachment> || <box> || <clip>]#, the last with a \
+         <color> or only one | none",
     ),
     p("background-color", "paint", "<color>"),
     p("background-image", "paint", "[<gradient> | url()]# | none"),
@@ -237,6 +262,33 @@ pub const PROPERTIES: &[PropSpec] = &[
         "background-repeat",
         "paint",
         "[repeat-x | repeat-y | [repeat | no-repeat | round | space]{1,2}]#",
+    ),
+    p(
+        "background-position-x",
+        "paint",
+        "[center | [left | right]? <length-percentage>?]#",
+    ),
+    p(
+        "background-position-y",
+        "paint",
+        "[center | [top | bottom]? <length-percentage>?]#",
+    ),
+    p(
+        "background-clip",
+        "paint",
+        "[border-box | padding-box | content-box | text]#",
+    ),
+    p(
+        "background-origin",
+        "paint",
+        "[border-box | padding-box | content-box]#",
+    ),
+    p("background-attachment", "paint", "[scroll | fixed | local]#"),
+    p(
+        "background-blend-mode",
+        "paint",
+        "[normal | multiply | screen | overlay | darken | lighten | color-dodge | color-burn | hard-light | \
+         soft-light | difference | exclusion | hue | saturation | color | luminosity]#",
     ),
     p("border", "paint", "<length> || <border-style> || <color>"),
     p("outline", "paint", "<length> || <outline-style> || <color>"),
@@ -382,6 +434,25 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("backface-visibility", "paint", "visible | hidden"),
     p("transform-style", "paint", "flat | preserve-3d"),
     p(
+        "transform-box",
+        "paint",
+        "content-box | border-box | fill-box | stroke-box | view-box",
+    ),
+    p(
+        "offset-path",
+        "paint",
+        "none | [ray() | path() | inset() | circle() | ellipse() | polygon()] || <coord-box>",
+    ),
+    p("offset-distance", "paint", "<length-percentage>"),
+    p("offset-rotate", "paint", "[auto | reverse] || <angle>"),
+    p("offset-anchor", "paint", "auto | <position>"),
+    p("offset-position", "paint", "normal | auto | <position>"),
+    p(
+        "offset",
+        "paint",
+        "[<'offset-position'>? [<'offset-path'> [<'offset-distance'> || <'offset-rotate'>]?]?]! [/ <'offset-anchor'>]?",
+    ),
+    p(
         "clip-path",
         "paint",
         "none | url(#id) | inset() | circle() | ellipse() | polygon() | path()",
@@ -416,8 +487,14 @@ pub const PROPERTIES: &[PropSpec] = &[
     inh(
         "text-align",
         "text",
-        "start | end | left | right | center | -webkit-left | -webkit-right | -webkit-center",
+        "start | end | left | right | center | justify | -webkit-left | -webkit-right | -webkit-center",
     ),
+    inh(
+        "text-align-last",
+        "text",
+        "auto | start | end | left | right | center | justify",
+    ),
+    inh("text-justify", "text", "auto | none | inter-word | inter-character"),
     inh("direction", "text", "ltr | rtl"),
     inh(
         "writing-mode",
@@ -429,8 +506,26 @@ pub const PROPERTIES: &[PropSpec] = &[
     inh(
         "white-space",
         "text",
-        "normal | nowrap | pre | pre-wrap | pre-line | break-spaces",
+        "normal | pre | pre-wrap | pre-line | <'white-space-collapse'> || <'text-wrap-mode'>",
     ),
+    inh(
+        "white-space-collapse",
+        "text",
+        "collapse | discard | preserve | preserve-breaks | preserve-spaces | break-spaces",
+    ),
+    inh("text-wrap", "text", "<'text-wrap-mode'> || <'text-wrap-style'>"),
+    inh("text-wrap-mode", "text", "wrap | nowrap"),
+    // `stable` is `auto`'s breaks, which don't move with later edits already.
+    inh("text-wrap-style", "text", "auto | balance | pretty | stable"),
+    inh("tab-size", "text", "<number [0,∞]> | <length [0,∞]>"),
+    // Percentages aren't: a leaf's runs are built before its block's width is known.
+    inh("text-indent", "text", "<length> && each-line?"),
+    // `auto` is `manual`: there are no hyphenation dictionaries.
+    inh("hyphens", "text", "none | manual | auto"),
+    inh("hyphenate-character", "text", "auto | <string>"),
+    inh("hyphenate-limit-chars", "text", "[ auto | <integer [1,∞]> ]{1,3}"),
+    // `loose`, `normal` and `strict` break as `auto` does.
+    inh("line-break", "text", "auto | loose | normal | strict | anywhere"),
     inh("overflow-wrap", "text", "normal | break-word | anywhere"),
     inh("word-wrap", "text", "normal | break-word | anywhere"),
     inh("word-break", "text", "normal | keep-all | break-all | break-word"),
@@ -444,6 +539,7 @@ pub const PROPERTIES: &[PropSpec] = &[
         "[ none | grow | shrink ] [ consistent | per-line | per-line-all | box ]? <percentage>?",
     ),
     inh("letter-spacing", "text", "normal | <length>"),
+    inh("word-spacing", "text", "normal | <length>"),
     p(
         "vertical-align",
         "text",
@@ -516,6 +612,15 @@ pub const PROPERTIES: &[PropSpec] = &[
     ),
     inh("ruby-align", "ruby", "start | center | space-between | space-around"),
     inh("ruby-merge", "ruby", "separate | merge | auto"),
+    // Inline layout: trimming a block's first and last lines to its text's edges. `ink` is Ruin's own: the
+    // edges of the glyphs drawn.
+    p("text-box", "text", "normal | <'text-box-trim'> || <'text-box-edge'>"),
+    p("text-box-trim", "text", "none | trim-start | trim-end | trim-both"),
+    inh(
+        "text-box-edge",
+        "text",
+        "auto | text | ideographic | ideographic-ink | ink | [text | cap | ex | ideographic | ideographic-ink | ink] [text | alphabetic | ideographic | ideographic-ink | ink]",
+    ),
     p(
         "text-decoration",
         "text",
@@ -537,6 +642,25 @@ pub const PROPERTIES: &[PropSpec] = &[
         "text",
         "solid | double | dotted | dashed | wavy",
     ),
+    inh("text-underline-offset", "text", "auto | <length-percentage>"),
+    inh(
+        "text-underline-position",
+        "text",
+        "auto | [from-font | under] || [left | right]",
+    ),
+    inh("text-decoration-skip-ink", "text", "auto | none | all"),
+    inh(
+        "text-emphasis-style",
+        "text",
+        "none | [[filled | open] || [dot | circle | double-circle | triangle | sesame]] | <string>",
+    ),
+    inh("text-emphasis-color", "text", "<color>"),
+    inh("text-emphasis-position", "text", "[over | under] && [right | left]?"),
+    inh(
+        "text-emphasis",
+        "text",
+        "<text-emphasis-style> || <text-emphasis-color>",
+    ),
     // Images.
     p("object-fit", "paint", "fill | contain | cover | none | scale-down"),
     p("object-position", "paint", "<position>"),
@@ -547,6 +671,14 @@ pub const PROPERTIES: &[PropSpec] = &[
     ),
     inh("image-orientation", "paint", "from-image | none"),
     p("image-tint", "paint", "none | <color>"),
+    inh(
+        "color-scheme",
+        "paint",
+        "normal | [light | dark | <custom-ident>]+ && only?",
+    ),
+    inh("accent-color", "paint", "auto | <color>"),
+    inh("print-color-adjust", "paint", "economy | exact"),
+    inh("forced-color-adjust", "paint", "auto | none | preserve-parent-color"),
     p(
         "border-image",
         "paint",
@@ -574,6 +706,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     ),
     inh("pointer-events", "interaction", "auto | none"),
     inh("user-select", "interaction", "auto | none | text"),
+    inh("caret-color", "interaction", "auto | <color>"),
     p(
         "touch-action",
         "interaction",
@@ -652,6 +785,43 @@ pub const PROPERTIES: &[PropSpec] = &[
     ),
     p("animation-fill-mode", "motion", "[none | forwards | backwards | both]#"),
     p("animation-play-state", "motion", "[running | paused]#"),
+    p(
+        "animation-timeline",
+        "motion",
+        "[auto | none | <dashed-ident> | scroll([root | nearest | self] || [block | inline | x | y]) | view([block | inline | x | y] || [auto | <length-percentage>]{1,2})]#",
+    ),
+    p(
+        "animation-range",
+        "motion",
+        "[<'animation-range-start'> <'animation-range-end'>?]#",
+    ),
+    p(
+        "animation-range-start",
+        "motion",
+        "[normal | <length-percentage> | <timeline-range-name> <length-percentage>?]#",
+    ),
+    p(
+        "animation-range-end",
+        "motion",
+        "[normal | <length-percentage> | <timeline-range-name> <length-percentage>?]#",
+    ),
+    p("animation-composition", "motion", "[replace | add | accumulate]#"),
+    p(
+        "scroll-timeline",
+        "motion",
+        "[<'scroll-timeline-name'> <'scroll-timeline-axis'>?]#",
+    ),
+    p("scroll-timeline-name", "motion", "[none | <dashed-ident>]#"),
+    p("scroll-timeline-axis", "motion", "[block | inline | x | y]#"),
+    p(
+        "view-timeline",
+        "motion",
+        "[<'view-timeline-name'> [<'view-timeline-axis'> || <'view-timeline-inset'>]?]#",
+    ),
+    p("view-timeline-name", "motion", "[none | <dashed-ident>]#"),
+    p("view-timeline-axis", "motion", "[block | inline | x | y]#"),
+    p("view-timeline-inset", "motion", "[[auto | <length-percentage>]{1,2}]#"),
+    p("timeline-scope", "motion", "none | all | <dashed-ident>#"),
     p("nav-up", "interaction", "auto | <id> [current | root | <target-name>]?"),
     p(
         "nav-right",
@@ -680,6 +850,11 @@ pub const UNSUPPORTED: &[(&str, &str)] = &[
     (
         "-webkit-box-orient",
         "legacy box layout isn't supported; line-clamp works on a block without it",
+    ),
+    (
+        "box-decoration-break",
+        "an inline element's lines are sliced, each fragment drawing its background in its own box; clone \
+         would need line layout to give every fragment its own border and padding",
     ),
 ];
 

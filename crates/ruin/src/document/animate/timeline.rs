@@ -1,5 +1,6 @@
 //! Clocks are document state, not rendering tracks: a fully overridden animation still runs.
 use super::Phase;
+use super::scroll::{Driven, Source};
 use crate::dom::NodeId;
 use crate::style::animation::Timing;
 use std::sync::Arc;
@@ -10,7 +11,10 @@ pub(super) struct Timeline {
     pub name: Arc<str>,
     pub start: f64,
     pub held: Option<f32>,
+    /// Its timing as its tracks play it: for one that follows scrolling, as [`super::scroll::timing`] makes it.
     pub timing: Timing,
+    /// What it follows, if it follows scrolling rather than the clock. Its hold is where that's at.
+    pub driven: Option<Driven>,
     #[cfg(feature = "inspect")]
     pub source: Option<crate::style::animation::KeyframeSource>,
 }
@@ -23,10 +27,11 @@ impl Timeline {
             start: time + f64::from(timing.delay),
             held: timing.paused.then_some(-timing.delay),
             timing,
+            driven: None,
             #[cfg(feature = "inspect")]
             source: None,
         };
-        if let Some(old) = old {
+        if let Some(old) = old.filter(|o| o.driven.is_none()) {
             let delay_change = f64::from(new.timing.delay - old.timing.delay);
             new.start = old.start + delay_change;
             new.held = match (old.held, new.timing.paused) {
@@ -42,12 +47,49 @@ impl Timeline {
         new
     }
 
+    /// A scroll-driven animation's timeline: `raw` as the style times it, following `source`, and `at`, its
+    /// timing and hold there (`None` while it's inactive). Paused, it stays where it was.
+    pub fn driven(
+        old: Option<&Self>,
+        node: NodeId,
+        name: Arc<str>,
+        raw: Timing,
+        source: Option<Source>,
+        at: Option<(Timing, f32)>,
+    ) -> Self {
+        let source = source.filter(|_| at.is_some());
+        let (timing, mut held) = at.unwrap_or((raw.clone(), 0.0));
+        if raw.paused
+            && let Some(old) = old.filter(|o| o.driven.as_ref().is_some_and(|d| d.source.is_some()))
+        {
+            held = old.held.unwrap_or(held);
+        }
+        Self {
+            node,
+            name,
+            start: 0.0,
+            held: Some(held),
+            timing,
+            driven: Some(Driven { raw, source }),
+            #[cfg(feature = "inspect")]
+            source: None,
+        }
+    }
+
+    /// Whether it follows a timeline that can't be followed, and so has no effect.
+    pub fn inactive(&self) -> bool {
+        self.driven.as_ref().is_some_and(|d| d.source.is_none())
+    }
+
     pub fn restart(&mut self, time: f64) {
         self.start = time + f64::from(self.timing.delay);
         self.held = self.timing.paused.then_some(-self.timing.delay);
     }
 
     pub fn phase(&self, time: f64) -> (Phase, f64) {
+        if self.inactive() {
+            return (Phase::Waiting, 0.0);
+        }
         let elapsed = self.held.map_or(time - self.start, f64::from);
         let length = if self.timing.duration > 0.0 {
             f64::from(self.timing.duration) * f64::from(self.timing.iterations)

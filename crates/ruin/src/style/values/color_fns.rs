@@ -38,6 +38,11 @@ pub(crate) fn color_function(name: &str, args: &mut Input<'_, '_>) -> Option<Col
     match name {
         "color" => color_space_function(args),
         "color-mix" => color_mix(args),
+        "alpha" => alpha_function(args),
+        "contrast-color" => {
+            let c = origin_color(args)?;
+            args.at_end().then(|| contrast_color(c))
+        }
         _ => {
             let form = form(name)?;
             channels_function(&form, args)
@@ -135,6 +140,46 @@ fn color_space_function(args: &mut Input<'_, '_>) -> Option<Color> {
         alpha = channel(args, &refs)?;
     }
     args.at_end().then(|| finish(space, values, alpha))
+}
+
+/// `alpha(from <color> / <alpha>)`: the origin with another alpha, which can refer to the origin's as `alpha`.
+fn alpha_function(args: &mut Input<'_, '_>) -> Option<Color> {
+    if !args.eat_ident("from") {
+        return None;
+    }
+    let c = origin_color(args)?;
+    if !args.eat(Tok::Delim('/')) {
+        return None;
+    }
+    let origin = Origin::of(c, Space::Srgb);
+    let refs = Refs {
+        names: ["", "", ""],
+        origin: Some(&origin),
+        percent: 1.0,
+        hue: false,
+    };
+    let alpha = channel(args, &refs)?;
+    args.at_end()
+        .then(|| Color::rgba(c.r, c.g, c.b, alpha.unwrap_or(0.0).clamp(0.0, 1.0) as f32))
+}
+
+/// `contrast-color()`'s answer for a background of `c`: white or black, whichever has the higher WCAG 2.1
+/// contrast ratio with it (white when they tie). Alpha is left out: the color is taken as a solid background.
+pub(crate) fn contrast_color(c: Color) -> Color {
+    let linear = |v: f32| {
+        let v = f64::from(v.clamp(0.0, 1.0));
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let l = 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b);
+    if 1.05 / (l + 0.05) >= (l + 0.05) / 0.05 {
+        Color::WHITE
+    } else {
+        Color::BLACK
+    }
 }
 
 /// A relative color's origin, converted to `space`: `from <color>` if that's next.

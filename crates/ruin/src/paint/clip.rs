@@ -21,7 +21,7 @@ pub(crate) fn fill_rule(r: computed::FillRule) -> FillRule {
 }
 
 /// An `inset()`'s box in `r`: x0, y0, x1, y1. Insets that cross meet.
-fn inset_box(insets: &[Length; 4], r: Rect, ctx: &LengthCtx) -> [f32; 4] {
+pub(crate) fn inset_box(insets: &[Length; 4], r: Rect, ctx: &LengthCtx) -> [f32; 4] {
     let x0 = r.x + insets[3].resolve(r.w, ctx);
     let y0 = r.y + insets[0].resolve(r.h, ctx);
     let x1 = (r.x + r.w - insets[1].resolve(r.w, ctx)).max(x0);
@@ -30,7 +30,7 @@ fn inset_box(insets: &[Length; 4], r: Rect, ctx: &LengthCtx) -> [f32; 4] {
 }
 
 /// Corner radii (top left on) of a `w` by `h` box, scaled down together where neighbors would overlap, as CSS does.
-fn corner_radii(radii: &[Length; 4], w: f32, h: f32, ctx: &LengthCtx) -> [f32; 4] {
+pub(crate) fn corner_radii(radii: &[Length; 4], w: f32, h: f32, ctx: &LengthCtx) -> [f32; 4] {
     let r = radii.map(|l| l.resolve(w, ctx).max(0.0));
     let mut f: f32 = 1.0;
     for (sum, side) in [(r[0] + r[1], w), (r[1] + r[2], h), (r[2] + r[3], w), (r[3] + r[0], h)] {
@@ -42,7 +42,7 @@ fn corner_radii(radii: &[Length; 4], w: f32, h: f32, ctx: &LengthCtx) -> [f32; 4
 }
 
 /// A circle's center and radius in `r`.
-fn circle(radius: ShapeRadius, at: (Length, Length), r: Rect, ctx: &LengthCtx) -> (Point, f32) {
+pub(crate) fn circle(radius: ShapeRadius, at: (Length, Length), r: Rect, ctx: &LengthCtx) -> (Point, f32) {
     let c = [r.x + at.0.resolve(r.w, ctx), r.y + at.1.resolve(r.h, ctx)];
     let sides = [c[0] - r.x, r.x + r.w - c[0], c[1] - r.y, r.y + r.h - c[1]].map(f32::abs);
     let radius = match radius {
@@ -54,7 +54,13 @@ fn circle(radius: ShapeRadius, at: (Length, Length), r: Rect, ctx: &LengthCtx) -
 }
 
 /// An ellipse's center and radii in `r`.
-fn ellipse(rx: ShapeRadius, ry: ShapeRadius, at: (Length, Length), r: Rect, ctx: &LengthCtx) -> (Point, f32, f32) {
+pub(crate) fn ellipse(
+    rx: ShapeRadius,
+    ry: ShapeRadius,
+    at: (Length, Length),
+    r: Rect,
+    ctx: &LengthCtx,
+) -> (Point, f32, f32) {
     let c = [r.x + at.0.resolve(r.w, ctx), r.y + at.1.resolve(r.h, ctx)];
     let one = |radius: ShapeRadius, near: f32, far: f32, basis: f32| match radius {
         ShapeRadius::ClosestSide => near.abs().min(far.abs()),

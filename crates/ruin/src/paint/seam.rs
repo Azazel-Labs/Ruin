@@ -110,7 +110,14 @@ impl Builder<'_> {
             return false;
         }
         let current = style.color;
-        if style.background_color.resolve(current).a >= 1.0 || self.ring_hides_fill(b.node, style, b.border) {
+        if self.ring_hides_fill(b.node, style, b.border) {
+            return true;
+        }
+        // A background clipped, placed or blended otherwise than in its border box may not cover it.
+        if style.background_layers.is_some() {
+            return false;
+        }
+        if style.background_color.resolve(current).a >= 1.0 {
             return true;
         }
         // A gradient over the whole box, every color of it opaque.

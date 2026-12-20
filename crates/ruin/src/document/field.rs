@@ -109,6 +109,10 @@ struct Field {
     dirty: bool,
     /// Whether a caret moved since a text area was last scrolled to its followed one.
     reveal: bool,
+    /// Whether its value was last changed by a user, rather than a script (`minlength` checks only then), and
+    /// whether a user ever changed it (`:user-valid` and `:user-invalid` show once the focus leaves it).
+    by_user: bool,
+    user_changed: bool,
 }
 
 impl Field {
@@ -128,6 +132,8 @@ impl Field {
             rows: [(0.0, 0.0); USER_COUNT],
             dirty: false,
             reveal: false,
+            by_user: false,
+            user_changed: false,
         }
     }
 }
@@ -480,6 +486,7 @@ impl Document {
         self.set_text(text, &shown);
         self.fields.shown = shown;
         self.set_state(node, ElementState::PLACEHOLDER_SHOWN, shows_placeholder);
+        self.check_validity(node);
     }
 
     /// Where byte `at` of field `f`'s value is in what it shows: a composition shown at `at` comes after it.
@@ -596,6 +603,7 @@ impl Document {
         if self.fields.list[i].value == clean {
             return false;
         }
+        self.fields.list[i].by_user = false;
         let end = clean.len();
         self.fields.list[i].preedit.user = None;
         self.fields.list[i].value = clean;
@@ -688,7 +696,7 @@ impl Document {
         }
         f.value.replace_range(at.clone(), &shown);
         f.follow = Some(user);
-        (f.dirty, f.reveal) = (true, true);
+        (f.dirty, f.reveal, f.by_user, f.user_changed) = (true, true, true, true);
         let end = at.start + shown.len();
         let moved = |c: usize| {
             if c >= at.end {
@@ -731,6 +739,13 @@ impl Document {
         if let Some(field) = editing {
             self.end_compose(user);
             self.fields.edits[u] = None;
+            // Leaving a field a user changed shows its validity.
+            if self
+                .field_index(field)
+                .is_some_and(|i| self.fields.list[i].user_changed)
+            {
+                self.set_state(field, ElementState::USER_INTERACTED, true);
+            }
             if let Some(m) = self.field_index(field).and_then(|i| self.fields.list[i].marks[u]) {
                 self.set_class(m.caret, "on", false);
                 for s in std::iter::once(m.selection).chain(m.more.into_iter().flatten()) {
@@ -934,6 +949,13 @@ impl Document {
     /// in): a button or link is activated for the host, and an on-screen key of the user's types. A host calls
     /// this when a press of the user's pointer is let go over what it pressed.
     pub fn activate(&mut self, user: User, node: NodeId) -> KeyOutcome {
+        let out = self.activate_of(user, node);
+        self.user_changed(out);
+        out
+    }
+
+    /// What [`Document::activate`] does, before what it changed is marked the user's.
+    fn activate_of(&mut self, user: User, node: NodeId) -> KeyOutcome {
         let (a, button) = (self.atoms.get("a"), self.atoms.get("button"));
         let href = self.atoms.get("href");
         let mut at = Some(node);
@@ -1076,3 +1098,4 @@ mod keys;
 mod lines;
 #[cfg(test)]
 mod tests;
+mod validity;

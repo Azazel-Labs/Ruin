@@ -1,5 +1,6 @@
 use super::*;
 use crate::style::transition::AnimatedValue;
+use crate::style::values::{Color, ColorValue};
 
 fn check(doc: &mut Document, expected: f32) {
     doc.update(viewport());
@@ -43,6 +44,7 @@ fn preferences_restyle_attributes_layers_generated_content_and_animations() {
     d.set_media_preferences(MediaPreferences {
         color_scheme: ColorScheme::Dark,
         reduced_motion: false,
+        ..MediaPreferences::default()
     });
     // An aside frame uses the new environment without poisoning the retained index.
     let c = d.element_by_id("c").unwrap();
@@ -72,6 +74,7 @@ fn preference_changes_start_css_transitions_and_survive_reload() {
     let preferences = MediaPreferences {
         color_scheme: ColorScheme::Dark,
         reduced_motion: true,
+        ..MediaPreferences::default()
     };
     d.set_media_preferences(preferences);
     check(&mut d, 20.0);
@@ -136,6 +139,7 @@ fn preference_changes_match_serial_and_worker_layout() {
         let preferences = MediaPreferences {
             color_scheme,
             reduced_motion: true,
+            ..MediaPreferences::default()
         };
         serial.set_media_preferences(preferences);
         parallel.set_media_preferences(preferences);
@@ -145,4 +149,130 @@ fn preference_changes_match_serial_and_worker_layout() {
         assert_eq!(live, serial.current().unwrap().display_list);
         assert_eq!(live, parallel.frame(viewport()).display_list);
     }
+}
+
+#[test]
+fn color_scheme_and_env_changes_restyle_to_match_a_fresh_frame() {
+    let mut d = Document::from_html(
+        "environment.html",
+        r"<style>
+            :root {color-scheme: light dark}
+            #c {width:env(safe-area-inset-left, 20px);height:10px;background:light-dark(#fff, #000)}
+            #k {height:env(keyboard-inset-height);width:env(titlebar-area-width, 5px);color:light-dark(red, blue)}
+            #o {color-scheme: only light; background:light-dark(#0f0, #f00);width:10px;height:10px}
+            input {accent-color: light-dark(#0a0, #ff0)}
+        </style><div id='c'></div><div id='k'>text</div><div id='o'></div>
+        <input type='checkbox' checked><input type='range'>",
+    );
+    check(&mut d, 0.0);
+    let background = |d: &Document, id: &str| {
+        let node = d.element_by_id(id).unwrap();
+        d.current().unwrap().styles.get(node).unwrap().background_color
+    };
+    assert_eq!(background(&d, "c"), ColorValue::Color(Color::WHITE));
+    d.set_media_preferences(MediaPreferences {
+        color_scheme: ColorScheme::Dark,
+        ..MediaPreferences::default()
+    });
+    check(&mut d, 0.0);
+    assert_eq!(background(&d, "c"), ColorValue::Color(Color::BLACK));
+    assert_eq!(background(&d, "o"), ColorValue::Color(Color::rgba(0.0, 1.0, 0.0, 1.0)));
+    let mut variables = EnvVariables::default();
+    variables.safe_area_inset.left = 33.0;
+    variables.keyboard.height = 120.0;
+    variables.titlebar_area = Some(EnvRect {
+        x: 0.0,
+        y: 0.0,
+        width: 640.0,
+        height: 28.0,
+    });
+    d.set_env_variables(variables);
+    check(&mut d, 33.0);
+    let k = d.element_by_id("k").unwrap();
+    assert_eq!(d.element_rect(k).unwrap().h, 120.0);
+    assert_eq!(d.element_rect(k).unwrap().w, 640.0);
+    d.set_media_preferences(MediaPreferences::default());
+    variables.titlebar_area = None;
+    d.set_env_variables(variables);
+    check(&mut d, 33.0);
+    assert_eq!(d.element_rect(k).unwrap().w, 5.0);
+    let mut next = Document::from_html(
+        "environment.html",
+        "<div id='c' style='width:env(safe-area-inset-left)'></div>",
+    );
+    next.keep_state_from(&d);
+    assert_eq!(next.env_variables(), variables);
+    check(&mut next, 33.0);
+    d.set_env_variables(EnvVariables::default());
+    check(&mut d, 0.0);
+}
+
+#[test]
+fn screen_and_contrast_preferences_answer_media_queries() {
+    let mut d = Document::from_html(
+        "screen.html",
+        r"<style>
+            #c {width:10px;height:10px}
+            @media (display-mode: fullscreen) {#c {width:20px}}
+            @media (min-device-width: 1500px) and (prefers-contrast: more) {#c {width:30px}}
+            @media (forced-colors: active) {#c {width:40px}}
+            @media (color-gamut: srgb) and (dynamic-range: standard) and (color: 8) and (update: fast) {#c {height:12px}}
+        </style><div id='c'></div>",
+    );
+    check(&mut d, 10.0);
+    d.set_media_screen(MediaScreen {
+        display_mode: DisplayMode::Fullscreen,
+        size: None,
+    });
+    check(&mut d, 20.0);
+    d.set_media_screen(MediaScreen {
+        size: Some((1920.0, 1080.0)),
+        ..d.media_screen()
+    });
+    d.set_media_preferences(MediaPreferences {
+        contrast: Contrast::More,
+        ..MediaPreferences::default()
+    });
+    check(&mut d, 30.0);
+    d.set_media_preferences(MediaPreferences {
+        forced_colors: true,
+        ..d.media_preferences()
+    });
+    check(&mut d, 40.0);
+    let c = d.element_by_id("c").unwrap();
+    assert_eq!(d.element_rect(c).unwrap().h, 12.0);
+}
+
+#[test]
+fn accent_color_tints_controls_and_their_marks_stand_out() {
+    let mut d = Document::from_html(
+        "accent.html",
+        r"<style>#y {accent-color: #ff0} #b {accent-color: #003}</style>
+        <input type='checkbox' id='y' checked><input type='checkbox' id='b' checked>
+        <input type='radio' id='plain' checked><input type='range' id='c' style='accent-color: #0a0'>",
+    );
+    d.update(viewport());
+    assert!(d.diagnostics().is_empty(), "{:?}", d.diagnostics());
+    let live = d.current().unwrap().display_list.clone();
+    assert_eq!(live, d.frame(viewport()).display_list);
+    let styles = &d.current().unwrap().styles;
+    let own = |id: &str| styles.get(d.element_by_id(id).unwrap()).unwrap();
+    // A control's parts: its check mark, or a range's track, fill and thumb, all through the tree.
+    let parts = |id: &str| {
+        let node = d.element_by_id(id).unwrap();
+        d.tree()
+            .descendants(node)
+            .skip(1)
+            .filter_map(|n| styles.get(n))
+            .collect::<Vec<_>>()
+    };
+    let yellow = ColorValue::Color(Color::from_hex(0xffff00));
+    assert_eq!(own("y").background_color, yellow);
+    assert_eq!(parts("y")[0].border_color[2], ColorValue::Color(Color::BLACK));
+    assert_eq!(parts("b")[0].border_color[2], ColorValue::Color(Color::WHITE));
+    let accent = ColorValue::Color(crate::style::computed::DEFAULT_ACCENT);
+    assert_eq!(own("plain").background_color, accent);
+    assert_eq!(parts("plain")[0].background_color, ColorValue::Color(Color::WHITE));
+    let green = ColorValue::Color(Color::from_hex(0x00aa00));
+    assert!(parts("c").iter().any(|s| s.background_color == green));
 }

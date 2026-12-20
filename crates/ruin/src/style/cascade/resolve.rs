@@ -1,5 +1,6 @@
 //! Cascading declarations into a computed style, and substituting var().
 
+use super::functions::Against;
 use super::rollback::{Scope, ScopedDecl, prioritize, rollback};
 use super::*;
 
@@ -100,7 +101,36 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
         custom.clear();
     }
     let ctx = &mut *work.ctx;
-    // Substitute `var()`s, keeping cascade order.
+    let environment = work.environment;
+    // The element's color scheme next: `light-dark()` in everything else chooses by it.
+    if matched().any(|(_, d, _, _)| sets_color_scheme(&d.decl)) {
+        let resolved = &mut *work.resolved;
+        resolved.clear();
+        let against = Against {
+            variables: &environment.variables,
+            dark: false,
+        };
+        for (src, d, _, scope) in matched().filter(|(_, d, _, _)| sets_color_scheme(&d.decl)) {
+            let decls = match &d.decl {
+                Decl::Pending { name, value } => resolve_var(name, value, style, against, src, d, ctx),
+                other => vec![other.clone()],
+            };
+            resolved.extend(decls.into_iter().map(|decl| ScopedDecl {
+                #[cfg(feature = "inspect")]
+                trace: None,
+                decl,
+                scope,
+                important: d.important,
+            }));
+        }
+        prioritize(resolved);
+        rollback(resolved);
+        for d in resolved.iter() {
+            props::apply(style, &d.decl, parent, root, viewport);
+        }
+    }
+    let against = Against::of(style, environment);
+    // Substitute `var()`s, `env()`s and `light-dark()`s, keeping cascade order.
     let resolved = &mut *work.resolved;
     resolved.clear();
     for (src, d, kept, scope) in matched() {
@@ -110,8 +140,10 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
                     name.as_ptr() as usize,
                     Arc::as_ptr(value).cast::<()>() as usize,
                     Arc::as_ptr(&style.custom).cast::<()>() as usize,
+                    against.dark,
                 );
                 if kept && let Some(r) = work.vars.get(&key) {
+                    ctx.reads_environment |= r.reads_environment;
                     resolved.extend(r.decls.iter().cloned().map(|decl| ScopedDecl {
                         #[cfg(feature = "inspect")]
                         trace: work.trace.as_mut().map(|t| t.record(d, &decl, scope)),
@@ -121,7 +153,14 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
                     }));
                     continue;
                 }
-                let decls = resolve_var(name, value, style, src, d, ctx);
+                let reads_environment = ctx.reads_environment;
+                ctx.reads_environment = false;
+                ctx.siblings.asked = false;
+                let decls = resolve_var(name, value, style, against, src, d, ctx);
+                let reads = ctx.reads_environment;
+                ctx.reads_environment |= reads_environment;
+                // What's of the element's place among its siblings is the element's alone.
+                let kept = kept && !ctx.siblings.asked;
                 resolved.extend(decls.iter().cloned().map(|decl| ScopedDecl {
                     #[cfg(feature = "inspect")]
                     trace: work.trace.as_mut().map(|t| t.record(d, &decl, scope)),
@@ -136,6 +175,7 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
                             _value: value.clone(),
                             _custom: style.custom.clone(),
                             decls,
+                            reads_environment: reads,
                         },
                     );
                 }
@@ -215,18 +255,41 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
     registered::finish(style, parent, late, root, viewport, &matched, work);
 }
 
-/// A declaration using `var()`, substituted and parsed. Invalid computed values are reported
-/// and become `unset`; they must not reveal a losing declaration.
+/// A declaration using `var()`, `env()`, `light-dark()`, `sibling-index()` or `sibling-count()`, substituted and
+/// parsed. Invalid computed values are reported and become `unset`; they must not reveal a losing declaration.
 pub(crate) fn resolve_var(
     name: &'static str,
     value: &str,
     style: &ComputedStyle,
+    against: Against<'_>,
     src: SourceId,
     d: &Declaration,
     ctx: &mut Ctx<'_>,
 ) -> Vec<Decl> {
-    match substitute(value, style, 0) {
-        Some(text) => {
+    let substituted = substitute(value, style, 0).map(|text| ctx.siblings.replace(&text).unwrap_or(text));
+    if substituted.as_deref().is_some_and(functions::reads_environment) {
+        ctx.reads_environment = true;
+    }
+    match substituted.map(|text| {
+        functions::substitute(&text, against)
+            .map(|t| t.into_owned())
+            .ok_or(text)
+    }) {
+        Some(Err(text)) => {
+            ctx.report(
+                Diagnostic::error(
+                    "undefined-environment-variable",
+                    src,
+                    d.span,
+                    format!("`{text}` uses an environment variable Ruin doesn't define here, or a light-dark() without two values"),
+                )
+                .with_help(
+                    "Ruin defines safe-area-inset-*, safe-area-max-inset-*, keyboard-inset-* and (in a window-controls-overlay window) titlebar-area-*; give env() a fallback",
+                ),
+            );
+            props::parse(name, &tokenize("unset")).expect("a recognized property")
+        }
+        Some(Ok(text)) => {
             let toks = tokenize(&text);
             match props::parse(name, &toks) {
                 Ok(decls) => decls,
@@ -322,5 +385,14 @@ pub(crate) fn contains_var(value: &str) -> bool {
             .any(|t| matches!(t.tok, Tok::Function(f) if crate::style::token::name_eq(f, "var")))
     } else {
         value.as_bytes().windows(4).any(|s| s.eq_ignore_ascii_case(b"var("))
+    }
+}
+
+/// Whether `d` sets `color-scheme`, which the rest of an element's declarations may read.
+fn sets_color_scheme(d: &Decl) -> bool {
+    match d {
+        Decl::ColorAdjust(props::ColorAdjustDecl::ColorScheme(_)) => true,
+        Decl::Wide(name, _) | Decl::Pending { name, .. } => *name == "color-scheme",
+        _ => false,
     }
 }

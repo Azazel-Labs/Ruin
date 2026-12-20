@@ -135,7 +135,7 @@ function shipsText(row) {
 /* Coverage by specification module, for the bars: a row's module is its first definition's spec, without its
    level (css-flexbox-2 is Flexbox). Grammar references and Ruin's own additions aren't counted. */
 const COVERAGE = [
-  ["supported", "Supported", "var(--pass)", ["subset"]],
+  ["supported", "Supported", "var(--pass)", ["supported", "subset"]],
   ["differs", "Supported, behaves differently", "var(--near)", ["difference"]],
   ["planned", "Planned", "var(--cyan)", ["planned"]],
   ["excluded", "Deliberately unsupported", "var(--crash)", ["excluded"]],

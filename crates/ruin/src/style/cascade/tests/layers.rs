@@ -204,10 +204,12 @@ fn keyframe_names_follow_layers_and_revert_layer_uses_underlying_author_style() 
         frames,
         Animatable::Color,
         Easing::LINEAR,
+        crate::style::animation::Composite::Replace,
         d.by_id("c"),
         &ComputedStyle::initial(),
         Root::default(),
         (800.0, 600.0),
+        &Default::default(),
         (40.0, 40.0),
     )
     .unwrap();

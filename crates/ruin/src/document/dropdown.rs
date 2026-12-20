@@ -302,6 +302,25 @@ impl Document {
         let s = &mut self.selects.list[i];
         s.picked = picked;
         s.value = value;
+        let node = s.node;
+        self.check_validity(node);
+    }
+
+    /// Whether select `node` breaks its `required`: nothing chosen, or a drop-down's placeholder, an empty first
+    /// option of its own. `None` when it isn't a select.
+    pub(crate) fn select_invalid(&self, node: NodeId) -> Option<bool> {
+        let s = &self.selects.list[self.select_index(node)?];
+        if self.attr(node, "required").is_none() {
+            return Some(false);
+        }
+        let placeholder = || {
+            let first = self.tree.children(node).find(|&c| self.tree.element(c).is_some());
+            first.filter(|&o| self.tag_name(o) == Some("option") && self.option_value(o).is_empty())
+        };
+        Some(match s.chosen() {
+            None => true,
+            Some(o) => !s.multiple && !s.list && placeholder() == Some(o),
+        })
     }
 
     /// Chooses option `option` of select `i`, and only it. Returns whether the choice changed.

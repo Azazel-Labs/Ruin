@@ -12,7 +12,9 @@ mod tries;
 pub(crate) use tries::{Tries, tries_of};
 mod frames;
 mod inline;
+mod multicol;
 mod ruby;
+pub(crate) use multicol::{Col, Frag, Plan};
 pub(crate) use ruby::RubyRole;
 mod stretch;
 mod view;
@@ -388,6 +390,10 @@ pub(crate) struct Boxes {
     anchors: anchors::Anchors,
     /// By DOM node index: what the element's box is in a ruby's layout (see [`ruby::RubyRole`]).
     rubies: Vec<RubyRole>,
+    /// By DOM node index: what the element's style has of multi-column layout and breaks (see [`Frag`]).
+    frags: Vec<Frag>,
+    /// Where each multi-column box laid out put its content (see [`Plan`]).
+    plans: Vec<Plan>,
     /// Boxes of a fixed size that something inside changed in, to lay out again on their own.
     relayout: Vec<NodeId>,
     /// While `track` is set, the boxes [`Boxes::compute`] laid out somewhere else or at another size.
@@ -461,6 +467,8 @@ impl Default for Boxes {
             calcs: Vec::new(),
             anchors: anchors::Anchors::default(),
             rubies: Vec::new(),
+            frags: Vec::new(),
+            plans: Vec::new(),
             relayout: Vec::new(),
             track: false,
             changed: Vec::new(),
@@ -590,6 +598,8 @@ impl Boxes {
         self.turns = 0;
         self.inside.clear();
         self.rubies.clear();
+        self.frags.clear();
+        self.plans.clear();
     }
 
     /// How many boxes there are, the document's included.

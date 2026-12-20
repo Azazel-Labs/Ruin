@@ -1,6 +1,6 @@
 //! Compile selector relationships into mutation dependencies, without traversing the document.
 use super::*;
-use crate::style::selector::Combinator;
+use crate::style::selector::{Combinator, Pseudo};
 
 /// Element siblings that may need restyling after a feature mutation.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -49,6 +49,10 @@ impl RuleIndex {
             let (siblings, descendants) = scope(path);
             self.has.add(c, siblings, descendants);
             let structural = !c.filtered_nth.is_empty() || c.pseudos.iter().any(|p| p.is_structural());
+            c.visit(&mut |c| {
+                self.reads_children |= c.pseudos.contains(&Pseudo::Empty);
+                self.reads_forms |= c.pseudos.iter().any(|p| p.reads_form());
+            });
             self.positional |= structural;
             self.positional_ancestors |= !path.is_empty() && structural;
             if siblings.following > 0 || siblings.preceding > 0 {

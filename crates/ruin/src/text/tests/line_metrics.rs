@@ -8,10 +8,11 @@ fn metrics_are_part_of_cache_identity_and_worker_layout() {
         let (a, d, _) = engine.metrics(runs[0].font);
         for height in [None, Some(10.0), Some(40.0)] {
             runs[0].line_height = height;
-            for strut_height in [None, Some(5.0), Some(50.0)] {
+            for (strut_height, trim) in [None, Some(5.0), Some(50.0)].into_iter().zip(trims()) {
                 let metrics = LineMetrics {
                     height: Some(30.0),
                     strut: strut_height.map(|h| LineStrut::new(a * 16.0, d * 16.0, h)),
+                    trim,
                 };
                 for width in [None, Some(45.0)] {
                     let params = ParagraphParams {
@@ -34,7 +35,8 @@ fn metrics_are_part_of_cache_identity_and_worker_layout() {
                 for worker in workers {
                     let mut actual = Paragraph::default();
                     let got = fonts.unwrapped_into(worker, text, &runs[0], metrics, None, &mut actual);
-                    assert_eq!(got, accepted);
+                    // Workers hand back what reads glyph outlines.
+                    assert_eq!(got, accepted && !metrics.trim.inks());
                     if got {
                         assert_eq!(actual, direct);
                     }
@@ -42,6 +44,22 @@ fn metrics_are_part_of_cache_identity_and_worker_layout() {
             }
         }
     }
+}
+
+/// One of each kind of trim, cycling with the other parameters.
+fn trims() -> impl Iterator<Item = LineTrim> {
+    [
+        LineTrim::default(),
+        LineTrim {
+            start: Some(TrimEdge::Metric(12.0)),
+            end: Some(TrimEdge::Metric(0.0)),
+        },
+        LineTrim {
+            start: Some(TrimEdge::Ink { fallback: 14.0 }),
+            end: None,
+        },
+    ]
+    .into_iter()
 }
 
 #[test]

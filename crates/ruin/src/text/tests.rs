@@ -2,6 +2,8 @@ use super::*;
 mod distribute;
 mod features;
 mod line_metrics;
+mod spacing;
+mod trim;
 
 fn run(e: &mut TextEngine, text: &str, size: f32) -> Vec<TextRun> {
     let f = e.choose(&[Arc::from("sans-serif")], 400, false).font;
@@ -17,6 +19,7 @@ fn run(e: &mut TextEngine, text: &str, size: f32) -> Vec<TextRun> {
         vertical_align: VerticalAlign::default(),
         edges: [0.0; 2],
         spaces: Default::default(),
+        spacing: Default::default(),
     }]
 }
 
@@ -30,6 +33,7 @@ fn unwrapped() -> ParagraphParams {
         base_rtl: None,
         max_lines: None,
         fit: None,
+        wrap_style: Default::default(),
     }
 }
 
@@ -54,6 +58,7 @@ fn lays_out_and_wraps() {
         base_rtl: None,
         max_lines: None,
         fit: None,
+        wrap_style: Default::default(),
     };
     let two = e.layout(text, &runs, &narrow);
     assert!(two.lines.len() >= 2);
@@ -167,6 +172,7 @@ fn min_content_is_the_narrowest_without_breaking_words() {
                 base_rtl: None,
                 max_lines: None,
                 fit: None,
+                wrap_style: Default::default(),
             };
             e.layout(text, &runs, &params)
         };
@@ -197,6 +203,7 @@ fn fitted_lines_grow_or_shrink_to_their_width() {
         base_rtl: None,
         max_lines: None,
         fit: Some(fit),
+        wrap_style: Default::default(),
     };
     let fit = |grow, lines, limit, scale_height| TextFit {
         grow,
@@ -291,6 +298,7 @@ fn box_fitted_text_wraps_again_at_one_size_that_fits_its_box() {
         base_rtl: None,
         max_lines: None,
         fit: Some(fit),
+        wrap_style: Default::default(),
     };
     let fit = |grow, limit, scale_height, height| TextFit {
         grow,
@@ -388,6 +396,7 @@ fn a_clamp_keeps_its_first_lines_and_says_so() {
         base_rtl: None,
         max_lines,
         fit: None,
+        wrap_style: Default::default(),
     };
     let all = e.layout(text, &runs, &params(None));
     assert!(all.lines.len() > 2 && !all.clamped);
@@ -480,6 +489,7 @@ fn cached_layouts_match_fresh_ones() {
                         base_rtl: None,
                         max_lines,
                         fit,
+                        wrap_style: Default::default(),
                     };
                     let runs = run(&mut cached, text, 14.0);
                     let fresh = TextEngine::new().layout_uncached(text, &runs, &params).0;
@@ -521,6 +531,7 @@ fn forgotten_wrapped_layouts_are_laid_out_into_again() {
         base_rtl: None,
         max_lines: None,
         fit: None,
+        wrap_style: Default::default(),
     };
     // Entries with no wrapped layout, forgotten first, are the first filled again.
     for text in ["Plain", "Plainer"] {
@@ -637,6 +648,7 @@ fn finds_installed_families_only_when_asked() {
         vertical_align: VerticalAlign::default(),
         edges: [0.0; 2],
         spaces: Default::default(),
+        spacing: Default::default(),
     }];
     let p = e.layout(text, &runs, &unwrapped());
     assert!(p.glyphs.iter().all(|g| g.font == upright.font && g.glyph != 0));
@@ -751,7 +763,7 @@ fn paragraph_direction_controls_neutrals_without_reversing_numbers() {
             let expected = match align {
                 TextAlign::Left => 0.0,
                 TextAlign::Right => 180.0 - line.width,
-                TextAlign::Center | TextAlign::SpaceBetween | TextAlign::SpaceAround => (180.0 - line.width) / 2.0,
+                _ => (180.0 - line.width) / 2.0,
             };
             assert!((line.x - expected).abs() < 0.001, "{params:?}");
             assert_eq!(p, TextEngine::new().layout_uncached(text, &runs, &params).0);
@@ -976,4 +988,20 @@ fn a_face_for_some_characters_alone_leaves_the_rest_to_the_built_in() {
     let p = e.layout("12ab", &runs, &unwrapped());
     let fonts: Vec<FontId> = p.glyphs.iter().map(|g| g.font).collect();
     assert_eq!(fonts, [font, font, builtin, builtin]);
+}
+
+#[test]
+fn the_engine_caches_where_its_glyphs_ink_crosses_a_band() {
+    let mut e = TextEngine::new();
+    let runs = run(&mut e, "gx", 20.0);
+    let p = e.layout("gx", &runs, &unwrapped());
+    let (font, g, x) = (p.glyphs[0].font, p.glyphs[0].glyph, p.glyphs[1].glyph);
+    let under = e.ink_crossings(font, g, -0.15, -0.1);
+    assert_eq!(under.len(), 1, "g's descender: {under:?}");
+    assert!(
+        under[0][0] > 0.0 && under[0][1] < p.glyphs[0].advance / 20.0,
+        "{under:?}"
+    );
+    assert!(Arc::ptr_eq(&under, &e.ink_crossings(font, g, -0.15, -0.1)));
+    assert!(e.ink_crossings(font, x, -0.15, -0.1).is_empty());
 }

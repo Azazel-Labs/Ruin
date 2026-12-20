@@ -30,11 +30,18 @@ const BOXED: &str = "make it `display: inline-block` to give it a box";
 
 const UNUSED: &[Unused] = &[
     Unused {
+        set: |s| s.text_box.trim != crate::style::computed::TextBoxTrim::None,
+        declares: |d| matches!(d, Decl::TextBoxTrim(t) if *t != crate::style::computed::TextBoxTrim::None),
+        code: "unsupported-value",
+        message: "Ruin trims a block's lines, not an inline element's content box",
+        help: "set `text-box` on the block holding the text",
+    },
+    Unused {
         set: |s| s.has_transform(),
         declares: |d| {
             matches!(
                 d,
-                Decl::Transform(_) | Decl::Translate(_) | Decl::Rotate(_) | Decl::Scale(_)
+                Decl::Transform(_) | Decl::Translate(_) | Decl::Rotate(_) | Decl::Scale(_) | Decl::OffsetPath(..)
             )
         },
         code: APPLY,

@@ -70,6 +70,12 @@ body { margin: 0; padding: 16px; background: #f4f1ea; font-family: inter; displa
 .decos u { text-decoration: underline wavy #6a4c93; }
 .grid { background: linear-gradient(#0000 7px, #8ecae6 7px) 3px 2px / 9px 9px, linear-gradient(90deg, #0000 7px, #219ebc 7px) 0 0 / 9px 9px #fff; border: 2px solid #023047; }
 .dots { background: radial-gradient(circle closest-side, #fb8500 80%, #0000) center / 14px 11px round, linear-gradient(45deg, #ffb703, #fff) center / 40px 30px repeat-y; }
+.boxes { border: 6px dashed #0003; padding: 12px; background: radial-gradient(#fff, #e63946) content-box,
+         linear-gradient(90deg, #219ebc, #ffb703) border-box padding-box #264653; }
+.blends { background: linear-gradient(45deg, #ffb703, #3a6ea5), radial-gradient(#fff, #e63946),
+          repeating-linear-gradient(#264653 0 6px, #8ecae6 6px 12px); background-blend-mode: multiply, hue, normal; }
+.ink { font-size: 30px; font-weight: 800; color: transparent; border-radius: 0;
+       background: linear-gradient(90deg, #e63946, #219ebc) text, #fff; }
 </style></head><body>
 <div class="tile decos"><b>double</b> <i>dotted</i><br><s>dashed</s> <u>wavy</u></div>
 <div class="tile grid"></div>
@@ -94,6 +100,9 @@ body { margin: 0; padding: 16px; background: #f4f1ea; font-family: inter; displa
 <div class="tile serif">Light italic: the quick brown fox</div>
 <div class="tile tiny">Tiny text at nine pixels, which is hard to keep crisp.</div>
 <div class="tile">Plain</div>
+<div class="tile boxes"></div>
+<div class="tile blends"></div>
+<div class="tile ink">Ink <span style="background: #ffb703 text">only</span></div>
 </body></html>"#;
 
 #[test]
@@ -353,6 +362,8 @@ body { margin: 0; padding: 6px; background: #f4f1ea }
 img { margin: 3px }
 .big { width: 120px }
 .pix { width: 96px; image-rendering: pixelated }
+.pix-odd { width: 77px; height: 53px; image-rendering: pixelated }
+.crisp { width: 77px; height: 53px; image-rendering: crisp-edges }
 .small { width: 10px }
 .cover { width: 80px; height: 80px; object-fit: cover; border-radius: 20px }
 .contain { width: 80px; height: 80px; object-fit: contain; object-position: left top; background: #ccd }
@@ -365,6 +376,7 @@ img { margin: 3px }
 <img class="cover" src="p.png"><img class="contain" src="p.png"><img class="none" src="p.png">
 <img class="fade" src="p.png"><img class="tilt" src="p.png"><img class="ring" src="p.png">
 <img src="large.png" style="width: 75px">
+<img class="pix-odd" src="p.png"><img class="crisp" src="p.png"><img class="crisp small" src="p.png">
 </body></html>"#;
 
 /// A `w` by `h` image that changes at every texel, with an edge that fades out.
