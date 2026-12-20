@@ -304,15 +304,16 @@ impl Build {
                     self.push_spare(1);
                     return;
                 }
-                // A big one only where its tiles reach.
-                let tiles = (w * h >= 4096.0)
-                    .then(|| atlas.tiles.get(&slot.uv))
-                    .flatten()
-                    .filter(|t| (t.w, t.h) == (w as u32, h as u32));
-                if let Some(tiles) = tiles.cloned()
-                    && self.mask_pieces(inst, &tiles)
-                {
-                    return;
+                // A big one only where its tiles reach, and cut around the corners of the clips it's in.
+                if w * h >= 4096.0 {
+                    let tiles = atlas
+                        .tiles
+                        .get(&slot.uv)
+                        .filter(|t| (t.w, t.h) == (w as u32, h as u32))
+                        .cloned();
+                    if self.mask_pieces(inst, tiles.as_deref()) {
+                        return;
+                    }
                 }
                 self.push(inst, [x, y, x + w, y + h]);
             }

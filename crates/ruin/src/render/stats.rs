@@ -314,7 +314,12 @@ impl RenderCore {
                         c.instances += u64::from(!again);
                         c.fragments += n;
                     }
-                    s.clip_tests += n * u64::from(self.clip_depth(hot.clip));
+                    // None where every clip passes all of its quad (paint.wgsl `clips_hold`), but a canvas's.
+                    let held =
+                        kind as u32 != HOST && self.quad(k as usize).is_some_and(|q| self.clips_hold(hot.clip, q));
+                    if !held {
+                        s.clip_tests += n * u64::from(self.clip_depth(hot.clip));
+                    }
                     let cold = self.cold_of(hot);
                     match kind as u32 {
                         LINEAR | RADIAL | CONIC => s.stop_reads += n * u64::from(cold.flags),
@@ -832,22 +837,7 @@ impl RenderCore {
 
     /// Transform record `x`, composed with its parent's when it only moves from it (paint.wgsl `xform`).
     pub(crate) fn xform_record(&self, x: u32) -> XformRecord {
-        let f = self.cpu_xforms[x as usize];
-        if f.it[3] == 0.0 {
-            return f;
-        }
-        let p = self.cpu_xforms[f.it[2].to_bits() as usize];
-        let d = [f.t[0], f.t[1]];
-        let t = [
-            p.m[0] * d[0] + p.m[2] * d[1] + p.t[0],
-            p.m[1] * d[0] + p.m[3] * d[1] + p.t[1],
-        ];
-        XformRecord {
-            m: p.m,
-            t: [t[0], t[1], p.t[2], p.t[3]],
-            im: p.im,
-            it: [p.it[0] - d[0], p.it[1] - d[1], 0.0, 0.0],
-        }
+        xform_record_in(&self.cpu_xforms, x)
     }
 
     /// The alpha the fades around clip record `clip` multiply by now, their transitions at the time last set
@@ -913,29 +903,59 @@ impl RenderCore {
 
     /// paint.wgsl `clip_holds`: whether clip `c` passes every pixel of `b` whole.
     fn clip_holds(&self, c: &ClipRecord, b: [f32; 4]) -> bool {
-        if c.radii[3] < 0.0 {
-            return false;
-        }
-        let mut t = [0.0, 0.0];
-        if c.xform != 0 {
-            let x = self.xform_record(c.xform);
-            if x.t[3] != 0.0 {
-                return false;
-            }
-            t = [x.t[0], x.t[1]];
-        }
-        let (lo, hi) = ([b[0] - t[0], b[1] - t[1]], [b[2] - t[0], b[3] - t[1]]);
-        let r = [c.rect[0], c.rect[1], c.rect[0] + c.rect[2], c.rect[1] + c.rect[3]];
-        if lo[0] < r[0] || lo[1] < r[1] || hi[0] > r[2] || hi[1] > r[3] {
-            return false;
-        }
-        // Clear of each corner's square: top left, top right, bottom right, bottom left.
-        let [tl, tr, br, bl] = c.radii;
-        (tl <= 0.0 || lo[0] >= r[0] + tl || lo[1] >= r[1] + tl)
-            && (tr <= 0.0 || hi[0] <= r[2] - tr || lo[1] >= r[1] + tr)
-            && (br <= 0.0 || hi[0] <= r[2] - br || hi[1] <= r[3] - br)
-            && (bl <= 0.0 || lo[0] >= r[0] + bl || hi[1] <= r[3] - bl)
+        clip_holds(c, &self.cpu_xforms, b)
     }
+}
+
+/// Transform record `x` of `xforms`, composed with its parent's when it only moves from it (paint.wgsl `xform`).
+pub(crate) fn xform_record_in(xforms: &[XformRecord], x: u32) -> XformRecord {
+    let f = xforms[x as usize];
+    if f.it[3] == 0.0 {
+        return f;
+    }
+    let p = xforms[f.it[2].to_bits() as usize];
+    let d = [f.t[0], f.t[1]];
+    let t = [
+        p.m[0] * d[0] + p.m[2] * d[1] + p.t[0],
+        p.m[1] * d[0] + p.m[3] * d[1] + p.t[1],
+    ];
+    XformRecord {
+        m: p.m,
+        t: [t[0], t[1], p.t[2], p.t[3]],
+        im: p.im,
+        it: [p.it[0] - d[0], p.it[1] - d[1], 0.0, 0.0],
+    }
+}
+
+/// The translation transform record `x` of `xforms` is, `None` when it does more than move (paint.wgsl `t.w`).
+pub(crate) fn moved_by(xforms: &[XformRecord], x: u32) -> Option<[f32; 2]> {
+    if x == 0 {
+        return Some([0.0; 2]);
+    }
+    let r = xform_record_in(xforms, x);
+    (r.t[3] == 0.0).then_some([r.t[0], r.t[1]])
+}
+
+/// paint.wgsl `clip_holds`: whether clip `c`, its transform among `xforms`, passes every pixel of `b` (whole
+/// device pixels) whole.
+pub(crate) fn clip_holds(c: &ClipRecord, xforms: &[XformRecord], b: [f32; 4]) -> bool {
+    if c.radii[3] < 0.0 {
+        return false;
+    }
+    let Some(t) = moved_by(xforms, c.xform) else {
+        return false;
+    };
+    let (lo, hi) = ([b[0] - t[0], b[1] - t[1]], [b[2] - t[0], b[3] - t[1]]);
+    let r = [c.rect[0], c.rect[1], c.rect[0] + c.rect[2], c.rect[1] + c.rect[3]];
+    if lo[0] < r[0] || lo[1] < r[1] || hi[0] > r[2] || hi[1] > r[3] {
+        return false;
+    }
+    // Clear of each corner's square: top left, top right, bottom right, bottom left.
+    let [tl, tr, br, bl] = c.radii;
+    (tl <= 0.0 || lo[0] >= r[0] + tl || lo[1] >= r[1] + tl)
+        && (tr <= 0.0 || hi[0] <= r[2] - tr || lo[1] >= r[1] + tr)
+        && (br <= 0.0 || hi[0] <= r[2] - br || hi[1] <= r[3] - br)
+        && (bl <= 0.0 || lo[0] >= r[0] + bl || hi[1] <= r[3] - bl)
 }
 
 /// A gradient's clear end this far out or more is taken as none: it's infinite (paint.wgsl `REACH_FAR`).

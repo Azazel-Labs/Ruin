@@ -2,12 +2,22 @@
 //! program covers, the program in the stops. Nothing goes in the atlas, so a path stays sharp at any zoom and
 //! through perspective, and one that changes (a morph) rewrites its program where it was when it fits.
 
+use super::stats::{clip_holds, moved_by};
 use super::*;
 use crate::paint::edges;
 use crate::paint::vector::{Path, PathStyle, Transform};
 
 /// The room a program is given past its length, as a share of it, for a patched path to be rewritten in place.
 const PROGRAM_SLACK: usize = 4;
+
+/// The most pieces a mask is cut in around the corners of the clips it's in ([`Build::clip_cuts`]).
+const MAX_CLIP_PIECES: usize = 32;
+
+/// The fewest device pixels a mask's pieces must pass their clips whole over for it to be cut around them.
+const CLIP_CUT_PIXELS: f32 = 4096.0;
+
+/// A stretch of a band across a mask cut around its clips: where it starts and ends, and whether it passes them.
+type Span = (f32, f32, bool);
 
 impl Build {
     /// Draws `path` covered from its edges; `false`, having drawn nothing, when it isn't (a mask is as sharp and
@@ -95,27 +105,38 @@ impl Build {
     /// another frame's piece. Through a transform, which filters the mask, a piece has the sides it shares with the
     /// rest of the mask in its param (`case GLYPH` in paint.wgsl): there it shades only the pixels whose centers
     /// are in it, as its neighbor shades the rest, and reads the mask's texels past it.
-    pub(crate) fn mask_pieces(&mut self, inst: Instance, tiles: &MaskTiles) -> bool {
+    pub(crate) fn mask_pieces(&mut self, inst: Instance, tiles: Option<&MaskTiles>) -> bool {
         let [x, y, w, h] = inst.rect;
-        let side = tiles.side as f32;
-        let grid = edges::TileGrid {
-            cols: tiles.cols,
-            rows: tiles.rows,
-            xs: (0..=tiles.cols).map(|c| x + (c as f32 * side).min(w)).collect(),
-            ys: (0..=tiles.rows).map(|r| y + (r as f32 * side).min(h)).collect(),
-            covers: tiles.covers.clone(),
-            entries: Vec::new(),
-        };
-        let Some(pieces) = pieces(&grid, [x, y, x + w, y + h], false) else {
-            return false;
-        };
+        let whole = [x, y, x + w, y + h];
         // Only when they shade fewer pixels than it whole, counted in the device pixels each one's quad covers:
         // through a transform, a quad grows to whole pixels and more, and many small pieces may cover more.
         let shaded = |b: Bounds| {
             let d = device_bounds_at(&self.xf_info, self.xform as usize, b);
             (d[2].ceil() - d[0].floor()).max(0.0) * (d[3].ceil() - d[1].floor()).max(0.0)
         };
-        if pieces.iter().map(|p| shaded(p.rect)).sum::<f32>() >= shaded([x, y, x + w, y + h]) {
+        let tiled = tiles.and_then(|tiles| {
+            let side = tiles.side as f32;
+            let grid = edges::TileGrid {
+                cols: tiles.cols,
+                rows: tiles.rows,
+                xs: (0..=tiles.cols).map(|c| x + (c as f32 * side).min(w)).collect(),
+                ys: (0..=tiles.rows).map(|r| y + (r as f32 * side).min(h)).collect(),
+                covers: tiles.covers.clone(),
+                entries: Vec::new(),
+            };
+            let rects: Vec<Bounds> = pieces(&grid, whole, false)?.iter().map(|p| p.rect).collect();
+            (rects.iter().map(|&r| shaded(r)).sum::<f32>() < shaded(whole)).then_some(rects)
+        });
+        let mut pieces = tiled.unwrap_or_else(|| vec![whole]);
+        // Cut again where the clips round their corners, so the pieces inside them test none.
+        let cut: Vec<Bounds> = pieces
+            .iter()
+            .flat_map(|&r| self.clip_cuts(r).unwrap_or_else(|| vec![r]))
+            .collect();
+        if cut.len() <= MAX_CLIP_PIECES {
+            pieces = cut;
+        }
+        if pieces == [whole] {
             return false;
         }
         // A patch writes them over the room a fresh frame gave it, or draws it whole in the first instance there:
@@ -128,8 +149,8 @@ impl Build {
             }
         }
         let first = self.placed();
-        for piece in &pieces {
-            let [x0, y0, x1, y1] = piece.rect;
+        for &piece in &pieces {
+            let [x0, y0, x1, y1] = piece;
             // Its texels from where the piece starts in the mask: the same texel at each pixel.
             let mut aux0 = inst.aux0;
             aux0[0] += x0 - x;
@@ -146,7 +167,7 @@ impl Build {
                     param,
                     ..inst
                 },
-                piece.rect,
+                piece,
             );
         }
         // As many instances each time, for a patch to write the pieces over them, as `edge_path` keeps.
@@ -162,6 +183,89 @@ impl Build {
             self.place(hot, cold, None, inst.color, [0.0; 4]);
         }
         true
+    }
+
+    /// Bounds `b` of what's drawn in the current clip and transform, cut where the clips around it end and round
+    /// their corners, at whole device pixels: the pieces between the corners pass every clip whole, and the vertex
+    /// stage has their fragments test none (`clips_hold` in paint.wgsl), where the whole of a mask as big as the
+    /// rounded box it's in tests every clip at every pixel. `None` when that leaves too few pixels untested: a
+    /// clip that isn't a plain rectangle (a mask's, a program's) or is turned is tested at every pixel anyway.
+    fn clip_cuts(&self, b: Bounds) -> Option<Vec<Bounds>> {
+        let d = moved_by(&self.xforms, self.xform)?;
+        // Lines in the transform's coordinates, at whole device pixels inward of the clip's edges and corners.
+        let (mut xs, mut ys) = (vec![b[0], b[2]], vec![b[1], b[3]]);
+        let mut chain = Vec::new();
+        let mut i = self.clip;
+        while i != 0 {
+            let c = &self.clips[i as usize];
+            if c.flags & FADES == 0 {
+                let t = moved_by(&self.xforms, c.xform)?;
+                if c.radii[3] < 0.0 {
+                    return None;
+                }
+                let [tl, tr, br, bl] = c.radii.map(|r| r.max(0.0));
+                let (x0, y0) = (c.rect[0] + t[0], c.rect[1] + t[1]);
+                let (x1, y1) = (x0 + c.rect[2], y0 + c.rect[3]);
+                let (inward, outward) = (|v: f32, o: f32| v.ceil() - o, |v: f32, o: f32| v.floor() - o);
+                xs.extend([inward(x0, d[0]), inward(x0 + tl.max(bl), d[0])]);
+                xs.extend([outward(x1 - tr.max(br), d[0]), outward(x1, d[0])]);
+                ys.extend([inward(y0, d[1]), inward(y0 + tl.max(tr), d[1])]);
+                ys.extend([outward(y1 - br.max(bl), d[1]), outward(y1, d[1])]);
+                chain.push(c);
+            }
+            i = c.parent;
+        }
+        let lines = |v: &mut Vec<f32>, lo: f32, hi: f32| {
+            v.retain(|&l| l >= lo && l <= hi);
+            v.sort_by(f32::total_cmp);
+            v.dedup();
+        };
+        lines(&mut xs, b[0], b[2]);
+        lines(&mut ys, b[1], b[3]);
+        if chain.is_empty() || xs.len() * ys.len() <= 4 {
+            return None;
+        }
+        // Whether a piece's quad, as the vertex stage takes it, passes every clip whole.
+        let cb = self.clip_bounds();
+        let holds = |p: Bounds| {
+            let q = [
+                (p[0] + d[0]).max(cb[0]).floor(),
+                (p[1] + d[1]).max(cb[1]).floor(),
+                (p[2] + d[0]).min(cb[2]).ceil(),
+                (p[3] + d[1]).min(cb[3]).ceil(),
+            ];
+            chain.iter().all(|c| clip_holds(c, &self.xforms, q))
+        };
+        // Each band down cut across where its cells change from passing to not; a band cut as the one above it
+        // joins it.
+        let mut bands: Vec<(f32, f32, Vec<Span>)> = Vec::new();
+        let mut held = 0.0;
+        for row in ys.windows(2) {
+            let (y0, y1) = (row[0], row[1]);
+            let mut spans: Vec<Span> = Vec::new();
+            for col in xs.windows(2) {
+                let h = holds([col[0], y0, col[1], y1]);
+                if h {
+                    held += (col[1] - col[0]) * (y1 - y0);
+                }
+                match spans.last_mut() {
+                    Some(s) if s.2 == h => s.1 = col[1],
+                    _ => spans.push((col[0], col[1], h)),
+                }
+            }
+            match bands.last_mut() {
+                Some(band) if band.2 == spans => band.1 = y1,
+                _ => bands.push((y0, y1, spans)),
+            }
+        }
+        if held < CLIP_CUT_PIXELS {
+            return None;
+        }
+        let cut: Vec<Bounds> = bands
+            .iter()
+            .flat_map(|(y0, y1, spans)| spans.iter().map(move |&(x0, x1, _)| [x0, *y0, x1, *y1]))
+            .collect();
+        (cut.len() > 1).then_some(cut)
     }
 
     /// Where the next instance goes: in a patch, the slot it writes over; otherwise the end.
